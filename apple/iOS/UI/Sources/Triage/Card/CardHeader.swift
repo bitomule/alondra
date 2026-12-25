@@ -1,3 +1,4 @@
+// implements: card-reading
 import AlondraContract
 import AlondraDesign
 import SwiftUI
@@ -16,6 +17,7 @@ struct CardHeader: View {
             HStack(spacing: 8) {
                 HStack(spacing: 8) {
                     badge
+                    origin?.fixedSize()
                     if let state { ToneText(label: state) }
                 }
                 Spacer(minLength: 4)
@@ -23,9 +25,14 @@ struct CardHeader: View {
             }
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) { badge; Spacer(minLength: 4); trailing }
+                origin
                 if let state { ToneText(label: state) }
             }
         }
+    }
+
+    private var origin: Text? {
+        card.origin.map { Text(verbatim: $0).font(.caption).foregroundStyle(.secondary) }
     }
 
     private var badge: KindBadge { KindBadge(kind: Kind(card), title: card.eyebrow?.text) }

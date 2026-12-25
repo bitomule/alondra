@@ -1,0 +1,4 @@
+exempt = [
+  "apple/Design/Resources/AlondraDesign.xcstrings",
+  "apple/Testing/Snapshots/Tests/__Snapshots__/DesignSnapshotTests/test_markdownRemoteImage.light.png",
+]

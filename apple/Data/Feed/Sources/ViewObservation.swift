@@ -1,3 +1,4 @@
+// implements: phone-connection
 import AlondraContract
 import Foundation
 
@@ -35,7 +36,7 @@ enum ViewObservation {
                         known = version
                     case .reset:
                         known = nil
-                    case .snapshot:
+                    case .snapshot, .current:
                         continue
                     }
                     do {

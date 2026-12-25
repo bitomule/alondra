@@ -1,4 +1,5 @@
 # Relay operator API
+<!-- implements: relay -->
 
 The relay (`crates/relay`) holds devices, pairings and pushes. Who may still use it is decided by an
 account service beside it. That service talks to the relay through the operator API, and the relay
@@ -69,7 +70,7 @@ With `ALONDRA_ACCOUNT_SOURCE_URL`, the relay reads `GET <url>` with the operator
 answers `200` with the complete list, at most 16 MiB:
 
 ```json
-{"seq": 42, "removals": [{"kind": "owner", "owner": "…"}]}
+{"seq": 42, "registry_generation": 318, "removals": [{"kind": "owner", "owner": "…"}]}
 ```
 
 `seq` is the number of the last removal the list includes. The relay applies every entry, then
@@ -81,10 +82,41 @@ is not written again. It reads the list:
   `503 account_access_unavailable` and `/readyz` answers `503`. A device removed while the relay
   was down is never accepted in the meantime.
 - **after a gap**, as soon as `POST /v1/operator/removals` answers `removals_gap`.
+- **after a removal a Mac made itself**, so that the source learns the new generation at once.
 - **every 10 minutes**, as a safety net.
 
 A failed read is retried, from 2 s and doubling up to 60 s. `ALONDRA_ACCOUNT_SOURCE_URL` must be
 `https`, or `http` to loopback or to a single-label host of a private container network.
+
+## A registry that went back
+
+The registry counts its writes in a *generation*. The source keeps the highest one it was told and
+hands it back, so that a registry restored from a copy or rolled back is noticed: it could let in
+what had since been removed.
+
+- Each read of the list after the first one of a process carries `Alondra-Registry-Generation: <n>`.
+  The first one carries none, so that the source's number is compared with the disk's before the
+  relay reports anything.
+- The source stores the highest `n` received and answers it as `registry_generation`. A source that
+  omits the field keeps the relay working, with nothing detected.
+- A `registry_generation` above the registry's holds it: every route that checks the account answers
+  `503 account_access_unavailable` and `/readyz` answers `503`. The hold is written to the registry,
+  so a restart does not lift it.
+- `GET /v1/operator/registry` answers `{"generation": n, "held_behind": m}`, with `held_behind`
+  `null` when nothing is held.
+- `POST /v1/operator/registry/accept` takes the registry as it is and lets accounts in again. It
+  answers `204`, or `503 registry_unavailable`. Only an operator decides this: what was removed
+  after the copy was made and is not in the source's list, such as a Mac's own revocation, is
+  accepted again.
+
+## The registry file
+
+- One relay serves a registry: it holds a lock on the `.lock` file beside it, and a second one
+  stops at start.
+- A write that fails before replacing the file changes nothing and can be retried. One that fails
+  after it may have replaced the file, so the relay stops checking accounts until it is restarted.
+- A relay that predates the generation refuses to start on a registry written by a current one,
+  instead of dropping the fields it does not know.
 
 ## What a Mac reads of its removals
 
@@ -162,6 +194,3 @@ immediate retry. Other rejections retain the existing 502 response, or 410 for a
 
 - One token serves both directions; a token per direction would let either side rotate its own.
 - Operator requests share the public listener's limit of concurrent requests.
-- Closed accounts and the removal number are new registry fields. A relay binary older than this
-  API keeps the registry readable but drops both when it writes it. After such a rollback, the
-  complete list read by a current binary restores them.

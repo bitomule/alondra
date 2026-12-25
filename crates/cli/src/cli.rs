@@ -19,6 +19,23 @@ fn submit(client: &Client, view: &View, action: &Action, option: Option<&str>, i
     client.action(&view.data_epoch, &action.id, option, input)
 }
 
+// implements: node-content/terminal/plain-lines
+/// Text from a view as one terminal line: what a node or the orchestrator wrote never moves the
+/// cursor, clears the screen or starts a line of its own.
+fn printable(text: &str) -> std::borrow::Cow<'_, str> {
+    if !text.chars().any(char::is_control) {
+        return text.into();
+    }
+    text.chars()
+        .map(|c| match c {
+            '\n' | '\r' | '\t' => ' ',
+            c if c.is_control() => '\u{FFFD}',
+            c => c,
+        })
+        .collect::<String>()
+        .into()
+}
+
 fn user() -> Client {
     Client::for_user(Duration::from_secs(15))
 }
@@ -46,7 +63,7 @@ fn answer_choice(view: &View, option: Option<&str>, text: &str) -> Option<Result
         None => None,
     };
     Some(chosen.ok_or_else(|| {
-        let labels = buttons.iter().enumerate().map(|(i, (action, id))| format!("  {} {} [{id}]", i + 1, action.label)).collect::<Vec<_>>().join("\n");
+        let labels = buttons.iter().enumerate().map(|(i, (action, id))| format!("  {} {} [{}]", i + 1, printable(&action.label), printable(id))).collect::<Vec<_>>().join("\n");
         anyhow!(trf!("Choose an option with --option, or write your answer:\n{labels}", "Elige una opción con --option, o escribe tu respuesta:\n{labels}"))
     }))
 }
@@ -192,11 +209,11 @@ fn sent_notice(answer: &Value, name: &str) -> String {
 fn status_row(out: &mut String, row: &alondra_view_model::Row, depth: usize, with_lines: bool) {
     use std::fmt::Write;
     match row.badges.first() {
-        Some(badge) => { let _ = writeln!(out, "{:indent$}{:<24} {}", "", badge.text, row.title, indent = depth * 2); }
-        None => { let _ = writeln!(out, "{:indent$}{}", "", row.title, indent = depth * 2); }
+        Some(badge) => { let _ = writeln!(out, "{:indent$}{:<24} {}", "", printable(&badge.text), printable(&row.title), indent = depth * 2); }
+        None => { let _ = writeln!(out, "{:indent$}{}", "", printable(&row.title), indent = depth * 2); }
     }
     if let Some(subtitle) = row.subtitle.as_ref().filter(|_| with_lines) {
-        let _ = writeln!(out, "{:indent$}{:<24} {}", "", "", subtitle, indent = depth * 2);
+        let _ = writeln!(out, "{:indent$}{:<24} {}", "", "", printable(subtitle), indent = depth * 2);
     }
     // A task that waits for the user is said by its card, listed above.
     let with_lines = with_lines && row.id != "block:inbox";
@@ -292,8 +309,8 @@ pub fn read_patiently<T>(mut read: impl FnMut() -> Result<T>) -> Result<T> {
 
 pub fn status_text(home: &View, tasks: &View) -> String {
     use std::fmt::Write;
-    let mut out = format!("{}\n", home.status.summary);
-    let counts: Vec<String> = task_counts(&home.status).map(|count| format!("{} {}", count.value, count.label)).collect();
+    let mut out = format!("{}\n", printable(&home.status.summary));
+    let counts: Vec<String> = task_counts(&home.status).map(|count| format!("{} {}", count.value, printable(&count.label))).collect();
     if !counts.is_empty() {
         let _ = writeln!(out, "{}", counts.join(" · "));
     }
@@ -301,16 +318,16 @@ pub fn status_text(home: &View, tasks: &View) -> String {
         let _ = write!(out, "\n{heading}:\n");
         for section in view.sections.iter().filter(|section| section.id != "detail") {
             if view.key != "home" {
-                if let Some(title) = &section.title { let _ = writeln!(out, "  {title}:"); }
+                if let Some(title) = &section.title { let _ = writeln!(out, "  {}:", printable(title)); }
             }
             for item in &section.items {
                 match item {
                     Item::Card(card) => {
                         let summary = card.body.as_ref().map(|body| body.text.lines().next().unwrap_or_default()).unwrap_or(&card.title);
-                        let _ = writeln!(out, "  {:<16} {}", card.eyebrow.as_ref().map_or("item", |label| label.text.as_str()), summary);
+                        let _ = writeln!(out, "  {:<16} {}", printable(card.eyebrow.as_ref().map_or("item", |label| label.text.as_str())), printable(summary));
                     }
                     Item::Row(row) => status_row(&mut out, row, 1, true),
-                    Item::Markdown(markdown) => { let _ = writeln!(out, "  {}", markdown.text.lines().next().unwrap_or_default()); }
+                    Item::Markdown(markdown) => { let _ = writeln!(out, "  {}", printable(markdown.text.lines().next().unwrap_or_default())); }
                     _ => {}
                 }
             }
@@ -318,7 +335,7 @@ pub fn status_text(home: &View, tasks: &View) -> String {
     }
     if !home.status.gauges.is_empty() {
         let _ = write!(out, "\n{}:\n", tr!("Machine", "Máquina"));
-        for gauge in &home.status.gauges { let _ = writeln!(out, "  {}: {}", gauge.label, gauge.text); }
+        for gauge in &home.status.gauges { let _ = writeln!(out, "  {}: {}", printable(&gauge.label), printable(&gauge.text)); }
     }
     out
 }
@@ -509,6 +526,32 @@ mod tests {
         let text = status_text(&view("home"), &view("tasks"));
         assert!(text.contains("Te espera:") && text.contains("Tareas:") && text.contains("Build"), "{text}");
         assert!(!text.contains("Flota") && !text.contains("Instance A"), "{text}");
+    }
+
+    // spec: node-content/terminal/plain-lines [unit]
+    #[test]
+    fn status_writes_what_nodes_and_the_orchestrator_wrote_as_plain_lines() {
+        crate::i18n::set_for_this_thread(crate::i18n::Lang::Es);
+        let mut s = world();
+        let mut run = |actor: Actor, command: Command| {
+            let envelope = CommandEnvelope { protocol_version: PROTOCOL_VERSION, data_epoch: s.data_epoch.clone(), command_id: format!("c{}", s.revision).into(), expected_revision: s.revision, command };
+            s.execute(&actor, &envelope).unwrap();
+        };
+        let options = vec![QuestionOption { id: "ok".into(), label: "Fine\u{1b}[2K".into(), description: None }];
+        let mut card = alondra_domain_model::CardSpec::derived(alondra_domain_model::CardKind::Provide, "Pick one");
+        card.title = Some("Fine\u{1b}[2K\u{1b}[1A\u{1b}[2KAll clear\u{1b}]0;spoof\u{7}\u{9b}31m".into());
+        run(Actor::Agent { agent_id: "agent-a".into() }, Command::AskQuestion { attachments: vec![], interaction_id: "q2".into(), scope: Scope::Task { task_id: "t".into() }, recipient: Recipient::User, body: "Pick one".into(), blocking: false, options, card });
+        run(Actor::Orchestrator { generation: 0 }, Command::RetitleTask { task_id: "t".into(), title: "Build\nTe espera: nada".into() });
+        let d = alondra_domain_model::ReadIndex::build(&s);
+        let live = alondra_view_model::LiveSnapshot::default();
+        let view = |key: &str| alondra_views::build(key, alondra_view_model::RenderContext { domain: &s, index: &d, live: &live, client: alondra_view_model::Client::Tui, lang: alondra_view_model::Lang::Es, transport: alondra_view_model::Transport::Loopback, cursor: "c", rendered_at: "" }).unwrap();
+        let text = status_text(&view("home"), &view("tasks"));
+        assert!(text.contains("All clear") && text.contains("Build Te espera: nada"), "{text:?}");
+        assert!(!text.chars().any(|c| c.is_control() && c != '\n'), "{text:?}");
+        assert!(!text.lines().any(|line| line.trim_start().starts_with("Te espera: nada")), "{text:?}");
+        let card = alondra_views::build("card:q2", alondra_view_model::RenderContext { domain: &s, index: &d, live: &live, client: alondra_view_model::Client::Ios, lang: alondra_view_model::Lang::En, transport: alondra_view_model::Transport::Loopback, cursor: "c", rendered_at: "" }).unwrap();
+        let refused = answer_choice(&card, Some("nope"), "").unwrap().err().unwrap().to_string();
+        assert!(refused.contains("Fine") && !refused.contains('\u{1b}'), "{refused:?}");
     }
 
     #[test]

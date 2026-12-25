@@ -26,6 +26,7 @@ mod search;
 mod section_pages;
 mod sheet;
 mod selection;
+mod spec_map;
 mod mcp_servers;
 mod metrics;
 mod tasks;
@@ -84,6 +85,14 @@ mod images_tests;
 #[cfg(test)]
 #[path = "tui/tests/commands.rs"]
 mod commands_tests;
+
+#[cfg(test)]
+#[path = "tui/tests/spec_map.rs"]
+mod spec_map_tests;
+
+#[cfg(test)]
+#[path = "tui/tests/shell.rs"]
+mod shell_tests;
 #[cfg(test)]
 #[path = "tui/tests/unsent.rs"]
 mod unsent_tests;
@@ -383,6 +392,8 @@ pub enum Part {
     File { name: String, route: String, kind: Option<AttachmentKind>, size: Option<u64> },
     /// A spec's or a decision's sheet, drawn again as the reader folds and unfolds it.
     Sheet(Box<alondra_view_model::Item>),
+    /// The parts of a card drawn as they are: its subject, its options, a heading.
+    Blocks(Vec<md::Block>),
 }
 
 impl Part {
@@ -398,7 +409,7 @@ impl Part {
     /// What the part reads from `App::files`.
     fn key(&self) -> Option<String> {
         match self {
-            Part::Text(_) | Part::Sheet(_) => None,
+            Part::Text(_) | Part::Sheet(_) | Part::Blocks(_) => None,
             Part::File { route, .. } => Some(route.clone()),
         }
     }
@@ -413,6 +424,8 @@ pub struct Reader {
     pub kind: String,
     pub glyph: &'static str,
     pub color: ratatui::style::Color,
+    /// A card's first line, drawn on the reader's top edge; empty for a document.
+    header: Vec<ratatui::text::Span<'static>>,
     parts: Vec<Part>,
     pub blocks: Vec<Block>,
     pub cursor: usize,
@@ -574,6 +587,9 @@ pub enum Target {
         /// A secret: drawn hidden, and never kept for the next process.
         #[serde(default)]
         secret: bool,
+        /// What the action is about besides the words, sent with them as its fields.
+        #[serde(default)]
+        fields: std::collections::BTreeMap<String, String>,
     },
     /// A message to an agent or the orchestrator; the text is filled in when it is sent.
     Message {
@@ -808,6 +824,8 @@ pub struct App {
     pub search: Option<Search>,
     pub composer: Option<Composer>,
     pub reader: Option<Reader>,
+    /// A card with tabs open: its tabs, and the map of its specs when the tab on screen holds it.
+    pub shell: Option<spec_map::Shell>,
     pub reviews: HashMap<Key, Review>,
     chip_seq: u64,
     /// What alondrad knows about the Mac and its sessions beyond the domain.
@@ -1243,8 +1261,18 @@ thread_local! {
 }
 
 fn open_with_mac(target: &str) {
+    run_open(&[target]);
+}
+
+/// Selects the file in the Finder without opening it.
+fn reveal_in_finder(path: &str) {
+    run_open(&["-R", path]);
+}
+
+fn run_open(args: &[&str]) {
+    let target = args.join(" ");
     #[cfg(test)]
-    OPENED.with(|opened| opened.borrow_mut().push(target.to_owned()));
+    OPENED.with(|opened| opened.borrow_mut().push(target.clone()));
     if cfg!(test) {
         return;
     }
@@ -1256,43 +1284,33 @@ fn open_with_mac(target: &str) {
         return;
     }
     let _ = std::process::Command::new("/usr/bin/open")
-        .arg(target)
+        .args(args)
         .spawn();
 }
 
-enum PathProblem {
-    Missing,
-    Runs,
-}
-
-/// Extensions of what the Mac runs or installs when it is opened.
-const RUNNABLE: &[&str] = &[
-    "app", "command", "tool", "sh", "zsh", "bash", "terminal", "workflow", "action", "scpt", "scptd",
-    "pkg", "mpkg", "dmg", "jar", "exe", "bat", "webloc", "inetloc", "fileloc", "prefpane", "saver",
-];
-
-/// A path written in a document, when it is something to look at and not something to run.
-fn local_path(path: &str) -> Result<std::path::PathBuf, PathProblem> {
-    use std::os::unix::fs::PermissionsExt;
-    let resolved = match path.strip_prefix("~/") {
+// implements: tui-copy/reader/o-opens-a-path
+/// Where a path written in a document really leads, `None` when nothing is there. A link is
+/// followed first, so its own name never decides how what it points to opens.
+fn local_path(path: &str) -> Option<std::path::PathBuf> {
+    match path.strip_prefix("~/") {
         Some(rest) => std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(rest),
         None => std::path::PathBuf::from(path),
-    };
-    let meta = std::fs::metadata(&resolved).map_err(|_| PathProblem::Missing)?;
-    let runnable = resolved
-        .extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| RUNNABLE.contains(&e.to_ascii_lowercase().as_str()));
-    if runnable || (meta.is_file() && meta.permissions().mode() & 0o111 != 0) {
-        return Err(PathProblem::Runs);
     }
-    Ok(resolved)
+    .canonicalize()
+    .ok()
 }
 
-/// A stored file handed to the Mac's app for it: always a private local copy, never a path of
-/// the daemon's, so a remote destination and the local Mac read the same bytes.
+// implements: tui-copy/reader/a-program-is-never-opened
+/// A folder, an app or a file that can run is never only viewed, whatever its name says.
+fn runs_or_holds_files(path: &std::path::Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).map_or(true, |meta| !meta.is_file() || meta.permissions().mode() & 0o111 != 0)
+}
+
+/// A stored file handed to the Mac: always a private local copy, never a path of the daemon's,
+/// so a remote destination and the local Mac read the same bytes. `true` when it opened.
 #[expect(clippy::disallowed_methods, reason = "User-opened attachments must outlive the CLI process.")]
-fn open_stored(target: &MacTarget, name: &str, route: &str, how: Opening) -> Result<()> {
+fn open_stored(target: &MacTarget, name: &str, route: &str, how: Opening) -> Result<bool> {
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
     let bytes = Client::for_target(target, Duration::from_secs(120)).content(route)?;
     let suffix: String = crate::client::random::<16>()?
@@ -1312,11 +1330,22 @@ fn open_stored(target: &MacTarget, name: &str, route: &str, how: Opening) -> Res
         .mode(0o600)
         .open(&local)?;
     std::io::Write::write_all(&mut file, &bytes)?;
+    Ok(hand_to_mac(&local.to_string_lossy(), how))
+}
+
+// implements: node-content/terminal/attachment-opens-or-shows
+/// Opens a local file, or shows it in the Finder when its type is not only viewed: the agent that
+/// named it could pick any app. `true` when it opened.
+fn hand_to_mac(path: &str, how: Opening) -> bool {
     match how {
-        Opening::App => open_with_mac(&local.to_string_lossy()),
-        Opening::QuickLook => quick_look(&local.to_string_lossy()),
+        Opening::QuickLook => quick_look(path),
+        Opening::App if files::opens_in_its_app(path) => open_with_mac(path),
+        Opening::App => {
+            reveal_in_finder(path);
+            return false;
+        }
     }
-    Ok(())
+    true
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1405,6 +1434,7 @@ impl App {
             search: None,
             composer: None,
             reader: None,
+            shell: None,
             reviews: HashMap::new(),
             chip_seq: 0,
             runtime: None,
@@ -2319,6 +2349,8 @@ impl App {
                     self.card_view_asked = None;
                     self.view_data_epoch = Some(view.data_epoch.clone());
                     self.card_view = Some(view);
+                    self.shell_view_arrived();
+                    self.sync_open_views();
                 }
             }
             Msg::ViewCard {
@@ -2614,7 +2646,7 @@ impl App {
         if let Some(k) = key {
             self.reviews.remove(&k);
             if self.reader.as_ref().is_some_and(|reader| reader.key == k) {
-                self.reader = None;
+                self.close_reading();
             }
         }
         self.flash(text);
@@ -2719,7 +2751,7 @@ impl App {
             .or_else(|| self.review_agents.remove(&key))
             .unwrap_or_default();
         if self.reader.as_ref().is_some_and(|reader| reader.key == key) {
-            self.reader = None;
+            self.close_reading();
         }
         self.review_sent = Some(key);
         let sent = if agent.is_empty() {
@@ -2920,6 +2952,10 @@ impl App {
             .is_some_and(|r| r.find.as_ref().is_some_and(|f| f.editing))
         {
             self.find_key(k);
+            return Flow::Go;
+        }
+        if self.shell.as_ref().is_some_and(|shell| shell.map.find.as_ref().is_some_and(|find| find.editing)) {
+            self.map_find_key(k);
             return Flow::Go;
         }
         if self.screen == Screen::Tasks
@@ -3184,6 +3220,7 @@ impl App {
                 acting,
                 review,
                 secret,
+                fields,
                 ..
             } => {
                 if secret {
@@ -3192,6 +3229,9 @@ impl App {
                 let mut input = json!({});
                 if !text.trim().is_empty() {
                     input["text"] = Value::String(text);
+                }
+                if !fields.is_empty() {
+                    input["fields"] = json!(fields);
                 }
                 if allow_attachments && !attachments.is_empty() {
                     let ids = attachments
@@ -3288,7 +3328,12 @@ impl App {
         self.submit_view_request(request, None);
     }
 
-    /// Opens the reader on what is selected.
+    pub(super) fn close_reading(&mut self) {
+        self.reader = None;
+        self.shell = None;
+    }
+
+    /// Opens the reader on what is selected, or the tabs of a card that has them.
     fn open_reader(&mut self) {
         if let Some(view) = self
             .card_view
@@ -3296,16 +3341,79 @@ impl App {
             .filter(|view| self.selected_view_key().as_deref() == Some(view.key.as_str()))
             .cloned()
         {
+            if view.tabs.is_empty() {
+                self.read_card_view(view, None);
+            } else {
+                self.open_shell(view);
+            }
+            return;
+        }
+        self.open_reader_of_detail();
+    }
+
+    pub(super) fn open_shell(&mut self, view: ViewDocument) {
+        let first = view.tabs.first().map(|tab| tab.id.clone());
+        let map = spec_map::map_of(&view, first.as_deref()).map(spec_map::MapState::new);
+        let on_map = map.is_some();
+        self.shell = Some(spec_map::Shell { key: view.key.clone(), tab: 0, map: map.unwrap_or_default(), reader_cursor: 0 });
+        self.reader = None;
+        if !on_map {
+            self.read_card_view(view, first.as_deref());
+        }
+    }
+
+    /// Tab and Shift+Tab: the next tab of the card on screen, or the one before.
+    pub(super) fn switch_tab(&mut self, forward: bool) {
+        let Some(view) = self.card_view.clone().filter(|view| self.shell.as_ref().is_some_and(|shell| shell.key == view.key)) else { return };
+        let count = view.tabs.len();
+        let Some(shell) = self.shell.as_mut().filter(|_| count > 1) else { return };
+        if let Some(reader) = &self.reader {
+            shell.reader_cursor = reader.cursor;
+        }
+        shell.tab = (shell.tab + if forward { 1 } else { count - 1 }) % count;
+        let tab = view.tabs[shell.tab].id.clone();
+        let cursor = shell.reader_cursor;
+        match spec_map::map_of(&view, Some(&tab)) {
+            Some(map) => {
+                self.reader = None;
+                if let Some(shell) = self.shell.as_mut() {
+                    shell.map.settle(map);
+                }
+            }
+            None => {
+                self.read_card_view(view, Some(&tab));
+                if let Some(reader) = self.reader.as_mut() {
+                    reader.cursor = cursor.min(reader.blocks.len().saturating_sub(1));
+                    reader.settle_cursor();
+                }
+            }
+        }
+    }
+
+    fn read_card_view(&mut self, view: ViewDocument, tab: Option<&str>) {
+        {
             let title = view_render::typed_card(&view).map(|card| card.title.clone())
                 .or_else(|| view.title.clone()).unwrap_or_else(|| view.key.clone());
             let mut text = format!("# {title}");
             let mut parts = Vec::new();
             let mut read = Vec::new();
-            for section in &view.sections {
+            let mut options = Vec::new();
+            let on_tab = |section: &&alondra_view_model::Section| tab.is_none() || section.tab.is_none() || section.tab.as_deref() == tab;
+            for section in view.sections.iter().filter(on_tab) {
+                if matches!(section.id.as_str(), "context" | "history") && !options.is_empty() {
+                    read.push(Part::Text(std::mem::take(&mut text)));
+                    read.push(Part::Blocks(std::mem::take(&mut options)));
+                }
                 for item in &section.items {
                     match item {
                         alondra_view_model::Item::Markdown(markdown) => {
-                            if !markdown.text.is_empty() {
+                            if let Some((before, detail)) = view_render::technical_split(&markdown.text) {
+                                text.push_str(&format!("\n\n{before}"));
+                                read.push(Part::Text(std::mem::take(&mut text)));
+                                read.push(Part::Blocks(std::mem::take(&mut options)));
+                                read.push(Part::Blocks(vec![md::Block::toned(tr!("TECHNICAL DETAIL", "DETALLE TÉCNICO"), ratatui::style::Color::DarkGray)]));
+                                text.push_str(detail);
+                            } else if !markdown.text.is_empty() {
                                 text.push_str(&format!("\n\n{}", view_render::report_body(&markdown.text, &title)));
                             }
                         }
@@ -3323,11 +3431,24 @@ impl App {
                             if md::inline_text(&card.title) != md::inline_text(&title) {
                                 text.push_str(&format!("\n\n## {}", card.title));
                             }
+                            if let Some(subject) = view_render::card_subject(card) {
+                                let task = view_render::card_task_id(card);
+                                let block = md::Block::toned(&subject, ratatui::style::Color::DarkGray);
+                                read.push(Part::Text(std::mem::take(&mut text)));
+                                read.push(Part::Blocks(vec![match task {
+                                    Some(task) => block.opening(md::Target { kind: md::TargetKind::View, url: format!("task:{}", task.0), label: subject }),
+                                    None => block,
+                                }]));
+                            }
+                            options = card.actions.iter().take(view_render::BUTTONS).enumerate().map(|(index, action)| {
+                                let words = action.disabled_reason.as_ref().filter(|_| !action.enabled).or(action.description.as_ref());
+                                md::Block::choice(&(index + 1).to_string(), view_render::role_color(action.role, action.enabled), &action.label, words.map(String::as_str))
+                            }).collect();
                             if let Some(why) = card.why.as_ref().filter(|why| !why.is_empty()) {
                                 text.push_str(&format!("\n\n{why}"));
                             }
                             for context in &card.context {
-                                if context.text != card.title {
+                                if context.text != card.title && !card.meta.as_ref().is_some_and(|meta| meta.contains(&context.text)) {
                                     text.push_str(&format!("\n\n{}", context.text));
                                 }
                             }
@@ -3368,6 +3489,7 @@ impl App {
                 }
             }
             read.push(Part::Text(text));
+            read.push(Part::Blocks(options));
             read.append(&mut parts);
             let parts = read;
             for part in &parts {
@@ -3380,6 +3502,7 @@ impl App {
             let first_card = view
                 .sections
                 .iter()
+                .filter(on_tab)
                 .flat_map(|section| section.items.iter())
                 .find_map(|item| match item {
                     alondra_view_model::Item::Card(card) => Some(card),
@@ -3402,7 +3525,9 @@ impl App {
                 .map(|line| line.text.clone())
                 .unwrap_or_default();
             let task_id = first_card.and_then(view_render::card_task_id);
+            let header = first_card.map(view_render::card_header).unwrap_or_default();
             self.reader = Some(Reader {
+                header,
                 key: Key(view.key),
                 agent,
                 task_id,
@@ -3424,8 +3549,10 @@ impl App {
                 folds: BTreeSet::new(),
             });
             self.rebuild_reader();
-            return;
         }
+    }
+
+    fn open_reader_of_detail(&mut self) {
         if let Some(card) = self
             .card_view
             .as_ref()
@@ -3463,6 +3590,7 @@ impl App {
                 }
             }
             self.reader = Some(Reader {
+                header: view_render::card_header(&card),
                 key,
                 agent,
                 task_id,
@@ -3496,6 +3624,7 @@ impl App {
         for part in &r.parts {
             match part {
                 Part::Text(t) => blocks.extend(md::parse(t)),
+                Part::Blocks(ready) => blocks.extend(ready.iter().cloned()),
                 Part::Sheet(item) => match item.as_ref() {
                     alondra_view_model::Item::SpecSheet(spec) => blocks.extend(sheet::spec_blocks(spec, &r.folds)),
                     alondra_view_model::Item::DecisionSheet(decision) => blocks.extend(sheet::decision_blocks(decision)),
@@ -3509,7 +3638,7 @@ impl App {
                         label: name.clone(),
                     };
                     if !files::read_up_front(*kind) {
-                        blocks.push(Block::para(&files::not_read(*kind, *size)).opening(opens));
+                        blocks.push(Block::para(&files::not_read(name, *kind, *size)).opening(opens));
                         continue;
                     }
                     if *kind == Some(alondra_view_model::AttachmentKind::Image) || (self.pictures.has(route) && !self.files.contains_key(route)) {
@@ -3518,7 +3647,7 @@ impl App {
                     }
                     match self.files.get(route) {
                         Some(Ok(files::FileBody::Text(text))) => blocks.extend(md::parse(text)),
-                        Some(Ok(body)) => blocks.push(Block::para(&files::not_text(body, *size)).opening(opens)),
+                        Some(Ok(body)) => blocks.push(Block::para(&files::not_text(name, body, *size)).opening(opens)),
                         Some(Err(e)) => blocks.push(Block::para(&trf!(
                             "Could not load the file: {e}",
                             "No he podido cargar el fichero: {e}"
@@ -3596,7 +3725,7 @@ impl App {
         let screens = self.view_navigation.len();
         let _ = self.view_action_key(k);
         if self.view_navigation.len() > screens {
-            self.reader = None;
+            self.close_reading();
         }
         if has_review
             && let Some(review) = self.reviews.get(&key)
@@ -3816,7 +3945,10 @@ impl App {
 
     fn use_stored_or_link(&mut self, target: &md::Target, how: Opening) {
         let label = md::one_line(&target.label);
-        if let Some(route) = target.stored() {
+        if target.kind == md::TargetKind::View {
+            self.reader = None;
+            self.navigate_view(&target.url);
+        } else if let Some(route) = target.stored() {
             let name = match crate::doc_images::stored_image(route) {
                 Some(reference) => reference.rsplit('/').next().unwrap_or(reference).to_owned(),
                 None => target.label.clone(),
@@ -3825,7 +3957,8 @@ impl App {
             self.pending(trf!("Downloading “{label}”…", "Bajando «{label}»…"));
             self.spawn(move |tx, mac| {
                 let _ = tx.send(match open_stored(mac, &name, &route, how) {
-                    Ok(()) => Msg::Opened(trf!("Opened “{label}”", "Abierto «{label}»")),
+                    Ok(true) => Msg::Opened(trf!("Opened “{label}”", "Abierto «{label}»")),
+                    Ok(false) => Msg::Opened(trf!("Shown in the Finder: “{label}”", "Mostrado en el Finder: «{label}»")),
                     Err(e) => Msg::SyncError(trf!(
                         "Could not open {name}: {e}",
                         "No he podido abrir {name}: {e}"
@@ -3860,23 +3993,31 @@ impl App {
             ));
             return;
         }
-        match local_path(path) {
-            Ok(path) => {
-                open_with_mac(&path.to_string_lossy());
-                self.flash(trf!("Opened “{label}”", "Abierto «{label}»"));
-            }
-            Err(PathProblem::Missing) => self.fail(trf!(
+        let Some(found) = local_path(path) else {
+            self.fail(trf!(
                 "{label} does not exist on this Mac",
                 "{label} no existe en este Mac"
-            )),
-            Err(PathProblem::Runs) => self.fail(trf!(
-                "{label} is a program: it is not opened from a document",
-                "{label} es un programa: no se abre desde un documento"
-            )),
-        }
+            ));
+            return;
+        };
+        let target = found.to_string_lossy();
+        let opened = if runs_or_holds_files(&found) {
+            reveal_in_finder(&target);
+            false
+        } else {
+            hand_to_mac(&target, Opening::App)
+        };
+        self.flash(if opened {
+            trf!("Opened “{label}”", "Abierto «{label}»")
+        } else {
+            trf!("Shown in the Finder: “{label}”", "Mostrado en el Finder: «{label}»")
+        });
     }
 
     fn comment_block(&mut self) {
+        if self.request_change_on_passage() {
+            return;
+        }
         let Some(r) = self.reader.as_ref() else {
             return;
         };
@@ -3977,6 +4118,7 @@ impl App {
                     acting: Some(acting),
                     review: Some(key.clone()),
                     secret: false,
+                    fields: Default::default(),
                 },
                 &text,
             );

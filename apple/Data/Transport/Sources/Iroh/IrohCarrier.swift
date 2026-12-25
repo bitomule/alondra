@@ -1,4 +1,5 @@
 // implements: app-resend
+// implements: phone-connection
 import AlondraContract
 import CryptoKit
 import Foundation
@@ -17,6 +18,8 @@ public actor IrohCarrier: EnvelopeCarrier {
         case lost
         /// Connected again after a `lost`.
         case recovered(ConnectionRoute?)
+        /// The app left the foreground and holds no connection any more. Nothing failed.
+        case released
     }
 
     private let dialer: any IrohDialer
@@ -31,6 +34,7 @@ public actor IrohCarrier: EnvelopeCarrier {
     private let rebindAfterFailures: Int
     private let lingerAfterUse: Duration
     private let retryDelays: [Duration]
+    private let silenceLimit: Duration
     private let clock = ContinuousClock()
     private var observer: (@Sendable (Event) -> Void)?
     private var link: (any IrohLink)?
@@ -47,7 +51,14 @@ public actor IrohCarrier: EnvelopeCarrier {
     private var wasLost = false
     private var inUse = 0
     private var linger: Task<Void, Never>?
+    /// The one attempt to connect being made, from its dial until its hello is answered.
+    private var attempt: UUID?
+    private var endpointDialed = false
+    /// The connection was let go in the background: its endpoint may have died while the app slept.
+    private var endpointSlept = false
+    private var lastHeard: ContinuousClock.Instant?
 
+    /// `silenceLimit` is how long the Mac keeps a connection it hears nothing on (QUIC's idle timeout).
     /// `prepare` runs before dialing an address that goes through the relay: the iroh relay
     /// admits only endpoints the Alondra relay knows.
     public init(dialer: any IrohDialer, macID: String, deviceID: String, signing: P256.Signing.PrivateKey,
@@ -56,7 +67,8 @@ public actor IrohCarrier: EnvelopeCarrier {
                 connectWait: Duration = .seconds(5), dialTimeout: Duration = .seconds(10),
                 attemptTimeouts: [Duration] = [.seconds(4), .seconds(6)], rebindAfterFailures: Int = 3,
                 lingerAfterUse: Duration = .seconds(3),
-                retryDelays: [Duration] = [.seconds(5)]) {
+                retryDelays: [Duration] = [.seconds(5)],
+                silenceLimit: Duration = .seconds(30)) {
         self.dialer = dialer
         self.macID = macID
         self.deviceID = deviceID
@@ -69,6 +81,7 @@ public actor IrohCarrier: EnvelopeCarrier {
         self.rebindAfterFailures = rebindAfterFailures
         self.lingerAfterUse = lingerAfterUse
         self.retryDelays = retryDelays
+        self.silenceLimit = silenceLimit
     }
 
     public func observe(_ observer: @escaping @Sendable (Event) -> Void) {
@@ -85,10 +98,11 @@ public actor IrohCarrier: EnvelopeCarrier {
     var requestsWaitingForConnection: Int { waiters.count }
 
     /// The app came to the foreground: connect now and stay connected. A connection a request
-    /// opened in the background is kept.
+    /// opened in the background is kept, unless the Mac has already given it up while the app slept.
     public func start() {
         guard !running, !shut else { return }
         running = true
+        letGoOfASilentLink()
         linger?.cancel()
         linger = nil
         startedAt = liveLink == nil ? clock.now : nil
@@ -104,6 +118,7 @@ public actor IrohCarrier: EnvelopeCarrier {
         running = false
         startedAt = nil
         if !shut, inUse > 0 {
+            if liveLink == nil { observer?(.released) }
             if !connectingNow, link == nil, let keeper {
                 keeper.cancel()
                 self.keeper = nil
@@ -119,10 +134,21 @@ public actor IrohCarrier: EnvelopeCarrier {
         connectingNow = false
         startedAt = nil
         resolveWaiters(nil)
+        endpointSlept = true
         let closing = link
         link = nil
         currentRoute = nil
+        observer?(.released)
         await closing?.close()
+    }
+
+    private func letGoOfASilentLink() {
+        guard let silent = link, let lastHeard, lastHeard.duration(to: clock.now) > silenceLimit else { return }
+        link = nil
+        currentRoute = nil
+        endpointSlept = true
+        observer?(.released)
+        Task { await silent.close() }
     }
 
     /// The network changed: the connection migrates by itself, but a reconnect waiting out a
@@ -140,7 +166,8 @@ public actor IrohCarrier: EnvelopeCarrier {
         let old = link
         link = nil
         currentRoute = nil
-        await dialer.networkMoved()
+        endpointSlept = false
+        renewEndpoint()
         keepConnected()
         await old?.close()
     }
@@ -188,6 +215,7 @@ public actor IrohCarrier: EnvelopeCarrier {
                 if attempt + 1 < attempts { continue }
                 throw IrohCarrierError.noAnswer
             }
+            if link === self.link { lastHeard = clock.now }
             guard lifetime.isActive else { throw CancellationError() }
             return try Self.answer(reply, open: open, mutation: mutation)
         }
@@ -262,7 +290,7 @@ public actor IrohCarrier: EnvelopeCarrier {
 
     private func dialOnDemand(_ current: Int) async -> (any IrohLink)? {
         let asked = clock.now
-        let connected = await connectOnce()
+        let connected = await connectOnce(for: current)
         onDemandDial = nil
         guard generation == current, !shut else {
             await connected?.close()
@@ -277,6 +305,7 @@ public actor IrohCarrier: EnvelopeCarrier {
         linger?.cancel()
         linger = nil
         link = connected
+        lastHeard = clock.now
         currentRoute = connected.path().route
         if running {
             connectingNow = false
@@ -308,6 +337,8 @@ public actor IrohCarrier: EnvelopeCarrier {
         link = nil
         currentRoute = nil
         linger = nil
+        endpointSlept = true
+        observer?(.released)
         await closing.close()
     }
 
@@ -328,6 +359,8 @@ public actor IrohCarrier: EnvelopeCarrier {
         if running {
             wasLost = true
             observer?(.lost)
+        } else {
+            observer?(.released)
         }
         Task { await dropped.close() }
         if running { keepConnected() }
@@ -352,10 +385,10 @@ public actor IrohCarrier: EnvelopeCarrier {
         while running || inUse > 0, generation == current, !shut, !Task.isCancelled {
             if liveLink == nil {
                 connectingNow = true
-                if failures >= rebindAfterFailures, failures % rebindAfterFailures == 0 {
-                    await dialer.networkMoved()
+                if failures >= rebindAfterFailures, failures % rebindAfterFailures == 0, endpointDialed {
+                    renewEndpoint()
                 }
-                let connected = await connectOnce(timeout: attemptTimeouts.indices.contains(failures) ? attemptTimeouts[failures] : nil)
+                let connected = await connectOnce(for: current, timeout: attemptTimeouts.indices.contains(failures) ? attemptTimeouts[failures] : nil)
                 guard running || inUse > 0, generation == current, !shut else {
                     if generation == current {
                         connectingNow = false
@@ -395,6 +428,7 @@ public actor IrohCarrier: EnvelopeCarrier {
 
     private func adopt(_ connected: any IrohLink) {
         link = connected
+        lastHeard = clock.now
         currentRoute = connected.path().route
         if wasLost {
             wasLost = false
@@ -408,7 +442,9 @@ public actor IrohCarrier: EnvelopeCarrier {
 
     /// A dial that has not answered in a few seconds is stuck more often than slow: the ones that
     /// worked on mobile data answered in under two, so the first attempts give up early.
-    private func connectOnce(timeout: Duration? = nil) async -> (any IrohLink)? {
+    /// One that is given up on, or replaced by a newer one, ends there with its endpoint, so it can
+    /// never connect later beside the one that took its place.
+    private func connectOnce(for current: Int, timeout: Duration? = nil) async -> (any IrohLink)? {
         let timeout = min(timeout ?? dialTimeout, dialTimeout)
         guard let mac = await address(), let macEndpoint = IrohIdentity.endpointBytes(mac.endpointID) else { return nil }
         if mac.relay != nil, prepared != mac {
@@ -420,10 +456,16 @@ public actor IrohCarrier: EnvelopeCarrier {
             hello = try IrohHello.message(macID: macID, deviceID: deviceID, deviceEndpoint: dialer.endpointID,
                                           macEndpoint: macEndpoint, signing: signing)
         } catch { return nil }
+        guard generation == current, !shut else { return nil }
+        let id = beginAttempt()
+        defer { if attempt == id { attempt = nil } }
         let dialer = dialer
         let link: any IrohLink
         do { link = try await Deadline.run(within: timeout) { try await dialer.dial(mac) } }
-        catch { return nil }
+        catch {
+            if attempt == id, error is DeadlineExceeded || error is CancellationError { renewEndpoint() }
+            return nil
+        }
         do {
             let reply = try await Deadline.run(within: timeout) {
                 try await link.exchange(hello, answerLimit: 4096)
@@ -432,5 +474,21 @@ public actor IrohCarrier: EnvelopeCarrier {
         } catch {}
         await link.close()
         return nil
+    }
+
+    private func beginAttempt() -> UUID {
+        if attempt != nil || endpointSlept { renewEndpoint() }
+        endpointSlept = false
+        let id = UUID()
+        attempt = id
+        endpointDialed = true
+        return id
+    }
+
+    private func renewEndpoint() {
+        attempt = nil
+        endpointDialed = false
+        guard !shut else { return }
+        dialer.renew()
     }
 }

@@ -48,7 +48,7 @@ analysis, compiling, test and queue-wait seconds. It empties this checkout's Baz
 `build`, `run` and `test` compile Rust at opt-level 0
 (`build --@rules_rust//rust/settings:extra_rustc_flags` in `.bazelrc`), so going from one to another
 recompiles nothing; Swift and C stay at `-c opt`, where the Apple suites pass, and CI and release empty
-the flag. `make install` and the measurements (`make load-bench`, `soak`, `views-measure`) empty it
+the flag. `make install` and the measurement `make views-measure` empty it
 too. A test that counts the instructions or memory of optimized Rust goes through `opt_test_of`
 (`bazel/rules/opt_test.bzl`), which builds it without the flag.
 
@@ -329,7 +329,7 @@ generated from the BUILD files: `bazel run //tools:test_execs -- write` rewrites
 | `/usr/bin/xcrun` | `//:sourcekit_lsp_workspace_test` | The test starts the real SourceKit-LSP through `xcrun`. |
 | `/usr/sbin/diskutil` | `//crates/system:system_test` | The disk checks ask `diskutil` about volumes. |
 | `/usr/sbin/pkgutil` | `//deploy/apple:prepare_test` | The Apple release script checks the package it built. |
-| `path:claude` | `//:plugin_validate_test` | The node mod's tests run with the Claude Code on PATH (`claude plugin test`). |
+| `path:claude` | `//:plugin_validate_test` | The plugin check runs `claude plugin validate` with the Claude Code on PATH. |
 | (none: not guarded) | `//apple/...` | Swift tests drive simulators, `xcodebuild` and the Xcode tools; they run without the guard. |
 | (none: not guarded) | `//tests/...` | The opt-in suites run real daemons, relays and the native Claude on request; they run without the guard. |
 | (none: not guarded) | every `rust_doc_test` | rustdoc compiles each example with the C toolchain and runs it from its own temporary folder; doctests run without the guard. |

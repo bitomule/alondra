@@ -8,7 +8,8 @@ pub use alondra_core::metrics::report::KEY;
 
 const SUMMARY: &[Metric] = &[Metric::Tasks, Metric::Clean, Metric::ChangeRounds, Metric::ValidationSentBack,
     Metric::SentBackFailingSuite, Metric::ScenariosFailedTwice, Metric::Interventions, Metric::Reopened, Metric::Relaunched,
-    Metric::Cancelled, Metric::TokensPerMergedTask, Metric::TurnsPerValidationRound, Metric::TurnsPerSession, Metric::LongSessions];
+    Metric::Cancelled, Metric::TokensPerMergedTask, Metric::TurnsPerValidationRound, Metric::TurnsPerSession, Metric::LongSessions,
+    Metric::Answers, Metric::AnswerWait, Metric::ColdAnswerResumes];
 const COST: &[Metric] = &[Metric::CostTotal, Metric::CostPerTask, Metric::MedianCostPerTask, Metric::CostPerPr,
     Metric::CostPerLine, Metric::CostPerSession];
 const TOKENS_AND_STEPS: &[Metric] = &[Metric::InputTokens, Metric::OutputTokens, Metric::CacheReadTokens,
@@ -42,6 +43,9 @@ pub fn label(metric: Metric, lang: Lang) -> &'static str {
         Metric::TurnsPerValidationRound => t!(lang, "Turns per validation round (average)", "Turnos por ronda de validación (media)"),
         Metric::TurnsPerSession => t!(lang, "Turns per session (median)", "Turnos por sesión (mediana)"),
         Metric::LongSessions => t!(lang, "Sessions over 300 turns", "Sesiones de más de 300 turnos"),
+        Metric::Answers => t!(lang, "Answers", "Respuestas"),
+        Metric::AnswerWait => t!(lang, "Wait after an answer (median)", "Espera tras una respuesta (mediana)"),
+        Metric::ColdAnswerResumes => t!(lang, "Cold resumes after an answer", "Reanudaciones en frío tras una respuesta"),
         Metric::CostTotal => t!(lang, "Total", "Total"),
         Metric::CostPerTask => t!(lang, "Per task (average)", "Por tarea (media)"),
         Metric::MedianCostPerTask => t!(lang, "Per task (median)", "Por tarea (mediana)"),

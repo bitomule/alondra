@@ -285,6 +285,12 @@ fn tui_shots() {
                 std::fs::write(out.join(format!("30-stack-card-{number}-light-{name}.html")), light_page(&mut app)).unwrap();
             }
         }
+        let mut codex_cut = app_with_the_pr_card(lang);
+        let mut card = view_fixture(if es { "card-codex-cut-es-tui.json" } else { "card-codex-cut-tui.json" });
+        card["key"] = format!("card:{CARD}").into();
+        codex_cut.on_msg(Msg::ViewCard { key: format!("card:{CARD}"), result: Ok(serde_json::from_value(card).unwrap()) });
+        std::fs::write(out.join(format!("24-codex-cut-{name}.html")), page(&mut codex_cut)).unwrap();
+        std::fs::write(out.join(format!("24-codex-cut-light-{name}.html")), light_page(&mut codex_cut)).unwrap();
         let mut joined = answered(lang, Outcome::refused(&Refusal::PrSuperseded, view_lang));
         let mut not_checked = answered(lang, Outcome::refused(&Refusal::PrNotCheckedYet, view_lang));
         for (shot, app) in [("13-pr-uncheckable", &mut uncheckable), ("14-joined-copy-refused", &mut joined), ("15-not-checked-yet-refused", &mut not_checked)] {

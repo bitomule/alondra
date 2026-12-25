@@ -29,6 +29,9 @@ pub struct LiveSnapshot {
     pub update: Option<Notice>,
     #[serde(default)]
     pub gauges: Vec<Gauge>,
+    /// The Mac's name, for the header of a card.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mac_name: Option<String>,
     #[serde(default)]
     pub inbox_times: Vec<InboxTime>,
     #[serde(default)]
@@ -342,7 +345,7 @@ pub struct LiveNode {
     pub state_since: Option<String>,
     pub last_message: Option<String>,
     pub last_message_at: Option<String>,
-    /// The rest is what the node mod reports.
+    /// The rest is what the node's host reports.
     #[serde(default)]
     pub last_turn_aborted: bool,
     #[serde(default)]

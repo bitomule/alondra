@@ -11,11 +11,17 @@
       "id": "waiting",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Node · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "content_row": {
             "icon": "action",
             "kind": "command",
             "label": "Command",
-            "summary": "- `rm` / `clean`: borra ficheros sin pasar por la papelera"
+            "summary": "rm shared/secret"
           },
           "context": [
             {
@@ -44,11 +50,12 @@
             "kind": "view"
           },
           "meta": "Clean up and resolve the merge",
-          "need": "Allow this action",
+          "need": "Delete files for good",
           "state": {
             "text": "Blocks Clean up and resolve the merge",
             "tone": "warning"
           },
+          "subtitle": "They do not go to the Trash.",
           "timestamps": [
             {
               "at": "2026-11-15T09:01:10.000+00:00",
@@ -56,16 +63,22 @@
               "role": "created"
             }
           ],
-          "title": "⚠️ destructivo · Bash: rm shared/secret",
-          "title_is_separate": true,
-          "type": "card"
+          "title": "Delete files for good",
+          "type": "card",
+          "why": "They do not go to the Trash."
         },
         {
+          "badges": [
+            {
+              "text": "Node · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "content_row": {
             "icon": "action",
             "kind": "command",
             "label": "Command",
-            "summary": "- `rm` / `clean`: borra ficheros sin pasar por la papelera"
+            "summary": "rm src/a.rs"
           },
           "context": [
             {
@@ -94,11 +107,12 @@
             "kind": "view"
           },
           "meta": "Review the merge",
-          "need": "Allow this action",
+          "need": "Delete files for good",
           "state": {
             "text": "Blocks Review the merge",
             "tone": "warning"
           },
+          "subtitle": "They do not go to the Trash.",
           "timestamps": [
             {
               "at": "2026-11-15T09:01:40.000+00:00",
@@ -106,9 +120,9 @@
               "role": "created"
             }
           ],
-          "title": "⚠️ destructivo · Bash: rm src/a.rs",
-          "title_is_separate": true,
-          "type": "card"
+          "title": "Delete files for good",
+          "type": "card",
+          "why": "They do not go to the Trash."
         }
       ],
       "title": "Waiting for You"
@@ -121,6 +135,7 @@
           "actions": [
             {
               "attachments": false,
+              "description": "It runs this once; next time it asks again",
               "enabled": true,
               "id": "ans:decision-t1-1-12@<revision>",
               "input": {
@@ -137,7 +152,7 @@
             },
             {
               "attachments": false,
-              "description": "Only `rm shared/secret`, run from the task's worktree, until the task ends. Any other command, path or branch asks again.",
+              "description": "This command, run from the task's worktree, stops asking until the task ends. Any other command, path or branch asks again.",
               "enabled": true,
               "id": "ans:decision-t1-1-12@<revision>",
               "input": {
@@ -154,6 +169,7 @@
             },
             {
               "attachments": false,
+              "description": "It does not run; the node looks for another way",
               "enabled": true,
               "id": "ans:decision-t1-1-12@<revision>",
               "input": {
@@ -169,11 +185,17 @@
               "style": "secondary"
             }
           ],
+          "badges": [
+            {
+              "text": "Node · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "content_row": {
             "icon": "action",
             "kind": "command",
             "label": "Command",
-            "summary": "- `rm` / `clean`: borra ficheros sin pasar por la papelera"
+            "summary": "rm shared/secret"
           },
           "context": [
             {
@@ -202,7 +224,7 @@
             "kind": "view"
           },
           "meta": "Clean up and resolve the merge",
-          "need": "Allow this action",
+          "need": "Delete files for good",
           "reply": {
             "attachments": true,
             "enabled": true,
@@ -225,6 +247,7 @@
             "text": "Blocks Clean up and resolve the merge",
             "tone": "warning"
           },
+          "subtitle": "They do not go to the Trash.",
           "timestamps": [
             {
               "at": "2026-11-15T09:01:10.000+00:00",
@@ -232,9 +255,9 @@
               "role": "created"
             }
           ],
-          "title": "⚠️ destructivo · Bash: rm shared/secret",
-          "title_is_separate": true,
-          "type": "card"
+          "title": "Delete files for good",
+          "type": "card",
+          "why": "They do not go to the Trash."
         }
       ]
     }
@@ -243,6 +266,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"

@@ -9,6 +9,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::keys::{Cmd, Motion};
 use super::{App, Flow, Key, Pane, Screen, Target, view_render};
+use super::spec_map::MapMove;
 
 #[derive(Clone, Debug)]
 pub(super) enum Act {
@@ -64,6 +65,14 @@ pub(super) enum Act {
     ScreenAction(Box<Action>, Option<String>),
     RowAction(Box<Action>),
     ReaderClose,
+    ShellTab,
+    MapInto,
+    MapOut,
+    MapEnter,
+    MapBack,
+    MapFind,
+    MapNext,
+    MapOpen,
     ReaderFind,
     ReaderFindNext,
     ReaderFindPrev,
@@ -298,7 +307,8 @@ impl App {
 
     /// Whether a text box of the TUI takes the keys, so its screen offers none.
     fn typing_in_a_box(&self) -> bool {
-        let finding = self.reader.as_ref().is_some_and(|r| r.find.as_ref().is_some_and(|find| find.editing));
+        let finding = self.reader.as_ref().is_some_and(|r| r.find.as_ref().is_some_and(|find| find.editing))
+            || self.shell.as_ref().is_some_and(|shell| shell.map.find.as_ref().is_some_and(|find| find.editing));
         let searching = self.screen == Screen::Tasks && self.reader.is_none() && !self.schedules_open
             && self.search.is_some();
         (self.composer.is_some() || self.cmdline.is_some() || finding || searching) && self.modal.is_none()
@@ -349,6 +359,8 @@ impl App {
             self.crash_report_bindings(&mut t);
         } else if self.reader.is_some() {
             self.reader_bindings(&mut t);
+        } else if self.shell.is_some() {
+            self.map_bindings(&mut t);
         } else if self.rules.is_some() {
             self.rules_bindings(&mut t);
         } else if self.metrics.is_some() {
@@ -396,6 +408,10 @@ impl App {
         if targets > 0 {
             t.add(vec![char('o'), char('v')], "o", tr!("open", "abrir"), Act::ReaderOpen);
         }
+        let opens_view = r.blocks.get(r.cursor).is_some_and(|block| block.targets.iter().any(|target| target.kind == super::md::TargetKind::View));
+        if opens_view {
+            t.add(vec![plain(KeyCode::Enter)], "⏎", tr!("open the task", "abrir la tarea"), Act::ReaderOpen);
+        }
         if r.blocks.get(r.cursor).is_some_and(|block| block.targets.iter().any(|target| target.stored().is_some())) && self.target.is_local() {
             t.help(vec![char('p')], "p", tr!("preview the file (Quick Look)", "ver el archivo (Quick Look)"), Act::ReaderPreview);
         }
@@ -407,7 +423,11 @@ impl App {
             t.help(vec![char('L')], "Shift+L", tr!("copy the link, path or PR", "copiar el enlace, la ruta o el PR"), Act::ReaderCopyLink);
         }
         if r.blocks.get(r.cursor).is_some_and(|block| block.commentable()) {
-            t.add(vec![char('c'), plain(KeyCode::Enter)], "c", tr!("comment", "comentar"), Act::ReaderComment);
+            let mut comment = vec![char('c')];
+            if !opens_view {
+                comment.push(plain(KeyCode::Enter));
+            }
+            t.add(comment, "c", tr!("comment", "comentar"), Act::ReaderComment);
         }
         t.add(vec![char('C')], "Shift+C", tr!("general comment", "comentario general"), Act::ReaderGeneral);
         let review = self.reviews.get(&r.key).filter(|review| !review.is_empty());
@@ -415,6 +435,9 @@ impl App {
             t.add(vec![char('d')], "d", tr!("delete comment", "borrar comentario"), Act::ReaderDelete);
         }
         let view = self.card_view.as_ref().filter(|view| view.key == r.key.0);
+        if let Some(send) = view.filter(|_| self.shell.is_some()).and_then(|view| super::spec_map::map_action(view, "send")).filter(|send| send.enabled) {
+            t.add(vec![char('s')], "s", super::md::inline_text(&send.label), Act::Server(Box::new(send), None));
+        }
         let sends = match view {
             Some(view) => self.review_action(view).is_some(),
             None => review.is_some() && r.task_id.is_some(),
@@ -440,6 +463,9 @@ impl App {
         if opens_image {
             t.add(vec![char('o')], "o", tr!("open the image", "abrir la imagen"), Act::ReaderOpen);
         }
+        if self.shell.as_ref().is_some_and(|shell| shell.key == r.key.0) {
+            t.add(vec![plain(KeyCode::Tab), plain(KeyCode::BackTab)], "Tab", tr!("next tab", "otra pestaña"), Act::ShellTab);
+        }
         let mut close = vec![char('h'), plain(KeyCode::Left)];
         if !opens_image {
             close.insert(0, char('o'));
@@ -448,6 +474,57 @@ impl App {
             close.insert(0, plain(KeyCode::Esc));
         }
         t.add(close, if r.find.is_none() { "Esc" } else { "h" }, tr!("back", "volver"), Act::ReaderClose);
+    }
+
+    /// The keys of the map of a card's specs: moving, opening and closing, searching, the actions
+    /// of the selected node with the keys the daemon gives them, and the card's own buttons.
+    fn map_bindings(&self, t: &mut Table) {
+        let Some(shell) = self.shell.as_ref() else { return };
+        let Some(view) = self.card_view.as_ref().filter(|view| view.key == shell.key) else { return };
+        let Some(map) = shell.map(view) else { return };
+        let state = &shell.map;
+        t.add(selection_keys(), "j/k", tr!("move", "mover"), Act::Move);
+        let send = super::spec_map::map_action(view, "send").filter(|send| send.enabled);
+        if let Some(send) = &send {
+            t.add(vec![char('s')], "s", super::md::inline_text(&send.label), Act::Server(Box::new(send.clone()), None));
+        }
+        if send.is_none() || state.wide || state.reading {
+            t.add(page_keys(), "PgDn/PgUp", tr!("scroll the detail", "desplazar el detalle"), Act::Move);
+        }
+        t.add(vec![char('l'), plain(KeyCode::Right)], "l", tr!("open", "abrir"), Act::MapInto);
+        t.add(vec![char('h'), plain(KeyCode::Left)], "h", tr!("close", "cerrar"), Act::MapOut);
+        t.add(vec![plain(KeyCode::Enter)], "⏎", tr!("open", "abrir"), Act::MapEnter);
+        t.add(vec![char('/')], "/", tr!("search", "buscar"), Act::MapFind);
+        if state.find.is_some() {
+            t.add(vec![char('n')], "n", tr!("next match", "siguiente"), Act::MapNext);
+        }
+        if view.tabs.len() > 1 {
+            t.add(vec![plain(KeyCode::Tab), plain(KeyCode::BackTab)], "Tab", tr!("next tab", "otra pestaña"), Act::ShellTab);
+        }
+        if state.node(map).is_some_and(|node| super::spec_map::detail_opens(node)) {
+            t.add(vec![char('o')], "o", tr!("open the mockup", "abrir el mockup"), Act::MapOpen);
+        }
+        if let Some(node) = state.node(map) {
+            let from_blocks = node.blocks.iter().flat_map(|block| match block {
+                alondra_view_model::MapBlock::Requested { actions, .. } => actions.as_slice(),
+                _ => &[],
+            });
+            for action in node.actions.iter().chain(from_blocks).chain(&map.actions).filter(|action| action.enabled && send.as_ref().is_none_or(|send| send.id != action.id)) {
+                if let Some(key) = action.key.as_deref().and_then(hinted) {
+                    let option = super::inbox::only_option(action).map(Box::new);
+                    t.add(vec![key], "", super::md::inline_text(&action.label), Act::Server(Box::new(action.clone()), option));
+                }
+            }
+        }
+        self.answer_bindings(t, view, false);
+        let back = if state.find.is_some() {
+            tr!("end the search", "terminar la búsqueda")
+        } else if state.reading && !state.wide {
+            tr!("back to the tree", "volver al árbol")
+        } else {
+            tr!("back", "volver")
+        };
+        t.add(vec![plain(KeyCode::Esc)], "Esc", back, Act::MapBack);
     }
 
     /// The buttons and actions of the document on screen. In the reader the digits answer, so the
@@ -765,6 +842,8 @@ impl App {
                     report.step(motion);
                 } else if self.reader.is_some() {
                     self.reader_cmd(Cmd::Move(motion));
+                } else if self.shell.is_some() {
+                    self.map_move(MapMove::Motion(motion));
                 } else if let Some(rules) = self.rules.as_mut() {
                     rules.step(motion);
                 } else if let Some(screen) = self.metrics.as_mut() {
@@ -885,7 +964,15 @@ impl App {
                 let selected = self.sel.clone().unwrap_or_else(|| Key(home.key.clone()));
                 return self.run_view_action(&action, None, &selected, epoch);
             }
-            Act::ReaderClose => self.reader = None,
+            Act::ReaderClose => self.close_reading(),
+            Act::ShellTab => self.switch_tab(key.code != KeyCode::BackTab),
+            Act::MapInto => self.map_move(MapMove::Into),
+            Act::MapOut => self.map_move(MapMove::Out),
+            Act::MapEnter => self.map_move(MapMove::Enter),
+            Act::MapBack => self.map_back(),
+            Act::MapFind => self.map_find_start(),
+            Act::MapNext => self.map_move(MapMove::Next),
+            Act::MapOpen => self.map_open_mockup(),
             Act::ReaderFind => {
                 if let Some(reader) = self.reader.as_mut() {
                     reader.find = Some(super::Find { input: super::TextInput::default(), editing: true });

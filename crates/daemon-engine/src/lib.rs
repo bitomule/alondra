@@ -92,7 +92,6 @@ mod silent_blocks;
 pub mod plan_reviews;
 pub mod report_held_card;
 pub use alondra_daemon_engine_model::reply;
-pub mod sdk_handover;
 pub use alondra_daemon_engine_model::settings_file;
 pub mod start_failures;
 pub mod task_context;

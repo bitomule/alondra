@@ -18,6 +18,7 @@
               "actions": [
                 {
                   "attachments": false,
+                  "description": "Alondra starts its session again where it left off",
                   "enabled": true,
                   "id": "ans:host-lost-t1-<revision>@<revision>",
                   "input": {
@@ -33,6 +34,7 @@
                 },
                 {
                   "attachments": false,
+                  "description": "The task ends and its execution is closed",
                   "enabled": true,
                   "id": "ans:host-lost-t1-<revision>@<revision>",
                   "input": {
@@ -47,12 +49,12 @@
                   "style": "secondary"
                 }
               ],
-              "content_row": {
-                "icon": "document",
-                "kind": "document",
-                "label": "Details",
-                "summary": "Alondra could not continue this task. Try again to resume i…"
-              },
+              "badges": [
+                {
+                  "text": "Alondra · Ana's Mac",
+                  "tone": "neutral"
+                }
+              ],
               "context": [
                 {
                   "icon": "task",
@@ -79,8 +81,8 @@
                 "key": "card:host-lost-t1-<revision>",
                 "kind": "view"
               },
-              "meta": "Alondra",
-              "need": "Resolve the problem",
+              "meta": "Add the CSV export",
+              "need": "Sign in to Antigravity outside Alondra",
               "reply": {
                 "attachments": true,
                 "enabled": true,
@@ -111,55 +113,10 @@
                 }
               ],
               "title": "Sign in to Antigravity outside Alondra",
-              "title_is_separate": true,
               "type": "card",
               "why": "Antigravity refused this task's account before taking its input: it is not signed in, or its key was refused. Sign in with the command Accounts shows for it, or set its key, then press Try again."
             }
           ]
-        },
-        {
-          "collapsed": false,
-          "id": "content",
-          "items": [
-            {
-              "commentable": false,
-              "text": "Alondra could not continue this task. Try again to resume it, or cancel the task.",
-              "truncated": false,
-              "type": "markdown"
-            },
-            {
-              "commentable": false,
-              "text": "Try again\n\nAlondra starts its session again where it left off",
-              "truncated": false,
-              "type": "markdown"
-            },
-            {
-              "commentable": false,
-              "text": "Cancel the task\n\nThe task ends and its execution is closed",
-              "truncated": false,
-              "type": "markdown"
-            }
-          ]
-        },
-        {
-          "collapsed": false,
-          "id": "context",
-          "items": [
-            {
-              "items": [
-                {
-                  "label": "Task",
-                  "link": {
-                    "key": "task:t1",
-                    "kind": "view"
-                  },
-                  "value": "Add the CSV export"
-                }
-              ],
-              "type": "facts"
-            }
-          ],
-          "title": "Context"
         }
       ],
       "status": {
@@ -284,6 +241,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"

@@ -131,13 +131,6 @@ sh_test(
 )
 
 sh_test(
-    name = "load_bench_test",
-    srcs = ["tests/test_load_bench.py"],
-    data = ["load_bench.py"],
-    timeout = "moderate",
-)
-
-sh_test(
     name = "connection_measurements_test",
     srcs = ["tests/test_connection_measurements.py"],
     data = ["connection_measurements.py"],
@@ -158,6 +151,13 @@ sh_test(
     srcs = ["tests/test_build_files_by_folder.py"],
     data = ["//:tree"],
     timeout = "moderate",
+)
+
+sh_test(
+    name = "demo_captures_test",
+    size = "small",
+    srcs = ["tests/test_demo_captures.py"],
+    data = ["demo_captures.py"],
 )
 
 sh_test(

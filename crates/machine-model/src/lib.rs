@@ -158,7 +158,8 @@ struct Turns<'a> {
 
 impl obligation_watch::World for Turns<'_> {
     fn waits_for_slot(&self, task: &TaskId) -> bool {
-        self.state.waits_for_turn(task) && !self.granted.contains(task)
+        self.state.turn_kept_back(task) && self.state.task_merge_failure(task).is_none()
+            || self.state.waits_for_turn(task) && !self.granted.contains(task)
     }
 
     fn last_output(&self, task: &TaskId) -> Option<Millis> {
@@ -1037,10 +1038,11 @@ impl Machine {
         moved
     }
 
-    /// The engine's rule for a node's turn: one the gate does not hold goes at once, and one it holds
-    /// goes once the gate lets it, or when it fixes a pull request the user accepted.
+    /// The engine's rule for a node's turn: one the gate does not hold goes at once, one it holds
+    /// goes once the gate lets it, one it keeps back until the user answers does not go, and one that
+    /// fixes a pull request the user accepted goes whatever the gate says.
     fn may_take_turn(&self, state: &DomainState, task: &alondra_domain_model::Task) -> bool {
-        !state.waits_for_turn(&task.id) || self.granted.contains(&task.id) || state.task_merge_failure(&task.id).is_some()
+        !state.waits_for_turn(&task.id) && !state.turn_kept_back(&task.id) || self.granted.contains(&task.id) || state.task_merge_failure(&task.id).is_some()
     }
 
     /// A pending input whose turn the gate gave a slot goes to the host, whose session takes it

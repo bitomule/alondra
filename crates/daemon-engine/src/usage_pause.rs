@@ -4,7 +4,7 @@
 //! the accounts' readings do not show yet. When no account has a session at all, the wait has no
 //! time: it ends when the accounts check sees one with a session, never by the clock. Otherwise
 //! one record says until when it lasts; while it stands, the orchestrator starts no
-//! batch, no scheduled launch or node revival calls Claude, and nodes the limit stopped wait for
+//! batch, no scheduled launch calls Claude, and nodes the limit stopped wait for
 //! the machine. When the time comes the daemon resumes: it wakes those nodes, and the batch and
 //! the deferred schedules run again, each once. A limit that is still there when they run
 //! records itself again, later and after a growing backoff.
@@ -13,13 +13,12 @@
 //! (`usage_probe`) finds again a window that ran out, and a pause the user chose comes back from
 //! the answered card, which the domain keeps.
 //!
-//! How a limit shows up (Claude Code docs): a node's `StopFailure` hook with `error_type`
-//! `rate_limit` carries no reset time (code.claude.com/docs/en/hooks), so the reset comes from
-//! the plan windows measured for the account (`usage_probe`) or from the text
-//! "You've hit your session limit · resets 3:45pm" (code.claude.com/docs/en/errors); a `claude -p`
-//! stream says it with a `rate_limit_event` whose `rate_limit_info.status` is `rejected` and
-//! whose `resetsAt` is Unix seconds, and with an assistant message whose `error` is `rate_limit`
-//! (code.claude.com/docs/en/agent-sdk/python, RateLimitEvent).
+//! How a limit shows up: the nodes' SDK hosts report each `rate_limit_event` of their account,
+//! whose `rate_limit_info.status` is `rejected` and whose `resetsAt` is Unix seconds
+//! (code.claude.com/docs/en/agent-sdk/python, RateLimitEvent), and the account's readings
+//! (`usage_probe`) decide the pause; a reset no event gives comes from the plan windows measured
+//! for the account. Claude Code's `StopFailure` hook with `error_type` `rate_limit` carries no
+//! reset time (code.claude.com/docs/en/hooks), and since the mod went only tests send one.
 use alondra_engine_ports::Runtime;
 use crate::gate::GateOf as _;
 use crate::live::LiveOf as _;
@@ -35,7 +34,6 @@ const FLAP_WINDOW_MS: Millis = 15 * 60_000;
 const BACKOFF_BASE_MS: Millis = 60_000;
 const BACKOFF_CAP_MS: Millis = 30 * 60_000;
 const JITTER_MAX_MS: u64 = 45_000;
-pub(crate) const RESUME_MESSAGE: &str = "Your Claude usage limit has reset. Carry on with what you were doing.";
 
 pub use alondra_engine_ports::orchestrator::Exhausted;
 pub use alondra_engine_ports::usage::{Alerts, clock_text, local_at, local_midnight};
@@ -361,7 +359,6 @@ pub(crate) fn settle_pace_cards(domain: &dyn Runtime, now: Millis) {
             && pause.current().is_some_and(|standing| standing.by_user)
         {
             pause.resume(now);
-            wake_legacy_nodes(domain, false);
         }
     }
     if !pause.current().is_some_and(|standing| standing.by_user) {
@@ -413,7 +410,6 @@ async fn watch(domain: std::sync::Arc<dyn Runtime>, alerts: impl Alerts, jitter_
                 crate::usage_probe::follow(&*domain, now);
                 if let Some(announced) = pause.resume_due(now) {
                     log!("the usage pause ended: checking each account before resuming");
-                    wake_nodes(&*domain);
                     if announced {
                         alerts.tell(back_text, true).await;
                     }
@@ -436,43 +432,7 @@ fn jitter(max_ms: u64) -> u64 {
 pub(crate) fn session_is_back(domain: &dyn Runtime) {
     if domain.live().usage_pause.session_back() {
         log!("a Claude account has a session: resuming what waited for one");
-        wake_nodes(domain);
     }
-}
-
-/// Puts every node the limit stopped in the admission gate's queue, which tells them to carry on one
-/// at a time, and brings back the ones whose connection was lost meanwhile.
-pub fn wake_nodes(domain: &dyn Runtime) {
-    wake_legacy_nodes(domain, true);
-}
-
-fn wake_legacy_nodes(domain: &dyn Runtime, require_capacity: bool) {
-    let now = now_millis();
-    let state = domain.state();
-    for node in domain.live().nodes().into_iter().filter(|node| node.usage_limited && !node.busy) {
-        if !legacy_wake_ready(&state, &alondra_domain_model::AgentId(node.session_id.clone()), now, require_capacity) {
-            continue;
-        }
-        if !domain.gate().hold_back(&node.session_id, alondra_engine_ports::admission::Reason::Usage, now) {
-            let _ = crate::sdk_handover::tell(domain, &node.session_id, crate::node_push::ALONDRA, RESUME_MESSAGE, true);
-        }
-    }
-}
-
-fn legacy_wake_ready(state: &alondra_domain_model::DomainState, agent: &alondra_domain_model::AgentId, now: Millis, require_capacity: bool) -> bool {
-    use alondra_core::accounts::{AccountKey, Provider};
-    if alondra_engine_ports::hosts::runs_through_sdk(state, agent) { return false; }
-    let mut tasks = state.tasks.values().filter(|task| task.agent_id.as_ref() == Some(agent));
-    let key = if let Some(task) = tasks.next() {
-        let key = task.account_key();
-        if key.provider != Provider::Claude || tasks.any(|task| task.account_key() != key) { return false; }
-        key
-    } else {
-        // An unbound legacy session has no credential scope in a mixed or named-account installation.
-        if state.accounts.len() != 1 || state.accounts[0].provider != Provider::Claude || state.accounts[0].id != alondra_core::accounts::AccountId::default_account() { return false; }
-        AccountKey { provider: Provider::Claude, account: alondra_core::accounts::AccountId::default_account() }
-    };
-    account_retry_ready(state, &key, now, now, require_capacity)
 }
 
 pub fn task_usage_ready(state: &alondra_domain_model::DomainState, task: &alondra_domain_model::TaskId, since: Millis, now: Millis) -> bool {
@@ -555,27 +515,6 @@ mod tests {
         assert!(legacy_account_retry_ready(&usage, 1_000 + UNKNOWN_RESET_WAIT_MS), "the existing legacy retry remains tied to its own observation");
         usage.provider = Provider::Codex;
         assert!(!legacy_account_retry_ready(&usage, 1_000 + UNKNOWN_RESET_WAIT_MS), "native SDK holds use their qualified recovery path");
-    }
-
-    #[test]
-    fn an_unbound_legacy_session_is_not_assumed_to_belong_to_a_codex_or_named_account() {
-        let (domain, _home) = domain();
-        let mut state = (*domain.state()).clone();
-        let agent = alondra_domain_model::AgentId("unbound".into());
-        assert!(legacy_wake_ready(&state, &agent, 1_000, true));
-        state.account_usage.push(alondra_core::usage::AccountUsage {
-            provider: alondra_core::accounts::Provider::Claude, account: alondra_core::accounts::AccountId::default_account(),
-            windows: vec![alondra_core::usage::UsageWindow { measured_at: 500,
-                reading: WindowReading { kind: WindowKind::Session, used: Share::FULL, resets_at: Some(9_000), exhausted: true } }],
-            plan: None, day_start: None,
-        });
-        assert!(!legacy_wake_ready(&state, &agent, 1_000, true), "automatic recovery waits for this account");
-        assert!(legacy_wake_ready(&state, &agent, 1_000, false), "the existing User resume action may retry its same account");
-        state.accounts[0].provider = alondra_core::accounts::Provider::Codex;
-        assert!(!legacy_wake_ready(&state, &agent, 1_000, true));
-        state.accounts[0].provider = alondra_core::accounts::Provider::Claude;
-        state.accounts[0].id = alondra_core::accounts::AccountId::parse("work").unwrap();
-        assert!(!legacy_wake_ready(&state, &agent, 1_000, true));
     }
 
     #[test]
@@ -679,7 +618,6 @@ mod tests {
         assert_eq!(out_text(at(12, 0, 0), now, true), "Sin margen hasta lun 00:00");
     }
 
-    use crate::node_push::testing::Node;
     use alondra_core::usage::{Share, WindowKind, WindowReading};
     use serde_json::json;
     use std::sync::{Arc, Mutex};
@@ -739,20 +677,6 @@ mod tests {
         assert!(!opus.live().usage_pause.is_active(), "one model's window alone leaves the others working");
     }
 
-    #[tokio::test]
-    async fn waking_tells_each_node_the_limit_stopped_to_carry_on_and_nobody_else() {
-        let (domain, home) = domain();
-        domain.live().observe(&stop_failure("limited", "rate_limit", None));
-        domain.live().observe(&json!({"session_id": "fine", "hook_event_name": "UserPromptSubmit", "prompt": "go"}));
-        let limited = Node::connect(domain.clone(), "limited");
-        let fine = Node::connect(domain.clone(), "fine");
-        wake_nodes(&*domain);
-        tokio::task::yield_now().await;
-        assert_eq!(limited.texts(), [RESUME_MESSAGE]);
-        assert!(fine.texts().is_empty());
-        std::fs::remove_dir_all(home).unwrap();
-    }
-
     #[derive(Clone)]
     struct Told(Arc<Mutex<Vec<(String, bool)>>>);
     impl Alerts for Told {
@@ -762,17 +686,16 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_watcher_tells_once_when_it_starts_resumes_at_the_reset_wakes_the_nodes_and_tells_once_when_it_ends() {
+    async fn the_watcher_tells_once_when_it_starts_resumes_at_the_reset_and_tells_once_when_it_ends() {
         let (domain, home) = domain();
         domain.live().apply(&alondra_core::Event::Hook(alondra_core::HookEvent {
             session_id: "limited".into(), event: "StopFailure".into(), error_type: Some("rate_limit".into()), ..Default::default()
         }));
-        let node = Node::connect(domain.clone(), "limited");
         let told = Told(Arc::new(Mutex::new(vec![])));
         domain.live().usage_pause.exhaust(Some(now_millis() + 150), now_millis());
         let watcher = tokio::spawn(watch(domain.clone(), told.clone(), 0));
         for _ in 0..200 {
-            if !domain.live().usage_pause.is_active() && !node.texts().is_empty() {
+            if !domain.live().usage_pause.is_active() {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -780,7 +703,6 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(50)).await;
         watcher.abort();
         assert!(!domain.live().usage_pause.is_active(), "resumed at the reset");
-        assert_eq!(node.texts(), [RESUME_MESSAGE], "the node the limit stopped is told once");
         let told = told.0.lock().unwrap().clone();
         assert_eq!(told.len(), 2, "one when it started and one when it ended: {told:?}");
         assert!(told[0].0.starts_with("No usage capacity until "), "{told:?}");

@@ -4,7 +4,7 @@
   "view": "metrics",
   "key": "metrics?period=7d&compare=previous",
   "client": "ios",
-  "version": "v815b6a082601c411",
+  "version": "v7820471a77472646",
   "cursor": "metrics-cursor",
   "title": "Metrics",
   "status": {
@@ -233,6 +233,18 @@
             },
             {
               "label": "Sessions over 300 turns",
+              "value": "—"
+            },
+            {
+              "label": "Answers",
+              "value": "0 · before 0"
+            },
+            {
+              "label": "Wait after an answer (median)",
+              "value": "—"
+            },
+            {
+              "label": "Cold resumes after an answer",
               "value": "—"
             }
           ]

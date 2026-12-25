@@ -1,3 +1,4 @@
+// implements: task-flow
 //! What the server asks of the engine beyond the runtime's own operations, each part through its
 //! port of `DomainApi`: the live view, the accounts, the messages to nodes and the orchestrator's
 //! tools. Each answer is the engine's own function.
@@ -57,10 +58,6 @@ impl LiveApi for Api {
 
     fn session(&self, runtime: &dyn Runtime, session: &str) -> Option<SessionReading> {
         crate::reports(runtime).session(runtime, session).map(|reported| reported.reading())
-    }
-
-    fn interrupt(&self, runtime: &dyn Runtime, session: &str) -> bool {
-        runtime.live().pushes.interrupt(session).is_ok()
     }
 
     fn sandbox(&self, runtime: &dyn Runtime) -> bool {
@@ -208,10 +205,6 @@ impl MessagesApi for Api {
     fn tell_sdk_node(&self, runtime: &dyn Runtime, task: &TaskId, author: &str, text: &str, command_id: &str, from_user: bool, answers: Option<InteractionId>)
         -> Result<(), DomainError> {
         crate::domain_messages::tell_sdk_node_answering(runtime, task, author, text, command_id, from_user, answers)
-    }
-
-    fn successor(&self, runtime: &dyn Runtime, agent: &AgentId) -> Option<(TaskId, AgentId)> {
-        crate::sdk_handover::successor(runtime, agent)
     }
 
     fn render(&self, home: &Path, state: &DomainState, message: &OutboxMessage) -> String {

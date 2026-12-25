@@ -192,6 +192,8 @@ struct Life {
     mute: bool,
     /// The host is stopped where it is, as SIGSTOP stops a process: only a kill ends it.
     frozen: bool,
+    /// Its process reads as gone while its endpoint answers, and no stop changes that.
+    haunts: bool,
 }
 impl Host {
     fn life(&self) -> MutexGuard<'_, Life> {
@@ -221,11 +223,15 @@ impl Host {
         loop {
             match life.exit {
                 Some(status) => return status,
+                None if life.haunts => return Stop::Request.status(),
                 None => life = self.ended.wait(life).unwrap_or_else(PoisonError::into_inner),
             }
         }
     }
     fn ended_within(&self, timeout: Duration) -> bool {
+        if self.life().haunts {
+            return true;
+        }
         if self.life().frozen {
             return self.exit().is_some();
         }
@@ -393,6 +399,9 @@ impl Shared {
         if let Some(folder) = self.folders().get_mut(host.folder.state_dir()) {
             folder.stops.push(stop);
         }
+        if host.life().haunts {
+            return;
+        }
         match stop {
             Stop::Kill => host.end(stop.status()),
             Stop::Request | Stop::AfterInterrupt if host.life().frozen => {}
@@ -468,6 +477,12 @@ impl InProcessHosts {
     /// The live host in `state_dir`, to end it or read what it was launched with.
     pub fn served(&self, state_dir: &Path) -> Option<Served> {
         self.0.host(state_dir).filter(|host| host.alive()).map(Served)
+    }
+
+    /// From now on, while `haunts`, the host in `state_dir` is found live again each time it is
+    /// ended: its endpoint answers, its process reads as gone and no stop ends it.
+    pub fn haunt(&self, state_dir: &Path, haunts: bool) {
+        self.0.host(state_dir).expect("a host runs in the folder to haunt").life().haunts = haunts;
     }
 
     /// The folders where a host runs.
@@ -593,6 +608,7 @@ impl AgentHost for InProcessHosts {
         self.0.ask(&host, Stop::Request);
         host.wait();
         match self.claim(state_dir)? {
+            Retained::Held if host.life().haunts => Ok(Retained::Held),
             Retained::Held if host.life().claimed => Err(alondra_engine_ports::agent_host::HeldByAlondra(state_dir.to_path_buf()).error()),
             Retained::Held => Err(io::Error::other(format!("the host lock of {} is still held after its holder ended", state_dir.display()))),
             claimed => Ok(claimed),
@@ -732,7 +748,7 @@ impl Stopper {
         }
     }
     fn running(&self) -> Option<Arc<Host>> {
-        self.host().filter(|host| host.alive())
+        self.host().filter(|host| host.alive() && !host.life().haunts)
     }
     fn ask(&self, stop: Stop) {
         if let Some(host) = self.running() {
@@ -770,7 +786,7 @@ impl StopHandle for Stopper {
         }
     }
     fn gone(&self) -> io::Result<bool> {
-        Ok(self.host().is_some_and(|host| !host.alive()))
+        Ok(self.host().is_some_and(|host| !host.alive() || host.life().haunts))
     }
     fn tree(&self) -> io::Result<Vec<Member>> {
         Ok(self.running().map_or_else(Vec::new, |host| self.shared.descendants.tree(host.process)))

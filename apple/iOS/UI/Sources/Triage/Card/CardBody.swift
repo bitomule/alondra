@@ -1,3 +1,4 @@
+// implements: phone-connection
 import AlondraAttachments
 import AlondraContract
 import AlondraDesign
@@ -20,20 +21,17 @@ struct CardBody: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: fit.spacing) {
-            CardHeader(card: card, showsState: fit.state, onSkip: onSkip)
-            CardSummary(card: card, why: fit.why, meta: fit.meta, large: typeSize.isAccessibilitySize) { store.openDetail(card) }
-            if fit.row, let row = card.contentRow {
-                CardContentRow(row: row, tint: tint) { store.openDetail(card) }
+            Group {
+                CardHeader(card: card, showsState: fit.state, onSkip: onSkip)
+                CardSummary(card: card, why: fit.why, meta: fit.meta, large: typeSize.isAccessibilitySize) { store.openDetail(card) }
+                if fit.chips {
+                    BlockChips(blocks: card.blocks, blockedBy: card.blockedBy) { store.open($0, openURL: openURL) }
+                }
             }
-            if fit.chips, !card.badges.isEmpty {
-                HStack(spacing: 10) { ForEach(card.badges, id: \.text) { ToneText(label: $0) } }
-            }
-            if fit.chips {
-                BlockChips(blocks: card.blocks, blockedBy: card.blockedBy) { store.open($0, openURL: openURL) }
-            }
+            .mutedWhileSaved(fades: false)
             Spacer(minLength: 0)
             if let error = store.actions.error { Text(error).font(.caption).foregroundStyle(Palette.rose) }
-            CardButtons(store: store, cardID: card.id)
+            CardButtons(store: store, cardID: card.id, family: Kind(card).fill)
                 .fixedSize(horizontal: false, vertical: true)
             if fit.reply, let reply = store.replyAction {
                 AttachmentStrip(store: store.scope(state: \.attachments, action: \.attachments))

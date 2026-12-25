@@ -1,7 +1,10 @@
+// implements: task-flow
+// implements: stage-handover/budget
 //! What the engine gives the runtime it runs in: what the orchestrator, the gate and the SDK hosts
 //! ask of it (`OrchestratorEngine`, `AdmissionEngine`, `SdkEngine`) and the subsystems of the engine
 //! that hear of its commits. `alondrad` puts the whole engine together; the engine's own tests open
 //! a runtime with only its part.
+// implements: metrics-report
 use crate::domain_runtime::CommitObserver;
 #[cfg(test)]
 use crate::domain_runtime::DomainRuntime;
@@ -77,7 +80,7 @@ fn engine_alone(home: &Path, database: &Path, files: &dyn JournalFiles) -> Resul
     Ok(runtime)
 }
 
-/// The decisions of the cards a node's mod holds.
+/// How the card of a decision a node's SDK host asks for is built.
 pub fn held_cards() -> Arc<crate::domain_holds::HeldCards> {
     Arc::new(crate::domain_holds::HeldCards)
 }
@@ -173,15 +176,11 @@ impl AdmissionEngine for Engine {
     fn report(&self, runtime: &dyn Runtime, session: &str) -> Option<NodeReport> {
         let reported = crate::reports(runtime).session(runtime, session)?;
         let running = reported.tool.map(|tool| alondra_engine_ports::node_reports::short_label(tool.summary.as_deref().unwrap_or(&tool.name)));
-        Some(NodeReport { working_since: reported.working_since, peer_pid: reported.peer_pid, running })
+        Some(NodeReport { working_since: reported.working_since, running })
     }
 
     fn turn(&self, runtime: &dyn Runtime, session: &str) -> Option<u64> {
         runtime.live().node(session).map(|node| node.turn)
-    }
-
-    fn interrupt(&self, runtime: &dyn Runtime, session: &str) -> bool {
-        runtime.live().pushes.interrupt(session).is_ok()
     }
 
     fn is_closed(&self, runtime: &dyn Runtime, session: &str) -> bool {
@@ -206,10 +205,6 @@ impl AdmissionEngine for Engine {
 
     fn tell_node(&self, runtime: &dyn Runtime, task: &TaskId, text: &str, command: &str) -> Result<(), String> {
         crate::domain_messages::tell_sdk_node(runtime, task, crate::node_push::ALONDRA, text, command, false).map_err(|error| error.to_string())
-    }
-
-    fn tell_session(&self, runtime: &dyn Runtime, session: &str, text: &str, as_user: bool) -> bool {
-        crate::sdk_handover::tell(runtime, session, crate::node_push::ALONDRA, text, as_user).is_ok()
     }
 
     fn node_event(&self, runtime: &dyn Runtime, agent: &AgentId, event: NodeEvent) -> Result<bool, String> {
@@ -286,12 +281,6 @@ impl SdkEngine for Engine {
         runtime.live().node(session)
     }
 
-    fn node_removed(&self, runtime: &dyn Runtime, session: &str) {
-        let live = runtime.live();
-        live.mark_closed(session);
-        live.apply(&alondra_core::Event::NodeRemoved { session_id: session.to_owned() });
-    }
-
     fn close_interrupted_at(&self, runtime: &dyn Runtime, session: &str) -> Option<Millis> {
         runtime.live().close_interrupted_at(session)
     }
@@ -316,16 +305,8 @@ impl SdkEngine for Engine {
         runtime.launched_by_alondra(agent)
     }
 
-    fn forget_ended_session(&self, runtime: &dyn Runtime, session: &str) -> Result<()> {
-        runtime.forget_ended_session(session)
-    }
-
     fn user_closed(&self, runtime: &dyn Runtime, session: &str) -> Result<()> {
         crate::node_exit::user_closed(runtime, session)
-    }
-
-    fn session_ended(&self, runtime: &dyn Runtime, agent: &AgentId) -> Result<()> {
-        crate::domain_transport::session_ended(runtime, agent)
     }
 
     fn feed(&self, runtime: &dyn Runtime, provider: Provider, agent: &AgentId, observation: &alondra_provider_contract::OrderedObservation) {
@@ -369,6 +350,11 @@ impl SdkEngine for Engine {
 
     fn context_observed(&self, runtime: &dyn Runtime, task: &TaskId, provider: Provider, observation: &alondra_provider_contract::OrderedObservation, at: Millis) -> Option<SessionStart> {
         let event = read(context_event(runtime.ports(), provider, observation))?;
+        if let alondra_provider_contract::ContextEvent::Answered { tokens: 1.., cached, .. } = &event
+            && let Err(error) = runtime.store().lock_or_exit("the domain store")
+                .record_answer_request(&task.0, cached.written_1h.saturating_add(cached.written_5m), cached.read) {
+            log!("could not record what the first request of {task} after an answer cost: {error:#}");
+        }
         crate::reports(runtime).context_observed(runtime, task, event, at)
     }
 
@@ -378,6 +364,10 @@ impl SdkEngine for Engine {
 
     fn last_request(&self, runtime: &dyn Runtime, task: &TaskId) -> Option<LastRequest> {
         crate::reports(runtime).last_request(runtime, task)
+    }
+
+    fn reported_window(&self, runtime: &dyn Runtime, account: &AccountKey, model: &str) -> Option<u64> {
+        crate::reports(runtime).reported_window(runtime, account, model)
     }
 }
 

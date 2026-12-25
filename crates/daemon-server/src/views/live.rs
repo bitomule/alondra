@@ -141,6 +141,7 @@ impl LiveReadCache {
 /// its own data.
 #[derive(Default)]
 pub(crate) struct LiveSnapshots {
+    mac_name: std::sync::OnceLock<Option<String>>,
     /// A holder that panics empties it: see `cache`.
     entries: Mutex<HashMap<String, (Facts, Snapshot)>>,
     nodes: super::node_rows::Cache,
@@ -150,8 +151,8 @@ pub(crate) struct LiveSnapshots {
     keyed: std::sync::atomic::AtomicUsize,
 }
 
-/// What a snapshot was read from: the domain revision, every row written to the store, hooks,
-/// node reports, the SDK tasks' measured contexts, the usage pause, the admission gate, pull request
+/// What a snapshot was read from: the domain revision, every row written to the store, the live
+/// view, node reports, the SDK tasks' measured contexts, the usage pause, the admission gate, pull request
 /// details, and what only the live sampler sees by looking (clocks, files, gauges), which it
 /// announces on the feeds' clock.
 #[derive(Clone)]
@@ -237,6 +238,10 @@ impl Marks {
 }
 
 impl LiveSnapshots {
+    fn mac_name(&self) -> Option<String> {
+        self.mac_name.get_or_init(alondra_foundation::outside::computer_name).clone()
+    }
+
     /// Facts still require a fresh read. Only its already-proven identical value is reused.
     fn reuse_payload(&self, key: &str, fresh: Snapshot) -> Snapshot {
         let previous = cache(&self.entries).get(key).map(|(_, live)| live.clone());
@@ -650,6 +655,7 @@ async fn gather_inner(
         orchestrator,
         update,
         gauges,
+        mac_name: client.live_snapshots.mac_name(),
         inbox_times,
         message_times,
         request_times,
@@ -1947,7 +1953,7 @@ mod cache_tests {
     }
 
     #[tokio::test]
-    async fn report_updates_invalidate_unobserved_nodes_and_a_call_whose_shell_is_gone_still_works() {
+    async fn report_updates_invalidate_unobserved_nodes() {
         use alondra_view_model::{Client, Transport};
         let home = crate::test_support::Directory::new();
         fs::create_dir_all(&home).unwrap();
@@ -1961,8 +1967,6 @@ mod cache_tests {
         let limit = 2_000 + 48 * 60 * 60_000;
         let working = gather_at(&client, &read, Lang::En, &[], false, false, limit).await;
         assert_eq!(working.nodes[0].tool_since, Some(alondra_engine_ports::usage::clock_text(2_000, limit, false)));
-        domain.reports().set_shell_alive("reported", Some(false), limit);
-        domain.reports().set_shell_alive("reported", Some(false), limit + 1);
         let working_view = client.views.render("tasks", &read, &working, Client::Mac, Lang::En, Transport::Loopback).unwrap();
         report(&*domain, serde_json::json!({"session_id": "reported", "event": "turn.complete", "answer": "Done", "aborted": true}), limit + 2);
         let answer = gather_at(&client, &read, Lang::En, &[], false, false, limit + 2).await;

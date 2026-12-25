@@ -322,3 +322,66 @@ pub fn goes_on_when_the_gate_has_room(slice: &Slice, driver: &mut Driver, text: 
     assert!(starts[1..].iter().all(|start| start["resume"] == starts[0]["session"]), "every host resumed the same session: {starts:?}");
     assert_ne!(lifecycle(&*slice.domain).activity(), ActivityView::Starting, "Claude started on it");
 }
+
+/// 2026-12-25: a task asked the user a question and rested; a message of the orchestrator's was kept
+/// for it until the answer. The clock read it as handed, ended the healthy host every 300 s and,
+/// after three, started a new session, one every 15 minutes.
+// spec: session-recovery/bounded-recovery/kept-message-is-no-silence [unit]
+#[test]
+fn a_message_kept_while_a_question_waits_for_the_user_ends_no_host() {
+    let slice = Slice::new();
+    let kept = "Add the test";
+    let mut driver = slice.launch_with("Write the release notes");
+    asks_which_account(&slice, &driver);
+    slice.settle(&mut driver);
+    drive_by_hand(&slice, &driver);
+    let processes = slice.hosts.watch(driver.worker.host_group().unwrap());
+    crate::domain_messages::tell_sdk_node(&*slice.domain, &TASK.into(), "the orchestrator", kept, "tell-kept", false).unwrap();
+    let mut watch = enforcing_every_deadline();
+    for at in [0, 299, 301, 602, 903, 3600] {
+        wrote_at(&slice, 0);
+        pass(&*slice.domain, &mut watch, at * S);
+        assert!(driver.step(&|| false).is_ok() && !driver.host_to_replace(), "its host was given up at {at} s");
+    }
+    assert!(processes.runs());
+    assert_eq!(slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].host_failures.in_row, 0);
+    assert_eq!(told(&slice, kept), 0, "it waits for the answer");
+
+    slice.answer("q-account", "work", None).unwrap();
+    crate::domain_messages::tell_sdk_node(&*slice.domain, &TASK.into(), "Alice", "Work it is", "tell-answer", true).unwrap();
+    tokio::runtime::Runtime::new().unwrap().block_on(crate::admission::pass(&*slice.domain, &slice._home)).unwrap();
+    until_prompted(&slice, &mut driver, kept, 1);
+    until_prompted(&slice, &mut driver, "Work it is", 1);
+    slice.settle(&mut driver);
+    assert_eq!((told(&slice, kept), told(&slice, "Work it is")), (1, 1), "{:?}", slice.prompts());
+    assert_eq!(slice.starts().len(), 1, "the same session of the same host: {:?}", slice.starts());
+    driver.stop().unwrap();
+}
+
+fn asks_which_account(slice: &Slice, driver: &Driver) {
+    slice.run(&Actor::Agent { agent_id: driver.agent().clone() }, "node-asks", Command::AskQuestion {
+        attachments: vec![], interaction_id: "q-account".into(), scope: Scope::Task { task_id: TASK.into() }, recipient: Recipient::User,
+        body: "Which account?".into(), blocking: true,
+        options: vec![QuestionOption { id: "work".into(), label: "Work".into(), description: None }, QuestionOption { id: "home".into(), label: "Home".into(), description: None }],
+        card: CardSpec::new(CardKind::Decide, "Choose the account").why("The release needs one"),
+    });
+}
+
+// spec: session-recovery/bounded-recovery/kept-message-is-no-silence [unit]
+#[test]
+fn a_host_that_hangs_on_a_message_it_was_given_is_given_up_though_a_question_waits_for_the_user() {
+    let slice = Slice::new();
+    let mut driver = hand(&slice, "Add the tests first hung-silent");
+    drive_by_hand(&slice, &driver);
+    asks_which_account(&slice, &driver);
+    assert!(slice.domain.state().unwrap().turn_kept_back(&TASK.into()), "the gate keeps back whatever comes next");
+    wrote_at(&slice, 0);
+    let mut watch = enforcing_every_deadline();
+    pass(&*slice.domain, &mut watch, 0);
+    pass(&*slice.domain, &mut watch, 299 * S);
+    assert!(driver.step(&|| false).is_ok() && !driver.host_to_replace(), "nothing before the deadline");
+    wrote_at(&slice, 0);
+    pass(&*slice.domain, &mut watch, 301 * S);
+    assert!(driver.step(&|| false).is_err() && driver.host_to_replace(), "it was given the message and wrote nothing");
+    driver.stop().unwrap();
+}

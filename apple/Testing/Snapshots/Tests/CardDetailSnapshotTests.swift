@@ -93,6 +93,28 @@ final class CardDetailSnapshotTests: XCTestCase {
         assertDetail(store, language: .spanish)
     }
 
+    // spec: phone-connection/saved-data/saved-line [unit]
+    func test_connectingWithASavedCard() throws {
+        let store = ScreenStores.cardDetail(try Fixtures.card(Fixtures.questionID))
+        let since = try ScreenFixtures.todayAt844()
+        assertScreen([.light], inWindow: true) {
+            ScreenFrame(height: 852) { CardDetailView(store: store) }
+                .environment(\.connectionState, .connecting)
+                .environment(\.savedSince, since)
+        }
+    }
+
+    // spec: phone-connection/saved-data/saved-line [unit]
+    func test_connectedAndNotCaughtUp() throws {
+        let store = ScreenStores.cardDetail(try Fixtures.card(Fixtures.questionID))
+        let since = try ScreenFixtures.todayAt844()
+        assertScreen([.light], inWindow: true) {
+            ScreenFrame(height: 400) { CardDetailView(store: store) }
+                .environment(\.connectionState, .connected(.irohRelay))
+                .environment(\.savedSince, since)
+        }
+    }
+
     /// An answer the phone could not save keeps the detail open with what was written and why.
     func test_anAnswerThatCouldNotBeSavedKeepsItsTextAndWhy() throws {
         let store = ScreenStores.cardDetail(try Fixtures.card(Fixtures.questionID)) {
@@ -198,6 +220,16 @@ final class CardDetailSnapshotTests: XCTestCase {
 
     func test_knowWithACommandInItsBody_es() throws {
         let store = ScreenStores.cardDetail(try Fixtures.document("card-know-command-es") { _ in })
+        assertDetail(store, language: .spanish)
+    }
+
+    func test_codexCutTheTurnThreeTimes() throws {
+        let store = ScreenStores.cardDetail(try Fixtures.document("card-codex-cut") { _ in })
+        assertDetail(store)
+    }
+
+    func test_codexCutTheTurnThreeTimes_es() throws {
+        let store = ScreenStores.cardDetail(try Fixtures.document("card-codex-cut-es") { _ in })
         assertDetail(store, language: .spanish)
     }
 

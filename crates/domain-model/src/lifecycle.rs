@@ -6,6 +6,8 @@
 //! records stand for, and `journal_writes`/`records_from_events` are the two ways across.
 use super::*;
 use super::checks::{stalled_before, stalled_in_place_of};
+mod native_cut;
+pub use native_cut::*;
 use alondra_domain::{
     ActivityView, Await, CLAUDE_BG_HOST, EMPTY_TURN_WAKES, CallbackId, Capacity, LiveState, Owner, Several, Worker, ContinuationId, Control, ConversationId, Decision, DrainObligation, Event,
     FinishIntent, HostId, InputId, InstanceId, OperationId, PermissionMode, PlanReviewOutcome as ReviewSettlement,
@@ -388,7 +390,8 @@ pub enum LifecycleRecord {
     },
     Presented { delivery: InteractionId },
     /// The standing delivery left: the task goes on with `input`. An SDK execution is told `text`,
-    /// what happened and that it delivers again; a `claude --bg` node is told through its mod.
+    /// what happened and that it delivers again; a `claude --bg` node hears it only through the SDK
+    /// node its move leads to.
     HandedBack {
         delivery: InteractionId,
         input: String,
@@ -1733,6 +1736,9 @@ impl DomainState {
         self.host_gave_a_result(task);
         let end = self.observed_turn_end(task, turn, failure, failed);
         let unexplained = end.is_none() && failure.is_none();
+        if failure.is_none() && failed.is_none() {
+            self.native_turn_went_through(task);
+        }
         self.finish_observed_turn(task, generation, turn, end, unexplained, None, true, effects, lifecycles)
     }
 
@@ -2254,12 +2260,13 @@ impl DomainState {
     }
 
     /// The node's question or request to `recipient` (a message too) about `task` that waits for an
-    /// answer: still open, or answered after `revision`, so the answer is on its way to the node. A
+    /// answer: still open, or answered after `revision`, so the answer is on its way to the node. One
+    /// that blocks the task until the user answers counts whichever session of the task asked it. A
     /// suggestion never waits.
     fn node_waits_on(&self, task: &TaskId, node: &AgentId, recipient: &Recipient, revision: u64) -> Option<&InteractionId> {
         self.interactions.values().find(|i| {
             matches!(&i.scope, Scope::Task { task_id } if task_id == task)
-                && i.author == Author::Agent { agent_id: node.clone() }
+                && matches!(&i.author, Author::Agent { agent_id } if agent_id == node || i.blocking && i.recipient == Recipient::User)
                 && i.recipient == *recipient
                 && i.card.kind != CardKind::Propose
                 && !i.withdrawn
@@ -2331,7 +2338,7 @@ impl DomainState {
             self.decide(lifecycles, &task_id, record)?;
             return Ok(true);
         }
-        let option = if stopped && option == super::checks::STOPPED_GO_ON { CARRY_ON } else { option };
+        let option = if (stopped && option == super::checks::STOPPED_GO_ON) || option == CODEX_AGAIN { CARRY_ON } else { option };
         let after_merge = self.work_after_merge(&task_id, self.lifecycle(lifecycles, &task_id)?);
         if option == CLOSE_TASK && after_merge.is_some() {
             self.require_checklist_proof(&self.tasks[&task_id])?;
@@ -2361,8 +2368,12 @@ impl DomainState {
             self.decide(lifecycles, &task_id, record)?;
             return Ok(true);
         }
+        if option == MOVE_TO_CLAUDE && self.moving_to(&task_id).unwrap_or(&self.task_account_key(&task_id)).provider != alondra_core::accounts::Provider::Claude {
+            return Err(DomainError::new("invalid_input", "The task is still on Codex: move it to Claude first"));
+        }
         let kept = self.journal_of(&task_id)?.iter().any(|record| matches!(record, LifecycleRecord::QuestionKept { card: kept } if kept == card));
         let mut text = match (option, after_merge.as_deref()) {
+            (MOVE_TO_CLAUDE, _) => MOVED_TO_CLAUDE.to_owned(),
             _ if kept => self.kept_answer(card, option),
             (CARRY_ON, Some(reason)) => post_merge_carry_on_instruction(reason),
             (CARRY_ON, None) => CARRY_ON_INSTRUCTION.to_owned(),
@@ -2610,7 +2621,7 @@ impl DomainState {
         }
         let end = crate::HostEnd { outcome: crate::HostOutcome::StartFailed, error: reason.to_owned(), session: None, release: release.to_owned(), counted_before: false };
         self.record_host_failure(task, end, effects, lifecycles)?;
-        if cause == Some(&crate::HostLostCause::NewSessionCancelled) {
+        if matches!(cause, Some(crate::HostLostCause::NewSessionCancelled | crate::HostLostCause::ModelUnavailable | crate::HostLostCause::NewSessionsRanOut)) {
             self.enter_cannot_start(task, effects, lifecycles)?;
         }
         Ok(())
@@ -3417,10 +3428,15 @@ pub(crate) enum TurnEnd<'a> {
     NativeFailed(&'a str),
     NativeRequestRejected,
     NativeContextExceeded,
+    /// Codex cut the turn by itself again after Alondra sent it on as often as it does; `claude`
+    /// when a Claude account can take the task over.
+    NativeCutAgain { claude: bool },
+    /// A failure that passes ended the turn again after Alondra tried it as often as it does.
+    NativeKeepsFailing { claude: bool },
 }
 
 /// Whether the user asked to interrupt `turn` after it started: the journal holds the request.
-fn interrupted(journal: &Journal, turn: &str) -> bool {
+pub(crate) fn interrupted(journal: &Journal, turn: &str) -> bool {
     journal.iter().rev()
         .take_while(|record| !matches!(record, LifecycleRecord::TurnStarted { turn: started, .. } | LifecycleRecord::TurnResumed { turn: started, .. } | LifecycleRecord::TurnUnprompted { turn: started } if started == turn))
         .any(|record| matches!(record, LifecycleRecord::ControlRequested { operation: ControlRecord::Interrupt { turn: Some(stopped) }, .. } if stopped == turn))
@@ -3437,8 +3453,21 @@ fn turn_ended_card(id: InteractionId, task: &TaskId, title: &str, end: TurnEnd, 
         TurnEnd::NativeRequestRejected => ("Codex rejected this task's request: check it before continuing".into(), NATIVE_REQUEST_REJECTED_WHY),
         TurnEnd::NativeContextExceeded => ("This request exceeds the Codex model's context window".into(), NATIVE_CONTEXT_EXCEEDED_WHY),
         TurnEnd::Failed(code) => (format!("Claude's turn ended with an error (`{}`): tell it how to go on", clip(code, FAILED_CODE_MAX)), FAILED_WHY),
+        TurnEnd::NativeCutAgain { claude } => return asks_codex_or_claude(id, task, "Codex cut the turn 3 times".into(), NATIVE_CUT_AGAIN_WHY, claude, system, revision),
+        TurnEnd::NativeKeepsFailing { claude } => return asks_codex_or_claude(id, task, "Codex keeps failing".into(), NATIVE_KEEPS_FAILING_WHY, claude, system, revision),
     };
     asks_how_it_goes_on(id, task, need, why, system, revision)
+}
+
+/// One more try on Codex, or the task moves to Claude when a Claude account can take it.
+fn asks_codex_or_claude(id: InteractionId, task: &TaskId, need: String, why: &str, claude: bool, system: SystemCard, revision: u64) -> Interaction {
+    let mut card = asks_how_it_goes_on(id, task, need, why, system, revision);
+    let mut options = vec![QuestionOption { id: CODEX_AGAIN.into(), label: CODEX_AGAIN_LABEL.into(), description: Some(CODEX_AGAIN_MEANS.into()) }];
+    if claude {
+        options.push(QuestionOption { id: MOVE_TO_CLAUDE.into(), label: MOVE_TO_CLAUDE_LABEL.into(), description: Some(MOVE_TO_CLAUDE_MEANS.into()) });
+    }
+    card.payload = InteractionPayload::Question { options, answer: None };
+    card
 }
 
 fn asks_how_it_goes_on(id: InteractionId, task: &TaskId, need: String, why: &str, system: SystemCard, revision: u64) -> Interaction {
@@ -3593,7 +3622,7 @@ fn stop_for_refused_launch(card: &mut Interaction, title: &str, cause: crate::Re
     let mut options: Vec<QuestionOption> = moves.iter().map(|(key, name)| QuestionOption {
         id: format!("{}{}", crate::MOVE_TO_PREFIX, key.wire_id()),
         label: format!("Move to “{name}”"),
-        description: Some("The task goes on in a new session on that account, with all its context".into()),
+        description: Some("The task goes on there, keeping what it has done".into()),
     }).collect();
     options.push(QuestionOption { id: CANCEL_TASK.into(), label: CANCEL_TASK_LABEL.into(), description: Some(CANCEL_TASK_MEANS.into()) });
     let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” stopped: its host does not start even in a new session"));

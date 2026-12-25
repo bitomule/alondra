@@ -1,3 +1,4 @@
+// implements: phone-connection
 import AlondraAttachments
 import AlondraContract
 import AlondraFeed
@@ -261,7 +262,7 @@ public struct NewRequestFeature: Sendable {
             }
             .cancellable(id: CancelID.delivery(id), cancelInFlight: true),
             .run { [viewsClient] send in
-                guard await viewsClient.waitUntilUnreachable(), !Task.isCancelled else { return }
+                guard await viewsClient.waitUntilOverdue(), !Task.isCancelled else { return }
                 await send(.expired(id))
             }
             .cancellable(id: CancelID.confirmation(id), cancelInFlight: true)

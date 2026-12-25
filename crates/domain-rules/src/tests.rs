@@ -152,7 +152,7 @@ fn scheduled_request_task(request_id: &str, task_id: &str) -> (Request, Task) {
         documents: BTreeMap::new(),
         archived: false,
         model: None,
-        waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
+        waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), command_runs: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: Default::default(), paused_in_queue: None, running_reason: None, turn_held: None, slot_since: None, slot: Default::default(), host_failures: Default::default(), ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, native_retries: None, cancelled_new_session: None, account: None, allowed: Default::default(), project: None,
     };
     (request, task)
 }
@@ -3331,9 +3331,16 @@ fn variant_index(c: &Command) -> usize {
         Command::RecoverStoppedTasks { .. } => 186,
         Command::ObservePrChecks { .. } => 187,
         Command::RecordSpecsUnwritten { .. } => 188,
+        Command::AskRequestedChange { .. } => 189,
+        Command::EditRequestedChange { .. } => 190,
+        Command::RemoveRequestedChange { .. } => 191,
+        Command::SendRequestedChanges { .. } => 192,
+        Command::DroppingRequestedChanges { .. } => 193,
+        Command::RecordNativeCut { .. } => 194,
+        Command::RetryNativeTurns { .. } => 195,
     }
 }
-const COMMAND_KINDS: usize = 189;
+const COMMAND_KINDS: usize = 196;
 /// Every command kind naming the given ids. The flag marks commands that only
 /// create a fresh entity and therefore may succeed with an unknown id.
 fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
@@ -3526,6 +3533,8 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::RecordAccountPolicyRefused { provider: alondra_core::accounts::Provider::Codex, account: alondra_core::accounts::AccountId::default_account() }, false),
         (Command::RecordHostEnded { task_id: ids.task.into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false, end: None }, false),
         (Command::RecordClaudeHold { task_id: ids.task.into(), generation: 1, failure: SdkApiFailure { error: "rate_limit".into(), status: Some(429), resets_at: None, ..Default::default() } }, false),
+        (Command::RecordNativeCut { task_id: ids.task.into(), generation: 1, turn: "turn".into(), cut: NativeCut::Unexplained, at: 0 }, false),
+        (Command::RetryNativeTurns { now: 0 }, true),
         (Command::RecordHostReleased { task_id: ids.task.into(), generation: 1 }, false),
         (Command::RecordHostRetaken { task_id: ids.task.into(), generation: 1, end: None }, false),
         (Command::RecordCommandsStopped { task_id: ids.task.into(), at: StoppedAtRecord::Close, commands: vec![] }, false),
@@ -3587,6 +3596,11 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::RecordTaskSelection { task_id: ids.task.into(), selection: alondra_core::model_selection::TaskSelection::automatic(alondra_core::model_selection::ModelProfile::Implementation), pending: None }, false),
         (Command::RecordModelProfiles { profiles: Default::default(), version: "fixture".into() }, true),
         (Command::RecordImplementerTrial { trial: None }, true),
+        (Command::AskRequestedChange { task_id: ids.task.into(), change_id: "c1".into(), element: "summary".into(), title: "Summary".into(), text: "Change it".into(), at: 1 }, false),
+        (Command::EditRequestedChange { task_id: ids.task.into(), change_id: "c1".into(), text: "Change it again".into() }, false),
+        (Command::RemoveRequestedChange { task_id: ids.task.into(), change_id: "c1".into() }, false),
+        (Command::SendRequestedChanges { task_id: ids.task.into(), change_ids: vec!["c1".into()] }, false),
+        (Command::DroppingRequestedChanges { take: Box::new(Command::AcceptDelivery { presentation_id: ids.interaction.into(), targets: vec![] }) }, false),
         (Command::SetModelProfile { provider: alondra_core::accounts::Provider::Codex, profile: alondra_core::model_selection::ModelProfile::Orchestrator,
             policy: alondra_core::model_selection::RoleModelPolicy::NativeDefault, expected_config_version: "fixture".into() }, false),
         (Command::ReplaceAccountConfiguration { accounts: alondra_core::accounts::AccountsConfig::fresh().to_toml(), expected_config_version: "fixture".into() }, false),
@@ -4884,7 +4898,7 @@ fn guards_refuse_what_the_commands_refuse() {
         authorization_id: authorization.into(), presentation_id: "d".into(), pr_id: "pr".into(),
         expected_head: head.into(), method, despite_pending_message: false,
     };
-    let commands = [
+    let mut commands = vec![
         Command::SnoozeCard { interaction_id: "d".into(), until: 200, now: 100 },
         Command::SnoozeCard { interaction_id: "d".into(), until: 100, now: 100 },
         Command::SnoozeCard { interaction_id: "missing".into(), until: 200, now: 100 },
@@ -4982,7 +4996,7 @@ fn guards_refuse_what_the_commands_refuse() {
     ] }).unwrap();
     let mut waiting_mcp = mcp.clone();
     exec(&mut waiting_mcp, Actor::Agent { agent_id: "s".into() }, Command::WaitForMcp { task_id: "sdk".into(), server: "linear".into() }).unwrap();
-    let commands: Vec<Command> = commands.into_iter().chain([
+    commands.append(&mut vec![
         Command::BeginAccountLogin { account: alondra_core::accounts::AccountKey::native(Provider::Codex), attempt: "attempt".into(), started_at: 0 },
         Command::BeginAccountLogin { account: alondra_core::accounts::AccountKey::new(Provider::Codex, alondra_core::accounts::AccountId::parse("missing").unwrap()), attempt: "attempt".into(), started_at: 0 },
         Command::CancelAccountLogin { account: alondra_core::accounts::AccountKey::native(Provider::Codex), attempt: "stale".into() },
@@ -4996,7 +5010,7 @@ fn guards_refuse_what_the_commands_refuse() {
         Command::ReportFailure { task_id: "sdk".into() },
         Command::ReportFailure { task_id: "t".into() },
         Command::ReportFailure { task_id: "missing".into() },
-    ]).collect();
+    ]);
     use alondra_core::accounts::{AccountBilling, AccountChange, AccountId, AccountState, AccountStatus, Policy, Provider};
     let account = |id: &str, state| AccountStatus { antigravity: None,
         provider: Provider::Claude, id: AccountId::parse(id).unwrap(), name: id.into(), state, native_identity: None, email: None, plan: Some("max".into()),
@@ -5015,7 +5029,7 @@ fn guards_refuse_what_the_commands_refuse() {
     ], reserve: alondra_core::usage::default_reserve() }).unwrap();
     let id = |text: &str| AccountId::parse(text).unwrap();
     let change = |change| Command::ChangeAccounts { provider: Provider::Claude, change };
-    let commands: Vec<Command> = commands.into_iter().chain([
+    commands.append(&mut vec![
         change(AccountChange::Disable { account: id("default") }),
         change(AccountChange::Disable { account: id("work") }),
         change(AccountChange::Disable { account: id("old") }),
@@ -5042,17 +5056,17 @@ fn guards_refuse_what_the_commands_refuse() {
         change(AccountChange::Add { antigravity: None, name: "WORK".into() }),
         change(AccountChange::Add { antigravity: None, name: " ".into() }),
         Command::ChangeAccounts { provider: Provider::Codex, change: AccountChange::Add { antigravity: None, name: "Side".into() } },
-    ]).collect();
+    ]);
     let mut proposing = fixture();
     let mut proposal = crate::CardSpec::delivery("Approve the plan", &text(), true);
     proposal.plan = Some("- [ ] Build it\n".into());
     exec(&mut proposing, agent(), Command::PresentResult { checklist: Vec::new(), attachments: vec![], task_id: "t".into(),
         interaction_id: "p".into(), body: "Report".into(), targets: text(), is_final: true, nothing_to_review: false, card: proposal }).unwrap();
-    let commands: Vec<Command> = commands.into_iter().chain([
+    commands.append(&mut vec![
         Command::AcceptDelivery { presentation_id: "p".into(), targets: text() },
         Command::DecideProposedPlan { presentation_id: "p".into(), targets: text(), choice: PlanChoice::Implement },
         Command::DecideProposedPlan { presentation_id: "p".into(), targets: text(), choice: PlanChoice::Archive },
-    ]).collect();
+    ]);
     let mut snoozed = presented.clone();
     exec(&mut snoozed, user(), Command::SnoozeCard { interaction_id: "d".into(), until: 200, now: 100 }).unwrap();
     let (mut allowed, mut refusals) = (0, BTreeSet::new());

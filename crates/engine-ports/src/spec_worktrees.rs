@@ -1,7 +1,7 @@
 // implements: task-close
 //! What Alondra reads and writes of the spec files in a task's worktrees. The rules about them are
 //! the domain's (`alondra_domain_model::specs`); this port only hands it the files.
-use crate::probata_reading::{ProbataChanges, ProbataProblem, ProbataReading, ProbataUnread};
+use crate::probata_reading::{ProbataChanges, ProbataMapAsk, ProbataMapRead, ProbataProblem, ProbataReading, ProbataUnread};
 use alondra_domain_model::specs::{Files, SpecFiles};
 use alondra_domain_model::{DomainState, TaskId};
 use std::collections::BTreeMap;
@@ -76,6 +76,15 @@ pub trait SpecWorktrees: Send + Sync {
     /// Every error Probata finds in the specs of the commit checked out at `root` with `changes`
     /// over them. Nothing is written.
     fn probata_proposal(&self, _root: &Path, _changes: &SpecFiles) -> Result<Vec<ProbataProblem>, String> {
+        Err("nothing here reads Probata specs".into())
+    }
+    /// What Probata's views say of the specs of `rev`, checked out at `root`, with `draft` over
+    /// them, or the errors that keep Probata from reading them. Nothing is written.
+    fn probata_views(&self, _root: &Path, _rev: &str, _draft: &[(String, Option<String>)], _only: Option<&str>) -> Result<serde_json::Value, String> {
+        Err("nothing here reads Probata specs".into())
+    }
+    /// What Probata reads of the components a change of `root` touches, to keep with its task.
+    fn probata_map(&self, _root: &Path, _ask: &ProbataMapAsk) -> Result<ProbataMapRead, String> {
         Err("nothing here reads Probata specs".into())
     }
     /// The bytes of the settings file at `root`, `None` when it has none.

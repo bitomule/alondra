@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: apple-beta/signed-build
 """Build and verify local Apple distribution artifacts; never upload or modify ASC."""
 import argparse
 import base64
@@ -75,6 +76,11 @@ def read_versions(path=VERSIONS):
 
 def uncommitted(status):
     return [line for line in status.decode().splitlines() if line and line != BETA_NOTES]
+
+
+def require_committed(status):
+    files = uncommitted(status)
+    require(not files, "Use a clean committed checkout; not committed: " + ", ".join(line[3:] for line in files))
 
 
 def prepare_output(output, root=ROOT, beta_output=BETA_OUTPUT):
@@ -393,7 +399,7 @@ def main():
         validate_profile(profile, bundle_id, args.destination, args.identity)
         profiles[bundle_id] = path
         profile_hashes[bundle_id] = digest(path)
-    require(not uncommitted(run("git", "-C", ROOT, "status", "--porcelain", "--untracked-files=normal")), "Use a clean committed checkout")
+    require_committed(run("git", "-C", ROOT, "status", "--porcelain", "--untracked-files=normal"))
     source_commit = run("git", "-C", ROOT, "rev-parse", "HEAD").decode().strip()
     if args.preflight_only:
         print("Local profile/identity preflight passed; no build or publication performed.")

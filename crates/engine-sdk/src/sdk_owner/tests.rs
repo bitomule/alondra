@@ -4720,6 +4720,16 @@ fn an_adopted_host_without_a_process_is_ended_at_adoption() {
     slice.kill_host_and_daemon(replaced);
 }
 
+// spec: session-recovery/bounded-recovery/adopted-host-lost-again [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[test]
+fn a_host_that_always_answers_with_its_process_gone_leaves_the_task_unable_to_start() {
+    let slice = Slice::new();
+    let mut driver = slice.launch_with("consume-and-hold");
+    slice.until_working(&mut driver);
+    super::step_fixtures::haunted_host_ends_in_cannot_start(&slice, driver, "its host answers but its process is gone");
+}
+
 /// An answer whose task has no owner in this daemon is not left waiting for one: the pass that
 /// gives it a slot has a host take the task over.
 #[cfg(not(feature = "real-hosts"))]
