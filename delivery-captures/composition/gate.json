@@ -1,0 +1,77 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "d09dadacc78a73076a7d3f00d8feceeb",
+      "verdict": "unmet",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "delivery-captures/gate/at-most-100",
+          "digest": "d7f95ca2356fde987b3d3dfe72c6dad7460f88f36b24aa40603bf9501150f5af"
+        },
+        {
+          "role": "child",
+          "id": "delivery-captures/gate/description-unreadable",
+          "digest": "b367aff492093b91bed73f8680a5942863bc36f1f914169acffd664f025d3d3d"
+        },
+        {
+          "role": "child",
+          "id": "delivery-captures/gate/not-an-image",
+          "digest": "800797e93577f4124b95326f2a2e823d2e1117fdf285e012d044a3599fd4c72a"
+        },
+        {
+          "role": "child",
+          "id": "delivery-captures/gate/other-images-ignored",
+          "digest": "d93b56cdab4783809aa3cc673ba2658b23fad759ac0776f6300459f9aecc514e"
+        },
+        {
+          "role": "child",
+          "id": "delivery-captures/gate/provider-without-uploads",
+          "digest": "a890f557998ad7bddbaf6f878e580044d5ac0b6de2f55f242c5d807fce7da30a"
+        },
+        {
+          "role": "child",
+          "id": "delivery-captures/gate/reads-once",
+          "digest": "3c0e3dcfc6ee0bb9dd9b1702e81a127b277e7d7d2538f21a314e821f75be0772"
+        },
+        {
+          "role": "child",
+          "id": "delivery-captures/gate/repository-file-refused",
+          "digest": "b56af219274e62c29cd25af2d76f719fbd2a38ac74c1c4116701b5c895b65552"
+        },
+        {
+          "role": "child",
+          "id": "delivery-captures/gate/spec-evidence-allowed",
+          "digest": "f9395ce989c74e24b9d815ee4bbe690347471be71f201ccb02d1bc7fca410d56"
+        },
+        {
+          "role": "child",
+          "id": "delivery-captures/gate/too-large",
+          "digest": "73f0d36fdb8322e3bd61dd3a256e874a9334c9176d188183d212b239a79811cd"
+        },
+        {
+          "role": "child",
+          "id": "delivery-captures/gate/upload-not-attached",
+          "digest": "826b729c155c9c5509001159b7aeb54b728f3441c72a2ad920766b01da3b70e0"
+        },
+        {
+          "role": "child",
+          "id": "delivery-captures/gate/upload-without-name",
+          "digest": "4ed3924ca3c6267cae4c4c0461582dc345de1271e1a38adbc7d2530b28aaeb9d"
+        },
+        {
+          "role": "child",
+          "id": "delivery-captures/gate/uploads-attached",
+          "digest": "1ba32b9cce2740b2ded468e4aa3413d2c6078090186067b61b22a5e30fd65fa7"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
