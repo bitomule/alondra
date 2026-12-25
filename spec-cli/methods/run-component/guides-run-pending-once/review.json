@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "c956597eb6436d9f0e837c45cb13440b",
+      "fingerprint": "ed5cb67737c0da6b18e86b8d817f4a44",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -54,7 +54,7 @@
         {
           "role": "code",
           "id": "crates/spec-cli/src/lib.rs",
-          "digest": "63a78cdc925285aad6d14b7d5a485e07"
+          "digest": "9a510be8647c6f87697f5278f1b2a173"
         },
         {
           "role": "code",
@@ -89,7 +89,7 @@
         {
           "role": "code",
           "id": "plugin/skills/spec-validation/SKILL.md#Validating a task against its specs > 1. Run every suite it lists",
-          "digest": "597520860af0baed1d0f05a5359e1ca4"
+          "digest": "abfc9cc7c769c14af01cc8d86d4e01d4"
         },
         {
           "role": "criteria",
@@ -107,6 +107,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "c956597eb6436d9f0e837c45cb13440b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "07d94c2508d2907bf94167b52cb0f953",
