@@ -1,3 +1,4 @@
+// implements: card-reading
 import AlondraContract
 import AlondraFeatures
 import AlondraDesign
@@ -7,14 +8,15 @@ import SwiftUI
 struct MacActionColumn: View {
     let buttons: MacCardButtons
     @Binding var moreOpen: Bool
+    var family: (fill: Color, text: Color)?
     var onAction: (AlondraContract.Action) -> Void
 
     var body: some View {
         VStack(spacing: 8) {
-            ForEach(Array(buttons.visible.enumerated()), id: \.offset) { _, action in
+            ForEach(Array(buttons.visible.enumerated()), id: \.offset) { index, action in
                 VStack(spacing: 4) {
                     Button { onAction(action) } label: { MacCardButtonLabel(action: action) }
-                        .buttonStyle(MacCardButtonStyle(role: action.paintedRole))
+                        .buttonStyle(MacCardButtonStyle(role: action.paintedRole, family: index == 0 || action.paintedRole == .advance ? family : nil))
                         .disabled(!action.enabled)
                     DisabledReason(action).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
@@ -44,7 +46,13 @@ struct MacActionColumn: View {
                         onAction(action)
                     } label: {
                         HStack(spacing: 16) {
-                            Text(MarkdownBlock.line(action.label))
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(MarkdownBlock.line(action.label))
+                                if let description = action.description {
+                                    Text(MarkdownBlock.line(description)).font(.callout).foregroundStyle(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
                             Spacer(minLength: 12)
                             if let key = action.key { MacKeyHint(key: key) }
                         }
@@ -54,7 +62,7 @@ struct MacActionColumn: View {
                     .disabled(!action.enabled)
                 }
             }
-            .padding(6).frame(minWidth: 220)
+            .padding(6).frame(minWidth: 220, maxWidth: 420)
         }
     }
 }

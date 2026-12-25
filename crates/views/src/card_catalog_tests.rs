@@ -75,8 +75,7 @@ fn permission(destructive: bool) -> DomainState {
         ("Bash: Run the tests of the app", "bazelisk test //apple:AlondraiOSTests", "")
     };
     let interaction = state.interactions.get_mut(&CARD.into()).unwrap();
-    interaction.card = CardSpec::new(CardKind::Authorize, title).content(ContentKind::Command,
-        &format!("{risks}{command}"));
+    interaction.card = CardSpec::new(CardKind::Authorize, title).content(ContentKind::Command, &format!("{risks}{command}"));
     interaction.card.allow_for_task = Some(AllowForTask::Exact { command: command.into(), cwd: "/Users/ana/app/.claude/worktrees/t-1".into() });
     interaction.card.allow_always = (!destructive).then(|| alondra_core::allow_always::AllowAlways::Offered {
         repo: "app".into(), rules: vec!["bazelisk test *".into()], quiet: vec![] });
@@ -234,6 +233,23 @@ fn every_card_of_the_catalog_says_its_task_under_the_title_and_its_sender_and_ma
             }
         }
     }
+}
+
+#[test]
+fn the_apps_get_the_raw_detail_apart_folded_and_the_terminal_keeps_it_in_the_content() {
+    let catalog = catalog();
+    let entry = catalog.iter().find(|entry| entry.name == "start_problem.launch_failed").expect("in the catalog");
+    let raw = |view: &View, id: &str| view.sections.iter().filter(|section| section.id == id).flat_map(|section| &section.items)
+        .any(|item| matches!(item, Item::Markdown(markdown) if markdown.text.contains("spawn failed")));
+    for client in [Client::Ios, Client::Mac] {
+        let view = detail(entry, client, Lang::Es);
+        let at = view.sections.iter().position(|section| section.id == "technical").expect("a section of its own");
+        assert!(view.sections[at].collapsed);
+        assert!(view.sections[at + 1..].iter().all(|section| section.id == "history"), "last before the history");
+        assert!(raw(&view, "technical") && !raw(&view, "content"), "said once");
+    }
+    let terminal = detail(entry, Client::Tui, Lang::Es);
+    assert!(raw(&terminal, "content") && !terminal.sections.iter().any(|section| section.id == "technical"));
 }
 
 fn shown(entry: &str, lang: Lang) -> (String, Option<String>, String) {

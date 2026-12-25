@@ -109,8 +109,21 @@ fn diagnosis(plain: &str, error: &str, lang: Lang) -> String {
 
 /// `plain`, then the raw `error` under a heading of its own, so the words come before the detail.
 fn with_technical_detail(plain: &str, error: &str, lang: Lang) -> String {
-    let heading = t!(lang, "Technical detail", "Detalle técnico");
+    let heading = technical_heading(lang);
     format!("{plain}\n\n## {heading}\n\n{}", error.trim())
+}
+
+pub fn technical_heading(lang: Lang) -> &'static str {
+    t!(lang, "Technical detail", "Detalle técnico")
+}
+
+/// A body written here taken apart again: the words, and the raw detail under its heading.
+pub fn split_technical_detail(body: &str, lang: Lang) -> Option<(&str, &str)> {
+    let marker = format!("## {}\n\n", technical_heading(lang));
+    match body.strip_prefix(&marker) {
+        Some(detail) => Some(("", detail)),
+        None => body.split_once(&format!("\n\n{marker}")),
+    }
 }
 
 /// The ways out the card offers, each saying what choosing it does.

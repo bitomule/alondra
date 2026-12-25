@@ -1619,16 +1619,17 @@
           ]
         },
         {
-          "collapsed": false,
-          "id": "content",
+          "collapsed": true,
+          "id": "technical",
           "items": [
             {
               "commentable": false,
-              "text": "## Detalle técnico\n\nFatal: invalid reference: worktree-t-1",
+              "text": "Fatal: invalid reference: worktree-t-1",
               "truncated": false,
               "type": "markdown"
             }
-          ]
+          ],
+          "title": "Detalle técnico"
         }
       ],
       "status": {
@@ -1683,7 +1684,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Su carpeta de trabajo se borró y no se pudo recrear",
-      "version": "v8239f37ebba62d5f",
+      "version": "v21d24a35d1d60ad1",
       "view": "card"
     }
   },
@@ -1790,16 +1791,17 @@
           ]
         },
         {
-          "collapsed": false,
-          "id": "content",
+          "collapsed": true,
+          "id": "technical",
           "items": [
             {
               "commentable": false,
-              "text": "## Detalle técnico\n\ncould not prepare the handover",
+              "text": "could not prepare the handover",
               "truncated": false,
               "type": "markdown"
             }
-          ]
+          ],
+          "title": "Detalle técnico"
         }
       ],
       "status": {
@@ -1854,7 +1856,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "No se pudo empezar una sesión nueva",
-      "version": "v753b1015517288ac",
+      "version": "vb466012d6801a86f",
       "view": "card"
     }
   },
@@ -1961,16 +1963,17 @@
           ]
         },
         {
-          "collapsed": false,
-          "id": "content",
+          "collapsed": true,
+          "id": "technical",
           "items": [
             {
               "commentable": false,
-              "text": "## Detalle técnico\n\nAlondra did not launch its host: its startup data exceeds 64 KiB",
+              "text": "Alondra did not launch its host: its startup data exceeds 64 KiB",
               "truncated": false,
               "type": "markdown"
             }
-          ]
+          ],
+          "title": "Detalle técnico"
         }
       ],
       "status": {
@@ -2025,7 +2028,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "No arranca ni en una sesión nueva",
-      "version": "v1ea47950e9a24dad",
+      "version": "v8c709d1272ab38d0",
       "view": "card"
     }
   },
@@ -3206,16 +3209,17 @@
           ]
         },
         {
-          "collapsed": false,
-          "id": "content",
+          "collapsed": true,
+          "id": "technical",
           "items": [
             {
               "commentable": false,
-              "text": "## Detalle técnico\n\nspawn failed",
+              "text": "spawn failed",
               "truncated": false,
               "type": "markdown"
             }
-          ]
+          ],
+          "title": "Detalle técnico"
         }
       ],
       "status": {
@@ -3270,7 +3274,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "No arranca",
-      "version": "v8ddec40b5ff0c3b8",
+      "version": "v031f104e3782c894",
       "view": "card"
     }
   },
@@ -3359,16 +3363,17 @@
           ]
         },
         {
-          "collapsed": false,
-          "id": "content",
+          "collapsed": true,
+          "id": "technical",
           "items": [
             {
               "commentable": false,
-              "text": "## Detalle técnico\n\nunknown model",
+              "text": "unknown model",
               "truncated": false,
               "type": "markdown"
             }
-          ]
+          ],
+          "title": "Detalle técnico"
         }
       ],
       "status": {
@@ -3423,7 +3428,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Su plan de arranque no es válido",
-      "version": "vd47aa198b9958eac",
+      "version": "v119756b9c667fae3",
       "view": "card"
     }
   },
@@ -4003,16 +4008,17 @@
           ]
         },
         {
-          "collapsed": false,
-          "id": "content",
+          "collapsed": true,
+          "id": "technical",
           "items": [
             {
               "commentable": false,
-              "text": "## Detalle técnico\n\noverloaded",
+              "text": "overloaded",
               "truncated": false,
               "type": "markdown"
             }
-          ]
+          ],
+          "title": "Detalle técnico"
         }
       ],
       "status": {
@@ -4067,7 +4073,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "La API de Claude corta una y otra vez su trabajo",
-      "version": "v13986b39daaf5f73",
+      "version": "v2be2552a78dc46df",
       "view": "card"
     }
   },
@@ -4173,16 +4179,17 @@
           ]
         },
         {
-          "collapsed": false,
-          "id": "content",
+          "collapsed": true,
+          "id": "technical",
           "items": [
             {
               "commentable": false,
-              "text": "## Detalle técnico\n\nrefused",
+              "text": "refused",
               "truncated": false,
               "type": "markdown"
             }
-          ]
+          ],
+          "title": "Detalle técnico"
         }
       ],
       "status": {
@@ -4237,7 +4244,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "No arranca en claude/claude-2",
-      "version": "v8a82a3e3d6a795fd",
+      "version": "vbd425c468e1652e4",
       "view": "card"
     }
   },
@@ -4518,11 +4525,24 @@
           "items": [
             {
               "commentable": false,
-              "text": "El implementador no pudo arrancar.\n\n## Detalle técnico\n\nconnection refused",
+              "text": "El implementador no pudo arrancar.",
               "truncated": false,
               "type": "markdown"
             }
           ]
+        },
+        {
+          "collapsed": true,
+          "id": "technical",
+          "items": [
+            {
+              "commentable": false,
+              "text": "connection refused",
+              "truncated": false,
+              "type": "markdown"
+            }
+          ],
+          "title": "Detalle técnico"
         }
       ],
       "status": {
@@ -4577,7 +4597,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "El implementador no arranca",
-      "version": "v31debbf25253de77",
+      "version": "v02ad7deb0d5a4ac5",
       "view": "card"
     }
   },
@@ -5247,16 +5267,17 @@
           ]
         },
         {
-          "collapsed": false,
-          "id": "content",
+          "collapsed": true,
+          "id": "technical",
           "items": [
             {
               "commentable": false,
-              "text": "## Detalle técnico\n\n- `src/main.rs`",
+              "text": "- `src/main.rs`",
               "truncated": false,
               "type": "markdown"
             }
-          ]
+          ],
+          "title": "Detalle técnico"
         }
       ],
       "status": {
@@ -5311,7 +5332,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Tiene cambios sin guardar en 1 fichero: ¿los borro?",
-      "version": "vd7c258d439616908",
+      "version": "v9cc8e4e6693dd09c",
       "view": "card"
     }
   },
@@ -6600,11 +6621,24 @@
           "items": [
             {
               "commentable": false,
-              "text": "## Lo último que dijo\n\nI will wait.\n\n## Detalle técnico\n\na delivery or a question",
+              "text": "## Lo último que dijo\n\nI will wait.",
               "truncated": false,
               "type": "markdown"
             }
           ]
+        },
+        {
+          "collapsed": true,
+          "id": "technical",
+          "items": [
+            {
+              "commentable": false,
+              "text": "a delivery or a question",
+              "truncated": false,
+              "type": "markdown"
+            }
+          ],
+          "title": "Detalle técnico"
         }
       ],
       "status": {
@@ -6659,7 +6693,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "Se ha parado varias veces y espera que elijas",
-      "version": "vcef84413e8bc1a02",
+      "version": "v148097c5c329dba3",
       "view": "card"
     }
   },

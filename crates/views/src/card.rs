@@ -173,10 +173,14 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
     let card = from_item(item, context, true)?;
     let title = card.title.clone();
     let mut sections = vec![super::common::section("card", None, vec![Item::Card(card)])];
+    let mut technical = None;
     match pr_sections(item, context) {
         Some(pr_sections) => sections.extend(pr_sections),
         None => {
-            let content = content_items(item, context);
+            let mut content = content_items(item, context);
+            if context.client != Client::Tui {
+                technical = take_technical_detail(item, context, &mut content);
+            }
             if !content.is_empty() {
                 sections.push(super::common::section("content", None, content));
             }
@@ -200,6 +204,11 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
     }
     if let Some(documents) = documents_section(item, context) {
         sections.push(documents);
+    }
+    if let Some(detail) = technical {
+        let title = alondra_domain_model::start_problem::technical_heading(context.lang);
+        sections.push(super::Section { collapsed: true,
+            ..super::common::section("technical", Some(title.into()), vec![markdown(detail)]) });
     }
     let around = context_items(item, context);
     if !around.is_empty() {
@@ -2453,6 +2462,23 @@ fn commentable_markdown(text: String) -> Item {
     Item::Markdown(Markdown { text, truncated: false, more: None, commentable: true })
 }
 
+/// Takes the raw detail Alondra wrote out of its own card's content, for the clients that fold it
+/// after everything else.
+fn take_technical_detail(item: &InboxItem, context: &RenderContext<'_>, content: &mut Vec<Item>) -> Option<String> {
+    interaction_of(item, context.domain).filter(|interaction| interaction.author == Author::System)?;
+    let (at, plain, detail) = content.iter().enumerate().find_map(|(at, item)| {
+        let Item::Markdown(markdown) = item else { return None };
+        alondra_domain_model::start_problem::split_technical_detail(&markdown.text, context.lang)
+            .map(|(plain, detail)| (at, plain.to_owned(), detail.to_owned()))
+    })?;
+    if plain.is_empty() {
+        content.remove(at);
+    } else {
+        content[at] = markdown(plain);
+    }
+    Some(detail)
+}
+
 fn content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item> {
     let lang = context.lang;
     let domain = context.domain;
@@ -2550,11 +2576,14 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
     {
         out.extend(card.full_summary().map(|summary| markdown(summary.into())));
         let only_the_subject = matches!(card.tasks.as_slice(), [task] if !task.cancelled && !task.pending && task.absorbed_into.is_none() && names_the_subject(interaction, domain, &task.title));
-        out.extend((!only_the_subject).then(|| Item::Facts(Facts { items: card.tasks.iter().map(|task| {
+        let tasks: Vec<Fact> = card.tasks.iter().map(|task| {
             let (label, value) = alondra_domain_model::request_outcome::DoneCard::task_line(task, lang);
             let target = task.absorbed_into.as_ref().map_or(task.id.as_str(), |task| task.id.as_str());
             Fact { kind: None, label, value, tone: (!task.cancelled && !task.pending).then_some(Tone::Success), link: Some(Link::View { key: format!("task:{target}") }) }
-        }).collect() })));
+        }).collect();
+        if !only_the_subject && !tasks.is_empty() {
+            out.push(Item::Facts(Facts { items: tasks }));
+        }
         out.extend(card.tasks.iter().filter(|task| !task.cancelled && !task.pending).filter_map(|task| task.result.as_ref()).map(|result| markdown(result.clone())));
         return out;
     }
