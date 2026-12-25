@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "77b50ccbfea214cc43180c12b82b4ac1",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "node-content/apps/images",
+          "digest": "0a6408fe69b379f22efdb9e0f65b97f946e2f3fb10a43079e88ea9788a49c30e"
+        },
+        {
+          "role": "child",
+          "id": "node-content/apps/links",
+          "digest": "b57b5a664c3212da3fafc5b0328988828b17fd08af90184137b0465da96854c4"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
