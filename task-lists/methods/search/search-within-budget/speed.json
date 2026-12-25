@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "926c4b43cc18e34d95ec0ba9c594b986",
+      "fingerprint": "68a1dcb0a2a0eb7f161904f519ff77f2",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -1734,7 +1734,7 @@
         {
           "role": "runner-input",
           "id": "crates/engine-ports/src/admission.rs",
-          "digest": "dd62176b13d536b4cb5339df9fcca5db"
+          "digest": "381071bcf1cad5fb051d2ea5d5438848"
         },
         {
           "role": "runner-input",
@@ -1794,7 +1794,7 @@
         {
           "role": "runner-input",
           "id": "crates/engine-ports/src/domain_api.rs",
-          "digest": "d778d67182fcc88b114ee1373463206d"
+          "digest": "abccf5e48b31eb7f1016079c7183cf24"
         },
         {
           "role": "runner-input",
@@ -1864,7 +1864,7 @@
         {
           "role": "runner-input",
           "id": "crates/engine-ports/src/journal.rs",
-          "digest": "dcae118ba29fcbee82f81b04f84d0a1b"
+          "digest": "a728249a7d4b7558facbe37a2baca982"
         },
         {
           "role": "runner-input",
@@ -1885,11 +1885,6 @@
           "role": "runner-input",
           "id": "crates/engine-ports/src/journal/decisions.rs",
           "digest": "55adcf1c286ee84ea4d82ebbdb475f04"
-        },
-        {
-          "role": "runner-input",
-          "id": "crates/engine-ports/src/journal/handover.rs",
-          "digest": "fe78f27a4717c086f183ca0c5e04c2d1"
         },
         {
           "role": "runner-input",
@@ -2059,7 +2054,7 @@
         {
           "role": "runner-input",
           "id": "crates/engine-ports/src/sdk.rs",
-          "digest": "4ebadaf42e70a45968484f143978edb5"
+          "digest": "25be6f8995b7aa04a6809b37adb97a23"
         },
         {
           "role": "runner-input",
@@ -2874,7 +2869,7 @@
         {
           "role": "runner-input",
           "id": "crates/views/BUILD.bazel",
-          "digest": "83a7d08754e1200d0bb359452ba3243b"
+          "digest": "09b71b7767a0a3c90f7498a6ae3f40b3"
         },
         {
           "role": "runner-input",
@@ -3274,7 +3269,7 @@
         {
           "role": "runner-input",
           "id": "crates/views/tests/hook_deduction_boundary.rs",
-          "digest": "eb6defcd8e4ef7b921f8a6fad9773de4"
+          "digest": "556cf880eda3af46b5f0bee38acb829a"
         },
         {
           "role": "runner-input",
@@ -3297,6 +3292,11 @@
           "digest": "79b774a9bdd1d7ea700b4be5c7472e1c"
         }
       ]
+    },
+    {
+      "fingerprint": "926c4b43cc18e34d95ec0ba9c594b986",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ede3551d95712554af1231d13a2645d6",
@@ -3605,11 +3605,6 @@
     },
     {
       "fingerprint": "c700e2d2d016fba4c886a48810b4863a",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "c74444ac2274ef78a58691846dccb419",
       "verdict": "met",
       "evidence": []
     }
