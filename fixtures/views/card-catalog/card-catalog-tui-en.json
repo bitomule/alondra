@@ -6375,16 +6375,6 @@
               "why": "Publicada la versión 1.2, build 34, en TestFlight"
             }
           ]
-        },
-        {
-          "collapsed": false,
-          "id": "content",
-          "items": [
-            {
-              "items": [],
-              "type": "facts"
-            }
-          ]
         }
       ],
       "status": {
@@ -6439,7 +6429,7 @@
         "version": "v1c3efb04e15c870f"
       },
       "title": "Done",
-      "version": "vca53b70756113c9d",
+      "version": "v99d70a8a7a5cb16b",
       "view": "card"
     }
   },
@@ -7049,7 +7039,7 @@
                 "icon": "action",
                 "kind": "command",
                 "label": "Command",
-                "summary": "```"
+                "summary": "bazelisk test //apple:AlondraiOSTests"
               },
               "context": [
                 {
@@ -7112,7 +7102,7 @@
           "items": [
             {
               "commentable": false,
-              "text": "````\n```\nbazelisk test //apple:AlondraiOSTests\n```\n````",
+              "text": "```\nbazelisk test //apple:AlondraiOSTests\n```",
               "truncated": false,
               "type": "markdown"
             }
@@ -7177,7 +7167,7 @@
         "version": "v373eae28b1bd0fe8"
       },
       "title": "Bash: Run the tests of the app",
-      "version": "vfc9f47d58feb1b33",
+      "version": "v4a3b7d6148988748",
       "view": "card"
     }
   },
@@ -7321,7 +7311,7 @@
           "items": [
             {
               "commentable": false,
-              "text": "````\n- Borra los cambios sin commit del worktree\n\n```\ngit reset --hard origin/main\n```\n````",
+              "text": "```\n- Borra los cambios sin commit del worktree\n\ngit reset --hard origin/main\n```",
               "truncated": false,
               "type": "markdown"
             }
@@ -7386,7 +7376,7 @@
         "version": "v373eae28b1bd0fe8"
       },
       "title": "⚠️ destructivo · Bash: Reset the branch to origin/main",
-      "version": "vd2dc1374a81fd1b6",
+      "version": "vd6074ef5de62b408",
       "view": "card"
     }
   }

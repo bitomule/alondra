@@ -2564,11 +2564,14 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
         && let Some(card) = alondra_domain_model::request_outcome::DoneCard::from_body(&interaction.body)
     {
         out.extend(card.full_summary().map(|summary| markdown(summary.into())));
-        out.push(Item::Facts(Facts { items: card.tasks.iter().map(|task| {
+        let tasks: Vec<Fact> = card.tasks.iter().map(|task| {
             let (label, value) = alondra_domain_model::request_outcome::DoneCard::task_line(task, lang);
             let target = task.absorbed_into.as_ref().map_or(task.id.as_str(), |task| task.id.as_str());
             Fact { kind: None, label, value, tone: (!task.cancelled && !task.pending).then_some(Tone::Success), link: Some(Link::View { key: format!("task:{target}") }) }
-        }).collect() }));
+        }).collect();
+        if !tasks.is_empty() {
+            out.push(Item::Facts(Facts { items: tasks }));
+        }
         out.extend(card.tasks.iter().filter(|task| !task.cancelled && !task.pending).filter_map(|task| task.result.as_ref()).map(|result| markdown(result.clone())));
         return out;
     }

@@ -6375,16 +6375,6 @@
               "why": "Publicada la versión 1.2, build 34, en TestFlight"
             }
           ]
-        },
-        {
-          "collapsed": false,
-          "id": "content",
-          "items": [
-            {
-              "items": [],
-              "type": "facts"
-            }
-          ]
         }
       ],
       "status": {
@@ -6439,7 +6429,7 @@
         "version": "v30f6c6b272e0f87c"
       },
       "title": "Hecho",
-      "version": "vbd275c5448e821b3",
+      "version": "v816ed4791f2f266d",
       "view": "card"
     }
   },
@@ -7049,7 +7039,7 @@
                 "icon": "action",
                 "kind": "command",
                 "label": "Comando",
-                "summary": "```"
+                "summary": "bazelisk test //apple:AlondraiOSTests"
               },
               "context": [
                 {
@@ -7112,7 +7102,7 @@
           "items": [
             {
               "commentable": false,
-              "text": "````\n```\nbazelisk test //apple:AlondraiOSTests\n```\n````",
+              "text": "```\nbazelisk test //apple:AlondraiOSTests\n```",
               "truncated": false,
               "type": "markdown"
             }
@@ -7177,7 +7167,7 @@
         "version": "vdeb0f87f1ac7ca66"
       },
       "title": "Bash: Run the tests of the app",
-      "version": "v150a753d951feca8",
+      "version": "ve1550ea9c86537b5",
       "view": "card"
     }
   },
@@ -7321,7 +7311,7 @@
           "items": [
             {
               "commentable": false,
-              "text": "````\n- Borra los cambios sin commit del worktree\n\n```\ngit reset --hard origin/main\n```\n````",
+              "text": "```\n- Borra los cambios sin commit del worktree\n\ngit reset --hard origin/main\n```",
               "truncated": false,
               "type": "markdown"
             }
@@ -7386,7 +7376,7 @@
         "version": "vdeb0f87f1ac7ca66"
       },
       "title": "⚠️ destructivo · Bash: Reset the branch to origin/main",
-      "version": "vbb7784925d39d4fe",
+      "version": "v971a9e224fd2a113",
       "view": "card"
     }
   }

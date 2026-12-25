@@ -6033,16 +6033,6 @@
               "why": "Publicada la versión 1.2, build 34, en TestFlight"
             }
           ]
-        },
-        {
-          "collapsed": false,
-          "id": "content",
-          "items": [
-            {
-              "items": [],
-              "type": "facts"
-            }
-          ]
         }
       ],
       "status": {
@@ -6097,7 +6087,7 @@
         "version": "v1c3efb04e15c870f"
       },
       "title": "Done",
-      "version": "vcb3a204dff41ddd1",
+      "version": "v91132b6d9132122d",
       "view": "card"
     }
   },
@@ -6746,7 +6736,7 @@
           "items": [
             {
               "commentable": false,
-              "text": "````\n```\nbazelisk test //apple:AlondraiOSTests\n```\n````",
+              "text": "```\nbazelisk test //apple:AlondraiOSTests\n```",
               "truncated": false,
               "type": "markdown"
             }
@@ -6811,7 +6801,7 @@
         "version": "v373eae28b1bd0fe8"
       },
       "title": "Bash: Run the tests of the app",
-      "version": "v83034c5400c1c0be",
+      "version": "v6855df68d3dad55d",
       "view": "card"
     }
   },
@@ -6949,7 +6939,7 @@
           "items": [
             {
               "commentable": false,
-              "text": "````\n- Borra los cambios sin commit del worktree\n\n```\ngit reset --hard origin/main\n```\n````",
+              "text": "```\n- Borra los cambios sin commit del worktree\n\ngit reset --hard origin/main\n```",
               "truncated": false,
               "type": "markdown"
             }
@@ -7014,7 +7004,7 @@
         "version": "v373eae28b1bd0fe8"
       },
       "title": "⚠️ destructivo · Bash: Reset the branch to origin/main",
-      "version": "v55579292b0fd6437",
+      "version": "v55a11f3d2163b99a",
       "view": "card"
     }
   }
