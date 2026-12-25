@@ -1671,3 +1671,31 @@ fn a_task_whose_admitted_resume_has_not_asked_for_its_turn_yet_does_not_wait_for
     assert!(carries_slot_over(&mut inner, &state, &task, now));
     assert!(resume_awaiting_its_turn(&inner, &state, &task, now).is_none(), "once its turn took the slot, that turn is what counts");
 }
+
+// spec: program-updates/installing/held-turn-says-why [unit]
+#[test]
+fn a_task_of_a_program_being_updated_waits_and_the_other_programs_go_on() {
+    use alondra_core::accounts::{AccountKey, Provider};
+    use alondra_core::program_updates::{Program, Record};
+    let (home, domain) = world();
+    create(&domain, "codex");
+    create(&domain, "claude");
+    let selection = serde_json::from_value(serde_json::json!({
+        "profile": "implementation", "allow_model_substitution": false, "account": AccountKey::native(Provider::Codex),
+    })).unwrap();
+    run(&domain, Actor::System, Command::RecordTaskSelection { task_id: "codex".into(), selection, pending: None });
+    let mut record = Record::default();
+    record.checked(Program::Codex, Ok("0.180.0".into()), 0);
+    record.press(Program::Codex, "0.163.0", &alondra_core::model_catalog::shipped(), true, 0);
+    record.save(&home.0).unwrap();
+    enqueue(&domain, "codex", 1);
+    enqueue(&domain, "claude", 2);
+    let now = alondra_core::now_millis();
+    assert_eq!(ask(&domain, "codex", now), Err(Hold::Update { provider: Provider::Codex }));
+    assert_eq!(ask(&domain, "claude", now), Ok(()));
+    assert!(domain.state().unwrap().interactions.is_empty(), "no card is made");
+
+    record.cancel(Program::Codex);
+    record.save(&home.0).unwrap();
+    assert_eq!(ask(&domain, "codex", now + IN_FLIGHT), Ok(()), "the held turn starts once nothing is updated");
+}

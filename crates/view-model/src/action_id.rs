@@ -61,6 +61,13 @@ pub enum Verb {
     McpRemove,
     ModelsCheck,
     ModelsAutomatic,
+    /// Update the program named as the subject: `claude`, `codex` or `antigravity`.
+    ProgramUpdate,
+    /// Cancel the update of that program while it has not begun.
+    ProgramCancel,
+    ProgramsCheck,
+    /// Turn the programs' automatic mode `on` or `off`, as `option_id`.
+    ProgramsAutomatic,
     /// Turn an account on or off, take it away, or move it in the order, named by its id.
     AccountEnable,
     AccountDisable,
@@ -103,7 +110,7 @@ pub enum Verb {
     RequestedChange,
 }
 impl Verb {
-    pub const ALL: [Self; 68] = [
+    pub const ALL: [Self; 72] = [
         Self::Ans,
         Self::Read,
         Self::Accept,
@@ -148,6 +155,10 @@ impl Verb {
         Self::McpRemove,
         Self::ModelsCheck,
         Self::ModelsAutomatic,
+        Self::ProgramUpdate,
+        Self::ProgramCancel,
+        Self::ProgramsCheck,
+        Self::ProgramsAutomatic,
         Self::SetMergeMethod,
         Self::SetBranchUpdate,
         Self::AccountEnable,
@@ -219,6 +230,10 @@ impl Verb {
             Self::McpRemove => "mcp_remove",
             Self::ModelsCheck => "models_check",
             Self::ModelsAutomatic => "models_automatic",
+            Self::ProgramUpdate => "program_update",
+            Self::ProgramCancel => "program_cancel",
+            Self::ProgramsCheck => "programs_check",
+            Self::ProgramsAutomatic => "programs_automatic",
             Self::SetMergeMethod => "set_merge_method",
             Self::SetBranchUpdate => "set_branch_update",
             Self::AccountEnable => "account_enable",

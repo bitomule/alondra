@@ -361,7 +361,7 @@ fn is_external(verb: Verb) -> bool {
     matches!(verb, Verb::Reply | Verb::AskPr | Verb::Conflicts | Verb::Msg | Verb::TaskMsg | Verb::Relaunch | Verb::Close | Verb::Interrupt | Verb::ForceStop |
         Verb::OrchRetry | Verb::OrchAck | Verb::OrchStop | Verb::SchedRun | Verb::SchedToggle |
         Verb::SchedDelete | Verb::SchedSave | Verb::NewRequest | Verb::NewRequestSelection | Verb::ScheduleSelection | Verb::CloseUnmerged | Verb::Pause | Verb::Resume | Verb::SetLimit | Verb::RemoveRule |
-        Verb::McpSignOut | Verb::McpCheck | Verb::McpRemove | Verb::ModelsCheck | Verb::ModelsAutomatic | Verb::AccountEnable | Verb::AccountDisable | Verb::AccountRemove | Verb::AccountUp
+        Verb::McpSignOut | Verb::McpCheck | Verb::McpRemove | Verb::ModelsCheck | Verb::ModelsAutomatic | Verb::ProgramUpdate | Verb::ProgramCancel | Verb::ProgramsCheck | Verb::ProgramsAutomatic | Verb::AccountEnable | Verb::AccountDisable | Verb::AccountRemove | Verb::AccountUp
         | Verb::AccountDown | Verb::AccountWeight | Verb::AccountPolicy | Verb::AccountMoves | Verb::AccountRename | Verb::AccountOrder | Verb::AccountCheck | Verb::AccountModels | Verb::AccountLogin | Verb::AccountLoginCancel | Verb::ProviderConnect | Verb::AccountAdd | Verb::AccountCredential | Verb::ModelProfile | Verb::TaskSelection | Verb::MoveTask | Verb::SpecEdit | Verb::RequestedChange)
 }
 
@@ -527,6 +527,10 @@ async fn execute_external(
         Verb::McpRemove => "Deleted",
         Verb::ModelsCheck => "Updating",
         Verb::ModelsAutomatic => "Updated",
+        Verb::ProgramUpdate => "Updating",
+        Verb::ProgramCancel => "Cancelled",
+        Verb::ProgramsCheck => "Checking",
+        Verb::ProgramsAutomatic => "Updated",
         Verb::AccountEnable => "Turned on",
         Verb::AccountDisable => "Turned off",
         Verb::AccountRemove => "Removed",
@@ -557,7 +561,7 @@ async fn execute_external(
         Verb::SchedDelete => "Tarea eliminada", Verb::SchedSave | Verb::ScheduleSelection => "Tarea guardada",
         Verb::NewRequest | Verb::NewRequestSelection => "Solicitud enviada", Verb::CloseUnmerged => "PR cerrada",
         Verb::Pause => "En pausa", Verb::Resume => "Reanudado", Verb::SetLimit => "Límite actualizado", Verb::RemoveRule => "Quitado",
-        Verb::McpSignOut => "Sesión cerrada", Verb::McpCheck => "Comprobando", Verb::McpRemove => "Borrado", Verb::ModelsCheck => "Actualizando", Verb::ModelsAutomatic => "Actualizado",
+        Verb::McpSignOut => "Sesión cerrada", Verb::McpCheck => "Comprobando", Verb::McpRemove => "Borrado", Verb::ModelsCheck => "Actualizando", Verb::ModelsAutomatic => "Actualizado", Verb::ProgramUpdate => "Actualizando", Verb::ProgramCancel => "Cancelada", Verb::ProgramsCheck => "Comprobando", Verb::ProgramsAutomatic => "Actualizado",
         Verb::AccountEnable => "Activada", Verb::AccountDisable => "Desactivada", Verb::AccountRemove => "Quitada",
         Verb::AccountUp | Verb::AccountDown => "Movida", Verb::AccountWeight => "Peso actualizado", Verb::AccountPolicy | Verb::AccountMoves => "Actualizado",
         Verb::AccountRename => "Renombrada", Verb::AccountOrder => "Orden guardado", Verb::ProviderConnect => "Conectado", Verb::AccountAdd => "Añadida", Verb::AccountCheck => "Cuentas comprobadas", Verb::AccountModels => "Modelos actualizados", Verb::AccountCredential => "Clave actualizada", Verb::ModelProfile => "Perfil de modelos guardado", Verb::TaskSelection => "Cambio de selección solicitado", Verb::MoveTask => "Moviéndola", _ => stamp,
@@ -975,6 +979,31 @@ async fn execute_external(
         Verb::ModelsAutomatic => {
             let Some(on) = request.option_id.as_deref().map(|option| option == "on") else { return Ok(no_longer_available(lang, "This action is no longer available")) };
             client.models().set_automatic(on)?;
+            Ok(to_applied(200, json!({"automatic": on})))
+        }
+        Verb::ProgramUpdate | Verb::ProgramCancel => {
+            let Some((programs, program)) = client.programs().zip(alondra_core::program_updates::Program::parse(&action.subject)) else {
+                return Ok(no_longer_available(lang, "This action is no longer available"));
+            };
+            let now = alondra_core::now_millis();
+            if action.verb == Verb::ProgramCancel {
+                if !programs.cancel(program) { return Ok(no_longer_available(lang, "This action is no longer available")) }
+            } else if programs.press(program, now) == alondra_core::program_updates::Pressed::NothingToInstall {
+                return Ok(no_longer_available(lang, "This action is no longer available"));
+            }
+            tokio::spawn(async move { programs.advance(now).await });
+            Ok(to_applied(200, json!({"program": action.subject})))
+        }
+        Verb::ProgramsCheck => {
+            let Some(programs) = client.programs() else { return Ok(no_longer_available(lang, "This action is no longer available")) };
+            tokio::spawn(async move { programs.check(alondra_core::now_millis()).await });
+            Ok(to_applied(200, json!({"checking": true})))
+        }
+        Verb::ProgramsAutomatic => {
+            let Some((programs, on)) = client.programs().zip(request.option_id.as_deref().map(|option| option == "on")) else {
+                return Ok(no_longer_available(lang, "This action is no longer available"));
+            };
+            programs.set_automatic(on);
             Ok(to_applied(200, json!({"automatic": on})))
         }
         Verb::McpCheck => {
@@ -2248,6 +2277,8 @@ fn sdk_message_stamp(reaches: Option<&str>, es: bool) -> &'static str {
         (Some("provider_api"), true) => "Mensaje guardado: la tarea espera a la API de su proveedor y lo recibe cuando vuelva a responder; no tienes que hacer nada",
         (Some("slot"), false) => "Message kept: the task waits for its turn and gets it as soon as a slot frees up; you need not do anything",
         (Some("slot"), true) => "Mensaje guardado: la tarea espera su turno y lo recibe en cuanto quede un hueco libre; no tienes que hacer nada",
+        (Some("update"), false) => "Message kept: the task waits for its program to be updated and gets it when the update ends; you need not do anything",
+        (Some("update"), true) => "Mensaje guardado: la tarea espera a que se actualice su programa y lo recibe cuando termine; no tienes que hacer nada",
         (Some("doubt"), false) => "Message kept: the node gets it once you settle the message in doubt",
         (Some("doubt"), true) => "Mensaje guardado: el nodo lo recibe cuando resuelvas el mensaje en duda",
         (Some("start"), false) => "Message kept: the task's node reads it when it starts",

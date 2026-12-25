@@ -49,7 +49,7 @@ pub fn run(check: bool) -> Result<()> {
     } else {
         out.pass(&trf!("Installed alondra {installed}", "Instalada alondra {installed}"));
     }
-    out.start(tr!("Bringing Claude Code up to date", "Poniendo al día Claude Code"));
+    out.start(tr!("Checking Claude Code", "Comprobando Claude Code"));
     match claude_code_update(&prefix) {
         (true, line) => out.pass(&line),
         (false, line) => out.fail(&line),

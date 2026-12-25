@@ -217,6 +217,10 @@ impl SdkBackend {
         if !self.installed_native {
             return Ok(self.clone());
         }
+        // An installed backend keeps its state in Alondra's home.
+        if self.state_root.parent().is_some_and(|home| alondra_core::program_updates::being_replaced(home, self.provider)) {
+            anyhow::bail!("{} is being updated: it starts again when the update ends", self.provider.display_name());
+        }
         let mut backend = self.clone();
         backend.host_sha256 = installed_digest(&backend.host)?;
         backend.node_sha256 = backend.host_sha256.clone();
@@ -370,6 +374,26 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_program_being_replaced_starts_no_host() {
+        use alondra_core::program_updates::{Program, Record};
+        let home = crate::test_support::Directory::new();
+        std::fs::create_dir(&home).unwrap();
+        let hosts = install_codex(&home, "0.163.0");
+        let mut backend = codex_backend(&home);
+        backend.state_root = home.join("sdk");
+        let catalog = alondra_core::model_catalog::shipped();
+        let mut record = Record::default();
+        record.checked(Program::Codex, Ok("0.180.0".into()), 0);
+        record.press(Program::Codex, "0.163.0", &catalog, true, 0);
+        record.begin(Program::Codex, "0.163.0", &catalog, 0);
+        record.save(&home).unwrap();
+        assert!(format!("{:#}", backend.for_start(&hosts).unwrap_err()).contains("is being updated"));
+        record.postpone(Program::Codex);
+        record.save(&home).unwrap();
+        backend.for_start(&hosts).expect("it starts again when nothing replaces it");
     }
 
     // spec: program-updates/codex-versions/goes-on-after-the-update [unit]

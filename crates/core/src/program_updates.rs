@@ -5,6 +5,8 @@
 mod record;
 mod texts;
 
+use std::collections::BTreeSet;
+use std::path::Path;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -13,6 +15,7 @@ pub use alondra_foundation::program::{Arch, Channel, Install, Program, Ran};
 pub use record::*;
 pub use texts::*;
 
+use crate::accounts::Provider;
 use crate::model_catalog::Catalog;
 use crate::Millis;
 
@@ -145,7 +148,7 @@ pub fn known_problem<'a>(program: Program, installed: &str, catalog: &'a Catalog
 pub fn models_brought(program: Program, installed: &str, newest: &str, catalog: &Catalog) -> Vec<String> {
     let (Some(installed), Some(newest)) = (version(installed), version(newest)) else { return Vec::new() };
     catalog.models.iter()
-        .filter(|entry| crate::accounts::Provider::parse(program.id()) == Ok(entry.provider))
+        .filter(|entry| provider_of(program) == entry.provider)
         .filter(|entry| entry.requires.as_deref().and_then(version)
             .is_some_and(|needed| needed > installed && needed <= newest))
         .map(|entry| entry.name.clone().unwrap_or_else(|| crate::model_label::model_label(&entry.model)))
@@ -171,6 +174,33 @@ pub fn offer(program: Program, installed: &str, newest: Option<&str>, catalog: &
         Some(reason) => Offer::Failing { version: newest.to_owned(), reason: reason.to_owned() },
         None => Offer::Available { version: newest.to_owned(), models: models_brought(program, installed, newest, catalog) },
     }
+}
+
+pub fn provider_of(program: Program) -> Provider {
+    match program {
+        Program::ClaudeCode => Provider::Claude,
+        Program::Codex => Provider::Codex,
+        Program::Antigravity => Provider::Antigravity,
+    }
+}
+
+pub fn program_of(provider: Provider) -> Program {
+    match provider {
+        Provider::Claude => Program::ClaudeCode,
+        Provider::Codex => Program::Codex,
+        Provider::Antigravity => Program::Antigravity,
+    }
+}
+
+/// The providers whose turns wait for an update, as the record in `home` says.
+pub fn held_providers(home: &Path) -> BTreeSet<Provider> {
+    let record = Record::read(home);
+    Provider::ALL.into_iter().filter(|provider| record.holds_turns(program_of(*provider))).collect()
+}
+
+/// Whether the program of `provider` is being overwritten right now.
+pub fn being_replaced(home: &Path, provider: Provider) -> bool {
+    Record::read(home).replacing(program_of(provider))
 }
 
 #[cfg(test)]

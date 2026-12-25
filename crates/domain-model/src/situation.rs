@@ -35,6 +35,8 @@ pub enum WaitsFor {
     Slot,
     Machine,
     Disk,
+    /// The update of its program.
+    Update,
     Usage,
     ProviderApi,
     Tasks,
@@ -220,6 +222,7 @@ impl DomainState {
             return match task.turn_held {
                 Some(crate::running_reason::TurnHold::Memory) => Situation::Waiting(WaitsFor::Machine),
                 Some(crate::running_reason::TurnHold::Disk) => Situation::Waiting(WaitsFor::Disk),
+                Some(crate::running_reason::TurnHold::Update) => Situation::Waiting(WaitsFor::Update),
                 _ if self.goes_on_in_its_slot(task) => Situation::Working(Doing::Step(AlondraStep::Starting)),
                 _ => Situation::Waiting(WaitsFor::Step(AlondraStep::Starting)),
             }.into();
@@ -232,6 +235,9 @@ impl DomainState {
         };
         if let Some(step) = step {
             return if self.goes_on_in_its_slot(task) { Situation::Working(Doing::Step(step)) } else { Situation::Waiting(WaitsFor::Step(step)) }.into();
+        }
+        if task.turn_held == Some(crate::running_reason::TurnHold::Update) {
+            return Situation::Waiting(WaitsFor::Update).into();
         }
         Situation::Waiting(match obligation.owed {
             Owed::Room(Capacity::Gate) => WaitsFor::Slot,

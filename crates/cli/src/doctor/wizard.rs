@@ -25,9 +25,9 @@ pub fn steps() -> Vec<Step> {
     vec![
         Step { name: tr!("This Mac", "Este Mac"), checks: &["mac"], show: Show::Always },
         Step { name: tr!("AI providers", "Proveedores de IA"), checks: &["providers"], show: Show::Problems },
-        Step { name: "Codex", checks: &["codex"], show: Show::Always },
-        Step { name: "Antigravity CLI", checks: &["antigravity"], show: Show::Always },
-        Step { name: "Claude Code", checks: &["claude"], show: Show::Always },
+        Step { name: "Codex", checks: &["codex", "codex.copy"], show: Show::Always },
+        Step { name: "Antigravity CLI", checks: &["antigravity", "antigravity.copy"], show: Show::Always },
+        Step { name: "Claude Code", checks: &["claude", "claude.copy"], show: Show::Always },
         Step { name: "", checks: &["claude.profile"], show: Show::Wizard },
         Step { name: tr!("Claude Code sign-in", "Sesión de Claude Code"), checks: &["claude.signin"], show: Show::Always },
         Step { name: tr!("Projects folder", "Carpeta de proyectos"), checks: &["projects"], show: Show::Wizard },

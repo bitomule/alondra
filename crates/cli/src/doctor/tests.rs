@@ -14,6 +14,7 @@ use super::system::{DaemonState, MacInfo, Memory, PluginPass, ServiceView, Start
 use super::ui::{Plain, Recorded};
 use super::*;
 
+mod copies_tests;
 mod worktrees_tests;
 
 fn english() {
@@ -70,6 +71,7 @@ struct Fake {
     node_plugin: Option<PathBuf>,
     fingerprint: Option<String>,
     tools: BTreeMap<String, String>,
+    copies: copies_tests::Installed,
     port_owner: Option<String>,
     log: Vec<String>,
     memory: RefCell<Memory>,
@@ -114,6 +116,7 @@ impl Fake {
             node_plugin: Some("/m/plugin".into()),
             fingerprint: Some("fp-1".into()),
             tools: BTreeMap::new(),
+            copies: Default::default(),
             port_owner: None,
             log: (1..=12).map(|n| format!("line {n}")).collect(),
             memory: RefCell::new(Memory {
@@ -254,6 +257,9 @@ impl System for Fake {
     }
     fn model_catalog(&self) -> alondra_core::model_catalog::Catalog {
         alondra_core::model_catalog::parse(self.catalog.borrow().as_bytes()).unwrap()
+    }
+    fn program_copies(&self, program: alondra_host::program_update::Program) -> alondra_host::program_copies::Copies {
+        self.copies.find(program)
     }
     fn codex_version(&self) -> Option<String> { self.tools.get("codex").cloned() }
     fn agy_version(&self) -> Option<String> { self.tools.get("agy").cloned() }

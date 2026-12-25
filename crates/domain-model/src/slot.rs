@@ -180,7 +180,7 @@ impl Situation {
 
     /// Nobody can move the task, or it waits for another one: it works in no slot meanwhile.
     fn stopped(self) -> bool {
-        matches!(self, Self::Paused | Self::Waiting(WaitsFor::Usage | WaitsFor::ProviderApi | WaitsFor::Machine | WaitsFor::Disk | WaitsFor::Tasks | WaitsFor::CannotStart))
+        matches!(self, Self::Paused | Self::Waiting(WaitsFor::Usage | WaitsFor::ProviderApi | WaitsFor::Machine | WaitsFor::Disk | WaitsFor::Update | WaitsFor::Tasks | WaitsFor::CannotStart))
     }
 }
 
@@ -300,9 +300,9 @@ impl DomainState {
             || !situation.stopped() && !self.waits_for_room(task) && !nodes.paused(self, task) && (task.owns_slot() || self.node_works_unless(task, false))
     }
 
-    /// The Mac has no room for the host its turn needs.
+    /// The Mac has no room for the host its turn needs, or its program is being updated.
     fn waits_for_room(&self, task: &Task) -> bool {
-        matches!(task.turn_held, Some(TurnHold::Disk | TurnHold::Memory))
+        matches!(task.turn_held, Some(TurnHold::Disk | TurnHold::Memory | TurnHold::Update))
     }
 
     /// `task` owns a slot and no node runs it: what starts one passes the gate, which holds it only for

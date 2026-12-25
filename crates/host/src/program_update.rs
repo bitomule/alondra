@@ -64,7 +64,7 @@ pub struct Found {
     pub install: Install,
 }
 
-pub fn find(host: &impl Host, program: Program) -> Option<Found> {
+pub fn find(host: &(impl Host + ?Sized), program: Program) -> Option<Found> {
     let launcher = host.launcher(program)?;
     let real = std::fs::canonicalize(&launcher).unwrap_or_else(|_| launcher.clone());
     let install = detect(program, &real);
@@ -72,7 +72,7 @@ pub fn find(host: &impl Host, program: Program) -> Option<Found> {
 }
 
 /// Claude Code follows the channel of its cask, or the one its settings name.
-pub fn channel(host: &impl Host, found: &Found) -> Channel {
+pub fn channel(host: &(impl Host + ?Sized), found: &Found) -> Channel {
     if found.program != Program::ClaudeCode {
         return Channel::Latest;
     }
@@ -151,7 +151,7 @@ fn with_descendants(processes: &[Process], roots: &[u32]) -> BTreeSet<u32> {
 
 /// Whether a process other than `ours` and what they started runs the program. When that cannot be
 /// told, it is in use.
-pub fn used_by_another(host: &impl Host, found: &Found, ours: &[u32]) -> bool {
+pub fn used_by_another(host: &(impl Host + ?Sized), found: &Found, ours: &[u32]) -> bool {
     let Some(processes) = host.processes() else { return true };
     let ours = with_descendants(&processes, ours);
     processes.iter().any(|process| !ours.contains(&process.pid) && runs(found, &process.path))

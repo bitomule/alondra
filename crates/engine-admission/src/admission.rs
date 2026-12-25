@@ -29,6 +29,7 @@ use alondra_core::machine_incident::bytes_text;
 use alondra_view_model::{Lang, LiveHold, LivePacing, LivePaused, LivePauseReason, LiveQueued};
 use alondra_core::Millis;
 use alondra_core::options::{NodeLimit, NodeLimits};
+use alondra_core::accounts::Provider;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -212,7 +213,7 @@ pub(crate) enum Cause {
 impl Cause {
     pub(crate) fn of(hold: &Hold) -> Option<Self> {
         match hold {
-            Hold::Spacing { .. } => None,
+            Hold::Spacing { .. } | Hold::Update { .. } => None,
             Hold::Slots { .. } => Some(Self::Slots),
             Hold::Memory { .. } => Some(Self::Memory),
             Hold::Disk { .. } | Hold::BuildDisk { .. } => Some(Self::Disk),
@@ -290,29 +291,36 @@ pub struct Snapshot {
     volume_holds: BTreeMap<Key, Hold>,
     /// The starts of a task that owns its slot: they wait for the disk and the memory, never for a slot.
     own_slot: BTreeSet<Key>,
+    /// What waits for the update of its program, behind the rest of the queue.
+    update_holds: BTreeMap<Key, Provider>,
     disk_detail: Option<String>,
 }
 
 impl Snapshot {
     /// What keeps a node coming back from its pause in the queue, when it is a disk or the memory.
     fn resume_hold(&self, key: &Key) -> Option<TurnHold> {
+        if self.update_holds.contains_key(key) {
+            return Some(TurnHold::Update);
+        }
         let own = self.volume_holds.get(key).filter(|_| self.disk.is_none());
         match own.or(self.hold.as_ref())? {
             Hold::Disk { .. } | Hold::BuildDisk { .. } => Some(TurnHold::Disk),
             Hold::Memory { .. } => Some(TurnHold::Memory),
+            Hold::Update { .. } => Some(TurnHold::Update),
             Hold::Slots { .. } | Hold::Spacing { .. } => None,
         }
     }
 
-    /// The first of the queue that passes every check: everything but a turn.
+    /// The first of the queue that passes every check: everything but a turn, and but what waits
+    /// for an update.
     fn next_start(&self) -> Option<&Waiting> {
-        self.queue.iter().find(|waiting| !matches!(waiting.key, Key::Turn(_)))
+        self.queue.iter().find(|waiting| !matches!(waiting.key, Key::Turn(_)) && !self.update_holds.contains_key(&waiting.key))
     }
 
     /// The head of the whole queue and why it waits: a turn only for a slot, a start for every
     /// check of the gate.
     pub fn next_held(&self) -> Option<(&Waiting, Hold)> {
-        let head = self.queue.first()?;
+        let head = self.queue.iter().find(|waiting| !self.update_holds.contains_key(&waiting.key))?;
         match head.key {
             Key::Turn(_) => (self.working >= self.limit as usize).then(|| (head, Hold::Slots { working: self.working, limit: self.limit })),
             _ => Some((head, self.hold.clone()?)),
@@ -342,7 +350,7 @@ impl Snapshot {
         Self {
             places: places_of(state, &queue), queue, working, returns: returns.seeing(state, &working_tasks, working, limit as usize), working_tasks, limit,
             setting: NodeLimit::Fixed(limit), limits: NodeLimits { most: limit, auto: limit }, mac: MacState::default(), in_flight: 0, hold,
-            disk: None, disk_needed: 0, disk_holders: vec![], volume_holds: BTreeMap::new(), own_slot: BTreeSet::new(), disk_detail: None,
+            disk: None, disk_needed: 0, disk_holders: vec![], volume_holds: BTreeMap::new(), own_slot: BTreeSet::new(), update_holds: BTreeMap::new(), disk_detail: None,
         }
     }
 
@@ -353,6 +361,7 @@ impl Snapshot {
         self.places.iter().enumerate().map(|(index, (task, waiting))| {
             let own = self.volume_holds.get(&waiting.key).filter(|_| self.disk.is_none()).map(|hold| live_hold(state, hold, back));
             let hold = match waiting.key {
+                _ if let Some(provider) = self.update_holds.get(&waiting.key) => live_hold(state, &Hold::Update { provider: *provider }, back),
                 Key::Turn(_) => LiveHold::Slots { working: self.working, limit: self.limit, back },
                 _ => own.or_else(|| hold.clone()).unwrap_or(LiveHold::Next),
             };
@@ -572,6 +581,9 @@ impl Admission {
     /// waits comes from the domain's state, whether or not its owner asked; asking only lets it go on
     /// in the same look when there is room.
     pub fn may_take_turn(&self, domain: &dyn Runtime, task: &TaskId, now: Millis) -> bool {
+        if waits_for_update(&domain.state(), task, &updating(domain)).is_some() {
+            return false;
+        }
         if fixes_accepted_pr(domain, task) {
             log!("the admission gate lets {task} fix its accepted PR without a slot");
             return true;
@@ -743,6 +755,10 @@ impl Admission {
             Key::Run(_) => !still_waits(&state, &key),
             Key::Resume(_) | Key::Turn(_) => false,
         };
+        if let Some(provider) = task_of(&state, &key).and_then(|task| waits_for_update(&state, &task, &updating(domain))) {
+            inner.asking.entry(key.clone()).or_insert(waiting);
+            return Err(Hold::Update { provider });
+        }
         if matches!(&key, Key::Task(task) if paused_in_queue(&state, task)) {
             let snapshot = snapshot_locked(domain, &state, &inner, queued, now);
             return Err(snapshot.hold.unwrap_or(Hold::Slots { working: snapshot.working, limit: snapshot.limit }));
@@ -909,6 +925,9 @@ fn disk_returns_first(queue: Vec<Waiting>, pauses: &Pauses) -> Vec<Waiting> {
 /// Whether `head` may start now, with everything the gate knows: the disk, the Mac, the limit and
 /// the spacing of starts, which resumes keep too.
 fn hold_of(inner: &Inner, head: &Waiting, snapshot: &Snapshot, now: Millis) -> Result<(), Hold> {
+    if let Some(provider) = snapshot.update_holds.get(&head.key) {
+        return Err(Hold::Update { provider: *provider });
+    }
     if let Some(room) = &snapshot.disk {
         return Err(Hold::Disk { free: room.free, needed: room.needed, holders: snapshot.disk_holders.clone() });
     }
@@ -1192,12 +1211,14 @@ fn covered(inner: &Inner, state: &DomainState, task: &TaskId) -> bool {
 /// owns its slot waits only for the room its host needs.
 fn turn_holds(domain: &dyn Runtime, state: &DomainState, inner: &Inner, snapshot: &Snapshot, due: &[TaskId], now: Millis) -> BTreeMap<TaskId, TurnHold> {
     let starting = hosts_starting(state, inner, snapshot);
+    let held = updating(domain);
     let mut holds: BTreeMap<TaskId, TurnHold> = waiting_turns(state).into_iter()
         .filter(|task| !inner.granting.contains(task) && !due.contains(task) && !covered(inner, state, task)
             && resume_awaiting_its_turn(inner, state, task, now).is_none() && state.turn_may_be_held(task))
         .filter_map(|task| {
-            let hold = Some(&task).filter(|task| needs_a_host(state, task))
-                .and_then(|task| room_for_a_host(domain, state, inner, snapshot, task, &[], starting, now).err())
+            let hold = waits_for_update(state, &task, &held).map(|_| TurnHold::Update)
+                .or_else(|| Some(&task).filter(|task| needs_a_host(state, task))
+                    .and_then(|task| room_for_a_host(domain, state, inner, snapshot, task, &[], starting, now).err()))
                 .or_else(|| (!waits_for_no_slot(state, &task)).then_some(TurnHold::Slot))?;
             Some((task, hold))
         }).collect();
@@ -1207,6 +1228,7 @@ fn turn_holds(domain: &dyn Runtime, state: &DomainState, inner: &Inner, snapshot
             let hold = match held {
                 Hold::Memory { .. } => TurnHold::Memory,
                 Hold::Disk { .. } | Hold::BuildDisk { .. } => TurnHold::Disk,
+                Hold::Update { .. } => TurnHold::Update,
                 Hold::Slots { .. } | Hold::Spacing { .. } => continue,
             };
             holds.entry(task.clone()).or_insert(hold);
@@ -1267,8 +1289,11 @@ struct Grants {
 /// counts is what is reserved.
 fn grant_turns(domain: &dyn Runtime, state: &DomainState, inner: &mut Inner, queued: Vec<Waiting>, now: Millis) -> Grants {
     let waiting = waiting_turns(state);
-    inner.going.retain(|task, held| waiting.contains(task) && slot_waiters(state, task).is_subset(held));
-    let idle: Vec<&TaskId> = waiting.iter().filter(|task| !inner.granting.contains(*task) && !inner.going.contains_key(*task)).collect();
+    let held = updating(domain);
+    inner.going.retain(|task, told| waiting.contains(task) && slot_waiters(state, task).is_subset(told) && waits_for_update(state, task, &held).is_none());
+    let idle: Vec<&TaskId> = waiting.iter()
+        .filter(|task| !inner.granting.contains(*task) && !inner.going.contains_key(*task) && waits_for_update(state, task, &held).is_none())
+        .collect();
     let (resumed, idle): (Vec<&TaskId>, Vec<&TaskId>) = idle.into_iter().partition(|task| carries_slot_over(inner, state, task, now));
     for task in &resumed {
         log!("the admission gate lets {task} take its turn with the slot its resume holds");
@@ -1318,7 +1343,8 @@ fn turns_due(domain: &dyn Runtime, state: &DomainState, inner: &Inner, snapshot:
     let start_reserves = snapshot.next_start().is_some_and(|start| !snapshot.own_slot.contains(&start.key)) && matches!(snapshot.hold, None | Some(Hold::Spacing { .. }));
     let mut starting = hosts_starting(state, inner, snapshot);
     let mut given = vec![];
-    turns_with_room(&snapshot.queue, free, start_reserves, |task| {
+    let queue: Vec<Waiting> = snapshot.queue.iter().filter(|waiting| !snapshot.update_holds.contains_key(&waiting.key)).cloned().collect();
+    turns_with_room(&queue, free, start_reserves, |task| {
         if !needs_a_host(state, task) {
             return true;
         }
@@ -1426,6 +1452,7 @@ fn live_hold(state: &DomainState, hold: &Hold, back: Option<CameBack>) -> LiveHo
         Hold::Slots { working, limit } => LiveHold::Slots { working: *working, limit: *limit, back },
         Hold::Memory { free, .. } => LiveHold::Memory { free: *free },
         Hold::Spacing { .. } => LiveHold::Next,
+        Hold::Update { provider } => LiveHold::Update { program: alondra_core::program_updates::program_of(*provider).name().to_owned() },
         Hold::BuildDisk { free, needed, name, via } => LiveHold::BuildDisk { free: *free, needed: *needed, name: name.clone(), via: via.clone() },
         Hold::Disk { free, needed, holders } => LiveHold::Disk { free: *free, needed: *needed, holders: holders.iter().map(|holder| {
             let task = task_of(state, &holder.key);
@@ -1469,6 +1496,7 @@ pub(crate) fn hold_line(state: &DomainState, queued: usize, head: &str, priority
     let list = |tasks: &[TaskId]| tasks.iter().map(|task| task.0.as_str()).collect::<Vec<_>>().join(", ");
     let why = match hold {
         Hold::Spacing { .. } => return None,
+        Hold::Update { provider } => format!("{} is being updated", provider.display_name()),
         Hold::Slots { working: count, limit } => {
             let starting = count.saturating_sub(working.len());
             let mut why = format!("{} ({}{})", slots_line(*count, *limit, back), list(working),
@@ -1619,6 +1647,25 @@ fn queued_launches(domain: &dyn Runtime, state: &DomainState, now: Millis) -> Ve
     }).collect()
 }
 
+/// The providers whose turns wait for an update of their program.
+fn updating(domain: &dyn Runtime) -> BTreeSet<Provider> {
+    alondra_core::program_updates::held_providers(domain.home())
+}
+
+/// The provider of `held` that `task` runs on: its own once it has a node, before that the one
+/// that was chosen for it, which nothing else can take its place.
+fn waits_for_update(state: &DomainState, task: &TaskId, held: &BTreeSet<Provider>) -> Option<Provider> {
+    let task = state.tasks.get(task)?;
+    let provider = if task.agent_id.is_some() {
+        task.provider
+    } else {
+        let selection = task.selection.as_ref()?;
+        selection.account.as_ref().map(|account| account.provider)
+            .or_else(|| selection.requested.as_ref().filter(|_| !selection.allow_model_substitution).map(|model| model.provider))?
+    };
+    held.contains(&provider).then_some(provider)
+}
+
 /// What `options.toml` sets and what this Mac takes with its nodes measured at what `mac` says.
 fn node_limits(domain: &dyn Runtime, mac: &MacState) -> (NodeLimit, NodeLimits) {
     let file = alondra_daemon_engine_model::options::options_at(domain.home()).unwrap_or_default();
@@ -1726,6 +1773,12 @@ fn snapshot_locked(domain: &dyn Runtime, state: &DomainState, inner: &Inner, que
     let (mut queue, others): (Vec<Waiting>, Vec<Waiting>) = queue.into_iter().partition(|waiting| own_slot.contains(&waiting.key));
     queue.extend(others);
     let (queue, volume_holds) = volume_held_last(domain, state, queue);
+    let held = updating(domain);
+    let update_holds: BTreeMap<Key, Provider> = queue.iter()
+        .filter_map(|waiting| Some((waiting.key.clone(), waits_for_update(state, &task_of(state, &waiting.key)?, &held)?)))
+        .collect();
+    let (mut queue, waiting_for_update): (Vec<Waiting>, Vec<Waiting>) = queue.into_iter().partition(|waiting| !update_holds.contains_key(&waiting.key));
+    queue.extend(waiting_for_update);
     let mut mac = domain.machine_watch().mac();
     let mut observed = BTreeSet::new();
     mac.observed_in_flight = inner.admitted.iter()
@@ -1747,7 +1800,7 @@ fn snapshot_locked(domain: &dyn Runtime, state: &DomainState, inner: &Inner, que
     let disk = domain.machine_watch().disk_decision(&reserving, project, reservation_head.as_ref(), &|task| releases_disk(state, task), now);
     let returns = inner.returns.seeing(state, &working_tasks, working, limit as usize);
     let mut snapshot = Snapshot { places: places_of(state, &queue), queue, working, working_tasks, returns, limit, setting, limits, mac, in_flight: admitted, hold: None,
-        disk: disk.room, disk_needed: disk.needed, disk_holders: disk.holders, volume_holds, own_slot, disk_detail: disk.detail };
+        disk: disk.room, disk_needed: disk.needed, disk_holders: disk.holders, volume_holds, own_slot, update_holds, disk_detail: disk.detail };
     snapshot.hold = snapshot.next_start().and_then(|head| hold_of(inner, head, &snapshot, now).err());
     snapshot
 }
@@ -1913,6 +1966,7 @@ pub(crate) fn queued_text(domain: &dyn Runtime, task: &TaskId, now: Millis) -> S
         LiveHold::Memory { free: None } => "the Mac is short of memory".into(),
         LiveHold::Cpu { load, cpus } => format!("the Mac is very busy (load {load} on {cpus} cores)"),
         LiveHold::Next => "it starts within a minute".into(),
+        LiveHold::Update { program } => format!("{program} is being updated"),
         LiveHold::BuildDisk { free, needed, name, via } => format!("the disk “{name}” has no room for one more build ({} free of {} needed, reached through {via})",
             bytes_text(*free, Lang::En), bytes_text(*needed, Lang::En)),
         LiveHold::Disk { free, needed, holders } => {

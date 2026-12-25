@@ -46,7 +46,7 @@ fn failure_of(message: &Value) -> Option<SessionFailure> {
 pub fn failure_message(code: &str) -> Option<&'static str> {
     Some(match code {
         "authentication_required" => "Antigravity is not signed in on this account. Sign in to Antigravity outside Alondra with the account's sign-in command, then send the input again",
-        "native_version_unsupported" => "This Antigravity CLI is older than 1.5.12. Update it with `agy update`; Alondra never updates it",
+        "native_version_unsupported" => "This Antigravity CLI is older than 1.5.12. Update it in Settings or with `alondra update`",
         "native_version_unreadable" => "Antigravity CLI did not say which version it is, so Alondra did not start the session",
         "native_incompatible" => "This Antigravity CLI speaks another protocol or cannot resume sessions. Update Antigravity CLI",
         "native_spawn_failed" => "Antigravity CLI could not be started. Check that `agy` is installed and that the disk has room",
