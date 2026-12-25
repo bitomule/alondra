@@ -1,3 +1,4 @@
+// implements: task-flow
 //! The engine's kernel: the domain store, its migration, the committed snapshot readers take, the
 //! commit and its observers, capabilities, sessions, retention, the settings projection and the
 //! capture of metrics. It names none of the subsystems above it: each keeps its state as an

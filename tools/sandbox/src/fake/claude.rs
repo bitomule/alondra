@@ -1,3 +1,4 @@
+// implements: task-flow
 //! `claude` as Alondra calls it: the version, plugin and account checks, listing and removing
 //! sessions, and the native Claude the Agent SDK host spawns for a task or an orchestrator batch.
 use anyhow::Result;

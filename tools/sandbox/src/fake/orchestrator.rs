@@ -1,3 +1,4 @@
+// implements: task-flow
 //! A fake orchestrator batch: through the Agent SDK host it is a native Claude started with
 //! `--restricted` that takes the batch as its one input on stdin. It creates the scripted tasks of
 //! every request the batch names, or closes the request with its scripted answer, through the MCP

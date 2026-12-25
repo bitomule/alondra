@@ -1,3 +1,4 @@
+// implements: tui-commands
 use alondra_spec_cli::translated;
 use clap::Command;
 

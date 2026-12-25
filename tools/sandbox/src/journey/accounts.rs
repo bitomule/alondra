@@ -1,3 +1,4 @@
+// implements: usage-hold
 //! Two Claude accounts on one Mac: its own profile, the default account, and Trabajo, one the
 //! user added. New work starts on the account with the most margin; a task whose account ran out
 //! waits for it as its state, or on its sign-in card if it lost it, while new work starts on the other; the whole

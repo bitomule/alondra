@@ -1,4 +1,5 @@
 # Building Alondra from source
+<!-- implements: ci -->
 
 For building Alondra from this repo instead of installing it with Homebrew
 (`brew install bitomule/tap/alondra`, see [`INSTALL.md`](../INSTALL.md)). Every step ends with a

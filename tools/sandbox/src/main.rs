@@ -1,3 +1,4 @@
+// implements: task-flow
 //! Throwaway Macs, relay and phone for `make e2e-sandbox`. Never points at a real Alondra.
 #[cfg(test)]
 mod card_language;

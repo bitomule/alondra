@@ -1,3 +1,4 @@
+// implements: task-flow
 //! The native Claude Code the Agent SDK host spawns (`claude --output-format stream-json --verbose
 //! --input-format stream-json …`), scripted. It speaks the host's stream-json protocol, as
 //! `agent-host/persistent-fake-claude.py` does, and follows its task's script: every input opens or

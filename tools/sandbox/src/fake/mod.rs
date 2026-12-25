@@ -1,3 +1,4 @@
+// implements: task-flow
 //! Stand-ins for `claude` and `gh`: no model and no GitHub. A sandbox started with `FAKES=1` puts
 //! them first on its daemons' PATH, and its SDK backend runs the fake `claude` as the native
 //! Claude Code. They drive the real `alondra` binaries the way Claude Code and its plugin do,

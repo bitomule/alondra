@@ -1,3 +1,4 @@
+// implements: task-flow
 //! What a scripted session does to the repository, the fake GitHub and Alondra for one step,
 //! for a native Claude of the Agent SDK host.
 use std::{fs, path::Path, time::Duration};
