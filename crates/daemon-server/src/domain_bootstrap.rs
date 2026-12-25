@@ -1,4 +1,5 @@
 // implements: worktree-volume
+// implements: local-api
 //! Local HTTP bootstrap: the routes are the shared domain handlers.
 #[cfg(test)]
 use alondra_daemon_engine::live::LiveOf as _;
@@ -1774,6 +1775,7 @@ mod tests {
         assert!(local_decision_only(&loopback, &headers(&[("host", "evil.example:47800"), ("content-type", "application/json")])).is_some());
     }
 
+    // spec: local-api/requests/unsigned-addressed-here [unit]
     #[tokio::test]
     async fn unsigned_local_routes_answer_only_requests_addressed_to_this_mac() {
         use axum::extract::connect_info::MockConnectInfo;
@@ -1792,7 +1794,7 @@ mod tests {
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let client = reqwest::Client::builder().no_proxy().build().unwrap();
         let paired = || std::fs::read_to_string(home.join("devices.json")).unwrap_or_default().contains(&device);
-        for host in ["rebind.example:47800", "mac.tailnet.example"] {
+        for host in ["other.example:47800", "mac.tailnet.example"] {
             for path in ["/settings", "/settings/accounts?capabilities=provider_accounts", "/devices", "/daemon"] {
                 let read = client.get(format!("{base}{path}")).header("host", host).send().await.unwrap();
                 assert_eq!(read.status(), StatusCode::FORBIDDEN, "{host}{path} answered a page under another name");

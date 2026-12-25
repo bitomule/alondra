@@ -1,3 +1,4 @@
+// implements: local-api
 use alondra_core::clock;
 use alondra_core::clock::Instant;
 use crate::locks::Poisonable as _;
@@ -1074,6 +1075,7 @@ mod tests {
         assert!(auth.list().iter().any(|device| device.id == id));
     }
 
+    // spec: local-api/requests/forwarded-is-not-local [unit]
     #[test]
     fn proxied_requests_are_never_local() {
         let peer: SocketAddr = "127.0.0.1:5000".parse().unwrap();
@@ -1098,6 +1100,7 @@ mod tests {
         }
     }
 
+    // spec: local-api/requests/refused-before-its-body [unit]
     #[tokio::test]
     async fn a_request_without_a_paired_device_is_refused_before_its_body_is_read() {
         use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
