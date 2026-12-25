@@ -28,3 +28,12 @@ for as long as that request could be sent again, and refuses a second copy. Each
 time and the signature of a request are checked before the record that all accounts share is touched,
 so a forged request never holds it. A time far outside any real clock is refused as a clock out of
 step, like any other time too far from the relay's.
+
+## Changing devices
+<!-- section: relay.device-gate-overview explains: relay.device-gate -->
+
+Adding or removing a Mac or an iPhone happens one change at a time, and other requests wait for it.
+Only a request that proved who it comes from can make them wait; anything else is refused at once.
+A request that waited is checked again, so a Mac removed in the meantime changes nothing. After a
+removal the relay tells Apple to update the Live Activities of the affected iPhones without keeping
+the other requests waiting for Apple's answer.

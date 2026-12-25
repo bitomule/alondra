@@ -1430,6 +1430,21 @@ impl Auth {
         })
     }
 
+    /// Whether an identity authenticated earlier is still enrolled to the same open account.
+    pub fn require_current(&self, who: &Identity) -> Result<()> {
+        self.ensure_registry_ready()?;
+        let owner = {
+            let registry = self.devices.lock().unwrap();
+            registry.macs.get(&who.device_id).map(|mac| mac.owner_sub.clone()).or_else(|| {
+                registry.devices.get(&who.device_id).map(|device| device.owner_sub.clone())
+            })
+        };
+        if owner.as_deref() != Some(who.owner_sub.as_str()) {
+            bail!("device is no longer enrolled");
+        }
+        self.require_active_owner(&who.owner_sub)
+    }
+
     pub fn mac_key(&self, mac_id: &str) -> Result<VerifyingKey> {
         self.ensure_registry_ready()?;
         let mac = self

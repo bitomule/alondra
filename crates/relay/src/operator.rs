@@ -1,3 +1,4 @@
+// implements: relay
 //! The operator API: how an account service beside the relay removes devices and accounts,
 //! reads which devices an account holds, and ends pushes of finished sign-in sessions. It is
 //! served on its own listener, never the public one, behind a bearer token. With an account
@@ -150,10 +151,12 @@ async fn removals(State(server): State<Arc<Server>>, Json(batch): Json<RemovalBa
         return error(StatusCode::BAD_REQUEST, "invalid_removals").into_response();
     }
     let batch: Vec<_> = batch.removals.into_iter().map(|r| (r.seq, r.removal)).collect();
-    let _gate = server.device_gate.write().await;
+    let gate = server.device_gate.write().await;
     match server.auth.apply_removals(&batch) {
         Ok(RemovalsApplied::Through(applied)) => {
-            purge(&server, batch.iter().map(|(_, removal)| removal)).await;
+            let changed = purge(&server, batch.iter().map(|(_, removal)| removal));
+            drop(gate);
+            crate::activity::flush_changed(&server, changed).await;
             (StatusCode::OK, Json(json!({"applied": applied}))).into_response()
         }
         Ok(RemovalsApplied::Gap(applied)) => {
@@ -180,8 +183,8 @@ fn valid_removal(removal: &Removal) -> bool {
 }
 
 /// Pairings in progress and Live Activity reports of what was removed go with it. Caller holds
-/// `device_gate` exclusively.
-async fn purge(server: &Server, removals: impl Iterator<Item = &Removal>) {
+/// `device_gate` exclusively, and flushes the returned phones after releasing it.
+fn purge<'a>(server: &Server, removals: impl Iterator<Item = &'a Removal>) -> Vec<String> {
     for removal in removals {
         match removal {
             Removal::Mac { owner, mac_id } => server.pairing.purge_device(owner, "mac", mac_id),
@@ -191,7 +194,7 @@ async fn purge(server: &Server, removals: impl Iterator<Item = &Removal>) {
             Removal::Owner { owner } => server.pairing.purge_owner(owner),
         }
     }
-    crate::activity::after_revocation(server).await;
+    crate::activity::prune_revoked(server)
 }
 
 async fn owner_devices(State(server): State<Arc<Server>>, Path(owner): Path<String>) -> Response {
@@ -284,12 +287,12 @@ pub async fn reconcile_from_source(server: &Server) -> Result<()> {
     if !invalid.is_empty() {
         eprintln!("alondra-relay: the account source lists {} removals with an invalid ID; skipped", invalid.len());
     }
-    let _gate = server.device_gate.write().await;
+    let gate = server.device_gate.write().await;
     server.auth.witness_generation(list.registry_generation)?;
     let changed = server.auth.reconcile_removals(list.seq, &removals)?;
-    if !changed.is_empty() {
-        purge(server, changed.iter()).await;
-    }
+    let phones = if changed.is_empty() { Vec::new() } else { purge(server, changed.iter()) };
+    drop(gate);
+    crate::activity::flush_changed(server, phones).await;
     Ok(())
 }
 

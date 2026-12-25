@@ -30,7 +30,7 @@ use std::{
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tokio::sync::{RwLock, Semaphore};
+use tokio::sync::{RwLock, RwLockWriteGuard, Semaphore};
 
 struct Server {
     auth: Auth,
@@ -320,7 +320,6 @@ async fn revoke_mac(
     method: Method,
     uri: Uri,
 ) -> ApiResult {
-    let _gate = server.device_gate.write().await;
     let who = server
         .auth
         .authenticate_mac(&headers, &method, &uri, &[], now_ms()).await
@@ -328,12 +327,15 @@ async fn revoke_mac(
     if who.device_id != id {
         return Err(unauthorized());
     }
+    let gate = exclusive(&server, &who).await?;
     server
         .auth
         .revoke_mac(&who)
         .map_err(|_| error(StatusCode::SERVICE_UNAVAILABLE, "mac_revocation_failed"))?;
     server.operator.reread.notify_one();
-    activity::after_revocation(&server).await;
+    let changed = activity::prune_revoked(&server);
+    drop(gate);
+    activity::flush_changed(&server, changed).await;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
@@ -397,7 +399,6 @@ async fn enroll(
     uri: Uri,
     body: Bytes,
 ) -> ApiResult {
-    let _gate = server.device_gate.write().await;
     let mac = server
         .auth
         .authenticate_mac(&headers, &method, &uri, &body, now_ms()).await
@@ -407,7 +408,7 @@ async fn enroll(
     }
     let device: PhoneDevice = serde_json::from_slice(&body)
         .map_err(|_| error(StatusCode::BAD_REQUEST, "invalid_device"))?;
-    server.auth.require_active_owner(&mac.owner_sub).map_err(authentication_error)?;
+    let _gate = exclusive(&server, &mac).await?;
     server
         .auth
         .enroll(&mac, device)
@@ -422,11 +423,11 @@ async fn revoke(
     method: Method,
     uri: Uri,
 ) -> ApiResult {
-    let _gate = server.device_gate.write().await;
     let mac = server
         .auth
         .authenticate_mac(&headers, &method, &uri, &[], now_ms()).await
         .map_err(authentication_error)?;
+    let gate = exclusive(&server, &mac).await?;
     server
         .auth
         .revoke(&mac, &id)
@@ -435,8 +436,22 @@ async fn revoke(
             _ => error(StatusCode::SERVICE_UNAVAILABLE, "revocation_failed"),
         })?;
     server.operator.reread.notify_one();
-    activity::after_revocation(&server).await;
+    let changed = activity::prune_revoked(&server);
+    drop(gate);
+    activity::flush_changed(&server, changed).await;
     Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// Signatures and tokens are checked before this, so only a request that passed them queues for
+/// the gate. They are not checked twice: a nonce is spent once. What may have changed while the
+/// request waited is looked at again.
+async fn exclusive<'a>(
+    server: &'a Server,
+    who: &auth::Identity,
+) -> Result<RwLockWriteGuard<'a, ()>, (StatusCode, Json<Value>)> {
+    let gate = server.device_gate.write().await;
+    server.auth.require_current(who).map_err(authentication_error)?;
+    Ok(gate)
 }
 
 /// The Mac or phone signs for itself; a phone also needs its account token.
@@ -478,11 +493,11 @@ async fn bind_iroh_node(
     if body.len() > 1024 {
         return Err(error(StatusCode::PAYLOAD_TOO_LARGE, "body_too_large"));
     }
-    let _gate = server.device_gate.write().await;
     let who = iroh_node_owner(&server, &headers, &method, &uri, &body).await?;
     spend_change(&server, &who.owner_sub)?;
     let binding: IrohNodeBinding = serde_json::from_slice(&body)
         .map_err(|_| error(StatusCode::BAD_REQUEST, "invalid_registration"))?;
+    let _gate = exclusive(&server, &who).await?;
     server
         .auth
         .bind_iroh_node(&who, binding)
@@ -501,7 +516,6 @@ async fn bind_device_iroh_node(
     if body.len() > 1024 {
         return Err(error(StatusCode::PAYLOAD_TOO_LARGE, "body_too_large"));
     }
-    let _gate = server.device_gate.write().await;
     let mac = server
         .auth
         .authenticate_mac(&headers, &method, &uri, &body, now_ms())
@@ -514,6 +528,7 @@ async fn bind_device_iroh_node(
     spend_change(&server, &mac.owner_sub)?;
     let binding: auth::DeviceIrohNodeBinding = serde_json::from_slice(&body)
         .map_err(|_| error(StatusCode::BAD_REQUEST, "invalid_registration"))?;
+    let _gate = exclusive(&server, &mac).await?;
     server
         .auth
         .bind_device_iroh_node(&mac, &id, binding)
@@ -531,9 +546,9 @@ async fn unbind_iroh_node(
     method: Method,
     uri: Uri,
 ) -> ApiResult {
-    let _gate = server.device_gate.write().await;
     let who = iroh_node_owner(&server, &headers, &method, &uri, &[]).await?;
     spend_change(&server, &who.owner_sub)?;
+    let _gate = exclusive(&server, &who).await?;
     server
         .auth
         .unbind_iroh_node(&who)
@@ -1157,6 +1172,65 @@ mod http_tests {
             .unwrap();
         });
         (url, server, join)
+    }
+
+    /// Returns once a writer is queued: from then on the gate takes no new reader.
+    async fn a_device_change_is_queued(server: &Server) {
+        while server.device_gate.try_read().is_ok() {
+            tokio::task::yield_now().await;
+        }
+    }
+
+    // spec: relay/device-gate/unauthenticated-never-waits [unit]
+    #[tokio::test]
+    async fn a_request_that_does_not_authenticate_never_waits_for_the_device_gate() {
+        let key = SigningKey::from_slice(&[31u8; 32]).unwrap();
+        let other_key = SigningKey::from_slice(&[35u8; 32]).unwrap();
+        let (url, server, task) = test_server(&key).await;
+        let client = reqwest::Client::new();
+        let epoch = server.auth.server_epoch();
+        let _reading = server.device_gate.read().await;
+        let routes = [
+            (Method::DELETE, "/v1/macs/mac-1"),
+            (Method::POST, "/v1/devices"),
+            (Method::DELETE, "/v1/devices/phone-1"),
+            (Method::PUT, "/v1/devices/phone-1/iroh-node"),
+            (Method::PUT, "/v1/iroh-node"),
+            (Method::DELETE, "/v1/iroh-node"),
+        ];
+        for (nonce, (method, path)) in routes.into_iter().enumerate() {
+            let unsigned = client.request(method.clone(), format!("{url}{path}"));
+            let wrongly_signed = sign(&epoch, client.request(method.clone(), format!("{url}{path}")),
+                &other_key, "mac-1", method.as_str(), path, &[], nonce as u8 + 1);
+            for request in [unsigned, wrongly_signed] {
+                let response = tokio::time::timeout(Duration::from_secs(10), request.send())
+                    .await
+                    .unwrap_or_else(|_| panic!("{method} {path} waited for the gate"))
+                    .unwrap();
+                assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{method} {path}");
+            }
+        }
+        task.abort();
+    }
+
+    // spec: relay/device-gate/removed-while-waiting [unit]
+    #[tokio::test]
+    async fn a_mac_removed_while_its_request_waits_for_the_gate_changes_nothing() {
+        let key = SigningKey::from_slice(&[31u8; 32]).unwrap();
+        let (url, server, task) = test_server(&key).await;
+        let body = serde_json::to_vec(&PhoneDevice {
+            device_id: "phone-1".into(), owner_sub: "owner".into(), signing_key: key_bytes(&key),
+        }).unwrap();
+        let request = sign(&server.auth.server_epoch(), reqwest::Client::new().post(format!("{url}/v1/devices")),
+            &key, "mac-1", "POST", "/v1/devices", &body, 1).body(body);
+        let reading = server.device_gate.read().await;
+        let response = tokio::spawn(request.send());
+        a_device_change_is_queued(&server).await;
+        server.auth.revoke_mac(&auth::Identity { device_id: "mac-1".into(), owner_sub: "owner".into() }).unwrap();
+        drop(reading);
+        assert_eq!(response.await.unwrap().unwrap().status(), StatusCode::UNAUTHORIZED);
+        assert!(!server.auth.is_phone_registered("phone-1"));
+        task.abort();
     }
 
     #[tokio::test]
