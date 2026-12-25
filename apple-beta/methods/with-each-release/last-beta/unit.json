@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ab8c111ac7690c2c3a213a4f74404dd5",
+      "fingerprint": "e85b20724ec0e4527c909c3d03876f62",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "deploy/brew/local-release.py",
-          "digest": "f9e49087a6b063944227248a4ec37679"
+          "digest": "41f61f38761a84beddaf83e8fbda9cdd"
         },
         {
           "role": "implementation",
@@ -57,6 +57,11 @@
           "digest": "8d77206917a2688a935ac9d050f22925"
         }
       ]
+    },
+    {
+      "fingerprint": "ab8c111ac7690c2c3a213a4f74404dd5",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "4e36c39725261c5b96d2dae4185050e8",

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "bc57f90f4b3b5796ccde75c3e5b5b70a",
+      "fingerprint": "a7956f6cf74475592a0e59eeaa2fb047",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -33,8 +33,18 @@
         },
         {
           "role": "implementation",
+          "id": "crates/engine-sdk/src/sdk_api.rs",
+          "digest": "dd8d0ba01cfcf621a91676489efc7f98"
+        },
+        {
+          "role": "implementation",
           "id": "crates/scenarios/cases/moving-a-resting-task-to-another-account-leaves-no-card/scenario.toml",
           "digest": "1cf487761740be51509f19cc800710af"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/sandbox/src/journey/accounts.rs",
+          "digest": "e4b4ed12f45fa73ff9c1f46dbf8527b9"
         },
         {
           "role": "meaning",
@@ -57,6 +67,11 @@
           "digest": "8a26171a1d6f49007bbfc41987544efa"
         }
       ]
+    },
+    {
+      "fingerprint": "bc57f90f4b3b5796ccde75c3e5b5b70a",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d737930ca3552077d01f313e0a57535b",
@@ -365,11 +380,6 @@
     },
     {
       "fingerprint": "a587510e28e6a4e2bade24679637f563",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "b3343d4e91630a409be09df867248658",
       "verdict": "met",
       "evidence": []
     }
