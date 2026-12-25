@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "1c417de6db259d0924ccb4586efdb8a1",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "delivery-card/captures/captures-in-every-client",
+          "digest": "bd6c05ce50e70137dde7f6f618b1ca95c92a2b826968cc31db4dbfed7e5aa058"
+        },
+        {
+          "role": "child",
+          "id": "delivery-card/captures/older-delivery-unchanged",
+          "digest": "be9152155b7d8b7c62483974894e13ea49dd2433146f89f7d53c2c3c568be953"
+        },
+        {
+          "role": "child",
+          "id": "delivery-card/captures/shows-without-provider",
+          "digest": "96a3ef40030fbb142a32b5c3c24366c7e82b1debe8ae43fa315ad22125e52dd8"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
