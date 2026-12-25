@@ -2,71 +2,111 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "8f142baa494a948b2509726f985a210d",
+      "fingerprint": "954c29602fc7a8f1f5685d0ad2daca12",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
+          "id": "antigravity/nodes/blocked-tools-card-options",
+          "digest": "548ec98799546fc85fb2d565cca16adb4bbc66b285882fec3ca46f1ccfad8bdb"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/nodes/blocked-tools-hold-the-task-and-the-account",
+          "digest": "213e2cc3352fe27bc7002b53c3713d725fdf4d9cb641045272d48ac407d3da98"
+        },
+        {
+          "role": "child",
           "id": "antigravity/nodes/dead-agy-resumes-the-session",
-          "digest": "a928470b95ddd2aca32cd40f15c2f7b799a11eb379d1c76c83579abf8a2cda52"
+          "digest": "5de7e8262dee7c80204fffa2690b877d46f7cf9f628fd32b20027e7f3aaae67f"
         },
         {
           "role": "child",
           "id": "antigravity/nodes/force-stop-ends-host-and-agy",
-          "digest": "eb5c9105299ce98c804b8ea65fe12e128bbde7211a0281c68a32f3c216e723e2"
+          "digest": "d0dd8cd5ecbb8b11965e92c90ee527ffe9ffeeb44695899d717a786174eeccea"
         },
         {
           "role": "child",
           "id": "antigravity/nodes/interrupt-cancels-the-prompt",
-          "digest": "5d32111091890c0530a6c682e4ad00bb60ec491e1b54c3542149dca9971151e1"
+          "digest": "995c5d896069e5aa126b88ef034031739c2d8932db2bbc261e1491700d6b0420"
         },
         {
           "role": "child",
           "id": "antigravity/nodes/key-change-recorded-against-the-current-state",
-          "digest": "4db942c64fa7e8262e83e31011073a721f71f0f8ba62c141bf942d815c762689"
+          "digest": "710ab7531801da5bd55941ef1ea7ca1cddedf7287c6b8d547eb870b626385e08"
         },
         {
           "role": "child",
           "id": "antigravity/nodes/key-reaches-only-its-agy",
-          "digest": "02a1476fd5694f8b626e22df2c7035d200157dab420bd7e68c11f18b84aaa8e7"
+          "digest": "e2607cf9e4c459819eb18afa54c0404c0fa4f748336d31a9d60279d37a1e51a3"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/nodes/late-notice-lifts-the-hold",
+          "digest": "5d4bf2a2cb95f431dae74f9e88b875163aa31c8ade1fc6feb90b4afe8579a579"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/nodes/moving-leaves-the-account-blocked",
+          "digest": "4a725ce6b9da54e0ca61fa49c48ea0501fd85d7afe68fb2625737f5c2ee341b9"
         },
         {
           "role": "child",
           "id": "antigravity/nodes/no-orchestrator-batches",
-          "digest": "dc37d197efad11572f0b66b14316e4a8362dda1a7b72db908a5dc8bc7a4ccde3"
+          "digest": "039d903215935c875817d0170eeebd6fed10c011bb0e41fe8a6b84b19d38ffad"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/nodes/notice-survives-a-restart",
+          "digest": "660258169bb27932c86834322cf88ff5c09eddcd8b85bec813e86ef00d5e45fa"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/nodes/only-a-finished-turn-tells",
+          "digest": "4ad9f2fcf3d12d9bb466cfe0b35a7146f5b1e8305a34a7371f851ec099228642"
         },
         {
           "role": "child",
           "id": "antigravity/nodes/removed-key-starts-no-later-agy",
-          "digest": "324ab16ea80df1296fda937633235795a6145841930ddc3c6236919cb0610ac2"
+          "digest": "facd973ec5ad00f9098b3c5e67e6699c9d5b02fedfd7c05204b24bfc5a368589"
         },
         {
           "role": "child",
           "id": "antigravity/nodes/restarted-daemon-adopts-the-host",
-          "digest": "c07437da5f7d8be600847e4403f0a2c241291d2889f7fe028252927eec52ab52"
+          "digest": "20a623a877a745514102c476664e2d6388cc345616719f26e1f7a4b2223b744e"
         },
         {
           "role": "child",
           "id": "antigravity/nodes/task-moves-to-antigravity",
-          "digest": "6134fa860b4883d21cc2dd13bb28c82c722150cbcc1b7628d565b20143a84eae"
+          "digest": "1aea85b76c65025d2a37359928bfe72775f13093db3e2b4f0f8088f95deca1a7"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/nodes/trying-again-gives-the-account-back",
+          "digest": "463376ae1e116f209ba72c34d5b6bd68ed693e36d63f593b3e427866280c63d3"
         },
         {
           "role": "child",
           "id": "antigravity/nodes/turn-cut-and-resumed",
-          "digest": "7aa475cb270de996cdf1878e5388bbfabaadddd5b607a551e113b04298945819"
+          "digest": "41ecc20ff3590a9fe5a5e764293ee9605af97eaeed8e99969d1fb624c92c3c22"
         },
         {
           "role": "child",
           "id": "antigravity/nodes/turn-through-host-and-agy",
-          "digest": "847a415856edc386cb4996775c6e5bd11896210e816aac1ec3c01ad8b04492f3"
+          "digest": "82a40e5d8c5e925b524c5575ea8cf2322e7ac3321510d03ff3675f9597bf79cd"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "8f142baa494a948b2509726f985a210d",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
