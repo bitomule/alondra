@@ -585,7 +585,7 @@ fn run_config(env: &Env) -> Option<Outcome> {
     Some(config_check(&env.sys.config_path(), env.sys.config_text().as_deref(), service_repair(&env.sys.service(), Action::InstallService)))
 }
 
-fn connected(env: &Env, provider: alondra_core::accounts::Provider) -> bool {
+pub(super) fn connected(env: &Env, provider: alondra_core::accounts::Provider) -> bool {
     env.sys.options_text().and_then(|text| alondra_core::options::OptionsFile::parse(&text).ok()).is_some_and(|options| options.accounts.is_connected(provider))
 }
 fn run_providers(env: &Env) -> Option<Outcome> {
@@ -782,8 +782,11 @@ pub const CHECKS: &[Check] = &[
     Check { id: "mac", run: run_mac },
     Check { id: "providers", run: run_providers },
     Check { id: "codex", run: run_codex },
+    Check { id: "codex.copy", run: super::copies::codex },
     Check { id: "antigravity", run: run_antigravity },
+    Check { id: "antigravity.copy", run: super::copies::antigravity },
     Check { id: "claude", run: run_claude },
+    Check { id: "claude.copy", run: super::copies::claude },
     Check { id: "claude.profile", run: run_profile },
     Check { id: "claude.signin", run: run_signin },
     Check { id: "projects", run: run_projects },

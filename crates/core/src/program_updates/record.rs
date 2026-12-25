@@ -91,7 +91,8 @@ pub enum Outcome {
     NotOffered { version: String, reason: String },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Pressed {
     Queued,
     AlreadyUnderWay,
@@ -144,6 +145,11 @@ impl Record {
             let _ = std::fs::rename(&path, home.join(SET_ASIDE_NAME));
             Self::default()
         })
+    }
+
+    /// The record as it is, for whoever only reads it: the daemon's service is its one writer.
+    pub fn read(home: &Path) -> Self {
+        std::fs::read(home.join(FILE_NAME)).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
     }
 
     /// Whole or not at all.
@@ -293,6 +299,11 @@ impl Record {
         }
     }
 
+    /// Whether the program in use is being overwritten, so nothing may start it.
+    pub fn replacing(&self, program: Program) -> bool {
+        self.under_way(program).is_some_and(|update| update.replaces && update.step == Step::Installing)
+    }
+
     /// Whether new turns of `program` wait. An automatic update holds them only while it installs,
     /// and one that waits for another program's holds nothing.
     pub fn holds_turns(&self, program: Program) -> bool {
@@ -348,6 +359,13 @@ impl Record {
             update.to = to;
         }
         Begin::Start
+    }
+
+    /// A turn began between the count and the record saying it is installed: it waits again.
+    pub fn postpone(&mut self, program: Program) {
+        if let Some(update) = self.entry(program).under_way.as_mut().filter(|update| update.updater.is_none()) {
+            update.step = Step::Waiting;
+        }
     }
 
     pub fn updater_started(&mut self, program: Program, pid: u32) {

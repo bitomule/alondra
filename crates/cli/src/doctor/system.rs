@@ -5,6 +5,8 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use alondra_core::config::{self, Config};
+use alondra_host::program_copies::{self, Copies, Places};
+use alondra_host::program_update::Program;
 use alondra_host::startup::Record;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -143,6 +145,8 @@ pub trait System {
         alondra_core::model_catalog::newer_of(saved.as_deref(), alondra_core::model_catalog::shipped()).0
     }
     fn native_accounts(&self) -> Option<Value> { None }
+    /// The copies of `program` in the service's PATH, the terminal's and the installers' folders.
+    fn program_copies(&self, _program: Program) -> Copies { Copies::default() }
     fn claude(&self, args: &[&str], timeout: Duration) -> Option<(bool, String)>;
     fn update_claude(&self) -> alondra_host::claude_update::Outcome;
     fn signed_in(&self) -> Result<bool>;
@@ -162,6 +166,58 @@ pub trait System {
     /// The program, marketplace and Claude profile `--fix` would install the service with.
     fn install_target(&self) -> Option<Value> {
         None
+    }
+}
+
+fn codex_prints(context: &crate::claude_auth::CodexContext, executable: &Path) -> Option<String> {
+    let username = alondra_host::user::effective_username()?;
+    let mut command = alondra_core::codex_account::command(executable, &context.environment, &context.home, &context.path, &username, None);
+    command.arg("--version");
+    command_output(command.into_std(), Duration::from_secs(10)).filter(|(ok, _)| *ok).map(|(_, version)| version)
+}
+
+fn agy_prints(context: &crate::claude_auth::CodexContext, executable: &Path) -> Option<String> {
+    let mut environment = context.environment.clone();
+    environment.insert("PATH".into(), context.path.clone());
+    let launch = alondra_core::antigravity_account::launch(&environment, &context.home, &Default::default(), None, None, false);
+    let mut command = Command::new(executable);
+    command.arg("--version").env_clear().envs(&launch.environment).current_dir(&context.home);
+    command_output(command, Duration::from_secs(10)).filter(|(ok, _)| *ok).map(|(_, version)| version)
+}
+
+/// The copies on this Mac, each asked its version the way Alondra asks the one it uses. A copy's
+/// own folder ends the PATH it runs with, for a script whose interpreter sits beside it.
+struct ThisMac {
+    program: Program,
+    claude: crate::claude_auth::ContextEnv,
+    native: crate::claude_auth::CodexContext,
+}
+
+impl program_copies::Disk for ThisMac {
+    fn file(&self, path: &Path) -> Option<PathBuf> {
+        program_copies::runnable(path)
+    }
+
+    fn version(&self, path: &Path) -> Option<String> {
+        let beside = |service: &str| match path.parent() {
+            Some(folder) => format!("{service}:{}", folder.display()),
+            None => service.to_owned(),
+        };
+        let printed = match self.program {
+            Program::ClaudeCode => {
+                let context = crate::claude_auth::ContextEnv { path: beside(&self.claude.path), ..self.claude.clone() };
+                let mut command = context.command_for(path).ok()?;
+                command.arg("--version");
+                command_output(command, Duration::from_secs(10)).filter(|(ok, _)| *ok).map(|(_, version)| version)
+            }
+            Program::Codex | Program::Antigravity => {
+                let context = crate::claude_auth::CodexContext {
+                    home: self.native.home.clone(), path: beside(&self.native.path), environment: self.native.environment.clone(),
+                };
+                if self.program == Program::Codex { codex_prints(&context, path) } else { agy_prints(&context, path) }
+            }
+        }?;
+        alondra_core::codex_account::cli_version(&printed).map(|(version, _)| version.to_owned())
     }
 }
 
@@ -396,21 +452,23 @@ impl Real {
 impl System for Real {
     fn codex_version(&self) -> Option<String> {
         let context = crate::claude_auth::installed_codex_context(&self.env_home).ok()?;
-        let executable = alondra_host::user::executable(&context.path, "codex")?;
-        let username = alondra_host::user::effective_username()?;
-        let mut command = alondra_core::codex_account::command(&executable, &context.environment, &context.home, &context.path, &username, None);
-        command.arg("--version");
-        command_output(command.into_std(), Duration::from_secs(10)).filter(|(ok, _)| *ok).map(|(_, version)| version)
+        codex_prints(&context, &alondra_host::user::executable(&context.path, "codex")?)
     }
     fn agy_version(&self) -> Option<String> {
         let context = crate::claude_auth::installed_codex_context(&self.env_home).ok()?;
-        let executable = alondra_host::user::executable(&context.path, "agy")?;
-        let mut environment = context.environment.clone();
-        environment.insert("PATH".into(), context.path.clone());
-        let launch = alondra_core::antigravity_account::launch(&environment, &context.home, &Default::default(), None, None, false);
-        let mut command = std::process::Command::new(executable);
-        command.arg("--version").env_clear().envs(&launch.environment).current_dir(&context.home);
-        command_output(command, Duration::from_secs(10)).filter(|(ok, _)| *ok).map(|(_, version)| version)
+        agy_prints(&context, &alondra_host::user::executable(&context.path, "agy")?)
+    }
+    fn program_copies(&self, program: Program) -> Copies {
+        let Ok(context) = self.context() else { return Copies::default() };
+        let places = Places {
+            service: context.path.clone(),
+            terminal: std::env::var("PATH").unwrap_or_default(),
+            installers: if self.sandbox.is_some() { vec![] } else { program_copies::installer_folders(&self.env_home) },
+        };
+        let native = crate::claude_auth::installed_codex_context(&self.env_home).unwrap_or_else(|_| crate::claude_auth::CodexContext {
+            home: context.home.clone(), path: context.path.clone(), environment: Default::default(),
+        });
+        program_copies::find(&ThisMac { program, claude: context, native }, program.command(), &places)
     }
     fn native_accounts(&self) -> Option<Value> {
         crate::provider_accounts::accounts(&Client::new(Duration::from_secs(5)))

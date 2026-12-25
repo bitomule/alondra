@@ -141,6 +141,11 @@ impl ContextEnv {
             p.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
         }).context(tr!("alondrad cannot find Claude Code; install Claude Code, then run alondra doctor --fix",
             "alondrad no encuentra Claude Code; instala Claude Code y luego ejecuta alondra doctor --fix"))?;
+        self.command_for(&executable)
+    }
+
+    /// The same environment a node's Claude Code gets, for the copy at `executable`.
+    pub(crate) fn command_for(&self, executable: &Path) -> Result<Command> {
         let username = effective_username()?;
         let mut command = Command::new(executable);
         command

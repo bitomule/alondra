@@ -71,6 +71,8 @@ pub struct Client {
     pub(crate) view_observation: crate::views::observation::Observation,
     pub(crate) mcp_probes: Arc<alondra_engine_ports::mcp::McpProbes>,
     pub(crate) models: Arc<crate::model_data::ModelData>,
+    /// Set once by the root, which gives it what the engine knows.
+    programs: std::sync::OnceLock<Arc<crate::program_updates::Programs>>,
     /// A holder that panics leaves it whole, so it is recovered: assigned only after the file is
     /// saved.
     device_languages: std::sync::Mutex<std::collections::HashMap<String, alondra_view_model::Lang>>,
@@ -90,6 +92,7 @@ pub(crate) enum Write {
     McpSignIn { card: String, step: mcp::Step },
     NewReport,
     SendReport(String),
+    Programs,
 }
 
 /// The writes of this module by path, the way both the local listener and the relay name them.
@@ -98,6 +101,7 @@ pub(crate) fn parse_write(path: &str) -> Option<Write> {
         "/requests" => return Some(Write::NewRequest),
         "/activity" => return Some(Write::Presence),
         "/reports" => return Some(Write::NewReport),
+        "/programs" => return Some(Write::Programs),
         _ => {}
     }
     if path == "/orchestrator/messages" {
@@ -253,6 +257,19 @@ fn model_data(home: &Path, shared: std::sync::Weak<Client>) -> Arc<crate::model_
 }
 
 impl Client {
+    pub fn use_programs(&self, programs: Arc<crate::program_updates::Programs>) {
+        let _ = self.programs.set(programs);
+    }
+
+    /// The screens are drawn again with what is known of the programs now.
+    pub fn programs_changed(&self) {
+        self.feeds.wake();
+    }
+
+    pub fn programs(&self) -> Option<Arc<crate::program_updates::Programs>> {
+        self.programs.get().cloned()
+    }
+
     pub fn models(&self) -> Arc<crate::model_data::ModelData> {
         self.models.clone()
     }
@@ -357,6 +374,7 @@ impl Client {
             view_observation,
             mcp_probes: Default::default(),
             models: model_data(home, shared.clone()),
+            programs: Default::default(),
             device_languages: std::sync::Mutex::new(device_languages),
             device_languages_path,
             report_cli: std::sync::Mutex::new(alondra_host::brew::own_cli()),
@@ -406,7 +424,46 @@ impl Client {
                 authorize()?;
                 Ok(self.send_report(&id, body).await)
             }
+            Write::Programs => {
+                authorize()?;
+                Ok(self.program_action(body).await)
+            }
         }
+    }
+
+    /// `update` or `cancel` one program, `set_automatic`, `check_now` or `status`; it names a program and
+    /// nothing else of what runs. Answers with how the programs stand afterwards.
+    async fn program_action(&self, body: &Value) -> Reply {
+        use crate::program_updates::Action;
+        let Some(programs) = self.programs() else {
+            return Reply::error(DomainError::new("unavailable", "this daemon does not update programs"));
+        };
+        let Ok(action) = serde_json::from_value::<Action>(body.clone()) else {
+            return Reply::error(DomainError::new("invalid_input", "invalid request"));
+        };
+        let now = alondra_core::now_millis();
+        let pressed = match action {
+            Action::Update { program } => Some(programs.press(program, now)),
+            Action::Cancel { program } => {
+                programs.cancel(program);
+                None
+            }
+            Action::SetAutomatic { on } => {
+                programs.set_automatic(on);
+                None
+            }
+            Action::CheckNow => {
+                programs.check(now).await;
+                None
+            }
+            Action::Status => None,
+        };
+        programs.advance(now).await;
+        let mut answer = serde_json::json!({"programs": programs.status(alondra_view_model::Lang::En, now)});
+        if let Some(pressed) = pressed {
+            answer["pressed"] = serde_json::json!(pressed);
+        }
+        Reply::ok(answer)
     }
 
     async fn resolve_conflicts(&self, user_id: &str, pr: &str, body: &Value) -> Reply {
@@ -681,6 +738,7 @@ pub(crate) fn router(client: Arc<Client>) -> Router {
     Router::new()
         .route("/orchestrator/messages", post(write))
         .route("/activity", post(write))
+        .route("/programs", post(write))
         .route("/reports", post(write))
         .route("/reports/{id}/send", post(write))
         .route("/reports/{id}/files/{name}", axum::routing::get(report_file))

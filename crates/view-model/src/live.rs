@@ -287,6 +287,8 @@ pub enum LiveHold {
         name: String,
         via: String,
     },
+    /// The task's program is being updated; the program by the name the user reads.
+    Update { program: String },
 }
 
 

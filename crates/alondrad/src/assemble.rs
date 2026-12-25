@@ -395,8 +395,15 @@ pub(crate) async fn assemble_with(
     tasks.spawn(retention::run(domain.clone()));
     let gate = tasks.spawn(admission::run(domain.clone(), config.home.clone()));
     alondra_daemon_engine::domain_holds::release_orphans(&*domain)?;
-    if real && accounts::config(&config.home).is_ok_and(|accounts| accounts.connected_providers().contains(&alondra_core::accounts::Provider::Claude)) {
-        tasks.spawn(claude_check::run(alondra_system::plugins::node()));
+    if real {
+        let programs = program_updates::Programs::open(config.home.clone(), Arc::new(alondra_host::program_update::ProcessHost { environment: None }),
+            Arc::new(program_updates::Web), Arc::new(crate::program_machinery::Engine { domain: domain.clone(), client: Arc::downgrade(&client) }),
+            Box::new(alondra_core::model_catalog::current));
+        client.use_programs(programs.clone());
+        tasks.spawn(programs.clone().run(domain.subscribe()));
+        if accounts::config(&config.home).is_ok_and(|accounts| accounts.connected_providers().contains(&alondra_core::accounts::Provider::Claude)) {
+            tasks.spawn(claude_check::run(alondra_system::plugins::node(), config.home.clone(), programs));
+        }
     }
     tasks.spawn(account_move::run(state_domain.clone()));
     tasks.spawn(provider_transition::run(state_domain.clone()));

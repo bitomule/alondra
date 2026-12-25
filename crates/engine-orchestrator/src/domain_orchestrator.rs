@@ -603,6 +603,8 @@ impl Executor {
             log!("orchestrator resumes with {}", selection.account.wire_id());
             self.forget_failures(&mut runtime);
         }
+        // Its messages wait while its program is being updated.
+        if alondra_core::program_updates::held_providers(&self.home).contains(&selection.account.provider) { return Ok(()); }
         if self.domain.engine().usage_pause().is_some() { return Ok(()); }
         let tried = format!("{} {}", selection.account.wire_id(), serde_json::to_string(&selection.model)?);
         {
