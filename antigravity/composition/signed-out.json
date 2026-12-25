@@ -2,26 +2,56 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9ed5bb1a9a2599748721fae0dd41565c",
+      "fingerprint": "30f2aed73cff5f2988778e18de801418",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
+          "id": "antigravity/signed-out/a-key-refused-during-a-turn-holds-the-task",
+          "digest": "2e2021443e0da3e9306800b3e184ddd68a3258fcd3d2b6af085d2ffb9fef29ac"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/signed-out/errors-that-refuse-a-key",
+          "digest": "02bfe4da46a93f8f17a5bad57a544d69951ab77802530523d4f75f7fde57971c"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/signed-out/new-key-lets-the-task-go-on",
+          "digest": "c549c206da658ceaafb9a82f62ab76b2bf6df6578b09241bbbf92680712def50"
+        },
+        {
+          "role": "child",
           "id": "antigravity/signed-out/no-other-host-while-signed-out",
-          "digest": "c69307478cf4d91d8bef360d5601b28aa9b0db6afcd939423b3b299dcc143c79"
+          "digest": "fd748353154ab33cea9c19d600a567891512e7cf33e40366cc1540b82d4f67bb"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/signed-out/only-a-key-account-is-refused-by-its-key",
+          "digest": "edbf94b8f7ebcdb19e5726b2d35d26d365a5216b182aabe2a697542a66efcb18"
         },
         {
           "role": "child",
           "id": "antigravity/signed-out/refusal-signs-the-account-out",
-          "digest": "17bc851d453004ec2936f18bee295f114147ec41413becb81fd480600dd97871"
+          "digest": "e75d58098e47d2c2aa08f6f5e20347ba0e8d7a20d97ce5e762ddc35cf4c60cea"
+        },
+        {
+          "role": "child",
+          "id": "antigravity/signed-out/refused-key-outlives-the-check",
+          "digest": "f312e9b4504e3798621d1794c331d57ae2c7f4b69020ab6da5326c4ff918fac4"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "9ed5bb1a9a2599748721fae0dd41565c",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
