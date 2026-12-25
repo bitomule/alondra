@@ -341,6 +341,15 @@ impl DomainState {
         self.obligation_with(task, |t| self.replanned_for(t).is_some() || self.open_plan_refusal(&t.id).is_some())
     }
 
+    /// Whether the input `task`'s steps say Alondra hands its node waits for the user's answer to a
+    /// blocking card, so the task owes the user instead. Whether its host already has that input,
+    /// given before the question, only the daemon knows.
+    pub fn held_for_the_user(&self, task: &TaskId) -> bool {
+        self.lifecycle_of(task).ok().and_then(|lifecycle| lifecycle.obligation())
+            .is_some_and(|obligation| (obligation.party, obligation.owed) == (alondra_domain::Party::Alondra, alondra_domain::Owed::HandInput))
+            && self.input_waits_for_the_user(task)
+    }
+
     fn obligation_with(&self, task: &TaskId, needs_replan: impl FnOnce(&Task) -> bool) -> Option<alondra_domain::Obligation> {
         let lifecycle = self.lifecycle_of(task).ok()?;
         let obligation = lifecycle.obligation()?;
@@ -358,9 +367,7 @@ impl DomainState {
         if works_on_what_was_sent_back {
             return Some(alondra_domain::Obligation { party: alondra_domain::Party::Provider, owed: alondra_domain::Owed::OwnWork, ..obligation });
         }
-        let held_for_the_user = (obligation.party, obligation.owed) == (alondra_domain::Party::Alondra, alondra_domain::Owed::HandInput)
-            && self.input_waits_for_the_user(task);
-        if held_for_the_user {
+        if self.held_for_the_user(task) {
             return Some(alondra_domain::Obligation { party: alondra_domain::Party::User, owed: alondra_domain::Owed::User, ..obligation });
         }
         let replans = self.tasks.get(task).is_some_and(|t| !t.over() && !t.archived && !t.started && t.agent_id.is_none()

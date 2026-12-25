@@ -41,6 +41,11 @@ pub trait World {
     /// When the task's node process last wrote anything, or started if it wrote nothing yet.
     /// `None` when it has no live process.
     fn last_output(&self, task: &TaskId) -> Option<Millis>;
+    /// Whether the host of `task` already has an input the task holds for the user's answer: one
+    /// it was given before the question, which it may hang on.
+    fn host_has_held_input(&self, _task: &TaskId) -> bool {
+        false
+    }
 }
 
 struct Seen {
@@ -105,7 +110,11 @@ impl Watch {
             .tasks
             .iter()
             .filter(|(_, task)| !task.over())
-            .filter_map(|(id, _)| Some((id.clone(), state.obligation_of(id)?)))
+            .filter_map(|(id, _)| {
+                let obligation = state.obligation_of(id)?;
+                let given = state.held_for_the_user(id) && world.host_has_held_input(id);
+                Some((id.clone(), if given { Obligation { party: Party::Alondra, owed: Owed::HandInput, ..obligation } } else { obligation }))
+            })
             .collect();
         self.observe(obligations, world, now)
     }
@@ -206,6 +215,10 @@ impl GateWorld<'_> {
 impl World for GateWorld<'_> {
     fn waits_for_slot(&self, task: &TaskId) -> bool {
         self.domain.gate().waits_for_slot(self.state, task) && !(self.state.turn_kept_back(task) && self.host_was_given(task))
+    }
+
+    fn host_has_held_input(&self, task: &TaskId) -> bool {
+        self.host_was_given(task)
     }
 
     fn last_output(&self, task: &TaskId) -> Option<Millis> {
