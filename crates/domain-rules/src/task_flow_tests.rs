@@ -3747,55 +3747,38 @@ fn only_the_node_of_the_cards_task_acts_on_a_nodes_card() {
     }
 }
 
-/// `continued_in_a_new_session`, with session `b` in a turn of its own.
-fn next_session_at_work(ask: Command) -> DomainState {
-    let mut s = continued_in_a_new_session(ask);
-    let input = s.lifecycle_of(&"t".into()).unwrap().pending_inputs().first().expect("session b has an input to take").as_str().to_owned();
-    must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 2, facts: vec![
-        RuntimeObservation::ResourceAvailable, RuntimeObservation::TurnStarted { turn: "turn-b".into(), input },
-    ] });
-    s
-}
-fn end_turn_of_b(s: &mut DomainState) {
-    must(s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 2, turn: "turn-b".into(), failure: None, failed: None });
-}
-
-// spec: task-flow/card-owner/waits-on-the-earlier-card [unit]
+// spec: task-flow/card-owner/waits-on-the-orchestrator [unit]
 #[test]
-fn the_session_that_holds_the_task_now_waits_on_the_card_an_earlier_session_wrote() {
-    for (recipient, awaited) in [
-        (Recipient::User, alondra_domain::Await::User("old".into())),
-        (Recipient::Orchestrator, alondra_domain::Await::Orchestrator("old".into())),
-    ] {
-        let mut ask = toolchain_ask("old", "t", TOOLCHAIN, true, None);
-        if let Command::AskQuestion { recipient: to, .. } = &mut ask {
-            *to = recipient.clone();
-        }
-        let mut s = next_session_at_work(ask);
-        let told_before = told(&s);
-        end_turn_of_b(&mut s);
-        assert_eq!(s.lifecycle_of(&"t".into()).unwrap().awaits(), Some(&awaited), "the turn waits on the card of session a");
-        assert!(matches!(last(&s, "t"), LifecycleRecord::TurnEnded { wake: None, .. }), "session b is not woken: {:?}", last(&s, "t"));
-        assert_eq!(told(&s), told_before, "nor told that it waits for nothing");
-        assert_aggregate_rules(&s);
-    }
-}
+fn the_session_that_holds_the_task_now_waits_on_the_question_an_earlier_session_asked_the_orchestrator() {
+    let rests_after = |blocking: bool| {
+        let mut ask = toolchain_ask("old", "t", TOOLCHAIN, blocking, None);
+        let Command::AskQuestion { recipient, .. } = &mut ask else { unreachable!() };
+        *recipient = Recipient::Orchestrator;
+        let mut s = continued_in_a_new_session(ask);
+        let input = s.lifecycle_of(&"t".into()).unwrap().pending_inputs().first().expect("session b has an input to take").as_str().to_owned();
+        must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 2, facts: vec![
+            RuntimeObservation::ResourceAvailable, RuntimeObservation::TurnStarted { turn: "turn-b".into(), input },
+        ] });
+        must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 2, turn: "turn-b".into(), failure: None, failed: None });
+        s
+    };
+    assert_eq!(rests_after(false).lifecycle_of(&"t".into()).unwrap().awaits(), None, "a question that blocks nothing holds nobody");
 
-// spec: task-flow/card-owner/answered-to-the-next-session [unit]
-#[test]
-fn the_answer_to_the_earlier_card_reaches_the_session_that_holds_the_task_now() {
-    let mut s = next_session_at_work(toolchain_ask("old", "t", TOOLCHAIN, true, None));
-    end_turn_of_b(&mut s);
-    let effects = answer(&mut s, "old".into(), "yes", None).unwrap().effects;
-    let notified: Vec<&str> = effects.iter().filter_map(|effect| match effect {
+    let mut s = rests_after(true);
+    let lifecycle = s.lifecycle_of(&"t".into()).unwrap();
+    assert_eq!(lifecycle.awaits(), Some(&alondra_domain::Await::Orchestrator("old".into())), "the task waits on the question of session a");
+    assert!(lifecycle.pending_inputs().is_empty(), "session b is told nothing");
+
+    let answered = must(&mut s, orchestrator(), Command::AnswerQuestion { attachments: vec![], interaction_id: "old".into(), option_id: "yes".into(), inputs: BTreeMap::new() });
+    let notified: Vec<&str> = answered.effects.iter().filter_map(|effect| match effect {
         DomainEffect::NotifyAgent { agent_id, interaction_id: Some(card), .. } if card.0 == "old" => Some(agent_id.0.as_str()),
         _ => None,
     }).collect();
     assert_eq!(notified, ["b"], "the answer goes to session b alone, once");
-    must(&mut s, Actor::System, Command::TellNode { task_id: "t".into(), text: "Go back".into(), from_user: true, answers: Some("old".into()) });
+    must(&mut s, Actor::System, Command::TellNode { task_id: "t".into(), text: "Go back".into(), from_user: false, answers: Some("old".into()) });
     let lifecycle = s.lifecycle_of(&"t".into()).unwrap();
     assert_eq!(lifecycle.awaits(), None, "the answer ends the wait");
-    assert_eq!(lifecycle.pending_inputs().len(), 1, "it is the next input of session b");
+    assert_eq!(lifecycle.pending_inputs().len(), 1, "it is all session b has to take");
     assert_aggregate_rules(&s);
 }
 
