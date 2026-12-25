@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "92bf997cad2b99b2ebee6d0ce11338ab",
+      "fingerprint": "951fe73225456ded2b38cd49d99c45d7",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/alondrad/BUILD.bazel",
-          "digest": "beffbeaa1bfcf8076302c1c273ac1c54"
+          "digest": "f9f4395679da03e565d53ede851b6201"
         },
         {
           "role": "implementation",
@@ -39,7 +39,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/tests.rs",
-          "digest": "9c221a0669977cbed07d11214f8cc529"
+          "digest": "6646b8b2af6551973ca8e9d6620c96b1"
         },
         {
           "role": "implementation",
@@ -49,7 +49,7 @@
         {
           "role": "implementation",
           "id": "crates/provider-codex/src/agent.rs",
-          "digest": "3d1518622fe5f809d0743e8dbe108bb6"
+          "digest": "a3e605aa7db123958e042dbd3a611199"
         },
         {
           "role": "implementation",
@@ -77,6 +77,11 @@
           "digest": "a5c48157fed1c81928a4547a4d6a42ab"
         }
       ]
+    },
+    {
+      "fingerprint": "92bf997cad2b99b2ebee6d0ce11338ab",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "0c2c821049cea005ac9a4d25647deb5a",
