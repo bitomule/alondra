@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d09dadacc78a73076a7d3f00d8feceeb",
-      "verdict": "unmet",
+      "fingerprint": "a53bc31798a8afd60996c07503a70e74",
+      "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "delivery-captures/gate/at-most-100",
-          "digest": "d7f95ca2356fde987b3d3dfe72c6dad7460f88f36b24aa40603bf9501150f5af"
+          "digest": "a8d23305e56df12f9d442b3e3c367eac9eea18696d09f2a2d3732b7dc403049a"
         },
         {
           "role": "child",
@@ -18,8 +18,13 @@
         },
         {
           "role": "child",
+          "id": "delivery-captures/gate/every-problem-at-once",
+          "digest": "0ad4f40359c37dc7b9a3f5df2ba4c514ee6de42223309c6926171ff94b482169"
+        },
+        {
+          "role": "child",
           "id": "delivery-captures/gate/not-an-image",
-          "digest": "800797e93577f4124b95326f2a2e823d2e1117fdf285e012d044a3599fd4c72a"
+          "digest": "f663653b6af78de24747b24f530566ffef7ef263d6e12a4177f0108711615ba0"
         },
         {
           "role": "child",
@@ -49,7 +54,7 @@
         {
           "role": "child",
           "id": "delivery-captures/gate/too-large",
-          "digest": "73f0d36fdb8322e3bd61dd3a256e874a9334c9176d188183d212b239a79811cd"
+          "digest": "17591e21f129853669456aba10655b2a464e973203e7cd656fac6503bf70f8fe"
         },
         {
           "role": "child",
@@ -72,6 +77,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "d09dadacc78a73076a7d3f00d8feceeb",
+      "verdict": "unmet",
+      "evidence": []
     }
   ]
 }
