@@ -2,29 +2,49 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "040d23dcfbb83cc981b1f8a24ce6ab2e",
+      "fingerprint": "dc73977aa777e104b4c080abf18a34f2",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/relay/src/activity.rs",
-          "digest": "38846010c5b14b9e79d33e286c716ce1"
+          "digest": "190b52d3c3cefa0ad48efc3f8e9e035e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/relay/src/activity_http_tests.rs",
+          "digest": "c915cd24fe83698603091179a1e38db3"
         },
         {
           "role": "implementation",
           "id": "crates/relay/src/auth.rs",
-          "digest": "75585c3d0928702c33f21902f92af63e"
+          "digest": "64a404ff2a5689ba58161e25e53666cb"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/relay/src/budget.rs",
+          "digest": "f2db419009b52de42bcbe9c95ac3bd05"
         },
         {
           "role": "implementation",
           "id": "crates/relay/src/lib.rs",
-          "digest": "882ab6b51e486d79456430032c06cff9"
+          "digest": "346ab25cfd4d1589f5081948ef3d2cbf"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/relay/src/off_worker.rs",
+          "digest": "831ffbca3c80d137507220dabe5442e6"
         },
         {
           "role": "implementation",
           "id": "crates/relay/src/operator.rs",
           "digest": "538b9a61fc1871840005ef5760efc2cb"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/relay/src/operator_tests.rs",
+          "digest": "31eafd808f36cae25bfd7b83cf0caa0a"
         },
         {
           "role": "implementation",
@@ -39,19 +59,24 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "3ad050394e2ded3836b5c2b7dbc3eba4"
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "c48c6d157771b677b445fe83e78fbf34"
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
         },
         {
           "role": "test",
           "id": "crates/relay/src/lib.rs",
-          "digest": "882ab6b51e486d79456430032c06cff9"
+          "digest": "346ab25cfd4d1589f5081948ef3d2cbf"
         }
       ]
+    },
+    {
+      "fingerprint": "040d23dcfbb83cc981b1f8a24ce6ab2e",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }

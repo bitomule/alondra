@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "5ff06c216cf24c313c387d82fd4c89bb",
+      "fingerprint": "5b3575351873b25140f6dc1a55a246b2",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/relay/src/activity.rs",
-          "digest": "56b30cbd3890956e4972b1d3179b69cc"
+          "digest": "190b52d3c3cefa0ad48efc3f8e9e035e"
         },
         {
           "role": "implementation",
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/relay/src/auth.rs",
-          "digest": "783046c4d26c6b6b92911865a3173eed"
+          "digest": "64a404ff2a5689ba58161e25e53666cb"
         },
         {
           "role": "implementation",
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "crates/relay/src/lib.rs",
-          "digest": "6c1c5df0ccf1c2cdd1f298933cb06407"
+          "digest": "346ab25cfd4d1589f5081948ef3d2cbf"
         },
         {
           "role": "implementation",
@@ -38,8 +38,18 @@
         },
         {
           "role": "implementation",
+          "id": "crates/relay/src/operator.rs",
+          "digest": "538b9a61fc1871840005ef5760efc2cb"
+        },
+        {
+          "role": "implementation",
           "id": "crates/relay/src/operator_tests.rs",
-          "digest": "f9f5181486f47eadd1e6c844e8c47e0e"
+          "digest": "31eafd808f36cae25bfd7b83cf0caa0a"
+        },
+        {
+          "role": "implementation",
+          "id": "docs/architecture/relay-operator-api.md#Relay operator API",
+          "digest": "52ed9718c060604947fc1af034de7f91"
         },
         {
           "role": "meaning",
@@ -59,9 +69,14 @@
         {
           "role": "test",
           "id": "crates/relay/src/lib.rs",
-          "digest": "6c1c5df0ccf1c2cdd1f298933cb06407"
+          "digest": "346ab25cfd4d1589f5081948ef3d2cbf"
         }
       ]
+    },
+    {
+      "fingerprint": "5ff06c216cf24c313c387d82fd4c89bb",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "3f26d7699e0685c8e5d2363a6096bd9c",
