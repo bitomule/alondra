@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "7614fa85db14934f43f072d79036b0cc",
+      "fingerprint": "45a13f6e73695d0435bb8500cd2fa5b3",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -13,13 +13,23 @@
         },
         {
           "role": "child",
+          "id": "problem-cards/language/notification-names-the-task",
+          "digest": "c0d4ba654caf009977b260b53efbfd6ecc1364dd29a8c70d9c4175ebecb25b31"
+        },
+        {
+          "role": "child",
           "id": "problem-cards/language/stopped-session-card",
-          "digest": "454d496f2ce272a9cc5d56ab5d59d3c4ec7ac1d28644e74b9fb72bed712c0ee2"
+          "digest": "1cf4804210fca7ae95e7bf69b5032ae204fe8eefee07e1822ebf82f06f921b18"
+        },
+        {
+          "role": "child",
+          "id": "problem-cards/language/title-never-names-its-task",
+          "digest": "d6542968c166d6d3b548ab07108a5b57e599159b0104c95fde385d28dab17e03"
         },
         {
           "role": "child",
           "id": "problem-cards/language/validator-does-not-start-card",
-          "digest": "51eb1fe333933904acc3f90c094a8b4da5596fca44ef1e5a38b76206b6435084"
+          "digest": "1d08a1c52f17d824244c9700541238dcf14f0957a5d0571c77e96c97dbf838a3"
         },
         {
           "role": "parent",
@@ -27,6 +37,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "7614fa85db14934f43f072d79036b0cc",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "cc7b4c5020c85d5813fe26a19472c640",
