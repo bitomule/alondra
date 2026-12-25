@@ -28,3 +28,26 @@ fn a_node_working_when_the_service_restarts_goes_on_in_its_session_without_a_car
     drop(read);
     next.stop().unwrap();
 }
+
+// spec: task-flow/merged-delivery/merged-delivery-has-a-way-out [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[test]
+fn a_node_cut_during_its_work_after_the_merge_is_retaken_when_the_orchestrator_settles_its_case() {
+    let slice = Slice::new();
+    let driver = slice.launch_working();
+    let node = Actor::Agent { agent_id: driver.agent().clone() };
+    slice.run(&node, "post-merge", Command::DeclarePostMergeWork { task_id: TASK.into(), reason: Some("Publish the release".into()), waits_for: vec![] });
+    let targets = vec![DeliveryTarget::Text { text: "The notes".into() }];
+    slice.run(&node, "deliver", Command::PresentResult {
+        checklist: vec![], attachments: vec![], task_id: TASK.into(), interaction_id: "notes".into(), body: "Done".into(),
+        targets: targets.clone(), is_final: true, nothing_to_review: false, card: CardSpec::delivery("Review the notes", &targets, true),
+    });
+    slice.run(&user(), "accept", Command::AcceptDelivery { presentation_id: "notes".into(), targets });
+    drop(driver);
+    let generation = lifecycle(&*slice.domain).generation();
+    slice.run(&system(), "host-ended", Command::RecordHostEnded { task_id: TASK.into(), generation, resumes: false, ended_work: vec![], by_alondra: true, end: None });
+    slice.domain.enable_sdk(slice.backend.clone());
+    super::step_fixtures::instruct(&*slice.domain, "Go on with the release");
+    assert!(slice.domain.sdk_owners().retakes.lock().unwrap().iter().any(|(task, _)| *task == TaskId::from(TASK)), "a host takes the session over");
+    slice.domain.stop_sdk_owners();
+}

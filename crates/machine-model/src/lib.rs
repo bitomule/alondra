@@ -292,6 +292,9 @@ impl Machine {
             }
         }
         self.trace.push(format!("{} {name} -> {}", self.world.now, result.as_ref().map_or_else(Clone::clone, |_| "ok".into())));
+        if result.is_ok() && let Some(task) = sdk_owner::answered_without_the_gate(&self.state(), &envelope.command) {
+            self.take_if_unowned(&task);
+        }
         result
     }
 

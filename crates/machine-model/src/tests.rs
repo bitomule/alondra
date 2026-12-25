@@ -1008,6 +1008,19 @@ fn a_node_paused_during_its_work_after_the_merge_goes_on_when_resumed() {
     assert_eq!(judge(&history).merged, None);
 }
 
+/// The host of a node at its work after the merge is stopped, and the orchestrator tells it to go
+/// on: a new host takes its session, since no slot of the gate brings it one.
+// spec: task-flow/merged-delivery/merged-delivery-has-a-way-out [unit]
+#[test]
+fn a_node_whose_host_stopped_during_its_work_after_the_merge_goes_on_when_told() {
+    use super::world::{Action, Turn, UserAct};
+    let history = History {
+        script: vec![Turn::DeliverLeavingWork], slots: 3, depends: None, moves_slots: false,
+        actions: vec![Action::TurnEnds(0), Action::User(UserAct::Accept, 0), Action::StopsHost(0)],
+    };
+    assert_eq!(judge(&history).merged, None);
+}
+
 /// The histories with merges do reach the work left for after a merge, the pull request opened
 /// during it and the end of that work.
 #[test]

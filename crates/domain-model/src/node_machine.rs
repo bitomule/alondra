@@ -466,6 +466,13 @@ impl DomainState {
         !self.waits_for_turn(task) && self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.waits_for_slot()) && self.turn_passes_gate(task)
     }
 
+    /// What `task`'s node goes on with waits for no word of the gate, as the work of a merged task:
+    /// no slot given to it will have a host take its session, so whoever tells it must.
+    pub fn goes_on_without_the_gate(&self, task: &TaskId) -> bool {
+        !self.waits_for_turn(task) && !self.turn_passes_gate(task)
+            && self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.waits_for_slot() && !lifecycle.held_by_pause())
+    }
+
     /// `task` waits for the user on the card that says Alondra could not resume its session.
     pub fn held_on_lost_host(&self, task: &TaskId) -> bool {
         self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.cards().into_iter().any(|(card, reason)|
