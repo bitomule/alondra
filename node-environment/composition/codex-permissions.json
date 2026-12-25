@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "ff63d69cf04e0d05ccafb196fbf86723",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "node-environment/codex-permissions/approved-plan-can-write",
+          "digest": "d9f75ce418165a64ddbe0d3a4ce6aefb3c93588438f933307f097a5d9a6da5fd"
+        },
+        {
+          "role": "child",
+          "id": "node-environment/codex-permissions/each-turn-names-its-profile",
+          "digest": "a758dfa416a8c3a75f659c2f396f9ec2707909f16170bd1a9c8ff2aab15f473f"
+        },
+        {
+          "role": "child",
+          "id": "node-environment/codex-permissions/managed-profiles",
+          "digest": "f545f0b6c025378b81760c0731ede825184dc1d98ded1b107b977be14f74e861"
+        },
+        {
+          "role": "child",
+          "id": "node-environment/codex-permissions/worktree-profile",
+          "digest": "cabe24734c9d339067b698c6682ce539a082a2ae6aa58e362c015a1d5dac7f9a"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
