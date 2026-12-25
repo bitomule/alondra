@@ -2,10 +2,25 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "cfad186070c103e72ceb27993f736b65",
+      "fingerprint": "8f9647583838a6435fae24f0205fe9e0",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "child",
+          "id": "spec-engine/ledger-merge/format-1-keeps-both-suite-fingerprints",
+          "digest": "52d4dcf5d1cd233741fcd9b59b769c50f8eda06156da56faad5926069de333f7"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger-merge/format-1-keeps-every-record",
+          "digest": "b1a39c0a6c7f0ff4aa2efc1fd11d17a8f31fcf049669b8229d2cee1f35bc607f"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine/ledger-merge/format-1-one-fingerprint-stays-single",
+          "digest": "9778882868eff3803b0c8b1eef8a90e6da1040903d8657225b3e9d51035998c6"
+        },
         {
           "role": "child",
           "id": "spec-engine/ledger-merge/format-1-sides-join",
@@ -51,7 +66,12 @@
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "cfad186070c103e72ceb27993f736b65",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
