@@ -154,6 +154,12 @@ impl Catalog {
         ids.iter().find_map(|id| self.models.iter().find(|entry| entry.provider == provider && entry.model == *id))
     }
 
+    /// The special name of a model, written with or without its provider.
+    pub fn special_name(&self, model: &str) -> Option<String> {
+        let (provider, bare) = crate::model_prices::split_provider(model);
+        self.model(provider, bare)?.name.clone()
+    }
+
     /// The names of the models `installed`, a release of the provider's program, does not offer yet,
     /// and the first release that offers them all.
     pub fn missing(&self, provider: Provider, installed: (u64, u64, u64)) -> Option<(Vec<String>, String)> {
@@ -167,12 +173,6 @@ impl Catalog {
         let names = later.iter().map(|(entry, ..)| entry.name.clone().unwrap_or_else(|| crate::model_label::model_label(&entry.model))).collect();
         Some((names, needed))
     }
-}
-
-/// The special name the catalog in use gives a model, written with or without its provider.
-pub fn special_name(model: &str) -> Option<String> {
-    let (provider, bare) = crate::model_prices::split_provider(model);
-    current().model(provider, bare)?.name.clone()
 }
 
 #[cfg(test)]
