@@ -217,6 +217,50 @@ fn a_message_during_the_wait_takes_the_place_of_the_retry() {
     assert_eq!(s.next_native_retry(), None);
 }
 
+/// The user pauses the task's node.
+fn pause(s: &mut DomainState, at: Millis) {
+    must(s, Actor::System, Command::MoveNode { agent_id: "a".into(), event: NodeEvent::Paused {
+        pause: Pause { reason: PauseReason::ByUser, since: at, cut: None, turn_since: None, cleanup: PauseCleanup::Done, released: false },
+    } });
+}
+
+#[test]
+fn a_task_the_user_pauses_during_the_wait_reads_paused_and_goes_on_once_after_they_resume_it() {
+    for resumed_before_the_wait_ends in [true, false] {
+        let mut s = codex_task(true);
+        cut(&mut s, "turn-1", NativeCut::Transient { code: "serverOverloaded".into() }, 0);
+        assert_eq!(situation(&s), Situation::Waiting(WaitsFor::ProviderApi));
+        pause(&mut s, 1_000);
+        assert_eq!(situation(&s), Situation::Paused);
+        if !resumed_before_the_wait_ends {
+            must(&mut s, Actor::System, Command::RetryNativeTurns { now: 2_000 });
+            assert_eq!(situation(&s), Situation::Paused);
+        }
+        must(&mut s, Actor::System, Command::MoveNode { agent_id: "a".into(), event: NodeEvent::Resumed });
+        if resumed_before_the_wait_ends {
+            assert_eq!(situation(&s), Situation::Waiting(WaitsFor::ProviderApi));
+            assert_eq!(s.next_native_retry(), Some(2_000));
+        }
+        let mut told = Vec::new();
+        for now in [2_000, MINUTE] {
+            must(&mut s, Actor::System, Command::RetryNativeTurns { now });
+            told = s.lifecycle_journal[&TaskId::from("t")].iter().filter_map(|record| match record {
+                LifecycleRecord::Told { input, text: Some(text), .. } | LifecycleRecord::Resumed { input, text: Some(text), .. } => Some((input.clone(), text.clone())),
+                _ => None,
+            }).collect::<Vec<_>>();
+            assert_eq!(told.len(), 1, "it is sent on once: {told:?}");
+        }
+        let (input, text) = told.remove(0);
+        assert!(text.contains("ended on a failure that passes"), "{text}");
+        must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts: vec![
+            RuntimeObservation::TurnStarted { turn: "turn-2".into(), input },
+        ] });
+        assert_eq!(situation(&s), Situation::Working(Doing::Turn));
+        assert_eq!(s.next_native_retry(), None);
+        assert_aggregate_rules(&s);
+    }
+}
+
 #[test]
 fn the_retry_command_is_alondras_alone() {
     let mut s = codex_task(true);

@@ -178,6 +178,9 @@ proptest! {
                     return Err(format!("{} waits out a failure with no time to go on", task.id));
                 }
                 let paused = s.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.held_by_pause());
+                if shown == Situation::Waiting(WaitsFor::ProviderApi) && paused && !held {
+                    return Err(format!("{} reads as retried by itself while a pause holds it", task.id));
+                }
                 if retrying && shown == Situation::Paused && !paused {
                     return Err(format!("{} reads paused with nothing pausing it while Alondra tries it again", task.id));
                 }
