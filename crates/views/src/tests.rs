@@ -3311,7 +3311,7 @@ fn unheard_card_views_match_goldens() {
     for (filename, client, expected) in UNHEARD_GOLDENS {
         let actual = render(&state, &live, client, Lang::Es, &format!("card:{id}"), "2026-09-30T10:00:00Z");
         let shown = serde_json::to_string(&actual).unwrap();
-        assert!(shown.contains("se ha parado y te escribe") && shown.contains("Que siga"), "{filename}: {shown}");
+        assert!(shown.contains("Se ha parado y te escribe") && shown.contains("Que siga"), "{filename}: {shown}");
         assert_golden(filename, &actual, expected);
     }
 }
@@ -6131,12 +6131,12 @@ fn a_push_shows_what_the_card_needs_over_why() {
     let state = held_fixture(Hold::Permission, spec(CardKind::Authorize, "Allow publishing Brew 0.2.36", "Restarts the daemon for a few seconds."));
     assert_eq!(alert(&state), PushAlert {
         title: "Allow publishing Brew 0.2.36".into(),
-        body: Some("Restarts the daemon for a few seconds.".into()),
+        body: Some("Build a feature — Restarts the daemon for a few seconds.".into()),
     }, "the lock screen says what to do and why, never the raw command");
     assert_eq!(push_content(&state, "i-1", Lang::Es).unwrap().alert.unwrap().title, "Allow publishing Brew 0.2.36",
         "the agent's own words are not translated");
     let bare = held_fixture(Hold::Permission, spec(CardKind::Authorize, "Allow publishing Brew 0.2.36", ""));
-    assert_eq!(alert(&bare).body.as_deref(), Some("Authorize"), "without a why the card says what kind it is");
+    assert_eq!(alert(&bare).body.as_deref(), Some("Build a feature — Authorize"), "without a why the card says what kind it is");
 
     let long = held_fixture(Hold::Question, spec(CardKind::Decide, "Which database?", &format!("Should I {}?", "really ".repeat(30))));
     let long = alert(&long);
@@ -7686,7 +7686,7 @@ fn an_untrusted_folder_card_speaks_the_users_language_and_offers_no_reply() {
     let id = state.interactions.keys().find(|id| id.0.starts_with(alondra_domain_model::START_PROBLEM_PREFIX)).unwrap().0.clone();
 
     let spanish = decidable_card(&state, Lang::Es, &id);
-    assert_eq!(spanish.title, "Confía en indie-apps para que «Build a feature» arranque");
+    assert_eq!(spanish.title, "Confía en indie-apps para que arranque");
     assert_eq!(spanish.why.as_deref(), Some("Claude Code solo arranca sesiones en carpetas de confianza, y aún no confía en esta."));
     let labels: Vec<&str> = spanish.actions.iter().chain(&spanish.more).map(|action| action.label.as_str()).collect();
     assert!(labels.contains(&"Confiar y arrancarla") && labels.contains(&"Cancelar la tarea"), "{labels:?}");
@@ -7695,7 +7695,7 @@ fn an_untrusted_folder_card_speaks_the_users_language_and_offers_no_reply() {
     assert!(detail.contains("Carpeta: /Users/someone/Projects/indie-apps") && detail.contains("acepta el aviso"), "{detail}");
 
     let english = decidable_card(&state, Lang::En, &id);
-    assert_eq!(english.title, "Trust indie-apps so “Build a feature” can start");
+    assert_eq!(english.title, "Trust indie-apps so it can start");
     assert!(english.actions.iter().chain(&english.more).any(|action| action.label.contains("Trust it and start it")));
     assert!(english.reply.is_none());
 }
@@ -10940,7 +10940,7 @@ fn host_recovery_cards_use_plain_localized_content_in_the_list_and_detail() {
                     let view = render(&state, &live, client, lang, &key, "");
                     let shown = serde_json::to_string(&view).unwrap();
                     assert!(!shown.contains("StaleOwner") && !shown.contains("execution token"), "{client:?} {key}: {shown}");
-                    let localized = if lang == Lang::Es { "Alondra no ha podido continuar" } else { "Alondra could not continue" };
+                    let localized = if lang == Lang::Es { "Alondra no pudo retomar su sesión" } else { "Alondra could not resume its session" };
                     assert!(shown.contains(localized), "{client:?} {key}: {shown}");
                 }
             }

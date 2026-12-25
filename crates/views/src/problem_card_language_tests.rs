@@ -90,9 +90,9 @@ fn a_task_whose_session_could_not_be_resumed_reads_in_the_readers_language() {
         let spanish = render(&state, &LiveSnapshot::default(), client, Lang::Es, "card:i-1", "");
         let english = render(&state, &LiveSnapshot::default(), client, Lang::En, "card:i-1", "");
         let (spanish, english) = (card_of(&spanish), card_of(&english));
-        assert_eq!(spanish.title, "«Publicar la versión» se paró: Alondra no pudo retomar su sesión");
+        assert_eq!(spanish.title, "Alondra no pudo retomar su sesión");
         assert!(!spanish.title_is_separate && spanish.need == Some(spanish.title.clone()), "{:?}", spanish.need);
-        assert_eq!(english.title, "“Publicar la versión” stopped: Alondra could not resume its session");
+        assert_eq!(english.title, "Alondra could not resume its session");
         assert!(!english.title_is_separate && english.need == Some(english.title.clone()), "{:?}", english.need);
     }
 }
@@ -103,7 +103,7 @@ fn a_validator_that_does_not_start_reads_in_the_readers_language() {
     let state = state_with(&StartProblem::StageStartRefused { role: ExecutionRole::Validator, error: String::new() });
     let spanish = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::Es, "card:i-1", "");
     let english = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "card:i-1", "");
-    assert_eq!(card_of(&spanish).title, "El validador de «Publicar la versión» no arranca");
-    assert_eq!(card_of(&english).title, "The validator of “Publicar la versión” does not start");
+    assert_eq!(card_of(&spanish).title, "El validador no arranca");
+    assert_eq!(card_of(&english).title, "The validator does not start");
 }
 
