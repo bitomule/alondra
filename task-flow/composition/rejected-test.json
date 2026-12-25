@@ -1,0 +1,67 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "ee7a7e0be91110b00d1d2d2a9daab753",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/rejected-test/a-rejected-test-holds-the-delivery",
+          "digest": "9620c23212b102ab8bc6e15918548d19627d87526aab9872fad814e67b4900d2"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/rejected-test/a-rejected-test-is-listed-again",
+          "digest": "e08e2a70810e39961c4b27d5d5ba22c429de8ca333c4fad689edeef751dde4f7"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/rejected-test/a-rejected-test-sends-the-work-back",
+          "digest": "8746cc701940fbe7ea7cdcaef46fb210fe6fb6fb09f9227d409dfd62bd925cf7"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/rejected-test/a-rejection-says-why",
+          "digest": "383acdcb2f4bf1ca0e4021113225aff2b3b46ba291be949e5f99cbd2c94ce27d"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/rejected-test/a-rejection-stays-out-of-the-ledger",
+          "digest": "208ef34bda6ef8432794cd8f7660f6084ecb24419f8edebf66e0d6e18e835045"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/rejected-test/a-removed-test-is-not-asked",
+          "digest": "31965e0cbe5d98491a335b62e06b825229fe12cb44fc8a348c0aae2d5b88b6db"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/rejected-test/a-round-of-an-earlier-version",
+          "digest": "f1ec4bd106fe2bb7280a52621f263aa97e25f2be092b054f82efac4d498a7c84"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/rejected-test/judged-good-with-its-reasoning",
+          "digest": "d201fc07484b4ab89acac0910e2afea9cfab5396ff00fb36e2cf3047ca90a467"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/rejected-test/nobody-records-a-pass",
+          "digest": "8cbf0d3d3e406424335e75637a30e6e9bb7b9c02281037042b0815e3f3560667"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/rejected-test/the-guide-says-what-is-recorded",
+          "digest": "9612586ca780cde0e9c6beb26b0a66bb8dbe3ab9da245cc5e4b0467262c83299"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "be4b58928457b24240a70dcea57a5517b2dd1cee8ade7339cf6fd7e60afb1307"
+        }
+      ]
+    }
+  ]
+}
