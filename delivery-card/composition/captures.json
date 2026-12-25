@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "1c417de6db259d0924ccb4586efdb8a1",
+      "fingerprint": "15e915ec8fcb8fab9545236eafc0eb52",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "delivery-card/captures/captures-in-every-client",
-          "digest": "bd6c05ce50e70137dde7f6f618b1ca95c92a2b826968cc31db4dbfed7e5aa058"
+          "digest": "edbab8e1ffa18ad72acc100b09f4ff31075b7857a6abc7708c1d1d37ddfc5132"
         },
         {
           "role": "child",
@@ -27,6 +27,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "1c417de6db259d0924ccb4586efdb8a1",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
