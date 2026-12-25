@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "904303adc08a0b78bede1c4a00335493",
+      "fingerprint": "82026c3f7a56d5da3ed80da95a95f769",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -64,7 +64,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/domain_delivery.rs",
-          "digest": "5d67821c40c04833174aa4ecf32f85b5"
+          "digest": "cf32e4035a3b56d19016a90a6c807892"
         },
         {
           "role": "implementation",
@@ -129,7 +129,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/read_index.rs",
-          "digest": "4cddbe587e9082ec8863787836ffff93"
+          "digest": "3fae3f222e1701a3a3ebbb75319e4e74"
         },
         {
           "role": "implementation",
@@ -174,7 +174,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/ownership_tests.rs",
-          "digest": "ed0343360c536d0e131df1285574afaf"
+          "digest": "d0fd01b6178ed1e7e09633440c9e6585"
         },
         {
           "role": "implementation",
@@ -214,7 +214,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/situation_tests.rs",
-          "digest": "b8cf671fb1e4af699e7c4b8908f2aa36"
+          "digest": "498523a8f200e691cad8952ccf5b650b"
         },
         {
           "role": "implementation",
@@ -299,7 +299,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/auto_launch/tests.rs",
-          "digest": "fb54b6f2125411dac3917735756bd3cb"
+          "digest": "b4e271330749762dd70653d254408513"
         },
         {
           "role": "implementation",
@@ -309,7 +309,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/domain_schedule_runner.rs",
-          "digest": "2a5e10139d106731ba954ffb55842652"
+          "digest": "178c05bee487d50331a9be624ac60b25"
         },
         {
           "role": "implementation",
@@ -359,7 +359,7 @@
         {
           "role": "implementation",
           "id": "crates/scenarios/cases/a-node-waiting-on-a-cancelled-task-is-told-and-goes-on/scenario.toml",
-          "digest": "6eae50e2272f93543abfd8bb237a873d"
+          "digest": "bde1242c5a66586130dbb3741ed94e2f"
         },
         {
           "role": "implementation",
@@ -399,22 +399,22 @@
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/lib.rs",
-          "digest": "14a7d6906f6169705258de5bc5ac75d5"
+          "digest": "458d3c767aa7a707b8b78d50b07a5fa5"
         },
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/repository.rs",
-          "digest": "3d5fd5e3d6efe321b03bb8caafb1404b"
+          "digest": "4cca78336947cd7f44b30c316ce675bf"
         },
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/repository/schedule_tests.rs",
-          "digest": "36114d36c6d5c9ef2fb91ec161a2c0ef"
+          "digest": "b8e7392ccc6eda68af09818a50a68170"
         },
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/schedule_acceptance_tests.rs",
-          "digest": "67cf13e13b35444ffaf6266e6278152e"
+          "digest": "4cfa6d19d8037524758320aadd9a5766"
         },
         {
           "role": "implementation",
@@ -519,9 +519,14 @@
         {
           "role": "test",
           "id": "crates/domain-rules/src/task_flow_tests.rs",
-          "digest": "22ea4f9d080af6bb28b61ae32a89af64"
+          "digest": "a2d651f942e90ba667af3af27b5e6038"
         }
       ]
+    },
+    {
+      "fingerprint": "904303adc08a0b78bede1c4a00335493",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "09664ef06319fc4cee150032e4c6f533",
@@ -830,11 +835,6 @@
     },
     {
       "fingerprint": "6662a91a82c1ed2bee8008a6e6df051e",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "02133293e7c09a0bd4665c703b968312",
       "verdict": "met",
       "evidence": []
     }
