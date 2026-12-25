@@ -184,6 +184,7 @@ pub(super) enum OwnerRecord {
     Disk,
     Usage,
     ClaudeApi,
+    Github,
     Orchestrator,
 }
 impl From<Owner> for OwnerRecord {
@@ -195,6 +196,7 @@ impl From<Owner> for OwnerRecord {
             Owner::Capacity(Capacity::Disk) => Self::Disk,
             Owner::Capacity(Capacity::Usage) => Self::Usage,
             Owner::Capacity(Capacity::ClaudeApi) => Self::ClaudeApi,
+            Owner::Capacity(Capacity::Github) => Self::Github,
             Owner::Orchestrator => Self::Orchestrator,
         }
     }
@@ -208,6 +210,7 @@ impl From<OwnerRecord> for Owner {
             OwnerRecord::Disk => Self::Capacity(Capacity::Disk),
             OwnerRecord::Usage => Self::Capacity(Capacity::Usage),
             OwnerRecord::ClaudeApi => Self::Capacity(Capacity::ClaudeApi),
+            OwnerRecord::Github => Self::Capacity(Capacity::Github),
             OwnerRecord::Orchestrator => Self::Orchestrator,
         }
     }
@@ -449,6 +452,7 @@ pub(super) enum AwaitRecord {
     Machine,
     Tasks(Vec<String>),
     Commands,
+    Github,
 }
 impl From<&Await> for AwaitRecord {
     fn from(event: &Await) -> Self {
@@ -459,6 +463,7 @@ impl From<&Await> for AwaitRecord {
             Await::Machine => Self::Machine,
             Await::Tasks(tasks) => Self::Tasks(tasks.iter().map(|task| task.0.clone()).collect()),
             Await::Commands => Self::Commands,
+            Await::Github => Self::Github,
         }
     }
 }
@@ -473,6 +478,7 @@ impl AwaitRecord {
                 Await::Tasks(Several::new(tasks.into_iter().map(TaskId)).ok_or(Error::CorruptJournal)?)
             }
             AwaitRecord::Commands => Await::Commands,
+            AwaitRecord::Github => Await::Github,
         })
     }
 }
@@ -2079,6 +2085,7 @@ mod tests {
             (None, Some(Await::User("question".into()))),
             (None, Some(Await::Orchestrator("message".into()))),
             (None, Some(Await::Machine)),
+            (None, Some(Await::Github)),
             (None, Some(Await::Instruction)),
             (None, Some(Await::Tasks(Several::new([TaskId::from("dependency")]).unwrap()))),
         ] {

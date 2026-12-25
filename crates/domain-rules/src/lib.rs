@@ -148,6 +148,8 @@ mod running_reason_tests;
 #[cfg(test)]
 mod command_run_tests;
 #[cfg(test)]
+mod github_wait_tests;
+#[cfg(test)]
 mod turn_end_wait_tests;
 #[cfg(test)]
 mod usage_limit_tests;

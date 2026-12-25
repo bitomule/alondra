@@ -526,8 +526,15 @@ impl super::Client {
             if let Some(limit) = source.0.limited()
                 && let (Some(until), Some(left)) = (limit.resumes_utc(), limit.left())
             {
+                let next = match self.api.runtime.execute_system(&*self.domain, Command::RecordGithubWait { task_id: task_id.clone(), delivery: interaction_id.clone() }) {
+                    Ok(()) => "end your turn, and Alondra tells you when GitHub answers so you present the result again".to_owned(),
+                    Err(error) => {
+                        log!("{task_id} does not wait for GitHub: {error}");
+                        format!("present the result again after {until}")
+                    }
+                };
                 return Err(DomainError::new("github_unreachable", format!("GitHub's rate limit holds Alondra's reads of pull requests until {until} \
-                    (in {} s), so the task's pull requests could not be confirmed and nothing was presented: present the result again after {until}", left.as_secs())));
+                    (in {} s), so the task's pull requests could not be confirmed and nothing was presented: {next}", left.as_secs())));
             }
             return Err(DomainError::new("github_unreachable", "GitHub could not confirm the task's pull requests: present the result again when it answers"));
         }

@@ -131,6 +131,14 @@ fn the_line_of_a_task_in_progress_says_the_reason_it_runs_with() {
     }
 }
 
+// spec: github-reads/delivery-wait/held-delivery-waits [unit]
+#[test]
+fn a_task_whose_delivery_githubs_limit_held_back_says_it_waits_for_github_and_resumes_by_itself() {
+    let state = running(RunningReason::Github);
+    assert_eq!(line(&state, Client::Tui, Lang::En), "Queued · waits for GitHub · resumes by itself");
+    assert_eq!(line(&state, Client::Tui, Lang::Es), "En cola · espera a GitHub · se reanuda sola");
+}
+
 /// The line of the task of `command_runs_tests::running_a_command` as `client` reads it, and the
 /// block of the list it sits in.
 fn command_line(state: &DomainState, client: Client, lang: Lang) -> (String, String) {

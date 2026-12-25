@@ -345,6 +345,7 @@ fn a_task_the_user_paused_or_resumed_while_it_waits_for_a_slot_is_queued() {
 fn a_task_that_waits_for_room_to_start_is_queued_and_its_row_says_for_what() {
     for (in_state, said) in [
         (LiveState::WaitingCapacity(Capacity::Disk), Some("Espacio en disco · se reanuda sola")),
+        (LiveState::WaitingCapacity(Capacity::Github), Some("GitHub · se reanuda sola")),
         (LiveState::WaitingCapacity(Capacity::Machine), None),
         (LiveState::WaitingCapacity(Capacity::Usage), None),
         (LiveState::WaitingCapacity(Capacity::ClaudeApi), None),

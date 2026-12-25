@@ -172,6 +172,9 @@ pub struct Task {
     /// The commands its node handed Alondra with `run_command`, until the node was told how they ended.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub command_runs: Vec<crate::command_runs::CommandRun>,
+    /// Its node's final delivery GitHub's rate limit held back, until GitHub answers again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub github_wait: Option<crate::github_wait::GithubWait>,
     /// Tasks this one starts after, as soon as they make their final delivery.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub delivered_dependencies: BTreeSet<TaskId>,

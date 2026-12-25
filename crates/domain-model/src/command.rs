@@ -1285,6 +1285,17 @@ pub enum Command {
         index: usize,
         end: crate::command_runs::CommandEnd,
     },
+    /// GitHub's rate limit held back the read `delivery`, a final result of the task's node, is
+    /// judged on: the task waits until GitHub answers.
+    RecordGithubWait {
+        task_id: TaskId,
+        delivery: InteractionId,
+    },
+    /// GitHub answered a read of a pull request: the node of the task, whose delivery its rate
+    /// limit held back, is told once to present it again.
+    EndGithubWait {
+        task_id: TaskId,
+    },
     /// A host that resumes the released session of `generation` takes over.
     RecordHostRetaken {
         task_id: TaskId,
