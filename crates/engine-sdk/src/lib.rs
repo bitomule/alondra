@@ -81,6 +81,7 @@ pub mod machine_hooks;
 #[cfg(test)]
 #[cfg(not(feature = "real-hosts"))]
 pub mod model_fixture;
+pub mod program_sessions;
 pub mod provider_transition;
 pub mod spec_writes;
 pub mod sdk_owner;

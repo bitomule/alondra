@@ -148,7 +148,7 @@ rust_inputs_test(
     required_sources = ["crates/alondrad/src/lib.rs", "crates/alondrad/src/assemble.rs"],
     source_dir = "crates/alondrad/src/",
     target_under_test = ":alondrad_lib",
-    test_only_sources = ["crates/alondrad/src/startup_tests.rs"],
+    test_only_sources = ["crates/alondrad/src/program_machinery_tests.rs", "crates/alondrad/src/startup_tests.rs"],
     test_sources = False,
 )
 
