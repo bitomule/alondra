@@ -1,5 +1,6 @@
+// implements: task-flow
 //! What a scripted session does to the repository, the fake GitHub and Alondra for one step,
-//! whichever session runs it: a `claude --bg` one or a native Claude of the Agent SDK host.
+//! for a native Claude of the Agent SDK host.
 use std::{fs, path::Path, time::Duration};
 
 use anyhow::{Context, Result};
@@ -24,7 +25,7 @@ impl Worker<'_> {
     }
 }
 
-/// The Claude Code tool a step stands for, as its hooks and stream name it.
+/// The Claude Code tool a step stands for, as its stream names it.
 pub fn tool_of(step: &Step) -> Option<(String, Value)> {
     let mcp = |name: &str| Some((format!("mcp__plugin_alondra_alondra__{name}"), json!({})));
     let bash = |command: &str| Some(("Bash".to_owned(), json!({"command": command})));

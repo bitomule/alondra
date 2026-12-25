@@ -14,13 +14,9 @@ use std::path::Path;
 use crate::sdk_owner::SdkOwners as _;
 use crate::gate::GateOf as _;
 use crate::live::LiveOf as _;
-use crate::sdk_handover::HandoversOf as _;
 use alondra_daemon_engine::domain_orchestrator_tools::*;
 use alondra_engine_admission::AdmissionOf as _;
 
-use crate::domain_store::HandoverProcess;
-use crate::node_close::Answer;
-use crate::sdk_handover::BgSessions;
 use alondra_daemon_engine_model::LaunchOptions;
 use crate::model_fixture::SdkLaunches;
 use crate::test_support::Directory;
@@ -1306,7 +1302,6 @@ async fn replacing_a_tasks_node_stops_it_keeps_its_folder_and_gives_the_task_to_
     let answer = launch(&*f.domain, &f.home, body, |_| None).await.unwrap();
     let agent = agent_of(&answer);
     assert!(!f.domain.owns_sdk_host(&old), "the old SDK host was stopped");
-    assert!(f.sessions.stopped.lock().unwrap().is_empty(), "native SDK recovery does not stop a legacy process");
     let (folders, prompts) = f.launched(2).await;
     assert_resumed(&f, &original);
     assert!(same(&folders[1], &f.project), "the new node starts where the old one worked: {folders:?}");
@@ -1327,7 +1322,7 @@ async fn a_replacement_that_cannot_launch_leaves_the_old_node_working() {
     let body = serde_json::from_value(json!({"task": "t", "replace": true, "model": "opus", "reason": "Needs opus", "cwd": "/no/such/folder"})).unwrap();
     let refused = launch(&*f.domain, &f.home, body, |_| None).await.unwrap_err();
     assert_eq!(refused.code, "invalid_input");
-    assert!(f.sessions.stopped.lock().unwrap().is_empty() && f.sdk().starts().is_empty());
+    assert!(f.sdk().starts().is_empty());
     let state = f.domain.state().unwrap();
     assert_eq!(state.tasks[&TaskId::from("t")].agent_id, Some(AgentId::from("agent-b")));
     assert!(state.agents[&AgentId::from("agent-b")].phase.live());
@@ -1362,29 +1357,6 @@ async fn a_replacement_works_in_a_worktree_of_a_trusted_repository() {
     assert!(same(&folders[1], &linked), "{folders:?}");
 }
 
-#[tokio::test]
-async fn a_replacement_whose_stop_fails_launches_nothing_and_the_old_node_keeps_the_task() {
-    super::wired();
-    let f = world();
-    bg_node_on_the_task(&f);
-    *f.sessions.stop_fails.lock().unwrap() = Some("claude agents still shows agent-b running after claude stop".into());
-    let refused = stop_replaced(&*f.domain, &"agent-b".into()).await.unwrap_err();
-    assert!(refused.contains("still shows agent-b running"), "the stop returns its actual reason: {refused}");
-    assert!(f.sdk().starts().is_empty(), "the stop component never starts a fresh session");
-    let state = f.domain.state().unwrap();
-    assert_eq!(state.tasks[&TaskId::from("t")].agent_id, Some(AgentId::from("agent-b")), "the old node keeps its task");
-    assert_eq!(state.tasks[&TaskId::from("t")].state, TaskState::Running);
-    assert_eq!(state.agents.len(), 1, "no new agent was registered");
-    assert!(state.agents[&AgentId::from("agent-b")].phase.live() && !f.domain.live().is_closed("agent-b"));
-}
-
-fn release_reasons(f: &Fixture) -> Vec<String> {
-    let store = f.domain.store.lock().unwrap();
-    let mut query = store.sqlite().conn_for_test().prepare(
-        "SELECT json_extract(command,'$.reason') FROM command_bodies WHERE json_extract(command,'$.kind')='release_task' ORDER BY revision").unwrap();
-    query.query_map([], |row| row.get(0)).unwrap().map(Result::unwrap).collect()
-}
-
 fn told_orchestrator(f: &Fixture, prefix: &str) -> Vec<String> {
     f.domain.state().unwrap().interactions.values().filter(|i| i.id.0.starts_with(prefix)).map(|i| i.body.clone()).collect()
 }
@@ -1406,63 +1378,6 @@ async fn a_replacement_inherits_only_a_worktree_alondra_owned() {
     g.domain.set_inherited_worktree(&old.0, dir, "agent-a").unwrap();
     let answer = launch(&*g.domain, &g.home, body(), |_| None).await.unwrap();
     assert_eq!(g.domain.inherited_worktree(&agent_of(&answer).0).unwrap().as_deref(), Some(dir), "a worktree passed down a chain of replacements stays Alondra's");
-}
-
-/// The node a replacement could not stop ends later: the task is freed for that reason, never as
-/// closed by the user, and Alondra starts its next node by itself instead of asking the
-/// orchestrator to.
-#[tokio::test]
-async fn a_node_that_ends_after_its_replacement_stopped_short_frees_its_task_to_be_relaunched_by_itself() {
-    super::wired();
-    let f = world();
-    bg_node_on_the_task(&f);
-    *f.sessions.stop_fails.lock().unwrap() = Some("claude agents still shows agent-b running after claude stop".into());
-    stop_replaced(&*f.domain, &"agent-b".into()).await.unwrap_err();
-    crate::node_exit::user_closed(&*f.domain, "agent-b").unwrap();
-    assert_eq!(f.task_node(), None, "the task is free");
-    assert_eq!(release_reasons(&f), [crate::node_exit::REPLACE_ABORTED]);
-    assert_eq!(f.domain.state().unwrap().tasks[&TaskId::from("t")].released.as_ref().map(|node| node.relaunch), Some(crate::live::Relaunch::ByItself),
-        "nobody is asked to relaunch it");
-    assert!(told_orchestrator(&f, "replace-aborted-").is_empty(), "the orchestrator is not asked to launch it");
-    assert!(f.sdk().starts().is_empty());
-}
-
-fn on_a_turn(f: &Fixture) {
-    f.domain.live().apply(&alondra_core::Event::DaemonSeen(alondra_core::DaemonObservation {
-        session_id: "agent-b".into(), short_id: "agent-b".into(), name: Some("Instance B".into()), ..Default::default() }));
-    f.domain.live().observe(&json!({"session_id": "agent-b", "hook_event_name": "UserPromptSubmit", "prompt": "go"}));
-    assert!(f.domain.live().node("agent-b").is_some_and(|node| node.busy), "agent-b is on a turn");
-}
-
-#[tokio::test]
-async fn a_node_on_a_turn_is_stopped_once_the_turn_ends() {
-    super::wired();
-    let f = world();
-    bg_node_on_the_task(&f);
-    on_a_turn(&f);
-    let old = AgentId::from("agent-b");
-    let mut stopping = Box::pin(stop_replaced(&*f.domain, &old));
-    std::future::poll_fn(|context| {
-        assert!(std::future::Future::poll(stopping.as_mut(), context).is_pending(), "a busy legacy turn must hold its stop");
-        std::task::Poll::Ready(())
-    }).await;
-    assert!(f.sessions.stopped.lock().unwrap().is_empty());
-    f.domain.live().observe(&json!({"session_id": "agent-b", "hook_event_name": "Stop"}));
-    stopping.await.unwrap();
-    assert_eq!(*f.sessions.busy_at_stop.lock().unwrap(), [false], "claude stop waited for the turn to end");
-    assert!(f.sdk().starts().is_empty());
-}
-
-#[tokio::test]
-async fn a_node_whose_turn_does_not_end_is_stopped_past_the_deadline() {
-    super::wired();
-    let f = world();
-    bg_node_on_the_task(&f);
-    on_a_turn(&f);
-    stop_replaced(&*f.domain, &"agent-b".into()).await.unwrap();
-    assert_eq!(*f.sessions.busy_at_stop.lock().unwrap(), [true], "past the deadline the stop does not wait for the turn");
-    assert_eq!(f.sessions.stopped.lock().unwrap().len(), 1);
-    assert!(f.sdk().starts().is_empty());
 }
 
 #[tokio::test]
@@ -1588,32 +1503,26 @@ async fn until_launchable(f: &Fixture) {
     assert!(f.domain.live().begin_launch("t"), "the launch guard is released once it ends");
 }
 
-/// Waiting for the old node's turn can outlast the call: the orchestrator gets its answer at once,
+/// Stopping the old node can outlast the call: the orchestrator gets its answer at once,
 /// and a replacement that finishes tells it nothing more.
 #[tokio::test]
 async fn a_replacement_answers_before_the_old_node_stops_and_finishes_without_a_notice() {
     super::wired();
     let f = world();
     bg_node_on_the_task(&f);
-    on_a_turn(&f);
     let (release, released) = tokio::sync::oneshot::channel();
-    let domain = Arc::clone(&f.domain);
     let answer = launch_replacement_work(f.domain.clone(), "t".into(), move |checked| async move {
         checked();
         released.await.map_err(|_| DomainError::new("replace_failed", "the explicit stop barrier was dropped"))?;
-        stop_replaced(&*domain, &"agent-b".into()).await.map_err(|reason| DomainError::new("replace_failed", reason))?;
         Ok(json!({"stopped": "agent-b"}))
     }).await.unwrap();
     assert_eq!(answer["replacing"], true, "{answer}");
     assert!(answer["message"].as_str().unwrap().contains("Alondra starts it again by itself; you are told only if the old node keeps the task"), "{answer}");
-    assert!(f.sessions.stopped.lock().unwrap().is_empty(), "the shared supervisor answers before its checked stop work is released");
     let again = launch_replacing(f.domain.clone(), f.home.clone(), replace_body(), |_| None).await.unwrap_err();
     assert_eq!(again.code, "conflict", "a second launch waits for the replacement under way: {}", again.message);
-    f.domain.live().observe(&json!({"session_id": "agent-b", "hook_event_name": "Stop"}));
     release.send(()).unwrap();
     until_launchable(&f).await;
-    assert_eq!(*f.sessions.stopped.lock().unwrap(), ["agent-b"]);
-    assert!(told_orchestrator(&f, "replaced-").is_empty(), "the successful supervised stop has no failure notice");
+    assert!(told_orchestrator(&f, "replaced-").is_empty(), "a replacement that finishes has no failure notice");
     assert!(f.sdk().starts().is_empty(), "the component does not fabricate a replacement session");
 }
 
@@ -1622,16 +1531,13 @@ async fn a_replacement_that_fails_after_answering_tells_the_orchestrator_why() {
     super::wired();
     let f = world();
     bg_node_on_the_task(&f);
-    *f.sessions.stop_fails.lock().unwrap() = Some("claude agents still shows agent-b running after claude stop".into());
-    let domain = Arc::clone(&f.domain);
-    let answer = launch_replacement_work(f.domain.clone(), "t".into(), move |checked| async move {
+    let answer = launch_replacement_work(f.domain.clone(), "t".into(), |checked| async move {
         checked();
-        stop_replaced(&*domain, &"agent-b".into()).await.map_err(|reason| DomainError::new("replace_failed", reason))?;
-        Ok(json!({"stopped": "agent-b"}))
+        Err::<Value, _>(DomainError::new("replace_failed", "the old node could not be stopped"))
     }).await.unwrap();
     assert_eq!(answer["replacing"], true);
     let told = until_told(&f, "replaced-").await;
-    assert!(told[0].contains("did not finish") && told[0].contains("still shows agent-b running"), "{}", told[0]);
+    assert!(told[0].contains("did not finish") && told[0].contains("could not be stopped"), "{}", told[0]);
     assert!(!told[0].contains("keeps its node"), "{}", told[0]);
     until_launchable(&f).await;
     assert_eq!(f.task_node(), Some("agent-b".into()));
@@ -1646,7 +1552,6 @@ async fn a_replacement_refused_before_stopping_anything_answers_with_the_refusal
     let body = serde_json::from_value(json!({"task": "t", "replace": true, "model": "opus", "reason": "Needs opus", "cwd": "/no/such/folder"})).unwrap();
     let refused = launch_replacing(f.domain.clone(), f.home.clone(), body, |_| None).await.unwrap_err();
     assert_eq!(refused.code, "invalid_input");
-    assert!(f.sessions.stopped.lock().unwrap().is_empty());
     assert!(f.domain.live().begin_launch("t"), "the launch guard is released");
 }
 
@@ -1699,11 +1604,11 @@ async fn a_replacement_that_panics_releases_the_task_and_tells_the_orchestrator(
     super::wired();
     let f = world();
     bg_node_on_the_task(&f);
-    f.sessions.stop_panics.store(true, Ordering::SeqCst);
-    let domain = Arc::clone(&f.domain);
-    let reason = match launch_replacement_work(f.domain.clone(), "t".into(), move |checked| async move {
+    let reason = match launch_replacement_work(f.domain.clone(), "t".into(), |checked| async move {
         checked();
-        stop_replaced(&*domain, &"agent-b".into()).await.map_err(|reason| DomainError::new("replace_failed", reason))?;
+        if true {
+            panic!("stopping the old node panicked");
+        }
         Ok(json!({"stopped": "agent-b"}))
     }).await {
         Err(refused) => refused.message,
@@ -1735,21 +1640,18 @@ async fn a_legacy_worktree_is_found_without_replacing_an_unverified_native_sessi
     let refused = launch(&*f.domain, &f.home, replace_body(), |_| None).await.unwrap_err();
     assert_eq!(refused.code, "native_session_required");
     assert_eq!(f.task_node(), Some(old.into()));
-    assert!(f.sessions.stopped.lock().unwrap().is_empty());
     assert!(f.sdk().starts().is_empty());
 }
 
 /// What Alondra keeps about a session only while it lives goes when it ends.
 #[tokio::test]
-async fn an_ended_session_leaves_no_inherited_worktree_or_aborted_replace_behind() {
+async fn an_ended_session_leaves_no_inherited_worktree_behind() {
     super::wired();
     let f = bare_world();
     bg_node_on_the_task(&f);
     f.domain.set_inherited_worktree("agent-b", f.project.to_str().unwrap(), "agent-a").unwrap();
-    f.domain.live().note_aborted_replace("agent-b", "stop failed");
     crate::node_exit::take_out(&*f.domain, "agent-b", "node closed by the user", None, crate::live::Relaunch::AskUser).unwrap();
     assert_eq!(f.domain.inherited_worktree("agent-b").unwrap(), None);
-    assert_eq!(f.domain.live().take_aborted_replace("agent-b"), None);
 }
 
 #[tokio::test]
@@ -1901,7 +1803,6 @@ async fn an_unverified_legacy_native_session_is_kept_until_it_can_be_recovered()
     let original = f.domain.state().unwrap().tasks[&TaskId::from("t")].clone();
     let refused = launch(&*f.domain, &f.home, replace_body(), |_| None).await.unwrap_err();
     assert_eq!(refused.code, "native_session_required");
-    assert!(f.sessions.stopped.lock().unwrap().is_empty());
     assert!(f.sdk().starts().is_empty());
     let state = f.domain.state().unwrap();
     assert_eq!(state.tasks[&TaskId::from("t")].agent_id, original.agent_id);
@@ -2088,7 +1989,6 @@ async fn a_started_legacy_background_node_cannot_be_stopped_to_select_another_ac
     assert!(f.domain.reports().session("agent-b").is_some(), "the fixture has a started claude --bg session");
     let error=launch(&*f.domain,&f.home,launch_body(&f,json!({"replace":true,"model":"sonnet"})),|_|Some(choices)).await.unwrap_err();
     assert_eq!(error.code,"active_account_immutable");assert_eq!(f.task_node(),original);
-    assert!(f.sessions.stopped.lock().unwrap().is_empty(),"wrong-account replacement is refused before stopping the legacy native session");
     assert_eq!(f.sdk().starts(),before);assert!(f.domain.reports().session("agent-b").is_some());
     assert!(!f.domain.live().is_closed("agent-b"));
     assert!(f.domain.state().unwrap().agents[&AgentId::from("agent-b")].phase.live());

@@ -12,13 +12,9 @@ use std::path::Path;
 use alondra_engine_sdk::sdk_owner::SdkOwners as _;
 use alondra_daemon_engine::gate::GateOf as _;
 use alondra_daemon_engine::live::LiveOf as _;
-use alondra_daemon_engine::sdk_handover::HandoversOf as _;
 use alondra_daemon_engine::domain_orchestrator_tools::*;
 use alondra_engine_admission::AdmissionOf as _;
 
-use alondra_engine_kernel::domain_store::HandoverProcess;
-use alondra_daemon_engine::node_close::Answer;
-use alondra_daemon_engine::sdk_handover::BgSessions;
 use alondra_daemon_engine_model::LaunchOptions;
 use crate::engine_tests::SdkLaunches;
 use crate::test_support::Directory;
@@ -33,7 +29,6 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 /// the project folder App. Its launches start through the SDK fixture when it has one.
 pub struct Fixture {
     pub sdk: Option<SdkLaunches>,
-    pub sessions: Arc<FakeSessions>,
     pub root: Directory,
     pub home: PathBuf,
     pub project: PathBuf,
@@ -78,17 +73,13 @@ pub fn bare_world() -> Fixture {
     alondra_engine_admission::measure_machine(&*domain, &alondra_core::Machine { at: 1, memory_total: 16 << 30,
         memory_available: 12 << 30, memory_free_percent: Some(75), cpus: 11,
         disk_total: 500_000_000_000, disk_available: 400_000_000_000, ..Default::default() }, alondra_engine_ports::disk::Space { total: 500_000_000_000, free: 400_000_000_000, purgeable: 0 });
-    let sessions = Arc::new(FakeSessions::default());
-    let _ = sessions.domain.set(Arc::downgrade(&domain));
-    domain.handovers().use_sessions(sessions.clone() as Arc<dyn BgSessions>);
-    *domain.handovers().turn_deadline.lock().unwrap() = Some(std::time::Duration::from_millis(20));
     command(&domain, Actor::System, Command::RegisterAgent { agent_id: "agent-b".into(), name: "Instance B".into(), at: 0 });
     command(&domain, user(), Command::CreateRequest { request_id: "r".into(), body: "Make the editor readable".into(), auto_merge: false, maintenance: false, message: false });
     command(&domain, user(), Command::TitleRequest { request_id: "r".into(), title: "Readable editor".into() });
     command(&domain, Actor::Orchestrator { generation: 0 }, Command::CreateTask { priority: Default::default(), plan_items: None, continues: None, task_id: "t".into(), request_id: "r".into(), title: "Editor colours".into(),
         agent_id: None, review_prs: false, dependencies: Default::default(), stack: None,
         launch: Some(alondra_domain_model::LaunchPlan::new("node", "/tmp")), });
-    Fixture { sdk: None, sessions, root, home, project, domain }
+    Fixture { sdk: None, root, home, project, domain }
 }
 
 impl Fixture {
@@ -114,43 +105,6 @@ impl Fixture {
 
     pub fn task_node(&self) -> Option<AgentId> {
         self.domain.state().unwrap().tasks[&TaskId::from("t")].agent_id.clone()
-    }
-}
-
-/// Claude Code's `claude stop` and `claude agents` for the `claude --bg` nodes being replaced.
-#[derive(Default)]
-pub struct FakeSessions {
-    pub domain: OnceLock<Weak<DomainRuntime>>,
-    pub stopped: Mutex<Vec<String>>,
-    /// Why `claude stop` fails, when it does.
-    pub stop_fails: Mutex<Option<String>>,
-    pub stop_panics: AtomicBool,
-    /// Whether the node was on a turn at each stop.
-    pub busy_at_stop: Mutex<Vec<bool>>,
-}
-
-impl BgSessions for FakeSessions {
-    fn listed<'a>(&'a self, _: &'a str) -> Answer<'a, Result<Option<HandoverProcess>, String>> {
-        Box::pin(async { Ok(None) })
-    }
-
-    fn stop<'a>(&'a self, session: &'a str) -> Answer<'a, Result<(), String>> {
-        Box::pin(async move {
-            assert!(!self.stop_panics.load(Ordering::SeqCst), "claude stop panicked");
-            if let Some(reason) = self.stop_fails.lock().unwrap().take() {
-                return Err(reason);
-            }
-            self.stopped.lock().unwrap().push(session.into());
-            let domain = self.domain.get().and_then(Weak::upgrade);
-            if let Some(domain) = &domain {
-                self.busy_at_stop.lock().unwrap().push(domain.live().node(session).is_some_and(|node| node.busy));
-            }
-            Ok(())
-        })
-    }
-
-    fn alive(&self, _: &HandoverProcess) -> bool {
-        false
     }
 }
 

@@ -1068,8 +1068,8 @@ fn fixes_accepted_pr(domain: &dyn Runtime, task: &TaskId) -> bool {
     domain.state().task_merge_failure(task).is_some()
 }
 
-/// Tells a node it goes on: as an input of its Agent SDK task, which its host takes once the pause
-/// ends; a `claude --bg` node is reached only once it moved to the SDK (`tell_session`).
+/// Tells a node it goes on, as an input of its Agent SDK task, which its host takes once the pause
+/// ends; no other node can be reached.
 fn tell_to_go_on(domain: &dyn Runtime, session: &str, text: &str) -> bool {
     if crate::pauses::through_sdk(domain, session) {
         let Some(task) = open_task_of(&domain.state(), session) else { return true };
@@ -1079,7 +1079,7 @@ fn tell_to_go_on(domain: &dyn Runtime, session: &str, text: &str) -> bool {
         let command = format!("resume-{session}-{}", alondra_foundation::random_hex(8));
         return domain.engine().tell_node(&task, text, &command);
     }
-    domain.engine().tell_session(session, text)
+    false
 }
 
 /// Whether the task of a node of the Agent SDK already has what it goes on with, as a pause by the

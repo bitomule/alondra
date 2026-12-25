@@ -9,7 +9,25 @@ use axum::http::StatusCode;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 pub use alondra_engine_ports::node_close::{Answer, CloseOutcome, Ran, Reason, Sessions, agents_args, listing};
-pub use alondra_engine_kernel_api::bg_sessions::{agents, claude};
+
+/// The JSON of `claude agents --json --all` on this Mac.
+pub async fn agents() -> Result<String, String> {
+    listing(claude(agents_args()).await?)
+}
+
+/// Runs `claude` on this Mac; Err when it could not run or did not answer in 60 s.
+pub async fn claude(args: Vec<String>) -> Result<Ran, String> {
+    let run = alondra_foundation::outside::AsyncCommand::new("claude").args(&args).kill_on_drop(true).output();
+    match alondra_core::clock::timeout(std::time::Duration::from_secs(60), run).await {
+        Ok(Ok(out)) => Ok(Ran {
+            success: out.status.success(),
+            stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+        }),
+        Ok(Err(e)) => Err(e.to_string()),
+        Err(_) => Err(format!("claude {} did not answer in 60 s", args.join(" "))),
+    }
+}
 
 /// Claude Code and git on this Mac.
 pub struct Machine(pub std::sync::Arc<dyn alondra_engine_ports::worktrees::Worktrees>);

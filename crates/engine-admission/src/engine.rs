@@ -99,10 +99,6 @@ impl<'a> Engine<'a> {
         self.port.tell_node(self.runtime, task, text, command).is_ok()
     }
 
-    pub fn tell_session(&self, session: &str, text: &str) -> bool {
-        self.port.tell_session(self.runtime, session, text)
-    }
-
     pub fn node_event(&self, agent: &AgentId, event: NodeEvent) -> Result<bool, String> {
         self.port.node_event(self.runtime, agent, event)
     }

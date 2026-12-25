@@ -3,10 +3,6 @@
 
 pub use alondra_engine_ports::outbox::{ALONDRA, author_of, stamped};
 
-/// No session takes what was said: the node is not reachable.
-#[derive(Debug, PartialEq, Eq)]
-pub struct Unreachable;
-
 #[cfg(test)]
 mod tests {
     use super::*;

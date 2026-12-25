@@ -56,6 +56,8 @@ pub(crate) mod mcp_wait_tests;
 #[cfg(test)]
 mod move_tests;
 #[cfg(test)]
+mod native_cut_tests;
+#[cfg(test)]
 mod fresh_session_tests;
 #[cfg(test)]
 mod finished_checks_tests;

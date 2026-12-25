@@ -15,7 +15,6 @@ mod commands;
 mod delivery;
 pub mod doctor;
 mod files;
-mod handover;
 mod help;
 mod metrics;
 mod metrics_specs;

@@ -37,7 +37,7 @@ def rehearsed(directory, ver='0.1.2'):
     archive = directory / f'alondra-{ver}-{l.release.TARGETS[0]}.tar.gz'
     record = {'schema': 1, 'from': '0.1.1', 'to': ver, 'archive': {'name': archive.name, 'sha256': l.release.sha(archive)},
               'cases': {**{case: {} for case in l.rehearsal.chosen_cases('0.1.1', sdk=True)},
-                        l.SDK_HANDOVER: {'crashed_after': list(l.HANDOVER_CRASHES)}, l.FRESH_SDK: {'session': 'fresh-session'},
+                        l.FRESH_SDK: {'session': 'fresh-session'},
                         l.PREVIOUS_DOCTOR: {'doctor_exit_code': 0, 'options_sha256': 'a' * 64}}}
     (directory / l.REHEARSAL).write_text(json.dumps(record))
 
@@ -718,17 +718,11 @@ class LocalReleaseTests(unittest.TestCase):
             l.verify_prepared('0.1.2', 'source', output)
         rehearsed(output)
         record = json.loads((output / l.REHEARSAL).read_text())
-        record['cases'][l.SDK_HANDOVER]['crashed_after'] = ['planned', 'bg_stopped']
-        (output / l.REHEARSAL).write_text(json.dumps(record))
-        with self.assertRaisesRegex(RuntimeError, 'Agent SDK'):
-            l.verify_prepared('0.1.2', 'source', output)
-        rehearsed(output)
-        record = json.loads((output / l.REHEARSAL).read_text())
         record['cases'][l.FRESH_SDK] = {}
         (output / l.REHEARSAL).write_text(json.dumps(record))
         with self.assertRaisesRegex(RuntimeError, 'fresh install'):
             l.verify_prepared('0.1.2', 'source', output)
-        for previous in ('0.1.1', '0.3.0'):  # 0.3.0 leaves no claude --bg node to move
+        for previous in ('0.3.0', '0.3.17'):
             planned = l.rehearsal.chosen_cases(previous, sdk=True)
             self.assertNotIn('live', planned)
             for missing in (None, *planned):

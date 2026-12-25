@@ -210,8 +210,8 @@ mac:
 # MACS=n daemons in service mode with a loopback relay and a synthetic phone (tools/e2e-sandbox.sh).
 # Every Mac runs its tasks through the Agent SDK host with the sandbox's scripted Claude; SDK=1
 # FAKES=1 gives Mac 1 the pinned native Claude instead (tools/e2e_sdk_backend.py).
-SDK_HOST_TARGETS = //agent-host:pinned_node //agent-host:persistent.cjs //agent-host:antigravity.cjs
-SDK_HOST_ENV = SDK_NODE=$(call bazel_artifact,//agent-host:pinned_node) SDK_HOST=$(call bazel_artifact,//agent-host:persistent.cjs) SDK_ANTIGRAVITY_HOST=$(call bazel_artifact,//agent-host:antigravity.cjs)
+SDK_HOST_TARGETS = //agent-host:pinned_node //agent-host:persistent.cjs //agent-host:antigravity.cjs //agent-host:codex.cjs
+SDK_HOST_ENV = SDK_NODE=$(call bazel_artifact,//agent-host:pinned_node) SDK_HOST=$(call bazel_artifact,//agent-host:persistent.cjs) SDK_ANTIGRAVITY_HOST=$(call bazel_artifact,//agent-host:antigravity.cjs) SDK_CODEX_HOST=$(call bazel_artifact,//agent-host:codex.cjs)
 e2e-sandbox:
 	bazelisk build //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox $(SDK_HOST_TARGETS) \
 		$(if $(filter 1,$(SDK)),@claude_native_test//:archive)
@@ -446,10 +446,9 @@ e2e-sandbox-logs:
 	@dir=$${SANDBOX_DIR:-$$(git rev-parse --show-toplevel)/.scratch/sandbox}; \
 	if [ "$(MAC)" = relay ]; then tail -F $$dir/relay.log; else tail -F $$dir/mac-$${MAC:-1}/alondrad.log; fi
 
-# The previous published release must restart into this build on homes the two releases write, and its
-# claude --bg nodes move to the Agent SDK with their sessions, also with the daemon killed after each
-# step (deploy/brew/upgrade-rehearsal.py; the release runs it on the signed archive). FROM=version
-# names the release to upgrade from; by default the newest published one.
+# The previous published release must restart into this build on homes the two releases write
+# (deploy/brew/upgrade-rehearsal.py; the release runs it on the signed archive). FROM=version names
+# the release to upgrade from; by default the newest published one.
 REHEARSAL_TARGETS = //crates/alondrad //crates/alondrad:alondrad-launcher //crates/alondra //tools/sandbox:alondra-sandbox \
 	//agent-host:release_host
 upgrade-rehearsal:

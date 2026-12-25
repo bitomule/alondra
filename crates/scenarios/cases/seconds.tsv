@@ -116,3 +116,4 @@ a-validator-takes-what-it-could-not-run-to-the-implementer	3.0
 a-pull-request-opened-after-the-result-was-accepted-is-reviewed-and-its-task-closes	2.00
 the-checks-of-a-pull-request-that-finish-wake-its-node-once	3.50
 a-delivery-of-a-stack-shows-all-its-cards-at-once-and-in-order	4.00
+codex-turn-cut-by-codex	1.00

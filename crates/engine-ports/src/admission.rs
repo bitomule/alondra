@@ -254,9 +254,6 @@ pub trait AdmissionEngine: Send + Sync {
     /// Gives `text` from Alondra to the node of the Agent SDK of `task`, as an input with `command`;
     /// why not, when it could not.
     fn tell_node(&self, runtime: &dyn Runtime, task: &TaskId, text: &str, command: &str) -> Result<(), String>;
-    /// Sends `text` from Alondra to the `claude --bg` node `session`, to the SDK node its move
-    /// leads to.
-    fn tell_session(&self, runtime: &dyn Runtime, session: &str, text: &str) -> bool;
     /// Records `event` on `agent`'s node. True when it changed the node.
     fn node_event(&self, runtime: &dyn Runtime, agent: &AgentId, event: NodeEvent) -> Result<bool, String>;
     /// Starts the launch the gate's queue kept, `queued` as it was stored.
