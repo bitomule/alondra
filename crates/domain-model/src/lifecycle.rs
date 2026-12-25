@@ -2258,12 +2258,12 @@ impl DomainState {
 
     /// The node's question or request to `recipient` (a message too) about `task` that waits for an
     /// answer: still open, or answered after `revision`, so the answer is on its way to the node. One
-    /// that blocks the task until the user answers counts whichever session of the task asked it. A
+    /// that blocks the task until it is answered counts whichever session of the task asked it. A
     /// suggestion never waits.
     fn node_waits_on(&self, task: &TaskId, node: &AgentId, recipient: &Recipient, revision: u64) -> Option<&InteractionId> {
         self.interactions.values().find(|i| {
             matches!(&i.scope, Scope::Task { task_id } if task_id == task)
-                && matches!(&i.author, Author::Agent { agent_id } if agent_id == node || i.blocking && i.recipient == Recipient::User)
+                && matches!(&i.author, Author::Agent { agent_id } if agent_id == node || i.blocking)
                 && i.recipient == *recipient
                 && i.card.kind != CardKind::Propose
                 && !i.withdrawn
