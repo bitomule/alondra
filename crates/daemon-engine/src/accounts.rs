@@ -113,11 +113,13 @@ impl Codex {
     }
 
     fn probe(&self, home: &Path, key: &AccountKey, now: alondra_core::Millis) -> Result<alondra_core::codex_account::ProbeReport, String> {
-        let folder = alondra_core::accounts::provider_folder(home, key);
-        self.accounts.probe_codex(self.command(folder.as_deref()), key.clone(), now, Box::new(|_| true))
+        self.probe_matching(home, key, now, |_| true)
     }
 
     fn probe_matching(&self, home: &Path, key: &AccountKey, now: alondra_core::Millis, accept: impl FnOnce(&alondra_core::codex_account::ProbeReport) -> bool) -> Result<alondra_core::codex_account::ProbeReport, String> {
+        if alondra_core::program_updates::being_replaced(home, Provider::Codex) {
+            return Err("Codex is being updated: its account is read when the update ends".into());
+        }
         let folder = alondra_core::accounts::provider_folder(home, key);
         self.accounts.probe_codex(self.command(folder.as_deref()), key.clone(), now, Box::new(accept))
     }

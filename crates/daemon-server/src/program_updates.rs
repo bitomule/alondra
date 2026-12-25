@@ -214,7 +214,8 @@ impl Programs {
             let file = file_of(&found);
             let known = self.state().installed.get(&program)
                 .is_some_and(|known| known.found == found && known.file == file && file.is_some());
-            if known {
+            let replacing = self.state().record.under_way(program).is_some_and(|update| update.step == Step::Installing);
+            if known || replacing && self.state().installed.contains_key(&program) {
                 continue;
             }
             let version = self.host.version(&found.launcher).and_then(|text| updates::installed_version(&text));

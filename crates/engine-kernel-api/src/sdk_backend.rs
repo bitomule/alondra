@@ -396,7 +396,6 @@ mod tests {
         backend.for_start(&hosts).expect("it starts again when nothing replaces it");
     }
 
-    // spec: program-updates/codex-versions/goes-on-after-the-update [unit]
     #[test]
     fn a_codex_updated_between_two_starts_is_taken_as_it_is_now() {
         let home = crate::test_support::Directory::new();

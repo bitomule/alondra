@@ -702,6 +702,36 @@ async fn nothing_is_installed_until_the_user_turns_it_on() {
     assert!(fixture.runs().is_empty());
 }
 
+// spec: program-updates/automatic/apart-from-alondras-own [unit]
+#[tokio::test]
+async fn the_switch_of_programs_and_the_one_of_alondra_do_not_touch_each_other() {
+    for (alondra, programs) in [(true, false), (false, true)] {
+        let (fixture, service) = codex_offered(CODEX_CASK).await;
+        service.set_automatic(programs);
+        service.advance(T0 + AUTOMATIC_AFTER_MS).await;
+        if programs {
+            settled(&service, Program::Codex).await;
+        }
+        assert_eq!(fixture.runs(), if programs { vec![Program::Codex] } else { Vec::new() });
+        let own = crate::updates::plan(alondra, Some("99.0.0"), None, Some(Path::new("/opt/homebrew")), T0);
+        assert_eq!(matches!(own, crate::updates::Plan::Upgrade { .. }), alondra);
+    }
+}
+
+// spec: program-updates/installing/nothing-else-starts-it [unit]
+#[tokio::test]
+async fn looking_at_the_programs_does_not_start_the_one_being_replaced() {
+    let (mut fixture, service) = codex_offered(CODEX_CASK).await;
+    let release = fixture.gate();
+    service.press(Program::Codex, T0);
+    service.advance(T0).await;
+    fixture.started.recv().await.unwrap();
+    fixture.host.set_version(Program::Codex, Some("0.179.0"));
+    assert_eq!(row(&service, Program::Codex, Lang::En).version, "0.163.0");
+    drop(release);
+    settled(&service, Program::Codex).await;
+}
+
 // spec: program-updates/automatic/a-day-after-it-is-seen [unit]
 #[tokio::test]
 async fn a_version_waits_a_day_since_this_mac_first_saw_it() {
