@@ -1284,33 +1284,23 @@ fn run_open(args: &[&str]) {
         .spawn();
 }
 
-enum PathProblem {
-    Missing,
-    Runs,
-}
-
-/// Extensions of what the Mac runs or installs when it is opened.
-const RUNNABLE: &[&str] = &[
-    "app", "command", "tool", "sh", "zsh", "bash", "terminal", "workflow", "action", "scpt", "scptd",
-    "pkg", "mpkg", "dmg", "jar", "exe", "bat", "webloc", "inetloc", "fileloc", "prefpane", "saver",
-];
-
-/// A path written in a document, when it is something to look at and not something to run.
-fn local_path(path: &str) -> Result<std::path::PathBuf, PathProblem> {
-    use std::os::unix::fs::PermissionsExt;
-    let resolved = match path.strip_prefix("~/") {
+// implements: tui-copy/reader/o-opens-a-path
+/// Where a path written in a document really leads, `None` when nothing is there. A link is
+/// followed first, so its own name never decides how what it points to opens.
+fn local_path(path: &str) -> Option<std::path::PathBuf> {
+    match path.strip_prefix("~/") {
         Some(rest) => std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(rest),
         None => std::path::PathBuf::from(path),
-    };
-    let meta = std::fs::metadata(&resolved).map_err(|_| PathProblem::Missing)?;
-    let runnable = resolved
-        .extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| RUNNABLE.contains(&e.to_ascii_lowercase().as_str()));
-    if runnable || (meta.is_file() && meta.permissions().mode() & 0o111 != 0) {
-        return Err(PathProblem::Runs);
     }
-    Ok(resolved)
+    .canonicalize()
+    .ok()
+}
+
+// implements: tui-copy/reader/a-program-is-never-opened
+/// A folder, an app or a file that can run is never only viewed, whatever its name says.
+fn runs_or_holds_files(path: &std::path::Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).map_or(true, |meta| !meta.is_file() || meta.permissions().mode() & 0o111 != 0)
 }
 
 /// A stored file handed to the Mac: always a private local copy, never a path of the daemon's,
@@ -3967,20 +3957,25 @@ impl App {
             ));
             return;
         }
-        match local_path(path) {
-            Ok(path) => {
-                open_with_mac(&path.to_string_lossy());
-                self.flash(trf!("Opened “{label}”", "Abierto «{label}»"));
-            }
-            Err(PathProblem::Missing) => self.fail(trf!(
+        let Some(found) = local_path(path) else {
+            self.fail(trf!(
                 "{label} does not exist on this Mac",
                 "{label} no existe en este Mac"
-            )),
-            Err(PathProblem::Runs) => self.fail(trf!(
-                "{label} is a program: it is not opened from a document",
-                "{label} es un programa: no se abre desde un documento"
-            )),
-        }
+            ));
+            return;
+        };
+        let target = found.to_string_lossy();
+        let opened = if runs_or_holds_files(&found) {
+            reveal_in_finder(&target);
+            false
+        } else {
+            hand_to_mac(&target, Opening::App)
+        };
+        self.flash(if opened {
+            trf!("Opened “{label}”", "Abierto «{label}»")
+        } else {
+            trf!("Shown in the Finder: “{label}”", "Mostrado en el Finder: «{label}»")
+        });
     }
 
     fn comment_block(&mut self) {
