@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "5096b3a4adc3abea0a35e110673fd4e8",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/active-command/explicit-end",
+          "digest": "2896ff3d885d5a52da5037404c4ed18c5a54b7b43c34f2c410a58b9aab3db4e0"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/active-command/keeps-slot",
+          "digest": "f4303fed493a6e931c2275c24614255e43e76a4a20a3f990978fae369d05459f"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
