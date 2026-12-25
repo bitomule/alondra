@@ -2,29 +2,49 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b94df8ba67cda9fb6e0c2013db3dac08",
+      "fingerprint": "ef8f0c0afc9b63248b563504d6596588",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/relay/src/activity.rs",
-          "digest": "847a85dcf88c1bb8c63ec345fdaef2a3"
+          "digest": "4b1d52b0c6d7d79fce0340519d71f4d9"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/relay/src/activity_http_tests.rs",
+          "digest": "70cd7cb08747df7fde04cbc34988339e"
         },
         {
           "role": "implementation",
           "id": "crates/relay/src/auth.rs",
-          "digest": "e4c06ab1673a166cf926da8def27a681"
+          "digest": "789d424358b47278dad0bf13e6de39a5"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/relay/src/budget.rs",
+          "digest": "f2db419009b52de42bcbe9c95ac3bd05"
         },
         {
           "role": "implementation",
           "id": "crates/relay/src/lib.rs",
-          "digest": "ef1f2ecc039cfd23f2a06188f2abf75c"
+          "digest": "ddaca5d5ed45f46f07f984b75229102e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/relay/src/off_worker.rs",
+          "digest": "831ffbca3c80d137507220dabe5442e6"
         },
         {
           "role": "implementation",
           "id": "crates/relay/src/operator.rs",
           "digest": "9d21d1344946c20cef555b36ac578584"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/relay/src/operator_tests.rs",
+          "digest": "f9f5181486f47eadd1e6c844e8c47e0e"
         },
         {
           "role": "meaning",
@@ -34,19 +54,24 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "132b20bd4557d63c09b86d2527144a7e"
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "c48c6d157771b677b445fe83e78fbf34"
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
         },
         {
           "role": "test",
           "id": "crates/relay/src/lib.rs",
-          "digest": "ef1f2ecc039cfd23f2a06188f2abf75c"
+          "digest": "ddaca5d5ed45f46f07f984b75229102e"
         }
       ]
+    },
+    {
+      "fingerprint": "b94df8ba67cda9fb6e0c2013db3dac08",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }

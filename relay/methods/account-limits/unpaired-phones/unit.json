@@ -2,24 +2,24 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e8e8745dee3e447ed6f964e3e58549ad",
+      "fingerprint": "8886fd50ebb0214b58af4b2adcedb4c3",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/relay/src/activity.rs",
-          "digest": "190b52d3c3cefa0ad48efc3f8e9e035e"
+          "digest": "4b1d52b0c6d7d79fce0340519d71f4d9"
         },
         {
           "role": "implementation",
           "id": "crates/relay/src/activity_http_tests.rs",
-          "digest": "c915cd24fe83698603091179a1e38db3"
+          "digest": "70cd7cb08747df7fde04cbc34988339e"
         },
         {
           "role": "implementation",
           "id": "crates/relay/src/auth.rs",
-          "digest": "64a404ff2a5689ba58161e25e53666cb"
+          "digest": "789d424358b47278dad0bf13e6de39a5"
         },
         {
           "role": "implementation",
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "crates/relay/src/lib.rs",
-          "digest": "346ab25cfd4d1589f5081948ef3d2cbf"
+          "digest": "ddaca5d5ed45f46f07f984b75229102e"
         },
         {
           "role": "implementation",
@@ -39,17 +39,12 @@
         {
           "role": "implementation",
           "id": "crates/relay/src/operator.rs",
-          "digest": "538b9a61fc1871840005ef5760efc2cb"
+          "digest": "9d21d1344946c20cef555b36ac578584"
         },
         {
           "role": "implementation",
           "id": "crates/relay/src/operator_tests.rs",
-          "digest": "31eafd808f36cae25bfd7b83cf0caa0a"
-        },
-        {
-          "role": "implementation",
-          "id": "docs/architecture/relay-operator-api.md#Relay operator API",
-          "digest": "52ed9718c060604947fc1af034de7f91"
+          "digest": "f9f5181486f47eadd1e6c844e8c47e0e"
         },
         {
           "role": "meaning",
@@ -69,9 +64,14 @@
         {
           "role": "test",
           "id": "crates/relay/src/activity.rs",
-          "digest": "190b52d3c3cefa0ad48efc3f8e9e035e"
+          "digest": "4b1d52b0c6d7d79fce0340519d71f4d9"
         }
       ]
+    },
+    {
+      "fingerprint": "e8e8745dee3e447ed6f964e3e58549ad",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f87e7b7f4cc3127e33ceff95e212e251",
