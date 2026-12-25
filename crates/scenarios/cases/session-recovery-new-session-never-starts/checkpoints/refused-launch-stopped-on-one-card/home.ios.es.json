@@ -125,16 +125,17 @@
           ]
         },
         {
-          "collapsed": false,
-          "id": "content",
+          "collapsed": true,
+          "id": "technical",
           "items": [
             {
               "commentable": false,
-              "text": "## Detalle técnico\n\nAlondra did not launch its host: its startup data exceeds 64 KiB, and its session ran no turn to start a new one from",
+              "text": "Alondra did not launch its host: its startup data exceeds 64 KiB, and its session ran no turn to start a new one from",
               "truncated": false,
               "type": "markdown"
             }
-          ]
+          ],
+          "title": "Detalle técnico"
         }
       ],
       "status": {
