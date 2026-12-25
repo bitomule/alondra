@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "8f5480de2b346fa427474b129d321fa7",
+      "fingerprint": "f559d221761cf4cd94ea72c8fdf1bb72",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "problem-cards/start-problem-words/buttons-say-what-they-do",
-          "digest": "d56e6ac73bb672cc1e81f6319637b2f1b45f1f3d205413bb573f8a5eb53d4d6c"
+          "digest": "22fe1eb7eb9f651e2758f39a3bbc1533632fc1c895a7ac733ac110084e8175db"
         },
         {
           "role": "child",
@@ -26,7 +26,12 @@
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "8f5480de2b346fa427474b129d321fa7",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
