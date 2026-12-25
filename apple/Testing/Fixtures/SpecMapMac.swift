@@ -1,3 +1,4 @@
+// implements: spec-map-apps
 import AlondraContract
 import AlondraFeed
 import ComposableArchitecture
