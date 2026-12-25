@@ -11380,6 +11380,7 @@ fn held_plan(body: &str) -> (DomainState, String) {
 
 const HELD_PLAN: &str = "## Context\n\nValidation records every test.\nIt is slow.\n\n## Work\n\n- [ ] **Record** only judgments\n- [ ] Cover it with tests\n";
 
+// spec: card-reading/plan-face/face-says-the-plan [unit]
 #[test]
 fn a_plan_card_says_its_plan_on_its_face() {
     let (state, _) = held_plan(HELD_PLAN);
@@ -11392,6 +11393,7 @@ fn a_plan_card_says_its_plan_on_its_face() {
     }
 }
 
+// spec: card-reading/plan-face/five-points [unit]
 #[test]
 fn a_long_plan_card_lists_five_points_and_counts_the_rest() {
     let points: String = (1..=8).map(|n| format!("- [ ] Point {n}\n")).collect();
@@ -11400,6 +11402,7 @@ fn a_long_plan_card_lists_five_points_and_counts_the_rest() {
     assert_eq!(card_of(&view).why.as_deref(), Some("- Point 1\n- Point 2\n- Point 3\n- Point 4\n- Point 5\n- y 3 más"));
 }
 
+// spec: card-reading/plan-face/numbered-points [unit]
 #[test]
 fn a_plan_written_as_a_numbered_list_says_its_points() {
     let (state, _) = held_plan("1. Split the lexer\n2) Add tests");
@@ -11409,6 +11412,7 @@ fn a_plan_written_as_a_numbered_list_says_its_points() {
     assert!(card.actions.iter().any(|action| action.id.starts_with("accept:")), "{:?}", card.actions);
 }
 
+// spec: card-reading/plan-face/nothing-to-approve [unit]
 #[test]
 fn a_plan_with_nothing_to_read_offers_no_approval() {
     let (state, _) = held_plan("## Context\n\n```\ncode\n```\n");
@@ -11417,6 +11421,7 @@ fn a_plan_with_nothing_to_read_offers_no_approval() {
     assert!(card.actions.iter().all(|action| !action.id.starts_with("accept:")), "{:?}", card.actions);
 }
 
+// spec: card-reading/plan-face/task-named-once [unit]
 #[test]
 fn a_plan_card_names_its_task_once() {
     let (state, title) = held_plan(HELD_PLAN);
