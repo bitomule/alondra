@@ -2,74 +2,74 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "438462f68380fa8e845f572cae388fb4",
+      "fingerprint": "601a2d2ca8982841de49b5e9b5490948",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "spec-map-apps/map/actions-of-a-node",
-          "digest": "3a646541e15a7dd1fb15b896af7f8bd6ae5f3c57850acb0e331844040c989b1a"
+          "digest": "5efc78c9af28c744480a89af0b382900ab9058c71f15db48dab6de1af4f9121f"
         },
         {
           "role": "child",
           "id": "spec-map-apps/map/before-and-now",
-          "digest": "87e4b8c4ee7e1575ef17494f4c8c12daa6a859d5a6711fd887e54e161ea176e2"
+          "digest": "12d280ea9f7262824d7bd56a6ab9e046d9eba409820ccbe7cc645f3aa6a4575b"
         },
         {
           "role": "child",
           "id": "spec-map-apps/map/delivery-node",
-          "digest": "cd976d3a862b648f2b8f78c7f13f260157a6b0ad040528730c7531142f775365"
+          "digest": "a91c2e593d5e9ac6cb921a40dbf45e3157f21f27ed3c8e0ea55cda3d32d62f46"
         },
         {
           "role": "child",
           "id": "spec-map-apps/map/iphone-reaches-every-node",
-          "digest": "327580159504433be97aec60ce02034e90f5024bf7de6a50af4228bd138f12a8"
+          "digest": "3e8d994efff6df39313dc767c215df52f8f756a58bceb71e8055f2ee065fb52f"
         },
         {
           "role": "child",
           "id": "spec-map-apps/map/iphone-stack",
-          "digest": "336a88ea582372cf57f25f706e59a951a1924c4c580fd2ede392f4bb1a63ee37"
+          "digest": "48465e1e34ef96c0f96da170bc7bd173362a84baed937f4f2201d973ba3a7c28"
         },
         {
           "role": "child",
           "id": "spec-map-apps/map/mac-sidebar",
-          "digest": "a6c618f5db91e35f43a4d7914455c6b7299bf9bc4e25ada71219e61548fa14f7"
+          "digest": "1912585ab62e46305b0769c26e71d42f8a4e4de189559daa95db3eef522d2694"
         },
         {
           "role": "child",
           "id": "spec-map-apps/map/marks-and-words",
-          "digest": "173677a0f531ab053808efe0683466228052e1ee71ff42f7341c34ce30559a3d"
+          "digest": "4d9399db4d4c28040af0290d59f10c36d89ff99011399532de24fe332028fc04"
         },
         {
           "role": "child",
           "id": "spec-map-apps/map/moving-asks-nothing",
-          "digest": "5523224a7d396797c62d39e16cb024753ebbbeb61c34c0a9ff98276298febc60"
+          "digest": "5db120dd318092cc09ac77aa815e1343754f16c4ba2e5a66b49d16b380fba097"
         },
         {
           "role": "child",
           "id": "spec-map-apps/map/node-content",
-          "digest": "5d548452e12f9261a55fc6069b19e754adbdc545b82febef0d7a8afaffbb5118"
+          "digest": "946a2d56fa31e781014d1d21cfad5769ad090a05e2f838035e64fd0a75a269be"
         },
         {
           "role": "child",
           "id": "spec-map-apps/map/rest-of-the-project",
-          "digest": "fcd5c6dfbeb0f260bf1003f5fa521ac5fe0da4f16522d73702f473a6edcb68f1"
+          "digest": "7a324775762af4c178af4b304edcc3f7001e08b5b506477a8cddd39d7f8070aa"
         },
         {
           "role": "child",
           "id": "spec-map-apps/map/selection-survives-a-new-map",
-          "digest": "123e5cab43ff7def19f85970e3028622aee26c108d22f68307b6fe9e8903eaa4"
+          "digest": "7500e95b238cf56a1367115aa262b67e5fe4069ca0d25c9430989350e39be624"
         },
         {
           "role": "child",
           "id": "spec-map-apps/map/spec-diff",
-          "digest": "c8c549cfbc8f1040855c664bd4d7b26135310bae680b6020fe79106911f90dc7"
+          "digest": "91e54a3b364432e2995e9ea599f6ab578f052d24b16a06397632034c9ca61fe5"
         },
         {
           "role": "child",
           "id": "spec-map-apps/map/unknown-block",
-          "digest": "a0500ef1f27ec734a4b6b5e6f394718f8d4b6ad66bbc05e7405e10fd5bd8dfb1"
+          "digest": "b5ff059cd4398515534d85e58ed21e0af532c4359949d68fb24c2c4f85d75397"
         },
         {
           "role": "parent",
@@ -77,6 +77,11 @@
           "digest": "ab6508eb2669c4c4768c01d90ec4f11b5d6c17c8f425f3d09f12be4747372f41"
         }
       ]
+    },
+    {
+      "fingerprint": "438462f68380fa8e845f572cae388fb4",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
