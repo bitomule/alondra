@@ -585,7 +585,7 @@ fn draft_probata_map(task: &Task, draft: &SpecDraft, map: &ProbataMap, editable:
 /// The size of the map of `map` as the card of a waiting plan of `task` shows it.
 pub(crate) fn waiting_map_bytes(task: &Task, map: &ProbataMap, lang: Lang) -> usize {
     let stage = t!(lang, "Plan waiting for approval", "Plan por aprobar").to_owned();
-    probata_map::bytes(&probata_map::build(probata_map::Origin { map, stage, warning: None, summary_actions: vec![], requests: Some(Requests { task }) }, lang))
+    probata_map::bytes(&probata_map::build(probata_map::Origin { map, stage, warning: None, summary_actions: vec![], requests: Some(Requests { task, client: Client::Tui }) }, lang))
 }
 
 fn blocked_warning(task: &Task, context: &RenderContext<'_>) -> Option<String> {
