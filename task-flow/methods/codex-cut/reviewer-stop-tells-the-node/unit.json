@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "c1c1be8b60c399817e83c5c275829417",
+      "fingerprint": "7f930597dab8c4c50a1b00c84c397858",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -359,7 +359,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/fixtures.rs",
-          "digest": "8e46c11b99bfc1194ca3efa1d6c93deb"
+          "digest": "0540301068b2f909ee8578ddada85c9f"
         },
         {
           "role": "implementation",
@@ -562,6 +562,11 @@
           "digest": "e0af1ba581a2d880a1d066a305c67aef"
         }
       ]
+    },
+    {
+      "fingerprint": "c1c1be8b60c399817e83c5c275829417",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "c3539076ad771176114a604f521d9e98",
