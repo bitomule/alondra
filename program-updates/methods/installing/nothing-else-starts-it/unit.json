@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f6521b7a95d1758c2cdd27bfef7401a3",
+      "fingerprint": "0cc987fa734a534f410518b3073f9b59",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -102,6 +102,36 @@
           "digest": "0efdf52ded71e4a28906545a33b14565"
         },
         {
+          "role": "implementation",
+          "id": "crates/provider-codex/BUILD.bazel",
+          "digest": "d4d3ee135d2adaa663f0cc68a88f1b65"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-codex/fixtures/native/current/answers.jsonl",
+          "digest": "1d377ce69aaee699ea046be45aa697f1"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-codex/fixtures/native/current/asks-permission.jsonl",
+          "digest": "925372243c5bc14f835dabc94625bbcc"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-codex/fixtures/native/current/edits-and-runs.jsonl",
+          "digest": "0edfc84a05c1fe61cb1c21732fe2cec8"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-codex/fixtures/native/current/paused.jsonl",
+          "digest": "d559a4bc3b3ea7ff60e9caa6c0792e6c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-codex/fixtures/native/current/resumed.jsonl",
+          "digest": "21049a3f342f19a1bedc052c57d77732"
+        },
+        {
           "role": "meaning",
           "id": "rule",
           "digest": "5c3cc224e74576ad1fbb8a0097fcb03d"
@@ -132,6 +162,11 @@
           "digest": "83eced2d73a6f78e76337d1cff6a52b2"
         }
       ]
+    },
+    {
+      "fingerprint": "f6521b7a95d1758c2cdd27bfef7401a3",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "9d393d4437dbde7d99ec5b9dea9984d4",

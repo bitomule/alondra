@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "3419c71491a308bb6e630525c886e376",
+      "fingerprint": "9754106a5ca42b18958678ecb3917683",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -399,7 +399,7 @@
         {
           "role": "implementation",
           "id": "crates/provider-codex/src/normalizer.rs",
-          "digest": "ef8b9677ac7ef99c8b3b364d0adf2f36"
+          "digest": "c6aee6896469a72f74a9ea969b798fa2"
         },
         {
           "role": "implementation",
@@ -572,6 +572,11 @@
           "digest": "e0af1ba581a2d880a1d066a305c67aef"
         }
       ]
+    },
+    {
+      "fingerprint": "3419c71491a308bb6e630525c886e376",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "0fc1c771e324d6aa9bf56358beb3b8be",
