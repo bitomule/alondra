@@ -72,6 +72,12 @@ pub(crate) fn compared_with(root: &Path, base: Option<&str>) -> Result<Option<St
     }
 }
 
+/// The files of the folder `root` git tracks, and the new ones it does not ignore.
+pub(crate) fn in_checkout(root: &Path) -> Result<BTreeSet<String>, String> {
+    let listed = git(root, &["ls-files", "-z", "--cached", "--others", "--exclude-standard"])?;
+    Ok(listed.split('\0').filter(|path| !path.is_empty()).map(str::to_owned).collect())
+}
+
 /// The paths that differ between the commit `from` and the files at `root` now, new files git does
 /// not ignore included.
 pub(crate) fn since(root: &Path, from: &str) -> Result<BTreeSet<String>, String> {

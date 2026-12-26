@@ -35,7 +35,8 @@ A project without `alondra.toml` is not checked.
 In a project Probata reads, `alondra spec validate` also lists each changed file no spec covers,
 with the same answer as the delivery. A file is covered by a comment in it that names a component
 (`implements: billing`) or the rule it tests, by a check that reads it, by a component that exempts
-it or by the ignore list. Only what changed counts: a file without a spec that nobody touches is
+it or by the ignore list. A file a component exempts carries no such comment: the spec commands
+[refuse it](exempt-marks.md). Only what changed counts: a file without a spec that nobody touches is
 left alone, and whoever touches it adds its spec in the same pull request. A change over many files
 has no exception; it is split by component.
 
