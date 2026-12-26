@@ -1,5 +1,5 @@
 @spec:spec-map-apps.boundary
-@decision:task-specs-screen/specs-open-as-one-map
+@decision:task-specs-screen/spec-cards-open-on-their-summary
 Feature: What the map of the specs in the iPhone and Mac apps may reach
   The iPhone and Mac apps draw the map of a task's specs the daemon builds, and move through it on
   their own. The views and the state that draw and move through the map never call the daemon

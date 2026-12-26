@@ -1,16 +1,18 @@
 @spec:spec-map-apps.change-requests
-@decision:task-specs-screen/specs-open-as-one-map
+@decision:task-specs-screen/spec-cards-open-on-their-summary
 @decision:task-flow/requested-changes-wait-in-alondra
 Feature: In the apps changes for the agent are requested from any node and sent together
   While a plan or a final delivery waits, the reader asks the agent for a change on any node of the
   map, or on any passage of the card's own text, in their own words. The requests pile up in a bar
-  fixed at the bottom of both tabs, which counts them; the bar opens the list to review them, edit
-  or remove one and send them all at once, after a question. Approving, or taking a delivery as
-  good, with requests unsent asks first.
+  fixed at the bottom of the card and of its map, which counts them; the bar opens the list to
+  review them, edit or remove one and send them all at once, after a question. Approving, or taking
+  a delivery as good, with requests unsent asks first.
 
   Alondra keeps the requests until they are sent, so they survive closing the app and show the same
   on the other device and in the terminal. The daemon decides what can be asked, the questions and
-  their choices; the app shows each request at once and the daemon confirms it behind.
+  their choices; the app shows each request at once and the daemon confirms it behind. The list of
+  the requests comes with the map and not with the card, so the app reads the map of a waiting card
+  behind it. Without that map the card has no bar, and shows what the daemon put on it.
 
   Background:
     Given a plan card that waits, whose map has the spec "Partial refunds" of "billing" with the scenario "Two refunds at the same time", and the decision "A refund never exceeds what is left"
@@ -28,7 +30,7 @@ Feature: In the apps changes for the agent are requested from any node and sent 
 
   @id:request-from-a-passage @unit
   Scenario Outline: A change is requested on a passage of the card's text
-    Given the card open on its tab "Plan" in the <app>
+    Given the card open in the <app>
     When the reader chooses the passage "Point 2: keep the ledger in sync", writes "Split this point in two" and adds it
     Then it joins the same bar as the requests of the map, and the app keeps no comment of its own on that passage
     And it is sent to the daemon with the first 200 characters of the passage as what it is about
@@ -38,12 +40,36 @@ Feature: In the apps changes for the agent are requested from any node and sent 
       | iPhone app |
       | Mac app    |
 
+  @id:card-and-map-agree @unit
+  Scenario Outline: A request made on the card or on its map shows on both at once
+    Given the card open in the iPhone app or the Mac app, with its map read and no request waiting
+    When the reader adds a request on <origin> and goes to <other> before the daemon answers
+    Then <shown>
+
+    Examples:
+      | origin                                                     | other    | shown                                                                                             |
+      | the passage "Point 2: keep the ledger in sync" of the card | its map  | the bar of the map counts 1, and its list holds the request under "In the plan"                   |
+      | the scenario "Two refunds at the same time" of the map     | the card | the bar of the card counts 1, and its list holds the request about "Two refunds at the same time" |
+
   @id:bar-counts @unit
   Scenario: The bar counts the requests of the whole card
     Given 3 changes requested: on "Partial refunds", on "A refund never exceeds what is left" and on the passage "Point 2: keep the ledger in sync"
-    When any screen of the map or the tab "Plan" is shown
+    When any screen of the map or the card is shown
     Then the bar reads "3 changes requested · Review and send" in English and «3 cambios pedidos · Revisar y enviar» in Spanish
     And with no request waiting there is no bar
+
+  @id:map-not-read @unit
+  Scenario Outline: A card whose map could not be read shows what the daemon put on it
+    Given that card with 2 requested changes the daemon holds, whose map the <app> could not read
+    When it is opened in Spanish
+    Then it shows no bar, and shows the line «<line>» and the action «Enviar los cambios pedidos», which asks first
+    And «Pedir un cambio» is offered on the passages of its text
+    And once the map is read, the bar «2 cambios pedidos · Revisar y enviar» takes the place of that line and that action
+
+    Examples:
+      | app        | line                                       |
+      | iPhone app | 2 cambios pedidos sin enviar               |
+      | Mac app    | 2 cambios pedidos sin enviar · s los envía |
 
   @id:review-list @unit
   Scenario: The bar opens the list of requests
@@ -73,7 +99,7 @@ Feature: In the apps changes for the agent are requested from any node and sent 
   @id:taking-as-good-asks-first @unit
   Scenario Outline: Taking a card as good with requests unsent shows the daemon's question
     Given <card> with 3 requested changes, open in Spanish in the iPhone app or the Mac app
-    When its button <button> is pressed on either tab
+    When its button <button> is pressed
     Then the menu «Tienes 3 cambios pedidos sin enviar» is shown with the choices <send> and <drop>, and nothing is sent yet
     And each choice sends that button's action once with that choice, and closing the menu sends nothing
 
@@ -121,13 +147,16 @@ Feature: In the apps changes for the agent are requested from any node and sent 
     Then it shows no bar, and neither its map nor its text offers "Request a change"
 
   @id:no-key-on-the-iphone @unit
-  Scenario Outline: The summary line names the key that sends only where there are keys
+  Scenario Outline: The line about unsent changes names the key that sends only where there are keys
     Given that plan card with 1 requested change
-    When its map is built in Spanish for the <client>
-    Then its summary line ends with <ending>
+    When <built> is built in Spanish for the <client>
+    Then its line about unsent changes ends with <ending>
 
     Examples:
-      | client     | ending                                    |
-      | iPhone app | «1 cambio pedido sin enviar»              |
-      | Mac app    | «1 cambio pedido sin enviar · s lo envía» |
-      | terminal   | «1 cambio pedido sin enviar · s lo envía» |
+      | built    | client     | ending                                    |
+      | its map  | iPhone app | «1 cambio pedido sin enviar»              |
+      | its map  | Mac app    | «1 cambio pedido sin enviar · s lo envía» |
+      | its map  | terminal   | «1 cambio pedido sin enviar · s lo envía» |
+      | the card | iPhone app | «1 cambio pedido sin enviar»              |
+      | the card | Mac app    | «1 cambio pedido sin enviar · s lo envía» |
+      | the card | terminal   | «1 cambio pedido sin enviar · s lo envía» |

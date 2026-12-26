@@ -1,30 +1,32 @@
 @spec:spec-map-apps.map
-@decision:task-specs-screen/specs-open-as-one-map
+@decision:task-specs-screen/spec-cards-open-on-their-summary
 @decision:task-specs-screen/a-probata-map-holds-only-what-probata-reads
 Feature: The apps draw the map of the specs with native views
   The iPhone moves through the map as a stack of screens: summary, component, spec, scenario, each
   pushed over the one before with the system's back gesture. The Mac shows the tree of the map in
   a sidebar and the selected node in the detail beside it. Both draw what the daemon put in each
   node: its mark and its word, its state, its facts, the steps with what they said before and now,
-  tables, diagrams drawn from their Mermaid text, mockups as images, decisions as prose, and each
-  changed file as text. Nothing is edited from the map. Moving through it asks the daemon for
-  nothing but the images, and a new version of the map keeps the reader where they were.
+  tables, diagrams drawn from their Mermaid text, mockups as images, decisions as prose, each
+  changed file as text, and the diff of a changed spec. The components the task does not touch are
+  listed apart. Nothing is edited from the map. Moving through it asks the daemon for nothing but
+  the images, and a new version of the map keeps the reader where they were.
 
   Background:
     Given the map of a plan that waits, whose component "billing" holds the spec "Refunds" with the changed scenario "Refund in full", and the new spec "Partial refunds" with the scenarios "Part of an order" and "Two refunds at the same time"
 
   @id:iphone-stack @unit
   Scenario: On the iPhone each level is a screen pushed over the one before
-    When the iPhone app opens the tab "Specs" and taps "billing", then "Refunds", then "Refund in full"
+    Given the iPhone app on the screen "Summary" of that map
+    When the reader taps "billing", then "Refunds", then "Refund in full"
     Then the screens shown are, in order, "Summary", "billing", "Refunds" and "Refund in full"
     And each screen's title is its node's title and the back button names the screen below
     And going back three times shows "Summary" again
 
   @id:iphone-reaches-every-node @unit
-  Scenario: On the iPhone the summary leads to the decisions and the files too
-    Given the plan also adds the decision "A refund never exceeds what is left" and changes 3 files
+  Scenario: On the iPhone the summary leads to every group of the map
+    Given the plan also adds the decision "A refund never exceeds what is left" and changes 3 files, and the project has the component "shipping", which the plan does not touch
     When the iPhone app shows "Summary"
-    Then it lists the groups "Components", "Decisions" and "Files" with their nodes, in the order of the map, and each opens its screen
+    Then it lists the groups "Components", "Decisions", "Files" and "Rest of the project" with their nodes, in the order of the map, and each node opens its screen
 
   @id:mac-sidebar @unit
   Scenario: On the Mac the tree is in the sidebar and the node in the detail
@@ -33,6 +35,18 @@ Feature: The apps draw the map of the specs with native views
     And every node the reader has not opened or closed is open or closed as the daemon sent it
     And the detail shows the scenario "Refund in full" with its path "billing › Refunds › Refund in full"
     And the arrow keys move the selection through the sidebar and left and right close and open a node
+
+  @id:rest-of-the-project @unit
+  Scenario Outline: The components the task does not touch are listed apart, with their note
+    Given the map's last group is "Rest of the project", closed, with "shipping" and its note "2 specs", which holds the spec "Parcels" with the note "2 scenarios"
+    When the map is opened in the <app>
+    Then <shown>
+    And "shipping" shows "2 specs" and "Parcels" shows "2 scenarios" beside their titles, as the daemon wrote them, and their accessibility labels read them
+
+    Examples:
+      | app        | shown                                                                                                                       |
+      | iPhone app | "Summary" lists "shipping" under "Rest of the project", after the other groups, and its screen lists "Parcels"              |
+      | Mac app    | the sidebar ends with "Rest of the project" closed; opening it shows "shipping" closed, and opening that one shows "Parcels" |
 
   @id:marks-and-words @unit
   Scenario Outline: Every node says how it changed with a mark and a word
@@ -56,6 +70,15 @@ Feature: The apps draw the map of the specs with native views
     Then its lanes read "Given", "When" and "Then" in English and «Partiendo de», «Cuando» and «Entonces» in Spanish
     And under "Then" it shows "Before" with "the customer receives 30 EUR" above "Now" with "the customer receives 30 EUR and a receipt", «Antes» and «Ahora» in Spanish
     And the lanes that did not change show their steps once, and no single step shows a mark
+
+  @id:spec-diff @unit
+  Scenario: A changed spec ends with the diff of its file
+    Given the node "Refunds" holds a diff labelled "Diff" with an unchanged line, a removed line with the symbol "−", an added line with the symbol "+", a gap with the symbol "⋯" and a line wider than the screen
+    When it is drawn in the iPhone app or the Mac app
+    Then the diff is its last block, under "Diff", with every line in the daemon's order after its symbol, in a fixed-width font
+    And the wide line is whole and moves sideways inside that block while the rest of the node stays
+    And the accessibility label of the added line starts with "added" in English and «añadida» in Spanish, and that of the removed line with "removed" and «eliminada»
+    And a spec without a diff shows no such block
 
   @id:node-content @unit
   Scenario Outline: A node draws every block the daemon sent

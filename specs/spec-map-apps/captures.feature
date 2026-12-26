@@ -1,5 +1,5 @@
 @spec:spec-map-apps.captures
-@decision:task-specs-screen/specs-open-as-one-map
+@decision:task-specs-screen/spec-cards-open-on-their-summary
 Feature: The map of the specs reads well on the iPhone and the Mac
   The captures of the apps are judged before the change ships: the same invented plan and delivery,
   in both languages and both appearances, on both devices. They are what the pull request shows, and
@@ -16,7 +16,7 @@ Feature: The map of the specs reads well on the iPhone and the Mac
     Criteria: diagrams and mockups are drawn, and no capture shows Mermaid text
     Criteria: the Spanish sheets read as Spanish, and both apps say the same
     Given an invented Probata project with a plan card that waits, a final delivery with a scenario out of date, and a plan card of a project without specs
-    When the iPhone app and the Mac app are captured in English and in Spanish, in light and in dark: the plan card with its specs folded, the summary, a component, a spec, a changed scenario, the bar with 2 requested changes, their list, the delivery with its specs folded, a scenario of the delivery and the card without specs
+    When the iPhone app and the Mac app are captured in English and in Spanish, in light and in dark: the plan card with the summary of its specs, the map's summary, a component, a changed spec with its diff, a changed scenario, a new scenario with a diagram and a mockup, the bar with 2 requested changes, their list, the delivery card, a scenario of the delivery and the card without specs
     Then no text is cut off or overlaps
     And every change and every state says its word beside its mark
     And a changed scenario can be understood from its capture alone
