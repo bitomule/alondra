@@ -90,6 +90,9 @@ pub(crate) fn plan_specs_refusal(domain: &DomainState, task_id: &TaskId) -> Resu
         return refuse("spec_settings_unreadable", "option_id", &format!(
             "The plan cannot be approved while the project's alondra.toml cannot be read: {}", problem.located()));
     }
+    if task.specs.edit.is_some() {
+        return refuse("edit_unapplied", "option_id", "Your edit of the specs is not applied: apply it or discard it first");
+    }
     if let Some(draft) = &task.specs.draft
         && !draft.check.clean()
     {
@@ -147,7 +150,7 @@ pub(crate) fn record_specs_unwritten(domain: &mut DomainState, actor: &Actor, ta
 }
 /// Whether a change of role that has not started yet owes the task: the packet of its new
 /// execution says what the user decided, so no message says it again.
-fn packet_tells(task: &Task) -> bool {
+pub(crate) fn packet_tells(task: &Task) -> bool {
     task.stages.handover.as_ref().is_some_and(|handover| handover.transition.is_none())
 }
 fn said(words: Option<&str>) -> String {
@@ -164,7 +167,10 @@ fn approvals(domain: &DomainState, task: &Task, done: &[String]) -> String {
         }
     }
     let mut out: Vec<String> = changes.iter()
-        .map(|a| format!("The user approved the change of the specs you asked for («{}»).{} ", a.reason, said(a.words.as_deref())))
+        .map(|a| match &a.by_user {
+            Some(change) => format!("{} ", change.told()),
+            None => format!("The user approved the change of the specs you asked for («{}»).{} ", a.reason, said(a.words.as_deref())),
+        })
         .collect();
     let Some(approved) = task.specs.approved.as_ref() else { return out.concat() };
     let written: SpecFiles = approved.files.iter().filter(|(path, _)| done.contains(path)).map(|(path, content)| (path.clone(), content.clone())).collect();
@@ -229,7 +235,7 @@ pub(crate) fn request_spec_change(domain: &mut DomainState, actor: &Actor, task_
     }
     let next = task.specs.amendments.iter().filter_map(|a| a.id.strip_prefix('a')?.parse::<u64>().ok()).max().unwrap_or(0) + 1;
     let id = format!("a{next}");
-    task.specs.amended(SpecAmendment { id: id.clone(), reason: reason.trim().to_owned(), state: AmendmentState::Requested, files: SpecFiles::new(), before: BTreeMap::new(), check: None, card: None, words: None, summary: None });
+    task.specs.amended(SpecAmendment { id: id.clone(), reason: reason.trim().to_owned(), state: AmendmentState::Requested, files: SpecFiles::new(), before: BTreeMap::new(), check: None, card: None, words: None, summary: None, by_user: None });
     if itself {
         let text = format!(
             "Draft the change of the specs you asked for yourself: call propose_amendment with amendment_id {id} and every spec, boundary or decision file it changes, whole, or with no files if the approved specs already cover it. The user decides it on its card; carry on meanwhile with what does not depend on it.");
@@ -268,7 +274,7 @@ fn drafter_owed(task: &Task, amendment: &str) -> bool {
 }
 /// Proposed changes of the task whose card is gone or closed without the user's answer: nobody
 /// can decide them any more, so they must not block the task.
-fn orphaned_proposals(domain: &DomainState, task_id: &TaskId) -> Vec<String> {
+pub(crate) fn orphaned_proposals(domain: &DomainState, task_id: &TaskId) -> Vec<String> {
     let Some(task) = domain.tasks.get(task_id) else { return Vec::new() };
     task.specs.amendments.iter()
         .filter(|a| a.state == AmendmentState::Proposed)

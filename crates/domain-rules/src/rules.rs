@@ -35,6 +35,7 @@ mod pr_identity;
 mod requested_changes;
 mod scheduled_launch;
 mod snooze;
+mod spec_edit_rules;
 mod spec_rules;
 mod validation_rules;
 mod command_run_rules;
@@ -43,7 +44,7 @@ mod github_wait_rules;
 mod stage_rules;
 mod stall;
 
-pub(crate) use self::{account_login::*, account_settings::*, provider_access::*, compaction::*, continuation_rules::*, decisions::*, effect::*, mcp::*, mcp_wait::*, merged_work::*, node_machine::*, open_pr::*, plan_review::*, pr_identity::*, requested_changes::*, scheduled_launch::*, snooze::*, spec_rules::*, stage_rules::*, stall::*, validation_rules::*};
+pub(crate) use self::{account_login::*, account_settings::*, provider_access::*, compaction::*, continuation_rules::*, decisions::*, effect::*, mcp::*, mcp_wait::*, merged_work::*, node_machine::*, open_pr::*, plan_review::*, pr_identity::*, requested_changes::*, scheduled_launch::*, snooze::*, spec_edit_rules::*, spec_rules::*, stage_rules::*, stall::*, validation_rules::*};
 
 type Result<T, E = DomainError> = std::result::Result<T, E>;
 
@@ -1618,6 +1619,7 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
     reconcile_snoozed_cards(&mut next, domain, &mut effects);
     forget_what_ended_tasks_allowed(&mut next);
     drop_requested_changes_of_ended_tasks(&mut next);
+    drop_spec_edits_of_ended_tasks(&mut next);
     github_wait_rules::drop_waits_nothing_ends(&mut next);
     reopen_requests_with_open_tasks(&mut next);
     close_finished_messages(&mut next);
@@ -3797,7 +3799,7 @@ pub(crate) fn apply(
                 for reviewer in reviewers {
                     notify(domain, &reviewer, Some(interaction_id.clone()), "The task you review delivered again: review its new final delivery, present your result again and then give your verdict.", effects)?;
                 }
-                if *nothing_to_review {
+                if *nothing_to_review && domain.tasks.get(task_id).is_none_or(|task| task.specs.edit.is_none()) {
                     accept(domain, interaction_id, Feedback::ALONDRA)?;
                 }
             }
@@ -3867,6 +3869,7 @@ pub(crate) fn apply(
         } => {
             let u = domain.accept_delivery_guard(actor, presentation_id, targets, domain)?;
             requested_changes_refusal(domain, &domain.presentation(presentation_id)?.1.id)?;
+            spec_edit_refusal(domain, &domain.presentation(presentation_id)?.1.id)?;
             for (pr_id, head, method) in domain.accepted_merges(presentation_id, targets)? {
                 let authorization = domain.acceptance_authorization(pr_id);
                 authorize_merge(domain, &authorization, presentation_id, pr_id, head, method, false, &u, true)?;
@@ -3878,6 +3881,7 @@ pub(crate) fn apply(
             let (u, plan) = domain.decide_plan_guard(actor, presentation_id, targets, *choice, domain)?;
             let source = domain.presentation(presentation_id)?.1.clone();
             requested_changes_refusal(domain, &source.id)?;
+            spec_edit_refusal(domain, &source.id)?;
             accept(domain, presentation_id, &u)?;
             if *choice == PlanChoice::Implement {
                 let request_id = guards::implementation_request(presentation_id);
@@ -3902,6 +3906,7 @@ pub(crate) fn apply(
                 }
                 Some(u) => {
                     requested_changes_refusal(domain, &domain.presentation(presentation_id)?.1.id)?;
+                    spec_edit_refusal(domain, &domain.presentation(presentation_id)?.1.id)?;
                     authorize_merge(domain, authorization_id, presentation_id, pr_id, expected_head, *method, *despite_pending_message, &u, true)?;
                     settle(domain, presentation_id, &u);
                 }
@@ -3926,6 +3931,7 @@ pub(crate) fn apply(
             domain.active(&a.task_id)?;
             if a.user_id == Feedback::ALONDRA {
                 requested_changes_refusal(domain, &a.task_id)?;
+                spec_edit_refusal(domain, &a.task_id)?;
             }
             let (presentation, _, _) = domain.presentation(&a.presentation_id)?;
             let target = FeedbackTarget::PullRequest { pr_id: a.pr_id.clone(), head: a.head.clone() };
@@ -4560,6 +4566,16 @@ pub(crate) fn apply(
         }
         Command::ReviseSpecs { task_id, expected, level, files, check } => {
             revise_specs(domain, actor, task_id, *expected, *level, files, check)?;
+        }
+        Command::SaveSpecEdit { task_id, expected, files, at, reading } => {
+            save_spec_edit(domain, actor, task_id, *expected, files, *at, reading)?;
+        }
+        Command::ApplySpecEdit { task_id, expected, reading } => {
+            apply_spec_edit(domain, actor, task_id, *expected, reading, effects, lifecycles)?;
+        }
+        Command::DiscardSpecEdit { task_id } => discard_spec_edit(domain, actor, task_id)?,
+        Command::DiscardingSpecEdit { take } => {
+            take_discarding_spec_edit(domain, actor, take, effects, created, lifecycles)?;
         }
         Command::AskRequestedChange { task_id, change_id, element, title, text, at } => {
             ask_requested_change(domain, actor, task_id, change_id, element, title, text, *at)?;

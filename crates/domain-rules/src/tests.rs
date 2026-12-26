@@ -3342,9 +3342,13 @@ fn variant_index(c: &Command) -> usize {
         Command::RecordGithubWait { .. } => 196,
         Command::EndGithubWait { .. } => 197,
         Command::RecordToolsStarted { .. } => 198,
+        Command::SaveSpecEdit { .. } => 199,
+        Command::ApplySpecEdit { .. } => 200,
+        Command::DiscardSpecEdit { .. } => 201,
+        Command::DiscardingSpecEdit { .. } => 202,
     }
 }
-const COMMAND_KINDS: usize = 199;
+const COMMAND_KINDS: usize = 203;
 /// Every command kind naming the given ids. The flag marks commands that only
 /// create a fresh entity and therefore may succeed with an unknown id.
 fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
@@ -3608,6 +3612,10 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::RemoveRequestedChange { task_id: ids.task.into(), change_id: "c1".into() }, false),
         (Command::SendRequestedChanges { task_id: ids.task.into(), change_ids: vec!["c1".into()] }, false),
         (Command::DroppingRequestedChanges { take: Box::new(Command::AcceptDelivery { presentation_id: ids.interaction.into(), targets: vec![] }) }, false),
+        (Command::SaveSpecEdit { task_id: ids.task.into(), expected: None, files: vec![], at: 1, reading: Default::default() }, false),
+        (Command::ApplySpecEdit { task_id: ids.task.into(), expected: 1, reading: Default::default() }, false),
+        (Command::DiscardSpecEdit { task_id: ids.task.into() }, false),
+        (Command::DiscardingSpecEdit { take: Box::new(Command::AcceptDelivery { presentation_id: ids.interaction.into(), targets: vec![] }) }, false),
         (Command::SetModelProfile { provider: alondra_core::accounts::Provider::Codex, profile: alondra_core::model_selection::ModelProfile::Orchestrator,
             policy: alondra_core::model_selection::RoleModelPolicy::NativeDefault, expected_config_version: "fixture".into() }, false),
         (Command::ReplaceAccountConfiguration { accounts: alondra_core::accounts::AccountsConfig::fresh().to_toml(), expected_config_version: "fixture".into() }, false),

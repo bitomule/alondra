@@ -1060,6 +1060,32 @@ pub enum Command {
         #[serde(default)]
         check: crate::SpecCheck,
     },
+    /// The user saves files of their edit of the specs. `expected` is the version of the edit they
+    /// saw, `None` when there was none, and `at` when they saved, in milliseconds since the Unix
+    /// epoch. Alondra fills `reading`.
+    SaveSpecEdit {
+        task_id: TaskId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected: Option<Revision>,
+        files: Vec<crate::SavedSpecFile>,
+        at: u64,
+        #[serde(default)]
+        reading: crate::EditReading,
+    },
+    /// The user applies their edit of version `expected`. Alondra fills `reading`.
+    ApplySpecEdit {
+        task_id: TaskId,
+        expected: Revision,
+        #[serde(default)]
+        reading: crate::EditReading,
+    },
+    DiscardSpecEdit {
+        task_id: TaskId,
+    },
+    /// The user takes a delivery as good, discarding their edit of the specs, in one step.
+    DiscardingSpecEdit {
+        take: Box<Command>,
+    },
     /// The user asks the agent for a change on an element of the waiting plan or delivery; it
     /// waits until the user sends every one together.
     AskRequestedChange {
@@ -1455,10 +1481,11 @@ pub enum Command {
 }
 
 impl Command {
-    /// The command that takes a card as good, out of the choice to drop its unsent changes.
+    /// The command that takes a card as good, out of the choice to drop its unsent changes or to
+    /// discard the user's edit.
     pub fn taken(&self) -> &Command {
         match self {
-            Command::DroppingRequestedChanges { take } => take,
+            Command::DroppingRequestedChanges { take } | Command::DiscardingSpecEdit { take } => take.taken(),
             command => command,
         }
     }

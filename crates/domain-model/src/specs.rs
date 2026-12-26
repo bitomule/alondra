@@ -17,6 +17,10 @@ pub const MAX_SPEC_FILES: usize = 64;
 pub const MAX_SPEC_FILE_BYTES: usize = 262_144;
 /// The longest reason an implementer gives for a change of spec.
 pub const MAX_SPEC_REASON: usize = 4000;
+/// The most files one edit of the user changes.
+pub const MAX_EDIT_FILES: usize = 64;
+/// The most bytes of one file the user edits.
+pub const MAX_EDITED_FILE_BYTES: usize = 131_072;
 /// The project's settings file, at the root of its repository.
 pub const SETTINGS_PATH: &str = "alondra.toml";
 
@@ -166,6 +170,13 @@ impl SpecDirs {
             return Some(SpecFileKind::Reference);
         }
         None
+    }
+
+    /// Whether the user may edit `path`: a file Probata reads as specs.
+    pub fn editable(&self, path: &str) -> bool {
+        path_problem(path).is_none() && path.strip_prefix(&format!("{}/", self.specs)).is_some_and(|inside| {
+            inside.ends_with(".feature") || inside.ends_with(".toml") || (inside.ends_with(".md") && parent(inside).rsplit('/').next() == Some("adr"))
+        })
     }
 
     /// Whether a change to `path` needs the user's approval: every spec file but the reference
@@ -488,6 +499,104 @@ pub struct SpecAmendment {
     /// summaries existed have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summary: Option<crate::spec_summary::SpecSummary>,
+    /// The user made this change by editing the specs: there is no card to decide it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_user: Option<UserChange>,
+}
+
+/// What an edit of the user that was applied to approved specs changed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UserChange {
+    pub user_id: String,
+    /// The scenarios changed, renamed and added, in English, for the agent of the task.
+    pub changes: String,
+}
+
+impl UserChange {
+    /// What the agent of the task is told of it.
+    pub fn told(&self) -> String {
+        format!("The user edited the specs. {} The code, its tests and their marks must follow.", self.changes)
+    }
+}
+
+/// The user's edit of a task's specs that is not applied yet.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UserSpecEdit {
+    /// Changes with every save, so two clients never write over each other.
+    pub version: Revision,
+    pub files: BTreeMap<String, EditedFile>,
+    pub user_id: String,
+    /// When it was last saved, in milliseconds since the Unix epoch.
+    pub saved_at: u64,
+}
+
+impl UserSpecEdit {
+    /// The edit as a change of files.
+    pub fn changes(&self) -> SpecFiles {
+        self.files.iter().map(|(path, file)| (path.clone(), Some(SpecContent::Text(file.text.clone())))).collect()
+    }
+}
+
+/// One file of the user's edit.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EditedFile {
+    /// The whole new text.
+    pub text: String,
+    /// The fingerprint of the text the user started from.
+    pub from: String,
+}
+
+/// One file as a client saves it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SavedSpecFile {
+    pub path: String,
+    pub text: String,
+    /// The fingerprint of the text the user started from; the one the edit already holds, or else
+    /// that of the task's specs, when the client does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+}
+
+/// What Alondra reads for a command on the user's edit; whatever the sender puts there is replaced.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EditReading {
+    /// What the task's specs hold of each file of the command now, `None` for one they do not have.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub held: BTreeMap<String, Option<String>>,
+    /// To apply: what Alondra reads of the task's specs with the edit over them.
+    #[serde(default)]
+    pub check: SpecCheck,
+}
+
+/// The scenarios a change of specs changed, renamed, added and removed, as Probata marks them
+/// in `check`; the files it writes when Probata marks none.
+pub fn edit_changes(check: &SpecCheck, files: &SpecFiles) -> String {
+    let mut rules: Vec<&serde_json::Value> = check.probata.as_deref().into_iter().flat_map(ProbataMap::rules)
+        .filter(|rule| rule["change"].as_str().is_some_and(|change| change != "unchanged"))
+        .collect();
+    if rules.iter().any(|rule| !rule["parent"].is_null()) {
+        rules.retain(|rule| !rule["parent"].is_null());
+    }
+    let text = |value: &serde_json::Value| value.as_str().unwrap_or_default().to_owned();
+    let named = |rule: &serde_json::Value| format!("«{}» ({})", text(&rule["title"]), text(&rule["ref"]));
+    let renamed = |rule: &serde_json::Value| {
+        let was = &rule["was"];
+        let title = was["title"].as_str().unwrap_or_else(|| rule["title"].as_str().unwrap_or_default());
+        format!("«{title}» ({}) is now {}", text(&was["ref"]), named(rule))
+    };
+    let mut said = vec![];
+    for (label, marks) in [("Changed", &["changed"][..]), ("Renamed", &["renamed", "moved"]), ("Added", &["new"]), ("Removed", &["removed"])] {
+        let found: Vec<String> = rules.iter().filter(|rule| marks.contains(&rule["change"].as_str().unwrap_or_default()))
+            .map(|rule| if label == "Renamed" { renamed(rule) } else { named(rule) }).collect();
+        if !found.is_empty() {
+            said.push(format!("{label}: {}.", found.join(", ")));
+        }
+    }
+    if said.is_empty() {
+        return format!("Changed files: {}.", files.keys().cloned().collect::<Vec<_>>().join(", "));
+    }
+    said.join(" ")
 }
 
 /// A lasting decision proposed on a card of its own, waiting for the user.
@@ -559,6 +668,9 @@ pub struct TaskSpecs {
     /// What the user asked the agent to change on its plan or delivery, waiting to be sent.
     #[serde(default, skip_serializing_if = "crate::requested_changes::RequestedChanges::is_empty")]
     pub requested: crate::requested_changes::RequestedChanges,
+    /// The user's edit of the specs that is not applied yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edit: Option<UserSpecEdit>,
     /// Why the last try to write the approved files into the worktree failed, until one works.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub write_failure: Option<String>,
@@ -581,6 +693,13 @@ impl TaskSpecs {
     /// The amendment the implementer asked for that the author has not drafted yet.
     pub fn requested(&self) -> Option<&SpecAmendment> {
         self.amendments.iter().find(|amendment| amendment.state == AmendmentState::Requested)
+    }
+
+    /// Where the task keeps its specs, as its waiting proposal or else its approved specs say.
+    pub fn dirs(&self) -> Option<&SpecDirs> {
+        self.draft.as_ref().map(|draft| &draft.check.dirs).filter(|dirs| dirs.probata)
+            .or_else(|| self.approved.as_ref().map(|approved| &approved.dirs))
+            .or_else(|| self.draft.as_ref().map(|draft| &draft.check.dirs))
     }
 
     /// The approved files Alondra has still to write into the worktree.

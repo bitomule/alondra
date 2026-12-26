@@ -84,7 +84,7 @@ mod session_recovery;
 mod running_reason;
 mod system_card;
 pub use attention::*;
-pub use specs::{KeptImages, NoImages, SpecContent, StoredImage, AmendmentState, ApprovedSpecs, DecisionAnswer, DecisionFields, DecisionVerdict, ProposedDecision, SpecAmendment, SpecCheck, SpecDirs, SpecDraft, SpecFile, SpecFileKind, SpecFiles, SpecLevel, SpecMode, SpecProblem, TaskSpecs};
+pub use specs::{KeptImages, NoImages, SpecContent, StoredImage, AmendmentState, ApprovedSpecs, DecisionAnswer, DecisionFields, DecisionVerdict, ProposedDecision, SpecAmendment, SpecCheck, SpecDirs, SpecDraft, SpecFile, SpecFileKind, SpecFiles, SpecLevel, SpecMode, SpecProblem, TaskSpecs, EditReading, EditedFile, SavedSpecFile, UserChange, UserSpecEdit};
 pub use requested_changes::{RequestedChange, RequestedChanges};
 pub use probata_map::{ProbataAsset, ProbataFile, ProbataMap};
 pub use validation::{DeclaringTest, DeliveredCapture, DeliveredScenario, DeliveredSection, DeliveredSpec, DeliveredSuite, DeliveredValidation, DeliveredVerdict, RepeatedFailure, RoundItem, RoundState, TaskValidation, ValidationItem, ValidationKind, ValidationRecord, ValidationResult, ValidationRound, ValidationState, ValidationVerdict};

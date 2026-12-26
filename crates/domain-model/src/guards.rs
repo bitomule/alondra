@@ -271,6 +271,9 @@ impl DomainState {
             if !t.specs.requested.is_empty() {
                 return fail("requested_changes_unsent", "Alondra does not merge on its own while requested changes wait");
             }
+            if t.specs.edit.is_some() {
+                return fail("edit_unapplied", "Alondra does not merge on its own while an edit of the specs waits");
+            }
             None
         } else {
             Some(user(actor)?)

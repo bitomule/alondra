@@ -43,7 +43,7 @@ fn proposal(entries: &[(&str, Option<&str>)]) -> Command {
     let check = specs::check(&Mem::project(), &changes(entries), &specs::NoImages);
     Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::Light, files: files(entries), check, summary: Some(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds give back what is left")) }
 }
-fn plan_card() -> Command {
+pub(super) fn plan_card() -> Command {
     plan_card_of(1, 7)
 }
 fn plan_card_of(generation: u64, epoch: u64) -> Command {
@@ -52,7 +52,7 @@ fn plan_card_of(generation: u64, epoch: u64) -> Command {
     Command::RecordDecisionRequest { task_id: "t".into(), generation, epoch, hold: Hold::Plan, tool: Some("plan".into()), input: json!({}), mcp_server: None,
         prompt: DecisionPrompt::Card { body: body.into(), options: Hold::Plan.options_offering(false), card: card.into() } }
 }
-fn plan_id() -> InteractionId {
+pub(super) fn plan_id() -> InteractionId {
     decision_card_id(&"t".into(), 1, 7)
 }
 pub(super) fn answer(s: &mut DomainState, card: InteractionId, option: &str, words: Option<&str>) -> Result<CommandOutcome, DomainError> {
@@ -71,7 +71,7 @@ pub(super) fn begin(s: &mut DomainState, transition: &str) -> Result<CommandOutc
     let expected_selection = s.task_selection_stamp(&"t".into()).unwrap();
     exec(s, Actor::System, Command::BeginStageHandover { task_id: "t".into(), expected_selection, transition: transition.into(), pending: pending(), trial_arm: None })
 }
-fn written(s: &DomainState) -> Command {
+pub(super) fn written(s: &DomainState) -> Command {
     let due = specs_of(s).due();
     Command::RecordSpecsWritten { task_id: "t".into(), written: due.iter().map(|(path, text)| (path.clone(), specs::fingerprint(text.as_ref()))).collect() }
 }

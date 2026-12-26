@@ -7,6 +7,8 @@ fn decides(command: &Command) -> bool {
         command,
         Command::AnswerQuestion { .. }
             | Command::DroppingRequestedChanges { .. }
+            | Command::DiscardingSpecEdit { .. }
+            | Command::ApplySpecEdit { .. }
             | Command::AcceptDelivery { .. }
             | Command::DecideProposedPlan { .. }
             | Command::DecideDocumentReview { .. }
