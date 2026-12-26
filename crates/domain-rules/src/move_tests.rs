@@ -355,9 +355,10 @@ fn work_after_the_merge_starts_on_the_account_the_task_moved_to_whatever_came_fi
         if moves_first {
             move_to(&mut s, claude()).unwrap();
             let ended = must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, by_alondra: true, ended_work: vec![], end: None });
-            assert!(!ended.effects.iter().any(|effect| matches!(effect, DomainEffect::NotifyUser { .. })), "the move notifies nobody; {case}: {:?}", ended.effects);
+            assert!(!ended.effects.iter().any(|effect| matches!(effect, DomainEffect::NotifyUser { .. } | DomainEffect::NotifyOrchestrator { .. })), "the move notifies nobody; {case}: {:?}", ended.effects);
             must(&mut s, Actor::System, Command::DeferTaskMove { task_id: "t".into(), account: claude() });
-            assert!(s.interactions.values().filter(|card| card.system_card == Some(SystemCard::SessionEnded)).all(|card| card.withdrawn), "{case}");
+            assert!(s.interactions.values().filter(|card| matches!(card.system_card, Some(SystemCard::SessionEnded | SystemCard::Stalled))).all(|card| card.withdrawn), "{case}");
+            assert_eq!(s.tasks[&TaskId::from("t")].stalls, 0, "leaving a session on purpose is no stop of the node; {case}");
             let lifecycle = s.lifecycle_of(&"t".into()).unwrap();
             assert!(lifecycle.pending_inputs().is_empty(), "nothing goes on until the user accepts it; {case}");
             assert!(lifecycle.cards().is_empty(), "the move asks nobody; {case}: {:?}", lifecycle.cards());

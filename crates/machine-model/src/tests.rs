@@ -146,6 +146,7 @@ struct Verdicts {
     waits: Option<String>,
     slots: Option<String>,
     stale_answers: Option<String>,
+    carry_on_only: Option<String>,
     one_state: Option<String>,
     nobody: Option<String>,
     merged: Option<String>,
@@ -495,6 +496,20 @@ fn each_step(machine: &Machine, verdicts: &mut Verdicts, when: &str) {
         keep(&mut verdicts.one_state, screens_disagree(machine, &state, &index));
     }
     keep(&mut verdicts.invariants, Some(alondra_domain_model::invariants::violations(&state).join("; ")).filter(|broken| !broken.is_empty()));
+    keep(&mut verdicts.carry_on_only, carry_on_only_card(&state));
+}
+
+/// The options of a card that end or close its task rather than move it forward.
+const ENDING_OPTIONS: [&str; 2] = [alondra_domain_model::CANCEL_TASK, alondra_domain_model::CLOSE_TASK];
+
+/// An open card for the user whose only option that moves its task forward is to carry on.
+fn carry_on_only_card(state: &DomainState) -> Option<String> {
+    state.interactions.values()
+        .filter(|card| card.recipient == Recipient::User && !card.withdrawn && !DomainState::answered_question(card))
+        .find(|card| matches!(&card.payload, InteractionPayload::Question { options, .. }
+            if options.iter().any(|option| option.id == alondra_domain_model::CARRY_ON)
+                && options.iter().all(|option| option.id == alondra_domain_model::CARRY_ON || ENDING_OPTIONS.contains(&option.id.as_str()))))
+        .map(|card| format!("card {} asks the user only to carry on: {}", card.id, card.card.effective_title()))
 }
 
 /// Runs `history` once, through its rest, and judges it by every property.
@@ -602,6 +617,7 @@ enum Histories {
     WithADependency,
     WithAnswersAgain,
     WithCommandsAndWaits,
+    WithFailedTurns,
     WithSlotChanges,
     WithChecksAndRoles,
     WithMerges,
@@ -610,7 +626,7 @@ enum Histories {
 impl Histories {
     fn config(self) -> ProptestConfig {
         let (cases, seed) = match self {
-            Self::Plain | Self::WithCleanups | Self::WithAnswersAgain => (256, 14),
+            Self::Plain | Self::WithCleanups | Self::WithAnswersAgain | Self::WithFailedTurns => (256, 14),
             Self::WithADependency => (128, 15),
             Self::WithCommandsAndWaits => (256, 16),
             Self::WithSlotChanges => (256, 17),
@@ -621,13 +637,14 @@ impl Histories {
     }
 
     fn judged_beforehand(self) {
-        static JUDGED: [std::sync::Once; 8] = [const { std::sync::Once::new() }; 8];
+        static JUDGED: [std::sync::Once; 9] = [const { std::sync::Once::new() }; 9];
         JUDGED[self as usize].call_once(|| match self {
             Self::Plain => judge_all(history(), self.config()),
             Self::WithCleanups => judge_all(world::history_with_cleanups(), self.config()),
             Self::WithADependency => judge_all(history_with_a_dependency(), self.config()),
             Self::WithAnswersAgain => judge_all(world::history_with_answers_again(), self.config()),
             Self::WithCommandsAndWaits => judge_all(world::history_with_commands_and_waits(), self.config()),
+            Self::WithFailedTurns => judge_all(world::history_with_failed_turns(), self.config()),
             Self::WithSlotChanges => judge_all(world::history_with_slot_changes(), self.config()),
             Self::WithChecksAndRoles => judge_all(world::history_with_checks_and_roles(), self.config()),
             Self::WithMerges => judge_all(world::history_with_merges(), self.config()),
@@ -673,6 +690,20 @@ fn a_host_stopped_on_purpose_while_the_node_worked_on_what_the_user_sent_back_en
         slots: 3,
         depends: None, moves_slots: false,
         actions: vec![world::Action::TurnEnds(0), world::Action::User(world::UserAct::Return, 0), world::Action::Clock(world::PASS * 2), world::Action::StopsHost(0)],
+    };
+    if let Err(failure) = holds(&history, |verdicts| &verdicts.ends) {
+        panic!("{failure}");
+    }
+}
+
+/// A host stopped mid-turn whose facts arrive late leaves nothing running: the work they report
+/// ended with it, so the task never reads as at work with no host.
+#[test]
+fn a_host_stopped_with_late_facts_about_its_work_leaves_no_task_at_work_without_a_host() {
+    use world::{Action, Turn, UserAct};
+    let history = History {
+        script: vec![Turn::Background], slots: 1, depends: Some((0, 2)), moves_slots: false,
+        actions: vec![Action::User(UserAct::Cancel, 0), Action::FactsLate(1), Action::Usage(Some(world::MINUTE)), Action::TurnEnds(1), Action::StopsHost(1)],
     };
     if let Err(failure) = holds(&history, |verdicts| &verdicts.ends) {
         panic!("{failure}");
@@ -840,6 +871,13 @@ proptest! {
         holds(&history, |verdicts| &verdicts.closing)?;
     }
 
+    // spec: task-flow/no-carry-on-cards/no-history-asks-only-to-go-on [unit]
+    #[test]
+    fn no_card_asks_the_user_only_to_carry_on(history in world::history_with_failed_turns()) {
+        Histories::WithFailedTurns.judged_beforehand();
+        holds(&history, |verdicts| &verdicts.carry_on_only)?;
+    }
+
     #[test]
     fn a_task_the_orchestrator_has_to_re_plan_was_always_handed_to_it(history in history()) {
         Histories::Plain.judged_beforehand();
@@ -983,6 +1021,32 @@ proptest! {
         holds(&history, |verdicts| &verdicts.invariants)?;
         holds(&history, |verdicts| &verdicts.one_state)?;
     }
+}
+
+/// The turn that runs the work left for after the merge ends while the user has its node paused:
+/// resuming the node tells it to go on with that work.
+// spec: task-flow/merged-delivery/merged-delivery-has-a-way-out [unit]
+#[test]
+fn a_node_paused_during_its_work_after_the_merge_goes_on_when_resumed() {
+    use super::world::{Action, Turn, UserAct};
+    let history = History {
+        script: vec![Turn::DeliverLeavingWork, Turn::DeliverLeavingWork], slots: 3, depends: None, moves_slots: false,
+        actions: vec![Action::TurnEnds(0), Action::User(UserAct::Accept, 0), Action::User(UserAct::Pause, 0), Action::User(UserAct::Resume, 0)],
+    };
+    assert_eq!(judge(&history).merged, None);
+}
+
+/// The host of a node at its work after the merge is stopped, and the orchestrator tells it to go
+/// on: a new host takes its session, since no slot of the gate brings it one.
+// spec: task-flow/merged-delivery/merged-delivery-has-a-way-out [unit]
+#[test]
+fn a_node_whose_host_stopped_during_its_work_after_the_merge_goes_on_when_told() {
+    use super::world::{Action, Turn, UserAct};
+    let history = History {
+        script: vec![Turn::DeliverLeavingWork], slots: 3, depends: None, moves_slots: false,
+        actions: vec![Action::TurnEnds(0), Action::User(UserAct::Accept, 0), Action::StopsHost(0)],
+    };
+    assert_eq!(judge(&history).merged, None);
 }
 
 /// The histories with merges do reach the work left for after a merge, the pull request opened

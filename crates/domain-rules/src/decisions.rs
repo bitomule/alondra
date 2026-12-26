@@ -164,9 +164,11 @@ pub(crate) fn refuse_decision_request(domain: &mut DomainState, actor: &Actor, t
     let message = format!("{UNASKABLE}: {}", reason.trim());
     domain.decide(lifecycles, task, LifecycleRecord::DecidedByPolicy { epoch, decision: DecisionRecord::Deny { message } })
 }
-/// The request at `epoch` is over. One that ended without a decision takes its cards with it.
+/// The request at `epoch` is over. One that ended without a decision takes its cards with it, and
+/// a node it leaves with nothing that explains its next step is told to go on. It is told before the
+/// request ends: the task never waits on a card nobody wrote, which the store refuses.
 pub(crate) fn end_decision(domain: &mut DomainState, actor: &Actor, task: &TaskId, generation: u64, epoch: u64, answered: bool,
-    effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
+    lifecycles: &mut Lifecycles) -> Result<()> {
     let (records, unheard) = domain.decision_end_guard(actor, task, generation, epoch, answered)?;
     let callback = alondra_domain::decision_callback(generation, epoch);
     let lifecycle = domain.lifecycle(lifecycles, task)?;
@@ -183,13 +185,12 @@ pub(crate) fn end_decision(domain: &mut DomainState, actor: &Actor, task: &TaskI
             domain.retire(&member);
         }
     }
+    if unheard.is_some() {
+        let input = domain.next_input(task);
+        domain.decide(lifecycles, task, LifecycleRecord::Told { input, text: Some(DECISION_CANCELLED_GO_ON.to_owned()), answers: None })?;
+    }
     for record in records {
         domain.decide(lifecycles, task, record)?;
-    }
-    if let Some(card) = unheard {
-        let title = domain.tasks[task].title.clone();
-        domain.insert_system_card(decision_cancelled_card(card.clone(), task, &title, domain.revision + 1))?;
-        effects.push(DomainEffect::NotifyUser { task_id: Some(task.clone()), interaction_id: card });
     }
     Ok(())
 }

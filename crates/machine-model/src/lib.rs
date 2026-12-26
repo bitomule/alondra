@@ -292,6 +292,9 @@ impl Machine {
             }
         }
         self.trace.push(format!("{} {name} -> {}", self.world.now, result.as_ref().map_or_else(Clone::clone, |_| "ok".into())));
+        if result.is_ok() && let Some(task) = sdk_owner::answered_without_the_gate(&self.state(), &envelope.command) {
+            self.take_if_unowned(&task);
+        }
         result
     }
 
@@ -644,7 +647,11 @@ impl Machine {
                     Fact::Runtime(observation) => runtime.push(observation),
                     Fact::TurnEnded(turn) => {
                         self.record_facts(&task, generation, std::mem::take(&mut runtime));
-                        self.record_turn_end(&task, generation, turn);
+                        self.record_turn_end(&task, generation, turn, None);
+                    }
+                    Fact::TurnFailed(turn) => {
+                        self.record_facts(&task, generation, std::mem::take(&mut runtime));
+                        self.record_turn_end(&task, generation, turn, Some("error_during_execution"));
                     }
                     Fact::Idle => {
                         self.record_facts(&task, generation, std::mem::take(&mut runtime));
@@ -774,8 +781,8 @@ impl Machine {
         }
     }
 
-    fn record_turn_end(&mut self, task: &TaskId, generation: u64, turn: String) {
-        if self.run(Actor::System, Command::RecordTurnBoundary { task_id: task.clone(), generation, turn, failure: None, failed: None }).is_err() {
+    fn record_turn_end(&mut self, task: &TaskId, generation: u64, turn: String, failed: Option<&str>) {
+        if self.run(Actor::System, Command::RecordTurnBoundary { task_id: task.clone(), generation, turn, failure: None, failed: failed.map(str::to_owned) }).is_err() {
             return;
         }
         let woken = self.state().lifecycle_journal.get(task).and_then(|journal| journal.last().cloned())
@@ -1273,7 +1280,7 @@ impl Machine {
         let generation = self.world.hosts[task].generation;
         let node = Actor::Agent { agent_id: agent };
         let turn = self.world.next_turn(task);
-        if turn != Turn::Empty {
+        if !matches!(turn, Turn::Empty | Turn::Failed) {
             self.progress(task);
         }
         if matches!(turn, Turn::RunCommands | Turn::RunCommandsAndAsk) {
@@ -1340,11 +1347,11 @@ impl Machine {
                     return;
                 }
             }
-            Turn::Empty | Turn::RunCommands => {}
+            Turn::Empty | Turn::Failed | Turn::RunCommands => {}
         }
         let host = self.world.host(task).expect("the host");
         host.turn = None;
-        host.emit(Fact::TurnEnded(running.id));
+        host.emit(if turn == Turn::Failed { Fact::TurnFailed(running.id) } else { Fact::TurnEnded(running.id) });
     }
 
     fn open_a_pr(&mut self, task: &TaskId, node: Actor) {
