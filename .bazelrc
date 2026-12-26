@@ -51,6 +51,11 @@ common:upload --remote_upload_local_results
 # held the key would be printed by --announce_rc and sent with the build's report.
 common:buildbuddy-key --credential_helper=remote.buildbuddy.io=%workspace%/tools/buildbuddy-credential-helper.sh
 
+# Why an action missed the cache: what the remote cache answered and what each action ran with. Opt-in, for
+# a build by hand: the execution log holds the environment of every action, and it is large.
+common:diagnose --remote_grpc_log=bazel-remote-grpc.log
+common:diagnose --execution_log_compact_file=execution_log.binpb.zst
+
 # What GitHub Actions builds and tests, sent to BuildBuddy. Waiting for the upload would turn its failure
 # into exit code 38 or 45; in the background it is only a warning. A read-only key cannot upload the files
 # a report names, so none is tried.
@@ -62,6 +67,12 @@ common:report --experimental_build_event_upload_strategy=local
 common:report --build_metadata=ROLE=CI
 common:report --build_metadata=REPO_URL=https://github.com/bitomule/alondra
 common:report --build_metadata=DISABLE_COMMIT_STATUS_REPORTING=true
+
+# With GCC and no LLD, Bazel links with gold, which is deprecated and has known bugs with Rust. The last
+# -fuse-ld wins, so Linux links with GNU ld; macOS keeps Apple's linker.
+common --enable_platform_specific_config
+build:linux --linkopt=-fuse-ld=bfd
+build:linux --host_linkopt=-fuse-ld=bfd
 
 # Signing, linking and bundling outputs are machine-specific or cheap to redo; never cache them.
 # Every --modify_execution_info adds to the ones before it, so this list is the only one: a

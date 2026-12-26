@@ -42,3 +42,7 @@ __pycache__/
 /.bazel-links/
 /bazel/env/.bazel_env
 /bazel/env/.bazel_env.stamp
+
+# What `--config=diagnose` records of a build
+/bazel-remote-grpc.log
+/execution_log.binpb.zst
