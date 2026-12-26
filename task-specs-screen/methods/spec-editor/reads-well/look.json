@@ -1,0 +1,364 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "f92cdee5bd794000afda0876b0b6b745",
+      "verdict": "unmet",
+      "evidence": [
+        "docs/captures/tui-spec-editor/apply-confirm-en-160-dark.png 1229305b273f933788462afb49531e8b",
+        "docs/captures/tui-spec-editor/apply-confirm-en-160-light.png ea5cd528a5e2047faa1bc0a632add8cf",
+        "docs/captures/tui-spec-editor/apply-confirm-en-80-dark.png d98b15100a37aa3b239bdb7ae7d4e086",
+        "docs/captures/tui-spec-editor/apply-confirm-en-80-light.png bb8994c3dc052f60f51bf1618e07f599",
+        "docs/captures/tui-spec-editor/apply-confirm-es-160-dark.png 2ad3bff2a1e8efd98cb0515d00a25c94",
+        "docs/captures/tui-spec-editor/apply-confirm-es-160-light.png e1a68d65c7737c821d864b1e22711b20",
+        "docs/captures/tui-spec-editor/apply-confirm-es-80-dark.png 6f805b9e086cbd6f8f5ef0edda7b7ebb",
+        "docs/captures/tui-spec-editor/apply-confirm-es-80-light.png 507d4943fac389277d293b168ad3e946",
+        "docs/captures/tui-spec-editor/editor-completion-en-160-dark.png f8b95bfc9e89207458a304fe140380ff",
+        "docs/captures/tui-spec-editor/editor-completion-en-160-light.png a846871edd1ce149c45bcbb17356a8ce",
+        "docs/captures/tui-spec-editor/editor-completion-en-80-dark.png 74a1a8e51189d047aef25f141e04a1fb",
+        "docs/captures/tui-spec-editor/editor-completion-en-80-light.png 2dc02037fe64f64874afb31059127709",
+        "docs/captures/tui-spec-editor/editor-completion-es-160-dark.png 85c5a1a0084959bec6dd6ba6ec72f145",
+        "docs/captures/tui-spec-editor/editor-completion-es-160-light.png 39fa66276b8f72c79fe3c26b29197ec4",
+        "docs/captures/tui-spec-editor/editor-completion-es-80-dark.png 7c658d72264727a9f3a84f4cb8795003",
+        "docs/captures/tui-spec-editor/editor-completion-es-80-light.png 7d9fe29a6ddef2ca4d638025729e02c7",
+        "docs/captures/tui-spec-editor/editor-explanation-en-160-dark.png 14153b9c2d2799864de803216d0aabee",
+        "docs/captures/tui-spec-editor/editor-explanation-en-160-light.png 134eef932ddacbff788c7d44f3c5a006",
+        "docs/captures/tui-spec-editor/editor-explanation-en-80-dark.png 6072e3de40c2cd08caa1a9833c927c8c",
+        "docs/captures/tui-spec-editor/editor-explanation-en-80-light.png 886c3baa09fd17155ce773e37979c936",
+        "docs/captures/tui-spec-editor/editor-explanation-es-160-dark.png c6715af2314ae3a0eccc6e22ed109bfa",
+        "docs/captures/tui-spec-editor/editor-explanation-es-160-light.png 2deae9ca5b541c5441ec7220d559dd8d",
+        "docs/captures/tui-spec-editor/editor-explanation-es-80-dark.png 9e70eb1402e3004992ab423ff82f29ed",
+        "docs/captures/tui-spec-editor/editor-explanation-es-80-light.png 0b55d39051b3e4df38e7e3a34b297726",
+        "docs/captures/tui-spec-editor/editor-problem-en-160-dark.png 0f1392bc24b4b8deb1c7f0d9524f451c",
+        "docs/captures/tui-spec-editor/editor-problem-en-160-light.png 251f7893ae8361211229f6c21472055c",
+        "docs/captures/tui-spec-editor/editor-problem-en-80-dark.png eb8eddd7011ce7efbde226a68f2ec6cc",
+        "docs/captures/tui-spec-editor/editor-problem-en-80-light.png 01d880c83b65ea7d464cd216b3c4e4c0",
+        "docs/captures/tui-spec-editor/editor-problem-es-160-dark.png 0c788a9ca10fde68f065117009e27af7",
+        "docs/captures/tui-spec-editor/editor-problem-es-160-light.png 9b76501fecd736a7d946ce3c9bf27844",
+        "docs/captures/tui-spec-editor/editor-problem-es-80-dark.png 2f22d144e89ec94dcdbb33442e2bb5de",
+        "docs/captures/tui-spec-editor/editor-problem-es-80-light.png 44c97a2b37114c9cecb30a54e8cc3137",
+        "docs/captures/tui-spec-editor/plan-card-applied-en-160-dark.png 416c474d2cac3e092e5232bc3234ce48",
+        "docs/captures/tui-spec-editor/plan-card-applied-en-160-light.png 4903fad4112997f16ad0d9e92eb386d1",
+        "docs/captures/tui-spec-editor/plan-card-applied-en-80-dark.png 65ca68337c7811eaab9e0fa9689b0c23",
+        "docs/captures/tui-spec-editor/plan-card-applied-en-80-light.png d74c6b9fb657472b0d3161f75482e7a6",
+        "docs/captures/tui-spec-editor/plan-card-applied-es-160-dark.png 16ad486754baa5a37934d85cad655539",
+        "docs/captures/tui-spec-editor/plan-card-applied-es-160-light.png 9e54d68f41ebb7b995c3f4d76b78baa1",
+        "docs/captures/tui-spec-editor/plan-card-applied-es-80-dark.png e3e555fe2960a456018042bdc42b1677",
+        "docs/captures/tui-spec-editor/plan-card-applied-es-80-light.png 47a006ed4998f51e55da16dc430fa58f",
+        "docs/captures/tui-spec-editor/plan-card-edit-waits-en-160-dark.png 0232087cfb38f42168f05316d68f6f97",
+        "docs/captures/tui-spec-editor/plan-card-edit-waits-en-160-light.png f4ce7da5b5f86ba2010f69e318bf7ca0",
+        "docs/captures/tui-spec-editor/plan-card-edit-waits-en-80-dark.png 5ca518838936ba43a917361e496c12b3",
+        "docs/captures/tui-spec-editor/plan-card-edit-waits-en-80-light.png e338ef3a556d518025263db43cea1c7f",
+        "docs/captures/tui-spec-editor/plan-card-edit-waits-es-160-dark.png 3cb0c20ebb1f6029b8c33936cfc6d744",
+        "docs/captures/tui-spec-editor/plan-card-edit-waits-es-160-light.png 62970224042aabc8025ad7b56b1bfe1f",
+        "docs/captures/tui-spec-editor/plan-card-edit-waits-es-80-dark.png 7a6c28c98e372aa21cd7ddefe765a56b",
+        "docs/captures/tui-spec-editor/plan-card-edit-waits-es-80-light.png 351ab98b0ed705b91d1e428b6a8c8545",
+        "docs/captures/tui-spec-editor/preview-en-160-dark.png 54fff12ffc30da8c0c9e0e897f92eb95",
+        "docs/captures/tui-spec-editor/preview-en-160-light.png 79480c5663a62bb8e8f09540107fcbf9",
+        "docs/captures/tui-spec-editor/preview-en-80-dark.png 470183e71206e25214feb5f53de3f83e",
+        "docs/captures/tui-spec-editor/preview-en-80-light.png 84aa49cb95599d4ade1e61f67210872c",
+        "docs/captures/tui-spec-editor/preview-es-160-dark.png 0ef4c0b43de34f34dfe308f8cf4b635a",
+        "docs/captures/tui-spec-editor/preview-es-160-light.png 107cc1787fa56cc8afdb24c4eb1d355b",
+        "docs/captures/tui-spec-editor/preview-es-80-dark.png 27ef8db4a534decd0d8f8bedf303a9cf",
+        "docs/captures/tui-spec-editor/preview-es-80-light.png 2d8962191a87485427a914c3e5df19f7"
+      ],
+      "inputs": [
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "eb3328121fbadc10b6335d79dc774bbf"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/apply-confirm-en-160-dark.png",
+          "digest": "1229305b273f933788462afb49531e8b"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/apply-confirm-en-160-light.png",
+          "digest": "ea5cd528a5e2047faa1bc0a632add8cf"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/apply-confirm-en-80-dark.png",
+          "digest": "d98b15100a37aa3b239bdb7ae7d4e086"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/apply-confirm-en-80-light.png",
+          "digest": "bb8994c3dc052f60f51bf1618e07f599"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/apply-confirm-es-160-dark.png",
+          "digest": "2ad3bff2a1e8efd98cb0515d00a25c94"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/apply-confirm-es-160-light.png",
+          "digest": "e1a68d65c7737c821d864b1e22711b20"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/apply-confirm-es-80-dark.png",
+          "digest": "6f805b9e086cbd6f8f5ef0edda7b7ebb"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/apply-confirm-es-80-light.png",
+          "digest": "507d4943fac389277d293b168ad3e946"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/editor-completion-en-160-dark.png",
+          "digest": "f8b95bfc9e89207458a304fe140380ff"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/editor-completion-en-160-light.png",
+          "digest": "a846871edd1ce149c45bcbb17356a8ce"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/editor-completion-en-80-dark.png",
+          "digest": "74a1a8e51189d047aef25f141e04a1fb"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/editor-completion-en-80-light.png",
+          "digest": "2dc02037fe64f64874afb31059127709"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/editor-completion-es-160-dark.png",
+          "digest": "85c5a1a0084959bec6dd6ba6ec72f145"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/editor-completion-es-160-light.png",
+          "digest": "39fa66276b8f72c79fe3c26b29197ec4"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/editor-completion-es-80-dark.png",
+          "digest": "7c658d72264727a9f3a84f4cb8795003"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/editor-completion-es-80-light.png",
+          "digest": "7d9fe29a6ddef2ca4d638025729e02c7"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/editor-explanation-en-160-dark.png",
+          "digest": "14153b9c2d2799864de803216d0aabee"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/editor-explanation-en-160-light.png",
+          "digest": "134eef932ddacbff788c7d44f3c5a006"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/editor-explanation-en-80-dark.png",
+          "digest": "6072e3de40c2cd08caa1a9833c927c8c"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/editor-explanation-en-80-light.png",
+          "digest": "886c3baa09fd17155ce773e37979c936"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/editor-explanation-es-160-dark.png",
+          "digest": "c6715af2314ae3a0eccc6e22ed109bfa"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/editor-explanation-es-160-light.png",
+          "digest": "2deae9ca5b541c5441ec7220d559dd8d"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/editor-explanation-es-80-dark.png",
+          "digest": "9e70eb1402e3004992ab423ff82f29ed"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/editor-explanation-es-80-light.png",
+          "digest": "0b55d39051b3e4df38e7e3a34b297726"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/editor-problem-en-160-dark.png",
+          "digest": "0f1392bc24b4b8deb1c7f0d9524f451c"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/editor-problem-en-160-light.png",
+          "digest": "251f7893ae8361211229f6c21472055c"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/editor-problem-en-80-dark.png",
+          "digest": "eb8eddd7011ce7efbde226a68f2ec6cc"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/editor-problem-en-80-light.png",
+          "digest": "01d880c83b65ea7d464cd216b3c4e4c0"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/editor-problem-es-160-dark.png",
+          "digest": "0c788a9ca10fde68f065117009e27af7"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/editor-problem-es-160-light.png",
+          "digest": "9b76501fecd736a7d946ce3c9bf27844"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/editor-problem-es-80-dark.png",
+          "digest": "2f22d144e89ec94dcdbb33442e2bb5de"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/editor-problem-es-80-light.png",
+          "digest": "44c97a2b37114c9cecb30a54e8cc3137"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/plan-card-applied-en-160-dark.png",
+          "digest": "416c474d2cac3e092e5232bc3234ce48"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/plan-card-applied-en-160-light.png",
+          "digest": "4903fad4112997f16ad0d9e92eb386d1"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/plan-card-applied-en-80-dark.png",
+          "digest": "65ca68337c7811eaab9e0fa9689b0c23"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/plan-card-applied-en-80-light.png",
+          "digest": "d74c6b9fb657472b0d3161f75482e7a6"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/plan-card-applied-es-160-dark.png",
+          "digest": "16ad486754baa5a37934d85cad655539"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/plan-card-applied-es-160-light.png",
+          "digest": "9e54d68f41ebb7b995c3f4d76b78baa1"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/plan-card-applied-es-80-dark.png",
+          "digest": "e3e555fe2960a456018042bdc42b1677"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/plan-card-applied-es-80-light.png",
+          "digest": "47a006ed4998f51e55da16dc430fa58f"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/plan-card-edit-waits-en-160-dark.png",
+          "digest": "0232087cfb38f42168f05316d68f6f97"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/plan-card-edit-waits-en-160-light.png",
+          "digest": "f4ce7da5b5f86ba2010f69e318bf7ca0"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/plan-card-edit-waits-en-80-dark.png",
+          "digest": "5ca518838936ba43a917361e496c12b3"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/plan-card-edit-waits-en-80-light.png",
+          "digest": "e338ef3a556d518025263db43cea1c7f"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/plan-card-edit-waits-es-160-dark.png",
+          "digest": "3cb0c20ebb1f6029b8c33936cfc6d744"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/plan-card-edit-waits-es-160-light.png",
+          "digest": "62970224042aabc8025ad7b56b1bfe1f"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/plan-card-edit-waits-es-80-dark.png",
+          "digest": "7a6c28c98e372aa21cd7ddefe765a56b"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/plan-card-edit-waits-es-80-light.png",
+          "digest": "351ab98b0ed705b91d1e428b6a8c8545"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/preview-en-160-dark.png",
+          "digest": "54fff12ffc30da8c0c9e0e897f92eb95"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/preview-en-160-light.png",
+          "digest": "79480c5663a62bb8e8f09540107fcbf9"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/preview-en-80-dark.png",
+          "digest": "470183e71206e25214feb5f53de3f83e"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/preview-en-80-light.png",
+          "digest": "84aa49cb95599d4ade1e61f67210872c"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/preview-es-160-dark.png",
+          "digest": "0ef4c0b43de34f34dfe308f8cf4b635a"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/preview-es-160-light.png",
+          "digest": "107cc1787fa56cc8afdb24c4eb1d355b"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/preview-es-80-dark.png",
+          "digest": "27ef8db4a534decd0d8f8bedf303a9cf"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-spec-editor/preview-es-80-light.png",
+          "digest": "2d8962191a87485427a914c3e5df19f7"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "9264d9aadf691ac35e08339efe06a2dc"
+        },
+        {
+          "role": "method",
+          "id": "look",
+          "digest": "86b979895a4a9d2a26788ffb069ff845"
+        }
+      ]
+    }
+  ]
+}
