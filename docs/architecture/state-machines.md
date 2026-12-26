@@ -1248,9 +1248,11 @@ transitions = ["Requested -> Proposed", "Proposed -> Approved", "Proposed -> Rej
 
 - **The user's edit**: only the user saves, applies and discards it; `version` refuses a write over
   another client's. While it waits the plan is not approved, a delivery is taken as good only by
-  discarding it in the same command, and Alondra does not merge on its own. Applying while the plan
+  discarding it in the same command, and Alondra does not merge on its own. It is refused with errors
+  in Probata's reading of it. Applying while the plan
   waits changes the draft; afterwards it is an amendment born `Approved`, with `by_user`, and it
-  stops an open validation round and withdraws a delivery and its merge authorizations. It is
+  stops an open validation round, retires the question of a validation that could not succeed and
+  withdraws a delivery and its merge authorizations. It is also
   refused while the agent drafts or waits on a change of the specs, while it changes the plan,
   while a merge is under way, and when a file it changes is not the one it started from.
 

@@ -583,6 +583,23 @@ belong to a component, so its id is `<component>/<decision>`. Accepted, it is wr
 supersedes at most one decision, whose file is never written again: Probata works out from the new
 record which one is in force.
 
+### The user's own edit
+
+In a project Probata reads, the user can also write the specs (`task-flow.spec-edits`,
+`task-specs-screen.spec-editor`). The edit is saved in the task apart from the proposed and approved
+specs (`TaskSpecs.edit`); the daemon serves the spec files in parts that fit a view and reads the
+edit over the task's commit for the preview and again when it is applied
+(`crates/daemon-server/src/spec_editor.rs`). Applying while the plan waits changes the draft;
+afterwards it is an amendment born approved, marked as the user's, written and checked at delivery
+like any other (`crates/domain-rules/src/rules/spec_edit_rules.rs`). The terminal editor
+(`crates/cli-tui/src/tui/spec_editor.rs`) links the Probata library for problems, completion,
+explanations and definitions while the user writes.
+
+That help needs the same Probata on both sides. `PROBATA_VERSION` is written twice, in
+`crates/view-model/src/spec_editor.rs` (what the terminal and the daemon say) and in
+`crates/spec-cli/src/probata_project.rs` (the release the CLI reports): both change with the `probata`
+revision of the `Cargo.toml` files that pin it.
+
 ### At delivery
 
 A final delivery is refused with `specs_differ` when the branch holds a spec file changed from

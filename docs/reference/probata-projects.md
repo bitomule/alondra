@@ -49,9 +49,29 @@ for it, and if the evidence changes later you are asked again.
 
 Specs are proposed with the plan and approved with it. Alondra reads the proposal with Probata over
 the task's commit and refuses it with every error by file and line. The plan's card shows each file
-whole, as text; to change one, request changes.
+whole, as text; to change one, request changes or edit it yourself, as below.
 
 A lasting decision is always kept as a Probata ADR (architecture decision record). Probata has no
 ADR of the whole project: each belongs to one component, the part of the project it decides about, and
 lives in the `adr` folder beside that component's specs. One that replaces another names it and
 leaves its file as it was.
+
+## The user's own edit
+<!-- section: task-flow.spec-edits-overview explains: task-flow.spec-edits, decision:an-edit-of-the-specs-waits-in-alondra-until-it-is-applied -->
+
+The user edits the specs of a task under way in the terminal (`task-specs-screen.md`). Alondra keeps
+one edit per task: the whole new text of each changed file and the fingerprint of the text it
+started from, at most 64 files of 128 KiB. Only the user saves, applies and discards it, and it goes
+when the task ends. Applying reads it again with Probata, and that reading is the one that counts.
+
+| When it is applied | What happens |
+|---|---|
+| The plan waits | The proposal changes and the plan still waits for approval |
+| The plan is approved | It is a change of the specs the user approved: Alondra writes it and tells the agent that the code, its tests and their marks must follow |
+| Work is being validated or waits as a delivery | The same, the validation or delivery and its merge authorizations are withdrawn, and the task goes back to the agent |
+
+It is refused, and kept, when it has errors, when a file it changes is no longer the one it started
+from, while the agent drafts a change of the specs or one waits on its card, while the agent changes
+the plan after "Request changes", and while a pull request of the task is being merged. While an
+edit waits the plan cannot be approved, Alondra does not merge on its own, and taking a final
+delivery as good asks to discard it first.
