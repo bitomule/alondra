@@ -11412,6 +11412,17 @@ fn a_plan_written_as_a_numbered_list_says_its_points() {
     assert!(card.actions.iter().any(|action| action.id.starts_with("accept:")), "{:?}", card.actions);
 }
 
+// spec: card-reading/plan-face/long-text-is-cut [unit]
+#[test]
+fn a_plan_card_cuts_long_prose_and_long_points() {
+    let (state, _) = held_plan(&format!("{}\n\n- [ ] {}\n", "a".repeat(400), "b".repeat(150)));
+    let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "card:i-1", "");
+    let why = card_of(&view).why.clone().unwrap();
+    let (prose, point) = why.split_once("\n\n- ").unwrap();
+    assert_eq!(prose, format!("{}…", "a".repeat(279)));
+    assert_eq!(point, format!("{}…", "b".repeat(99)));
+}
+
 // spec: card-reading/plan-face/nothing-to-approve [unit]
 #[test]
 fn a_plan_with_nothing_to_read_offers_no_approval() {
