@@ -21,6 +21,7 @@ pub use read_changes::{ReadChange, ReadCursor, ReadDelta};
 pub mod live_read_trace;
 mod owner;
 mod discarded_observations;
+mod edit_notices;
 pub use discarded_observations::{AdapterRefusal, DiscardReason};
 pub use owner::{OwnerTransaction, Preparer, StagedOutcome};
 pub use owner::{Refuse, carried_refusal, refuse_next};
@@ -752,6 +753,7 @@ impl DomainStore {
         tx.execute_batch(PR_BRANCHES)?;
         tx.execute_batch(MODEL_METRICS)?;
         tx.execute_batch(sdd_record::SCHEMA)?;
+        tx.execute_batch(edit_notices::SCHEMA)?;
         model_metrics::add_routing_columns(&tx)?;
         model_metrics::add_validation_columns(&tx)?;
         model_metrics::add_turn_columns(&tx)?;

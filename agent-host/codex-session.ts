@@ -1,4 +1,5 @@
 // implements: node-environment/codex-permissions
+import { askNotice, HOOK_TIMEOUT_SECONDS } from './edit-notice.js';
 import { createHash } from 'node:crypto';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { closeSync, constants, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -18,7 +19,7 @@ const VETO_TIMEOUT_SECONDS = 30;
 type OpeningStep = 'initialize' | 'account' | 'thread_resume' | 'thread_start';
 type Json = Record<string, unknown>;
 /** The Codex host hands its own veto command, as argv, to the sessions of task workers. */
-export type CodexConfiguration = HostConfiguration & { nodeVeto?: readonly string[] };
+export type CodexConfiguration = HostConfiguration & { nodeVeto?: readonly string[]; noticeHook?: readonly string[] };
 type RequestId = string | number;
 type Pending = { method: string; resolve: (value: Json) => void; reject: (error: Error) => void };
 type Asked = { id: RequestId; method: string; kind: DecisionKind; epoch: number; payload: Json; tool: string | null };
@@ -43,6 +44,7 @@ export function alondraMcpEnvironment(config: HostConfiguration): Record<string,
 }
 
 const WORKER_PERMISSIONS = 'alondra-worker';
+const NOTICE_HOOKS = [['PostToolUse', 'postToolUse'], ['PostCompact', 'postCompact']] as const;
 const PLAN_PERMISSIONS = ':read-only';
 /** Extends Codex's own workspace profile, which already keeps `.git`, `.codex` and `.agents` read-only. */
 const WORKER_PROFILE: Json = {
@@ -128,6 +130,7 @@ export class CodexSession implements HostSession {
   private native: NativeState = 'running';
   private report: StateReport;
   private readonly veto?: string;
+  private readonly notice?: string;
 
   constructor(private config: CodexConfiguration) {
     if (!config.sessionId || !/^[0-9a-f-]{36}$/.test(config.sessionId)) throw new Error('Codex conversation identity absent');
@@ -141,7 +144,9 @@ export class CodexSession implements HostSession {
     // Declared at launch so that hooks/list reports the hash Codex trusts it by; see trustedVeto.
     if (config.worker && config.nodeVeto) this.veto = hookCommand(config.nodeVeto);
     const vetoArgs = this.veto ? ['-c', `hooks.PreToolUse=[{hooks=[{type="command",command=${JSON.stringify(this.veto)},timeout=${VETO_TIMEOUT_SECONDS}}]}]`] : [];
-    this.child = spawn(config.executable, [...accountArgs, ...vetoArgs, 'app-server', '--listen', 'stdio://'], {
+    if (config.worker && config.noticeHook) this.notice = hookCommand(config.noticeHook);
+    const noticeArgs = this.notice ? NOTICE_HOOKS.flatMap(([event]) => ['-c', `hooks.${event}=[{hooks=[{type="command",command=${JSON.stringify(this.notice)},timeout=${HOOK_TIMEOUT_SECONDS}}]}]`]) : [];
+    this.child = spawn(config.executable, [...accountArgs, ...vetoArgs, ...noticeArgs, 'app-server', '--listen', 'stdio://'], {
       cwd: config.cwd, env: { ...config.env, ...(config.stateDirectory && { ALONDRA_WAIT_FILE: join(config.stateDirectory, 'wait.json') }) }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
     });
     this.child.stdout.on('data', (bytes: Buffer) => this.consume(bytes));
@@ -402,8 +407,9 @@ export class CodexSession implements HostSession {
       }
       overrides[`mcp_servers.${name}`] = { ...object(mcp[name]), enabled: true, required: true };
     }
-    const veto = await this.trustedVeto();
-    if (veto) Object.assign(overrides, { 'features.hooks': true, hooks: veto });
+    const hooks = await this.trustedHooks();
+    if (hooks) Object.assign(overrides, { 'features.hooks': true, hooks });
+    if (this.notice) void askNotice(this.config.env, { event: 'started', cwd: this.config.cwd });
     if (!this.config.orchestrator) this.confinement = await this.allowedConfinement();
     const profiled = !this.config.orchestrator && this.confinement === 'profile';
     if (profiled) overrides[`permissions.${WORKER_PERMISSIONS}`] = WORKER_PROFILE;
@@ -438,18 +444,28 @@ export class CodexSession implements HostSession {
   }
   /**
    * Codex runs a hook only when the configuration that declares it also trusts its hash, and asks
-   * nobody in an app server: the thread declares the veto with the trust Codex reported for the
-   * same declaration at launch. Without that report the calls go on unvetoed, as the user decided.
+   * nobody in an app server: the thread declares each hook with the trust Codex reported for the
+   * same declaration at launch. Without that report the calls go on without the hook, as the user
+   * decided for the veto and for the notice.
    */
-  private async trustedVeto(): Promise<Json | undefined> {
-    if (!this.veto) return undefined;
-    const command = this.veto;
+  private async trustedHooks(): Promise<Json | undefined> {
+    const declared: [event: string, listed: string, command: string, timeout: number][] = [
+      ...(this.veto ? [['PreToolUse', 'preToolUse', this.veto, VETO_TIMEOUT_SECONDS] as [string, string, string, number]] : []),
+      ...(this.notice ? NOTICE_HOOKS.map(([event, listed]): [string, string, string, number] => [event, listed, this.notice!, HOOK_TIMEOUT_SECONDS]) : []),
+    ];
+    if (!declared.length) return undefined;
     try {
       const listed = await this.rpc('hooks/list', { cwds: [this.config.cwd] });
-      const hooks = (Array.isArray(listed.data) ? listed.data : []).flatMap((entry) => Array.isArray(object(entry).hooks) ? object(entry).hooks as unknown[] : []).map(object);
-      const declared = hooks.find((hook) => hook.source === 'sessionFlags' && hook.eventName === 'preToolUse' && hook.command === command);
-      const key = text(declared?.key); const hash = text(declared?.currentHash);
-      return key && hash ? { PreToolUse: [{ hooks: [{ type: 'command', command, timeout: VETO_TIMEOUT_SECONDS }] }], state: { [key]: { trusted_hash: hash } } } : undefined;
+      const known = (Array.isArray(listed.data) ? listed.data : []).flatMap((entry) => Array.isArray(object(entry).hooks) ? object(entry).hooks as unknown[] : []).map(object);
+      const hooks: Json = {}; const state: Json = {};
+      for (const [event, name, command, timeout] of declared) {
+        const found = known.find((hook) => hook.source === 'sessionFlags' && hook.eventName === name && hook.command === command);
+        const key = text(found?.key); const hash = text(found?.currentHash);
+        if (!key || !hash) continue;
+        hooks[event] = [{ hooks: [{ type: 'command', command, timeout }] }];
+        state[key] = { trusted_hash: hash };
+      }
+      return Object.keys(state).length ? { ...hooks, state } : undefined;
     } catch { return undefined; }
   }
   private readMapping(): string | undefined {

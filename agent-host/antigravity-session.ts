@@ -1,5 +1,6 @@
 // implements: antigravity
 // implements: antigravity/boundary/reaches-google-only-through-agy
+import { antigravityChange, askNotice, installAntigravityHook } from './edit-notice.js';
 import { createHash } from 'node:crypto';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { closeSync, constants, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -375,7 +376,13 @@ export function loggedRefusal(path: string | undefined): { resetsAt?: number | n
 export type Launcher = { argvPrefix?: readonly string[] };
 
 /** One `agy acp` process for one node, in the host's own process group. Owns its stdio for its whole lifetime. */
+/** The Antigravity host hands the command of Alondra's notice hook, as argv, to the sessions of task workers. */
+export type AntigravityConfiguration = HostConfiguration & { noticeHook?: readonly string[] };
 export class AntigravitySession implements HostSession {
+  /** Without a folder of Alondra's there are no hooks: the host reports the changes and collects the notice itself. */
+  private reportsChanges = false;
+  private reported: Promise<unknown> = Promise.resolve();
+  private readonly calls = new Map<string, Json>();
   readonly finished: Promise<void>;
   /** Why the native session ended without being asked to. */
   failure?: string;
@@ -420,7 +427,7 @@ export class AntigravitySession implements HostSession {
   /** The working folder with its links resolved: the folder agy's file tools may touch without a card. */
   private root?: string;
 
-  constructor(private config: HostConfiguration, launcher: Launcher = {}) {
+  constructor(private config: AntigravityConfiguration, launcher: Launcher = {}) {
     if (!config.sessionId || !/^[0-9a-f-]{36}$/.test(config.sessionId)) throw new Error('Antigravity conversation identity absent');
     if (config.orchestrator) throw new Error('Antigravity runs Alondra nodes only');
     alondraMcpEnvironment(config);
@@ -568,6 +575,18 @@ export class AntigravitySession implements HostSession {
       }
     } catch { this.fail('native_protocol_failed'); }
   }
+  private reportChange(update: Json): void {
+    const id = text(update.toolCallId);
+    if (id === undefined) return;
+    if (update.sessionUpdate === 'tool_call') { this.calls.set(id, update); return; }
+    if (update.sessionUpdate !== 'tool_call_update' || (update.status !== 'completed' && update.status !== 'failed')) return;
+    const call = this.calls.get(id);
+    this.calls.delete(id);
+    if (!call) return;
+    const change = antigravityChange(text(call.name), { ...object(call.rawInput), ...object(call.args) }, this.config.cwd);
+    if (change === undefined || (change.event === 'edited' && update.status === 'failed')) return;
+    this.reported = this.reported.then(() => askNotice(this.config.env, change));
+  }
   private release(): void {
     try { for (const message of this.held.splice(0)) this.handle(message); }
     catch { this.fail('native_protocol_failed'); }
@@ -580,6 +599,7 @@ export class AntigravitySession implements HostSession {
       if (identified) this.request(message);
       else if (message.method === 'session/update') {
         if (this.turn && object(object(object(object(message.params).update)._meta).antigravity).turnUsage !== undefined && object(object(message.params).update).sessionUpdate === 'usage_update') this.turn.used = true;
+        if (this.reportsChanges) this.reportChange(object(object(message.params).update));
         this.config.observe({ type: 'sdk', kind: 'message', native: this.turn ? { turn_id: this.turn.id } : {}, payload: message, failures: [] });
       }
       return;
@@ -604,6 +624,14 @@ export class AntigravitySession implements HostSession {
     // agy always runs in its own sandbox; `--dangerously-skip-permissions` would run what leaves it unasked.
     this.spawnNative(env, folder ? ['acp', '--gemini-dir', folder, '--sandbox'] : ['acp', '--sandbox']);
     this.geminiDirectory = folder ?? join(text(this.config.env.HOME) ?? homedir(), '.gemini');
+    if (this.config.worker) {
+      this.reportsChanges = !folder;
+      if (folder && this.config.noticeHook) {
+        try { installAntigravityHook(folder, this.config.noticeHook); }
+        catch (error) { process.stderr.write(`edit notice: session ${this.config.sessionId}: the hook was not written: ${error instanceof Error ? error.message : String(error)}\n`); }
+      }
+      void askNotice(this.config.env, { event: 'started', cwd: this.config.cwd });
+    }
     try { this.root = realpathSync(this.config.cwd); } catch { this.root = undefined; }
     this.opening = 'initialize';
     const initialized = await this.rpc('initialize', {
@@ -781,7 +809,12 @@ export class AntigravitySession implements HostSession {
     this.pumping = true;
     try {
       const input = this.queue.shift()!;
-      const prompt = this.preamble ? `${this.preamble}\n\n${input.prompt}` : input.prompt;
+      let notice: string | undefined;
+      if (this.reportsChanges) {
+        await this.reported;
+        notice = await askNotice(this.config.env, { event: 'collect', cwd: this.config.cwd });
+      }
+      const prompt = [this.preamble, notice, input.prompt].filter((part) => part !== undefined).join('\n\n');
       this.preamble = undefined;
       const id = `alondra:${++this.sequence}`;
       const turn: Turn = { id, inputId: input.id, model: this.model, cancelled: false, used: false };
