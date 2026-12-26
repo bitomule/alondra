@@ -626,7 +626,7 @@ fn the_judgment_of_the_user_reaches_the_ledger_of_origin_as_a_persons() {
         judge_person(&project.root, &judgment).unwrap();
 
         let entry = in_origin(&project);
-        assert!(entry.contains(&format!("\"verdict\":\"{verdict}\"")) && entry.contains(&judgment.inputs), "{entry}");
+        assert!(entry.contains(&format!("\"verdict\": \"{verdict}\"")) && entry.contains(&judgment.inputs), "{entry}");
         let judged = std::fs::read_to_string(project.root.join(".probata/runs/judgements.jsonl")).unwrap();
         assert!(judged.contains("\"by\":\"person\"") && judged.contains("The total is cut"), "{judged}");
     }
@@ -645,7 +645,7 @@ fn a_judgment_origin_did_not_take_is_shared_once_when_written_again() {
     std::fs::rename(&away, &origin).unwrap();
     judge_person(&project.root, &judgment).unwrap();
 
-    assert_eq!(in_origin(&project).matches("\"verdict\":\"met\"").count(), 1);
+    assert_eq!(in_origin(&project).matches("\"verdict\": \"met\"").count(), 1);
 }
 
 // spec: task-flow/person-judgment/a-judgment-is-not-written-over-files-the-user-did-not-see [unit]
