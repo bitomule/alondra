@@ -79,6 +79,22 @@ On the realistic HOME the domain keeps at most 64 MB allocated once opened, with
 Seven simulated days in which 300 tasks start, work, deliver and end add at most 4 MB to that:
 memory follows the work in progress, not the history.
 
+## What serving the screens keeps
+<!-- section: daemon-memory.served-screens-overview explains: daemon-memory.served-screens -->
+
+A screen is drawn from a whole copy of the live data: every node with what it does, the pull
+requests and the times of the inbox. On a copy of a real HOME with 2,732 tasks one of those copies
+weighed about 17 MB, nearly all of it the nodes. The daemon keeps the live data of the last 64
+combinations of screens so that an unchanged screen is answered at once, and it used to keep the
+whole copy with each: a phone asking for its screens while the domain changed added 1.1 GB in 28
+rounds. Now it keeps only the parts, which those combinations share, and the whole copy belongs to
+the request that draws with it and is freed when that request ends. The same 28 rounds add 56 MB,
+and the memory levels off at about 65 MB from the 70th round on.
+
+The check counts allocated bytes, not time, in a process of its own: with 1,000 nodes, 24 rounds
+of the loop after the first may add at most 8 MB (today about 4.8 MB, 39 MB with the whole copies
+kept).
+
 ## How long saved tool outputs stay
 <!-- section: daemon-memory.context-retention-overview explains: daemon-memory.context-retention -->
 
