@@ -1674,6 +1674,8 @@ pub struct DomainState {
     /// rules then read only what each command writes. Neither stored nor compared.
     #[serde(skip)]
     pub swept: Swept,
+    #[serde(skip)]
+    pub(crate) open_work: crate::open_work::OpenWork,
     /// The ended tasks whose cards, validation, specs and stages are on disk only.
     #[serde(skip)]
     pub ended_details: crate::EndedDetails,
@@ -1755,6 +1757,7 @@ impl DomainState {
             lifecycle_journal: Journals::new(),
             lifecycles: LifecycleCache::default(),
             swept: Swept::default(),
+            open_work: Default::default(),
             ended_details: crate::EndedDetails::default(),
             mcp: BTreeMap::new(),
             accounts: Vec::new(),

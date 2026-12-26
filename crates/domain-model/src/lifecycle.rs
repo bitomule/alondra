@@ -1996,8 +1996,9 @@ impl DomainState {
     /// it is told. A wait for the machine no node asked for, which an older version assumed because
     /// the disk was short, holds nothing.
     pub fn end_lapsed_awaits(&mut self, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
-        let candidates: Vec<(TaskId, InteractionId)> = self.lifecycle_journal.iter()
-            .filter(|(task, _)| self.tasks.get(*task).is_some_and(|t| !t.state.terminal()))
+        let candidates: Vec<(TaskId, InteractionId)> = self.unsettled_tasks()
+            .filter(|task| !task.state.terminal())
+            .filter_map(|task| Some((&task.id, self.lifecycle_journal.get(&task.id)?)))
             .filter_map(|(task, journal)| journal.last_of(|record| match record {
                 LifecycleRecord::TurnEnded { unheard_card, awaits, .. } => Some(awaits.as_ref().map(|_| unheard_card.clone())),
                 LifecycleRecord::AwaitEnded { .. } => Some(None),
@@ -3012,8 +3013,8 @@ impl DomainState {
     /// Work after the merge a node declared under a daemon from before the lifecycle owed it: the
     /// lifecycle takes it over, so from then on only a fact ends it.
     pub fn adopt_declared_post_merge(&mut self, lifecycles: &mut Lifecycles) -> Result<()> {
-        let declared: Vec<TaskId> = self.tasks.values()
-            .filter(|t| t.wrap_up.post_merge_work.is_some() && !t.over())
+        let declared: Vec<TaskId> = self.open_tasks()
+            .filter(|t| t.wrap_up.post_merge_work.is_some())
             .map(|t| t.id.clone())
             .collect();
         for task in declared {
@@ -3030,8 +3031,8 @@ impl DomainState {
     /// ready. Each change is recorded: the wait begins, changes, or ends when they land, are
     /// cancelled out of it, or stop being its dependencies.
     pub fn record_start_waits(&mut self, lifecycles: &mut Lifecycles) -> Result<()> {
-        let open: Vec<TaskId> = self.tasks.values()
-            .filter(|t| !t.over() && !t.archived && t.agent_id.is_none())
+        let open: Vec<TaskId> = self.open_tasks()
+            .filter(|t| !t.archived && t.agent_id.is_none())
             .map(|t| t.id.clone())
             .collect();
         for task in open {
@@ -3127,8 +3128,8 @@ impl DomainState {
     /// node is over, is done now. One whose node still winds up stays delivered and closing, and
     /// so does one that still owes work after its merge, even while a move leaves it without a node.
     pub fn finish_settled_deliveries(&mut self, lifecycles: &mut Lifecycles) -> Result<()> {
-        let settled: Vec<TaskId> = self.tasks.values()
-            .filter(|t| !t.over() && !t.archived)
+        let settled: Vec<TaskId> = self.open_tasks()
+            .filter(|t| !t.archived)
             .filter(|t| self.finished(t) && !self.unanswered(&t.id) && !self.blockers(&t.id) && !self.wraps_up(t) && !self.works_after_merge(t))
             .filter(|t| self.checklist_owed(t).is_empty())
             .map(|t| t.id.clone())

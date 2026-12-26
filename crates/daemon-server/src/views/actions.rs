@@ -4288,7 +4288,7 @@ for line in sys.stdin:
             is_final: true, nothing_to_review: false, card: alondra_domain_model::CardSpec::delivery("Review the result", &[], true),
         });
         let read = domain.read();
-        let cards: Vec<Option<PrId>> = read.index().cards().iter().map(|item| {
+        let cards: Vec<Option<PrId>> = read.index().cards().into_iter().map(|item| {
             let alondra_domain_model::InboxSubject::Interaction { pr_id, .. } = &item.subject;
             pr_id.clone()
         }).collect();

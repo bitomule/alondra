@@ -207,7 +207,7 @@ impl World {
     fn every_open_delivery_offers_or_explains(&self) -> Result<(), String> {
         let index = alondra_domain_model::ReadIndex::build(&self.state);
         let live = LiveSnapshot::default();
-        for card in index.cards().iter().filter(|card| card.pending && card.kind == "delivery") {
+        for card in index.cards().into_iter().filter(|card| card.pending && card.kind == "delivery") {
             let alondra_domain_model::InboxSubject::Interaction { interaction_id, .. } = &card.subject;
             if self.state.pull_requests[&"pr".into()].state != PrState::Open {
                 continue;

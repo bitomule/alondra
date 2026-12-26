@@ -129,7 +129,7 @@ impl DomainState {
     /// what the gate held of a turn that no longer waits.
     pub fn record_running_reasons(&mut self) {
         let mut updates = vec![];
-        for task in self.tasks.values() {
+        for task in self.unsettled_tasks() {
             let turn_held = task.turn_held.filter(|_| !task.state.terminal() && self.turn_may_be_held(&task.id));
             let reason = self.in_progress(task).then(|| {
                 let reason = if turn_held == task.turn_held {

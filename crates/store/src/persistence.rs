@@ -111,13 +111,16 @@ impl<T> Replay<T> {
     }
 }
 
-/// The checks a replay ends with, for an aggregate already replayed from `initial`.
+/// The checks a replay ends with, for an aggregate already replayed from `initial`. Counting its
+/// events reads its whole history, so it is asked for only when one may have gone away; the last
+/// one is always looked at.
 pub(super) fn revalidate(
     connection: &Connection,
     scope: &AuthorityScope,
     aggregate: &TaskLifecycle,
     initial: &InputId,
     known: &mut KnownInputs,
+    count_events: bool,
 ) -> Result<()> {
     let (stored, revision) = head(connection, scope, aggregate.task())?;
     if stored != initial.as_str() {
@@ -126,16 +129,23 @@ pub(super) fn revalidate(
     let summarized: Revision = connection
         .prepare_cached("SELECT coalesce(max(revision),0) FROM lifecycle_summaries WHERE task_id=?1")?
         .query_row(params![aggregate.task().0], |row| crate::read_number(row, 0))?;
-    let (events, last): (Revision, Revision) = connection.query_row(
-        "SELECT count(*),coalesce(max(revision),?2) FROM lifecycle_events WHERE task_id=?1",
-        params![aggregate.task().0, crate::sql_number(summarized)?],
-        |row| Ok((crate::read_number(row, 0)?, crate::read_number(row, 1)?)),
-    )?;
-    if aggregate.revision() != revision || revision < summarized || (events, last) != (revision - summarized, revision) {
+    let last: Revision = connection
+        .prepare_cached("SELECT coalesce(max(revision),?2) FROM lifecycle_events WHERE task_id=?1")?
+        .query_row(params![aggregate.task().0, crate::sql_number(summarized)?], |row| crate::read_number(row, 0))?;
+    if aggregate.revision() != revision || revision < summarized || last != revision
+        || (count_events && events(connection, aggregate.task())? != revision - summarized)
+    {
         return Err(Error::journal(aggregate.task(), aggregate.revision(), None, "JournalHead", None));
     }
     known.require(connection, aggregate)?;
     verify_relations(connection, aggregate)
+}
+
+fn events(connection: &Connection, task: &TaskId) -> Result<u64> {
+    crate::measure::history_counted();
+    Ok(connection
+        .prepare_cached("SELECT count(*) FROM lifecycle_events WHERE task_id=?1")?
+        .query_row(params![task.0], |row| crate::read_number(row, 0))?)
 }
 
 fn head(connection: &Connection, scope: &AuthorityScope, task: &TaskId) -> Result<(String, Revision)> {
@@ -159,14 +169,40 @@ fn head(connection: &Connection, scope: &AuthorityScope, task: &TaskId) -> Resul
 /// however many events it stays pending for, and after each event a replay only looks at the
 /// inputs that event names: no other can have become pending.
 #[derive(Default)]
-pub(super) struct KnownInputs(BTreeSet<InputId>);
+pub(super) struct KnownInputs {
+    stored: BTreeSet<InputId>,
+    /// The revision of the aggregate whose pending inputs were all found stored.
+    found_at: Option<Revision>,
+}
 
 impl KnownInputs {
     pub(super) fn stored(&mut self, input: &InputId) {
-        self.0.insert(input.clone());
+        self.stored.insert(input.clone());
+    }
+    /// What the next transaction starts from: that the pending inputs of `aggregate` were all found
+    /// stored, without their names, which would stay in memory after the task ends.
+    pub(super) fn handed_on(&self, aggregate: &TaskLifecycle) -> Option<Self> {
+        (self.found_at == Some(aggregate.revision())).then(|| Self { stored: BTreeSet::new(), found_at: self.found_at })
+    }
+    /// The same as [`Self::require`] right after an event that names `named`: of the inputs found
+    /// before it, no other can have become pending.
+    pub(super) fn require_after(&mut self, connection: &Connection, aggregate: &TaskLifecycle, named: &[InputId]) -> Result<()> {
+        if self.found_at.is_none_or(|found| found + 1 != aggregate.revision()) {
+            return self.require(connection, aggregate);
+        }
+        self.require_named(connection, aggregate, named)?;
+        self.found_at = Some(aggregate.revision());
+        Ok(())
     }
     pub(super) fn require(&mut self, connection: &Connection, aggregate: &TaskLifecycle) -> Result<()> {
-        let unknown: BTreeSet<&InputId> = aggregate.pending_inputs().into_iter().filter(|input| !self.0.contains(*input)).collect();
+        if self.found_at != Some(aggregate.revision()) {
+            self.find_pending(connection, aggregate)?;
+            self.found_at = Some(aggregate.revision());
+        }
+        Ok(())
+    }
+    fn find_pending(&mut self, connection: &Connection, aggregate: &TaskLifecycle) -> Result<()> {
+        let unknown: BTreeSet<&InputId> = aggregate.pending_inputs().into_iter().filter(|input| !self.stored.contains(*input)).collect();
         if unknown.len() < 2 {
             for input in unknown {
                 self.look_up(connection, aggregate, input)?;
@@ -184,12 +220,12 @@ impl KnownInputs {
         if found != unknown.len() as u64 {
             return Err(Error::MissingInput);
         }
-        self.0.extend(unknown.into_iter().cloned());
+        self.stored.extend(unknown.into_iter().cloned());
         Ok(())
     }
     fn require_named(&mut self, connection: &Connection, aggregate: &TaskLifecycle, named: &[InputId]) -> Result<()> {
         for input in named {
-            if !aggregate.is_pending(input) || self.0.contains(input) {
+            if !aggregate.is_pending(input) || self.stored.contains(input) {
                 continue;
             }
             self.look_up(connection, aggregate, input)?;
@@ -204,7 +240,7 @@ impl KnownInputs {
         if !exists {
             return Err(Error::MissingInput);
         }
-        self.0.insert(input.clone());
+        self.stored.insert(input.clone());
         Ok(())
     }
 }

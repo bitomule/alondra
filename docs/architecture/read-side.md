@@ -47,6 +47,10 @@ calls with the previous snapshot). The state keeps its tasks, cards, requests an
   PRs, its lifecycle and what holds it back are as they were (`Builder::kept`), and so is the
   reading of a node whose agent and tasks all are (`Builder::node_kept`). Open work is read again
   each time: it is what changes.
+- The rules, the slots and the counts do not walk the ended tasks. The state keeps which tasks are
+  open, or ended with something left to settle, and which requests are open (`OpenWork`), and a
+  command reads those and what it wrote. A state that cannot tell what changed since reads every
+  task. Every command run in a test checks that what it kept is what a look at every task finds.
 - What the schedule says of tasks and nodes is one shared value, replaced only when the schedule is.
 
 `assert_index_matches` also builds the index on the one it checked last and requires it to equal

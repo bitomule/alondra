@@ -39,6 +39,7 @@ mod moved_task_start_tests;
 mod journal;
 pub mod journal_summary;
 mod details;
+mod open_work;
 mod persistent_map;
 mod lifecycle;
 pub mod measure;

@@ -323,7 +323,12 @@ impl Journals {
     /// The tasks whose journal in `next` holds more records than here. Journals only grow, so
     /// that is every journal `next` changed.
     pub fn grown<'a>(&'a self, next: &'a Journals) -> impl Iterator<Item = (&'a TaskId, &'a Journal)> {
-        next.iter().filter(|(task, journal)| journal.len() != self.records(task))
+        let written = next.resident.written_since(&self.resident);
+        let journals: Vec<_> = match written {
+            Some(written) => written.iter().filter_map(|task| next.resident.get_key_value(task)).collect(),
+            None => next.iter().collect(),
+        };
+        journals.into_iter().filter(|(task, journal)| journal.len() != self.records(task))
     }
 }
 

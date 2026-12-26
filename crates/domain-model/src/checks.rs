@@ -1748,8 +1748,7 @@ impl DomainState {
     pub fn derive_states_once(&mut self) -> bool {
         let cards = TaskCards::new(self);
         let updates: Vec<_> = self
-            .tasks
-            .values()
+            .unsettled_tasks()
             .filter(|t| !t.state.terminal())
             .map(|t| (t.id.clone(), self.state_within_phase(t, &cards)))
             .collect();

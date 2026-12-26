@@ -88,7 +88,7 @@ fn tracked(s: &DomainState) -> Vec<&PullRequest> {
 
 /// The PR of each card waiting for the user.
 fn cards(s: &DomainState) -> Vec<PrId> {
-    crate::ReadIndex::build(s).cards().iter().filter_map(|item| {
+    crate::ReadIndex::build(s).cards().into_iter().filter_map(|item| {
         let InboxSubject::Interaction { interaction_id, pr_id } = &item.subject;
         pr_id.clone().or_else(|| match &s.interactions[interaction_id].payload {
             InteractionPayload::Delivery { targets, .. } => targets.iter().find_map(|t| match t {

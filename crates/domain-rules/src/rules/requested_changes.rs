@@ -165,7 +165,7 @@ pub(crate) fn mark_orphans_of_the_proposal(domain: &mut DomainState, task_id: &T
 }
 
 pub(crate) fn drop_requested_changes_of_ended_tasks(domain: &mut DomainState) {
-    let ended: Vec<TaskId> = domain.tasks.values().filter(|task| task.over() && !task.specs.requested.is_empty()).map(|task| task.id.clone()).collect();
+    let ended: Vec<TaskId> = domain.unsettled_tasks().filter(|task| task.over() && !task.specs.requested.is_empty()).map(|task| task.id.clone()).collect();
     for id in ended {
         if let Some(task) = domain.tasks.get_mut(&id) {
             task.specs.requested.0.clear();

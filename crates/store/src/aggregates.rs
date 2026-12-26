@@ -15,11 +15,13 @@
 //! - a transaction inherits nothing when another connection committed (`data_version`) or the
 //!   schema changed (`schema_version`) since the cache was last given its aggregates;
 //! - an inherited aggregate is checked against the committed rows the first time a transaction
-//!   reads it: epoch, initial input, revision, events, relations and pending inputs. Any mismatch,
-//!   such as a write on this connection between two transactions, replays the task instead;
+//!   reads it: epoch, initial input, revision and relations. When this connection wrote anything
+//!   between the two transactions, its events are counted and its pending inputs looked up too. Any
+//!   mismatch replays the task instead;
+//! - the inputs a transaction found stored are inherited only when nothing was written since, on
+//!   this connection (`total_changes`) or on another: that is also what tells that no event of a
+//!   task went away, so its events are not counted on every command;
 //! - the cache belongs to one connection: it starts empty with it and is never used with another.
-//!
-//! The inputs a transaction found stored are never inherited.
 use crate::{Result, persistence::KnownInputs};
 use alondra_domain::{InputId, TaskLifecycle};
 use alondra_foundation::TaskId;
@@ -56,7 +58,11 @@ pub struct AggregateCache(Mutex<Given>, Mutex<Option<i64>>);
 #[derive(Default)]
 struct Given {
     entries: BTreeMap<TaskId, Entry>,
+    inputs: BTreeMap<TaskId, KnownInputs>,
+    uncounted: BTreeSet<TaskId>,
     version: Option<Version>,
+    /// The rows this connection had written when it committed; none when the transaction did not.
+    written: Option<u64>,
 }
 
 impl AggregateCache {
@@ -68,12 +74,12 @@ impl AggregateCache {
             crate::journal_format::verify(connection)
         }
     }
-    fn give(&self, entries: BTreeMap<TaskId, Entry>, version: Version) {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Given { entries, version: Some(version) };
+    fn give(&self, given: Given) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = given;
     }
-    fn take(&self, version: Version) -> BTreeMap<TaskId, Entry> {
+    fn take(&self, version: Version) -> Given {
         let given = std::mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner));
-        if given.version == Some(version) { given.entries } else { BTreeMap::new() }
+        if given.version == Some(version) { given } else { Given::default() }
     }
 }
 
@@ -90,6 +96,13 @@ impl Version {
         let data = connection.query_row("PRAGMA data_version", [], |row| row.get(0))?;
         Ok(Self { data, schema })
     }
+}
+
+/// What the connection looks like as a transaction is about to commit.
+#[derive(Clone, Copy)]
+pub(super) struct Committing {
+    version: Version,
+    written: u64,
 }
 
 #[derive(Clone)]
@@ -109,6 +122,8 @@ struct Inherited<'cache> {
 pub(super) struct Aggregates<'cache> {
     entries: RefCell<BTreeMap<TaskId, Entry>>,
     unchecked: RefCell<BTreeSet<TaskId>>,
+    /// The inherited tasks whose events may not be the ones their aggregate was built from.
+    uncounted: RefCell<BTreeSet<TaskId>>,
     inputs: RefCell<BTreeMap<TaskId, KnownInputs>>,
     journal_writes: Arc<AtomicU64>,
     mark: Cell<Option<Mark>>,
@@ -126,8 +141,10 @@ impl<'cache> Aggregates<'cache> {
     /// The aggregates the cache holds, when nothing committed elsewhere since it was given them.
     pub(super) fn inherit(cache: &'cache AggregateCache, connection: &Connection) -> Result<Self> {
         let version = Version::read(connection)?;
-        let entries = cache.take(version);
+        let Given { entries, inputs, uncounted, written, .. } = cache.take(version);
+        let unwritten = written == Some(connection.total_changes());
         let aggregates = Self {
+            uncounted: RefCell::new(if unwritten { uncounted } else { entries.keys().cloned().collect() }),
             unchecked: RefCell::new(entries.keys().cloned().collect()),
             inherited: Some(Inherited {
                 cache,
@@ -139,24 +156,33 @@ impl<'cache> Aggregates<'cache> {
                 given: Cell::new(false),
             }),
             entries: RefCell::new(entries),
-            inputs: RefCell::default(),
+            inputs: RefCell::new(if unwritten { inputs } else { BTreeMap::new() }),
             journal_writes: Arc::default(),
             mark: Cell::new(None),
         };
         aggregates.mark.set(Some(aggregates.mark(connection)?));
         Ok(aggregates)
     }
-    pub(super) fn version(&self, connection: &Connection) -> Result<Option<Version>> {
-        self.inherited.as_ref().map(|_| Version::read(connection)).transpose()
+    pub(super) fn committing(&self, connection: &Connection) -> Result<Option<Committing>> {
+        self.inherited.as_ref()
+            .map(|_| Ok(Committing { version: Version::read(connection)?, written: connection.total_changes() }))
+            .transpose()
     }
-    /// Called once the transaction committed, with the version it read before committing.
-    pub(super) fn give(&self, version: Option<Version>) {
-        if let (Some(inherited), Some(version)) = (&self.inherited, version) {
+    /// Called once the transaction committed, with what the connection looked like before that.
+    pub(super) fn give(&self, committing: Option<Committing>) {
+        if let (Some(inherited), Some(Committing { version, written })) = (&self.inherited, committing) {
             // A rolled-back DDL can reuse its cookie for different SQL. Publish verification
             // only after commit, and only if the schema stayed as it was verified at attach.
             *inherited.cache.1.lock().unwrap_or_else(PoisonError::into_inner) =
                 (version.schema == inherited.version.schema).then_some(version.schema);
-            inherited.cache.give(self.entries.borrow().clone(), version);
+            let entries = self.entries.take();
+            let inputs = self.inputs.take().into_iter()
+                .filter_map(|(task, known)| {
+                    let known = known.handed_on(&entries.get(&task)?.aggregate)?;
+                    Some((task, known))
+                })
+                .collect();
+            inherited.cache.give(Given { entries, inputs, uncounted: self.uncounted.take(), version: Some(version), written: Some(written) });
             inherited.given.set(true);
         }
     }
@@ -185,6 +211,7 @@ impl<'cache> Aggregates<'cache> {
     fn forget(&self) {
         self.entries.borrow_mut().clear();
         self.unchecked.borrow_mut().clear();
+        self.uncounted.borrow_mut().clear();
         self.inputs.borrow_mut().clear();
         self.mark.set(None);
     }
@@ -198,6 +225,11 @@ impl<'cache> Aggregates<'cache> {
     /// asking marks it checked.
     pub(super) fn first_read_of_inherited(&self, task: &TaskId) -> bool {
         self.unchecked.borrow_mut().remove(task)
+    }
+    /// Whether the events of the task are to be counted, once: later writes to the journal in this
+    /// transaction are watched.
+    pub(super) fn events_to_count(&self, task: &TaskId) -> bool {
+        self.uncounted.borrow_mut().remove(task)
     }
     pub(super) fn take(&self, task: &TaskId) -> Option<Entry> {
         self.entries.borrow_mut().remove(task)
@@ -231,12 +263,12 @@ impl Drop for Aggregates<'_> {
         if inherited.given.get() {
             return;
         }
-        let untouched = inherited
+        let entries = inherited
             .aggregates
             .into_iter()
             .filter_map(|(task, (aggregate, initial))| Some((task, Entry { aggregate: aggregate.upgrade()?, initial })))
             .collect();
-        inherited.cache.give(untouched, inherited.version);
+        inherited.cache.give(Given { entries, version: Some(inherited.version), ..Given::default() });
     }
 }
 

@@ -29,19 +29,24 @@ every card, and rebuilt the read index and the inbox. Telling a node took about 
 and between 19 and 41 ms on 2,300. Now each copy of the domain remembers what the command wrote,
 so comparing, checking and updating the views reads only that. Whether the running nodes are
 paused is found by looking through the tasks once for all of them, where each running node used to
-cost a look through every task. Some of the work still reads the whole domain on every command:
-the read index lists every card that waits in the inbox again, about twenty rules walk every task,
-and saving a task re-reads its history from the store.
+cost a look through every task.
+
+Most tasks ended long ago, and a command no longer reads them. The domain keeps which tasks are
+still open, or ended with something left to settle, and which requests are open; a command reads
+those and the ones it writes. A domain that cannot tell what changed since then reads every task,
+so the list only saves work and never decides what is true. Saving a task no longer counts its
+history or looks up its waiting messages again, as long as nothing else wrote to the store since
+the last command; when something did, both are checked as before. What still grows with the domain
+is the inbox: the read index lists every card that waits in it again on each command.
 
 Telling a node is held in bytes allocated, which a busy Mac does not change: on the realistic HOME
-a TellNode may allocate at most 2.5 KB more per extra task of the domain than on a HOME of 100
-tasks (today about 1.7 KB). A walk that allocates nothing would not show in that count, so the
+a TellNode may allocate at most 1.25 KB more per extra task of the domain than on a HOME of 100
+tasks (today just under 1 KB). A walk that allocates nothing would not show in that count, so the
 tasks looked at to find the task of a node are counted too: at most 10 looks per task of the
 domain, however many nodes run.
 
-Asking and answering a question is still held in time. On the realistic HOME it costs at most four
-times what it costs on a HOME of 100 tasks. That limit is a ratchet: each change that takes one of
-those walks away lowers it, until it reaches the goal of three times. Making the small HOME cheaper
+Asking and answering a question is still held in time. On the realistic HOME it costs at most three
+times what it costs on a HOME of 100 tasks (today about twice). Making the small HOME cheaper
 raises the ratio even when the realistic HOME gets no slower, so a change that removes a fixed cost
 from every command may need the limit measured again.
 
