@@ -1,5 +1,5 @@
 @spec:task-specs-screen.probata-map
-@decision:a-probata-map-holds-only-what-probata-reads
+@decision:a-map-shows-what-changes-and-always-opens
 @decision:spec-cards-open-on-their-summary
 Feature: The map of a Probata project holds what Probata reads
   In a project whose specs Probata reads, the specs opened from the plan card, from the card of a
@@ -157,10 +157,12 @@ Feature: The map of a Probata project holds what Probata reads
     Then it holds its title, its status, its mark, its body as Markdown text, and the specs and scenarios that rest on it, each leading to its node
 
   @id:files @unit
-  Scenario: Every changed file can be read whole
+  Scenario: Every changed file can be read
     Given the plan also changes "specs/probata.toml" and only the prose of the spec "Receipts"
     When the group "Files" of its map is built
-    Then it holds one node per file the plan adds, changes or removes, those two included, each with its whole text and the text it had before when it existed
+    Then it holds one node per file the plan adds, changes or removes, those two included
+    And a new or a removed file holds its whole text
+    And a changed file holds only the lines it loses, each after "-", the lines it gains, each after "+", and up to three unchanged lines around them, with "⋯" where lines are left out
 
   @id:delivery-states @unit
   Scenario Outline: In a delivery each scenario says the state Probata gives it
@@ -207,7 +209,7 @@ Feature: The map of a Probata project holds what Probata reads
   Scenario Outline: What was stored before the map shows its files as text
     Given <stored> by a version of Alondra that kept no map
     When its specs are opened by a client that announces "probata_map"
-    Then it holds no map, and its section "Specs" holds each file as its text, as it did before
+    Then it holds no map, and its section "Specs" holds each new or removed file as its whole text and each changed file as its changed lines
 
     Examples:
       | stored                                          |
@@ -218,7 +220,7 @@ Feature: The map of a Probata project holds what Probata reads
   @id:only-for-clients-that-draw-it @unit
   Scenario: A client that does not draw the map gets the files as text
     When the specs of the plan's card are opened by a client that does not announce "probata_map"
-    Then it holds no map, and its section "Specs" holds each file as its text, as it did before
+    Then it holds no map, and its section "Specs" holds each new or removed file as its whole text and each changed file as its changed lines
 
   @id:previous-engine @unit
   Scenario Outline: A project Probata does not read holds no Probata map

@@ -54,6 +54,7 @@ pub mod schedule_routes;
 pub mod sdk;
 pub mod settings_file;
 pub mod spec_reading;
+pub mod spec_sources;
 pub mod spec_worktrees;
 pub mod suite_runs;
 pub mod stored_files;

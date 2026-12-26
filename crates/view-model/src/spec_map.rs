@@ -59,6 +59,9 @@ pub enum MapKind {
     Other,
 }
 
+/// The most bytes of the map of a change of specs a screen is given whole.
+pub const MAP_BYTES: usize = 700 * 1024;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MapNode {
     pub id: String,

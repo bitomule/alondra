@@ -48,17 +48,21 @@ fn kinds<'a>(before: &[&'a str], after: &[&'a str]) -> Vec<(MapDiffKind, &'a str
     out
 }
 
-/// The diff between two versions of a file, `None` for a file that is not there; nothing when no
-/// line differs.
-pub(super) fn diff(before: Option<&str>, after: Option<&str>, lang: Lang) -> Option<MapDiff> {
+/// The lines of a diff that changed with those around them, and whether lines were left out before
+/// the first and after the last.
+struct Shown {
+    lines: Vec<MapDiffLine>,
+    cut_before: bool,
+    cut_after: bool,
+}
+
+fn shown(before: Option<&str>, after: Option<&str>) -> Option<Shown> {
     fn lines(text: Option<&str>) -> Vec<&str> {
         text.map(|text| text.lines().collect()).unwrap_or_default()
     }
     let all = kinds(&lines(before), &lines(after));
     let changed: Vec<usize> = all.iter().enumerate().filter(|(_, (kind, _))| *kind != MapDiffKind::Context).map(|(at, _)| at).collect();
-    if changed.is_empty() {
-        return None;
-    }
+    let first = changed.first()?.saturating_sub(CONTEXT);
     let mut out = vec![];
     let mut shown_until = 0;
     for at in changed {
@@ -68,7 +72,7 @@ pub(super) fn diff(before: Option<&str>, after: Option<&str>, lang: Lang) -> Opt
             continue;
         }
         if !out.is_empty() && from > shown_until {
-            out.push(MapDiffLine { kind: MapDiffKind::Gap, symbol: "⋯".into(), text: String::new() });
+            out.push(gap());
         }
         out.extend(all[from..to].iter().map(|(kind, text)| {
             let symbol = match kind {
@@ -80,5 +84,27 @@ pub(super) fn diff(before: Option<&str>, after: Option<&str>, lang: Lang) -> Opt
         }));
         shown_until = to;
     }
-    Some(MapDiff { label: t!(lang, "Diff", "Diff").into(), lines: out })
+    Some(Shown { lines: out, cut_before: first > 0, cut_after: shown_until < all.len() })
+}
+
+fn gap() -> MapDiffLine {
+    MapDiffLine { kind: MapDiffKind::Gap, symbol: "⋯".into(), text: String::new() }
+}
+
+/// The diff between two versions of a file, `None` for a file that is not there; nothing when no
+/// line differs.
+pub(super) fn diff(before: Option<&str>, after: Option<&str>, lang: Lang) -> Option<MapDiff> {
+    Some(MapDiff { label: t!(lang, "Diff", "Diff").into(), lines: shown(before, after)?.lines })
+}
+
+/// What a changed file loses, each line after «-», and gains, each after «+», with the unchanged
+/// lines around them and «⋯» where lines are left out. A file whose lines are the same is given
+/// whole.
+pub(super) fn changed_lines(before: &str, after: &str) -> String {
+    let Some(found) = shown(Some(before), Some(after)) else { return after.to_owned() };
+    let lines = found.cut_before.then(gap).into_iter().chain(found.lines).chain(found.cut_after.then(gap));
+    lines.map(|line| match line.kind {
+        MapDiffKind::Removed => format!("-{}", line.text),
+        _ => format!("{}{}", line.symbol, line.text),
+    }).collect::<Vec<_>>().join("\n")
 }

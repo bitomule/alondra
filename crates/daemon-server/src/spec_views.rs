@@ -5,6 +5,7 @@
 use crate::principal::Principal;
 use alondra_domain_model::specs::{self, path_problem, Files, SpecDirs, SpecFile, SpecFileKind, SpecMode};
 use alondra_domain_model::{AgentId, DomainError, TaskId};
+use alondra_engine_ports::spec_sources::read_sources;
 use alondra_engine_ports::Runtime;
 use probata::changes::Baseline;
 use probata::diag::Severity;
@@ -12,13 +13,12 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 pub const SCHEMA: &str = probata::view::SCHEMA;
-const MAX_DRAFT_FILES: usize = 64;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SpecViewQuery {
     pub task_id: TaskId,
-    /// The files of the draft, whole, as `propose_amendment` takes them.
+    /// The files of the draft, as `propose_amendment` takes them.
     #[serde(default)]
     pub files: Vec<SpecFile>,
     /// A component, spec or scenario to narrow the views to.
@@ -48,7 +48,9 @@ pub fn read(domain: &dyn Runtime, bearer: &str, query: SpecViewQuery) -> Result<
     let head = port.head(&root).map_err(unreadable)?;
     let rev = port.head_commit(&root).map_err(unreadable)?;
     let only = query.reference.as_deref();
-    views(&*head, &query.files, only, &rev, |draft| port.probata_views(&root, &rev, draft, only))
+    let mut files = query.files;
+    read_sources(Some((&*port, &root)), None, &mut files)?;
+    views(&*head, &files, only, &rev, |draft| port.probata_views(&root, &rev, draft, only))
 }
 
 /// The views of the specs `head` holds with `draft` over them, marked against `head`. A project
@@ -65,8 +67,8 @@ pub fn views(
         Ok((_, dirs)) => dirs,
         Err(problem) => return Err(refusal("spec_settings_unreadable", problem.located())),
     };
-    if draft.len() > MAX_DRAFT_FILES {
-        return Err(refusal("invalid_input", format!("A draft holds at most {MAX_DRAFT_FILES} files")));
+    if draft.len() > specs::MAX_SPEC_FILES {
+        return Err(refusal("invalid_input", format!("A draft holds at most {} files", specs::MAX_SPEC_FILES)));
     }
     if let Some((index, why)) = draft.iter().enumerate().find_map(|(index, file)| path_problem(&file.path).map(|why| (index, why))) {
         let mut refused = refusal("invalid_input", why);
