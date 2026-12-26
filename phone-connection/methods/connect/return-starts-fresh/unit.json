@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "340a07f6302b106a9f00c302f21515ef",
+      "fingerprint": "2f602894a745593d002bbce2c3398f26",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -104,7 +104,7 @@
         {
           "role": "implementation",
           "id": "apple/Features/Sources/Workspace/MacPresentationFeature.swift",
-          "digest": "084f1a0c28793becdb351554c01ff911"
+          "digest": "ad4b4b2017f516b64aab3fadb9080f09"
         },
         {
           "role": "implementation",
@@ -144,7 +144,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/CardDetail/CardDetailView.swift",
-          "digest": "4f93ab265452ebf27be4e70d24f52570"
+          "digest": "84642d2727c1eade97794968fa8a734c"
         },
         {
           "role": "implementation",
@@ -232,6 +232,11 @@
           "digest": "554a1c3e0ca7d8962f64b8dc5456ff39"
         }
       ]
+    },
+    {
+      "fingerprint": "340a07f6302b106a9f00c302f21515ef",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ee8f8400809defa3f8a9cc28397ba116",

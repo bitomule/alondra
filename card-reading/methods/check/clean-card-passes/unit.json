@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0d185b5107d5739aebb06fc4014c29c2",
+      "fingerprint": "48183a2242edb3a59c07624285132f58",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "apple/Features/Sources/CardDetail/CardDetailFeature.swift",
-          "digest": "44e54645829aaf5c9b326a1b460df088"
+          "digest": "ee7b7c17af3fe4be99f12d97fc212a57"
         },
         {
           "role": "implementation",
@@ -114,7 +114,7 @@
         {
           "role": "implementation",
           "id": "apple/macOS/Workspace/MacActionColumn.swift",
-          "digest": "0ea752febb5bf774d7d81f2df1863e96"
+          "digest": "67e1b723a9ae8d41f49fd92a1c5d9798"
         },
         {
           "role": "implementation",
@@ -139,12 +139,12 @@
         {
           "role": "implementation",
           "id": "apple/macOS/Workspace/MacCardView.swift",
-          "digest": "eae5551c5383a18dbbc1187e532a8c10"
+          "digest": "94569ac3e2175d2514b16f245c22a283"
         },
         {
           "role": "implementation",
           "id": "apple/macOS/Workspace/MacSectionView.swift",
-          "digest": "e5af386172ab8074ae38d974f810db45"
+          "digest": "3da0d9a56ea733d0ec3bee7b96ae7817"
         },
         {
           "role": "implementation",
@@ -159,7 +159,7 @@
         {
           "role": "implementation",
           "id": "tools/card_gallery.py",
-          "digest": "0664096ed197b85946fd6a468695ffb1"
+          "digest": "21978b38c171700a169ddd25956c4ac2"
         },
         {
           "role": "meaning",
@@ -182,6 +182,11 @@
           "digest": "200c9d564e47ad4a9c842146f41cf60a"
         }
       ]
+    },
+    {
+      "fingerprint": "0d185b5107d5739aebb06fc4014c29c2",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "183f1295121b777bc0cf2f8184827324",

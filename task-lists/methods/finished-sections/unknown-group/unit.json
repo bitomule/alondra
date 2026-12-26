@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a5cbfd85f781fb575a02086449ca644e",
+      "fingerprint": "4339a286f3576af1f8674fbf464ccdb1",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "apple/Features/Sources/Workspace/MacPresentationFeature.swift",
-          "digest": "3ded5de061f22929660dba15e57738f0"
+          "digest": "ad4b4b2017f516b64aab3fadb9080f09"
         },
         {
           "role": "implementation",
@@ -49,12 +49,12 @@
         {
           "role": "implementation",
           "id": "apple/iOS/ViewsShipping/ViewsScreenView.swift",
-          "digest": "e8bb8cbd372a25b43cae42683ac3d613"
+          "digest": "b09c13eb6edd1af91f3632c977bc22a3"
         },
         {
           "role": "implementation",
           "id": "apple/macOS/Workspace/MacServiceWorkspace.swift",
-          "digest": "c47473467a466d19b9a858e8e1be2c5c"
+          "digest": "3c761454f414cc0c5029f2937d5a23a0"
         },
         {
           "role": "implementation",
@@ -69,7 +69,7 @@
         {
           "role": "implementation",
           "id": "crates/views/src/task_lists.rs",
-          "digest": "b6aaf5d31c238c30cab00a7e53e1dcfc"
+          "digest": "636900d917c3ef76c456ad3a24208f4f"
         },
         {
           "role": "meaning",
@@ -92,6 +92,11 @@
           "digest": "fb960a7d37b9b15bf2b54672e1780b87"
         }
       ]
+    },
+    {
+      "fingerprint": "a5cbfd85f781fb575a02086449ca644e",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "4112b70c22b12321fd2105b704041caa",

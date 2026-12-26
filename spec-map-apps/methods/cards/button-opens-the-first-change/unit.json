@@ -1,0 +1,282 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "cceff0c0f02f39726635f01a3adfc49d",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "apple/Contract/Sources/SpecMap.swift",
+          "digest": "76593730decdf67e0b741fcd9a0b45dd"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Contract/Tests/FixtureContractTests.swift",
+          "digest": "1ddc0bcbdb26786fae6f04c79fb2123d"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Design/Sources/SpecMap/MapBlockView.swift",
+          "digest": "df8dfe3f94b03f5b77009392fcdb4d97"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Design/Sources/SpecMap/MapDiffView.swift",
+          "digest": "87f19c63375e75d1f5f1fda9eadc697f"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Design/Sources/SpecMap/MapFactsView.swift",
+          "digest": "cc993c4127e3f6389ccc1678d3659e5a"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Design/Sources/SpecMap/MapHeading.swift",
+          "digest": "092d5a73f374f0b8398f10d98269c200"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Design/Sources/SpecMap/MapLanesView.swift",
+          "digest": "d1b441e4161d9d9b5108b65a5a312d4c"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Design/Sources/SpecMap/MapMarkView.swift",
+          "digest": "3bf835bce1df8cba2aa779a768459964"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Design/Sources/SpecMap/MapNodeHeader.swift",
+          "digest": "a9fe551a7ce246e8e2b8833d16c1d4aa"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Design/Sources/SpecMap/MapRowView.swift",
+          "digest": "10c9e1e9b58562a3915981f1abfceba8"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Design/Sources/SpecMap/MapRowsCard.swift",
+          "digest": "b3585a489349bda8388fd702cd1ac728"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Design/Sources/SpecMap/MapSpeech.swift",
+          "digest": "7816805af5f845dac57fbceb95aca2b1"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Design/Sources/SpecMap/MapStateView.swift",
+          "digest": "af89bc4f6485d3f5def690d84d5256ad"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Design/Sources/Specs/SheetHandlers.swift",
+          "digest": "722219eee68a5ac6eed624046f5e02bd"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Design/Sources/Specs/SheetLanesView.swift",
+          "digest": "e174cfeed5e31878191ca43b8e9462ae"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/SpecMap/CardRequests.swift",
+          "digest": "5537bf3bedc3a379caacf01794faf5c2"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/SpecMap/ChangeDraftSheet.swift",
+          "digest": "e15e08c4aaef2df0408f6a2c2e688b08"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/SpecMap/ChangeRequest.swift",
+          "digest": "6c38f40fd9e8b099870f140cef334e96"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/SpecMap/ChangeRequestCard.swift",
+          "digest": "8458ec813b689fe4aac514dc886d9771"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/SpecMap/ChangeRequestControls.swift",
+          "digest": "aff4c3aaf0db78ba939c91700611cdb7"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/SpecMap/ChangeRequests.swift",
+          "digest": "5f4df44fdd4a06d4061a0c53e48f63be"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/SpecMap/ChangeRequestsBar.swift",
+          "digest": "8577aa4b1e585f031f6ecc27e0c6649d"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/SpecMap/ChangeRequestsList.swift",
+          "digest": "9aa06e133143f2289467459502c4e259"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/SpecMap/SpecMapContent.swift",
+          "digest": "d2cf9c9ff8ca6c76a79c3a2bda074c16"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/SpecMap/SpecMapDialogs.swift",
+          "digest": "bb0fc94597de64ef6f2caba8c241488e"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/SpecMap/SpecMapFeature.swift",
+          "digest": "c18857bfc27f119c8f9933198ef0f44b"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/SpecMap/SpecMapPosition.swift",
+          "digest": "173f39583df90c09e9bd474ba78c35f8"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/SpecMap/SpecMapStack.swift",
+          "digest": "058b8362ad8f4af9fb4f2476b55c89f6"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/SpecMap/SpecMapStanding.swift",
+          "digest": "88882ea6926dc0f8239d17cc585d2d39"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/SpecMap/SpecNodeContent.swift",
+          "digest": "bc7912484185e59184be9524edb16669"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/SpecMap/SpecNodeFeature.swift",
+          "digest": "86f63e1c2b8434ce476009755e77cff8"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/SpecMap/SpecSheetTitle.swift",
+          "digest": "6de9232ac0e9333514ad534ce138152e"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/SpecMap/UnreadRequestsView.swift",
+          "digest": "5fe3a0c8cf055a4a262a080b769925dd"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/ViewsUI/PassageText.swift",
+          "digest": "bd0a024d84108e5626b5addc455ef1ba"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/Workspace/DetailRoute.swift",
+          "digest": "874202172aa29b85a3dd6c47d60c6d06"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/Workspace/ViewsScreenFeature.swift",
+          "digest": "72d45fec237cc395a8bcb0fe06cfaad6"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Tests/SpecMap/SpecMapReader.swift",
+          "digest": "56dd35ad414bdf1ece470d414421744a"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Testing/Fixtures/SpecMapGallery.swift",
+          "digest": "5e2f33c6435ea2ba38d5a5615510be02"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Testing/Fixtures/SpecMapMac.swift",
+          "digest": "060b58d393a4285a60718dc9e56d8dd4"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Testing/Snapshots/Support/ScreenReader.swift",
+          "digest": "aa5f86a30fb8aeeba25c75ddfbbc23d1"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Testing/Snapshots/Support/SpecMapScreens.swift",
+          "digest": "d683105ec28b86750ddcd75c1ab08ec4"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Testing/Snapshots/Tests/SpecMapSnapshotTests.swift",
+          "digest": "a338bc19af2e46c0bf9cec405953f196"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/iOS/UI/Sources/SpecMap/SpecMapScreen.swift",
+          "digest": "cb9417e821f6ff6b2efc2156d72fed64"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/iOS/UI/Sources/SpecMap/SpecNodeMenu.swift",
+          "digest": "d4f3567b13d015f82280cb36d2d5d66e"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/iOS/UI/Sources/SpecMap/SpecNodeView.swift",
+          "digest": "98441086f66107958f993c3a7e1cc6dc"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/macOS/Workspace/SpecMap/MacSendRequestsShortcut.swift",
+          "digest": "4ca4bc3115f93ea5bef0d86bbdd46e4f"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/macOS/Workspace/SpecMap/MacSpecMapView.swift",
+          "digest": "13144f0ea8cd65ac92edb33a8b662f32"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/macOS/Workspace/SpecMap/MacSpecNodeActions.swift",
+          "digest": "5b5b9d75a0f849f6615c3898422e3bab"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/macOS/Workspace/SpecMap/MacSpecTree.swift",
+          "digest": "ffe63d7847e7be54d47ae19cc7a644b6"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/macOS/Workspace/SpecMap/MacSpecTreeRow.swift",
+          "digest": "84a838845da94df07fd920df5e3f2e2b"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "7b41016bdd2a524f1decac1a5a8dd0aa"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "apple/Features/Tests/SpecMap/SpecMapCardTests.swift",
+          "digest": "4bc19a3e7b52d178173d119f19754a7a"
+        }
+      ]
+    }
+  ]
+}

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d0b3f3274b2b626cc926e961e9f4375f",
+      "fingerprint": "e01eb078341481c451ef4a90430a8735",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "Makefile",
-          "digest": "eb4536da45f62b2b7932f2bc96f2d34b"
+          "digest": "879f6d4db09a66d9143107183b026f89"
         },
         {
           "role": "implementation",
@@ -89,7 +89,7 @@
         {
           "role": "implementation",
           "id": "docs/releasing.md",
-          "digest": "118bf285290788067ffd3670c0329cb3"
+          "digest": "350eb0a098158f1331731a186b661c11"
         },
         {
           "role": "implementation",
@@ -122,6 +122,11 @@
           "digest": "a91b6d0c22d39451b6843b13e1432321"
         }
       ]
+    },
+    {
+      "fingerprint": "d0b3f3274b2b626cc926e961e9f4375f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "41eaf6aca840822fcae92b65fa2a90fc",
@@ -430,11 +435,6 @@
     },
     {
       "fingerprint": "98b0f52bd008a424f00f23c28741e256",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "521e50d0f1784114f880da3826f07206",
       "verdict": "met",
       "evidence": []
     }

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d0ee39402aa01f4147611d67bb3228fc",
+      "fingerprint": "7607941bacee98c6592a4e5ac259a0f3",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "Makefile",
-          "digest": "eb4536da45f62b2b7932f2bc96f2d34b"
+          "digest": "879f6d4db09a66d9143107183b026f89"
         },
         {
           "role": "implementation",
@@ -89,7 +89,7 @@
         {
           "role": "implementation",
           "id": "docs/releasing.md",
-          "digest": "118bf285290788067ffd3670c0329cb3"
+          "digest": "350eb0a098158f1331731a186b661c11"
         },
         {
           "role": "implementation",
@@ -119,9 +119,14 @@
         {
           "role": "test",
           "id": "deploy/brew/tests/test_ci_release.py",
-          "digest": "95f42430dce675a745a868dd2c3c4e9a"
+          "digest": "f10087deed9ae52735afff8f9e8af8d9"
         }
       ]
+    },
+    {
+      "fingerprint": "d0ee39402aa01f4147611d67bb3228fc",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "8c3dae250b885a48a62b91bba8e00aec",
@@ -430,11 +435,6 @@
     },
     {
       "fingerprint": "c24b1ec48ba989d20ced520c06f412a0",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "434d09b4dacca231f6137bcc3495a3ca",
       "verdict": "met",
       "evidence": []
     }

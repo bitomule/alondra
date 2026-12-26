@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d6d98890d13cb1b33bd09a181c4d7fc6",
+      "fingerprint": "63b012a29a97c78e4ecc4010b6c0d88b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "Makefile",
-          "digest": "eb4536da45f62b2b7932f2bc96f2d34b"
+          "digest": "879f6d4db09a66d9143107183b026f89"
         },
         {
           "role": "implementation",
@@ -49,7 +49,7 @@
         {
           "role": "implementation",
           "id": "apple/Testing/MacSnapshots/BUILD.bazel",
-          "digest": "bb15c75236c60603d20c288d79b3605c"
+          "digest": "ebdca7197cb8ae8346e0a8d55bae4fd8"
         },
         {
           "role": "implementation",
@@ -177,6 +177,11 @@
           "digest": "47622ada51e140b55733128aaf53ae01"
         }
       ]
+    },
+    {
+      "fingerprint": "d6d98890d13cb1b33bd09a181c4d7fc6",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "605c3e48c66df6803f8b66469f983ac3",
