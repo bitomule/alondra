@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d1941a057024ed285b8657f8b113526d",
-      "verdict": "unmet",
+      "fingerprint": "47d98d2f184c12aa467533fb497ab69c",
+      "verdict": "met",
       "evidence": [],
       "inputs": [
         {
@@ -15,6 +15,11 @@
           "role": "child",
           "id": "card-reading/plan-face/five-points",
           "digest": "91a11273d4f71765418c970e73d074a51795dbfaa2d5e559353e8347bc125258"
+        },
+        {
+          "role": "child",
+          "id": "card-reading/plan-face/long-text-is-cut",
+          "digest": "59e43997031203c9e8528bb88343e19dd60683e9d0b61d7663dd98e135ed8f4d"
         },
         {
           "role": "child",
@@ -37,6 +42,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "d1941a057024ed285b8657f8b113526d",
+      "verdict": "unmet",
+      "evidence": []
     }
   ]
 }
