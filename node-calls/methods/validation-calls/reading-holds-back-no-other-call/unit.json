@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "1ac142159e2bacf0375fe76487743e56",
+      "fingerprint": "2a2079499ade4c4cb67159a87c31bff9",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,9 +34,14 @@
         {
           "role": "test",
           "id": "crates/daemon-server/src/domain_bootstrap/vertical_tests.rs",
-          "digest": "2e6b372df4400bd8abfc39adaff623dc"
+          "digest": "4f694c28e92aa0cd036d1bfe99bdca07"
         }
       ]
+    },
+    {
+      "fingerprint": "1ac142159e2bacf0375fe76487743e56",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "99e00af8e3a1dcd5b6bb4f80b159eca5",
@@ -345,11 +350,6 @@
     },
     {
       "fingerprint": "91b74e7451b89e008e80d67661bc3ebe",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "3f15dc7e4c04543a315e7f391cbd8529",
       "verdict": "met",
       "evidence": []
     }

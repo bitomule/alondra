@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "65e27e2bc7d7c87751431a2521e5b223",
+      "fingerprint": "a6756689fafe1a12cd3e0216184eab35",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,9 +34,14 @@
         {
           "role": "test",
           "id": "crates/cli-mcp/src/mcp.rs",
-          "digest": "6e01b8c300f7c2e2830475263f066092"
+          "digest": "6253276813be2c68b72807669e2ea488"
         }
       ]
+    },
+    {
+      "fingerprint": "65e27e2bc7d7c87751431a2521e5b223",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "138e20193e561a4272bdc345e0ec4c87",
@@ -345,11 +350,6 @@
     },
     {
       "fingerprint": "e8a8e632185d8ca731ec744e82586015",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "584bc8284c3f66c72dc13a6f4fc64e8a",
       "verdict": "met",
       "evidence": []
     }
