@@ -1289,6 +1289,7 @@ fn closed_request_prevents_reopening_its_terminal_task() {
 fn orchestrator() -> Actor {
     Actor::Orchestrator { generation: 0 }
 }
+// spec: task-flow/schedule-merge/request-automatic-merge-is-refused [unit]
 #[test]
 fn only_the_user_chooses_automatic_merge_for_a_request() {
     let mut s = fixture();
