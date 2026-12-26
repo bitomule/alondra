@@ -3477,6 +3477,29 @@ fn a_checklist_cites_the_rules_probata_names() {
     assert_eq!(refusal("billing/refund-twice"), "evidence_unknown_scenario");
 }
 
+fn probata_map(rules: &[(&str, &str)]) -> Option<Box<alondra_domain_model::ProbataMap>> {
+    let views: Vec<_> = rules.iter().map(|(rule, change)| serde_json::json!({ "view": "rule", "ref": rule, "change": change })).collect();
+    Some(Box::new(alondra_domain_model::ProbataMap { views: serde_json::json!({ "views": views }), ..Default::default() }))
+}
+
+#[test]
+fn a_checklist_cites_an_approved_rule_the_round_does_not_owe() {
+    let mut s = implementing();
+    must(&mut s, node("b"), ready_with(C1, probata_items(), &[]));
+    next_stage(&mut s, "c", 3);
+    let approved = s.tasks.get_mut(&TaskId::from("t")).unwrap().specs.approved.as_mut().unwrap();
+    let mut read = |rules: &[(&str, &str)]| approved.merge(&Default::default(), &specs::SpecCheck { probata: probata_map(rules), ..Default::default() }, &Default::default());
+    read(&[("billing/partial/at-once", "unchanged"), ("billing/partial/gone", "removed"), ("billing/partial/dropped", "new")]);
+    read(&[("accounts/sign-in/once", "new"), ("billing/partial/dropped", "removed")]);
+    let mut refusal = |rule: &str| exec(&mut s, node("c"), present_checked("result-1", rule)).unwrap_err().code;
+    for cited in ["billing/partial/at-once", "billing.partial/at-once", "billing/partial/at-once [unit]", "accounts/sign-in/once"] {
+        assert_eq!(refusal(cited), "validation_pending", "{cited} is a rule of the approved specs");
+    }
+    for cited in ["billing/partial/gone", "billing/partial/dropped", "billing/partial/never"] {
+        assert_eq!(refusal(cited), "evidence_unknown_scenario", "{cited}");
+    }
+}
+
 // spec: task-flow/person-judgment/an-agent-cannot-judge-it [unit]
 #[test]
 fn the_verdict_of_an_agent_is_refused_for_what_a_person_judges() {

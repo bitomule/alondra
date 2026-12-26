@@ -677,6 +677,8 @@ pub(crate) fn record_commit_reading(domain: &mut DomainState, actor: &Actor, tas
 }
 
 /// Whether `id` names a scenario of the task: one of its approved specs, or one its validation checked.
+/// In a project Probata reads, the approved specs are what it read of them, not only what a round
+/// still owed.
 pub(crate) fn task_scenario(domain: &DomainState, task_id: &TaskId, id: &str) -> bool {
     let Some(task) = domain.tasks.get(task_id) else { return false };
     let Some((spec, scenario)) = id.split_once('/') else { return false };
@@ -684,8 +686,10 @@ pub(crate) fn task_scenario(domain: &DomainState, task_id: &TaskId, id: &str) ->
         .filter(|(path, _, dirs)| dirs.kind(path) == Some(alondra_domain_model::SpecFileKind::Spec))
         .filter_map(|(path, text, _)| alondra_domain_model::specs::engine::read_spec(path, text.as_ref()?.text()?.as_bytes()).ok())
         .any(|read| read.id == spec && read.scenarios.iter().any(|s| s.id == scenario));
-    approved || task.validation.rounds.iter().flat_map(|round| &round.items).any(|item| item.cites(id))
-        || task.validation.delivered.iter().flat_map(|delivered| &delivered.specs).flat_map(|spec| &spec.scenarios).any(|s| s.id == id)
+    let named = alondra_domain_model::probata_name(id);
+    approved || task.specs.approved.as_ref().is_some_and(|approved| approved.names_rule(&named))
+        || task.validation.rounds.iter().flat_map(|round| &round.items).any(|item| item.cites(id) || item.cites(&named))
+        || task.validation.delivered.iter().flat_map(|delivered| &delivered.specs).flat_map(|spec| &spec.scenarios).any(|s| s.id == id || s.id == named)
 }
 
 /// The validations of the task's current round found not met, by subject.

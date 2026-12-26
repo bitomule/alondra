@@ -198,7 +198,7 @@ pub(crate) fn checklist_marks_cover_the_plan(domain: &DomainState, task_id: &Tas
                     return refuse("evidence_unknown_pr", "checklist", &format!("point {point}: {value} is not this task's registered PR: cite its pr_id"));
                 }
                 EvidenceKind::Scenario if !task_scenario(domain, task_id, value) => {
-                    return refuse("evidence_unknown_scenario", "checklist", &format!("point {point}: {value} is not a scenario of this task's specs: cite it as <spec>/<scenario>"));
+                    return refuse("evidence_unknown_scenario", "checklist", &format!("point {point}: {value} is not a scenario of this task's specs: cite it as <spec>/<scenario>, or in a project Probata reads as <component>/<rule>, the name `alondra spec run` prints"));
                 }
                 _ => {}
             }
