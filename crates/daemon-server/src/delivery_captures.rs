@@ -22,7 +22,13 @@ fn unreadable() -> DomainError {
     DomainError::new(UNREADABLE, "The pull request's description could not be read: deliver again in a moment.")
 }
 
+/// The description of `pr`, from the read every check of the delivery shares; asked on its own only
+/// when that read does not hold it.
 async fn description(gh: &dyn Gh, pr: &PullRequest) -> Result<String, DomainError> {
+    let url = alondra_engine_ports::github::pr_url(&pr.host, &pr.repository, pr.number);
+    if let Some(body) = gh.view(&url).await.and_then(|view| view["body"].as_str().map(str::to_owned)) {
+        return Ok(body);
+    }
     let (owner, name) = pr.repository.split_once('/').ok_or_else(unreadable)?;
     let host = alondra_domain_model::normalize_pr_host(&pr.host);
     let bytes = gh.pr_graphql(&host, owner, name, pr.number, QUERY).await.map_err(|_| unreadable())?;

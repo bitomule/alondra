@@ -1254,7 +1254,7 @@ async fn checked_producer_command<H: DomainHost>(
             _ => vec![],
         };
         let gh = host.domain().ports().github().reads.clone();
-        steps.step("checking the captures the pull request shows", crate::delivery_captures::check(host.home(), &state, &envelope.command, &gh, &evidence)).await
+        steps.step("checking the captures the pull request shows", steps.delivering(crate::delivery_captures::check(host.home(), &state, &envelope.command, &gh, &evidence))).await
             .map_err(|refusal| match (&principal, host.new_work_client()) {
                 (Principal::Agent { session_id, .. }, Some(client)) if refusal.code == crate::delivery_captures::UNREADABLE =>
                     client.held_back(&session_id.as_str().into(), &envelope.command).unwrap_or(refusal),

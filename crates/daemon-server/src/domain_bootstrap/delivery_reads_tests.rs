@@ -12,7 +12,7 @@ const NEWER: &str = "3333333333333333333333333333333333333333";
 fn in_site(number: u64, head: &str) -> Value {
     json!({"state":"OPEN", "headRefOid":head, "headRefName":format!("work-{number}"), "baseRefName":"main", "baseRefOid":ELSEWHERE,
         "fullDatabaseId":number.to_string(), "id":format!("PR_{number}"), "url":format!("https://github.com/owner/site/pull/{number}"),
-        "isDraft":false, "mergeable":"MERGEABLE", "mergeStateStatus":"CLEAN"})
+        "body":"", "isDraft":false, "mergeable":"MERGEABLE", "mergeStateStatus":"CLEAN"})
 }
 
 struct ScriptedGithub {
