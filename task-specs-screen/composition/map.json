@@ -2,86 +2,116 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "c6f291ea0962070fec9929b60b84ffc8",
+      "fingerprint": "e763af7cf626d3085e255c1af6deb67b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "task-specs-screen/map/boundary-not-kept",
-          "digest": "22fe22bb262d32ce08f23f3d133294c8938700ad91aaae6b08a3ecc00db573ab"
+          "digest": "6b5d95d2c19ebcb7c8f889c051d98e46bb4b0bd898a22cae7cd065ca1ba0856d"
         },
         {
           "role": "child",
           "id": "task-specs-screen/map/changed-boundary",
-          "digest": "607f0f81aee22911c3350205e87abbde130489ea4467d1977e57d172baddac24"
+          "digest": "5dd7cd17cc4bda5dac3165564c1192676eaf3f3c3a67e1f2060c6ed054eb9a1f"
         },
         {
           "role": "child",
           "id": "task-specs-screen/map/component-node",
-          "digest": "b7b8e93834305a90380ad2c8abdefcd33479dc0f6b0781edc64282ac67578042"
+          "digest": "b80fc4e4e93d10494035e41112d57c97c6326b327b098a2d379bb0ae0c2e5e25"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/map/diff",
+          "digest": "fc27c526e470a8b0c567401f5febefde23dc402aa8e07437173ace9ef29fd5b6"
         },
         {
           "role": "child",
           "id": "task-specs-screen/map/marks",
-          "digest": "f4361b6747e1512b27c4a76321be5ecf7983a2da385caa43a987846a69d3a0ac"
+          "digest": "50123960dc85f4acc35e90467e2e1283ac26d7f7587e70b04931ab5c6f38f07a"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/map/no-diff-without-change",
+          "digest": "5c204601a1f9f9fd7b9d85d34ecf6c057f745f0f4eb161374b1a7b99d145e137"
         },
         {
           "role": "child",
           "id": "task-specs-screen/map/only-for-clients-that-draw-it",
-          "digest": "41f752f2970994e1d4425cdd213174f6016c17e1f16a5a783934e96e76d1ba77"
+          "digest": "ed5b2f86bc8108e46e54edd3f4c3d391179fb8461826d8fc4c2a5532aa374b3c"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/map/opens-on-the-first-change",
+          "digest": "5030dba65b2dedc0b97fd046ed86cefb20678e982c1838b329e3113e8c0a0173"
         },
         {
           "role": "child",
           "id": "task-specs-screen/map/reference-as-prose",
-          "digest": "9b38a235e8194d213832bd7565ec41a88e355a3f088b58d16d5c74f6314a62cd"
+          "digest": "1924a2930f42fa65adb4d8813884886ad79654f7ff8224b5d5b66978020b06d7"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/map/rest-of-the-project",
+          "digest": "42061b2ef827d8d8886691cd764f5ecb47175f3a032b53e3c626dcbb199cc265"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/map/rest-stored-before",
+          "digest": "4fc07be4b7820fdebfbd1c006080be1b9867938df8c517b712c54e60997aed87"
         },
         {
           "role": "child",
           "id": "task-specs-screen/map/scenario-node",
-          "digest": "e1fab263f99a05b8c5e2da24f2fed815c2031a6531fb300b7f0b5fa43c571739"
+          "digest": "0fdc1b674d3d108b5dcd5dc187214b6b9986a905eeeb4afc662581b4d36881f7"
         },
         {
           "role": "child",
           "id": "task-specs-screen/map/settings-unreadable",
-          "digest": "85b0d05481ed1df32ad09dd6bcfa1b924200fb666be6885928463e5df83fc06d"
+          "digest": "1a776e1a5916993a2f18b9a5addd4620d1e65527bfa00ebfeaaaafd9292cd9c8"
         },
         {
           "role": "child",
           "id": "task-specs-screen/map/spec-node",
-          "digest": "ed78896bcd08ae6e7067d0cd45a66595f82b1e4331631319488039f477a444a9"
+          "digest": "9005f58119c61f08002087d860cdec3ade7e0702c6eed308df85dd2a2302f459"
         },
         {
           "role": "child",
           "id": "task-specs-screen/map/starts-open",
-          "digest": "e203f37c742f506a5222b5d311b52bdc9b0e198e3bf84d6d1191bd8e768558eb"
+          "digest": "d177150a715dd1b70e7877a328d1d1a18edda088e2a26ce7375a42c03111dd4b"
         },
         {
           "role": "child",
           "id": "task-specs-screen/map/summary",
-          "digest": "749ff6414cd9658771012bc5b23cd31b5fca317d3a7328e05a888d40f7359c38"
+          "digest": "d4efde7bcc4795eb1d1f4a7443d31e270b44a9072fc8f924a8660e3e06f891a4"
         },
         {
           "role": "child",
           "id": "task-specs-screen/map/summary-components",
-          "digest": "65fb092656f21f7d02ce9510f568d96188d125f80a7bc3ded8cebb75a93d6ff1"
+          "digest": "56d8f869cbe94db3c1d7bfdd897e5dc2fcf1966cd669e9a22dbde74d15bde70a"
         },
         {
           "role": "child",
           "id": "task-specs-screen/map/tree",
-          "digest": "3778c6d1787046af3c736e42cabbb429a3f9abc01e865297ad113399198d647d"
+          "digest": "4f9c881aefbe4dfae1f809851636f79bb7ee2b4713a5d430ddf995f907582261"
         },
         {
           "role": "child",
           "id": "task-specs-screen/map/validated-states",
-          "digest": "4045c973db6c26749735fad29fb3e935b64bc7018c202a2f2518a6aea3da9471"
+          "digest": "bfdbc9862b92516befc0935c3157eb9c247657ead08fce7a35965da9de9384aa"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "c6f291ea0962070fec9929b60b84ffc8",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
