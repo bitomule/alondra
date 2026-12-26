@@ -1,8 +1,9 @@
+// implements: mcp-sign-in/server-names
 //! The MCP servers as the server asks for them, through the part `McpApi` of `DomainApi`. What
 //! each server is, and how it is deleted, comes from the port `McpServers` of the agent's provider.
 use crate::sdk_backend::SdkOf as _;
 use alondra_core::options::ProjectEntry;
-use alondra_domain_model::{DomainError, McpNodeReading};
+use alondra_domain_model::{DomainError, McpNodeReading, TaskId};
 use alondra_engine_ports::Runtime;
 use alondra_engine_ports::domain_api::{McpApi, Pending};
 use alondra_engine_ports::mcp::{McpProbes, Opened, Refused, Target};
@@ -18,6 +19,10 @@ impl McpApi for Api {
 
     fn give_back<'a>(&'a self, runtime: Arc<dyn Runtime>, target: &'a Target, address: String) -> Pending<'a, Result<(), DomainError>> {
         Box::pin(crate::mcp_waits::give_back(runtime, target, address))
+    }
+
+    fn learn<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a TaskId, server: &'a str) -> Pending<'a, ()> {
+        Box::pin(crate::mcp_waits::learn(runtime, task, server))
     }
 
     fn reconnect(&self, runtime: &dyn Runtime, target: &Target) -> Result<usize, DomainError> {

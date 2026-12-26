@@ -88,3 +88,18 @@ fn connect_answers_well_before_the_apps_give_up_on_its_reply() {
     assert_eq!(ANSWER, Duration::from_secs(12));
     assert!(ANSWER + Duration::from_secs(5) <= APPS_GIVE_UP, "{ANSWER:?} leaves the apps' {APPS_GIVE_UP:?} no room");
 }
+
+// spec: mcp-sign-in/failing-calls/connect-signs-in-anew [unit]
+#[test]
+fn every_other_node_that_uses_a_server_connects_it_again_after_one_forgot_its_sign_in() {
+    use alondra_domain_model::McpNodeReading;
+    let reading = |task: &str, servers: Vec<McpServerState>| McpNodeReading { task: task.into(), agent: format!("agent-{task}").as_str().into(), generation: 1, servers, signing_in: vec![] };
+    let nodes = vec![
+        reading("t-1", vec![server("linear", McpStatus::Connected, LINEAR)]),
+        reading("t-2", vec![server("linear", McpStatus::Connected, LINEAR)]),
+        reading("t-3", vec![server("linear", McpStatus::Connected, "https://linear.internal.example.com/mcp")]),
+        reading("t-4", vec![server("files", McpStatus::Connected, "https://files.example.com")]),
+    ];
+    let key = McpServerKey::of(&server("linear", McpStatus::Connected, LINEAR));
+    assert_eq!(others_using(nodes, &key, &TaskId::from("t-1")), [TaskId::from("t-2")]);
+}

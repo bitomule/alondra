@@ -4687,6 +4687,7 @@ pub(crate) fn apply(
         Command::ReconnectMcp { task_id, server } => {
             let record = domain.mcp_reconnect_guard(actor, task_id, server)?;
             domain.decide(lifecycles, task_id, record)?;
+            mcp_reconnected(domain, task_id, server);
         }
         Command::StartMcpSignIn { task_id, server } => {
             let record = domain.mcp_sign_in_guard(actor, task_id, server)?;
@@ -4705,7 +4706,7 @@ pub(crate) fn apply(
             record_mcp_servers(domain, actor, task_id, *generation, servers)?;
             mcp_reported(domain, task_id, lifecycles)?;
         }
-        Command::WaitForMcp { task_id, server } => wait_for_mcp(domain, actor, task_id, server, effects, lifecycles)?,
+        Command::WaitForMcp { task_id, server, failing } => wait_for_mcp(domain, actor, task_id, server, failing.as_deref(), effects, lifecycles)?,
         Command::RecordMcpSignIn { task_id, generation, server, sign_in } => {
             record_mcp_sign_in(domain, actor, task_id, *generation, server, sign_in)?;
         }

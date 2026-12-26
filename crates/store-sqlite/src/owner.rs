@@ -788,12 +788,15 @@ impl<'connection> OwnerTransaction<'connection> {
     }
 
     /// Whether `servers` changes what the task's node holds of its MCP servers: init repeats them
-    /// as each prompt starts, and a repeat changes nothing.
+    /// as each prompt starts, and a repeat changes nothing. After the user had the node connect
+    /// again a server whose calls failed, its report is the news that ends the wait, even when it
+    /// says the same.
     fn mcp_changes(&self, task: &TaskId, generation: u64, servers: &[McpServerState]) -> bool {
         let state = &self.draft.state;
         let node = state.tasks.get(task).and_then(|task| task.agent_id.as_ref()).and_then(|agent| state.mcp.get(agent));
         match node {
-            Some(node) if node.generation == generation => node.merged(servers) != node.servers,
+            Some(node) if node.generation == generation => node.merged(servers) != node.servers
+                || node.recovered.values().any(|recovery| *recovery == alondra_domain_model::McpRecovery::Reconnected),
             _ => !servers.is_empty(),
         }
     }

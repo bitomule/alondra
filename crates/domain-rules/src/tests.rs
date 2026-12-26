@@ -3570,7 +3570,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::RecordToolsStarted { task_id: ids.task.into(), generation: 1 }, false),
         (Command::RecordMcpSignIn { task_id: ids.task.into(), generation: 1, server: "linear".into(), sign_in: McpSignIn::Connected }, false),
         (Command::CompleteMcpSignIn { task_id: ids.task.into(), server: "linear".into(), state: "s".into() }, false),
-        (Command::WaitForMcp { task_id: ids.task.into(), server: "linear".into() }, false),
+        (Command::WaitForMcp { task_id: ids.task.into(), server: "linear".into(), failing: None }, false),
         (Command::CompactEndedTasks { task_ids: vec![ids.task.into()] }, false),
         (Command::ClearCompleted { seen: 0 }, false),
         (Command::SetMergeMethod { method: MergeMethod::Rebase }, true),
@@ -5002,15 +5002,15 @@ fn guards_refuse_what_the_commands_refuse() {
         McpServerState { name: "files".into(), status: McpStatus::Connected, error: None, source: None, transport: None, url: None, traits: Default::default() },
     ] }).unwrap();
     let mut waiting_mcp = mcp.clone();
-    exec(&mut waiting_mcp, Actor::Agent { agent_id: "s".into() }, Command::WaitForMcp { task_id: "sdk".into(), server: "linear".into() }).unwrap();
+    exec(&mut waiting_mcp, Actor::Agent { agent_id: "s".into() }, Command::WaitForMcp { task_id: "sdk".into(), server: "linear".into(), failing: None }).unwrap();
     commands.append(&mut vec![
         Command::BeginAccountLogin { account: alondra_core::accounts::AccountKey::native(Provider::Codex), attempt: "attempt".into(), started_at: 0 },
         Command::BeginAccountLogin { account: alondra_core::accounts::AccountKey::new(Provider::Codex, alondra_core::accounts::AccountId::parse("missing").unwrap()), attempt: "attempt".into(), started_at: 0 },
         Command::CancelAccountLogin { account: alondra_core::accounts::AccountKey::native(Provider::Codex), attempt: "stale".into() },
-        Command::WaitForMcp { task_id: "sdk".into(), server: "linear".into() },
-        Command::WaitForMcp { task_id: "sdk".into(), server: "files".into() },
-        Command::WaitForMcp { task_id: "sdk".into(), server: "missing".into() },
-        Command::WaitForMcp { task_id: "t".into(), server: "linear".into() },
+        Command::WaitForMcp { task_id: "sdk".into(), server: "linear".into(), failing: None },
+        Command::WaitForMcp { task_id: "sdk".into(), server: "files".into(), failing: None },
+        Command::WaitForMcp { task_id: "sdk".into(), server: "missing".into(), failing: None },
+        Command::WaitForMcp { task_id: "t".into(), server: "linear".into(), failing: None },
         Command::RevokeTaskGrant { task_id: "sdk".into(), card: decision_card_id(&"sdk".into(), 1, 1) },
         Command::RevokeTaskGrant { task_id: "sdk".into(), card: "missing".into() },
         Command::RevokeTaskGrant { task_id: "missing".into(), card: decision_card_id(&"sdk".into(), 1, 1) },
