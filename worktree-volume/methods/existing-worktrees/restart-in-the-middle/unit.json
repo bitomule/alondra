@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f15aa5f1456dd4826613e8bb03d21a96",
+      "fingerprint": "d03bf1cb37c18fc11f5a03d2993a5e9c",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -15,6 +15,11 @@
           "role": "implementation",
           "id": "crates/cli/src/doctor/checks.rs",
           "digest": "6849aab349b8b808f38a690ad6db3ebf"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli/src/doctor/system.rs",
+          "digest": "2569cdc52e12ff6afb9a429013c1caea"
         },
         {
           "role": "implementation",
@@ -59,7 +64,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-engine/src/domain_orchestrator_tools.rs",
-          "digest": "31f03e183986f3770f01f27cbeaec2f5"
+          "digest": "fe2232cbcfca83fb363cae09fefd1409"
         },
         {
           "role": "implementation",
@@ -179,7 +184,7 @@
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/command.rs",
-          "digest": "ab941eab02098324b68b2e6d4e4b45cd"
+          "digest": "be0565840e9173e9d1a722dfb434fa50"
         },
         {
           "role": "implementation",
@@ -195,6 +200,11 @@
           "role": "implementation",
           "id": "crates/system/src/claude_trust.rs",
           "digest": "19c49d615344203ff5ec78700e7a6de6"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/src/launch_worktree.rs",
+          "digest": "6ca3fe5d0c47bcdeb0e98b11b8ce71cc"
         },
         {
           "role": "implementation",
@@ -232,6 +242,11 @@
           "digest": "2ad4970e81b4552084f56ad3662ace65"
         }
       ]
+    },
+    {
+      "fingerprint": "f15aa5f1456dd4826613e8bb03d21a96",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "8c367c52ae85cdd98f9c64a2a5d99bbd",
