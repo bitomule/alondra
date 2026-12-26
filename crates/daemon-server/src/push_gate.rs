@@ -38,7 +38,7 @@ pub(crate) async fn check(
         let Some(pr) = state.pull_requests.get(pr_id).filter(|pr| pr.state == PrState::Open) else { continue };
         match client.merge_state(pr, head, SEND_ATTEMPTS, SEND_PAUSE).await {
             Merge::Clean => {}
-            Merge::Conflicts if client.conflicts_only_in_derived_files(&state, &pr.task_id, pr).await => {}
+            Merge::Conflicts if client.conflicts_only_in_derived_files(pr).await => {}
             Merge::Conflicts => {
                 crate::client_routes::hand_back_conflicts(
                     &*client.domain,

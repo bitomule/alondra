@@ -169,6 +169,9 @@ impl MergeVerdict {
             }).collect()),
         }
     }
+    pub fn conflicts(&self) -> bool {
+        matches!(self, Self::Blocked { blockers } if blockers.contains(&MergeBlocker::Conflicts))
+    }
     pub fn mergeable() -> Self {
         Self::Mergeable { notes: vec![] }
     }

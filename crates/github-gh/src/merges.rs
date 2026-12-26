@@ -102,6 +102,9 @@ impl PrMerger for GhCli {
                 .ok_or_else(|| GhFailure::Unreadable("GitHub did not provide the repository's default branch".into()))
         }))
     }
+    fn branch_pushed(&self, pr: &PullRequest) {
+        self.changes.bump(&pr.host, &pr.repository);
+    }
     /// Like every change below, `gh` cannot check which pull request it changes: the key is the
     /// one `status` read at this address just before, in the same round.
     fn retarget<'a>(&'a self, pr: &'a PullRequest, _expected: &'a ProviderPrKey, base: &'a str) -> Pending<'a, ()> {

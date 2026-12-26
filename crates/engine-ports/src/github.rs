@@ -391,6 +391,8 @@ pub type Pending<'a, T> = Pin<Box<dyn Future<Output = Result<T, GhFailure>> + Se
 pub trait PrMerger: Send + Sync + 'static {
     fn status<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, Status>;
     fn default_branch<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, String>;
+    /// Alondra pushed the branch of `pr` with git: what was read of its repository is out of date.
+    fn branch_pushed(&self, pr: &PullRequest) { let _ = pr; }
     /// Every change takes the key the caller read at the PR's current address in this same round:
     /// an address that answers with another pull request is [`GhFailure::IdentityMismatch`] and
     /// changes nothing.
@@ -446,6 +448,7 @@ impl PrMerger for Arc<dyn PrMerger> {
     fn verdict<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, MergeVerdict> { (**self).verdict(pr) }
     fn verdicts<'a>(&'a self, prs: &'a [PullRequest]) -> Pending<'a, Vec<Result<MergeVerdict, GhFailure>>> { (**self).verdicts(prs) }
     fn default_branch<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, String> { (**self).default_branch(pr) }
+    fn branch_pushed(&self, pr: &PullRequest) { (**self).branch_pushed(pr) }
     fn retarget<'a>(&'a self, pr: &'a PullRequest, expected: &'a ProviderPrKey, base: &'a str) -> Pending<'a, ()> { (**self).retarget(pr, expected, base) }
     fn status<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, Status> { (**self).status(pr) }
     fn merge<'a>(&'a self, pr: &'a PullRequest, expected: &'a ProviderPrKey, head: &'a str, method: MergeMethod) -> Pending<'a, ()> {
@@ -472,6 +475,7 @@ impl<T: PrMerger> PrMerger for Arc<T> {
     fn verdict<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, MergeVerdict> { (**self).verdict(pr) }
     fn verdicts<'a>(&'a self, prs: &'a [PullRequest]) -> Pending<'a, Vec<Result<MergeVerdict, GhFailure>>> { (**self).verdicts(prs) }
     fn default_branch<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, String> { (**self).default_branch(pr) }
+    fn branch_pushed(&self, pr: &PullRequest) { (**self).branch_pushed(pr) }
     fn retarget<'a>(&'a self, pr: &'a PullRequest, expected: &'a ProviderPrKey, base: &'a str) -> Pending<'a, ()> { (**self).retarget(pr, expected, base) }
     fn status<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, Status> { (**self).status(pr) }
     fn merge<'a>(&'a self, pr: &'a PullRequest, expected: &'a ProviderPrKey, head: &'a str, method: MergeMethod) -> Pending<'a, ()> {

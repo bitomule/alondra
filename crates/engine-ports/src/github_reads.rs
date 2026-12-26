@@ -120,9 +120,13 @@ impl<K: Ord, V: Clone> Memo<K, V> {
         Began { generation: self.changes.generation(host, repository), moment: Moment::now() }
     }
 
-    /// Keeps what the read that `began` answered.
+    /// Keeps what the read that `began` answered, unless one that started later answered already.
     pub fn keep(&self, host: &str, repository: &str, began: Began, key: K, value: V) {
-        self.entries.lock_or_recover("the memory of reads").insert((repository_key(host, repository), key), (began, value));
+        let mut entries = self.entries.lock_or_recover("the memory of reads");
+        let key = (repository_key(host, repository), key);
+        if entries.get(&key).is_none_or(|(kept, _)| kept.moment <= began.moment) {
+            entries.insert(key, (began, value));
+        }
     }
 
     /// What was read, or `read` when `reuse` admits nothing current. Only a read that worked is kept.
@@ -220,5 +224,14 @@ mod tests {
         let moment = Moment::now();
         memo.keep("github.com", "owner/site", began, 7, "slow".to_owned());
         assert_eq!(memo.recall("github.com", "owner/site", &7, Reuse::After(moment)), None);
+    }
+
+    #[test]
+    fn a_read_that_started_earlier_never_replaces_the_answer_of_a_later_one() {
+        let memo: Memo<u64, String> = Memo::new(Arc::new(Changes::default()));
+        let (earlier, later) = (memo.begin("github.com", "owner/site"), memo.begin("github.com", "owner/site"));
+        memo.keep("github.com", "owner/site", later, 7, "computing".to_owned());
+        memo.keep("github.com", "owner/site", earlier, 7, "clean".to_owned());
+        assert_eq!(memo.recall("github.com", "owner/site", &7, Reuse::Any).as_deref(), Some("computing"));
     }
 }

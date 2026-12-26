@@ -13,6 +13,9 @@ pub const DERIVED_ATTRIBUTE: &str = "alondra-derived";
 pub struct RefreshRequest {
     /// The task's own worktree. Unless the branch is restacked it is checked out at `head`.
     pub worktree: PathBuf,
+    /// `worktree` is the project's repository instead, because the task's folder is released: an
+    /// update can be planned from it, to tell what it would bring, and never published.
+    pub released: bool,
     /// The branch the pull request merges into, as named on the remote.
     pub base: String,
     /// The pull request's branch on the remote.
@@ -59,6 +62,8 @@ pub trait BranchRefresher: Send + Sync {
     /// Pushes `refresh` to the remote branch only while it is still at `request.head`, then moves
     /// the worktree to it. On an error the remote and the worktree are as they were.
     fn publish(&self, request: &RefreshRequest, refresh: &Refresh) -> Result<(), String>;
+    /// The commit `head_ref` is at on the remote of `worktree`, as git says, or `None` without it.
+    fn remote_head(&self, worktree: &Path, head_ref: &str) -> Result<Option<String>, String>;
     /// What the spec engine lists as not validated at `commit`, read in `worktree`: for a branch that
     /// was delivered with nothing owed, the entries the base's derived files made expire.
     fn expired(&self, worktree: &Path, commit: &str) -> Result<Owed, String>;
@@ -104,6 +109,10 @@ impl Claims {
     pub fn claim(&self, pr: &alondra_domain_model::PrId) -> Option<Claim<'_>> {
         let free = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(pr.clone());
         free.then(|| Claim { claims: self, pr: pr.clone() })
+    }
+
+    pub fn claimed(&self, pr: &alondra_domain_model::PrId) -> bool {
+        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains(pr)
     }
 }
 

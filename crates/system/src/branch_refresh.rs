@@ -15,6 +15,7 @@ use std::io::Read;
 use std::path::Path;
 use std::process::Stdio;
 use alondra_foundation::outside::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -58,6 +59,10 @@ impl BranchRefresher for GitBranchRefresher {
         git(root, &["reset", "--quiet", "--keep", &refresh.new_head]).map(|_| ())
     }
 
+    fn remote_head(&self, worktree: &Path, head_ref: &str) -> Result<Option<String>, String> {
+        remote_head(worktree, head_ref)
+    }
+
     fn expired(&self, worktree: &Path, commit: &str) -> Result<Owed, String> {
         let files = crate::spec_worktree::GitSpecWorktrees.commit(worktree, commit)?;
         match specs::mode(&*files) {
@@ -88,7 +93,9 @@ fn plan(request: &RefreshRequest) -> Result<Planned, String> {
     if !request.merged_below.is_empty() {
         return restack(root, request);
     }
-    if let Err(reason) = at_head(root, &request.head) {
+    if request.released {
+        fetch_tip(root, &request.head_ref)?;
+    } else if let Err(reason) = at_head(root, &request.head) {
         return Ok(Planned::Unavailable(reason));
     }
     let base_tip = fetch_tip(root, &request.base)?;
@@ -165,10 +172,15 @@ fn restack(root: &Path, request: &RefreshRequest) -> Result<Planned, String> {
     })
 }
 
-/// The tip of `branch` on the remote, fetched.
+/// The tip of `branch` on the remote, fetched. Of several fetches that find it moved at once git
+/// lets one write it and fails the others, which find it already written when they fetch again.
 fn fetch_tip(root: &Path, branch: &str) -> Result<String, String> {
     let tracking = format!("refs/remotes/{REMOTE}/{branch}");
-    let fetched = run_git(root, &["fetch", "--quiet", "--no-tags", REMOTE, &format!("+refs/heads/{branch}:{tracking}")], &[], NETWORK_LIMIT)?;
+    let fetch = || run_git(root, &["fetch", "--quiet", "--no-tags", REMOTE, &format!("+refs/heads/{branch}:{tracking}")], &[], NETWORK_LIMIT);
+    let mut fetched = fetch()?;
+    if !fetched.success && failure("fetch", &fetched).contains("cannot lock ref") {
+        fetched = fetch()?;
+    }
     if !fetched.success {
         return Err(failure("fetch", &fetched));
     }
@@ -281,12 +293,19 @@ fn resolve(root: &Path, merged: &Merged, side: &str, task: &TaskChange, derived:
     if !foreign.is_empty() {
         return Ok(Err(foreign));
     }
-    let index = line(&git(root, &["rev-parse", "--path-format=absolute", "--git-path", "alondra-refresh-index"])?);
+    let index = private_index(root)?;
     let _ = std::fs::remove_file(&index);
     let result = rewrite(root, &index, merged, side, task, derived);
     let _ = std::fs::remove_file(&index);
     taken.extend(merged.conflicted.iter().cloned());
     result.map(Ok)
+}
+
+/// An index of its own for each update: two that are built at once in a worktree never share one.
+fn private_index(root: &Path) -> Result<String, String> {
+    static BUILT: AtomicU64 = AtomicU64::new(0);
+    let name = format!("alondra-refresh-index-{}", BUILT.fetch_add(1, Ordering::Relaxed));
+    Ok(line(&git(root, &["rev-parse", "--path-format=absolute", "--git-path", &name])?))
 }
 
 /// Every conflicted path as `side` has it, except what the task deleted, which stays deleted, and

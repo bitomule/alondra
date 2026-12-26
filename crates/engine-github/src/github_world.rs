@@ -21,8 +21,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 
 impl Pr {
-    /// What GitHub says of merging it: a required check that failed blocks a merge nothing else does.
+    /// What GitHub says of merging it: a conflict blocks it whatever else does, and a required check
+    /// that failed blocks a merge nothing else does.
     fn answered_verdict(&self) -> MergeVerdict {
+        if self.merge_state == MergeState::Conflicting {
+            return MergeVerdict::Blocked { blockers: vec![MergeBlocker::Conflicts] };
+        }
         let failed: Vec<MergeBlocker> = match &self.checks {
             Checks::Failed(names) => names.iter().filter(|name| self.required.contains(name))
                 .map(|name| MergeBlocker::RequiredCheckFailing { name: name.clone() }).collect(),

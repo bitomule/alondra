@@ -237,6 +237,25 @@ async fn the_merger_looks_at_a_pull_request_twenty_times_and_asks_github_once() 
     assert_eq!(world.spent().by_origin.get(&Origin::Merger), Some(&1));
 }
 
+// spec: branch-update/delivered-pr/accepted-merges-without-the-node [unit]
+#[tokio::test]
+async fn once_alondra_pushes_a_branch_the_merger_asks_github_for_its_new_head() {
+    let world = World::new();
+    let (pr, other) = (followed(1, HEAD), followed(2, HEAD));
+    async fn read(world: &World, pr: &PullRequest) -> String {
+        counted_as(Origin::Merger, async { PrMerger::status(&world.gh, pr).await.unwrap().head }).await
+    }
+    counted_as(Origin::Watcher, world.gh.observe_many("github.com", "owner/site", &[1, 2])).await.unwrap();
+    assert_eq!(read(&world, &pr).await, HEAD);
+    world.set("graphql", &repository(|number| (if number == 1 { NEW_HEAD } else { HEAD }.into(), false)));
+    world.set("view", &pull(1, NEW_HEAD, false).to_string());
+    assert_eq!(read(&world, &pr).await, HEAD, "nothing has said the repository changed");
+    world.gh.branch_pushed(&pr);
+    assert_eq!(read(&world, &pr).await, NEW_HEAD);
+    counted_as(Origin::Watcher, world.gh.observe_many("github.com", "owner/site", &[1, 2])).await.unwrap();
+    assert_eq!((read(&world, &pr).await, read(&world, &other).await), (NEW_HEAD.to_owned(), HEAD.to_owned()));
+}
+
 // spec: github-reads/events/repository-rules-are-asked-once [unit]
 #[tokio::test]
 async fn the_rules_of_a_branch_are_asked_once_however_often_the_merger_looks() {
