@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a52aaec21f61feb3e56684c58a6a62be",
+      "fingerprint": "148f576e8ef17dc71d69211f482d0564",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/engine_tests/orchestrator_accounts_tests.rs",
-          "digest": "5169338fb156573a958af6472d077107"
+          "digest": "639e1f87fb7a4cc70f3a7e8dfcd26c0d"
         },
         {
           "role": "implementation",
@@ -87,6 +87,11 @@
           "digest": "79646402a9137a8be59718a18a4e8083"
         }
       ]
+    },
+    {
+      "fingerprint": "a52aaec21f61feb3e56684c58a6a62be",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "58742eef2cc1a5d3d877279e87038795",
@@ -395,11 +400,6 @@
     },
     {
       "fingerprint": "f9b234f1c8b22fbbaa1ccb711c0b2fcf",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "91bc1ea51325607b59f27eb8461c97b0",
       "verdict": "met",
       "evidence": []
     }
