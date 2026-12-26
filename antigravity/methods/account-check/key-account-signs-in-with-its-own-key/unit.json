@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d3017f783aec2ef6a54abd8488389e0b",
+      "fingerprint": "9984ff3862bad2159fc5ed72f276e785",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "agent-host/BUILD.bazel",
-          "digest": "04ded0c67716a00e1ba84cadcaf89d0c"
+          "digest": "8da70e6ef2863063285e2ba216b47035"
         },
         {
           "role": "implementation",
@@ -134,7 +134,7 @@
         {
           "role": "test",
           "id": "crates/daemon-engine/src/accounts_tests.rs",
-          "digest": "bfe331f2e0ff718673ca7195e0da5efe"
+          "digest": "bb1561c7827b66cede4adcc4e8d21a41"
         },
         {
           "role": "test",
@@ -142,6 +142,11 @@
           "digest": "228022ddc9307ac3879005e9fdd006b4"
         }
       ]
+    },
+    {
+      "fingerprint": "d3017f783aec2ef6a54abd8488389e0b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ca886d4d61d6a8c80c038528ba2e8b61",
@@ -450,11 +455,6 @@
     },
     {
       "fingerprint": "ef954133a153f9ef257689998d70d85c",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "34854804ae275c98edc88d25a8977e7f",
       "verdict": "met",
       "evidence": []
     }

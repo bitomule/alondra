@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d46c3d38bd15cae056bba1c507849596",
+      "fingerprint": "82e68916acfc364a49b04c06ee2c5abe",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "crates/spec-cli/src/lib.rs",
-          "digest": "889185352c74d18d4f18c25499170e6c"
+          "digest": "63a78cdc925285aad6d14b7d5a485e07"
         },
         {
           "role": "implementation",
@@ -84,7 +84,7 @@
         {
           "role": "implementation",
           "id": "docs/on-your-mac.md#What Alondra does on your Mac > Programs installed and started",
-          "digest": "252dc56e24598fa1a8ae5fce5f234d60"
+          "digest": "9b8b66a88a1161f964edf50dc1e2121f"
         },
         {
           "role": "meaning",
@@ -107,6 +107,11 @@
           "digest": "5d3898f9acd5599828b8e5944af714f9"
         }
       ]
+    },
+    {
+      "fingerprint": "d46c3d38bd15cae056bba1c507849596",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f377699d524ecb0b71c0a0a8e7cbc3c1",

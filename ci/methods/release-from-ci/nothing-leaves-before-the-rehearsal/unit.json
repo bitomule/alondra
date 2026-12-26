@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "64371d822b2d35477909eeda746a0c12",
+      "fingerprint": "1aeabb1f7b0e9bfc70c115b7efc0dc7e",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "Makefile",
-          "digest": "879f6d4db09a66d9143107183b026f89"
+          "digest": "c57ee8c4644725b859ad949321baaff2"
         },
         {
           "role": "implementation",
@@ -94,7 +94,7 @@
         {
           "role": "implementation",
           "id": "docs/on-your-mac.md#What Alondra does on your Mac > Programs installed and started",
-          "digest": "252dc56e24598fa1a8ae5fce5f234d60"
+          "digest": "9b8b66a88a1161f964edf50dc1e2121f"
         },
         {
           "role": "implementation",
@@ -104,7 +104,7 @@
         {
           "role": "implementation",
           "id": "tools/BUILD.bazel",
-          "digest": "5d46f8952c9417314ce2a6c31bd9bf25"
+          "digest": "2a5c57152998ca234967aa84cc7bdcb1"
         },
         {
           "role": "implementation",
@@ -137,6 +137,11 @@
           "digest": "38803e96d9dca266b0fc733fffdc1712"
         }
       ]
+    },
+    {
+      "fingerprint": "64371d822b2d35477909eeda746a0c12",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "487153e1fc6fa10df30491d983c40af3",
@@ -445,11 +450,6 @@
     },
     {
       "fingerprint": "738052bfd7888058bbc9f2de85015755",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "2dc7be8f5c1bfd43cf411ffaa47d2173",
       "verdict": "met",
       "evidence": []
     }

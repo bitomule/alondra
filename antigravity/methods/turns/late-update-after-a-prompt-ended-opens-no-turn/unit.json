@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "898bb0aad59c786c5b8ec73a937c8a74",
+      "fingerprint": "391bd0ec4d9db8cdbfc66c6f5e2af83d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "agent-host/BUILD.bazel",
-          "digest": "04ded0c67716a00e1ba84cadcaf89d0c"
+          "digest": "8da70e6ef2863063285e2ba216b47035"
         },
         {
           "role": "implementation",
@@ -137,6 +137,11 @@
           "digest": "2812785d134e88015680c4ea792b22ed"
         }
       ]
+    },
+    {
+      "fingerprint": "898bb0aad59c786c5b8ec73a937c8a74",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a1ce575873658596be0283187f0a60ea",
@@ -445,11 +450,6 @@
     },
     {
       "fingerprint": "fb52a6fdf2425a09e70283b60394617b",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "3506c4a183505bafdfc2f0ad6bbb94ce",
       "verdict": "met",
       "evidence": []
     }

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "82f8ad6818b18a51131005e3375296ad",
+      "fingerprint": "7d2a7d7fce90885b5bd044d488d534ef",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "Makefile",
-          "digest": "879f6d4db09a66d9143107183b026f89"
+          "digest": "c57ee8c4644725b859ad949321baaff2"
         },
         {
           "role": "implementation",
@@ -44,7 +44,7 @@
         {
           "role": "implementation",
           "id": "tools/BUILD.bazel",
-          "digest": "5d46f8952c9417314ce2a6c31bd9bf25"
+          "digest": "2a5c57152998ca234967aa84cc7bdcb1"
         },
         {
           "role": "implementation",
@@ -77,6 +77,11 @@
           "digest": "b3a65484d3b5eb5aa285a81449ebc078"
         }
       ]
+    },
+    {
+      "fingerprint": "82f8ad6818b18a51131005e3375296ad",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "0a15c7003b6e51f0e9dcb2efa7e72c5c",
@@ -385,11 +390,6 @@
     },
     {
       "fingerprint": "71ad98414e04ee0abf43e01afe227e1f",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "8237df4a5be253846ded9d2299bf12f4",
       "verdict": "met",
       "evidence": []
     }

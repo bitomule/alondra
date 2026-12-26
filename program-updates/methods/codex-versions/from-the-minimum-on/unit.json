@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "aecc82407acc630e8ccef874e769506a",
+      "fingerprint": "519f610f48edbe662fc20e7ced11288a",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "agent-host/session.ts",
-          "digest": "ba0413c3f3b710cbfda1becc564da9de"
+          "digest": "d2662748747bdaff3bcfe5df79fc0547"
         },
         {
           "role": "implementation",
@@ -74,7 +74,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-orchestrator/src/domain_orchestrator.rs",
-          "digest": "5ea602c1bb4cb534accf5138efa8204e"
+          "digest": "26fbb207d2d15a250ab5f02cae1200c7"
         },
         {
           "role": "implementation",
@@ -119,9 +119,19 @@
         {
           "role": "test",
           "id": "crates/core/src/codex_account.rs",
-          "digest": "a92fc6ea2eba62641cdb4033d0bf4f41"
+          "digest": "909b41f2028db40ec0bfed2cee715b17"
+        },
+        {
+          "role": "test",
+          "id": "crates/engine-kernel-api/src/sdk_backend.rs",
+          "digest": "df63c10e98da898287418ca35e501bb4"
         }
       ]
+    },
+    {
+      "fingerprint": "aecc82407acc630e8ccef874e769506a",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }

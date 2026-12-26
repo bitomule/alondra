@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ba747b5e9ce1aa9aac2bfd0b4e0ab9ab",
+      "fingerprint": "12e57331b4b6c6dde7258d5fdd8ab572",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -49,9 +49,14 @@
         {
           "role": "test",
           "id": "agent-host/codex-session.test.mjs",
-          "digest": "0a770fc30bfd456424c9fb0adbf0faa3"
+          "digest": "2aa6aa862ad97631b0dde302453828bd"
         }
       ]
+    },
+    {
+      "fingerprint": "ba747b5e9ce1aa9aac2bfd0b4e0ab9ab",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a9c9ec1c3bc1937f30f7672056cf5254",

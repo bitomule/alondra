@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9d393d4437dbde7d99ec5b9dea9984d4",
+      "fingerprint": "f6521b7a95d1758c2cdd27bfef7401a3",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "agent-host/session.ts",
-          "digest": "ba0413c3f3b710cbfda1becc564da9de"
+          "digest": "d2662748747bdaff3bcfe5df79fc0547"
         },
         {
           "role": "implementation",
@@ -74,7 +74,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-orchestrator/src/domain_orchestrator.rs",
-          "digest": "5ea602c1bb4cb534accf5138efa8204e"
+          "digest": "26fbb207d2d15a250ab5f02cae1200c7"
         },
         {
           "role": "implementation",
@@ -119,7 +119,7 @@
         {
           "role": "test",
           "id": "crates/daemon-engine/src/accounts_tests.rs",
-          "digest": "1aec1cdbeb27e24fd9b8f0d77753e38c"
+          "digest": "bb1561c7827b66cede4adcc4e8d21a41"
         },
         {
           "role": "test",
@@ -129,9 +129,14 @@
         {
           "role": "test",
           "id": "crates/engine-orchestrator/src/orchestrator_codex.rs",
-          "digest": "7be5071090cc385a578802a7238a3cae"
+          "digest": "83eced2d73a6f78e76337d1cff6a52b2"
         }
       ]
+    },
+    {
+      "fingerprint": "9d393d4437dbde7d99ec5b9dea9984d4",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
