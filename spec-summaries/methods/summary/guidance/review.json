@@ -2,19 +2,19 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ced2ba5bccbd498666a7a1fc00cba9fb",
+      "fingerprint": "65094f0a05cfdaa259bdcdf982cc2509",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "code",
           "id": "crates/cli-mcp/src/mcp.rs",
-          "digest": "879249ffcb8ab55647e69083e743ba15"
+          "digest": "59f70e3d8ad93e9570e89122d842d825"
         },
         {
           "role": "code",
           "id": "crates/daemon-server/Cargo.toml",
-          "digest": "37d4be5b5907d366f2f36550937af13d"
+          "digest": "e6c09209dc84ed573647d59cc7f34920"
         },
         {
           "role": "code",
@@ -24,7 +24,7 @@
         {
           "role": "code",
           "id": "crates/daemon-server/src/spec_views.rs",
-          "digest": "9d3e8631f9f9453233241e99e9d80483"
+          "digest": "df537e4bd6d69b2786361c791e87b643"
         },
         {
           "role": "code",
@@ -54,7 +54,7 @@
         {
           "role": "code",
           "id": "plugin/skills/spec-design/SKILL.md#Designing the specs of a plan > 5. Write the summary the user reads",
-          "digest": "ffa4bcae34cba7c91cb3a41ef4564843"
+          "digest": "0569b313e8337cab0c875f6db6fff2ad"
         },
         {
           "role": "code",
@@ -77,6 +77,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "ced2ba5bccbd498666a7a1fc00cba9fb",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "38e499c754a785c0a2aaf7804de174ca",
