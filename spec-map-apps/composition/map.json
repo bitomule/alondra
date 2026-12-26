@@ -1,0 +1,82 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "438462f68380fa8e845f572cae388fb4",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-map-apps/map/actions-of-a-node",
+          "digest": "3a646541e15a7dd1fb15b896af7f8bd6ae5f3c57850acb0e331844040c989b1a"
+        },
+        {
+          "role": "child",
+          "id": "spec-map-apps/map/before-and-now",
+          "digest": "87e4b8c4ee7e1575ef17494f4c8c12daa6a859d5a6711fd887e54e161ea176e2"
+        },
+        {
+          "role": "child",
+          "id": "spec-map-apps/map/delivery-node",
+          "digest": "cd976d3a862b648f2b8f78c7f13f260157a6b0ad040528730c7531142f775365"
+        },
+        {
+          "role": "child",
+          "id": "spec-map-apps/map/iphone-reaches-every-node",
+          "digest": "327580159504433be97aec60ce02034e90f5024bf7de6a50af4228bd138f12a8"
+        },
+        {
+          "role": "child",
+          "id": "spec-map-apps/map/iphone-stack",
+          "digest": "336a88ea582372cf57f25f706e59a951a1924c4c580fd2ede392f4bb1a63ee37"
+        },
+        {
+          "role": "child",
+          "id": "spec-map-apps/map/mac-sidebar",
+          "digest": "a6c618f5db91e35f43a4d7914455c6b7299bf9bc4e25ada71219e61548fa14f7"
+        },
+        {
+          "role": "child",
+          "id": "spec-map-apps/map/marks-and-words",
+          "digest": "173677a0f531ab053808efe0683466228052e1ee71ff42f7341c34ce30559a3d"
+        },
+        {
+          "role": "child",
+          "id": "spec-map-apps/map/moving-asks-nothing",
+          "digest": "5523224a7d396797c62d39e16cb024753ebbbeb61c34c0a9ff98276298febc60"
+        },
+        {
+          "role": "child",
+          "id": "spec-map-apps/map/node-content",
+          "digest": "5d548452e12f9261a55fc6069b19e754adbdc545b82febef0d7a8afaffbb5118"
+        },
+        {
+          "role": "child",
+          "id": "spec-map-apps/map/rest-of-the-project",
+          "digest": "fcd5c6dfbeb0f260bf1003f5fa521ac5fe0da4f16522d73702f473a6edcb68f1"
+        },
+        {
+          "role": "child",
+          "id": "spec-map-apps/map/selection-survives-a-new-map",
+          "digest": "123e5cab43ff7def19f85970e3028622aee26c108d22f68307b6fe9e8903eaa4"
+        },
+        {
+          "role": "child",
+          "id": "spec-map-apps/map/spec-diff",
+          "digest": "c8c549cfbc8f1040855c664bd4d7b26135310bae680b6020fe79106911f90dc7"
+        },
+        {
+          "role": "child",
+          "id": "spec-map-apps/map/unknown-block",
+          "digest": "a0500ef1f27ec734a4b6b5e6f394718f8d4b6ad66bbc05e7405e10fd5bd8dfb1"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "ab6508eb2669c4c4768c01d90ec4f11b5d6c17c8f425f3d09f12be4747372f41"
+        }
+      ]
+    }
+  ]
+}
