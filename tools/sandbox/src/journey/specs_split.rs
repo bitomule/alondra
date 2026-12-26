@@ -20,21 +20,23 @@ fn path(component: &str, number: usize) -> String {
     format!("specs/{component}/subject-{number}.feature")
 }
 
-fn feature(component: &str, number: usize, rule: &str) -> String {
-    let mut text = format!("@unit\nFeature: Subject {number} of {component}\n  What subject {number} promises to the people who use {component}.\n\n  Rule: {rule}\n    When: a person asks for subject {number}\n    Then: the answer is the same everywhere it is read\n");
+/// A spec of `component` as Alondra writes them: the line a split changes names its component.
+fn feature(component: &str, number: usize, moved_to: &str) -> String {
+    let mut text = format!("@spec:{moved_to}.{component}-{number}\nFeature: Subject {number} of {component}\n  What subject {number} promises to the people who use {component}.\n");
     for scenario in 0..6 + usize::from(number % 5 < 2) {
-        text.push_str(&format!("\n    Scenario: Case {scenario} of subject {number} as the person reads it\n      Given a task of {component} that waits for the checks of its pull request\n      When the person opens subject {number} from the card of that same task\n      Then the screen says what happened and what Alondra will do about it\n      And nothing else of the task changes until the person answers the card\n"));
+        text.push_str(&format!("\n  @unit @id:case-{scenario}\n  Scenario: Case {scenario} of subject {number} as the person reads it\n    Given a task of {component} that waits for the checks of its pull request\n    When the person opens subject {number} from the card of that same task\n    Then the screen says what happened and what Alondra will do about it\n    And nothing else of the task changes until the person answers the card\n"));
     }
     text
 }
 
-/// Each file of the change with its committed text and its new one, which renames its rule.
+/// Each file of the split with its committed text and its new one, which moves it to a smaller
+/// component.
 fn files() -> Vec<(String, String, String)> {
     COMPONENTS
         .iter()
         .flat_map(|(component, count)| (0..*count).map(move |number| {
-            let rule = format!("Answers of subject {number}");
-            (path(component, number), feature(component, number, &rule), feature(component, number, &format!("{rule} for a team")))
+            let smaller = format!("{component}-{}", ["sent", "read", "kept", "paid"][number % 4]);
+            (path(component, number), feature(component, number, component), feature(component, number, &smaller))
         }))
         .collect()
 }
@@ -97,9 +99,11 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
         for (client, user) in [("ios", &phone), ("mac", &local), ("tui", &local)] {
             for lang in ["es", "en"] {
                 let view = report.step(&format!("the specs open for {client} in {lang} within the budget"), || {
+                    let asked = std::time::Instant::now();
                     let view = specs_of(user, client, lang)?;
+                    let answered = asked.elapsed();
                     let bytes = serde_json::to_vec(&view)?.len();
-                    eprintln!("specs of {client} in {lang}: {bytes} bytes");
+                    eprintln!("specs of {client} in {lang}: {bytes} bytes, {:?} to answer", answered);
                     ensure!(bytes <= BUDGET, "{bytes} bytes");
                     ensure!(files.iter().all(|(file, _, _)| super::user::mentions(&view, file)), "a file is missing from the screen");
                     Ok(view)
