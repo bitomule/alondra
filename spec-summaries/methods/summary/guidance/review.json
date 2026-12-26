@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "43cc72a753660d9215c004f0ae815fa8",
+      "fingerprint": "96b159359977de11b576341e36170b9e",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "code",
           "id": "crates/cli-mcp/src/mcp.rs",
-          "digest": "a4c95eee689bbe792cb01c5f5400f883"
+          "digest": "8124814dac3919e846d903673473a2c6"
         },
         {
           "role": "code",
@@ -18,13 +18,8 @@
         },
         {
           "role": "code",
-          "id": "crates/daemon-server/src/card_language.rs",
-          "digest": "34a38b3567377174498871d2a12086d1"
-        },
-        {
-          "role": "code",
           "id": "crates/daemon-server/src/spec_views.rs",
-          "digest": "df537e4bd6d69b2786361c791e87b643"
+          "digest": "9c3bbdbb4a0dea6069624785a9b8acb3"
         },
         {
           "role": "code",
@@ -34,12 +29,12 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/spec_summary.rs",
-          "digest": "bf95b2da092a498d594f8064ad7960d9"
+          "digest": "85e887b132f33209c236bb7598cdf53d"
         },
         {
           "role": "code",
           "id": "crates/system/src/probata_reading.rs",
-          "digest": "71ba4d497a5d50ac64d7e0f10213927a"
+          "digest": "3449443c74c272baa43657ac4031005f"
         },
         {
           "role": "code",
@@ -54,12 +49,7 @@
         {
           "role": "code",
           "id": "plugin/skills/spec-design/SKILL.md#Designing the specs of a plan > 5. Write the summary the user reads",
-          "digest": "0569b313e8337cab0c875f6db6fff2ad"
-        },
-        {
-          "role": "code",
-          "id": "tools/sandbox/src/journey/spec_change.rs",
-          "digest": "c427cb04fc3ba9c357d531ab6f69498d"
+          "digest": "13db33263b3afbaad6df407e9b45da00"
         },
         {
           "role": "criteria",
@@ -69,7 +59,7 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "096b928fdc753de4f3b5feb9755e36cd"
+          "digest": "f9489387efd5305170df5abdc02e3832"
         },
         {
           "role": "method",
@@ -77,6 +67,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "43cc72a753660d9215c004f0ae815fa8",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "6cb867674eea023779a51991c926cae9",
