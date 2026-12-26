@@ -1,0 +1,87 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "cf12b40188a44eb9f93f06e08652097d",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-map-apps/change-requests/answered-card",
+          "digest": "370ff28671126af57c5900d0f87b9559f7e8a2ee1eb5f9c5215bbbc2f1a588cd"
+        },
+        {
+          "role": "child",
+          "id": "spec-map-apps/change-requests/bar-counts",
+          "digest": "516fa64cf25dadf0f3dcc965c7e6fa6696e8b2f164aa79df5841f085e33fd11f"
+        },
+        {
+          "role": "child",
+          "id": "spec-map-apps/change-requests/card-and-map-agree",
+          "digest": "1826ad26895d5ef9182e47d403c23ca9e81e7d563ec988bbc9576581ce2d3672"
+        },
+        {
+          "role": "child",
+          "id": "spec-map-apps/change-requests/element-gone",
+          "digest": "47c393be2020b15e77e707e6aa47392b762c21e689309f8e8784c634dc8770d1"
+        },
+        {
+          "role": "child",
+          "id": "spec-map-apps/change-requests/kept-by-alondra",
+          "digest": "2b3ce0facd61f37de4ae6cabde0fe5a0f69e08a75804f55255761c5ba350250e"
+        },
+        {
+          "role": "child",
+          "id": "spec-map-apps/change-requests/map-not-read",
+          "digest": "58693e0b22df9516092e64de71689dbd4650eb6734488b2b058bcca517151a75"
+        },
+        {
+          "role": "child",
+          "id": "spec-map-apps/change-requests/no-key-on-the-iphone",
+          "digest": "9be31e2cac8b2fb2211bd9a4b8e90b01359393b630b8457ee93a629aad5d7379"
+        },
+        {
+          "role": "child",
+          "id": "spec-map-apps/change-requests/refused-request-stays",
+          "digest": "160f8edef388e8a75bbe193b25794b209d7c82ae8759bffaa4460c5bfd731090"
+        },
+        {
+          "role": "child",
+          "id": "spec-map-apps/change-requests/request-from-a-node",
+          "digest": "339593cf156ede5b064c6097dc05f7787271d04c0c13c64110e2898d88f10457"
+        },
+        {
+          "role": "child",
+          "id": "spec-map-apps/change-requests/request-from-a-passage",
+          "digest": "12b8cb3798d41afadd7135becc9c6e12c451260504b58ed50d1416fecc6ec9c5"
+        },
+        {
+          "role": "child",
+          "id": "spec-map-apps/change-requests/review-list",
+          "digest": "ed555523934a8b466a0236d8a71cea5318e18e91dbd02c99db3f3b3306df1631"
+        },
+        {
+          "role": "child",
+          "id": "spec-map-apps/change-requests/send-asks-first",
+          "digest": "f99b651a1da8aa01614249b819785216aa8045b93f457de651b71b33c9b19d88"
+        },
+        {
+          "role": "child",
+          "id": "spec-map-apps/change-requests/taking-as-good-asks-first",
+          "digest": "25f66ae70d2e8bb9099fbe0f316d6aee9d8d78d7247d0be90ef81a369bd996cd"
+        },
+        {
+          "role": "child",
+          "id": "spec-map-apps/change-requests/unconfirmed-request-goes-first",
+          "digest": "8cc2721708f315462f0a204532fe727aa0986387df563fa664b27300846cc8a7"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "253d68bc26ce40c3549f9b126fe1b256549cdccc84447e705296eff35b31ed8a"
+        }
+      ]
+    }
+  ]
+}
