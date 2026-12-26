@@ -56,21 +56,30 @@ enum SpecMapGallery {
     private static let names: Set = ["id", "key", "kind", "type", "url", "node", "parent", "selected", "element", "icon", "tone", "change"]
 
     private static func say(_ text: String, spanish: Bool) -> String {
-        (spanish ? spanishWords : englishWords).reduce(text) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
+        if spanish, let cell = spanishCells[text] { return cell }
+        return (spanish ? spanishWords : englishWords).reduce(text) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
     }
 
+    /// Whole cells of the tables: words too short to look for inside another text.
+    private static let spanishCells = ["item": "artículo", "price": "precio", "Lamp": "Lámpara", "paid": "pagado", "refunded": "devuelto"]
+
+    /// Read from top to bottom, the diagram fits the width of a phone.
+    private static let upright = ("flowchart LR", "flowchart TD")
+
     private static let englishWords = [
+        upright,
         ("Body 0", "Support refunds part of an order by hand today."),
         ("Body 2", "Customers can now get part of an order back."),
     ]
 
     private static let spanishWords = [
+        upright,
         ("Body 0", "Hoy soporte devuelve parte de un pedido a mano."),
         ("Body 2", "Los clientes ya pueden recuperar parte de un pedido."),
         ("Customers get back part of what they paid.", "Los clientes recuperan parte de lo que pagaron."),
         ("Point 1: refund part of an order", "Punto 1: devolver parte de un pedido"),
         ("Point 2: keep the ledger in sync", "Punto 2: mantener al día el libro de cuentas"),
-        ("Partial refunds", "Devoluciones parciales"),
+        ("Partial refunds", "Devolver parte"),
         ("Two refunds at the same time", "Dos devoluciones a la vez"),
         ("A refund never exceeds what is left", "Una devolución nunca supera lo que queda"),
         ("Refund in full", "Devolución completa"),
