@@ -23,13 +23,13 @@ Feature: The map of a Probata project holds what Probata reads
   Background:
     Given a Probata project with the component "billing", which depends on "ledger"
     And "billing" has the spec "Refunds" with the scenarios "Refund in full" and "Refund in part", and the spec "Receipts" with the scenario "Receipt by email"
-    And a plan that waits, which adds to "billing" the spec "Partial refunds" with the scenarios "Part of an order" and "Two refunds at the same time" and the decision "A refund never exceeds what is left", changes "Refund in full" and removes "Refund in part"
+    And a plan that waits, whose specs have a summary, which adds to "billing" the spec "Partial refunds" with the scenarios "Part of an order" and "Two refunds at the same time" and the decision "A refund never exceeds what is left", changes "Refund in full" and removes "Refund in part"
 
   @id:tree @unit
   Scenario: The map follows the tree Probata gives
     When the specs of the plan's card are opened by a client that announces "probata_map"
     Then the nodes of its map are, in order: "Summary"; the group "Components" with "billing", which holds each of its specs with its scenarios under it, in the order Probata lists them; the group "Decisions" with "A refund never exceeds what is left"; the group "Files" with each changed file; and the group "Rest of the project" with "ledger"
-    And the first changed scenario is the selected node, the components it touches and the group "Decisions" start open, and the other specs, the group "Files" and the group "Rest of the project" start closed
+    And "Summary" is the selected node, the components it touches and the group "Decisions" start open, and the other specs, the group "Files" and the group "Rest of the project" start closed
 
   @id:summary @unit
   Scenario Outline: The summary says the stage and Probata's counts
@@ -242,7 +242,7 @@ Feature: The map of a Probata project holds what Probata reads
 
     Examples:
       | project                                         | specs                                                  |
-      | a project whose specs the previous engine reads | its section "Specs" holds the summary and "Edit the specs" |
+      | a project whose specs the previous engine reads | its section "Specs" holds "Edit the specs"             |
       | a project without specs                         | no section "Specs"                                     |
 
   @id:dependency-marks @unit

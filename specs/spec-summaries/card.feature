@@ -3,7 +3,7 @@
 Feature: A card about a change to specs reads as its plain summary
   The card that asks to approve a change to approved specs, or to accept a lasting decision, shows
   the author's summary: its headline as the title, its blocks drawn, why, and the technical note in
-  one line. A plan that changes specs shows the same summary after its text. The files, their paths,
+  one line. A plan that changes specs opens with the same summary. The files, their paths,
   boundaries and steps are only in the specs screen, one button away. The cards of a validation that
   did not pass name each scenario by its title and the title of its spec.
 
@@ -35,10 +35,10 @@ Feature: A card about a change to specs reads as its plain summary
       | announces neither           |
 
   @id:plan-card @unit
-  Scenario: A plan shows the summary of its specs
+  Scenario: A plan opens with the summary of its specs
     Given a plan card whose task proposed specs with the summary of "spec-summaries.summary/shape"
     When its card is built in English
-    Then after the plan it holds the headline, the before and after table, the diagram, why and the technical note, and no path of its files
+    Then before the plan it holds the headline, the before and after table, the diagram, why and the technical note, once in the whole card, and no path of its files
 
   @id:decision-card @unit
   Scenario: A lasting decision reads as its summary
