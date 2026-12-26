@@ -10,6 +10,9 @@ Feature: The terminal edits the spec files of a Probata project
   Probata completes and explains ".feature" files. The ".toml" files and the decisions get colours
   and problems. Diagrams and mockups are not edited here: a change to them is asked of the agent.
 
+  Probata writes its problems, its explanations and what each completion is only in English. The
+  terminal shows them as Probata wrote them in every language, and puts its own texts in the user's.
+
   Background:
     Given a Probata project whose methods are "unit" and "look", with "specs/billing/refunds.feature" and the decision "hold-payments" of "billing"
     And the editor open on "specs/billing/refunds.feature" from the map of a plan that waits
@@ -105,6 +108,19 @@ Feature: The terminal edits the spec files of a Probata project
     When the cursor is on "@decision:hold-payments"
     Then the line under the text says what Probata says of it: that it is a decision, its title and its status
 
+  @id:words-of-probata @unit
+  Scenario Outline: What Probata says is shown as Probata wrote it
+    Given the terminal in Spanish
+    When <moment>
+    Then <words> on screen is the text Probata gives, in English and unchanged
+    And the header, the notices and the row of keys are in Spanish
+
+    Examples:
+      | moment                                                    | words                          |
+      | the list of completions is open after "@" over a scenario | what each completion is        |
+      | the cursor is on a scenario whose "Then" was deleted      | the message of the problem     |
+      | the cursor is on "@decision:hold-payments"                | the explanation under the text |
+
   @id:definition @unit
   Scenario: Going to a definition and back
     Given changes in "specs/billing/refunds.feature" and the cursor on "@decision:hold-payments"
@@ -196,7 +212,8 @@ Feature: The terminal edits the spec files of a Probata project
   @id:reads-well @look
   Scenario: The editor and the preview read well in the real terminal
     Evidence: docs/captures/tui-spec-editor/*.png
-    Criteria: each capture shows the real terminal with an invented project, with no text cut, overlapped or untranslated
+    Criteria: each capture shows the real terminal with an invented project, with no text cut or overlapped
+    Criteria: every text of Alondra is in the language of the capture; what Probata says and the text of the spec files are shown as they were written, in English also in the Spanish captures
     Criteria: the file, the state of the edit, the problems and the keys that matter now can be found at a glance
     Criteria: a problem and a change are told by a mark or a word, never only by a colour
     Given the terminal against the sandbox daemon, in English and in Spanish, in light and in dark, at 160 and at 80 columns
