@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "15c0ef95c83ea3389d0792865fb5b1cf",
+      "fingerprint": "d149370032d7d8206f15a4ac3261fbd1",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,12 +34,12 @@
         {
           "role": "child",
           "id": "daemon-memory/command-cost/question-time-independent-of-domain-size",
-          "digest": "6d5e9a787bd556b8b2c2aa090d17e7dc2e1fa0f9d28c5d82b9a02e14a356f3e4"
+          "digest": "6cc8e69581ce36b47f48f956e37e9fa413c21748df7945a0604feb0ef12688b4"
         },
         {
           "role": "child",
           "id": "daemon-memory/command-cost/tell-time-independent-of-domain-size",
-          "digest": "9c75da6312c2ab42c6b099e6842938b4c653e8a272852b87c865e028985eb479"
+          "digest": "d518bdaa5e4817c6306a59b075b72841ed412a108a77a4f6d205b7104e447056"
         },
         {
           "role": "parent",
@@ -47,6 +47,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "15c0ef95c83ea3389d0792865fb5b1cf",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a1dee3c7c37dc3f79bd43c8132638f38",
