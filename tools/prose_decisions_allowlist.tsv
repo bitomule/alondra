@@ -289,3 +289,14 @@ crates/views/src/permission_card.rs	let title = full.strip_prefix("⚠️ destru
 crates/daemon-server/src/edit_notices.rs	headers.get("authorization").and_then(|value| value.to_str().ok()).and_then(|value| value.strip_prefix("Bearer "))	security-parse	reads the token of the Bearer scheme of the Authorization header
 agent-host/antigravity-session.ts	catch (error) { process.stderr.write(`edit notice: session ${this.config.sessionId}: the hook was not written: ${error instanceof Error ? error.message : String(error)}\n`); }	log	the error goes to the log line of the hook that was not written; nothing is decided from it
 agent-host/edit-notice.ts	const reason = error instanceof Error ? error.message : String(error);	log	the error is the reason of the log line; nothing is decided from it
+crates/cli-tui/src/tui/spec_editor.rs	c.to_lowercase().next().unwrap_or(c)	user-search	case folding of what the user types in the search of the editor
+crates/cli-tui/src/tui/spec_editor.rs	let query = self.picker.as_ref().map(|picker| picker.query.to_lowercase()).unwrap_or_default();	user-search	what the user types to find a spec file
+crates/cli-tui/src/tui/spec_editor.rs	.filter(|(_, file)| file.path.to_lowercase().contains(&query))	user-search	what the user types to find a spec file
+crates/cli-tui/src/tui/spec_editor.rs	let typed: String = file.before_cursor().chars().skip(list.start).collect::<String>().to_lowercase();	user-search	what the user types to narrow the completions
+crates/cli-tui/src/tui/spec_editor.rs	list.items.iter().filter(|(label, _)| label.to_lowercase().contains(&typed)).collect()	user-search	what the user types to narrow the completions
+crates/daemon-server/src/spec_commands.rs	if handle(&format!("component:{id}")) == target {	own-grammar	compares the handle Alondra built for a node of the map
+crates/daemon-server/src/spec_commands.rs	if handle(&format!("{kind}:{id}/{}", rule.id)) == target {	own-grammar	compares the handle Alondra built for a node of the map
+crates/daemon-server/src/spec_commands.rs	if let Some(decision) = component.decisions.iter().find(|decision| handle(&format!("decision:{id}/{}", decision.id)) == target) {	own-grammar	compares the handle Alondra built for a node of the map
+crates/daemon-server/src/spec_commands.rs	if self.model.components[component].rules.iter().any(|other| other.id == format!("{}/{slug}", rule.id)) {	own-grammar	the id Probata gives a scenario under its rule
+crates/daemon-server/src/spec_commands.rs	let toml = self.texts.iter().any(|(path, text)| path.ends_with(".md") && text.starts_with("+++"));	format	TOML front matter of a decision file, as Probata documents it
+crates/daemon-server/src/views/actions.rs	match option.and_then(|option| option.strip_prefix(DISCARD)) {	own-grammar	option ids of a button Alondra builds
