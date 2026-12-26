@@ -2,74 +2,79 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "cf319a7fc812027263c3d72a3fb63470",
+      "fingerprint": "5f52d5a15758e704b40f30c4e3f2d964",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "task-specs-screen/requested-changes/action-on-every-node",
-          "digest": "cf1887073329ff84b08f449d2be5928bde90dc64bd8b2c09eda1b1e20476a5ca"
+          "digest": "a5c39a0ee82f46aa77bfa2074b1afbd2ac9b407515183a25f9da320f8a2f911b"
         },
         {
           "role": "child",
           "id": "task-specs-screen/requested-changes/approve-asks-first",
-          "digest": "27936dce911bf89f34fbf23ad7cb6cbc867fc77c451c85a51afd55a63525c51b"
+          "digest": "0b56867d1dd0546c5b293b78ba16e3c3d211ecd94513dfaf0fca075b4083a32c"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/requested-changes/asked-from-the-card",
+          "digest": "2dbda4c81c6e748842a18b72b7f8aea5f1dc9963bf52d43c82588aafed41b74f"
         },
         {
           "role": "child",
           "id": "task-specs-screen/requested-changes/client-without-map-asks-too",
-          "digest": "8c0b5566f3a0c25058e5973480dea9f92bfa061893b84c441cb9d69ebe5f54c7"
+          "digest": "c9d8a97773ccdd796d5c623fb3849e07734e11f3de538ccdae698a1e1e646a26"
         },
         {
           "role": "child",
           "id": "task-specs-screen/requested-changes/delivery-asks-first",
-          "digest": "46a44794226c8931d28e8243ad23602420a552ec12a9fa7297b5370ae8bb2113"
+          "digest": "46c47de888c55d5aff2e17b5c6f52b82c91666e3e490ad557e5727a7f7b8db48"
         },
         {
           "role": "child",
           "id": "task-specs-screen/requested-changes/delivery-choice",
-          "digest": "a2e9978dbcbb004ad9ef855345c547cef8c02dbffc95ab826b618e1416720e96"
+          "digest": "6c64079f72ab77d4898bdcea95c9743d3276ca51183dd087a6b77038701a2dd3"
         },
         {
           "role": "child",
           "id": "task-specs-screen/requested-changes/every-pull-request-asks",
-          "digest": "25cd2e2eea24821f1791d3735d2fc80f5ce26a801ef7df8529754e31d521dda3"
+          "digest": "8821fb288b581ce0aa33ad52e1201128836df3934eb69d9a12e79b3dba660779"
         },
         {
           "role": "child",
           "id": "task-specs-screen/requested-changes/marked-in-the-tree",
-          "digest": "2ab8e495dd121ec4d6ac1bd6e97797712b6dc715afa2fe07bf7593536504f8c0"
+          "digest": "beddafceeda62a4c36d15b691ec123f8fbf0a9e3052deb4f70b6e8c0b433cb6d"
         },
         {
           "role": "child",
           "id": "task-specs-screen/requested-changes/none-once-answered",
-          "digest": "caad31bbfe24c9d193c15ed79caa74c11b61cf147c934ab052926fafe2f4a178"
+          "digest": "fc618e74875b08cc69eb51e502dde05582c800cf7717c173245d7aaf7c1f7409"
         },
         {
           "role": "child",
           "id": "task-specs-screen/requested-changes/orphan-marked",
-          "digest": "09bfcab7e71a81bc1c75132f55595c977297b4bcc6077060176540956a4ccb0a"
+          "digest": "3cbb18920563df4547a3c9334423bb74913193742f008274b345a247e6386a54"
         },
         {
           "role": "child",
           "id": "task-specs-screen/requested-changes/passage-of-the-text",
-          "digest": "8c9a5e5b4df953170e2de2e1c240013df3a430b6c46d2ab0a7ade07470d64b64"
+          "digest": "94ba8d068e7a48e13b56cdd0337d65d5e9c10bb61bbc6fa24886227ecb81184b"
         },
         {
           "role": "child",
           "id": "task-specs-screen/requested-changes/send-asks-first",
-          "digest": "634be49b63a1edc8f012ba2ebe92e4cfa18ca5f1d16a4ecb358f07c62a9d872f"
+          "digest": "5daf83954c97a252adb2b5ea58dd04521ba70ba7543f2ff0470786ad9a61d23d"
         },
         {
           "role": "child",
           "id": "task-specs-screen/requested-changes/send-together",
-          "digest": "86ca05b9516ca01683b8c5d1de3e46c297227dc822b15ba8c1a3e47549195404"
+          "digest": "be1a0fefa97a0d66fb20cc06de9affba1c08f822948fa3487deb63bfc09b357d"
         },
         {
           "role": "child",
           "id": "task-specs-screen/requested-changes/shown-on-its-node",
-          "digest": "891bdd495e17fe19161152c2ebd4539fbef57133f940b0e8d86e9d2a2dd68747"
+          "digest": "a5eca21d03f4fec91a91d5380f41b4fbfb61c54b10f33a74b7dbe34f3c1ec067"
         },
         {
           "role": "parent",
@@ -77,6 +82,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "cf319a7fc812027263c3d72a3fb63470",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "6131b5840896271f9cdc427a11244954",
