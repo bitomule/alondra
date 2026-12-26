@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d0f49683fe433b34342cbbe449ad90f1",
+      "fingerprint": "e64119eb90033c7602e84aa49342e77e",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "child",
           "id": "task-close/startup-sweep/no-sweep-between-starts",
-          "digest": "b43725206cacc4fd9bbb140280adac326fb47bab687026b79d877c37f7a4a205"
+          "digest": "22a5331d9e75c514b4597c0616891a2e22ec5ee576dd82358aef13eeb96e910e"
         },
         {
           "role": "child",
@@ -51,7 +51,12 @@
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "d0f49683fe433b34342cbbe449ad90f1",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-opus-5-6"
     },
     {
