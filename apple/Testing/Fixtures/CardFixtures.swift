@@ -1,3 +1,4 @@
+// implements: card-reading
 import AlondraContract
 import Foundation
 import XCTest
@@ -154,6 +155,23 @@ extension Fixtures {
                 "fetch": "/document-revisions/\(id)/content", "commentable": true,
             ]]],
         ])
+    }
+
+    /// A plan card as long as the daemon makes them: why it asks, the plan's context and its points.
+    static let longPlanContext = "The list of schedules repeats the same words on every row, so the next run is hard to find and a paused schedule looks like any other one."
+    static let longPlanPoints = [
+        "Show one row per schedule with its next run", "Group the paused schedules at the end",
+        "Say in words why a schedule did not run", "Open the last result from the row",
+        "Keep the order the person chose between launches",
+    ]
+
+    static func longPlanCard(id: String = "plan-1") throws -> ViewDocument {
+        let document = try planCard(id: id)
+        var items = try document.itemsJSON(of: "card")
+        items[0]["title"] = "A compact list of schedules that says what runs next"
+        items[0]["why"] = "Two files change and nothing starts until you approve.\n\n\(longPlanContext)\n\n"
+            + (longPlanPoints + ["and 3 more"]).map { "- \($0)" }.joined(separator: "\n")
+        return try document.replacingSections([["id": "card", "collapsed": false, "items": items]])
     }
 
     /// A plan Claude Code holds, as the daemon sends it: the text rides inside the card, commentable.
