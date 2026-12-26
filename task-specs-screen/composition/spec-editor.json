@@ -1,0 +1,132 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "4e197f45938b38f31219e6ced7ead6f0",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-specs-screen/spec-editor/a-large-project-opens",
+          "digest": "621ffc0027befed4868824a3db769ee923bb0a4f3ad42f629190bbef1411f177"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/spec-editor/announces-the-editor",
+          "digest": "0cfd45f89c492153ceab27351f97831ec122a25e09da01deb384fd89ee23aff0"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/spec-editor/another-probata",
+          "digest": "b00ff7b941b84437905101a22612459194f90bf01f5f2dd62932310be299476d"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/spec-editor/any-file",
+          "digest": "82503620c18cb8e990ebe6e728e0fd1f983cf024a1b90e05d155da460887faee"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/spec-editor/changed-in-another-terminal",
+          "digest": "e6086f7d5ab748ad2b2c635df9078e175a419afb6de75ee9486af98f75176d91"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/spec-editor/colours",
+          "digest": "fe22c21ee466bb103d752e5832c41ccea6621ecdf721ed4d1f770e6757631d27"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/spec-editor/completion",
+          "digest": "f79df8a0053e345a42e37caa4b8965a539c2faa976118398096fe65ce5474bfe"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/spec-editor/completion-on-request",
+          "digest": "167cdbe040c57d0263fec063201759a6a0025a7075191783e9b72eb00ca19abc"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/spec-editor/definition",
+          "digest": "0ec2959f36273623f466b1a029e6812b29e84f24374d25d25c9e40882eb6529b"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/spec-editor/explanation",
+          "digest": "ef2c8a7015362b8ccea52214d55055834b2e065f47584ca5813294c14892d936"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/spec-editor/keys-in-the-help",
+          "digest": "c57ad8705f274d8de0b2a203f9ce3a84886ed9bfb0396c246b4a3862d7c95f99"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/spec-editor/leaving-saves",
+          "digest": "a0b707b0d70dd06fe7b180c3b5c8d6a452439f151f5f8a6be3d9b02dbc1c96e6"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/spec-editor/narrow",
+          "digest": "6ce3127293f12bd12cf7a44cdab145da70883365216fc5544d4d0ddedc52293c"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/spec-editor/no-message-per-key",
+          "digest": "b841e97bd5e6923ff840a888b3f8ac3dc67250f1f307a795218c707bb905ccfc"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/spec-editor/nothing-changed",
+          "digest": "debeef063758923c0224327f70b8d349162c503ee15a3d2a4d44fcadab202a7c"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/spec-editor/one-check-per-change",
+          "digest": "52aec429d67a18adff787fa3951c639f5a38e92d53069b52423c4300ff466322"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/spec-editor/opens-the-text-of-the-task",
+          "digest": "53081d76ecec68cb1076c57c8fe6b826342bb0d58ba62ef89281cd4e31b766ff"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/spec-editor/problems-as-you-write",
+          "digest": "62e7a46594e782627a5e8963b17de13e9c9b6e8f2efcd8c5ab48f17ab6c4098e"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/spec-editor/reads-well",
+          "digest": "54e243397ec446d38c27ca57981068689d53fd8228a8b3ff98848b7d0d2034fc"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/spec-editor/save-that-does-not-arrive",
+          "digest": "04953b3d137ec7bf10539639b90e528f47fc8df58829fab7dd6908ec062f41ad"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/spec-editor/specs-changed-meanwhile",
+          "digest": "c9687853a3ef722f0db9ae3dbf999a045c71d5c578b10d4873401ecc3cad8d4a"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/spec-editor/too-large",
+          "digest": "5bd0d22f9e7d6874b4ee05d9f92c01853cdb3cb2f5d197434093bd57c7fe0c87"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/spec-editor/writing",
+          "digest": "56dae6f543e8dd39c517e0a15453ff6fcde4788e24a75f10b2a0c7d5dad85fc2"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "5345cad82e380b41c469ade95fba2bf7ae8e9b5d3c2e8d32f0213a0b4c934bad"
+        }
+      ]
+    }
+  ]
+}
