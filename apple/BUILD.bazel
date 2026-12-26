@@ -116,11 +116,17 @@ sh_test(
 )
 
 filegroup(
+    name = "spec_map_sources",
+    srcs = glob(["macOS/Workspace/SpecMap/*.swift"]),
+    visibility = ["//apple/Features:__pkg__"],
+)
+
+filegroup(
     name = "view_sources",
     srcs = glob([
         "iOS/ViewsShipping/*.swift",
         "macOS/ViewsShipping/*.swift",
-        "macOS/Workspace/*.swift",
+        "macOS/Workspace/**/*.swift",
         "iOSLiveActivity/Views/*.swift",
         "iOSLiveActivity/Sources/*.swift",
     ]) + ["//apple/Features:sources", "//apple/iOS/UI:sources"],
@@ -248,7 +254,7 @@ build_test(
 swift_library(
     name = "AlondraMacWorkspace",
     copts = STRICT_SWIFT_CONCURRENCY_COPTS,
-    srcs = glob(["macOS/Workspace/*.swift"]),
+    srcs = glob(["macOS/Workspace/**/*.swift"]),
     module_name = "AlondraMacWorkspace",
     visibility = ["//apple:__subpackages__"],
     deps = [

@@ -1,9 +1,42 @@
 # Specs
 
 How a project keeps its specs, what the spec engine checks and what it can and cannot guarantee.
-The behaviour is specified in `specs/spec-engine/`; this page is the map and the exact formats.
-Where it disagrees with a spec, the spec wins. To turn specs on in a project of your own, follow
-[the guide](../enable-specs.md).
+The behaviour is specified in `specs/`; this page is the map. Where it disagrees with a spec, the
+spec wins. To turn specs on in a project of your own, follow [the guide](../enable-specs.md).
+
+## Two engines
+
+`[specs] engine` in `alondra.toml` says who reads the specs of a project:
+
+- **`probata`** (this repository): [Probata](https://github.com/bitomule/probata), at the release
+  `Cargo.lock` pins. It owns the format, the checks, the fingerprints and the ledger; its
+  reference is the source of truth for them.
+- **`alondra`**, the default: Alondra's own engine, until every project that uses it has
+  migrated. Its formats, ledger, states and commands are what this page describes from
+  [Three levels](#three-levels) up to [Specs in a task](#specs-in-a-task).
+
+The agents learn how to write and check the specs of either engine from the `spec-design` and
+`spec-validation` skills (`plugin/skills/`), which are complete on their own.
+
+### What a Probata project keeps
+
+```
+alondra.toml                          settings, with engine = 'probata'
+specs/probata.toml                    the methods that prove a rule and their runners
+specs/<component>/<name>.feature      rules
+specs/<component>/<name>.toml         state machines, dependencies, terms, boundaries
+specs/<component>/adr/<id>.md         decisions
+refs/probata/ledger                   what was validated, outside every branch
+```
+
+- A `Scenario` is a rule and a `Rule` the parent of its scenarios; a rule's id is its title as a
+  slug, after its parents'. A tag names each method that must prove it.
+- A state machine is a `[machine.<Name>]` table with its states and transitions. It declares its
+  methods (`verify`), and each event is one check per method, `billing/Order/pay [unit]`. Only
+  methods that run tests prove a machine: what a refused event does is a rule of its own.
+- A test declares what it proves with a `spec:` comment and code with an `implements:` comment.
+- A method is either run by a runner or judged: by an agent, on a capture or video, or by the
+  user.
 
 ## What is guaranteed
 <!-- implements: task-flow -->
@@ -286,7 +319,8 @@ next recording writes format 2. The fixtures of both formats are in
 `crates/spec-engine/fixtures/ledger/`.
 
 Two versions of an entry join (`join_entries`): for each kind, the newest fingerprint of each side
-in turn, ours first, each once, keeping 8; where both sides recorded one fingerprint with
+in turn, ours first, each once, keeping 8 in either format (a project of format 1 gets a list only
+for a kind the join leaves with several); where both sides recorded one fingerprint with
 different verdicts, `unmet` wins. A side that cannot be read is refused with `invalid_ledger`.
 Joining certifies nothing about the merged tree: an entry that holds neither side's fingerprint
 of the merged files is stale.
@@ -488,6 +522,9 @@ section, the settings), and a level:
 | `light` | Up to 5 scenarios and low risk |
 | `full` | More than 5 scenarios, a new boundary, or a risk of concurrency, security or stored data |
 
+In a project Probata reads, the files are those of [Two engines](#two-engines). The plan's card says
+the author's summary and leads to the specs, where each file shows whole, as text.
+
 Alondra reads the worktree with the proposal over it and refuses the call with every problem by
 file and line, so a proposal on a plan always reads clean. A proposal only changes `alondra.toml`
 and files under the specs folder (never its ledger), the decisions folder and the reference folder.
@@ -575,6 +612,12 @@ implementer hears the user's words.
 
 A lasting decision outside a plan goes on a card of its own (`propose_decision`): accepted, Alondra
 writes it and marks every decision it supersedes as superseded by it.
+
+In a project Probata reads, a decision is always a Probata ADR, and Probata requires each ADR to
+belong to a component, so its id is `<component>/<decision>`. Accepted, it is written as
+`adr/<decision>.md` in the folder of that component's specs and joins the map the task keeps. It
+supersedes at most one decision, whose file is never written again: Probata works out from the new
+record which one is in force.
 
 ### At delivery
 
@@ -679,7 +722,7 @@ is never asked:
 
 | Check | What it is | Who records it |
 |---|---|---|
-| `check` | a test of a rule, `<component>/<rule> [<method>]` | the validator |
+| `check` | a test of a rule, `<component>/<rule> [<method>]`, or of a machine event, `<component>/<Machine>/<event> [<method>]` | the validator |
 | `judged` | a rule judged by an agent | the validator |
 | `composition` | the rules under a parent rule add up to it | the validator |
 | `person` | a rule only a person judges | the user, on the card the validator asks for with `ask` and `judges` |

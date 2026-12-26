@@ -399,7 +399,7 @@ pub fn specs_of(bytes: usize) -> String {
     use alondra_domain_model::{SpecCheck, SpecContent, SpecDraft, SpecLevel, SpecMode, TaskSpecs};
     let text = "  Scenario: The node does what the user asked, line after line of it\n".repeat(10_000 / 70 + 1);
     let files = (0..bytes.div_ceil(10_000)).map(|n| (format!("specs/part-{n}/behaviour.feature"), Some(SpecContent::Text(text.clone())))).collect();
-    let draft = SpecDraft { level: SpecLevel::Full, files, check: SpecCheck { mode: SpecMode::Committed, ..SpecCheck::default() }, revision: 1, edited: false };
+    let draft = SpecDraft { level: SpecLevel::Full, files, check: SpecCheck { mode: SpecMode::Committed, ..SpecCheck::default() }, revision: 1, edited: false, summary: None };
     serde_json::to_string(&TaskSpecs { draft: Some(draft), ..TaskSpecs::default() }).unwrap()
 }
 

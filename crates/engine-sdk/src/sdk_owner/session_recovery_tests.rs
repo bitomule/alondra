@@ -983,9 +983,10 @@ async fn a_host_that_starts_and_never_answers_counts_once_and_another_takes_the_
     let directory = task_worktree(&slice);
     let session = resting_in(&mut slice, &directory).await;
     slice.hosts.hosts.mute_next_host();
+    slice.hosts.hold();
     let mut changed = slice.domain.subscribe();
-    tell(&slice, TASK, "consume-and-hold").await;
-    while !slice.prompts().last().is_some_and(|prompt| prompt.ends_with("consume-and-hold")) {
+    tell(&slice, TASK, "Rebase on main").await;
+    while !slice.prompts().last().is_some_and(|prompt| prompt.ends_with("Rebase on main")) {
         assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none(), "no card stops the task");
         let _ = tokio::time::timeout(std::time::Duration::from_millis(100), changed.changed()).await;
     }

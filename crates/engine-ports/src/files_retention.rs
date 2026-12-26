@@ -334,7 +334,7 @@ mod tests {
         let mockup = alondra_domain_model::StoredImage { file: format!("files/images/{name}"), fingerprint: format!("sha256:{}", "a".repeat(64)), bytes: 3, width: 1, height: 1 };
         open.specs.draft = Some(alondra_domain_model::SpecDraft { level: alondra_domain_model::SpecLevel::Light,
             files: [("specs/billing/sheet.png".to_owned(), Some(alondra_domain_model::SpecContent::Mockup(mockup)))].into(),
-            check: Default::default(), revision: 1, edited: false });
+            check: Default::default(), revision: 1, edited: false, summary: None });
         state.tasks.insert(task.clone(), open);
         let key = format!("images/{name}");
         assert!(sweep(&home, &state, now).entries.iter().any(|entry| entry.path == key && !entry.remove), "the plan still needs it");

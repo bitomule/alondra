@@ -44,6 +44,7 @@ decisions = 0
 # The SDK's hook callbacks by event, from its initialize request; and the tool calls each waits on.
 hooks = {}
 hooked = {}
+tool_hooks = 0
 # Message uuids are unique across processes, as the native ones are: a resumed session never repeats them.
 serial = (os.getpid() % 100000) * 1000000
 # The API refuses every prompt, with a 401 for an expired sign-in or a 529 when it is overloaded,
@@ -355,10 +356,37 @@ def hook_answered(waiting, response):
     else:
         send(waiting['request'])
 
+def run_tools(waiting):
+    """Like the native Claude after each tool call of `tools:`: the hooks registered for its event run,
+    one at a time, and what each answers is kept."""
+    global tool_hooks
+    while True:
+        if waiting['callbacks']:
+            tool_hooks += 1
+            hook_id = 'tool-hook-' + str(tool_hooks)
+            call = waiting['call']
+            hooked[hook_id] = waiting
+            send(dict(type='control_request', request_id=hook_id, request=dict(subtype='hook_callback', callback_id=waiting['callbacks'].pop(0),
+                      tool_use_id=call.get('tool_use_id'), input=dict(dict(session_id=session_id, transcript_path='', cwd=os.getcwd()), **call))))
+            return
+        if not waiting['calls']:
+            with open(capture + '.hooks', 'w') as stream:
+                json.dump(waiting['answers'], stream)
+            result(waiting['message'])
+            return
+        waiting['call'] = waiting['calls'].pop(0)
+        waiting['callbacks'] = [callback for matcher in hooks.get(waiting['call']['hook_event_name'], [])
+                                if not matcher.get('matcher') or re.fullmatch(matcher['matcher'], waiting['call'].get('tool_name', ''))
+                                for callback in matcher.get('hookCallbackIds', [])]
+
 def decided(message):
     global serial
     response = message['response']
     waiting = hooked.pop(response['request_id'], None)
+    if waiting is not None and 'calls' in waiting:
+        waiting['answers'].append(dict(event=waiting['call']['hook_event_name'], output=response.get('response') or {}))
+        run_tools(waiting)
+        return
     if waiting is not None:
         hook_answered(waiting, response)
         return
@@ -664,6 +692,9 @@ for raw in sys.stdin:
             # taken into that same turn, which then ends.
             consume(message)
             result(message)
+        elif text.startswith('tools:'):
+            consume(message)
+            run_tools(dict(message=message, calls=json.loads(text[len('tools:'):]), callbacks=[], answers=[]))
         elif text.startswith('decide:') or (text.startswith('[From ') and text.partition('] ')[2].startswith('decide:')):
             # What the user tells the node arrives as `[From Alice · 09:00] decide:…`.
             said = text if text.startswith('decide:') else text.partition('] ')[2]

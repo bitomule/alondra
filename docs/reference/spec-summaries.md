@@ -21,7 +21,8 @@ alters no file needs none. Changes stored before summaries existed still read, w
 The tool `spec_view` returns the spec engine's views of the task's worktree with the author's draft
 files laid over them, each behaviour marked new, changed (with what it held before), or removed
 against the worktree's commit. A draft the engine cannot read comes back as its problems, by file
-and line. The call writes nothing.
+and line. A draft of many files is named by its files of the worktree, as in a proposal. The call
+writes nothing.
 
 ## What the card shows
 <!-- section: spec-summaries.card-overview explains: spec-summaries.card -->

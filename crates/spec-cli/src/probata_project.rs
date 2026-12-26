@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use crate::{changed_files, CLEAN, LedgerJudgment, PENDING, RecordJudge, RecordKind, RecordVerdict, SETTINGS_PATH, SpecCmd, UNREADABLE};
 
 /// The release of Probata this build links, as `Cargo.lock` pins it.
-pub const PROBATA_VERSION: &str = "0.8.3";
+pub const PROBATA_VERSION: &str = "0.8.4";
 const NOT_AVAILABLE: &str = "not_available_for_engine";
 
 pub(crate) fn run(root: &Path, settings: &Settings, command: SpecCmd, json: bool, out: &mut dyn Write) -> Result<i32> {
@@ -80,10 +80,40 @@ fn workspace(root: &Path, settings: &Settings) -> Result<probata::Workspace, Vec
     let workspace = probata::read(&probata::Source::Folder, &[specs], root)
         .map_err(|error| vec![problem("unreadable_specs", &settings.specs.dir, 0, &error)])?;
     let errors: Vec<Value> = workspace.errors().map(|found| problem(found.code, &relative(root, &found.file), found.pos.line as usize, &found.message)).collect();
-    match errors.is_empty() {
-        true => Ok(workspace),
-        false => Err(errors),
+    if !errors.is_empty() {
+        return Err(errors);
     }
+    let silenced = exempt_marks(root, &workspace).map_err(|error| vec![problem("unreadable_specs", ".", 0, &error)])?;
+    match silenced.is_empty() {
+        true => Ok(workspace),
+        false => Err(silenced),
+    }
+}
+
+/// Probata reads no mark in an exempt file, for any component, so what such a mark names loses the
+/// file without a word.
+fn exempt_marks(root: &Path, workspace: &probata::Workspace) -> Result<Vec<Value>, String> {
+    let components = &workspace.model.components;
+    if components.values().all(|component| component.exempt.is_empty()) {
+        return Ok(vec![]);
+    }
+    let mut problems = vec![];
+    for file in changed_files::in_checkout(root)? {
+        let exempting: Vec<_> = components.values().filter(|component| component.exempt.iter().any(|exempt| probata::coverage::path_matches(&exempt.path, &file))).collect();
+        if exempting.is_empty() {
+            continue;
+        }
+        let named: BTreeSet<String> = changed_files::marks(&file, std::fs::read(root.join(&file)).ok()).into_iter().map(|(name, _)| name).collect();
+        if named.is_empty() {
+            continue;
+        }
+        let named = Vec::from_iter(named).join(", ");
+        problems.extend(exempting.iter().map(|component| {
+            let message = format!("{file} is exempt in the component `{}`, so its marks count for no component: {named}. Take it out of `exempt` or remove the mark", component.id);
+            problem("exempt_mark", &file, 0, &message)
+        }));
+    }
+    Ok(problems)
 }
 
 /// Brings the remote's copy of the ledger before it is read, as every other reader of it does, so a

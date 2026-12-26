@@ -579,6 +579,8 @@ pub(super) fn tasks_into_weeks(tx: &Transaction<'_>, now: i64, limit: i64) -> ru
     )?;
     tx.execute("DELETE FROM task_model_usage WHERE task_id IN(SELECT task_id FROM metric_batch)", [])?;
     tx.execute("DELETE FROM task_metrics WHERE task_id IN(SELECT task_id FROM metric_batch)", [])?;
+    tx.execute("DELETE FROM edit_notices WHERE task_id IN(SELECT task_id FROM metric_batch) OR (at<?1 AND task_id NOT IN(SELECT task_id FROM task_metrics))", [now - TASKS_MS])?;
+    tx.execute("DELETE FROM edit_notice_checkouts WHERE at<?1", [now - TASKS_MS])?;
     tx.execute("DELETE FROM metric_batch", [])?;
     Ok(batch)
 }

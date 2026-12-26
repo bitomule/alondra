@@ -152,7 +152,7 @@ fn drift_refuses_a_head_whose_settings_cannot_be_read_and_ignores_a_project_with
 
 fn draft(files: SpecFiles) -> SpecDraft {
     let check = check(&Mem::project(), &files, &NoImages);
-    SpecDraft { level: SpecLevel::Light, files, check, revision: 3, edited: false }
+    SpecDraft { level: SpecLevel::Light, files, check, revision: 3, edited: false, summary: None }
 }
 
 #[test]
@@ -345,7 +345,7 @@ fn a_mockup_the_branch_holds_unlike_the_approved_or_the_base_one_is_a_spec_chang
 fn pictured_draft(images: &Shots) -> SpecDraft {
     let files = pictured(images);
     let check = check(&repository(), &files, images);
-    SpecDraft { level: SpecLevel::Light, files, check, revision: 3, edited: false }
+    SpecDraft { level: SpecLevel::Light, files, check, revision: 3, edited: false, summary: None }
 }
 
 const SPEC: &str = "specs/billing/partial.feature";
@@ -395,7 +395,7 @@ fn removing_the_citation_of_an_image_the_project_has_removes_it_unless_another_s
     committed.0.insert("specs/billing/flow.mmd".into(), FLOW.into());
     committed.0.insert("specs/billing/sheet.png".into(), png(390, 844));
     let changed: SpecFiles = [(SPEC.to_owned(), Some(PICTURED.into()))].into();
-    let draft = |base: &Bytes| SpecDraft { level: SpecLevel::Light, files: changed.clone(), check: check(base, &changed, &images), revision: 3, edited: false };
+    let draft = |base: &Bytes| SpecDraft { level: SpecLevel::Light, files: changed.clone(), check: check(base, &changed, &images), revision: 3, edited: false, summary: None };
     let remove = SpecEdit::RemovePart { path: SPEC.into(), scenario: Some("part".into()), kind: engine::PartKind::Mockup, part: "sheet.png".into() };
     let (_, files) = edited(&draft(&committed), &remove).unwrap();
     assert_eq!(files.get("specs/billing/sheet.png"), Some(&None), "the change removes the file");

@@ -1047,6 +1047,8 @@ pub enum Command {
         files: Vec<crate::SpecFile>,
         #[serde(default)]
         check: crate::SpecCheck,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        summary: Option<crate::spec_summary::SpecSummary>,
     },
     /// The user edits the proposed specs on the plan's card; `expected` is the proposal's revision.
     ReviseSpecs {

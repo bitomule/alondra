@@ -3032,7 +3032,7 @@ fn reply_windows_roundtrip_and_legacy_rows_keep_the_last_reply_only() {
     assert_eq!(legacy.handed_back_for(p, &FeedbackTarget::PullRequest { pr_id: prs[0].clone(), head: heads[0].clone() }), None);
     assert_eq!(legacy.handed_back_for(p, &FeedbackTarget::PullRequest { pr_id: prs[1].clone(), head: heads[1].clone() }), Some(Instruction::Reply));
     let index = ReadIndex::build(&legacy);
-    assert_eq!(index.cards().iter().map(|card| match &card.subject {
+    assert_eq!(index.cards().into_iter().map(|card| match &card.subject {
         InboxSubject::Interaction { pr_id: Some(pr_id), .. } => pr_id.clone(),
         _ => panic!("a scoped PR card"),
     }).collect::<Vec<_>>(), vec![prs[0].clone()], "legacy None keeps only the last global reply in hand");

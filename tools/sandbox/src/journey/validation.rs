@@ -140,7 +140,7 @@ fn approved(report: &mut Report, fakes: &Fakes, user: &User, request_id: &str, t
         {"path": "specs/billing/refund-flow.mmd", "text": FLOW},
         {"path": "specs/billing/refund-sheet.png", "source": SHOT},
     ]);
-    turn(report, fakes, &author, "the author proposes the plan's specs and its first turn ends", vec![Step::Call { tool: "propose_specs".into(), arguments: json!({"task_id": task, "level": "light", "files": specs}) }])?;
+    turn(report, fakes, &author, "the author proposes the plan's specs and its first turn ends", vec![Step::Call { tool: "propose_specs".into(), arguments: json!({"task_id": task, "level": "light", "files": specs, "summary": super::spec_summary("Se puede devolver parte de un pedido", "Hoy solo se puede devolver entero, aunque el problema sea con un artículo", "Pedido de 30 € con un artículo de 10 € mal", "Se devuelven 30 €", "Se devuelven 10 €")}) }])?;
     std::thread::scope(|scope| {
         let plan = scope.spawn(|| native::order(fakes, &author, &Order { steps: vec![Step::OwnTurn { said: "Plan".into() }, Step::LeavePlanMode { points: 1, plan: None }], end_turn: false }));
         let card = wait(report, "the author's plan waits in Inbox", || card_in_inbox(user, &format!("decision-{task}-")))?;

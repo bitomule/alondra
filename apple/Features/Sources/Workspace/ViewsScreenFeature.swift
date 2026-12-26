@@ -1,3 +1,4 @@
+// implements: spec-map-apps
 import AlondraContract
 import AlondraFeed
 import ComposableArchitecture
@@ -25,6 +26,8 @@ public struct ViewsScreenFeature: Sendable {
         public var pickerLoading = false
         public var pickerError: String?
         public var action: ActionFeature.State
+        /// The map of a task's specs, when the view is one.
+        public var specs: SpecMapFeature.State?
         /// What the person edited in the specs of a plan that the Mac has not confirmed yet, shared by every screen of them.
         @Shared(.inMemory("specEdits")) public var specEdits = SpecEdits()
 
@@ -61,6 +64,7 @@ public struct ViewsScreenFeature: Sendable {
         case action(ActionFeature.Action)
         /// The person tapped a part of a plan's specs: its form opens over this screen.
         case editSpec(String)
+        case specs(SpecMapFeature.Action)
         case specEditOverdue(String)
     }
 
@@ -73,6 +77,7 @@ public struct ViewsScreenFeature: Sendable {
         Reduce { state, action in
             switch action {
             case .appeared:
+                guard state.specs == nil || !state.isPresented else { return .none }
                 state.isPresented = true
                 state.loading = true
                 state.error = nil
@@ -82,6 +87,7 @@ public struct ViewsScreenFeature: Sendable {
                 state.error = nil
                 return load(state, force: true)
             case .disappeared:
+                guard state.specs?.isCovered != true else { return .none }
                 state.isPresented = false
                 return .merge(.cancel(id: CancelID.load), .run { [viewsClient, owner = state.owner] _ in
                     await viewsClient.closeScreen(owner)
@@ -162,6 +168,7 @@ public struct ViewsScreenFeature: Sendable {
             case .loaded(.document(let document)):
                 guard document.key == state.key.rawValue else { return .none }
                 state.document = document
+                let specs = state.specs.follow(document, client: .ios).map(Action.specs)
                 state.$specEdits.withLock { $0.reconcile(document.version) }
                 let sameEpoch = state.action.dataEpoch == document.dataEpoch
                 state.action.dataEpoch = document.dataEpoch
@@ -192,6 +199,12 @@ public struct ViewsScreenFeature: Sendable {
                 }
                 state.loading = false
                 state.error = nil
+                return specs
+            case .specs(.delegate(.refreshed(let document))):
+                return .send(.loaded(.document(document)))
+            case .specs(.delegate(.changed)):
+                return load(state, force: true)
+            case .specs:
                 return .none
             case .loaded(.unchanged):
                 state.loading = false
@@ -272,6 +285,7 @@ public struct ViewsScreenFeature: Sendable {
                 return .none
             }
         }
+        .ifLet(\.specs, action: \.specs) { SpecMapFeature() }
     }
 
     private func load(_ state: State, force: Bool = false) -> Effect<Action> {

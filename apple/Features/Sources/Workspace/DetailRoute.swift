@@ -1,3 +1,4 @@
+// implements: spec-map-apps
 import AlondraContract
 import ComposableArchitecture
 import Foundation
@@ -13,6 +14,7 @@ public enum DetailRoute {
     case scheduleEditor(ScheduleEditorFeature)
     case cardDetail(CardDetailFeature)
     case prReview(PRReviewFeature)
+    case specNode(SpecNodeFeature)
 }
 
 public extension DetailRoute {
@@ -69,11 +71,51 @@ public extension DetailRoute.State {
         case .schedules(let state): state.screen.key
         case .scheduleEditor(let state): state.screen.key
         case .prReview(let state): state.screen.key
+        case .specNode(let state): state.specs.key
+        }
+    }
+
+    /// The map of specs the screen loads.
+    var specs: SpecMapFeature.State? {
+        switch self {
+        case .legacy(let state): state.specs
+        case .cardDetail(let state): state.specs
+        default: nil
+        }
+    }
+
+    /// Whether nodes of its map stand over it.
+    internal mutating func cover(_ covered: Bool) {
+        guard let specs, specs.isCovered != covered else { return }
+        switch self {
+        case .legacy(var state): state.specs?.isCovered = covered; self = .legacy(state)
+        case .cardDetail(var state): state.specs?.isCovered = covered; self = .cardDetail(state)
+        default: break
+        }
+    }
+
+    var isSpecNode: Bool { if case .specNode = self { true } else { false } }
+
+    /// What a node of the map asks, as the screen that loads the map takes it.
+    func action(for specs: SpecMapFeature.Action) -> DetailRoute.Action? {
+        switch self {
+        case .legacy: .legacy(.specs(specs))
+        case .cardDetail: .cardDetail(.specs(specs))
+        default: nil
         }
     }
 }
 
 public extension DetailRoute.Action {
+    /// The node of the map a screen asks to open.
+    var openedNode: String? {
+        switch self {
+        case .legacy(.specs(.delegate(.open(let node)))), .cardDetail(.specs(.delegate(.open(let node)))),
+             .specNode(.specs(.nodeOpened(let node))): node
+        default: nil
+        }
+    }
+
     /// What the screen on top of a stack asks of the app, whichever screen it is.
     var delegate: ScreenDelegate? {
         switch self {

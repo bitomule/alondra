@@ -1,3 +1,4 @@
+# implements: delivery-card/captures
 # implements: card-reading
 load("//bazel/rules:tree.bzl", "repo_tree")
 filegroup(
@@ -55,6 +56,14 @@ filegroup(
 filegroup(
     name = "pr_images",
     srcs = glob(["pr-images/*"], allow_empty = True),
+    visibility = ["//visibility:public"],
+)
+
+# The eight captures of light and dark screens, in Spanish and English, a final delivery attaches
+# in `cards/card-pr-captures*.json`.
+filegroup(
+    name = "delivery_captures",
+    srcs = glob(["delivery-captures/*.png"], allow_empty = True),
     visibility = ["//visibility:public"],
 )
 

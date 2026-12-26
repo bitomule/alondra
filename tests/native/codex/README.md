@@ -1,4 +1,5 @@
 # Opt-in Codex checks
+<!-- implements: node-environment/codex-permissions -->
 
 Compatibility target: Codex CLI/app-server **0.163.0**. These checks are manual; ordinary `bazel test //...` and release checks do not enable ignored tests or run native inference.
 
@@ -11,6 +12,12 @@ bazelisk test //crates/alondrad:alondrad_test //agent-host:codex_native_test \
   --local_test_jobs=1 --test_output=streamed --test_timeout=300
 ```
 
+What a node's commands can write and reach is a check of its own:
+
+```sh
+bazelisk test //tests/native/codex:permissions_test --test_env=CODEX_NATIVE_EXECUTABLE=/opt/homebrew/bin/codex
+```
+
 The explicit executable is essential: an ordinary run without it is not native proof. All credentials are synthetic; model responses come from a loopback double. The suites own their temporary homes and processes, fence external access and never use the user's daemon, accounts, Keychain or hosted service.
 
 Evidence levels:
@@ -19,6 +26,7 @@ Evidence levels:
 | --- | --- | --- | --- |
 | `agent-host:codex_session_test` and daemon Codex tests | Host, owner, store, normalization and receipts | Native app-server | Correlation, replay, controls, positive consumption and failure boundaries |
 | `agent-host:codex_native_test` | Codex0.163 app-server and host policy | Loopback model and fixture MCP | Effective offered tools, restrictive configuration and hostile overrides |
+| `tests/native/codex:permissions_test` | Codex0.163 app-server, its command sandbox and host policy | Loopback model and reviewer, fixture MCP | What a node's commands can write and reach while it works, plans and resumes, and after an approval |
 | `an_actual_codex_cli_*` in `sdk_owner/codex_tests.rs` | Codex0.163, host, real owner/store, Alondra MCP | Loopback model | Actual input/turn behavior and plan/question/result flow |
 | `process_adoption` in `sdk_owner/codex_process_tests.rs` | Production daemon, host and OS processes through two SIGKILL/restarts | Native app-server with a permission or barrier-held child | Durable adoption without replay, child/process survival and permission continuity |
 

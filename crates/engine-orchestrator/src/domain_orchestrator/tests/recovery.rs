@@ -1,3 +1,4 @@
+// implements: session-recovery
 use super::testing::{Fixture, fixture};
 use super::*;
 use alondra_domain_model::LaunchPlan;
@@ -107,14 +108,7 @@ async fn a_write_failure_recovers_without_a_daemon_restart(points: &[(&'static s
         let (_hook, called) = task_on_next_spawn(&f, &["first", "second"]);
         let (_hold, stop) = tokio::sync::watch::channel(false);
         for _ in 0..3 {
-            let now = load(&f.executor.home)
-                .unwrap()
-                .retry_at
-                .unwrap_or_else(now_millis);
-            f.executor
-                .tick_with_clock(stop.clone(), Some(now))
-                .await
-                .unwrap();
+            f.executor.tick_with_stop(stop.clone()).await.unwrap();
             if called.load(Ordering::SeqCst) {
                 break;
             }
@@ -191,10 +185,9 @@ async fn non_actionable_confirmed_batch_interruption_continues_without_repeating
     assert_eq!(f.domain().store().lock().unwrap().batch_effects(run).unwrap().len(), 1);
     assert!(f.cards(PROBLEM_PREFIX).is_empty());
     assert_eq!(f.domain().read().state().tasks.len(), 1);
-    let (_hold, stop) = tokio::sync::watch::channel(false);
-    f.executor.tick_with_clock(stop.clone(), Some(runtime.retry_at.unwrap() - 1)).await.unwrap();
-    assert_eq!(f.starts().len(), 1, "a stopped native turn uses retry backoff");
-    f.executor.tick_with_clock(stop, runtime.retry_at).await.unwrap();
+    f.tick().await;
+    assert_eq!(f.starts().len(), 1, "a stopped native turn waits for an event");
+    f.tick_after_restart().await;
     assert_eq!(f.starts().len(), 2);
     assert!(f.prompts().last().unwrap().contains("CONFIRMED BATCH HANDOFF"));
     assert_eq!(f.domain().read().state().tasks.len(), 1, "the committed task is not created twice");
@@ -226,7 +219,7 @@ async fn non_actionable_confirmed_batch_recovers_a_failed_runtime_write_after_cl
     let runtime = load(&f.executor.home).unwrap();
     assert!(runtime.active_run.is_none());
     assert_eq!(runtime.batch_handoffs.len(), 1);
-    f.tick().await;
+    f.tick_after_restart().await;
     assert!(f.prompts().last().unwrap().contains("CONFIRMED BATCH HANDOFF"));
     assert_eq!(f.domain().read().state().tasks.len(), 1);
     assert!(load(&f.executor.home).unwrap().batch_handoffs.is_empty());
@@ -240,20 +233,19 @@ async fn non_actionable_read_only_batch_interruptions_back_off_without_asking_th
     f.mark("fixture:read-then-exit");
     let (_hold, stop) = tokio::sync::watch::channel(false);
     for failure in 1..=4 {
-        let next = load(&f.executor.home).unwrap().retry_at;
-        f.executor.tick_with_clock(stop.clone(), next).await.unwrap();
+        f.executor.tick_with_stop(stop.clone()).await.unwrap();
         let runtime = load(&f.executor.home).unwrap();
         assert_eq!(runtime.consecutive_failures, failure);
-        assert!(runtime.active_run.is_none() && runtime.retry_at.is_some());
+        assert!(runtime.active_run.is_none());
         assert!(f.cards(PROBLEM_PREFIX).is_empty());
         assert!(f.cards(STUCK_PROBLEM_PREFIX).is_empty(), "recoverable reads need no user action");
         let starts = f.starts().len();
-        f.executor.tick_with_clock(stop.clone(), Some(runtime.retry_at.unwrap() - 1)).await.unwrap();
+        f.executor.tick_with_stop(stop.clone()).await.unwrap();
         assert_eq!(f.starts().len(), starts, "no immediate retry loop");
+        f.tell(&format!("read-{failure}"), "Inspect again");
     }
     f.clear_marker();
-    let next = load(&f.executor.home).unwrap().retry_at;
-    f.executor.tick_with_clock(stop, next).await.unwrap();
+    f.executor.tick_with_stop(stop).await.unwrap();
     let runtime = load(&f.executor.home).unwrap();
     assert_eq!(runtime.consecutive_failures, 0);
     assert!(runtime.stuck_problem.is_none() && runtime.batch_handoffs.is_empty());
@@ -270,7 +262,7 @@ async fn confirmed_effects_survive_failed_completion_without_repeating_the_task(
     f.executor.tick().await.unwrap();
     assert!(called.load(Ordering::SeqCst));
     drop(fault);
-    f.tick().await;
+    f.tick_after_restart().await;
     assert_eq!(f.domain().read().state().tasks.len(), 1);
     assert!(
         f.prompts()
@@ -294,10 +286,12 @@ async fn a_failed_handoff_cleanup_does_not_run_completed_goals_again() {
     f.executor.repair_incomplete().await.unwrap();
     assert_eq!(load(&f.executor.home).unwrap().batch_handoffs.len(), 1);
     let fault = faults::Injection::at(&f.executor.home, "finish_batch", 2);
-    assert!(f.executor.tick().await.is_err());
+    let (_hold, stop) = tokio::sync::watch::channel(false);
+    f.executor.resume_after_restart().unwrap();
+    assert!(f.executor.tick_with_stop(stop).await.is_err());
     let starts = f.starts().len();
     drop(fault);
-    f.tick().await;
+    f.tick_after_restart().await;
     assert_eq!(
         f.starts().len(),
         starts,

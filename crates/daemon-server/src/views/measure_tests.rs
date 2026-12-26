@@ -1,5 +1,7 @@
+// implements: daemon-memory/served-screens
 //! Where a view's time goes on a copy of a real domain: `ALONDRA_VIEWS_MEASURE_DB=<copy of
 //! domain.db>` and run this ignored test from the Bazel-built `alondrad_test`.
+use super::live_memory_tests::kept_bytes;
 use super::routes::respond;
 use alondra_view_model::{self as views, Client, Lang, LiveSnapshot, RenderContext, Transport};
 use std::time::Instant;
@@ -247,6 +249,84 @@ async fn measure_background_per_change() {
         let (wall, cpu) = median(values);
         println!("{name}: median {wall:.2} ms, cpu {cpu:.2} ms");
     }
+    drop(client);
+    drop(daemon);
+}
+
+/// What the daemon keeps after the phone's loop (the changes feed, home, tasks and one card after
+/// another) while the domain changes, and which cache holds it: each one is emptied and weighed.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "measures a copy of a real domain named by ALONDRA_VIEWS_MEASURE_DB"]
+async fn measure_memory_of_the_phone_loop() {
+    const ROUNDS: usize = 56;
+    let source = std::env::var("ALONDRA_VIEWS_MEASURE_DB").expect("ALONDRA_VIEWS_MEASURE_DB");
+    let home = crate::test_support::Directory::new();
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::copy(&source, home.join("domain.db")).unwrap();
+    std::fs::set_permissions(home.join("domain.db"), std::os::unix::fs::PermissionsExt::from_mode(0o600)).unwrap();
+    let mb = |bytes: i64| bytes as f64 / 1_048_576.0;
+    let empty = kept_bytes();
+    let daemon = crate::domain_bootstrap::DomainDaemon::open(&home, &alondra_store_sqlite::Sqlite(&alondra_domain_rules::Rules)).unwrap();
+    let client = daemon.client();
+    drop(client.domain.read());
+    let opened = kept_bytes();
+    println!("domain opened: {:.1} MB", mb(opened - empty));
+    let read = client.domain.read();
+    let cards: Vec<String> = read.index().queued(read.state()).map(|item| {
+        let alondra_domain_model::InboxSubject::Interaction { interaction_id, .. } = &item.subject;
+        interaction_id.0.clone()
+    }).collect();
+    let tasks: Vec<String> = read.state().tasks.values().filter(|task| !task.state.terminal()).map(|task| task.id.0.clone()).collect();
+    println!("{} tasks, {} open, {} cards queued", read.state().tasks.len(), tasks.len(), cards.len());
+    drop(read);
+    let unknown = "v0000000000000000";
+    let started = (Instant::now(), cpu_ms());
+    for round in 0..ROUNDS {
+        let state = client.domain.state();
+        let envelope = alondra_domain_model::CommandEnvelope {
+            protocol_version: alondra_domain_model::PROTOCOL_VERSION,
+            data_epoch: state.data_epoch.clone(),
+            command_id: format!("measure-loop-{round}").into(),
+            expected_revision: state.revision,
+            command: alondra_domain_model::Command::RegisterAgent { agent_id: format!("measure-loop-{round}").into(), name: "Measure".into(), at: 0 },
+        };
+        drop(state);
+        client.domain.execute(&alondra_domain_model::Actor::System, &envelope, None, || Ok(())).unwrap();
+        let card = cards.get(round % cards.len().max(1));
+        let task = tasks.get(round % tasks.len().max(1));
+        let open: Vec<String> = ["home".to_owned(), "tasks".to_owned()].into_iter()
+            .chain(card.map(|id| format!("card:{id}"))).chain(task.map(|id| format!("task:{id}"))).collect();
+        let views = open.iter().map(|key| format!("{key}@{unknown}")).collect::<Vec<_>>().join(",");
+        let _ = super::feed::handle(&client, "phone", &format!("protocol=1&client=ios&lang=es&wait=0&views={views}"), Transport::Relay).await;
+        for key in &open {
+            let _ = respond(&client, key, "protocol=1&client=ios&lang=es", Transport::Relay, None).await;
+        }
+        if round % 14 == 13 {
+            let (entries, stale) = client.live_snapshots.held(&client);
+            println!("round {:>3}: {:.1} MB over the domain; {entries} live entries, {stale} stale", round + 1, mb(kept_bytes() - opened));
+        }
+    }
+    println!("{ROUNDS} rounds: {:.0} ms, {:.0} ms of processor", ms(started.0), cpu_ms() - started.1);
+    let weigh = |name: &str, empty: &dyn Fn()| {
+        let before = kept_bytes();
+        empty();
+        println!("{name}: {:.1} MB", mb(before - kept_bytes()));
+    };
+    let read = client.domain.read();
+    let live = super::live::gather(&client, &read, Lang::Es, &["home".to_owned()], true, false).await;
+    let copy: LiveSnapshot = (*live).clone();
+    let whole = serde_json::to_value(&copy).unwrap();
+    let mut fields: Vec<(usize, String)> = whole.as_object().unwrap().iter().map(|(name, value)| (value.to_string().len(), name.clone())).collect();
+    fields.sort_by(|a, b| b.cmp(a));
+    println!("one copy as JSON, by field: {:?}", &fields[..8]);
+    let before = kept_bytes();
+    let another = copy.clone();
+    println!("one materialized copy: {:.2} MB", mb(kept_bytes() - before));
+    drop((copy, another, live, read, whole));
+    weigh("stale live entries", &|| client.live_snapshots.forget_stale(&client));
+    weigh("current live entries", &|| client.live_snapshots.forget());
+    weigh("rendered views", &|| client.views.forget_bodies());
+    println!("left over the domain: {:.1} MB", mb(kept_bytes() - opened));
     drop(client);
     drop(daemon);
 }

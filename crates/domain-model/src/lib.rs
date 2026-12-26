@@ -26,6 +26,10 @@ mod model;
 mod api_failure;
 mod provider_access;
 mod problem_card;
+pub mod delivery_captures;
+#[cfg(test)]
+#[path = "delivery_captures_tests.rs"]
+mod delivery_captures_tests;
 #[cfg(test)]
 #[path = "problem_card_tests.rs"]
 mod problem_card_tests;
@@ -35,6 +39,7 @@ mod moved_task_start_tests;
 mod journal;
 pub mod journal_summary;
 mod details;
+mod open_work;
 mod persistent_map;
 mod lifecycle;
 pub mod measure;
@@ -82,7 +87,7 @@ mod system_card;
 pub use attention::*;
 pub use specs::{KeptImages, NoImages, SpecContent, StoredImage, AmendmentState, ApprovedSpecs, DecisionAnswer, DecisionFields, DecisionVerdict, ProposedDecision, SpecAmendment, SpecCheck, SpecDirs, SpecDraft, SpecFile, SpecFileKind, SpecFiles, SpecLevel, SpecMode, SpecProblem, TaskSpecs};
 pub use requested_changes::{RequestedChange, RequestedChanges};
-pub use probata_map::{ProbataAsset, ProbataFile, ProbataMap};
+pub use probata_map::{probata_name, ProbataAsset, ProbataFile, ProbataMap};
 pub use validation::{DeclaringTest, DeliveredCapture, DeliveredScenario, DeliveredSection, DeliveredSpec, DeliveredSuite, DeliveredValidation, DeliveredVerdict, RepeatedFailure, RoundItem, RoundState, TaskValidation, ValidationItem, ValidationKind, ValidationRecord, ValidationResult, ValidationRound, ValidationState, ValidationVerdict};
 pub use host_outcome::*;
 pub use node_tools::*;

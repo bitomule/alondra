@@ -605,7 +605,7 @@ fn with_a_plan_proposing_specs(domain: &mut DomainState, task: &str, agent: &str
     let dirs = SpecDirs { specs: "specs".into(), decisions: None, reference: None, probata: false };
     let check = SpecCheck { mode: SpecMode::Committed, problems: vec![], before: [(path.to_owned(), None)].into(), dirs, ..SpecCheck::default() };
     let files: alondra_domain_model::SpecFiles = [(path.to_owned(), Some(feature.into()))].into();
-    domain.tasks.get_mut(&TaskId::from(task)).unwrap().specs.draft = Some(SpecDraft { level: SpecLevel::Light, files, check, revision: 1, edited: false });
+    domain.tasks.get_mut(&TaskId::from(task)).unwrap().specs.draft = Some(SpecDraft { level: SpecLevel::Light, files, check, revision: 1, edited: false, summary: None });
 }
 
 #[test]

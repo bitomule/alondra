@@ -4,9 +4,10 @@ Feature: Two versions of a ledger entry join into one
   Two branches that each recorded the same entry have two versions of it. The engine joins them
   into one that keeps the fingerprints of both, so neither branch loses what it validated and git
   never has to stop on the ledger. Joining takes the newest fingerprint of each side in turn, ours
-  first, and keeps the 8 first. It reads only the two versions: the version both started from is
-  not needed. Joining makes no claim about the merged tree: an entry whose current fingerprint
-  neither side validated is still stale after the join.
+  first, and keeps the 8 first of each kind. It does so in both ledger formats: a project of
+  format 1 gets a list only where the two sides hold different fingerprints. It reads only the two
+  versions: the version both started from is not needed. Joining makes no claim about the merged
+  tree: an entry whose current fingerprint neither side validated is still stale after the join.
 
   @id:suites-keep-both-sides @unit
   Scenario: Two suite entries keep the fingerprints of both sides
@@ -41,6 +42,29 @@ Feature: Two versions of a ledger entry join into one
       | met   | met    | met    |
       | met   | unmet  | unmet  |
       | unmet | met    | unmet  |
+
+  @id:format-1-keeps-both-suite-fingerprints @unit
+  Scenario: Two suite entries of a project of format 1 keep both fingerprints
+    Given our entry of "billing/unit" holds inputs = "sha256:<B>"
+    And their entry holds inputs = "sha256:<C>"
+    When the two are joined in format 1
+    Then the bytes are inputs = ["sha256:<B>", "sha256:<C>"] and a line break
+
+  @id:format-1-keeps-every-record @unit
+  Scenario: Scenario entries of a project of format 1 keep every record of both sides
+    Given our entry of "billing.refunds/full" holds one "[ [adequate] ]" record and 7 "[ [judged] ]" records at "sha256:<O1>" to "sha256:<O7>", newest first
+    And their entry holds one "[adequate]" table and one "[judged]" table at "sha256:<T1>", both at fingerprints ours does not hold
+    When the two are joined in format 1
+    Then the entry holds both "[ [adequate] ]" records, ours first
+    And it holds 8 "[ [judged] ]" records in the order O1, T1, O2, O3, O4, O5, O6, O7, each with its verdict and evidence
+    And a project of format 1 loads with that entry
+
+  @id:format-1-one-fingerprint-stays-single @unit
+  Scenario: Sides of format 1 that validated the same fingerprint join into one table
+    Given our entry of "billing.refunds/full" holds an "[adequate]" table at "sha256:{A}" with verdict "met"
+    And their entry holds an "[adequate]" table at "sha256:{A}" with verdict "unmet"
+    When the two are joined in format 1
+    Then the bytes are one "[adequate]" table at "sha256:{A}" with verdict "unmet"
 
   @id:format-1-sides-join @unit
   Scenario: A side written by an earlier build joins like any other

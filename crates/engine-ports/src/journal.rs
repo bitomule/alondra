@@ -136,6 +136,8 @@ pub trait Journal: Send {
     fn delivery_evidence_page(&self, after: i64) -> Result<Vec<DeliveryEvidenceItem>>;
     fn dequeue_launch(&mut self, task_id: &TaskId) -> Result<()>;
     fn discard_expired_orchestrator_messages(&mut self, cutoff: i64) -> Result<usize>;
+    fn hold_orchestrator_messages(&mut self, since: i64) -> Result<()>;
+    fn release_orchestrator_messages(&mut self) -> Result<()>;
     fn ended_tasks_compacted(&self) -> Result<()>;
     fn enqueue_launch(&mut self, task_id: &TaskId, body: &serde_json::Value, origin: &str, now: i64) -> Result<()>;
     fn execute_authenticated(&mut self, actor: &Actor, envelope: &CommandEnvelope, transport: Option<TransportIdentity<'_>>) -> std::result::Result<Commit, StoreError>;
@@ -166,6 +168,11 @@ pub trait Journal: Send {
     fn launched_by_alondra(&self, agent_id: &str) -> Result<bool>;
     fn load(&mut self) -> Result<Arc<DomainState>>;
     fn message_origin(&self, id: i64) -> Result<Option<(i64, String)>>;
+    fn edit_notices_known(&self, session: &str, agent: &str) -> Result<Vec<String>>;
+    fn claim_edit_notices(&mut self, task: &str, session: &str, agent: &str, components: &[String], now: i64) -> Result<Vec<String>>;
+    fn forget_edit_notices(&mut self, session: &str, agent: &str) -> Result<()>;
+    fn edit_notice_checkout(&self, session: &str, root: &str) -> Result<Option<String>>;
+    fn save_edit_notice_checkout(&mut self, session: &str, root: &str, state: &str, now: i64) -> Result<()>;
     fn metrics_inputs(&self, now: Millis) -> Result<MetricsInputs>;
     fn orchestrator_delivery(&self, attempt_id: i64) -> Result<Option<String>>;
     fn orchestrator_notices_out(&self) -> Result<Vec<String>>;

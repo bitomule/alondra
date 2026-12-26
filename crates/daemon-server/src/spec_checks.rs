@@ -4,9 +4,11 @@
 //! user's approval. Both read what the branch committed, from git's objects, never a file put on
 //! the disk. The rules are the domain's; this only hands it the files.
 use alondra_engine_ports::Runtime;
-use alondra_domain_model::specs::{self, KeptImages, Overlay, SpecCheck, SpecContent, SpecFile, SpecFiles, SpecLevel, SpecMode, SpecProblem, MAX_MOCKUP_BYTES};
+use alondra_view_model::MAP_BYTES;
+use alondra_domain_model::specs::{self, DecisionFields, Files, KeptImages, Overlay, SpecCheck, SpecContent, SpecDirs, SpecFile, SpecFiles, SpecLevel, SpecMode, SpecProblem, MAX_MOCKUP_BYTES};
 use alondra_engine_ports::kept_images::HomeImages;
 use alondra_engine_ports::spec_reading::{commits_of_prs, of_own_repository, ApprovedFiles};
+use alondra_engine_ports::spec_sources::read_sources;
 use alondra_engine_ports::spec_worktrees::SpecWorktrees;
 use alondra_domain_model::spec_summary::{SpecSummary, SummaryBlock};
 use alondra_engine_ports::probata_reading::{ProbataMapAsk, ProbataOver};
@@ -122,35 +124,29 @@ pub(crate) fn read_map(port: &dyn SpecWorktrees, images: &dyn KeptImages, root: 
         graph: read.graph,
         assets: assets.into_iter().map(|(path, content)| ProbataAsset { path, content }).collect(),
         files,
+        rest: read.rest,
         commit: ask.states.then(|| ask.head.clone()),
     })
 }
 
-/// Keeps the mockup of each file of a change: from the worktree file its `source` names for an
-/// agent's proposal, and as the copy Alondra already keeps for the user's edit. What a sender
-/// says of a mockup is never taken as it is.
-fn keep_mockups(domain: &dyn Runtime, state: &DomainState, task: &TaskId, files: &mut [SpecFile], from_agent: bool) -> Result<(), DomainError> {
+/// Keeps what each file of a change holds: what its `source` names in the worktree for an agent's
+/// proposal, and the mockup Alondra already keeps for the user's edit.
+fn keep_sources(domain: &dyn Runtime, state: &DomainState, task: &TaskId, files: &mut [SpecFile], from_agent: bool) -> Result<(), DomainError> {
     let images = HomeImages::new(domain.home());
-    let port = domain.ports().spec_worktrees();
+    if from_agent {
+        let port = domain.ports().spec_worktrees();
+        let root = port.as_ref().and_then(|port| port.own(state, task));
+        return read_sources(port.as_deref().zip(root.as_deref()), Some(&images), files);
+    }
     for (index, file) in files.iter_mut().enumerate() {
-        let refused = |field: &str, message: String| {
-            let mut refused = DomainError::new("invalid_input", message);
-            refused.subject = Some(format!("files[{index}].{field}"));
-            refused
-        };
-        if !from_agent {
-            if let Some(sent) = file.mockup.take() {
-                let kept = images.read(&sent).and_then(|bytes| images.keep(&bytes))
-                    .ok_or_else(|| refused("mockup", format!("Alondra keeps no copy of the mockup of {}", file.path)))?;
-                file.mockup = Some(kept);
-            }
-            continue;
+        if let Some(sent) = file.mockup.take() {
+            let kept = images.read(&sent).and_then(|bytes| images.keep(&bytes)).ok_or_else(|| {
+                let mut refused = DomainError::new("invalid_input", format!("Alondra keeps no copy of the mockup of {}", file.path));
+                refused.subject = Some(format!("files[{index}].mockup"));
+                refused
+            })?;
+            file.mockup = Some(kept);
         }
-        file.mockup = None;
-        let Some(source) = file.source.clone() else { continue };
-        let Some((port, root)) = port.as_ref().and_then(|port| Some((port, port.own(state, task)?))) else { continue };
-        let bytes = port.file(&root, &source, MAX_MOCKUP_BYTES).map_err(|why| refused("source", format!("Alondra could not read the mockup: {why}")))?;
-        file.mockup = Some(images.keep(&bytes).ok_or_else(|| refused("source", format!("{source} is not a PNG or JPEG image Alondra can read")))?);
     }
     Ok(())
 }
@@ -184,17 +180,33 @@ pub(crate) fn keep_images(summary: &mut Option<SpecSummary>, images: &dyn specs:
     Ok(())
 }
 
+/// The files a lasting decision writes over the commit `head` reads: a record of its component in a
+/// project Probata reads, and the project's own decision file elsewhere.
+pub(crate) fn decision_files(head: &dyn Files, dirs: &SpecDirs, decision: &DecisionFields) -> Result<SpecFiles, DomainError> {
+    let written = if dirs.probata {
+        let folder = specs::decision_component(&decision.id).and_then(|(component, _)| crate::spec_views::component_folder(head, dirs, component));
+        specs::decision_record_files(decision, folder.as_deref(), head)
+    } else {
+        specs::decision_files(decision, &specs::date_of(alondra_core::now_millis()), dirs, head)
+    };
+    written.map_err(|(field, message)| {
+        let mut refused = DomainError::new("invalid_input", message);
+        refused.subject = Some(field);
+        refused
+    })
+}
+
 /// Fills in a spec command what Alondra reads of the worktree, in place of whatever its sender
 /// put there: an agent's proposal as a device's edit.
 pub(crate) fn stamp(domain: &dyn Runtime, command: &mut Command) -> Result<(), DomainError> {
     let state = domain.state();
     match command {
-        Command::ProposeAmendment { task_id, summary, .. } | Command::ProposeDecision { task_id, summary, .. } => keep_summary_images(domain, &state, task_id, summary)?,
+        Command::ProposeSpecs { task_id, summary, .. } | Command::ProposeAmendment { task_id, summary, .. } | Command::ProposeDecision { task_id, summary, .. } => keep_summary_images(domain, &state, task_id, summary)?,
         _ => {}
     }
     match command {
-        Command::ProposeSpecs { task_id, files, .. } | Command::ProposeAmendment { task_id, files, .. } => keep_mockups(domain, &state, task_id, files, true)?,
-        Command::ReviseSpecs { task_id, files, .. } => keep_mockups(domain, &state, task_id, files, false)?,
+        Command::ProposeSpecs { task_id, files, .. } | Command::ProposeAmendment { task_id, files, .. } => keep_sources(domain, &state, task_id, files, true)?,
+        Command::ReviseSpecs { task_id, files, .. } => keep_sources(domain, &state, task_id, files, false)?,
         _ => {}
     }
     let mapped = |task_id: &TaskId, changes: &SpecFiles, compared| -> Result<SpecCheck, DomainError> {
@@ -203,7 +215,7 @@ pub(crate) fn stamp(domain: &dyn Runtime, command: &mut Command) -> Result<(), D
         with_probata_map(&*port, &HomeImages::new(domain.home()), &state, task_id, changes, compared, check)
     };
     match command {
-        Command::ProposeSpecs { task_id, level, files, check } | Command::ReviseSpecs { task_id, level, files, check, .. } => {
+        Command::ProposeSpecs { task_id, level, files, check, .. } | Command::ReviseSpecs { task_id, level, files, check, .. } => {
             *check = match specs::proposal(*level, files) {
                 Ok(changes) => mapped(task_id, &changes, Compared::WithTheBase)?,
                 Err(_) => SpecCheck::default(),
@@ -229,17 +241,30 @@ pub(crate) fn stamp(domain: &dyn Runtime, command: &mut Command) -> Result<(), D
                     return Ok(());
                 }
             };
-            let today = specs::date_of(alondra_core::now_millis());
-            *files = specs::decision_files(decision, &today, &dirs, &*head).map_err(|(field, message)| {
-                let mut refused = DomainError::new("invalid_input", message);
-                refused.subject = Some(field);
-                refused
-            })?;
-            *check = read(domain, &state, task_id, files)?;
+            *files = decision_files(&*head, &dirs, decision)?;
+            *check = mapped(task_id, files, Compared::WithTheApproved)?;
         }
         _ => {}
     }
+    if let Command::ProposeSpecs { task_id, check, .. } | Command::ProposeAmendment { task_id, check, .. } = command
+        && let Some(task) = state.tasks.get(task_id)
+    {
+        fits_a_screen(task, check)?;
+    }
     Ok(())
+}
+
+/// Refuses a change whose map no screen could open, as it is proposed or as the task would keep it.
+pub(crate) fn fits_a_screen(task: &Task, check: &SpecCheck) -> Result<(), DomainError> {
+    let lang = alondra_core::user_language::current();
+    let largest = [&check.probata, &check.probata_joined].into_iter().flatten()
+        .map(|map| crate::screens::get().probata_map_bytes(task, map, lang)).max().unwrap_or_default();
+    if largest <= MAP_BYTES {
+        return Ok(());
+    }
+    Err(DomainError::new("specs_too_large", format!(
+        "The map of this change takes {} KB even with what stays the same shortened, and the limit is {} KB. Propose the change in parts.",
+        largest.div_ceil(1024), MAP_BYTES / 1024)))
 }
 
 pub(crate) fn delivery_refusal(domain: &dyn Runtime, state: &DomainState, task_id: &TaskId, targets: &[DeliveryTarget]) -> Option<DomainError> {

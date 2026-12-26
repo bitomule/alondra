@@ -238,8 +238,9 @@ fn rank(verdict: Option<Verdict>) -> u8 {
 }
 
 /// The newest record of each side in turn, ours first, each fingerprint once, keeping the newest.
-/// A fingerprint both sides recorded keeps the record whose verdict objects.
-fn joined_kind(format: Format, ours: &[Recorded], theirs: &[Recorded]) -> Vec<Recorded> {
+/// A fingerprint both sides recorded keeps the record whose verdict objects. Every format keeps as
+/// many as format 2 does, so that a join drops nothing to fit the older one.
+fn joined_kind(ours: &[Recorded], theirs: &[Recorded]) -> Vec<Recorded> {
     let mut joined: Vec<Recorded> = Vec::new();
     for index in 0..ours.len().max(theirs.len()) {
         for side in [ours, theirs] {
@@ -251,11 +252,12 @@ fn joined_kind(format: Format, ours: &[Recorded], theirs: &[Recorded]) -> Vec<Re
             }
         }
     }
-    joined.truncate(kept(format));
+    joined.truncate(KEPT);
     joined
 }
 
-/// The bytes of one version of an entry joined with another in `format`, `path` naming the entry.
+/// The bytes of one version of an entry joined with another, `path` naming the entry. A kind that
+/// holds one record is written in `format`, and one that holds several as a list.
 pub(crate) fn join(path: &str, format: Format, ours: &[u8], theirs: &[u8]) -> Result<Vec<u8>, Problem> {
     let side = |name: &str, bytes: &[u8]| {
         parse(path, bytes).map_err(|found| Problem { message: format!("{name}: {}", found.message), ..found })
@@ -269,10 +271,10 @@ pub(crate) fn join(path: &str, format: Format, ours: &[u8], theirs: &[u8]) -> Re
         (one, other) => one.or(other),
     };
     let file = LedgerFile {
-        suite: joined_kind(format, &ours.suite, &theirs.suite),
-        adequate: joined_kind(format, &ours.adequate, &theirs.adequate),
-        judged: joined_kind(format, &ours.judged, &theirs.judged),
-        reference: joined_kind(format, &ours.reference, &theirs.reference),
+        suite: joined_kind(&ours.suite, &theirs.suite),
+        adequate: joined_kind(&ours.adequate, &theirs.adequate),
+        judged: joined_kind(&ours.judged, &theirs.judged),
+        reference: joined_kind(&ours.reference, &theirs.reference),
     };
     Ok(match shape {
         Some(Shape::Suite) => suite_bytes(format, &file.suite),
@@ -396,9 +398,9 @@ pub(crate) fn suite_passed(project: &Project, component: &str, suite: &str) -> R
 
 fn suite_bytes(format: Format, records: &[Recorded]) -> String {
     let quoted: Vec<String> = records.iter().map(|record| format!("\"{}\"", record.inputs)).collect();
-    match format {
-        Format::One => format!("inputs = {}\n", quoted.join(", ")),
-        Format::Two => format!("inputs = [{}]\n", quoted.join(", ")),
+    match (format, quoted.as_slice()) {
+        (Format::One, [only]) => format!("inputs = {only}\n"),
+        _ => format!("inputs = [{}]\n", quoted.join(", ")),
     }
 }
 

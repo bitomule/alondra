@@ -42,7 +42,101 @@
       "permissions": {
         "contents": "read"
       },
+      "outputs": {
+        "started": "${{ steps.start.outputs.started }}"
+      },
       "steps": [
+        {
+          "id": "start",
+          "name": "Mark that this attempt got a machine",
+          "run": "echo started=true >> \"$GITHUB_OUTPUT\""
+        },
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "fetch-depth": 1,
+            "persist-credentials": false
+          }
+        },
+        {
+          "name": "Build, test and rehearse the version in Cargo.toml without publishing it",
+          "env": {
+            "GH_TOKEN": "${{ github.token }}"
+          },
+          "run": "version=$(awk '/^\\[workspace.package\\]/ {inside=1; next} inside && /^version = / {gsub(/\"/, \"\", $3); print $3; exit}' Cargo.toml)\npython3 deploy/brew/ci-release.py \"$version\" --dry-run\n"
+        },
+        {
+          "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+          "if": "always()",
+          "with": {
+            "name": "release-timings",
+            "path": "${{ runner.temp }}/alondra-release/*/timings.json",
+            "retention-days": 14
+          }
+        }
+      ]
+    },
+    "dry-run-2": {
+      "name": "Dry run without secrets, second attempt",
+      "needs": "dry-run",
+      "if": "!cancelled() && needs.dry-run.result != 'skipped' && needs.dry-run.outputs.started != 'true'",
+      "runs-on": "xcode-27",
+      "timeout-minutes": 240,
+      "permissions": {
+        "contents": "read"
+      },
+      "outputs": {
+        "started": "${{ steps.start.outputs.started }}"
+      },
+      "steps": [
+        {
+          "id": "start",
+          "name": "Mark that this attempt got a machine",
+          "run": "echo started=true >> \"$GITHUB_OUTPUT\""
+        },
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "fetch-depth": 1,
+            "persist-credentials": false
+          }
+        },
+        {
+          "name": "Build, test and rehearse the version in Cargo.toml without publishing it",
+          "env": {
+            "GH_TOKEN": "${{ github.token }}"
+          },
+          "run": "version=$(awk '/^\\[workspace.package\\]/ {inside=1; next} inside && /^version = / {gsub(/\"/, \"\", $3); print $3; exit}' Cargo.toml)\npython3 deploy/brew/ci-release.py \"$version\" --dry-run\n"
+        },
+        {
+          "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+          "if": "always()",
+          "with": {
+            "name": "release-timings",
+            "path": "${{ runner.temp }}/alondra-release/*/timings.json",
+            "retention-days": 14
+          }
+        }
+      ]
+    },
+    "dry-run-3": {
+      "name": "Dry run without secrets, third attempt",
+      "needs": "dry-run-2",
+      "if": "!cancelled() && needs.dry-run-2.result != 'skipped' && needs.dry-run-2.outputs.started != 'true'",
+      "runs-on": "xcode-27",
+      "timeout-minutes": 240,
+      "permissions": {
+        "contents": "read"
+      },
+      "outputs": {
+        "started": "${{ steps.start.outputs.started }}"
+      },
+      "steps": [
+        {
+          "id": "start",
+          "name": "Mark that this attempt got a machine",
+          "run": "echo started=true >> \"$GITHUB_OUTPUT\""
+        },
         {
           "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
           "with": {

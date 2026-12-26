@@ -244,6 +244,57 @@ test('same account model and effort apply on next turn while role instructions s
   assert.equal(first.collaborationMode.mode, 'plan'); assert.equal(next.collaborationMode.mode, 'default');
 });
 
+const workerPermissions = {
+  extends: ':workspace',
+  filesystem: { ':tmpdir': 'read', ':slash_tmp': 'read', ':workspace_roots': { '.claude': 'read', '.mcp.json': 'read' } },
+  network: { enabled: false },
+};
+
+// spec: node-environment/codex-permissions/worktree-profile [unit]
+test('a node\'s new and resumed conversations open with its permission profile and no sandbox settings', async (t) => {
+  const f = fixture(t, { config: { worker: workerProfile('Work on the task') } });
+  await f.session.ready;
+  f.session.close(); await f.session.finished;
+  const later = new CodexSession({ ...f.config, resume: true, processGeneration: 'resumed' });
+  try { await later.ready; } finally { later.close(); await later.finished; }
+  const opened = f.messages().filter((message) => ['thread/start', 'thread/resume'].includes(message.method));
+  assert.deepEqual(opened.map((message) => message.method), ['thread/start', 'thread/resume']);
+  for (const { params } of opened) {
+    assert.equal(params.permissions, 'alondra-worker');
+    assert.equal('sandbox' in params, false);
+    assert.deepEqual(params.config['permissions.alondra-worker'], workerPermissions);
+  }
+});
+
+// spec: node-environment/codex-permissions/each-turn-names-its-profile [unit]
+for (const [mode, permissions, approvalPolicy, approvalsReviewer] of [
+  ['default', 'alondra-worker', 'on-request', 'auto_review'],
+  ['plan', ':read-only', 'on-request', 'auto_review'],
+  ['dontAsk', 'alondra-worker', 'never', 'user'],
+]) test(`a node's turn in the mode ${mode} names the permissions ${permissions}`, async (t) => {
+  const f = fixture(t, { config: { worker: workerProfile('Work on the task') } });
+  await f.session.setPermissionMode(mode);
+  f.session.offer('00000000-0000-4000-8000-000000000003', 'Go on');
+  await f.next(method('alondra/inputAccepted'));
+  const { params } = f.messages().find((message) => message.method === 'turn/start');
+  assert.deepEqual([params.permissions, params.approvalPolicy, params.approvalsReviewer], [permissions, approvalPolicy, approvalsReviewer]);
+  assert.equal('sandboxPolicy' in params, false);
+});
+
+// spec: node-environment/codex-permissions/managed-profiles [unit]
+test('a node keeps the sandbox settings when the managed requirements leave its profile out', async (t) => {
+  const f = fixture(t, { account: { configRequirements: { requirements: { allowedPermissionProfiles: { ':workspace': true } } } }, config: { worker: workerProfile('Work on the task') } });
+  f.session.offer('00000000-0000-4000-8000-000000000003', 'Go on');
+  await f.next(method('alondra/inputAccepted'));
+  const start = f.messages().find((message) => message.method === 'thread/start').params;
+  assert.equal(start.sandbox, 'workspace-write');
+  assert.equal('permissions' in start || 'permissions.alondra-worker' in start.config, false);
+  const turn = f.messages().find((message) => message.method === 'turn/start').params;
+  assert.deepEqual(turn.sandboxPolicy, { type: 'workspaceWrite', writableRoots: [f.home], networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true });
+  assert.equal('permissions' in turn, false);
+});
+
+// spec: node-environment/codex-permissions/approved-plan-can-write [unit]
 test('a native plan approves into the next default turn only after its exact card answer', async (t) => {
   const f = fixture(t, { env: { ALONDRA_FAKE_MODE: 'plan' }, config: { worker: { model: 'fixture-model', plugins: [], settings: { codex: { mcp_servers: { alondra: { command: '/safe/alondra', args: ['mcp-node'] } } } }, disallowed_tools: [] } } });
   await f.session.setPermissionMode('plan');
@@ -262,6 +313,7 @@ test('a native plan approves into the next default turn only after its exact car
   assert.equal(turns.length, 2);
   assert.equal(turns[0].params.collaborationMode.mode, 'plan');
   assert.equal(turns[1].params.collaborationMode.mode, 'default');
+  assert.deepEqual(turns.map((turn) => turn.params.permissions), [':read-only', 'alondra-worker']);
   assert.equal(f.events.filter((event) => event.type === 'decision_requested' && event.kind === 'plan').length, 1);
 });
 

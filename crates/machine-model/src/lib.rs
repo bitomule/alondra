@@ -1422,7 +1422,7 @@ impl Machine {
 
     fn plan_with_specs(&mut self, task: &TaskId, node: Actor, generation: u64) -> bool {
         let files = vec![SpecFile::of(SPEC_PATH.into(), Some(SPEC.into()))];
-        let _ = self.run(node, Command::ProposeSpecs { task_id: task.clone(), level: SpecLevel::Light, files, check: SpecCheck { mode: SpecMode::Committed, ..Default::default() } });
+        let _ = self.run(node, Command::ProposeSpecs { task_id: task.clone(), level: SpecLevel::Light, files, check: SpecCheck { mode: SpecMode::Committed, ..Default::default() }, summary: Some(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds give back what is left")) });
         let epoch = self.world.id("epoch").trim_start_matches("epoch-").parse().expect("a number");
         let body = "# Plan\n\n- [ ] Refund part of an order";
         let asked = self.run(Actor::System, Command::RecordDecisionRequest {

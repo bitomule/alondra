@@ -86,7 +86,7 @@ pub(super) fn build(context: &RenderContext<'_>) -> Result<View, BuildError> {
         return Err(BuildError::UnsupportedClient);
     }
     let mut view = common::view("sidebar", "sidebar", None, context, vec![]);
-    let pending: Vec<_> = context.waiting().iter().collect();
+    let pending = context.waiting();
     let mut waiting = common::section(
         "waiting",
         Some(t!(context.lang, "Waiting for You", "Te espera").into()),

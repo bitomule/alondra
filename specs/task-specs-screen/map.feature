@@ -1,14 +1,14 @@
 @spec:task-specs-screen.map
-@decision:specs-open-as-one-map
+@decision:spec-cards-open-on-their-summary
 @decision:task-flow/a-task-keeps-the-components-its-specs-touch
 Feature: A task's specs are one map, from its components to its scenarios
   The daemon builds the specs of a task as one map that every client draws: a summary, then the
   components the specs touch, each with its boundary and all its specs, each spec with its
-  scenarios, then the decisions and the reference prose. Every node says how it changed against
-  what the project had with a mark (+ new, ~ changed, − removed, · unchanged) and a word, never by
-  colour alone; once the work is delivered each scenario also says its state. The daemon decides
-  every count, word, mark, state, order and what each node allows; the clients only draw the
-  map and move through it.
+  scenarios, then the decisions, the reference prose and the rest of the project. Every node says
+  how it changed against what the project had with a mark (+ new, ~ changed, − removed,
+  · unchanged) and a word, never by colour alone; once the work is delivered each scenario also says
+  its state. The daemon decides every count, word, mark, state, order, selection and what each node
+  allows; the clients only draw the map and move through it.
 
   @id:summary @unit
   Scenario: The summary says what the specs change
@@ -16,7 +16,60 @@ Feature: A task's specs are one map, from its components to its scenarios
     When the view "task_specs:<task>" is built for a client that announces "spec_map"
     Then the stage of its map reads "Plan waiting for approval · Light" in English and «Plan por aprobar · Ligero» in Spanish
     And its summary reads "2 components · 3 specs · 5 scenarios: 4 new, 1 changed · 1 decision · 1 diagram · 1 mockup" in English and «2 componentes · 3 specs · 5 escenarios: 4 nuevos, 1 cambiado · 1 decisión · 1 diagrama · 1 mockup» in Spanish
-    And its first node is "Summary" in English and «Resumen» in Spanish, and it is the selected one
+    And its first node is "Summary" in English and «Resumen» in Spanish
+
+  @id:opens-on-the-first-change @unit
+  Scenario Outline: The map opens on the first thing that changes
+    Given the map of <map>
+    When it is built
+    Then the selected node is <selected>, and every node above it starts open
+
+    Examples:
+      | map                                                             | selected                                        |
+      | a plan whose first change in tree order is a scenario           | that scenario                                   |
+      | a plan that only adds a decision                                | that decision                                   |
+      | a delivery with a scenario not validated after a validated one  | the first scenario not validated                |
+      | a delivery with every scenario validated                        | the first scenario that changes                 |
+      | a plan that changes nothing the map draws                       | "Summary"                                       |
+
+  @id:rest-of-the-project @unit
+  Scenario Outline: The components the task does not touch are listed apart
+    Given a project of <engine> whose proposal touches "billing", and which also has "shipping" with the specs "Parcels" of 2 scenarios and "Returns" of 1
+    When its map is built for the plan that waits, and later for its approved specs and its delivery
+    Then the last group is "Rest of the project" in English and «Resto del proyecto» in Spanish, closed, with "shipping" closed, holding "Parcels" with "2 scenarios" and "Returns" with "1 scenario", all marked unchanged and without scenario nodes
+    And what the summary counts does not include them
+    And it is read from what Alondra kept when the specs were proposed, also once the worktree is gone
+
+    Examples:
+      | engine              |
+      | Probata             |
+      | the previous engine |
+
+  @id:rest-stored-before @unit
+  Scenario: Specs proposed before the rest was kept have no such group
+    Given specs proposed by a version of Alondra that did not keep the other components
+    When their map is built
+    Then it holds no group "Rest of the project"
+
+  @id:diff @unit
+  Scenario Outline: A changed spec holds the diff of its file
+    Given a spec whose feature file <change>
+    When its node is built
+    Then it holds a diff labelled "Diff": <lines>
+
+    Examples:
+      | change                               | lines                                                                                          |
+      | changes one step in the middle       | the old line marked "−" and the new one "+", with up to 3 unchanged lines before and after     |
+      | changes two lines 20 lines apart     | two groups of lines with a separator between them                                              |
+      | changes two lines 4 lines apart      | one group of lines                                                                             |
+      | is new                               | every line marked "+"                                                                          |
+      | is removed                           | every line marked "−"                                                                          |
+
+  @id:no-diff-without-change @unit
+  Scenario: A spec that does not change holds no diff
+    Given a spec whose file the proposal does not change
+    When its node is built
+    Then it holds no diff
 
   @id:summary-components @unit
   Scenario: The summary names each touched component and draws what it depends on
@@ -51,12 +104,12 @@ Feature: A task's specs are one map, from its components to its scenarios
   Scenario Outline: What starts open
     Given the map of <map>
     When it is built
-    Then every component starts open, the groups "Decisions" and "Reference" start open, and <specs>
+    Then every component it touches starts open, the groups "Decisions" and "Reference" start open, and <specs>
 
     Examples:
-      | map                                                                   | specs                                                 |
-      | a plan with 3 specs                                                   | every spec starts closed                              |
-      | a delivery whose only scenario not validated is in "billing.partial"  | only "billing.partial" starts open, the others closed |
+      | map                                                                   | specs                                                     |
+      | a plan with 3 specs                                                   | only the spec of the selected node starts open            |
+      | a delivery whose only scenario not validated is in "billing.partial"  | only "billing.partial" starts open, the others closed     |
 
   @id:component-node @unit
   Scenario: A component shows its boundary, all its specs and what it depends on

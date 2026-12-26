@@ -229,13 +229,11 @@ async fn implementer_whose_host_closed_before_its_first_input(slice: &Slice) {
     slice.hosts.hosts.mute_next_host();
     gate(&slice.domain, 6);
     let home = slice.domain.home().to_path_buf();
-    for _ in 0..2 {
-        crate::admission::pass(&*slice.domain, &home).await.unwrap();
-        crate::provider_transition::pass(&runtime(&slice.domain)).await;
-    }
-    until(slice, "the start of the implementer's host", || !slice.domain.node_groups_by_agent().is_empty()).await;
-    let group = slice.domain.node_groups_by_agent().into_iter().next().unwrap().1;
-    slice.hosts.kill(group);
+    crate::admission::pass(&*slice.domain, &home).await.unwrap();
+    crate::provider_transition::pass(&runtime(&slice.domain)).await;
+    let live = slice.hosts.hosts.live();
+    let [folder] = &live[..] else { panic!("one host runs, the implementer's: {live:?}") };
+    slice.hosts.hosts.served(folder).unwrap().end(std::os::unix::process::ExitStatusExt::from_raw(9));
 }
 
 /// Looks at the change of role until it ends, and checks that one host took it with every message.

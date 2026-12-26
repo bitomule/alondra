@@ -47,6 +47,8 @@ mod task_specs_screen_tests;
 mod spec_map_tests;
 #[path = "probata_map_tests.rs"]
 mod probata_map_tests;
+#[path = "large_map_tests.rs"]
+mod large_map_tests;
 #[path = "spec_requests_tests.rs"]
 mod spec_requests_tests;
 #[path = "usage_hold_tests.rs"]
@@ -1535,7 +1537,7 @@ fn the_orchestrator_key_holds_only_the_message_to_alondra() {
 fn the_orchestrator_screen_shows_its_conversation_what_it_owes_and_what_it_handed_over() {
     let state = fixture();
     let live = LiveSnapshot { orchestrator: Some(live::LiveOrchestrator {
-        working: false, summary: None, failure: None, queue_depth: 2, active_run_id: None, can_retry: false, can_cancel: false, waits_for_sign_in: false,
+        working: false, summary: None, failure: None, queue_depth: 2, active_run_id: None, can_retry: false, can_cancel: false, stopped: false, waits_for_sign_in: false,
         conversation: Some(live::LiveConversation { turns: 7, tokens: 61_000, limit: 150_000, cache_expires_at: Some("2026-11-22T14:00:00+01:00".into()), started_because: "size".into() }),
         owes: 3, handed_to_you: 1,
     }), ..Default::default() };
@@ -3670,7 +3672,7 @@ fn orchestrator_waiting(can_retry: bool) -> LiveSnapshot {
     LiveSnapshot { orchestrator: Some(live::LiveOrchestrator {
         working: false, summary: Some("Claude exited without a successful terminal result".into()), failure: None,
         queue_depth: 1, active_run_id: Some("run-1".into()), can_retry, can_cancel: !can_retry, waits_for_sign_in: false,
-        conversation: None, owes: 0, handed_to_you: 0,
+        conversation: None, owes: 0, handed_to_you: 0, stopped: false,
     }), ..Default::default() }
 }
 
@@ -3797,13 +3799,42 @@ fn a_request_not_split_yet_says_it_waits_for_a_claude_sign_in_while_no_account_h
     let mut state = fixture();
     state.requests.insert("r-2".into(), Request::new("r-2".into(), "Still splitting".into()));
     let live = |waits_for_sign_in| LiveSnapshot { orchestrator: Some(live::LiveOrchestrator {
-        working: false, summary: None, failure: None, queue_depth: 1, active_run_id: None, can_retry: false, can_cancel: false, waits_for_sign_in,
+        working: false, summary: None, failure: None, queue_depth: 1, active_run_id: None, can_retry: false, can_cancel: false, stopped: false, waits_for_sign_in,
         conversation: None, owes: 0, handed_to_you: 0,
     }), ..Default::default() };
     let subtitle = |live: &LiveSnapshot, lang| pending_request(&state, live, Client::Ios, lang, "r-2").badges[0].text.clone();
     assert_eq!(subtitle(&live(true), Lang::Es), "Esperando una sesión de proveedor");
     assert_eq!(subtitle(&live(true), Lang::En), "Waiting for a provider session");
     assert_eq!(subtitle(&live(false), Lang::Es), "Preparando sus tareas", "once an account has a session it says what it does again");
+}
+
+#[test]
+fn a_request_not_split_yet_says_its_batches_stopped_and_offers_to_try_again() {
+    let mut state = fixture();
+    state.requests.insert("r-2".into(), Request::new("r-2".into(), "Still splitting".into()));
+    let live = LiveSnapshot { orchestrator: Some(live::LiveOrchestrator {
+        working: false, summary: Some("no start".into()), failure: Some("launch".into()), queue_depth: 1,
+        active_run_id: Some("run-1".into()), can_retry: true, can_cancel: false, stopped: true, waits_for_sign_in: false,
+        conversation: None, owes: 0, handed_to_you: 0,
+    }), ..Default::default() };
+    assert_eq!(pending_request(&state, &live, Client::Ios, Lang::Es, "r-2").badges[0].text, "Detenida: los intentos de Alondra fallan");
+    let view = render(&state, &live, Client::Ios, Lang::Es, "request:r-2", "2026-09-30T10:00:00Z");
+    let retry = view.sections.iter().filter(|section| section.id == "retry")
+        .flat_map(|section| &section.items)
+        .filter_map(|item| match item { Item::Actions(bar) => Some(&bar.actions), _ => None })
+        .flatten()
+        .map(|action| (action.label.clone(), action.key.clone(), crate::action_id::ActionId::parse(&action.id).unwrap()))
+        .collect::<Vec<_>>();
+    for client in [Client::Ios, Client::Mac, Client::Tui] {
+        let list = render(&state, &live, client, Lang::En, "tasks", "2026-09-30T10:00:00Z");
+        let links: Vec<_> = list.sections.iter().filter(|section| section.id == "stopped")
+            .flat_map(|section| &section.items)
+            .filter_map(|item| match item { Item::Row(row) => row.link.clone(), _ => None })
+            .collect();
+        assert!(links.contains(&Link::View { key: "request:r-2".into() }), "{client:?}: {links:?}");
+    }
+    assert_eq!(retry.len(), 1);
+    assert_eq!((retry[0].0.as_str(), retry[0].1.as_deref(), retry[0].2.extra.as_deref()), ("Reintentar", Some("r"), Some("run-1")));
 }
 
 #[test]
@@ -5413,6 +5444,14 @@ fn held_fixture(hold: alondra_domain_model::Hold, card: alondra_domain_model::Ca
     state
 }
 
+/// Holds i-1 as the plan it is: Claude Code's plan card always carries the plan's text.
+pub(super) fn hold_plan(state: &mut DomainState) {
+    state.holds.insert("i-1".into(), alondra_domain_model::Hold::Plan);
+    let interaction = state.interactions.get_mut(&"i-1".into()).unwrap();
+    interaction.card = alondra_domain_model::CardSpec::derived(alondra_domain_model::CardKind::Review, &interaction.body)
+        .content(alondra_domain_model::ContentKind::Plan, "1. Split the lexer\n2. Add tests");
+}
+
 fn spec(kind: alondra_domain_model::CardKind, need: &str, why: &str) -> alondra_domain_model::CardSpec {
     alondra_domain_model::CardSpec::new(kind, need).why(why)
 }
@@ -5527,7 +5566,8 @@ fn the_text_of_a_held_plan_can_be_commented_block_by_block_and_other_text_cannot
 #[test]
 fn a_held_plan_is_reviewed_with_block_comments_request_changes_and_approve() {
     use alondra_domain_model::{CardKind, Hold};
-    let state = held_fixture(Hold::Plan, spec(CardKind::Review, "Ship the parser", "Two steps."));
+    let state = held_fixture(Hold::Plan, spec(CardKind::Review, "Ship the parser", "Two steps.")
+        .content(alondra_domain_model::ContentKind::Plan, "1. Split the lexer\n2. Add tests"));
     let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::Es, "card:i-1", "");
     let card = card_of(&view);
     let review: Vec<_> = card.actions.iter().chain(&card.reply)
@@ -6069,7 +6109,7 @@ fn a_reply_on_a_presented_pr_leaves_waiting_for_you_on_every_client_and_a_pause_
             "{client:?}: the user can still write to the result");
     }
     let index = alondra_domain_model::ReadIndex::build(&state);
-    let authorization = index.cards().iter().flat_map(|card| &card.available_actions)
+    let authorization = index.cards().into_iter().flat_map(|card| &card.available_actions)
         .find(|action| action.kind == "authorize_merge").expect("merge availability is decided by the domain");
     assert!(authorization.enabled, "the user may merge anyway, once they confirm");
     let presentation = &state.interactions[&alondra_domain_model::InteractionId::from("d")];
@@ -7528,19 +7568,24 @@ fn generate_pacing_goldens() {
     }
 }
 
+#[test]
 fn a_pr_card_that_cannot_merge_says_why() {
-    let mut state = golden_fixture();
     let key = "card:hf-weekly-2026-09-30";
-    let reason = |view: &View| card_of(view).context.iter().find(|line| line.icon == Icon::Warning).map(|line| line.text.clone());
-    let offered = render(&state, &golden_live(), Client::Ios, Lang::Es, key, "");
-    assert!(card_of(&offered).actions.iter().any(|action| action.id.starts_with("merge:")));
-    assert_eq!(reason(&offered), None, "a card that merges needs no reason");
+    let moved_reason = "La PR #12 tiene commits que este resultado no incluye: no se puede hacer merge desde aquí hasta que el nodo la vuelva a presentar.";
+    for client in [Client::Ios, Client::Mac, Client::Tui] {
+        let mut state = golden_fixture();
+        let merge = |view: &View| {
+            let card = card_of(view);
+            card.actions.iter().chain(&card.more).filter(|action| action.id.starts_with("merge:"))
+                .map(|action| (action.enabled, action.disabled_reason.clone())).collect::<Vec<_>>()
+        };
+        let offered = render(&state, &golden_live(), client, Lang::Es, key, "");
+        assert_eq!(merge(&offered), [(true, None)], "{client:?}");
 
-    state.pull_requests.get_mut(&"github.com/example/repo#12".into()).unwrap().head = "89abcdef0123456789abcdef0123456789abcdef".into();
-    let moved = render(&state, &golden_live(), Client::Ios, Lang::Es, key, "");
-    assert!(!card_of(&moved).actions.iter().any(|action| action.id.starts_with("merge:")));
-    assert_eq!(reason(&moved).as_deref(), Some(
-        "La PR #12 tiene commits que este resultado no incluye: no se puede hacer merge desde aquí hasta que el nodo la vuelva a presentar."));
+        state.pull_requests.get_mut(&"github.com/example/repo#12".into()).unwrap().head = "89abcdef0123456789abcdef0123456789abcdef".into();
+        let moved = render(&state, &golden_live(), client, Lang::Es, key, "");
+        assert_eq!(merge(&moved), [(false, Some(moved_reason.to_owned()))], "{client:?}");
+    }
 }
 
 #[test]
@@ -11352,4 +11397,79 @@ fn each_execution_of_a_task_in_stages_marks_its_own_estimate() {
     let facts = facts_of(&state, &live, Lang::Es, ALLOWED_TASK);
     assert!(facts["1. Autor"].ends_with("0,90 $"), "{}", facts["1. Autor"]);
     assert!(facts["2. Implementador"].ends_with("1,10 $ estimado"), "{}", facts["2. Implementador"]);
+}
+
+/// A plan Claude Code holds, carded under its task's own title as the daemon does.
+fn held_plan(body: &str) -> (DomainState, String) {
+    use alondra_domain_model::{CardKind, ContentKind as Content};
+    let title = fixture().tasks[&alondra_domain_model::TaskId::from("t-1")].title.clone();
+    let mut state = held_fixture(alondra_domain_model::Hold::Plan,
+        spec(CardKind::Review, "Review the plan", "").titled(&title).needing("Review the plan").content(Content::Plan, body));
+    state.interactions.get_mut(&"i-1".into()).unwrap().blocking = true;
+    (state, title)
+}
+
+const HELD_PLAN: &str = "## Context\n\nValidation records every test.\nIt is slow.\n\n## Work\n\n- [ ] **Record** only judgments\n- [ ] Cover it with tests\n";
+
+// spec: card-reading/plan-face/face-says-the-plan [unit]
+#[test]
+fn a_plan_card_says_its_plan_on_its_face() {
+    let (state, _) = held_plan(HELD_PLAN);
+    for client in [Client::Ios, Client::Mac, Client::Tui] {
+        let view = render(&state, &LiveSnapshot::default(), client, Lang::En, "card:i-1", "");
+        let card = card_of(&view);
+        assert_eq!(card.why.as_deref(),
+            Some("Validation records every test. It is slow.\n\n- Record only judgments\n- Cover it with tests"), "{client:?}");
+        assert!(card.actions.iter().any(|action| action.id.starts_with("accept:")), "{:?}", card.actions);
+    }
+}
+
+// spec: card-reading/plan-face/five-points [unit]
+#[test]
+fn a_long_plan_card_lists_five_points_and_counts_the_rest() {
+    let points: String = (1..=8).map(|n| format!("- [ ] Point {n}\n")).collect();
+    let (state, _) = held_plan(&points);
+    let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::Es, "card:i-1", "");
+    assert_eq!(card_of(&view).why.as_deref(), Some("- Point 1\n- Point 2\n- Point 3\n- Point 4\n- Point 5\n- y 3 más"));
+}
+
+// spec: card-reading/plan-face/numbered-points [unit]
+#[test]
+fn a_plan_written_as_a_numbered_list_says_its_points() {
+    let (state, _) = held_plan("1. Split the lexer\n2) Add tests");
+    let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "card:i-1", "");
+    let card = card_of(&view);
+    assert_eq!(card.why.as_deref(), Some("- Split the lexer\n- Add tests"));
+    assert!(card.actions.iter().any(|action| action.id.starts_with("accept:")), "{:?}", card.actions);
+}
+
+// spec: card-reading/plan-face/long-text-is-cut [unit]
+#[test]
+fn a_plan_card_cuts_long_prose_and_long_points() {
+    let (state, _) = held_plan(&format!("{}\n\n- [ ] {}\n", "a".repeat(400), "b".repeat(150)));
+    let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "card:i-1", "");
+    let why = card_of(&view).why.clone().unwrap();
+    let (prose, point) = why.split_once("\n\n- ").unwrap();
+    assert_eq!(prose, format!("{}…", "a".repeat(279)));
+    assert_eq!(point, format!("{}…", "b".repeat(99)));
+}
+
+// spec: card-reading/plan-face/nothing-to-approve [unit]
+#[test]
+fn a_plan_with_nothing_to_read_offers_no_approval() {
+    let (state, _) = held_plan("## Context\n\n```\ncode\n```\n");
+    let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "card:i-1", "");
+    let card = card_of(&view);
+    assert!(card.actions.iter().all(|action| !action.id.starts_with("accept:")), "{:?}", card.actions);
+}
+
+// spec: card-reading/plan-face/task-named-once [unit]
+#[test]
+fn a_plan_card_names_its_task_once() {
+    let (state, title) = held_plan(HELD_PLAN);
+    let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "card:i-1", "");
+    let card = card_of(&view);
+    assert_eq!(card.title, title);
+    assert!(!card.meta.as_deref().unwrap_or_default().contains(&title), "{:?}", card.meta);
+    assert!(card.state.is_none(), "it blocks only its own task: {:?}", card.state);
 }

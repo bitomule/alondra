@@ -23,6 +23,7 @@ impl Db {
         c.execute_batch(include_str!("model_metrics.sql")).unwrap();
         c.execute_batch(SCHEMA).unwrap();
         super::super::estimates::add_estimate_columns(&c).unwrap();
+        c.execute_batch(crate::edit_notices::SCHEMA).unwrap();
         Self(c)
     }
 

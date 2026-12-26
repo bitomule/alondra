@@ -65,7 +65,7 @@ fn authoring(task: &str, request: &str) -> DomainState {
 
 fn propose(s: &mut DomainState, task: &str, mode: SpecMode, files: &[(&str, &str)]) {
     let files = files.iter().map(|(path, text)| SpecFile::of((*path).into(), Some((*text).into()))).collect();
-    must(s, node("a"), Command::ProposeSpecs { task_id: task.into(), level: SpecLevel::Light, files, check: SpecCheck { mode, ..Default::default() } });
+    must(s, node("a"), Command::ProposeSpecs { task_id: task.into(), level: SpecLevel::Light, files, check: SpecCheck { mode, ..Default::default() }, summary: Some(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds give back what is left")) });
 }
 
 /// The user approves `plan`, which the author presented.

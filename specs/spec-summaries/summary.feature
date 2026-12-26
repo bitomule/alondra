@@ -1,11 +1,11 @@
 @spec:spec-summaries.summary
 @decision:spec-cards-speak-plainly
 Feature: The author writes a plain summary of a change to specs
-  Whoever drafts a change to approved specs or proposes a lasting decision also writes what it
-  means for a person: one line of what changes, why, and between one and six blocks that show it
-  (a before and after, a table, a Mermaid diagram, an image or a short text), in the user's
-  language, plus an optional one-line note for what is only technical. Alondra checks its shape and
-  limits and never reads its words.
+  Whoever proposes the specs of a plan, drafts a change to approved specs or proposes a lasting
+  decision also writes what it means for a person: one line of what changes, why, and between one
+  and six blocks that show it (a before and after, a table, a Mermaid diagram, an image or a short
+  text), in the user's language, plus an optional one-line note for what is only technical. Alondra
+  checks its shape and limits and never reads its words.
 
   @id:required @unit
   Scenario Outline: A proposal without a summary is refused
@@ -15,15 +15,29 @@ Feature: The author writes a plain summary of a change to specs
     And the task's specs hold nothing new and no card is raised
 
     Examples:
-      | tool              | what                    |
-      | propose_amendment | one changed file        |
-      | propose_decision  | the decision "keep-pins" |
+      | tool              | what                               |
+      | propose_specs     | the level "light" and one new file |
+      | propose_specs     | the level "full" and one new file  |
+      | propose_amendment | one changed file                   |
+      | propose_decision  | the decision "keep-pins"           |
+
+  @id:no-specs-need-none @unit
+  Scenario: A plan with no new specs needs no summary
+    Given the author of a task in a project with specs
+    When it calls "propose_specs" with the level "none", no files and no "summary"
+    Then the call is accepted
 
   @id:empty-amendment-needs-none @unit
   Scenario: An amendment that changes no file needs no summary
     Given the author of a task whose implementer asked for a change of specs
     When it calls "propose_amendment" with no files and no "summary"
     Then the call is accepted and the change is marked as already covered, with no card
+
+  @id:plan-keeps-it @unit
+  Scenario: The summary of a plan's specs stays with them
+    Given proposed specs with a summary
+    When the user edits one of their files on the plan's card
+    Then the edited proposal keeps that summary
 
   @id:shape @unit
   Scenario: A summary keeps its headline, its reason, its note and its blocks in order
@@ -81,7 +95,7 @@ Feature: The author writes a plain summary of a change to specs
     Criteria: they ask for the summary in the user's language and in plain words: what behaviour changes, before and after with the numbers when there are any, why, and the most visual block that fits, built from what "spec_view" returns
     Criteria: they say that file paths, boundary lists, test names and Gherkin steps stay out of the summary, and go at most into the one-line technical note
     Criteria: they say that every card a node sends follows the same rules: clear, self-contained and in plain words
-    Given the skills "spec-design" and "alondra" and the descriptions of the tools "propose_amendment", "propose_decision" and "spec_view"
+    Given the skills "spec-design" and "alondra" and the descriptions of the tools "propose_specs", "propose_amendment", "propose_decision" and "spec_view"
     When a person reads them
     Then they ask for the summary in the user's language and in plain words: what behaviour changes, before and after with the numbers when there are any, why, and the most visual block that fits, built from what "spec_view" returns
     And they say that file paths, boundary lists, test names and Gherkin steps stay out of the summary, and go at most into the one-line technical note

@@ -882,7 +882,7 @@ fn percent_decoded(raw: &str) -> Option<String> {
     String::from_utf8(decoded).ok()
 }
 
-async fn execute_command<H: DomainHost>(
+pub(crate) async fn execute_command<H: DomainHost>(
     host: Arc<H>, peer: SocketAddr, signed: Option<Extension<Signed>>, headers: HeaderMap,
     envelope: CommandEnvelope,
 ) -> Response {
@@ -1190,6 +1190,20 @@ async fn checked_producer_command<H: DomainHost>(
                 _ => refusal,
             })?
     } else { None };
+    let captures = if matches!(principal, Principal::Agent { .. }) && !stored {
+        let state = host.domain().state();
+        let evidence = match &envelope.command {
+            Command::PresentResult { task_id, is_final: true, .. } => crate::delivery_captures::evidence(host.domain(), &state, task_id),
+            _ => vec![],
+        };
+        let gh = host.domain().ports().github().reads.clone();
+        steps.step("checking the captures the pull request shows", crate::delivery_captures::check(host.home(), &state, &envelope.command, &gh, &evidence)).await
+            .map_err(|refusal| match (&principal, host.new_work_client()) {
+                (Principal::Agent { session_id, .. }, Some(client)) if refusal.code == crate::delivery_captures::UNREADABLE =>
+                    client.held_back(&session_id.as_str().into(), &envelope.command).unwrap_or(refusal),
+                _ => refusal,
+            })?
+    } else { None };
     let tips = match (&envelope.command, host.new_work_client()) {
         (Command::ReadyForValidation { task_id, .. } | Command::RecordValidation { task_id, .. } | Command::RecordValidations { task_id, .. }
             | Command::AskJudgment { scope: Scope::Task { task_id }, .. }, Some(client)) =>
@@ -1209,6 +1223,9 @@ async fn checked_producer_command<H: DomainHost>(
     steps.step("storing it", work.run(move || {
         check_launch_plan(host.domain(), host.home(), &envelope.command)?;
         host.api().tools.stamp_project(host.domain(), host.home(), &mut envelope.command);
+        if let (Some(captures), Command::PresentResult { attachments, .. }) = (&captures, &mut envelope.command) {
+            crate::delivery_captures::in_card_order(attachments, captures);
+        }
         crate::spec_checks::stamp(host.domain(), &mut envelope.command)?;
         let kept = crate::result_files::keep(host.home(), &mut envelope.command)?;
         let executed = host.api().runtime.execute_bearer_answered(host.domain(), &token, &envelope, Box::new(|state| {

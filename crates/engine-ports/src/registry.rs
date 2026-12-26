@@ -56,6 +56,10 @@ impl Registry {
     }
 
     /// The spec files of task worktrees; absent where nothing reads them.
+    pub fn edit_notices(&self) -> Option<Arc<dyn crate::edit_notices::EditNotices>> {
+        self.port::<dyn crate::edit_notices::EditNotices>()
+    }
+
     pub fn spec_worktrees(&self) -> Option<Arc<dyn crate::spec_worktrees::SpecWorktrees>> {
         self.port::<dyn crate::spec_worktrees::SpecWorktrees>()
     }

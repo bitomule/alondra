@@ -1,3 +1,4 @@
+// implements: session-recovery
 use super::testing::{Fixture, fixture};
 use super::*;
 
@@ -219,7 +220,6 @@ async fn legacy_resolution_save_failure_keeps_claims_and_preserves_an_unrelated_
                     }),
                     last_error: Some("Keep the other run's explicit refusal".into()),
                     failure: Some(Failure::Denied),
-                    retry_at: Some(123),
                     conversation: Some(crate::orchestrator_conversation::Conversation::new("00000000-0000-4000-8000-0000000c0de0".into(), &alondra_core::accounts::AccountKey::native(alondra_core::accounts::Provider::Claude), 1, crate::orchestrator_conversation::Migration::First)),
                     ..Default::default()
                 },
@@ -831,9 +831,7 @@ async fn settled_launch_and_limit_failures_stay_automatic_after_restart() {
                 .any(|id| id.0.starts_with(PROBLEM_PREFIX))
         );
         if marker == "fixture:exit-before-init" {
-            let mut runtime = load(&f.executor.home).unwrap();
-            runtime.retry_at = None;
-            save(&f.executor.home, &runtime).unwrap();
+            restarted.resume_after_restart().unwrap();
             restarted.tick().await.unwrap();
             assert!(restarted.domain.read().state().requests[&"automatic".into()].closed);
             rusqlite::Connection::open(crate::domain_store::active_path(

@@ -175,9 +175,9 @@ fn an_orphaned_change_whose_element_comes_back_is_no_longer_orphaned() {
 
 /// The refunds proposed again in a Probata project, whose reading holds `rules`.
 fn read_by_probata(rules: serde_json::Value) -> Command {
-    let Command::ProposeSpecs { task_id, level, files, mut check } = proposal(&refunds()) else { unreachable!() };
+    let Command::ProposeSpecs { task_id, level, files, mut check, summary } = proposal(&refunds()) else { unreachable!() };
     check.probata = Some(Box::new(ProbataMap { views: serde_json::json!({ "views": rules }), ..ProbataMap::default() }));
-    Command::ProposeSpecs { task_id, level, files, check }
+    Command::ProposeSpecs { task_id, level, files, check, summary }
 }
 
 // spec: task-flow/requested-changes/orphaned [unit]

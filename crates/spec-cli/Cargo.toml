@@ -15,7 +15,7 @@ alondra-spec-engine.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 libc.workspace = true
-probata = { git = "https://github.com/bitomule/probata", rev = "9869b49cf9eb0fe2c93c490d7583bda9486899b9", default-features = false }
+probata = { git = "https://github.com/bitomule/probata", rev = "65104140a9d6fdba915607b9ed337ea91a223299", default-features = false }
 serde_json.workspace = true
 
 [dev-dependencies]
