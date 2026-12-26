@@ -29,3 +29,13 @@ default branch) are asked once per repository and branch.
 The hourly log line counts the calls GitHub charged and, apart, the answers 304 that cost
 nothing. Webhooks through a relay would remove even those requests; they are not part of this
 behaviour.
+
+## What a delivery reads
+<!-- section: github-reads.deliveries-overview explains: github-reads.deliveries -->
+
+A delivery or a validation call checks its pull requests in several steps. They share what the
+call itself read from GitHub, so each repository is read once per call. Nothing read before the
+call started is used: GitHub can announce a change a minute late, and a delivery must not be
+accepted on a check that has just failed. A step that waits for GitHub to report a pushed
+commit, or whether a pull request can merge, reads again. The public content review keeps
+reading the title, the description and the diff itself.
