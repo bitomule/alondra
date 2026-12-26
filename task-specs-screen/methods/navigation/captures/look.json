@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9f4a784f55369934c404103ab1b96aa6",
+      "fingerprint": "4e50a875d81bb99d10a5eebca856e4c5",
       "verdict": "met",
       "evidence": [
         "docs/captures/tui-specs-map/before-specs-en-160-dark.png 132cc01db11e78822bd6eb4035fcf1d7",
@@ -27,6 +27,12 @@
         "docs/captures/tui-specs-map/delivery-map-en-80-dark.png 38de568109d5b84fa148d7b549bb1431",
         "docs/captures/tui-specs-map/delivery-map-es-160-dark.png 16c2f70142877ab9c8641eb3136001c5",
         "docs/captures/tui-specs-map/delivery-map-es-80-dark.png a485d79d5d6f83d2de3991fbadc9f55f",
+        "docs/captures/tui-specs-map/diff-before-en-160-dark.png 54348e2ee0994b4d37bea5f28ae28e3d",
+        "docs/captures/tui-specs-map/diff-before-es-160-dark.png 3c399de239bbcbba9c86a7165632c78d",
+        "docs/captures/tui-specs-map/diff-en-160-dark.png 36db82b7423c4fcdd9697a0fabfc8ed0",
+        "docs/captures/tui-specs-map/diff-en-80-dark.png e6f13ab2a92484046e8ccfa32196ba56",
+        "docs/captures/tui-specs-map/diff-es-160-dark.png 98d4e46fed616750437139a12857283e",
+        "docs/captures/tui-specs-map/diff-es-80-dark.png 271dd0edcfbd271da77026c4cde65dad",
         "docs/captures/tui-specs-map/merge-unsent-en-160-dark.png b7deb11802de808a7dd8a849aec942c2",
         "docs/captures/tui-specs-map/merge-unsent-en-160-light.png 15bbf6dd055a60faa31703d0db0d63d7",
         "docs/captures/tui-specs-map/merge-unsent-en-80-dark.png 5d26c17baada1b7ee29664743639a920",
@@ -62,7 +68,14 @@
         "docs/captures/tui-specs-map/plan-summary-en-160-dark.png 7a1f542671fd19f7a5e690bad23cb0c9",
         "docs/captures/tui-specs-map/plan-summary-es-160-dark.png 10392708d35e2e5f0e360e939d7b4c63",
         "docs/captures/tui-specs-map/plan-tree-en-80-dark.png 78bd542997746e419f9fa547b0afc940",
-        "docs/captures/tui-specs-map/plan-tree-es-80-dark.png 25d1afabf40d664fd68c48d973d33a69"
+        "docs/captures/tui-specs-map/plan-tree-es-80-dark.png 25d1afabf40d664fd68c48d973d33a69",
+        "docs/captures/tui-specs-map/rest-of-project-en-160-dark.png 946593efd999d99b27a8960e909de144",
+        "docs/captures/tui-specs-map/rest-of-project-en-80-dark.png 0ec4cef58625ba6a69ff2f0291ffc368",
+        "docs/captures/tui-specs-map/rest-of-project-es-160-dark.png 1b158c83643a8a386ce8532defa0605c",
+        "docs/captures/tui-specs-map/rest-of-project-es-80-dark.png 4919f7bb91ed663cb8c71db14d0fa49f",
+        "docs/captures/tui-specs-map/terminal-plan-card-en-160-dark.png 509f5305284f9aab27322b8d563cf3e8",
+        "docs/captures/tui-specs-map/terminal-plan-card-es-160-dark.png 2eeb73bba953a81d16ee0f51b8525e5f",
+        "docs/captures/tui-specs-map/terminal-proposed-plan-card-es-160-dark.png 9fccfe9fdaa7bfc53a37e549b6b7fffa"
       ],
       "inputs": [
         {
@@ -179,6 +192,36 @@
           "role": "evidence",
           "id": "docs/captures/tui-specs-map/delivery-map-es-80-dark.png",
           "digest": "a485d79d5d6f83d2de3991fbadc9f55f"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-map/diff-before-en-160-dark.png",
+          "digest": "54348e2ee0994b4d37bea5f28ae28e3d"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-map/diff-before-es-160-dark.png",
+          "digest": "3c399de239bbcbba9c86a7165632c78d"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-map/diff-en-160-dark.png",
+          "digest": "36db82b7423c4fcdd9697a0fabfc8ed0"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-map/diff-en-80-dark.png",
+          "digest": "e6f13ab2a92484046e8ccfa32196ba56"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-map/diff-es-160-dark.png",
+          "digest": "98d4e46fed616750437139a12857283e"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-map/diff-es-80-dark.png",
+          "digest": "271dd0edcfbd271da77026c4cde65dad"
         },
         {
           "role": "evidence",
@@ -361,15 +404,114 @@
           "digest": "25d1afabf40d664fd68c48d973d33a69"
         },
         {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-map/rest-of-project-en-160-dark.png",
+          "digest": "946593efd999d99b27a8960e909de144"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-map/rest-of-project-en-80-dark.png",
+          "digest": "0ec4cef58625ba6a69ff2f0291ffc368"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-map/rest-of-project-es-160-dark.png",
+          "digest": "1b158c83643a8a386ce8532defa0605c"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-map/rest-of-project-es-80-dark.png",
+          "digest": "4919f7bb91ed663cb8c71db14d0fa49f"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-map/terminal-plan-card-en-160-dark.png",
+          "digest": "509f5305284f9aab27322b8d563cf3e8"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-map/terminal-plan-card-es-160-dark.png",
+          "digest": "2eeb73bba953a81d16ee0f51b8525e5f"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-map/terminal-proposed-plan-card-es-160-dark.png",
+          "digest": "9fccfe9fdaa7bfc53a37e549b6b7fffa"
+        },
+        {
           "role": "meaning",
           "id": "rule",
-          "digest": "b710c5b4e4da59465bbdc276d91506d3"
+          "digest": "e32736522a447a88bf4c554939c27267"
         },
         {
           "role": "method",
           "id": "look",
           "digest": "86b979895a4a9d2a26788ffb069ff845"
         }
+      ]
+    },
+    {
+      "fingerprint": "9f4a784f55369934c404103ab1b96aa6",
+      "verdict": "met",
+      "evidence": [
+        "docs/captures/tui-specs-map/before-specs-en-160-dark.png 132cc01db11e78822bd6eb4035fcf1d7",
+        "docs/captures/tui-specs-map/before-specs-es-160-dark.png fdf73827e611c7132a4a9bfa7a2f7989",
+        "docs/captures/tui-specs-map/change-card-en-160-dark.png 7f58f4ed27efb2f4bfd4aeb32ee78049",
+        "docs/captures/tui-specs-map/change-card-es-160-dark.png 64603d4ebf060a3f74050e1a3e45fa19",
+        "docs/captures/tui-specs-map/change-map-en-160-dark.png b603cd519f7f021c90db45fa0608e208",
+        "docs/captures/tui-specs-map/change-map-en-80-dark.png a8af615284d0b5ca3b8373a8bbccc773",
+        "docs/captures/tui-specs-map/change-map-es-160-dark.png c34d09671d8604d6818689feec7d6455",
+        "docs/captures/tui-specs-map/change-map-es-80-dark.png 1c8c334f64f732d01d9bcacb442fd87c",
+        "docs/captures/tui-specs-map/change-scenario-en-160-dark.png 394dee7ba9ec617a7d97a8b0134733ce",
+        "docs/captures/tui-specs-map/change-scenario-es-160-dark.png 5a09e94e38904c66ba98de6e92b9a953",
+        "docs/captures/tui-specs-map/delivery-card-en-160-dark.png 836a5bd66bea5492b8b81539b18a6536",
+        "docs/captures/tui-specs-map/delivery-card-es-160-dark.png efe11c16f4a63ec314492cd4cf1abe95",
+        "docs/captures/tui-specs-map/delivery-changed-en-160-dark.png a339f3da2cd7123781fe336646964264",
+        "docs/captures/tui-specs-map/delivery-changed-en-160-light.png 927fac51e03764392af11292b1decc8a",
+        "docs/captures/tui-specs-map/delivery-changed-en-80-dark.png 0572efa69b06abc71ac1aa96f3b15848",
+        "docs/captures/tui-specs-map/delivery-changed-es-160-dark.png db37026c20a0c66b1bf3d73cfa5905e0",
+        "docs/captures/tui-specs-map/delivery-changed-es-160-light.png 05efc046174ac8e08274b203259f8083",
+        "docs/captures/tui-specs-map/delivery-changed-es-80-dark.png 4f59e01d620a7eacb6e3cc98b11d2db5",
+        "docs/captures/tui-specs-map/delivery-map-en-160-dark.png f95025941425cd42595ad4b39972172a",
+        "docs/captures/tui-specs-map/delivery-map-en-80-dark.png 38de568109d5b84fa148d7b549bb1431",
+        "docs/captures/tui-specs-map/delivery-map-es-160-dark.png 16c2f70142877ab9c8641eb3136001c5",
+        "docs/captures/tui-specs-map/delivery-map-es-80-dark.png a485d79d5d6f83d2de3991fbadc9f55f",
+        "docs/captures/tui-specs-map/merge-unsent-en-160-dark.png b7deb11802de808a7dd8a849aec942c2",
+        "docs/captures/tui-specs-map/merge-unsent-en-160-light.png 15bbf6dd055a60faa31703d0db0d63d7",
+        "docs/captures/tui-specs-map/merge-unsent-en-80-dark.png 5d26c17baada1b7ee29664743639a920",
+        "docs/captures/tui-specs-map/merge-unsent-es-160-dark.png 9ee5f955f17cfcd152820764adf77fb9",
+        "docs/captures/tui-specs-map/merge-unsent-es-160-light.png 3f1885b7728db7469206dd9949288be0",
+        "docs/captures/tui-specs-map/merge-unsent-es-80-dark.png 9a3754b7736feb2a8e9a35831beae838",
+        "docs/captures/tui-specs-map/plan-approve-menu-en-160-dark.png a02ad7b0348be34ec64ff97638908c19",
+        "docs/captures/tui-specs-map/plan-approve-menu-es-160-dark.png 853619923324f6bfef35bcdab2a3135f",
+        "docs/captures/tui-specs-map/plan-card-en-160-dark.png 7336516048d5d0cfe1d52a1d5cd76461",
+        "docs/captures/tui-specs-map/plan-card-es-160-dark.png d4fe3a7d110f75e639026ff156c2b2ac",
+        "docs/captures/tui-specs-map/plan-changed-en-160-dark.png 2ed3e21f1c72b2a02ac8d7f333398af2",
+        "docs/captures/tui-specs-map/plan-changed-en-80-dark.png bf24cbe6fa26f096f06170f9e57b05d8",
+        "docs/captures/tui-specs-map/plan-changed-es-160-dark.png 59b12ae757db11a99e004282fcdf9d50",
+        "docs/captures/tui-specs-map/plan-changed-es-80-dark.png ce40952637c440e121fe2e1dd8d6929a",
+        "docs/captures/tui-specs-map/plan-component-en-160-dark.png e3299ba4687351eda4a5c53c6e8bdf6b",
+        "docs/captures/tui-specs-map/plan-component-en-80-dark.png 0439359637691507df041e13447b19d6",
+        "docs/captures/tui-specs-map/plan-component-es-160-dark.png b7e6777f2222763f4b11f3be418f8e59",
+        "docs/captures/tui-specs-map/plan-component-es-80-dark.png e156790208c1125143cd8e9d562f12a6",
+        "docs/captures/tui-specs-map/plan-request-input-es-160-dark.png 98848237405a419bda3b11eb4088525e",
+        "docs/captures/tui-specs-map/plan-request-input-es-160-light.png 96f43a2212671c7458e5edfdb2f5bc1b",
+        "docs/captures/tui-specs-map/plan-requests-en-160-dark.png 8491467a961f1a847551dc73a5b384f0",
+        "docs/captures/tui-specs-map/plan-requests-en-80-dark.png 3c558e22872b397262354f994915be54",
+        "docs/captures/tui-specs-map/plan-requests-es-160-dark.png eed49942d5d89e51a7278c725b1481a7",
+        "docs/captures/tui-specs-map/plan-requests-es-160-light.png 3883f915469e4f711999562d6a009c77",
+        "docs/captures/tui-specs-map/plan-requests-es-80-dark.png f08d515e254fb7f9efa06f6f0037f714",
+        "docs/captures/tui-specs-map/plan-send-en-160-dark.png f5e29094f51f60d5e481460bf032bc91",
+        "docs/captures/tui-specs-map/plan-send-es-160-dark.png 8728ace97e414f875db366116de7ee25",
+        "docs/captures/tui-specs-map/plan-send-es-160-light.png ffe00234693da35edd47ea75fc632002",
+        "docs/captures/tui-specs-map/plan-spec-en-160-dark.png 0cfeae40332ea6e156a0461e9cc83dfd",
+        "docs/captures/tui-specs-map/plan-spec-en-80-dark.png 28c65dc679a94b0aa14dc21d91c1d5c8",
+        "docs/captures/tui-specs-map/plan-spec-es-160-dark.png d00c1249ed4fa931eca2fe42c36f8ab7",
+        "docs/captures/tui-specs-map/plan-spec-es-80-dark.png dc5ec0e2fc2410363b360d9ad14f3916",
+        "docs/captures/tui-specs-map/plan-summary-en-160-dark.png 7a1f542671fd19f7a5e690bad23cb0c9",
+        "docs/captures/tui-specs-map/plan-summary-es-160-dark.png 10392708d35e2e5f0e360e939d7b4c63",
+        "docs/captures/tui-specs-map/plan-tree-en-80-dark.png 78bd542997746e419f9fa547b0afc940",
+        "docs/captures/tui-specs-map/plan-tree-es-80-dark.png 25d1afabf40d664fd68c48d973d33a69"
       ]
     },
     {
