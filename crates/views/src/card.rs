@@ -913,7 +913,9 @@ pub(super) fn from_item(item: &InboxItem, context: &RenderContext<'_>, included:
     if !uncheckable {
         more.extend(extra_actions(item, interaction, context));
     }
-    visible.retain(|action| action.enabled || action.disabled_reason.is_some() && ActionId::parse(&action.id).is_ok_and(|id| id.verb == Verb::Merge));
+    let edit_waits = interaction.and_then(|interaction| edit_block(interaction, context));
+    visible.retain(|action| action.enabled || action.disabled_reason.is_some()
+        && (ActionId::parse(&action.id).is_ok_and(|id| id.verb == Verb::Merge) || action.disabled_reason == edit_waits));
     more.retain(|action| action.enabled);
     if visible.len() > VISIBLE_ACTIONS {
         let rest = visible.split_off(VISIBLE_ACTIONS);
