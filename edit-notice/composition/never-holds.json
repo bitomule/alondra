@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "e53dfadf29018e7d37f579b0e9c68913",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "edit-notice/never-holds/fails",
+          "digest": "f3107d106dddc0ffb11237f655e3f1194593461a9c2ab5a1fffc805df63d415c"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/never-holds/known-files",
+          "digest": "8ae35e36792d48e3cd671955b3589a38c9f3d8c1f36b4c049bac439fd27aa6dc"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/never-holds/one-reading",
+          "digest": "9928d93d93091752061adfb3a2375dde98d02e1acbf3977ca0c1763fc63913fd"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/never-holds/read-only",
+          "digest": "9944496822bc39a3bf78dad2d5519513005d2a0288d3397abd9f0244b93c9550"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/never-holds/slow",
+          "digest": "6ea0bb8f2596e2661fbc64f7d067e478504f890a60c08aa31876176c6605457b"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/never-holds/slow-comes-later",
+          "digest": "435500f8d52336422f4e3de7bd281d21393a33854571a050cb9943ba87e5704e"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/never-holds/tries-again",
+          "digest": "c212c98e287ead47cf8c5d3ced5b62cf6415f1129327b2db5c179a1c08cd3641"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
