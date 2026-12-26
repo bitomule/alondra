@@ -439,6 +439,32 @@ fn the_record_of_a_decision_is_one_probata_reads() {
     }
 }
 
+// spec: task-specs-screen/diagrams/linked-components [unit]
+// spec: task-specs-screen/diagrams/machine-states [unit]
+#[test]
+fn a_map_keeps_the_state_machines_their_events_and_the_components_linked_to_a_touched_one() {
+    let project = Project::new();
+    let other = |title: &str| format!("Feature: {title}\n\n  @unit\n  Scenario: Keep {title}\n    When it is asked\n    Then it answers\n");
+    for (path, text) in [
+        ("specs/billing/billing.toml", "depends = [\"ledger\"]\n\n[machine.Order]\nverify = [\"unit\"]\nstates = [\"placed*\", \"paid!\"]\ntransitions = [{ event = \"pay\", from = \"placed\", to = \"paid\" }]\n".to_owned()),
+        ("specs/ledger/ledger.feature", other("Ledger")),
+        ("specs/shipping/shipping.feature", other("Shipping")), ("specs/shipping/shipping.toml", "depends = [\"billing\"]\n".to_owned()),
+        ("specs/search/search.feature", other("Search")),
+    ] {
+        write(&project.root, path, &text);
+    }
+    let base = commit(&project.root, "Add the components");
+    write(&project.root, "specs/billing/billing.feature", &BILLING.replace("receives 10 EUR", "receives 9 EUR"));
+    let head = commit(&project.root, "Change a refund");
+    let ask = |states| ProbataMapAsk { head: head.clone(), base: base.clone(), states, ..Default::default() };
+    let read = map(&project.root, &ask(true)).unwrap();
+    let machine = read.views["views"].as_array().unwrap().iter().find(|view| view["view"] == "state-machine").unwrap_or_else(|| panic!("{}", read.views));
+    assert_eq!((&machine["ref"], &machine["edges"][0]["change"]), (&json!("billing/Order"), &json!("unchanged")));
+    assert_eq!(read.events.iter().map(|event| (&event["ref"], event["state"].is_string())).collect::<Vec<_>>(), [(&json!("billing/Order/pay"), true)]);
+    assert_eq!(read.links.iter().map(|component| &component["id"]).collect::<Vec<_>>(), [&json!("ledger"), &json!("shipping")]);
+    assert!(map(&project.root, &ask(false)).unwrap().events.is_empty());
+}
+
 #[test]
 fn an_updated_branch_gives_back_the_checks_the_base_reopened() {
     use alondra_engine_ports::branch_refresh::BranchRefresher as _;

@@ -9,7 +9,7 @@ use alondra_domain_model::{
 use alondra_domain_model::{spec_card::SpecCard, spec_summary::SpecSummary};
 use serde_json::{Value, json};
 
-const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
+pub(super) const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
 const PARTIAL: &str = "billing/partial-refunds";
 const AT_ONCE: &str = "billing/partial-refunds/at-once";
 const DECISION: &str = "billing/never-exceeds";
@@ -78,10 +78,17 @@ fn file(path: &str, before: Option<&str>, text: Option<&str>) -> ProbataFile {
     ProbataFile { path: path.into(), before: before.map(str::to_owned), text: text.map(str::to_owned) }
 }
 
+/// A reading that holds only `views`.
+pub(super) fn map_of_views(views: Value) -> ProbataMap {
+    ProbataMap { views, ..ProbataMap::default() }
+}
+
 fn map_of(rules: Vec<Value>) -> ProbataMap {
     ProbataMap {
         views: views(rules),
         graph: vec![],
+        events: vec![],
+        links: vec![],
         assets: vec![
             ProbataAsset { path: "specs/billing/refund-flow.mmd".into(), content: SpecContent::Text("flowchart LR\n  a --> b".into()) },
             ProbataAsset { path: "specs/billing/refund-sheet.png".into(), content: SpecContent::Mockup(image()) },
@@ -104,7 +111,7 @@ pub(super) fn probata_dirs() -> SpecDirs {
     SpecDirs { probata: true, ..dirs() }
 }
 
-fn proposal(map: Option<ProbataMap>) -> (SpecFiles, SpecCheck) {
+pub(super) fn proposal(map: Option<ProbataMap>) -> (SpecFiles, SpecCheck) {
     let methods = |last: &str| Some(SpecContent::Text(format!("[method.unit]\nfar = 1\nshard = 1\nkeep = 2\nkeep = 3\nspeed = \"{last}\"\n")));
     let files: SpecFiles = [(PARTIAL_FILE.to_owned(), Some(SpecContent::Text("Feature: Partial refunds\n".into()))), (REMOVED_FILE.to_owned(), None), ("specs/probata.toml".to_owned(), methods("new"))].into();
     let before: SpecFiles = [(PARTIAL_FILE.to_owned(), None), (REMOVED_FILE.to_owned(), Some(SpecContent::Text(REMOVED_TEXT.into()))), ("specs/probata.toml".to_owned(), methods("old"))].into();
@@ -116,7 +123,7 @@ pub(super) fn waiting() -> DomainState {
     planned_with(proposal(Some(map())))
 }
 
-fn approved_with(map: Option<ProbataMap>) -> DomainState {
+pub(super) fn approved_with(map: Option<ProbataMap>) -> DomainState {
     let mut state = waiting();
     state.holds.clear();
     let (files, check) = proposal(map);
@@ -155,7 +162,7 @@ pub(super) fn view(state: &DomainState, lang: Lang, key: &str, capabilities: &st
     view
 }
 
-fn drawn(state: &DomainState, lang: Lang, key: &str) -> SpecMap {
+pub(super) fn drawn(state: &DomainState, lang: Lang, key: &str) -> SpecMap {
     the_map(&view(state, lang, key, "probata_map"))
 }
 
@@ -163,7 +170,7 @@ fn mark(map: &SpecMap, id: &str) -> (String, String) {
     node(map, id).mark.as_ref().map(|mark| (mark.symbol.clone(), mark.word.clone())).unwrap()
 }
 
-fn facts(node: &MapNode) -> Vec<(&str, &str)> {
+pub(super) fn facts(node: &MapNode) -> Vec<(&str, &str)> {
     node.blocks.iter().filter_map(|block| match block { MapBlock::Facts { items } => Some(items), _ => None }).flatten()
         .map(|fact| (fact.label.as_str(), fact.value.as_str())).collect()
 }

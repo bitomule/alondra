@@ -14,6 +14,14 @@ pub struct ProbataMap {
     /// implement them; only a delivery has them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub graph: Vec<Value>,
+    /// Probata's graph events of those components, each with its state and tests; only a delivery
+    /// has them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub events: Vec<Value>,
+    /// Probata's views of the components the change does not touch that depend on a touched one,
+    /// that one depends on, or that share a boundary with one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<Value>,
     /// The diagrams and mockups the scenarios list as assets, by path, as they were.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub assets: Vec<ProbataAsset>,
@@ -73,14 +81,19 @@ impl ProbataMap {
         self.rules().filter_map(|rule| Some((rule["ref"].as_str()?, rule["change"] == "removed")))
     }
 
-    /// Whether the map holds the element a requested change names: `spec:`, `scenario:` or
-    /// `decision:` and its Probata reference. A removed element is not held, though it still has its node.
+    pub fn machines(&self) -> impl Iterator<Item = &Value> {
+        self.listed("state-machine")
+    }
+
+    /// Whether the map holds the element a requested change names: `spec:`, `scenario:`, `machine:`
+    /// or `decision:` and its Probata reference. A removed element is not held, though it still has its node.
     pub fn holds(&self, element: &str) -> bool {
         let Some((kind, reference)) = element.split_once(':') else { return false };
         let mut found: Box<dyn Iterator<Item = &Value>> = match kind {
             "spec" => Box::new(self.rules().filter(|rule| rule["parent"].is_null())),
             "scenario" => Box::new(self.rules().filter(|rule| !rule["parent"].is_null())),
             "decision" => Box::new(self.decisions()),
+            "machine" => Box::new(self.machines()),
             _ => return false,
         };
         found.any(|view| view["ref"] == reference && view["change"] != "removed")

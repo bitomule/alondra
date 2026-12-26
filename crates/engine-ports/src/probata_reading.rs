@@ -192,6 +192,8 @@ pub struct ProbataMapAsk {
 pub struct ProbataMapRead {
     pub views: serde_json::Value,
     pub graph: Vec<serde_json::Value>,
+    pub events: Vec<serde_json::Value>,
+    pub links: Vec<serde_json::Value>,
     /// Each diagram or mockup the scenarios list, with its bytes when `head` or `proposed` hold it.
     pub assets: Vec<(String, Option<Vec<u8>>)>,
     pub files: Vec<alondra_domain_model::ProbataFile>,

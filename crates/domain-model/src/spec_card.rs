@@ -104,7 +104,7 @@ impl SpecCard {
                     "Su implementador encontró algo que las specs aprobadas no cubren. Mientras decides, sigue con lo que no depende de ello.").to_owned());
                 match amendment.and_then(|amendment| amendment.summary.as_ref()) {
                     Some(summary) => summarized(CardSpec::new(CardKind::Decide, clip(summary.headline.trim(), CardSpec::TITLE_MAX))
-                        .needing(need).why(why).content(ContentKind::Document, summary.markdown(lang)), t!(lang, "What changes and why", "Qué cambia y por qué")),
+                        .needing(need).why(why).content(ContentKind::Document, explained(summary, lang)), t!(lang, "What changes and why", "Qué cambia y por qué")),
                     None => {
                         let dirs = amendment.and_then(|a| a.check.as_deref().map(|check| check.dirs.clone())).or_else(|| specs.approved.as_ref().map(|a| a.dirs.clone())).unwrap_or_default();
                         let reason = amendment.map(|a| a.reason.as_str()).unwrap_or_default();
@@ -126,7 +126,7 @@ impl SpecCard {
                     "El autor de «{title}» la propone como decisión duradera del proyecto: las specs pueden apoyarse en ella cuando la aceptes."));
                 match proposed.and_then(|decision| decision.summary.as_ref()) {
                     Some(summary) => summarized(CardSpec::new(CardKind::Decide, clip(summary.headline.trim(), CardSpec::TITLE_MAX))
-                        .needing(need).why(why).content(ContentKind::Document, summary.markdown(lang)), t!(lang, "What it decides and why", "Qué decide y por qué")),
+                        .needing(need).why(why).content(ContentKind::Document, explained(summary, lang)), t!(lang, "What it decides and why", "Qué decide y por qué")),
                     None => {
                         let decision = proposed.and_then(|d| d.files.iter().find_map(|(path, content)| match (d.dirs.kind(path), content) {
                             (Some(SpecFileKind::Decision), Some(SpecContent::Text(text))) => Some(specs::decision_fields(text).decision),
@@ -223,6 +223,11 @@ pub fn kind_name(kind: crate::validation::ValidationKind, lang: Lang) -> &'stati
         ValidationKind::Composition => t!(lang, "its rules add up to it · judgment", "sus reglas la completan · juicio"),
         ValidationKind::Person => t!(lang, "your judgment", "tu juicio"),
     }
+}
+
+/// The summary as the body of a card that has nothing else, under the line that says whose words they are.
+fn explained(summary: &crate::spec_summary::SpecSummary, lang: Lang) -> String {
+    format!("*{}*\n\n{}", crate::spec_summary::SpecSummary::origin(lang), summary.markdown(lang))
 }
 
 /// The line that names the specs `files` change by their titles, when any of them is a spec.

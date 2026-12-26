@@ -42,6 +42,33 @@ the iPhone and the Mac offer "Request a change" on the summary, on the component
 on what changes; in the terminal it can be asked for on any element. A change that does not fit
 even so is refused when the agent proposes it, and it proposes it in parts.
 
+## The diagrams of a Probata map
+<!-- section: task-specs-screen.diagrams-overview explains: task-specs-screen.diagrams -->
+
+In a project Probata reads, the map draws what the change touches from what Probata said when the
+specs were read. Nothing in a diagram is worked out by Alondra or written by an agent, and each one
+says "Generated from the specs" under it.
+
+- **Summary**: the components the change touches, the ones linked to them and what each asks of
+  the other. In a final delivery it also holds the coverage: how many scenarios of each component
+  passed, are out of date, failed, are not verified or are checked by hand.
+- **Component**: the tree of its specs. A scenario that changes has its own box with its mark; the
+  ones that do not change share one box with their number.
+- **State machine**: a node of its own under its component, with its states and events. Its new,
+  changed and removed events are counted apart from the scenarios, in the component and in the
+  line at the top. In a delivery each event says its state.
+
+Probata does not say whether a boundary or a state changed, so they have no mark; that change is
+read in the files of the map.
+
+The terminal folds long texts to fit a diagram in the pane. One that still does not fit is read as
+a list with a line for each box and each arrow, under a line that says so. A task keeps what its
+diagrams need when its specs are read; the map of a task stored before shows only the diagrams it
+has data for. The diagrams a spec cites are drawn as before, with no such line.
+
+The summary an agent writes says so where it is shown, on the card of a plan, of a change of specs
+or of a decision: "The agent's explanation, not taken from the specs".
+
 ## Cards about specs
 <!-- section: task-specs-screen.from-cards-overview explains: task-specs-screen.from-cards -->
 
@@ -49,7 +76,7 @@ A card about a task's specs holds no map. A plan card shows, after the plan, one
 counts of the map, the author's summary and a button to the specs: "Edit the specs" where they are
 edited by hand, "See the specs" in a project Probata reads. The card of a change to approved specs
 and of a lasting decision show their summary and "See the specs", and a final delivery offers it
-under its rows per spec. A waiting card also says how many requested changes are unsent and sends
+under its rows per spec; in the terminal, f lists it first, above each spec. A waiting card also says how many requested changes are unsent and sends
 them. In a project without specs, or for a plan whose level is none, there is no button.
 
 ## Editing from the map

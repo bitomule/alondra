@@ -98,7 +98,7 @@ fn outline(blocks: &[Block]) -> Vec<String> {
                 }
             }
             Kind::Rule => format!("rule {depth} |"),
-            Kind::Frame { .. } | Kind::Head { .. } | Kind::Lane { .. } | Kind::Toned(_) | Kind::Diagram => unreachable!("Markdown never reads as a sheet"),
+            Kind::Frame { .. } | Kind::Head { .. } | Kind::Lane { .. } | Kind::Toned(_) | Kind::Diagram | Kind::Listed(_) => unreachable!("Markdown never reads as a sheet"),
             Kind::Image { .. } => format!("image {depth} | {text}"),
             Kind::Grid(_) => format!("grid {depth} | {text}"),
         };

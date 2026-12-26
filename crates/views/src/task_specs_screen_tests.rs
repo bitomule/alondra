@@ -400,7 +400,7 @@ mod from_the_map {
             no_map_nor_tab(&view);
             let items = &section_of(&view).items;
             let [Item::Markdown(count), Item::Markdown(summary), Item::Actions(_)] = &items[..] else { panic!("{items:?}") };
-            assert!(count.text.to_lowercase().contains("spec") && summary.text.starts_with("**Refunds give back what is left**") && summary.commentable, "{items:?}");
+            assert!(count.text.to_lowercase().contains("spec") && summary.text.starts_with(&format!("*{}*\n\n**Refunds give back what is left**", alondra_domain_model::spec_summary::SpecSummary::origin(lang))) && summary.commentable, "{items:?}");
             says_the_way(&view, button, "task_specs:t-1");
         }
     }
