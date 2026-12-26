@@ -437,3 +437,20 @@ async fn a_delivery_never_gets_what_a_loop_worked_out_after_it_from_a_read_made_
     delivering(presented, Gh::view(&world.gh, "https://github.com/owner/site/pull/1")).await.unwrap();
     assert_eq!(delivering(presented, PrMerger::default_branch(&world.gh, &pr)).await.unwrap(), "trunk");
 }
+
+#[tokio::test]
+async fn a_read_github_had_not_judged_yet_is_asked_again() {
+    let world = World::new();
+    let read = |mergeable: &str| repository(|_| (HEAD.into(), false)).replace("\"state\":\"OPEN\"", &format!("\"state\":\"OPEN\",\"mergeable\":\"{mergeable}\""));
+    let numbers = [1, 2];
+    let looked = || counted_as(Origin::Verdicts, world.gh.read_prs("github.com", "owner/site", &numbers));
+
+    world.set("graphql", &read("UNKNOWN"));
+    looked().await.unwrap();
+    world.set("graphql", &read("MERGEABLE"));
+    let computed = looked().await.unwrap();
+    looked().await.unwrap();
+
+    assert_eq!(computed.prs[0].1.as_ref().unwrap()["mergeable"], "MERGEABLE");
+    assert_eq!(world.calls_to("graphql"), 2);
+}

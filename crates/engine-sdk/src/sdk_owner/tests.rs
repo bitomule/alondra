@@ -2462,14 +2462,19 @@ fn an_answer_the_ended_host_never_took_goes_to_the_resumed_session_unasked() {
 // The daemon dies and the host's state folder goes with it, as when a sandbox or a test fixture is
 // removed: no owner can adopt that host any more, so it ends its whole group, Claude included.
 // Every turn whose result is not a success ends as failed, with its code. Claude ended this one
-// at its turn limit: the task waits for no one, neither the API nor the host, and its card names
-// the error.
+// at its turn limit: the task waits for no one, neither the API nor the host, and its node is woken
+// with the error.
 #[test]
-fn a_turn_claude_ends_as_failed_asks_how_to_go_on_and_names_its_error() {
+fn a_turn_claude_ends_as_failed_wakes_its_node_with_the_error_and_asks_the_user_nothing() {
     let slice = Slice::new();
     let mut driver = slice.launch_with("max-turns");
     slice.settle(&mut driver);
-    assert_eq!(Slice::turn_end_need(&slice.domain), "Claude's turn ended with an error (`error_max_turns`): tell it how to go on");
+    assert!(open_card(&slice.domain, TURN_ENDED_PREFIX).is_none(), "nobody is asked how it goes on");
+    let read = slice.domain.read();
+    let woken = read.state().lifecycle_journal[&TaskId::from(TASK)].iter().any(|record| matches!(record,
+        LifecycleRecord::TurnEnded { wake: Some(_), text: Some(text), .. } if text.starts_with("Your turn ended with an error (`error_max_turns`)")));
+    assert!(woken, "the node is woken with its error");
+    drop(read);
     assert!(slice.domain.read().state().claude_held().is_empty(), "nothing waits for the API");
     assert!(!driver.waits_for_host());
     driver.stop().unwrap();
