@@ -7,6 +7,17 @@ bazel_dep(name = "rules_apple", version = "5.0.0-rc3", repo_name = "build_bazel_
 bazel_dep(name = "rules_swift", version = "4.0.1", repo_name = "build_bazel_rules_swift")
 bazel_dep(name = "rules_rust", version = "0.74.0")
 bazel_dep(name = "rules_swift_package_manager", version = "1.23.0")
+
+# The Swift packages need Swift 6.4: an older toolchain reads their manifests for Swift 6.0 to 6.3,
+# which still name `xctest-dynamic-overlay`, and the generated repositories then point at
+# `@swiftpkg_xctest_dynamic_overlay`, which does not exist. The patch makes the fetch fail and say
+# so, which Bazel never caches (bazel/patches/README.md).
+single_version_override(
+    module_name = "rules_swift_package_manager",
+    patch_strip = 1,
+    patches = ["//bazel/patches:rules_swift_package_manager_swift_6_4.patch"],
+    version = "1.23.0",
+)
 bazel_dep(name = "sourcekit_bazel_bsp", version = "0.8.3", dev_dependency = True)
 
 # Developer tools, fetched by Bazel and prepared for the whole Mac by `make tools` (bazel/env/README.md):

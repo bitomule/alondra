@@ -11452,7 +11452,7 @@
     },
     "@@rules_swift_package_manager+//:extensions.bzl%swift_deps": {
       "general": {
-        "bzlTransitiveDigest": "Yk2jhc9VpOsrHAy8n4OL599bdy5O8jvzWqS2pBo09h0=",
+        "bzlTransitiveDigest": "q7oBFI6B5/Jftcu3olBkOf9sA8DPFgDoyPYzp/hkJh0=",
         "usagesDigest": "3DW2E5BT7hX+gO4Rm+UNLH8Q4NfHyBp0eiZsw768ijU=",
         "recordedFileInputs": {
           "@@//Package.resolved": "7fe7f876169b8506093739adbc69f8f8d7e168fc0f57dee2bfe0c385c97f9fd0"

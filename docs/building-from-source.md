@@ -77,9 +77,13 @@ enough. Select it, once:
 sudo xcode-select -s /Applications/Xcode.app    # the Xcode 27 or later you installed
 ```
 
-The selected toolchain also decides how the Swift packages resolve: when it is older than
-Swift 6.4, they resolve to the old `swiftpkg_xctest_dynamic_overlay` repository (the former name of
-`swiftpkg_swift_issue_reporting`, the one `MODULE.bazel` declares). Selecting Xcode 27 fixes both.
+The selected toolchain also reads the Swift packages. Older than Swift 6.4, it would read their
+manifests for Swift 6.0 to 6.3, which name the old `swiftpkg_xctest_dynamic_overlay` repository
+(the former name of `swiftpkg_swift_issue_reporting`, the one `MODULE.bazel` declares), so the
+fetch stops instead with `The Swift packages need Swift 6.4.0 or later (Xcode 27)`. Bazel does not
+keep a failed fetch: once Xcode 27 is selected, the next build reads them again. Selecting Xcode 27
+fixes both. `/Applications/Xcode.app` may be an older Xcode: check it with `xcodebuild -version`
+before selecting it.
 
 ## 2. Build and install alondra and alondrad
 
