@@ -521,12 +521,31 @@ fn everything(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
 // spec: edit-notice/never-holds/read-only [unit]
 #[test]
 fn making_a_notice_changes_nothing_of_the_checkout() {
-    let project = Project::new();
+    use std::os::unix::fs::PermissionsExt;
+    // The runner of the specs leaves a trace beside the checkout if anything starts it.
+    let project = Project::with(&[
+        ("specs/refunds/refunds.feature", &feature("refunds", &REFUND_RULES)),
+        ("specs/refunds/adr/refund-what-is-left.md", DECISION),
+        ("tools/runner.sh", "#!/bin/sh\n: > \"${0%/*}/../../ran\"\n"),
+    ]);
+    std::fs::set_permissions(project.root.join("tools/runner.sh"), std::fs::Permissions::from_mode(0o755)).unwrap();
     project.started();
     Project::append(&project.root, "src/refunds.rs");
+    commit(&project.root, "Change refunds");
+    Project::append(&project.root, "src/invoices.rs");
+    let ran = || crate::spec_worktree::RAN.lock().unwrap().iter().filter(|(dir, _)| *dir == project.root).map(|(_, args)| args.clone()).collect::<Vec<_>>();
+    let earlier = ran().len();
     let before = everything(&project.root);
     assert!(project.ask(NoticeEvent::Ran, None).notice.is_some());
     assert_eq!(everything(&project.root), before);
+    assert!(!project.dir.join("ran").exists(), "the runner of the specs was started");
+    let commands = ran().split_off(earlier);
+    assert!(!commands.is_empty());
+    for args in commands {
+        let command = args.iter().find(|arg| !arg.starts_with('-')).unwrap().as_str();
+        let reads = ["diff", "hash-object", "ls-tree", "merge-base", "rev-parse", "status", "symbolic-ref"].contains(&command);
+        assert!(reads && !args.iter().any(|arg| arg == "-w"), "not a command that only reads: {args:?}");
+    }
 }
 
 fn detail(project: &Project, query: DetailQuery) -> Result<serde_json::Value, DetailRefused> {
@@ -544,12 +563,18 @@ fn rule(reference: &str) -> DetailQuery {
 // spec: edit-notice/detail/file [unit]
 #[test]
 fn a_file_gives_the_rules_of_its_parts() {
-    let project = Project::new();
+    let partial = "\n  @id:partial @unit\n  Scenario Outline: A partial refund leaves the rest\n    Given an order of <amount>\n    When <refunded> is refunded\n    Then it holds\n\n    Examples:\n      | amount | refunded |\n      | 9731   | 4219     |\n";
+    let rules = feature("refunds", &REFUND_RULES) + partial;
+    let project = Project::with(&[("specs/refunds/refunds.feature", &rules), ("specs/refunds/adr/refund-what-is-left.md", DECISION)]);
     write(&project.root, "src/refunds.rs", &format!("{CODE}{}", concat!("// ", "spec: refunds/rules/twice [unit]\n")));
     let answer = detail(&project, file("src/refunds.rs")).unwrap();
     let text = answer["detail"].as_str().unwrap();
-    for held in ["refunds/rules/limit", "refunds/rules/twice", "refunds/rules/reason", "A refund never exceeds what is left", "State:", "Proven by:", "an order", "What is left is the limit.", "A change re-opens"] {
+    for held in ["refunds/rules/limit", "refunds/rules/twice", "refunds/rules/reason", "A refund never exceeds what is left", "an order", "What is left is the limit.", "A change re-opens"] {
         assert!(text.contains(held), "{held} is missing from {text}");
+    }
+    let outline = text.split("\n## ").find(|part| part.starts_with("refunds/rules/partial ")).unwrap();
+    for held in ["A partial refund leaves the rest", "State: not-verified\n", "Proven by: unit\n", "an order of <amount>", "Example: ", "9731", "4219"] {
+        assert!(outline.contains(held), "{held} is missing from {outline}");
     }
     assert!(text.find("refunds/rules/twice").unwrap() < text.find("refunds/rules/limit").unwrap(), "the rule the file names goes first: {text}");
 }
