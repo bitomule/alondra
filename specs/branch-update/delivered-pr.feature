@@ -67,6 +67,14 @@ Feature: An accepted pull request that conflicts only in derived files is brough
     And the node got no message
     And the user still has the delivery to decide on at that head
 
+  @id:derived-conflict-can-be-accepted @unit
+  Scenario: A delivered pull request whose only conflicts are derived files can be accepted
+    Given the user has not decided on the delivery
+    And GitHub says that pull request 7 conflicts with "main"
+    When the user opens the delivery
+    Then its merge button is pressable, and pressing it merges the pull request without the node when nothing expired in the update
+    And while a file that is not derived also conflicts, the merge button stays disabled because of the conflicts
+
   @id:restart-after-the-push @unit
   Scenario: A restart between the push and Alondra recording it carries the delivery to the new head
     Given the user accepted the delivery and authorized its merge
