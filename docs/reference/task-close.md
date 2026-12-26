@@ -91,7 +91,8 @@ At each start of the daemon and when a task ends, a worktree that a done or canc
 recorded as its own is removed when it is unlocked, clean and every commit is in the default
 branch or on a remote. Its branch stays. A worktree no task ever recorded, such as the folder of
 a release or of a session started by hand, is never removed however clean it is; "alondra
-doctor" lists it with its path. The release script locks its worktree while it runs.
+doctor" lists it with its path. The one exception is a subagent folder nobody owns, described
+under "Subagent worktrees nobody owns" below. The release script locks its worktree while it runs.
 
 When another program has locked (`git worktree lock`) a worktree the ending task recorded, the
 task ends all the same, without a card. The folder stays untouched and its record ends as "left
@@ -111,6 +112,17 @@ new host. If the user cancels the task in the meantime, the takeover steps aside
 only to be closed, and the user is asked nothing. The end of the host a cancel stops is no
 failure, so the cancelled task offers no crash report for it. A failure from before the cancel is
 still offered, because its report still explains something.
+
+## Subagent worktrees nobody owns
+<!-- section: task-close.orphan-subagent-worktrees-overview explains: task-close.orphan-subagent-worktrees, decision:an-ownerless-subagent-worktree-is-alondras-to-clean -->
+
+A subagent with an isolated worktree leaves a folder named `agent-` and an identifier under
+`.claude/worktrees`. When no task holds it, Alondra cleans it: at each start of the daemon and
+each time the orchestrator ends a turn it lists the worktrees of every project it knows. A
+folder with nothing unsaved is deleted and its branch stays. One with uncommitted files or
+commits on no remote goes to the unsaved work card, asked once, and only the user's answer
+deletes it. A folder that a live task's session made or works in, one git has locked while its
+subagent runs, and a folder with another name are left alone.
 
 ## What the rules may reach
 <!-- section: task-close.boundary-overview explains: task-close.boundary, boundary:task-close -->
