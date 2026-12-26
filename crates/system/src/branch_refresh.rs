@@ -169,13 +169,13 @@ fn restack(root: &Path, request: &RefreshRequest) -> Result<Planned, String> {
     })
 }
 
-/// The tip of `branch` on the remote, fetched. Of several fetches that find it moved at once git
-/// lets one write it and fails the others, which find it already written when they fetch again.
+/// The tip of `branch` on the remote, fetched again when the first fetch fails: of several that find
+/// it moved at once git lets one write it and fails the others, which then find it written.
 fn fetch_tip(root: &Path, branch: &str) -> Result<String, String> {
     let tracking = format!("refs/remotes/{REMOTE}/{branch}");
     let fetch = || run_git(root, &["fetch", "--quiet", "--no-tags", REMOTE, &format!("+refs/heads/{branch}:{tracking}")], &[], NETWORK_LIMIT);
     let mut fetched = fetch()?;
-    if !fetched.success && failure("fetch", &fetched).contains("cannot lock ref") {
+    if !fetched.success {
         fetched = fetch()?;
     }
     if !fetched.success {
