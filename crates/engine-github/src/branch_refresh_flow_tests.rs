@@ -294,19 +294,22 @@ async fn a_conflict_stays_when_the_tasks_folder_is_gone_and_alondra_did_not_rele
 #[tokio::test]
 async fn a_released_folder_kept_outside_its_repository_is_judged_from_the_repository_recorded_there() {
     let (home, domain, github) = presented("released-elsewhere", false);
-    let (repository, storage) = (home.0.join("app"), home.0.join("volume"));
-    std::fs::create_dir_all(&repository).unwrap();
+    let home = home.0.canonicalize().unwrap();
+    let (repository, storage, folder) = (home.join("app"), home.join("volume"), home.join("volume/app/refunds"));
+    alondra_engine_doubles::worktrees::repository(&repository);
     std::fs::create_dir_all(storage.join("app")).unwrap();
     let record = serde_json::json!({ "repository": repository, "root": { "path": storage, "volume_id": "test-volume" } });
     std::fs::write(storage.join("app/.alondra-repository.json"), record.to_string()).unwrap();
-    let path = storage.join("app/refunds").to_str().unwrap().to_owned();
+    alondra_engine_doubles::worktrees::make_worktree(&repository, &folder).unwrap();
+    let path = folder.to_str().unwrap().to_owned();
     command(&domain, Actor::System, "worktree", Command::RecordTaskWorktree { task_id: "t".into(), path: path.clone(), origin: WorktreeOrigin::Task, branch: Some("refunds".into()) });
+    std::fs::remove_dir_all(&folder).unwrap();
     command(&domain, Actor::System, "released", Command::ReleaseTaskWorktree { task_id: "t".into(), path, end: WorktreeEnd::ReleasedWhileIdle });
 
     let (verdict, asked) = accepting_in(OwnWorktree { released: true }, &domain, &github, "pr", vec![builds_pushed()]).await;
 
     assert_eq!(verdict, MergeVerdict::mergeable());
-    assert_eq!(asked.iter().map(|request| (request.worktree.clone(), request.released)).collect::<Vec<_>>(), [(repository.canonicalize().unwrap(), true)]);
+    assert_eq!(asked.iter().map(|request| (request.worktree.clone(), request.released)).collect::<Vec<_>>(), [(repository, true)]);
 }
 
 // spec: branch-update/delivered-pr/derived-conflict-can-be-accepted [unit]

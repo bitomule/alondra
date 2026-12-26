@@ -1461,15 +1461,14 @@ mod validation_calls {
     // spec: branch-update/delivered-pr/conflict-merging-would-not-resolve-is-the-nodes [unit]
     #[tokio::test]
     async fn http_a_conflict_that_merging_would_not_resolve_refuses_the_presentation() {
-        for (base, refused) in [("release", true), ("main", false)] {
+        for (base, code) in [("release", "pr_conflicts"), ("main", "validation_required")] {
             let mut fixture = Fixture::start().await;
             fixture.targeting(base).await;
             fixture.conflicts_in_derived_files(base);
 
             let (status, answer) = fixture.present_as_mcp(json!({"kind":"pull_request", "pr_id":"pr-1"})).await;
 
-            let expected = if refused { (StatusCode::CONFLICT, Some("pr_conflicts")) } else { (StatusCode::OK, None) };
-            assert_eq!((status, answer["code"].as_str()), expected, "{base}: {answer}");
+            assert_eq!((status, answer["code"].as_str()), (StatusCode::CONFLICT, Some(code)), "{base}: {answer}");
             fixture.finish().await;
         }
     }
@@ -1501,7 +1500,8 @@ mod validation_calls {
         fixture.github_says("main", "MERGEABLE", "CLEAN");
         fixture.producer(false, present_pr(json!({"kind":"pull_request", "pr_id":"pr-1", "head":REGISTERED}))).await;
         fixture.create_task("other-task", true).await;
-        let run = |actor: Actor, id: &str, command: Value| {
+        let run = |actor: Actor, id: &str, mut command: Value| {
+            alondra_domain_model::derive_wire_card(command.as_object_mut().unwrap());
             let state = fixture.domain.state().unwrap();
             fixture.domain.execute(&actor, &CommandEnvelope {
                 protocol_version: 2, data_epoch: state.data_epoch.clone(), command_id: id.into(), expected_revision: state.revision,
