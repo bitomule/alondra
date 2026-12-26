@@ -1,0 +1,67 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "ac401711022fe191b38b3e30de8585a7",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "edit-notice/changes/already-changed",
+          "digest": "f20ab5e2b3ec42b94e47fa9b2c68d4442fd64ace80f4d62a5f87e037bc3c24f8"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/changes/brought-by-git",
+          "digest": "8d35dea30943d0ca377698ac1755ba9812650362f3bb2e332b84be7aeaedad8b"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/changes/committed-by-command",
+          "digest": "8c3acfb009ad1ba8da9a14d4f598c9ddc547a745d26f3d310a73572f16c4d60d"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/changes/edit-that-fails",
+          "digest": "6b639211b66df4d63cdfdf0a7327059f13a41a4cfb383e08b2137df216261e22"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/changes/failed-command",
+          "digest": "a166d4b8f9166fe2caaf1925c983eff1dd188e1b8b6f439bb52990783a9e165e"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/changes/new-file",
+          "digest": "094084db357f05a6418aa8b146772ae3c51f26ef5ec161afe9d968cf5572b9e0"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/changes/nothing-to-say",
+          "digest": "3b56f750572bb9cfdeb87178756f3159a89abcb9ec712378b91bc79cec94a899"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/changes/other-checkout",
+          "digest": "a2dbcdfeffa733c5d31d90214c5c2297d18a391dc085242210e2d4070c32e9b4"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/changes/reading",
+          "digest": "e84fd179a8558cd75748f11b760e84c6c4f5de3021847d787835ce626f8fd40c"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/changes/shell-command",
+          "digest": "3806ba2e79fe2ff2e803971e42b7e7523268ded7e16ccb187e513f6d085c0df1"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
