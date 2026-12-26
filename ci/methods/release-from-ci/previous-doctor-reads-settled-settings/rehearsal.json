@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a507dbcccb4d9dc70c7059cc822e2331",
+      "fingerprint": "3737f29c17b415ac6873f392050d872d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -89,7 +89,7 @@
         {
           "role": "implementation",
           "id": "docs/releasing.md",
-          "digest": "350eb0a098158f1331731a186b661c11"
+          "digest": "118bf285290788067ffd3670c0329cb3"
         },
         {
           "role": "implementation",
@@ -122,6 +122,11 @@
           "digest": "596de1eb3659bbd3847ebc2b20458243"
         }
       ]
+    },
+    {
+      "fingerprint": "a507dbcccb4d9dc70c7059cc822e2331",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f1f3087459e7d77f7614e27e3731ad14",
