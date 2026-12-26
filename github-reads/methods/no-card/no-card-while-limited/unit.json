@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "de311fe2df695e30498639f623b44447",
+      "fingerprint": "195ae124b073d7182da2f8dd993ea929",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "apple/Testing/Snapshots/Tests/TriageSnapshotTests.swift",
-          "digest": "8cd97b67bd3dcf1ffafc5ed8bf5c4f00"
+          "digest": "c5b865f5c0e3039825e3c5b7be4fb531"
         },
         {
           "role": "implementation",
@@ -174,12 +174,12 @@
         {
           "role": "implementation",
           "id": "crates/github-gh/src/batch.rs",
-          "digest": "03c16e924c244fa913ef26b2a75a64d4"
+          "digest": "b59556b2ea9bf9c17ac06717e78ddb34"
         },
         {
           "role": "implementation",
           "id": "crates/github-gh/src/cli.rs",
-          "digest": "0a822ef7b2efe11be529c40cde947774"
+          "digest": "1f71d37d7cb3e19137dd4912504f2910"
         },
         {
           "role": "implementation",
@@ -262,6 +262,11 @@
           "digest": "ea3d3be88d721869c4cd87ce448c1a5e"
         }
       ]
+    },
+    {
+      "fingerprint": "de311fe2df695e30498639f623b44447",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "cdaae197c872cf5c78146e55db262ec0",
@@ -570,11 +575,6 @@
     },
     {
       "fingerprint": "c506b27de645efa83757e12d7f14d037",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "8d45b25baa9d4c501ddc923785b12e86",
       "verdict": "met",
       "evidence": []
     }
