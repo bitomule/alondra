@@ -91,7 +91,7 @@ pub(crate) fn plan_specs_refusal(domain: &DomainState, task_id: &TaskId) -> Resu
             "The plan cannot be approved while the project's alondra.toml cannot be read: {}", problem.located()));
     }
     if task.specs.edit.is_some() {
-        return refuse("edit_unapplied", "option_id", "Your edit of the specs is not applied: apply it or discard it first");
+        return fail("edit_unapplied", "Your edit of the specs is not applied: apply it or discard it first");
     }
     if let Some(draft) = &task.specs.draft
         && !draft.check.clean()

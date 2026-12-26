@@ -52,6 +52,9 @@ fn read_check(read: ProbataMap) -> SpecCheck {
 fn edited() -> DomainState {
     let mut state = with_map(read_map());
     edit_of(&mut state, "t-1", read_check(read_map()));
+    let card = state.interactions.get_mut(&"i-1".into()).unwrap();
+    card.card = alondra_domain_model::CardSpec::derived(alondra_domain_model::CardKind::Review, &card.body)
+        .content(alondra_domain_model::ContentKind::Plan, "Refunds give back what was paid.\n\n- [ ] Refund in full");
     state
 }
 
@@ -235,6 +238,7 @@ fn apply_of(state: &DomainState) -> Action {
 
 fn building() -> DomainState {
     let mut state = approved_with(Some(read_map()));
+    state.tasks.get_mut(&"t-1".into()).unwrap().final_presentation = None;
     edit_of(&mut state, "t-1", read_check(read_map()));
     state
 }
