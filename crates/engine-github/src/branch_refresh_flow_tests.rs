@@ -186,28 +186,83 @@ async fn the_user_can_accept_a_pull_request_whose_only_conflicts_are_derived_and
     }
 }
 
-// spec: branch-update/delivered-pr/derived-conflict-can-be-accepted [unit]
-// spec: branch-update/delivered-pr/stacked-goes-back-as-before [unit]
-// spec: branch-update/delivered-pr/other-base-goes-back-as-before [unit]
+/// What the user can do with `pr`, which GitHub says conflicts, when git answers each of `plans`, and
+/// what was asked of git.
+async fn accepting(domain: &DomainRuntime, github: &FakeGithub, pr: &str, plans: Vec<Planned>) -> (MergeVerdict, Vec<RefreshRequest>) {
+    let git = Arc::new(ScriptedRefresher::default());
+    domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree::default()));
+    domain.ports().provide::<dyn BranchRefresher>(git.clone());
+    plans.into_iter().for_each(|planned| git.plans(planned));
+    let pr = domain.state().unwrap().pull_requests[&PrId::from(pr)].clone();
+    if let Some(Ok(status)) = github.statuses.lock().unwrap().get_mut(&pr.number) {
+        status.head_ref = "task".into();
+    }
+    github.verdicts.lock().unwrap().insert(pr.number, Ok(conflicts()));
+    let verdict = crate::domain_verdicts::read(domain, github, &pr).await.unwrap();
+    assert!(git.publications().is_empty(), "nothing is pushed before the user accepts");
+    (verdict, git.planned_requests())
+}
+
+fn conflicts() -> MergeVerdict {
+    MergeVerdict::Blocked { blockers: vec![MergeBlocker::Conflicts] }
+}
+
+fn targets(domain: &DomainRuntime, pr: &str, base: &str) {
+    let pr = domain.state().unwrap().pull_requests[&PrId::from(pr)].clone();
+    command(domain, Actor::System, &format!("{}-targets-{base}", pr.id), Command::ObservePrState { pr_id: pr.id, head: pr.head, base: base.into(), state: PrState::Open, merged_head: None });
+}
+
+// spec: branch-update/delivered-pr/conflict-merging-would-not-resolve-is-the-nodes [unit]
 #[tokio::test]
-async fn a_pull_request_that_merging_would_leave_as_pushed_cannot_be_accepted_with_its_conflict() {
-    let conflicts = MergeVerdict::Blocked { blockers: vec![MergeBlocker::Conflicts] };
-    let (_other, other_base, on_release) = presented("release-button", false);
-    command(&other_base, Actor::System, "base", Command::ObservePrState { pr_id: "pr".into(), head: HEAD.into(), base: "release".into(), state: PrState::Open, merged_head: None });
-    report(&on_release, HEAD, MergeState::Conflicting);
-    let (_stack, stacked, above) = crate::domain_merges::tests::stacked_open("main");
-    if let Some(Ok(child)) = above.statuses.lock().unwrap().get_mut(&8) {
-        child.head_ref = "above".into();
+async fn a_pull_request_into_another_branch_cannot_be_accepted_while_it_conflicts() {
+    let (_home, domain, github) = presented("release-button", false);
+    targets(&domain, "pr", "release");
+    let (verdict, asked) = accepting(&domain, &github, "pr", vec![builds_pushed()]).await;
+    assert_eq!((verdict, asked.len()), (conflicts(), 0));
+
+    let merged = "9".repeat(40);
+    command(&domain, Actor::Agent { agent_id: "a".into() }, "register-sibling", Command::RegisterPr {
+        task_id: "t".into(), pr_id: "sibling".into(), host: "github.com".into(), repository: "owner/repo".into(),
+        number: 9, head: merged.clone(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
+    });
+    command(&domain, Actor::System, "sibling-merged", Command::ObservePrState {
+        pr_id: "sibling".into(), head: merged.clone(), base: "main".into(), state: PrState::Merged, merged_head: Some(merged.clone()),
+    });
+    let (verdict, asked) = accepting(&domain, &github, "pr", vec![Planned::NotStacked, builds_pushed()]).await;
+    assert_eq!(verdict, conflicts(), "another pull request of the task merged into main, and this branch does not carry it");
+    assert_eq!(asked.iter().map(|request| request.merged_below.clone()).collect::<Vec<_>>(), [vec![merged]]);
+}
+
+// spec: branch-update/delivered-pr/conflict-merging-would-not-resolve-is-the-nodes [unit]
+#[tokio::test]
+async fn a_pull_request_stacked_on_one_still_open_cannot_be_accepted_while_it_conflicts() {
+    let (_home, domain, github) = crate::domain_merges::tests::stacked_open("main");
+    let (verdict, asked) = accepting(&domain, &github, "pr-down", vec![builds_pushed()]).await;
+    assert_eq!((verdict, asked.len()), (conflicts(), 0));
+    targets(&domain, "pr-down", "main");
+    let (verdict, asked) = accepting(&domain, &github, "pr-down", vec![builds_pushed()]).await;
+    assert_eq!((verdict, asked.len()), (conflicts(), 0), "whatever branch it targets");
+}
+
+// spec: branch-update/delivered-pr/derived-conflict-can-be-accepted [unit]
+#[tokio::test]
+async fn a_pull_request_whose_base_just_merged_is_judged_by_its_replay_onto_the_default_branch() {
+    let elsewhere = Planned::NotDerived { conflicted: vec!["crates/billing/src/lib.rs".into()] };
+    for (plan, expected) in [(builds_pushed(), MergeVerdict::mergeable()), (elsewhere, conflicts())] {
+        let (_home, domain, github) = crate::domain_merges::tests::stacked("main");
+        let (verdict, asked) = accepting(&domain, &github, "pr-down", vec![plan]).await;
+        assert_eq!(verdict, expected);
+        assert_eq!(asked.iter().map(|request| (request.base.as_str(), request.merged_below.clone())).collect::<Vec<_>>(), [("main", vec![HEAD.to_owned()])]);
     }
-    for (domain, github, pr, number) in [(&other_base, &on_release, "pr", 7), (&stacked, &above, "pr-down", 8)] {
-        let git = Arc::new(ScriptedRefresher::default());
-        domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree::default()));
-        domain.ports().provide::<dyn BranchRefresher>(git.clone());
-        git.plans(builds_pushed());
-        github.verdicts.lock().unwrap().insert(number, Ok(conflicts.clone()));
-        let pr = domain.state().unwrap().pull_requests[&PrId::from(pr)].clone();
-        assert_eq!(crate::domain_verdicts::read(&**domain, github, &pr).await.unwrap(), conflicts, "{}", pr.id);
-    }
+}
+
+// spec: branch-update/delivered-pr/derived-conflict-can-be-accepted [unit]
+#[tokio::test]
+async fn a_conflict_stays_when_the_default_branch_cannot_be_read() {
+    let (_home, domain, github) = presented("no-default", false);
+    *github.default_base.lock().unwrap() = Err("GitHub does not answer".into());
+    let (verdict, asked) = accepting(&domain, &github, "pr", vec![builds_pushed()]).await;
+    assert_eq!((verdict, asked.len()), (conflicts(), 0));
 }
 
 /// Moves pull request `pr` to another base while git is still telling which files conflict.

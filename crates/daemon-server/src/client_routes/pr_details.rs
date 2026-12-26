@@ -508,7 +508,13 @@ impl super::Client {
         Ok(())
     }
 
-    /// Whether the only files `pr` conflicts with its base in are derived: it is then delivered as the
+    /// Each delivered pull request whose conflicts merging would not resolve goes back to its node.
+    pub(crate) async fn hand_back_what_merging_leaves(&self) {
+        let only_derived = self.derived_only_conflicts().await;
+        hand_back_conflicts_except(&*self.domain, &self.details, &alondra_core::config::user_name(), &only_derived);
+    }
+
+    /// Whether merging `pr` resolves its conflicts, all in derived files: it is then delivered as the
     /// node pushed it, and the merge queue brings it up to date once the user accepts it.
     pub(crate) async fn conflicts_only_in_derived_files(&self, pr: &PullRequest) -> bool {
         let (view, merger) = (self.pr_view(), self.pr_merger());
@@ -523,7 +529,7 @@ impl super::Client {
 
     /// The delivered pull requests the user has not accepted whose conflicts with their base are only
     /// in derived files: their conflict is not the node's, and they stay as the node pushed them.
-    pub(crate) async fn derived_only_conflicts(&self) -> std::collections::BTreeSet<alondra_domain_model::PrId> {
+    async fn derived_only_conflicts(&self) -> std::collections::BTreeSet<alondra_domain_model::PrId> {
         let mut only_derived = std::collections::BTreeSet::new();
         let state = self.domain.state();
         for pr in state.pull_requests.values().filter(|pr| pr.state == PrState::Open) {
@@ -705,7 +711,7 @@ pub(crate) fn hand_back_conflicts(domain: &dyn alondra_engine_ports::Runtime, de
 
 /// `hand_back_conflicts` for every conflicting pull request but `except`, which Alondra is bringing
 /// up to date itself.
-pub(crate) fn hand_back_conflicts_except(domain: &dyn alondra_engine_ports::Runtime, details: &PrDetails, name: &str, except: &std::collections::BTreeSet<alondra_domain_model::PrId>) {
+fn hand_back_conflicts_except(domain: &dyn alondra_engine_ports::Runtime, details: &PrDetails, name: &str, except: &std::collections::BTreeSet<alondra_domain_model::PrId>) {
     let state = domain.state();
     for pr_id in state.pull_requests.keys().filter(|pr_id| !except.contains(*pr_id)) {
         let state = domain.state();

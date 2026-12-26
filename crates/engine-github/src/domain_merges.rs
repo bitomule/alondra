@@ -1300,7 +1300,7 @@ pub struct FakeGithub {
     pub merged_anyway: std::sync::Mutex<BTreeSet<u64>>,
     /// PRs the signed-in account may not merge into.
     pub no_access: std::sync::Mutex<BTreeSet<u64>>,
-    pub default_base: std::sync::Mutex<String>,
+    pub default_base: std::sync::Mutex<Result<String, GhFailure>>,
     pub retargets: std::sync::Mutex<Vec<(u64, String)>>,
     pub after_retarget: std::sync::Mutex<BTreeMap<u64, Status>>,
     pub on_draft: std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>,
@@ -1317,7 +1317,7 @@ impl FakeGithub {
             merged: Default::default(), merge_requests: Default::default(), before_merge: Default::default(), reads: Default::default(), on_read: Default::default(), merged_by_queue: Default::default(),
             drafts: Default::default(), readies: Default::default(), calls: Default::default(),
             required: Default::default(), bypassable: Default::default(), verdicts: Default::default(), refused_as: Default::default(), merged_anyway: Default::default(),
-            no_access: Default::default(), default_base: std::sync::Mutex::new("main".into()),
+            no_access: Default::default(), default_base: std::sync::Mutex::new(Ok("main".into())),
             retargets: Default::default(), after_retarget: Default::default(), on_draft: Default::default(), on_default: Default::default(), rest_statuses: Default::default(), pushed: Default::default() }
     }
     pub fn open(&self, number: u64, head: &str, checks: Checks) {
@@ -1396,7 +1396,7 @@ impl PrMerger for FakeGithub {
         let hook = self.on_default.lock_or_recover("a test's fixture").take();
         if let Some(hook) = hook { hook(); }
         let base = self.default_base.lock_or_recover("a test's fixture").clone();
-        Box::pin(async move { Ok(base) })
+        Box::pin(async move { base })
     }
     fn retarget<'a>(&'a self, pr: &'a PullRequest, expected: &'a ProviderPrKey, base: &'a str) -> Pending<'a, ()> {
         if let Some(mismatch) = self.mismatch(pr.number, expected) {

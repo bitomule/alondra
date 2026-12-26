@@ -1126,8 +1126,9 @@ mod validation_calls {
     use super::*;
     use alondra_domain_model::specs::{self, Files, SpecFile, SpecFiles, SpecLevel};
     use alondra_domain_model::{CardKind, CardSpec, ContentKind, Hold, InteractionId, TaskId, ValidationKind};
-    use alondra_domain_model::{MergeBlocker, MergeMethod, MergeVerdict, ProviderPrKey, PullRequest};
+    use alondra_domain_model::{Instruction, MergeBlocker, MergeMethod, MergeVerdict, ProviderPrKey, PullRequest};
     use alondra_engine_doubles::github::Offline;
+    use alondra_engine_ports::branch_refresh::{BranchRefresher, Planned, Refresh};
     use alondra_engine_ports::github::{Pending, PrMerger, Status};
     use alondra_engine_ports::spec_worktrees::{FileBytes, SpecSource, SpecWorktrees};
     use std::collections::BTreeMap;
@@ -1398,6 +1399,90 @@ mod validation_calls {
         assert_eq!((status, refused["code"].as_str()), (StatusCode::CONFLICT, Some("pr_conflicts")), "{refused}");
         assert!(fixture.domain.state().unwrap().tasks[&"pr-task".into()].validation.readings.is_empty(), "nothing of the commit is recorded");
         fixture.finish().await;
+    }
+
+    /// GitHub says that the pull request conflicts and that the default branch is `main`.
+    struct Conflicting;
+
+    impl PrMerger for Conflicting {
+        fn verdict<'a>(&'a self, _: &'a PullRequest) -> Pending<'a, MergeVerdict> { Box::pin(async { Ok(MergeVerdict::Blocked { blockers: vec![MergeBlocker::Conflicts] }) }) }
+        fn default_branch<'a>(&'a self, _: &'a PullRequest) -> Pending<'a, String> { Box::pin(async { Ok("main".to_owned()) }) }
+        fn status<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, Status> { Offline.status(pr) }
+        fn retarget<'a>(&'a self, pr: &'a PullRequest, key: &'a ProviderPrKey, base: &'a str) -> Pending<'a, ()> { Offline.retarget(pr, key, base) }
+        fn merge<'a>(&'a self, pr: &'a PullRequest, key: &'a ProviderPrKey, head: &'a str, method: MergeMethod) -> Pending<'a, ()> { Offline.merge(pr, key, head, method) }
+        fn merge_bypassing<'a>(&'a self, pr: &'a PullRequest, key: &'a ProviderPrKey, head: &'a str, method: MergeMethod) -> Pending<'a, ()> { Offline.merge_bypassing(pr, key, head, method) }
+        fn in_queue<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, bool> { Offline.in_queue(pr) }
+        fn is_draft<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, bool> { Offline.is_draft(pr) }
+        fn ready<'a>(&'a self, pr: &'a PullRequest, key: &'a ProviderPrKey) -> Pending<'a, ()> { Offline.ready(pr, key) }
+        fn required_checks<'a>(&'a self, pr: &'a PullRequest, base: &'a str) -> Pending<'a, Vec<String>> { Offline.required_checks(pr, base) }
+        fn bypassable_checks<'a>(&'a self, pr: &'a PullRequest, base: &'a str) -> Pending<'a, Vec<String>> { Offline.bypassable_checks(pr, base) }
+        fn can_merge<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, bool> { Offline.can_merge(pr) }
+    }
+
+    impl Fixture {
+        /// The task registered pull request 7 into `base`.
+        async fn targeting(&mut self, base: &str) {
+            self.task("pr-task", true).await;
+            self.producer(false, json!({"kind":"register_pr", "task_id":"pr-task", "pr_id":"pr-1", "host":"github.com", "repository":"example/project",
+                "number":7, "head":REGISTERED, "base":base, "allowed_methods":["squash"]})).await;
+        }
+
+        fn github_says(&self, base: &str, mergeable: &str, state: &str) {
+            self.pr_view.answer(Some(json!({"state":"OPEN", "headRefOid":REGISTERED, "headRefName":"work-7", "baseRefName":base, "baseRefOid":BASE,
+                "mergeable":mergeable, "mergeStateStatus":state})));
+        }
+
+        /// GitHub says the pull request conflicts with `base`, and git that only derived files do.
+        fn conflicts_in_derived_files(&self, base: &str) {
+            let git = Arc::new(alondra_engine_doubles::branch_refresh::ScriptedRefresher::default());
+            for _ in 0..8 {
+                git.plans(Planned::Ready(Refresh { new_head: HEAD.into(), base_tip: BASE.into(), taken: vec!["specs/ledger/billing/suites/unit.toml".into()] }));
+            }
+            self.domain.ports().provide::<dyn SpecWorktrees>(Arc::new(SlowGit::default()));
+            self.domain.ports().provide::<dyn BranchRefresher>(git);
+            self.work.use_pr_merger(Arc::new(Conflicting));
+            self.github_says(base, "CONFLICTING", "DIRTY");
+        }
+
+        fn conflicts_handed_back(&self) -> usize {
+            let state = self.domain.state().unwrap();
+            let InteractionPayload::Delivery { feedback, .. } = &state.interactions[&"pr-delivery".into()].payload else { panic!("a delivery") };
+            feedback.iter().filter(|feedback| feedback.instruction == Instruction::Conflicts).count()
+        }
+    }
+
+    // spec: branch-update/delivered-pr/conflict-merging-would-not-resolve-is-the-nodes [unit]
+    #[tokio::test]
+    async fn http_a_conflict_that_merging_would_not_resolve_refuses_the_presentation() {
+        for (base, refused) in [("release", true), ("main", false)] {
+            let mut fixture = Fixture::start().await;
+            fixture.targeting(base).await;
+            fixture.conflicts_in_derived_files(base);
+
+            let (_, answer) = fixture.present_as_mcp(json!({"kind":"pull_request", "pr_id":"pr-1"})).await;
+
+            assert_eq!(answer["code"].as_str() == Some("pr_conflicts"), refused, "{base}: {answer}");
+            fixture.finish().await;
+        }
+    }
+
+    // spec: branch-update/delivered-pr/conflict-merging-would-not-resolve-is-the-nodes [unit]
+    #[tokio::test]
+    async fn a_conflict_that_merging_would_not_resolve_takes_the_delivery_back_to_its_node() {
+        for (base, handed_back) in [("release", 1), ("main", 0)] {
+            let mut fixture = Fixture::start().await;
+            fixture.targeting(base).await;
+            fixture.github_says(base, "MERGEABLE", "CLEAN");
+            fixture.producer(false, present_pr(json!({"kind":"pull_request", "pr_id":"pr-1", "head":REGISTERED}))).await;
+            fixture.conflicts_in_derived_files(base);
+
+            let state = fixture.work.domain.state();
+            fixture.work.details.refresh(&state, &*fixture.pr_view).await;
+            fixture.work.hand_back_what_merging_leaves().await;
+
+            assert_eq!(fixture.conflicts_handed_back(), handed_back, "{base}");
+            fixture.finish().await;
+        }
     }
 
     // spec: node-calls/validation-calls/slow-record-answers-pending [unit]

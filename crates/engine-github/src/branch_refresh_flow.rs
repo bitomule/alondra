@@ -23,10 +23,10 @@ use std::time::Duration;
 /// How long git may take to plan or to push one update.
 pub const LIMIT: Duration = Duration::from_secs(300);
 
-/// Whether every file `pr` conflicts with its base in is derived and merging it brings it up to date,
-/// told from the project's repository while the task's folder is released. Nothing is pushed and
-/// nothing in the worktree or on the remote changes; `branches` is read only for a task whose branch
-/// Alondra can update.
+/// Whether merging `pr` resolves its conflicts, all in derived files, told by planning what
+/// `bring_up_to_date` would do, from the project's repository while the task's folder is released.
+/// Nothing is pushed and nothing in the worktree or on the remote changes; `branches` is read only
+/// for a task whose branch Alondra can update.
 pub async fn conflicts_only_in_derived_files(domain: &dyn Runtime, pr: &PullRequest, branches: impl Future<Output = Option<RemoteBranches>>) -> bool {
     let state = domain.state();
     let Some(refresher) = domain.ports().branch_refresher() else { return false };
@@ -35,24 +35,36 @@ pub async fn conflicts_only_in_derived_files(domain: &dyn Runtime, pr: &PullRequ
     let released = own.is_none();
     let Some(worktree) = own.or_else(|| port.repository(&state, &pr.task_id)) else { return false };
     let Some(RemoteBranches { head: head_ref, default }) = branches.await.filter(|branches| !branches.head.is_empty()) else { return false };
-    if state.merged_below(pr, &default).is_empty() && let Some(why) = left_as_pushed(&state, pr, &default) {
-        log!("{} conflicts with {} and is left to its node: {why}", pr.id, pr.base);
-        return false;
-    }
-    let request = RefreshRequest { worktree, released, base: pr.base.clone(), head_ref, head: pr.head.clone(), method: state.branch_update, merged_below: vec![] };
-    let why = match clock::timeout(LIMIT, clock::spawn_blocking(move || refresher.plan(&request))).await {
-        Ok(Ok(Planned::Ready(_))) => return true,
-        Ok(Ok(Planned::NotDerived { conflicted })) => format!("in files that are not derived: {}", conflicted.join(", ")),
-        Ok(Ok(Planned::Unavailable(reason))) => format!("in files that could not be told: {reason}"),
-        Ok(Ok(Planned::UpToDate)) => "yet its branch already holds it".into(),
-        Ok(Ok(Planned::NotStacked)) => "yet its branch is not stacked on what merged".into(),
-        Ok(Err(_)) | Err(_) => "in files that could not be read in time".into(),
+    let plan = |merged_below: Vec<String>| {
+        let refresher = refresher.clone();
+        let request = RefreshRequest { worktree: worktree.clone(), released, base: default.clone(), head_ref: head_ref.clone(), head: pr.head.clone(), method: state.branch_update, merged_below };
+        async move { clock::timeout(LIMIT, clock::spawn_blocking(move || refresher.plan(&request))).await.ok().and_then(Result::ok) }
+    };
+    let below = state.merged_below(pr, &default);
+    let replayed = if below.is_empty() { Some(Planned::NotStacked) } else { plan(below).await };
+    let planned = match replayed {
+        Some(Planned::NotStacked) => match left_as_pushed(&state, pr, &default) {
+            Some(why) => {
+                log!("{} conflicts with {} and is left to its node: {why}", pr.id, pr.base);
+                return false;
+            }
+            None => plan(vec![]).await,
+        },
+        replayed => replayed,
+    };
+    let why = match planned {
+        Some(Planned::Ready(_)) => return true,
+        Some(Planned::NotDerived { conflicted }) => format!("in files that are not derived: {}", conflicted.join(", ")),
+        Some(Planned::Unavailable(reason)) => format!("in files that could not be told: {reason}"),
+        Some(Planned::UpToDate) => "yet its branch already holds it".into(),
+        Some(Planned::NotStacked) => "yet its branch is not stacked on what merged".into(),
+        None => "in files that could not be read in time".into(),
     };
     log!("{} conflicts with {} {why}", pr.id, pr.base);
     false
 }
 
-/// Why merging `pr`, when nothing below it merged, leaves its branch as its node pushed it.
+/// Why merging `pr`, when its branch carries nothing that merged, leaves it as its node pushed it.
 fn left_as_pushed(state: &DomainState, pr: &PullRequest, default: &str) -> Option<String> {
     let upstream_open = state.tasks.get(&pr.task_id).and_then(|task| task.stack.as_ref())
         .is_some_and(|stack| state.pull_requests.get(state.surviving_pr(&stack.pr_id)).is_none_or(|upstream| upstream.state != PrState::Merged));
