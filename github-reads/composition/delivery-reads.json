@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "5235d5d3fa66994c5caeb46ab7a759c1",
+      "verdict": "unmet",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "github-reads/delivery-reads/an-unsettled-answer-is-asked-again",
+          "digest": "89b122695e7ce24d76e6d54549245c92bb951444f64714d3c13bdbf26f65b11b"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/delivery-reads/branch-rules-asked-once",
+          "digest": "24e5dc7a99dfc536ab485efa8e4133c332b79a6ce8ef63f59666c092a4d12883"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/delivery-reads/commits-read-alongside",
+          "digest": "d6c548b832f77cf4e652e6e0d15e80d8a8791cc9efffc9d0b9bfd15811df68f7"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/delivery-reads/nothing-read-before-counts",
+          "digest": "7889446e9f40f86d9ceaea827ba8d36d0310ba40873490d4e62ddaab54d48652"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/delivery-reads/one-read-for-every-check",
+          "digest": "145f083e64c58277cf5429caf62b7f7b83d1ecef3f095a8bf817a14bbcb7a490"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
