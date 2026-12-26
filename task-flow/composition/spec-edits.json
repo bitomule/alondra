@@ -1,0 +1,112 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "b5877df8f05d3508afc13d3fd50fdbdc",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/spec-edits/applied-once",
+          "digest": "8e2aa6e9bbf88841a9a2240fc2470015c87c30ae962cfbcee6ecf444671535b8"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/spec-edits/applied-to-a-waiting-plan",
+          "digest": "6109d3302bc4bfd103453ccbf1d0d1879e0ba2e3d286efc9895911c63a83a7ca"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/spec-edits/applied-to-approved-specs",
+          "digest": "c1f7ce9e908798991cf79748e9d3d3faac35c7fb9faf978785c343b3d8760aa6"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/spec-edits/applying-reads-again",
+          "digest": "45b76c1cfe7bc92f8c500644618ee67f96905eb78e301c2559577bcee117cc5b"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/spec-edits/auto-merge-waits",
+          "digest": "33e2e89b85eec9cc1b69810a566d0d4303492cb70436dc70136d983311d0367a"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/spec-edits/crossing-a-delivery",
+          "digest": "69ef00dd1d443029d839a5b95cf271eef133cc4acfeb1892d24875bfc8d8fa3b"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/spec-edits/delivery-refused-with-an-edit",
+          "digest": "b867db563b6770bd8e89d9b187057acb7b4289e403a2409d7c6fb4af9180b52f"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/spec-edits/discarded",
+          "digest": "f1caa788eaab0ecc840c8fc2307c9d1462bb1de3142eb4685e469a35e92c47fe"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/spec-edits/dropped-when-the-task-ends",
+          "digest": "c46b40f872e35ec85131e20209a7cf00c1009fcf8c444892d5f8aae586a9cc56"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/spec-edits/goes-back",
+          "digest": "4c732b57bbeea3e0500fdf9afa687e463da3f71c77a6dde13d11109753d4c551"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/spec-edits/kept",
+          "digest": "a510d804435e8176d17d71df23a333df75f030d8ea3976fb7709f665b552ba3a"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/spec-edits/limits",
+          "digest": "8f078f49f17675578e93c36dad81fe654e538d32b6f6adcdce450dd7bbe7928b"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/spec-edits/not-now",
+          "digest": "4c926fc07968248dd23cc56f5fd8c8bdcb1e52967299b05843a377d8ef1f0447"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/spec-edits/older-state-reads",
+          "digest": "db07c8db808557745e8802bb0fdd433b72f1d21e51e887842fd30557ba530108"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/spec-edits/only-the-user",
+          "digest": "2ad676b7e7306d140bd177003c09db35b6e764c5c603d2ec5f965eed4d713e9a"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/spec-edits/only-what-changed",
+          "digest": "ec65514e09063acd197545d1e585245e7b1d6ff7bef093300e52898bdc32f8a9"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/spec-edits/plan-refused-with-an-edit",
+          "digest": "c25ce93d545f523da153ab5630c4c367ba88e8ac5feb03e8fdd6b39b387c0414"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/spec-edits/the-same-file-changed",
+          "digest": "25f9914f4ed02a09cf7092ff5697309afe95fb8d9aedf9671c5b4ed621cfc6cd"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/spec-edits/two-terminals",
+          "digest": "8f0ec335dc5cf95809e1527ceb8a8975c75a0287de2a6ac07bd8b5b6f7ee8ff0"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "36e50d6b716eb58e90eb104d871939a111b65f2f2a69d1c009e7858e6f4e8b45"
+        }
+      ]
+    }
+  ]
+}
