@@ -28,7 +28,7 @@ _TEST_SRCS = glob(["src/*.rs"]) + ["//crates:test_support.rs"]
 
 _TEST_DEPS = _DEPS + ["//crates/domain:domain", "//crates/provider-conformance:provider_conformance"] + all_crate_deps(normal_dev = True)
 
-_TEST_COMPILE_DATA = ["//crates/agent-protocol:fixtures/hello.json", "//crates/domain-store-schema:schema.sql"] + glob(["fixtures/native/*.jsonl"])
+_TEST_COMPILE_DATA = ["//crates/agent-protocol:fixtures/hello.json", "//crates/domain-store-schema:schema.sql"] + glob(["fixtures/native/**/*.jsonl"])
 
 # The crate's tests, and the orchestrator batch of `src/host_cases_tests.rs` on the Codex host model.
 low_opt_rust_test(
@@ -111,3 +111,5 @@ low_opt_rust_test(
 exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
 
 repo_tree()
+
+exports_files(["fixtures/native/current/asks-permission.jsonl"])
