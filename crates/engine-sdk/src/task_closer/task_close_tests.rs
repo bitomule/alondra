@@ -1540,6 +1540,29 @@ async fn a_paused_node_keeps_its_worktree_until_it_was_told_how_its_command_ende
     }
 }
 
+// spec: task-close/idle-worktree-release/branch-update-keeps-folder [unit]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_worktree_where_alondra_brings_a_pull_request_up_to_date_stays_until_the_update_ends() {
+    use crate::engine_fixtures::sdk_node_fixture::{SDK_TASK, run};
+    crate::engine_tests::wired();
+    let mut node = crate::engine_fixtures::sdk_node_fixture::SdkNode::working_in_task_worktree();
+    run(&node.domain, Actor::Agent { agent_id: alondra_domain_model::AgentId(node.agent()) }, Command::RegisterPr { task_id: SDK_TASK.into(), pr_id: "pr".into(), host: "github.com".into(),
+        repository: "owner/repo".into(), number: 7, head: "1".repeat(40), base: "main".into(), branch: None, allowed_methods: vec![MergeMethod::Squash], worktree: None });
+    node.hand_to_daemon().await;
+    let dir = node.worktree();
+    let updating = node.domain.ports().branch_update_claims().claim(&"pr".into()).unwrap();
+    pause_for(&node, PauseReason::ByUser).await;
+    assert_eq!(node.domain.engine().release_idle_worktrees(&SDK_TASK.into()).await.unwrap(), (0, 0));
+    assert!(dir.join(".git").is_file());
+    assert_eq!(idle_end(&node), Some(None));
+
+    drop(updating);
+    node.domain.engine().release_idle_worktrees(&SDK_TASK.into()).await.unwrap();
+    assert!(!dir.exists());
+    assert_eq!(idle_end(&node), Some(Some(WorktreeEnd::ReleasedWhileIdle)));
+    node.domain.stop_sdk_owners();
+}
+
 // spec: task-close/idle-worktree-release/release-is-logged [unit]
 // spec: task-close/idle-worktree-release/deletion-cut-short [unit]
 #[test]

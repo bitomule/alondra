@@ -312,7 +312,6 @@ async fn a_released_folder_kept_outside_its_repository_is_judged_from_the_reposi
     assert_eq!(asked.iter().map(|request| (request.worktree.clone(), request.released)).collect::<Vec<_>>(), [(repository, true)]);
 }
 
-// spec: branch-update/delivered-pr/derived-conflict-can-be-accepted [unit]
 #[tokio::test]
 async fn a_conflict_stays_when_the_default_branch_cannot_be_read() {
     let (_home, domain, github) = presented("no-default", false);

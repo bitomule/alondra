@@ -6519,7 +6519,11 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
   pull request, other base, dirty or moved worktree, planning or push failure) nothing changed and the merge loop goes on with
   the pull request as the node pushed it.
 - **Persistence and restart**: the record survives. A `Planned` record is resolved by reading GitHub: the head is `to_head`
-  (pushed before the stop) or it is not (dropped, and a new attempt may follow). A `Pushed` one is settled. Nothing decides by time.
+  (pushed before the stop) or it is not, and then git is asked where the branch is on the remote. At `to_head` the record waits
+  for GitHub to report the push; at another head it is dropped, and a new attempt may follow; a remote that does not answer is
+  asked again the next round. A `Pushed` one is settled. Nothing decides by time.
+- **Released folder**: the folder Alondra released while the task waited is made again (`restore_idle`) to update a pull request
+  that conflicts, and stays while the update runs (`branch_update_claims`).
   A replay writes `refs/remotes/alondra-replaced/<head>` before it pushes, so a stop in between never leaves the
   published commits counted as unpushed work.
 

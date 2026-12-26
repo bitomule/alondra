@@ -1427,6 +1427,10 @@ mod validation_calls {
         /// The task registered pull request 7 into `base`.
         async fn targeting(&mut self, base: &str) {
             self.task("pr-task", true).await;
+            self.register(base).await;
+        }
+
+        async fn register(&mut self, base: &str) {
             self.producer(false, json!({"kind":"register_pr", "task_id":"pr-task", "pr_id":"pr-1", "host":"github.com", "repository":"example/project",
                 "number":7, "head":REGISTERED, "base":base, "allowed_methods":["squash"]})).await;
         }
@@ -1436,19 +1440,78 @@ mod validation_calls {
                 "mergeable":mergeable, "mergeStateStatus":state})));
         }
 
+        fn run_as(&self, actor: Actor, id: &str, mut command: Value) {
+            alondra_domain_model::derive_wire_card(command.as_object_mut().unwrap());
+            let state = self.domain.state().unwrap();
+            self.domain.execute(&actor, &CommandEnvelope {
+                protocol_version: 2, data_epoch: state.data_epoch.clone(), command_id: id.into(), expected_revision: state.revision,
+                command: serde_json::from_value(command).unwrap(),
+            }, None, || Ok(())).unwrap();
+        }
+
+        /// Another task, of another agent, delivers pull request 8 into `main`.
+        async fn other_task_delivers(&mut self) {
+            self.create_task("other-task", true).await;
+            let other = || Actor::Agent { agent_id: "agent-b".into() };
+            self.run_as(Actor::System, "agent-b", json!({"kind":"register_agent", "agent_id":"agent-b", "name":"Agent B", "at":0}));
+            self.run_as(Actor::User { user_id: "fixture-user".into() }, "assign-b", json!({"kind":"assign_task", "task_id":"other-task", "agent_id":"agent-b"}));
+            self.run_as(other(), "register-b", json!({"kind":"register_pr", "task_id":"other-task", "pr_id":"pr-2", "host":"github.com", "repository":"example/project",
+                "number":8, "head":REGISTERED, "base":"main", "allowed_methods":["squash"]}));
+            self.run_as(other(), "present-b", json!({"kind":"present_result", "task_id":"other-task", "interaction_id":"other-delivery",
+                "body":"Code ready", "is_final":true, "targets":[{"kind":"pull_request", "pr_id":"pr-2", "head":REGISTERED}]}));
+        }
+
+        /// The task registered pull request 7 into `main`, stacked on the one of another task, still open.
+        async fn stacked_on_one_still_open(&mut self) {
+            self.other_task_delivers().await;
+            self.run_as(Actor::Agent { agent_id: "agent-b".into() }, "ready-b", json!({"kind":"publish_stack_readiness", "task_id":"other-task",
+                "presentation_id":"other-delivery", "pr_id":"pr-2", "head":REGISTERED, "ready":true}));
+            let cwd = self.home.to_str().unwrap().to_owned();
+            self.producer(true, json!({"kind":"create_request", "request_id":"request-pr-task", "body":"Work on pr-task"})).await;
+            self.producer(true, json!({"kind":"create_task", "task_id":"pr-task", "request_id":"request-pr-task", "title":"Task pr-task",
+                "agent_id":null, "review_prs":true, "dependencies":[],
+                "stack":{"upstream_task":"other-task", "presentation_id":"other-delivery", "pr_id":"pr-2", "head":REGISTERED},
+                "launch":{"name":"app/pr-task", "cwd":cwd, "model":"sonnet", "reason":"clear change", "mission":"Implement the requested change."}})).await;
+            self.user(json!({"kind":"assign_task", "task_id":"pr-task", "agent_id":"agent-a"}));
+            self.register("main").await;
+        }
+
+        /// The task registered pull request 7 at `place`: into that branch, or stacked on an open one.
+        async fn placed(&mut self, place: &str) -> &'static str {
+            match place {
+                STACKED => {
+                    self.stacked_on_one_still_open().await;
+                    "main"
+                }
+                "release" => {
+                    self.targeting("release").await;
+                    "release"
+                }
+                _ => {
+                    self.targeting("main").await;
+                    "main"
+                }
+            }
+        }
+
+        fn left_as_pushed(&self, git: &alondra_engine_doubles::branch_refresh::ScriptedRefresher) -> bool {
+            git.publications().is_empty() && self.domain.state().unwrap().branch_refreshes.is_empty()
+        }
+
         /// GitHub says the pull request conflicts with `base`, and git that only derived files do.
-        fn conflicts_in_derived_files(&self, base: &str) {
-            self.conflicts(base, vec![only_derived(); 8]);
+        fn conflicts_in_derived_files(&self, base: &str) -> Arc<alondra_engine_doubles::branch_refresh::ScriptedRefresher> {
+            self.conflicts(base, vec![only_derived(); 8])
         }
 
         /// GitHub says every pull request conflicts with `base`, and git answers each of `plans`.
-        fn conflicts(&self, base: &str, plans: Vec<Planned>) {
+        fn conflicts(&self, base: &str, plans: Vec<Planned>) -> Arc<alondra_engine_doubles::branch_refresh::ScriptedRefresher> {
             let git = Arc::new(alondra_engine_doubles::branch_refresh::ScriptedRefresher::default());
             plans.into_iter().for_each(|planned| git.plans(planned));
             self.domain.ports().provide::<dyn SpecWorktrees>(Arc::new(SlowGit::default()));
-            self.domain.ports().provide::<dyn BranchRefresher>(git);
+            self.domain.ports().provide::<dyn BranchRefresher>(git.clone());
             self.work.use_pr_merger(Arc::new(Conflicting));
             self.github_says(base, "CONFLICTING", "DIRTY");
+            git
         }
 
         fn conflicts_handed_back(&self, delivery: &str) -> usize {
@@ -1458,17 +1521,21 @@ mod validation_calls {
         }
     }
 
+    const STACKED: &str = "stacked on one still open";
+
     // spec: branch-update/delivered-pr/conflict-merging-would-not-resolve-is-the-nodes [unit]
+    // spec: branch-update/presented-pr/conflict-merging-would-not-resolve-refused [unit]
     #[tokio::test]
     async fn http_a_conflict_that_merging_would_not_resolve_refuses_the_presentation() {
-        for (base, code) in [("release", "pr_conflicts"), ("main", "validation_required")] {
+        for (place, code) in [("release", "pr_conflicts"), (STACKED, "pr_conflicts"), ("main", "validation_required")] {
             let mut fixture = Fixture::start().await;
-            fixture.targeting(base).await;
-            fixture.conflicts_in_derived_files(base);
+            let base = fixture.placed(place).await;
+            let git = fixture.conflicts_in_derived_files(base);
 
             let (status, answer) = fixture.present_as_mcp(json!({"kind":"pull_request", "pr_id":"pr-1"})).await;
 
-            assert_eq!((status, answer["code"].as_str()), (StatusCode::CONFLICT, Some(code)), "{base}: {answer}");
+            assert_eq!((status, answer["code"].as_str()), (StatusCode::CONFLICT, Some(code)), "{place}: {answer}");
+            assert!(fixture.left_as_pushed(&git), "{place}");
             fixture.finish().await;
         }
     }
@@ -1476,18 +1543,19 @@ mod validation_calls {
     // spec: branch-update/delivered-pr/conflict-merging-would-not-resolve-is-the-nodes [unit]
     #[tokio::test]
     async fn a_conflict_that_merging_would_not_resolve_takes_the_delivery_back_to_its_node() {
-        for (base, handed_back) in [("release", 1), ("main", 0)] {
+        for (place, handed_back) in [("release", 1), (STACKED, 1), ("main", 0)] {
             let mut fixture = Fixture::start().await;
-            fixture.targeting(base).await;
+            let base = fixture.placed(place).await;
             fixture.github_says(base, "MERGEABLE", "CLEAN");
             fixture.producer(false, present_pr(json!({"kind":"pull_request", "pr_id":"pr-1", "head":REGISTERED}))).await;
-            fixture.conflicts_in_derived_files(base);
+            let git = fixture.conflicts_in_derived_files(base);
 
             let state = fixture.work.domain.state();
             fixture.work.details.refresh(&state, &*fixture.pr_view).await;
             fixture.work.hand_back_what_merging_leaves().await;
 
-            assert_eq!(fixture.conflicts_handed_back("pr-delivery"), handed_back, "{base}");
+            assert_eq!(fixture.conflicts_handed_back("pr-delivery"), handed_back, "{place}");
+            assert!(fixture.left_as_pushed(&git), "{place}");
             fixture.finish().await;
         }
     }
@@ -1499,22 +1567,7 @@ mod validation_calls {
         fixture.targeting("main").await;
         fixture.github_says("main", "MERGEABLE", "CLEAN");
         fixture.producer(false, present_pr(json!({"kind":"pull_request", "pr_id":"pr-1", "head":REGISTERED}))).await;
-        fixture.create_task("other-task", true).await;
-        let run = |actor: Actor, id: &str, mut command: Value| {
-            alondra_domain_model::derive_wire_card(command.as_object_mut().unwrap());
-            let state = fixture.domain.state().unwrap();
-            fixture.domain.execute(&actor, &CommandEnvelope {
-                protocol_version: 2, data_epoch: state.data_epoch.clone(), command_id: id.into(), expected_revision: state.revision,
-                command: serde_json::from_value(command).unwrap(),
-            }, None, || Ok(())).unwrap();
-        };
-        let other = || Actor::Agent { agent_id: "agent-b".into() };
-        run(Actor::System, "agent-b", json!({"kind":"register_agent", "agent_id":"agent-b", "name":"Agent B", "at":0}));
-        run(Actor::User { user_id: "fixture-user".into() }, "assign-b", json!({"kind":"assign_task", "task_id":"other-task", "agent_id":"agent-b"}));
-        run(other(), "register-b", json!({"kind":"register_pr", "task_id":"other-task", "pr_id":"pr-2", "host":"github.com", "repository":"example/project",
-            "number":8, "head":REGISTERED, "base":"main", "allowed_methods":["squash"]}));
-        run(other(), "present-b", json!({"kind":"present_result", "task_id":"other-task", "interaction_id":"other-delivery",
-            "body":"Code ready", "is_final":true, "targets":[{"kind":"pull_request", "pr_id":"pr-2", "head":REGISTERED}]}));
+        fixture.other_task_delivers().await;
         let code = || Planned::NotDerived { conflicted: vec!["src/lib.rs".into()] };
         fixture.conflicts("main", vec![code(), code(), only_derived()]);
         fixture.work.details.refresh(&fixture.work.domain.state(), &*fixture.pr_view).await;

@@ -55,7 +55,11 @@ fn worktree_of(task: &str) -> PathBuf {
 }
 
 impl SpecWorktrees for Worktrees {
-    fn own(&self, _: &DomainState, task: &TaskId) -> Option<PathBuf> { (!self.missing.load(Ordering::SeqCst)).then(|| worktree_of(&task.to_string())) }
+    fn own(&self, state: &DomainState, task: &TaskId) -> Option<PathBuf> {
+        let path = worktree_of(&task.to_string());
+        let released = state.tasks[task].worktrees.get(path.to_str()?).is_some_and(|worktree| worktree.end.is_some());
+        (!released && !self.missing.load(Ordering::SeqCst)).then_some(path)
+    }
     fn repository(&self, _: &DomainState, _: &TaskId) -> Option<PathBuf> { unimplemented!() }
     fn all(&self, _: &DomainState, _: &TaskId) -> Vec<PathBuf> { vec![] }
     fn head(&self, _: &Path) -> Result<SpecSource, String> { unimplemented!() }
@@ -447,16 +451,28 @@ enum Obstacle {
     DirtyWorktree,
     WorktreeElsewhere,
     NoWorktree,
+    ReleasedWorktree,
     PushRefused,
 }
 
 const ROUNDS: usize = 3;
+
+/// Alondra released the worktree of task "t" while it waited.
+fn release_worktree(world: &World) {
+    alondra_engine_doubles::sdk::Engine::wire(world.domain.ports());
+    let path = worktree_of("t").to_str().unwrap().to_owned();
+    command(&world.domain, Actor::System, "worktree", Command::RecordTaskWorktree { task_id: "t".into(), path: path.clone(), origin: WorktreeOrigin::Task, branch: Some("refunds".into()) });
+    command(&world.domain, Actor::System, "released", Command::ReleaseTaskWorktree { task_id: "t".into(), path, end: WorktreeEnd::ReleasedWhileIdle });
+}
 
 /// Pull request 7 accepted at the head the node pushed, which GitHub reports as `merge_state`,
 /// while `obstacle` keeps Alondra from bringing it up to date every time it looks.
 fn not_updatable(obstacle: Obstacle, merge_state: MergeState) -> World {
     let world = world(None, Duration::ZERO);
     world.first(&[BILLING]);
+    if matches!(obstacle, Obstacle::ReleasedWorktree) {
+        release_worktree(&world);
+    }
     world.accept_first();
     if let Some(Ok(status)) = lock(&world.github.statuses).get_mut(&7) {
         status.merge_state = merge_state;
@@ -467,6 +483,7 @@ fn not_updatable(obstacle: Obstacle, merge_state: MergeState) -> World {
             Obstacle::WorktreeElsewhere => world.git.plans("t", Planned::Unavailable(WORKTREE_ELSEWHERE.into())),
             Obstacle::PushRefused => world.update_to("t", UPDATED),
             Obstacle::NoWorktree => world.worktrees.missing.store(true, Ordering::SeqCst),
+            Obstacle::ReleasedWorktree => {}
         }
     }
     if matches!(obstacle, Obstacle::PushRefused) {
@@ -484,7 +501,7 @@ fn assert_no_update_left(world: &World, obstacle: Obstacle) {
 // spec: merge-queue/queue/not-updatable-merges-as-pushed [unit]
 #[tokio::test]
 async fn a_pull_request_that_cannot_be_brought_up_to_date_and_conflicts_with_nothing_is_merged_as_the_node_pushed_it() {
-    for obstacle in [Obstacle::DirtyWorktree, Obstacle::WorktreeElsewhere, Obstacle::NoWorktree, Obstacle::PushRefused] {
+    for obstacle in [Obstacle::DirtyWorktree, Obstacle::WorktreeElsewhere, Obstacle::NoWorktree, Obstacle::ReleasedWorktree, Obstacle::PushRefused] {
         let world = not_updatable(obstacle, MergeState::Other);
         let mut merger = now();
 
@@ -495,6 +512,45 @@ async fn a_pull_request_that_cannot_be_brought_up_to_date_and_conflicts_with_not
         assert_only_told_to_clean_up(&world);
         assert!(feedback(&world.domain).is_empty() && problems(&world.domain).is_empty(), "{obstacle:?}");
     }
+}
+
+// spec: merge-queue/queue/other-branch-merges-as-pushed [unit]
+#[tokio::test]
+async fn a_pull_request_into_another_branch_that_conflicts_with_nothing_is_merged_as_the_node_pushed_it() {
+    let world = world(None, Duration::ZERO);
+    world.first(&[BILLING]);
+    command(&world.domain, Actor::System, "base", Command::ObservePrState { pr_id: "pr".into(), head: HEAD.into(), base: "release".into(), state: PrState::Open, merged_head: None });
+    if let Some(Ok(status)) = lock(&world.github.statuses).get_mut(&7) {
+        status.base = "release".into();
+    }
+    world.accept_first();
+    world.update_to("t", UPDATED);
+    let mut merger = now();
+
+    rounds(&world, &mut merger, ROUNDS).await;
+
+    assert_eq!(world.merged(), [(7, HEAD.to_owned())]);
+    assert!(world.git.publications().is_empty() && world.domain.state().unwrap().branch_refreshes.is_empty());
+    assert_only_told_to_clean_up(&world);
+    assert!(feedback(&world.domain).is_empty() && problems(&world.domain).is_empty());
+}
+
+// spec: merge-queue/queue/released-worktree-is-made-again-for-a-conflict [unit]
+#[tokio::test]
+async fn an_accepted_pull_request_that_conflicts_only_in_derived_files_is_merged_from_its_worktree_made_again() {
+    let world = not_updatable(Obstacle::ReleasedWorktree, MergeState::Conflicting);
+    world.update_to("t", UPDATED);
+    let mut merger = now();
+
+    rounds(&world, &mut merger, ROUNDS).await;
+
+    let state = world.domain.state().unwrap();
+    let worktree = &state.tasks[&TaskId::from("t")].worktrees[worktree_of("t").to_str().unwrap()];
+    assert_eq!(worktree.branch.as_deref(), Some("refunds"));
+    assert_eq!(world.git.publications().iter().map(|(request, _)| request.worktree.clone()).collect::<Vec<_>>(), [worktree_of("t")]);
+    assert_eq!(world.merged(), [(7, UPDATED.to_owned())]);
+    assert_only_told_to_clean_up(&world);
+    assert!(feedback(&world.domain).is_empty() && problems(&world.domain).is_empty());
 }
 
 // spec: merge-queue/queue/not-updatable-with-conflict-goes-back [unit]
