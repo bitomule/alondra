@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "cba772a68ca02f4a45f69d11d032f67e",
-      "verdict": "unmet",
+      "fingerprint": "23a83f8caff3370444002903b1308013",
+      "verdict": "met",
       "evidence": [],
       "inputs": [
         {
@@ -289,9 +289,14 @@
         {
           "role": "test",
           "id": "apple/Testing/Snapshots/Tests/SpecMapScreenTests.swift",
-          "digest": "8ebc5aae5804bf4867d6ebe1fdf618cf"
+          "digest": "0b555702c5e3ab01da2b5b61371420ae"
         }
       ]
+    },
+    {
+      "fingerprint": "cba772a68ca02f4a45f69d11d032f67e",
+      "verdict": "unmet",
+      "evidence": []
     },
     {
       "fingerprint": "b0f7f9a2c2ef42e6c41e26fcf9d1f35c",
