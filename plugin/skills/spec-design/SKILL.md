@@ -138,7 +138,7 @@ transitions = [
 
 - **The machine declares its methods** (`verify`): each event is one check per method, cited as
   `billing/Order/refund-part [unit]`. Only methods that run tests: a judged one is refused.
-- The machine name starts with a capital, states and events are lowercase with hyphens, `*` marks
+- Names are per component. The machine name starts with a capital, states and events are lowercase with hyphens, `*` marks
   an initial state and `!` a final one, which has no way out. Leave no state unreachable, and give
   every state that is not final a way out.
 - `guard` is a label for people, never evaluated. Transitions of one event with different guards
@@ -171,8 +171,8 @@ Behaviour goes in rules and reasons in decisions. Do not write a document that r
 ### Components that lean on others
 
 In the `.toml` of a component: `depends = ["orders"]` lets it cite another component's rules and
-decisions, each with its component (`@decision:orders/keep-cancelled`; a bare id is one of its
-own); `[term.peak]` with `says = "…"` defines a word, cited as `[[peak]]`;
+decisions, each with its component (`Rests on: orders/keep-cancelled` or
+`@decision:orders/keep-cancelled`; a bare id is one of its own); `[term.peak]` with `says = "…"` defines a word, cited as `[[peak]]`;
 `[boundary.<name>]` states a contract it offers, with `title`, `consumers`, at least one of
 `operations`, `events` or `data`, and `compatibility` (`writers` and `contract` optional), each
 crossing promised by a rule with `Crosses: <boundary>/<name>`. Add one only when the change needs
