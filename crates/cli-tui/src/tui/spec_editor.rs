@@ -1045,6 +1045,22 @@ impl App {
         self.compose(target, &typed.text);
     }
 
+    /// Once the edit is applied or discarded there is no preview of it left to show.
+    pub(super) fn leave_spec_preview(&mut self, action_id: &str) {
+        let Ok(action) = ActionId::parse(action_id) else { return };
+        let ends_the_edit = action.verb == Verb::SpecDiscard || action.verb == Verb::SpecText && action.extra.as_deref() == Some("apply");
+        if !ends_the_edit || self.view_navigation.last() != Some(&preview_key(&action.subject)) {
+            return;
+        }
+        self.close_reading();
+        self.view_navigation.pop();
+        self.restore_settings_after_view();
+        self.card_view = None;
+        self.card_view_asked = None;
+        self.load_selected_view();
+        self.sync_open_views();
+    }
+
     /// Opens what a command of a map node asks for once the edit holds it.
     pub(super) fn follow_spec_open(&mut self, action_id: &str, open: SpecOpen) {
         let Ok(action) = ActionId::parse(action_id) else { return };

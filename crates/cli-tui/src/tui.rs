@@ -2679,8 +2679,10 @@ impl App {
         self.rule_answered(command, applied);
         self.setting_answered(request["action_id"].as_str().unwrap_or_default(), applied);
         self.answer_typed(command, refused);
-        if let Some(open) = opening.filter(|_| applied) {
-            self.follow_spec_open(request["action_id"].as_str().unwrap_or_default(), open);
+        match opening.filter(|_| applied) {
+            Some(open) => self.follow_spec_open(request["action_id"].as_str().unwrap_or_default(), open),
+            None if applied => self.leave_spec_preview(request["action_id"].as_str().unwrap_or_default()),
+            None => {}
         }
         match outcome.kind {
             OutcomeKind::Done | OutcomeKind::Started => {

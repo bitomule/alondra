@@ -740,3 +740,16 @@ fn a_choice_with_a_second_question_sends_only_the_answer_to_it() {
     assert_eq!(requests.len(), 1);
     assert_eq!(requests[0]["option_id"], "drop_both");
 }
+
+// spec: task-specs-screen/edits-on-the-map/preview [unit]
+#[test]
+fn applying_or_discarding_leaves_the_preview() {
+    for action in ["spec_text:t-1@3~apply", "spec_discard:t-1@3"] {
+        let mut app = opened(Lang::En);
+        app.navigate_view(&preview_key("t-1"));
+        let request = Client::action_body("epoch", action, None, json!({}));
+        let reply = view_action_result(json!({"outcome": "applied", "stamp": "Done", "revision": 4}));
+        app.on_msg(Msg::ViewAction { request, result: reply });
+        assert_ne!(app.view_navigation.last(), Some(&preview_key("t-1")), "{action}");
+    }
+}
