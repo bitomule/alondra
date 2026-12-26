@@ -528,12 +528,16 @@ pub struct UserSpecEdit {
     pub user_id: String,
     /// When it was last saved, in milliseconds since the Unix epoch.
     pub saved_at: u64,
+    /// What Alondra read of the task's specs with the edit over them when it was last saved, which
+    /// its preview draws.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check: Option<Box<SpecCheck>>,
 }
 
 impl UserSpecEdit {
     /// The edit as a change of files.
     pub fn changes(&self) -> SpecFiles {
-        self.files.iter().map(|(path, file)| (path.clone(), Some(SpecContent::Text(file.text.clone())))).collect()
+        self.files.iter().map(|(path, file)| (path.clone(), (!file.removed).then(|| SpecContent::Text(file.text.clone())))).collect()
     }
 }
 
@@ -544,6 +548,9 @@ pub struct EditedFile {
     pub text: String,
     /// The fingerprint of the text the user started from.
     pub from: String,
+    /// The edit takes the file out; `text` is then empty.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub removed: bool,
 }
 
 /// One file as a client saves it.
@@ -556,6 +563,41 @@ pub struct SavedSpecFile {
     /// that of the task's specs, when the client does not say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub removed: bool,
+}
+
+/// Why the user's edit cannot be applied while the task is where it is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SpecEditBlock {
+    /// A change of the specs the agent proposed waits on this card.
+    ProposedChange(Option<crate::InteractionId>),
+    DraftingChange,
+    PlanChanging,
+    Merging,
+}
+
+impl crate::DomainState {
+    pub fn spec_edit_block(&self, task_id: &crate::TaskId) -> Option<SpecEditBlock> {
+        let specs = &self.tasks.get(task_id)?.specs;
+        let proposed = specs.amendments.iter().filter(|a| a.state == AmendmentState::Proposed)
+            .find(|a| a.card.as_ref().and_then(|card| self.interactions.get(card)).is_some_and(|card| self.open(card)));
+        if let Some(amendment) = proposed {
+            return Some(SpecEditBlock::ProposedChange(amendment.card.clone()));
+        }
+        if specs.requested().is_some() {
+            return Some(SpecEditBlock::DraftingChange);
+        }
+        if specs.approved.is_none() && specs.draft.is_some() && self.open_plan_card(task_id).is_none() {
+            return Some(SpecEditBlock::PlanChanging);
+        }
+        let merging = self.merge_authorizations.values().any(|a| {
+            a.task_id == *task_id
+                && matches!(a.attempt, crate::MergeAttemptState::Claimed | crate::MergeAttemptState::Uncertain)
+                && self.pull_requests.get(&a.pr_id).is_some_and(|pr| pr.state == crate::PrState::Open && pr.head == a.head)
+        });
+        merging.then_some(SpecEditBlock::Merging)
+    }
 }
 
 /// What Alondra reads for a command on the user's edit; whatever the sender puts there is replaced.

@@ -68,7 +68,7 @@ fn version(s: &DomainState) -> Option<Revision> {
 
 fn saving(s: &DomainState, expected: Option<Revision>, files: &[(&str, &str)]) -> Command {
     let reading = EditReading { held: files.iter().map(|(path, _)| ((*path).to_owned(), held(s, path))).collect(), check: SpecCheck::default() };
-    let files = files.iter().map(|(path, text)| SavedSpecFile { path: (*path).into(), text: (*text).into(), from: None }).collect();
+    let files = files.iter().map(|(path, text)| SavedSpecFile { path: (*path).into(), text: (*text).into(), from: None, removed: false }).collect();
     Command::SaveSpecEdit { task_id: id(), expected, files, at: 7, reading }
 }
 

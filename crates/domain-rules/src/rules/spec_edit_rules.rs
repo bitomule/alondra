@@ -3,7 +3,7 @@
 //! while the plan waits changes the proposal; once the plan is approved it is one more change of
 //! the approved specs, approved by the user, and takes back a validation or delivery under way.
 use super::*;
-use alondra_domain_model::specs::{self, AmendmentState, EditReading, EditedFile, SavedSpecFile, SpecAmendment, SpecCheck, SpecContent, SpecDraft, SpecFiles, UserChange, UserSpecEdit, MAX_EDITED_FILE_BYTES, MAX_EDIT_FILES, MAX_SPEC_FILES};
+use alondra_domain_model::specs::{self, AmendmentState, EditReading, EditedFile, SavedSpecFile, SpecAmendment, SpecCheck, SpecContent, SpecDraft, SpecEditBlock, SpecFiles, UserChange, UserSpecEdit, MAX_EDITED_FILE_BYTES, MAX_EDIT_FILES, MAX_SPEC_FILES};
 use alondra_domain_model::{stage_input, ExecutionRole, HandoverCause, RoundState, StageHandover, ValidationState};
 
 const ENDED: &str = "This task has ended: its specs can only be read";
@@ -47,21 +47,24 @@ pub(crate) fn save_spec_edit(domain: &mut DomainState, actor: &Actor, task_id: &
             return fail("invalid_input", "A file edited here holds at most 128 KiB");
         }
         let Some(held) = reading.held.get(&file.path) else { return unread() };
-        if held.as_deref() == Some(file.text.as_str()) {
+        let same = if file.removed { held.is_none() } else { held.as_deref() == Some(file.text.as_str()) };
+        if same {
             kept.remove(&file.path);
             continue;
         }
         let from = file.from.clone()
             .or_else(|| kept.get(&file.path).map(|known| known.from.clone()))
             .unwrap_or_else(|| specs::fingerprint_of(held.as_deref().map(str::as_bytes)));
-        kept.insert(file.path.clone(), EditedFile { text: file.text.clone(), from });
+        let text = if file.removed { String::new() } else { file.text.clone() };
+        kept.insert(file.path.clone(), EditedFile { text, from, removed: file.removed });
     }
     if kept.len() > MAX_EDIT_FILES {
         return fail("invalid_input", &format!("An edit changes at most {MAX_EDIT_FILES} files"));
     }
     let version = domain.revision + 1;
+    let check = (reading.check != SpecCheck::default()).then(|| Box::new(reading.check.clone()));
     domain.tasks.get_mut(task_id).expect("read above").specs.edit =
-        (!kept.is_empty()).then_some(UserSpecEdit { version, files: kept, user_id, saved_at: at });
+        (!kept.is_empty()).then_some(UserSpecEdit { version, files: kept, user_id, saved_at: at, check });
     Ok(())
 }
 
@@ -77,26 +80,13 @@ pub(crate) fn discard_spec_edit(domain: &mut DomainState, actor: &Actor, task_id
 /// Why the edit cannot be applied while the task is where it is: there is never more than one
 /// change of specs to decide, and a merge under way is not taken back.
 fn not_now(domain: &DomainState, task_id: &TaskId) -> Result<()> {
-    let specs = &domain.tasks[task_id].specs;
-    let orphans = orphaned_proposals(domain, task_id);
-    if specs.amendments.iter().any(|a| a.state == AmendmentState::Proposed && !orphans.contains(&a.id)) {
-        return fail("spec_change_pending", "Answer first the change of the specs the agent proposed");
+    match domain.spec_edit_block(task_id) {
+        Some(SpecEditBlock::ProposedChange(_)) => fail("spec_change_pending", "Answer first the change of the specs the agent proposed"),
+        Some(SpecEditBlock::DraftingChange) => fail("spec_change_pending", "The agent is preparing a change of these specs: answer it first"),
+        Some(SpecEditBlock::PlanChanging) => fail("plan_changing", "The agent is changing the plan: apply your edit when the new one arrives"),
+        Some(SpecEditBlock::Merging) => fail("merge_in_progress", "A pull request of this task is being merged"),
+        None => Ok(()),
     }
-    if specs.requested().is_some() {
-        return fail("spec_change_pending", "The agent is preparing a change of these specs: answer it first");
-    }
-    if specs.approved.is_none() && specs.draft.is_some() && domain.open_plan_card(task_id).is_none() {
-        return fail("plan_changing", "The agent is changing the plan: apply your edit when the new one arrives");
-    }
-    let merging = domain.merge_authorizations.values().any(|a| {
-        a.task_id == *task_id
-            && matches!(a.attempt, MergeAttemptState::Claimed | MergeAttemptState::Uncertain)
-            && domain.pull_requests.get(&a.pr_id).is_some_and(|pr| pr.state == PrState::Open && pr.head == a.head)
-    });
-    if merging {
-        return fail("merge_in_progress", "A pull request of this task is being merged");
-    }
-    Ok(())
 }
 
 /// The edit is refused when a file it changes is no longer the one it started from.
@@ -140,7 +130,13 @@ pub(crate) fn apply_spec_edit(domain: &mut DomainState, actor: &Actor, task_id: 
 
 fn change_the_proposal(domain: &mut DomainState, task_id: &TaskId, edit: &UserSpecEdit, draft: SpecDraft, check: &SpecCheck) -> Result<()> {
     let mut files = draft.files;
-    files.extend(edit.changes());
+    for (path, content) in edit.changes() {
+        if content.is_none() && matches!(check.before.get(&path), Some(None)) {
+            files.remove(&path);
+        } else {
+            files.insert(path, content);
+        }
+    }
     if files.len() > MAX_SPEC_FILES {
         return fail("invalid_input", &format!("A proposal changes at most {MAX_SPEC_FILES} files"));
     }
