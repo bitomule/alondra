@@ -355,7 +355,7 @@ fn a_change_an_older_release_left_without_an_author_is_dropped_by_the_next_comma
     let mut s = implementing();
     s.tasks.get_mut(&TaskId::from("t")).unwrap().specs.amended(alondra_domain_model::specs::SpecAmendment {
         id: "a1".into(), reason: "Mark every screen".into(), state: AmendmentState::Requested, files: SpecFiles::new(),
-        before: BTreeMap::new(), check: None, card: None, words: None, summary: None });
+        before: BTreeMap::new(), check: None, card: None, words: None, summary: None, by_user: None });
     assert!(delivery_held(&s), "stored stuck: the delivery is held");
     any_command(&mut s);
     let a1 = specs_of(&s).amendment("a1").cloned().unwrap();

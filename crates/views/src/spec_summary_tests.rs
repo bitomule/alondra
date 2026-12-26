@@ -21,7 +21,7 @@ fn change_card() -> DomainState {
     let draft = task.specs.draft.take().unwrap();
     task.specs.amendments.push(SpecAmendment {
         id: "a1".into(), reason: "Refund in two steps".into(), state: AmendmentState::Proposed, files: draft.files, before: draft.check.before.clone(),
-        check: Some(Box::new(draft.check)), card: Some("i-1".into()), words: None, summary: Some(summary()),
+        check: Some(Box::new(draft.check)), card: Some("i-1".into()), words: None, summary: Some(summary()), by_user: None,
     });
     state.holds.remove(&"i-1".into());
     let spec_card = SpecCard::Amendment { task: "t-1".into(), id: "a1".into() };
