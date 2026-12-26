@@ -16,8 +16,10 @@ Feature: An accepted pull request that conflicts only in derived files is brough
   as before. A pull request stacked on another that is still open is not brought up to date: once
   the one below merges it is rebased onto the default branch, as `branch-update.stacked-pr` says.
   One that targets a branch other than the repository's default and stacks on nothing is left as
-  before for now. Some scenario identifiers keep the names they had before the decision of
-  11 December, because identifiers never change.
+  before for now. Merging does not resolve a conflict of those two, so it is the node's even when
+  only derived files conflict, and the user cannot accept them while they have it. Some scenario
+  identifiers keep the names they had before the decision of 11 December, because identifiers
+  never change.
 
   Background:
     Given task "t1" without stages delivered pull request 7, which targets the default branch "main", from its own clean worktree
@@ -74,6 +76,15 @@ Feature: An accepted pull request that conflicts only in derived files is brough
     When the user opens the delivery
     Then its merge button is pressable, and pressing it merges the pull request without the node when nothing expired in the update
     And while a file that is not derived also conflicts, the merge button stays disabled because of the conflicts
+
+  @id:conflict-merging-would-not-resolve-is-the-nodes @unit
+  Scenario: A pull request that merging would not bring up to date cannot be accepted while it conflicts
+    Given pull request 7 is stacked on another task's pull request that is still open, or targets the branch "release" and carries nothing of a pull request merged into "main"
+    And GitHub says that pull request 7 conflicts with its base, and only derived files conflict
+    When the node presents pull request 7, or the conflict appears while the user has not decided on its delivery
+    Then the presentation is refused with "pr_conflicts", and a delivery already presented goes back to the node with the conflict
+    And until then its merge button is disabled because of the conflicts
+    And no update is recorded and the remote branch is where the node pushed it
 
   @id:restart-after-the-push @unit
   Scenario: A restart between the push and Alondra recording it carries the delivery to the new head
