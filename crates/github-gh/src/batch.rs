@@ -2,6 +2,7 @@
 //! Every followed pull request of one repository in one GraphQL call, with the repository's merge
 //! settings: one call a round instead of a `gh pr view` and a `gh repo view` per pull request.
 use alondra_engine_ports::github::{GhFailure, HttpAnswer};
+use crate::verdict::{Gate, gate};
 use serde_json::Value;
 
 /// What `gh pr view --json` reads of a pull request, the details the apps show included.
@@ -30,6 +31,13 @@ impl Batch {
     pub fn of(&self, numbers: &[u64]) -> Option<Batch> {
         let prs = numbers.iter().map(|number| self.prs.iter().find(|(read, _)| read == number).cloned()).collect::<Option<Vec<_>>>()?;
         Some(Batch { repository: self.repository.clone(), prs })
+    }
+
+    /// Whether this read says of each of its pull requests all a delivery is judged on: GitHub
+    /// reported it, and had worked out whether it merges.
+    pub fn settled(&self) -> bool {
+        let worked_out = |view: &Value| matches!(view["mergeable"].as_str(), Some("MERGEABLE" | "CONFLICTING")) && gate(view) != Gate::Unknown;
+        self.prs.iter().all(|(_, view)| view.as_ref().is_ok_and(|view| view["state"].as_str() != Some("OPEN") || worked_out(view)))
     }
 
     /// The pull requests this read found open: the ones a later read of the repository brings too.
