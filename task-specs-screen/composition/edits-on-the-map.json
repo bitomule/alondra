@@ -1,0 +1,112 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "ded5ad9098a1294ed528a51c0ced9f83",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-specs-screen/edits-on-the-map/add-inside",
+          "digest": "bb3b68ea837516c2fe0daa76f7c584f244ae5b1a8da51678d4affac3c534e68d"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/edits-on-the-map/apply-asks-what-happens",
+          "digest": "059809f233397b2aa15a9e9e847d2d7935159073e1cb20c4728bd7d0cac5bc4e"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/edits-on-the-map/apply-disabled",
+          "digest": "a8d18d5110e2438a449a87ea33683e435e3d056bd42ea98b1d4a66b319f30829"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/edits-on-the-map/approve-disabled",
+          "digest": "de9cddef20e560265676bef6df4b016487a072d6aff4eb51fdc8b00131440863"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/edits-on-the-map/commands-keep-the-text",
+          "digest": "ecea66021aec86948118c70c5fdeaf43d81659ff677e7e3d6a976b548f6cbfdd"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/edits-on-the-map/decision-replaced",
+          "digest": "e7d85d2644cfe138520441b7f946ffd5a8d869d3496a4feda06720f7e941a403"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/edits-on-the-map/delivery-asks-first",
+          "digest": "4b7d45333703d646d48da8bdce61cbb1af06df0a7c9f1c5dc458490d0b926a72"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/edits-on-the-map/delivery-with-requested-changes-too",
+          "digest": "b43b9e07cd3d227ec5090dc18cda116b7718264885b45b3ac294335ff4e15510"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/edits-on-the-map/discard-asks",
+          "digest": "7b1156465d09689ae203dce51583f8d9d9ae704fbcc1e248f97536b84072d780"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/edits-on-the-map/edit-a-node",
+          "digest": "409fa2ce66e51bea0893887e682cc81d6c6bcbafddeca207224dfdaada55b1d1"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/edits-on-the-map/edited-by-the-user",
+          "digest": "2246a7da32833b018029641b75d54d2b44bdef18e0a1deb8eadb480d83b42738"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/edits-on-the-map/only-with-the-editor",
+          "digest": "6f2f0bdb2171c0e570246900b3f936ecde252123028cecf64dac689c6447ddde"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/edits-on-the-map/preview",
+          "digest": "7d7cdde5023a14452203bee68e161168c5540173dd6d91a06c098aa1646287ac"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/edits-on-the-map/preview-with-errors",
+          "digest": "196dee151af0cd78e9c82039f91a80888c536b14cefb435aeab0b8b6566b20da"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/edits-on-the-map/rename",
+          "digest": "e589c1ef9aad27a68ae4d7daba2b3c10fbdbf08ea0a3e77d478227bec4f42603"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/edits-on-the-map/rename-refused",
+          "digest": "0ed6f5dd865fbd6fe725b2249b83b941fa0efcde5c065963d036dd927e59e171"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/edits-on-the-map/says-an-edit-waits",
+          "digest": "46842799b8ceb34ad3fc7901d7ac7e7bdbfe8dcd58065acd927d08b4c4e92f1e"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/edits-on-the-map/take-out",
+          "digest": "7f51d5d8dc95ec3a66ce97eba20399c6ac1ab59e4c3c45eba7f96cea5b733102"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/edits-on-the-map/where-it-can-be-edited",
+          "digest": "53ead7ea16a80beb091d335e3319837ab69e3efa61dbf13574989e5b06b3a985"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e9a410041a18c327ad8ba41794c8148d35a68a3b54d5d9968402155fbb1018ba"
+        }
+      ]
+    }
+  ]
+}
