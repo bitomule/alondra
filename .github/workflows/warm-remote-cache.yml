@@ -41,24 +41,35 @@
           }
         },
         {
-          "name": "Give Bazel the cache key without printing it",
+          "name": "Keep the cache key in a file, never in an option",
           "env": {
             "BUILDBUDDY_API_KEY": "${{ secrets.BUILDBUDDY_API_KEY }}"
           },
-          "run": "umask 077\nprintf 'common --remote_header=x-buildbuddy-api-key=%s\\n' \"$BUILDBUDDY_API_KEY\" > \"$RUNNER_TEMP/buildbuddy.bazelrc\"\n"
+          "run": "umask 077\nprintf '%s\\n' \"$BUILDBUDDY_API_KEY\" > \"$RUNNER_TEMP/buildbuddy-api-key\"\n"
         },
         {
           "name": "Build what a release ships and upload it to the cache",
-          "run": "bazelisk --bazelrc=\"$RUNNER_TEMP/buildbuddy.bazelrc\" build --config=ci --config=release --config=warming \\\n  //crates/alondra:alondra //crates/alondrad:alondrad //crates/alondrad:alondrad-launcher \\\n  //crates/alondra:alondra-spec //agent-host:release_host //agent-host:codex_release_host \\\n  //agent-host:antigravity_release_host\n"
+          "env": {
+            "BUILDBUDDY_API_KEY_FILE": "${{ runner.temp }}/buildbuddy-api-key"
+          },
+          "run": "bazelisk build --config=ci --config=release --config=warming --config=report --build_metadata=COMMIT_SHA=\"$GITHUB_SHA\" \\\n  //crates/alondra:alondra //crates/alondrad:alondrad //crates/alondrad:alondrad-launcher \\\n  //crates/alondra:alondra-spec //agent-host:release_host //agent-host:codex_release_host \\\n  //agent-host:antigravity_release_host\n"
         },
         {
           "name": "Run the release tests and upload their results to the cache",
-          "run": "bazelisk --bazelrc=\"$RUNNER_TEMP/buildbuddy.bazelrc\" test --config=ci --config=release --config=warming --keep_going \\\n  --run_under=//tools:test_tmpdir //crates/... //deploy/brew/... //tools:test_wrapper_test\n"
+          "env": {
+            "BUILDBUDDY_API_KEY_FILE": "${{ runner.temp }}/buildbuddy-api-key"
+          },
+          "run": "bazelisk test --config=ci --config=release --config=warming --config=report --build_metadata=COMMIT_SHA=\"$GITHUB_SHA\" --keep_going \\\n  --run_under=//tools:test_tmpdir //crates/... //deploy/brew/... //tools:test_wrapper_test\n"
+        },
+        {
+          "name": "Wait for the report to be sent",
+          "if": "always()",
+          "run": "bazelisk shutdown || true"
         },
         {
           "name": "Remove the key file",
           "if": "always()",
-          "run": "rm -f \"$RUNNER_TEMP/buildbuddy.bazelrc\""
+          "run": "rm -f \"$RUNNER_TEMP/buildbuddy-api-key\""
         }
       ]
     },
@@ -88,24 +99,35 @@
           }
         },
         {
-          "name": "Give Bazel the cache key without printing it",
+          "name": "Keep the cache key in a file, never in an option",
           "env": {
             "BUILDBUDDY_API_KEY": "${{ secrets.BUILDBUDDY_API_KEY }}"
           },
-          "run": "umask 077\nprintf 'common --remote_header=x-buildbuddy-api-key=%s\\n' \"$BUILDBUDDY_API_KEY\" > \"$RUNNER_TEMP/buildbuddy.bazelrc\"\n"
+          "run": "umask 077\nprintf '%s\\n' \"$BUILDBUDDY_API_KEY\" > \"$RUNNER_TEMP/buildbuddy-api-key\"\n"
         },
         {
           "name": "Build what a release ships and upload it to the cache",
-          "run": "bazelisk --bazelrc=\"$RUNNER_TEMP/buildbuddy.bazelrc\" build --config=ci --config=release --config=warming \\\n  //crates/alondra:alondra //crates/alondrad:alondrad //crates/alondrad:alondrad-launcher \\\n  //crates/alondra:alondra-spec //agent-host:release_host //agent-host:codex_release_host \\\n  //agent-host:antigravity_release_host\n"
+          "env": {
+            "BUILDBUDDY_API_KEY_FILE": "${{ runner.temp }}/buildbuddy-api-key"
+          },
+          "run": "bazelisk build --config=ci --config=release --config=warming --config=report --build_metadata=COMMIT_SHA=\"$GITHUB_SHA\" \\\n  //crates/alondra:alondra //crates/alondrad:alondrad //crates/alondrad:alondrad-launcher \\\n  //crates/alondra:alondra-spec //agent-host:release_host //agent-host:codex_release_host \\\n  //agent-host:antigravity_release_host\n"
         },
         {
           "name": "Run the release tests and upload their results to the cache",
-          "run": "bazelisk --bazelrc=\"$RUNNER_TEMP/buildbuddy.bazelrc\" test --config=ci --config=release --config=warming --keep_going \\\n  --run_under=//tools:test_tmpdir //crates/... //deploy/brew/... //tools:test_wrapper_test\n"
+          "env": {
+            "BUILDBUDDY_API_KEY_FILE": "${{ runner.temp }}/buildbuddy-api-key"
+          },
+          "run": "bazelisk test --config=ci --config=release --config=warming --config=report --build_metadata=COMMIT_SHA=\"$GITHUB_SHA\" --keep_going \\\n  --run_under=//tools:test_tmpdir //crates/... //deploy/brew/... //tools:test_wrapper_test\n"
+        },
+        {
+          "name": "Wait for the report to be sent",
+          "if": "always()",
+          "run": "bazelisk shutdown || true"
         },
         {
           "name": "Remove the key file",
           "if": "always()",
-          "run": "rm -f \"$RUNNER_TEMP/buildbuddy.bazelrc\""
+          "run": "rm -f \"$RUNNER_TEMP/buildbuddy-api-key\""
         }
       ]
     },
@@ -135,24 +157,73 @@
           }
         },
         {
-          "name": "Give Bazel the cache key without printing it",
+          "name": "Keep the cache key in a file, never in an option",
           "env": {
             "BUILDBUDDY_API_KEY": "${{ secrets.BUILDBUDDY_API_KEY }}"
           },
-          "run": "umask 077\nprintf 'common --remote_header=x-buildbuddy-api-key=%s\\n' \"$BUILDBUDDY_API_KEY\" > \"$RUNNER_TEMP/buildbuddy.bazelrc\"\n"
+          "run": "umask 077\nprintf '%s\\n' \"$BUILDBUDDY_API_KEY\" > \"$RUNNER_TEMP/buildbuddy-api-key\"\n"
         },
         {
           "name": "Build what a release ships and upload it to the cache",
-          "run": "bazelisk --bazelrc=\"$RUNNER_TEMP/buildbuddy.bazelrc\" build --config=ci --config=release --config=warming \\\n  //crates/alondra:alondra //crates/alondrad:alondrad //crates/alondrad:alondrad-launcher \\\n  //crates/alondra:alondra-spec //agent-host:release_host //agent-host:codex_release_host \\\n  //agent-host:antigravity_release_host\n"
+          "env": {
+            "BUILDBUDDY_API_KEY_FILE": "${{ runner.temp }}/buildbuddy-api-key"
+          },
+          "run": "bazelisk build --config=ci --config=release --config=warming --config=report --build_metadata=COMMIT_SHA=\"$GITHUB_SHA\" \\\n  //crates/alondra:alondra //crates/alondrad:alondrad //crates/alondrad:alondrad-launcher \\\n  //crates/alondra:alondra-spec //agent-host:release_host //agent-host:codex_release_host \\\n  //agent-host:antigravity_release_host\n"
         },
         {
           "name": "Run the release tests and upload their results to the cache",
-          "run": "bazelisk --bazelrc=\"$RUNNER_TEMP/buildbuddy.bazelrc\" test --config=ci --config=release --config=warming --keep_going \\\n  --run_under=//tools:test_tmpdir //crates/... //deploy/brew/... //tools:test_wrapper_test\n"
+          "env": {
+            "BUILDBUDDY_API_KEY_FILE": "${{ runner.temp }}/buildbuddy-api-key"
+          },
+          "run": "bazelisk test --config=ci --config=release --config=warming --config=report --build_metadata=COMMIT_SHA=\"$GITHUB_SHA\" --keep_going \\\n  --run_under=//tools:test_tmpdir //crates/... //deploy/brew/... //tools:test_wrapper_test\n"
+        },
+        {
+          "name": "Wait for the report to be sent",
+          "if": "always()",
+          "run": "bazelisk shutdown || true"
         },
         {
           "name": "Remove the key file",
           "if": "always()",
-          "run": "rm -f \"$RUNNER_TEMP/buildbuddy.bazelrc\""
+          "run": "rm -f \"$RUNNER_TEMP/buildbuddy-api-key\""
+        }
+      ]
+    },
+    "linux": {
+      "name": "Warm what the check of a pull request builds",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 60,
+      "environment": "cache-warm",
+      "steps": [
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
+          "name": "Keep the cache key in a file, never in an option",
+          "env": {
+            "BUILDBUDDY_API_KEY": "${{ secrets.BUILDBUDDY_API_KEY }}"
+          },
+          "run": "umask 077\nprintf '%s\\n' \"$BUILDBUDDY_API_KEY\" > \"$RUNNER_TEMP/buildbuddy-api-key\"\n"
+        },
+        {
+          "name": "Build the spec validator and upload it to the cache",
+          "env": {
+            "BUILDBUDDY_API_KEY_FILE": "${{ runner.temp }}/buildbuddy-api-key"
+          },
+          "run": "bazelisk build --config=ci --config=warming --config=report --build_metadata=COMMIT_SHA=\"$GITHUB_SHA\" //crates/alondra:alondra-spec\n"
+        },
+        {
+          "name": "Wait for the report to be sent",
+          "if": "always()",
+          "run": "bazelisk shutdown || true"
+        },
+        {
+          "name": "Remove the key file",
+          "if": "always()",
+          "run": "rm -f \"$RUNNER_TEMP/buildbuddy-api-key\""
         }
       ]
     }

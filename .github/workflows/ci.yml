@@ -20,6 +20,10 @@
       "name": "CI",
       "runs-on": "ubuntu-24.04",
       "timeout-minutes": 60,
+      "environment": {
+        "name": "pull-request",
+        "deployment": false
+      },
       "steps": [
         {
           "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
@@ -33,8 +37,19 @@
           "run": "python3 tools/tests/test_prose_decisions.py"
         },
         {
+          "name": "Keep the key that reads the remote cache in a file, for a branch of this repository only",
+          "env": {
+            "BUILDBUDDY_API_KEY": "${{ (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository) && secrets.BUILDBUDDY_API_KEY || '' }}"
+          },
+          "run": "umask 077\nif [ -n \"$BUILDBUDDY_API_KEY\" ]; then printf '%s\\n' \"$BUILDBUDDY_API_KEY\" > \"$RUNNER_TEMP/buildbuddy-api-key\"; fi\n"
+        },
+        {
           "name": "Build the spec validator from this pull request",
-          "run": "bazelisk build --config=ci //crates/alondra:alondra-spec"
+          "env": {
+            "BUILDBUDDY_API_KEY_FILE": "${{ runner.temp }}/buildbuddy-api-key",
+            "COMMIT_SHA": "${{ github.event.pull_request.head.sha || github.sha }}"
+          },
+          "run": "python3 tools/ci/check_build.py //crates/alondra:alondra-spec"
         },
         {
           "name": "Require every suite and judgment validated for this tree and a spec for every changed file",

@@ -1,4 +1,5 @@
+# implements: ci/buildbuddy
 load("//bazel/rules:tree.bzl", "repo_tree")
-exports_files(["ci.yml"], visibility = ["//tools:__pkg__"])
+exports_files(["ci.yml", "release.yml", "warm-remote-cache.yml"], visibility = ["//tools:__pkg__"])
 
 repo_tree()

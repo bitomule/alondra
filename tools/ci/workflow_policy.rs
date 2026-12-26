@@ -6,7 +6,9 @@
 use saphyr::{LoadableYamlNode, ScalarOwned, YamlOwned};
 use std::path::{Path, PathBuf};
 
-const PROTECTED_ENVIRONMENTS: [&str; 2] = ["release", "cache-warm"];
+const PULL_REQUEST_ENVIRONMENT: &str = "pull-request";
+const PULL_REQUEST_SECRET: &str = "BUILDBUDDY_API_KEY";
+const PROTECTED_ENVIRONMENTS: [&str; 3] = ["release", "cache-warm", PULL_REQUEST_ENVIRONMENT];
 const WRITING_ENVIRONMENT: &str = "release";
 const REFUSED_TRIGGERS: [&str; 2] = ["pull_request_target", "workflow_run"];
 const DIRECTORIES: [&str; 2] = [".github/workflows", ".github/actions"];
@@ -62,12 +64,26 @@ fn is_word_character(character: char) -> bool {
     character.is_ascii_alphanumeric() || matches!(character, '_' | '-')
 }
 
-fn names_secrets(expression: &str) -> bool {
-    expression.match_indices("secrets").any(|(start, word)| {
+/// What follows each mention of the `secrets` context in an expression.
+fn secret_references(expression: &str) -> impl Iterator<Item = &str> {
+    expression.match_indices("secrets").filter_map(|(start, word)| {
         let before = expression[..start].chars().next_back();
-        let after = expression[start + word.len()..].chars().next();
+        let rest = &expression[start + word.len()..];
         let is_property = before == Some('.');
-        !is_property && !before.is_some_and(is_word_character) && !after.is_some_and(is_word_character)
+        let is_context =
+            !is_property && !before.is_some_and(is_word_character) && !rest.chars().next().is_some_and(is_word_character);
+        is_context.then_some(rest)
+    })
+}
+
+fn names_secrets(expression: &str) -> bool {
+    secret_references(expression).next().is_some()
+}
+
+fn names_another_secret(expression: &str) -> bool {
+    secret_references(expression).any(|rest| {
+        let name = rest.strip_prefix('.').and_then(|rest| rest.split(|character| !is_word_character(character)).next());
+        name != Some(PULL_REQUEST_SECRET)
     })
 }
 
@@ -75,18 +91,12 @@ fn expression_bodies(text: &str) -> Vec<&str> {
     text.split("${{").skip(1).map(|rest| rest.split("}}").next().unwrap_or(rest)).collect()
 }
 
-fn text_uses_secret(key: &str, text: &str) -> bool {
-    if key == "if" {
-        return names_secrets(text);
-    }
-    expression_bodies(text).into_iter().any(names_secrets)
-}
-
-fn uses_secret(key: &str, node: &Node) -> bool {
+fn any_expression(key: &str, node: &Node, holds: fn(&str) -> bool) -> bool {
     match node {
-        Node::Text(text) => text_uses_secret(key, text),
-        Node::List(items) => items.iter().any(|item| uses_secret(key, item)),
-        Node::Map(entries) => entries.iter().any(|(name, value)| uses_secret(name, value)),
+        Node::Text(text) if key == "if" => holds(text),
+        Node::Text(text) => expression_bodies(text).into_iter().any(holds),
+        Node::List(items) => items.iter().any(|item| any_expression(key, item, holds)),
+        Node::Map(entries) => entries.iter().any(|(name, value)| any_expression(name, value, holds)),
         Node::Empty => false,
     }
 }
@@ -99,10 +109,16 @@ fn protected_environment(job: &Node) -> Option<&str> {
     PROTECTED_ENVIRONMENTS.contains(&named).then_some(named)
 }
 
-fn secret_outside_environment(job_name: &str, job: &Node) -> Option<String> {
+fn misplaced_secret(job_name: &str, job: &Node) -> Option<String> {
     let inherits = job.get("secrets").and_then(Node::text) == Some("inherit");
-    (protected_environment(job).is_none() && (inherits || uses_secret("", job)))
-        .then(|| format!("job {job_name} uses a secret outside a protected environment"))
+    let holds = |expression| inherits || any_expression("", job, expression);
+    match protected_environment(job) {
+        None if holds(names_secrets) => Some(format!("job {job_name} uses a secret outside a protected environment")),
+        Some(PULL_REQUEST_ENVIRONMENT) if holds(names_another_secret) => Some(format!(
+            "job {job_name} uses a secret other than {PULL_REQUEST_SECRET} in the {PULL_REQUEST_ENVIRONMENT} environment"
+        )),
+        _ => None,
+    }
 }
 
 fn refused_triggers(on: &Node) -> Vec<&str> {
@@ -180,7 +196,7 @@ fn workflow_problems(file: &str, root: &Node, jobs: &[(String, Node)]) -> Vec<St
         }
     }
     let Node::Map(top) = root else { return unreadable(file) };
-    if top.iter().any(|(name, value)| name != "jobs" && uses_secret(name, value)) {
+    if top.iter().any(|(name, value)| name != "jobs" && any_expression(name, value, names_secrets)) {
         problems.push(format!("{file}: a secret is given to every job"));
     }
     match root.get("permissions").map(grant) {
@@ -189,7 +205,7 @@ fn workflow_problems(file: &str, root: &Node, jobs: &[(String, Node)]) -> Vec<St
         Some(Grant::ReadOnly) => {}
     }
     for (name, job) in jobs {
-        problems.extend(secret_outside_environment(name, job).map(|problem| format!("{file}: {problem}")));
+        problems.extend(misplaced_secret(name, job).map(|problem| format!("{file}: {problem}")));
         problems.extend(token_problems(name, job).map(|problem| format!("{file}: {problem}")));
     }
     problems
@@ -320,12 +336,45 @@ fn a_secret_given_to_every_job_is_refused() {
 // spec: ci/workflow-policy/secret-in-environment [unit]
 #[test]
 fn a_secret_inside_a_protected_environment_is_accepted() {
-    for environment in PROTECTED_ENVIRONMENTS {
-        for declaration in [format!("    environment: {environment}\n"), format!("    environment:\n      name: {environment}\n")] {
+    for environment in ["release", "cache-warm"] {
+        for declaration in declarations(environment) {
             let job = format!("  build:\n{STEPS}{declaration}{}", secret_step("${{ secrets.SIGNING_KEY }}"));
             assert_problems(&read_only_workflow(&job), &[]);
         }
     }
+}
+
+fn declarations(environment: &str) -> [String; 2] {
+    [format!("    environment: {environment}\n"), format!("    environment:\n      name: {environment}\n")]
+}
+
+// spec: ci/workflow-policy/pull-request-key [unit]
+#[test]
+fn the_cache_key_is_accepted_in_the_environment_of_pull_requests() {
+    for declaration in declarations(PULL_REQUEST_ENVIRONMENT) {
+        let job = format!("  build:\n{STEPS}{declaration}{}", secret_step("${{ secrets.BUILDBUDDY_API_KEY }}"));
+        assert_problems(&read_only_workflow(&job), &[]);
+    }
+}
+
+// spec: ci/workflow-policy/pull-request-other-secret [unit]
+#[test]
+fn any_other_secret_in_the_environment_of_pull_requests_is_refused() {
+    let refused = "bad.yml: job build uses a secret other than BUILDBUDDY_API_KEY in the pull-request environment";
+    let environment = "    environment: pull-request\n";
+    let uses = [
+        "${{ secrets.SIGNING_KEY }}",
+        "${{ secrets['BUILDBUDDY_API_KEY'] }}",
+        "${{ secrets.BUILDBUDDY_API_KEY_WRITE }}",
+        "${{ secrets.BUILDBUDDY_API_KEY && secrets.SIGNING_KEY }}",
+        "${{ toJSON(secrets) }}",
+    ];
+    for secret in uses {
+        let job = format!("  build:\n{STEPS}{environment}{}", secret_step(secret));
+        assert_problems(&read_only_workflow(&job), &[refused]);
+    }
+    let inherited = format!("  build:\n{environment}    uses: ./.github/workflows/reusable.yml\n    secrets: inherit\n");
+    assert_problems(&read_only_workflow(&inherited), &[refused]);
 }
 
 const UNPINNED: [&str; 6] = [
@@ -364,7 +413,7 @@ fn a_pinned_or_local_action_is_accepted() {
 #[test]
 fn a_token_that_can_write_too_much_is_refused() {
     let jobs = build_job("");
-    let cases: [(String, &str); 6] = [
+    let cases: [(String, &str); 7] = [
         (format!("on: push\njobs:\n{jobs}"), "the workflow does not declare its permissions"),
         (workflow("push", "permissions: write-all\n", &jobs), "every job can write"),
         (workflow("push", "permissions:\n  contents: write\n", &jobs), "every job can write"),
@@ -378,6 +427,10 @@ fn a_token_that_can_write_too_much_is_refused() {
         ),
         (
             read_only_workflow(&build_job("    environment: cache-warm\n    permissions:\n      contents: write\n")),
+            "job build can write outside the release environment",
+        ),
+        (
+            read_only_workflow(&build_job("    environment: pull-request\n    permissions:\n      contents: write\n")),
             "job build can write outside the release environment",
         ),
     ];
