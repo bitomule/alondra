@@ -4,6 +4,7 @@
 //! user's approval. Both read what the branch committed, from git's objects, never a file put on
 //! the disk. The rules are the domain's; this only hands it the files.
 use alondra_engine_ports::Runtime;
+use std::collections::BTreeMap;
 use alondra_domain_model::specs::{self, DecisionFields, Files, KeptImages, Overlay, SpecCheck, SpecContent, SpecDirs, SpecFile, SpecFiles, SpecLevel, SpecMode, SpecProblem, MAX_MOCKUP_BYTES};
 use alondra_engine_ports::kept_images::HomeImages;
 use alondra_engine_ports::spec_reading::{commits_of_prs, of_own_repository, ApprovedFiles};
@@ -11,7 +12,7 @@ use alondra_engine_ports::spec_worktrees::SpecWorktrees;
 use alondra_domain_model::spec_summary::{SpecSummary, SummaryBlock};
 use alondra_engine_ports::probata_reading::{ProbataMapAsk, ProbataOver};
 use alondra_domain_model::{ProbataAsset, ProbataFile, ProbataMap};
-use alondra_domain_model::{Command, Deliverer, DeliveryCheck, DomainError, DeliveredTree, DeliveryTarget, DomainState, PrState, PullRequest, Task, TaskId};
+use alondra_domain_model::{Command, EditReading, Deliverer, DeliveryCheck, DomainError, DeliveredTree, DeliveryTarget, DomainState, PrState, PullRequest, Task, TaskId};
 
 fn unreadable(error: impl std::fmt::Display) -> DomainError {
     DomainError::new("worktree_unreadable", format!(
@@ -201,10 +202,105 @@ pub(crate) fn decision_files(head: &dyn Files, dirs: &SpecDirs, decision: &Decis
     })
 }
 
+/// What the task's specs hold of each of `paths` now: its commit, with the approved changes it
+/// lacks and the waiting proposal over it. Empty where nothing reads worktrees or the task has none.
+pub(crate) fn held_by_the_specs<'a>(port: &dyn SpecWorktrees, images: &dyn KeptImages, state: &DomainState, task_id: &TaskId, paths: impl IntoIterator<Item = &'a String>)
+    -> Result<BTreeMap<String, Option<String>>, DomainError> {
+    let Some((task, root)) = state.tasks.get(task_id).zip(port.own(state, task_id)) else { return Ok(BTreeMap::new()) };
+    let head = port.head(&root).map_err(unreadable)?;
+    let over = over_the_commit(port, images, state, task, &root, &*head);
+    let files = Overlay { base: &*head, changes: &over, images };
+    Ok(paths.into_iter().map(|path| (path.clone(), files.read(path).and_then(|bytes| String::from_utf8(bytes).ok()))).collect())
+}
+
+/// Every file the task's specs hold differently from its commit: the approved changes it lacks and
+/// the waiting proposal.
+fn over_the_commit(port: &dyn SpecWorktrees, images: &dyn KeptImages, state: &DomainState, task: &Task, root: &std::path::Path, head: &dyn Files) -> SpecFiles {
+    let mut over = match &task.specs.approved {
+        Some(approved) if approved.mode == SpecMode::Committed => approved.over(head, &commits_of_prs(port, state, task, root, |pr| pr == PrState::Merged), images),
+        Some(approved) => approved.files.clone(),
+        None => SpecFiles::new(),
+    };
+    if let Some(draft) = &task.specs.draft {
+        over.extend(draft.files.iter().map(|(path, content)| (path.clone(), content.clone())));
+    }
+    over
+}
+
+/// What the preview of the edit `changes` draws: the errors Probata finds with it over the task's
+/// specs, or the map of what it changes, marked against the specs as they are now.
+pub(crate) fn preview_check(domain: &dyn Runtime, state: &DomainState, task_id: &TaskId, changes: &SpecFiles) -> Result<SpecCheck, DomainError> {
+    let Some(port) = domain.ports().spec_worktrees() else { return Ok(SpecCheck::default()) };
+    preview_check_with(&*port, &HomeImages::new(domain.home()), state, task_id, changes)
+}
+
+pub(crate) fn preview_check_with(port: &dyn SpecWorktrees, images: &dyn KeptImages, state: &DomainState, task_id: &TaskId, changes: &SpecFiles) -> Result<SpecCheck, DomainError> {
+    let Some((task, root)) = state.tasks.get(task_id).zip(port.own(state, task_id)) else { return Ok(SpecCheck::default()) };
+    let mut over_approved = task.specs.draft.as_ref().map(|draft| draft.files.clone()).unwrap_or_default();
+    over_approved.extend(changes.iter().map(|(path, content)| (path.clone(), content.clone())));
+    let mut check = read_with(port, images, state, task_id, &over_approved)?;
+    if !check.dirs.probata || check.mode == SpecMode::Off || !check.problems.is_empty() {
+        return Ok(check);
+    }
+    let head = port.head_commit(&root).map_err(unreadable)?;
+    let files = port.head(&root).map_err(unreadable)?;
+    let current = over_the_commit(port, images, state, task, &root, &*files);
+    let mut proposed = current.clone();
+    proposed.extend(changes.iter().map(|(path, content)| (path.clone(), content.clone())));
+    let ask = ProbataMapAsk { head: head.clone(), proposed: texts_of(&proposed), base: head, base_over: texts_of(&current), states: false };
+    check.probata = Some(Box::new(read_map(port, images, &root, &ask, &proposed, changes)?));
+    Ok(check)
+}
+
+/// Fills in a command on the user's edit what Alondra reads of the worktree: what the task's specs
+/// hold of its files and, to apply it, the reading of the specs with the edit over them.
+fn stamp_edit(domain: &dyn Runtime, state: &DomainState, command: &mut Command) -> Result<(), DomainError> {
+    let images = HomeImages::new(domain.home());
+    let port = domain.ports().spec_worktrees();
+    match command {
+        Command::SaveSpecEdit { task_id, files, reading, .. } => {
+            *reading = EditReading::default();
+            let Some(port) = port else { return Ok(()) };
+            let kept = state.tasks.get(task_id).and_then(|task| task.specs.edit.as_ref()).map(|edit| edit.files.clone()).unwrap_or_default();
+            reading.held = held_by_the_specs(&*port, &images, state, task_id, files.iter().map(|file| &file.path).chain(kept.keys()))?;
+            let mut changes: SpecFiles = kept.into_iter().map(|(path, file)| (path, (!file.removed).then(|| SpecContent::Text(file.text)))).collect();
+            for file in files.iter() {
+                let held = reading.held.get(&file.path).cloned().flatten();
+                let same = if file.removed { held.is_none() } else { held.as_deref() == Some(file.text.as_str()) };
+                if same {
+                    changes.remove(&file.path);
+                } else {
+                    changes.insert(file.path.clone(), (!file.removed).then(|| SpecContent::Text(file.text.clone())));
+                }
+            }
+            // An edit is kept even when nothing can be read for its preview.
+            if !changes.is_empty() {
+                reading.check = preview_check_with(&*port, &images, state, task_id, &changes).unwrap_or_default();
+            }
+        }
+        Command::ApplySpecEdit { task_id, reading, .. } => {
+            *reading = EditReading::default();
+            let Some(port) = port else { return Ok(()) };
+            let Some(task) = state.tasks.get(task_id) else { return Ok(()) };
+            let Some(edit) = &task.specs.edit else { return Ok(()) };
+            reading.held = held_by_the_specs(&*port, &images, state, task_id, edit.files.keys())?;
+            let proposal = task.specs.draft.as_ref().filter(|_| state.open_plan_card(task_id).is_some());
+            let mut changes = proposal.map(|draft| draft.files.clone()).unwrap_or_default();
+            changes.extend(edit.changes());
+            let compared = if proposal.is_some() { Compared::WithTheBase } else { Compared::WithTheApproved };
+            let check = read(domain, state, task_id, &changes)?;
+            reading.check = with_probata_map(&*port, &images, state, task_id, &changes, compared, check)?;
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 /// Fills in a spec command what Alondra reads of the worktree, in place of whatever its sender
 /// put there: an agent's proposal as a device's edit.
 pub(crate) fn stamp(domain: &dyn Runtime, command: &mut Command) -> Result<(), DomainError> {
     let state = domain.state();
+    stamp_edit(domain, &state, command)?;
     match command {
         Command::ProposeSpecs { task_id, summary, .. } | Command::ProposeAmendment { task_id, summary, .. } | Command::ProposeDecision { task_id, summary, .. } => keep_summary_images(domain, &state, task_id, summary)?,
         _ => {}

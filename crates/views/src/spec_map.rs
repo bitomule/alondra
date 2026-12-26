@@ -239,6 +239,7 @@ pub(super) fn level_options(current: Option<SpecLevel>, lang: Lang) -> Vec<Actio
         input: super::Input::None,
         key: None,
         link: None,
+        then: None,
     }).collect()
 }
 
@@ -693,6 +694,7 @@ impl Builder<'_, '_> {
         action.presentation = Presentation::Menu;
         action.options = choices.into_iter().enumerate().map(|(n, (label, link))| ActionOption {
             id: format!("choice-{n}"), label, description: None, style: Style::Plain, input: super::Input::None, key: None, link: Some(link),
+            then: None,
         }).collect();
         vec![action]
     }

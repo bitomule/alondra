@@ -144,16 +144,19 @@ impl DomainState {
     pub fn set_branch_update_action(&self, update: BranchUpdate) -> AvailableAction {
         self.action("set_branch_update", Command::SetBranchUpdate { update }, None, None, self)
     }
-    /// The buttons of a delivery whose task holds unsent requested changes stay pressable: they ask
-    /// first and then say to drop them, so that is the command they are judged by.
+    /// The buttons of a delivery whose task holds unsent requested changes or an edit of its specs
+    /// stay pressable: they ask first and then say to drop them, so that is the command they are
+    /// judged by.
     fn dropping_unsent(&self, command: Command) -> Command {
         let (Command::AcceptDelivery { presentation_id, .. }
         | Command::DecideProposedPlan { presentation_id, .. }
         | Command::AuthorizeMerge { presentation_id, .. }) = &command else {
             return command;
         };
-        let unsent = self.presentation(presentation_id).is_ok_and(|(_, task, _)| !task.specs.requested.is_empty());
-        if unsent { Command::DroppingRequestedChanges { take: Box::new(command) } } else { command }
+        let (unsent, edited) = self.presentation(presentation_id)
+            .map_or((false, false), |(_, task, _)| (!task.specs.requested.is_empty(), task.specs.edit.is_some()));
+        let command = if unsent { Command::DroppingRequestedChanges { take: Box::new(command) } } else { command };
+        if edited { Command::DiscardingSpecEdit { take: Box::new(command) } } else { command }
     }
     pub(super) fn action(
         &self,

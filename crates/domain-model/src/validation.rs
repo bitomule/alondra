@@ -272,6 +272,8 @@ pub enum RoundState {
     /// Every validation of it is met, and its validator handed the work back because something
     /// outside the specs keeps it from being delivered, said in its findings.
     Blocked,
+    /// The user's edit of the specs was applied while it was open: it ends without a verdict.
+    Stopped,
 }
 
 impl RoundState {
@@ -283,6 +285,7 @@ impl RoundState {
             Self::Failed => "failed",
             Self::Delivered => "delivered",
             Self::Blocked => "blocked",
+            Self::Stopped => "stopped",
         }
     }
 

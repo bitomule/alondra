@@ -1178,7 +1178,7 @@ fn command_kind(command: &Command) -> String {
 
 fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
     match command {
-        Command::DroppingRequestedChanges { take } => command_task(state, take),
+        Command::DroppingRequestedChanges { take } | Command::DiscardingSpecEdit { take } => command_task(state, take),
         Command::CreateTask { task_id, .. }
         | Command::AssignTask { task_id, .. }
         | Command::RetitleTask { task_id, .. }
@@ -1275,6 +1275,9 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::StageHandoverFailed { task_id, .. }
         | Command::ProposeSpecs { task_id, .. }
         | Command::ReviseSpecs { task_id, .. }
+        | Command::SaveSpecEdit { task_id, .. }
+        | Command::ApplySpecEdit { task_id, .. }
+        | Command::DiscardSpecEdit { task_id }
         | Command::AskRequestedChange { task_id, .. }
         | Command::EditRequestedChange { task_id, .. }
         | Command::RemoveRequestedChange { task_id, .. }

@@ -1770,7 +1770,8 @@ impl DomainState {
         let interaction =
             |id: &InteractionId| Some(self.interactions.get(id).map_or(0, |i| i.revision));
         match c.taken() {
-            Command::RequestTaskSelection { .. } | Command::MoveTask { .. } => Some(0),
+            Command::RequestTaskSelection { .. } | Command::MoveTask { .. }
+            | Command::SaveSpecEdit { .. } | Command::ApplySpecEdit { .. } | Command::DiscardSpecEdit { .. } => Some(0),
             Command::AssignTask { task_id, .. }
             | Command::RetitleTask { task_id, .. }
             | Command::SetDependencies { task_id, .. }

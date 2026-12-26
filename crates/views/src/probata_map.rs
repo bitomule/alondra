@@ -5,6 +5,7 @@
 //! what changes in itself, so the marks under each one are added up here.
 use super::{
     spec_diff,
+    spec_edit,
     spec_map,
     spec_requests::Requests,
     spec_sheet::picture,
@@ -12,7 +13,7 @@ use super::{
     Action, Icon, Lang, MapBefore, MapBlock, MapFact, MapKind, MapLane, MapLine, MapMark, MapNode, MapStep,
     SheetChange, SheetLaneKind, SheetLine, SheetPart, SheetPartKind, SpecMap, Tone,
 };
-use alondra_domain_model::{ProbataFile, ProbataMap, SpecContent};
+use alondra_domain_model::{ProbataFile, ProbataMap, SpecContent, Task};
 use serde_json::Value;
 
 pub(super) struct Origin<'a> {
@@ -25,10 +26,18 @@ pub(super) struct Origin<'a> {
     pub summary_actions: Vec<Action>,
     /// The changes the user asks of the agent on the map, while its card waits.
     pub requests: Option<Requests<'a>>,
+    /// The task whose specs the user can edit on the map.
+    pub edit: Option<EditOn<'a>>,
+}
+
+pub(super) struct EditOn<'a> {
+    pub task: &'a Task,
+    /// Whether the map itself says that an edit waits.
+    pub says_it_waits: bool,
 }
 
 pub(super) fn build(origin: Origin<'_>, lang: Lang) -> SpecMap {
-    let Origin { map, stage, warning, summary_actions, requests } = origin;
+    let Origin { map, stage, warning, summary_actions, requests, edit } = origin;
     let builder = Builder { map, lang };
     let components = builder.components();
     let mut nodes = vec![builder.summary(&components, warning, summary_actions)];
@@ -59,7 +68,14 @@ pub(super) fn build(origin: Origin<'_>, lang: Lang) -> SpecMap {
         None => stage,
     };
     let selected = spec_map::open_on_change(&mut nodes, |node| map.commit.is_some() && node.state.as_ref().is_some_and(|state| state.icon != Icon::Check));
-    SpecMap { stage, summary, nodes, selected, actions }
+    if let Some(edit) = &edit {
+        spec_edit::commands(edit.task, map, &mut nodes, lang);
+    }
+    let mut built = SpecMap { stage, summary, nodes, selected, actions };
+    if let Some(edit) = edit.filter(|edit| edit.says_it_waits) {
+        spec_edit::say_on_map(edit.task, &mut built, lang);
+    }
+    built
 }
 
 fn node(id: impl Into<String>, parent: Option<&str>, kind: MapKind, title: impl Into<String>) -> MapNode {

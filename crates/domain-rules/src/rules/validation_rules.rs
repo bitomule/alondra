@@ -642,7 +642,7 @@ pub(crate) fn settle_validation_card(domain: &mut DomainState, actor: &Actor, ca
             let next = task.specs.amendments.iter().filter_map(|a| a.id.strip_prefix('a')?.parse::<u64>().ok()).max().unwrap_or(0) + 1;
             let id = format!("a{next}");
             let reason = clip(&format!("A validator sent the work back three times; the user chose to change the specs these checks rest on.{said}\n\n{failing}"), alondra_domain_model::specs::MAX_SPEC_REASON);
-            task.specs.amended(SpecAmendment { id: id.clone(), reason, state: AmendmentState::Requested, files: SpecFiles::new(), before: BTreeMap::new(), check: None, card: None, words: words.map(str::to_owned), summary: None });
+            task.specs.amended(SpecAmendment { id: id.clone(), reason, state: AmendmentState::Requested, files: SpecFiles::new(), before: BTreeMap::new(), check: None, card: None, words: words.map(str::to_owned), summary: None, by_user: None });
             handover(ExecutionRole::Author, HandoverCause::SpecChangeRequested { amendment: id })
         }
         spec_card::VALIDATE_AGAIN => {

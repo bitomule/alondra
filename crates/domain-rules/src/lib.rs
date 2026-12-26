@@ -112,6 +112,8 @@ mod branch_refresh_tests;
 #[cfg(test)]
 mod situation_tests;
 #[cfg(test)]
+mod spec_edit_tests;
+#[cfg(test)]
 mod spec_tests;
 #[cfg(test)]
 mod specs_tests;

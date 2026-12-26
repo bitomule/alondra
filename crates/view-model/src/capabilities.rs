@@ -9,7 +9,7 @@ pub struct ClientCapabilities(u8);
 pub struct InvalidCapabilities;
 
 impl ClientCapabilities {
-    pub const SUPPORTED: [&'static str; 6] = ["account_presentation", "model_selection", "probata_map", "provider_accounts", "spec_fields", "spec_map"];
+    pub const SUPPORTED: [&'static str; 7] = ["account_presentation", "model_selection", "probata_map", "provider_accounts", "spec_editor", "spec_fields", "spec_map"];
 
     pub fn parse(value: &str) -> Result<Self, InvalidCapabilities> {
         if value.len() > 256 { return Err(InvalidCapabilities); }
@@ -44,6 +44,8 @@ impl ClientCapabilities {
                     Some(_) => false,
                 }
             }
+            Link::Local { local: LocalLink::SpecEditor { .. } } => self.contains("spec_editor"),
+            Link::View { key } if crate::spec_editor::preview_task(key).is_some() => self.contains("spec_editor"),
             _ => true,
         }
     }
@@ -62,6 +64,7 @@ impl ClientCapabilities {
             view.sections.iter_mut().for_each(|section| section.tab = None);
         }
         for section in &mut view.sections {
+            self.without_editor(&mut section.actions);
             for action in &mut section.actions { self.adapt_action(action, lang); }
             for item in &mut section.items { self.adapt_item(item, lang); }
         }
@@ -72,7 +75,37 @@ impl ClientCapabilities {
         view.version = crate::screens::version(view);
     }
 
+    /// A client without the editor of spec files keeps what it had: the actions that need it are
+    /// left out, not shown disabled.
+    fn without_editor(self, actions: &mut Vec<Action>) {
+        if !self.contains("spec_editor") {
+            actions.retain(|action| !self.needs_editor(action));
+        }
+    }
+
+    fn needs_editor(self, action: &Action) -> bool {
+        action.link.as_ref().is_some_and(|link| crate::spec_editor::is_editor_link(link))
+            || crate::action_id::ActionId::parse(&action.id).is_ok_and(|id| matches!(id.verb, crate::action_id::Verb::SpecText))
+    }
+
+    /// An option that asks a second question before anything is sent is one choice that does both
+    /// on a client that cannot ask it, and the option that goes back to the editor is left out.
+    fn without_editor_options(self, action: &mut Action) {
+        if self.contains("spec_editor") {
+            return;
+        }
+        action.options.retain(|option| option.link.as_ref().is_none_or(|link| !crate::spec_editor::is_editor_link(link)));
+        for option in &mut action.options {
+            let Some(then) = option.then.take() else { continue };
+            if let Some(both) = then.options.into_iter().find(|next| next.id != "send") {
+                option.id = both.id;
+                option.label = format!("{} · {}", option.label, both.label);
+            }
+        }
+    }
+
     fn adapt_action(self, action: &mut Action, lang: Lang) {
+        self.without_editor_options(action);
         let unsupported_account_action = crate::action_id::ActionId::parse(&action.id).ok().is_some_and(|id| {
             matches!(id.verb, crate::action_id::Verb::AccountOrder) && !self.contains("account_presentation")
                 || matches!(id.verb, crate::action_id::Verb::ModelProfile | crate::action_id::Verb::TaskSelection | crate::action_id::Verb::MoveTask) && !self.contains("model_selection")
@@ -109,7 +142,10 @@ impl ClientCapabilities {
     fn adapt_item(self, item: &mut Item, lang: Lang) {
         match item {
             Item::Row(row) => self.adapt_row(row, lang),
-            Item::Actions(bar) => for action in &mut bar.actions { self.adapt_action(action, lang); },
+            Item::Actions(bar) => {
+                self.without_editor(&mut bar.actions);
+                for action in &mut bar.actions { self.adapt_action(action, lang); }
+            }
             Item::Form(form) => {
                 if !self.contains("spec_fields") {
                     for field in &mut form.fields {
@@ -141,7 +177,14 @@ impl ClientCapabilities {
                 if let Some(action) = &mut card.reply { self.adapt_action(action.on_client(), lang); }
             }
             Item::SpecSheet(sheet) => for action in &mut sheet.actions { self.adapt_action(action, lang); },
-            Item::SpecMap(map) => for node in &mut map.nodes { for action in &mut node.actions { self.adapt_action(action, lang); } },
+            Item::SpecMap(map) => {
+                self.without_editor(&mut map.actions);
+                for action in &mut map.actions { self.adapt_action(action, lang); }
+                for node in &mut map.nodes {
+                    self.without_editor(&mut node.actions);
+                    for action in &mut node.actions { self.adapt_action(action, lang); }
+                }
+            }
             _ => {}
         }
     }

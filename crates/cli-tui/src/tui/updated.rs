@@ -1,3 +1,4 @@
+// implements: task-specs-screen
 //! The TUI noticing it is behind its daemon: what the header says, Esc and R, the check of the
 //! binary a restart would run, and the state handed to the new process.
 
@@ -80,6 +81,8 @@ impl App {
             chips.iter().any(|c| c.upload == super::dropped::Upload::Sending)
         };
         self.updated.actions_out > 0
+            || self.spec.editor.is_some()
+            || !self.spec.saves.is_empty()
             || self.composer.as_ref().is_some_and(|c| sending(&c.chips))
     }
 

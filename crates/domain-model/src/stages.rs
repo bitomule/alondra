@@ -156,6 +156,9 @@ pub enum HandoverCause {
     /// Delivered work came back (the user asked for changes on its pull request, Alondra found
     /// conflicts with its base, or its merge failed): a new implementer does it in a new round.
     WorkReturned,
+    /// The user's edit of the specs took the work back from its validation or its delivery: an
+    /// implementer makes the code follow it.
+    SpecsEdited,
     /// The pull request a validator delivered in this round received a commit after it: a new
     /// validator validates that commit.
     HeadMoved { round: u32 },
@@ -164,7 +167,7 @@ pub enum HandoverCause {
 impl HandoverCause {
     /// A new execution starts even when the one working already plays the role it hands over to.
     pub fn renews(&self) -> bool {
-        matches!(self, Self::ValidatorRetry { .. } | Self::WorkReturned | Self::HeadMoved { .. })
+        matches!(self, Self::ValidatorRetry { .. } | Self::WorkReturned | Self::SpecsEdited | Self::HeadMoved { .. })
     }
 }
 

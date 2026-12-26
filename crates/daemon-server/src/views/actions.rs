@@ -344,7 +344,7 @@ fn resources_of(state: &alondra_domain_model::DomainState, action: &ActionId) ->
         Verb::SetLimit => add(LocalActionResource::NodeLimitSettings, true),
         Verb::AccountEnable | Verb::AccountDisable | Verb::AccountRemove | Verb::AccountUp | Verb::AccountDown
         | Verb::AccountWeight | Verb::AccountPolicy | Verb::AccountMoves | Verb::AccountRename | Verb::AccountOrder | Verb::AccountCheck | Verb::AccountModels | Verb::ProviderConnect | Verb::AccountAdd | Verb::AccountCredential | Verb::ModelProfile => add(LocalActionResource::AccountSettings, true),
-        Verb::TaskSelection | Verb::MoveTask => add(LocalActionResource::Task(action.subject.clone()), true),
+        Verb::TaskSelection | Verb::MoveTask | Verb::SpecText | Verb::SpecDiscard => add(LocalActionResource::Task(action.subject.clone()), true),
         Verb::RemoveRule => add(LocalActionResource::AllowedRules, true),
         Verb::McpSignOut | Verb::McpCheck | Verb::McpRemove => add(LocalActionResource::Mcp(action.subject.clone()), true),
         _ => {},
@@ -362,7 +362,7 @@ fn is_external(verb: Verb) -> bool {
         Verb::OrchRetry | Verb::OrchAck | Verb::OrchStop | Verb::SchedRun | Verb::SchedToggle |
         Verb::SchedDelete | Verb::SchedSave | Verb::NewRequest | Verb::NewRequestSelection | Verb::ScheduleSelection | Verb::CloseUnmerged | Verb::Pause | Verb::Resume | Verb::SetLimit | Verb::RemoveRule |
         Verb::McpSignOut | Verb::McpCheck | Verb::McpRemove | Verb::ModelsCheck | Verb::ModelsAutomatic | Verb::AccountEnable | Verb::AccountDisable | Verb::AccountRemove | Verb::AccountUp
-        | Verb::AccountDown | Verb::AccountWeight | Verb::AccountPolicy | Verb::AccountMoves | Verb::AccountRename | Verb::AccountOrder | Verb::AccountCheck | Verb::AccountModels | Verb::AccountLogin | Verb::AccountLoginCancel | Verb::ProviderConnect | Verb::AccountAdd | Verb::AccountCredential | Verb::ModelProfile | Verb::TaskSelection | Verb::MoveTask | Verb::SpecEdit | Verb::RequestedChange)
+        | Verb::AccountDown | Verb::AccountWeight | Verb::AccountPolicy | Verb::AccountMoves | Verb::AccountRename | Verb::AccountOrder | Verb::AccountCheck | Verb::AccountModels | Verb::AccountLogin | Verb::AccountLoginCancel | Verb::ProviderConnect | Verb::AccountAdd | Verb::AccountCredential | Verb::ModelProfile | Verb::TaskSelection | Verb::MoveTask | Verb::SpecEdit | Verb::SpecText | Verb::SpecDiscard | Verb::RequestedChange)
 }
 
 pub(crate) async fn execute_action(
@@ -537,6 +537,8 @@ async fn execute_external(
         Verb::ModelProfile => "Model profile saved",
         Verb::TaskSelection => "Selection change requested",
         Verb::SpecEdit => "Specs updated",
+        Verb::SpecText => "Edit saved",
+        Verb::SpecDiscard => "Edit discarded",
         Verb::RequestedChange => "Request saved",
         Verb::MoveTask => "Moving",
         Verb::ProviderConnect => "Connected",
@@ -560,7 +562,7 @@ async fn execute_external(
         Verb::McpSignOut => "Sesión cerrada", Verb::McpCheck => "Comprobando", Verb::McpRemove => "Borrado", Verb::ModelsCheck => "Actualizando", Verb::ModelsAutomatic => "Actualizado",
         Verb::AccountEnable => "Activada", Verb::AccountDisable => "Desactivada", Verb::AccountRemove => "Quitada",
         Verb::AccountUp | Verb::AccountDown => "Movida", Verb::AccountWeight => "Peso actualizado", Verb::AccountPolicy | Verb::AccountMoves => "Actualizado",
-        Verb::AccountRename => "Renombrada", Verb::AccountOrder => "Orden guardado", Verb::ProviderConnect => "Conectado", Verb::AccountAdd => "Añadida", Verb::AccountCheck => "Cuentas comprobadas", Verb::AccountModels => "Modelos actualizados", Verb::AccountCredential => "Clave actualizada", Verb::ModelProfile => "Perfil de modelos guardado", Verb::TaskSelection => "Cambio de selección solicitado", Verb::MoveTask => "Moviéndola", _ => stamp,
+        Verb::AccountRename => "Renombrada", Verb::AccountOrder => "Orden guardado", Verb::ProviderConnect => "Conectado", Verb::AccountAdd => "Añadida", Verb::AccountCheck => "Cuentas comprobadas", Verb::AccountModels => "Modelos actualizados", Verb::AccountCredential => "Clave actualizada", Verb::ModelProfile => "Perfil de modelos guardado", Verb::TaskSelection => "Cambio de selección solicitado", Verb::MoveTask => "Moviéndola", Verb::SpecText => "Edición guardada", Verb::SpecDiscard => "Edición descartada", _ => stamp,
     }} else { stamp };
     let to_applied = |status: u16, body: Value| -> Value { applied(action.verb, lang, stamp, state.revision, status, body) };
     match action.verb {
@@ -830,6 +832,7 @@ async fn execute_external(
             }
         }
         Verb::SpecEdit => crate::views::spec_actions::execute(domain, &state, action, request, &user_id, lang, &authorize),
+        Verb::SpecText | Verb::SpecDiscard => crate::views::spec_actions::edit(domain, &state, action, &request, &user_id, lang, &authorize),
         Verb::RequestedChange => crate::views::spec_actions::requested_change(domain, &state, action, &request, &user_id, lang, &authorize),
         Verb::TaskSelection => {
             let task_id = TaskId(action.subject.clone());
@@ -1407,6 +1410,22 @@ fn map_domain_action(
 /// The choices of a button that asks before taking a card as good while requested changes wait.
 const SEND: &str = "send";
 const DROP: &str = "drop";
+/// The choice that takes a card as good and discards the user's edit of the specs: alone, or before
+/// what else the choice says.
+const DISCARD: &str = "discard";
+
+/// Whether `option` discards the edit, and what is left of it for the rest of the choice.
+fn discarding_edit(option: Option<&str>) -> (bool, Option<&str>) {
+    match option.and_then(|option| option.strip_prefix(DISCARD)) {
+        Some(rest) => (true, rest.strip_prefix('_')),
+        None => (false, option),
+    }
+}
+
+fn taking(take: Command, dropping: bool, discarding: bool) -> Command {
+    let take = if dropping { Command::DroppingRequestedChanges { take: Box::new(take) } } else { take };
+    if discarding { Command::DiscardingSpecEdit { take: Box::new(take) } } else { take }
+}
 
 /// Sends the requested changes of the card's task instead of taking the card as good. A merge
 /// names its PR as subject on the card of one of several.
@@ -1603,7 +1622,9 @@ fn map_merge(
     }).ok_or(Refusal::NoLongerAvailable)?;
     if pr.head != head { return Err(Refusal::StaleHead { number: pr.number }); }
     if pr.state != alondra_domain_model::PrState::Open { return Err(Refusal::PrClosed { number: pr.number }); }
-    let (dropping, chosen) = match request.option_id.as_deref() {
+    let (discarding, option) = discarding_edit(request.option_id.as_deref());
+    let (dropping, chosen) = match option {
+        Some("drop") => (true, None),
         Some("drop_merge") => (true, Some("merge")),
         Some("drop_squash") => (true, Some("squash")),
         Some("drop_rebase") => (true, Some("rebase")),
@@ -1633,7 +1654,7 @@ fn map_merge(
         expected_head: head, method,
         despite_pending_message: action.extra.as_deref().is_some_and(|extra| extra.starts_with(alondra_view_model::action_id::MERGE_ANYWAY)),
     };
-    Ok((if dropping { Command::DroppingRequestedChanges { take: Box::new(merge) } } else { merge }, stamp.to_owned()))
+    Ok((taking(merge, dropping, discarding), stamp.to_owned()))
 }
 
 const ANSWER_STAMP_LIMIT: usize = 60;
@@ -1768,8 +1789,8 @@ fn map_action(
                     (Command::AcceptDelivery { presentation_id: interaction.id.clone(), targets: targets.clone() }, done)
                 }
             };
-            let dropping = request.option_id.as_deref() == Some(DROP);
-            Some((if dropping { Command::DroppingRequestedChanges { take: Box::new(take) } } else { take }, stamp))
+            let (discarding, option) = discarding_edit(request.option_id.as_deref());
+            Some((taking(take, option == Some(DROP), discarding), stamp))
         }
         Verb::Changes => {
             let (interaction, pr_head) = if state.pull_requests.contains_key(&alondra_domain_model::PrId(action.subject.clone())) {
@@ -2031,7 +2052,7 @@ fn unreachable_reply(
     (reply["body"]["code"] == "session_unreachable").then(|| node_unreachable_value(state, agent, lang))
 }
 
-fn domain_refusal_value(error: &DomainError, lang: Lang) -> Value {
+pub(super) fn domain_refusal_value(error: &DomainError, lang: Lang) -> Value {
     let mut value = refused_value(&error.why(), lang);
     if value["outcome"] == "rejected" {
         value["code"] = json!(error.code);

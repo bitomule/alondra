@@ -26,6 +26,10 @@ mod search;
 mod section_pages;
 mod sheet;
 mod selection;
+mod spec_check;
+mod spec_colors;
+mod spec_draw;
+mod spec_editor;
 mod spec_map;
 mod mcp_servers;
 mod metrics;
@@ -89,6 +93,9 @@ mod commands_tests;
 #[cfg(test)]
 #[path = "tui/tests/spec_map.rs"]
 mod spec_map_tests;
+#[cfg(test)]
+#[path = "tui/tests/spec_editor.rs"]
+mod spec_editor_tests;
 
 #[cfg(test)]
 #[path = "tui/tests/shell.rs"]
@@ -123,9 +130,20 @@ pub struct Acting {
 #[derive(Debug)]
 enum ViewActionReply {
     Outcome(Outcome),
+    /// A command of the map that also says what to open.
+    Opening(Outcome, SpecOpen),
 }
 
 fn view_action_result(value: serde_json::Value) -> std::result::Result<ViewActionReply, Delivery> {
+    let open = value.get("open").and_then(|open| serde_json::from_value::<SpecOpen>(open.clone()).ok());
+    let ViewActionReply::Outcome(outcome) = view_outcome(value)? else { return Err(Delivery::Answered(None)) };
+    Ok(match open {
+        Some(open) => ViewActionReply::Opening(outcome, open),
+        None => ViewActionReply::Outcome(outcome),
+    })
+}
+
+fn view_outcome(value: serde_json::Value) -> std::result::Result<ViewActionReply, Delivery> {
     if let Some(outcome) = value
         .get("result")
         .and_then(|result| serde_json::from_value::<Outcome>(result.clone()).ok())
@@ -171,6 +189,7 @@ use alondra_domain_model::{
 };
 use alondra_core::now_millis;
 use crate::client::Delivery;
+use alondra_view_model::spec_editor::{SpecFilesPart, SpecOpen};
 use alondra_view_model::{AttachmentKind, Outcome, OutcomeKind, Status as ViewStatus, View as ViewDocument};
 use anyhow::Result;
 use crossterm::event::{
@@ -734,6 +753,21 @@ enum Msg {
         result: Result<(), String>,
     },
     Report(crash_report::Answer),
+    /// One part of the spec files of the editor opened as `open`.
+    SpecPart {
+        open: u64,
+        result: Result<Box<SpecFilesPart>, String>,
+    },
+    SpecChecked(Box<spec_check::Checked>),
+    SpecSaved {
+        id: u64,
+        result: Result<Value, Delivery>,
+    },
+    /// What Alondra holds of a file another terminal saved.
+    SpecCurrent {
+        id: u64,
+        result: Result<Box<SpecFilesPart>, String>,
+    },
 }
 
 pub enum Flow {
@@ -902,6 +936,8 @@ pub struct App {
     view_navigation: Vec<String>,
     /// Whether this terminal is behind its daemon, and what to do about it.
     pub updated: updated::Watch,
+    /// The editor of spec files and what it has not saved yet.
+    spec: spec_editor::Specs,
 }
 
 pub fn run() -> Result<()> {
@@ -1074,6 +1110,9 @@ fn main_loop(terminal: &mut DefaultTerminal, mut macs: Vec<(App, Receiver<Msg>)>
             }
             dirty |= app.on_timers();
         }
+        if macs.iter().any(|(app, _)| app.spec.quit_after_saving) && finishes_quit(&mut macs, active) {
+            return Ok(());
+        }
         if macs[0].0.updated.restart && !macs.iter().any(|(app, _)| app.holds_restart()) {
             restart(terminal, &mut macs)?;
             tab_title.forget();
@@ -1091,6 +1130,9 @@ fn main_loop(terminal: &mut DefaultTerminal, mut macs: Vec<(App, Receiver<Msg>)>
 /// Quitting with answers no Mac has confirmed asks first, since nothing would send them; asked
 /// already, quitting again quits.
 fn quits(macs: &mut [(App, Receiver<Msg>)], active: usize) -> bool {
+    if macs.iter().any(|(app, _)| !app.spec.saves.is_empty()) {
+        return quits_with_unsaved_specs(macs, active);
+    }
     let unconfirmed: usize = macs.iter().map(|(app, _)| app.optimistic.unconfirmed_count()).sum();
     let app = &mut macs[active].0;
     if unconfirmed == 0 || app.modal.as_ref().is_some_and(|modal| matches!(modal.then, ModalThen::Quit)) {
@@ -1117,6 +1159,46 @@ fn quits(macs: &mut [(App, Receiver<Msg>)], active: usize) -> bool {
         then: ModalThen::Quit,
     });
     false
+}
+
+/// A save on its way is waited for; one that did not arrive asks before it is lost, and quitting
+/// again while waiting asks too.
+fn quits_with_unsaved_specs(macs: &mut [(App, Receiver<Msg>)], active: usize) -> bool {
+    let stuck = macs.iter().any(|(app, _)| app.spec.conflict.is_some() || app.spec.saves.iter().any(|save| save.failed_once));
+    let app = &mut macs[active].0;
+    if app.modal.as_ref().is_some_and(|modal| matches!(modal.then, ModalThen::Quit)) {
+        return true;
+    }
+    if !stuck && !app.spec.quit_after_saving {
+        app.spec.quit_after_saving = true;
+        app.pending(tr!("Saving your edit of the specs…", "Guardando tu edición de las specs…"));
+        return false;
+    }
+    app.spec.quit_after_saving = false;
+    app.ask(Modal {
+        title: tr!("Unsaved edit", "Edición sin guardar").to_owned(),
+        body: tr!("Your edit has not been saved. Quit and lose it?", "Tu edición no se ha guardado. ¿Salir y perderla?").to_owned(),
+        button: tr!("quit and lose it", "salir y perderla").to_owned(),
+        cancel: Some(tr!("keep it", "conservarla").to_owned()),
+        destructive: true,
+        then: ModalThen::Quit,
+    });
+    false
+}
+
+/// Whether a quit that waited for the saves can happen now.
+fn finishes_quit(macs: &mut [(App, Receiver<Msg>)], active: usize) -> bool {
+    let waiting = macs.iter().any(|(app, _)| !app.spec.saves.is_empty());
+    let stuck = macs.iter().any(|(app, _)| app.spec.conflict.is_some() || app.spec.saves.iter().any(|save| save.failed_once));
+    if waiting && !stuck {
+        return false;
+    }
+    macs.iter_mut().for_each(|(app, _)| app.spec.quit_after_saving = waiting && app.spec.quit_after_saving);
+    let quit = quits(macs, active);
+    if !quit {
+        macs.iter_mut().for_each(|(app, _)| app.spec.quit_after_saving = false);
+    }
+    quit
 }
 
 /// What the new process takes over: this Mac's screen and composer, and every Mac's answers
@@ -1491,6 +1573,7 @@ impl App {
             screen_view_asked: None,
             view_navigation: vec![],
             updated: updated::Watch::default(),
+            spec: Default::default(),
         }
     }
 
@@ -1644,6 +1727,7 @@ impl App {
 
     fn typing(&self) -> bool {
         self.composer.is_some()
+            || self.spec.editor.is_some()
             || self.cmdline.is_some()
             || self
                 .reader
@@ -2405,6 +2489,10 @@ impl App {
                     self.fail(format!("{:#}", error.error));
                 }
             }
+            Msg::SpecPart { open, result } => self.spec_part(open, result),
+            Msg::SpecChecked(checked) => self.spec_checked(*checked),
+            Msg::SpecSaved { id, result } => self.spec_saved(id, result),
+            Msg::SpecCurrent { id, result } => self.spec_current(id, result),
             Msg::ViewAction { request, result } => {
                 self.action_answered();
                 self.view_action_done(request, result);
@@ -2553,8 +2641,13 @@ impl App {
 
     fn view_action_done(&mut self, request: Value, result: Result<ViewActionReply, Delivery>) {
         let command = request["command_id"].as_str().unwrap_or_default();
+        let mut opening = None;
         let outcome = match result {
             Ok(ViewActionReply::Outcome(outcome)) => outcome,
+            Ok(ViewActionReply::Opening(outcome, open)) => {
+                opening = Some(open);
+                outcome
+            }
             Err(Delivery::Unsent | Delivery::Unanswered) => {
                 self.optimistic.failed(command);
                 return;
@@ -2572,6 +2665,7 @@ impl App {
             },
         };
         let applied = matches!(outcome.kind, OutcomeKind::Done | OutcomeKind::Started);
+        let refused = matches!(outcome.kind, OutcomeKind::Refused | OutcomeKind::Failed);
         let shown = self.home_view.as_ref().map(|home| home.version.clone());
         let settled = self.optimistic.settle(command, applied, shown, self.view_tickets.load(std::sync::atomic::Ordering::SeqCst))
             .unwrap_or(optimistic::Settled { target: None, was_overdue: false, comes_back: false });
@@ -2584,6 +2678,12 @@ impl App {
         self.account_order_answered(command, applied);
         self.rule_answered(command, applied);
         self.setting_answered(request["action_id"].as_str().unwrap_or_default(), applied);
+        self.answer_typed(command, refused);
+        match opening.filter(|_| applied) {
+            Some(open) => self.follow_spec_open(request["action_id"].as_str().unwrap_or_default(), open),
+            None if applied => self.leave_spec_preview(request["action_id"].as_str().unwrap_or_default()),
+            None => {}
+        }
         match outcome.kind {
             OutcomeKind::Done | OutcomeKind::Started => {
                 if let Some(key) = &origin {
@@ -2658,6 +2758,7 @@ impl App {
         let now = now_millis();
         self.unsent.wake(now);
         self.optimistic.wake(now);
+        self.retry_spec_saves();
     }
 
     fn mac_failed(&mut self, failure: &crate::client::availability::ViewFailure) {
@@ -2866,6 +2967,12 @@ impl App {
 
     fn on_paste(&mut self, s: &str) {
         self.note_activity();
+        if self.spec.editor.is_some() {
+            if self.modal.is_none() && self.spec.conflict.is_none() {
+                self.spec_paste(s);
+            }
+            return;
+        }
         if let Some(form) = self.elicitation.as_mut().filter(|form| form.editing()) {
             form.paste(s);
             return;
@@ -2915,6 +3022,12 @@ impl App {
                 KeyCode::Esc => return Flow::Go,
                 _ => {}
             }
+        }
+        if self.modal.is_none() && self.spec.conflict.is_some() {
+            return self.conflict_key(k);
+        }
+        if self.modal.is_none() && self.spec.editor.is_some() {
+            return self.spec_editor_key(k);
         }
         if k.modifiers.contains(KeyModifiers::CONTROL) && k.code == KeyCode::Char('c') {
             return Flow::Quit;
@@ -3214,6 +3327,7 @@ impl App {
         match c.target {
             Target::ViewAction {
                 action_id,
+                label,
                 data_epoch,
                 option_id,
                 allow_attachments,
@@ -3245,6 +3359,7 @@ impl App {
                 if let (Some(key), Some(command)) = (review, request["command_id"].as_str()) {
                     self.review_sends.insert(command.to_owned(), key);
                 }
+                self.keep_typed(&request, &label);
                 self.submit_view_request(request, acting);
             }
             Target::Message {
@@ -3826,6 +3941,12 @@ impl App {
     fn on_mouse(&mut self, event: crossterm::event::MouseEvent) {
         use crossterm::event::{MouseButton, MouseEventKind};
         self.note_activity();
+        if self.spec.editor.is_some() {
+            if self.modal.is_none() && !self.help && self.spec.conflict.is_none() {
+                self.spec_mouse(event);
+            }
+            return;
+        }
         let (x, y) = (event.column, event.row);
         match event.kind {
             MouseEventKind::Down(MouseButton::Left) => self.mouse.down(x, y, now_millis()),

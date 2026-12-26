@@ -98,6 +98,8 @@ fn draw_screen(f: &mut Frame, app: &mut App) {
     };
     if app.crash_report.is_some() {
         draw_crash_report(f, app, body);
+    } else if app.spec.editor.is_some() {
+        super::spec_draw::draw(f, app, body);
     } else if app.shell.is_some() {
         super::spec_map::draw_shell(f, app, body);
     } else if app.reader.is_some() {
@@ -118,6 +120,7 @@ fn draw_screen(f: &mut Frame, app: &mut App) {
     }
     draw_foot(f, app, foot);
     draw_flash(f, app, notice);
+    super::spec_draw::draw_conflict(f, app, body);
     if let Some(modal) = &app.modal {
         draw_modal(f, modal, body);
     }
@@ -1749,6 +1752,9 @@ pub(super) fn footer_keys(app: &App) -> Vec<(String, String)> {
             k(tr!("any other key", "otra tecla"), tr!("closes", "cierra")),
         ];
     }
+    if app.modal.is_none() && (app.spec.editor.is_some() || app.spec.conflict.is_some()) {
+        return super::spec_draw::footer(app);
+    }
     if let Some(c) = app.composer.as_ref().filter(|_| app.modal.is_none()) {
         return composer_keys(c);
     }
@@ -1985,7 +1991,14 @@ pub(super) fn foot_lines(app: &App, width: usize) -> Vec<Line<'static>> {
     } else {
         0
     };
-    if app.composer.is_none() {
+    let editing = app.spec.editor.is_some();
+    if editing {
+        pieces.push(vec![
+            Span::styled("F1", Style::new().fg(ACCENT).bold()),
+            Span::styled(tr!(" keys", " teclas"), Style::new().fg(DIM)),
+        ]);
+    }
+    if app.composer.is_none() && !editing {
         pieces.push(vec![
             Span::styled("?", Style::new().fg(ACCENT).bold()),
             Span::styled(tr!(" help", " ayuda"), Style::new().fg(DIM)),
@@ -2039,6 +2052,11 @@ pub(super) fn help_lines(app: &App, width: usize) -> Vec<Line<'static>> {
             Span::styled(d.to_string(), Style::new().fg(TEXT)),
         ])
     };
+    if app.spec.editor.is_some() {
+        let mut lines = vec![section(tr!("Editor of spec files", "Editor de ficheros de specs"))];
+        lines.extend(super::spec_draw::keys().into_iter().map(|(key, label)| row(key, label)));
+        return lines;
+    }
     let table = app.bindings();
     let (bar, always): (Vec<_>, Vec<_>) = table.0.iter().partition(|binding| binding.shown == super::bindings::Shown::Bar);
     let mut lines = vec![section(tr!("This screen", "Esta pantalla"))];

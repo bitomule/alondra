@@ -9,7 +9,7 @@ use super::input::TextInput;
 use super::md::{self, str_width, truncate, Block, Kind, Target, TargetKind};
 use super::pictures::Host;
 use super::{sheet, App};
-use alondra_view_model::{Item, MapBlock, MapDiff, MapDiffKind, MapKind, MapMark, MapNode, SheetChange, SheetLine, SheetPartKind, SpecMap, View};
+use alondra_view_model::{Item, MapBlock, MapDiff, MapDiffKind, MapKind, MapMark, MapNode, Notice, SheetChange, SheetLine, SheetPartKind, SpecMap, View};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
@@ -68,6 +68,14 @@ impl Shell {
         let tab = self.tab_id(Some(view));
         map_of(view, tab.as_deref())
     }
+}
+
+/// What a preview says over its map: why the edit cannot be applied, with where to go about it.
+pub fn spec_edit_notice(view: &View) -> Option<&Notice> {
+    view.sections.iter().filter(|section| section.id == "spec_edit").flat_map(|section| &section.items).find_map(|item| match item {
+        Item::Notice(notice) => Some(notice),
+        _ => None,
+    })
 }
 
 /// The map of the tab `tab` of a view, or the map of a view without tabs.
@@ -588,7 +596,10 @@ pub(super) fn draw_map(f: &mut Frame, app: &mut App, area: Rect) {
     f.render_widget(block, area);
     let width = usize::from(inner.width).saturating_sub(2);
     let summary = md::wrap(vec![Span::raw(map.summary.clone())], width, vec![Span::raw(" ")], vec![Span::raw(" ")]);
-    let summary: Vec<Line> = summary.into_iter().take(2).collect();
+    let mut summary: Vec<Line> = summary.into_iter().take(2).collect();
+    if let Some(notice) = spec_edit_notice(view) {
+        summary.extend(md::wrap(vec![Span::styled(notice.text.clone(), Style::new().fg(sheet::color(notice.tone)))], width, vec![Span::raw(" ")], vec![Span::raw(" ")]));
+    }
     let find_bar = app.shell.as_ref().is_some_and(|shell| shell.map.find.is_some());
     let [head, rest] = Layout::vertical([Constraint::Length(1 + summary.len() as u16 + u16::from(find_bar)), Constraint::Min(1)]).areas(inner);
     let mut head_lines = vec![Line::from(vec![Span::raw(" "), Span::styled(map.stage.clone(), Style::new().add_modifier(Modifier::BOLD))])];
@@ -806,6 +817,22 @@ impl App {
         let navigated = self.view_navigation.last().cloned();
         let Some(view) = self.card_view.clone().filter(|view| view.tabs.is_empty() && Some(&view.key) == navigated.as_ref() && map_of(view, None).is_some()) else { return };
         self.open_shell(view);
+        self.select_opened_node();
+    }
+
+    /// The node a command of the map asked its preview to open on.
+    fn select_opened_node(&mut self) {
+        let Some(view) = self.card_view.as_ref() else { return };
+        let Some(shell) = self.shell.as_mut().filter(|shell| shell.key == view.key) else { return };
+        if self.spec.open_node.as_ref().is_none_or(|(key, _)| *key != view.key) {
+            return;
+        }
+        let Some((_, node)) = self.spec.open_node.take() else { return };
+        let Some(map) = shell.map(view) else { return };
+        if map.node(&node).is_some() {
+            shell.map.select(map, &node);
+            shell.map.reveal(map);
+        }
     }
 }
 

@@ -66,6 +66,7 @@ pub(super) enum Act {
     RowAction(Box<Action>),
     ReaderClose,
     ShellTab,
+    Follow(Box<alondra_view_model::Link>),
     MapDiff,
     MapInto,
     MapOut,
@@ -137,6 +138,12 @@ fn ctrl(c: char) -> KeyEvent {
 
 fn digit(index: usize) -> Option<KeyEvent> {
     char::from_digit(index as u32 + 1, 10).filter(|_| index < 9).map(char)
+}
+
+/// Discarding an edit of the specs answers to X also where the daemon names no key for it.
+fn discard_key(action: &Action) -> Option<KeyEvent> {
+    use alondra_view_model::action_id::{ActionId, Verb};
+    ActionId::parse(&action.id).is_ok_and(|id| id.verb == Verb::SpecDiscard).then(|| char('X'))
 }
 
 /// The key a server hint names: one character, `enter`, `space` or `esc`.
@@ -312,7 +319,7 @@ impl App {
             || self.shell.as_ref().is_some_and(|shell| shell.map.find.as_ref().is_some_and(|find| find.editing));
         let searching = self.screen == Screen::Tasks && self.reader.is_none() && !self.schedules_open
             && self.search.is_some();
-        (self.composer.is_some() || self.cmdline.is_some() || finding || searching) && self.modal.is_none()
+        (self.composer.is_some() || self.cmdline.is_some() || finding || searching || self.spec.editor.is_some()) && self.modal.is_none()
     }
 
     fn screen_bindings(&self) -> Table {
@@ -485,6 +492,9 @@ impl App {
         let Some(map) = shell.map(view) else { return };
         let state = &shell.map;
         t.add(selection_keys(), "j/k", tr!("move", "mover"), Act::Move);
+        if let Some(open) = super::spec_map::spec_edit_notice(view).and_then(|notice| notice.action.clone()) {
+            t.add(vec![char('g')], "g", super::md::inline_text(&open.label), Act::Server(Box::new(open), None));
+        }
         let send = super::spec_map::map_action(view, "send").filter(|send| send.enabled);
         if let Some(send) = &send {
             t.add(vec![char('s')], "s", super::md::inline_text(&send.label), Act::Server(Box::new(send.clone()), None));
@@ -514,7 +524,7 @@ impl App {
                 _ => &[],
             });
             for action in node.actions.iter().chain(from_blocks).chain(&map.actions).filter(|action| action.enabled && send.as_ref().is_none_or(|send| send.id != action.id)) {
-                if let Some(key) = action.key.as_deref().and_then(hinted) {
+                if let Some(key) = action.key.as_deref().and_then(hinted).or_else(|| discard_key(action)) {
                     let option = super::inbox::only_option(action).map(Box::new);
                     t.add(vec![key], "", super::md::inline_text(&action.label), Act::Server(Box::new(action.clone()), option));
                 }
@@ -535,6 +545,14 @@ impl App {
     /// comments go with the option, and letters the reader uses for itself stay its own.
     fn answer_bindings(&self, t: &mut Table, view: &View, reading: bool) {
         let answer = if reading { Act::ReaderAnswer } else { Act::Button };
+        if view_render::typed_card(view).is_some() {
+            let waiting = view.sections.iter().filter(|section| section.id == "spec_edit").flat_map(|section| &section.items);
+            for action in waiting.filter_map(|item| match item { alondra_view_model::Item::Actions(bar) => Some(&bar.actions), _ => None }).flatten() {
+                if let Some(key) = action.key.as_deref().and_then(hinted).or_else(|| discard_key(action)) {
+                    t.add(vec![key], "", super::md::inline_text(&action.label), Act::Server(Box::new(action.clone()), None));
+                }
+            }
+        }
         if let Some(card) = view_render::typed_card(view) {
             for (index, action) in card.actions.iter().take(view_render::BUTTONS).enumerate() {
                 if action.enabled && let Some(key) = digit(index)
@@ -772,6 +790,19 @@ impl App {
                     Act::ToggleFolds);
             }
             self.answer_bindings(t, view, false);
+            if alondra_view_model::spec_editor::preview_task(&view.key).is_some() {
+                let errors = view.sections.iter().flat_map(|section| &section.items).filter_map(|item| match item {
+                    alondra_view_model::Item::Row(row) => row.link.as_ref().filter(|link| alondra_view_model::spec_editor::is_editor_link(link)),
+                    _ => None,
+                });
+                for (index, link) in errors.enumerate() {
+                    if let Some(key) = digit(index) {
+                        let n = index + 1;
+                        let label = trf!("open error {n}", "abrir el error {n}");
+                        t.add(vec![key], "", label, Act::Follow(Box::new(link.clone())));
+                    }
+                }
+            }
             if !detail && self.detail_view.shown {
                 t.add(vec![char('l'), plain(KeyCode::Right)], "l", tr!("detail", "detalle"), Act::Focus(Pane::Detail));
             }
@@ -969,6 +1000,7 @@ impl App {
                 return self.run_view_action(&action, None, &selected, epoch);
             }
             Act::ReaderClose => self.close_reading(),
+            Act::Follow(link) => self.follow_link(&link),
             Act::ShellTab => self.switch_tab(key.code != KeyCode::BackTab),
             Act::MapInto => self.map_move(MapMove::Into),
             Act::MapOut => self.map_move(MapMove::Out),

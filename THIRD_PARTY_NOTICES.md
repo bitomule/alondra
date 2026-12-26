@@ -1,4 +1,4 @@
-<!-- input rust 72684542999c6ec0707ad672a3297956956298a55c6ce2dc72c44bdad1eaf730 -->
+<!-- input rust 0a3d813f30fef8f074bdeb8dc313f635a194e619539c8fe021ecebf283fcdb27 -->
 <!-- input agent-host 5dbf7011bdadd66d1967707b25c02c8a521860095d04dd2b4d49deb832e9ff65 -->
 <!-- input swift 5e3a984143a16160bef20b810ed7bb645d3a71727de7dbe6d105fead2661a976 -->
 <!-- input node f62c4c8cd4cc1614d8ec6c8e7989c589f9756c982fa5e76326c62251c71ec1bb -->
@@ -28535,7 +28535,7 @@ DEALINGS IN THE SOFTWARE.
 
 #### MIT OR Apache-2.0
 
-Used by: probata 0.8.3
+Used by: probata 0.9.0
 
 ````text
 Apache License
@@ -38239,6 +38239,33 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+````
+
+#### MIT
+
+Used by: tui-textarea-2 0.14.1
+
+````text
+The MIT License
+
+Copyright (c) 2022 rhysd
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR
+THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ````
 
 #### MIT OR Apache-2.0

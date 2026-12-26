@@ -97,6 +97,7 @@ pub fn stage_packet(state: &DomainState, task: &Task, role: ExecutionRole, workt
     }
     let validation = match (role, task.stages.handover.as_ref().map(|handover| &handover.cause)) {
         (ExecutionRole::Implementer, Some(HandoverCause::WorkReturned)) => returned_packet(state, task),
+        (ExecutionRole::Implementer, Some(HandoverCause::SpecsEdited)) => SPECS_EDITED.to_owned(),
         _ => validation_packet(state, task, role),
     };
     if !validation.is_empty() {
@@ -205,6 +206,11 @@ fn round_packet(task: &Task) -> String {
     out.join("\n")
 }
 
+/// What an implementer started because the user edited the specs is told.
+const SPECS_EDITED: &str = "## The user edited the specs\n\n\
+    The work that was being checked or delivered was taken back: make the code, its tests and their marks follow the approved specs, commit, \
+    and validate and deliver as this task does.";
+
 /// The points of a plan in phases that are this task's, when it implements only some of them.
 pub fn phase_part(state: &DomainState, task: &Task) -> String {
     use alondra_domain_model::checklist_items;
@@ -264,6 +270,14 @@ fn amendment_state(amendment: &alondra_domain_model::SpecAmendment, unwritten: &
     use alondra_domain_model::AmendmentState;
     let said = amendment.words.as_deref().map(|words| format!(" The user wrote: «{words}».")).unwrap_or_default();
     let paths = || amendment.files.keys().cloned().collect::<Vec<_>>().join(", ");
+    if let Some(change) = &amendment.by_user {
+        let files = if amendment.files.keys().any(|path| unwritten.contains(path)) {
+            format!("Alondra writes its files into the worktree ({}) and tells you to commit them.", paths())
+        } else {
+            format!("Its files are in the worktree: {}.", paths())
+        };
+        return Some(format!("- {}: {} {files}", amendment.id, change.told()));
+    }
     let state = match amendment.state {
         AmendmentState::Requested if role == ExecutionRole::Author => return None,
         AmendmentState::Proposed if role == ExecutionRole::Implementer => return None,

@@ -1157,12 +1157,12 @@ truth = ["sqlite:task_stages"]
 
 ```toml state-machine
 id = "M-LIFE-16"
-code = ["crates/domain-model/src/specs.rs::TaskSpecs", "crates/domain-rules/src/rules/spec_rules.rs::propose_specs", "crates/domain-rules/src/rules/spec_rules.rs::approve_plan_specs", "crates/domain-rules/src/rules/spec_rules.rs::record_specs_written", "crates/domain-rules/src/rules/spec_rules.rs::record_specs_unwritten", "crates/domain-rules/src/rules/spec_rules.rs::request_spec_change", "crates/domain-rules/src/rules/spec_rules.rs::propose_amendment", "crates/domain-rules/src/rules/spec_rules.rs::settle_spec_card", "crates/engine-sdk/src/spec_writes.rs::write_due", "crates/domain-rules/src/rules/requested_changes.rs::ask_requested_change", "crates/domain-rules/src/rules/requested_changes.rs::send_requested_changes", "crates/domain-rules/src/rules/requested_changes.rs::take_dropping_requested_changes"]
+code = ["crates/domain-model/src/specs.rs::TaskSpecs", "crates/domain-rules/src/rules/spec_rules.rs::propose_specs", "crates/domain-rules/src/rules/spec_rules.rs::approve_plan_specs", "crates/domain-rules/src/rules/spec_rules.rs::record_specs_written", "crates/domain-rules/src/rules/spec_rules.rs::record_specs_unwritten", "crates/domain-rules/src/rules/spec_rules.rs::request_spec_change", "crates/domain-rules/src/rules/spec_rules.rs::propose_amendment", "crates/domain-rules/src/rules/spec_rules.rs::settle_spec_card", "crates/engine-sdk/src/spec_writes.rs::write_due", "crates/domain-rules/src/rules/requested_changes.rs::ask_requested_change", "crates/domain-rules/src/rules/requested_changes.rs::send_requested_changes", "crates/domain-rules/src/rules/requested_changes.rs::take_dropping_requested_changes", "crates/domain-rules/src/rules/spec_edit_rules.rs::save_spec_edit", "crates/domain-rules/src/rules/spec_edit_rules.rs::apply_spec_edit", "crates/domain-rules/src/rules/spec_edit_rules.rs::discard_spec_edit", "crates/domain-rules/src/rules/spec_edit_rules.rs::take_discarding_spec_edit"]
 truth = ["sqlite:task_specs"]
 states = "crates/domain-model/src/specs.rs::AmendmentState"
 variants = ["Requested", "Proposed", "Approved", "Rejected"]
 terminals = ["Approved", "Rejected"]
-initial = ["Requested"]
+initial = ["Requested", "Approved"]
 transitions = ["Requested -> Proposed", "Proposed -> Approved", "Proposed -> Rejected"]
 ```
 
@@ -1180,6 +1180,9 @@ transitions = ["Requested -> Proposed", "Proposed -> Approved", "Proposed -> Rej
   tied to its element with the element's title, until they are sent together or dropped; at most
   `MAX_REQUESTED_CHANGES` per task, a single list because a task's plan and delivery never wait at
   the same time) ×
+  `edit: Option<UserSpecEdit{version, files, user_id, saved_at}>` (the user's edit of the specs
+  that is not applied: per file the whole new text and the fingerprint of the text it started from,
+  at most 64 files of 128 KiB; dropped when the task ends) ×
   `write_failure: Option<String>` (why the last write of `unwritten` failed). Each
   reading (`draft.check`, an amendment's `check`) also holds `kept`: per component the changed specs
   touch, its boundary and up to `MAX_KEPT_SPECS` of its other specs; approving copies it to
@@ -1243,6 +1246,16 @@ transitions = ["Requested -> Proposed", "Proposed -> Approved", "Proposed -> Rej
   commit that changes it. The requested changes are part of that row, so the ones not yet sent survive a restart and a client that reconnects; none is decided by time. A write cut by a restart is done again on the next pass: the files are
   written whole, and only their fingerprints clear them.
 
+- **The user's edit**: only the user saves, applies and discards it; `version` refuses a write over
+  another client's. While it waits the plan is not approved, a delivery is taken as good only by
+  discarding it in the same command, and Alondra does not merge on its own. It is refused with errors
+  in Probata's reading of it. Applying while the plan
+  waits changes the draft; afterwards it is an amendment born `Approved`, with `by_user`, and it
+  stops an open validation round, retires the question of a validation that could not succeed and
+  withdraws a delivery and its merge authorizations. It is also
+  refused while the agent drafts or waits on a change of the specs, while it changes the plan,
+  while a merge is under way, and when a file it changes is not the one it started from.
+
 ### M-LIFE-17 · Rounds of validation (`ValidationRound`, added by the validation phase)
 
 ```toml state-machine
@@ -1250,10 +1263,10 @@ id = "M-LIFE-17"
 code = ["crates/domain-model/src/validation.rs::TaskValidation", "crates/domain-rules/src/rules/validation_rules.rs::ready_for_validation", "crates/domain-rules/src/rules/validation_rules.rs::end_validation", "crates/domain-rules/src/rules/validation_rules.rs::end_round_of_closed_pr", "crates/domain-rules/src/rules/validation_rules.rs::settle_validation_card", "crates/domain-model/src/delivery_validation.rs::delivery_check", "crates/domain-model/src/delivery_validation.rs::hold_unvalidated_delivery"]
 truth = ["sqlite:task_validations"]
 states = "crates/domain-model/src/validation.rs::RoundState"
-variants = ["Requested", "Validating", "Interrupted", "Failed", "Delivered", "Blocked"]
-terminals = ["Failed", "Delivered", "Blocked"]
+variants = ["Requested", "Validating", "Interrupted", "Failed", "Delivered", "Blocked", "Stopped"]
+terminals = ["Failed", "Delivered", "Blocked", "Stopped"]
 initial = ["Requested", "Validating"]
-transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrupted -> Validating", "Validating -> Failed", "Validating -> Delivered", "Delivered -> Validating", "Validating -> Blocked", "Requested -> Blocked", "Interrupted -> Blocked"]
+transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrupted -> Validating", "Validating -> Failed", "Validating -> Delivered", "Delivered -> Validating", "Validating -> Blocked", "Requested -> Blocked", "Interrupted -> Blocked", "Requested -> Stopped", "Validating -> Stopped", "Interrupted -> Stopped"]
 ```
 
 - **Kind**: explicit, product. In a project with specs, the implementer of a task in stages never

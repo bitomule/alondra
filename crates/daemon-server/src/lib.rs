@@ -132,6 +132,12 @@ mod node_tools;
 mod edit_notices;
 mod subagent_worktrees;
 pub(crate) mod spec_checks;
+mod spec_commands;
+#[cfg(test)]
+mod spec_commands_tests;
+mod spec_editor;
+#[cfg(test)]
+mod spec_editor_tests;
 pub(crate) mod spec_views;
 #[cfg(test)]
 mod spec_views_tests;

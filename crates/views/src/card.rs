@@ -4,7 +4,7 @@
 
 use super::{
     CardAction,
-    Action, ActionOption, Presentation, Attachment, AttachmentKind, BlockChip, BuildError, Card, Check, CheckState,
+    Action, ActionOption, Followup, Presentation, Attachment, AttachmentKind, BlockChip, BuildError, Card, Check, CheckState,
     Checks, Client, CommentSpec, ContentRow, ContextLine, Detail, Fact, Facts, Icon, Input, Item,
     Label, Lang, Link, LocalLink, Markdown, Notice, RenderContext, Role, Row, SETTLED_VIEW, Settled, Stamp, Style,
     TimeFormat, Tone, VIEWS_PROTOCOL, View,
@@ -196,6 +196,7 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
         sections.push(specs);
     }
     sections.extend(super::specs::request_section(found, context));
+    sections.extend(super::spec_edit::card_section(found, context));
     if let Some(destination) = &found.card.secret_destination {
         let fact = |label: &str, value: &str| Fact { kind: None, label: label.into(), value: format!("`{value}`"), tone: None, link: None };
         sections.push(super::common::section("secret", Some(t!(context.lang, "Where the secret goes", "Dónde se guarda el secreto").into()), vec![Item::Facts(Facts { items: vec![
@@ -912,7 +913,9 @@ pub(super) fn from_item(item: &InboxItem, context: &RenderContext<'_>, included:
     if !uncheckable {
         more.extend(extra_actions(item, interaction, context));
     }
-    visible.retain(|action| action.enabled || action.disabled_reason.is_some() && ActionId::parse(&action.id).is_ok_and(|id| id.verb == Verb::Merge));
+    let edit_waits = interaction.and_then(|interaction| edit_block(interaction, context));
+    visible.retain(|action| action.enabled || action.disabled_reason.is_some()
+        && (ActionId::parse(&action.id).is_ok_and(|id| id.verb == Verb::Merge) || action.disabled_reason == edit_waits));
     more.retain(|action| action.enabled);
     if visible.len() > VISIBLE_ACTIONS {
         let rest = visible.split_off(VISIBLE_ACTIONS);
@@ -2142,7 +2145,7 @@ fn plan_actions(interaction: &Interaction, available: Option<&AvailableAction>, 
         let mut approve = button(id.to_string(), t!(lang, "Approve", "Aprobar"), Role::Advance);
         approve.stamp = Some(t!(lang, "Approved", "Aprobado").into());
         let mut approve = with_availability(approve, available, lang);
-        if let Some(block) = super::specs::plan_block(interaction, context) {
+        if let Some(block) = super::specs::plan_block(interaction, context).or_else(|| edit_block(interaction, context)) {
             approve.enabled = false;
             approve.disabled_reason = Some(block);
         }
@@ -2152,6 +2155,74 @@ fn plan_actions(interaction: &Interaction, available: Option<&AvailableAction>, 
     out.extend(request_changes(Verb::Changes, &interaction.id.0, interaction.revision, None, true, available, context));
     out.extend(super::specs::edit_link(interaction, context));
     out
+}
+
+/// Why a plan cannot be approved while an edit of its task's specs waits.
+fn edit_block(interaction: &Interaction, context: &RenderContext<'_>) -> Option<String> {
+    edited_task(interaction, context)?;
+    Some(t!(context.lang, "Your edit of the specs is not applied: apply it or discard it first", "Tu edición de las specs está sin aplicar: aplícala o descártala antes").into())
+}
+
+/// The task of `interaction` while an edit of its specs waits.
+fn edited_task<'a>(interaction: &Interaction, context: &'a RenderContext<'_>) -> Option<&'a alondra_domain_model::Task> {
+    let Scope::Task { task_id } = &interaction.scope else { return None };
+    context.domain.tasks.get(task_id).filter(|task| task.specs.edit.is_some())
+}
+
+/// Taking a card as good asks first about what would be lost: the edit of the specs, then the
+/// requested changes that were not sent.
+fn asks_first(action: &mut Action, take: Take, interaction: &Interaction, context: &RenderContext<'_>) {
+    let said = action.description.clone();
+    unsent_changes_menu(action, take, interaction, context);
+    edit_menu(action, take, said, interaction, context);
+}
+
+fn edit_menu(action: &mut Action, take: Take, said: Option<String>, interaction: &Interaction, context: &RenderContext<'_>) {
+    let Some(task) = edited_task(interaction, context) else { return };
+    let lang = context.lang;
+    let label = match take {
+        Take::Approve => t!(lang, "Approve and discard it", "Aprobar y descartarla"),
+        Take::Accept => t!(lang, "Accept and discard it", "Aceptar y descartarla"),
+        Take::Done => t!(lang, "Mark as done and discard it", "Darla por hecha y descartarla"),
+        Take::Merge => t!(lang, "Merge and discard it", "Hacer merge y descartarla"),
+    };
+    let option = |id: String, label: &str, style: Style, link: Option<Link>, then: Option<Box<Followup>>| ActionOption {
+        id, label: label.into(), description: None, style, input: Input::None, key: None, link, then,
+    };
+    let discarding = |rest: Option<&str>| rest.map_or_else(|| "discard".to_owned(), |rest| format!("discard_{rest}"));
+    let unsent = unsent_changes(interaction, context);
+    let (chosen, then) = if unsent > 0 {
+        let mut next = std::mem::take(&mut action.options);
+        for option in next.iter_mut().filter(|option| option.id != "send") {
+            option.id = discarding(Some(&option.id));
+        }
+        let chosen = action.option_id.take();
+        (chosen, Some(Box::new(Followup { title: asked(unsent, lang), options: next })))
+    } else {
+        (action.option_id.take(), None)
+    };
+    let dropped = then.as_ref().and_then(|then| then.options.iter().find(|option| option.id != "send"))
+        .and_then(|option| option.id.strip_prefix("discard_drop_"));
+    let discard = discarding(chosen.as_deref().or(dropped));
+    let back = Link::View { key: alondra_view_model::spec_editor::preview_key(&task.id.0) };
+    let waits = t!(lang, "You have an unapplied edit of the specs", "Tienes una edición de las specs sin aplicar");
+    action.presentation = Presentation::Menu;
+    action.description = Some(match said {
+        Some(said) => format!("{waits} · {said}"),
+        None => waits.into(),
+    });
+    action.options = vec![
+        option("back".into(), t!(lang, "Back to your edit", "Volver a tu edición"), Style::Primary, Some(back), None),
+        option(discard, label, Style::Destructive, None, then),
+    ];
+}
+
+fn asked(unsent: usize, lang: Lang) -> String {
+    if unsent == 1 {
+        t!(lang, "You have 1 requested change not sent", "Tienes 1 cambio pedido sin enviar").into()
+    } else {
+        tf!(lang, "You have {unsent} requested changes not sent", "Tienes {unsent} cambios pedidos sin enviar")
+    }
 }
 
 /// What a button does with a card, as the menu over its unsent requested changes says it.
@@ -2195,17 +2266,13 @@ fn unsent_changes_menu(action: &mut Action, take: Take, interaction: &Interactio
         Some(method) => format!("drop_{method}"),
         None => "drop".to_owned(),
     };
-    let asked = if one {
-        t!(lang, "You have 1 requested change not sent", "Tienes 1 cambio pedido sin enviar").into()
-    } else {
-        tf!(lang, "You have {unsent} requested changes not sent", "Tienes {unsent} cambios pedidos sin enviar")
-    };
+    let asked = asked(unsent, lang);
     action.presentation = Presentation::Menu;
     action.description = Some(match action.description.take() {
         Some(said) => format!("{asked} · {said}"),
         None => asked,
     });
-    let option = |id: String, label: &str, style: Style| ActionOption { id, label: label.into(), description: None, style, input: Input::None, key: None, link: None };
+    let option = |id: String, label: &str, style: Style| ActionOption { id, label: label.into(), description: None, style, input: Input::None, key: None, link: None, then: None };
     action.options = vec![option("send".into(), send, Style::Primary), option(dropped, drop, Style::Destructive)];
 }
 
@@ -2247,7 +2314,7 @@ fn merge_button(subject: &str, interaction: &Interaction, pr: &PullRequest, head
     }
     if unanswered {
         // With unsent changes the button's choices do not all merge, so the question names neither.
-        let asks = unsent_changes(interaction, context) > 0;
+        let asks = unsent_changes(interaction, context) > 0 || edited_task(interaction, context).is_some();
         merge.confirm = Some(super::Confirm {
             title: if asks {
                 t!(lang, "Go on without waiting for your message?", "¿Seguir sin esperar a tu mensaje?")
@@ -2260,7 +2327,7 @@ fn merge_button(subject: &str, interaction: &Interaction, pr: &PullRequest, head
             cancel: Some(t!(lang, "Wait", "Esperar").into()),
         });
     }
-    unsent_changes_menu(&mut merge, Take::Merge, interaction, context);
+    asks_first(&mut merge, Take::Merge, interaction, context);
     Some(merge)
 }
 
@@ -2361,7 +2428,7 @@ fn delivery_actions(
         let mut action = with_availability(action, find("accept_delivery"), lang);
         if action.enabled {
             let take = if read_only && closes_task { Take::Done } else if document { Take::Approve } else { Take::Accept };
-            unsent_changes_menu(&mut action, take, interaction, context);
+            asks_first(&mut action, take, interaction, context);
         }
         Some(action)
     };
@@ -2376,7 +2443,7 @@ fn delivery_actions(
             approve.stamp = Some(t!(lang, "Approved", "Aprobado").into());
             let mut approve = with_availability(approve, find("approve_plan"), lang);
             if approve.enabled {
-                unsent_changes_menu(&mut approve, Take::Approve, interaction, context);
+                asks_first(&mut approve, Take::Approve, interaction, context);
             }
             visible.push(approve);
         }
