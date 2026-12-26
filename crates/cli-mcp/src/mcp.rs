@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use alondra_domain_model::specs::MAX_SPEC_FILES;
 use alondra_spec_cli::{LedgerJudgment, RecordKind, RecordVerdict};
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use serde_json::{Value, json};
 
 use crate::client::Client;
@@ -57,6 +57,38 @@ fn spec_view_files() -> Value {
 }
 
 /// The files of a change of specs, whole.
+const SPEC_WORKTREE: &str = "Another worktree registered for the task; without it, the task's own";
+/// The most items one `spec_validate` answer lists.
+const MOST_SPEC_ITEMS: usize = 100;
+
+/// The answer of `spec_validate`: what is not validated of the engine's report, narrowed to
+/// `component` and cut at 100 items.
+fn spec_validation(mut report: Value, component: Option<&str>) -> Value {
+    let of_component = |item: &Value| component.is_none_or(|wanted| match item.get("component").and_then(Value::as_str) {
+        Some(found) => found == wanted,
+        None => item["kind"] != "file" && item["subject"].as_str().is_some_and(|subject| subject.split('/').next() == Some(wanted)),
+    });
+    let mut items: Vec<Value> = match report["items"].take() {
+        Value::Array(items) => items.into_iter().filter(|item| item["state"] != "valid" && of_component(item)).collect(),
+        _ => vec![],
+    };
+    let total = items.len();
+    items.truncate(MOST_SPEC_ITEMS);
+    let mut answer = json!({"status": report["status"].take(), "total": total, "items": items});
+    if total > MOST_SPEC_ITEMS {
+        answer["omitted"] = json!(format!("{} more items are left; narrow the list with \"component\"", total - MOST_SPEC_ITEMS));
+    }
+    for field in ["problems", "lint", "leftover"] {
+        if report[field].as_array().is_some_and(|found| !found.is_empty()) {
+            answer[field] = report[field].take();
+        }
+    }
+    if answer["status"] == "pending" && total == 0 && component.is_some() {
+        answer["status"] = json!("clean");
+    }
+    answer
+}
+
 fn spec_files_schema(text: &str) -> Value {
     json!({"type":"array","maxItems":MAX_SPEC_FILES,"items":{"type":"object","properties":{"path":{"type":"string","description":"Relative to the repository root, e.g. specs/billing/refunds.feature"},"text":{"type":"string","description":text},"source":{"type":"string","description":"Instead of text: a file of your worktree, relative to its root, that Alondra reads once, when you call. The new text of the file, or for a mockup (.png, .jpg or .jpeg) a PNG or JPEG of at most 2 MB. It need not be at the file's path nor committed"}},"required":["path"],"additionalProperties":false}})
 }
@@ -101,6 +133,8 @@ fn tools(role: Role, user: &str) -> Value {
     if role == Role::Node {
         list.push(domain_tool("task_context", "Read a page of your task's retained public conversation. When next is non-null, pass the last entry reference as after. Missing older content and omitted bytes are explicit; private reasoning is never returned.", json!({"task_id":{"type":"string"},"after":{"type":"object","properties":{"task":{"type":"string"},"sequence":{"type":"integer","minimum":1},"generation":{"type":"integer","minimum":1},"cursor":{"type":"integer","minimum":0}},"required":["task","sequence","generation","cursor"],"additionalProperties":false},"limit":{"type":"integer","minimum":1,"maximum":128}}), &["task_id"]));
         list.push(domain_tool("spec_view", SPEC_VIEW_DESCRIPTION, json!({"task_id":{"type":"string"},"files":spec_view_files(),"ref":{"type":"string","description":"A component, spec or scenario to narrow the views to, e.g. github-reads"}}), &["task_id"]));
+        list.push(domain_tool("spec_validate", "What is left to validate in your task's worktree, as `alondra spec validate` says it, in this same call: runs and writes nothing. At most 100 items, with the total.", json!({"task_id":{"type":"string"},"component":{"type":"string","description":"Only the items of this component"},"worktree":{"type":"string","description":SPEC_WORKTREE}}), &["task_id"]));
+        list.push(domain_tool("spec_run", "Have Alondra run the tests not validated and record the passes, as `alondra spec run` does. End your turn right after the call: you are woken once, when it ends. It counts among the 4 commands a task runs at once.", json!({"task_id":{"type":"string"},"interaction_id":{"type":"string","description":"A new unique id for this call"},"component":{"type":"string","description":"Only the tests of this component"},"worktree":{"type":"string","description":SPEC_WORKTREE}}), &["task_id","interaction_id"]));
         list.push(domain_tool("spec_rules", SPEC_RULES_DESCRIPTION, json!({"file":{"type":"string"},"rule":{"type":"string"},"next":{"type":"string","description":"The next of the previous page"}}), &[]));
     } else {
         list.push(domain_tool("batch_outcomes","Read durable domain and physical tool outcome references from an earlier batch. Set list_runs=true to discover every retained batch when prompt references are omitted; follow next with after, then read each run_id. Without list_runs, omitted run_id means this batch. Uncertain is never proof of success; read current state before continuing goals.",json!({"list_runs":{"type":"boolean","default":false},"run_id":{"type":"string","description":"Omit for this batch; omit when list_runs is true"},"after":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":32}}),&[]));
@@ -795,7 +829,7 @@ fn call_node(client: &Client, name: &str, args: &Value) -> Result<String> {
         "answer_clarification" if args.get("text").is_some() => {
             anyhow::bail!("forbidden: {} Settle a clarification with replacement, the corrected card.", alondra_domain_model::NODES_DO_NOT_NOTIFY)
         }
-        "read_skill" | "task_context" | "spec_view" | "spec_rules" => execute_tool(client, name, args),
+        "read_skill" | "task_context" | "spec_view" | "spec_rules" | "spec_validate" => execute_tool(client, name, args),
         "start_task"
         | "ask"
         | "request_action"
@@ -825,6 +859,7 @@ fn call_node(client: &Client, name: &str, args: &Value) -> Result<String> {
         | "post_merge_work"
         | "wait_for_tasks"
         | "run_command"
+        | "spec_run"
         | "wait_for_mcp"
         | "wait_for_machine" => {
             let (args, notice) = match (std::env::current_dir(), name) {
@@ -1078,7 +1113,15 @@ fn execute_tool(client: &Client, name: &str, args: &Value) -> Result<String> {
         | "cleanup_done"
         | "post_merge_work"
         | "wait_for_tasks"
-        | "run_command" => submit(client, &domain_bearer()?, name, args)?,
+        | "run_command"
+        | "spec_run" => submit(client, &domain_bearer()?, name, args)?,
+        "spec_validate" => {
+            let query = json!({"task_id": args["task_id"], "worktree": args.get("worktree")});
+            let worktree = client.domain_post("/agents/spec-worktree", &domain_bearer()?, &query)?;
+            let folder = worktree["path"].as_str().context("Alondra named no worktree")?;
+            let report = alondra_spec_cli::validate_at(std::path::Path::new(folder))?;
+            serde_json::to_string_pretty(&spec_validation(report, args.get("component").and_then(Value::as_str)))?
+        }
         "propose_specs" => {
             submit(client, &domain_bearer()?, name, args)?;
             "Specs recorded with your plan. Now present the plan through plan mode: its card shows these specs to the user.".to_owned()
@@ -1356,7 +1399,7 @@ fn send_command(client: &Client, bearer: &str, name: &str, args: &Value) -> Resu
 /// The interaction id of a card whose command id is the same on every send.
 fn stable_card<'a>(name: &str, args: &'a Value) -> Option<&'a str> {
     args.get("interaction_id").and_then(Value::as_str)
-        .filter(|id| (CARD_COMMANDS.contains(&name) || name == "run_command") && id.len() <= 200 && !id.chars().any(char::is_control))
+        .filter(|id| (CARD_COMMANDS.contains(&name) || name == "run_command" || name == "spec_run") && id.len() <= 200 && !id.chars().any(char::is_control))
 }
 
 fn send_command_once(client: &Client, bearer: &str, name: &str, args: &Value) -> Result<String> {
@@ -1532,6 +1575,7 @@ fn domain_envelope(name: &str, args: &Value, data_epoch: &str, command_id: &str)
         "post_merge_work" => "declare_post_merge_work",
         "wait_for_tasks" => "wait_for_tasks",
         "run_command" => "run_commands",
+        "spec_run" => "run_specs",
         "wait_for_mcp" => "wait_for_mcp",
         "create_document" => "create_document",
         "revise_document" => "revise_document",
@@ -2298,6 +2342,42 @@ fn skill_text(role: Role) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn left(component: &str, rules: usize) -> Vec<Value> {
+        (0..rules).map(|rule| json!({"subject": format!("{component}/rule-{rule}"), "component": component, "kind": "check", "state": "missing"})).collect()
+    }
+
+    // spec: node-calls/spec-tools/spec-validate-keeps-a-long-list-short [unit]
+    #[test]
+    fn spec_validate_lists_a_hundred_items_and_counts_the_rest() {
+        let mut items = left("billing", 250);
+        items.push(json!({"subject": "billing/done", "component": "billing", "kind": "check", "state": "valid"}));
+
+        let answer = spec_validation(json!({"status": "pending", "items": items.clone()}), None);
+
+        assert_eq!(answer["total"], 250);
+        assert_eq!(answer["items"].as_array().unwrap(), &items[..100]);
+        assert!(answer["omitted"].as_str().unwrap().starts_with("150 more") && answer["omitted"].as_str().unwrap().contains("component"), "{answer}");
+    }
+
+    // spec: node-calls/spec-tools/spec-validate-narrowed-to-a-component [unit]
+    #[test]
+    fn spec_validate_of_a_component_lists_and_counts_only_its_items() {
+        let items: Vec<Value> = left("billing", 2).into_iter().chain(left("shipping", 3)).collect();
+
+        let answer = spec_validation(json!({"status": "pending", "items": items}), Some("billing"));
+
+        assert_eq!(answer["total"], 2);
+        assert!(answer["items"].as_array().unwrap().iter().all(|item| item["component"] == "billing"), "{answer}");
+    }
+
+    // spec: node-calls/spec-tools/the-tools-an-agent-loads-stay-within-their-size [unit]
+    #[test]
+    fn the_definitions_of_a_nodes_tools_stay_within_their_size() {
+        let bytes = serde_json::to_string(&tools(Role::Node, "Ana")).unwrap().len();
+        println!("tool definitions: {bytes} bytes");
+        assert!(bytes <= 77_000, "{bytes} bytes");
+    }
 
     // spec: task-flow/specs-from-the-worktree/tools-say-it [unit]
     #[test]

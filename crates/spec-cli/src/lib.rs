@@ -219,6 +219,25 @@ pub fn record_at(folder: &Path, judgment: &LedgerJudgment, out: &mut dyn Write) 
     Ok(run_in(&root, paths, command, false, out)? == CLEAN)
 }
 
+/// What `alondra spec validate --json` says of the checkout that holds `folder`, with the findings
+/// of `alondra spec lint` under `lint` for a project of Alondra's own engine. Runs and writes nothing.
+pub fn validate_at(folder: &Path) -> Result<serde_json::Value> {
+    let root = repository_root(folder)?;
+    let json_of = |command: SpecCmd| -> Result<serde_json::Value> {
+        let mut out = Vec::new();
+        run_in(&root, listed(&root)?, command, true, &mut out)?;
+        serde_json::from_slice(&out).with_context(|| String::from_utf8_lossy(&out).into_owned())
+    };
+    let mut report = json_of(SpecCmd::Validate { junit: None, why: false, base: None })?;
+    let own_engine = matches!(settings_at(&root), Ok(Ok(settings)) if settings.specs.engine != Engine::Probata);
+    if own_engine && report["status"] != "unreadable" {
+        let limits = LintLimits::default();
+        let lint = SpecCmd::Lint { max_owned_files: limits.owned_files, max_document_lines: limits.document_lines, max_shared_inputs: limits.shared_inputs };
+        report["lint"] = json_of(lint)?["findings"].take();
+    }
+    Ok(report)
+}
+
 pub fn run(command: SpecCmd, json: bool) -> Result<()> {
     let code = match command {
         SpecCmd::MergeLedger { ours, theirs, path, .. } => merge_ledger(&std::env::current_dir()?, &ours, &theirs, &path, &mut std::io::stdout())?,

@@ -728,6 +728,7 @@ pub(crate) fn resource_envelope(
         ("PUT", p) if p.starts_with("/tasks/") && p.ends_with("/post-merge-work") => ("declare_post_merge_work", Some(("task_id", task?))),
         ("PUT", p) if p.starts_with("/tasks/") && p.ends_with("/task-wait") => ("wait_for_tasks", Some(("task_id", task?))),
         ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/command-runs") => ("run_commands", Some(("task_id", task?))),
+        ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/spec-runs") => ("run_specs", Some(("task_id", task?))),
         ("PUT", p) if p.starts_with("/tasks/") && p.ends_with("/mcp-wait") => ("wait_for_mcp", Some(("task_id", task?))),
         ("POST", p) if p.starts_with("/interactions/") && p.ends_with("/answers") => ("answer_question", Some(("interaction_id", interaction?))),
         ("POST", p) if p.starts_with("/interactions/") && p.ends_with("/settlement") => ("settle_suggestion", Some(("interaction_id", interaction?))),
@@ -1075,6 +1076,15 @@ async fn checked_producer_command<H: DomainHost>(
 ) -> Result<Value, DomainError> {
     let storage = || DomainError::new("storage_unavailable", "domain transaction could not be completed");
     let stored = matches!(&envelope.command, Command::PresentResult { interaction_id, is_final: true, .. } if final_delivery_stored(host.domain(), interaction_id));
+    if let (Principal::Agent { .. }, Command::ReadyForValidation { task_id, .. } | Command::PresentResult { task_id, is_final: true, .. }) = (&principal, &envelope.command)
+        && !stored
+        && host.domain().state().tasks.get(task_id).is_some_and(|task| task.validation.owed_judgments().next().is_some())
+    {
+        let (writing, task) = (host.clone(), task_id.clone());
+        steps.step("writing the user's judgments to the ledger", alondra_core::clock::spawn_blocking(move || {
+            crate::person_ledger::write(writing.domain(), &task, false, |_| true)
+        })).await.map_err(|_| storage())?;
+    }
     if matches!(principal, Principal::Agent { .. }) && !stored && crate::card_language::declared(&envelope.command).is_some() {
         let user = alondra_core::clock::spawn_blocking(alondra_core::user_language::current).await.map_err(|_| storage())?;
         if let Some(refusal) = crate::card_language::refusal(&envelope.command, user) {

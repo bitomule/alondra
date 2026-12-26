@@ -4,7 +4,7 @@
 //! showed; what the user only writes records nothing.
 
 use crate::validation::{DeliveredCapture, RoundState, TaskValidation, ValidationKind, ValidationRound, ValidationVerdict};
-use crate::{clip, CardKind, CardSpec, ContentKind, DomainState, InputValue, Interaction, InteractionId, InteractionPayload, QuestionOption, Scope};
+use crate::{clip, CardKind, CardSpec, ContentKind, DomainState, Interaction, InteractionId, QuestionOption, Scope};
 use alondra_core::text::{t, Lang};
 use serde::{Deserialize, Serialize};
 
@@ -38,6 +38,18 @@ pub struct AskedJudgment {
     pub inputs: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answered: Option<JudgmentAnswer>,
+    /// The commit the card showed.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub commit: String,
+    /// The user's judgment while Probata's ledger does not hold it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owed: Option<OwedJudgment>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OwedJudgment {
+    pub met: bool,
+    pub reasoning: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -127,11 +139,16 @@ impl TaskValidation {
     pub fn judgment_card(&self, card: &InteractionId) -> Option<&AskedJudgment> {
         self.judgment_cards.iter().find(|asked| asked.card == *card)
     }
+
+    /// The judgments the user gave that the ledger does not hold yet.
+    pub fn owed_judgments(&self) -> impl Iterator<Item = &AskedJudgment> {
+        self.judgment_cards.iter().filter(|asked| asked.owed.is_some())
+    }
 }
 
 impl DomainState {
     /// What the agent is told after the user's answer to a card that asked for a judgment: what it
-    /// recorded, and how to write it to the ledger. None for any other card.
+    /// recorded. None for any other card.
     pub fn judgment_told(&self, interaction: &Interaction) -> Option<String> {
         let Scope::Task { task_id } = &interaction.scope else { return None };
         let asked = self.tasks.get(task_id)?.validation.judgment_card(&interaction.id)?;
@@ -145,22 +162,8 @@ impl DomainState {
             None => return Some(format!(
                 "The user pressed neither option, so {subject} is still pending: answer what they wrote, then ask again with ask and judges \"{subject}\".")),
         };
-        let (rule, method) = subject.split_once(" [").map(|(rule, method)| (rule, method.trim_end_matches(']'))).unwrap_or((subject, ""));
-        let words = match &interaction.payload {
-            InteractionPayload::Question { answer: Some(answer), .. } => answer.inputs.values().find_map(|value| match value {
-                InputValue::Text(text) if !text.trim().is_empty() => Some(text.clone()),
-                _ => None,
-            }),
-            _ => None,
-        }.unwrap_or_else(|| format!("The user pressed {}", if verdict == ValidationVerdict::Met { "It holds" } else { "It does not hold" }));
         Some(format!(
-            "Alondra recorded {subject} as {} in your round, judged by the user. Write it to the ledger too, with the worktree as it is: \
-             alondra spec record {rule} --kind judged --method {method} --verdict {} --by person --reasoning {}",
-            verdict.as_str(), verdict.as_str(), quoted(&words)))
+            "Alondra recorded {subject} as {} in your round, judged by the user, and writes it to the ledger itself: there is nothing for you to do for it.",
+            verdict.as_str()))
     }
-}
-
-/// `text` as one argument of a shell command.
-fn quoted(text: &str) -> String {
-    format!("'{}'", text.trim().replace('\'', r"'\''"))
 }

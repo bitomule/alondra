@@ -5,7 +5,7 @@ use alondra_domain_model::spec_summary::SpecSummary;
 use alondra_domain_model::specs::{self, Files, SpecContent, SpecFile};
 use alondra_domain_model::{CardKind, CardSpec, ContentKind, Hold, ProbataFile, SpecLevel, TaskId};
 use alondra_engine_ports::probata_reading::{ProbataMapAsk, ProbataMapRead, ProbataProblem};
-use alondra_engine_ports::spec_worktrees::{FileBytes, SpecSource, SpecWorktrees};
+use alondra_engine_ports::spec_worktrees::{FileBytes, PersonJudgment, SpecSource, SpecWorktrees};
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -32,9 +32,14 @@ impl Files for Tree {
 struct Worktree {
     root: PathBuf,
     views: Value,
+    judged: Arc<std::sync::Mutex<Vec<PersonJudgment>>>,
 }
 
 impl SpecWorktrees for Worktree {
+    fn probata_judge_person(&self, _: &Path, judgment: &PersonJudgment) -> Result<(), String> {
+        self.judged.lock().unwrap().push(judgment.clone());
+        Ok(())
+    }
     fn own(&self, _: &alondra_domain_model::DomainState, _: &TaskId) -> Option<PathBuf> { Some(self.root.clone()) }
     fn repository(&self, _: &alondra_domain_model::DomainState, _: &TaskId) -> Option<PathBuf> { Some(self.root.clone()) }
     fn all(&self, _: &alondra_domain_model::DomainState, _: &TaskId) -> Vec<PathBuf> { vec![self.root.clone()] }
@@ -76,10 +81,14 @@ fn sourced(path: &str, source: &str) -> SpecFile {
 
 /// Task `sources` without stages at work on agent-a, in a worktree with a draft of `SPEC`.
 async fn working(views: Value) -> (Fixture, PathBuf) {
+    working_judging(views, Default::default()).await
+}
+
+async fn working_judging(views: Value, judged: Arc<std::sync::Mutex<Vec<PersonJudgment>>>) -> (Fixture, PathBuf) {
     let mut fixture = Fixture::start().await;
     let root = fixture.home.join("worktree");
     write(&root, DRAFT, CHANGED.as_bytes());
-    fixture.domain.ports().provide::<dyn SpecWorktrees>(Arc::new(Worktree { root: root.clone(), views }));
+    fixture.domain.ports().provide::<dyn SpecWorktrees>(Arc::new(Worktree { root: root.clone(), views, judged }));
     fixture.producer(true, json!({"kind":"create_request", "request_id":"request-sources", "body":"Refund what is left"})).await;
     let cwd = root.to_str().unwrap().to_owned();
     fixture.producer(true, json!({"kind":"create_task", "task_id":TASK, "request_id":"request-sources", "title":"Refund what is left",
@@ -249,4 +258,64 @@ async fn a_draft_of_many_files_is_read_from_the_worktree() {
     let mut missing: Vec<SpecFile> = (0..3).map(|n| sourced(&path(n), &format!(".scratch/{n}.feature"))).collect();
     missing[2].source = Some(".scratch/none.feature".into());
     assert_eq!(view(missing).unwrap_err().subject.as_deref(), Some("files[2].source"));
+}
+
+async fn spec_worktree(fixture: &Fixture, worktree: Option<&str>) -> (StatusCode, Value) {
+    let response = fixture.client.post(format!("{}/agents/spec-worktree", fixture.base)).bearer_auth(&fixture.agent)
+        .json(&json!({"task_id": TASK, "worktree": worktree})).send().await.unwrap();
+    (response.status(), response.json().await.unwrap())
+}
+
+// spec: node-calls/spec-tools/the-spec-tools-work-in-another-worktree-of-the-task [unit]
+// spec: node-calls/spec-tools/the-spec-tools-refuse-a-folder-that-is-not-of-the-task [unit]
+#[tokio::test]
+async fn spec_validate_reads_only_the_worktrees_of_the_task() {
+    let (fixture, root) = working(json!({})).await;
+    let (site, stranger) = (fixture.home.join("site"), fixture.home.join("other"));
+    std::fs::create_dir_all(site.join(".git")).unwrap();
+    std::fs::create_dir_all(&stranger).unwrap();
+    let (site, stranger) = (site.to_str().unwrap(), stranger.to_str().unwrap());
+    execute(&fixture, Actor::System, Command::RecordTaskWorktree { task_id: TASK.into(), path: site.into(),
+        origin: alondra_domain_model::WorktreeOrigin::Task, branch: None });
+
+    let (_, own) = spec_worktree(&fixture, None).await;
+    assert!(own.to_string().contains(root.to_str().unwrap()), "{own}");
+    let (status, other) = spec_worktree(&fixture, Some(site)).await;
+    assert!(status == StatusCode::OK && other.to_string().contains(site), "{other}");
+
+    let (status, refused) = spec_worktree(&fixture, Some(stranger)).await;
+    assert!(status != StatusCode::OK && refused.to_string().contains("unknown_worktree"), "{refused}");
+}
+
+/// The task's agent asked for a judgment and the user pressed "It holds".
+async fn judged_by_the_user() -> (Fixture, Arc<std::sync::Mutex<Vec<PersonJudgment>>>) {
+    let judged: Arc<std::sync::Mutex<Vec<PersonJudgment>>> = Default::default();
+    let (fixture, _) = working_judging(json!({}), judged.clone()).await;
+    let asked = alondra_domain_model::person_judgment::JudgedRule { subject: "billing/refund-screen [look]".into(), inputs: "shown".into(),
+        title: "The refund screen shows what is left".into(), steps: vec!["Then it shows 12 EUR".into()], criteria: None, evidence: vec![] };
+    execute(&fixture, Actor::Agent { agent_id: "agent-a".into() }, Command::ReadyForValidation { task_id: TASK.into(), head: "0123456789abcdef0123456789abcdef01234567".into(),
+        items: vec![alondra_domain_model::ValidationItem { subject: asked.subject.clone(), kind: alondra_domain_model::ValidationKind::Person, inputs: asked.inputs.clone() }],
+        scope: vec![], unpassed: vec![] });
+    execute(&fixture, Actor::Agent { agent_id: "agent-a".into() }, Command::AskJudgment { interaction_id: "judge-1".into(), scope: alondra_domain_model::Scope::Task { task_id: TASK.into() },
+        judges: asked.subject.clone(), blocking: true, why: String::new(), language: None, replaces: None, asked: Some(asked), head: None });
+    execute(&fixture, Actor::User { user_id: "fixture-user".into() }, Command::AnswerQuestion { attachments: vec![],
+        interaction_id: "judge-1".into(), option_id: "holds".into(), inputs: Default::default() });
+    (fixture, judged)
+}
+
+// spec: task-flow/person-judgment/a-judgment-that-could-not-be-written-is-written-the-next-time-it-is-needed [unit]
+#[tokio::test]
+async fn an_owed_judgment_is_written_when_the_agent_asks_for_validation_or_delivers() {
+    for call in [json!({"kind":"ready_for_validation", "task_id":TASK}),
+        json!({"kind":"present_result", "task_id":TASK, "interaction_id":"result-1", "body":"Refunds give back what is left", "targets":[], "is_final":true})] {
+        let (mut fixture, judged) = judged_by_the_user().await;
+        assert!(judged.lock().unwrap().is_empty());
+
+        let mut envelope = fixture.envelope(call.clone());
+        envelope["expected_revision"] = json!(0);
+        let answered = fixture.post(&fixture.agent, &envelope).await;
+
+        assert_eq!(judged.lock().unwrap().len(), 1, "{call}: {answered:?}");
+        assert!(task(&fixture).validation.owed_judgments().next().is_none(), "{call}");
+    }
 }

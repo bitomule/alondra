@@ -149,6 +149,7 @@ brought it. Never bring back what was reverted or turned down in review unless y
 reason it was.
 
 ## Cards
+<!-- implements: spec-summaries/summary/guidance -->
 
 Every card the user reads has a `need`, what you need from them: imperative, one line, at most 90
 characters. Cards that ask for something also have a `why`: one or two sentences, at most 240,

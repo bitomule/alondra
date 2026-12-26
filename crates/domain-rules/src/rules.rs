@@ -4499,8 +4499,14 @@ pub(crate) fn apply(
         Command::RunCommands { task_id, interaction_id, commands } => {
             command_run_rules::run_commands(domain, actor, task_id, interaction_id, commands)?;
         }
+        Command::RunSpecs { task_id, interaction_id, component, worktree } => {
+            command_run_rules::run_specs(domain, actor, task_id, interaction_id, component.as_deref(), worktree.as_deref())?;
+        }
         Command::RecordCommandStarted { task_id, run, index, boot, at_ms } => {
             command_run_rules::record_started(domain, actor, task_id, run, *index, boot, *at_ms)?;
+        }
+        Command::RecordJudgmentLedger { task_id, card, unwritten } => {
+            validation_rules::record_judgment_ledger(domain, actor, task_id, card, unwritten.as_deref(), effects)?;
         }
         Command::RecordCommandEnded { task_id, run, index, end } => {
             command_run_rules::record_ended(domain, actor, task_id, run, *index, end, effects)?;

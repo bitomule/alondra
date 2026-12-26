@@ -30,17 +30,50 @@ fn refusal(code: &str, message: impl Into<String>) -> DomainError {
     DomainError::new(code, message)
 }
 
-/// The views of the task's specs with the draft over them, for the node of that task.
-pub fn read(domain: &dyn Runtime, bearer: &str, query: SpecViewQuery) -> Result<Value, DomainError> {
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpecWorktreeQuery {
+    pub task_id: TaskId,
+    /// Another worktree registered for the task, instead of its own.
+    #[serde(default)]
+    pub worktree: Option<String>,
+}
+
+/// The folder `spec_validate` reads, for the node of that task.
+pub fn worktree(domain: &dyn Runtime, bearer: &str, query: SpecWorktreeQuery) -> Result<Value, DomainError> {
+    own_node(domain, bearer, &query.task_id)?;
+    let state = domain.state();
+    let port = domain.ports().spec_worktrees().ok_or_else(|| refusal("specs_off", "This project does not use specs"))?;
+    let path = match &query.worktree {
+        None => port.own(&state, &query.task_id).ok_or_else(|| refusal("specs_off", "This task has no worktree whose specs can be read"))?.display().to_string(),
+        Some(named) => {
+            let top = port.top_of(std::path::Path::new(named)).map(|top| top.display().to_string()).unwrap_or_else(|_| named.clone());
+            state.tasks.get(&query.task_id).and_then(|task| task.held_worktree(&top)).ok_or_else(|| {
+                let mut refused = refusal("unknown_worktree", format!("{named} is not a worktree of this task: leave worktree out for the task's own, or name one registered for it with register_pr"));
+                refused.subject = Some("worktree".into());
+                refused
+            })?
+        }
+    };
+    Ok(json!({ "path": path }))
+}
+
+fn own_node(domain: &dyn Runtime, bearer: &str, task_id: &TaskId) -> Result<(), DomainError> {
     let principal = domain.resolve_bearer(bearer).map_err(|_| refusal("forbidden", "A current node capability is required"))?;
     let Principal::Agent { session_id, task_binding, .. } = principal else {
-        return Err(refusal("forbidden", "Only a task's own node reads the views of its specs"));
+        return Err(refusal("forbidden", "Only a task's own node reads the specs of its worktrees"));
     };
     let node = AgentId::from(session_id);
-    let own = domain.read().index().task_of_node(&node) == Some(&query.task_id);
-    if task_binding.as_deref().is_some_and(|task| task != query.task_id.0) || !own {
+    let own = domain.read().index().task_of_node(&node) == Some(task_id);
+    if task_binding.as_deref().is_some_and(|task| task != task_id.0) || !own {
         return Err(refusal("not_assigned", "This task belongs to another node"));
     }
+    Ok(())
+}
+
+/// The views of the task's specs with the draft over them, for the node of that task.
+pub fn read(domain: &dyn Runtime, bearer: &str, query: SpecViewQuery) -> Result<Value, DomainError> {
+    own_node(domain, bearer, &query.task_id)?;
     let state = domain.state();
     let port = domain.ports().spec_worktrees().ok_or_else(|| refusal("specs_off", "This project does not use specs"))?;
     let root = port.own(&state, &query.task_id).ok_or_else(|| refusal("specs_off", "This task has no worktree whose specs can be read"))?;

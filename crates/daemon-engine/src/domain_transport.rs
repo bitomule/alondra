@@ -426,7 +426,7 @@ mod tests {
 
 
     #[test]
-    fn the_answer_to_a_judgment_says_what_it_recorded_and_how_to_write_it_to_the_ledger() {
+    fn the_answer_to_a_judgment_says_what_it_recorded_and_that_alondra_writes_it() {
         use alondra_domain_model::person_judgment::{AskedJudgment, JudgedRule, JudgmentAnswer};
         let fixture = Fixture::new();
         let domain = fixture.open();
@@ -441,12 +441,12 @@ mod tests {
         });
         let Scope::Task { task_id } = task_scope() else { unreachable!() };
         let mut state = (*domain.state()).clone();
-        state.tasks.get_mut(&task_id).unwrap().validation.push_judgment_card(AskedJudgment { card: "judge".into(), subject: "billing/refund-screen [look]".into(), inputs: "sha256:look".into(), answered: Some(JudgmentAnswer::Met) });
+        state.tasks.get_mut(&task_id).unwrap().validation.push_judgment_card(AskedJudgment { card: "judge".into(), subject: "billing/refund-screen [look]".into(), inputs: "sha256:look".into(), answered: Some(JudgmentAnswer::Met), commit: String::new(), owed: None });
 
         let told = render(domain.home(), &state, &outbox_message(&domain, "judge", "agent"));
 
         assert!(told.starts_with("Answer to your card judge (The total is whole): It holds"), "{told}");
-        assert!(told.contains("alondra spec record billing/refund-screen --kind judged --method look --verdict met --by person"), "{told}");
+        assert!(told.contains("Alondra recorded billing/refund-screen [look] as met") && told.contains("writes it to the ledger itself") && !told.contains("alondra spec"), "{told}");
     }
 
     #[test]

@@ -3531,7 +3531,7 @@ fn the_option_the_user_presses_is_the_record_of_the_validation() {
         assert_eq!((record.verdict, record.reasoning.as_deref()), (verdict, Some("The total is cut")));
         let told = told_of(&s, "judge-1");
         assert!(told.contains("judged by the user"), "{told}");
-        assert!(told.contains(&format!("alondra spec record billing/refund-screen --kind judged --method look --verdict {} --by person --reasoning 'The total is cut'", verdict.as_str())), "{told}");
+        assert!(told.contains("writes it to the ledger itself") && !told.contains("alondra spec"), "{told}");
         assert_aggregate_rules(&s);
     }
 }

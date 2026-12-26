@@ -590,3 +590,123 @@ fn the_component_of_a_changed_file_comes_from_what_the_project_says_of_it() {
         assert_eq!((found.changed.iter().map(String::as_str).collect::<Vec<_>>(), found.unplaced), (components.to_vec(), unplaced), "{path}");
     }
 }
+
+const SCREEN: &str = "billing/refund-screen [look]";
+const SCREEN_ENTRY: &str = "billing/methods/refund-screen/look.json";
+
+/// The fixture with one more rule, which a person judges from a capture.
+fn with_a_screen() -> Project {
+    let project = Project::new();
+    write(&project.root, "specs/probata.toml", &format!("{METHODS}\n[method.look]\njudged = \"capture\"\nby = \"person\"\n"));
+    write(&project.root, "specs/billing/billing.feature",
+        &format!("{BILLING}\n  @look\n  Scenario: Refund screen\n    Criteria: The total is whole\n    Evidence: captures/*.png\n    When the refund is shown\n    Then it shows 12 EUR\n"));
+    write(&project.root, "captures/refund.png", "the first capture");
+    commit(&project.root, "A screen");
+    project
+}
+
+fn judged_by_a_person(project: &Project, met: bool) -> PersonJudgment {
+    let workspace = probata::read(&Source::Folder, &[project.root.join("specs")], &project.root).unwrap();
+    let check = workspace.checks(&project.root).unwrap().into_iter().find(|check| named(check) == SCREEN).unwrap();
+    PersonJudgment { subject: SCREEN.into(), inputs: check.fingerprint.unwrap(), met, reasoning: "The total is cut".into() }
+}
+
+fn in_origin(project: &Project) -> String {
+    git(&project.dir.join("origin.git"), &["for-each-ref", "--format=%(refname)", LEDGER])
+        .lines().next().map(|_| git(&project.dir.join("origin.git"), &["show", &format!("{LEDGER}:{SCREEN_ENTRY}")])).unwrap_or_default()
+}
+
+// spec: task-flow/person-judgment/alondra-writes-the-answer-to-the-ledger [unit]
+#[test]
+fn the_judgment_of_the_user_reaches_the_ledger_of_origin_as_a_persons() {
+    for (met, verdict) in [(true, "met"), (false, "unmet")] {
+        let project = with_a_screen();
+        let judgment = judged_by_a_person(&project, met);
+
+        judge_person(&project.root, &judgment).unwrap();
+
+        let entry = in_origin(&project);
+        assert!(entry.contains(&format!("\"verdict\":\"{verdict}\"")) && entry.contains(&judgment.inputs), "{entry}");
+        let judged = std::fs::read_to_string(project.root.join(".probata/runs/judgements.jsonl")).unwrap();
+        assert!(judged.contains("\"by\":\"person\"") && judged.contains("The total is cut"), "{judged}");
+    }
+}
+
+// spec: task-flow/person-judgment/a-judgment-that-could-not-be-written-is-written-the-next-time-it-is-needed [unit]
+#[test]
+fn a_judgment_origin_did_not_take_is_shared_once_when_written_again() {
+    let project = with_a_screen();
+    let judgment = judged_by_a_person(&project, true);
+    let (origin, away) = (project.dir.join("origin.git"), project.dir.join("away.git"));
+    std::fs::rename(&origin, &away).unwrap();
+
+    let why = judge_person(&project.root, &judgment).unwrap_err();
+    assert!(why.contains("origin"), "{why}");
+    std::fs::rename(&away, &origin).unwrap();
+    judge_person(&project.root, &judgment).unwrap();
+
+    assert_eq!(in_origin(&project).matches("\"verdict\":\"met\"").count(), 1);
+}
+
+// spec: task-flow/person-judgment/a-judgment-is-not-written-over-files-the-user-did-not-see [unit]
+#[test]
+fn a_judgment_is_not_written_once_the_files_the_card_showed_changed() {
+    let project = with_a_screen();
+    let judgment = judged_by_a_person(&project, true);
+    write(&project.root, "captures/refund.png", "another capture");
+
+    let why = judge_person(&project.root, &judgment).unwrap_err();
+
+    assert!(why.contains("not the ones the card showed"), "{why}");
+    assert_eq!(in_origin(&project), "");
+}
+
+// spec: node-calls/spec-tools/spec-validate-lists-what-is-left [unit]
+// spec: node-calls/spec-tools/spec-validate-on-a-worktree-with-everything-validated [unit]
+#[test]
+fn what_the_tool_validates_lists_what_is_left_and_writes_nothing() {
+    let project = Project::new();
+    let before = tree(&project.dir);
+
+    let report = alondra_spec_cli::validate_at(&project.root).unwrap();
+
+    assert_eq!(report["status"], "pending");
+    let text = report["items"].to_string();
+    assert!(text.contains("billing/refund-what-is-left") && text.contains("missing"), "{text}");
+    assert_eq!(tree(&project.dir), before);
+
+    project.run();
+    let report = alondra_spec_cli::validate_at(&project.root).unwrap();
+    assert_eq!(report["status"], "clean", "{report}");
+    assert!(report["items"].as_array().unwrap().iter().all(|item| item["state"] == "valid"), "{report}");
+}
+
+// spec: node-calls/spec-tools/spec-validate-names-what-it-cannot-read [unit]
+#[test]
+fn what_the_tool_cannot_read_is_named_by_file_and_line() {
+    let project = Project::new();
+    write(&project.root, "specs/billing/billing.feature", "Feature: Billing\n\n  @unit\n  Scenario: Refund what is left\n    When 10 EUR are refunded\n");
+
+    let report = alondra_spec_cli::validate_at(&project.root).unwrap();
+
+    assert_eq!(report["status"], "unreadable", "{report}");
+    let problem = &report["problems"][0];
+    assert!(problem.to_string().contains("specs/billing/billing.feature"), "{problem}");
+}
+
+// spec: node-calls/spec-tools/spec-validate-carries-the-warnings-of-alondra-s-own-engine [unit]
+#[test]
+fn what_the_tool_validates_in_a_project_of_alondras_engine_carries_the_lint_warnings() {
+    let dir = Directory::new();
+    std::fs::create_dir_all(&*dir).unwrap();
+    git(&dir, &["init", "-q", "-b", "main"]);
+    write(&dir, "alondra.toml", "format = 1\n\n[specs]\nenabled = true\n");
+    write(&dir, "specs/billing/boundary.toml", "id = \"billing\"\nowns = [\"src/**\"]\n");
+    write(&dir, "specs/billing/refunds.feature", "@spec:billing.refunds\nFeature: Refunds return the money\n\n  @id:full @boundary:dependencies\n  Scenario: Full refund\n    Given a paid order of 30 EUR\n    When the order is refunded\n    Then the customer receives 30 EUR\n");
+    commit(&dir, "Billing");
+
+    let report = alondra_spec_cli::validate_at(&dir).unwrap();
+
+    assert!(report["lint"].is_array() || report["status"] == "unreadable", "{report}");
+    assert_ne!(report["status"], "unreadable", "{report}");
+}
