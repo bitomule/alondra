@@ -2462,8 +2462,8 @@ fn an_answer_the_ended_host_never_took_goes_to_the_resumed_session_unasked() {
 // The daemon dies and the host's state folder goes with it, as when a sandbox or a test fixture is
 // removed: no owner can adopt that host any more, so it ends its whole group, Claude included.
 // Every turn whose result is not a success ends as failed, with its code. Claude ended this one
-// at its turn limit: the task waits for no one, neither the API nor the host, and its card names
-// the error.
+// at its turn limit: the task waits for no one, neither the API nor the host, and its node is woken
+// with the error.
 #[test]
 fn a_turn_claude_ends_as_failed_wakes_its_node_with_the_error_and_asks_the_user_nothing() {
     let slice = Slice::new();
