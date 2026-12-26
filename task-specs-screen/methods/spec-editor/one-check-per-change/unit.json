@@ -1,0 +1,152 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "c4957fd938a0f66323cece0fb4a0f889",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/Cargo.toml",
+          "digest": "b6a9a854fdc7ab9b41fb00f8306211ab"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/md.rs",
+          "digest": "657cff0583f72e91ea2d5be5bc2c0c03"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/md/corpus.rs",
+          "digest": "85948d7d07278c8ed1814c26baf631b5"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/spec_check.rs",
+          "digest": "e91d52e3762b3ef51619a635218b01b4"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/spec_colors.rs",
+          "digest": "9d21e68be3e557b1b847aabd135bc6e5"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/spec_draw.rs",
+          "digest": "0b087347e184ea4009b2482c4f243a1f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/spec_editor.rs",
+          "digest": "f51d98b4d3b289448f23763aeb465395"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/spec_map.rs",
+          "digest": "3d0007f0ca80b37b99d060426fb2323a"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/tests/spec_editor.rs",
+          "digest": "3621e5c1fb126ea3e67e72ea7d926e85"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/client-port/src/client.rs",
+          "digest": "fff2f579c53fc6bb9cab369286684501"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/spec_commands.rs",
+          "digest": "7860a1554af99e863799eb1627febe48"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/spec_editor.rs",
+          "digest": "2814cdbd3773b4526651e0fa27ded256"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/views/spec_actions.rs",
+          "digest": "4806df730c6ba1f5ebba169797da84ab"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/spec-diagrams-and-mockups-are-approved-written-and-validated/scenario.toml",
+          "digest": "07da99ea31d20c4fea38a3b64446a45f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/spec-plan-approved-writes-the-specs-before-the-implementer/scenario.toml",
+          "digest": "120f8dc19bb2743c92699038ccc3533f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/view-model/src/spec_map.rs",
+          "digest": "2b75451914e2a321af176f697fa40a55"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/probata_map.rs",
+          "digest": "f09931d057bfa9caa10671626d4edbd1"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/spec_diff.rs",
+          "digest": "b5264fe4e2f69d304af0b2ed52b4c17e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/spec_edit.rs",
+          "digest": "63f6effbc44ae4b688764dcbe73231b9"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/spec_map.rs",
+          "digest": "e599dc7d675c9601d9e0718dc3515443"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/specs.rs",
+          "digest": "d07db5b4c7d4530b2efa0a4e169f72b8"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/sandbox/src/journey/mod.rs",
+          "digest": "c1b2c4f79220cf79f7cf7c1006409415"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/sandbox/src/journey/specs.rs",
+          "digest": "45080073662bf23dd2e202f157602db4"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/sandbox/src/journey/specs_big.rs",
+          "digest": "f566e241c60a6a571e07eff842984b9c"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "1dd6f58e55ff25fcb8a258a006499545"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/cli-tui/src/tui/tests/spec_editor.rs",
+          "digest": "3621e5c1fb126ea3e67e72ea7d926e85"
+        }
+      ]
+    }
+  ]
+}

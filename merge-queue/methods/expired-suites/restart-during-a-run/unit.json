@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "233809dff5c06b5620d951693509500f",
+      "fingerprint": "893e9c28d9cc34f5cdc7db84a6c9d5ae",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-github/src/domain_merges.rs",
-          "digest": "f34f7eafff13f9f1d88828df62cee86e"
+          "digest": "3bb689f960d7ca557a8aeb83d13039dc"
         },
         {
           "role": "implementation",
@@ -67,6 +67,11 @@
           "digest": "682147bf27bdf7bb31531d7396838937"
         }
       ]
+    },
+    {
+      "fingerprint": "233809dff5c06b5620d951693509500f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f7d2280506c34280fea6e984cb4949bc",
