@@ -276,8 +276,9 @@ pub(super) fn stage(
                 "INSERT INTO task_cancel_reason(task_id,reason) VALUES(?1,?2) ON CONFLICT(task_id) DO UPDATE SET reason=excluded.reason",
                 params![task_id.0, reason])?;
         }
-        for (id, task) in &next.tasks {
-            if let Some(before) = state.tasks.get(id).filter(|before| needs_a_node_again(before, task)) {
+        let written = next.tasks.changes_from(&state.tasks).changed;
+        for id in &written {
+            if let Some(before) = state.tasks.get(*id).filter(|before| needs_a_node_again(before, &next.tasks[*id])) {
                 queue_for_a_node(conn, id, before.state.terminal())?;
             }
         }
@@ -292,7 +293,9 @@ pub(super) fn stage(
         repository::exec(conn, "INSERT INTO command_bodies(revision,command) VALUES(?1,?2)", params![outcome.revision as i64, command])?;
         for request in next
             .requests
-            .keys()
+            .changes_from(&state.requests)
+            .changed
+            .into_iter()
             .filter(|id| !state.requests.contains_key(*id))
         {
             repository::exec(
@@ -301,7 +304,7 @@ pub(super) fn stage(
                 params![at, request.0],
             )?;
         }
-        for (id, task) in next.tasks.iter().filter(|(id, task)| {
+        for (id, task) in written.into_iter().map(|id| (id, &next.tasks[id])).filter(|(id, task)| {
             state.tasks.get(*id).map(|before| before.state) != Some(task.state)
         }) {
             repository::exec(

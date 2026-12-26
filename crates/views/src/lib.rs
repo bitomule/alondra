@@ -90,7 +90,7 @@ pub fn wire(registry: &alondra_engine_ports::Registry) {
 /// The app icon badge: the cards of the Waiting for You queue that ask the user for something, as
 /// `Status::badge` counts them; a card that is only read never counts.
 pub fn inbox_badge(index: &alondra_domain_model::ReadIndex) -> u32 {
-    index.cards().iter().filter(|item| home::asks(item)).count() as u32
+    index.cards().into_iter().filter(|item| home::asks(item)).count() as u32
 }
 /// The counts the status header and the phone's Live Activity show, so they never differ: the index's.
 pub fn activity_counts(context: &RenderContext<'_>) -> alondra_domain_model::ActivityCounts {

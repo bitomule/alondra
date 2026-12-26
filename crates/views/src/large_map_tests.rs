@@ -218,6 +218,33 @@ fn only_a_map_over_the_limit_is_shortened() {
     }
 }
 
+// spec: task-specs-screen/large-maps/too-large-is-refused [unit]
+#[test]
+fn the_limit_counts_the_client_whose_map_takes_the_most() {
+    let change = alondra_domain_model::RequestedChange { id: "r-1".into(), element: format!("scenario:{ADDED}"), title: "A new one".into(), text: "Read it later".into(), user_id: "u".into(), at: 1, orphaned: false };
+    let mut state = of_the_plan();
+    state.tasks.get_mut(&"t-1".into()).unwrap().specs.requested.0 = vec![change];
+    let index = ReadIndex::build(&state);
+    let live = LiveSnapshot::default();
+    let map = large(rules(), files());
+    for lang in [Lang::En, Lang::Es] {
+        let drawn = [Client::Ios, Client::Mac, Client::Tui].map(|client| {
+            let mut view = build("task_specs:t-1", RenderContext { domain: &state, index: &index, live: &live, client, lang, transport: Transport::Loopback, cursor: "", rendered_at: "" }).unwrap();
+            ClientCapabilities::parse("probata_map").unwrap().adapt_view(&mut view, lang);
+            the_map(&view).summary.len()
+        });
+        assert!(drawn[0] < drawn[2], "the terminal also says which key sends: {drawn:?}");
+        let task = &state.tasks[&"t-1".into()];
+        let counted = Views.probata_map_bytes(task, &map, lang);
+        let stage = if lang == Lang::En { "Plan waiting for approval" } else { "Plan por aprobar" };
+        for client in [Client::Ios, Client::Mac, Client::Tui] {
+            let requests = Some(spec_requests::Requests { task, client });
+            let shown = probata_map::build(probata_map::Origin { map: &map, stage: stage.into(), warning: None, summary_actions: vec![], requests }, lang);
+            assert!(counted >= size(&shown), "{client:?} {lang:?}: {counted} counted, {} shown", size(&shown));
+        }
+    }
+}
+
 // spec: task-specs-screen/large-maps/delivery [unit]
 #[test]
 fn the_delivery_of_a_very_large_change_opens_too() {

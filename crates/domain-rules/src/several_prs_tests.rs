@@ -268,7 +268,7 @@ pub(crate) fn observe(s: &mut DomainState, pr: &str, head: &str, state: PrState)
 
 /// Waiting for You, by the id each card is opened with.
 fn cards(s: &DomainState) -> Vec<String> {
-    crate::ReadIndex::build(s).cards().iter().map(|item| {
+    crate::ReadIndex::build(s).cards().into_iter().map(|item| {
         let InboxSubject::Interaction { interaction_id, pr_id } = &item.subject;
         pr_id.as_ref().map_or_else(|| interaction_id.0.clone(), |pr| pr.0.clone())
     }).collect()

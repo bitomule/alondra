@@ -32,7 +32,7 @@ pub(crate) fn end_wait(domain: &mut DomainState, actor: &Actor, task_id: &TaskId
 /// role, which never made that delivery, and of one with no pull request left, recorded or only
 /// opened, whose read could end it: its node, if it rests on that wait, is woken as for any wait that lapsed.
 pub(crate) fn drop_waits_nothing_ends(domain: &mut DomainState) {
-    let over: Vec<TaskId> = domain.tasks.values().filter(|task| task.github_wait.is_some())
+    let over: Vec<TaskId> = domain.unsettled_tasks().filter(|task| task.github_wait.is_some())
         .filter(|task| task.closing() || task.ending.is_some() || task.stages.handover.is_some()
             || (task.opened_prs.is_empty() && domain.task_prs(task).next().is_none()))
         .map(|task| task.id.clone()).collect();

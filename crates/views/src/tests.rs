@@ -6109,7 +6109,7 @@ fn a_reply_on_a_presented_pr_leaves_waiting_for_you_on_every_client_and_a_pause_
             "{client:?}: the user can still write to the result");
     }
     let index = alondra_domain_model::ReadIndex::build(&state);
-    let authorization = index.cards().iter().flat_map(|card| &card.available_actions)
+    let authorization = index.cards().into_iter().flat_map(|card| &card.available_actions)
         .find(|action| action.kind == "authorize_merge").expect("merge availability is decided by the domain");
     assert!(authorization.enabled, "the user may merge anyway, once they confirm");
     let presentation = &state.interactions[&alondra_domain_model::InteractionId::from("d")];

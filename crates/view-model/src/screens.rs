@@ -86,7 +86,7 @@ impl Settled {
 }
 impl RenderContext<'_> {
     /// Waiting for You, in its order, each card with its buttons.
-    pub fn waiting(&self) -> &[InboxItem] {
+    pub fn waiting(&self) -> Vec<&InboxItem> {
         self.index.cards()
     }
     pub fn reading(&self, task: &TaskId) -> Option<&TaskReading> {
@@ -102,7 +102,7 @@ impl RenderContext<'_> {
     pub fn waiting_cards_of(&self, task: &TaskId) -> impl Iterator<Item = &InboxItem> {
         self.reading(task).into_iter().flat_map(|read| &read.waiting).flat_map(|id| {
             let cards = self.index.cards_of(id);
-            if cards.is_empty() { self.index.snoozed_card(id).map(|entry| std::slice::from_ref(&entry.card)).unwrap_or_default() } else { cards }
+            if cards.is_empty() { self.index.snoozed_card(id).map(|entry| &entry.card).into_iter().collect() } else { cards }
         })
     }
     /// The task a node works for: its latest open one, or else its latest.

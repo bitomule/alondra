@@ -18,7 +18,7 @@ pub(super) fn refresh_absorbed_outcomes(domain: &mut DomainState, before: &Domai
 }
 
 pub(super) fn request_outcome(domain: &DomainState, request: &RequestId) -> DoneCard {
-    let mut tasks: Vec<&Task> = domain.tasks.values().filter(|t| &t.request_id == request).collect();
+    let mut tasks = domain.tasks_of_request(request);
     tasks.sort_by(|a, b| a.revision.cmp(&b.revision).then_with(|| a.id.cmp(&b.id)));
     let mut seen = BTreeSet::new();
     let resolved: Vec<(&Task, &Task)> = tasks.iter().flat_map(|task| outcome_tasks(domain, task).into_iter().map(move |outcome| (*task, outcome)))

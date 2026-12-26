@@ -330,22 +330,25 @@ pub(crate) fn current_pr_targets(domain: &DomainState, task: &TaskId, targets: &
 /// after its merge, a reopening) takes its Request back, so open work never sits under a Request the
 /// lists consider completed.
 pub(crate) fn reopen_requests_with_open_tasks(domain: &mut DomainState) {
-    let with_open_task: BTreeSet<&RequestId> = domain.tasks.values().filter(|task| !task.over()).map(|task| &task.request_id).collect();
-    domain.requests.update_where(
-        |_, request| (request.closed || request.cleared) && with_open_task.contains(&request.id),
-        |_, request| {
-            request.closed = false;
-            request.withdrawn = false;
-            request.answer = None;
-            request.cleared = false;
-        },
-    );
+    let ended: BTreeSet<RequestId> = domain.open_tasks().filter_map(|task| domain.requests.get(&task.request_id))
+        .filter(|request| request.closed || request.cleared)
+        .map(|request| request.id.clone()).collect();
+    for id in ended {
+        let request = domain.requests.get_mut(&id).expect("found above");
+        request.closed = false;
+        request.withdrawn = false;
+        request.answer = None;
+        request.cleared = false;
+    }
 }
 /// A message to the orchestrator that made tasks is done once the last of them ends: nobody
 /// is left to close it, since `close_request` waits for its tasks.
 pub(crate) fn close_finished_messages(domain: &mut DomainState) {
-    let ended = open_requests_with_every_task_over(domain);
-    domain.requests.update_where(|_, request| request.message && !request.closed && ended.contains(&request.id), |_, request| request.closed = true);
+    for id in open_requests_with_every_task_over(domain) {
+        if domain.requests[&id].message {
+            domain.requests.get_mut(&id).expect("listed above").closed = true;
+        }
+    }
 }
 /// A Request gets another Task only while it has none, once all of its Tasks are over, or in
 /// the same orchestrator batch that created the ones it has.
@@ -477,7 +480,7 @@ pub(crate) fn close_delivered_plans(domain: &mut DomainState, before: &DomainSta
 /// What each task of the request delivered, when every one of them finished and together they
 /// marked done every point of every plan approved for it.
 pub(crate) fn delivered_plans_summary(domain: &DomainState, request: &RequestId) -> Option<String> {
-    let mut tasks: Vec<&Task> = domain.tasks.values().filter(|t| &t.request_id == request).collect();
+    let mut tasks = domain.tasks_of_request(request);
     let carried_on: BTreeSet<&TaskId> = tasks.iter().filter_map(|t| t.continues.as_ref()).collect();
     tasks.retain(|t| !carried_on.contains(&t.id));
     if tasks.iter().any(|t| t.state != TaskState::Done) {
@@ -512,18 +515,17 @@ pub(crate) fn marked_every_point(domain: &DomainState, task: &Task, checklist: &
 /// Open Requests that have Tasks and none of them still open: only the orchestrator moves them
 /// on, by closing them or creating their next Tasks.
 pub(crate) fn open_requests_with_every_task_over(domain: &DomainState) -> BTreeSet<RequestId> {
-    let mut open: BTreeSet<&RequestId> = BTreeSet::new();
-    let mut ended: BTreeSet<&RequestId> = BTreeSet::new();
-    for task in domain.tasks.values() {
-        // Continuations belong to this request and are visited by this loop; only an absorption
-        // needs to resolve work outside it.
-        let successors_over = !domain.task_absorptions.contains_key(&task.id)
-            || outcome_tasks(domain, task).iter().all(|task| task.over());
-        if task.over() && successors_over { &mut ended } else { &mut open }.insert(&task.request_id);
-    }
-    ended.into_iter()
-        .filter(|id| !open.contains(id) && domain.requests.get(*id).is_some_and(|r| !r.closed))
-        .cloned()
+    let with_open_task: BTreeSet<&RequestId> = domain.open_tasks().map(|task| &task.request_id).collect();
+    // Continuations belong to the same request; only an absorption needs to resolve work outside it.
+    let ended = |task: &&Task| task.over()
+        && (!domain.task_absorptions.contains_key(&task.id) || outcome_tasks(domain, task).iter().all(|task| task.over()));
+    domain.open_requests()
+        .filter(|request| !with_open_task.contains(&request.id))
+        .filter(|request| {
+            let tasks = domain.tasks_of_request(&request.id);
+            !tasks.is_empty() && tasks.iter().all(ended)
+        })
+        .map(|request| request.id.clone())
         .collect()
 }
 pub(crate) fn request_of_scope<'a>(domain: &'a DomainState, scope: &Scope) -> Option<&'a Request> {
@@ -734,7 +736,7 @@ pub(crate) fn resume_waiting_nodes(domain: &mut DomainState, before: &DomainStat
     let mut restamped = vec![];
     let mut notified = vec![];
     // Only a task that waited before the command can resume.
-    for b in before.tasks.values().filter(|b| b.state == TaskState::WaitingDependency) {
+    for b in before.unsettled_tasks().filter(|b| b.state == TaskState::WaitingDependency) {
         let Some(t) = domain.tasks.get(&b.id) else { continue };
         if told == Some(&t.id) || (t.dependencies.is_empty() && untold_waits(t).next().is_none()) {
             continue;
@@ -802,7 +804,7 @@ const END_TURN_TO_WAIT: &str = "End your turn; Alondra tells you when that wait 
 /// moves onto it, or ends with its result when it is already over. A state an older version
 /// stored with such a wait is repaired by the first command that reads it.
 pub(crate) fn take_cancelled_out_of_waits(domain: &mut DomainState, command: &Command, effects: &mut Vec<DomainEffect>) {
-    let waits: BTreeSet<(TaskId, TaskId)> = domain.tasks.values()
+    let waits: BTreeSet<(TaskId, TaskId)> = domain.unsettled_tasks()
         .filter(|t| t.started && !t.state.terminal())
         .flat_map(|t| t.dependencies.iter()
             .filter(|id| domain.tasks.get(*id).is_some_and(Task::cancelled))
@@ -1125,13 +1127,14 @@ pub(crate) fn withdraw_cancelled_requests(domain: &mut DomainState, before: &Dom
     if !matches!(actor, Actor::User { .. }) {
         return;
     }
-    let requests: BTreeSet<RequestId> = before.tasks.values()
-        .filter(|t| !t.cancelled() && !t.started && t.agent_id.is_none() && domain.tasks.get(&t.id).is_some_and(Task::cancelled))
+    let requests: BTreeSet<RequestId> = domain.tasks.changes_from(&before.tasks).changed.into_iter()
+        .filter(|id| domain.tasks[*id].cancelled())
+        .filter_map(|id| before.tasks.get(id))
+        .filter(|t| !t.cancelled() && !t.started && t.agent_id.is_none())
         .map(|t| t.request_id.clone())
         .collect();
     for request_id in requests {
-        if domain.tasks.values().any(|t| t.request_id == request_id && domain.task_absorptions.contains_key(&t.id)) { continue; }
-        if !domain.tasks.values().filter(|t| t.request_id == request_id).all(Task::cancelled) {
+        if domain.tasks_of_request(&request_id).iter().any(|t| !t.cancelled() || domain.task_absorptions.contains_key(&t.id)) {
             continue;
         }
         if let Some(request) = domain.requests.get_mut(&request_id).filter(|r| !r.closed) {
@@ -1154,8 +1157,8 @@ pub(crate) fn left_open(domain: &DomainState, i: &Interaction, t: &TaskId) -> bo
 /// has the answers. A delivery the user accepted or a PR already merged stays.
 pub(crate) fn withdraw_deliveries_asked_after(domain: &mut DomainState, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
     let cards = TaskCards::new(domain);
-    let asked: Vec<(TaskId, InteractionId)> = domain.tasks.values()
-        .filter(|t| !t.over() && cards.asked_aside(&t.id))
+    let asked: Vec<(TaskId, InteractionId)> = domain.open_tasks()
+        .filter(|t| cards.asked_aside(&t.id))
         .filter_map(|t| {
             let p = domain.interactions.get(t.final_presentation.as_ref()?)?;
             (!domain.accepted(p) && !domain.settled(t, p)).then(|| (t.id.clone(), p.id.clone()))
@@ -1182,8 +1185,7 @@ pub(crate) fn withdraw_deliveries_asked_after(domain: &mut DomainState, effects:
 /// the delivery is stale and is on its way to present the new head: the push that moves the
 /// head retires the delivery without a second notice, which would only make it present twice.
 pub(crate) fn withdraw_deliveries_behind_their_targets(domain: &mut DomainState, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
-    let behind: Vec<(TaskId, InteractionId, String, bool)> = domain.tasks.values()
-        .filter(|t| !t.over())
+    let behind: Vec<(TaskId, InteractionId, String, bool)> = domain.open_tasks()
         .filter_map(|t| {
             let p = domain.interactions.get(t.final_presentation.as_ref()?)?;
             let sent_back = matches!(domain.handed_back(p), Some(Instruction::Conflicts | Instruction::Changes));
@@ -1226,8 +1228,7 @@ pub(crate) fn withdraw_deliveries_behind_their_targets(domain: &mut DomainState,
 /// leaves work nobody reviewed: the acceptance never covered it, and nothing would ever merge or
 /// close it. The task is in progress again until its node presents that pull request.
 pub(crate) fn go_on_with_prs_opened_after_acceptance(domain: &mut DomainState, before: &DomainState, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
-    let opened: Vec<(TaskId, InteractionId, String)> = domain.tasks.values()
-        .filter(|t| !t.over() && t.ending.is_none())
+    let opened: Vec<(TaskId, InteractionId, String)> = domain.open_tasks()
         .filter_map(|t| {
             let p = domain.interactions.get(t.final_presentation.as_ref()?)?;
             let pr = domain.undelivered_pr(t)?;
@@ -1273,8 +1274,7 @@ pub(crate) fn feedback_on_approved_plan(domain: &mut DomainState, actor: &Actor,
 /// A card that replaces the current final delivery withdraws it as `Withdraw` does: the task is
 /// in progress again, never left delivered with nothing for the user to act on.
 pub(crate) fn hand_back_replaced_deliveries(domain: &mut DomainState, lifecycles: &mut Lifecycles) -> Result<()> {
-    let replaced: Vec<(TaskId, InteractionId)> = domain.tasks.values()
-        .filter(|t| !t.over())
+    let replaced: Vec<(TaskId, InteractionId)> = domain.open_tasks()
         .filter_map(|t| {
             let p = domain.interactions.get(t.final_presentation.as_ref()?)?;
             p.withdrawn.then(|| (t.id.clone(), p.id.clone()))
@@ -1294,7 +1294,10 @@ pub(crate) fn hand_back_replaced_deliveries(domain: &mut DomainState, lifecycles
 /// leave as it is: it stays with the user until the node is gone.
 /// What the user allowed in a task lasts only while it is open.
 pub(crate) fn forget_what_ended_tasks_allowed(domain: &mut DomainState) {
-    domain.tasks.update_where(|_, task| task.over() && !task.allowed.is_empty(), |_, task| task.allowed.clear());
+    let over: Vec<TaskId> = domain.unsettled_tasks().filter(|task| task.over() && !task.allowed.is_empty()).map(|task| task.id.clone()).collect();
+    for id in over {
+        domain.tasks.get_mut(&id).expect("listed above").allowed.clear();
+    }
 }
 /// The tasks and cards a command has written so far: those of `next` that differ from `before`.
 pub(crate) struct Written {
@@ -1386,8 +1389,8 @@ pub(crate) fn retire_cards_of_ended_tasks(domain: &mut DomainState, before: &Dom
 pub(crate) fn wrap_up_step(domain: &mut DomainState, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
     let revision = domain.revision + 1;
     let cards = TaskCards::new(domain);
-    let ids: Vec<TaskId> = domain.tasks.values()
-        .filter(|t| !t.over() && !cards.blockers(&t.id) && !cards.unanswered(&t.id))
+    let ids: Vec<TaskId> = domain.open_tasks()
+        .filter(|t| !cards.blockers(&t.id) && !cards.unanswered(&t.id))
         .map(|t| t.id.clone())
         .collect();
     let mut told = false;
@@ -1442,9 +1445,8 @@ fn owes_work_with_no_node(domain: &DomainState, t: &Task, lifecycles: &mut Lifec
 /// user.
 pub(crate) fn cancel_orphan_reviewers(domain: &mut DomainState, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<bool> {
     let orphans: Vec<TaskId> = domain
-        .tasks
-        .values()
-        .filter(|b| !b.over() && !b.blocks.is_empty() && !domain.finished(b))
+        .open_tasks()
+        .filter(|b| !b.blocks.is_empty() && !domain.finished(b))
         .filter(|b| b.pending_user_inputs.is_empty())
         .filter(|b| !b.blocks.iter().any(|a| domain.tasks.get(a).is_some_and(|a| !a.over() && !domain.finished(a))))
         .map(|b| b.id.clone())
@@ -1628,7 +1630,7 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
     validate_new_request_outcomes(&next, domain)?;
     let ended_before = open_requests_with_every_task_over(domain);
     for request_id in open_requests_with_every_task_over(&next).into_iter().filter(|id| !ended_before.contains(id)) {
-        let tasks: Vec<&Task> = next.tasks.values().filter(|t| t.request_id == request_id).collect();
+        let tasks = next.tasks_of_request(&request_id);
         let last = tasks.iter().copied().find(|t| !domain.tasks.get(&t.id).is_some_and(Task::over)).or_else(|| tasks.first().copied());
         if let Some(task) = last {
             effects.push(DomainEffect::RequestTasksOver { request_id, task_id: task.id.clone() });
@@ -1673,10 +1675,12 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
         effects.clear();
         outside.map(|line| vec![line.to_owned()]).unwrap_or_default()
     };
+    next.keep_open_work();
     let checked = next.validate_change(domain);
     // Where the invariants are checked, the check of what the command changed must agree with the
     // check of the whole domain on every command that runs.
     if (cfg!(test) || alondra_domain_model::invariants::checked()) && domain.validate().is_ok() {
+        assert!(next.open_work_is_whole(), "{:?}: the open work the next command reads is not all there is", envelope.command);
         assert_eq!(checked.is_ok(), next.validate().is_ok(), "{:?}: the check of what it changed and the check of the whole domain disagree: {checked:?}", envelope.command);
     }
     checked?;

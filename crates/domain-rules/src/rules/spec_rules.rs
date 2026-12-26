@@ -243,8 +243,8 @@ pub(crate) fn request_spec_change(domain: &mut DomainState, actor: &Actor, task_
 /// working on it nor one it hands over to for that change: nobody can settle them any more, so
 /// they are dropped instead of holding the task's delivery for good.
 pub(crate) fn drop_undrafted_spec_changes(domain: &mut DomainState) {
-    let undrafted: Vec<TaskId> = domain.tasks.values()
-        .filter(|task| task.stages.staged && !task.over())
+    let undrafted: Vec<TaskId> = domain.open_tasks()
+        .filter(|task| task.stages.staged)
         .filter(|task| task.specs.amendments.iter().any(|a| a.state == AmendmentState::Requested && !drafter_owed(task, &a.id)))
         .map(|task| task.id.clone())
         .collect();
