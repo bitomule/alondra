@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "558225b92662083600dbf4484f0431a3",
+      "fingerprint": "d7ddd301f92e33993ca84683db50638c",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "child",
           "id": "task-specs-screen/navigation/captures",
-          "digest": "c2072782bbd844ccbd92bdbb39b5b9a596584661e78787ddd2954d680ec12f3a"
+          "digest": "b901b413e7c61934e37022d575ec160cf941e98152e0276a0ee61672b35db7ee"
         },
         {
           "role": "child",
@@ -30,6 +30,11 @@
           "role": "child",
           "id": "task-specs-screen/navigation/diagrams-drawn",
           "digest": "fd0a6ace5248f080053832524dcf48990aec4c38cb7d830235130f78394d1f64"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/diff-tab",
+          "digest": "486d8c3d2e090d849abeb188c8c5c1b814cb75ee806563fbaedf5d83b5b2389f"
         },
         {
           "role": "child",
@@ -73,8 +78,18 @@
         },
         {
           "role": "child",
+          "id": "task-specs-screen/navigation/no-blind-approval-in-terminal",
+          "digest": "1a4fedbc4b4288232fec3775efaa3cf29658b411e9f731a592f643b6655ddb26"
+        },
+        {
+          "role": "child",
           "id": "task-specs-screen/navigation/open-and-close",
           "digest": "0e60dfd2aba18a5d4535b998a4ffc027cdcb7a2a2dc19ef777d9a70035387433"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/plan-card-in-terminal",
+          "digest": "e1c8626a2270e51c932102103ece3a280d64d4a1935a0e824acce272a4401269"
         },
         {
           "role": "child",
@@ -92,11 +107,21 @@
           "digest": "a62d7c46e453adb9bf0bc6a37a3346389a1efcedffa25901efb6616306ead5aa"
         },
         {
+          "role": "child",
+          "id": "task-specs-screen/navigation/walks-the-rest-of-the-project",
+          "digest": "a7451343d9077bbfa0e3bc0dc79e00c3f36d5cf7010a4e4b1e97a163bf1afa6a"
+        },
+        {
           "role": "parent",
           "id": "rule",
           "digest": "4fd50584413ccfced8c4368cdf1d318ed8e4e639f50aff698b45845806ebabaa"
         }
       ]
+    },
+    {
+      "fingerprint": "558225b92662083600dbf4484f0431a3",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "45b2bde3f8bf3545fbdbe1235b2bdbfa",
