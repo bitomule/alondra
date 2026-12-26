@@ -86,6 +86,10 @@ Swift 6.4, they resolve to the old `swiftpkg_xctest_dynamic_overlay` repository 
 The first build downloads Bazel, the Rust toolchain and the crates: several minutes. The
 repository does not read any remote build cache unless you pass `--config=buildbuddy`.
 
+To see why a build missed the cache, add `--config=diagnose`: it writes `bazel-remote-grpc.log` and
+`execution_log.binpb.zst` at the root of the checkout, which git ignores. The second one holds the
+environment of every action, so read it before you share it.
+
 Third-party crates and test crates compile from scratch and are cached, so a second checkout reuses
 the first's. The libraries and binaries of this repository compile incrementally: an edit after the
 first build recompiles only what changed in each crate it reaches. Their state takes about 7 GB inside

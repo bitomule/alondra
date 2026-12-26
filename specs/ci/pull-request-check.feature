@@ -2,13 +2,15 @@
 @decision:ci-builds-the-spec-validator-from-the-pull-request
 Feature: A pull request is checked against its specs
   The check GitHub requires before a pull request merges into main is one job named "CI". It
-  compiles the spec validator "alondra-spec" with Bazel, through bazelisk and the "ci" configuration
-  that uses no remote cache, from the tree of the pull request itself, and runs "alondra-spec
-  validate", which runs no test and writes nothing: it ends with 0 only when every suite and
-  judgment the specs list is recorded as valid for that tree and every file the pull request changes
-  is covered by a spec. Nothing of musts is downloaded or run.
-  The job holds no secret and can publish nothing. That build, and a release's, refuses a dependency
-  change that left "MODULE.bazel.lock" behind.
+  compiles the spec validator "alondra-spec" with Bazel, through bazelisk and the "ci" configuration,
+  from the tree of the pull request itself, and runs "alondra-spec validate", which runs no test and
+  writes nothing: it ends with 0 only when every suite and judgment the specs list is recorded as
+  valid for that tree and every file the pull request changes is covered by a spec. Nothing of musts
+  is downloaded or run.
+  A pull request whose branch lives in this repository, and a manual run, hold one secret: a key that
+  reads the remote cache and cannot write to it. A pull request from a fork holds none and uses no
+  remote cache. The job can publish nothing. That build, and a release's, refuses a dependency change
+  that left "MODULE.bazel.lock" behind.
 
   @id:one-job-named-ci @unit
   Scenario: One job named CI
@@ -22,7 +24,7 @@ Feature: A pull request is checked against its specs
     Given the steps of the job "CI"
     When they are read in order
     Then the first checks out the pull request with "actions/checkout"
-    And a later step runs "bazelisk build --config=ci //crates/alondra:alondra-spec" in that checkout
+    And a later step runs "python3 tools/ci/check_build.py //crates/alondra:alondra-spec" in that checkout, which builds that target with bazelisk and the "ci" configuration
     And the last step runs, in that checkout, the "alondra-spec" that build produced with the arguments "validate --base HEAD^1", so its exit code is the job's
 
   @id:pinned-rust @unit
@@ -39,13 +41,22 @@ Feature: A pull request is checked against its specs
     Then it contains neither "musts" nor "MUSTS"
 
   @id:holds-no-privilege @unit
-  Scenario: The job holds no secret and publishes nothing
+  Scenario: The job can publish nothing
     Given the workflow ".github/workflows/ci.yml"
     When it is read
     Then its permissions are exactly "contents: read" and no job widens them
-    And it names no secret and is not started by "pull_request_target"
+    And it is not started by "pull_request_target"
     And its only action is "actions/checkout" pinned to a 40-character commit, with "persist-credentials" false
     And the job has a "timeout-minutes"
+
+  @id:key-only-for-own-branches @unit
+  Scenario: Only a branch of this repository or a manual run gets the cache key
+    Given the workflow ".github/workflows/ci.yml"
+    When it is read
+    Then the only secret it names is "BUILDBUDDY_API_KEY", in one step
+    And that step gets it only when the event is "workflow_dispatch" or the pull request's head repository is this repository, and an empty text otherwise
+    And that step writes it to a file under "RUNNER_TEMP" that only the runner's user can read, and writes no file when it is empty
+    And the job names the environment "pull-request" with "deployment" false
 
   @id:stale-module-lock-refused @unit
   Scenario: A dependency change without its lock is refused
