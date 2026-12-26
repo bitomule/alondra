@@ -1,9 +1,11 @@
+// implements: edit-notice/providers
 import { query, type CanUseTool, type ElicitationResult, type HookCallback, type OnElicitation, type Options, type Query, type SDKUserMessage, type PermissionResult, type SpawnOptions, type SpawnedProcess } from '@anthropic-ai/claude-agent-sdk/core';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { isAbsolute, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import type { OrchestratorProfile, WorkerProfile } from './bootstrap.js';
 import { nodeVeto } from './node-veto.js';
+import { askNotice, claudeNoticeHooks } from './edit-notice.js';
 import { fitValue, framingProblem, hasToolUse, jsonEvidence, MAX_DECISION_BYTES, MAX_DIAGNOSTIC_BYTES, type Decision, type DecisionKind } from './frame.js';
 
 export type { Failure, Observation, DecisionRequest } from './host-session.js';
@@ -246,7 +248,7 @@ export class Session {
           permissionPrompts: 'host',
           canUseTool: this.permissions.request,
           onElicitation: this.permissions.elicitation,
-          hooks: { PreToolUse: [veto, { matcher: 'Bash', hooks: [this.permissions.folder] }] },
+          hooks: { PreToolUse: [veto, { matcher: 'Bash', hooks: [this.permissions.folder] }], ...claudeNoticeHooks(env, config.cwd) },
           disallowedTools: withoutSelfWake(config.worker?.disallowed_tools),
           ...(config.worker && {
             plugins: config.worker.plugins.map((path) => ({ type: 'local' as const, path })),
@@ -255,6 +257,8 @@ export class Session {
             ...(config.worker.effort && { effort: config.worker.effort }),
           }),
         };
+    // What the checkout holds before the session is not its agent's to be told about.
+    if (!profile) void askNotice(env, { event: 'started', cwd: config.cwd });
     const options: Options = {
       ...permissions,
       cwd: config.cwd,
