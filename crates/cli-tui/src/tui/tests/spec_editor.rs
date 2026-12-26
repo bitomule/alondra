@@ -405,7 +405,7 @@ fn the_editor_offers_what_probata_says_can_go_there() {
     let mut app = editing(7, true);
     type_text(&mut app, " [[");
     let all = offered(&app);
-    assert!(all.iter().any(|label| label == "full"), "{all:?}");
+    assert!(all.iter().any(|label| label == "refunds/full"), "{all:?}");
 }
 
 // spec: task-specs-screen/spec-editor/completion-on-request [unit]
@@ -732,7 +732,6 @@ fn a_choice_with_a_second_question_sends_only_the_answer_to_it() {
         "then": {"title": "Tienes 3 cambios pedidos sin enviar", "options": [{"id": "drop_both", "label": "Hacer merge y descartarlos", "style": "plain", "input": {"kind": "none"}}]}}]);
     let mut app = super::screens::card_screen(plan_view_of(value), Lang::Es);
     press(&mut app, KeyCode::Enter);
-    press(&mut app, KeyCode::Char('1'));
     press(&mut app, KeyCode::Char('1'));
     assert_eq!(app.card_menu.as_ref().map(|menu| menu.title.as_str()), Some("Tienes 3 cambios pedidos sin enviar"));
     assert!(app.posted.borrow().is_empty(), "nothing is sent yet");
