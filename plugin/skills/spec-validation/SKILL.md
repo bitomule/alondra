@@ -41,14 +41,15 @@ methods in `probata.toml`. A rule's id is its title as a slug after its parents'
 <!-- implements: command-runs/run-and-wake/guide-hands-waits-to-alondra -->
 <!-- implements: spec-cli/run-component/guides-run-pending-once -->
 
-`alondra spec run`, with no component, handed to Alondra with `run_command`
+`alondra spec run`, once and with no component, handed to Alondra with `run_command`
 (`["alondra", "spec", "run"]`), and end your turn: Alondra wakes you with its output when it
 ends. Never wait for it with sleep, until, tail or repeated checks. It runs every test that holds
 no pass, shares the results and prints a `✓` or `✗` line for each check; nothing to run prints
 nothing. Never loop over components yourself.
 
 Never record that a test passed: the ledger says it, and `record_validation` refuses it
-(`pass_from_the_ledger`). A test that fails is a finding.
+(`pass_from_the_ledger`). A test that fails is a finding. Adequacy (whether a passing test really
+checks its rule) is not listed either: never record it as `adequate`.
 
 ## 2. Read the tests of the work
 
@@ -89,7 +90,8 @@ checked, plainly.
 `record_validation` takes `results`, a list of 1 to 100 items, each with the fields of a single
 record (`subject`, `check`, `verdict`, and `reasoning`, `nearest_wrong`, `output` or `evidence`
 where its check asks for them). Always send the results in `results`, also when there is one.
-Judge every rule of a component first; then record all their results in one call. Alondra checks
+Judge every rule of a component (every scenario of a spec, or every suite) first; then record all
+their results in one call. Alondra checks
 the whole list before it stores anything: when any item is wrong nothing is recorded and its
 refusal names every wrong item by position and subject, so fix them all and send the whole list
 again. What you did not record does not count, and an unmet check sends the work back only once
@@ -97,8 +99,8 @@ it is recorded: record every result, met or not, before you end your turn. `verd
 `unmet`, or `incomplete` with why in `reasoning` when it could not be judged (a tool missing, a
 file you cannot open): incomplete is never a failure and never a pass.
 
-`record_validation` writes your judgments and compositions to the ledger from your checkout:
-never run `alondra spec record` for what you record with it. Its answer names every entry it
+`record_validation` writes the ledger entry of each judgment and composition into your checkout,
+in a Probata project too: never run `alondra spec record` for what you record with it. Its answer names every entry it
 could not write and why: fix that and send the call again.
 
 ## 4. Look at the scope
