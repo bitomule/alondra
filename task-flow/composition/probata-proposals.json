@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "5756bfbce32239eb3f6cef8e221969a9",
+      "fingerprint": "2466ac28e60899a17b7e3b6da167263d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -74,7 +74,7 @@
         {
           "role": "child",
           "id": "task-flow/probata-proposals/the-card-shows-the-text",
-          "digest": "c33e08ab38ccbdbff658f81261a1749c4bb8f1cfffc8d574235bc2723c95b3f2"
+          "digest": "4b1dd3029f7d800087a74c9a8bb84ba64d2e8fe21bb08c12d9cefb016093edd2"
         },
         {
           "role": "parent",
@@ -82,6 +82,11 @@
           "digest": "49c029304d9ad5d43df60a99d405afa9e391c82279fe1a669bea4a8740638945"
         }
       ]
+    },
+    {
+      "fingerprint": "5756bfbce32239eb3f6cef8e221969a9",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d9541c47f594647b2cff99ff8300700a",
