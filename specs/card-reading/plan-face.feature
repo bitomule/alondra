@@ -27,6 +27,13 @@ Feature: A plan card says its plan on its face
     When its card is built in Spanish
     Then its message lists the first five points and then "y 3 más"
 
+  @id:long-text-is-cut @unit
+  Scenario: Long prose and long points are cut
+    Given a plan card whose plan tells a paragraph of 400 characters and lists a point of 150
+    When its card is built
+    Then its message shows the first 279 characters of the paragraph followed by "…"
+    And it shows the first 99 characters of the point followed by "…"
+
   @id:nothing-to-approve @unit
   Scenario: A plan with nothing to read offers no approval
     Given a plan card whose plan holds only a heading and a code block
