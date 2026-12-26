@@ -144,6 +144,7 @@ for line in sys.stdin:
             continue
         result = fixture.get('rateLimits', {'accountId': 'fixture-workspace', 'ordinaryUsageAllowed': True, 'rateLimits': {'primary': {'usedPercent': 10, 'windowDurationMins': 300, 'resetsAt': 4102444800}, 'secondary': {'usedPercent': 20, 'windowDurationMins': 10080, 'resetsAt': 4102444800}}, 'rateLimitsByLimitId': None})
     elif method == 'model/list': result = model_list(fixture)
+    elif method == 'configRequirements/read': result = fixture.get('configRequirements', {'requirements': None})
     elif method == 'hooks/list': result = {'data': [{'cwd': cwd, 'hooks': hook_entries(launch_hooks()), 'warnings': [], 'errors': []} for cwd in message.get('params', {}).get('cwds', [])]}
     elif method == 'thread/backgroundTerminals/list': result = {'data': [], 'nextCursor': None}
     elif method == 'thread/items/list': result = {'data': [{'turnId': child_turn, 'item': {'type': 'agentMessage', 'id': 'child-final', 'phase': 'final_answer', 'text': 'Managed native child public result'}}], 'nextCursor': None}
