@@ -21,6 +21,13 @@ Feature: An author reads the views of a change before summarizing it
     When its author calls "spec_view" with the reference "github-reads"
     Then the answer holds only views of the component "github-reads"
 
+  @id:from-the-worktree @unit
+  Scenario: A draft of many files is read from the worktree
+    Given a task whose worktree holds 158 draft files in its scratch folder
+    When its author calls "spec_view" with the path of each one and its "source"
+    Then the views are the same as when the author sends the text of each file
+    And a source that names no file refuses the call naming "files[N].source"
+
   @id:problems @unit
   Scenario: A draft the engine cannot read comes back as its problems
     Given a draft of "specs/github-reads/polling.feature" whose last line, the 12th, is "Scenari: Quiet"

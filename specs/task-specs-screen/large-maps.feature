@@ -1,0 +1,77 @@
+@spec:task-specs-screen.large-maps
+@decision:a-map-shows-what-changes-and-always-opens
+Feature: The map of a very large change of specs opens on every client
+  A screen of Alondra holds at most 744 KB, because an answer to the iPhone and the Mac travels
+  whole. A change that moves a thousand scenarios to other components takes more than that with every
+  step written out, though almost nothing of it says anything new.
+
+  When the whole map takes more than 700 KB, what stays the same is shortened and what changes is
+  shown in full. A scenario that is unchanged or only moved keeps its title, its mark, where it was
+  and its state, and its spec says once that those steps are the same. A map of up to 700 KB is shown
+  whole, as before. A change that would not fit even so is refused when it is proposed, so a card
+  never leads to a screen that cannot be opened.
+
+  Background:
+    Given a Probata project and a plan that moves 1000 scenarios of 3 components to 20 new ones in 158 files, changes the "Then" of the scenario "Quiet pull requests", adds the scenario "A new one" and removes "An old one"
+
+  @id:opens-on-every-client @unit
+  Scenario Outline: The specs of 158 files open on every client
+    When the <client> opens the specs from the plan's card
+    Then the answer holds the map and takes at most 744 KB
+    And its tree holds the 1000 moved scenarios, the changed one, the new one and the removed one, each by its title and with its mark
+
+    Examples:
+      | client                       |
+      | terminal                     |
+      | Mac app on the same Mac      |
+      | iPhone app through the relay |
+
+  @id:what-is-shortened @unit
+  Scenario: What stays the same keeps its title and where it was
+    When the map of that plan is built in English
+    Then the node of a moved scenario holds its title, the mark "~" with "moved" and "Before" with its previous reference, and holds no step, no example, no method and no diagram
+    And the node of its spec says once "The steps of the scenarios that are unchanged or only moved are the same and are not shown"
+    And the scenarios of a spec are listed under it in the tree, and not again inside its node
+    And the changed lines of a file are in the group "Files", and not again in the node of its spec
+
+  @id:spanish-words @unit
+  Scenario: The notice follows the user's language
+    When the map of that plan is built in Spanish
+    Then the node of a spec with moved scenarios says «Los pasos de los escenarios que no cambian o solo se mueven son los mismos y no se muestran»
+
+  @id:changes-stay-whole @unit
+  Scenario: What changes is never shortened
+    When the map of that plan is built
+    Then the node of "Quiet pull requests" holds the steps it had and the steps it has now
+    And the node of "A new one" holds all its steps, and the node of "An old one" holds the steps it had
+    And the counts of the summary are the ones Probata gave
+
+  @id:small-maps-stay-whole @unit
+  Scenario Outline: Only a map over the limit is shortened
+    Given a plan whose whole map takes <bytes> bytes
+    When its map is built
+    Then the steps of its unchanged scenarios are <shown>
+
+    Examples:
+      | bytes  | shown    |
+      | 716800 | shown    |
+      | 716801 | left out |
+
+  @id:delivery @unit
+  Scenario: The delivery of a very large change opens too
+    Given the final delivery that builds that plan, where every scenario names a test and 5 files that implement it, and one moved scenario has the state "failed" with its reason
+    When its map is built
+    Then it takes at most 744 KB, and every scenario the delivery still has holds its state
+    And the failed one holds its reason, its tests and its files, and a moved one that passed holds neither tests nor files
+
+  @id:too-large-is-refused @unit
+  Scenario Outline: A change whose map cannot fit is refused when it is proposed
+    Given a change of 1500 new scenarios whose map takes more than 700 KB after it is shortened
+    When its agent calls "<tool>" with it
+    Then the call is refused with "specs_too_large", with the size of the map and the limit of 700 KB, and says to propose the change in parts
+    And the task holds nothing new and no card is raised
+
+    Examples:
+      | tool              |
+      | propose_specs     |
+      | propose_amendment |
