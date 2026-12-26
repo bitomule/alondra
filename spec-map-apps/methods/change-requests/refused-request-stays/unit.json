@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "398d709dd4fd5c5e0a29a8ba9737399a",
+      "fingerprint": "7e1b8ef271beb8e146cea781783ace88",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -203,6 +203,11 @@
         },
         {
           "role": "implementation",
+          "id": "apple/Testing/MacSnapshots/Tests/SnapshotWindow.swift",
+          "digest": "48d5a72b477a983d5636d17ab6863ae0"
+        },
+        {
+          "role": "implementation",
           "id": "apple/Testing/Snapshots/Support/ScreenReader.swift",
           "digest": "aa5f86a30fb8aeeba25c75ddfbbc23d1"
         },
@@ -277,6 +282,11 @@
           "digest": "9dea19bfa74530626969c17a4c0409f5"
         }
       ]
+    },
+    {
+      "fingerprint": "398d709dd4fd5c5e0a29a8ba9737399a",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "b09c717f9e4f5b0c0fab5d61db681dfb",
