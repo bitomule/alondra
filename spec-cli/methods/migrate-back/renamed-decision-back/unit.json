@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "8b92f812669018d6977a28ab86b4e0d6",
+      "fingerprint": "711c3a382c5d4e5477fbf1e6b7116cc0",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "crates/spec-cli/Cargo.toml",
-          "digest": "4793f744e86ae8203adef6c8b8fc87b7"
+          "digest": "d99ed7b7bc0ec4338839a7f888a1eb28"
         },
         {
           "role": "implementation",
@@ -97,6 +97,11 @@
           "digest": "630359869c231c64e36923ffc4e538c0"
         }
       ]
+    },
+    {
+      "fingerprint": "8b92f812669018d6977a28ab86b4e0d6",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "458146536287fb04f58e1d938bbf201d",
@@ -405,11 +410,6 @@
     },
     {
       "fingerprint": "2a2ee8e719fdf14ef07b014d0318e56c",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "05717c2cbd1efd34578fb93a6e0ac27d",
       "verdict": "met",
       "evidence": []
     }

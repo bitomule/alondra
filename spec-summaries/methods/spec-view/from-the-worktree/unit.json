@@ -1,0 +1,72 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "7201cf0073e19e5c6a30d70b6b95e155",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/Cargo.toml",
+          "digest": "37d4be5b5907d366f2f36550937af13d"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/card_language.rs",
+          "digest": "34a38b3567377174498871d2a12086d1"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/spec_views.rs",
+          "digest": "9d3e8631f9f9453233241e99e9d80483"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/spec_card.rs",
+          "digest": "258dc97b06321fbacc87024f63301674"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/spec_summary.rs",
+          "digest": "bf95b2da092a498d594f8064ad7960d9"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/src/probata_reading.rs",
+          "digest": "ac61d9f95c6dfdd47a8da71df393c28b"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/spec_summary.rs",
+          "digest": "d28a3d169d2034eb7eeb5da29ba79c96"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/sandbox/src/journey/spec_change.rs",
+          "digest": "c427cb04fc3ba9c357d531ab6f69498d"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "108ff6fe3f7aae12d1ca7fe4c1616e72"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/daemon-server/src/domain_bootstrap/spec_source_calls_tests.rs",
+          "digest": "2a318a9a13b3098005ffa71d6957e503"
+        }
+      ]
+    }
+  ]
+}

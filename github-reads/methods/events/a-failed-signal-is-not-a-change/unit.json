@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "5ade48c0ca233975259e9e3da4aacc0c",
+      "fingerprint": "253532967eaab16d6b0d25b947ef2bdf",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "apple/Contract/Sources/ViewModels.swift",
-          "digest": "399dcfe9c37c29309273e83c984692ad"
+          "digest": "13a38de5c9865b2f89844cdca9b36247"
         },
         {
           "role": "implementation",
@@ -39,7 +39,7 @@
         {
           "role": "implementation",
           "id": "apple/macOS/Workspace/MacServiceWorkspace.swift",
-          "digest": "3c761454f414cc0c5029f2937d5a23a0"
+          "digest": "c47473467a466d19b9a858e8e1be2c5c"
         },
         {
           "role": "implementation",
@@ -164,7 +164,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/lib.rs",
-          "digest": "3ac99a43b302d4ef7a61caf76e628828"
+          "digest": "8a892be400e566745002c79386d874cd"
         },
         {
           "role": "implementation",
@@ -262,6 +262,11 @@
           "digest": "7eb153ddd1eac82811f81abdb1466e30"
         }
       ]
+    },
+    {
+      "fingerprint": "5ade48c0ca233975259e9e3da4aacc0c",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "3bcd3fcbcc9c1cd2759285528df8c26c",
@@ -570,11 +575,6 @@
     },
     {
       "fingerprint": "d764f56a11edba47f379fab2e13cec95",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "05ff2d9e6b7c291b593ae22db57d5950",
       "verdict": "met",
       "evidence": []
     }
