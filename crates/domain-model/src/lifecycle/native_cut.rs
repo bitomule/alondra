@@ -89,7 +89,7 @@ impl DomainState {
         }
         let asked = self.lifecycle_journal.get(task).is_some_and(|journal| interrupted(journal, turn));
         if asked && !matches!(cut, NativeCut::Transient { .. }) {
-            return self.finish_observed_turn(task, generation, turn, Some(TurnEnd::Interrupted), false, None, true, effects, lifecycles);
+            return self.finish_observed_turn(task, generation, turn, Some(TurnEnd::Interrupted), None, false, None, true, effects, lifecycles);
         }
         let mut retries = self.tasks[task].native_retries.clone().unwrap_or_default();
         retries.due = None;
@@ -114,9 +114,9 @@ impl DomainState {
         };
         self.set_native_retries(task, retries);
         if end.is_some() {
-            return self.finish_observed_turn(task, generation, turn, end, false, None, true, effects, lifecycles);
+            return self.finish_observed_turn(task, generation, turn, end, None, false, None, true, effects, lifecycles);
         }
-        self.finish_observed_turn(task, generation, turn, Some(TurnEnd::Interrupted), false, None, true, effects, lifecycles)?;
+        self.finish_observed_turn(task, generation, turn, Some(TurnEnd::Interrupted), None, false, None, true, effects, lifecycles)?;
         if let Some(text) = tell {
             self.tell_after_cut(task, text, lifecycles)?;
         }
