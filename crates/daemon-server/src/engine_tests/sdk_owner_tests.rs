@@ -1,3 +1,4 @@
+// implements: task-flow
 //! The SDK owner's journeys that go through alondrad: an answer delivered to the node, a
 //! button pressed in a client, the context a view shows.
 use alondra_engine_admission::AdmissionOf as _;
