@@ -13,13 +13,12 @@ use alondra_engine_kernel::domain_runtime::DomainRuntime;
 use alondra_store_sqlite::Sqlite;
 use std::time::Instant;
 
-/// How much more a command may cost on the realistic HOME than on the small one. A ratchet: each
-/// change that takes a walk over the whole domain out of a command lowers it, towards 3.
-const MOST_TIMES: f64 = 4.0;
+/// How much more a command may cost on the realistic HOME than on the small one.
+const MOST_TIMES: f64 = 3.0;
 
 /// How many more bytes a TellNode may allocate for each task the domain holds. Bytes allocated are
 /// counted, so the check gives the same answer whatever else the Mac is doing.
-const MOST_BYTES_PER_EXTRA_TASK: u64 = 2_500;
+const MOST_BYTES_PER_EXTRA_TASK: u64 = 1_250;
 
 /// How many times a command and the read index after it may look at each task of the domain to find
 /// the task of a node, however many nodes run.
@@ -153,7 +152,7 @@ fn report(times: &[(f64, f64)], commands_per_round: usize) -> String {
 
 // spec: daemon-memory/command-cost/tell-time-independent-of-domain-size [unit]
 #[test]
-fn telling_a_running_node_allocates_at_most_2_5_kb_more_per_extra_task_on_the_realistic_home() {
+fn telling_a_running_node_allocates_at_most_1_25_kb_more_per_extra_task_on_the_realistic_home() {
     let (mut small, mut large) = (Opened::new(&SMALL), Opened::new(&REALISTIC));
     small.tell(REALISTIC.running);
     large.tell(REALISTIC.running);
@@ -176,7 +175,7 @@ fn telling_a_running_node_allocates_at_most_2_5_kb_more_per_extra_task_on_the_re
 
 // spec: daemon-memory/command-cost/question-time-independent-of-domain-size [unit]
 #[test]
-fn asking_and_answering_a_question_costs_at_most_four_times_more_on_the_realistic_home() {
+fn asking_and_answering_a_question_costs_at_most_three_times_more_on_the_realistic_home() {
     let (mut small, mut large) = (Opened::new(&SMALL), Opened::new(&REALISTIC));
 
     let (ratio, times) = median_ratio(&mut small, &mut large, 10, |opened| opened.ask_and_answer(10));
@@ -200,7 +199,7 @@ fn telling_one_of_60_sdk_nodes_looks_at_each_task_at_most_10_times_to_find_the_t
     eprintln!("TellNode on {} SDK nodes: {} looks for the command and {} for the read index", REALISTIC.running, after_command - before, looks - (after_command - before));
 
     assert_eq!(index.slots().len(), REALISTIC.running, "every node of its own works");
-    assert!(after_command - before >= tasks, "the command settles the slots on this thread, where the looks are counted");
+    assert!(after_command - before >= REALISTIC.running as u64, "the command settles the slots on this thread, where the looks are counted");
     assert!(looks <= MOST_LOOKS_PER_TASK * tasks, "{looks} looks at {tasks} tasks to find the task of a node, at most {MOST_LOOKS_PER_TASK} per task");
 }
 
@@ -280,15 +279,26 @@ fn a_change_that_breaks_an_invariant_is_refused_on_the_realistic_home() {
 #[test]
 #[ignore = "a measurement: prints how long TellNode takes on HOMEs of 100, 600 and 2,300 tasks"]
 fn print_the_time_of_a_command_by_domain_size() {
-    let commands = std::env::var("COMMANDS").ok().and_then(|n| n.parse().ok()).unwrap_or(200);
+    /// What else the Mac does slows most rounds of a busy moment, not the fastest one.
+    const ROUND: usize = 20;
+    let commands: usize = std::env::var("COMMANDS").ok().and_then(|n| n.parse().ok()).unwrap_or(200);
     let sizes: Vec<usize> = std::env::var("TASKS").map(|list| list.split(',').filter_map(|n| n.parse().ok()).collect()).unwrap_or_else(|_| vec![SMALL.tasks, 600, REALISTIC.tasks]);
     for shape in sizes.into_iter().map(|tasks| if tasks == SMALL.tasks { SMALL } else { scaled(tasks) }) {
         let mut opened = Opened::new(&shape);
         opened.tell(REALISTIC.running);
         eprintln!("measuring {} tasks", shape.tasks);
         let (cpu, wall) = (cpu_seconds(), Instant::now());
-        opened.tell(commands);
+        let mut rounds: Vec<f64> = (0..commands.div_ceil(ROUND)).map(|_| {
+            let before = cpu_seconds();
+            opened.tell(ROUND);
+            (cpu_seconds() - before) * 1000.0 / ROUND as f64
+        }).collect();
         let (cpu, wall) = (cpu_seconds() - cpu, wall.elapsed().as_secs_f64());
-        eprintln!("{} tasks: {commands} TellNode, {:.2} ms of processor and {:.2} ms elapsed each", shape.tasks, cpu * 1000.0 / commands as f64, wall * 1000.0 / commands as f64);
+        let told = rounds.len() * ROUND;
+        rounds.sort_by(f64::total_cmp);
+        eprintln!(
+            "{} tasks: {told} TellNode, {:.2} ms of processor and {:.2} ms elapsed each; by rounds of {ROUND}, {:.2} ms in the fastest and {:.2} in the median",
+            shape.tasks, cpu * 1000.0 / told as f64, wall * 1000.0 / told as f64, rounds[0], rounds[rounds.len() / 2]
+        );
     }
 }

@@ -3122,7 +3122,7 @@ fn present_train(s: &mut DomainState) -> Result<CommandOutcome, DomainError> {
 }
 
 fn pr_cards(s: &DomainState) -> Vec<PrId> {
-    ReadIndex::build(s).cards().iter().filter_map(|item| {
+    ReadIndex::build(s).cards().into_iter().filter_map(|item| {
         let InboxSubject::Interaction { pr_id, .. } = &item.subject;
         pr_id.clone()
     }).collect()

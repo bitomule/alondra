@@ -1,5 +1,6 @@
 use super::*;
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InboxCounts {
@@ -339,8 +340,8 @@ impl DomainState {
     }
     /// A delivery of several PRs is one card per PR still open, each offering only that PR's
     /// merge, so the user reviews and merges each apart. Any other card stands for itself.
-    pub fn pr_cards(&self, item: &InboxItem) -> Vec<InboxItem> {
-        let whole = || vec![item.clone()];
+    pub fn pr_cards<'a>(&self, item: &'a InboxItem) -> Vec<Cow<'a, InboxItem>> {
+        let whole = || vec![Cow::Borrowed(item)];
         let InboxSubject::Interaction { interaction_id, pr_id: None } = &item.subject else { return whole() };
         let Some(interaction) = self.interactions.get(interaction_id) else { return whole() };
         let InteractionPayload::Delivery { targets, .. } = &interaction.payload else {
@@ -360,7 +361,8 @@ impl DomainState {
             return whole();
         }
         if open.is_empty() { return if self.is_merged_pr_report(interaction) { whole() } else { vec![] }; }
-        open.into_iter().filter_map(|(pr_id, _)| self.card_for_pr(item, pr_id)).collect()
+        if prs.len() == 1 { return whole(); }
+        open.into_iter().filter_map(|(pr_id, _)| self.card_for_pr(item, pr_id)).map(Cow::Owned).collect()
     }
 
     pub fn card_for_pr(&self, item: &InboxItem, pr_id: &PrId) -> Option<InboxItem> {

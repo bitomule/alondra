@@ -13,7 +13,7 @@ pub(super) fn build(key: &str, context: &RenderContext<'_>) -> Result<View, Buil
     if focus.is_some_and(|id| !plain_id(id)) {
         return Err(BuildError::InvalidKey);
     }
-    let mut roots: Vec<&InboxItem> = context.waiting().iter().collect();
+    let mut roots: Vec<&InboxItem> = context.waiting();
     if let Some(focus) = focus {
         if let Some(index) = roots.iter().position(|item| public_id(item) == focus) {
             roots.rotate_left(index);

@@ -180,8 +180,7 @@ impl DomainState {
     /// The cards the user can act on, by task.
     pub fn acting(&self) -> BTreeMap<TaskId, CardRef> {
         let cards = TaskCards::new(self);
-        self.tasks
-            .values()
+        self.open_tasks()
             .filter_map(|t| match self.attention_given(t, &cards) {
                 Attention::Act(card) => Some((t.id.clone(), card)),
                 _ => None,

@@ -70,6 +70,11 @@ impl TaskSlot {
         self.host
     }
 
+    /// A turn waits for the gate's word, or keeps the place in the queue a pause took it from.
+    pub(crate) fn holds_a_wait(&self) -> bool {
+        self.waits.is_some() || self.kept_since.is_some()
+    }
+
     /// A turn of the task waits for the gate's word, whether or not it owns a slot.
     pub fn waits(&self) -> bool {
         self.waits.is_some()
@@ -208,7 +213,7 @@ pub(super) struct OpenNodeTasks<'a>(BTreeMap<&'a AgentId, Vec<&'a Task>>);
 impl<'a> OpenNodeTasks<'a> {
     pub(super) fn new(state: &'a DomainState) -> Self {
         let mut open = Self::default();
-        for task in state.tasks.values().inspect(|_| crate::measure::task_read()) {
+        for task in state.unsettled_tasks().inspect(|_| crate::measure::task_read()) {
             open.add(task);
         }
         open
@@ -329,10 +334,11 @@ impl DomainState {
     /// Settles which tasks own a slot after a step, and which wait for a turn: one that works gets
     /// a slot, and only one that ended or waits for another task loses it.
     pub fn settle_slots(&mut self, revision: Revision) {
-        let index = self.fact_index();
-        let settled: Vec<(TaskId, Option<Revision>, Demand)> = self.tasks.values()
+        let tasks: Vec<&Task> = self.unsettled_tasks().collect();
+        let index = self.fact_index_of(&tasks);
+        let settled: Vec<(TaskId, Option<Revision>, TaskSlot, Option<TurnHold>)> = tasks.into_iter()
             .filter(|task| task.owns_slot() || !task.slot.is_empty() || !task.closing() || !task.command_runs.is_empty())
-            .map(|task| {
+            .filter_map(|task| {
                 let orchestrator = task.agent_id.is_some() && task.agent_id == self.orchestrator_session;
                 let since = if task.over() || task.archived || orchestrator {
                     None
@@ -342,18 +348,30 @@ impl DomainState {
                 } else {
                     task.slot_since.filter(|_| !self.waits_for_other_tasks(&task.id))
                 };
-                (task.id.clone(), since, self.slot_demand_in(&index, task))
+                let demand = self.slot_demand_in(&index, task);
+                let let_go = demand == Demand::Paused && task.slot.waits() && task.turn_held == Some(TurnHold::Slot);
+                let turn_held = task.turn_held.filter(|_| !let_go);
+                let mut slot = task.slot.clone();
+                slot.settle(demand);
+                (since != task.slot_since || slot != task.slot || turn_held != task.turn_held).then(|| (task.id.clone(), since, slot, turn_held))
             })
             .collect();
         drop(index);
-        for (id, since, demand) in settled {
+        for (id, since, slot, turn_held) in settled {
             let task = self.tasks.get_mut(&id).expect("listed above");
-            if demand == Demand::Paused && task.slot.waits() && task.turn_held == Some(TurnHold::Slot) {
-                task.turn_held = None;
-            }
             task.slot_since = since;
-            task.slot.settle(demand);
+            task.slot = slot;
+            task.turn_held = turn_held;
         }
+    }
+
+    /// Whether settling the slots would change nothing in the tasks `unsettled_tasks` leaves out.
+    #[doc(hidden)]
+    pub fn settled_tasks_stay_so(&self) -> bool {
+        let unsettled: BTreeSet<&TaskId> = self.unsettled_tasks().map(|task| &task.id).collect();
+        let index = self.fact_index();
+        self.tasks.values().filter(|task| !unsettled.contains(&task.id))
+            .all(|task| self.slot_demand_in(&index, task) == Demand::Nothing && !runs_commands(task))
     }
 
     fn waits_for_other_tasks(&self, task: &TaskId) -> bool {

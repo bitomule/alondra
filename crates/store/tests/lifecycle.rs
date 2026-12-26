@@ -4672,6 +4672,39 @@ fn a_transaction_on_a_cached_connection_replays_none_of_the_events_already_commi
 }
 
 #[test]
+fn a_tell_neither_counts_the_history_nor_looks_up_the_pending_inputs_again() {
+    const TOLD: usize = 300;
+    let (fixture, task) = told(TOLD);
+    let cache = AggregateCache::default();
+    let mut tx = cached(&fixture.connection, &cache);
+    tell(&mut tx, &task, "warm");
+    tx.commit().unwrap();
+
+    let before = measure::counts();
+    for n in 0..5 {
+        let mut tx = cached(&fixture.connection, &cache);
+        tell(&mut tx, &task, &format!("next-{n}"));
+        tx.commit().unwrap();
+    }
+    let next = measure::counts() - before;
+    assert_eq!((next.history_counts, next.input_checks), (0, 0), "nothing else wrote since the last tell");
+    assert_eq!(*seen(&fixture.connection, &cache, &task), *replayed(&fixture.connection, &task));
+}
+
+#[test]
+fn an_event_gone_from_the_middle_of_the_history_refuses_the_cached_aggregate() {
+    let (fixture, task) = told(20);
+    let cache = AggregateCache::default();
+    seen(&fixture.connection, &cache, &task);
+    fixture.connection.set_db_config(rusqlite::config::DbConfig::SQLITE_DBCONFIG_ENABLE_TRIGGER, false).unwrap();
+    fixture.connection.execute("DELETE FROM lifecycle_events WHERE task_id=?1 AND revision=5", [task.0.as_str()]).unwrap();
+    fixture.connection.set_db_config(rusqlite::config::DbConfig::SQLITE_DBCONFIG_ENABLE_TRIGGER, true).unwrap();
+
+    let tx = cached(&fixture.connection, &cache);
+    assert!(tx.load(&task).is_err(), "a history that lost an event is not read from the cache");
+}
+
+#[test]
 fn a_pending_input_gone_from_the_store_refuses_the_cached_aggregate() {
     let (fixture, task) = told(20);
     let cache = AggregateCache::default();
