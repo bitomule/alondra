@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "fa7181286cb3aaf9821b0ede27a544b4",
+      "fingerprint": "6517f86413d51cba763e7dbc6ff96fdc",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -15,6 +15,11 @@
           "role": "implementation",
           "id": "crates/cli/src/doctor/checks.rs",
           "digest": "6849aab349b8b808f38a690ad6db3ebf"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli/src/doctor/system.rs",
+          "digest": "2569cdc52e12ff6afb9a429013c1caea"
         },
         {
           "role": "implementation",
@@ -79,7 +84,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/lib.rs",
-          "digest": "fd4ea8c774937f476d647f6fa30e7561"
+          "digest": "4fff295f24cadd18be1fce6dced98eb2"
         },
         {
           "role": "implementation",
@@ -198,6 +203,11 @@
         },
         {
           "role": "implementation",
+          "id": "crates/system/src/launch_worktree.rs",
+          "digest": "6ca3fe5d0c47bcdeb0e98b11b8ce71cc"
+        },
+        {
+          "role": "implementation",
           "id": "crates/system/src/volume_adoption.rs",
           "digest": "935287b55b0591a1ec01b72a452f6b38"
         },
@@ -227,6 +237,11 @@
           "digest": "c115783fdd5b9c42af8a4c82f28c291d"
         }
       ]
+    },
+    {
+      "fingerprint": "fa7181286cb3aaf9821b0ede27a544b4",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "c807794cd7253a193c80775475bda07f",

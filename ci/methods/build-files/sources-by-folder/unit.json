@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "63b012a29a97c78e4ecc4010b6c0d88b",
+      "fingerprint": "05d58ba145c6d6d606ea0313702677d7",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,42 +24,37 @@
         {
           "role": "implementation",
           "id": "Makefile",
-          "digest": "879f6d4db09a66d9143107183b026f89"
+          "digest": "eb4536da45f62b2b7932f2bc96f2d34b"
         },
         {
           "role": "implementation",
           "id": "apple/BUILD.bazel",
-          "digest": "fd1b0337c60c3e1e7ae280375692e7d5"
+          "digest": "01ab29a9a6565ac675e9d877ae1453e8"
         },
         {
           "role": "implementation",
           "id": "apple/Design/BUILD.bazel",
-          "digest": "8d1e25203e86ec657cf8bcd5c738634b"
-        },
-        {
-          "role": "implementation",
-          "id": "apple/Features/BUILD.bazel",
-          "digest": "df774bf51846e1bce18a717f72efcf34"
+          "digest": "206d225ee582ac88b33d8dc5ecb288ae"
         },
         {
           "role": "implementation",
           "id": "apple/Testing/Fixtures/BUILD.bazel",
-          "digest": "a838e2e5314293c5d958a4f78ab0e007"
+          "digest": "2b86dafbb700293190618aa113adb0e7"
         },
         {
           "role": "implementation",
           "id": "apple/Testing/MacSnapshots/BUILD.bazel",
-          "digest": "ebdca7197cb8ae8346e0a8d55bae4fd8"
+          "digest": "c337b028700e98ba32ea3b8ff942f6b2"
         },
         {
           "role": "implementation",
           "id": "apple/Testing/Snapshots/BUILD.bazel",
-          "digest": "9618bb567033ec066794444911cecb57"
+          "digest": "c965771ca5d09e858746556fd7ca3165"
         },
         {
           "role": "implementation",
           "id": "apple/iOS/UI/BUILD.bazel",
-          "digest": "8590c6720095a7e194a88266d8a60285"
+          "digest": "6cf4f31cd866281011a8e27a0f3dc942"
         },
         {
           "role": "implementation",
@@ -153,6 +148,11 @@
         },
         {
           "role": "implementation",
+          "id": "tools/tests/test_release_config.py",
+          "digest": "1384b815a5338203ef0323f213d3c706"
+        },
+        {
+          "role": "implementation",
           "id": "tools/tests/test_repo_tree_exclusions.py",
           "digest": "a021f99ce4c1dcd2b2074349081315ce"
         },
@@ -177,6 +177,11 @@
           "digest": "47622ada51e140b55733128aaf53ae01"
         }
       ]
+    },
+    {
+      "fingerprint": "63b012a29a97c78e4ecc4010b6c0d88b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d6d98890d13cb1b33bd09a181c4d7fc6",

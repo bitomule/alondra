@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "1066cad84b16b81f305eff3bcf43741f",
+      "fingerprint": "4f471fc723626d5956eb836c02a2ea3e",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "Makefile",
-          "digest": "879f6d4db09a66d9143107183b026f89"
+          "digest": "eb4536da45f62b2b7932f2bc96f2d34b"
         },
         {
           "role": "implementation",
@@ -68,6 +68,11 @@
         },
         {
           "role": "implementation",
+          "id": "tools/tests/test_release_config.py",
+          "digest": "1384b815a5338203ef0323f213d3c706"
+        },
+        {
+          "role": "implementation",
           "id": "tools/tests/test_repo_tree_exclusions.py",
           "digest": "a021f99ce4c1dcd2b2074349081315ce"
         },
@@ -92,6 +97,11 @@
           "digest": "17654c7cd99bb15bf9f83d1c24cbc7c8"
         }
       ]
+    },
+    {
+      "fingerprint": "1066cad84b16b81f305eff3bcf43741f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ce2ad0e0f17b8bdccd594df582647271",

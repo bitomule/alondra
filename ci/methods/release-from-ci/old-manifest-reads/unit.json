@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "eefdd7e35a6892508e66b68a2d3379d6",
+      "fingerprint": "5401072bc4c63ae9c6b642ab50d4dc77",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -15,11 +15,6 @@
           "role": "contract",
           "id": "specs/spec-engine/surface.txt",
           "digest": "ea7b74c2101b1db38857ada33783fce8"
-        },
-        {
-          "role": "implementation",
-          "id": ".github/workflows/warm-remote-cache.yml",
-          "digest": "142aa8c40686dd1a34349f7fb133d66a"
         },
         {
           "role": "implementation",
@@ -88,18 +83,28 @@
         },
         {
           "role": "implementation",
+          "id": "docs/ci.md#Pull request checks > Credentials and releases",
+          "digest": "b540d68e295de56cf344cc938c107a12"
+        },
+        {
+          "role": "implementation",
           "id": "docs/on-your-mac.md#What Alondra does on your Mac > Programs installed and started",
           "digest": "252dc56e24598fa1a8ae5fce5f234d60"
         },
         {
           "role": "implementation",
           "id": "docs/releasing.md",
-          "digest": "118bf285290788067ffd3670c0329cb3"
+          "digest": "350eb0a098158f1331731a186b661c11"
         },
         {
           "role": "implementation",
           "id": "tools/BUILD.bazel",
           "digest": "d92210674ff8781de57cbbf4690a0f4b"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/tests/test_release_config.py",
+          "digest": "1384b815a5338203ef0323f213d3c706"
         },
         {
           "role": "implementation",
@@ -127,6 +132,11 @@
           "digest": "a91b6d0c22d39451b6843b13e1432321"
         }
       ]
+    },
+    {
+      "fingerprint": "eefdd7e35a6892508e66b68a2d3379d6",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "e01eb078341481c451ef4a90430a8735",
@@ -435,11 +445,6 @@
     },
     {
       "fingerprint": "9dcd43ca27b562a343c291f063c2e6e3",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "83293c16688a994c62584018eef2ac8c",
       "verdict": "met",
       "evidence": []
     }

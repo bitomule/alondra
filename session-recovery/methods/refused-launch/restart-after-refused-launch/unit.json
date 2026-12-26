@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "bfc183303cbe01eb69148b8b84944711",
+      "fingerprint": "172a0d0ab45a41c67ea4074c7e66e0c0",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -55,6 +55,11 @@
           "role": "implementation",
           "id": "crates/domain-rules/src/card_contract_tests.rs",
           "digest": "744a602ac5fc64c00de8c78ff3a1383e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-doubles/src/agent_host.rs",
+          "digest": "b43b43ec569cc2a3d8bb9e2260848187"
         },
         {
           "role": "implementation",
@@ -179,7 +184,7 @@
         {
           "role": "implementation",
           "id": "crates/views/src/tasks.rs",
-          "digest": "d36bc90a881cb808ce3134a9435ac25f"
+          "digest": "2165164b6bd24337b601c9ee646f00ba"
         },
         {
           "role": "implementation",
@@ -207,6 +212,11 @@
           "digest": "ff42a08c69ed9b5ecf9ee8431b76926f"
         }
       ]
+    },
+    {
+      "fingerprint": "bfc183303cbe01eb69148b8b84944711",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "c7ebfb59587ecec5e3cbcd74d46a1d9f",
@@ -515,11 +525,6 @@
     },
     {
       "fingerprint": "71e41dc69d3a0ba44a4230d92dce25ec",
-      "verdict": "unmet",
-      "evidence": []
-    },
-    {
-      "fingerprint": "3bd7b4b4c0d8ab47ee3b60a105c6bc73",
       "verdict": "unmet",
       "evidence": []
     }

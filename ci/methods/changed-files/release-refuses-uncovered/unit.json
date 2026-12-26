@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "474e4718aaa0dcece15cb46c50b9efa9",
+      "fingerprint": "a9bbb39c80d9050695f1f31d4acb5fac",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -68,6 +68,11 @@
         },
         {
           "role": "implementation",
+          "id": "tools/tests/test_release_config.py",
+          "digest": "1384b815a5338203ef0323f213d3c706"
+        },
+        {
+          "role": "implementation",
           "id": "tools/tests/test_repo_tree_exclusions.py",
           "digest": "a021f99ce4c1dcd2b2074349081315ce"
         },
@@ -89,9 +94,14 @@
         {
           "role": "test",
           "id": "deploy/brew/tests/test_ci_release.py",
-          "digest": "3733a86fef2d0a020bdb23efa1038e11"
+          "digest": "f10087deed9ae52735afff8f9e8af8d9"
         }
       ]
+    },
+    {
+      "fingerprint": "474e4718aaa0dcece15cb46c50b9efa9",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d60110ffd59d9a8dc479e3cf07203b15",
