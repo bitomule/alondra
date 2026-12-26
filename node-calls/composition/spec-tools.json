@@ -1,0 +1,87 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "c7fa6da5a22dd90b1c129c5a791e6ddb",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "node-calls/spec-tools/spec-run-counts-among-the-commands-of-its-task",
+          "digest": "24984766f4c1d1ecc28b3d9c1c3765121f4cdbc6aa0b80c7dff514cd425a5310"
+        },
+        {
+          "role": "child",
+          "id": "node-calls/spec-tools/spec-run-narrowed-to-a-component",
+          "digest": "987f26928b7902013a85b3984dc63429061d542b10d7371d8415b47a67b815e9"
+        },
+        {
+          "role": "child",
+          "id": "node-calls/spec-tools/spec-run-records-what-the-command-line-records",
+          "digest": "87c51800f6c7cbb52661771f5a519971827be6c36140d4dfc536c81c2b91db55"
+        },
+        {
+          "role": "child",
+          "id": "node-calls/spec-tools/spec-run-tells-the-agent-what-failed",
+          "digest": "6ddcb63a63be5d197d6f06a04abc18caa471fcf34e0fd82507aed14839632a78"
+        },
+        {
+          "role": "child",
+          "id": "node-calls/spec-tools/spec-validate-carries-the-warnings-of-alondra-s-own-engine",
+          "digest": "0494604410e357d87a54fabd7006ae4a9d964b5315a8de3df2b331f97533339e"
+        },
+        {
+          "role": "child",
+          "id": "node-calls/spec-tools/spec-validate-keeps-a-long-list-short",
+          "digest": "5d7e695a4f9635dff5d230feac93b81b299ddf5fcd8b2b479dc500808e52ccf4"
+        },
+        {
+          "role": "child",
+          "id": "node-calls/spec-tools/spec-validate-lists-what-is-left",
+          "digest": "dd7377ac9c5c18f3a4dfbe545c168912904138204501b04b555791b0c34974b2"
+        },
+        {
+          "role": "child",
+          "id": "node-calls/spec-tools/spec-validate-names-what-it-cannot-read",
+          "digest": "7d2af7834aa570e51e5975c08ec038cba8bab5a797e2800b30abee02dd4d9aa3"
+        },
+        {
+          "role": "child",
+          "id": "node-calls/spec-tools/spec-validate-narrowed-to-a-component",
+          "digest": "8f4283e94e86c9fa87b8bf1084c3e0d8883a08afa1906e7f2a8d38f220b0dc87"
+        },
+        {
+          "role": "child",
+          "id": "node-calls/spec-tools/spec-validate-on-a-worktree-with-everything-validated",
+          "digest": "8fa947559acf99204e74c92e71ec2b4af1662054745fc6b061dddb7509809acb"
+        },
+        {
+          "role": "child",
+          "id": "node-calls/spec-tools/the-author-of-a-task-in-stages-runs-no-tests",
+          "digest": "d4e6014b62284076b29921e970ce67737d22c0a00f6eec70149aeb4ae6e5d84c"
+        },
+        {
+          "role": "child",
+          "id": "node-calls/spec-tools/the-spec-tools-refuse-a-folder-that-is-not-of-the-task",
+          "digest": "c623c8a45518192c5c8da303f15f2dcee22d8857785f7459f73c03000d6d53e2"
+        },
+        {
+          "role": "child",
+          "id": "node-calls/spec-tools/the-spec-tools-work-in-another-worktree-of-the-task",
+          "digest": "3f94c96860ad9cb4a24b47b0d7a5f6d28af0815c1afae90af05d05aff0e10cb7"
+        },
+        {
+          "role": "child",
+          "id": "node-calls/spec-tools/the-tools-an-agent-loads-stay-within-their-size",
+          "digest": "b99d938329948d7cb153d0214fc5e7d966ce80d445a3d98f52bdcd6c5f00649d"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "eebc4b86c19ed97ce4aa8deba1956abadd1be51e658020ef613ae7972edf6518"
+        }
+      ]
+    }
+  ]
+}
