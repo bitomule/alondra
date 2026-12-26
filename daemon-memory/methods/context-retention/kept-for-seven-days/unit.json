@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "611abdf4d65f26ecfd887b3ee302900a",
+      "fingerprint": "1ba143c34bbb40b1b68a50b7490c5c50",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -13,8 +13,8 @@
         },
         {
           "role": "implementation",
-          "id": "crates/daemon-server/src/views/live_memory_tests.rs",
-          "digest": "5fdbef26caf1d06cc469196bcfb2af89"
+          "id": "crates/domain-model/src/open_work.rs",
+          "digest": "b35e24984edd47b3a40724dba022d581"
         },
         {
           "role": "implementation",
@@ -62,6 +62,11 @@
           "digest": "b70120136fd882761ad02f09dc06e5d7"
         }
       ]
+    },
+    {
+      "fingerprint": "611abdf4d65f26ecfd887b3ee302900a",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "824765bcfbf1a2e68fd274d2c2fd1971",
