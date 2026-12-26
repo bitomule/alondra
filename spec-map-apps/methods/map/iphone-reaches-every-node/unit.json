@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "13b7f086ef323ccf8d8bfd157f2b3d40",
+      "fingerprint": "3f51a399098f160e96ab7824ac0d995e",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "apple/Contract/Sources/SpecMap.swift",
-          "digest": "49e0904d4c1700cc7a1f4d2ccf7361fe"
+          "digest": "34a1b356342273f7e650479104c55014"
         },
         {
           "role": "implementation",
@@ -84,7 +84,7 @@
         {
           "role": "implementation",
           "id": "apple/Features/Sources/SpecMap/ChangeRequest.swift",
-          "digest": "a6683fc5adbc649454021ce37d467727"
+          "digest": "6c38f40fd9e8b099870f140cef334e96"
         },
         {
           "role": "implementation",
@@ -194,7 +194,7 @@
         {
           "role": "implementation",
           "id": "apple/Testing/Fixtures/SpecMapMac.swift",
-          "digest": "36c07f1a414ba9ccdc5fa3f041dd598f"
+          "digest": "5e4a5ffd8376c1c7ce63b42708907134"
         },
         {
           "role": "implementation",
@@ -277,6 +277,11 @@
           "digest": "777f46c622df6473d78ecf4ce81f8896"
         }
       ]
+    },
+    {
+      "fingerprint": "13b7f086ef323ccf8d8bfd157f2b3d40",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
