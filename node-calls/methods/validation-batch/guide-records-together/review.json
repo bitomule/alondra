@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f2b6da7a5d2bfd973bfb025141abb123",
+      "fingerprint": "15e449d404d7042c75b39d37630dd490",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "code",
           "id": "crates/daemon-server/src/domain_api.rs",
-          "digest": "10c68d40bbc306b0dd2fbcc9230e3a7e"
+          "digest": "4facd8a1bdca74733560ed5c9362240c"
         },
         {
           "role": "code",
@@ -24,7 +24,7 @@
         {
           "role": "code",
           "id": "plugin/skills/spec-validation/SKILL.md#Validating a task against its specs > How to record: together, in one call",
-          "digest": "ece1a03455063e68179aac34836716ea"
+          "digest": "46f2efaabaf8a8911e11a0aa404956a2"
         },
         {
           "role": "criteria",
@@ -42,6 +42,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "f2b6da7a5d2bfd973bfb025141abb123",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "98cf84d7f051ac422d1b3d714bea1d75",
