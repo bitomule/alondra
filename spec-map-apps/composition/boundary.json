@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "461b3612c4c1aee6184d2451aaf460d2",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-map-apps/boundary/never-calls-the-daemon",
+          "digest": "80484058560ddcd1b3d784bca1c95e16b967aec291eca36494a8edf7bf67c3dd"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
