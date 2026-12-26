@@ -9,6 +9,7 @@ use crate::principal::Principal;
 use alondra_engine_ports::journal::{StoreError, TransportIdentity};
 use alondra_engine_ports::Runtime;
 use alondra_engine_ports::domain_api::Lane;
+use alondra_engine_ports::github_reads::{Moment, since};
 pub(crate) use crate::reply::status_for;
 use std::path::Path as FsPath;
 use alondra_domain_model::*;
@@ -972,11 +973,6 @@ fn answered(outcome: Result<Value, DomainError>) -> Response {
     }
 }
 
-/// `work` of a delivery, its calls to GitHub counted as the deliveries'.
-fn delivering<F: std::future::Future>(work: F) -> impl std::future::Future<Output = F::Output> {
-    alondra_engine_ports::github_limit::counted_as(alondra_engine_ports::github_limit::Origin::Deliveries, work)
-}
-
 /// Whether the final delivery `interaction` is already stored. Sending it again checks nothing:
 /// the store answers it as already recorded, or refuses it when it holds something else.
 fn final_delivery_stored(domain: &dyn Runtime, interaction: &InteractionId) -> bool {
@@ -1026,6 +1022,8 @@ fn delivery_fingerprint(token: &str, envelope: &CommandEnvelope) -> String {
 struct Steps {
     delivery: Option<String>,
     started: clock::Instant,
+    /// What was read of GitHub before it says nothing of what the node presents.
+    presented: Moment,
 }
 
 impl Steps {
@@ -1038,7 +1036,7 @@ impl Steps {
         if let Some(delivery) = &delivery {
             log!("{delivery}: checking");
         }
-        Self { delivery, started: clock::instant() }
+        Self { delivery, started: clock::instant(), presented: Moment::now() }
     }
 
     async fn step<T>(&self, step: &str, work: impl std::future::Future<Output = T>) -> T {
@@ -1050,6 +1048,12 @@ impl Steps {
         done
     }
 
+    /// `work` of the delivery, its calls to GitHub counted as the deliveries': it shares what the
+    /// delivery already read, and nothing read before it.
+    fn delivering<F: std::future::Future>(&self, work: F) -> impl std::future::Future<Output = F::Output> + use<F> {
+        alondra_engine_ports::github_limit::counted_as(alondra_engine_ports::github_limit::Origin::Deliveries, since(self.presented, work))
+    }
+
     fn ended(&self, outcome: Result<Value, DomainError>) -> Result<Value, DomainError> {
         if let Some(delivery) = &self.delivery {
             let took = alondra_core::clock::since(self.started).as_millis();
@@ -1059,6 +1063,88 @@ impl Steps {
             }
         }
         outcome
+    }
+}
+
+/// The commits of a final delivery as Alondra read them, and what it shows of its specs.
+type DeliveryRead = (Vec<alondra_domain_model::CommitReading>, Option<alondra_domain_model::DeliveredValidation>);
+
+/// Why the commits of a final delivery were not read, or its specs refuse it.
+struct Unread {
+    refusal: DomainError,
+    /// GitHub did not report a base branch the commits are compared with.
+    base_unread: bool,
+}
+
+impl From<DomainError> for Unread {
+    fn from(refusal: DomainError) -> Self {
+        Self { refusal, base_unread: false }
+    }
+}
+
+/// What `reading` answers, once `verifying` passes. Both run at once and a refusal of `verifying` is
+/// the answer whatever `reading` says, without waiting for it.
+async fn alongside<T, E>(verifying: impl std::future::Future<Output = Result<(), E>>, reading: impl std::future::Future<Output = T>) -> Result<T, E> {
+    tokio::pin!(verifying, reading);
+    tokio::select! {
+        verified = &mut verifying => {
+            verified?;
+            Ok(reading.await)
+        }
+        read = &mut reading => {
+            verifying.await?;
+            Ok(read)
+        }
+    }
+}
+
+/// Reads the commits of the final delivery in `command` and checks them against its specs; `None`
+/// when there is nothing of the kind to read. It records nothing.
+async fn delivery_readings<H: DomainHost>(host: &Arc<H>, principal: &Principal, command: &Command, steps: &Steps, git_within: std::time::Duration)
+    -> Option<Result<DeliveryRead, Unread>> {
+    let (Principal::Agent { .. }, Command::PresentResult { task_id, interaction_id, targets, is_final: true, .. }) = (principal, command) else { return None };
+    if host.domain().state().interactions.contains_key(interaction_id) {
+        return None;
+    }
+    Some(read_delivery(host, task_id, interaction_id, targets, steps, git_within).await)
+}
+
+async fn read_delivery<H: DomainHost>(host: &Arc<H>, task_id: &TaskId, interaction_id: &InteractionId, targets: &[alondra_domain_model::DeliveryTarget],
+    steps: &Steps, git_within: std::time::Duration) -> Result<DeliveryRead, Unread> {
+    let storage = || DomainError::new("storage_unavailable", "domain transaction could not be completed");
+    let (checking, task, presented) = (host.clone(), task_id.clone(), targets.to_vec());
+    let refusal = steps.step("checking the task's specs", alondra_core::clock::spawn_blocking(move || {
+        let state = checking.domain().state();
+        crate::spec_checks::delivery_refusal(checking.domain(), &state, &task, &presented)
+    })).await.unwrap_or_else(|_| Some(storage()));
+    if let Some(refusal) = refusal {
+        return Err(refusal.into());
+    }
+    let tips: std::collections::BTreeMap<_, _> = match host.new_work_client() {
+        Some(client) => steps.step("reading the base branches of the task's pull requests on GitHub", steps.delivering(client.base_heads(task_id))).await,
+        None => Default::default(),
+    };
+    let base_unread = {
+        let state = host.domain().state();
+        state.tasks.get(task_id).is_some_and(|task| state.open_prs(task).any(|pr| !tips.contains_key(&pr.id)))
+    };
+    let (checking, task, delivery, targets) = (host.clone(), task_id.clone(), interaction_id.clone(), targets.to_vec());
+    let read = alondra_core::clock::spawn_blocking(move || {
+        let state = checking.domain().state();
+        std::thread::scope(|scope| {
+            let shown = scope.spawn(|| crate::validation_checks::delivered(checking.domain(), &state, &task, &delivery));
+            let readings = crate::validation_checks::read_delivery(checking.domain(), &state, &task, &targets, &tips)?;
+            Ok::<_, alondra_engine_ports::spec_reading::DeliveryUnread>((readings, shown.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))))
+        })
+    });
+    match steps.step("reading the task's delivered commits", alondra_core::clock::timeout(git_within, read)).await {
+        Ok(Ok(Ok(read))) => Ok(read),
+        Ok(Ok(Err(why))) => Err(Unread {
+            base_unread: matches!(why, alondra_engine_ports::spec_reading::DeliveryUnread::Commit(_)) && base_unread,
+            refusal: crate::validation_checks::delivery_not_read(&why),
+        }),
+        Ok(Err(_)) => Err(crate::validation_checks::delivery_unreadable("the check stopped before it finished").into()),
+        Err(_) => Err(crate::validation_checks::delivery_read_timed_out(git_within).into()),
     }
 }
 
@@ -1085,60 +1171,31 @@ async fn checked_producer_command<H: DomainHost>(
     if let Some(client) = host.new_work_client().filter(|_| !stored) {
         if let Principal::Agent { session_id, .. } = &principal {
             steps.step("reading the task's pull requests on GitHub", async {
-                delivering(client.catch_up_task(&session_id.as_str().into(), &envelope.command)).await?;
-                delivering(client.catch_up_heads(&envelope.command)).await;
+                steps.delivering(client.catch_up_task(&session_id.as_str().into(), &envelope.command)).await?;
+                steps.delivering(client.catch_up_heads(&envelope.command)).await;
                 Ok::<(), DomainError>(())
             }).await?;
         }
-        steps.step("checking the presented pull requests on GitHub", delivering(client.verify_presentation(&envelope.command))).await?;
     }
-    if let (Principal::Agent { .. }, Command::PresentResult { task_id, interaction_id, targets, is_final: true, .. }) = (&principal, &envelope.command)
-        && !host.domain().state().interactions.contains_key(interaction_id)
-    {
-        let (checking, task, targets) = (host.clone(), task_id.clone(), targets.clone());
-        let refusal = steps.step("checking the task's specs", alondra_core::clock::spawn_blocking(move || {
-            let state = checking.domain().state();
-            crate::spec_checks::delivery_refusal(checking.domain(), &state, &task, &targets)
-        })).await.unwrap_or_else(|_| Some(storage()));
-        if let Some(refusal) = refusal {
-            return Err(refusal);
+    let verifying = async {
+        match host.new_work_client().filter(|_| !stored) {
+            Some(client) => steps.step("checking the presented pull requests on GitHub", steps.delivering(client.verify_presentation(&envelope.command))).await,
+            None => Ok(()),
         }
-    }
+    };
+    let reading = delivery_readings(&host, &principal, &envelope.command, steps, git_within);
+    let read = alongside(verifying, reading).await?;
     let mut delivered = None;
-    if let (Principal::Agent { session_id, .. }, Command::PresentResult { task_id, interaction_id, targets, is_final: true, .. }) = (&principal, &envelope.command)
-        && !host.domain().state().interactions.contains_key(interaction_id)
-    {
-        let tips: std::collections::BTreeMap<_, _> = match host.new_work_client() {
-            Some(client) => steps.step("reading the base branches of the task's pull requests on GitHub", async { Ok::<_, DomainError>(delivering(client.base_heads(task_id)).await) }).await?,
-            None => Default::default(),
+    if let (Some(read), Command::PresentResult { task_id, .. }) = (read, &envelope.command) {
+        let (readings, shown) = match read {
+            Ok(read) => read,
+            Err(unread) => return Err(match (&principal, host.new_work_client()) {
+                (Principal::Agent { session_id, .. }, Some(client)) if unread.base_unread =>
+                    client.held_back(&session_id.as_str().into(), &envelope.command).unwrap_or(unread.refusal),
+                _ => unread.refusal,
+            }),
         };
-        let base_unread = {
-            let state = host.domain().state();
-            state.tasks.get(task_id).is_some_and(|task| state.open_prs(task).any(|pr| !tips.contains_key(&pr.id)))
-        };
-        let (checking, task, delivery, targets) = (host.clone(), task_id.clone(), interaction_id.clone(), targets.clone());
-        let read = alondra_core::clock::spawn_blocking(move || {
-            let state = checking.domain().state();
-            std::thread::scope(|scope| {
-                let shown = scope.spawn(|| crate::validation_checks::delivered(checking.domain(), &state, &task, &delivery));
-                let readings = crate::validation_checks::read_delivery(checking.domain(), &state, &task, &targets, &tips)?;
-                Ok::<_, alondra_engine_ports::spec_reading::DeliveryUnread>((readings, shown.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))))
-            })
-        });
-        let readings = match steps.step("reading the task's delivered commits", alondra_core::clock::timeout(git_within, read)).await {
-            Ok(Ok(Ok((readings, shown)))) => {
-                delivered = shown;
-                readings
-            }
-            Ok(Ok(Err(why))) => {
-                let held = matches!(why, alondra_engine_ports::spec_reading::DeliveryUnread::Commit(_)) && base_unread;
-                return Err(host.new_work_client().filter(|_| held)
-                    .and_then(|client| client.held_back(&session_id.as_str().into(), &envelope.command))
-                    .unwrap_or_else(|| crate::validation_checks::delivery_not_read(&why)));
-            }
-            Ok(Err(_)) => return Err(crate::validation_checks::delivery_unreadable("the check stopped before it finished")),
-            Err(_) => return Err(crate::validation_checks::delivery_read_timed_out(git_within)),
-        };
+        delivered = shown;
         for reading in readings {
             crate::validation_checks::record_reading(host.domain(), task_id, reading)?;
         }
@@ -1183,7 +1240,7 @@ async fn checked_producer_command<H: DomainHost>(
         let state = host.domain().state();
         let github = host.domain().ports().github();
         let merger = host.new_work_client().map_or_else(|| github.merger.clone(), crate::client_routes::Client::pr_merger);
-        steps.step("the public content review", delivering(final_delivery_review(host.api(), host.home(), merger, github.reads.clone(), state, &envelope.command))).await
+        steps.step("the public content review", steps.delivering(final_delivery_review(host.api(), host.home(), merger, github.reads.clone(), state, &envelope.command))).await
             .map_err(|refusal| match (&principal, host.new_work_client()) {
                 (Principal::Agent { session_id, .. }, Some(client)) if refusal.code == crate::public_content::UNAVAILABLE =>
                     client.held_back(&session_id.as_str().into(), &envelope.command).unwrap_or(refusal),
@@ -1207,7 +1264,7 @@ async fn checked_producer_command<H: DomainHost>(
     let tips = match (&envelope.command, host.new_work_client()) {
         (Command::ReadyForValidation { task_id, .. } | Command::RecordValidation { task_id, .. } | Command::RecordValidations { task_id, .. }
             | Command::AskJudgment { scope: Scope::Task { task_id }, .. }, Some(client)) =>
-            steps.step("reading the base branches of the task's pull requests on GitHub", async { Ok::<_, DomainError>(delivering(client.base_heads(task_id)).await) }).await?,
+            steps.step("reading the base branches of the task's pull requests on GitHub", steps.delivering(client.base_heads(task_id))).await,
         _ => Default::default(),
     };
     let mut envelope = envelope;
@@ -2511,6 +2568,24 @@ mod tests {
         let _ = server.await;
         drop(host);
         std::fs::remove_dir_all(home).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod alongside_tests {
+    use super::alongside;
+
+    // spec: github-reads/delivery-reads/commits-read-alongside [unit]
+    #[tokio::test]
+    async fn a_refusal_of_the_merge_check_is_the_answer_whatever_the_commits_said() {
+        let (commits_read, merge_checked) = tokio::sync::oneshot::channel();
+        let verifying = async { merge_checked.await.unwrap(); Err::<(), _>("conflicts") };
+        let reading = async { commits_read.send(()).unwrap(); Err::<(), _>("the commits are not validated") };
+        assert_eq!(alongside(verifying, reading).await, Err("conflicts"), "the commits were refused first");
+
+        let never = std::future::pending::<Result<(), &str>>();
+        assert_eq!(alongside(async { Err::<(), _>("conflicts") }, never).await, Err("conflicts"), "without waiting for the commits");
+        assert_eq!(alongside(async { Ok::<_, &str>(()) }, async { Err::<(), _>("the commits are not validated") }).await, Ok(Err("the commits are not validated")));
     }
 }
 

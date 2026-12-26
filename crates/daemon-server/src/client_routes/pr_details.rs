@@ -11,7 +11,8 @@ use alondra_core::pr::Check;
 use alondra_view_model::{LiveCheck, LivePullRequest};
 use alondra_view_model::pr_images::{PrImage, Shown};
 use alondra_engine_ports::branch_refresh::{Planned, RefreshRequest};
-use alondra_engine_ports::github::GitHubImages;
+use alondra_engine_ports::github::{GhFailure, GitHubImages, PrFacts};
+use alondra_engine_ports::github_reads::afresh;
 use crate::views::observation::{Observation as ViewObservation, Metric};
 use serde::Serialize;
 use serde_json::Value;
@@ -61,19 +62,38 @@ impl PrView for FakePrView {
 
 struct PrViewObserver(Arc<dyn PrView>);
 
+impl PrViewObserver {
+    /// The facts in `view`, what GitHub answered for the pull request at `url`; asked over REST when
+    /// it is nothing.
+    async fn facts(&self, url: &str, view: Option<Value>) -> Result<PrFacts, GhFailure> {
+        let answer = match view {
+            Some(answer) => Some(answer),
+            None => self.0.view_over_rest(url).await,
+        };
+        let answer = answer.ok_or_else(|| match self.0.limited() {
+            Some(limit) => GhFailure::RateLimited(limit),
+            None => GhFailure::Unreadable("GitHub did not report the pull request".to_owned()),
+        })?;
+        alondra_engine_ports::github::pr_facts(&answer).map_err(GhFailure::Unreadable)
+    }
+}
+
 impl alondra_engine_ports::github::PrObserver for PrViewObserver {
     fn observe<'a>(&'a self, host: &'a str, repository: &'a str, number: u64) -> alondra_engine_ports::github::Observed<'a> {
         Box::pin(async move {
             let url = alondra_engine_ports::github::pr_url(host, repository, number);
-            let answer = match self.0.view(&url).await {
-                Some(answer) => Some(answer),
-                None => self.0.view_over_rest(&url).await,
-            };
-            let answer = answer.ok_or_else(|| match self.0.limited() {
-                Some(limit) => alondra_engine_ports::github::GhFailure::RateLimited(limit),
-                None => alondra_engine_ports::github::GhFailure::Unreadable("GitHub did not report the pull request".to_owned()),
-            })?;
-            alondra_engine_ports::github::pr_facts(&answer).map_err(alondra_engine_ports::github::GhFailure::Unreadable)
+            let view = self.0.view(&url).await;
+            self.facts(&url, view).await
+        })
+    }
+    fn observe_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> alondra_engine_ports::github::ObservedMany<'a> {
+        Box::pin(async move {
+            let mut observed = Vec::with_capacity(numbers.len());
+            for (number, view) in self.0.view_many(host, repository, numbers).await {
+                let url = alondra_engine_ports::github::pr_url(host, repository, number);
+                observed.push((number, self.facts(&url, view).await));
+            }
+            Ok(observed)
         })
     }
 }
@@ -401,7 +421,9 @@ impl super::Client {
                 alondra_core::clock::sleep(pause).await;
             }
             let request = self.details.begin(&pr.id.0);
-            let Some(answer) = view.view(&url).await else { return Merge::Unknown };
+            let read = view.view(&url);
+            let answer = if attempt > 0 { afresh(read).await } else { read.await };
+            let Some(answer) = answer else { return Merge::Unknown };
             let details = parse(&pr.id.0, pr.number, &answer);
             if !details.matches_revision(head, &pr.base) { continue; }
             let merge = details.merge();
@@ -609,7 +631,7 @@ impl super::Client {
                 if attempt > 0 {
                     alondra_core::clock::sleep(HEAD_PAUSE).await;
                 }
-                let Some(facts) = view.view(&url).await.and_then(|answer| alondra_engine_ports::github::pr_facts(&answer).ok()) else { continue };
+                let Some(facts) = afresh(view.view(&url)).await.and_then(|answer| alondra_engine_ports::github::pr_facts(&answer).ok()) else { continue };
                 if let Err(error) = self.api.pull_requests.observe(&*self.domain, pr_id, &facts) {
                     log!("could not record what GitHub reports of {}: {error}", pr.id);
                     return;

@@ -1,10 +1,10 @@
 //! The adapter suite of reading by events: a pull request is read once and kept until GitHub says
 //! its repository changed, and GitHub is asked whether it changed with conditional requests.
 use crate::cli::GhCli;
-use alondra_domain_model::{MergeMethod, PrState, PullRequest};
+use alondra_domain_model::{MergeBlocker, MergeMethod, MergeVerdict, PrState, PullRequest};
 use alondra_engine_ports::github::{Gh, PrMerger, PrObserver};
 use alondra_engine_ports::github_limit::{CallCount, GithubCalls, Origin, counted_as};
-use alondra_engine_ports::github_reads::{DEFAULT_POLL_INTERVAL, ReadChanges};
+use alondra_engine_ports::github_reads::{DEFAULT_POLL_INTERVAL, Moment, ReadChanges, afresh, since};
 use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
 
@@ -340,4 +340,81 @@ async fn a_started_daemon_and_the_end_of_a_limit_each_read_every_repository_once
     }
     follow_both().await;
     assert_eq!(world.calls_to("graphql"), 4, "the end of a limit makes each repository be read once more, not once per part");
+}
+
+/// GitHub's grouped read of owner/site#1 alone, `mergeable` and `merge_state` being what it says of
+/// its merge.
+fn merging(mergeable: &str, merge_state: &str) -> String {
+    let mut view = pull(1, HEAD, false);
+    (view["mergeable"], view["mergeStateStatus"]) = (mergeable.into(), merge_state.into());
+    http("200 OK", &[], &serde_json::json!({"data": {"repository": {"squashMergeAllowed": true, "defaultBranchRef": {"name": "main"}, "p1": view}}}).to_string())
+}
+
+fn delivering<F: Future>(presented: Moment, work: F) -> impl Future<Output = F::Output> {
+    counted_as(Origin::Deliveries, since(presented, work))
+}
+
+// spec: github-reads/delivery-reads/an-unsettled-answer-is-asked-again [unit]
+#[tokio::test]
+async fn a_delivery_asks_github_again_when_its_first_answer_does_not_settle_whether_the_pull_request_merges() {
+    let failed = http("200 OK", &[], r#"{"data":{"repository":{"squashMergeAllowed":true,"p1":null}},"errors":[{"type":"SERVICE_UNAVAILABLE","path":["repository","p1"],"message":"try again"}]}"#);
+    let url = "https://github.com/owner/site/pull/1";
+    let conflicts = MergeVerdict::Blocked { blockers: vec![MergeBlocker::Conflicts] };
+    for (first, changes) in [(failed, false), (merging("UNKNOWN", "UNKNOWN"), false), (merging("MERGEABLE", "CLEAN"), true)] {
+        let world = World::new();
+        let presented = Moment::now();
+        world.set("graphql", &first);
+        delivering(presented, Gh::view(&world.gh, url)).await;
+        world.set("graphql", &merging("CONFLICTING", "DIRTY"));
+        if changes {
+            world.gh.invalidate("github.com", "owner/site");
+        }
+        assert_eq!(delivering(presented, PrMerger::verdict(&world.gh, &followed(1, HEAD))).await.unwrap(), conflicts, "after {first}");
+        assert_eq!(world.calls_to("graphql"), 2, "after {first}");
+    }
+}
+
+// spec: github-reads/delivery-reads/one-read-for-every-check [unit]
+#[tokio::test]
+async fn every_check_of_a_delivery_takes_its_part_from_one_read() {
+    let world = World::new();
+    world.set("graphql", &merging("MERGEABLE", "CLEAN"));
+    let pr = followed(1, HEAD);
+    delivering(Moment::now(), async {
+        assert_eq!(Gh::view(&world.gh, "https://github.com/owner/site/pull/1").await.unwrap()["headRefOid"], HEAD);
+        assert_eq!(PrMerger::verdict(&world.gh, &pr).await.unwrap(), MergeVerdict::mergeable());
+        assert_eq!(PrMerger::default_branch(&world.gh, &pr).await.unwrap(), "main");
+        assert!(!PrMerger::is_draft(&world.gh, &pr).await.unwrap());
+    }).await;
+    assert_eq!(total(&world.spent()), 1);
+}
+
+#[tokio::test]
+async fn a_retry_of_a_delivery_reads_github_again_and_the_checks_after_it_take_the_new_answer() {
+    let world = World::new();
+    world.set("graphql", &merging("MERGEABLE", "CLEAN"));
+    let view = || Gh::view(&world.gh, "https://github.com/owner/site/pull/1");
+    delivering(Moment::now(), async {
+        view().await.unwrap();
+        world.set("graphql", &merging("CONFLICTING", "DIRTY"));
+        assert_eq!(view().await.unwrap()["mergeable"], "MERGEABLE");
+        assert_eq!(afresh(view()).await.unwrap()["mergeable"], "CONFLICTING");
+        assert_eq!(view().await.unwrap()["mergeable"], "CONFLICTING");
+    }).await;
+    assert_eq!(world.calls_to("graphql"), 2);
+}
+
+/// What the daemon's loops worked out of an older read never reaches a delivery as if it were new.
+// spec: github-reads/delivery-reads/nothing-read-before-counts [unit]
+#[tokio::test]
+async fn a_delivery_never_gets_what_a_loop_worked_out_after_it_from_a_read_made_before_it() {
+    let world = World::new();
+    let pr = followed(1, HEAD);
+    world.set("graphql", &merging("MERGEABLE", "CLEAN"));
+    counted_as(Origin::Watcher, world.gh.observe_many("github.com", "owner/site", &[1])).await.unwrap();
+    let presented = Moment::now();
+    assert_eq!(counted_as(Origin::Merger, PrMerger::default_branch(&world.gh, &pr)).await.unwrap(), "main");
+    world.set("graphql", &merging("MERGEABLE", "CLEAN").replace(r#""defaultBranchRef":{"name":"main"}"#, r#""defaultBranchRef":{"name":"trunk"}"#));
+    delivering(presented, Gh::view(&world.gh, "https://github.com/owner/site/pull/1")).await.unwrap();
+    assert_eq!(delivering(presented, PrMerger::default_branch(&world.gh, &pr)).await.unwrap(), "trunk");
 }

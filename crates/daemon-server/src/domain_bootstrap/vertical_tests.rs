@@ -1116,10 +1116,16 @@ async fn http_a_final_delivery_with_thousands_of_checklist_lines_and_a_huge_pr_i
     fixture.finish().await;
 }
 
+#[path = "delivery_reads_tests.rs"]
+mod delivery_reads;
+
 mod validation_calls {
     use super::*;
     use alondra_domain_model::specs::{self, Files, SpecFile, SpecFiles, SpecLevel};
     use alondra_domain_model::{CardKind, CardSpec, ContentKind, Hold, InteractionId, TaskId, ValidationKind};
+    use alondra_domain_model::{MergeBlocker, MergeMethod, MergeVerdict, ProviderPrKey, PullRequest};
+    use alondra_engine_doubles::github::Offline;
+    use alondra_engine_ports::github::{Pending, PrMerger, Status};
     use alondra_engine_ports::spec_worktrees::{FileBytes, SpecSource, SpecWorktrees};
     use std::collections::BTreeMap;
     use std::path::{Path, PathBuf};
@@ -1204,7 +1210,7 @@ mod validation_calls {
             Ok(Box::new(head))
         }
         fn base_commit(&self, _: &Path, _: &str) -> Result<String, String> { self.ask("base_commit"); Ok(BASE.into()) }
-        fn merge_base(&self, _: &Path, _: &str, _: &str) -> Result<String, String> { self.git(); Ok(BASE.into()) }
+        fn merge_base(&self, _: &Path, _: &str, _: &str) -> Result<String, String> { self.ask("merge_base"); Ok(BASE.into()) }
         fn changed(&self, _: &Path, _: &str, _: &str) -> Result<Vec<String>, String> { self.git(); Ok(vec!["crates/billing/src/lib.rs".into()]) }
         fn uncommitted(&self, _: &Path) -> Result<Vec<String>, String> { self.ask("uncommitted"); Ok(vec![]) }
         fn settings(&self, _: &Path) -> Result<Option<Vec<u8>>, String> { Ok(Some(SETTINGS.as_bytes().to_vec())) }
@@ -1341,6 +1347,54 @@ mod validation_calls {
 
     fn code(answer: &(StatusCode, Value)) -> (StatusCode, &str) {
         (answer.0, answer.1["code"].as_str().unwrap_or_default())
+    }
+
+    /// GitHub reports that the pull request conflicts, and only once git is reading its commit.
+    struct ConflictsOnceCommitsAreRead(Arc<SlowGit>, Mutex<Option<bool>>);
+
+    impl PrMerger for ConflictsOnceCommitsAreRead {
+        fn verdict<'a>(&'a self, _: &'a PullRequest) -> Pending<'a, MergeVerdict> {
+            Box::pin(async move {
+                let reading = tokio::time::timeout(WAITS, async {
+                    while self.0.asked("merge_base") == 0 {
+                        tokio::time::sleep(ANSWER_WITHIN).await;
+                    }
+                }).await.is_ok();
+                *self.1.lock().unwrap() = Some(reading);
+                Ok(MergeVerdict::Blocked { blockers: vec![MergeBlocker::Conflicts] })
+            })
+        }
+        fn default_branch<'a>(&'a self, _: &'a PullRequest) -> Pending<'a, String> { Box::pin(async { Ok("main".to_owned()) }) }
+        fn status<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, Status> { Offline.status(pr) }
+        fn retarget<'a>(&'a self, pr: &'a PullRequest, key: &'a ProviderPrKey, base: &'a str) -> Pending<'a, ()> { Offline.retarget(pr, key, base) }
+        fn merge<'a>(&'a self, pr: &'a PullRequest, key: &'a ProviderPrKey, head: &'a str, method: MergeMethod) -> Pending<'a, ()> { Offline.merge(pr, key, head, method) }
+        fn merge_bypassing<'a>(&'a self, pr: &'a PullRequest, key: &'a ProviderPrKey, head: &'a str, method: MergeMethod) -> Pending<'a, ()> { Offline.merge_bypassing(pr, key, head, method) }
+        fn in_queue<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, bool> { Offline.in_queue(pr) }
+        fn is_draft<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, bool> { Offline.is_draft(pr) }
+        fn ready<'a>(&'a self, pr: &'a PullRequest, key: &'a ProviderPrKey) -> Pending<'a, ()> { Offline.ready(pr, key) }
+        fn required_checks<'a>(&'a self, pr: &'a PullRequest, base: &'a str) -> Pending<'a, Vec<String>> { Offline.required_checks(pr, base) }
+        fn bypassable_checks<'a>(&'a self, pr: &'a PullRequest, base: &'a str) -> Pending<'a, Vec<String>> { Offline.bypassable_checks(pr, base) }
+        fn can_merge<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, bool> { Offline.can_merge(pr) }
+    }
+
+    // spec: github-reads/delivery-reads/commits-read-alongside [unit]
+    #[tokio::test]
+    async fn http_the_commits_of_a_delivery_are_read_while_github_is_asked_whether_it_merges() {
+        let mut fixture = Fixture::start().await;
+        let git = Arc::new(SlowGit::default());
+        fixture.registered_pr().await;
+        fixture.domain.ports().provide::<dyn SpecWorktrees>(git.clone());
+        fixture.pr_view.answer(Some(json!({"state":"OPEN", "headRefOid":REGISTERED, "baseRefName":"main", "baseRefOid":BASE,
+            "mergeable":"MERGEABLE", "mergeStateStatus":"CLEAN"})));
+        let github = Arc::new(ConflictsOnceCommitsAreRead(git, Mutex::default()));
+        fixture.work.use_pr_merger(github.clone());
+
+        let (status, refused) = fixture.present_as_mcp(json!({"kind":"pull_request", "pr_id":"pr-1"})).await;
+
+        assert_eq!(*github.1.lock().unwrap(), Some(true), "git was reading the commit before GitHub said whether it merges");
+        assert_eq!((status, refused["code"].as_str()), (StatusCode::CONFLICT, Some("pr_conflicts")), "{refused}");
+        assert!(fixture.domain.state().unwrap().tasks[&"pr-task".into()].validation.readings.is_empty(), "nothing of the commit is recorded");
+        fixture.finish().await;
     }
 
     // spec: node-calls/validation-calls/slow-record-answers-pending [unit]

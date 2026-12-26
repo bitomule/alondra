@@ -4,7 +4,7 @@ use alondra_core::clock;
 use alondra_domain_model::{MergeMethod, MergeVerdict, PullRequest, ProviderLocator, ProviderPrKey};
 use alondra_engine_ports::github::{Closed, GhFailure, HttpAnswer, Located, Observed, ObservedMany, PrObserver, ReadIdentity, address, identity, pr_facts, pr_url};
 use alondra_engine_ports::github_limit::{Budget, GithubCalls, GithubPause, Origin, RateLimit, current_origin};
-use alondra_engine_ports::github_reads::{Changes, Memo};
+use alondra_engine_ports::github_reads::{Changes, Memo, Reuse};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -65,10 +65,14 @@ impl Reads {
     }
 }
 
-/// Whether the work running now may be answered from what was already read: the loops that follow
-/// pull requests are, a delivery or a card that needs GitHub's answer of this moment is not.
-fn may_reuse() -> bool {
-    matches!(current_origin(), Origin::Watcher | Origin::Details | Origin::Merger | Origin::Verdicts | Origin::Signal)
+/// What was already read that may answer the work running now: the loops that follow pull requests
+/// take whatever is current, a delivery only what was read since the node presented it, and a card
+/// that needs GitHub's answer of this moment nothing.
+fn reuse() -> Reuse {
+    Reuse::since().unwrap_or(match current_origin() {
+        Origin::Watcher | Origin::Details | Origin::Merger | Origin::Verdicts | Origin::Signal => Reuse::Any,
+        _ => Reuse::Nothing,
+    })
 }
 
 impl Default for GhCli {
@@ -132,10 +136,12 @@ impl GhCli {
     }
 
     /// The pull requests `numbers` of one repository and its merge settings, in one GraphQL call,
-    /// unless every one of them was read already and nothing changed in the repository since.
+    /// unless every one of them was read already and nothing changed in the repository since. A
+    /// delivery asks again too when that read does not settle whether they merge.
     pub async fn read_prs(&self, host: &str, repository: &str, numbers: &[u64]) -> Result<crate::batch::Batch, GhFailure> {
-        let known = self.reads.batches.recall(host, repository, &());
-        if may_reuse() && let Some(read) = known.as_ref().and_then(|known| known.of(numbers)) {
+        let reuse = reuse();
+        let known = self.reads.batches.recall(host, repository, &(), reuse).and_then(|known| known.of(numbers));
+        if let Some(read) = known.filter(|read| reuse == Reuse::Any || read.settled()) {
             return Ok(read);
         }
         let mut wanted = numbers.to_vec();
@@ -146,27 +152,21 @@ impl GhCli {
                 }
             }
         }
-        let generation = self.reads.batches.generation(host, repository);
+        let began = self.reads.batches.begin(host, repository);
         let batch = self.read_prs_now(host, repository, &wanted).await?;
-        self.reads.batches.keep(host, repository, generation, (), batch.clone());
+        self.reads.batches.keep(host, repository, began, (), batch.clone());
         batch.of(numbers).ok_or_else(|| GhFailure::Unreadable(format!("GitHub did not report every pull request of {repository}")))
     }
 
     /// What the current grouped read of `repository` says of the repository, when the work running
     /// may be answered from what was read.
     pub(crate) fn read_repository(&self, host: &str, repository: &str) -> Option<Value> {
-        if !may_reuse() {
-            return None;
-        }
-        self.reads.batches.recall(host, repository, &()).map(|read| read.repository)
+        self.reads.batches.recall(host, repository, &(), reuse()).map(|read| read.repository)
     }
 
     /// The same of pull request `number`, when that read holds it.
     pub(crate) fn read_pull_request(&self, host: &str, repository: &str, number: u64) -> Option<Value> {
-        if !may_reuse() {
-            return None;
-        }
-        self.reads.batches.recall(host, repository, &())?.of(&[number])?.prs.pop()?.1.ok()
+        self.reads.batches.recall(host, repository, &(), reuse())?.of(&[number])?.prs.pop()?.1.ok()
     }
 
     /// A branch rule of `repository` at `path`. Rules rarely change, so once something did change
@@ -174,10 +174,10 @@ impl GhCli {
     pub(crate) async fn rule(&self, host: &str, repository: &str, path: &str) -> Result<HttpAnswer, GhFailure> {
         let host = alondra_domain_model::normalize_pr_host(host);
         let key = path.to_owned();
-        if may_reuse() && let Some(answer) = self.reads.rules.recall(&host, repository, &key) {
+        if let Some(answer) = self.reads.rules.recall(&host, repository, &key, reuse()) {
             return Ok(answer);
         }
-        let generation = self.reads.rules.generation(&host, repository);
+        let began = self.reads.rules.begin(&host, repository);
         let known = self.reads.rules.latest(&host, repository, &key).and_then(|answer| Some((answer.headers.get("etag")?.clone(), answer)));
         let header = known.as_ref().map(|(etag, _)| format!("If-None-Match: {etag}"));
         let mut args = vec!["--hostname", host.as_str()];
@@ -190,8 +190,8 @@ impl GhCli {
             self.not_modified();
             answer = last;
         }
-        if answer.success() || answer.status == 404 {
-            self.reads.rules.keep(&host, repository, generation, key, answer.clone());
+        if answer.success() || matches!(answer.status, 403 | 404) {
+            self.reads.rules.keep(&host, repository, began, key, answer.clone());
         }
         Ok(answer)
     }
@@ -209,16 +209,12 @@ impl GhCli {
     }
 
     /// What `read` answers, kept while nothing changes in the repository, when the work running
-    /// may be answered from what was read.
+    /// may be answered from what was read. A delivery always runs `read`: its answer may come from an
+    /// older one, and only the grouped reads and the rules it takes from say when they were asked.
     pub(crate) async fn remembered<K: Ord + Clone, V: Clone>(&self, memo: &Memo<K, V>, host: &str, repository: &str, key: K,
         read: impl std::future::Future<Output = Result<V, GhFailure>>) -> Result<V, GhFailure> {
-        if may_reuse() {
-            return memo.get_or_read(host, repository, key, read).await;
-        }
-        let generation = memo.generation(host, repository);
-        let value = read.await?;
-        memo.keep(host, repository, generation, key, value.clone());
-        Ok(value)
+        let reuse = if reuse() == Reuse::Any { Reuse::Any } else { Reuse::Nothing };
+        memo.get_or_read(host, repository, key, reuse, read).await
     }
 }
 
