@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "3d7d2c02698ec6fd5fbc39a88a61b97b",
+      "fingerprint": "511c551be8c7d0c4d66fe3b6a718d65d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -10,6 +10,11 @@
           "role": "implementation",
           "id": "crates/cli-mcp/BUILD.bazel",
           "digest": "b01d3ac9d1ef652dbb3fe57248e14c8c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/client-port/src/routes.rs",
+          "digest": "0f75df101e48963fe5aa6443f247ef03"
         },
         {
           "role": "implementation",
@@ -24,7 +29,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/domain_api.rs",
-          "digest": "4facd8a1bdca74733560ed5c9362240c"
+          "digest": "08667c1d8ef35c7a27741a2522da1329"
         },
         {
           "role": "implementation",
@@ -54,9 +59,14 @@
         {
           "role": "test",
           "id": "crates/cli-mcp/src/mcp.rs",
-          "digest": "9265cd378ff2272d533a01a999204d82"
+          "digest": "a0f7f1bbd728dcc6bf3570be336aed76"
         }
       ]
+    },
+    {
+      "fingerprint": "3d7d2c02698ec6fd5fbc39a88a61b97b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "de40236a12368744e3c55adb6c33c432",
