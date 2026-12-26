@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "509bc387435f1deab34769b11e08f233",
+      "fingerprint": "163e3e01fa0c16d8742575cd6127dd73",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -84,7 +84,7 @@
         {
           "role": "code",
           "id": "plugin/skills/alondra/SKILL.md#Alondra > One task at a time",
-          "digest": "43d6a915ff00f74f82e8b31f2e812f9e"
+          "digest": "5f808a388ac2ab611229db72385573af"
         },
         {
           "role": "code",
@@ -107,6 +107,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "509bc387435f1deab34769b11e08f233",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "8a5295c8f1249a6f1ee277edcfa09d31",
