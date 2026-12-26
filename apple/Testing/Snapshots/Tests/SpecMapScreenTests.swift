@@ -144,7 +144,10 @@ final class SpecMapScreenTests: XCTestCase {
         assertSays(step, ["Given", "a paid order of", "item", "price", "Lamp", "30", "Chair", "12", "Table", "45"])
 
         assertSays(try await node(SpecMapMac.decision, SpecMapMac()), ["An order never pays back more than it took.", "Partial refunds, new"])
-        assertSays(try await node("file:specs/billing/receipts.feature", SpecMapMac()), ["Now", "New words.", "Before", "Old words."])
+        let file = try await node("file:specs/billing/receipts.feature", SpecMapMac())
+        XCTAssertTrue(file.contains { $0.contains("-  Old words.\n+  New words.") }, "a changed file reads as its diff: \(file)")
+        let texts = try await blocks([.text("**Now**\n\n````\nNew words.\n````", mark: nil), .text("**Before**\n\n````\nOld words.\n````", mark: nil)])
+        assertSays(texts, ["Now", "New words.", "Before", "Old words."])
     }
 
     // spec: spec-map-apps/map/node-content [unit]

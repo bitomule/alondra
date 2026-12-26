@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! What the orchestrator keeps for as long as the runtime lives, and what it asks of the rest of
 //! the engine through the port of engine-ports.
 use alondra_core::Millis;
@@ -25,6 +26,9 @@ pub struct Orchestrator {
     /// of the writers that change one field (the host's start, the user's cancel): one writer at
     /// a time. Recovered after panic: it guards no value, only the file.
     pub record: Mutex<()>,
+    /// The failed batches `orchestrator.json` could not be told of. Recovered after panic: one
+    /// complete value is assigned, copied or cleared.
+    pub unwritten: Mutex<u32>,
     pub injected: Injected,
 }
 

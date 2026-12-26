@@ -4,7 +4,7 @@
   "view": "task_specs",
   "key": "task_specs:t-1",
   "client": "ios",
-  "version": "v12d40a4a8ecf8226",
+  "version": "v06ffe0832e0dadd6",
   "cursor": "cursor-1",
   "title": "Specs of “Partial refunds”",
   "status": {
@@ -1304,11 +1304,7 @@
               "blocks": [
                 {
                   "type": "text",
-                  "text": "**Now**\n\n````\n@spec:billing.refunds\nFeature: Refunds\n  A customer gets back what they paid.\n\n  @id:full @unit\n  Scenario: Refund in full\n    Given a paid order of 30 EUR\n    When the order is refunded\n    Then the customer receives 30 EUR and a receipt, by email and in the list of their orders\n````"
-                },
-                {
-                  "type": "text",
-                  "text": "**Before**\n\n````\n@spec:billing.refunds\nFeature: Refunds\n  A customer gets back what they paid.\n\n  @id:full @unit\n  Scenario: Refund in full\n    Given a paid order of 30 EUR\n    When the order is refunded\n    Then the customer receives 30 EUR\n\n  @id:in-part @unit\n  Scenario: Refund in part\n    Given a paid order of 30 EUR\n    When 10 EUR are asked back\n    Then the refund is refused\n````"
+                  "text": "````\n⋯\n   Scenario: Refund in full\n     Given a paid order of 30 EUR\n     When the order is refunded\n-    Then the customer receives 30 EUR\n-\n-  @id:in-part @unit\n-  Scenario: Refund in part\n-    Given a paid order of 30 EUR\n-    When 10 EUR are asked back\n-    Then the refund is refused\n+    Then the customer receives 30 EUR and a receipt, by email and in the list of their orders\n````"
                 }
               ],
               "actions": [
@@ -1345,11 +1341,7 @@
               "blocks": [
                 {
                   "type": "text",
-                  "text": "**Now**\n\n````\nFeature: Receipts\n  New words.\n````"
-                },
-                {
-                  "type": "text",
-                  "text": "**Before**\n\n````\nFeature: Receipts\n  Old words.\n````"
+                  "text": "````\n Feature: Receipts\n-  Old words.\n+  New words.\n   one\n   two\n   three\n⋯\n````"
                 }
               ],
               "actions": [
@@ -1386,11 +1378,7 @@
               "blocks": [
                 {
                   "type": "text",
-                  "text": "**Now**\n\n````\nspeed = \"new\"\n````"
-                },
-                {
-                  "type": "text",
-                  "text": "**Before**\n\n````\nspeed = \"old\"\n````"
+                  "text": "````\n-speed = \"old\"\n+speed = \"new\"\n````"
                 }
               ],
               "actions": [

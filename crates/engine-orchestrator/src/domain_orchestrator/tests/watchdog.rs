@@ -1,3 +1,4 @@
+// implements: session-recovery
 use super::*;
 use crate::domain_runtime::RuntimeRecords as _;
 use alondra_core::clock::Instant;
@@ -354,7 +355,7 @@ async fn a_watchdog_cancels_a_held_provider_and_the_next_request_runs_without_a_
     assert!(load(&f.executor.home).unwrap().active_run.is_none());
     assert!(f.cards(PROBLEM_PREFIX).is_empty());
     f.tell("fresh", "Process the next request");
-    f.tick().await;
+    f.tick_after_restart().await;
     assert_eq!(
         f.starts().len(),
         2,
@@ -471,7 +472,7 @@ async fn watchdog_keeps_monitoring_until_an_admitted_physical_writer_finishes() 
             .confirmed_batch_effects(&run, &["launch".into()])
             .unwrap()
     );
-    f.tick().await;
+    f.tick_after_restart().await;
     assert_eq!(effects.load(Ordering::SeqCst), 1);
     assert_eq!(f.starts().len(), 2);
     assert!(f.domain().read().state().requests[&"fresh".into()].closed);
@@ -571,17 +572,17 @@ fn account_usage_and_explicit_user_waits_do_not_trigger_the_watchdog() {
 }
 
 #[test]
-fn the_watchdog_waits_out_a_failed_starts_backoff() {
+fn the_watchdog_leaves_a_failed_start_waiting_for_its_event() {
     let f = crate::domain_orchestrator::testing::fixture();
     f.run(Actor::User { user_id: "u".into() }, "request", Command::CreateRequest {
         request_id: "waiting".into(), body: "Fix the login".into(), auto_merge: false, maintenance: false, message: false,
     });
     save(&f.executor.home, &Runtime {
         last_error: Some("The orchestrator host did not start".into()), failure: Some(Failure::Launch),
-        retry_at: Some(now_millis() + 3_600_000), ..Runtime::default()
+        consecutive_failures: 1, ..Runtime::default()
     }).unwrap();
     let mut watchdog = Watchdog::default();
     let start = Instant::now();
     assert!(!f.executor.watchdog_due(&mut watchdog, start));
-    assert!(!f.executor.watchdog_due(&mut watchdog, start + STALLED_AFTER * 2), "nothing to restart while the retry waits");
+    assert!(!f.executor.watchdog_due(&mut watchdog, start + STALLED_AFTER * 2), "nothing to restart while the failed start waits");
 }

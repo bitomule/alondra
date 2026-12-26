@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! The orchestrator executor: one durable inbox batch per print-mode
 //! Claude invocation of `mcp-orchestrator`, with a bearer bound to this
 //! execution. The batch is claimed from the domain outbox before Claude runs
@@ -28,6 +29,8 @@ use std::time::Duration;
 
 const MAX_BATCH_MESSAGES: usize = 32;
 const MAX_BATCH_BYTES: usize = 128 * 1024;
+/// Batches that failed in a row before the user is told their requests are not being worked on.
+pub const STOPPED_AFTER: u32 = 5;
 pub const FILE: &str = "orchestrator.json";
 /// The runtime record's name before it was renamed; startup moves it to `FILE`.
 const PREVIOUS_FILE: &str = "orchestrator-v2.json";
@@ -47,8 +50,14 @@ pub struct Runtime {
     /// What kind of failure `last_error` describes, so the user reads it in their language.
     #[serde(default)]
     pub failure: Option<Failure>,
-    pub retry_at: Option<i64>,
     pub consecutive_failures: u32,
+    /// The account and model the latest batch was launched with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tried: Option<String>,
+    /// The newest message waiting when that batch was launched: after a failure, only a newer
+    /// one launches again.
+    #[serde(default)]
+    pub tried_through: i64,
     /// The turns the orchestrator ended, handled, failed or cut short: each one is a moment it
     /// rested, when Alondra hands it what it still has to re-plan.
     #[serde(default)]
@@ -174,6 +183,47 @@ pub fn note_shutdown(domain: &dyn alondra_engine_ports::Runtime, home: &Path) {
 impl Executor {
     fn save(&self, runtime: &Runtime) -> Result<()> {
         store(&self.home, runtime, self.domain.orchestrator())
+    }
+
+    /// One more batch in a row that did not end well. Kept in memory until the record is
+    /// written: the failure may be the storage's own.
+    fn count_failure(&self, runtime: &mut Runtime) {
+        self.apply_unwritten(runtime);
+        runtime.consecutive_failures = runtime.consecutive_failures.saturating_add(1);
+        *self.unwritten() = runtime.consecutive_failures;
+        if let Err(error) = self.domain.store().lock_or_exit("the domain store").hold_orchestrator_messages(now_millis()) {
+            log!("orchestrator: could not keep the waiting requests from expiring: {error:#}");
+        }
+    }
+
+    fn save_counted(&self, runtime: &Runtime) -> Result<()> {
+        self.save(runtime)?;
+        *self.unwritten() = 0;
+        Ok(())
+    }
+
+    fn apply_unwritten(&self, runtime: &mut Runtime) {
+        runtime.consecutive_failures = runtime.consecutive_failures.max(*self.unwritten());
+    }
+
+    fn forget_failures(&self, runtime: &mut Runtime) {
+        runtime.consecutive_failures = 0;
+        *self.unwritten() = 0;
+    }
+
+    fn unwritten(&self) -> std::sync::MutexGuard<'_, u32> {
+        self.domain.orchestrator().unwritten.lock_or_recover("the orchestrator's failures")
+    }
+
+    /// A new daemon, as after an update, tries again from the start.
+    fn resume_after_restart(&self) -> Result<()> {
+        let mut runtime = load(&self.home)?;
+        self.apply_unwritten(&mut runtime);
+        if runtime.active_run.is_none() && runtime.consecutive_failures > 0 {
+            self.forget_failures(&mut runtime);
+            self.save(&runtime)?;
+        }
+        Ok(())
     }
 }
 
@@ -330,8 +380,7 @@ impl Executor {
             runtime.active_run = None;
             runtime.last_error = None;
             runtime.failure = None;
-            runtime.retry_at = None;
-            runtime.consecutive_failures = 0;
+            self.forget_failures(&mut runtime);
             runtime.cancel_requested = false;
             self.save(&runtime)?;
         }
@@ -376,15 +425,21 @@ impl Executor {
         runtime.pending_resolutions.push(Resolution { run_id: run.id, message_ids: run.message_ids });
         runtime.last_error = None;
         runtime.failure = None;
-        runtime.retry_at = None;
-        runtime.consecutive_failures = 0;
+        self.forget_failures(&mut runtime);
         runtime.cancel_requested = false;
         self.save(&runtime)
     }
 
-    /// The user chose to replay an ambiguous execution's batch.
+    /// The user chose to replay an ambiguous execution's batch, or to try stopped ones again.
     pub(crate) fn retry(&self, run_id: &str) -> Result<()> {
         let mut runtime = load(&self.home)?;
+        self.apply_unwritten(&mut runtime);
+        if runtime.active_run.is_none() && runtime.last_run_id.as_deref() == Some(run_id) && stopped(&runtime) {
+            runtime.last_error = None;
+            runtime.failure = None;
+            self.forget_failures(&mut runtime);
+            return self.save(&runtime);
+        }
         let Some(run) = runtime.active_run.take().filter(|run| run.id == run_id) else {
             bail!("no ambiguous execution {run_id}");
         };
@@ -402,8 +457,7 @@ impl Executor {
         self.domain.orchestrator().runs.lock_or_recover("the orchestrator runs").remove(&run.id);
         runtime.last_error = None;
         runtime.failure = None;
-        runtime.retry_at = None;
-        runtime.consecutive_failures = 0;
+        self.forget_failures(&mut runtime);
         runtime.cancel_requested = false;
         self.save(&runtime)
     }
@@ -526,13 +580,14 @@ impl Executor {
         if *stop.borrow() { return Ok(()); }
         self.apply_problem_answers()?;
         let mut runtime = load(&self.home)?;
+        self.apply_unwritten(&mut runtime);
         self.domain.orchestrator_rests().store(runtime.rests, std::sync::atomic::Ordering::Relaxed);
         self.domain.engine().follow_usage(now);
         if self.domain.engine().usage_pause().is_some_and(|pause|pause.by_user) { return Ok(()); }
         if runtime.active_run.is_none() {
             crate::orchestrator_inbox::hand_replans(&*self.domain);
         }
-        if runtime.active_run.is_some() || runtime.retry_at.is_some_and(|at| at > now) {
+        if runtime.active_run.is_some() {
             return Ok(());
         }
         let conversation = runtime.conversation.as_ref().and_then(|conversation| alondra_core::accounts::AccountId::parse(&conversation.account).ok()
@@ -544,8 +599,12 @@ impl Executor {
                 return Ok(());
             }
         };
-        if self.domain.engine().account_wait().end() { log!("orchestrator resumes with {}", selection.account.wire_id()); }
+        if self.domain.engine().account_wait().end() {
+            log!("orchestrator resumes with {}", selection.account.wire_id());
+            self.forget_failures(&mut runtime);
+        }
         if self.domain.engine().usage_pause().is_some() { return Ok(()); }
+        let tried = format!("{} {}", selection.account.wire_id(), serde_json::to_string(&selection.model)?);
         {
             let mut store = self.domain.store().lock_or_exit("the domain store");
             store.discard_expired_orchestrator_messages(
@@ -561,16 +620,22 @@ impl Executor {
             }).collect();
         if pending.is_empty() && runtime.pending_resolutions.is_empty() {
             crate::orchestrator_inbox::hand_replans(&*self.domain);
+            self.domain.store().lock_or_exit("the domain store").release_orchestrator_messages()?;
             if runtime.last_error.is_some() {
                 log!("orchestrator: the messages its failed start was retrying expired; the failure no longer holds the inbox ({})",
                     runtime.last_error.as_deref().unwrap_or_default());
                 runtime.last_error = None;
                 runtime.failure = None;
-                runtime.retry_at = None;
-                runtime.consecutive_failures = 0;
+                self.forget_failures(&mut runtime);
                 self.save(&runtime)?;
             }
             crate::orchestrator_inbox::settle(&*self.domain);
+            return Ok(());
+        }
+        let newest = self.pending()?.iter().map(|message| message.id).max().unwrap_or(runtime.tried_through);
+        // A conversation the provider lost makes the next batch a different one: no event to wait for.
+        let starts_anew = runtime.consecutive_failures < STOPPED_AFTER && runtime.conversation.as_ref().is_some_and(|conversation| conversation.resume_failed);
+        if !starts_anew && runtime.consecutive_failures > 0 && runtime.tried.as_deref() == Some(tried.as_str()) && newest <= runtime.tried_through {
             return Ok(());
         }
         let (Some(orchestrator_plugin), Some(node_plugin)) = (
@@ -630,7 +695,8 @@ impl Executor {
         runtime.cancel_requested = false;
         runtime.last_error = None;
         runtime.failure = None;
-        runtime.retry_at = None;
+        runtime.tried = Some(tried);
+        runtime.tried_through = newest;
         self.domain.note_orchestrator_progress();
         self.save(&runtime)?;
         self.bind_session(&session);
@@ -698,7 +764,16 @@ impl Executor {
             && !output.stream.native_request_rejected {
             log!("orchestrator: batch {run_id} stopped before its end was recorded (storage failure: {}, restarted: {restarted}): {}",
                 output.stream.storage_failure, output.stream.error.as_deref().unwrap_or("no error was reported"));
+            let limited = output.stream.limit().is_some();
+            if !limited { self.count_failure(&mut runtime); }
             self.repair_incomplete().await?;
+            if !limited {
+                let mut runtime = load(&self.home)?;
+                self.apply_unwritten(&mut runtime);
+                runtime.last_error = Some(output.stream.error.clone().unwrap_or_else(|| "The batch stopped before its end was recorded".into()));
+                runtime.failure = Some(Failure::Launch);
+                self.save_counted(&runtime)?;
+            }
             return Ok(());
         }
         let Some(run) = runtime.active_run.clone() else { return Ok(()) };
@@ -761,7 +836,6 @@ impl Executor {
                 runtime.active_run = None;
                 runtime.last_error = None;
                 runtime.failure = None;
-                runtime.retry_at = None;
                 self.rested(&mut runtime, &run);
                 self.save(&runtime)
             }
@@ -809,8 +883,7 @@ impl Executor {
         runtime.active_run = None;
         runtime.last_error = None;
         runtime.failure = None;
-        runtime.retry_at = None;
-        runtime.consecutive_failures = 0;
+        self.forget_failures(&mut runtime);
         runtime.pending_resolutions.clear();
         // A handled batch is a turn of the conversation, also one a restart found handled.
         if let Some(conversation) = runtime.conversation.as_mut() {
@@ -937,20 +1010,18 @@ impl Executor {
     }
 
     fn failed_batch(&self, mut runtime: Runtime, run: &Run, error: String, problem: Option<BatchProblem>) -> Result<()> {
-        runtime.consecutive_failures = runtime.consecutive_failures.saturating_add(1);
+        self.count_failure(&mut runtime);
         runtime.last_error = Some(error);
         let Some(problem) = problem else {
             self.finish(run, State::Retryable, Some("orchestrator_launch_failed"))?;
             runtime.active_run = None;
-            let delay = 30_000_i64.saturating_mul(1_i64 << runtime.consecutive_failures.min(5));
-            runtime.retry_at = Some(now_millis().saturating_add(delay));
             runtime.failure = Some(Failure::Launch);
-            return self.save(&runtime);
+            return self.save_counted(&runtime);
         };
         let mut problem = problem;
         problem.error = runtime.last_error.clone().unwrap_or_default();
         self.remember_stop(run, problem.clone());
-        runtime.retry_at = None;
+        *self.unwritten() = 0;
         runtime.cancel_requested = false;
         runtime.failure = Some(match problem.stop { BatchStop::Denied => Failure::Denied, BatchStop::Cancelled => Failure::Cancelled, BatchStop::Interrupted => Failure::Interrupted });
         self.save(&runtime)?;
@@ -1157,12 +1228,18 @@ fn summary(state: &DomainState, ages: &Ages, shown: Shown, choices: impl Fn(&alo
 }
 
 /// At most `limit` bytes of `note`, cut at a character.
+/// Whether enough batches failed in a row that the user is told.
+fn stopped(runtime: &Runtime) -> bool {
+    runtime.consecutive_failures >= STOPPED_AFTER
+}
+
 /// The orchestrator phase and the actions available to the user.
 pub fn status(executor: &Executor) -> Result<serde_json::Value> {
     let runtime = load(&executor.home)?;
     let queue_depth = executor.domain.live_read().pending_messages()?.into_iter()
         .filter(|message| message.recipient_kind == "orchestrator").count();
     let ambiguous = runtime.active_run.is_some() && runtime.last_error.is_some();
+    let stopped = runtime.active_run.is_none() && stopped(&runtime);
     let phase = match (&runtime.active_run, &runtime.last_error) {
         (Some(_), None) => "running",
         (_, Some(_)) => "failed",
@@ -1180,10 +1257,10 @@ pub fn status(executor: &Executor) -> Result<serde_json::Value> {
         "started_at": conversation.started_at, "started_because": conversation.started_because,
     }));
     Ok(serde_json::json!({
-        "phase": phase, "can_retry": ambiguous, "can_cancel": runtime.active_run.is_some() && !ambiguous,
+        "phase": phase, "can_retry": ambiguous || stopped, "stopped": stopped, "can_cancel": runtime.active_run.is_some() && !ambiguous,
         "cancel_requested": runtime.cancel_requested,
-        "active_run_id": runtime.active_run.as_ref().map(|run| run.id.clone()),
-        "queue_depth": queue_depth, "last_error": runtime.last_error, "failure": runtime.failure, "retry_at": runtime.retry_at,
+        "active_run_id": runtime.active_run.as_ref().map(|run| run.id.clone()).or_else(|| runtime.last_run_id.clone().filter(|_| stopped)),
+        "queue_depth": queue_depth, "last_error": runtime.last_error, "failure": runtime.failure,
         "waits_for_sign_in": executor.domain.engine().account_wait().is_waiting(),
         "conversation": conversation, "owes": owes, "handed_to_you": handed_to_you,
     }))
@@ -1209,7 +1286,9 @@ impl alondra_engine_ports::domain_api::OrchestratorApi for Api {
 
     fn active_run(&self, home: &Path) -> Result<alondra_engine_ports::orchestrator::ActiveRun> {
         let runtime = load(home)?;
-        Ok(alondra_engine_ports::orchestrator::ActiveRun { run_id: runtime.active_run.map(|run| run.id), failed: runtime.last_error.is_some() })
+        let stopped = runtime.active_run.is_none() && stopped(&runtime);
+        let run_id = runtime.active_run.map(|run| run.id).or_else(|| runtime.last_run_id.filter(|_| stopped));
+        Ok(alondra_engine_ports::orchestrator::ActiveRun { run_id, failed: runtime.last_error.is_some() })
     }
 }
 
@@ -1250,8 +1329,8 @@ pub async fn run(domain: Arc<dyn alondra_engine_ports::Runtime>, home: PathBuf, 
         alondra_core::clock::sleep(Duration::from_secs(5)).await;
     };
     loop {
-        match executor.startup_recovery().await {
-            Ok(_) => break,
+        match executor.startup_recovery().await.and_then(|_| executor.resume_after_restart()) {
+            Ok(()) => break,
             Err(error) => log!("orchestrator recovery will retry: {error:#}"),
         }
         alondra_core::clock::sleep(Duration::from_secs(5)).await;
@@ -1546,6 +1625,12 @@ pub mod testing {
             self.executor.tick().await.unwrap();
         }
 
+        /// The first tick of a new daemon, which tries failed batches again.
+        pub async fn tick_after_restart(&self) {
+            self.executor.resume_after_restart().unwrap();
+            self.executor.tick().await.unwrap();
+        }
+
         /// Blocks until the fake Claude holds its turn.
         pub fn wait_held(&self) {
             #[cfg(test)]
@@ -1663,9 +1748,7 @@ mod tests {
     }
 
     fn again(f: &Fixture) {
-        let mut runtime = load(&f.executor.home).unwrap();
-        runtime.retry_at = None;
-        save(&f.executor.home, &runtime).unwrap();
+        f.executor.resume_after_restart().unwrap();
     }
 
     #[tokio::test]
@@ -1789,7 +1872,7 @@ mod tests {
         let runtime = load(&f.executor.home).unwrap();
         assert!(runtime.active_run.is_none(), "{runtime:?}");
         assert!(runtime.last_error.as_deref().is_some_and(|error| error.contains("capability")), "{runtime:?}");
-        assert!(runtime.retry_at.is_some());
+        assert_eq!(runtime.consecutive_failures, 1);
         assert!(f.starts().is_empty(), "Claude is not started");
         assert!(attempts(domain).iter().all(|(_, state, reason)| state == "retryable" && reason.as_deref() == Some("orchestrator_launch_failed")));
         assert_eq!(status(&f.executor).unwrap()["phase"], "failed");
@@ -1862,11 +1945,11 @@ mod tests {
         }
         save(&f.executor.home, &Runtime {
             last_error: Some("The orchestrator host did not start".into()), failure: Some(Failure::Launch),
-            retry_at: Some(now_millis() - 1), consecutive_failures: 30, ..Runtime::default()
+            consecutive_failures: 30, ..Runtime::default()
         }).unwrap();
         f.tick().await;
         let runtime = load(&f.executor.home).unwrap();
-        assert!(runtime.last_error.is_none() && runtime.failure.is_none() && runtime.retry_at.is_none(), "{runtime:?}");
+        assert!(runtime.last_error.is_none() && runtime.failure.is_none() && runtime.consecutive_failures == 0, "{runtime:?}");
         assert_eq!(reminders(domain), ["request-unsplit-lost-1"], "the request is not left without a task or a card");
     }
 
@@ -1914,7 +1997,7 @@ mod tests {
     /// The native stream announced tool intent, then ended without a result.
     const CREATED_THEN_EXIT: &str = "fixture:tool-then-exit";
     /// Claude died before it answered: the batch changed nothing.
-    const DIED_BEFORE_ANSWERING: &str = "fixture:exit-before-init";
+    pub(super) const DIED_BEFORE_ANSWERING: &str = "fixture:exit-before-init";
 
     #[test]
     fn an_unconfirmed_batch_is_a_problem_card_and_its_answer_is_the_decision() {
@@ -1964,7 +2047,7 @@ mod tests {
         assert!(!domain.state().interactions.keys().any(|id| id.0.starts_with(PROBLEM_PREFIX)),
             "a run that changed nothing is not a decision for the user");
         let runtime = load(&f.executor.home).unwrap();
-        assert!(runtime.active_run.is_none() && runtime.retry_at.is_some(), "{runtime:?}");
+        assert!(runtime.active_run.is_none() && runtime.consecutive_failures > 0, "{runtime:?}");
         assert_eq!(runtime.failure, Some(Failure::Launch));
         assert!(runtime.last_error.is_some(), "{runtime:?}");
         assert!(attempts(domain).iter().all(|(_, state, _)| state == "retryable"));
@@ -1979,28 +2062,116 @@ mod tests {
         assert!(unhandled(domain).is_empty());
     }
 
-    #[tokio::test]
-    async fn repeated_launch_failures_keep_requests_and_recover_without_a_user_card() {
+    fn stuck_cards(domain: &dyn alondra_engine_ports::Runtime) -> usize {
+        domain.state().interactions.values()
+            .filter(|i| !i.withdrawn && matches!(i.system_card, Some(SystemCard::StuckProblem))).count()
+    }
+
+    /// Ticks, and says whether nothing but the first one launched a batch.
+    async fn launches_once(f: &Fixture) {
+        let before = attempts(&*f.executor.domain).len();
+        f.tick().await;
+        let launched = attempts(&*f.executor.domain).len();
+        assert!(launched > before, "an event launches a batch");
+        f.tick().await;
+        f.tick().await;
+        assert_eq!(attempts(&*f.executor.domain).len(), launched, "no batch starts without a new event");
+    }
+
+    /// Requests arriving one by one against a provider that never starts, until the user is told.
+    async fn stopped_fixture() -> Fixture {
         let f = fixture();
         f.mark(DIED_BEFORE_ANSWERING);
-        let domain = &*f.executor.domain;
-        ask_orchestrator(&f, 1);
-        for failure in 1..=4 {
-            f.tick().await;
-            let state = domain.state();
-            assert!(!state.interactions.values().any(|i| !i.withdrawn && matches!(i.system_card, Some(SystemCard::StuckProblem))));
+        for failure in 1..=STOPPED_AFTER {
+            assert_eq!(status(&f.executor).unwrap()["stopped"], false);
+            ask_orchestrator(&f, failure);
+            launches_once(&f).await;
             let runtime = load(&f.executor.home).unwrap();
-            assert_eq!(runtime.consecutive_failures, failure);
-            assert!(runtime.retry_at.is_some() && runtime.last_error.is_some());
-            assert_eq!(runtime.failure, Some(Failure::Launch));
-            assert!(attempts(domain).iter().all(|(_, state, _)| state == "retryable"));
-            again(&f);
+            assert_eq!(runtime.consecutive_failures, failure, "{runtime:?}");
         }
         f.clear_marker();
+        f
+    }
+
+    #[tokio::test]
+    async fn launches_that_keep_failing_wait_for_an_event_and_say_so_without_a_card() {
+        let f = stopped_fixture().await;
+        let domain = &*f.executor.domain;
+        let shown = status(&f.executor).unwrap();
+        assert_eq!((shown["stopped"].as_bool(), shown["can_retry"].as_bool()), (Some(true), Some(true)));
+        assert_eq!(stuck_cards(domain), 0);
+        let waiting = unhandled(domain).len();
+        let expired = now_millis().saturating_sub(crate::domain_store::ORCHESTRATOR_MESSAGE_TTL_MS) - 1;
+        {
+            let mut store = domain.store().lock().unwrap();
+            let message = store.pending_messages().unwrap().into_iter()
+                .find(|message| message.recipient_kind == "orchestrator").unwrap().id;
+            store.sqlite_mut().set_message_created_at_for_test(message, expired).unwrap();
+            store.discard_expired_orchestrator_messages(now_millis() - crate::domain_store::ORCHESTRATOR_MESSAGE_TTL_MS).unwrap();
+        }
+        assert_eq!(unhandled(domain).len(), waiting, "a waiting request does not expire while batches fail");
+
+        let run = shown["active_run_id"].as_str().unwrap().to_owned();
+        assert_eq!(decide(&f.executor, Decision::Retry, Some(&serde_json::json!({"run_id": run})))["status"], 200);
         f.tick().await;
         let runtime = load(&f.executor.home).unwrap();
-        assert!(runtime.active_run.is_none() && runtime.last_error.is_none());
-        assert!(unhandled(domain).is_empty(), "kept requests are handled once the provider recovers");
+        assert!(runtime.consecutive_failures == 0 && runtime.last_error.is_none(), "{runtime:?}");
+        assert!(unhandled(domain).is_empty());
+        assert_eq!(status(&f.executor).unwrap()["stopped"], false);
+    }
+
+    #[tokio::test]
+    async fn a_daemon_restart_or_another_account_or_model_tries_stopped_batches_again() {
+        for restart in [true, false] {
+            let f = stopped_fixture().await;
+            if restart {
+                again(&f);
+            } else {
+                let mut runtime = load(&f.executor.home).unwrap();
+                runtime.tried = Some("native-codex another-model".into());
+                save(&f.executor.home, &runtime).unwrap();
+            }
+            f.tick().await;
+            assert!(unhandled(&*f.executor.domain).is_empty(), "restart: {restart}");
+        }
+    }
+
+    #[tokio::test]
+    async fn batches_whose_end_cannot_be_recorded_wait_for_an_event() {
+        let f = fixture();
+        f.executor.domain.orchestrator().injected.fail_writes(|point| match point {
+            "ack" => Err(std::io::Error::other("no ack")),
+            _ => Ok(()),
+        });
+        for failure in 1..=STOPPED_AFTER {
+            ask_orchestrator(&f, failure);
+            launches_once(&f).await;
+            let runtime = load(&f.executor.home).unwrap();
+            assert_eq!(runtime.consecutive_failures, failure, "{runtime:?}");
+        }
+        assert_eq!(status(&f.executor).unwrap()["stopped"], true);
+    }
+
+    #[tokio::test]
+    async fn a_failure_the_record_cannot_hold_is_still_counted() {
+        let f = fixture();
+        let domain = &*f.executor.domain;
+        let spawned = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let started = Arc::clone(&spawned);
+        domain.orchestrator().injected.on_spawn(move |_| started.store(true, std::sync::atomic::Ordering::SeqCst));
+        let full = Arc::clone(&spawned);
+        domain.orchestrator().injected.fail_writes(move |point| {
+            if point == "ack" || point == "runtime_write" && full.load(std::sync::atomic::Ordering::SeqCst) {
+                return Err(std::io::Error::from(std::io::ErrorKind::StorageFull));
+            }
+            Ok(())
+        });
+        ask_orchestrator(&f, 1);
+        assert!(f.executor.tick().await.is_err());
+        spawned.store(false, std::sync::atomic::Ordering::SeqCst);
+        let launched = attempts(domain).len();
+        f.tick().await;
+        assert_eq!(attempts(domain).len(), launched, "the wait holds although it was never written");
     }
 
     #[tokio::test]
@@ -2014,9 +2185,7 @@ mod tests {
         let mut runtime = load(&f.executor.home).unwrap();
         assert!(runtime.active_run.is_none());
         assert_eq!(runtime.failure, Some(Failure::Launch));
-        assert!(runtime.retry_at.is_some());
         runtime.stuck_problem = Some(first.clone());
-        let retry = runtime.retry_at;
         let error = runtime.last_error.clone();
         let failures = runtime.consecutive_failures;
         save(&f.executor.home, &runtime).unwrap();
@@ -2051,7 +2220,6 @@ mod tests {
         drop(state);
         let runtime = load(&reopened_again.home).unwrap();
         assert!(runtime.stuck_problem.is_none());
-        assert_eq!(runtime.retry_at, retry);
         assert_eq!(runtime.failure, Some(Failure::Launch));
         assert_eq!(runtime.last_error, error);
         assert_eq!(runtime.consecutive_failures, failures);
@@ -2128,7 +2296,7 @@ mod tests {
         let notices = || f.cards(alondra_domain_model::orchestrator_cards::DEPENDENCY_CANCELLED_NOTICE_PREFIX).len();
         for failure in 1..=3 {
             f.tick().await;
-            assert!(load(&f.executor.home).unwrap().last_error.is_some() || load(&f.executor.home).unwrap().retry_at.is_some(), "the turn failed");
+            assert!(load(&f.executor.home).unwrap().last_error.is_some() || load(&f.executor.home).unwrap().consecutive_failures > 0, "the turn failed");
             assert_eq!(notices(), (failure + 1).min(crate::orchestrator_inbox::REPLAN_REMINDERS), "handed at the start and again when the turn ended, up to the last reminder, {failure} turns in");
             again(&f);
         }
@@ -2146,7 +2314,7 @@ mod tests {
         plan_sync(&f);
         f.tick().await;
         let runtime = load(&f.executor.home).unwrap();
-        assert!(runtime.active_run.is_none() && runtime.retry_at.is_some());
+        assert!(runtime.active_run.is_none() && runtime.consecutive_failures > 0);
         assert!(f.cards(PROBLEM_PREFIX).is_empty());
         assert!(announced(&f).is_empty(), "a failed turn tells nothing");
         f.clear_marker();
@@ -2184,7 +2352,7 @@ mod tests {
         ask_orchestrator(&f, 1);
         f.tick().await;
         let runtime = load(&f.executor.home).unwrap();
-        assert!(runtime.active_run.is_none() && runtime.retry_at.is_some(), "{runtime:?}");
+        assert!(runtime.active_run.is_none() && runtime.consecutive_failures > 0, "{runtime:?}");
         assert_eq!(runtime.failure, Some(Failure::Launch));
         assert!(!domain.state().interactions.keys().any(|id| id.0.starts_with(PROBLEM_PREFIX)), "nothing ran, so nobody is asked");
         assert!(attempts(domain).iter().all(|(_, state, reason)| state == "retryable" && reason.as_deref() == Some("orchestrator_launch_failed")));
@@ -2622,7 +2790,7 @@ mod tests {
         let runtime = load(&home).unwrap();
         assert_eq!(runtime.failure, Some(Failure::Launch), "{runtime:?}");
         assert_eq!(runtime.last_error.as_deref(), Some(crate::sdk_backend::NO_HOST));
-        assert!(runtime.active_run.is_none() && runtime.retry_at.is_some(), "{runtime:?}");
+        assert!(runtime.active_run.is_none() && runtime.consecutive_failures > 0, "{runtime:?}");
         assert!(attempts(&*domain).iter().all(|(_, state, _)| state == "retryable"));
     }
 

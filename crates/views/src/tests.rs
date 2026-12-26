@@ -1537,7 +1537,7 @@ fn the_orchestrator_key_holds_only_the_message_to_alondra() {
 fn the_orchestrator_screen_shows_its_conversation_what_it_owes_and_what_it_handed_over() {
     let state = fixture();
     let live = LiveSnapshot { orchestrator: Some(live::LiveOrchestrator {
-        working: false, summary: None, failure: None, queue_depth: 2, active_run_id: None, can_retry: false, can_cancel: false, waits_for_sign_in: false,
+        working: false, summary: None, failure: None, queue_depth: 2, active_run_id: None, can_retry: false, can_cancel: false, stopped: false, waits_for_sign_in: false,
         conversation: Some(live::LiveConversation { turns: 7, tokens: 61_000, limit: 150_000, cache_expires_at: Some("2026-11-22T14:00:00+01:00".into()), started_because: "size".into() }),
         owes: 3, handed_to_you: 1,
     }), ..Default::default() };
@@ -3672,7 +3672,7 @@ fn orchestrator_waiting(can_retry: bool) -> LiveSnapshot {
     LiveSnapshot { orchestrator: Some(live::LiveOrchestrator {
         working: false, summary: Some("Claude exited without a successful terminal result".into()), failure: None,
         queue_depth: 1, active_run_id: Some("run-1".into()), can_retry, can_cancel: !can_retry, waits_for_sign_in: false,
-        conversation: None, owes: 0, handed_to_you: 0,
+        conversation: None, owes: 0, handed_to_you: 0, stopped: false,
     }), ..Default::default() }
 }
 
@@ -3799,13 +3799,42 @@ fn a_request_not_split_yet_says_it_waits_for_a_claude_sign_in_while_no_account_h
     let mut state = fixture();
     state.requests.insert("r-2".into(), Request::new("r-2".into(), "Still splitting".into()));
     let live = |waits_for_sign_in| LiveSnapshot { orchestrator: Some(live::LiveOrchestrator {
-        working: false, summary: None, failure: None, queue_depth: 1, active_run_id: None, can_retry: false, can_cancel: false, waits_for_sign_in,
+        working: false, summary: None, failure: None, queue_depth: 1, active_run_id: None, can_retry: false, can_cancel: false, stopped: false, waits_for_sign_in,
         conversation: None, owes: 0, handed_to_you: 0,
     }), ..Default::default() };
     let subtitle = |live: &LiveSnapshot, lang| pending_request(&state, live, Client::Ios, lang, "r-2").badges[0].text.clone();
     assert_eq!(subtitle(&live(true), Lang::Es), "Esperando una sesión de proveedor");
     assert_eq!(subtitle(&live(true), Lang::En), "Waiting for a provider session");
     assert_eq!(subtitle(&live(false), Lang::Es), "Preparando sus tareas", "once an account has a session it says what it does again");
+}
+
+#[test]
+fn a_request_not_split_yet_says_its_batches_stopped_and_offers_to_try_again() {
+    let mut state = fixture();
+    state.requests.insert("r-2".into(), Request::new("r-2".into(), "Still splitting".into()));
+    let live = LiveSnapshot { orchestrator: Some(live::LiveOrchestrator {
+        working: false, summary: Some("no start".into()), failure: Some("launch".into()), queue_depth: 1,
+        active_run_id: Some("run-1".into()), can_retry: true, can_cancel: false, stopped: true, waits_for_sign_in: false,
+        conversation: None, owes: 0, handed_to_you: 0,
+    }), ..Default::default() };
+    assert_eq!(pending_request(&state, &live, Client::Ios, Lang::Es, "r-2").badges[0].text, "Detenida: los intentos de Alondra fallan");
+    let view = render(&state, &live, Client::Ios, Lang::Es, "request:r-2", "2026-09-30T10:00:00Z");
+    let retry = view.sections.iter().filter(|section| section.id == "retry")
+        .flat_map(|section| &section.items)
+        .filter_map(|item| match item { Item::Actions(bar) => Some(&bar.actions), _ => None })
+        .flatten()
+        .map(|action| (action.label.clone(), action.key.clone(), crate::action_id::ActionId::parse(&action.id).unwrap()))
+        .collect::<Vec<_>>();
+    for client in [Client::Ios, Client::Mac, Client::Tui] {
+        let list = render(&state, &live, client, Lang::En, "tasks", "2026-09-30T10:00:00Z");
+        let links: Vec<_> = list.sections.iter().filter(|section| section.id == "stopped")
+            .flat_map(|section| &section.items)
+            .filter_map(|item| match item { Item::Row(row) => row.link.clone(), _ => None })
+            .collect();
+        assert!(links.contains(&Link::View { key: "request:r-2".into() }), "{client:?}: {links:?}");
+    }
+    assert_eq!(retry.len(), 1);
+    assert_eq!((retry[0].0.as_str(), retry[0].1.as_deref(), retry[0].2.extra.as_deref()), ("Reintentar", Some("r"), Some("run-1")));
 }
 
 #[test]
