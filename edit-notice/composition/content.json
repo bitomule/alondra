@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "b50e2880eefd9441ea88e7b57b2289a6",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "edit-notice/content/file-rules-first",
+          "digest": "82c35d2a70287bb0fcbe4c06fcbcc2a95843a5ee60ee7543b572648e8fad5f72"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/content/large-part",
+          "digest": "19c8bc1411d88f2836b4e5907d1c1b94a4207c6f44f654243e2773f0fe16641d"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/content/several-parts",
+          "digest": "69e403aa626584d060b8242e57431b03ac59053b33954e038a6dfe47c2d360c5"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/content/small-part",
+          "digest": "00b873e209f7e9fda1a61e6d7a4ab37471394a7f5b2b9caef27c7be4ae6901a5"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/content/very-long-title",
+          "digest": "d9f71417dbea2fca2a1ac25808f6a6e0165af85bd2eaabb2509fc5845907249a"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
