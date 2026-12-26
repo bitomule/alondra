@@ -4,8 +4,9 @@ use super::spec_map_tests::{delivery, dirs, node, planned, planned_with, the_map
 use super::*;
 use alondra_domain_model::specs::{self, SpecDirs, StoredImage};
 use alondra_domain_model::{
-    ProbataAsset, ProbataFile, ProbataMap, RequestedChange, SpecCheck, SpecContent, SpecFiles, SpecLevel, TaskState, Hold,
+    AmendmentState, Author, CardSpec, ProbataAsset, ProbataFile, ProbataMap, ProposedDecision, RequestedChange, SpecAmendment, SpecCheck, SpecContent, SpecFiles, SpecLevel, SystemCard, TaskState, Hold,
 };
+use alondra_domain_model::{spec_card::SpecCard, spec_summary::SpecSummary};
 use serde_json::{Value, json};
 
 const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
@@ -589,7 +590,7 @@ fn a_requested_change_shows_on_its_probata_node() {
 
 // spec: spec-map-apps/change-requests/no-key-on-the-iphone [unit]
 #[test]
-fn the_summary_line_names_the_key_that_sends_only_where_there_are_keys() {
+fn the_line_about_unsent_changes_names_the_key_that_sends_only_where_there_are_keys() {
     let mut state = waiting();
     let change = |id: &str| RequestedChange {
         id: id.into(), element: format!("scenario:{AT_ONCE}"), title: "Two refunds at the same time".into(), text: "And one cancelled halfway?".into(), user_id: "u".into(), at: 1, orphaned: false,
@@ -602,10 +603,17 @@ fn the_summary_line_names_the_key_that_sends_only_where_there_are_keys() {
     ] {
         state.tasks.get_mut(&"t-1".into()).unwrap().specs.requested.0 = changes;
         for (client, ending) in [(Client::Ios, words.to_owned()), (Client::Mac, format!("{words}{key}")), (Client::Tui, format!("{words}{key}"))] {
-            let mut view = render(&state, &LiveSnapshot::default(), client, lang, "card:i-1", "");
-            ClientCapabilities::parse("probata_map").unwrap().adapt_view(&mut view, lang);
-            let summary = the_map(&view).summary;
+            let built = |key: &str| {
+                let mut view = render(&state, &LiveSnapshot::default(), client, lang, key, "");
+                ClientCapabilities::parse("probata_map").unwrap().adapt_view(&mut view, lang);
+                view
+            };
+            let summary = the_map(&built("task_specs:t-1")).summary;
             assert!(summary.ends_with(&format!(" · {ending}")), "{client:?}: {summary}");
+            let card = built("card:i-1");
+            let said: Vec<&str> = card.sections.iter().filter(|section| section.id == "requests").flat_map(|section| &section.items)
+                .filter_map(|item| match item { Item::Notice(notice) => Some(notice.text.as_str()), _ => None }).collect();
+            assert_eq!(said, [ending.as_str()], "{client:?}");
         }
     }
 }
@@ -616,7 +624,7 @@ fn asked(id: &str, element: &str, title: &str, text: &str, orphaned: bool) -> Re
 
 /// The delivery at its commit, with the state of each spec that Probata checked there.
 fn delivered_with_states() -> DomainState {
-    let mut map = map();
+    let mut map = whole(rules());
     map.commit = Some(HEAD.into());
     let mut passed = read_at_the_commit("billing/refunds", "passed");
     passed["change"] = json!("changed");
@@ -625,40 +633,137 @@ fn delivered_with_states() -> DomainState {
     delivered_with(Some(map))
 }
 
-/// The cards of a Probata project as the iPhone receives them when it draws the map: the goldens the
-/// Apple apps read.
-#[test]
-fn the_cards_that_hold_a_probata_map_are_goldens() {
-    let at_once = format!("scenario:{AT_ONCE}");
-    let with = |changes: Vec<RequestedChange>| {
-        let mut plan = waiting();
-        plan.tasks.get_mut(&"t-1".into()).unwrap().specs.requested.0 = changes;
-        plan
+const REFUNDS_FILE: &str = "specs/billing/refunds.feature";
+const REFUNDS_BEFORE: &str = "@spec:billing.refunds
+Feature: Refunds
+  A customer gets back what they paid.
+
+  @id:full @unit
+  Scenario: Refund in full
+    Given a paid order of 30 EUR
+    When the order is refunded
+    Then the customer receives 30 EUR
+
+  @id:in-part @unit
+  Scenario: Refund in part
+    Given a paid order of 30 EUR
+    When 10 EUR are asked back
+    Then the refund is refused
+";
+const REFUNDS_NOW: &str = "@spec:billing.refunds
+Feature: Refunds
+  A customer gets back what they paid.
+
+  @id:full @unit
+  Scenario: Refund in full
+    Given a paid order of 30 EUR
+    When the order is refunded
+    Then the customer receives 30 EUR and a receipt, by email and in the list of their orders
+";
+
+/// The reading of a whole project: the specs that change with their files, and the component the task does not touch.
+fn whole(rules: Vec<Value>) -> ProbataMap {
+    let spec = |id: &str, title: &str, scenarios| specs::KeptSpec { id: format!("shipping.{id}"), path: format!("specs/shipping/{id}.feature"), title: title.into(), scenarios };
+    let source = |rule: Value| match rule["ref"].as_str() {
+        Some("billing/refunds") => { let mut rule = rule; rule["source"] = json!({ "file": REFUNDS_FILE }); rule }
+        Some(PARTIAL) => { let mut rule = rule; rule["source"] = json!({ "file": PARTIAL_FILE }); rule }
+        _ => rule,
     };
-    let plan = with(vec![asked("c1", &at_once, "Two refunds at the same time", "What if a partial refund already exists?", false)]);
-    let several = with(vec![
-        asked("c1", &format!("spec:{PARTIAL}"), "Partial refunds", "Say who can ask for one", false),
-        asked("c2", &format!("decision:{DECISION}"), "A refund never exceeds what is left", "Name the fees too", false),
-        asked("c3", "passage:Point 2: keep the ledger in sync", "Point 2: keep the ledger in sync", "Split this point in two", false),
-        asked("c4", "scenario:billing/partial-refunds/halfway", "A refund cancelled halfway", "Cover this one again", true),
-    ]);
-    let delivery = delivered_with_states();
-    let change = changing();
-    let approved = approved_with(Some(map()));
+    let mut read = map_of(rules.into_iter().map(source).collect());
+    read.files.insert(1, file(REFUNDS_FILE, Some(REFUNDS_BEFORE), Some(REFUNDS_NOW)));
+    read.rest = vec![specs::RestComponent { id: "shipping".into(), specs: vec![spec("parcels", "Parcels", 2), spec("returns", "Returns", 1)] }];
+    read
+}
+
+fn summary(lang: Lang) -> SpecSummary {
+    serde_json::from_value(match lang {
+        Lang::Es => json!({
+            "headline": "Un cliente puede recuperar parte de un pedido", "why": "Soporte devuelve esas partes a mano", "language": "es",
+            "blocks": [{ "kind": "before_after", "rows": [{ "case": "Devolver 10 EUR de 30", "before": "Se rechaza", "after": "El cliente recibe 10 EUR" }] }],
+        }),
+        _ => json!({
+            "headline": "A customer can get part of an order back", "why": "Support refunds those parts by hand", "language": "en",
+            "blocks": [{ "kind": "before_after", "rows": [{ "case": "Refund 10 EUR of 30", "before": "It is refused", "after": "The customer receives 10 EUR" }] }],
+        }),
+    }).unwrap()
+}
+
+fn plan_with(changes: Vec<RequestedChange>, lang: Lang) -> DomainState {
+    let mut state = planned_with(proposal(Some(whole(rules()))));
+    let plan = state.interactions.get_mut(&"i-1".into()).unwrap();
+    plan.card = CardSpec::derived(alondra_domain_model::CardKind::Review, "Partial refunds")
+        .content(alondra_domain_model::ContentKind::Plan, "Customers get back part of what they paid.\n\nPoint 1: refund part of an order\n\nPoint 2: keep the ledger in sync");
+    let task = state.tasks.get_mut(&"t-1".into()).unwrap();
+    task.specs.draft.as_mut().unwrap().summary = Some(summary(lang));
+    task.specs.requested.0 = changes;
+    state
+}
+
+fn asking(state: &mut DomainState, card: SpecCard) {
+    let own = CardSpec { system: Some(SystemCard::SpecChange), ..card.card(&state.tasks[&"t-1".into()], Lang::En) };
+    let shown = state.interactions.get_mut(&"i-2".into()).unwrap();
+    shown.author = Author::System;
+    shown.system_card = Some(SystemCard::SpecChange);
+    shown.card = own;
+    shown.payload = InteractionPayload::Question { options: card.options(Lang::En), answer: None };
+    shown.body = card.to_body();
+}
+
+/// Task t-1 with a change to its approved specs waiting on card i-2.
+fn changing(lang: Lang) -> DomainState {
+    let mut state = approved_with(Some(whole(rules())));
+    let (files, check) = proposal(Some(whole(rules())));
+    state.tasks.get_mut(&"t-1".into()).unwrap().specs.amended(SpecAmendment {
+        id: "a1".into(), reason: "Refund in two steps".into(), state: AmendmentState::Proposed,
+        files, before: check.before.clone(), check: Some(Box::new(check)), card: Some("i-2".into()), words: None, summary: Some(summary(lang)),
+    });
+    asking(&mut state, SpecCard::Amendment { task: "t-1".into(), id: "a1".into() });
+    state
+}
+
+/// Task t-1 with a lasting decision, and nothing else, waiting on card i-2.
+fn deciding(lang: Lang) -> DomainState {
+    let mut state = approved_with(Some(whole(rules())));
+    let unchanged = rules().into_iter().filter(|rule| rule["change"] != "removed").map(|mut rule| { rule["change"] = json!("unchanged"); rule["was"] = Value::Null; rule }).collect();
+    state.tasks.get_mut(&"t-1".into()).unwrap().specs.proposed_decisions.push(ProposedDecision {
+        id: "never-exceeds".into(), title: "A refund never exceeds what is left".into(), card: "i-2".into(),
+        files: [("specs/billing/adr/never-exceeds.md".to_owned(), Some(SpecContent::Text("An order **never** pays back more than it took.\n".into())))].into(), before: Default::default(),
+        dirs: probata_dirs(), mode: specs::SpecMode::Committed, summary: Some(summary(lang)), probata: Some(Box::new(map_of(unchanged))), probata_joined: None,
+    });
+    asking(&mut state, SpecCard::Decision { task: "t-1".into(), id: "never-exceeds".into() });
+    state
+}
+
+/// The cards of a Probata project, and the map each one opens, as the iPhone receives them: the
+/// goldens the Apple apps read.
+#[test]
+fn the_cards_of_a_probata_project_and_their_maps_are_goldens() {
     macro_rules! goldens {
         ($($state:expr, $key:literal, $name:literal;)*) => {
-            [$(($state, Lang::En, $key, concat!($name, ".json"), include_str!(concat!("../../../fixtures/views/cards/", $name, ".json"))),
-               ($state, Lang::Es, $key, concat!($name, "-es.json"), include_str!(concat!("../../../fixtures/views/cards/", $name, "-es.json"))),)*]
+            [$(($state as fn(Lang) -> DomainState, Lang::En, $key, concat!($name, ".json"), include_str!(concat!("../../../fixtures/views/cards/", $name, ".json"))),
+               ($state as fn(Lang) -> DomainState, Lang::Es, $key, concat!($name, "-es.json"), include_str!(concat!("../../../fixtures/views/cards/", $name, "-es.json"))),)*]
         };
     }
+    fn plan(lang: Lang) -> DomainState {
+        plan_with(vec![
+            asked("c1", &format!("spec:{PARTIAL}"), "Partial refunds", "Say who can ask for one", false),
+            asked("c2", &format!("decision:{DECISION}"), "A refund never exceeds what is left", "Name the fees too", false),
+            asked("c3", "passage:Point 2: keep the ledger in sync", "Point 2: keep the ledger in sync", "Split this point in two", false),
+            asked("c4", "scenario:billing/partial-refunds/halfway", "A refund cancelled halfway", "Cover this one again", true),
+        ], lang)
+    }
     for (state, lang, key, golden, expected) in goldens![
-        &plan, "card:i-1", "card-plan-spec-map";
-        &several, "card:i-1", "card-plan-spec-map-requests";
-        &delivery, "card:i-3", "card-delivery-spec-map";
-        &change, "card:i-2", "card-change-spec-map";
-        &approved, "task_specs:t-1", "task-specs-spec-map";
+        plan, "card:i-1", "card-plan-spec-map";
+        plan, "task_specs:t-1", "task-specs-spec-map-plan";
+        |_| delivered_with_states(), "card:i-3", "card-delivery-spec-map";
+        |_| delivered_with_states(), "task_specs:t-1:card:i-3", "task-specs-spec-map-delivery";
+        changing, "card:i-2", "card-change-spec-map";
+        changing, "task_specs:t-1:card:i-2", "task-specs-spec-map-change";
+        deciding, "card:i-2", "card-decision-spec-map";
+        deciding, "task_specs:t-1:card:i-2", "task-specs-spec-map-decision";
+        |_| approved_with(Some(whole(rules()))), "task_specs:t-1", "task-specs-spec-map";
     ] {
-        let mut view = render(state, &LiveSnapshot::default(), Client::Ios, lang, key, "2026-10-15T10:00:00Z");
+        let mut view = render(&state(lang), &LiveSnapshot::default(), Client::Ios, lang, key, "2026-10-15T10:00:00Z");
         ClientCapabilities::parse("probata_map").unwrap().adapt_view(&mut view, lang);
         assert_golden(golden, &view, expected);
     }

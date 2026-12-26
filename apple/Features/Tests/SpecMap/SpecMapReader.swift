@@ -5,10 +5,11 @@ import AlondraFeed
 import ComposableArchitecture
 import XCTest
 
-/// One of the apps with a view of a task's specs open, and what the person does in it.
+/// One of the apps with a card about a task's specs, or their map, open, and what the person does in it.
 @MainActor
 final class SpecMapReader {
     enum App: CaseIterable { case iPhone, mac }
+    enum Place { case card, map }
 
     let app: App
     let mac: SpecMapMac
@@ -16,15 +17,16 @@ final class SpecMapReader {
     private let desk: StoreOf<MacPresentationFeature>
 
     /// Opens the view, already loaded, as an app that has just been launched.
-    static func open(_ app: App, _ mac: SpecMapMac, connection: ConnectionStub? = nil, clock: TestClock<Duration> = TestClock()) async throws -> SpecMapReader {
+    static func open(_ app: App, _ mac: SpecMapMac, at place: Place = .card, connection: ConnectionStub? = nil, clock: TestClock<Duration> = TestClock()) async throws -> SpecMapReader {
         let reader = SpecMapReader(app, mac, connection: connection, clock: clock)
-        try await reader.open()
+        try await reader.open(place)
         return reader
     }
 
     private init(_ app: App, _ mac: SpecMapMac, connection: ConnectionStub?, clock: TestClock<Duration>) {
         self.app = app
         self.mac = mac
+        if app == .mac { mac.nameKeys() }
         func world(_ dependencies: inout DependencyValues) {
             mac.serve(&dependencies)
             dependencies.continuousClock = clock
@@ -36,25 +38,40 @@ final class SpecMapReader {
         desk = Store(initialState: MacPresentationFeature.State()) { MacPresentationFeature() } withDependencies: { world(&$0) }
     }
 
-    private func open() async throws {
-        let key = ViewKey(rawValue: try mac.document().key)
+    private func open(_ place: Place) async throws {
+        let card = place == .card ? try mac.card() : nil
+        let key = card.map { ViewKey(rawValue: $0.key) } ?? mac.mapKey
         switch app {
         case .iPhone:
             phone.send(.open(.inbox, key))
-            let host = try XCTUnwrap(phone.state.inboxPath.ids.last)
-            let isCard = phone.state.inboxPath[id: host]?.key.rawValue.hasPrefix("card:") == true
-            await phone.send(.inboxPath(.element(id: host, action: isCard ? .cardDetail(.task) : .legacy(.appeared)))).finished()
+            appear()
         case .mac:
-            await desk.send(.select(.viewKey(key.rawValue))).finished()
+            desk.send(.select(.viewKey(key.rawValue)))
         }
-        XCTAssertNotNil(document, "the view did not load")
+        if card == nil { return await arrive() }
+        await wait(for: "the card") { document != nil && (specs == nil || specs?.isRead == true || mac.isMapHidden) }
+    }
+
+    /// The screen on top of the iPhone starts reading its view.
+    private func appear() {
+        guard let top = path.ids.last else { return }
+        let isCard = if case .cardDetail? = path[id: top] { true } else { false }
+        phone.send(.inboxPath(.element(id: top, action: isCard ? .cardDetail(.task) : .legacy(.appeared))))
+    }
+
+    /// Waits for the map to stand on the node the daemon selected.
+    private func arrive() async {
+        await wait(for: "the map") {
+            guard let map = specs?.map, specs?.isRead == true else { return false }
+            return app == .iPhone ? screens.last == map.node(map.selected)?.title : desk.state.selectedViewKey == mac.mapKey.rawValue
+        }
     }
 
     // MARK: What is on screen
 
     private var path: StackState<DetailRoute.State> { phone.state.inboxPath }
-    private var host: StackElementID? { path.ids.first }
 
+    /// What the card says, or the view of the map where there is no card.
     var document: ViewDocument? {
         switch app {
         case .iPhone:
@@ -67,13 +84,21 @@ final class SpecMapReader {
         }
     }
 
-    var specs: SpecMapFeature.State? { app == .iPhone ? path.first?.specs : desk.state.specs }
+    var specs: SpecMapFeature.State? { app == .iPhone ? path.last { $0.specs != nil }?.specs : desk.state.specs }
     var requests: [ChangeRequest] { specs?.shownRequests ?? [] }
-    /// The titles of the screens of the iPhone, from the one that holds the map.
+    /// The titles of the screens of the iPhone, from the first one.
     var screens: [String] {
-        guard let map = specs?.map else { return [] }
-        return [map.summaryNode?.title].compactMap(\.self) + path.compactMap { if case .specNode(let node) = $0 { map.node(node.node)?.title } else { nil } }
+        path.compactMap { screen in
+            switch screen {
+            case .cardDetail: "card"
+            case .legacy(let screen): screen.specs?.map.summaryNode?.title
+            case .specNode(let node): node.specs.map.node(node.node)?.title
+            default: nil
+            }
+        }
     }
+    /// The Mac shows the map, not the card.
+    var isOnMap: Bool { desk.state.selectedViewKey == mac.mapKey.rawValue }
     /// The title of the node the Mac shows beside its tree.
     var selected: String? { specs.flatMap { $0.map.node($0.position.selected)?.title } }
     var tree: [String] { specs.map { specs in specs.position.rows(in: specs.map).map { String(repeating: "  ", count: $0.depth) + $0.node.title } } ?? [] }
@@ -94,14 +119,44 @@ final class SpecMapReader {
 
     // MARK: What the person does
 
-    /// On the screen in sight: the node on top of the iPhone's stack, or the view of the map.
+    /// On the screen in sight: the one on top of the iPhone's stack, or the view of the Mac.
     @discardableResult
     func send(_ action: SpecMapFeature.Action) -> StoreTask {
-        guard app == .iPhone, let top = path.ids.last, let host else { return desk.send(.specs(action)) }
-        if case .specNode? = path[id: top] { return phone.send(.inboxPath(.element(id: top, action: .specNode(.specs(action))))) }
-        return phone.send(.inboxPath(.element(id: host, action: isCard ? .cardDetail(.specs(action)) : .legacy(.specs(action)))))
+        guard app == .iPhone, let top = path.ids.last else { return desk.send(.specs(action)) }
+        let route: DetailRoute.Action = switch path[id: top] {
+        case .specNode: .specNode(.specs(action))
+        case .cardDetail: .cardDetail(.specs(action))
+        default: .legacy(.specs(action))
+        }
+        return phone.send(.inboxPath(.element(id: top, action: route)))
     }
-    private var isCard: Bool { card != nil }
+
+    /// The first screen of the iPhone, under every node.
+    private var host: StackElementID? { path.ids.first }
+
+    /// The button "See the specs" of the card.
+    func seeTheSpecs() async throws {
+        let key = try XCTUnwrap(document?.specsKey, "no button leads to the specs")
+        switch app {
+        case .iPhone:
+            phone.send(.inboxPath(.element(id: try XCTUnwrap(host), action: .cardDetail(.opened(key)))))
+            if case .legacy? = path.last { appear() }
+        case .mac: desk.send(.select(.viewKey(key.rawValue)))
+        }
+        await arrive()
+    }
+
+    func backToTheCard() async throws {
+        switch app {
+        case .iPhone: while path.count > 1 { back() }
+        case .mac:
+            desk.send(.select(.viewKey(try XCTUnwrap(mac.card()).key)))
+            await wait(for: "the card") { document?.specMap == nil && document != nil && specs?.isRead == true }
+        }
+    }
+
+    /// Every screen over the first one leaves.
+    func backToTheSummary() { while path.count > 1 { back() } }
 
     func open(_ node: String) { send(.nodeOpened(node)) }
     /// The system's back gesture.
@@ -146,19 +201,23 @@ final class SpecMapReader {
         if app == .iPhone, let host { phone.send(.inboxPath(.element(id: host, action: .cardDetail(.menuClosed)))) } else { desk.send(.menuClosed) }
     }
 
-    /// The view arrives as the Mac holds it now.
+    /// The card and its map arrive as the Mac holds them now.
     func receive() async throws {
-        let document = try mac.document()
-        switch app {
-        case .iPhone:
-            let action: DetailRoute.Action = isCard ? .cardDetail(.screen(.loaded(document))) : .legacy(.loaded(.document(document)))
-            await phone.send(.inboxPath(.element(id: try XCTUnwrap(host), action: action))).finished()
-        case .mac: await desk.send(.viewLoaded(document.key, .document(document))).finished()
+        let map = try mac.map()
+        if case .legacy? = path.first {
+            await phone.send(.inboxPath(.element(id: try XCTUnwrap(host), action: .legacy(.loaded(.document(map)))))).finished()
+        } else if app == .mac, isOnMap {
+            await desk.send(.viewLoaded(map.key, .document(map))).finished()
+        } else {
+            let card = try XCTUnwrap(mac.card())
+            if app == .mac { await desk.send(.viewLoaded(card.key, .document(card))).finished() }
+            else { await phone.send(.inboxPath(.element(id: try XCTUnwrap(host), action: .cardDetail(.screen(.loaded(card)))))).finished() }
+            if specs != nil { await send(.loaded(map)).finished() }
         }
     }
 
     /// Waits for something that happens once the Mac answers.
-    func wait(for what: String, _ condition: () -> Bool, line: UInt = #line) async {
+    func wait(for what: String, line: UInt = #line, _ condition: () -> Bool) async {
         for _ in 0..<2_000 where !condition() { try? await Task.sleep(for: .milliseconds(5)) }
         XCTAssertTrue(condition(), "never came: \(what)", line: line)
     }

@@ -4,7 +4,7 @@
   "view": "task_specs",
   "key": "task_specs:t-1",
   "client": "ios",
-  "version": "v82565d39222bc97d",
+  "version": "v706a730a03a6e09a",
   "cursor": "cursor-1",
   "title": "Specs of “Partial refunds”",
   "status": {
@@ -169,7 +169,7 @@
                 "symbol": "~",
                 "word": "1 changed, 1 removed"
               },
-              "open": false,
+              "open": true,
               "blocks": [
                 {
                   "type": "facts",
@@ -204,7 +204,67 @@
                     }
                   ]
                 }
-              ]
+              ],
+              "diff": {
+                "label": "Diff",
+                "lines": [
+                  {
+                    "kind": "context",
+                    "symbol": " ",
+                    "text": "  Scenario: Refund in full"
+                  },
+                  {
+                    "kind": "context",
+                    "symbol": " ",
+                    "text": "    Given a paid order of 30 EUR"
+                  },
+                  {
+                    "kind": "context",
+                    "symbol": " ",
+                    "text": "    When the order is refunded"
+                  },
+                  {
+                    "kind": "removed",
+                    "symbol": "−",
+                    "text": "    Then the customer receives 30 EUR"
+                  },
+                  {
+                    "kind": "removed",
+                    "symbol": "−",
+                    "text": ""
+                  },
+                  {
+                    "kind": "removed",
+                    "symbol": "−",
+                    "text": "  @id:in-part @unit"
+                  },
+                  {
+                    "kind": "removed",
+                    "symbol": "−",
+                    "text": "  Scenario: Refund in part"
+                  },
+                  {
+                    "kind": "removed",
+                    "symbol": "−",
+                    "text": "    Given a paid order of 30 EUR"
+                  },
+                  {
+                    "kind": "removed",
+                    "symbol": "−",
+                    "text": "    When 10 EUR are asked back"
+                  },
+                  {
+                    "kind": "removed",
+                    "symbol": "−",
+                    "text": "    Then the refund is refused"
+                  },
+                  {
+                    "kind": "added",
+                    "symbol": "+",
+                    "text": "    Then the customer receives 30 EUR and a receipt, by email and in the list of their orders"
+                  }
+                ]
+              }
             },
             {
               "id": "scenario:billing/refunds/full",
@@ -446,7 +506,17 @@
                     }
                   ]
                 }
-              ]
+              ],
+              "diff": {
+                "label": "Diff",
+                "lines": [
+                  {
+                    "kind": "added",
+                    "symbol": "+",
+                    "text": "Feature: Partial refunds"
+                  }
+                ]
+              }
             },
             {
               "id": "scenario:billing/partial-refunds/part",
@@ -710,6 +780,28 @@
               ]
             },
             {
+              "id": "file:specs/billing/refunds.feature",
+              "parent": "files",
+              "kind": "file",
+              "title": "specs/billing/refunds.feature",
+              "mark": {
+                "change": "changed",
+                "symbol": "~",
+                "word": "changed"
+              },
+              "open": false,
+              "blocks": [
+                {
+                  "type": "text",
+                  "text": "**Now**\n\n````\n@spec:billing.refunds\nFeature: Refunds\n  A customer gets back what they paid.\n\n  @id:full @unit\n  Scenario: Refund in full\n    Given a paid order of 30 EUR\n    When the order is refunded\n    Then the customer receives 30 EUR and a receipt, by email and in the list of their orders\n````"
+                },
+                {
+                  "type": "text",
+                  "text": "**Before**\n\n````\n@spec:billing.refunds\nFeature: Refunds\n  A customer gets back what they paid.\n\n  @id:full @unit\n  Scenario: Refund in full\n    Given a paid order of 30 EUR\n    When the order is refunded\n    Then the customer receives 30 EUR\n\n  @id:in-part @unit\n  Scenario: Refund in part\n    Given a paid order of 30 EUR\n    When 10 EUR are asked back\n    Then the refund is refused\n````"
+                }
+              ]
+            },
+            {
               "id": "file:specs/billing/receipts.feature",
               "parent": "files",
               "kind": "file",
@@ -752,9 +844,54 @@
                   "text": "**Before**\n\n````\nspeed = \"old\"\n````"
                 }
               ]
+            },
+            {
+              "id": "rest",
+              "kind": "group",
+              "title": "Rest of the project",
+              "open": false
+            },
+            {
+              "id": "component:shipping",
+              "parent": "rest",
+              "kind": "component",
+              "title": "shipping",
+              "mark": {
+                "change": "unchanged",
+                "symbol": "·",
+                "word": "unchanged"
+              },
+              "note": "2 specs",
+              "open": false
+            },
+            {
+              "id": "spec:shipping.parcels",
+              "parent": "component:shipping",
+              "kind": "spec",
+              "title": "Parcels",
+              "mark": {
+                "change": "unchanged",
+                "symbol": "·",
+                "word": "unchanged"
+              },
+              "note": "2 scenarios",
+              "open": false
+            },
+            {
+              "id": "spec:shipping.returns",
+              "parent": "component:shipping",
+              "kind": "spec",
+              "title": "Returns",
+              "mark": {
+                "change": "unchanged",
+                "symbol": "·",
+                "word": "unchanged"
+              },
+              "note": "1 scenario",
+              "open": false
             }
           ],
-          "selected": "summary"
+          "selected": "scenario:billing/refunds/full"
         }
       ]
     }

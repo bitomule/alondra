@@ -6,89 +6,84 @@ import XCTest
 /// The cards about a task's specs, opened in the iPhone and in the Mac.
 @MainActor
 final class SpecMapCardTests: XCTestCase {
-    private func folded(_ reader: SpecMapReader) -> [String] {
-        reader.specs?.map.folded.map { node in
-            [node.title, node.mark?.symbol, node.mark?.word, node.state?.text].compactMap(\.self).joined(separator: " | ")
-        } ?? []
-    }
-
-    private func sections(_ reader: SpecMapReader) -> [String] {
-        reader.document?.sections.filter { reader.specs?.shows($0) ?? true }.map(\.id) ?? []
-    }
-
     /// The Mac the other tests talk to renders what the daemon renders.
-    func testTheMacOfTheTestsRendersTheMapOfTheDaemon() throws {
-        for (name, spanish) in [("card-plan-spec-map-requests", false), ("card-plan-spec-map-requests-es", true)] {
-            let gone = SpecMapMac.Request(id: "c4", element: "scenario:billing/partial-refunds/cancelled", title: "A refund cancelled halfway", text: "Cover this one again")
-            let rendered = try SpecMapMac(spanish: spanish, requests: SpecMapMac.three + [gone]).document()
-            let example = try Fixtures.document(name)
-            XCTAssertEqual(rendered.specMap?.summary, example.specMap?.summary)
-            XCTAssertEqual(rendered.specMap?.actions, example.specMap?.actions)
-            for (mine, theirs) in zip(rendered.specMap?.nodes ?? [], example.specMap?.nodes ?? []) where mine.kind != .component { XCTAssertEqual(mine, theirs) }
-            XCTAssertEqual(rendered.specMap?.nodes.count, example.specMap?.nodes.count)
+    func testTheMacOfTheTestsRendersWhatTheDaemonRenders() throws {
+        for (suffix, spanish) in [("", false), ("-es", true)] {
+            let gone = SpecMapMac.Request(id: "c4", element: "scenario:billing/partial-refunds/halfway", title: "A refund cancelled halfway", text: "Cover this one again")
+            let mac = try SpecMapMac(spanish: spanish, requests: SpecMapMac.three + [gone])
+            let mine = try XCTUnwrap(mac.map().specMap), theirs = try XCTUnwrap(Fixtures.document("task-specs-spec-map-plan" + suffix).specMap)
+            XCTAssertEqual(mine.summary, theirs.summary)
+            XCTAssertEqual(mine.actions, theirs.actions)
+            for (mine, theirs) in zip(mine.nodes, theirs.nodes) { XCTAssertEqual(mine, theirs) }
+            XCTAssertEqual(mine.nodes.count, theirs.nodes.count)
+            XCTAssertEqual(try mac.card()?.sections, try Fixtures.document("card-plan-spec-map" + suffix).sections)
         }
     }
 
-    // spec: spec-map-apps/cards/plan-opens-folded [unit]
-    func testAPlanOpensOnItsOwnTextWithTheSpecsFolded() async throws {
+    // spec: spec-map-apps/cards/plan-shows-its-summary [unit]
+    func testAPlanCardHoldsItsTextAndTheSummaryOfItsSpecsButNoMap() async throws {
         for app in SpecMapReader.App.allCases {
             let reader = try await SpecMapReader.open(app, SpecMapMac())
-            XCTAssertEqual(reader.specs?.tabs.map(\.title), ["Specs", "Plan"])
-            XCTAssertEqual(reader.specs?.tab, "plan")
-            XCTAssertEqual(reader.specs?.readsMap, false)
-            XCTAssertEqual(sections(reader), ["card", "content", "context"])
-            XCTAssertEqual(reader.specs?.map.summary, "Specs and scenarios: 3 new, 1 changed, 1 removed · Decisions: 1 new")
-            XCTAssertEqual(folded(reader), ["billing | ~ | 3 new, 1 changed, 1 removed", "Refunds | ~ | 1 changed, 1 removed", "Partial refunds | + | new"])
-
-            let buttons = reader.buttons.map(\.label)
-            XCTAssertEqual(buttons, ["Approve", "See the specs", "Request changes"])
-            reader.send(.tabSelected("specs"))
-            XCTAssertEqual(reader.specs?.readsMap, true)
-            XCTAssertEqual(sections(reader), ["card"], "the map takes the place of the text")
-            XCTAssertEqual(reader.buttons.map(\.label), buttons)
+            XCTAssertNil(reader.document?.specMap)
+            XCTAssertEqual(reader.document?.sections.map(\.id), ["card", "content", "specs", "requests", "context"])
+            XCTAssertEqual(reader.buttons.map(\.label), ["Approve", "See the specs", "Request changes"])
+            XCTAssertEqual(app == .iPhone ? reader.screens : [reader.isOnMap ? "map" : "card"], ["card"])
         }
     }
 
-    // spec: spec-map-apps/cards/folded-row-opens-its-node [unit]
-    func testAFoldedRowOpensTheMapOnItsNode() async throws {
-        let phone = try await SpecMapReader.open(.iPhone, SpecMapMac())
-        phone.send(.nodeOpened(SpecMapMac.partial))
-        XCTAssertEqual(phone.specs?.tab, "specs")
-        XCTAssertEqual(phone.screens, ["Summary", "billing", "Partial refunds"])
+    // spec: spec-map-apps/cards/button-opens-the-first-change [unit]
+    func testSeeTheSpecsOpensTheMapOnTheFirstChange() async throws {
+        for hidden in [false, true] {
+            let phoneMac = try SpecMapMac(), deskMac = try SpecMapMac()
+            for mac in [phoneMac, deskMac] { mac.hideMap(hidden) }
+            let phone = try await SpecMapReader.open(.iPhone, phoneMac), desk = try await SpecMapReader.open(.mac, deskMac)
+            for mac in [phoneMac, deskMac] { mac.hideMap(false) }
 
-        let mac = try await SpecMapReader.open(.mac, SpecMapMac())
-        mac.send(.nodeOpened(SpecMapMac.partial))
-        XCTAssertEqual(mac.specs?.tab, "specs")
-        XCTAssertEqual(mac.selected, "Partial refunds")
-        XCTAssertTrue(mac.tree.contains("    Partial refunds"), "the tree shows it")
-    }
-
-    // spec: spec-map-apps/cards/delivery-opens-folded [unit]
-    func testADeliveryOpensOnItsResultWithTheStateOfItsSpecs() async throws {
-        for app in SpecMapReader.App.allCases {
-            let english = try await SpecMapReader.open(app, SpecMapMac(.delivery))
-            XCTAssertEqual(english.specs?.tabs.map(\.title), ["Specs", "Result"])
-            XCTAssertEqual(english.specs?.tab, "result")
-            XCTAssertEqual(english.specs?.map.stage, "Delivered · commit 0123456")
-            XCTAssertEqual(folded(english), ["billing | ~ | 3 new, 1 changed, 1 removed", "Refunds | ~ | 1 changed, 1 removed | passed", "Partial refunds | + | new | out of date"])
-
-            let spanish = try await SpecMapReader.open(app, SpecMapMac(.delivery, spanish: true))
-            XCTAssertEqual(spanish.specs?.tabs.map(\.title), ["Specs", "Resultado"])
-            XCTAssertEqual(spanish.specs?.tab, "result")
-        }
-    }
-
-    // spec: spec-map-apps/cards/change-card-opens-on-change [unit]
-    func testAChangeToApprovedSpecsOpensOnWhyItIsAsked() async throws {
-        for app in SpecMapReader.App.allCases {
-            for (spanish, tabs, row) in [(false, ["Specs", "Change"], "Partial refunds | + | new"), (true, ["Specs", "Cambio"], "Partial refunds | + | nueva")] {
-                let reader = try await SpecMapReader.open(app, SpecMapMac(.change, spanish: spanish))
-                XCTAssertEqual(reader.specs?.tabs.map(\.title), tabs)
-                XCTAssertEqual(reader.specs?.tab, "change")
-                XCTAssertTrue(folded(reader).contains(row))
-                XCTAssertEqual(reader.specs?.map.nodes.flatMap(\.actions), [])
-                XCTAssertEqual(reader.specs?.canRequest, false)
+            try await phone.seeTheSpecs()
+            XCTAssertEqual(phone.screens, ["card", "Summary", "billing", "Refunds", "Refund in full"], "map \(hidden ? "not read" : "read") by the card")
+            for left in [["card", "Summary", "billing", "Refunds"], ["card", "Summary", "billing"], ["card", "Summary"], ["card"]] {
+                phone.back()
+                XCTAssertEqual(phone.screens, left)
             }
+
+            try await desk.seeTheSpecs()
+            XCTAssertTrue(desk.isOnMap)
+            XCTAssertEqual(desk.selected, "Refund in full")
+            XCTAssertEqual(Array(desk.tree.prefix(5)), ["Summary", "Components", "  billing", "    Refunds", "      Refund in full"])
+        }
+    }
+
+    func testSeeTheSpecsGoesBackToTheFirstChangeWhereverTheReaderWas() async throws {
+        for app in SpecMapReader.App.allCases {
+            let reader = try await SpecMapReader.open(app, SpecMapMac())
+            try await reader.seeTheSpecs()
+            reader.open(SpecMapMac.decision)
+            try await reader.backToTheCard()
+            try await reader.seeTheSpecs()
+            XCTAssertEqual(app == .iPhone ? reader.screens.last : reader.selected, "Refund in full")
+        }
+    }
+
+    // spec: spec-map-apps/cards/other-cards-open-their-map [unit]
+    func testEachCardOpensItsOwnMapOnItsOwnNode() async throws {
+        let cards: [(SpecMapMac.View, node: String, stage: String, asks: Bool)] = [
+            (.delivery, "Part of an order", "Delivered · commit 0123456", true),
+            (.change, "Refund in full", "Change waiting for approval", false),
+            (.decision, "A refund never exceeds what is left", "Lasting decision", false),
+        ]
+        for app in SpecMapReader.App.allCases {
+            for (view, node, stage, asks) in cards {
+                let mac = try SpecMapMac(view)
+                if view == .delivery { mac.select(SpecMapMac.part) }
+                let reader = try await SpecMapReader.open(app, mac)
+                XCTAssertNil(reader.document?.specMap)
+                try await reader.seeTheSpecs()
+                XCTAssertEqual(app == .iPhone ? reader.screens.last : reader.selected, node)
+                XCTAssertEqual(reader.specs?.map.stage, stage)
+                XCTAssertEqual(reader.specs?.map.nodes.contains { $0.actions.contains { $0.label == "Request a change" } }, asks)
+            }
+            let delivery = try await SpecMapReader.open(app, SpecMapMac(.delivery))
+            XCTAssertEqual(delivery.specs?.map.node(SpecMapMac.atOnce)?.state?.text, "out of date")
         }
     }
 
@@ -96,22 +91,19 @@ final class SpecMapCardTests: XCTestCase {
     func testTheDetailOfATaskOpensTheSameMap() async throws {
         for app in SpecMapReader.App.allCases {
             let reader = try await SpecMapReader.open(app, SpecMapMac(.task))
-            XCTAssertEqual(reader.specs?.readsMap, true)
-            XCTAssertEqual(reader.specs?.tabs, [])
-            XCTAssertEqual(app == .iPhone ? reader.screens.last : reader.selected, "Summary")
+            XCTAssertEqual(app == .iPhone ? reader.screens.last : reader.selected, "Refund in full")
             XCTAssertEqual(reader.specs?.map.nodes.flatMap(\.actions), [])
-            reader.send(.nodeOpened(SpecMapMac.atOnce))
+            reader.open(SpecMapMac.atOnce)
             XCTAssertEqual(app == .iPhone ? reader.screens.last : reader.selected, "Two refunds at the same time")
         }
     }
 
     // spec: spec-map-apps/cards/other-projects-look-as-before [unit]
     func testACardWithoutAMapLooksAsBefore() async throws {
-        for name in ["card-delivery-plan", "card-delivery", "card-plan-specs", "card-delivery-specs"] {
-            // The example holds every client's sections; to one that does not announce its map the daemon sends neither the map nor its tabs.
+        for name in ["card-delivery-plan", "card-delivery", "card-plan-specs"] {
+            // The example holds every client's sections; one that does not announce the map of the previous engine gets none of the ones meant for it.
             let document = try Fixtures.document(name) { object in
-                object["tabs"] = nil
-                object["sections"] = (object["sections"] as? [[String: Any]])?.filter { $0["id"] as? String != "spec_map" }
+                object["sections"] = (object["sections"] as? [[String: Any]])?.filter { $0["only"] as? String != "spec_map" }
             }
             XCTAssertNil(document.specMap)
 
@@ -119,7 +111,7 @@ final class SpecMapCardTests: XCTestCase {
             phone.screen.document = document
             let screen = Store(initialState: phone) { CardDetailFeature() }
             screen.send(.screen(.loaded(document)))
-            XCTAssertNil(screen.specs, "\(name) shows no selector and no folded specs")
+            XCTAssertNil(screen.specs, "\(name) offers nothing about the specs")
             XCTAssertEqual(screen.subject?.sections, document.sections.filter { !["card", "actions", "diff"].contains($0.id) })
 
             var state = MacPresentationFeature.State()

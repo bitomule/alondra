@@ -11,14 +11,15 @@ import SwiftUI
 enum SpecMapScreens {
     static let files = StoredFiles { _ in SpecSheetFixtures.mockupPNG }
 
-    static func card(_ mac: SpecMapMac, tab: String? = nil) throws -> StoreOf<CardDetailFeature> {
-        let document = try mac.document()
+    /// The card, with its map read behind it unless the Mac hides it.
+    static func card(_ mac: SpecMapMac) throws -> StoreOf<CardDetailFeature> {
+        let document = try unwrapped(mac.card())
         var state = CardDetailFeature.State(key: ViewKey(rawValue: document.key))
         state.screen.document = document
         state.screen.phase = .loaded
         let store = Store(initialState: state) { CardDetailFeature() } withDependencies: { world(mac, &$0) }
         store.send(.screen(.loaded(document)))
-        if let tab { store.send(.specs(.tabSelected(tab))) }
+        if !mac.isMapHidden, store.specs != nil { store.send(.specs(.loaded(try mac.map()))) }
         return store
     }
 
@@ -31,9 +32,14 @@ enum SpecMapScreens {
 
     static func specs(_ mac: SpecMapMac) throws -> StoreOf<SpecMapFeature> {
         try withDependencies { world(mac, &$0) } operation: {
-            let state = try unwrapped(SpecMapFeature.State(document: mac.document(), client: .ios))
+            let state = try unwrapped(SpecMapFeature.State(document: mac.map(), client: .ios))
             return Store(initialState: state) { SpecMapFeature() } withDependencies: { world(mac, &$0) }
         }
+    }
+
+    /// The first screen of the map.
+    static func summary(_ mac: SpecMapMac) throws -> some View {
+        SpecMapScreen(store: try specs(mac)) { _ in }.environment(\.storedFiles, files)
     }
 
     static func node(_ id: String, _ mac: SpecMapMac, files: StoredFiles = SpecMapScreens.files) throws -> some View {

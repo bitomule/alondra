@@ -4,17 +4,15 @@ import AlondraFeatures
 import AlondraDesign
 import SwiftUI
 
-/// The buttons in a column by role, or in one line over a map, and what does not fit behind "More…".
+/// The buttons in a column by role, and what does not fit behind "More…".
 struct MacActionColumn: View {
     let buttons: MacCardButtons
-    var inLine = false
     @Binding var moreOpen: Bool
     var family: (fill: Color, text: Color)?
     var onAction: (AlondraContract.Action) -> Void
 
     var body: some View {
-        let layout = inLine ? AnyLayout(HStackLayout(alignment: .top, spacing: 8)) : AnyLayout(VStackLayout(spacing: 8))
-        layout {
+        VStack(spacing: 8) {
             ForEach(Array(buttons.visible.enumerated()), id: \.offset) { index, action in
                 VStack(spacing: 4) {
                     Button { onAction(action) } label: { MacCardButtonLabel(action: action) }

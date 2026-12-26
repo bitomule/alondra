@@ -33,8 +33,8 @@ final class SpecMapSnapshotTests: XCTestCase {
         }
     }
 
-    private func assertCard(_ mac: SpecMapMac, tab: String? = nil, height: CGFloat = 852, testName: String = #function, line: UInt = #line) throws {
-        let store = try SpecMapScreens.card(mac, tab: tab)
+    private func assertCard(_ mac: SpecMapMac, height: CGFloat = 852, testName: String = #function, line: UInt = #line) throws {
+        let store = try SpecMapScreens.card(mac)
         assertSpecs(height: height, testName: testName, line: line) { CardDetailView(store: store) }
     }
 
@@ -43,12 +43,21 @@ final class SpecMapSnapshotTests: XCTestCase {
         assertSpecs(height: height, testName: testName, line: line) { screen }
     }
 
-    func test_planWithItsSpecsFolded() throws { try assertCard(SpecMapMac(), height: 1100) }
+    func test_planWithTheSummaryOfItsSpecs() throws { try assertCard(SpecMapMac(), height: 1400) }
     func test_planWithRequestsNotSent() throws { try assertCard(SpecMapMac(requests: SpecMapMac.three)) }
-    func test_summary() throws { try assertCard(SpecMapMac(), tab: "specs", height: 1100) }
+    func test_planWhoseMapIsNotRead() throws {
+        let mac = try SpecMapMac(requests: SpecMapMac.three)
+        mac.hideMap(true)
+        try assertCard(mac, height: 1400)
+    }
+    func test_summary() throws {
+        let screen = try SpecMapScreens.summary(SpecMapMac())
+        assertSpecs(height: 1400) { screen }
+    }
     func test_component() throws { try assertNode("component:billing", SpecMapMac()) }
     func test_spec() throws { try assertNode(SpecMapMac.partial, SpecMapMac()) }
-    func test_newScenario() throws { try assertNode("scenario:billing/partial-refunds/part", SpecMapMac(illustrated: true), height: 2000) }
+    func test_changedSpecWithItsDiff() throws { try assertNode(SpecMapMac.refunds, SpecMapMac()) }
+    func test_newScenario() throws { try assertNode(SpecMapMac.part, SpecMapMac(illustrated: true), height: 2000) }
     func test_changedScenario() throws { try assertNode(SpecMapMac.full, SpecMapMac()) }
     func test_barOverTheNodeWithARequest() throws { try assertNode(SpecMapMac.partial, SpecMapMac(requests: SpecMapMac.three)) }
     func test_delivery() throws { try assertCard(SpecMapMac(.delivery, taking: .done), height: 1100) }
@@ -105,6 +114,7 @@ final class SpecMapSnapshotTests: XCTestCase {
         let mac = try SpecMapGallery.mac(scene, spanish: spanish)
         if scene.showsList { return AnyView(ChangeRequestsList(store: try SpecMapScreens.specs(mac))) }
         if let node = scene.node { return AnyView(try SpecMapScreens.node(node, mac)) }
-        return AnyView(CardDetailView(store: try SpecMapScreens.card(mac, tab: scene.tab)))
+        if scene.opensMap { return AnyView(try SpecMapScreens.summary(mac)) }
+        return AnyView(CardDetailView(store: try SpecMapScreens.card(mac)))
     }
 }

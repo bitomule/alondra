@@ -4,7 +4,7 @@ import AlondraFeatures
 import ComposableArchitecture
 import SwiftUI
 
-/// The key the summary line names to send the changes, kept off screen on both tabs of a card.
+/// The key the summary line names to send the changes, kept off screen on a card and on its map.
 struct MacSendRequestsShortcut: View {
     let store: StoreOf<SpecMapFeature>
     let typing: Bool

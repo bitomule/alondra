@@ -33,7 +33,7 @@ public struct MapRowView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: MapSpeech.row(title, mark: mark, state: state)))
-        .accessibilityValue(hasRequest ? Text("Change requested", tableName: "AlondraDesign", bundle: #bundle) : Text(verbatim: detail ?? ""))
+        .accessibilityLabel(Text(verbatim: MapSpeech.row(title, mark: mark, state: state, note: detail)))
+        .accessibilityValue(hasRequest ? Text("Change requested", tableName: "AlondraDesign", bundle: #bundle) : Text(verbatim: ""))
     }
 }

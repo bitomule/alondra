@@ -152,6 +152,28 @@ public enum MapBlock: Codable, Equatable, Sendable {
     }
 }
 
+/// The diff of a changed spec's file, worked out by the daemon.
+public struct MapDiff: Codable, Equatable, Sendable {
+    public enum Kind: String, Codable, Equatable, Sendable, FallbackDecodable {
+        case added, removed, context
+        /// Unchanged lines left out between two changes.
+        case gap
+        public static let fallback = Kind.context
+    }
+
+    public struct Line: Codable, Equatable, Sendable {
+        public var kind: Kind
+        /// «+», «−», a space or «⋯».
+        public var symbol: String
+        public var text: String
+        public init(kind: Kind, symbol: String, text: String) { self.kind = kind; self.symbol = symbol; self.text = text }
+    }
+
+    public var label: String
+    public var lines: [Line]
+    public init(label: String, lines: [Line]) { self.label = label; self.lines = lines }
+}
+
 public struct MapNode: Codable, Equatable, Sendable, Identifiable {
     public var id: String
     public var parent: String?
@@ -166,14 +188,15 @@ public struct MapNode: Codable, Equatable, Sendable, Identifiable {
     public var open: Bool
     public var blocks: [MapBlock]
     public var actions: [Action]
+    public var diff: MapDiff?
 
     public init(id: String, parent: String? = nil, kind: MapKind, title: String, mark: MapMark? = nil, note: String? = nil, state: SheetLine? = nil,
-                open: Bool = false, blocks: [MapBlock] = [], actions: [Action] = []) {
+                open: Bool = false, blocks: [MapBlock] = [], actions: [Action] = [], diff: MapDiff? = nil) {
         self.id = id; self.parent = parent; self.kind = kind; self.title = title; self.mark = mark; self.note = note; self.state = state
-        self.open = open; self.blocks = blocks; self.actions = actions
+        self.open = open; self.blocks = blocks; self.actions = actions; self.diff = diff
     }
 
-    private enum CodingKeys: String, CodingKey { case id, parent, kind, title, mark, note, state, open, blocks, actions }
+    private enum CodingKeys: String, CodingKey { case id, parent, kind, title, mark, note, state, open, blocks, actions, diff }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id); parent = try c.decodeIfPresent(String.self, forKey: .parent)
@@ -181,6 +204,7 @@ public struct MapNode: Codable, Equatable, Sendable, Identifiable {
         mark = try c.decodeIfPresent(MapMark.self, forKey: .mark); note = try c.decodeIfPresent(String.self, forKey: .note)
         state = try c.decodeIfPresent(SheetLine.self, forKey: .state); open = try c.decodeIfPresent(Bool.self, forKey: .open) ?? false
         blocks = try c.decodeIfPresent([MapBlock].self, forKey: .blocks) ?? []; actions = try c.decodeOfferedActions(forKey: .actions)
+        diff = try c.decodeIfPresent(MapDiff.self, forKey: .diff)
     }
 }
 
@@ -247,11 +271,6 @@ public extension SpecMap {
         return chain.filter { !($0.kind == .group && holdsComponent) }.map(\.title)
     }
 
-    /// The components and specs that change, each under what holds it, and none of their scenarios.
-    var folded: [MapNode] {
-        nodes.filter { [.component, .spec].contains($0.kind) && $0.mark.map { $0.change != .unchanged } == true }
-    }
-
     /// The action of the whole map its daemon names `name`: `ask` for a change, `send` the waiting ones.
     func action(_ name: String) -> Action? { actions.first { $0.extra == name } }
 }
@@ -272,20 +291,7 @@ public extension Action {
     }
 }
 
-/// A tab a view is read in; a section with a `tab` belongs to that one, any other to all.
-public struct ViewTab: Codable, Equatable, Sendable, Identifiable {
-    public var id: String
-    public var title: String
-    public init(id: String, title: String) { self.id = id; self.title = title }
-}
-
 public extension ViewDocument {
-    /// The sections the tab `id` shows; every one in a view without tabs.
-    func sections(inTab id: String?) -> [ViewSection] {
-        guard !tabs.isEmpty, let id else { return sections }
-        return sections.filter { $0.tab == nil || $0.tab == id }
-    }
-
     var specMap: SpecMap? {
         for case let .specMap(map) in sections.flatMap(\.items) { return map }
         return nil

@@ -155,7 +155,6 @@
       }
     },
     "Update Alondra to use this": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Actualiza Alondra para usar esto"}}}},
-    "What to read": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Qué leer"}}}},
     "Your request": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tu petición"}}}},
     "Edit the request": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Editar la petición"}}}},
     "Remove the request": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Quitar la petición"}}}},
@@ -385,7 +384,6 @@
     "Problem": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Problema"}}}},
     "Propose": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Propuesta"}}}},
     "Know": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Info"}}}},
-    "Opens the details": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Abre el detalle"}}}},
     "More actions": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Más acciones"}}}},
     "Reply to the node…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Responder al nodo…"}}}},
     "since": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "desde"}}}},

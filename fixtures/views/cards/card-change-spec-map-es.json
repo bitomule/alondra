@@ -4,22 +4,22 @@
   "view": "card",
   "key": "card:i-2",
   "client": "ios",
-  "version": "v89179d790ff2c856",
+  "version": "v3b969c862980cc7c",
   "cursor": "cursor-1",
-  "title": "Cambio en las specs de «Partial refunds»",
+  "title": "Un cliente puede recuperar parte de un pedido",
   "status": {
-    "version": "v05b16b48acf5e020",
-    "summary": "2 preguntas · 2 por leer · 0 tareas trabajando",
+    "version": "vde6ff8ef5ab6a3cb",
+    "summary": "3 preguntas · 1 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
         "id": "questions",
-        "count": 2,
+        "count": 3,
         "one": "{count} pregunta",
         "other": "{count} preguntas"
       },
       {
         "id": "to_read",
-        "count": 2,
+        "count": 1,
         "one": "{count} por leer",
         "other": "{count} por leer"
       },
@@ -30,7 +30,7 @@
         "other": "{count} tareas trabajando"
       }
     ],
-    "badge": 3,
+    "badge": 4,
     "counts": [
       {
         "id": "inbox",
@@ -72,11 +72,17 @@
         {
           "type": "card",
           "id": "i-2",
-          "kind": "know",
-          "need": "Lee esta novedad",
+          "kind": "decide",
+          "need": "Elige una opción",
           "title_is_separate": true,
           "why": "Su implementador encontró algo que las specs aprobadas no cubren. Mientras decides, sigue con lo que no depende de ello.",
           "meta": "Alondra",
+          "content_row": {
+            "kind": "document",
+            "icon": "document",
+            "label": "Documento",
+            "summary": "Qué cambia y por qué"
+          },
           "reply": {
             "id": "reply:i-2@1",
             "label": "Responder",
@@ -91,19 +97,19 @@
             },
             "attachments": true,
             "enabled": true,
-            "stamp": "Enviado",
-            "resolves_card": false
+            "stamp": "Respondiste",
+            "resolves_card": true
           },
           "link": {
             "kind": "view",
             "key": "card:i-2"
           },
-          "icon": "notice",
+          "icon": "question",
           "eyebrow": {
-            "text": "Info",
-            "tone": "neutral"
+            "text": "Decidir",
+            "tone": "accent"
           },
-          "title": "Cambio en las specs de «Partial refunds»",
+          "title": "Un cliente puede recuperar parte de un pedido",
           "subtitle": "Su implementador encontró algo que las specs aprobadas no cubren. Mientras decides, sigue con lo que no depende de ello.",
           "context": [
             {
@@ -126,9 +132,39 @@
           "detail": "included",
           "actions": [
             {
-              "id": "read:i-2@1",
-              "label": "Visto",
+              "id": "ans:i-2@1",
+              "label": "Aprobar el cambio",
               "style": "secondary",
+              "role": "neutral",
+              "option_id": "approve",
+              "presentation": "button",
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "enabled": true,
+              "stamp": "Respondida",
+              "resolves_card": true
+            },
+            {
+              "id": "ans:i-2@1",
+              "label": "Mantener las specs",
+              "style": "secondary",
+              "role": "neutral",
+              "option_id": "reject",
+              "presentation": "button",
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "enabled": true,
+              "stamp": "Respondida",
+              "resolves_card": true
+            },
+            {
+              "id": "",
+              "label": "Ver las specs",
+              "style": "plain",
               "role": "neutral",
               "presentation": "button",
               "input": {
@@ -136,706 +172,15 @@
               },
               "attachments": false,
               "enabled": true,
-              "stamp": "Leída",
-              "resolves_card": true
+              "link": {
+                "kind": "view",
+                "key": "task_specs:t-1:card:i-2"
+              },
+              "resolves_card": false
             }
           ]
         }
       ]
-    },
-    {
-      "id": "spec_map",
-      "collapsed": false,
-      "items": [
-        {
-          "type": "spec_map",
-          "stage": "Cambio por aprobar",
-          "summary": "Specs y escenarios: 3 nuevos, 1 cambiado, 1 eliminado · Decisiones: 1 nueva",
-          "nodes": [
-            {
-              "id": "summary",
-              "kind": "summary",
-              "title": "Resumen",
-              "open": false,
-              "blocks": [
-                {
-                  "type": "lines",
-                  "label": "Componentes",
-                  "lines": [
-                    {
-                      "text": "billing",
-                      "mark": {
-                        "change": "changed",
-                        "symbol": "~",
-                        "word": "cambiado; dentro: 3 nuevos, 1 cambiado, 1 eliminado"
-                      },
-                      "node": "component:billing"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "id": "components",
-              "kind": "group",
-              "title": "Componentes",
-              "open": true
-            },
-            {
-              "id": "component:billing",
-              "parent": "components",
-              "kind": "component",
-              "title": "billing",
-              "mark": {
-                "change": "changed",
-                "symbol": "~",
-                "word": "cambiado; dentro: 3 nuevos, 1 cambiado, 1 eliminado"
-              },
-              "open": true,
-              "blocks": [
-                {
-                  "type": "facts",
-                  "items": [
-                    {
-                      "label": "Depende de",
-                      "value": "ledger"
-                    }
-                  ]
-                },
-                {
-                  "type": "lines",
-                  "label": "Specs",
-                  "lines": [
-                    {
-                      "text": "Refunds",
-                      "mark": {
-                        "change": "changed",
-                        "symbol": "~",
-                        "word": "1 cambiado, 1 eliminado"
-                      },
-                      "node": "spec:billing/refunds"
-                    },
-                    {
-                      "text": "Receipts",
-                      "mark": {
-                        "change": "unchanged",
-                        "symbol": "·",
-                        "word": "sin cambios"
-                      },
-                      "node": "spec:billing/receipts"
-                    },
-                    {
-                      "text": "Partial refunds",
-                      "mark": {
-                        "change": "new",
-                        "symbol": "+",
-                        "word": "nueva"
-                      },
-                      "node": "spec:billing/partial-refunds"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "id": "spec:billing/refunds",
-              "parent": "component:billing",
-              "kind": "spec",
-              "title": "Refunds",
-              "mark": {
-                "change": "changed",
-                "symbol": "~",
-                "word": "1 cambiado, 1 eliminado"
-              },
-              "open": false,
-              "blocks": [
-                {
-                  "type": "facts",
-                  "items": [
-                    {
-                      "label": "Referencia",
-                      "value": "billing/refunds"
-                    }
-                  ]
-                },
-                {
-                  "type": "lines",
-                  "label": "Escenarios",
-                  "lines": [
-                    {
-                      "text": "Refund in full",
-                      "mark": {
-                        "change": "changed",
-                        "symbol": "~",
-                        "word": "cambiado"
-                      },
-                      "node": "scenario:billing/refunds/full"
-                    },
-                    {
-                      "text": "Refund in part",
-                      "mark": {
-                        "change": "removed",
-                        "symbol": "−",
-                        "word": "eliminado"
-                      },
-                      "node": "scenario:billing/refunds/in-part"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "id": "scenario:billing/refunds/full",
-              "parent": "spec:billing/refunds",
-              "kind": "scenario",
-              "title": "Refund in full",
-              "mark": {
-                "change": "changed",
-                "symbol": "~",
-                "word": "cambiado"
-              },
-              "open": false,
-              "blocks": [
-                {
-                  "type": "steps",
-                  "lanes": [
-                    {
-                      "kind": "given",
-                      "label": "Partiendo de",
-                      "steps": [
-                        {
-                          "text": "a paid order of 30 EUR"
-                        }
-                      ]
-                    },
-                    {
-                      "kind": "when",
-                      "label": "Cuando",
-                      "steps": [
-                        {
-                          "text": "the order is refunded"
-                        }
-                      ]
-                    },
-                    {
-                      "kind": "then",
-                      "label": "Entonces",
-                      "steps": [
-                        {
-                          "text": "the customer receives 30 EUR and a receipt"
-                        }
-                      ],
-                      "before": {
-                        "label": "Antes",
-                        "now": "Ahora",
-                        "steps": [
-                          {
-                            "text": "the customer receives 30 EUR"
-                          }
-                        ]
-                      }
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "id": "scenario:billing/refunds/in-part",
-              "parent": "spec:billing/refunds",
-              "kind": "scenario",
-              "title": "Refund in part",
-              "mark": {
-                "change": "removed",
-                "symbol": "−",
-                "word": "eliminado"
-              },
-              "open": false,
-              "blocks": [
-                {
-                  "type": "steps",
-                  "lanes": [
-                    {
-                      "kind": "given",
-                      "label": "Partiendo de",
-                      "steps": [
-                        {
-                          "text": "a paid order of 30 EUR"
-                        }
-                      ]
-                    },
-                    {
-                      "kind": "when",
-                      "label": "Cuando",
-                      "steps": [
-                        {
-                          "text": "10 EUR are asked back"
-                        }
-                      ]
-                    },
-                    {
-                      "kind": "then",
-                      "label": "Entonces",
-                      "steps": [
-                        {
-                          "text": "the refund is refused"
-                        }
-                      ]
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "id": "spec:billing/receipts",
-              "parent": "component:billing",
-              "kind": "spec",
-              "title": "Receipts",
-              "mark": {
-                "change": "unchanged",
-                "symbol": "·",
-                "word": "sin cambios"
-              },
-              "open": false,
-              "blocks": [
-                {
-                  "type": "facts",
-                  "items": [
-                    {
-                      "label": "Referencia",
-                      "value": "billing/receipts"
-                    }
-                  ]
-                },
-                {
-                  "type": "lines",
-                  "label": "Escenarios",
-                  "lines": [
-                    {
-                      "text": "Receipt by email",
-                      "mark": {
-                        "change": "unchanged",
-                        "symbol": "·",
-                        "word": "sin cambios"
-                      },
-                      "node": "scenario:billing/receipts/email"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "id": "scenario:billing/receipts/email",
-              "parent": "spec:billing/receipts",
-              "kind": "scenario",
-              "title": "Receipt by email",
-              "mark": {
-                "change": "unchanged",
-                "symbol": "·",
-                "word": "sin cambios"
-              },
-              "open": false,
-              "blocks": [
-                {
-                  "type": "steps",
-                  "lanes": [
-                    {
-                      "kind": "given",
-                      "label": "Partiendo de",
-                      "steps": [
-                        {
-                          "text": "a paid order of 30 EUR"
-                        }
-                      ]
-                    },
-                    {
-                      "kind": "when",
-                      "label": "Cuando",
-                      "steps": [
-                        {
-                          "text": "the order is paid"
-                        }
-                      ]
-                    },
-                    {
-                      "kind": "then",
-                      "label": "Entonces",
-                      "steps": [
-                        {
-                          "text": "a receipt is sent"
-                        }
-                      ]
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "id": "spec:billing/partial-refunds",
-              "parent": "component:billing",
-              "kind": "spec",
-              "title": "Partial refunds",
-              "mark": {
-                "change": "new",
-                "symbol": "+",
-                "word": "nueva"
-              },
-              "open": false,
-              "blocks": [
-                {
-                  "type": "facts",
-                  "items": [
-                    {
-                      "label": "Referencia",
-                      "value": "billing/partial-refunds"
-                    }
-                  ]
-                },
-                {
-                  "type": "lines",
-                  "label": "Se apoya en",
-                  "lines": [
-                    {
-                      "text": "A refund never exceeds what is left",
-                      "node": "decision:billing/never-exceeds"
-                    }
-                  ]
-                },
-                {
-                  "type": "lines",
-                  "label": "Escenarios",
-                  "lines": [
-                    {
-                      "text": "Part of an order",
-                      "mark": {
-                        "change": "new",
-                        "symbol": "+",
-                        "word": "nuevo"
-                      },
-                      "node": "scenario:billing/partial-refunds/part"
-                    },
-                    {
-                      "text": "Two refunds at the same time",
-                      "mark": {
-                        "change": "new",
-                        "symbol": "+",
-                        "word": "nuevo"
-                      },
-                      "node": "scenario:billing/partial-refunds/at-once"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "id": "scenario:billing/partial-refunds/part",
-              "parent": "spec:billing/partial-refunds",
-              "kind": "scenario",
-              "title": "Part of an order",
-              "mark": {
-                "change": "new",
-                "symbol": "+",
-                "word": "nuevo"
-              },
-              "open": false,
-              "blocks": [
-                {
-                  "type": "lines",
-                  "label": "Se apoya en",
-                  "lines": [
-                    {
-                      "text": "A refund never exceeds what is left",
-                      "node": "decision:billing/never-exceeds"
-                    }
-                  ]
-                },
-                {
-                  "type": "steps",
-                  "lanes": [
-                    {
-                      "kind": "other",
-                      "label": "De fondo",
-                      "steps": [
-                        {
-                          "text": "the shop is open"
-                        }
-                      ]
-                    },
-                    {
-                      "kind": "given",
-                      "label": "Partiendo de",
-                      "steps": [
-                        {
-                          "text": "a paid order of 30 EUR",
-                          "table": [
-                            [
-                              "item",
-                              "price"
-                            ],
-                            [
-                              "Lamp",
-                              "30"
-                            ]
-                          ]
-                        },
-                        {
-                          "text": "nothing was refunded yet"
-                        }
-                      ]
-                    },
-                    {
-                      "kind": "when",
-                      "label": "Cuando",
-                      "steps": [
-                        {
-                          "text": "10 EUR are refunded"
-                        }
-                      ]
-                    },
-                    {
-                      "kind": "then",
-                      "label": "Entonces",
-                      "steps": [
-                        {
-                          "text": "the customer receives 10 EUR"
-                        },
-                        {
-                          "text": "20 EUR are left"
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "table",
-                  "label": "Ejemplos",
-                  "rows": [
-                    [
-                      "paid",
-                      "refunded"
-                    ],
-                    [
-                      "30",
-                      "10"
-                    ],
-                    [
-                      "20",
-                      "20"
-                    ],
-                    [
-                      "5",
-                      "1"
-                    ]
-                  ]
-                },
-                {
-                  "type": "facts",
-                  "items": [
-                    {
-                      "label": "Se verifica con",
-                      "value": "unit, look"
-                    }
-                  ]
-                },
-                {
-                  "type": "diagram",
-                  "title": "Diagrama «refund-flow.mmd»",
-                  "code": "flowchart LR\n  a --> b"
-                },
-                {
-                  "type": "mockup",
-                  "part": {
-                    "id": "specs/billing/refund-sheet.png",
-                    "kind": "mockup",
-                    "name": "refund-sheet.png",
-                    "title": "Mockup «refund-sheet.png»",
-                    "alt": "Mockup «refund-sheet.png»",
-                    "picture": {
-                      "url": "/files?path=files/images/abc.png",
-                      "width": 1170,
-                      "height": 2532,
-                      "bytes": 10
-                    }
-                  }
-                }
-              ]
-            },
-            {
-              "id": "scenario:billing/partial-refunds/at-once",
-              "parent": "spec:billing/partial-refunds",
-              "kind": "scenario",
-              "title": "Two refunds at the same time",
-              "mark": {
-                "change": "new",
-                "symbol": "+",
-                "word": "nuevo"
-              },
-              "open": false,
-              "blocks": [
-                {
-                  "type": "lines",
-                  "label": "Se apoya en",
-                  "lines": [
-                    {
-                      "text": "A refund never exceeds what is left",
-                      "node": "decision:billing/never-exceeds"
-                    }
-                  ]
-                },
-                {
-                  "type": "steps",
-                  "lanes": [
-                    {
-                      "kind": "given",
-                      "label": "Partiendo de",
-                      "steps": [
-                        {
-                          "text": "a paid order of 30 EUR"
-                        }
-                      ]
-                    },
-                    {
-                      "kind": "when",
-                      "label": "Cuando",
-                      "steps": [
-                        {
-                          "text": "two refunds arrive together"
-                        }
-                      ]
-                    },
-                    {
-                      "kind": "then",
-                      "label": "Entonces",
-                      "steps": [
-                        {
-                          "text": "only one is paid"
-                        }
-                      ]
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "id": "decisions",
-              "kind": "group",
-              "title": "Decisiones",
-              "open": true
-            },
-            {
-              "id": "decision:billing/never-exceeds",
-              "parent": "decisions",
-              "kind": "decision",
-              "title": "A refund never exceeds what is left",
-              "mark": {
-                "change": "new",
-                "symbol": "+",
-                "word": "nueva"
-              },
-              "open": false,
-              "blocks": [
-                {
-                  "type": "facts",
-                  "items": [
-                    {
-                      "label": "Estado",
-                      "value": "aceptada"
-                    }
-                  ]
-                },
-                {
-                  "type": "text",
-                  "text": "An order **never** pays back more than it took."
-                },
-                {
-                  "type": "lines",
-                  "label": "Lo que se apoya en ella",
-                  "lines": [
-                    {
-                      "text": "Partial refunds",
-                      "mark": {
-                        "change": "new",
-                        "symbol": "+",
-                        "word": "nueva"
-                      },
-                      "node": "spec:billing/partial-refunds"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "id": "files",
-              "kind": "group",
-              "title": "Archivos",
-              "open": false
-            },
-            {
-              "id": "file:specs/billing/partial-refunds.feature",
-              "parent": "files",
-              "kind": "file",
-              "title": "specs/billing/partial-refunds.feature",
-              "mark": {
-                "change": "new",
-                "symbol": "+",
-                "word": "nuevo"
-              },
-              "open": false,
-              "blocks": [
-                {
-                  "type": "text",
-                  "text": "**Ahora**\n\n````\nFeature: Partial refunds\n````"
-                }
-              ]
-            },
-            {
-              "id": "file:specs/billing/receipts.feature",
-              "parent": "files",
-              "kind": "file",
-              "title": "specs/billing/receipts.feature",
-              "mark": {
-                "change": "changed",
-                "symbol": "~",
-                "word": "cambiado"
-              },
-              "open": false,
-              "blocks": [
-                {
-                  "type": "text",
-                  "text": "**Ahora**\n\n````\nFeature: Receipts\n  New words.\n````"
-                },
-                {
-                  "type": "text",
-                  "text": "**Antes**\n\n````\nFeature: Receipts\n  Old words.\n````"
-                }
-              ]
-            },
-            {
-              "id": "file:specs/probata.toml",
-              "parent": "files",
-              "kind": "file",
-              "title": "specs/probata.toml",
-              "mark": {
-                "change": "changed",
-                "symbol": "~",
-                "word": "cambiado"
-              },
-              "open": false,
-              "blocks": [
-                {
-                  "type": "text",
-                  "text": "**Ahora**\n\n````\nspeed = \"new\"\n````"
-                },
-                {
-                  "type": "text",
-                  "text": "**Antes**\n\n````\nspeed = \"old\"\n````"
-                }
-              ]
-            }
-          ],
-          "selected": "summary"
-        }
-      ],
-      "tab": "specs"
     },
     {
       "id": "content",
@@ -843,12 +188,23 @@
       "items": [
         {
           "type": "markdown",
-          "text": "**Por qué**\n\nRefund in two steps",
+          "text": "| Caso | Antes | Después |\n| --- | --- | --- |\n| Devolver 10 EUR de 30 | Se rechaza | El cliente recibe 10 EUR |\n\n**Por qué**\n\nSoporte devuelve esas partes a mano",
+          "truncated": false,
+          "commentable": false
+        },
+        {
+          "type": "markdown",
+          "text": "Aprobar el cambio\n\nLas specs aprobadas incorporan este cambio, Alondra lo escribe en el worktree de la tarea y el implementador lo comitea",
+          "truncated": false,
+          "commentable": false
+        },
+        {
+          "type": "markdown",
+          "text": "Mantener las specs\n\nLas specs no cambian; el implementador se entera, con lo que escribas aquí",
           "truncated": false,
           "commentable": false
         }
-      ],
-      "tab": "change"
+      ]
     },
     {
       "id": "context",
@@ -868,18 +224,7 @@
             }
           ]
         }
-      ],
-      "tab": "change"
-    }
-  ],
-  "tabs": [
-    {
-      "id": "specs",
-      "title": "Specs"
-    },
-    {
-      "id": "change",
-      "title": "Cambio"
+      ]
     }
   ]
 }

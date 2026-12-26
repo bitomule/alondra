@@ -563,6 +563,8 @@
     "Remove the last column": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Quitar la última columna"}}}},
     "Preview": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Vista previa"}}}},
     "Change requested": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Cambio pedido"}}}},
+    "added: %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "añadida: %@"}}}},
+    "removed: %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "eliminada: %@"}}}},
     "Type the diagram to see it drawn": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Escribe el diagrama para verlo dibujado"}}}}
   },
   "version": "1.0"

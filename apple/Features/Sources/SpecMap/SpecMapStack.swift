@@ -13,13 +13,15 @@ enum SpecMapStack {
         return path.ids[...index].last { path[id: $0]?.isSpecNode == false }
     }
 
-    /// Opens a node from the element `id`: from the screen of the map with everything above it on
-    /// the back stack, and from another node over the one that led to it.
+    /// Opens a node from the element `id`: from the screen of the map, or the card it belongs to,
+    /// with everything above it on the back stack, and from another node over the one that led to it.
+    /// The screen of the map is its summary already; a card is not.
     static func open(_ node: String, from id: StackElementID, in path: inout Path) {
         guard let host = host(of: id, in: path), let specs = path[id: host]?.specs, specs.map.node(node) != nil else { return }
         if id == host {
             path.pop(to: host)
-            for screen in specs.map.screens(to: node).dropFirst() { path.append(.specNode(SpecNodeFeature.State(node: screen.id, specs: specs))) }
+            let screens = specs.map.screens(to: node), isSummary = if case .legacy = path[id: host] { true } else { false }
+            for screen in isSummary ? screens.dropFirst() : screens[...] { path.append(.specNode(SpecNodeFeature.State(node: screen.id, specs: specs))) }
             return
         }
         guard case .specNode(let current) = path[id: id], current.node != node else { return }

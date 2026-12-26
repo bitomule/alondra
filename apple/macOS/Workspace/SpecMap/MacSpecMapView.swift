@@ -8,8 +8,6 @@ import SwiftUI
 /// The map of a task's specs on the Mac: the tree of its nodes beside the one that is selected.
 struct MacSpecMapView: View {
     let store: StoreOf<SpecMapFeature>
-    /// A reply is being written: the keys of the node are its letters.
-    var typing = false
     let follow: (AlondraContract.Link) -> Void
 
     var body: some View {
@@ -19,7 +17,7 @@ struct MacSpecMapView: View {
             if let node = store.map.node(store.position.selected) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
-                        MacSpecNodeActions(store: store, node: node, typing: typing)
+                        MacSpecNodeActions(store: store, node: node)
                         SpecNodeContent(store: store, node: node, path: store.map.path(to: node.id), follow: follow)
                     }
                     .frame(maxWidth: 760, alignment: .leading).padding(24)

@@ -285,8 +285,6 @@ public struct MacServiceDetail: View {
     @Environment(\.mcpLinks) private var mcpLinks
     @Environment(\.connectionState) private var connection
     @Environment(\.connectionRecovery) private var recovery
-    /// What is written in the reply of a card, whichever of its tabs is read.
-    @State private var replies: [String: String] = [:]
     @State private var replying = false
     public init(presentation: StoreOf<MacPresentationFeature>) { self.presentation = presentation }
     public var body: some View {
@@ -295,15 +293,10 @@ public struct MacServiceDetail: View {
                 MacNewRequestView(store: presentation.scope(state: \.newRequest, action: \.newRequest))
             } else if let document = presentation.detailDocument {
                 VStack(spacing: 0) {
-                    if let specs {
-                        SpecTabPicker(store: specs).fixedSize().padding(.top, 14).padding(.bottom, 6)
-                        if specs.readsMap { mapScreen(document, specs) } else { sections(document) }
-                        ChangeRequestsBar(store: specs).frame(maxWidth: 640).padding(.horizontal, 24).padding(.vertical, 10)
-                            .background { MacSendRequestsShortcut(store: specs, typing: replying) }
-                    } else {
-                        sections(document)
-                    }
+                    if let specs, document.specMap != nil { mapScreen(document, specs) } else { sections(document) }
+                    if let specs, specs.isRead { ChangeRequestsBar(store: specs).frame(maxWidth: 640).padding(.horizontal, 24).padding(.vertical, 10) }
                 }
+                .background { if let specs { MacSendRequestsShortcut(store: specs, typing: replying) } }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .overlay(alignment: .top) {
                     if let error = presentation.viewError, connection.isConnected {
@@ -372,32 +365,36 @@ public struct MacServiceDetail: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 if let title = document.title, !showsCard(document) { Text(title).font(.title2.weight(.semibold)) }
-                ForEach(document.sections.filter { !presentation.state.hidesSection($0.id) && $0.id != "diff" && presentation.specs?.shows($0) != false }, id: \.id) { section in
-                    MacSectionView(section: section,
-                                   returnReasons: presentation.returnReasons,
-                                   onAction: perform,
-                                   onReply: { presentation.send(.sendReply($0, text: $1)) },
-                                   onLink: openLink,
-                                   onMore: { key in
-                                       if section.collapsed && section.items.isEmpty {
-                                           presentation.send(.sectionMore(section.id, key: key))
-                                       } else {
-                                           presentation.send(.select(.viewKey(key)))
-                                       }
-                                   },
-                                   onForm: { presentation.send(.beginViewForm($0)) },
-                                   onContent: { presentation.send(.contentRequested($0)) },
-                                   onFilledForm: { presentation.send(.sendForm($0, $1, content: $2)) },
-                                   drafts: specs == nil ? nil : $replies,
-                                   typing: { replying = $0 },
-                                   specs: specs,
-                                   opened: presentation.openSections.contains(section.id),
-                                   page: presentation.sectionPages[section.id],
-                                   onToggle: { presentation.send(.sectionToggled(section)) },
-                                   onHeaderAction: { presentation.send(.beginViewAction($0, target: section.id)) })
-                        .id(section.id)
+                ForEach(document.sections.filter { !presentation.state.hidesSection($0.id) && $0.id != "diff" }, id: \.id) { section in
+                    Group {
+                        if section.id == CardRequests.sectionID, let specs {
+                            if !specs.isRead { UnreadRequestsView(store: specs).frame(maxWidth: 640, alignment: .leading) }
+                        } else {
+                            MacSectionView(section: section,
+                                           returnReasons: presentation.returnReasons,
+                                           onAction: perform,
+                                           onReply: { presentation.send(.sendReply($0, text: $1)) },
+                                           onLink: openLink,
+                                           onMore: { key in
+                                               if section.collapsed && section.items.isEmpty {
+                                                   presentation.send(.sectionMore(section.id, key: key))
+                                               } else {
+                                                   presentation.send(.select(.viewKey(key)))
+                                               }
+                                           },
+                                           onForm: { presentation.send(.beginViewForm($0)) },
+                                           onContent: { presentation.send(.contentRequested($0)) },
+                                           onFilledForm: { presentation.send(.sendForm($0, $1, content: $2)) },
+                                           typing: { replying = $0 },
+                                           specs: specs,
+                                           opened: presentation.openSections.contains(section.id),
+                                           page: presentation.sectionPages[section.id],
+                                           onToggle: { presentation.send(.sectionToggled(section)) },
+                                           onHeaderAction: { presentation.send(.beginViewAction($0, target: section.id)) })
+                        }
+                    }
+                    .id(section.id)
                 }
-                if let specs { FoldedSpecsView(store: specs).frame(maxWidth: 640, alignment: .leading) }
             }.frame(maxWidth: 900, alignment: .leading).padding(24)
         }
         .environment(\.specEdits, presentation.specEdits)
@@ -406,26 +403,12 @@ public struct MacServiceDetail: View {
             commented: Set(presentation.sheetComments.keys)))
     }
 
-    /// The map of the specs, under the card it belongs to when there is one.
     @ViewBuilder private func mapScreen(_ document: ViewDocument, _ specs: StoreOf<SpecMapFeature>) -> some View {
-        if let card = card(of: document) {
-            MacCardView(card: card, returnReason: presentation.returnReasons[card.id], onAction: perform,
-                        onReply: { presentation.send(.sendReply($0, text: $1)) }, onLink: openLink,
-                        compact: true, draft: Binding(get: { replies[card.id] ?? "" }, set: { replies[card.id] = $0 }), typing: { replying = $0 },
-                        onFilledForm: { presentation.send(.sendForm($0, $1, content: $2)) })
-                .padding(.horizontal, 24).padding(.bottom, 14)
-            Divider()
-        } else if let title = document.title {
+        if let title = document.title {
             Text(title).font(.title2.weight(.semibold)).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24).padding(.vertical, 14)
             Divider()
         }
-        MacSpecMapView(store: specs, typing: replying, follow: openLink)
-    }
-
-    private func card(of document: ViewDocument) -> Card? {
-        document.sections.lazy.flatMap(\.items).compactMap { item -> Card? in
-            if case let .card(card) = item, card.need != nil { card } else { nil }
-        }.first
+        MacSpecMapView(store: specs, follow: openLink)
     }
 
     private func canComment(_ document: ViewDocument) -> Bool {
@@ -450,9 +433,7 @@ public struct MacServiceDetail: View {
     private func openLink(_ link: AlondraContract.Link) {
         switch link {
         case let .view(key):
-            if let specs = presentation.specs, key.hasPrefix("task_specs:") {
-                presentation.send(.specs(.nodeOpened(specs.map.selected)))
-            } else if presentation.selectedViewKey?.hasPrefix("task_specs:") == true, SpecEdits.isEditorForm(key) {
+            if presentation.selectedViewKey?.hasPrefix("task_specs:") == true, SpecEdits.isEditorForm(key) {
                 presentation.send(.editSpec(key))
             } else {
                 presentation.send(.select(.viewKey(key)))

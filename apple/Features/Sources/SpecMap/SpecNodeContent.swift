@@ -5,7 +5,7 @@ import ComposableArchitecture
 import SwiftUI
 
 /// A node of the map read in full: its header, the blocks the daemon sent, the changes the reader
-/// asked for on it and the nodes under it that no block leads to.
+/// asked for on it, the nodes under it that no block leads to and the diff of its file.
 public struct SpecNodeContent: View {
     let store: StoreOf<SpecMapFeature>
     let node: MapNode
@@ -36,6 +36,7 @@ public struct SpecNodeContent: View {
                     }
                 }
             }
+            if let diff = node.diff { MapDiffView(diff: diff) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

@@ -44,15 +44,9 @@ public struct CardDetailView: View {
     }
 
     private var specs: StoreOf<SpecMapFeature>? { store.scope(state: \.specs, action: \.specs) }
-    /// The map takes the place of the card's own text.
-    private var readsMap: Bool { store.specs?.readsMap == true }
 
     private func specDialogs<Content: View>(_ view: Content) -> some View {
-        let summary = readsMap ? store.specs?.map.summaryNode : nil
-        return view
-            .navigationTitle(summary?.title ?? "")
-            .toolbar { if let specs { SpecNodeMenu(store: specs, node: summary) } }
-            .specMapDialogs(specs, active: store.specs?.isCovered == false)
+        view.specMapDialogs(specs, active: store.specs?.isCovered == false)
     }
 
     private func methodDialog<Content: View>(_ view: Content) -> some View {
@@ -120,12 +114,7 @@ public struct CardDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 header(subject)
-                if let specs { SpecTabPicker(store: specs) }
-                if let specs, readsMap {
-                    if let summary = specs.map.summaryNode { SpecNodeContent(store: specs, node: summary, follow: follow).mutedWhileSaved() }
-                } else {
-                    ownText(subject)
-                }
+                ownText(subject)
                 if optionsScroll(subject) { options(subject).controlSize(.large).buttonBorderShape(.capsule).font(.headline) }
             }
             .padding(.horizontal, 20).padding(.bottom, 24)
@@ -135,7 +124,6 @@ public struct CardDetailView: View {
         .safeAreaBar(edge: .bottom) { actionBar(subject) }
     }
 
-    /// What the card says, and its specs folded under it.
     private func ownText(_ subject: CardDetailFeature.Subject) -> some View {
         Group {
             if let attachments = subject.card?.attachments, !attachments.isEmpty {
@@ -144,10 +132,9 @@ public struct CardDetailView: View {
             if let form = subject.card?.form {
                 RequestedFormView(form: form, values: Binding(get: { store.formValues }, set: { store.send(.formChanged($0)) }))
             }
-            ForEach(subject.sections.filter { store.specs?.shows($0) ?? true }, id: \.id) { section in
+            ForEach(subject.sections, id: \.id) { section in
                 sectionView(section)
             }
-            if let specs { FoldedSpecsView(store: specs) }
             if store.canComment, !store.requestsChanges, store.content != nil || store.contentPending || !store.sheetAnchors.isEmpty { commentsSummary }
         }
         .mutedWhileSaved()
@@ -163,7 +150,7 @@ public struct CardDetailView: View {
             }
             .mutedWhileSaved()
             SavedCardLine()
-            if !readsMap { headerDetail(subject).mutedWhileSaved() }
+            headerDetail(subject).mutedWhileSaved()
         }
     }
 
@@ -216,6 +203,8 @@ public struct CardDetailView: View {
     @ViewBuilder private func sectionView(_ section: ViewSection) -> some View {
         if section.id == "technical" {
             technicalDetail(section)
+        } else if section.id == CardRequests.sectionID, let specs {
+            UnreadRequestsView(store: specs)
         } else {
             openSection(section)
         }
@@ -247,7 +236,7 @@ public struct CardDetailView: View {
                 } else if section.id == "documents", case .facts(let facts) = item {
                     DocumentLinks(facts: facts, tint: kind.tint, open: follow)
                 } else if section.id == "specs", case .actions(let bar) = item {
-                    ActionBarView(bar: bar, onAction: { store.send(.actionTapped($0)) }, onLink: follow)
+                    ForEach(Array(bar.actions.enumerated()), id: \.offset) { _, action in barButton(action) }
                 } else {
                     itemView(item)
                 }
@@ -258,7 +247,7 @@ public struct CardDetailView: View {
     @ViewBuilder private func itemView(_ item: ViewItem) -> some View {
         switch item {
         case .markdown(let markdown):
-            if markdown.commentable, store.canComment {
+            if markdown.commentable, store.canComment, markdown.text == store.markdown {
                 commentableText
             } else if store.requestsChanges {
                 ArtifactLinks(text: markdown.text, tint: kind.tint)
@@ -411,7 +400,7 @@ public struct CardDetailView: View {
 
     private func actionBar(_ subject: CardDetailFeature.Subject) -> some View {
         GlassActionBar {
-            if let specs { ChangeRequestsBar(store: specs) }
+            if let specs, specs.isRead { ChangeRequestsBar(store: specs) }
             if let error = store.actions.error { Text(error).font(.caption).foregroundStyle(Palette.rose) }
             if !optionsScroll(subject) { options(subject) }
             if let reply = subject.replyAction {

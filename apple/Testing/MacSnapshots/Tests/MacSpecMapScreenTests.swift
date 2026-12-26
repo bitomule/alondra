@@ -26,8 +26,22 @@ final class MacSpecMapScreenTests: XCTestCase {
 
     private static let files = StoredFiles { _ in SpecSheetFixtures.mockupPNG }
 
-    private func presentation(_ mac: SpecMapMac, node: String? = nil, tab: String? = nil) throws -> StoreOf<MacPresentationFeature> {
-        let document = try mac.document()
+    /// The card, with its map read behind it unless the Mac hides it.
+    private func card(_ mac: SpecMapMac) throws -> StoreOf<MacPresentationFeature> {
+        mac.nameKeys()
+        let store = try open(XCTUnwrap(mac.card()), mac)
+        if !mac.isMapHidden, store.specs != nil { store.send(.specs(.loaded(try mac.map()))) }
+        return store
+    }
+
+    private func map(_ mac: SpecMapMac, node: String? = nil) throws -> StoreOf<MacPresentationFeature> {
+        mac.nameKeys()
+        let store = try open(mac.map(), mac)
+        if let node { store.send(.specs(.nodeOpened(node))) }
+        return store
+    }
+
+    private func open(_ document: ViewDocument, _ mac: SpecMapMac) throws -> StoreOf<MacPresentationFeature> {
         var state = MacPresentationFeature.State()
         state.selection = .viewKey(document.key)
         state.selectedViewKey = document.key
@@ -38,10 +52,10 @@ final class MacSpecMapScreenTests: XCTestCase {
             $0.uuid = UUIDGenerator { UUID() }
         }
         store.send(.viewLoaded(document.key, .document(document)))
-        if let tab { store.send(.specs(.tabSelected(tab))) }
-        if let node { store.send(.specs(.nodeOpened(node))) }
         return store
     }
+
+    private func specs(_ mac: SpecMapMac) throws -> StoreOf<SpecMapFeature> { try XCTUnwrap(map(mac).scope(state: \.specs, action: \.specs)) }
 
     /// Puts the view in a window of its own. Whoever reads it or types on it waits until it stops changing.
     private func show<Content: View>(_ size: CGSize, spanish: Bool = false, dark: Bool = false, files: StoredFiles = MacSpecMapScreenTests.files, @ViewBuilder _ content: () -> Content) -> NSView {
@@ -112,31 +126,56 @@ final class MacSpecMapScreenTests: XCTestCase {
 
     private enum Key: CGKeyCode { case s = 1, c = 8, n = 45, left = 123, right, down, up }
 
-    // spec: spec-map-apps/cards/plan-opens-folded [unit]
-    func test_aPlanReadsItsTextThenItsSpecsFoldedWithTheSameButtonsOnBothTabs() throws {
-        let plan = said(detail(try presentation(SpecMapMac())))
-        assertSays(plan, [SpecMapMac.passage, "Specs and scenarios: 3 new, 1 changed, 1 removed · Decisions: 1 new",
-                          "billing, 3 new, 1 changed, 1 removed", "Refunds, 1 changed, 1 removed", "Partial refunds, new"])
-        assertNeverSays(plan, ["Receipts", "Refund in full"])
-        let specs = said(detail(try presentation(SpecMapMac(), tab: "specs")))
-        assertNeverSays(specs, [SpecMapMac.passage])
-        for text in [plan, specs] {
-            assertSays(text, ["Approve"])
-            assertSays(text, ["Send the reply"])
+    // spec: spec-map-apps/cards/plan-shows-its-summary [unit]
+    func test_aPlanReadsItsTextThenTheSummaryOfItsSpecsAndNoMap() throws {
+        for spanish in [false, true] {
+            let text = said(detail(try card(SpecMapMac(spanish: spanish)), CGSize(width: 1200, height: 1400), spanish: spanish))
+            assertSays(text, ["Point 1: refund part of an order", SpecMapMac.passage] + (spanish
+                ? ["Specs y escenarios: 3 nuevos, 1 cambiado, 1 eliminado · Decisiones: 1 nueva", "Un cliente puede recuperar parte de un pedido", "Se rechaza", "Por qué", "Soporte devuelve esas partes a mano", "Ver las specs"]
+                : ["Specs and scenarios: 3 new, 1 changed, 1 removed · Decisions: 1 new", "A customer can get part of an order back", "It is refused", "Why", "Support refunds those parts by hand", "See the specs"]))
+            assertNeverSays(text, ["billing", "Refund in full", "Receipts"])
         }
     }
 
-    // spec: spec-map-apps/cards/delivery-opens-folded [unit]
-    func test_aDeliveryReadsTheStateOfItsSpecs() throws {
-        for spanish in [false, true] {
-            assertSays(said(detail(try presentation(SpecMapMac(.delivery, spanish: spanish)), spanish: spanish)), ["0123456"] + (spanish
-                ? ["Refunds, 1 cambiado, 1 eliminado, pasado", "Partial refunds, nueva, caducado"] : ["Refunds, 1 changed, 1 removed, passed", "Partial refunds, new, out of date"]))
+    // spec: spec-map-apps/cards/other-cards-open-their-map [unit]
+    func test_theOtherCardsReadTheirOwnTextAndNoMap() throws {
+        for view in [SpecMapMac.View.delivery, .change, .decision] {
+            let text = said(detail(try card(SpecMapMac(view)), CGSize(width: 1200, height: 1400)))
+            assertSays(text, ["See the specs"])
+            assertNeverSays(text, ["Refund in full", "Receipts", "Partial refunds, "])
         }
+    }
+
+    // spec: spec-map-apps/map/rest-of-the-project [unit]
+    func test_theTreeEndsWithTheComponentsTheTaskDoesNotTouchAndTheirNotes() throws {
+        let store = try map(SpecMapMac())
+        let closed = said(detail(store))
+        assertSays(closed, ["Files", "Rest of the project"])
+        assertNeverSays(closed, ["shipping"])
+        store.send(.specs(.nodeToggled("rest")))
+        store.send(.specs(.nodeToggled("component:shipping")))
+        assertSays(said(detail(store)), ["Rest of the project", "shipping, unchanged, 2 specs", "Parcels, unchanged, 2 scenarios"])
+    }
+
+    // spec: spec-map-apps/map/spec-diff [unit]
+    func test_aChangedSpecEndsWithItsDiffWhoseWideLineMovesInsideItsBlock() throws {
+        for spanish in [false, true] {
+            let text = said(detail(try map(SpecMapMac(spanish: spanish), node: SpecMapMac.refunds), spanish: spanish))
+            assertSays(text, ["Diff", "Scenario: Refund in full", "\(spanish ? "eliminada" : "removed"):     Then the customer receives 30 EUR", "\(spanish ? "añadida" : "added"):     Then the customer receives 30 EUR and a receipt"])
+        }
+        assertNeverSays(said(detail(try map(SpecMapMac(), node: "spec:billing/receipts"))), ["Diff"])
+
+        let store = try specs(SpecMapMac()), node = try XCTUnwrap(store.map.node(SpecMapMac.refunds))
+        let view = show(CGSize(width: 480, height: 700)) { SpecNodeContent(store: store, node: node) { _ in } }
+        XCTAssertTrue(settle(view))
+        func scrolls(_ view: NSView) -> [NSScrollView] { ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrolls) }
+        let block = try XCTUnwrap(scrolls(view).first { ($0.documentView?.frame.width ?? 0) > $0.contentSize.width }, "nothing moves sideways")
+        XCTAssertLessThanOrEqual(block.frame.width, 480, "the rest of the node stays")
     }
 
     // spec: spec-map-apps/map/mac-sidebar [unit]
     func test_theTreeAndTheNodeAreSideBySideAndTheArrowsMoveThroughIt() throws {
-        let store = try presentation(SpecMapMac(), node: SpecMapMac.full)
+        let store = try map(SpecMapMac(), node: SpecMapMac.full)
         assertSays(said(detail(store)), ["Summary", "Components", "billing", "Refunds", "Refund in full", "Decisions", "Files"])
         assertSays(said(detail(store)), ["billing › Refunds › Refund in full"])
         try press(.down)
@@ -154,7 +193,7 @@ final class MacSpecMapScreenTests: XCTestCase {
     // spec: spec-map-apps/map/before-and-now [unit]
     func test_aChangedScenarioReadsWhatItSaidBeforeAndWhatItSaysNow() throws {
         for spanish in [false, true] {
-            assertSays(said(detail(try presentation(SpecMapMac(spanish: spanish), node: SpecMapMac.full), spanish: spanish)), spanish
+            assertSays(said(detail(try map(SpecMapMac(spanish: spanish), node: SpecMapMac.full), spanish: spanish)), spanish
                 ? ["Partiendo de", "Cuando", "Entonces", "Antes, the customer receives 30 EUR", "Ahora, the customer receives 30 EUR and a receipt"]
                 : ["Given", "When", "Then", "Before, the customer receives 30 EUR", "Now, the customer receives 30 EUR and a receipt"])
         }
@@ -163,7 +202,7 @@ final class MacSpecMapScreenTests: XCTestCase {
     // spec: spec-map-apps/map/unknown-block [unit]
     func test_aBlockTheAppDoesNotKnowAsksToUpdateIt() throws {
         let map = SpecMap(stage: "s", summary: "l", nodes: [MapNode(id: "a", kind: .spec, title: "A", blocks: [.text("First words", mark: nil), .unsupported, .text("Last words", mark: nil)])], selected: "a")
-        let store = try XCTUnwrap(presentation(SpecMapMac()).scope(state: \.specs, action: \.specs))
+        let store = try specs(SpecMapMac())
         for (spanish, words) in [(false, "Update Alondra to see this"), (true, "Actualiza Alondra para ver esto")] {
             assertSays(said(show(CGSize(width: 600, height: 400), spanish: spanish) { SpecNodeContent(store: store, node: map.nodes[0]) { _ in } }), ["First words", words, "Last words"])
         }
@@ -174,7 +213,7 @@ final class MacSpecMapScreenTests: XCTestCase {
         let fetched = Fetched()
         let files = StoredFiles { fetched.add($0.fetch); return SpecSheetFixtures.mockupPNG }
         let mac = try SpecMapMac(illustrated: true)
-        let store = try presentation(mac, tab: "specs")
+        let store = try map(mac)
         let view = show(CGSize(width: 800, height: 600), files: files) { MacServiceDetail(presentation: store) }
         for _ in 0..<2 {
             for node in try XCTUnwrap(store.specs?.map.nodes) {
@@ -191,7 +230,7 @@ final class MacSpecMapScreenTests: XCTestCase {
     // spec: spec-map-apps/map/actions-of-a-node [unit]
     // spec: spec-map-apps/change-requests/request-from-a-node [unit]
     func test_aNodeShowsItsActionsAsButtonsWithTheirKeys() throws {
-        let store = try presentation(SpecMapMac(), tab: "specs")
+        let store = try map(SpecMapMac(), node: "summary")
         assertSays(said(detail(store)), ["Change the level", "Request a change"])
         try press(.n, shift: true)
         XCTAssertEqual(store.specs?.choosing?.label, "Change the level")
@@ -204,23 +243,41 @@ final class MacSpecMapScreenTests: XCTestCase {
 
         let approved = try SpecMapMac()
         approved.close()
-        assertNeverSays(said(detail(try presentation(approved, tab: "specs"))), ["Change the level", "Request a change"])
+        assertNeverSays(said(detail(try map(approved, node: "summary"))), ["Change the level", "Request a change"])
     }
 
     // spec: spec-map-apps/change-requests/bar-counts [unit]
-    func test_theBarCountsTheRequestsOnBothTabsAndSGoesToSendThem() throws {
+    func test_theBarCountsTheRequestsOnTheCardAndOnItsMapAndSGoesToSendThem() throws {
         for spanish in [false, true] {
-            for tab in ["plan", "specs"] {
-                assertSays(said(detail(try presentation(SpecMapMac(spanish: spanish, requests: SpecMapMac.three), tab: tab), spanish: spanish)),
-                           [spanish ? "3 cambios pedidos · Revisar y enviar" : "3 changes requested · Review and send"])
+            let mac = try SpecMapMac(spanish: spanish, requests: SpecMapMac.three)
+            for store in [try card(mac), try map(mac)] {
+                assertSays(said(detail(store, spanish: spanish)), [spanish ? "3 cambios pedidos · Revisar y enviar" : "3 changes requested · Review and send"])
             }
         }
-        assertNeverSays(said(detail(try presentation(SpecMapMac()))), ["Review and send"])
+        assertNeverSays(said(detail(try card(SpecMapMac()))), ["Review and send"])
 
-        let store = try presentation(SpecMapMac(requests: SpecMapMac.three))
-        XCTAssertTrue(settle(detail(store)))
+        for store in [try card(SpecMapMac(requests: SpecMapMac.three)), try map(SpecMapMac(requests: SpecMapMac.three))] {
+            XCTAssertTrue(settle(detail(store)))
+            try press(.s)
+            XCTAssertEqual(store.specs?.question?.title, "Send the 3 requested changes to the agent?")
+        }
+    }
+
+    // spec: spec-map-apps/change-requests/map-not-read [unit]
+    func test_aCardWhoseMapIsNotReadReadsTheLineOfTheDaemonAndItsAction() throws {
+        let mac = try SpecMapMac(spanish: true, requests: Array(SpecMapMac.three.prefix(2)))
+        mac.hideMap(true)
+        let store = try card(mac)
+        let unread = said(detail(store, CGSize(width: 1200, height: 1400), spanish: true))
+        assertSays(unread, ["2 cambios pedidos sin enviar · s los envía", "Enviar los cambios pedidos"])
+        assertNeverSays(unread, ["Revisar y enviar"])
         try press(.s)
-        XCTAssertEqual(store.specs?.question?.title, "Send the 3 requested changes to the agent?")
+        XCTAssertEqual(store.specs?.question?.title, "¿Enviar los 2 cambios pedidos al agente?")
+
+        mac.hideMap(false)
+        let read = said(detail(try card(mac), CGSize(width: 1200, height: 1400), spanish: true))
+        assertSays(read, ["2 cambios pedidos · Revisar y enviar"])
+        assertNeverSays(read, ["s los envía", "Enviar los cambios pedidos"])
     }
 
     // MARK: Captures
@@ -236,23 +293,29 @@ final class MacSpecMapScreenTests: XCTestCase {
         assertCapture(CGSize(width: 1100, height: height), testName: testName, line: line) { MacServiceDetail(presentation: store) }
     }
 
-    func test_planWithItsSpecsFolded() throws { assertDetail(try presentation(SpecMapMac()), height: 1000) }
-    func test_summary() throws { assertDetail(try presentation(SpecMapMac(), tab: "specs")) }
-    func test_component() throws { assertDetail(try presentation(SpecMapMac(), node: "component:billing")) }
-    func test_spec() throws { assertDetail(try presentation(SpecMapMac(), node: SpecMapMac.partial)) }
-    func test_newScenario() throws { assertDetail(try presentation(SpecMapMac(illustrated: true), node: "scenario:billing/partial-refunds/part"), height: 1900) }
-    func test_changedScenario() throws { assertDetail(try presentation(SpecMapMac(), node: SpecMapMac.full)) }
-    func test_barOverTheNodeWithARequest() throws { assertDetail(try presentation(SpecMapMac(requests: SpecMapMac.three), node: SpecMapMac.partial)) }
-    func test_delivery() throws { assertDetail(try presentation(SpecMapMac(.delivery, taking: .done))) }
-    func test_scenarioOfADelivery() throws { assertDetail(try presentation(SpecMapMac(.delivery, taking: .done), node: SpecMapMac.atOnce)) }
+    func test_planWithTheSummaryOfItsSpecs() throws { assertDetail(try card(SpecMapMac()), height: 1100) }
+    func test_planWhoseMapIsNotRead() throws {
+        let mac = try SpecMapMac(requests: SpecMapMac.three)
+        mac.hideMap(true)
+        assertDetail(try card(mac), height: 1100)
+    }
+    func test_summary() throws { assertDetail(try map(SpecMapMac(), node: "summary")) }
+    func test_component() throws { assertDetail(try map(SpecMapMac(), node: "component:billing")) }
+    func test_spec() throws { assertDetail(try map(SpecMapMac(), node: SpecMapMac.partial)) }
+    func test_changedSpecWithItsDiff() throws { assertDetail(try map(SpecMapMac(), node: SpecMapMac.refunds)) }
+    func test_newScenario() throws { assertDetail(try map(SpecMapMac(illustrated: true), node: SpecMapMac.part), height: 1900) }
+    func test_changedScenario() throws { assertDetail(try map(SpecMapMac(), node: SpecMapMac.full)) }
+    func test_barOverTheNodeWithARequest() throws { assertDetail(try map(SpecMapMac(requests: SpecMapMac.three), node: SpecMapMac.partial)) }
+    func test_delivery() throws { assertDetail(try card(SpecMapMac(.delivery, taking: .done))) }
+    func test_scenarioOfADelivery() throws { assertDetail(try map(SpecMapMac(.delivery, taking: .done), node: SpecMapMac.atOnce)) }
 
     func test_listOfRequests() throws {
-        let store = try XCTUnwrap(presentation(SpecMapMac(requests: SpecMapMac.three)).scope(state: \.specs, action: \.specs))
+        let store = try specs(SpecMapMac(requests: SpecMapMac.three))
         assertCapture(CGSize(width: 520, height: 620)) { ChangeRequestsList(store: store) }
     }
 
     func test_aSheetOfTheMapKeepsTheNameOfTheWindow() throws {
-        let store = try XCTUnwrap(presentation(SpecMapMac(requests: SpecMapMac.three)).scope(state: \.specs, action: \.specs))
+        let store = try specs(SpecMapMac(requests: SpecMapMac.three))
         store.send(.actionTapped(try XCTUnwrap(store.map.action("ask")), node: SpecMapMac.atOnce))
         let draft = try XCTUnwrap(store.draft)
         for sheet in [AnyView(ChangeRequestsList(store: store)), AnyView(ChangeDraftSheet(store: store, draft: draft))] {
@@ -278,6 +341,12 @@ final class MacSpecMapScreenTests: XCTestCase {
         return Store(initialState: state) { MacPresentationFeature() }
     }
 
+    private func gallery(_ scene: SpecMapGallery.Scene, spanish: Bool) throws -> StoreOf<MacPresentationFeature> {
+        guard scene.view != nil else { return plain(try SpecMapGallery.planWithoutSpecs(spanish: spanish)) }
+        let mac = try SpecMapGallery.mac(scene, spanish: spanish)
+        return scene.opensMap || scene.showsList || scene.node != nil ? try map(mac, node: scene.node ?? "summary") : try card(mac)
+    }
+
     /// Writes the pictures of the pull request and checks nothing: `tools/card_gallery.py` joins them into sheets.
     func test_gallery() async throws {
         let environment = ProcessInfo.processInfo.environment
@@ -286,9 +355,7 @@ final class MacSpecMapScreenTests: XCTestCase {
         for (code, spanish) in [("en", false), ("es", true)] {
             _ = await MermaidRenderCache.shared.rendering(.init(source: SpecMapGallery.diagram(spanish: spanish), size: 14))
             for (index, scene) in SpecMapGallery.scenes.enumerated() {
-                let store = try scene.view == nil
-                    ? plain(SpecMapGallery.planWithoutSpecs(spanish: spanish))
-                    : presentation(SpecMapGallery.mac(scene, spanish: spanish), node: scene.node, tab: scene.tab)
+                let store = try gallery(scene, spanish: spanish)
                 let size = scene.showsList ? CGSize(width: 520, height: 620) : CGSize(width: 1100, height: scene.macHeight)
                 for (theme, dark) in [("light", false), ("dark", true)] {
                     let view = show(size, spanish: spanish, dark: dark) {

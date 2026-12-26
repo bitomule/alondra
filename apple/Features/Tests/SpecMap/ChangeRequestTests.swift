@@ -59,11 +59,76 @@ final class ChangeRequestTests: XCTestCase {
         }
     }
 
+    // spec: spec-map-apps/change-requests/card-and-map-agree [unit]
+    func testARequestShowsOnTheCardAndOnItsMapBeforeTheDaemonAnswers() async throws {
+        try await both({ try SpecMapMac() }) { reader in
+            reader.mac.hold()
+            try reader.ask(onPassage: SpecMapMac.passage, "Split this point in two")
+            try await reader.seeTheSpecs()
+            XCTAssertEqual(reader.requests.map(\.subject), [.passage(SpecMapMac.passage)])
+            XCTAssertEqual(reader.requests.map(\.confirmed), [false])
+            await reader.mac.release()
+        }
+        try await both({ try SpecMapMac() }) { reader in
+            try await reader.seeTheSpecs()
+            reader.open(SpecMapMac.atOnce)
+            reader.mac.hold()
+            try reader.ask(on: SpecMapMac.atOnce, "Also cover a refund cancelled halfway")
+            try await reader.backToTheCard()
+            XCTAssertEqual(reader.requests.map(\.subject), [.node(SpecMapMac.atOnce)])
+            XCTAssertEqual(about(reader), ["billing › Partial refunds › Two refunds at the same time"])
+            XCTAssertEqual(reader.requests.map(\.confirmed), [false])
+            await reader.mac.release()
+        }
+    }
+
+    // spec: spec-map-apps/change-requests/map-not-read [unit]
+    func testACardWhoseMapCannotBeReadOffersWhatTheDaemonPutOnIt() async throws {
+        for (app, ending) in [(SpecMapReader.App.iPhone, ""), (.mac, " · s los envía")] {
+            let mac = try SpecMapMac(spanish: true, requests: Array(SpecMapMac.three.prefix(2))), connection = ConnectionStub()
+            mac.hideMap(true)
+            let reader = try await SpecMapReader.open(app, mac, connection: connection)
+            XCTAssertEqual(reader.specs?.isRead, false)
+            XCTAssertEqual(reader.specs?.line, "2 cambios pedidos sin enviar" + ending)
+            XCTAssertEqual(reader.specs?.canRequest, true, "a change is offered on the passages")
+
+            reader.send(.sendTapped)
+            XCTAssertEqual(reader.specs?.question?.title, "¿Enviar los 2 cambios pedidos al agente?")
+            await reader.send(.sendCancelled).finished()
+            XCTAssertEqual(mac.sent, [])
+
+            await (try reader.ask(onPassage: SpecMapMac.passage, "Split this point in two")).finished()
+            XCTAssertEqual(mac.verbs, ["ask"])
+            XCTAssertEqual(reader.specs?.line, "3 cambios pedidos sin enviar" + ending, "the card says it")
+            XCTAssertEqual(reader.specs?.requests.isSettled, true, "nothing is held back for a map that does not come")
+
+            mac.hideMap(false)
+            connection.set(.unreachable(.macNotAnswering))
+            connection.set(.connected(.irohRelay))
+            await reader.wait(for: "the map") { reader.specs?.isRead == true }
+            XCTAssertEqual(reader.requests.count, 3)
+        }
+    }
+
+    func testSendingFromACardWhoseMapCannotBeReadSendsOnce() async throws {
+        for app in SpecMapReader.App.allCases {
+            let mac = try SpecMapMac(requests: SpecMapMac.three)
+            mac.hideMap(true)
+            let reader = try await SpecMapReader.open(app, mac)
+            reader.send(.sendTapped)
+            await reader.send(.sendConfirmed).finished()
+            XCTAssertEqual(mac.verbs, ["send"])
+            await reader.wait(for: "the card without requests") { reader.specs == nil }
+        }
+    }
+
     // spec: spec-map-apps/change-requests/bar-counts [unit]
     func testTheBarCountsTheRequestsOfTheWholeCardWhereverTheReaderIs() async throws {
         try await both({ try SpecMapMac(requests: SpecMapMac.three) }) { reader in
             XCTAssertEqual(reader.requests.count, 3)
-            reader.send(.nodeOpened("spec:billing/refunds"))
+            try await reader.seeTheSpecs()
+            XCTAssertEqual(reader.requests.count, 3)
+            reader.open("spec:billing/refunds")
             XCTAssertEqual(reader.requests.count, 3)
         }
         try await both({ try SpecMapMac() }) { XCTAssertEqual($0.requests, []) }
@@ -148,25 +213,22 @@ final class ChangeRequestTests: XCTestCase {
             (.delivery, .merge, "Squash and merge", ["Enviarlos en vez de hacer merge", "Hacer merge y descartarlos"], ["send", "drop_squash"]),
         ]
         for (view, taking, button, choices, options) in cards {
-            for tab in [false, true] {
-                for (choice, option) in zip(choices, options) {
-                    try await both({ try SpecMapMac(view, spanish: true, taking: taking, requests: SpecMapMac.three) }) { reader in
-                        if tab { reader.send(.tabSelected("specs")) }
-                        await (try reader.press(button)).finished()
-                        XCTAssertEqual(reader.menu?.title, "Tienes 3 cambios pedidos sin enviar")
-                        XCTAssertEqual(reader.menu?.choices, choices)
-                        XCTAssertEqual(reader.mac.sent, [], "nothing is sent yet")
-                        reader.closeMenu()
-                        XCTAssertNil(reader.menu)
-                        XCTAssertEqual(reader.mac.sent, [], "closing it sends nothing")
+            for (choice, option) in zip(choices, options) {
+                try await both({ try SpecMapMac(view, spanish: true, taking: taking, requests: SpecMapMac.three) }) { reader in
+                    await (try reader.press(button)).finished()
+                    XCTAssertEqual(reader.menu?.title, "Tienes 3 cambios pedidos sin enviar")
+                    XCTAssertEqual(reader.menu?.choices, choices)
+                    XCTAssertEqual(reader.mac.sent, [], "nothing is sent yet")
+                    reader.closeMenu()
+                    XCTAssertNil(reader.menu)
+                    XCTAssertEqual(reader.mac.sent, [], "closing it sends nothing")
 
-                        let id = reader.buttons.first?.id
-                        try reader.press(button)
-                        try reader.choose(choice)
-                        await reader.wait(for: "the choice at the Mac") { !reader.mac.sent.isEmpty }
-                        XCTAssertEqual(reader.mac.sent.map(\.actionId), [id])
-                        XCTAssertEqual(reader.mac.sent.map(\.optionId), [option])
-                    }
+                    let id = reader.buttons.first?.id
+                    try reader.press(button)
+                    try reader.choose(choice)
+                    await reader.wait(for: "the choice at the Mac") { !reader.mac.sent.isEmpty }
+                    XCTAssertEqual(reader.mac.sent.map(\.actionId), [id])
+                    XCTAssertEqual(reader.mac.sent.map(\.optionId), [option])
                 }
             }
         }
@@ -254,11 +316,11 @@ final class ChangeRequestTests: XCTestCase {
     // spec: spec-map-apps/change-requests/answered-card [unit]
     func testAnAnsweredCardTakesNoRequests() async throws {
         try await both({ let mac = try SpecMapMac(); mac.close(); return mac }) { reader in
+            XCTAssertNil(reader.specs, "neither a bar nor a passage of the card offers anything")
+            try await reader.seeTheSpecs()
             XCTAssertEqual(reader.requests, [])
             XCTAssertEqual(reader.specs?.canRequest, false)
             XCTAssertEqual(reader.specs?.map.nodes.flatMap(\.actions), [])
-            await reader.send(.passageTapped(SpecMapMac.passage)).finished()
-            XCTAssertNil(reader.specs?.draft, "a passage offers nothing")
         }
     }
 

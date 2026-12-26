@@ -9,7 +9,8 @@ enum SpecMapGallery {
         var name: String
         var view: SpecMapMac.View? = .plan
         var node: String?
-        var tab: String?
+        /// The map is open, on its summary when no node is named.
+        var opensMap = false
         var requests = 0
         var showsList = false
         var phoneHeight = 1000.0
@@ -17,17 +18,17 @@ enum SpecMapGallery {
     }
 
     static let scenes = [
-        Scene(name: "plan card, specs folded", phoneHeight: 1150),
-        Scene(name: "summary", tab: "specs", phoneHeight: 1150),
+        Scene(name: "plan card with the summary of its specs", phoneHeight: 1400, macHeight: 1100),
+        Scene(name: "summary of the map", opensMap: true, phoneHeight: 1400),
         Scene(name: "component", node: "component:billing", phoneHeight: 1150),
-        Scene(name: "spec", node: SpecMapMac.partial, phoneHeight: 1150),
+        Scene(name: "changed spec with its diff", node: SpecMapMac.refunds, phoneHeight: 1150),
         Scene(name: "changed scenario", node: SpecMapMac.full, phoneHeight: 1150),
-        Scene(name: "new scenario, diagram and mockup", node: "scenario:billing/partial-refunds/part", phoneHeight: 2000, macHeight: 1900),
+        Scene(name: "new scenario, diagram and mockup", node: SpecMapMac.part, phoneHeight: 2000, macHeight: 1900),
         Scene(name: "bar with 2 requested changes", node: SpecMapMac.partial, requests: 2, phoneHeight: 1150),
         Scene(name: "list of requested changes", requests: 2, showsList: true, phoneHeight: 1150),
-        Scene(name: "delivery, specs folded", view: .delivery, phoneHeight: 1150),
+        Scene(name: "delivery card", view: .delivery, phoneHeight: 1150),
         Scene(name: "scenario of the delivery", view: .delivery, node: SpecMapMac.atOnce, phoneHeight: 1150, macHeight: 1100),
-        Scene(name: "plan card without specs", view: nil, phoneHeight: 1150),
+        Scene(name: "plan card without specs", view: nil, phoneHeight: 1450),
     ]
 
     static func mac(_ scene: Scene, spanish: Bool) throws -> SpecMapMac {
@@ -66,14 +67,23 @@ enum SpecMapGallery {
     /// Read from top to bottom, the diagram fits the width of a phone.
     private static let upright = ("flowchart LR", "flowchart TD")
 
+    /// The wide line of the diff, which scrolls, is short enough here to be read whole on a phone.
     private static let englishWords = [
         upright,
+        (", by email and in the list of their orders", ""),
+        ("the customer receives", "they get"),
         ("Body 0", "Support refunds part of an order by hand today."),
         ("Body 2", "Customers can now get part of an order back."),
     ]
 
     private static let spanishWords = [
         upright,
+        (", by email and in the list of their orders", ""),
+        ("  Scenario: ", "  Escenario: "),
+        ("    Given ", "    Dado "),
+        ("    When ", "    Cuando "),
+        ("    Then ", "    Entonces "),
+        ("Feature: ", "Característica: "),
         ("Body 0", "Hoy soporte devuelve parte de un pedido a mano."),
         ("Body 2", "Los clientes ya pueden recuperar parte de un pedido."),
         ("Customers get back part of what they paid.", "Los clientes recuperan parte de lo que pagaron."),
@@ -93,9 +103,9 @@ enum SpecMapGallery {
         ("Name the fees too", "Nombra también las comisiones"),
         ("a paid order of 30 EUR", "un pedido pagado de 30 EUR"),
         ("the order is refunded", "se devuelve el pedido"),
-        ("the customer receives 30 EUR and a receipt", "el cliente recibe 30 EUR y un recibo"),
-        ("the customer receives 30 EUR", "el cliente recibe 30 EUR"),
-        ("the customer receives 10 EUR", "el cliente recibe 10 EUR"),
+        ("the customer receives 30 EUR and a receipt", "recibe 30 EUR y un recibo"),
+        ("the customer receives 30 EUR", "recibe 30 EUR"),
+        ("the customer receives 10 EUR", "recibe 10 EUR"),
         ("10 EUR are asked back", "se piden 10 EUR"),
         ("the refund is refused", "la devolución se rechaza"),
         ("the order is paid", "se paga el pedido"),

@@ -202,6 +202,8 @@ public struct ViewsScreenFeature: Sendable {
                 return specs
             case .specs(.delegate(.refreshed(let document))):
                 return .send(.loaded(.document(document)))
+            case .specs(.delegate(.changed)):
+                return load(state, force: true)
             case .specs:
                 return .none
             case .loaded(.unchanged):

@@ -122,6 +122,9 @@ public struct ChangeRequests: Equatable, Sendable {
         pending[index].phase = .applied(shown: version)
     }
 
+    /// The daemon did it, and there is no map to look for it in.
+    mutating func forget(_ id: String) { pending.removeAll { $0.id == id } }
+
     /// Takes out what the daemon refused, and whatever was to follow it.
     @discardableResult
     mutating func refuse(_ id: String) -> Operation? {

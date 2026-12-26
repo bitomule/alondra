@@ -31,6 +31,7 @@ struct MacSpecTree: View {
                 store.send(.moved(move))
                 return .handled
             }
+            .onAppear { proxy.scrollTo(store.position.selected) }
             .onChange(of: store.position.selected) { _, selected in proxy.scrollTo(selected) }
         }
         .onAppear { focused = true }

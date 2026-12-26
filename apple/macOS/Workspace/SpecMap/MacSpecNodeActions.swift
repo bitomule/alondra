@@ -8,7 +8,6 @@ import SwiftUI
 struct MacSpecNodeActions: View {
     let store: StoreOf<SpecMapFeature>
     let node: MapNode
-    let typing: Bool
 
     var body: some View {
         if !node.actions.isEmpty {
@@ -21,7 +20,7 @@ struct MacSpecNodeActions: View {
                             if let key = action.key { MacKeyHint(key: key) }
                         }
                     }
-                    .keyboardShortcut(typing ? nil : action.key.flatMap(KeyboardShortcut.init(typed:)))
+                    .keyboardShortcut(action.key.flatMap(KeyboardShortcut.init(typed:)))
                     .disabled(!action.enabled)
                 }
             }

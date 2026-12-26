@@ -16,7 +16,6 @@ struct MacSectionView: View {
     var onForm: (AlondraContract.Form) -> Void
     var onContent: (ContentRef) -> Void
     var onFilledForm: (AlondraContract.Action, RequestedForm, [String: JSONValue]) -> Void = { _, _, _ in }
-    var drafts: Binding<[String: String]>?
     var typing: (Bool) -> Void = { _ in }
     /// Set where a passage of the card's text can carry a requested change.
     var specs: StoreOf<SpecMapFeature>?
@@ -70,7 +69,7 @@ struct MacSectionView: View {
             if !folded {
                 ForEach(identifiedItems, id: \.id) { _, item in
                     if case let .card(card) = item, card.need != nil {
-                        MacCardView(card: card, returnReason: returnReasons[card.id], onAction: onAction, onReply: onReply, onLink: onLink, draft: drafts.map { drafts in Binding(get: { drafts.wrappedValue[card.id] ?? "" }, set: { drafts.wrappedValue[card.id] = $0 }) }, typing: typing, onFilledForm: onFilledForm)
+                        MacCardView(card: card, returnReason: returnReasons[card.id], onAction: onAction, onReply: onReply, onLink: onLink, typing: typing, onFilledForm: onFilledForm)
                     } else if case let .actions(bar) = item {
                         MacActionBar(bar: bar, onAction: onAction)
                     } else if section.id == "documents", case let .facts(facts) = item {

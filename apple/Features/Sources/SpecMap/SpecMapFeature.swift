@@ -4,21 +4,22 @@ import AlondraFeed
 import ComposableArchitecture
 import Foundation
 
-/// The map of a task's specs inside the view that carries it: which tab is read, where the reader
-/// stands and the changes they ask of the agent. It lives inside the screen that loads the view; the
-/// map only ever comes from that view, so moving through it asks the daemon for nothing.
+/// The map of a task's specs: where the reader stands in it and the changes they ask of the agent.
+/// The screen of the map brings it with its own view. A card that waits only says what can be asked:
+/// its map is read behind it, and until then the card offers what the daemon put on it. Moving
+/// through the map asks the daemon for nothing.
 @Reducer
 public struct SpecMapFeature: Sendable {
     public init() {}
-
-    public static let specsTab = "specs"
 
     @ObservableState
     public struct State: Equatable {
         public let key: ViewKey
         public private(set) var map: SpecMap
-        public private(set) var tabs: [ViewTab]
-        public internal(set) var tab: String?
+        /// The view the map came in, once it was read.
+        public private(set) var document: ViewDocument?
+        /// How many changes wait, as the card says it while its map is not read.
+        public private(set) var line: String?
         public internal(set) var position: SpecMapPosition
         /// Kept while the app runs, so a request that has not been answered yet is still there when its card is opened again.
         @Shared public internal(set) var requests: ChangeRequests
@@ -39,6 +40,7 @@ public struct SpecMapFeature: Sendable {
         public internal(set) var isCovered = false
         /// The requests this screen is waiting an answer for.
         var delivering: Set<String> = []
+        var isReading = false
         var version: String?
         var dataEpoch: String
         let client: ViewClient
@@ -46,28 +48,34 @@ public struct SpecMapFeature: Sendable {
 
         public init?(document: ViewDocument, client: ViewClient) {
             guard let map = document.specMap else { return nil }
-            key = ViewKey(rawValue: document.key)
-            self.map = map
-            tabs = document.tabs
-            tab = document.tabs.first { $0.id != SpecMapFeature.specsTab }?.id
-            position = SpecMapPosition(map: map)
-            _requests = Shared(wrappedValue: ChangeRequests(), .inMemory("changeRequests:\(document.key)"))
+            self.init(key: ViewKey(rawValue: document.key), map: map, dataEpoch: document.dataEpoch, client: client)
+            self.document = document
             version = document.version
-            dataEpoch = document.dataEpoch
+        }
+
+        init(card: CardRequests, dataEpoch: String, client: ViewClient) {
+            self.init(key: card.map, map: card.unread, dataEpoch: dataEpoch, client: client)
+            line = card.line
+        }
+
+        private init(key: ViewKey, map: SpecMap, dataEpoch: String, client: ViewClient) {
+            self.key = key
+            self.map = map
+            position = SpecMapPosition(map: map)
+            _requests = Shared(wrappedValue: ChangeRequests(), .inMemory("changeRequests:\(key.rawValue)"))
+            self.dataEpoch = dataEpoch
             self.client = client
             lang = Locale.preferredLanguages.first?.split(separator: "-").first == "es" ? "es" : "en"
         }
 
-        /// The map is read now, not the card's own text.
-        public var readsMap: Bool { tabs.isEmpty || tab == SpecMapFeature.specsTab }
+        /// The map is here, not only what its card says of it.
+        public var isRead: Bool { document != nil }
         public var canRequest: Bool { map.action("ask")?.enabled == true }
         /// The changes that wait to be sent, the unanswered ones too.
         public var shownRequests: [ChangeRequest] { requests.shown(in: map) }
         public func requests(on node: String) -> [ChangeRequest] { shownRequests.filter { $0.subject == .node(node) } }
         /// The nodes with a change that waits to be sent.
         public var requested: Set<String> { Set(shownRequests.compactMap { if case .node(let id) = $0.subject { id } else { nil } }) }
-        /// Whether a section of the card is on the tab being read; the map is drawn by itself.
-        public func shows(_ section: ViewSection) -> Bool { !section.holdsSpecMap && (section.tab == nil || section.tab == tab) }
         /// The change asked for on the passage `text` starts with.
         public func request(onPassage text: String) -> ChangeRequest? {
             let subject = ChangeRequest.Subject.passage(quoting: text)
@@ -76,13 +84,21 @@ public struct SpecMapFeature: Sendable {
 
         mutating func receive(_ document: ViewDocument, asked: Set<String> = []) {
             guard let map = document.specMap else { return }
+            let isFirst = !isRead
+            self.document = document
             self.map = map
-            tabs = document.tabs
-            if !tabs.contains(where: { $0.id == tab }) { tab = tabs.first { $0.id != SpecMapFeature.specsTab }?.id }
-            position.settle(on: map)
+            if isFirst { position = SpecMapPosition(map: map) } else { position.settle(on: map) }
             version = document.version
             dataEpoch = document.dataEpoch
             $requests.withLock { $0.reconcile(with: map, version: document.version, asked: asked) }
+        }
+
+        /// The card arrived again with what it allows now.
+        mutating func offer(_ card: CardRequests, dataEpoch: String) {
+            line = card.line
+            guard !isRead else { return }
+            map = card.unread
+            self.dataEpoch = dataEpoch
         }
     }
 
@@ -112,8 +128,11 @@ public struct SpecMapFeature: Sendable {
     public enum Action {
         /// The view that carries the map arrived.
         case loaded(ViewDocument)
-        case tabSelected(String)
-        /// A row, a line or a folded spec was chosen: the map opens on that node.
+        /// Reads the map of a card behind it, and keeps it current until `stop`.
+        case read
+        case stop
+        case unread(missing: Bool)
+        /// A row or a line was chosen, or the card's button to its specs: the map opens on that node.
         case nodeOpened(String)
         case nodeToggled(String)
         case moved(SpecMapPosition.Move)
@@ -136,13 +155,17 @@ public struct SpecMapFeature: Sendable {
         case overdue(String)
         /// The view asked for after the daemon did `requests`.
         case refreshed(ViewDocument, requests: Set<String>)
+        /// The daemon did it and the map could not be read again.
+        case notRefreshed(String)
         case delegate(Delegate)
 
         @CasePathable
         public enum Delegate: Equatable, Sendable {
-            /// The iPhone shows a node as a screen of its own.
+            /// The iPhone shows a node as a screen of its own; on the Mac a card leaves its place to the map.
             case open(String)
             case refreshed(ViewDocument)
+            /// The daemon did something the card has to show, and the map did not come.
+            case changed
             /// Every request is answered: the button held back is pressed again, as the card offers it now.
             case resume(WireAction, text: String?)
         }
@@ -150,7 +173,7 @@ public struct SpecMapFeature: Sendable {
 
     @Dependency(\.viewsClient) var viewsClient
     @Dependency(\.uuid) var uuid
-    private enum CancelID: Hashable { case delivery(String), overdue(String) }
+    private enum CancelID: Hashable { case delivery(String), overdue(String), read(String) }
 
     public var body: some ReducerOf<Self> {
         Reduce { state, action in
@@ -161,16 +184,23 @@ public struct SpecMapFeature: Sendable {
             case .refreshed(let document, let requests):
                 state.receive(document, asked: requests)
                 return .concatenate(.send(.delegate(.refreshed(document))), deliver(&state))
-            case .tabSelected(let tab):
-                guard state.tabs.contains(where: { $0.id == tab }) else { return .none }
-                state.tab = tab
-                return .none
+            case .notRefreshed(let id):
+                if !state.isRead { state.$requests.withLock { $0.forget(id) } }
+                return .concatenate(.send(.delegate(.changed)), deliver(&state))
+            case .read:
+                state.isReading = true
+                return read(state.key)
+            case .stop:
+                state.isReading = false
+                return .cancel(id: CancelID.read(state.key.rawValue))
+            case .unread(let missing):
+                if missing { state.isReading = false }
+                return missing ? .none : readAgain(state.key)
             case .nodeOpened(let node):
                 guard state.map.node(node) != nil else { return .none }
                 state.listShown = false
-                if !state.tabs.isEmpty { state.tab = Self.specsTab }
                 state.position.select(node, in: state.map)
-                return state.client == .ios ? .send(.delegate(.open(node))) : .none
+                return .send(.delegate(.open(node)))
             case .nodeToggled(let id):
                 guard let node = state.map.node(id) else { return .none }
                 if state.position.isOpen(node) { state.position.close(id, in: state.map) } else { state.position.open(id) }
@@ -221,6 +251,7 @@ public struct SpecMapFeature: Sendable {
                 state.listShown = false
                 return .none
             case .sendTapped:
+                guard state.isRead || state.requests.isSettled else { return .none }
                 state.question = question(state)
                 return .none
             case .sendCancelled:
@@ -347,9 +378,38 @@ public struct SpecMapFeature: Sendable {
         )
     }
 
+    private func read(_ key: ViewKey) -> Effect<Action> {
+        .run { [viewsClient] send in
+            do {
+                for try await fetch in viewsClient.observe(key) {
+                    if case .document(let document) = fetch { await send(.loaded(document)) }
+                }
+                guard !Task.isCancelled else { return }
+                await send(.unread(missing: false))
+            } catch ViewsClientError.missingView {
+                await send(.unread(missing: true))
+            } catch is CancellationError where Task.isCancelled {
+                return
+            } catch {
+                await send(.unread(missing: false))
+            }
+        }
+        .cancellable(id: CancelID.read(key.rawValue), cancelInFlight: true)
+    }
+
+    /// Once the Mac answers or the app retries the connection.
+    private func readAgain(_ key: ViewKey) -> Effect<Action> {
+        .run { [viewsClient] send in
+            await viewsClient.waitToRetry()
+            guard !Task.isCancelled else { return }
+            await send(.read)
+        }
+        .cancellable(id: CancelID.read(key.rawValue), cancelInFlight: true)
+    }
+
     private func refresh(_ state: State, after id: String) -> Effect<Action> {
         .run { [viewsClient, key = state.key] send in
-            guard case .document(let document) = try? await viewsClient.load(key, nil) else { return }
+            guard case .document(let document)? = try? await viewsClient.load(key, nil), document.specMap != nil else { return await send(.notRefreshed(id)) }
             await send(.refreshed(document, requests: [id]))
         }
     }
@@ -380,13 +440,24 @@ public struct SpecMapFeature: Sendable {
 }
 
 extension SpecMapFeature.State? {
-    /// The view of a screen arrived: its map is followed, or there is none to follow.
+    /// The view of a screen arrived. The screen of a map follows it, and the iPhone goes from its
+    /// summary to the node it opens on. A card that takes requests reads its map behind it.
     mutating func follow(_ document: ViewDocument, client: ViewClient) -> Effect<SpecMapFeature.Action> {
-        guard document.specMap != nil else {
-            self = nil
+        if let map = document.specMap {
+            let isNew = self?.key.rawValue != document.key
+            if isNew { self = SpecMapFeature.State(document: document, client: client) }
+            let opens = isNew && client == .ios && map.selected != map.summaryNode?.id
+            return .concatenate(
+                self?.isReading == true ? .send(.stop) : .none, .send(.loaded(document)),
+                opens ? .send(.nodeOpened(map.selected)) : .none
+            )
+        }
+        guard let card = CardRequests(document) else {
+            if self?.isCovered != true { self = nil }
             return .none
         }
-        if self?.key.rawValue != document.key { self = SpecMapFeature.State(document: document, client: client) }
-        return .send(.loaded(document))
+        if self?.key == card.map { self?.offer(card, dataEpoch: document.dataEpoch) }
+        else { self = SpecMapFeature.State(card: card, dataEpoch: document.dataEpoch, client: client) }
+        return self?.isReading == true ? .none : .send(.read)
     }
 }

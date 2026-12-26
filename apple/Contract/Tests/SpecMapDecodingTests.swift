@@ -12,28 +12,16 @@ final class SpecMapDecodingTests: XCTestCase {
         return try ContractCodec.decode(ViewDocument.self, from: Data(contentsOf: url))
     }
 
-    func testAPlanCardHoldsItsTabsAndTheSectionsOfEach() throws {
-        for (name, titles) in [("card-plan-spec-map", ["Specs", "Plan"]), ("card-plan-spec-map-es", ["Specs", "Plan"])] {
-            let plan = try document(name)
-            XCTAssertEqual(plan.tabs.map(\.title), titles)
-            let specs = plan.sections(inTab: "specs"), text = plan.sections(inTab: "plan")
-            XCTAssertTrue(specs.contains { $0.id == "spec_map" })
-            XCTAssertFalse(text.contains { $0.id == "spec_map" })
-            XCTAssertEqual(specs.first, text.first, "the card and its buttons are the same on both tabs")
+    func testACardAboutSpecsHoldsNoMap() throws {
+        for name in ["card-plan-spec-map", "card-delivery-spec-map", "card-change-spec-map", "card-decision-spec-map", "card-question"] {
+            XCTAssertNil(try document(name).specMap, name)
         }
     }
 
-    func testAViewWithoutTabsKeepsEverySection() throws {
-        let card = try document("card-question")
-        XCTAssertEqual(card.tabs, [])
-        XCTAssertEqual(card.sections(inTab: "specs"), card.sections)
-        XCTAssertNil(card.specMap)
-    }
-
     func testTheMapHoldsEveryNodeAndBlockTheDaemonSent() throws {
-        let map = try XCTUnwrap(document("card-plan-spec-map-es").specMap)
+        let map = try XCTUnwrap(document("task-specs-spec-map-plan-es").specMap)
         XCTAssertEqual(map.stage, "Plan por aprobar")
-        XCTAssertEqual(map.selected, "summary")
+        XCTAssertEqual(map.selected, "scenario:billing/refunds/full")
         XCTAssertEqual(map.children(of: "component:billing").map(\.title), ["Refunds", "Receipts", "Partial refunds"])
         XCTAssertEqual(map.ancestors(of: "scenario:billing/refunds/full").map(\.kind), [.group, .component, .spec])
         XCTAssertFalse(map.nodes.contains { $0.kind == .other }, "a kind of node the app does not know")
@@ -49,16 +37,30 @@ final class SpecMapDecodingTests: XCTestCase {
     }
 
     func testARequestedChangeKeepsItsTextAndWhatCanBeDoneWithIt() throws {
-        let map = try XCTUnwrap(document("card-plan-spec-map-es").specMap)
-        let blocks = try XCTUnwrap(map.node("scenario:billing/partial-refunds/at-once")).blocks
+        let map = try XCTUnwrap(document("task-specs-spec-map-plan-es").specMap)
+        let blocks = try XCTUnwrap(map.node("spec:billing/partial-refunds")).blocks
         let requested = blocks.compactMap { block -> MapRequestedChange? in if case let .requested(change) = block { change } else { nil } }
-        XCTAssertEqual(requested.map(\.text), ["What if a partial refund already exists?"])
+        XCTAssertEqual(requested.map(\.text), ["Say who can ask for one"])
         XCTAssertEqual(requested.first?.actions.map(\.label), ["Editar la petición", "Quitar la petición"])
         XCTAssertEqual(requested.first?.orphaned, false)
     }
 
+    // spec: spec-map-apps/map/spec-diff [unit]
+    func testAChangedSpecKeepsTheDiffOfItsFileLineByLine() throws {
+        let map = try XCTUnwrap(document("task-specs-spec-map-plan").specMap)
+        let diff = try XCTUnwrap(map.node("spec:billing/refunds")?.diff)
+        XCTAssertEqual(diff.label, "Diff")
+        XCTAssertEqual(diff.lines.map(\.symbol).joined(), "   −−−−−−−+")
+        XCTAssertEqual(diff.lines.last?.kind, .added)
+        XCTAssertEqual(diff.lines.last?.text, "    Then the customer receives 30 EUR and a receipt, by email and in the list of their orders")
+        XCTAssertNil(map.node("spec:billing/receipts")?.diff, "a spec that does not change")
+
+        let json = #"{"label":"Diff","lines":[{"kind":"gap","symbol":"⋯","text":""},{"kind":"moved","symbol":"→","text":"Still here"}]}"#
+        XCTAssertEqual(try JSONDecoder().decode(MapDiff.self, from: Data(json.utf8)).lines.map(\.kind), [.gap, .context])
+    }
+
     func testADeliveredScenarioSaysItsState() throws {
-        let map = try XCTUnwrap(document("card-delivery-spec-map").specMap)
+        let map = try XCTUnwrap(document("task-specs-spec-map-delivery").specMap)
         XCTAssertEqual(map.node("scenario:billing/partial-refunds/at-once")?.state?.text, "out of date")
         XCTAssertNil(map.node("scenario:billing/refunds/in-part")?.state)
     }

@@ -55,7 +55,7 @@ public struct MacPresentationFeature: Sendable {
         public var actionPresented = false
         public var actionTarget: String?
         public var optimistic = Optimistic()
-        /// The map of the task's specs the detail carries, when it is about them.
+        /// The map of the task's specs: the one in the detail, or the one of the card in it.
         public var specs: SpecMapFeature.State?
         /// A button of a card about specs that offers a choice, open.
         public var choosing: WireAction?
@@ -145,6 +145,8 @@ public struct MacPresentationFeature: Sendable {
         case menuOptionPicked(AlondraContract.Action, optionID: String)
         case menuClosed
         case specs(SpecMapFeature.Action)
+        /// A button held for the answer to a requested change, once the card says what it offers now.
+        case heldPressed(AlondraContract.Action, text: String?)
         case sendReply(AlondraContract.Action, text: String)
         /// The option that accepts a card's MCP form, sent with what the person filled in.
         case sendForm(AlondraContract.Action, RequestedForm, content: [String: JSONValue])
@@ -207,10 +209,17 @@ public struct MacPresentationFeature: Sendable {
                 state.actionPresented = false
                 return .concatenate(.send(.action(.present(action))), .send(.action(.chooseOption(optionID))), .send(.action(.submit)))
             case .specs(.delegate(.refreshed(let document))):
-                guard document.key == state.selectedViewKey else { return .none }
+                guard document.key == state.selectedViewKey else { return reloadDetail(state) }
                 state.detailDocument = document
                 return .send(.viewLoaded(document.key, .document(document)))
+            case .specs(.delegate(.changed)):
+                return reloadDetail(state)
+            case .specs(.delegate(.open)):
+                guard let key = state.specs?.key.rawValue, key != state.selectedViewKey else { return .none }
+                return .send(.select(.viewKey(key)))
             case .specs(.delegate(.resume(let action, let text))):
+                return .concatenate(reloadDetail(state), .send(.heldPressed(action, text: text)))
+            case .heldPressed(let action, let text):
                 guard let offered = state.detailDocument?.cardActions.offering(action) else { return .none }
                 return .send(text.map { .sendReply(offered, text: $0) } ?? .beginViewAction(offered))
             case .specs: return .none
@@ -455,13 +464,13 @@ public struct MacPresentationFeature: Sendable {
                 }
                 if state.selectedViewKey != key {
                     state.sheetComments = [:]
-                    state.specs = nil
+                    if state.specs?.key.rawValue != key { state.specs = nil }
                     state.choosing = nil
                 }
                 state.selection = .viewKey(key)
                 state.selectedViewKey = key
                 state.arrivals.removeAll { $0 == key }
-                state.detailDocument = nil
+                state.detailDocument = state.specs.flatMap { $0.key.rawValue == key ? $0.document : nil }
                 state.openSections = []
                 state.sectionPages = [:]
                 return loadAndOpenView(key, visibleKeys: visibleViewKeys(state), carried: Self.carried(key, in: state.sidebarDocument))
@@ -794,6 +803,10 @@ public struct MacPresentationFeature: Sendable {
                 await send(.viewLoaded(key, try await viewsClient.load(ViewKey(rawValue: key), known)))
             } catch { await send(.viewFailed(key, String(localized: "Couldn’t load this from your Mac. Try again."))) }
         }
+    }
+
+    private func reloadDetail(_ state: State) -> Effect<Action> {
+        state.selectedViewKey.map { loadView($0, known: state.detailDocument?.version) } ?? .none
     }
 
     private func loadSection(_ id: String, key: String, appending: Bool) -> Effect<Action> {

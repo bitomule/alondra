@@ -83,10 +83,8 @@ public struct ViewDocument: Codable, Equatable, Sendable {
     /// The first cards of the queue, each the whole view its `card:<id>` key answers; empty from a
     /// daemon that does not send them.
     public let firstCards: [ViewDocument]
-    /// The tabs the view is read in; empty when it has none.
-    public let tabs: [ViewTab]
     enum CodingKeys: String, CodingKey {
-        case protocolVersion = "protocol", view, key, client, version, cursor, dataEpoch = "data_epoch", title, summary, status, sections, tabs, empty, notices, service
+        case protocolVersion = "protocol", view, key, client, version, cursor, dataEpoch = "data_epoch", title, summary, status, sections, empty, notices, service
         case firstCards = "first_cards", accountConfiguration = "account_configuration"
     }
     public init(from decoder: Decoder) throws {
@@ -99,7 +97,6 @@ public struct ViewDocument: Codable, Equatable, Sendable {
         status = try c.decode(ViewStatus.self, forKey: .status); sections = try c.decode([ViewSection].self, forKey: .sections)
         empty = try c.decodeIfPresent(Notice.self, forKey: .empty); notices = try c.decodeIfPresent([Notice].self, forKey: .notices) ?? []
         firstCards = try c.decodeIfPresent([ViewDocument].self, forKey: .firstCards) ?? []
-        tabs = try c.decodeIfPresent([ViewTab].self, forKey: .tabs) ?? []
         service = try c.decodeIfPresent(ViewService.self, forKey: .service)
         accountConfiguration = try c.decodeIfPresent(AccountConfigurationPresentation.self, forKey: .accountConfiguration)
     }
@@ -110,7 +107,6 @@ public struct ViewDocument: Codable, Equatable, Sendable {
         try c.encodeIfPresent(title, forKey: .title); try c.encodeIfPresent(summary, forKey: .summary); try c.encode(status, forKey: .status); try c.encode(sections, forKey: .sections)
         try c.encodeIfPresent(empty, forKey: .empty); if !notices.isEmpty { try c.encode(notices, forKey: .notices) }
         if !firstCards.isEmpty { try c.encode(firstCards, forKey: .firstCards) }
-        if !tabs.isEmpty { try c.encode(tabs, forKey: .tabs) }
         try c.encodeIfPresent(service, forKey: .service)
         try c.encodeIfPresent(accountConfiguration, forKey: .accountConfiguration)
     }
@@ -235,9 +231,7 @@ public struct ViewSection: Codable, Equatable, Sendable {
     public let style: String?
     /// Buttons on the section's title line, such as Clear Completed. A daemon older than the field sends none.
     public let actions: [Action]
-    /// The tab of the view it belongs to; without one it belongs to every tab.
-    public let tab: String?
-    enum CodingKeys: String, CodingKey { case id, title, count, collapsed, items; case cardIds = "card_ids"; case more; case cardWaits = "card_waits"; case style, actions, tab }
+    enum CodingKeys: String, CodingKey { case id, title, count, collapsed, items; case cardIds = "card_ids"; case more; case cardWaits = "card_waits"; case style, actions }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id); title = try c.decodeIfPresent(String.self, forKey: .title)
@@ -246,7 +240,6 @@ public struct ViewSection: Codable, Equatable, Sendable {
         more = try c.decodeIfPresent(More.self, forKey: .more); cardWaits = try c.decodeIfPresent([String].self, forKey: .cardWaits)
         style = try c.decodeIfPresent(String.self, forKey: .style)
         actions = try c.decodeOfferedActions(forKey: .actions)
-        tab = try c.decodeIfPresent(String.self, forKey: .tab)
     }
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -254,7 +247,6 @@ public struct ViewSection: Codable, Equatable, Sendable {
         try c.encode(collapsed, forKey: .collapsed); try c.encode(items, forKey: .items); try c.encodeIfPresent(cardIds, forKey: .cardIds)
         try c.encodeIfPresent(more, forKey: .more); try c.encodeIfPresent(cardWaits, forKey: .cardWaits); try c.encodeIfPresent(style, forKey: .style)
         if !actions.isEmpty { try c.encode(actions, forKey: .actions) }
-        try c.encodeIfPresent(tab, forKey: .tab)
     }
 }
 public struct More: Codable, Equatable, Sendable { public let key: String; public let remaining: UInt32 }

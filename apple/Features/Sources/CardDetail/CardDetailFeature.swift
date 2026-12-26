@@ -31,7 +31,7 @@ public struct CardDetailFeature: Sendable {
         /// What the person filled in the MCP form the card carries, starting from its defaults.
         public var formValues: [String: JSONValue] = [:]
         public var form: RequestedForm?
-        /// The map of the task's specs, when the card is about them.
+        /// The map of the task's specs, when changes can be asked for on the card.
         public var specs: SpecMapFeature.State?
         /// A button that offers a choice, open.
         public var choosing: WireAction?
@@ -87,7 +87,7 @@ public struct CardDetailFeature: Sendable {
             }.first
             self.card = card
             title = card?.title ?? card?.need ?? document.title ?? ""
-            sections = document.sections.filter { !Self.hiddenSections.contains($0.id) && !$0.holdsSpecMap }
+            sections = document.sections.filter { !Self.hiddenSections.contains($0.id) }
             if let card {
                 buttons = card.actions
                 menu = card.more
@@ -144,6 +144,8 @@ public struct CardDetailFeature: Sendable {
         case menuClosed
         case specs(SpecMapFeature.Action)
         case opened(ViewKey)
+        /// The card as it is after the daemon did what was asked, with the button that waited for it.
+        case cardReloaded(ViewDocument?, held: WireAction?)
         case submit
         case delegate(Delegate)
 
@@ -159,6 +161,7 @@ public struct CardDetailFeature: Sendable {
     @Dependency(\.viewsClient) var viewsClient
     @Dependency(\.dismiss) var dismiss
     @Dependency(\.continuousClock) var clock
+    private enum CancelID: Hashable { case reload(String) }
 
     public var body: some ReducerOf<Self> {
         Scope(state: \.screen, action: \.screen) { ScreenFeature() }
@@ -173,7 +176,7 @@ public struct CardDetailFeature: Sendable {
             case .disappeared:
                 guard state.specs?.isCovered != true else { return .none }
                 state.observing = false
-                return .send(.screen(.stop))
+                return .merge(.send(.screen(.stop)), state.specs == nil ? .none : .send(.specs(.stop)))
             case .screen(.loaded(let document)):
                 guard document.key == state.screen.key.rawValue else { return .none }
                 if let why = document.settledNotice {
@@ -192,17 +195,20 @@ public struct CardDetailFeature: Sendable {
                     return specs
                 }
                 return .merge(specs, fetchContent(of: document, state: &state))
-            case .specs(.delegate(.refreshed(let document))):
-                state.screen.document = document
-                return .send(.screen(.loaded(document)))
+            case .specs(.delegate(.refreshed)), .specs(.delegate(.changed)):
+                return reload(state)
             case .specs(.delegate(.resume(let action, _))):
-                guard let offered = state.subject?.offers(action) else { return .none }
-                return .send(.actionTapped(offered))
+                return reload(state, held: action)
+            case .cardReloaded(let document, let held):
+                let shown = document.map { Effect<Action>.send(.screen(.loaded($0))) } ?? .none
+                let offered = Subject(document: document ?? state.screen.document, key: state.screen.key).flatMap { card in held.flatMap(card.offers) }
+                return .concatenate(shown, offered.map { .send(.actionTapped($0)) } ?? .none)
             case .specs:
                 return .none
             case .screen, .delegate:
                 return .none
             case .opened(let key):
+                if let specs = state.specs, specs.isRead, specs.key == key { return .send(.specs(.nodeOpened(specs.map.selected))) }
                 return .send(.delegate(.open(key)))
             case .contentLoaded(let digest, let text):
                 guard digest == state.contentDigest else { return .none }
@@ -244,9 +250,6 @@ public struct CardDetailFeature: Sendable {
             case .actionTapped(let action):
                 let field = action == state.subject?.replyAction
                 if !field, case .view(let key) = action.link {
-                    if let specs = state.specs, DetailRoute.Kind(key: ViewKey(rawValue: key)) == .taskSpecs {
-                        return .send(.specs(.nodeOpened(specs.map.selected)))
-                    }
                     return .send(.opened(ViewKey(rawValue: key)))
                 }
                 guard field || action.link == nil, state.isSendable(action) else { return .none }
@@ -326,6 +329,16 @@ public struct CardDetailFeature: Sendable {
         .ifLet(\.specs, action: \.specs) { SpecMapFeature() }
     }
 
+    private func reload(_ state: State, held: WireAction? = nil) -> Effect<Action> {
+        .run { [viewsClient, key = state.screen.key] send in
+            let fetch = try? await viewsClient.load(key, nil)
+            guard !Task.isCancelled else { return }
+            if case .document(let document)? = fetch { await send(.cardReloaded(document, held: held)) }
+            else { await send(.cardReloaded(nil, held: held)) }
+        }
+        .cancellable(id: CancelID.reload(state.screen.key.rawValue), cancelInFlight: true)
+    }
+
     /// The text a card carries itself, such as a plan Claude Code holds, when it can be commented on.
     static func commentableText(of document: ViewDocument) -> String? {
         document.sections.lazy.flatMap(\.items).compactMap { item -> String? in
@@ -355,8 +368,4 @@ extension Collection where Element == WireAction {
         let same = filter { $0.standing == action.standing }
         return same.first { $0.optionId == action.optionId } ?? same.first { $0.presentation == .menu }
     }
-}
-
-extension ViewSection {
-    var holdsSpecMap: Bool { items.contains { if case .specMap = $0 { true } else { false } } }
 }

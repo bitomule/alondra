@@ -4,10 +4,34 @@ import AlondraFeed
 import ComposableArchitecture
 import Foundation
 
-/// A Mac with a task of a Probata project. It serves the view as the daemon renders it, starting from
-/// the daemon's own examples, keeps the changes asked for on it, and can hold its answers or refuse them.
+/// A Mac with a task of a Probata project. It serves a card and the map it opens as the daemon renders
+/// them, starting from the daemon's own examples, keeps the changes asked for on them, and can hold
+/// its answers or refuse them.
 final class SpecMapMac: @unchecked Sendable {
-    enum View: String { case plan = "card-plan-spec-map-requests", delivery = "card-delivery-spec-map", change = "card-change-spec-map", task = "task-specs-spec-map" }
+    enum View {
+        case plan, delivery, change, decision
+        /// The specs of a task whose plan was approved: a map without a card.
+        case task
+
+        var card: String? {
+            switch self {
+            case .plan: "card-plan-spec-map"
+            case .delivery: "card-delivery-spec-map"
+            case .change: "card-change-spec-map"
+            case .decision: "card-decision-spec-map"
+            case .task: nil
+            }
+        }
+        var map: String {
+            switch self {
+            case .plan: "task-specs-spec-map-plan"
+            case .delivery: "task-specs-spec-map-delivery"
+            case .change: "task-specs-spec-map-change"
+            case .decision: "task-specs-spec-map-decision"
+            case .task: "task-specs-spec-map"
+            }
+        }
+    }
     /// The button that takes the card as good.
     enum Taking { case approve, done, merge }
 
@@ -21,6 +45,8 @@ final class SpecMapMac: @unchecked Sendable {
     static let passage = "Point 2: keep the ledger in sync"
     static let partial = "spec:billing/partial-refunds"
     static let atOnce = "scenario:billing/partial-refunds/at-once"
+    static let refunds = "spec:billing/refunds"
+    static let part = "scenario:billing/partial-refunds/part"
     static let full = "scenario:billing/refunds/full"
     static let decision = "decision:billing/never-exceeds"
     /// On a spec, on a decision and on a passage of the plan.
@@ -36,25 +62,32 @@ final class SpecMapMac: @unchecked Sendable {
     private let taking: Taking?
     private let illustrated: Bool
     private let invented: Bool
-    private let base: Object
-    private let example: Object
+    private let cardBase: Object?
+    private let mapBase: Object
+    private let cardExample: Object
+    private let mapExample: Object
     private var waiting: [Request]
     private var asked = 0
     private var revision = 1
     private var takesRequests: Bool
     private var gone: Set<String> = []
     private var titles: [String: String] = [:]
+    private var selected: String?
     private var actions: [ActionRequest] = []
     private var loadCount = 0
     private var gate: Gate?
     private var refusal: String?
+    private var hidesMap = false
+    private var namesKeys = false
 
     /// `illustrated` gives its diagram something to say and its two mockups an image that can be fetched.
     /// `invented` tells it all in the words of the gallery's shop.
     init(_ view: View = .plan, spanish: Bool = false, taking: Taking? = nil, requests: [Request] = [], illustrated: Bool = false, invented: Bool = false) throws {
         let suffix = spanish ? "-es" : ""
-        example = try Self.read(View.plan.rawValue + suffix)
-        base = try Self.read(view.rawValue + suffix)
+        cardExample = try Self.read("card-plan-spec-map" + suffix)
+        mapExample = try Self.read(View.plan.map + suffix)
+        cardBase = try view.card.map { try Self.read($0 + suffix) }
+        mapBase = try Self.read(view.map + suffix)
         self.spanish = spanish
         self.illustrated = illustrated
         self.invented = invented
@@ -77,6 +110,13 @@ final class SpecMapMac: @unchecked Sendable {
     /// The agent sends another version of its specs, without `nodes` and what hangs from them.
     func drop(_ nodes: String...) { change { gone.formUnion(nodes) } }
     func rename(_ node: String, _ title: String) { change { titles[node] = title } }
+    /// The daemon opens the map on `node`.
+    func select(_ node: String) { change { selected = node } }
+    /// The map cannot be read, though the card can.
+    func hideMap(_ hidden: Bool) { lock.withLock { hidesMap = hidden } }
+    var isMapHidden: Bool { lock.withLock { hidesMap } }
+    /// Whoever reads has a keyboard: the line about unsent changes names the key that sends them.
+    func nameKeys() { lock.withLock { namesKeys = true } }
     /// The card is answered: nothing more is asked on it.
     func close() { change { takesRequests = false } }
 
@@ -86,7 +126,7 @@ final class SpecMapMac: @unchecked Sendable {
         dependencies.viewsClient.load = { [self] key, _ in .document(try document(key)) }
         dependencies.viewsClient.observe = { [self] key in
             AsyncThrowingStream { continuation in
-                do { continuation.yield(.document(try document(key))); continuation.finish() } catch { continuation.finish(throwing: error) }
+                do { continuation.yield(.document(try document(key))) } catch { continuation.finish(throwing: error) }
             }
         }
         dependencies.viewsClient.openScreen = { _, _ in }
@@ -102,9 +142,12 @@ final class SpecMapMac: @unchecked Sendable {
 
     private func document(_ key: ViewKey) throws -> ViewDocument {
         lock.withLock { loadCount += 1 }
-        let document = try document()
-        guard document.key == key.rawValue else { throw ViewsClientError.missingView }
-        return document
+        if key == mapKey {
+            if isMapHidden { throw URLError(.notConnectedToInternet) }
+            return try map()
+        }
+        guard let card = try card(), card.key == key.rawValue else { throw ViewsClientError.missingView }
+        return card
     }
 
     private func apply(_ request: ActionRequest) {
@@ -126,13 +169,17 @@ final class SpecMapMac: @unchecked Sendable {
         }
     }
 
-    // MARK: The view, as the daemon renders it
+    // MARK: The views, as the daemon renders them
 
-    func document() throws -> ViewDocument {
+    var mapKey: ViewKey { ViewKey(rawValue: mapBase["key"] as? String ?? "") }
+    func card() throws -> ViewDocument? { try cardBase.map(rendered) }
+    func map() throws -> ViewDocument { try rendered(mapBase) }
+
+    private func rendered(_ base: Object) throws -> ViewDocument {
         try lock.withLock {
             var object = base
             object["version"] = "v\(revision)"
-            object["sections"] = sections()
+            object["sections"] = sections(of: base)
             let told = invented ? SpecMapGallery.tell(object, spanish: spanish) : object
             let json = String(decoding: try JSONSerialization.data(withJSONObject: told), as: UTF8.self)
                 .replacingOccurrences(of: "requested_change:t-1@1~", with: "requested_change:t-1@\(revision)~")
@@ -140,9 +187,14 @@ final class SpecMapMac: @unchecked Sendable {
         }
     }
 
-    private func sections() -> [Object] {
-        var sections = Self.list(base["sections"]).map { section -> Object in
+    private func sections(of base: Object) -> [Object] {
+        Self.list(base["sections"]).compactMap { section -> Object? in
             var section = section
+            if section["id"] as? String == "requests" {
+                guard takesRequests else { return nil }
+                section["items"] = requestItems()
+                return section
+            }
             section["items"] = Self.list(section["items"]).map { item in
                 switch item["type"] as? String {
                 case "spec_map": map(item)
@@ -152,13 +204,14 @@ final class SpecMapMac: @unchecked Sendable {
             }
             return section
         }
-        if base["key"] as? String == "card:i-1" {
-            sections.insert(["id": "content", "collapsed": false, "tab": "plan", "items": [[
-                "type": "markdown", "truncated": false, "commentable": true,
-                "text": "Customers get back part of what they paid.\n\nPoint 1: refund part of an order\n\n\(Self.passage)",
-            ]]], at: 1)
-        }
-        return sections
+    }
+
+    /// What the card says and offers of the changes asked for.
+    private func requestItems() -> [Object] {
+        let actions = askActions() + (waiting.isEmpty ? [] : [sendAction()])
+        let sends = waiting.count == 1 ? (spanish ? "s lo envía" : "s sends it") : (spanish ? "s los envía" : "s sends them")
+        return [["type": "actions", "actions": actions]]
+            + (waiting.isEmpty ? [] : [["type": "notice", "tone": "info", "text": unsent + (namesKeys ? " · \(sends)" : "")]])
     }
 
     private func map(_ item: Object) -> Object {
@@ -176,8 +229,9 @@ final class SpecMapMac: @unchecked Sendable {
             nodes[summary]["blocks"] = Self.list(nodes[summary]["blocks"]) + listed(present)
         }
         map["nodes"] = nodes
+        if let selected { map["selected"] = selected }
         map["actions"] = takesRequests ? askActions() + (waiting.isEmpty ? [] : [sendAction()]) : []
-        map["summary"] = (words + (waiting.isEmpty ? [] : [count(spanish ? ("cambio pedido sin enviar", "cambios pedidos sin enviar") : ("requested change not sent", "requested changes not sent"))])).joined(separator: " · ")
+        map["summary"] = (words + (waiting.isEmpty ? [] : [unsent])).joined(separator: " · ")
         return map
     }
 
@@ -198,9 +252,6 @@ final class SpecMapMac: @unchecked Sendable {
         }
         if illustrated { node["blocks"] = illustrate(node) }
         if let title = titles[node["id"] as? String ?? ""] { node["title"] = title }
-        if node["id"] as? String == "component:billing" {
-            node["mark"] = ["change": "changed", "symbol": "~", "word": spanish ? "3 nuevos, 1 cambiado, 1 eliminado" : "3 new, 1 changed, 1 removed"]
-        }
         if !takesRequests { node["actions"] = [Object]() }
         return node
     }
@@ -266,7 +317,7 @@ final class SpecMapMac: @unchecked Sendable {
         return block
     }
 
-    private func exampleMap() -> Object { Self.list(example["sections"]).flatMap { Self.list($0["items"]) }.first { $0["type"] as? String == "spec_map" } ?? [:] }
+    private func exampleMap() -> Object { Self.list(mapExample["sections"]).flatMap { Self.list($0["items"]) }.first { $0["type"] as? String == "spec_map" } ?? [:] }
     private func exampleNodes() -> [Object] { Self.list(exampleMap()["nodes"]) }
     private func mapAction(_ name: String) -> Object? { Self.list(exampleMap()["actions"]).first { ($0["id"] as? String)?.hasSuffix("~" + name) == true } }
     private func askActions() -> [Object] { [mapAction("ask")].compactMap(\.self) }
@@ -281,6 +332,7 @@ final class SpecMapMac: @unchecked Sendable {
         return send
     }
 
+    private var unsent: String { count(spanish ? ("cambio pedido sin enviar", "cambios pedidos sin enviar") : ("requested change not sent", "requested changes not sent")) }
     private func count(_ words: (one: String, many: String)) -> String { "\(waiting.count) \(waiting.count == 1 ? words.one : words.many)" }
 
     /// The card with the button that takes it as good, which asks first while requests wait.
@@ -288,7 +340,7 @@ final class SpecMapMac: @unchecked Sendable {
         var card = item
         guard let taking else { return card }
         guard takesRequests else { card["actions"] = nil; card["reply"] = nil; return card }
-        var button = Self.list(Self.list(example["sections"]).flatMap { Self.list($0["items"]) }.first { $0["type"] as? String == "card" }?["actions"]).first ?? [:]
+        var button = Self.list(Self.list(cardExample["sections"]).flatMap { Self.list($0["items"]) }.first { $0["type"] as? String == "card" }?["actions"]).first ?? [:]
         let others = Self.list(card["actions"]).filter { ($0["id"] as? String ?? "").isEmpty }
         let (id, label, send, drop, dropID): (String, String, String, String, String) = switch taking {
         case .approve: ("accept:i-1@1", spanish ? "Aprobar" : "Approve", spanish ? "Enviarlos en vez de aprobar" : "Send them instead of approving", spanish ? "Aprobar y descartarlos" : "Approve and drop them", "drop")
@@ -303,7 +355,7 @@ final class SpecMapMac: @unchecked Sendable {
             button["description"] = nil
             if taking == .merge { button["option_id"] = "squash" }
         } else {
-            button["description"] = (spanish ? "Tienes " : "You have ") + count(spanish ? ("cambio pedido sin enviar", "cambios pedidos sin enviar") : ("requested change not sent", "requested changes not sent"))
+            button["description"] = (spanish ? "Tienes " : "You have ") + unsent
             button["options"] = zip(Self.list(button["options"]), [("send", send), (dropID, drop)]).map { template, words -> Object in
                 var option = template
                 option["id"] = words.0
