@@ -44,35 +44,52 @@ def model_list(fixture):
     models = [{'id': model, 'model': model, 'displayName': model, 'isDefault': i == 0, 'hidden': False, 'supportedReasoningEfforts': [{'reasoningEffort': 'high', 'description': 'High'}], 'defaultReasoningEffort': 'high', 'inputModalities': ['text']} for i, model in enumerate(os.environ.get('ALONDRA_FAKE_MODELS', 'fixture-model').split(','))]
     return fixture.get('models', {'data': models, 'nextCursor': None})
 
-# Like Codex, a PreToolUse hook runs only when the configuration that declares it trusts its hash.
+# Like Codex, a hook runs only when the configuration that declares it trusts its hash.
+HOOK_EVENTS = {'PreToolUse': ('pre_tool_use', 'preToolUse'), 'PostToolUse': ('post_tool_use', 'postToolUse'), 'PostCompact': ('post_compact', 'postCompact')}
 def launch_hooks():
-    declared = []
+    declared = {}
     for flag, value in zip(sys.argv[1:], sys.argv[2:]):
-        command = re.search(r'command=("(?:[^"\\]|\\.)*")', value) if flag == '-c' and value.startswith('hooks.PreToolUse=') else None
+        named = re.match(r'hooks\.(\w+)=', value) if flag == '-c' else None
+        command = re.search(r'command=("(?:[^"\\]|\\.)*")', value)
         timeout = re.search(r'timeout=(\d+)', value)
-        if command and timeout: declared = [{'hooks': [{'type': 'command', 'command': json.loads(command.group(1)), 'timeout': int(timeout.group(1))}]}]
+        if named and command and timeout:
+            declared[named.group(1)] = [{'hooks': [{'type': 'command', 'command': json.loads(command.group(1)), 'timeout': int(timeout.group(1))}]}]
     return declared
-def hook_hash(group, handler):
-    return 'sha256:' + hashlib.sha256(json.dumps({'event_name': 'pre_tool_use', 'matcher': group.get('matcher'), 'hooks': [handler]}, sort_keys=True).encode()).hexdigest()
-def hook_entries(groups, state=None):
-    return [{'key': '/<session-flags>/config.toml:pre_tool_use:%d:%d' % (g, h), 'eventName': 'preToolUse', 'handlerType': 'command', 'command': handler.get('command'), 'source': 'sessionFlags', 'currentHash': hook_hash(group, handler),
-             'trustStatus': 'trusted' if (state or {}).get('/<session-flags>/config.toml:pre_tool_use:%d:%d' % (g, h), {}).get('trusted_hash') == hook_hash(group, handler) else 'untrusted'}
+def hook_hash(event, group, handler):
+    return 'sha256:' + hashlib.sha256(json.dumps({'event_name': HOOK_EVENTS[event][0], 'matcher': group.get('matcher'), 'hooks': [handler]}, sort_keys=True).encode()).hexdigest()
+def hook_entries(event, groups, state=None):
+    label, name = HOOK_EVENTS[event]
+    key = '/<session-flags>/config.toml:' + label + ':%d:%d'
+    return [{'key': key % (g, h), 'eventName': name, 'handlerType': 'command', 'command': handler.get('command'), 'source': 'sessionFlags', 'currentHash': hook_hash(event, group, handler),
+             'trustStatus': 'trusted' if (state or {}).get(key % (g, h), {}).get('trusted_hash') == hook_hash(event, group, handler) else 'untrusted'}
             for g, group in enumerate(groups) for h, handler in enumerate(group.get('hooks', []))]
-thread_hooks = []
+thread_hooks = {}
+def hook_answer(hook, payload, cwd):
+    ran = subprocess.run(shlex.split(hook['command']), input=json.dumps(payload), capture_output=True, text=True, cwd=cwd)
+    return (json.loads(ran.stdout) if ran.returncode == 0 and ran.stdout.strip() else {}).get('hookSpecificOutput', {})
 def run_tool_calls(fixture, cwd):
     results = []
     for number, call in enumerate(fixture.get('toolCalls', [])):
+        agent = {'agent_id': call['agent_id'], 'agent_type': 'worker'} if call.get('agent_id') else {}
+        base = {'session_id': thread, 'turn_id': turn, 'cwd': cwd, 'permission_mode': 'default', **agent}
+        if call.get('compact'):
+            for hook in thread_hooks.get('PostCompact', []):
+                hook_answer(hook, {**base, 'hook_event_name': 'PostCompact', 'trigger': 'auto'}, cwd)
+            continue
+        called = {**base, 'tool_name': call['tool_name'], 'tool_input': call['tool_input'], 'tool_use_id': 'call-%d' % number}
         blocked = None
-        for hook in thread_hooks:
-            payload = {'session_id': thread, 'turn_id': turn, 'cwd': cwd, 'hook_event_name': 'PreToolUse', 'permission_mode': 'default', 'tool_name': call['tool_name'], 'tool_input': call['tool_input'], 'tool_use_id': 'call-%d' % number}
-            ran = subprocess.run(shlex.split(hook['command']), input=json.dumps(payload), capture_output=True, text=True, cwd=cwd)
-            answer = json.loads(ran.stdout) if ran.returncode == 0 and ran.stdout.strip() else {}
-            decision = answer.get('hookSpecificOutput', {})
+        for hook in thread_hooks.get('PreToolUse', []):
+            decision = hook_answer(hook, {**called, 'hook_event_name': 'PreToolUse'}, cwd)
             if decision.get('permissionDecision') == 'deny':
                 blocked = decision.get('permissionDecisionReason')
                 note('hook/completed', {'threadId': thread, 'turnId': turn, 'run': {'id': 'pre-tool-use:%d' % number, 'eventName': 'preToolUse', 'handlerType': 'command', 'source': 'sessionFlags', 'status': 'blocked', 'entries': [{'kind': 'feedback', 'text': blocked}]}})
                 break
-        results.append({'tool_name': call['tool_name'], 'tool_input': call['tool_input'], 'blocked': blocked})
+        result = {'tool_name': call['tool_name'], 'tool_input': call['tool_input'], 'blocked': blocked}
+        if blocked is None:
+            for hook in thread_hooks.get('PostToolUse', []):
+                added = hook_answer(hook, {**called, 'hook_event_name': 'PostToolUse', 'tool_response': ''}, cwd).get('additionalContext')
+                if added: result['context'] = added
+        results.append(result)
     with open(fixture['hookResults'], 'w') as target: json.dump(results, target)
 
 output_lock = threading.Lock()
@@ -132,7 +149,7 @@ for line in sys.stdin:
         retain_thread(thread, message.get('params', {}).get('cwd'))
         configured = message.get('params', {}).get('config') or {}
         hooks = configured.get('hooks', {}) if configured.get('features.hooks') is not False else {}
-        thread_hooks = [entry for entry in hook_entries(hooks.get('PreToolUse', []), hooks.get('state')) if entry['trustStatus'] == 'trusted']
+        thread_hooks = {event: [entry for entry in hook_entries(event, hooks.get(event, []), hooks.get('state')) if entry['trustStatus'] == 'trusted'] for event in HOOK_EVENTS}
         result = {'thread': {'id': thread}, 'model': message.get('params', {}).get('model') or 'fixture-model', 'modelProvider': 'openai'}
     elif method == 'account/read': result = account_read(fixture)
     elif method == 'getAuthStatus':
@@ -145,7 +162,7 @@ for line in sys.stdin:
         result = fixture.get('rateLimits', {'accountId': 'fixture-workspace', 'ordinaryUsageAllowed': True, 'rateLimits': {'primary': {'usedPercent': 10, 'windowDurationMins': 300, 'resetsAt': 4102444800}, 'secondary': {'usedPercent': 20, 'windowDurationMins': 10080, 'resetsAt': 4102444800}}, 'rateLimitsByLimitId': None})
     elif method == 'model/list': result = model_list(fixture)
     elif method == 'configRequirements/read': result = fixture.get('configRequirements', {'requirements': None})
-    elif method == 'hooks/list': result = {'data': [{'cwd': cwd, 'hooks': hook_entries(launch_hooks()), 'warnings': [], 'errors': []} for cwd in message.get('params', {}).get('cwds', [])]}
+    elif method == 'hooks/list': result = {'data': [{'cwd': cwd, 'hooks': [entry for event, groups in launch_hooks().items() for entry in hook_entries(event, groups)], 'warnings': [], 'errors': []} for cwd in message.get('params', {}).get('cwds', [])]}
     elif method == 'thread/backgroundTerminals/list': result = {'data': [], 'nextCursor': None}
     elif method == 'thread/items/list': result = {'data': [{'turnId': child_turn, 'item': {'type': 'agentMessage', 'id': 'child-final', 'phase': 'final_answer', 'text': 'Managed native child public result'}}], 'nextCursor': None}
     elif method == 'thread/turns/list': result = {'data': [{'id': child_turn, 'status': 'completed', 'items': []}], 'nextCursor': None}

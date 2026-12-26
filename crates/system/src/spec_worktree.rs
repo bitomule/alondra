@@ -60,7 +60,7 @@ fn repository_of_removed(state: &DomainState, task: &TaskId) -> Option<PathBuf> 
 /// Runs git at `dir`, killed when it has not finished within the check's time limit, with the
 /// repository's replacement objects, grafts and cached commit graph ignored: what is read comes
 /// from git's objects, never from something the agent can write beside them.
-fn git(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
+pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     git_within(dir, args, CHECK_LIMIT)
 }
 
@@ -69,10 +69,16 @@ thread_local! {
     static STARTED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
+/// The git commands started, by the folder they were started at.
+#[cfg(test)]
+pub(crate) static RAN: std::sync::Mutex<Vec<(std::path::PathBuf, Vec<String>)>> = std::sync::Mutex::new(Vec::new());
+
 /// Starts git at `dir` with what is read coming from git's objects alone.
 fn start_git(dir: &Path, args: &[&str], stdin: Stdio) -> Result<Child, String> {
     #[cfg(test)]
     STARTED.with(|started| started.set(started.get() + 1));
+    #[cfg(test)]
+    RAN.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push((dir.to_path_buf(), args.iter().map(|arg| (*arg).to_owned()).collect()));
     Command::new("git").arg("-C").arg(dir).args(["-c", "core.commitGraph=false"]).args(args)
         .env("GIT_NO_REPLACE_OBJECTS", "1").env("GIT_GRAFT_FILE", "/dev/null")
         .stdin(stdin).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()

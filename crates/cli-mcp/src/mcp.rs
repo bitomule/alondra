@@ -50,6 +50,8 @@ fn instructions(role: Role, user: &str) -> String {
 
 const SPEC_VIEW_DESCRIPTION: &str = "Read, without changing anything, what the spec engine's views say about the specs of your task's worktree with your draft files laid over them: each behaviour and case marked new, changed (with what it held before under was) or removed against the worktree's commit. Pass the same files you will give propose_specs or propose_amendment, each with its text or its source. A draft the engine cannot read comes back as problems with file and line. Write the summary of a change from these views, at the level of a behaviour and its cases, in the user's language and plain words, instead of from the raw files; draw it with the most visual block that fits (a before and after, a table, a Mermaid diagram or an image). Paths, boundary lists, test names and Gherkin steps stay out of it.";
 
+const SPEC_RULES_DESCRIPTION: &str = "Read, without changing anything, everything the specs say about one file or one rule, as your task's worktrees hold them now: every rule with its steps and state (the ones the file names first), the decisions with their text and the checks a change to the file re-opens. Send file (a path of a worktree of your task) or rule (component/rule). A long answer comes in pages: send the same question again with next until there is none.";
+
 fn spec_view_files() -> Value {
     spec_files_schema("The whole new text of the file; leave it and source out to remove the file")
 }
@@ -99,6 +101,7 @@ fn tools(role: Role, user: &str) -> Value {
     if role == Role::Node {
         list.push(domain_tool("task_context", "Read a page of your task's retained public conversation. When next is non-null, pass the last entry reference as after. Missing older content and omitted bytes are explicit; private reasoning is never returned.", json!({"task_id":{"type":"string"},"after":{"type":"object","properties":{"task":{"type":"string"},"sequence":{"type":"integer","minimum":1},"generation":{"type":"integer","minimum":1},"cursor":{"type":"integer","minimum":0}},"required":["task","sequence","generation","cursor"],"additionalProperties":false},"limit":{"type":"integer","minimum":1,"maximum":128}}), &["task_id"]));
         list.push(domain_tool("spec_view", SPEC_VIEW_DESCRIPTION, json!({"task_id":{"type":"string"},"files":spec_view_files(),"ref":{"type":"string","description":"A component, spec or scenario to narrow the views to, e.g. github-reads"}}), &["task_id"]));
+        list.push(domain_tool("spec_rules", SPEC_RULES_DESCRIPTION, json!({"file":{"type":"string"},"rule":{"type":"string"},"next":{"type":"string","description":"The next of the previous page"}}), &[]));
     } else {
         list.push(domain_tool("batch_outcomes","Read durable domain and physical tool outcome references from an earlier batch. Set list_runs=true to discover every retained batch when prompt references are omitted; follow next with after, then read each run_id. Without list_runs, omitted run_id means this batch. Uncertain is never proof of success; read current state before continuing goals.",json!({"list_runs":{"type":"boolean","default":false},"run_id":{"type":"string","description":"Omit for this batch; omit when list_runs is true"},"after":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":32}}),&[]));
         list.push(domain_tool("read_file", "Read a bounded page of a UTF-8 file inside the configured projects root. Symbolic links and parent traversal are refused.", json!({"path":{"type":"string"},"start_line":{"type":"integer","minimum":1,"maximum":1000000},"max_lines":{"type":"integer","minimum":1,"maximum":400}}), &["path"]));
@@ -792,7 +795,7 @@ fn call_node(client: &Client, name: &str, args: &Value) -> Result<String> {
         "answer_clarification" if args.get("text").is_some() => {
             anyhow::bail!("forbidden: {} Settle a clarification with replacement, the corrected card.", alondra_domain_model::NODES_DO_NOT_NOTIFY)
         }
-        "read_skill" | "task_context" | "spec_view" => execute_tool(client, name, args),
+        "read_skill" | "task_context" | "spec_view" | "spec_rules" => execute_tool(client, name, args),
         "start_task"
         | "ask"
         | "request_action"
@@ -1035,6 +1038,7 @@ fn execute_tool(client: &Client, name: &str, args: &Value) -> Result<String> {
         "read_skill" => serde_json::to_string_pretty(&client.domain_post("/tools/read-skill", &domain_bearer()?, args)?)?,
         "task_context" => serde_json::to_string_pretty(&client.domain_post("/agents/context", &domain_bearer()?, args)?)?,
         "spec_view" => serde_json::to_string_pretty(&client.domain_post("/agents/spec-views", &domain_bearer()?, args)?)?,
+        "spec_rules" => serde_json::to_string_pretty(&client.domain_post("/agents/spec-rules", &domain_bearer()?, args)?)?,
         "batch_outcomes" => serde_json::to_string_pretty(&client.domain_post("/orchestrator/outcomes", &domain_bearer()?, args)?)?,
         "answer_clarification" => answer_clarification(client, args)?,
         "ask"

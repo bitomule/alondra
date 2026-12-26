@@ -1,13 +1,16 @@
 // implements: antigravity
-import { fstatSync } from 'node:fs';
+import { fstatSync, readFileSync } from 'node:fs';
 import { loadBootstrap } from './bootstrap.js';
 import { PersistentHost } from './persistent-core.js';
 import { AntigravitySession, ANTIGRAVITY_CAPABILITIES, ANTIGRAVITY_VERSION } from './antigravity-session.js';
 import { boundDiagnostics, listeningHint } from './diagnostics.js';
+import { antigravityNoticeAnswer, EDIT_NOTICE_HOOK_ARGUMENT } from './edit-notice.js';
 
 async function main(): Promise<void> {
   const config = loadBootstrap(__filename, ANTIGRAVITY_VERSION);
-  const host = new PersistentHost(config, (configuration) => new AntigravitySession(configuration), {
+  // A release host is a single executable; a development bundle runs under node with its script.
+  const noticeHook = [process.execPath, ...(__filename === process.execPath ? [] : [__filename]), EDIT_NOTICE_HOOK_ARGUMENT];
+  const host = new PersistentHost(config, (configuration) => new AntigravitySession({ ...configuration, noticeHook }), {
     capabilities: ANTIGRAVITY_CAPABILITIES, endsWithSession: true,
     // OwnedHost launches this process as its group leader; adoption preserves that group, agy's included.
     endHostGroup: () => process.kill(0, 'SIGKILL'),
@@ -27,5 +30,9 @@ async function main(): Promise<void> {
   unadoptable.unref();
   await listeningHint();
 }
-boundDiagnostics();
-main().catch(() => { process.stderr.write('Alondra Antigravity host startup refused\n'); process.exitCode = 1; });
+if (process.argv.slice(2).includes(EDIT_NOTICE_HOOK_ARGUMENT)) {
+  void antigravityNoticeAnswer(readFileSync(0, 'utf8'), process.env).then((answer) => process.stdout.write(answer));
+} else {
+  boundDiagnostics();
+  main().catch(() => { process.stderr.write('Alondra Antigravity host startup refused\n'); process.exitCode = 1; });
+}
