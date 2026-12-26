@@ -6875,7 +6875,7 @@ no longer exist (M-ORCH-5, M-ORCH-6); `orchestrator_inbox.rs` was read whole at 
 ```toml state-machine
 id = "M-ORCH-1"
 code = ["crates/engine-orchestrator/src/domain_orchestrator.rs::Runtime", "crates/engine-orchestrator/src/domain_orchestrator.rs::Failure", "crates/engine-orchestrator/src/domain_orchestrator.rs::Run", "crates/engine-orchestrator/src/domain_orchestrator.rs::handled", "crates/core/src/model.rs::OrchestratorState"]
-truth = ["file:orchestrator.json", "sqlite:orchestrator_session"]
+truth = ["file:orchestrator.json", "sqlite:orchestrator_session", "sqlite:orchestrator_hold"]
 ```
 
 - **Kind**: implicit, composite. **Defined in**: `crates/engine-orchestrator/src/domain_orchestrator.rs::Runtime` (`Runtime`), `Failure` (`Failure`),
@@ -6883,7 +6883,8 @@ truth = ["file:orchestrator.json", "sqlite:orchestrator_session"]
 - **Source of truth**: the file `HOME/orchestrator.json` (written as `.next` + rename), one writer at a time under
   `Orchestrator.record` since G3 (F-ORCH-7). **Copies and derivatives**: `DomainRuntime.orchestrator_rests` (atomic, reloaded on every tick `prompt`),
   `Orchestrator.runs/stop/host` in memory (`crates/engine-sdk/src/engine.rs::engine`), rows `orchestrator_batch_runs`/`delivery_attempts`
-  (M-ORCH-2/3). `status()` derives the phase (`crates/engine-sdk/src/engine.rs`). The file and the database are written in different
+  (M-ORCH-2/3). `status()` derives the phase (`crates/engine-sdk/src/engine.rs`). The row `orchestrator_hold` keeps since when batches have
+  failed: while it is there the waiting messages age from that moment, and a handled batch deletes it. The file and the database are written in different
   transactions, so they can diverge; `recovery.rs` exists to reconcile them.
 - **States** (a combination of fields):
 
