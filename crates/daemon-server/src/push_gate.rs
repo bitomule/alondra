@@ -40,11 +40,7 @@ pub(crate) async fn check(
             Merge::Clean => {}
             Merge::Conflicts if client.conflicts_only_in_derived_files(pr).await => {}
             Merge::Conflicts => {
-                crate::client_routes::hand_back_conflicts(
-                    &*client.domain,
-                    &client.details,
-                    &alondra_core::config::user_name(),
-                );
+                client.hand_back_what_merging_leaves().await;
                 return Gate::Drop("pr_conflicts");
             }
             Merge::Unknown if waited < UNKNOWN_MERGE_PATIENCE => return Gate::Wait("pr_mergeability_unknown"),

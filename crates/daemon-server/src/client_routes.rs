@@ -35,7 +35,7 @@ pub(crate) use alondra_daemon_engine::live::Live;
 pub(crate) use crate::reply::Reply;
 pub use pr_details::PrView;
 pub use pr_details::ViaGh;
-pub(crate) use pr_details::{hand_back_conflicts, Merge};
+pub(crate) use pr_details::Merge;
 #[cfg(test)]
 pub(crate) use pr_details::Viewed;
 #[cfg(test)]

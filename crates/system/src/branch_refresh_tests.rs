@@ -393,6 +393,24 @@ fn what_an_update_would_bring_is_told_from_the_repository_while_the_tasks_folder
 }
 
 #[test]
+fn a_branch_whose_first_fetch_fails_is_fetched_again() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let fixture = Fixture::new(&[(UNIT, Some(&suite_entry(&["b2"])))]);
+    fixture.on_task("Validate the refund", &[(UNIT, Some(&suite_entry(&["c3", "b2"])))]);
+    fixture.on_main(&[(UNIT, Some(&suite_entry(&["a1", "b2"])))]);
+    let (remote, failed) = (fixture.remote.with_file_name("upload-pack"), fixture.remote.with_file_name("failed"));
+    std::fs::write(&remote, format!("#!/bin/sh\n[ -e '{0}' ] || {{ : > '{0}'; echo 'the connection was closed' >&2; exit 1; }}\nexec git-upload-pack \"$@\"\n", failed.display())).unwrap();
+    std::fs::set_permissions(&remote, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let request = fixture.request(BranchUpdate::Merge);
+    run(&fixture.task, &["config", "remote.origin.uploadpack", remote.to_str().unwrap()]);
+
+    let planned = GitBranchRefresher.plan(&request);
+
+    assert!(failed.exists(), "the first fetch failed");
+    assert_eq!(ready(&planned).taken, [UNIT]);
+}
+
+#[test]
 fn updates_of_one_worktree_built_at_the_same_time_do_not_get_in_each_others_way() {
     let fixture = Fixture::new(&[(UNIT, Some("unit base\n"))]);
     fixture.on_task("Record validations", &[(UNIT, Some("unit task\n"))]);

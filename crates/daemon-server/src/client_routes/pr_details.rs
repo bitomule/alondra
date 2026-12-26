@@ -511,7 +511,7 @@ impl super::Client {
     /// Each delivered pull request whose conflicts merging would not resolve goes back to its node.
     pub(crate) async fn hand_back_what_merging_leaves(&self) {
         let only_derived = self.derived_only_conflicts().await;
-        hand_back_conflicts_except(&*self.domain, &self.details, &alondra_core::config::user_name(), &only_derived);
+        hand_back_conflicts(&*self.domain, &self.details, &alondra_core::config::user_name(), &only_derived);
     }
 
     /// Whether merging `pr` resolves its conflicts, all in derived files: it is then delivered as the
@@ -704,14 +704,8 @@ fn missing_images_text(pr: &PullRequest, missing: &[PrImage]) -> String {
 
 /// A presented PR that GitHub says conflicts goes back to its Agent with the words of the user's
 /// Resolve conflicts, once per head and without a card: the user only hears of it if the Agent
-/// asks.
-pub(crate) fn hand_back_conflicts(domain: &dyn alondra_engine_ports::Runtime, details: &PrDetails, name: &str) {
-    hand_back_conflicts_except(domain, details, name, &std::collections::BTreeSet::new());
-}
-
-/// `hand_back_conflicts` for every conflicting pull request but `except`, which Alondra is bringing
-/// up to date itself.
-fn hand_back_conflicts_except(domain: &dyn alondra_engine_ports::Runtime, details: &PrDetails, name: &str, except: &std::collections::BTreeSet<alondra_domain_model::PrId>) {
+/// asks. Those of `except` stay as they are: merging them resolves their conflicts.
+fn hand_back_conflicts(domain: &dyn alondra_engine_ports::Runtime, details: &PrDetails, name: &str, except: &std::collections::BTreeSet<alondra_domain_model::PrId>) {
     let state = domain.state();
     for pr_id in state.pull_requests.keys().filter(|pr_id| !except.contains(*pr_id)) {
         let state = domain.state();
@@ -829,26 +823,26 @@ mod tests {
         present(&domain, "first", "head1");
         let details = PrDetails::default();
         details.record("pr", Details { conflicts: false, ..Default::default() });
-        hand_back_conflicts(&domain, &details, "Ana");
+        hand_back_conflicts(&domain, &details, "Ana", &Default::default());
         assert!(conflicts_told(&domain).is_empty(), "a PR that merges cleanly stays with the user");
 
         details.record("pr", Details { conflicts: true, head_sha: Some("head1".into()), base_ref: Some("main".into()), ..Default::default() });
-        hand_back_conflicts(&domain, &details, "Ana");
-        hand_back_conflicts(&domain, &details, "Ana");
+        hand_back_conflicts(&domain, &details, "Ana", &Default::default());
+        hand_back_conflicts(&domain, &details, "Ana", &Default::default());
         let told = conflicts_told(&domain);
         assert_eq!(told.len(), 1, "once per head: {told:?}");
         assert!(told[0].1.starts_with("Ana asks you to resolve the conflicts of https://github.com/me/app/pull/7 with main"), "{}", told[0].1);
         assert!(domain.read().index().waiting().is_empty(), "no card for the user");
 
         present(&domain, "again", "head1");
-        hand_back_conflicts(&domain, &details, "Ana");
+        hand_back_conflicts(&domain, &details, "Ana", &Default::default());
         assert_eq!(conflicts_told(&domain).len(), 1, "presenting the same head again is not a new head");
 
         run(&domain, Actor::System, "observed", Command::ObservePrState { pr_id: "pr".into(), head: "head2".into(),
             base: "main".into(), state: PrState::Open, merged_head: None });
         present(&domain, "pushed", "head2");
         details.record("pr", Details { conflicts: true, head_sha: Some("head2".into()), base_ref: Some("main".into()), ..Default::default() });
-        hand_back_conflicts(&domain, &details, "Ana");
+        hand_back_conflicts(&domain, &details, "Ana", &Default::default());
         assert_eq!(conflicts_told(&domain).iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["first", "pushed"]);
     }
 
@@ -876,7 +870,7 @@ mod tests {
         present(&domain, "again", "head1");
         let details = PrDetails::default();
         details.record("pr", Details { conflicts: true, head_sha: Some("head1".into()), base_ref: Some("main".into()), ..Default::default() });
-        hand_back_conflicts(&domain, &details, "Ana");
+        hand_back_conflicts(&domain, &details, "Ana", &Default::default());
         assert_eq!(conflicts_told(&domain).iter().filter(|(id, _)| id == "again").count(), 1,
             "a real conflict at the same head still goes back");
     }
@@ -1654,11 +1648,11 @@ mod tests {
         let details = PrDetails::default();
         for (head, base) in [("old-head", "release"), ("new-head", "main")] {
             details.record("pr", Details { conflicts: true, head_sha: Some(head.into()), base_ref: Some(base.into()), ..Default::default() });
-            hand_back_conflicts(&domain, &details, "User");
+            hand_back_conflicts(&domain, &details, "User", &Default::default());
             assert!(conflicts_told(&domain).is_empty(), "conflicts from a different head or base are not authority for feedback");
         }
         details.record("pr", Details { conflicts: true, head_sha: Some("new-head".into()), base_ref: Some("release".into()), ..Default::default() });
-        hand_back_conflicts(&domain, &details, "User");
+        hand_back_conflicts(&domain, &details, "User", &Default::default());
         assert_eq!(conflicts_told(&domain).len(), 1, "matching provider facts still hand conflicts back once");
     }
 

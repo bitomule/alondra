@@ -16,6 +16,7 @@ use alondra_engine_ports::Runtime;
 use alondra_engine_ports::domain_api::RemoteBranches;
 use alondra_engine_ports::branch_refresh::{BranchRefresher, Outcome, Planned, Refresh, RefreshRequest};
 use alondra_engine_ports::github::{MergeState, PrMerger};
+use alondra_engine_ports::spec_worktrees::repository;
 use anyhow::Result;
 use std::sync::Arc;
 use std::time::Duration;
@@ -31,9 +32,11 @@ pub async fn conflicts_only_in_derived_files(domain: &dyn Runtime, pr: &PullRequ
     let state = domain.state();
     let Some(refresher) = domain.ports().branch_refresher() else { return false };
     let Some(port) = domain.ports().spec_worktrees() else { return false };
-    let own = port.own(&state, &pr.task_id);
-    let released = own.is_none();
-    let Some(worktree) = own.or_else(|| port.repository(&state, &pr.task_id)) else { return false };
+    let released = port.own(&state, &pr.task_id).is_none();
+    if released && !released_while_idle(&state, pr) {
+        return false;
+    }
+    let Some(worktree) = repository(domain.ports(), &state, &pr.task_id) else { return false };
     let Some(RemoteBranches { head: head_ref, default }) = branches.await.filter(|branches| !branches.head.is_empty()) else { return false };
     let plan = |merged_below: Vec<String>| {
         let refresher = refresher.clone();
@@ -42,8 +45,10 @@ pub async fn conflicts_only_in_derived_files(domain: &dyn Runtime, pr: &PullRequ
     };
     let below = state.merged_below(pr, &default);
     let replayed = if below.is_empty() { Some(Planned::NotStacked) } else { plan(below).await };
+    let moves = pr.base != default && moves_onto(&state, pr, &default);
+    let merging = PullRequest { base: if moves { default.clone() } else { pr.base.clone() }, ..pr.clone() };
     let planned = match replayed {
-        Some(Planned::NotStacked) => match left_as_pushed(&state, pr, &default) {
+        Some(Planned::NotStacked) => match left_as_pushed(&state, &merging, &default) {
             Some(why) => {
                 log!("{} conflicts with {} and is left to its node: {why}", pr.id, pr.base);
                 return false;
@@ -54,6 +59,7 @@ pub async fn conflicts_only_in_derived_files(domain: &dyn Runtime, pr: &PullRequ
     };
     let why = match planned {
         Some(Planned::Ready(_)) => return true,
+        Some(Planned::UpToDate) if moves => return true,
         Some(Planned::NotDerived { conflicted }) => format!("in files that are not derived: {}", conflicted.join(", ")),
         Some(Planned::Unavailable(reason)) => format!("in files that could not be told: {reason}"),
         Some(Planned::UpToDate) => "yet its branch already holds it".into(),
@@ -62,6 +68,19 @@ pub async fn conflicts_only_in_derived_files(domain: &dyn Runtime, pr: &PullRequ
     };
     log!("{} conflicts with {} {why}", pr.id, pr.base);
     false
+}
+
+/// Whether merging `pr` first moves it onto `default`, where the pull request it is built on merged.
+fn moves_onto(state: &DomainState, pr: &PullRequest, default: &str) -> bool {
+    match state.tasks.get(&pr.task_id).and_then(|task| task.stack.as_ref()) {
+        Some(stack) => state.merged_below(pr, default).contains(&stack.head),
+        None => state.follows_the_merge_below(pr, &pr.base, default),
+    }
+}
+
+/// Whether Alondra released the folder of the task of `pr`, and so makes it again to update the branch.
+fn released_while_idle(state: &DomainState, pr: &PullRequest) -> bool {
+    state.tasks.get(&pr.task_id).is_some_and(|task| task.worktrees.values().any(|worktree| worktree.end == Some(WorktreeEnd::ReleasedWhileIdle)))
 }
 
 /// Why merging `pr`, when its branch carries nothing that merged, leaves it as its node pushed it.
@@ -153,8 +172,8 @@ async fn finish_live(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequ
 /// Whether the branch of `pr` is at `head` on the remote whatever GitHub reports of it, which takes a
 /// moment to follow a push. A remote that does not answer is asked again: it may hold the update.
 async fn pushed(domain: &dyn Runtime, state: &DomainState, pr: &PullRequest, head_ref: &str, head: &str) -> bool {
-    let (Some(refresher), Some(port)) = (domain.ports().branch_refresher(), domain.ports().spec_worktrees()) else { return false };
-    let Some(root) = port.own(state, &pr.task_id).or_else(|| port.repository(state, &pr.task_id)) else { return false };
+    let Some(refresher) = domain.ports().branch_refresher() else { return false };
+    let Some(root) = repository(domain.ports(), state, &pr.task_id) else { return false };
     let head_ref = head_ref.to_owned();
     match clock::timeout(LIMIT, clock::spawn_blocking(move || refresher.remote_head(&root, &head_ref))).await {
         Ok(Ok(Ok(now))) => now.as_deref() == Some(head),
@@ -172,8 +191,7 @@ async fn update<G: PrMerger + ?Sized>(domain: &dyn Runtime, github: &G, pr: &Pul
     let mut state = domain.state();
     let own = |state: &DomainState| domain.ports().spec_worktrees().and_then(|port| port.own(state, &pr.task_id));
     let mut worktree = own(&state);
-    let released = state.tasks.get(&pr.task_id).is_some_and(|task| task.worktrees.values().any(|worktree| worktree.end == Some(WorktreeEnd::ReleasedWhileIdle)));
-    if worktree.is_none() && released && status.merge_state == MergeState::Conflicting {
+    if worktree.is_none() && released_while_idle(&state, pr) && status.merge_state == MergeState::Conflicting {
         if let Err(error) = alondra_engine_ports::task_worktrees::of(domain.ports()).restore_idle(domain, &pr.task_id).await {
             log!("the folder of {} was not made again to update {}: {error:#}", pr.task_id, pr.id);
         }
@@ -262,8 +280,8 @@ async fn owed_at(domain: &dyn Runtime, state: &DomainState, pr_id: &PrId, head: 
         true => Outcome::Unreadable { head: head.to_owned(), what: format!("Alondra could not read which ledger entries expired there ({reason}).") },
         false => Outcome::Declined(format!("the ledger at {head} could not be read: {reason}")),
     };
-    let (Some(refresher), Some(port)) = (domain.ports().branch_refresher(), domain.ports().spec_worktrees()) else { return settled(Default::default()) };
-    let Some(worktree) = state.pull_requests.get(pr_id).and_then(|pr| port.own(state, &pr.task_id).or_else(|| port.repository(state, &pr.task_id))) else { return settled(Default::default()) };
+    let Some(refresher) = domain.ports().branch_refresher() else { return settled(Default::default()) };
+    let Some(worktree) = state.pull_requests.get(pr_id).and_then(|pr| repository(domain.ports(), state, &pr.task_id)) else { return settled(Default::default()) };
     let reader: Arc<dyn BranchRefresher> = refresher;
     let commit = head.to_owned();
     match clock::timeout(LIMIT, clock::spawn_blocking(move || reader.expired(&worktree, &commit))).await {

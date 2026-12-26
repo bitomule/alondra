@@ -189,8 +189,12 @@ async fn the_user_can_accept_a_pull_request_whose_only_conflicts_are_derived_and
 /// What the user can do with `pr`, which GitHub says conflicts, when git answers each of `plans`, and
 /// what was asked of git.
 async fn accepting(domain: &DomainRuntime, github: &FakeGithub, pr: &str, plans: Vec<Planned>) -> (MergeVerdict, Vec<RefreshRequest>) {
+    accepting_in(OwnWorktree::default(), domain, github, pr, plans).await
+}
+
+async fn accepting_in(worktree: OwnWorktree, domain: &DomainRuntime, github: &FakeGithub, pr: &str, plans: Vec<Planned>) -> (MergeVerdict, Vec<RefreshRequest>) {
     let git = Arc::new(ScriptedRefresher::default());
-    domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree::default()));
+    domain.ports().provide::<dyn SpecWorktrees>(Arc::new(worktree));
     domain.ports().provide::<dyn BranchRefresher>(git.clone());
     plans.into_iter().for_each(|planned| git.plans(planned));
     let pr = domain.state().unwrap().pull_requests[&PrId::from(pr)].clone();
@@ -212,6 +216,19 @@ fn targets(domain: &DomainRuntime, pr: &str, base: &str) {
     command(domain, Actor::System, &format!("{}-targets-{base}", pr.id), Command::ObservePrState { pr_id: pr.id, head: pr.head, base: base.into(), state: PrState::Open, merged_head: None });
 }
 
+/// Another pull request of task `t`, from `branch`, merged into `main`: the head it merged at.
+fn merged_sibling(domain: &DomainRuntime, branch: &str) -> String {
+    let merged = "9".repeat(40);
+    command(domain, Actor::Agent { agent_id: "a".into() }, "register-sibling", Command::RegisterPr {
+        task_id: "t".into(), pr_id: "sibling".into(), host: "github.com".into(), repository: "owner/repo".into(),
+        number: 9, head: merged.clone(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: Some(branch.into()), worktree: None
+    });
+    command(domain, Actor::System, "sibling-merged", Command::ObservePrState {
+        pr_id: "sibling".into(), head: merged.clone(), base: "main".into(), state: PrState::Merged, merged_head: Some(merged.clone()),
+    });
+    merged
+}
+
 // spec: branch-update/delivered-pr/conflict-merging-would-not-resolve-is-the-nodes [unit]
 #[tokio::test]
 async fn a_pull_request_into_another_branch_cannot_be_accepted_while_it_conflicts() {
@@ -220,14 +237,7 @@ async fn a_pull_request_into_another_branch_cannot_be_accepted_while_it_conflict
     let (verdict, asked) = accepting(&domain, &github, "pr", vec![builds_pushed()]).await;
     assert_eq!((verdict, asked.len()), (conflicts(), 0));
 
-    let merged = "9".repeat(40);
-    command(&domain, Actor::Agent { agent_id: "a".into() }, "register-sibling", Command::RegisterPr {
-        task_id: "t".into(), pr_id: "sibling".into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number: 9, head: merged.clone(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
-    });
-    command(&domain, Actor::System, "sibling-merged", Command::ObservePrState {
-        pr_id: "sibling".into(), head: merged.clone(), base: "main".into(), state: PrState::Merged, merged_head: Some(merged.clone()),
-    });
+    let merged = merged_sibling(&domain, "parser");
     let (verdict, asked) = accepting(&domain, &github, "pr", vec![Planned::NotStacked, builds_pushed()]).await;
     assert_eq!(verdict, conflicts(), "another pull request of the task merged into main, and this branch does not carry it");
     assert_eq!(asked.iter().map(|request| request.merged_below.clone()).collect::<Vec<_>>(), [vec![merged]]);
@@ -254,6 +264,49 @@ async fn a_pull_request_whose_base_just_merged_is_judged_by_its_replay_onto_the_
         assert_eq!(verdict, expected);
         assert_eq!(asked.iter().map(|request| (request.base.as_str(), request.merged_below.clone())).collect::<Vec<_>>(), [("main", vec![HEAD.to_owned()])]);
     }
+}
+
+// spec: branch-update/delivered-pr/derived-conflict-can-be-accepted [unit]
+#[tokio::test]
+async fn a_pull_request_that_merging_moves_onto_the_default_branch_is_judged_there_when_nothing_is_left_to_replay() {
+    let elsewhere = Planned::NotDerived { conflicted: vec!["crates/billing/src/lib.rs".into()] };
+    for (plan, expected) in [(builds_pushed(), MergeVerdict::mergeable()), (Planned::UpToDate, MergeVerdict::mergeable()), (elsewhere, conflicts())] {
+        let (_home, domain, github) = crate::domain_merges::tests::stacked("main");
+        let (verdict, _) = accepting(&domain, &github, "pr-down", vec![Planned::NotStacked, plan.clone()]).await;
+        assert_eq!(verdict, expected, "stacked on another task's: {plan:?}");
+
+        let (_home, domain, github) = presented("built-on-a-sibling", false);
+        targets(&domain, "pr", "parser");
+        merged_sibling(&domain, "parser");
+        let (verdict, _) = accepting(&domain, &github, "pr", vec![Planned::NotStacked, plan.clone()]).await;
+        assert_eq!(verdict, expected, "built on its own task's: {plan:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_conflict_stays_when_the_tasks_folder_is_gone_and_alondra_did_not_release_it() {
+    let (_home, domain, github) = presented("folder-gone", false);
+    let (verdict, asked) = accepting_in(OwnWorktree { released: true }, &domain, &github, "pr", vec![builds_pushed()]).await;
+    assert_eq!((verdict, asked.len()), (conflicts(), 0));
+}
+
+// spec: branch-update/delivered-pr/derived-conflict-can-be-accepted [unit]
+#[tokio::test]
+async fn a_released_folder_kept_outside_its_repository_is_judged_from_the_repository_recorded_there() {
+    let (home, domain, github) = presented("released-elsewhere", false);
+    let (repository, storage) = (home.0.join("app"), home.0.join("volume"));
+    std::fs::create_dir_all(&repository).unwrap();
+    std::fs::create_dir_all(storage.join("app")).unwrap();
+    let record = serde_json::json!({ "repository": repository, "root": { "path": storage, "volume_id": "test-volume" } });
+    std::fs::write(storage.join("app/.alondra-repository.json"), record.to_string()).unwrap();
+    let path = storage.join("app/refunds").to_str().unwrap().to_owned();
+    command(&domain, Actor::System, "worktree", Command::RecordTaskWorktree { task_id: "t".into(), path: path.clone(), origin: WorktreeOrigin::Task, branch: Some("refunds".into()) });
+    command(&domain, Actor::System, "released", Command::ReleaseTaskWorktree { task_id: "t".into(), path, end: WorktreeEnd::ReleasedWhileIdle });
+
+    let (verdict, asked) = accepting_in(OwnWorktree { released: true }, &domain, &github, "pr", vec![builds_pushed()]).await;
+
+    assert_eq!(verdict, MergeVerdict::mergeable());
+    assert_eq!(asked.iter().map(|request| (request.worktree.clone(), request.released)).collect::<Vec<_>>(), [(repository.canonicalize().unwrap(), true)]);
 }
 
 // spec: branch-update/delivered-pr/derived-conflict-can-be-accepted [unit]

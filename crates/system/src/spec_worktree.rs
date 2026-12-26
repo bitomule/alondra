@@ -48,13 +48,6 @@ fn own_worktree(state: &DomainState, task: &TaskId) -> Option<PathBuf> {
         .find(|path| home.is_none() || repository_identity(path) == home)
 }
 
-/// The repository of a worktree the task had in a worktrees folder outside it, as recorded there.
-fn storage_of_removed(state: &DomainState, task: &TaskId) -> Option<PathBuf> {
-    let mut held: Vec<_> = state.tasks.get(task)?.worktrees.iter().collect();
-    held.sort_by_key(|(_, worktree)| worktree.origin != WorktreeOrigin::Task);
-    held.into_iter().find_map(|(path, _)| crate::worktrees_root::repository(Path::new(path))?.canonicalize().ok())
-}
-
 /// The repository that holds the nearest folder still on disk above a worktree the task had.
 fn repository_of_removed(state: &DomainState, task: &TaskId) -> Option<PathBuf> {
     let mut held: Vec<_> = state.tasks.get(task)?.worktrees.iter().collect();
@@ -475,7 +468,7 @@ impl SpecWorktrees for GitSpecWorktrees {
     }
 
     fn repository(&self, state: &DomainState, task: &TaskId) -> Option<PathBuf> {
-        self.own(state, task).or_else(|| storage_of_removed(state, task)).or_else(|| repository_of_removed(state, task))
+        self.own(state, task).or_else(|| repository_of_removed(state, task))
     }
 
     fn all(&self, state: &DomainState, task: &TaskId) -> Vec<PathBuf> {
@@ -721,24 +714,8 @@ mod tests {
         let root = dir.join("app");
         std::fs::create_dir_all(&root).unwrap();
         let root = root.canonicalize().unwrap();
-        a_removed_worktree_still_reads_the_commit_it_delivered(&root, &root.join("worktrees/refunds"));
-        assert!(root.join("worktrees").is_dir(), "the folder above the worktree stays");
-    }
-
-    // spec: branch-update/delivered-pr/derived-conflict-can-be-accepted [unit]
-    #[test]
-    fn the_repository_of_a_worktree_removed_from_a_folder_outside_it_is_the_one_recorded_there() {
-        let dir = Directory::new();
-        let (root, storage) = (dir.join("app"), dir.join("volume"));
-        std::fs::create_dir_all(&root).unwrap();
-        std::fs::create_dir_all(storage.join("app")).unwrap();
-        let (root, storage) = (root.canonicalize().unwrap(), storage.canonicalize().unwrap());
-        let record = serde_json::json!({ "repository": root, "root": { "path": storage, "volume_id": "test-volume" } });
-        std::fs::write(storage.join("app/.alondra-repository.json"), record.to_string()).unwrap();
-        a_removed_worktree_still_reads_the_commit_it_delivered(&root, &storage.join("app/refunds"));
-    }
-
-    fn a_removed_worktree_still_reads_the_commit_it_delivered(root: &Path, removed: &Path) {
+        let (root, removed) = (root.as_path(), root.join("worktrees/refunds"));
+        let removed = removed.as_path();
         run(root, &["init", "-q", "-b", "main"]);
         std::fs::write(root.join(".gitignore"), "worktrees/\n").unwrap();
         run(root, &["add", "-A"]);
@@ -763,6 +740,7 @@ mod tests {
 
         let repository = port.repository(&state, &"t".into()).expect("the repository outlives the worktree");
 
+        assert!(root.join("worktrees").is_dir(), "the folder above the worktree stays");
         assert_eq!(port.own(&state, &"t".into()), None);
         assert_eq!(repository, root);
         assert_eq!(port.commit(&repository, &delivered).unwrap().read("delivered.txt").as_deref(), Some(&b"refunds"[..]));

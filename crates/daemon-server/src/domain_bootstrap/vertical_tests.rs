@@ -1419,6 +1419,10 @@ mod validation_calls {
         fn can_merge<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, bool> { Offline.can_merge(pr) }
     }
 
+    fn only_derived() -> Planned {
+        Planned::Ready(Refresh { new_head: HEAD.into(), base_tip: BASE.into(), taken: vec!["specs/ledger/billing/suites/unit.toml".into()] })
+    }
+
     impl Fixture {
         /// The task registered pull request 7 into `base`.
         async fn targeting(&mut self, base: &str) {
@@ -1434,19 +1438,22 @@ mod validation_calls {
 
         /// GitHub says the pull request conflicts with `base`, and git that only derived files do.
         fn conflicts_in_derived_files(&self, base: &str) {
+            self.conflicts(base, vec![only_derived(); 8]);
+        }
+
+        /// GitHub says every pull request conflicts with `base`, and git answers each of `plans`.
+        fn conflicts(&self, base: &str, plans: Vec<Planned>) {
             let git = Arc::new(alondra_engine_doubles::branch_refresh::ScriptedRefresher::default());
-            for _ in 0..8 {
-                git.plans(Planned::Ready(Refresh { new_head: HEAD.into(), base_tip: BASE.into(), taken: vec!["specs/ledger/billing/suites/unit.toml".into()] }));
-            }
+            plans.into_iter().for_each(|planned| git.plans(planned));
             self.domain.ports().provide::<dyn SpecWorktrees>(Arc::new(SlowGit::default()));
             self.domain.ports().provide::<dyn BranchRefresher>(git);
             self.work.use_pr_merger(Arc::new(Conflicting));
             self.github_says(base, "CONFLICTING", "DIRTY");
         }
 
-        fn conflicts_handed_back(&self) -> usize {
+        fn conflicts_handed_back(&self, delivery: &str) -> usize {
             let state = self.domain.state().unwrap();
-            let InteractionPayload::Delivery { feedback, .. } = &state.interactions[&"pr-delivery".into()].payload else { panic!("a delivery") };
+            let InteractionPayload::Delivery { feedback, .. } = &state.interactions[&delivery.into()].payload else { panic!("a delivery") };
             feedback.iter().filter(|feedback| feedback.instruction == Instruction::Conflicts).count()
         }
     }
@@ -1459,9 +1466,10 @@ mod validation_calls {
             fixture.targeting(base).await;
             fixture.conflicts_in_derived_files(base);
 
-            let (_, answer) = fixture.present_as_mcp(json!({"kind":"pull_request", "pr_id":"pr-1"})).await;
+            let (status, answer) = fixture.present_as_mcp(json!({"kind":"pull_request", "pr_id":"pr-1"})).await;
 
-            assert_eq!(answer["code"].as_str() == Some("pr_conflicts"), refused, "{base}: {answer}");
+            let expected = if refused { (StatusCode::CONFLICT, Some("pr_conflicts")) } else { (StatusCode::OK, None) };
+            assert_eq!((status, answer["code"].as_str()), expected, "{base}: {answer}");
             fixture.finish().await;
         }
     }
@@ -1480,9 +1488,42 @@ mod validation_calls {
             fixture.work.details.refresh(&state, &*fixture.pr_view).await;
             fixture.work.hand_back_what_merging_leaves().await;
 
-            assert_eq!(fixture.conflicts_handed_back(), handed_back, "{base}");
+            assert_eq!(fixture.conflicts_handed_back("pr-delivery"), handed_back, "{base}");
             fixture.finish().await;
         }
+    }
+
+    // spec: branch-update/delivered-pr/derived-conflict-can-be-accepted [unit]
+    #[tokio::test]
+    async fn a_delivery_that_goes_back_for_its_conflict_takes_back_no_other_whose_conflict_merging_resolves() {
+        let mut fixture = Fixture::start().await;
+        fixture.targeting("main").await;
+        fixture.github_says("main", "MERGEABLE", "CLEAN");
+        fixture.producer(false, present_pr(json!({"kind":"pull_request", "pr_id":"pr-1", "head":REGISTERED}))).await;
+        fixture.create_task("other-task", true).await;
+        let run = |actor: Actor, id: &str, command: Value| {
+            let state = fixture.domain.state().unwrap();
+            fixture.domain.execute(&actor, &CommandEnvelope {
+                protocol_version: 2, data_epoch: state.data_epoch.clone(), command_id: id.into(), expected_revision: state.revision,
+                command: serde_json::from_value(command).unwrap(),
+            }, None, || Ok(())).unwrap();
+        };
+        let other = || Actor::Agent { agent_id: "agent-b".into() };
+        run(Actor::System, "agent-b", json!({"kind":"register_agent", "agent_id":"agent-b", "name":"Agent B", "at":0}));
+        run(Actor::User { user_id: "fixture-user".into() }, "assign-b", json!({"kind":"assign_task", "task_id":"other-task", "agent_id":"agent-b"}));
+        run(other(), "register-b", json!({"kind":"register_pr", "task_id":"other-task", "pr_id":"pr-2", "host":"github.com", "repository":"example/project",
+            "number":8, "head":REGISTERED, "base":"main", "allowed_methods":["squash"]}));
+        run(other(), "present-b", json!({"kind":"present_result", "task_id":"other-task", "interaction_id":"other-delivery",
+            "body":"Code ready", "is_final":true, "targets":[{"kind":"pull_request", "pr_id":"pr-2", "head":REGISTERED}]}));
+        let code = || Planned::NotDerived { conflicted: vec!["src/lib.rs".into()] };
+        fixture.conflicts("main", vec![code(), code(), only_derived()]);
+        fixture.work.details.refresh(&fixture.work.domain.state(), &*fixture.pr_view).await;
+
+        let gate = crate::push_gate::check(&fixture.work.domain.read(), Some(&fixture.work), Some("pr-delivery"), std::time::Duration::ZERO).await;
+
+        assert_eq!(gate, crate::push_gate::Gate::Drop("pr_conflicts"));
+        assert_eq!((fixture.conflicts_handed_back("pr-delivery"), fixture.conflicts_handed_back("other-delivery")), (1, 0));
+        fixture.finish().await;
     }
 
     // spec: node-calls/validation-calls/slow-record-answers-pending [unit]
