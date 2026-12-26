@@ -7,7 +7,12 @@ import re
 import unittest
 
 ROOT = Path(os.environ["TEST_SRCDIR"]) / os.environ["TEST_WORKSPACE"]
-BUILD = "bazelisk build --config=ci //crates/alondra:alondra-spec"
+BUILD = "python3 tools/ci/check_build.py //crates/alondra:alondra-spec"
+OWN_BRANCH = "github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository"
+KEY_FOR_OWN_BRANCHES = "${{ (" + OWN_BRANCH + ") && secrets.BUILDBUDDY_API_KEY || '' }}"
+KEEP_KEY = """umask 077
+if [ -n "$BUILDBUDDY_API_KEY" ]; then printf '%s\\n' "$BUILDBUDDY_API_KEY" > "$RUNNER_TEMP/buildbuddy-api-key"; fi
+"""
 PROSE_GUARD = "python3 tools/tests/test_prose_decisions.py"
 VALIDATE = ".bazel-links/bazel-bin/crates/alondra/alondra-spec validate --base HEAD^1"
 
@@ -113,12 +118,11 @@ class WorkflowContract(unittest.TestCase):
         self.assertNotIn("musts", workflow_text().lower())
 
     # spec: ci/pull-request-check/holds-no-privilege [unit]
-    def test_workflow_uses_read_only_permissions_pinned_actions_and_no_secrets_or_publication(self):
+    def test_workflow_uses_read_only_permissions_and_pinned_actions_and_publishes_nothing(self):
         text = workflow_text()
         workflow = json.loads(text)
         job = workflow["jobs"]["CI"]
         self.assertEqual(workflow["permissions"], {"contents": "read"})
-        self.assertNotIn("secrets.", text)
         self.assertNotIn("pull_request_target", text)
         self.assertNotIn("permissions", job)
         self.assertEqual(job["runs-on"], "ubuntu-24.04")
@@ -128,6 +132,15 @@ class WorkflowContract(unittest.TestCase):
         for step in uses:
             self.assertRegex(step["uses"], r"^actions/checkout@[a-f0-9]{40}$")
             self.assertIs(step["with"]["persist-credentials"], False)
+
+    # spec: ci/pull-request-check/key-only-for-own-branches [unit]
+    def test_only_a_branch_of_this_repository_or_a_manual_run_gets_the_cache_key(self):
+        job = ci_job()
+        self.assertEqual(job["environment"], {"name": "pull-request", "deployment": False})
+        [holder] = [step for step in job["steps"] if "secrets" in json.dumps(step)]
+        self.assertEqual(holder["env"], {"BUILDBUDDY_API_KEY": KEY_FOR_OWN_BRANCHES})
+        self.assertEqual(holder["run"], KEEP_KEY)
+        self.assertEqual(workflow_text().count("secrets"), 1)
 
     def test_ci_config_does_not_enable_uploads_or_buildbuddy(self):
         rc = (ROOT / ".bazelrc").read_text()
