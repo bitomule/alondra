@@ -180,8 +180,11 @@ it.
 
 ### Pictures
 
-A diagram that repeats rules or a state machine is not a spec file; a state machine the plan
-changes is worth a `mermaid` block in the summary (section 5). An approved
+<!-- implements: spec-summaries/guidance/which-shape -->
+A spec that describes a process or the states of something goes with a diagram beside it: a
+`mermaid` block in the summary (section 5), and one in the prose of its reference section when the
+project keeps one. It is never a spec file of its own, since it repeats what the rules or the
+state machine say. An approved
 design the rule must match is a PNG or JPEG under the component's specs folder, named by an
 `Assets:` line of the rule, and sent with `source`. An exploratory mockup goes in the plan, not
 in the specs.
@@ -227,7 +230,8 @@ test mark is not proven, and a changed file that no mark covers holds back the d
 2. Then present the plan through plan mode. Its checklist names the rules and events each point
    makes true (`billing/refunds/more-than-what-is-left-is-refused`, `billing/Order/refund-part`),
    so the implementer and the validator tie each point to its evidence.
-3. The plan's card shows your summary, and a button opens the specs: the user asks for changes on
+3. The plan's card opens with your summary, so the plan starts after it and never repeats it. A
+   button opens the specs: the user asks for changes on
    a rule there (or edits them, in a project of Alondra's own engine) and approves the exact set.
    Comments come back to you as the request for changes: propose the specs again, then present the
    plan again.
@@ -259,10 +263,12 @@ seen the specs:
    - `headline`: one line of what changes for a person ("Alondra reads GitHub more often when many
      pull requests are open"), at most 120 characters.
    - `why`: one or two sentences, at most 400.
-   - `blocks`: from one to six, in reading order. Choose the most visual block that fits: a
-     `before_after` with one row per case and the numbers when there are any, a `table`, a
-     `mermaid` diagram (flowchart, graph, sequenceDiagram, stateDiagram or classDiagram), an
-     `image` (a PNG or JPEG in your worktree) or, last, a short `text`.
+   - `blocks`: from one to six, in reading order, chosen by what they show: a process with
+     decisions in a `mermaid` flowchart; who talks to whom and in what order in a `mermaid`
+     sequenceDiagram; the states something goes through in a `mermaid` stateDiagram; what changes
+     case by case in a `before_after`, with one row per case and the numbers when there are any;
+     several options or criteria in a `table`; a screen in an `image` (a PNG or JPEG in your
+     worktree); and, last, a short `text`.
    - `technical`: optional, one line, only for what is technical and the user can skip.
    - `language`: the language you wrote it in.
    A diagram of a change is one diagram with the before and the after and only the neighbours
