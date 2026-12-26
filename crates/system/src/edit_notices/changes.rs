@@ -20,7 +20,8 @@ pub(super) struct Checkout {
 pub(super) fn checkout_of(path: &Path) -> Option<(PathBuf, String)> {
     let existing = path.ancestors().find(|folder| folder.exists())?;
     let resolved = existing.canonicalize().ok()?.join(path.strip_prefix(existing).ok()?);
-    let root = resolved.ancestors().find(|folder| folder.join(".git").exists())?.to_path_buf();
+    // Without the trailing separator an empty rest leaves, the root is one key however it was reached.
+    let root: PathBuf = resolved.ancestors().find(|folder| folder.join(".git").exists())?.components().collect();
     let inside = resolved.strip_prefix(&root).ok()?.to_str()?.trim_end_matches('/').to_owned();
     Some((root, inside))
 }
