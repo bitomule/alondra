@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "2637afefe1c19a571257d21ae00b690a",
-      "verdict": "met",
+      "fingerprint": "30a9705cb0126f21c3f069d376192dac",
+      "verdict": "incomplete",
       "evidence": [],
       "inputs": [
         {
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "apple/Contract/Sources/ViewModels.swift",
-          "digest": "3c9895fce775b1be17d5ea82175acc55"
+          "digest": "13a38de5c9865b2f89844cdca9b36247"
         },
         {
           "role": "implementation",
@@ -39,7 +39,7 @@
         {
           "role": "implementation",
           "id": "apple/macOS/Workspace/MacServiceWorkspace.swift",
-          "digest": "768d9b2df10ac5a3f38108f78a301dce"
+          "digest": "c47473467a466d19b9a858e8e1be2c5c"
         },
         {
           "role": "implementation",
@@ -94,7 +94,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/live.rs",
-          "digest": "2854cde9906bd0b818531dd158fd641b"
+          "digest": "85ec9c4232a768965f123449e19aeb89"
         },
         {
           "role": "implementation",
@@ -214,12 +214,12 @@
         {
           "role": "implementation",
           "id": "crates/scenarios/src/format.rs",
-          "digest": "a1ee07cd6f5d37e5d72996eac5b21067"
+          "digest": "343fe8f2175ce464616aa9fce6ffcd1b"
         },
         {
           "role": "implementation",
           "id": "crates/scenarios/src/runner.rs",
-          "digest": "be33cda5e1db80375a7ce59bc09c6599"
+          "digest": "348d80f42b80d749bcac7bb9a9cef305"
         },
         {
           "role": "implementation",
@@ -234,7 +234,7 @@
         {
           "role": "implementation",
           "id": "crates/view-model/src/live.rs",
-          "digest": "2c0e819cb1c90882503dbb636b1a5565"
+          "digest": "2aea8a915e6f3293f3814872d896e0e9"
         },
         {
           "role": "implementation",
@@ -267,6 +267,11 @@
           "digest": "71264ec7f53e1050608af070fc6125cb"
         }
       ]
+    },
+    {
+      "fingerprint": "2637afefe1c19a571257d21ae00b690a",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a9800e95ec3ecc52d553c08d8d6212d2",
@@ -306,11 +311,6 @@
     {
       "fingerprint": "71cba63625e2ac9a609c0df5d3471708",
       "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "30a9705cb0126f21c3f069d376192dac",
-      "verdict": "unmet",
       "evidence": []
     },
     {
