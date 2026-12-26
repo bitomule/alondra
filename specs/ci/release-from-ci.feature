@@ -9,7 +9,9 @@ Feature: GitHub Actions makes a whole release, and the maintainer only approves 
   leaves the job before the tests and the rehearsal passed. A job run again after a cut goes on with
   the bytes it had already uploaded and never makes others. The maintainer's Mac takes no part; a
   release made whole on it stays as a reserve for a day GitHub cannot. A dry run goes through every
-  step without publishing anything and reports how long each step took.
+  step without publishing anything and reports how long each step took. The dry run of a pull
+  request and the warming of the remote cache are tried up to three times when GitHub gives them no
+  machine, and an attempt that got none stays red. The release job is tried once.
 
   @id:ci-publishes-the-release @unit
   Scenario: A release job in GitHub Actions publishes signed, notarized and rehearsed archives
@@ -218,7 +220,20 @@ Feature: GitHub Actions makes a whole release, and the maintainer only approves 
     Given ".github/workflows/release.yml"
     When a test reads it
     Then its triggers are "workflow_dispatch" with the inputs "version" and "dry_run", and "pull_request" to main for the release workflow and "deploy/brew/**"
-    And the job that runs on "pull_request" names no environment, reads no secret, passes "--dry-run" and grants the token "contents: read" and nothing more
-    And the only job that reads a secret names the environment "release", runs only on "workflow_dispatch" of main and grants the token "contents: write" and nothing more
-    And both jobs check out one commit, with "fetch-depth" 1 and "persist-credentials" false
+    And every job that runs on "pull_request" names no environment, reads no secret, passes "--dry-run" and grants the token "contents: read" and nothing more
+    And exactly one job reads a secret: it names the environment "release", runs only on "workflow_dispatch" of main, is tried once and grants the token "contents: write" and nothing more
+    And every job checks out one commit, with "fetch-depth" 1 and "persist-credentials" false
     And runs of the same version wait for each other instead of cancelling
+
+  @id:no-machine-tries-again @unit
+  Scenario Outline: A job that got no machine is tried again, at most three times
+    Given the job "<job>" of "<workflow>"
+    When a test reads the workflow
+    Then it has three attempts, equal in machine, permissions, environment, time limit, variables and steps
+    And the first step of each attempt sets the output "started" of that attempt to "true"
+    And the second and the third attempt run only when the run was not cancelled, the attempt before was not skipped and its "started" is not "true"
+
+    Examples:
+      | workflow                                | job     |
+      | .github/workflows/release.yml           | dry-run |
+      | .github/workflows/warm-remote-cache.yml | warm    |
