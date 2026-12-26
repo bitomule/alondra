@@ -47,6 +47,8 @@ mod task_specs_screen_tests;
 mod spec_map_tests;
 #[path = "probata_map_tests.rs"]
 mod probata_map_tests;
+#[path = "large_map_tests.rs"]
+mod large_map_tests;
 #[path = "spec_requests_tests.rs"]
 mod spec_requests_tests;
 #[path = "usage_hold_tests.rs"]

@@ -97,7 +97,7 @@ fn map() -> ProbataMap {
     map_of(rules())
 }
 
-fn probata_dirs() -> SpecDirs {
+pub(super) fn probata_dirs() -> SpecDirs {
     SpecDirs { probata: true, ..dirs() }
 }
 
@@ -123,7 +123,7 @@ fn approved_with(map: Option<ProbataMap>) -> DomainState {
 }
 
 /// A final delivery i-3 of t-1 with `delivered` as what Probata read at its commit.
-fn delivered_with(delivered: Option<ProbataMap>) -> DomainState {
+pub(super) fn delivered_with(delivered: Option<ProbataMap>) -> DomainState {
     let mut state = delivery();
     let task = state.tasks.get_mut(&"t-1".into()).unwrap();
     let approved = task.specs.approved.as_mut().unwrap();
@@ -145,7 +145,7 @@ fn delivered_state(state: &str) -> DomainState {
     delivered_with(Some(map))
 }
 
-fn view(state: &DomainState, lang: Lang, key: &str, capabilities: &str) -> View {
+pub(super) fn view(state: &DomainState, lang: Lang, key: &str, capabilities: &str) -> View {
     let mut view = render(state, &LiveSnapshot::default(), Client::Tui, lang, &super::spec_map_tests::specs_of(state, key), "");
     ClientCapabilities::parse(capabilities).unwrap().adapt_view(&mut view, lang);
     view

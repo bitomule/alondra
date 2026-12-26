@@ -82,3 +82,13 @@ pub(super) fn diff(before: Option<&str>, after: Option<&str>, lang: Lang) -> Opt
     }
     Some(MapDiff { label: t!(lang, "Diff", "Diff").into(), lines: out })
 }
+
+/// What a changed file loses, each line after «-», and gains, each after «+», with the unchanged
+/// lines around them. A file whose lines are the same is given whole.
+pub(super) fn changed_lines(before: &str, after: &str, lang: Lang) -> String {
+    let Some(found) = diff(Some(before), Some(after), lang) else { return after.to_owned() };
+    found.lines.into_iter().map(|line| match line.kind {
+        MapDiffKind::Removed => format!("-{}", line.text),
+        _ => format!("{}{}", line.symbol, line.text),
+    }).collect::<Vec<_>>().join("\n")
+}

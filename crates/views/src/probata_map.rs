@@ -12,6 +12,7 @@ use super::{
     Action, Icon, Lang, MapBefore, MapBlock, MapFact, MapKind, MapLane, MapLine, MapMark, MapNode, MapStep,
     SheetChange, SheetLaneKind, SheetLine, SheetPart, SheetPartKind, SpecMap, Tone,
 };
+use alondra_view_model::MAP_BYTES;
 use alondra_domain_model::{ProbataFile, ProbataMap, SpecContent};
 use serde_json::Value;
 
@@ -27,9 +28,20 @@ pub(super) struct Origin<'a> {
     pub requests: Option<Requests<'a>>,
 }
 
+/// The map, with what stays the same shortened when the whole of it is too large for a screen.
 pub(super) fn build(origin: Origin<'_>, lang: Lang) -> SpecMap {
+    let whole = draw(&origin, false, lang);
+    if bytes(&whole) <= MAP_BYTES { whole } else { draw(&origin, true, lang) }
+}
+
+pub(super) fn bytes(map: &SpecMap) -> usize {
+    serde_json::to_vec(map).map_or(usize::MAX, |bytes| bytes.len())
+}
+
+fn draw(origin: &Origin<'_>, short: bool, lang: Lang) -> SpecMap {
     let Origin { map, stage, warning, summary_actions, requests } = origin;
-    let builder = Builder { map, lang };
+    let (map, stage, warning, summary_actions) = (*map, stage.clone(), warning.clone(), summary_actions.clone());
+    let builder = Builder { map, lang, short };
     let components = builder.components();
     let mut nodes = vec![builder.summary(&components, warning, summary_actions)];
     if !components.is_empty() {
@@ -134,6 +146,7 @@ const RULE_CHANGES: [(&str, &str, [&str; 2]); 5] = [
 struct Builder<'a> {
     map: &'a ProbataMap,
     lang: Lang,
+    short: bool,
 }
 
 impl Builder<'_> {
@@ -307,6 +320,11 @@ impl Builder<'_> {
         Some(SheetLine { icon, tone, text: word.into(), detail: None })
     }
 
+    /// A scenario that says nothing new, which a shortened map gives without its steps.
+    fn shortened(&self, rule: &Value) -> bool {
+        self.short && !rule["parent"].is_null() && (rule["change"] == "unchanged" || rule["change"] == "moved")
+    }
+
     fn rule(&self, rule: &Value, parent: &str, nodes: &mut Vec<MapNode>) {
         let lang = self.lang;
         let reference = text(&rule["ref"]);
@@ -317,9 +335,13 @@ impl Builder<'_> {
         found.state = self.state(rule);
         found.open = found.state.as_ref().is_some_and(|state| state.icon != Icon::Check);
         found.blocks.extend(self.moved_from(rule));
+        let same = self.shortened(rule);
+        if spec && self.descendants(reference).into_iter().any(|under| self.shortened(under)) {
+            found.blocks.push(MapBlock::Notice { text: t!(lang, "The steps of the scenarios that are unchanged or only moved are the same and are not shown", "Los pasos de los escenarios que no cambian o solo se mueven son los mismos y no se muestran").into(), tone: Tone::Info, link: None });
+        }
         if spec {
             let file = self.map.files.iter().find(|file| rule["source"]["file"] == file.path.as_str());
-            found.diff = file.and_then(|file| spec_diff::diff(file.before.as_deref(), file.text.as_deref(), lang));
+            found.diff = file.filter(|_| !self.short).and_then(|file| spec_diff::diff(file.before.as_deref(), file.text.as_deref(), lang));
             found.blocks.push(MapBlock::Facts { items: vec![MapFact { label: t!(lang, "Reference", "Referencia").into(), value: reference.to_owned(), mark: None, node: None }] });
         }
         let mut rested = texts(&rule["rests_on"]);
@@ -333,18 +355,22 @@ impl Builder<'_> {
             let decision = self.map.decisions().find(|decision| decision["ref"] == on)?;
             Some(MapLine { text: text(&decision["title"]).to_owned(), detail: None, mark: None, state: None, node: Some(format!("decision:{on}")) })
         }).collect();
-        if !rests.is_empty() {
+        if !rests.is_empty() && !same {
             found.blocks.push(MapBlock::Lines { label: Some(t!(lang, "Rests on", "Se apoya en").into()), lines: rests });
         }
-        found.blocks.extend(self.steps(rule));
-        found.blocks.extend(self.examples(rule));
-        let verify = texts(&rule["properties"]["verify"]);
-        if !verify.is_empty() {
-            found.blocks.push(MapBlock::Facts { items: vec![MapFact { label: t!(lang, "Verified by", "Se verifica con").into(), value: verify.join(", "), mark: None, node: None }] });
+        if !same {
+            found.blocks.extend(self.steps(rule));
+            found.blocks.extend(self.examples(rule));
+            let verify = texts(&rule["properties"]["verify"]);
+            if !verify.is_empty() {
+                found.blocks.push(MapBlock::Facts { items: vec![MapFact { label: t!(lang, "Verified by", "Se verifica con").into(), value: verify.join(", "), mark: None, node: None }] });
+            }
+            found.blocks.extend(self.assets(rule));
         }
-        found.blocks.extend(self.assets(rule));
-        found.blocks.extend(self.delivered(rule));
-        if !children.is_empty() {
+        if !same || self.read_of(rule).is_some_and(|read| read["state"] != "passed") {
+            found.blocks.extend(self.delivered(rule));
+        }
+        if !children.is_empty() && !self.short {
             let lines = children.iter().map(|child| self.line(child)).collect();
             found.blocks.push(MapBlock::Lines { label: Some(t!(lang, "Scenarios", "Escenarios").into()), lines });
         }
@@ -483,9 +509,15 @@ impl Builder<'_> {
             _ => "changed",
         };
         found.mark = Some(self.change(&Value::from(change), false));
-        let whole = |label: &str, text: &str| MapBlock::Text { text: format!("**{label}**\n\n````\n{}\n````", text.trim_end()), mark: None };
-        found.blocks.extend(file.text.as_deref().map(|text| whole(t!(lang, "Now", "Ahora"), text)));
-        found.blocks.extend(file.before.as_deref().map(|text| whole(t!(lang, "Before", "Antes"), text)));
+        let fenced = |text: &str| format!("````\n{}\n````", text.trim_end());
+        let whole = |label: &str, text: &str| MapBlock::Text { text: format!("**{label}**\n\n{}", fenced(text)), mark: None };
+        match (file.before.as_deref(), file.text.as_deref()) {
+            (Some(before), Some(text)) => found.blocks.push(MapBlock::Text { text: fenced(&spec_diff::changed_lines(before, text, lang)), mark: None }),
+            (before, text) => {
+                found.blocks.extend(text.map(|text| whole(t!(lang, "Now", "Ahora"), text)));
+                found.blocks.extend(before.map(|text| whole(t!(lang, "Before", "Antes"), text)));
+            }
+        }
         if file.text.is_none() && file.before.is_none() {
             found.blocks.extend(self.mockup(&file.path));
         }
