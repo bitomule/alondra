@@ -767,7 +767,8 @@ class WorkflowTests(unittest.TestCase):
     def test_a_job_that_got_no_machine_is_tried_again_at_most_three_times(self):
         for workflow, first in (('release.yml', 'dry-run'), ('warm-remote-cache.yml', 'warm')):
             with self.subTest(workflow=workflow):
-                jobs = json.loads((REPO_ROOT / '.github/workflows' / workflow).read_text())['jobs']
+                lines = (REPO_ROOT / '.github/workflows' / workflow).read_text().splitlines()
+                jobs = json.loads('\n'.join(line for line in lines if not line.startswith('#')))['jobs']
                 attempts = [first, f'{first}-2', f'{first}-3']
                 self.assertEqual([name for name in jobs if name.startswith(first)], attempts)
                 shared = [{key: value for key, value in jobs[name].items() if key not in ('name', 'needs', 'if')}

@@ -1,3 +1,4 @@
+# implements: ci/release-from-ci
 {
   "name": "Warm remote cache",
   "on": {
