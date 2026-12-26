@@ -122,6 +122,7 @@ pub(crate) fn read_map(port: &dyn SpecWorktrees, images: &dyn KeptImages, root: 
         graph: read.graph,
         assets: assets.into_iter().map(|(path, content)| ProbataAsset { path, content }).collect(),
         files,
+        rest: read.rest,
         commit: ask.states.then(|| ask.head.clone()),
     })
 }
@@ -205,7 +206,7 @@ pub(crate) fn decision_files(head: &dyn Files, dirs: &SpecDirs, decision: &Decis
 pub(crate) fn stamp(domain: &dyn Runtime, command: &mut Command) -> Result<(), DomainError> {
     let state = domain.state();
     match command {
-        Command::ProposeAmendment { task_id, summary, .. } | Command::ProposeDecision { task_id, summary, .. } => keep_summary_images(domain, &state, task_id, summary)?,
+        Command::ProposeSpecs { task_id, summary, .. } | Command::ProposeAmendment { task_id, summary, .. } | Command::ProposeDecision { task_id, summary, .. } => keep_summary_images(domain, &state, task_id, summary)?,
         _ => {}
     }
     match command {
@@ -219,7 +220,7 @@ pub(crate) fn stamp(domain: &dyn Runtime, command: &mut Command) -> Result<(), D
         with_probata_map(&*port, &HomeImages::new(domain.home()), &state, task_id, changes, compared, check)
     };
     match command {
-        Command::ProposeSpecs { task_id, level, files, check } | Command::ReviseSpecs { task_id, level, files, check, .. } => {
+        Command::ProposeSpecs { task_id, level, files, check, .. } | Command::ReviseSpecs { task_id, level, files, check, .. } => {
             *check = match specs::proposal(*level, files) {
                 Ok(changes) => mapped(task_id, &changes, Compared::WithTheBase)?,
                 Err(_) => SpecCheck::default(),
@@ -246,7 +247,7 @@ pub(crate) fn stamp(domain: &dyn Runtime, command: &mut Command) -> Result<(), D
                 }
             };
             *files = decision_files(&*head, &dirs, decision)?;
-            *check = mapped(task_id, files, Compared::WithTheBase)?;
+            *check = mapped(task_id, files, Compared::WithTheApproved)?;
         }
         _ => {}
     }

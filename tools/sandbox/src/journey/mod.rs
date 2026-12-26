@@ -36,6 +36,12 @@ pub use user::User;
 /// How long a step waits for what another process applies on its own.
 pub const PATIENCE: Duration = Duration::from_secs(60);
 
+/// The plain summary every proposal of specs carries, in the user's language.
+fn spec_summary(headline: &str, why: &str, case: &str, before: &str, after: &str) -> serde_json::Value {
+    serde_json::json!({"headline": headline, "why": why, "language": "es",
+        "blocks": [{"kind": "before_after", "rows": [{"case": case, "before": before, "after": after}]}]})
+}
+
 pub const NAMES: [&str; 7] = ["task-cycle", "session", "reopen", "mcp", "report", "local", "accounts"];
 /// Journeys that need a sandbox started for them, which `all` does not run.
 pub const OPT_IN: [&str; 5] = ["sdk", "specs", "specs-big", "validation", "probata"];

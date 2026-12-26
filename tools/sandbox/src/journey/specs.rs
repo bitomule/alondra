@@ -55,7 +55,7 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
             {"path": "specs/billing/refund-flow.mmd", "text": FLOW},
             {"path": "specs/billing/refund-sheet.png", "source": SHOT},
         ]);
-        let propose = Step::Call { tool: "propose_specs".into(), arguments: json!({"task_id": "t-specs", "level": "light", "files": files}) };
+        let propose = Step::Call { tool: "propose_specs".into(), arguments: json!({"task_id": "t-specs", "level": "light", "files": files, "summary": super::spec_summary("Se puede devolver parte de un pedido", "Hoy solo se puede devolver entero, aunque el problema sea con un artículo", "Pedido de 30 € con un artículo de 10 € mal", "Se devuelven 30 €", "Se devuelven 10 €")}) };
         act(report, fakes, &author, "the author proposes the plan's specs", &[propose])
     });
 }

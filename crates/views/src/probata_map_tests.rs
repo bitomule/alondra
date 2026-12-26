@@ -4,7 +4,7 @@ use super::spec_map_tests::{delivery, dirs, node, planned, planned_with, the_map
 use super::*;
 use alondra_domain_model::specs::{self, SpecDirs, StoredImage};
 use alondra_domain_model::{
-    AmendmentState, Author, ProbataAsset, ProbataFile, ProbataMap, RequestedChange, SpecAmendment, SpecCheck, SpecContent, SpecFiles, SpecLevel, SystemCard, TaskState, Hold,
+    ProbataAsset, ProbataFile, ProbataMap, RequestedChange, SpecCheck, SpecContent, SpecFiles, SpecLevel, TaskState, Hold,
 };
 use serde_json::{Value, json};
 
@@ -89,6 +89,7 @@ fn map_of(rules: Vec<Value>) -> ProbataMap {
             file("specs/probata.toml", Some("speed = \"old\"\n"), Some("speed = \"new\"\n")),
         ],
         commit: None,
+        rest: vec![],
     }
 }
 
@@ -107,7 +108,7 @@ fn proposal(map: Option<ProbataMap>) -> (SpecFiles, SpecCheck) {
 }
 
 /// Task t-1, whose plan i-1 waits with the Probata reading of its proposal.
-fn waiting() -> DomainState {
+pub(super) fn waiting() -> DomainState {
     planned_with(proposal(Some(map())))
 }
 
@@ -144,24 +145,8 @@ fn delivered_state(state: &str) -> DomainState {
     delivered_with(Some(map))
 }
 
-/// Task t-1 with a change to its approved specs waiting on card i-2.
-fn changing() -> DomainState {
-    let mut state = approved_with(Some(map()));
-    let task = state.tasks.get_mut(&"t-1".into()).unwrap();
-    let (files, check) = proposal(Some(map()));
-    task.specs.amended(SpecAmendment {
-        id: "a1".into(), reason: "Refund in two steps".into(), state: AmendmentState::Proposed,
-        files, before: check.before.clone(), check: Some(Box::new(check)), card: Some("i-2".into()), words: None, summary: None,
-    });
-    let card = state.interactions.get_mut(&"i-2".into()).unwrap();
-    card.author = Author::System;
-    card.system_card = Some(SystemCard::SpecChange);
-    card.body = alondra_domain_model::spec_card::SpecCard::Amendment { task: "t-1".into(), id: "a1".into() }.to_body();
-    state
-}
-
 fn view(state: &DomainState, lang: Lang, key: &str, capabilities: &str) -> View {
-    let mut view = render(state, &LiveSnapshot::default(), Client::Tui, lang, key, "");
+    let mut view = render(state, &LiveSnapshot::default(), Client::Tui, lang, &super::spec_map_tests::specs_of(state, key), "");
     ClientCapabilities::parse(capabilities).unwrap().adapt_view(&mut view, lang);
     view
 }
@@ -207,7 +192,9 @@ fn holds_the_file_as_text(view: &View) {
 // spec: task-specs-screen/probata-map/tree [unit]
 #[test]
 fn a_probata_map_follows_the_tree_probata_gives() {
-    let map = drawn(&waiting(), Lang::En, "card:i-1");
+    let mut read = map();
+    read.rest = vec![alondra_domain_model::specs::RestComponent { id: "ledger".into(), specs: vec![] }];
+    let map = drawn(&planned_with(proposal(Some(read))), Lang::En, "card:i-1");
     let tree: Vec<(&str, Option<&str>)> = map.nodes.iter().map(|node| (node.title.as_str(), node.parent.as_deref())).collect();
     assert_eq!(tree, [
         ("Summary", None),
@@ -227,10 +214,11 @@ fn a_probata_map_follows_the_tree_probata_gives() {
         (PARTIAL_FILE, Some("files")),
         ("specs/billing/receipts.feature", Some("files")),
         ("specs/probata.toml", Some("files")),
+        ("Rest of the project", None),
+        ("ledger", Some("rest")),
     ]);
-    assert!(map.node("component:ledger").is_none());
-    assert_eq!(map.selected, "summary");
-    for (id, open) in [("components", true), ("component:billing", true), ("decisions", true), ("spec:billing/refunds", false), ("spec:billing/partial-refunds", false), ("files", false)] {
+    assert_eq!(map.selected, "scenario:billing/refunds/full");
+    for (id, open) in [("components", true), ("component:billing", true), ("decisions", true), ("spec:billing/refunds", true), ("spec:billing/partial-refunds", false), ("files", false), ("rest", false)] {
         assert_eq!(node(&map, id).open, open, "{id}");
     }
 }
@@ -497,24 +485,6 @@ fn a_delivered_probata_scenario_says_why_and_where() {
     assert!(node(&map, "scenario:billing/refunds/in-part").state.is_none());
 }
 
-// spec: task-specs-screen/probata-map/tabs [unit]
-#[test]
-fn each_probata_card_opens_on_the_map_beside_its_text() {
-    for (state, key, other, spanish) in [
-        (waiting(), "card:i-1", "Plan", "Plan"),
-        (changing(), "card:i-2", "Change", "Cambio"),
-        (delivered_state("passed"), "card:i-3", "Result", "Resultado"),
-    ] {
-        for (lang, title) in [(Lang::En, other), (Lang::Es, spanish)] {
-            let view = view(&state, lang, key, "probata_map");
-            assert_eq!(view.tabs.iter().map(|tab| tab.title.as_str()).collect::<Vec<_>>(), ["Specs", title], "{key}");
-            let map_section = view.sections.iter().find(|section| section.items.iter().any(|item| matches!(item, Item::SpecMap(_)))).unwrap();
-            assert_eq!(map_section.tab.as_deref(), Some("specs"), "{key}");
-            assert!(view.sections.iter().all(|section| section.id == "card" || section.tab.is_some()), "{key}");
-        }
-    }
-}
-
 // spec: task-specs-screen/probata-map/task-detail [unit]
 #[test]
 fn a_probata_task_detail_opens_the_same_map() {
@@ -567,6 +537,11 @@ fn a_project_probata_does_not_read_keeps_its_cards() {
     let mut without = fixture();
     without.holds.insert("i-1".into(), Hold::Plan);
     for state in [planned(), without] {
+        let view = |state: &DomainState, lang, key: &str, capabilities| {
+            let mut view = render(state, &LiveSnapshot::default(), Client::Tui, lang, key, "");
+            ClientCapabilities::parse(capabilities).unwrap().adapt_view(&mut view, lang);
+            view
+        };
         let drawn = view(&state, Lang::En, "card:i-1", "probata_map");
         no_map(&drawn);
         let before = view(&state, Lang::En, "card:i-1", "spec_fields");
@@ -610,4 +585,32 @@ fn a_requested_change_shows_on_its_probata_node() {
     assert!(found.blocks.iter().any(|block| matches!(block, MapBlock::Requested { .. })), "{found:?}");
     assert!(map.summary.ends_with("1 cambio pedido sin enviar · s lo envía"), "{}", map.summary);
     assert_eq!(lines(node(&map, "summary"), "Cambios pedidos"), [("Two refunds at the same time", Some(element.as_str()))]);
+}
+
+// spec: task-specs-screen/map/rest-of-the-project [unit]
+#[test]
+fn a_probata_map_lists_the_components_the_task_does_not_touch_apart() {
+    let mut read = map();
+    read.rest = vec![alondra_domain_model::specs::RestComponent { id: "shipping".into(), specs: vec![alondra_domain_model::specs::KeptSpec {
+        id: "shipping.parcels".into(), path: "specs/shipping/parcels.feature".into(), title: "Parcels".into(), scenarios: 2 }] }];
+    let map = drawn(&planned_with(proposal(Some(read))), Lang::En, "task_specs:t-1");
+    assert!(!node(&map, "rest").open && !node(&map, "component:shipping").open);
+    assert_eq!(node(&map, "spec:shipping.parcels").note.as_deref(), Some("2 scenarios"));
+}
+
+// spec: task-specs-screen/requested-changes/asked-from-the-card [unit]
+#[test]
+fn a_waiting_card_asks_for_changes_and_sends_them_without_its_map() {
+    for (mut state, key) in [(waiting(), "card:i-1"), (delivered_with(Some(map())), "card:i-3")] {
+        state.tasks.get_mut(&"t-1".into()).unwrap().specs.requested.0 = ["c1", "c2"].map(|id| alondra_domain_model::RequestedChange {
+            id: id.into(), element: format!("passage:{id}"), title: id.into(), text: "Split this".into(), user_id: "u".into(), at: 1, orphaned: false,
+        }).into();
+        let mut shown = render(&state, &LiveSnapshot::default(), Client::Tui, Lang::Es, key, "");
+        ClientCapabilities::parse("probata_map").unwrap().adapt_view(&mut shown, Lang::Es);
+        no_map(&shown);
+        let text = serde_json::to_string(&shown).unwrap();
+        for part in [r#""label":"Pedir un cambio""#, r#""label":"Enviar los cambios pedidos""#, r#""key":"c""#, r#""key":"s""#, "2 cambios pedidos sin enviar · s los envía"] {
+            assert!(text.contains(part), "{key} lacks {part}: {text}");
+        }
+    }
 }

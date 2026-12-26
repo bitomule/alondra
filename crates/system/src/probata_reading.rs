@@ -7,6 +7,7 @@ use alondra_domain_model::ProbataFile;
 use alondra_engine_ports::probata_reading::{ProbataChanges, ProbataCheck, ProbataKind, ProbataMapAsk, ProbataMapRead, ProbataOver, ProbataProblem, ProbataReading, ProbataRule, ProbataState, ProbataUnread};
 use alondra_engine_ports::spec_worktrees::SpecWorktrees;
 use alondra_spec_cli::changed_files::{files_of, marks, uncovered};
+use alondra_domain_model::specs::{KeptSpec, RestComponent};
 use probata::{ledger, model::Model, rules, verify, Source, Workspace};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -532,6 +533,7 @@ pub(crate) fn map(root: &Path, ask: &ProbataMapAsk) -> Result<ProbataMapRead, St
     let files = changed_files(root, ask, &specs)?;
     let touched = touched_components(&views, &files, &specs);
     let of_touched = |value: &Value| value["component"].as_str().is_some_and(|component| touched.contains(component));
+    let rest = untouched_components(&views, &touched);
     if let Some(found) = views["views"].as_array_mut() {
         found.retain(|view| (view["view"] == "rule" || view["view"] == "decision") && of_touched(view));
     }
@@ -558,7 +560,7 @@ pub(crate) fn map(root: &Path, ask: &ProbataMapAsk) -> Result<ProbataMapRead, St
         Value::Array(rules) => rules,
         _ => vec![],
     };
-    Ok(ProbataMapRead { views, graph, assets, files })
+    Ok(ProbataMapRead { views, graph, assets, files, rest })
 }
 
 /// What `over` or else the commit `read` holds of `path`.
@@ -583,6 +585,28 @@ fn changed_files(root: &Path, ask: &ProbataMapAsk, specs: &str) -> Result<Vec<Pr
         let text = |bytes: Option<Vec<u8>>| bytes.and_then(|bytes| String::from_utf8(bytes).ok());
         Some(ProbataFile { path, text: text(now), before: text(before) })
     }).collect())
+}
+
+/// The components the change does not touch, each with its specs and how many scenarios they have.
+fn untouched_components(views: &Value, touched: &BTreeSet<String>) -> Vec<RestComponent> {
+    let listed = |key: &str| views[key].as_array().into_iter().flatten();
+    let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+    let mut rest: Vec<RestComponent> = listed("components").filter_map(|component| component["id"].as_str())
+        .filter(|id| !touched.contains(*id))
+        .map(|id| {
+            let specs = listed("views").filter(|view| view["view"] == "rule" && view["component"] == id && view["parent"].is_null())
+                .map(|spec| KeptSpec {
+                    id: text(&spec["ref"]),
+                    path: String::new(),
+                    title: text(&spec["title"]),
+                    scenarios: listed("views").filter(|view| view["view"] == "rule" && view["parent"] == spec["ref"]).count(),
+                })
+                .collect();
+            RestComponent { id: id.to_owned(), specs }
+        })
+        .collect();
+    rest.sort_by(|a, b| a.id.cmp(&b.id));
+    rest
 }
 
 /// The components with a rule, a decision or a mark of their own that changed, or with a changed

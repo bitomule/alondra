@@ -22,7 +22,7 @@ pub(crate) fn check_refusal(check: &SpecCheck) -> Result<()> {
 /// The author of a task in stages, or the agent of a task without them, proposes the specs that go
 /// with its plan: the plan's card shows them, the user edits them there, and approving the plan
 /// approves this exact set.
-pub(crate) fn propose_specs(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, level: SpecLevel, files: &[SpecFile], check: &SpecCheck) -> Result<()> {
+pub(crate) fn propose_specs(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, level: SpecLevel, files: &[SpecFile], check: &SpecCheck, summary: Option<&SpecSummary>) -> Result<()> {
     role_allows(domain, actor, task_id, RoleTool::ProposeSpecs)?;
     let task = domain.assigned(actor, task_id)?;
     if task.specs.approved.as_ref().is_some_and(|approved| domain.holds.get(&approved.card) == Some(&Hold::Plan)) {
@@ -35,10 +35,14 @@ pub(crate) fn propose_specs(domain: &mut DomainState, actor: &Actor, task_id: &T
     }
     let files = proposal_files(level, files)?;
     check_refusal(check)?;
+    let summary = match files.is_empty() {
+        true => None,
+        false => Some(required_summary(summary)?.clone()),
+    };
     let revision = domain.revision + 1;
     let specs = &mut domain.tasks.get_mut(task_id).expect("assigned").specs;
     specs.settings = None;
-    specs.draft = Some(SpecDraft { level, files, check: check.clone(), revision, edited: false });
+    specs.draft = Some(SpecDraft { level, files, check: check.clone(), revision, summary, edited: false });
     mark_orphans_of_the_proposal(domain, task_id);
     Ok(())
 }
@@ -64,10 +68,10 @@ pub(crate) fn revise_specs(domain: &mut DomainState, actor: &Actor, task_id: &Ta
     let revision = domain.revision + 1;
     let specs = &mut domain.tasks.get_mut(task_id).expect("active").specs;
     for id in removed {
-        specs.answered(DecisionAnswer { id, verdict: DecisionVerdict::Rejected, card: card.clone(), words: None, revision });
+        specs.answered(DecisionAnswer { id, verdict: DecisionVerdict::Rejected, card: card.clone(), words: None, revision, probata: None });
     }
     specs.settings = None;
-    specs.draft = Some(SpecDraft { level, files, check: check.clone(), revision, edited: true });
+    specs.draft = Some(SpecDraft { level, files, check: check.clone(), revision, summary: draft.summary, edited: true });
     mark_orphans_of_the_proposal(domain, task_id);
     Ok(())
 }
@@ -101,7 +105,7 @@ pub(crate) fn approve_plan_specs(domain: &mut DomainState, task_id: &TaskId, car
     let Some(draft) = task.specs.draft.take() else { return };
     let dirs = draft.check.dirs.clone();
     for (_, fields) in specs::draft_decisions(&draft.files, &dirs) {
-        task.specs.answered(DecisionAnswer { id: fields.id, verdict: DecisionVerdict::Accepted, card: card.clone(), words: words.map(str::to_owned), revision });
+        task.specs.answered(DecisionAnswer { id: fields.id, verdict: DecisionVerdict::Accepted, card: card.clone(), words: words.map(str::to_owned), revision, probata: None });
     }
     let files = specs::accepted(&draft.files, &dirs);
     task.specs.approve(card, revision, draft.level, &files, &draft.check);
@@ -364,7 +368,7 @@ pub(crate) fn propose_decision(domain: &mut DomainState, actor: &Actor, task_id:
     if domain.interactions.contains_key(&card_id) {
         return refuse("decision_pending", "decision.id", "The user already answered a decision with this id in this task: choose another id");
     }
-    let proposed = ProposedDecision { id: fields.id.clone(), title: fields.title.trim().to_owned(), card: card_id.clone(), files: files.clone(), before: check.before.clone(), dirs: check.dirs.clone(), mode: check.mode, probata: check.probata.clone(), summary: Some(summary.clone()) };
+    let proposed = ProposedDecision { id: fields.id.clone(), title: fields.title.trim().to_owned(), card: card_id.clone(), files: files.clone(), before: check.before.clone(), dirs: check.dirs.clone(), mode: check.mode, probata: check.probata.clone(), probata_joined: check.probata_joined.clone(), summary: Some(summary.clone()) };
     domain.tasks.get_mut(task_id).expect("assigned").specs.proposed_decisions.push(proposed);
     let body = SpecCard::Decision { task: task_id.0.clone(), id: fields.id.clone() };
     raise_spec_card(domain, &card_id, task_id, &body, effects, created)
@@ -414,10 +418,10 @@ pub(crate) fn settle_spec_card(domain: &mut DomainState, card: &InteractionId, o
             let Some(index) = task.specs.proposed_decisions.iter().position(|d| d.id == id) else { return Ok(()) };
             let proposed = task.specs.proposed_decisions.remove(index);
             let verdict = if approved { DecisionVerdict::Accepted } else { DecisionVerdict::Rejected };
-            task.specs.answered(DecisionAnswer { id: id.clone(), verdict, card: card.clone(), words: words.clone(), revision });
+            task.specs.answered(DecisionAnswer { id: id.clone(), verdict, card: card.clone(), words: words.clone(), revision, probata: proposed.probata.clone() });
             if approved {
                 let files = specs::accepted(&proposed.files, &proposed.dirs);
-                let check = SpecCheck { mode: proposed.mode, dirs: proposed.dirs.clone(), before: proposed.before.clone(), probata: proposed.probata.clone(), ..SpecCheck::default() };
+                let check = SpecCheck { mode: proposed.mode, dirs: proposed.dirs.clone(), before: proposed.before.clone(), probata: proposed.probata.clone(), probata_joined: proposed.probata_joined.clone(), ..SpecCheck::default() };
                 task.specs.approve(card, revision, SpecLevel::None, &files, &check);
                 format!("The user accepted the decision «{}».{said}", proposed.title)
             } else {

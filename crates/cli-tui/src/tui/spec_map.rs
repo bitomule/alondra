@@ -757,21 +757,25 @@ impl App {
     }
 }
 
-/// The action of the map that asks for a change (`ask`) or sends the ones waiting (`send`).
+/// The action that asks for a change (`ask`) or sends the ones waiting (`send`): a map's own, or the
+/// one a card without a map holds.
 pub fn map_action(view: &View, extra: &str) -> Option<alondra_view_model::Action> {
     use alondra_view_model::action_id::{ActionId, Verb};
-    view.sections.iter().flat_map(|section| &section.items).find_map(|item| match item {
-        Item::SpecMap(map) => map.actions.iter().find(|action| ActionId::parse(&action.id).is_ok_and(|id| id.verb == Verb::RequestedChange && id.extra.as_deref() == Some(extra))).cloned(),
-        _ => None,
+    view.sections.iter().flat_map(|section| &section.items).find_map(|item| {
+        let actions = match item {
+            Item::SpecMap(map) => &map.actions,
+            Item::Actions(bar) => &bar.actions,
+            _ => return None,
+        };
+        actions.iter().find(|action| ActionId::parse(&action.id).is_ok_and(|id| id.verb == Verb::RequestedChange && id.extra.as_deref() == Some(extra))).cloned()
     })
 }
 
 impl App {
     /// `c` on a passage of the card's text asks for a change on it, kept with the others the map holds.
     pub(super) fn request_change_on_passage(&mut self) -> bool {
-        let Some(shell) = self.shell.as_ref() else { return false };
-        let Some(view) = self.card_view.as_ref().filter(|view| view.key == shell.key) else { return false };
         let Some(reader) = self.reader.as_ref() else { return false };
+        let Some(view) = self.card_view.as_ref().filter(|view| view.key == reader.key.0) else { return false };
         let Some(block) = reader.blocks.get(reader.cursor).filter(|block| block.commentable()) else { return false };
         let Some(ask) = map_action(view, "ask") else { return false };
         let quote = block.quote();

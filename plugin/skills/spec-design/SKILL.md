@@ -148,16 +148,17 @@ The prose you explained the spec with.
 
 ## 4. Send them with the plan
 
-1. `propose_specs` with `task_id`, `level` and `files` (each the whole new text of a file, a
-   mockup with its `source`, or a path alone to remove it). Alondra reads them with the spec engine over your worktree
+1. `propose_specs` with `task_id`, `level`, `files` (each the whole new text of a file, a
+   mockup with its `source`, or a path alone to remove it) and, unless the level is `none`, their
+   `summary` (below). Alondra reads them with the spec engine over your worktree
    and refuses the call with every problem by file and line: fix them all and send the whole set
    again.
 2. Then present the plan through plan mode. Its checklist names the scenarios each point makes
    true (`spec-engine.scenario-ids/title-change-keeps-id`), so the implementer and the validator
    tie each point to its evidence. Attach a diagram to the plan when it helps the user see how it
    works; it is an explanation, never a spec.
-3. The plan's card shows the specs as cards: the user edits them there, comments on a scenario,
-   and approves the exact set. Comments come back to you as the request for changes: propose the
+3. The plan's card shows your summary, and a button opens the specs: the user asks for changes on
+   a scenario there (or edits them, in a project of the previous engine) and approves the exact set. Comments come back to you as the request for changes: propose the
    specs again, then present the plan again.
 
 Once approved, the author of a task in stages ends its turn. If the implementer later asks for a
@@ -173,7 +174,8 @@ goes through `request_spec_change`, and you draft it yourself with `propose_amen
 ## 5. Write the summary the user reads
 <!-- implements: spec-summaries/summary/guidance -->
 
-A change to approved specs (`propose_amendment`, unless it changes no file) and a lasting decision
+The specs of a plan (`propose_specs`, unless the level is `none`), a change to approved specs
+(`propose_amendment`, unless it changes no file) and a lasting decision
 (`propose_decision`) carry a `summary`; without it the call is refused with `summary_required`. The
 user reads only that summary and the buttons, never the files, so write it for someone who has not
 seen the specs:

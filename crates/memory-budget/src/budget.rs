@@ -52,8 +52,7 @@ fn work_one_task(runtime: &alondra_engine_kernel::domain_runtime::DomainRuntime,
     step(&node_actor, "specs", Command::ProposeSpecs {
         task_id: task.clone(), level: SpecLevel::Light,
         files: vec![SpecFile::of(format!("specs/week/task-{n}.feature"), Some("Feature: The week's work\n  Scenario: It is done\n".into()))],
-        check: SpecCheck { mode: SpecMode::Uncommitted, ..SpecCheck::default() },
-    });
+        check: SpecCheck { mode: SpecMode::Uncommitted, ..SpecCheck::default() }, summary: Some(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds give back what is left")) });
     step(&node_actor, "pr", Command::RegisterPr {
         task_id: task.clone(), pr_id: pr.clone(), host: "github.com".into(), repository: "owner/repo".into(), number: 10_000 + n as u64, head: HEAD.into(),
         base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None

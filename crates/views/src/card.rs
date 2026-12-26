@@ -195,6 +195,7 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
     if let Some(specs) = super::specs::plan_section(found, context) {
         sections.push(specs);
     }
+    sections.extend(super::specs::request_section(found, context));
     if let Some(destination) = &found.card.secret_destination {
         let fact = |label: &str, value: &str| Fact { kind: None, label: label.into(), value: format!("`{value}`"), tone: None, link: None };
         sections.push(super::common::section("secret", Some(t!(context.lang, "Where the secret goes", "Dónde se guarda el secreto").into()), vec![Item::Facts(Facts { items: vec![
@@ -218,7 +219,6 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
     if !history.is_empty() {
         sections.push(super::common::section("history", Some(t!(context.lang, "History", "Historial").into()), history));
     }
-    let tabs = super::specs::tabs(found, context, &mut sections);
     Ok(View {
         protocol: VIEWS_PROTOCOL,
         data_epoch: domain.data_epoch.0.clone(),
@@ -230,7 +230,7 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
         title: Some(title),
         status: super::status::build(context),
         sections,
-        tabs,
+        tabs: vec![],
         empty: None,
         notices: vec![],
         service: None,
@@ -470,6 +470,83 @@ fn meta_line(item: &InboxItem, interaction: Option<&Interaction>, context: &Rend
 /// "1 of 3": where a question stands among those asked together.
 pub(super) fn group_position(group: &QuestionGroup, lang: Lang) -> String {
     tf!(lang, "{index} of {total}", "{index} de {total}", index = group.index, total = group.total)
+}
+
+/// A plan the user approves: one Claude Code holds, or one a final result proposes.
+fn is_plan(interaction: &Interaction, domain: &DomainState) -> bool {
+    domain.holds.get(&interaction.id) == Some(&Hold::Plan) || proposed_plan(interaction).is_some()
+}
+
+const BRIEF_CONTEXT_MAX: usize = 280;
+const BRIEF_POINT_MAX: usize = 100;
+const BRIEF_POINTS: usize = 5;
+
+/// What the face of a plan card says of its plan: the first thing it tells in prose, then its
+/// points. `None` when there is nothing to read, so nothing to approve.
+fn plan_brief(interaction: &Interaction, lang: Lang) -> Option<String> {
+    let content = front_content(interaction)?;
+    let body = without_included_files(&content.body);
+    let mut fenced = false;
+    let lines: Vec<&str> = body.lines().map(str::trim)
+        .filter(|line| {
+            let marker = line.starts_with("```") || line.starts_with("~~~");
+            fenced ^= marker;
+            !marker && !fenced
+        })
+        .collect();
+    let prose: Vec<&str> = lines.iter().copied()
+        .skip_while(|line| !is_prose(line))
+        .take_while(|line| is_prose(line))
+        .collect();
+    let mut points: Vec<String> = alondra_domain_model::checklist_items(body).into_iter().map(|item| item.text).collect();
+    if points.is_empty() {
+        points = lines.iter().filter_map(|line| list_text(line)).map(str::to_owned).collect();
+    }
+    let context = if !prose.is_empty() {
+        Some(clip(&prose.join(" "), BRIEF_CONTEXT_MAX))
+    } else if points.is_empty() {
+        lines.iter().find(|line| !line.is_empty() && !line.starts_with('#')).map(|line| clip(line, BRIEF_CONTEXT_MAX))
+    } else {
+        None
+    };
+    let mut listed: Vec<String> = points.iter().take(BRIEF_POINTS)
+        .map(|point| format!("- {}", clip(&point.replace("**", ""), BRIEF_POINT_MAX))).collect();
+    let rest = points.len().saturating_sub(BRIEF_POINTS);
+    if rest > 0 {
+        listed.push(tf!(lang, "- and {rest} more", "- y {rest} más", rest = rest));
+    }
+    let list = (!listed.is_empty()).then(|| listed.join("\n"));
+    let brief = context.into_iter().chain(list).collect::<Vec<_>>().join("\n\n");
+    (!brief.is_empty()).then_some(brief)
+}
+
+fn is_prose(line: &str) -> bool {
+    !line.is_empty() && !line.starts_with(['#', '|', '>', '<', '[']) && list_text(line).is_none()
+}
+
+fn list_text(line: &str) -> Option<&str> {
+    let unnumbered = line.trim_start_matches(|c: char| c.is_ascii_digit());
+    let rest = if unnumbered.len() < line.len() {
+        unnumbered.strip_prefix(['.', ')'])
+    } else {
+        line.strip_prefix(['-', '*', '+'])
+    };
+    rest?.strip_prefix(' ').map(str::trim)
+}
+
+/// The line under a plan card's title without the task's name, which the title already says.
+fn unrepeated_meta(meta: String, item: &InboxItem, title: &str, context: &RenderContext<'_>) -> Option<String> {
+    let task = item.task_id.as_ref().and_then(|id| context.domain.tasks.get(id));
+    let Some(name) = task.map(|task| task.title.as_str()) else { return Some(meta) };
+    let one_line = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    if clip(&one_line, alondra_domain_model::CardSpec::TITLE_MAX) != title {
+        return Some(meta);
+    }
+    let rest = meta.strip_prefix(name).map(|rest| rest.trim_start_matches(" · ").to_owned());
+    match rest {
+        Some(rest) => Some(rest).filter(|rest| !rest.is_empty()),
+        None => Some(meta),
+    }
 }
 
 fn state_label(item: &InboxItem, interaction: Option<&Interaction>, context: &RenderContext<'_>) -> Option<Label> {
@@ -745,6 +822,12 @@ pub(super) fn from_item(item: &InboxItem, context: &RenderContext<'_>, included:
             Some(humanize_task_ids(spec.why.trim(), domain)).filter(|why| !why.is_empty()),
         ),
     };
+    let plan = interaction.filter(|interaction| is_plan(interaction, domain));
+    let brief = plan.and_then(|interaction| plan_brief(interaction, lang));
+    let why = match (why, brief) {
+        (Some(why), Some(brief)) => Some(format!("{why}\n\n{brief}")),
+        (why, brief) => why.or(brief),
+    };
     let why = match uncheckable_why(item, context)
         .or_else(|| interaction.and_then(|i| waiting_reply(item, i, context)))
         .or_else(|| unanswered_message_line(item, context)) {
@@ -788,13 +871,16 @@ pub(super) fn from_item(item: &InboxItem, context: &RenderContext<'_>, included:
         badges: ordered.map(|interaction| origin(interaction, context)).into_iter().collect(),
         context: context_lines(item, context),
         timestamps,
-        state: state_label(item, interaction, context),
+        state: state_label(item, interaction, context).filter(|_| plan.is_none() || item.task_id.is_none()),
         detail: if included { Detail::Included } else { Detail::Reference },
         body: None,
         attachments: vec![],
         actions: vec![],
         form: None,
     };
+    if plan.is_some() {
+        card.meta = card.meta.take().and_then(|meta| unrepeated_meta(meta, item, &card.title, context));
+    }
     if !included {
         return Ok(card);
     }
@@ -818,6 +904,7 @@ pub(super) fn from_item(item: &InboxItem, context: &RenderContext<'_>, included:
         card.meta = Some(pr_meta(pr, context));
     }
     let (mut visible, mut more) = actions(item, interaction, context)?;
+    visible.extend(interaction.and_then(|interaction| super::specs::card_link(interaction, context)));
     let changes = visible.iter().position(|action| ActionId::parse(&action.id).is_ok_and(|id| id.verb == Verb::Changes))
         .map(|at| visible.remove(at))
         .filter(|changes| changes.enabled);
@@ -2049,7 +2136,9 @@ fn request_changes(
 fn plan_actions(interaction: &Interaction, available: Option<&AvailableAction>, context: &RenderContext<'_>) -> Vec<Action> {
     let lang = context.lang;
     let mut out = vec![];
-    if let Some(id) = action_id(Verb::Accept, &interaction.id.0, interaction.revision, None) {
+    if let Some(id) = action_id(Verb::Accept, &interaction.id.0, interaction.revision, None)
+        && plan_brief(interaction, lang).is_some()
+    {
         let mut approve = button(id.to_string(), t!(lang, "Approve", "Aprobar"), Role::Advance);
         approve.stamp = Some(t!(lang, "Approved", "Aprobado").into());
         let mut approve = with_availability(approve, available, lang);
@@ -2280,6 +2369,7 @@ fn delivery_actions(
     let mut more = vec![];
     if pr.is_none() && proposed_plan(interaction).is_some() && item.card.kind != CardKind::Know {
         if !accepted
+            && plan_brief(interaction, lang).is_some()
             && let Some(id) = action_id(Verb::Accept, &interaction.id.0, interaction.revision, Some(super::action_id::APPROVE_PLAN.to_owned()))
         {
             let mut approve = button(id.to_string(), t!(lang, "Approve", "Aprobar"), Role::Advance);

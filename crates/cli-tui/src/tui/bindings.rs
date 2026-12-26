@@ -435,7 +435,7 @@ impl App {
             t.add(vec![char('d')], "d", tr!("delete comment", "borrar comentario"), Act::ReaderDelete);
         }
         let view = self.card_view.as_ref().filter(|view| view.key == r.key.0);
-        if let Some(send) = view.filter(|_| self.shell.is_some()).and_then(|view| super::spec_map::map_action(view, "send")).filter(|send| send.enabled) {
+        if let Some(send) = view.and_then(|view| super::spec_map::map_action(view, "send")).filter(|send| send.enabled) {
             t.add(vec![char('s')], "s", super::md::inline_text(&send.label), Act::Server(Box::new(send), None));
         }
         let sends = match view {

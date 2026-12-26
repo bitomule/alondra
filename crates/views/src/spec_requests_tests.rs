@@ -64,8 +64,10 @@ fn an_answered_cards_map_carries_no_requested_change() {
     }
     for (state, key) in [(answered_plan, "card:i-1"), (accepted_delivery, "card:i-3")] {
         let view = with_map(&state, Lang::En, key);
-        let maps = view.sections.iter().flat_map(|section| &section.items).filter(|item| matches!(item, Item::SpecMap(_))).count();
-        assert_eq!(maps, 0, "{key}: an answered card has no map to ask changes on");
+        let card = render(&state, &LiveSnapshot::default(), Client::Tui, Lang::En, key, "");
+        for shown in [serde_json::to_string(&view).unwrap(), serde_json::to_string(&card).unwrap()] {
+            assert!(!shown.contains("Request a change"), "{key}: an answered card takes no requested change: {shown}");
+        }
     }
     let mut approved = holding(planned(), three());
     approved.holds.clear();
@@ -123,6 +125,10 @@ fn sending_asks_first_and_names_every_change() {
     }
 }
 
+fn card_of(state: &DomainState) -> View {
+    render(state, &LiveSnapshot::default(), Client::Tui, Lang::Es, "card:i-1", "")
+}
+
 fn approve_of(view: &View) -> Action {
     view.sections.iter().flat_map(|section| section.items.iter()).find_map(|item| match item {
         Item::Card(card) => card.actions.iter().cloned().map(Action::from).find(|action| ActionId::parse(&action.id).is_ok_and(|id| id.verb == Verb::Accept)),
@@ -134,14 +140,14 @@ fn approve_of(view: &View) -> Action {
 #[test]
 fn approving_with_unsent_changes_becomes_a_menu() {
     let state = holding(planned(), three());
-    let approve = approve_of(&with_map(&state, Lang::Es, "card:i-1"));
+    let approve = approve_of(&card_of(&state));
     assert_eq!(approve.presentation, Presentation::Menu);
     assert_eq!(approve.description.as_deref(), Some("Tienes 3 cambios pedidos sin enviar"));
     assert_eq!(approve.options.iter().map(|option| (option.id.as_str(), option.label.as_str())).collect::<Vec<_>>(),
         [("send", "Enviarlos en vez de aprobar"), ("drop", "Aprobar y descartarlos")]);
-    let single = approve_of(&with_map(&holding(planned(), three().into_iter().take(1).collect()), Lang::Es, "card:i-1"));
+    let single = approve_of(&card_of(&holding(planned(), three().into_iter().take(1).collect())));
     assert_eq!(single.options.iter().map(|option| option.label.as_str()).collect::<Vec<_>>(), ["Enviarlo en vez de aprobar", "Aprobar y descartarlo"]);
-    let clean = approve_of(&with_map(&planned(), Lang::Es, "card:i-1"));
+    let clean = approve_of(&card_of(&planned()));
     assert_eq!(clean.presentation, Presentation::Button);
 }
 
