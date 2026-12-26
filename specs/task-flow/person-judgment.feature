@@ -1,11 +1,12 @@
 @spec:task-flow.person-judgment
-@decision:a-person-judgment-is-the-users-answer
+@decision:alondra-writes-the-users-judgment
 Feature: The user judges the rules that ask for a person
   A rule of a Probata project can ask for the judgment of a person, such as how a screen looks. No
   agent can give it. During the validation the agent asks the user with "ask" and names the check in
   "judges"; Alondra shows the rule and its evidence with two options, and the user's answer is the
-  record of that validation. The agent then writes it to Probata's ledger. The delivery waits for it
-  like for any other check of the round.
+  record of that validation. Alondra writes it to Probata's ledger itself; the agent does nothing for
+  it. When it cannot be written, Alondra tries again the next time the agent asks for validation or
+  delivers. The delivery waits for the judgment like for any other check of the round.
 
   Background:
     Given a Probata project whose method "look" is a capture judged by "person"
@@ -28,12 +29,47 @@ Feature: The user judges the rules that ask for a person
     Given the user's card that judges "billing/refund-screen [look]"
     When the user presses "<option>" and writes "The total is cut"
     Then the round holds "billing/refund-screen [look]" as "<verdict>" with the reasoning "The total is cut", judged by the user
-    And the agent is told the verdict and the "alondra spec record" command with "--by person" that writes it to the ledger
+    And the agent is told the verdict and that Alondra writes it to the ledger
 
     Examples:
       | option           | verdict |
       | It holds         | met     |
       | It does not hold | unmet   |
+
+  @unit
+  Scenario Outline: Alondra writes the answer to the ledger
+    Given the user's card that judges "billing/refund-screen [look]", and the task's worktree at "c1"
+    When the user presses "<option>" and writes "The total is cut"
+    Then "billing/methods/refund-screen/look.json" in "refs/probata/ledger", here and in "origin", holds "<verdict>" at the fingerprint the card showed, judged by "person" with the reasoning "The total is cut"
+    And the agent made no call for it
+
+    Examples:
+      | option           | verdict |
+      | It holds         | met     |
+      | It does not hold | unmet   |
+
+  @unit
+  Scenario Outline: A judgment that could not be written is written the next time it is needed
+    Given the user pressed "It holds" on the card that judges "billing/refund-screen [look]" and <what happened> before it reached "origin"
+    And every other check of the round is recorded "met" and shared with "origin"
+    When the agent calls "<call>" at "c1" and "origin" can be reached
+    Then "refs/probata/ledger" of "origin" holds the user's "met" for "billing/refund-screen [look]" once
+    And the user is not asked again
+
+    Examples:
+      | what happened                 | call                 |
+      | "origin" could not be reached | ready_for_validation |
+      | "origin" could not be reached | present_result       |
+      | Alondra restarted             | ready_for_validation |
+      | Alondra restarted             | present_result       |
+
+  @unit
+  Scenario: A judgment is not written over files the user did not see
+    Given the card that judges "billing/refund-screen [look]" at "c1" is open
+    And the task's worktree holds another "captures/refund.png", not committed
+    When the user presses "It holds"
+    Then "refs/probata/ledger" holds no entry for "billing/refund-screen [look]" at the fingerprint of the new capture
+    And the agent is told that the judgment is kept for "c1" and is not in the ledger yet, and why
 
   @id:words-alone-record-nothing @unit
   Scenario: An answer with words and no option records nothing
