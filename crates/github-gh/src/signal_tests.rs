@@ -341,3 +341,20 @@ async fn a_started_daemon_and_the_end_of_a_limit_each_read_every_repository_once
     follow_both().await;
     assert_eq!(world.calls_to("graphql"), 4, "the end of a limit makes each repository be read once more, not once per part");
 }
+
+#[tokio::test]
+async fn a_read_github_had_not_judged_yet_is_asked_again() {
+    let world = World::new();
+    let read = |mergeable: &str| repository(|_| (HEAD.into(), false)).replace("\"state\":\"OPEN\"", &format!("\"state\":\"OPEN\",\"mergeable\":\"{mergeable}\""));
+    let numbers = [1, 2];
+    let looked = || counted_as(Origin::Verdicts, world.gh.read_prs("github.com", "owner/site", &numbers));
+
+    world.set("graphql", &read("UNKNOWN"));
+    looked().await.unwrap();
+    world.set("graphql", &read("MERGEABLE"));
+    let computed = looked().await.unwrap();
+    looked().await.unwrap();
+
+    assert_eq!(computed.prs[0].1.as_ref().unwrap()["mergeable"], "MERGEABLE");
+    assert_eq!(world.calls_to("graphql"), 2);
+}
