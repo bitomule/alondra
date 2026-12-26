@@ -7,9 +7,11 @@ Feature: The map of a very large change of specs opens on every client
 
   When the whole map takes more than 700 KB, what stays the same is shortened and what changes is
   shown in full. A scenario that is unchanged or only moved keeps its title, its mark, where it was
-  and its state, and its spec says once that those steps are the same. A map of up to 700 KB is shown
-  whole, as before. A change that would not fit even so is refused when it is proposed, so a card
-  never leads to a screen that cannot be opened.
+  and its state, and its spec says once that those steps are the same. Nor does it repeat the action
+  that asks for a change: the map holds that action once for all its elements, so a change can still
+  be asked for on any of them. A map of up to 700 KB is shown whole, as before. A change that would
+  not fit even so is refused when it is proposed, so a card never leads to a screen that cannot be
+  opened.
 
   Background:
     Given a Probata project and a plan that moves 1000 scenarios of 3 components to 20 new ones in 158 files, changes the "Then" of the scenario "Quiet pull requests", adds the scenario "A new one" and removes "An old one"
@@ -33,6 +35,19 @@ Feature: The map of a very large change of specs opens on every client
     And the node of its spec says once "The steps of the scenarios that are unchanged or only moved are the same and are not shown"
     And the scenarios of a spec are listed under it in the tree, and not again inside its node
     And the changed lines of a file are in the group "Files", and not again in the node of its spec
+
+  @id:one-action-for-what-stays-the-same @unit
+  Scenario: What stays the same does not repeat the action that asks for a change
+    Given the card of that plan waits for the user
+    When its map is built in English
+    Then the map holds the action "Request a change" with the key "c" once for all its elements
+    And no node of a moved scenario holds that action, and every other node of the map holds it
+
+  @id:asked-on-a-moved-scenario @unit
+  Scenario: A change can still be asked for on a scenario that only moved
+    Given the shortened map of that plan open in the terminal, with the moved scenario "Two refunds at the same time" selected
+    When c is pressed and "What if a partial refund already exists?" is written
+    Then the change is asked for on "Two refunds at the same time", with its reference and its title
 
   @id:spanish-words @unit
   Scenario: The notice follows the user's language
