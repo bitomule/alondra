@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "5f52d5a15758e704b40f30c4e3f2d964",
+      "fingerprint": "425437c35b208cd7b45a9166cc6bbcbc",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "task-specs-screen/requested-changes/action-on-every-node",
-          "digest": "a5c39a0ee82f46aa77bfa2074b1afbd2ac9b407515183a25f9da320f8a2f911b"
+          "digest": "8776c2abca8cf6fb1bd1cda1b892517baf7bc75c28b65238dc25318a0609e76a"
         },
         {
           "role": "child",
@@ -82,6 +82,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "5f52d5a15758e704b40f30c4e3f2d964",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "cf319a7fc812027263c3d72a3fb63470",
