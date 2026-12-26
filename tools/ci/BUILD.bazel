@@ -1,3 +1,4 @@
+# implements: ci/buildbuddy
 load("@crates//:defs.bzl", "all_crate_deps")
 load("//bazel/rules:rust_test.bzl", "low_opt_rust_test")
 load("//bazel/rules:tree.bzl", "repo_tree")
