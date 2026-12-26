@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "523fe7d89570f241645295d48892f49f",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "edit-notice/detail/changed-between-pages",
+          "digest": "e4f27033cb8b7e0e5054e3736a7ceea49a1b7b0695557654cffe485d8ad2762b"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/detail/does-not-count",
+          "digest": "b0b8373e99071caa697e1000a2ecf3bafbf521d2076a9a2df3ed0fb0b8642cf1"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/detail/file",
+          "digest": "bfa4e3181adc4018228e2a8af78cde552cc10a2511e111b27d2cae389edc5b89"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/detail/pages",
+          "digest": "2f7ee366466353cced3500f8de452561a36ef6689f91ef7ba215d39b5b18f20d"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/detail/refusals",
+          "digest": "8817fb2348dde65d31f9e0861ba36a5b20e724c9944beb257761bed6b1603aa6"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/detail/rule",
+          "digest": "0434701ab2ce3c06189f793b4cff42adcce1208cfd835164810f0298890698a0"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/detail/uncovered",
+          "digest": "d2cafe73859754a9b316a645c43f20a809c94f3839a5da9744f4d7cc200accb3"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
