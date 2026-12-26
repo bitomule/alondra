@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "4af4b23fbcc714a0645c755a500fed6a",
+      "fingerprint": "6c2455ffe9c6015f69ee161712642768",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -15,6 +15,11 @@
           "role": "contract",
           "id": "specs/spec-engine/surface.txt",
           "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
+        {
+          "role": "implementation",
+          "id": ".github/workflows/warm-remote-cache.yml",
+          "digest": "142aa8c40686dd1a34349f7fb133d66a"
         },
         {
           "role": "implementation",
@@ -119,9 +124,14 @@
         {
           "role": "test",
           "id": "deploy/brew/tests/test_ci_release.py",
-          "digest": "95f42430dce675a745a868dd2c3c4e9a"
+          "digest": "3733a86fef2d0a020bdb23efa1038e11"
         }
       ]
+    },
+    {
+      "fingerprint": "4af4b23fbcc714a0645c755a500fed6a",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }

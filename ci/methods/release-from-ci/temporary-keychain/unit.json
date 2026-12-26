@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "3da4e7def256cc35e70747d14a60e342",
+      "fingerprint": "764a83cc0627c98029492622cafb5590",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -18,13 +18,18 @@
         },
         {
           "role": "implementation",
+          "id": ".github/workflows/warm-remote-cache.yml",
+          "digest": "142aa8c40686dd1a34349f7fb133d66a"
+        },
+        {
+          "role": "implementation",
           "id": ".gitignore",
           "digest": "8eb8022c6d141bb12f9cdc01dc69b0d1"
         },
         {
           "role": "implementation",
           "id": "Makefile",
-          "digest": "879f6d4db09a66d9143107183b026f89"
+          "digest": "eb4536da45f62b2b7932f2bc96f2d34b"
         },
         {
           "role": "implementation",
@@ -89,7 +94,7 @@
         {
           "role": "implementation",
           "id": "docs/releasing.md",
-          "digest": "350eb0a098158f1331731a186b661c11"
+          "digest": "118bf285290788067ffd3670c0329cb3"
         },
         {
           "role": "implementation",
@@ -119,9 +124,14 @@
         {
           "role": "test",
           "id": "deploy/brew/tests/test_ci_release.py",
-          "digest": "f10087deed9ae52735afff8f9e8af8d9"
+          "digest": "3733a86fef2d0a020bdb23efa1038e11"
         }
       ]
+    },
+    {
+      "fingerprint": "3da4e7def256cc35e70747d14a60e342",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "774c599ef0f6a9e9cc9f3ea098edf154",
@@ -430,11 +440,6 @@
     },
     {
       "fingerprint": "7188d8035b72ed59e2e79d4754f2cdd9",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "aa75f914830f4a4d8edb1aa187f7cc72",
       "verdict": "met",
       "evidence": []
     }
