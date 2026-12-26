@@ -1,0 +1,76 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "030426a0e85b58569c6520d85c3b4cac",
+      "verdict": "met",
+      "evidence": [
+        "docs/captures/spec-map-apps/ios-dark-en.png bf0def228059c94e4a72a0f1bb1364f6",
+        "docs/captures/spec-map-apps/ios-dark-es.png 4643b97d8a28732bbcaf14e19baec608",
+        "docs/captures/spec-map-apps/ios-light-en.png 3cdabc30a86f5efb267816b60b979d6d",
+        "docs/captures/spec-map-apps/ios-light-es.png 892159d1127ffde920a999fbb3ba3624",
+        "docs/captures/spec-map-apps/mac-dark-en.png db8792874df018246da236d6adbb3d40",
+        "docs/captures/spec-map-apps/mac-dark-es.png bc8156c1c72a3b818f57edf0b6dcc794",
+        "docs/captures/spec-map-apps/mac-light-en.png 88f402cbbe0efdedec55fa50780decd9",
+        "docs/captures/spec-map-apps/mac-light-es.png 208d8c24e6fdcf78afed907bcdb4a8bb"
+      ],
+      "inputs": [
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "e4164494c198fb67ad9614ba15ad8d67"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-map-apps/ios-dark-en.png",
+          "digest": "bf0def228059c94e4a72a0f1bb1364f6"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-map-apps/ios-dark-es.png",
+          "digest": "4643b97d8a28732bbcaf14e19baec608"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-map-apps/ios-light-en.png",
+          "digest": "3cdabc30a86f5efb267816b60b979d6d"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-map-apps/ios-light-es.png",
+          "digest": "892159d1127ffde920a999fbb3ba3624"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-map-apps/mac-dark-en.png",
+          "digest": "db8792874df018246da236d6adbb3d40"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-map-apps/mac-dark-es.png",
+          "digest": "bc8156c1c72a3b818f57edf0b6dcc794"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-map-apps/mac-light-en.png",
+          "digest": "88f402cbbe0efdedec55fa50780decd9"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-map-apps/mac-light-es.png",
+          "digest": "208d8c24e6fdcf78afed907bcdb4a8bb"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "970aaca692097539e17efbb7dc0ca238"
+        },
+        {
+          "role": "method",
+          "id": "look",
+          "digest": "86b979895a4a9d2a26788ffb069ff845"
+        }
+      ]
+    }
+  ]
+}
