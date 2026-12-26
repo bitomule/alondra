@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0f60e2b88af5a7bdd192b9bfb713ade4",
+      "fingerprint": "58c09d9ddd446c0cd8484406427dbc71",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,12 +19,12 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/host_outcome.rs",
-          "digest": "57a3954d67cf9e4dae127ac85efe2f65"
+          "digest": "4741ca92de7e8aa569cf939c7f4bee5e"
         },
         {
           "role": "implementation",
           "id": "crates/domain-model/src/session_recovery.rs",
-          "digest": "d088b67140e1fd9e6796faa500046a62"
+          "digest": "ef1921f8652767adbcc21929449df1b6"
         },
         {
           "role": "implementation",
@@ -33,8 +33,53 @@
         },
         {
           "role": "implementation",
+          "id": "crates/engine-orchestrator/src/domain_orchestrator.rs",
+          "digest": "020b8834bc4eca566674980e81e3f1a9"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-orchestrator/src/domain_orchestrator/recovery.rs",
+          "digest": "10df0506ac54e594279b06837c986f5c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-orchestrator/src/domain_orchestrator/tests/deadline.rs",
+          "digest": "2adf91b51a332f03f423d170416d804d"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-orchestrator/src/domain_orchestrator/tests/recovery.rs",
+          "digest": "fa2ddd15223eaab1b01d6d3ffe32e760"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-orchestrator/src/domain_orchestrator/tests/recovery_decisions.rs",
+          "digest": "e3663118ab7e55649729f52b1217803a"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-orchestrator/src/domain_orchestrator/tests/watchdog.rs",
+          "digest": "286b97bb02a057fb19192f3132886f3f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-orchestrator/src/domain_orchestrator/watchdog.rs",
+          "digest": "b2e8914c5ac199b0e268c7f5ed3918fd"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-orchestrator/src/engine.rs",
+          "digest": "0785e637976bba99952311e0792a31e3"
+        },
+        {
+          "role": "implementation",
           "id": "crates/engine-orchestrator/src/orchestrator_inbox.rs",
           "digest": "3de77466708765eb95f0ea58a04de09f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-orchestrator/src/orchestrator_sdk/tests.rs",
+          "digest": "532b6955afb372869f91d411c3273633"
         },
         {
           "role": "implementation",
@@ -49,7 +94,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner.rs",
-          "digest": "2fba3b68bd5dfa893976f48fd959d277"
+          "digest": "47f896b907c836dcf6b9b7997dc5cfdf"
         },
         {
           "role": "implementation",
@@ -59,7 +104,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/session_recovery.rs",
-          "digest": "fb3867de8324de2f97931b30dabf570b"
+          "digest": "1f3ede360e69a49cac4bfdd9ab54c98c"
         },
         {
           "role": "implementation",
@@ -119,7 +164,7 @@
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/journal.rs",
-          "digest": "82ae2de22639ae345e3021e0ff2fd2e1"
+          "digest": "553dd67bd9eba17d5a33b5989dccf845"
         },
         {
           "role": "implementation",
@@ -149,9 +194,14 @@
         {
           "role": "test",
           "id": "crates/engine-sdk/src/sdk_owner/tests.rs",
-          "digest": "ace34219526cdf4671b54ac1fc944411"
+          "digest": "60a83f0ed7b7be9ed1d77315a1dedadb"
         }
       ]
+    },
+    {
+      "fingerprint": "0f60e2b88af5a7bdd192b9bfb713ade4",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "7bbb5f47f0ad532778162c8a3cf70466",
