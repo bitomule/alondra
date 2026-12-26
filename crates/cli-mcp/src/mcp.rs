@@ -117,7 +117,7 @@ fn tools(role: Role, user: &str) -> Value {
             "weekday": {"type": ["integer", "null"], "description": "For weekly: Sunday 0, Monday 1, through Saturday 6"},
             "interval": {"type": ["integer", "null"], "description": "For every_hours/days/months: interval from 1 to 365"},
             "start_at": {"type": ["integer", "null"], "description": "Unix milliseconds for once or interval anchor"},
-            "options": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Alondra launch choices, e.g. pr: review, effort: normal; only the user chooses automatic merge"},
+            "options": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Alondra launch choices, e.g. effort: normal. How the work merges is not one of them: it always follows the user's setting for the project"},
             "disallowed_tools": {"type": "array", "items": {"type": "string"}, "description": "Optional Claude tool deny patterns"}
         }, "required": ["title", "text", "project", "frequency", "hour", "minute"]}}));
     }
@@ -2655,6 +2655,16 @@ mod tests {
         for invalid in ["a".repeat(63), "A".repeat(64), "g".repeat(64), " ".repeat(64)] {
             assert!(validate_domain_bearer(&invalid).is_err());
         }
+    }
+
+    // spec: task-flow/schedule-merge/tool-offers-no-merge-choice [unit]
+    #[test]
+    fn the_schedule_tool_offers_the_orchestrator_no_merge_choice() {
+        let catalog = tools(Role::Orchestrator, "Ana");
+        let schema = &catalog.as_array().unwrap().iter().find(|tool| tool["name"] == "schedule_create").unwrap()["inputSchema"];
+        assert!(schema["properties"]["options"]["description"].as_str().unwrap().contains("effort: normal"));
+        let text = schema.to_string();
+        for choice in ["pr:", "review", "auto_merge"] { assert!(!text.contains(choice), "{choice}"); }
     }
 
     #[test]
