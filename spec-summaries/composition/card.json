@@ -2,34 +2,34 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f492a95a0b7a6a6560e4ac0e59343ce9",
+      "fingerprint": "42eebceed7c752ed04368b2f254f244f",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "spec-summaries/card/change-card",
-          "digest": "44b074e569668d1fe4389c37fa4212e954f1ec70fd426bb3654dbdb6c390e27e"
-        },
-        {
-          "role": "child",
-          "id": "spec-summaries/card/change-tab",
-          "digest": "1b75d5e850b1b3b673c8a80991ec78e5404450383f688d96749cfa9a82577b27"
+          "digest": "c2405ebe5653c5e69cd3337f8e58683393c7468ed516e1feff1fe2a23d2f21e1"
         },
         {
           "role": "child",
           "id": "spec-summaries/card/decision-card",
-          "digest": "3b9a4f933360b9d1bfe054bccef3e926dc05997dbf462d189f0802f1b3b9f270"
+          "digest": "971eaaa6d955e459269220ab7a1f22ac199977492ec67dd8dc81cac94dd622d1"
         },
         {
           "role": "child",
           "id": "spec-summaries/card/no-file-sheets",
-          "digest": "6a0a6c49156ed38cb268dd4981f58005387f92c6b7f873768a01512679b2f097"
+          "digest": "21ecd4d3e9344c8d63cede88be14a1fcc5285c34bd5fe124b4bd9ab40168f5c7"
         },
         {
           "role": "child",
           "id": "spec-summaries/card/old-change",
           "digest": "631c31aeae833258c2e7109bc50918662ffa111fa7afdb1d26a6fbcf11250bbc"
+        },
+        {
+          "role": "child",
+          "id": "spec-summaries/card/plan-card",
+          "digest": "4ebc479b12cdbebc76b0923d4bbec25f7b31941594b08fc5359db39416fc5901"
         },
         {
           "role": "child",
@@ -39,7 +39,7 @@
         {
           "role": "child",
           "id": "spec-summaries/card/spanish-words",
-          "digest": "fcc1e92c44dd19522d2503060165e2f60a8b3436b7b2c5fb8623a9cc30b0fbff"
+          "digest": "68142c645cb671d2212ef9f8b3fc8561213b1a6b395791470527cda06e5b0ed1"
         },
         {
           "role": "child",
@@ -51,7 +51,12 @@
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "f492a95a0b7a6a6560e4ac0e59343ce9",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
