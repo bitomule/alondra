@@ -297,8 +297,7 @@ fn plainly(source: &str, mut boxes: Vec<(String, Mark)>) -> (String, Vec<(String
     (lines.join("\n"), boxes)
 }
 
-/// `source` with every text in quotes broken between words at `fold`
-/// columns.
+/// `source` with every text in quotes broken between words at `fold` columns.
 fn folded(source: &str, fold: usize) -> String {
     let between = |line: &str, opens: &str, closes: &str| -> Option<String> {
         let (before, rest) = line.split_once(opens)?;

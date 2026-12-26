@@ -92,7 +92,9 @@ struct Drawn {
     classes: std::collections::BTreeMap<String, String>,
 }
 
+/// `text` with each code as its sign. A sign that is not written as its code breaks the diagram.
 fn plain(text: &str) -> String {
+    assert!(!text.contains(['"', ':', '|', '%', '<', '>', '[', ']', '{', '}', '\\', '&', '`']), "a sign is not written as its code: {text}");
     let mut out = text.to_owned();
     for code in 0x20..0x7F_u32 {
         out = out.replace(&format!("#{code};"), &char::from_u32(code).unwrap().to_string());
