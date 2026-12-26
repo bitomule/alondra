@@ -433,6 +433,34 @@ fn the_decision_under_the_cursor_is_explained() {
     }
 }
 
+// spec: task-specs-screen/spec-editor/words-of-probata [unit]
+#[test]
+fn what_probata_says_is_shown_as_it_wrote_it_in_a_spanish_terminal() {
+    let spanish = |screen: &str| assert!(screen.contains("Ctrl+Z deshacer"), "{screen}");
+
+    let mut app = editing_with(Lang::Es, REFUNDS, 10, false, project());
+    type_text(&mut app, "@");
+    let screen = rendered(&mut app, 100, 30);
+    assert!(screen.contains("verification method"), "{screen}");
+    press(&mut app, KeyCode::Esc);
+    spanish(&rendered(&mut app, 100, 30));
+
+    let mut app = editing_with(Lang::Es, REFUNDS, 9, false, project());
+    control(&mut app, 'k');
+    release(&mut app);
+    control(&mut app, 'n');
+    let message = app.spec.editor.as_ref().unwrap().problems[0].message.clone();
+    assert!(message.contains("needs a `then`"), "{message}");
+    let screen = rendered(&mut app, 160, 45);
+    assert!(screen.contains(&format!("! {message}")), "{screen}");
+    spanish(&screen);
+
+    let mut app = editing_with(Lang::Es, REFUNDS, 5, true, project());
+    let screen = rendered(&mut app, 100, 30);
+    assert!(screen.contains("ADR billing/hold-payments (accepted) · Hold the payment"), "{screen}");
+    spanish(&screen);
+}
+
 // spec: task-specs-screen/spec-editor/definition [unit]
 #[test]
 fn ctrl_g_goes_to_the_definition_and_ctrl_b_comes_back() {
