@@ -274,6 +274,98 @@ async fn a_resumed_session_claude_never_starts_in_is_replaced_by_a_new_one_witho
     assert!(std::fs::read_to_string(records).unwrap().contains(&mission), "the records the new session reads name its mission");
 }
 
+/// The task, resting in `directory`, whose account's models were read again without its model, and
+/// whose session Claude never starts in: it ends in the orchestrator's case.
+async fn stopped_on_a_gone_model(slice: &mut Slice, directory: &Path) -> String {
+    let session = resting_in(slice, directory).await;
+    claude_models(slice, Some(200_000), 2, &["claude-sonnet-x", "claude-haiku-x"]);
+    slice.hosts.forget(&session);
+    assert!(told(slice).await.is_none(), "no card stops the task");
+    slice.domain.stop_sdk_owners();
+    assert!(cannot_start(&slice.domain).is_some(), "the task stops on the orchestrator's case");
+    session
+}
+
+fn choose_model(slice: &Slice, changes: serde_json::Value) -> Result<serde_json::Value, DomainError> {
+    crate::domain_orchestrator_tools::update_launch_plan(&*slice.domain, &slice._home, serde_json::from_value(serde_json::json!({"task_id": TASK, "changes": changes})).unwrap())
+}
+
+fn running_model(slice: &Slice) -> String {
+    slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].selection.as_ref().and_then(|selection| selection.effective.clone()).expect("the task's model").model.model
+}
+
+// spec: session-recovery/catalog-change/model-gone-names-it [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_model_the_account_no_longer_offers_stops_the_task_on_a_case_that_names_it_and_the_models_offered() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = stopped_on_a_gone_model(&mut slice, &directory).await;
+    let starts = slice.starts();
+    assert!(starts.iter().skip(1).all(|start| start["resume"].as_str() == Some(session.as_str())), "no host of a new session started: {starts:?}");
+    let state = slice.domain.state().unwrap();
+    let case = state.interactions.values().find(|card| alondra_domain_model::is_stall_case(card) && state.open(card)).expect("the orchestrator's case");
+    let body = &case.body;
+    assert!(body.contains("The task's model claude/claude-fixture can no longer run") && body.contains("claude/claude-sonnet-x") && body.contains("claude/claude-haiku-x"), "{body}");
+    assert!(state.interactions.values().all(|card| card.recipient != alondra_domain_model::Recipient::User || !state.open(card)), "the user has no card");
+}
+
+// spec: session-recovery/catalog-change/orchestrator-chooses-another-model [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn the_orchestrator_chooses_another_model_for_a_task_whose_model_is_gone_and_it_goes_on_in_a_new_session() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = stopped_on_a_gone_model(&mut slice, &directory).await;
+    let chosen = choose_model(&slice, serde_json::json!({"model": "claude/claude-sonnet-x"})).unwrap();
+    assert_eq!(chosen["model"], "claude/claude-sonnet-x");
+    let read = slice.prompts().len();
+    let mut changed = slice.domain.subscribe();
+    try_again(&slice.domain, &slice._home).await;
+    while !slice.prompts()[read..].iter().any(|prompt| prompt.contains("Alondra task context")) {
+        let open = slice.domain.store.lock_or_exit("the domain store").provider_transition(&TaskId::from(TASK)).unwrap().is_some();
+        if open {
+            let _ = crate::provider_transition::advance(&(slice.domain.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &TaskId::from(TASK)).await;
+        }
+        let _ = tokio::time::timeout(std::time::Duration::from_millis(100), changed.changed()).await;
+    }
+    slice.domain.stop_sdk_owners();
+    started_a_new_session(&slice, &session);
+    assert_eq!(running_model(&slice), "claude-sonnet-x");
+    use alondra_daemon_engine_model::LaunchOptionsFile as _;
+    assert_eq!(LaunchOptions::load(&host_directory(&slice)).unwrap().model.as_deref(), Some("claude-sonnet-x"), "the new session's host runs the chosen model");
+    assert!(cannot_start(&slice.domain).is_none());
+}
+
+// spec: session-recovery/catalog-change/other-model-must-be-offered [unit]
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_model_choice_for_a_started_task_is_refused_unless_its_model_is_gone_and_the_new_one_is_offered() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    resting_in(&mut slice, &directory).await;
+    claude_models(&slice, Some(200_000), 2, &["claude-sonnet-x"]);
+    assert_eq!(choose_model(&slice, serde_json::json!({"model": "claude/claude-sonnet-x"})).unwrap_err().code, "conflict", "a task that can start keeps its model");
+    assert_eq!(running_model(&slice), "claude-fixture");
+
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    stopped_on_a_gone_model(&mut slice, &directory).await;
+    assert_eq!(choose_model(&slice, serde_json::json!({"model": "claude/claude-nova-9"})).unwrap_err().code, "invalid_input", "a model the account does not offer");
+    assert_eq!(running_model(&slice), "claude-fixture");
+
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    slice.hosts.forget(&session);
+    slice.hosts.model().set_claude_broken(TASK, true);
+    assert!(told(&slice).await.is_none());
+    slice.domain.stop_sdk_owners();
+    assert!(cannot_start(&slice.domain).is_some());
+    assert_eq!(choose_model(&slice, serde_json::json!({"model": "claude/claude-fixture"})).unwrap_err().code, "conflict", "a task whose model is still offered tries again with it");
+    assert_eq!(running_model(&slice), "claude-fixture");
+}
+
 // spec: session-recovery/never-starts/new-session-never-starts-cannot-start [unit]
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]

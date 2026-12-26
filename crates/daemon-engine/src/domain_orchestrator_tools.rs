@@ -1058,7 +1058,56 @@ pub fn update_launch_plan(domain: &dyn Runtime, home: &Path, body: UpdateLaunchP
     if changes.as_object().is_none_or(|fields| fields.is_empty()) {
         return Err(DomainError::new("invalid_input", "changes must contain at least one launch-plan field"));
     }
+    if let Some(chosen) = replace_gone_model(domain, &body.task_id, &changes)? {
+        return Ok(chosen);
+    }
     change_launch_plan(domain, home, &body.task_id, None, Some(changes))
+}
+
+/// The model the orchestrator chooses for a started task that cannot start because its account no
+/// longer offers the model it ran: the next session of the task starts on it. Nothing for a task
+/// that has not started or has ended, whose launch plan changes as before; any other started task
+/// keeps its model.
+fn replace_gone_model(domain: &dyn Runtime, task_id: &TaskId, changes: &Value) -> Result<Option<Value>, DomainError> {
+    use alondra_core::model_selection::{ModelCandidate, ModelKey};
+    let current = state(domain)?;
+    let Some(task) = current.tasks.get(task_id) else { return Ok(None) };
+    if !current.cannot_start(task_id) || task.state.terminal() {
+        return Ok(None);
+    }
+    let account = task.account_key();
+    let catalog = current.model_catalogs.iter().find(|catalog| catalog.account == account)
+        .ok_or_else(|| DomainError::new("model_catalog_unavailable", format!("The models of {} are not known yet", account.wire_id())))?;
+    let mut selection = task.selection.clone().ok_or_else(|| DomainError::new("conflict", format!("{task_id} has no model selection to change")))?;
+    let running = selection.effective.clone().ok_or_else(|| DomainError::new("conflict", format!("{task_id} has no known model to replace")))?;
+    if catalog.resolve(&ModelCandidate { model: running.model.model.clone(), reasoning_effort: running.reasoning_effort.clone() }).is_ok() {
+        return Err(DomainError::new("conflict", format!("{} still offers {}, the model of {task_id}: its model does not change once it has started; have it try again with settle_stall",
+            account.wire_id(), running.model.wire_id())));
+    }
+    let fields = changes.as_object().expect("the changes are an object");
+    if let Some(field) = fields.keys().find(|field| !matches!(field.as_str(), "model" | "effort" | "reason")) {
+        return Err(DomainError::new("invalid_input", format!("A started task whose model is gone can only change its model, reasoning effort and reason, not {field}")));
+    }
+    let named = fields.get("model").and_then(Value::as_str)
+        .ok_or_else(|| DomainError::new("invalid_input", format!("Choose the model {task_id} goes on with: {} no longer offers {}", account.wire_id(), running.model.wire_id())))?;
+    let model = if ModelKey::names_provider(named) { ModelKey::parse_wire(named).map_err(|why| DomainError::new("invalid_input", why))? } else { ModelKey { provider: account.provider, model: named.into() } };
+    if model.provider != account.provider {
+        return Err(DomainError::new("invalid_input", format!("{task_id} keeps its account {}: choose a model of {}", account.wire_id(), account.provider.display_name())));
+    }
+    let effort = fields.get("effort").and_then(Value::as_str).map(str::to_owned);
+    let chosen = catalog.resolve(&ModelCandidate { model: model.model.clone(), reasoning_effort: effort })
+        .map_err(|why| DomainError::new("invalid_input", format!("{why}: choose a model {} offers", account.wire_id())))?;
+    selection.effective = Some(chosen.clone());
+    let envelope = alondra_domain_model::CommandEnvelope {
+        protocol_version: alondra_domain_model::PROTOCOL_VERSION,
+        data_epoch: current.data_epoch.clone(),
+        command_id: format!("gone-model-{}-{}", task_id.0, alondra_foundation::random_hex(8)).into(),
+        expected_revision: current.revision,
+        command: alondra_domain_model::Command::RecordTaskSelection { task_id: task_id.clone(), selection, pending: None },
+    };
+    domain.system_command(envelope)?;
+    log!("{task_id} goes on with {} chosen by the orchestrator: {} no longer offers {}", chosen.model.wire_id(), account.wire_id(), running.model.wire_id());
+    Ok(Some(json!({"task": task_id, "model": chosen.model.wire_id(), "effort": chosen.reasoning_effort, "stored": true})))
 }
 
 pub fn editable_plan<'a>(state: &'a DomainState, task_id: &TaskId, launched: bool) -> Result<&'a alondra_domain_model::Task, DomainError> {

@@ -275,7 +275,8 @@ impl DomainState {
         }
         let body = format!("The node of Task “{title}” ({task}) cannot start: {failed}.{tried}\n\n\
             This is never a question for the user. Alondra tries it once more after an update, when its account changes, when its account offers its model again or when the user writes to it. \
-            Find why it fails and, once it can start, have it try again with settle_stall(case_id: \"{case}\", task_id: \"{task}\", outcome) and one instruction for the node.");
+            Find why it fails and, once it can start, have it try again with settle_stall(case_id: \"{case}\", task_id: \"{task}\", outcome) and one instruction for the node. \
+            When an error says the task's model can no longer run, first choose one its account offers with update_launch_plan(task_id: \"{task}\", changes: {{model}}).");
         let need = fit_title(&title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” cannot start: find why and have it try again"));
         self.insert_system_card(stall_case(case, task, &need, body, self.revision + 1))?;
         let case = self.tasks[task].host_failures.cannot_start.clone();
