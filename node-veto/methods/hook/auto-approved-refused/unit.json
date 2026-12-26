@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "51308733ea38aa2abd9d5f293c36b355",
+      "fingerprint": "25f883f602a9bf4166b1e8765620c1f1",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "agent-host/persistent-fake-claude.py",
-          "digest": "d701afb0b9381f50141b08df03768461"
+          "digest": "72bb51fabe32d8b5da28bac2b48e0c6b"
         },
         {
           "role": "meaning",
@@ -24,12 +24,12 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "d9143459c80ba98c22c6cc7f461efe10"
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "c48c6d157771b677b445fe83e78fbf34"
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
         },
         {
           "role": "test",
@@ -37,6 +37,11 @@
           "digest": "64e34cb8618cee4035af4ed71f7eaf7c"
         }
       ]
+    },
+    {
+      "fingerprint": "51308733ea38aa2abd9d5f293c36b355",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "8faec2df33bf955aa805bce0a8abe496",

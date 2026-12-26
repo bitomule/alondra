@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "26141019519bd5a855969581458de233",
+      "fingerprint": "facde1b855cadf1d5da577a5dc2a9cf5",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -79,12 +79,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/client_routes/pr_details.rs",
-          "digest": "b6bf77065e3ff584a5056e4ed92f80e9"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/daemon-server/src/domain_bootstrap/delivery_reads_tests.rs",
-          "digest": "ff2f1f72638bb89a92b8f078bc5b6167"
+          "digest": "d81d29d1a55c3254ce1aaf23b8130d40"
         },
         {
           "role": "implementation",
@@ -114,7 +109,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-github/src/domain_github.rs",
-          "digest": "3b199fe3b10919f0fee3b279231786b1"
+          "digest": "74f346b297de32662e807ce180077274"
         },
         {
           "role": "implementation",
@@ -164,27 +159,27 @@
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/github_reads.rs",
-          "digest": "a9f43e7dd152eb44e2c5451fb54afe9c"
+          "digest": "8ff1d6c05bec196a95f97bdeab1536cf"
         },
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/lib.rs",
-          "digest": "5e3bcc09e10bab2393d6e875ce6f2f2d"
+          "digest": "3ac99a43b302d4ef7a61caf76e628828"
         },
         {
           "role": "implementation",
           "id": "crates/github-gh/BUILD.bazel",
-          "digest": "2ffced4551ea4ac0e733f852dd638f5c"
+          "digest": "443b43d8c80174e1dee7cd5082f6af48"
         },
         {
           "role": "implementation",
           "id": "crates/github-gh/src/batch.rs",
-          "digest": "20bb6b2f9147cd7344becb34f57c0385"
+          "digest": "03c16e924c244fa913ef26b2a75a64d4"
         },
         {
           "role": "implementation",
           "id": "crates/github-gh/src/cli.rs",
-          "digest": "0a977d231c4040890fff79a40484708d"
+          "digest": "0a822ef7b2efe11be529c40cde947774"
         },
         {
           "role": "implementation",
@@ -209,7 +204,7 @@
         {
           "role": "implementation",
           "id": "crates/github-gh/src/signal.rs",
-          "digest": "06b8dc1aa1ca968a15a81cd186560d6e"
+          "digest": "e9be03b109f5b9cd55799cbe0f580f11"
         },
         {
           "role": "implementation",
@@ -272,6 +267,11 @@
           "digest": "1abb4a79ee846032f5646513eec7c88d"
         }
       ]
+    },
+    {
+      "fingerprint": "26141019519bd5a855969581458de233",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d62bb2fd1eff469a635360517e6392af",
@@ -580,11 +580,6 @@
     },
     {
       "fingerprint": "e621f375884a943d4dd3bea0240d828b",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "8bf184c9bb13a0c753519c686ac330df",
       "verdict": "met",
       "evidence": []
     }

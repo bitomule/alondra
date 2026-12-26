@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "44aa7d6b380d6b5c607cb9cc6faacefe",
+      "fingerprint": "bba14ed6d5e6d5676bae986d97c96815",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -59,17 +59,17 @@
         {
           "role": "implementation",
           "id": "crates/daemon-engine/src/domain_orchestrator_tools.rs",
-          "digest": "fe2232cbcfca83fb363cae09fefd1409"
+          "digest": "31f03e183986f3770f01f27cbeaec2f5"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/domain_bootstrap.rs",
-          "digest": "d4aa41b8da50026484680d3fa6d61a55"
+          "digest": "4ea1123129009b278d382f6bdd282598"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/engine_tests.rs",
-          "digest": "84db657760969397bd83325de081f4d9"
+          "digest": "0637aec00db4a281098f0c265de1fd04"
         },
         {
           "role": "implementation",
@@ -79,7 +79,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/lib.rs",
-          "digest": "9ce6f1924c08932e2e780c2d0c060661"
+          "digest": "4fff295f24cadd18be1fce6dced98eb2"
         },
         {
           "role": "implementation",
@@ -184,7 +184,7 @@
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/journal.rs",
-          "digest": "9beb0cb7392818ea16c36447440d608c"
+          "digest": "82ae2de22639ae345e3021e0ff2fd2e1"
         },
         {
           "role": "implementation",
@@ -227,6 +227,11 @@
           "digest": "a00f768b62f9d73420c0e9b849352752"
         }
       ]
+    },
+    {
+      "fingerprint": "44aa7d6b380d6b5c607cb9cc6faacefe",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "5aaca11c11774eb2b274720c2c0a9a5a",

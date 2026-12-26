@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "4e70dcb6599f053e6624f05ab018ac0b",
+      "fingerprint": "ffd1cd1f592a90baad054b21b7bb54bd",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -39,7 +39,7 @@
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/metrics_fold.rs",
-          "digest": "3ac4dcc40c77c05dd4b3f05d5d0197ea"
+          "digest": "9c9d6c97fe8a3fd28ffbb735306dbeed"
         },
         {
           "role": "implementation",
@@ -72,6 +72,11 @@
           "digest": "aacd4d2bdade350dbe12db27c3252665"
         }
       ]
+    },
+    {
+      "fingerprint": "4e70dcb6599f053e6624f05ab018ac0b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "3135c51fdeadbfcbecc5a4e1a225e145",
