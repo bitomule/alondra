@@ -9,7 +9,7 @@ use super::input::TextInput;
 use super::md::{self, str_width, truncate, Block, Kind, Target, TargetKind};
 use super::pictures::Host;
 use super::{sheet, App};
-use alondra_view_model::{Item, MapBlock, MapKind, MapMark, MapNode, SheetChange, SheetLine, SheetPartKind, SpecMap, View};
+use alondra_view_model::{Item, MapBlock, MapDiff, MapDiffKind, MapKind, MapMark, MapNode, SheetChange, SheetLine, SheetPartKind, SpecMap, View};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
@@ -38,6 +38,8 @@ pub struct MapState {
     tree_top: usize,
     /// Below `WIDE` columns: the detail is on screen instead of the tree.
     pub reading: bool,
+    /// The detail shows the diff of the selected node instead of its spec.
+    pub diff: bool,
     /// Whether the last frame had room for the tree and the detail together.
     pub wide: bool,
     pub find: Option<MapFind>,
@@ -143,6 +145,7 @@ impl MapState {
             let nearest = self.ancestors.iter().rev().find(|id| map.node(id).is_some()).cloned();
             self.selected = nearest.or_else(|| map.node(&map.selected).map(|node| node.id.clone())).or_else(|| map.nodes.first().map(|node| node.id.clone())).unwrap_or_default();
             self.scroll = 0;
+            self.diff = false;
         }
         self.remember_ancestors(map);
     }
@@ -151,6 +154,7 @@ impl MapState {
         if self.selected != id {
             self.selected = id.to_owned();
             self.scroll = 0;
+            self.diff = false;
         }
         self.remember_ancestors(map);
     }
@@ -495,10 +499,56 @@ fn draw_tree(f: &mut Frame, map: &SpecMap, state: &mut MapState, area: Rect, foc
     f.render_widget(Paragraph::new(lines), area);
 }
 
-fn draw_detail(f: &mut Frame, app: &mut App, map: &SpecMap, area: Rect) {
+/// The lines of a diff, each one and every row it wraps to starting with its symbol.
+fn diff_lines(diff: &MapDiff, width: usize) -> Vec<Line<'static>> {
+    diff.lines.iter().flat_map(|line| {
+        let color = match line.kind {
+            MapDiffKind::Added => Color::Green,
+            MapDiffKind::Removed => Color::Red,
+            MapDiffKind::Context => Color::Reset,
+            _ => DIM,
+        };
+        let style = Style::new().fg(color);
+        md::hard_wrap(&line.text.replace('\t', "    "), width, Span::styled(format!("{} ", line.symbol), style), style)
+    }).collect()
+}
+
+/// The row «Spec   Diff» over the detail of a node that holds a diff; returns the room left under it.
+fn draw_diff_tabs(f: &mut Frame, diff: &MapDiff, shown: bool, area: Rect) -> Rect {
+    let [tabs, rest] = Layout::vertical([Constraint::Length(1), Constraint::Min(1)]).areas(area);
+    let style = |current: bool| if current { Style::new().fg(ACCENT).add_modifier(Modifier::BOLD | Modifier::UNDERLINED) } else { Style::new().fg(DIM) };
+    f.render_widget(Paragraph::new(Line::from(vec![Span::raw(" "), Span::styled("Spec", style(!shown)), Span::raw("   "), Span::styled(diff.label.clone(), style(shown))])), tabs);
+    rest
+}
+
+fn draw_more(f: &mut Frame, state: &MapState, area: Rect) {
+    if state.detail_total > state.detail_h && state.scroll + state.detail_h < state.detail_total {
+        let hint = Line::from(Span::styled(tr!(" ↓ more ", " ↓ más "), Style::new().fg(DIM)));
+        f.render_widget(Paragraph::new(hint).right_aligned(), Rect { y: area.bottom().saturating_sub(1), height: 1, ..area });
+    }
+}
+
+fn draw_detail(f: &mut Frame, app: &mut App, map: &SpecMap, mut area: Rect) {
     let Some(shell) = app.shell.as_mut() else { return };
     let state = &mut shell.map;
     let Some(node) = state.node(map) else { return };
+    if let Some(diff) = &node.diff {
+        area = draw_diff_tabs(f, diff, state.diff, area);
+        if state.diff {
+            let lines = diff_lines(diff, usize::from(area.width).saturating_sub(2));
+            state.detail_h = usize::from(area.height);
+            state.detail_total = lines.len();
+            state.scroll = state.scroll.min(state.detail_total.saturating_sub(state.detail_h));
+            let visible: Vec<Line> = lines.into_iter().skip(state.scroll).take(state.detail_h).map(|line| {
+                let mut spans = vec![Span::raw(" ")];
+                spans.extend(line.spans);
+                Line::from(spans)
+            }).collect();
+            f.render_widget(Paragraph::new(visible), area);
+            draw_more(f, state, area);
+            return;
+        }
+    }
     let mut blocks = detail_blocks(node, app.pictures.graphics());
     let width = usize::from(area.width).saturating_sub(2);
     app.pictures.arrange(&mut blocks, width, Host::Detail);
@@ -515,10 +565,7 @@ fn draw_detail(f: &mut Frame, app: &mut App, map: &SpecMap, area: Rect) {
     f.render_widget(Paragraph::new(visible), area);
     md::hyperlinks(f.buffer_mut(), area, &blocks, app.hyperlinks);
     app.pictures.draw(f, &places, state.scroll, Rect { x: area.x + 1, width: width as u16, ..area }.intersection(area));
-    if state.detail_total > state.detail_h && state.scroll + state.detail_h < state.detail_total {
-        let hint = Line::from(Span::styled(tr!(" ↓ more ", " ↓ más "), Style::new().fg(DIM)));
-        f.render_widget(Paragraph::new(hint).right_aligned(), Rect { y: area.bottom().saturating_sub(1), height: 1, ..area });
-    }
+    draw_more(f, state, area);
 }
 
 pub(super) fn draw_map(f: &mut Frame, app: &mut App, area: Rect) {
@@ -632,6 +679,7 @@ pub enum MapMove {
     Out,
     Enter,
     Next,
+    Diff,
 }
 
 /// Whether the detail of `node` holds something `o` opens.
@@ -676,6 +724,10 @@ impl App {
                 }
             }
             MapMove::Next => state.search_next(map),
+            MapMove::Diff => {
+                state.diff = !state.diff;
+                state.scroll = 0;
+            }
         }
     }
 
