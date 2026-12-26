@@ -80,6 +80,8 @@ impl App {
             chips.iter().any(|c| c.upload == super::dropped::Upload::Sending)
         };
         self.updated.actions_out > 0
+            || self.spec.editor.is_some()
+            || !self.spec.saves.is_empty()
             || self.composer.as_ref().is_some_and(|c| sending(&c.chips))
     }
 

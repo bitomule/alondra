@@ -1,4 +1,4 @@
-<!-- input rust 2f96e4941ce817cc3d7871c95207cc731ba17c3821138c49ec0c9f440eb93712 -->
+<!-- input rust 0a3d813f30fef8f074bdeb8dc313f635a194e619539c8fe021ecebf283fcdb27 -->
 <!-- input agent-host 6c1d3a28ff37edd985ead260697cbec4b58d011f57ced48ddfc89e799fe7bdbf -->
 <!-- input swift 5e3a984143a16160bef20b810ed7bb645d3a71727de7dbe6d105fead2661a976 -->
 <!-- input node f62c4c8cd4cc1614d8ec6c8e7989c589f9756c982fa5e76326c62251c71ec1bb -->
@@ -38239,6 +38239,33 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+````
+
+#### MIT
+
+Used by: tui-textarea-2 0.14.1
+
+````text
+The MIT License
+
+Copyright (c) 2022 rhysd
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR
+THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ````
 
 #### MIT OR Apache-2.0

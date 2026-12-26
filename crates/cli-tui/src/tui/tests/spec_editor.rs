@@ -1,0 +1,743 @@
+// implements: task-specs-screen
+//! The terminal's editor of spec files, driven by keys over an invented Probata project. The check
+//! of the text is held until a test releases it, and nothing reaches a daemon.
+use super::screens::rendered;
+use super::spec_colors::{line_styles, Kind, Open, COMMENT, KEY, KEYWORD, QUOTE, REFERENCE, TABLE, TAG};
+use super::spec_editor::EDITABLE_BYTES;
+use super::spec_map_tests::{action, opened, plan_map, plan_value, plan_view_of, press, type_text};
+use super::*;
+use crate::i18n::Lang;
+use alondra_view_model as views;
+use alondra_view_model::spec_editor::{preview_key, SpecFileText, PROBATA_VERSION};
+use alondra_view_model::VIEWS_PROTOCOL;
+use ratatui::style::Color;
+use serde_json::json;
+
+const PROJECT: &str = "specs/probata.toml";
+const REFUNDS: &str = "specs/billing/refunds.feature";
+const RECEIPTS: &str = "specs/billing/receipts.feature";
+const DECISION: &str = "specs/billing/adr/hold-payments.md";
+
+const PROJECT_TEXT: &str = "# The methods of the project.\n[method.unit]\n\n[method.look]\n";
+const REFUNDS_TEXT: &str = "@spec:billing.refunds
+Feature: Refunds
+  A paid order can be refunded.
+
+  @unit @id:full @decision:hold-payments
+  Scenario: Refund in full
+    Given a paid order
+    When it is refunded
+    Then the buyer gets the money
+
+  @unit @id:part
+  Scenario: Part of an order
+    Given a paid order
+    When part of it is refunded
+    Then the buyer gets that part
+
+  @unit @id:two
+  Scenario: Two refunds
+    Given a paid order
+    When two refunds arrive
+    Then only one is paid
+";
+const RECEIPTS_TEXT: &str = "@spec:billing.receipts
+Feature: Receipts
+  Every refund has a receipt.
+
+  @unit @id:sent
+  Scenario: A receipt is sent
+    Given a refunded order
+    When the refund is paid
+    Then a receipt is sent
+";
+const DECISION_TEXT: &str = "---\ntitle: Hold the payment\n---\n## Context\n\nThe shop holds it.\n";
+
+fn file(path: &str, text: &str) -> SpecFileText {
+    SpecFileText { path: path.into(), text: text.into(), from: format!("from-{path}"), edited: false, stale: false, removed: false }
+}
+
+fn project() -> Vec<SpecFileText> {
+    vec![file(REFUNDS, REFUNDS_TEXT), file(PROJECT, PROJECT_TEXT), file(RECEIPTS, RECEIPTS_TEXT), file(DECISION, DECISION_TEXT)]
+}
+
+fn part(part: usize, parts: usize, files: Vec<SpecFileText>) -> SpecFilesPart {
+    SpecFilesPart {
+        protocol: VIEWS_PROTOCOL, data_epoch: "epoch".into(), task: "t-1".into(), part, parts, edit_version: None,
+        probata: PROBATA_VERSION.into(), specs_dir: "specs".into(), read_only: false, files,
+    }
+}
+
+fn deliver(app: &mut App, files: SpecFilesPart) {
+    let open = app.spec.editor.as_ref().expect("the editor is open").open;
+    app.on_msg(Msg::SpecPart { open, result: Ok(Box::new(files)) });
+}
+
+fn release(app: &mut App) {
+    while !app.spec.held.is_empty() {
+        for job in std::mem::take(&mut app.spec.held) {
+            app.on_msg(Msg::SpecChecked(Box::new(job.run())));
+        }
+    }
+}
+
+/// The editor on `path` at `line`, opened from the map of a plan that waits, with the whole project
+/// read and checked.
+fn editing_with(lang: Lang, path: &str, line: u32, at_end: bool, files: Vec<SpecFileText>) -> App {
+    let mut app = opened(lang);
+    app.open_spec_editor("t-1", path, line, at_end);
+    deliver(&mut app, part(0, 1, files));
+    release(&mut app);
+    app
+}
+
+fn editing(line: u32, at_end: bool) -> App {
+    let app = editing_with(Lang::En, REFUNDS, line, at_end, project());
+    assert!(app.spec.editor.as_ref().unwrap().problems.is_empty(), "the fixture is a sound project: {:?}", app.spec.editor.as_ref().unwrap().problems);
+    app
+}
+
+fn control(app: &mut App, key: char) -> Flow {
+    app.on_key(KeyEvent::new(KeyCode::Char(key), KeyModifiers::CONTROL))
+}
+
+fn path(app: &App) -> String {
+    app.spec.editor.as_ref().and_then(|editor| editor.file()).map(|file| file.path.clone()).expect("a file is on screen")
+}
+
+fn text(app: &App) -> String {
+    app.spec.editor.as_ref().and_then(|editor| editor.file()).map(|file| file.text()).expect("a file is on screen")
+}
+
+fn line(app: &App, row: usize) -> String {
+    text(app).split('\n').nth(row).unwrap_or_default().to_owned()
+}
+
+fn cursor(app: &App) -> (usize, usize) {
+    app.spec.editor.as_ref().and_then(|editor| editor.file()).map(|file| file.cursor()).expect("a file is on screen")
+}
+
+fn offered(app: &App) -> Vec<String> {
+    let editor = app.spec.editor.as_ref().unwrap();
+    editor.matching().iter().map(|(label, _)| label.clone()).collect()
+}
+
+fn problems(app: &App) -> Vec<(String, u32)> {
+    app.spec.editor.as_ref().unwrap().problems_shown().iter().map(|problem| (problem.path.clone(), problem.line)).collect()
+}
+
+fn requests(app: &App) -> usize {
+    app.spawned.borrow().len() + app.posted.borrow().len()
+}
+
+fn sent(app: &App) -> Vec<Value> {
+    app.posted.borrow().iter().map(|(_, request)| request.clone()).collect()
+}
+
+fn confirm(app: &mut App, version: u64) {
+    let id = app.spec.saves.iter().find(|save| save.sending).expect("a save is on its way").id;
+    app.on_msg(Msg::SpecSaved { id, result: Ok(json!({"outcome": "applied", "stamp": "Saved", "revision": version, "edit_version": version})) });
+}
+
+// spec: task-specs-screen/spec-editor/announces-the-editor [unit]
+#[test]
+fn the_terminal_announces_the_editor_beside_the_map() {
+    let service: views::Service = serde_json::from_value(json!({"version": "1", "views_protocol": {"min": 1, "max": 1}, "capabilities": ["probata_map", "spec_editor"]})).unwrap();
+    let announced = crate::client::announced_capabilities(Some(&service)).query();
+    for capability in ["probata_map", "spec_editor"] {
+        assert!(announced.split(',').any(|name| name == capability), "{announced}");
+    }
+}
+
+// spec: task-specs-screen/spec-editor/opens-the-text-of-the-task [unit]
+#[test]
+fn each_file_opens_with_the_text_alondra_sends_for_it() {
+    let mut edited = file(RECEIPTS, "Feature: Edited by the user\n");
+    edited.edited = true;
+    let files = vec![file(REFUNDS, REFUNDS_TEXT), file(PROJECT, "[method.proposed]\n"), edited];
+    for (wanted, shown) in [(REFUNDS, "Scenario: Refund in full"), (PROJECT, "[method.proposed]"), (RECEIPTS, "Feature: Edited by the user")] {
+        let mut app = editing_with(Lang::En, wanted, 1, false, files.clone());
+        assert_eq!(path(&app), wanted);
+        let screen = rendered(&mut app, 100, 40);
+        assert!(screen.contains(shown), "{screen}");
+    }
+}
+
+// spec: task-specs-screen/spec-editor/a-large-project-opens [unit]
+#[test]
+fn the_user_writes_as_soon_as_the_first_part_arrives_and_problems_wait_for_the_last() {
+    let mut app = opened(Lang::En);
+    app.open_spec_editor("t-1", REFUNDS, 8, true);
+    let broken = REFUNDS_TEXT.replace("    Then the buyer gets the money\n", "");
+    deliver(&mut app, part(0, 2, vec![file(REFUNDS, &broken)]));
+    type_text(&mut app, " today");
+    assert_eq!(line(&app, 7), "    When it is refunded today");
+    assert!(app.spec.held.is_empty(), "nothing is checked before the whole project is here");
+    assert!(problems(&app).is_empty());
+    let screen = rendered(&mut app, 160, 45);
+    assert!(screen.contains("loading the project"), "{screen}");
+
+    deliver(&mut app, part(1, 2, vec![file(PROJECT, PROJECT_TEXT), file(RECEIPTS, RECEIPTS_TEXT), file(DECISION, DECISION_TEXT)]));
+    release(&mut app);
+    assert_eq!(problems(&app), [(REFUNDS.to_owned(), 6)]);
+}
+
+// spec: task-specs-screen/spec-editor/colours [unit]
+#[test]
+fn each_piece_of_a_file_has_a_colour_of_its_own_and_the_text_is_the_files() {
+    fn colour(kind: Kind, source: &str, at_line: &str, piece: &str) -> Option<Color> {
+        let mut open = Open::default();
+        for line in source.lines() {
+            let styles = line_styles(kind, line, &mut open);
+            assert_eq!(styles.len(), line.chars().count());
+            if line.contains(at_line) {
+                return styles[line[..line.find(piece).unwrap()].chars().count()].fg;
+            }
+        }
+        panic!("no line holds {at_line}");
+    }
+    let feature = "@unit\nFeature: Refunds\n  # A note.\n  Scenario: Full\n    Rests on: hold-payments\n    Given a \"paid\" order of [[part]]\n      | amount |\n";
+    let pieces = [
+        ("@unit", "@unit", TAG), ("Feature:", "Feature:", KEYWORD), ("Rests on:", "Rests on:", KEY), ("amount", "|", TABLE),
+        ("Given", "\"paid\"", QUOTE), ("Given", "[[part]]", REFERENCE), ("# A note", "#", COMMENT),
+    ];
+    for (at_line, piece, wanted) in pieces {
+        assert_eq!(colour(Kind::Feature, feature, at_line, piece), Some(wanted), "{piece}");
+    }
+    let mut distinct: Vec<String> = pieces.iter().map(|(_, _, colour)| format!("{colour:?}")).collect();
+    distinct.sort();
+    distinct.dedup();
+    assert_eq!(distinct.len(), pieces.len());
+    let toml = "# A comment.\n[method.unit]\nuses = \"bazel/test\"\n";
+    for (at_line, piece, wanted) in [("# A", "#", COMMENT), ("[method", "[", TAG), ("uses", "uses", KEY), ("uses", "\"bazel", QUOTE)] {
+        assert_eq!(colour(Kind::Toml, toml, at_line, piece), Some(wanted), "{piece}");
+    }
+    for (at_line, piece, wanted) in [("---", "---", TAG), ("title", "title", KEY), ("title", "Hold", TAG), ("## Context", "##", KEYWORD)] {
+        assert_eq!(colour(Kind::Decision, DECISION_TEXT, at_line, piece), Some(wanted), "{piece}");
+    }
+
+    for (wanted, source) in [(REFUNDS, REFUNDS_TEXT), (PROJECT, PROJECT_TEXT), (DECISION, DECISION_TEXT)] {
+        let mut app = editing_with(Lang::En, wanted, 1, false, project());
+        let screen = rendered(&mut app, 100, 40);
+        for line in source.lines() {
+            assert!(screen.contains(line.trim_end()), "lacks «{line}»:\n{screen}");
+        }
+    }
+}
+
+// spec: task-specs-screen/spec-editor/writing [unit]
+#[test]
+fn the_editor_writes_as_an_editor_does() {
+    let mut app = editing(7, true);
+    press(&mut app, KeyCode::Enter);
+    type_text(&mut app, "And");
+    assert_eq!(line(&app, 7), "    And");
+
+    let mut app = editing(7, true);
+    press(&mut app, KeyCode::Enter);
+    let copied = "one \"quoted\"\n\ttwo 'single'\nthree\t\"tabbed\"";
+    app.on_paste(copied);
+    assert!(text(&app).contains(copied), "{}", text(&app));
+
+    let mut app = editing(7, true);
+    type_text(&mut app, "refund");
+    control(&mut app, 'k');
+    let after = text(&app);
+    control(&mut app, 'z');
+    control(&mut app, 'z');
+    assert_eq!(text(&app), REFUNDS_TEXT);
+    control(&mut app, 'y');
+    control(&mut app, 'y');
+    assert_eq!(text(&app), after);
+
+    let mut app = editing(7, false);
+    rendered(&mut app, 100, 20);
+    let start = cursor(&app);
+    for (key, moved) in [(KeyCode::Right, (start.0, start.1 + 1)), (KeyCode::Left, start), (KeyCode::Down, (start.0 + 1, start.1)),
+        (KeyCode::Up, start), (KeyCode::Home, (start.0, 0)), (KeyCode::End, (start.0, "    Given a paid order".len()))]
+    {
+        press(&mut app, key);
+        assert_eq!(cursor(&app), moved, "{key:?}");
+    }
+    press(&mut app, KeyCode::PageDown);
+    assert!(cursor(&app).0 > start.0 + 1);
+    press(&mut app, KeyCode::PageUp);
+    assert_eq!(cursor(&app).0, start.0);
+    assert_eq!(text(&app), REFUNDS_TEXT);
+
+    let mut app = editing(7, false);
+    control(&mut app, 'f');
+    type_text(&mut app, "refunded");
+    assert_eq!(cursor(&app).0, 7);
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(cursor(&app).0, 13);
+    assert_eq!(text(&app), REFUNDS_TEXT);
+
+    let mut app = editing(7, true);
+    press(&mut app, KeyCode::Char('q'));
+    assert_eq!(line(&app, 6), "    Given a paid orderq");
+}
+
+// spec: task-specs-screen/spec-editor/problems-as-you-write [unit]
+#[test]
+fn a_problem_shows_on_its_line_and_ctrl_n_goes_to_the_next_one() {
+    for (lang, count) in [(Lang::En, "1 error"), (Lang::Es, "1 error")] {
+        let mut app = editing_with(lang, REFUNDS, 9, false, project());
+        control(&mut app, 'k');
+        release(&mut app);
+        assert_eq!(problems(&app), [(REFUNDS.to_owned(), 6)]);
+        control(&mut app, 'n');
+        assert_eq!(cursor(&app).0, 5);
+        let message = app.spec.editor.as_ref().unwrap().problems[0].message.clone();
+        let screen = rendered(&mut app, 160, 45);
+        assert!(screen.contains(count), "{screen}");
+        assert!(screen.lines().any(|row| row.contains("!") && row.contains("Scenario: Refund in full")), "{screen}");
+        assert!(screen.contains(&format!("! {message}")), "{screen}");
+    }
+
+    let mut app = editing(9, false);
+    control(&mut app, 'k');
+    control(&mut app, 'o');
+    type_text(&mut app, "receipts");
+    press(&mut app, KeyCode::Enter);
+    app.on_key(KeyEvent::new(KeyCode::End, KeyModifiers::CONTROL));
+    press(&mut app, KeyCode::Up);
+    control(&mut app, 'k');
+    release(&mut app);
+    assert_eq!(problems(&app).len(), 2, "{:?}", problems(&app));
+    control(&mut app, 'n');
+    let first = path(&app);
+    control(&mut app, 'n');
+    let second = path(&app);
+    assert_ne!(first, second, "Ctrl+N reaches the problem of the other file");
+
+    let mut app = editing(9, false);
+    control(&mut app, 'k');
+    release(&mut app);
+    press(&mut app, KeyCode::Up);
+    press(&mut app, KeyCode::End);
+    press(&mut app, KeyCode::Enter);
+    type_text(&mut app, "Then the buyer gets the money");
+    release(&mut app);
+    assert!(problems(&app).is_empty(), "{:?}", problems(&app));
+    let screen = rendered(&mut app, 160, 45);
+    assert!(!screen.contains("1 error"), "{screen}");
+}
+
+// spec: task-specs-screen/spec-editor/one-check-per-change [unit]
+#[test]
+fn writing_never_waits_for_a_check_and_only_the_latest_text_is_checked_after_it() {
+    let mut app = editing(9, false);
+    control(&mut app, 'k');
+    assert_eq!(app.spec.held.len(), 1);
+    press(&mut app, KeyCode::Up);
+    press(&mut app, KeyCode::End);
+    press(&mut app, KeyCode::Enter);
+    let written = format!("Then the buyer gets {}", "x".repeat(80));
+    assert_eq!(written.chars().count(), 100);
+    type_text(&mut app, &written);
+    assert_eq!(app.spec.held.len(), 1, "one check at a time");
+    let screen = rendered(&mut app, 160, 45);
+    assert!(screen.contains(&written), "{screen}");
+
+    let old = app.spec.held.pop().unwrap();
+    app.on_msg(Msg::SpecChecked(Box::new(old.run())));
+    assert!(problems(&app).is_empty(), "what the old text had is not shown: {:?}", problems(&app));
+    assert_eq!(app.spec.held.len(), 1);
+    assert!(app.spec.held[0].sources.iter().any(|(path, text)| path == REFUNDS && text.contains(&written)));
+    release(&mut app);
+    for key in [KeyCode::Up, KeyCode::Down, KeyCode::Left, KeyCode::Home, KeyCode::End] {
+        press(&mut app, key);
+    }
+    assert!(app.spec.held.is_empty(), "moving the cursor checks nothing");
+}
+
+// spec: task-specs-screen/spec-editor/no-message-per-key [unit]
+#[test]
+fn writing_completing_explaining_and_going_to_a_definition_send_nothing() {
+    let mut app = editing(10, false);
+    let before = requests(&app);
+    type_text(&mut app, "@lo");
+    press(&mut app, KeyCode::Enter);
+    type_text(&mut app, &" words".repeat(34));
+    for _ in 0..5 {
+        press(&mut app, KeyCode::Up);
+    }
+    press(&mut app, KeyCode::End);
+    release(&mut app);
+    control(&mut app, 'g');
+    assert_eq!(path(&app), DECISION);
+    control(&mut app, 'b');
+    assert_eq!(requests(&app), before);
+}
+
+// spec: task-specs-screen/spec-editor/completion [unit]
+#[test]
+fn the_editor_offers_what_probata_says_can_go_there() {
+    let mut app = editing(10, false);
+    type_text(&mut app, "@");
+    let all = offered(&app);
+    for wanted in ["unit", "look", "decision:", "id:", "spec:"] {
+        assert!(all.iter().any(|label| label == wanted), "{all:?}");
+    }
+    let screen = rendered(&mut app, 100, 30);
+    assert!(screen.contains("verification method"), "{screen}");
+    type_text(&mut app, "loo");
+    assert_eq!(offered(&app), ["look"]);
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(line(&app, 9), "@look");
+    assert!(app.spec.editor.as_ref().unwrap().completions.is_none());
+
+    let mut app = editing(10, false);
+    type_text(&mut app, "@loo");
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(line(&app, 9), "@look");
+
+    let mut app = editing(10, false);
+    type_text(&mut app, "@decision:");
+    assert_eq!(offered(&app), ["hold-payments"]);
+    let screen = rendered(&mut app, 100, 30);
+    assert!(screen.contains("Hold the payment"), "{screen}");
+    press(&mut app, KeyCode::Esc);
+    assert!(app.spec.editor.as_ref().is_some_and(|editor| editor.completions.is_none()), "Esc closes the list only");
+    assert_eq!(line(&app, 9), "@decision:");
+
+    let mut app = editing(7, true);
+    type_text(&mut app, " [[");
+    let all = offered(&app);
+    assert!(all.iter().any(|label| label == "full"), "{all:?}");
+}
+
+// spec: task-specs-screen/spec-editor/completion-on-request [unit]
+#[test]
+fn ctrl_space_offers_the_keys_of_a_description_or_says_there_is_nothing() {
+    let mut app = editing(6, true);
+    press(&mut app, KeyCode::Enter);
+    control(&mut app, ' ');
+    let all = offered(&app);
+    assert!(all.iter().any(|label| label == "Rests on:"), "{all:?}");
+
+    let mut app = editing_with(Lang::En, PROJECT, 1, false, project());
+    control(&mut app, ' ');
+    let screen = rendered(&mut app, 100, 30);
+    assert!(screen.contains("There is nothing to complete here"), "{screen}");
+}
+
+// spec: task-specs-screen/spec-editor/explanation [unit]
+#[test]
+fn the_decision_under_the_cursor_is_explained() {
+    let mut app = editing(5, true);
+    let screen = rendered(&mut app, 100, 30);
+    for wanted in ["ADR billing/hold-payments (accepted)", "Hold the payment"] {
+        assert!(screen.contains(wanted), "{screen}");
+    }
+}
+
+// spec: task-specs-screen/spec-editor/definition [unit]
+#[test]
+fn ctrl_g_goes_to_the_definition_and_ctrl_b_comes_back() {
+    let mut app = editing(7, true);
+    type_text(&mut app, "!");
+    press(&mut app, KeyCode::Up);
+    press(&mut app, KeyCode::Up);
+    press(&mut app, KeyCode::End);
+    let (here, changed) = (cursor(&app), text(&app));
+    control(&mut app, 'g');
+    assert_eq!((path(&app).as_str(), cursor(&app).0), (DECISION, 0));
+    control(&mut app, 'b');
+    assert_eq!((path(&app).as_str(), cursor(&app), text(&app)), (REFUNDS, here, changed));
+}
+
+// spec: task-specs-screen/spec-editor/any-file [unit]
+#[test]
+fn ctrl_o_opens_any_spec_file_with_the_edited_ones_first() {
+    let mut app = editing(7, true);
+    type_text(&mut app, "!");
+    control(&mut app, 'o');
+    let listed: Vec<usize> = {
+        let editor = app.spec.editor.as_ref().unwrap();
+        editor.listed(&app.spec.saves).iter().map(|(index, _)| *index).collect()
+    };
+    assert_eq!(listed.len(), 4);
+    assert_eq!(app.spec.editor.as_ref().unwrap().files[listed[0]].path, REFUNDS);
+    let screen = rendered(&mut app, 100, 30);
+    for wanted in [PROJECT, RECEIPTS, DECISION, "● edited"] {
+        assert!(screen.contains(wanted), "{screen}");
+    }
+    type_text(&mut app, "recei");
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(path(&app), RECEIPTS);
+    control(&mut app, 'o');
+    type_text(&mut app, "refunds");
+    press(&mut app, KeyCode::Enter);
+    assert!(text(&app).contains("a paid order!"));
+}
+
+// spec: task-specs-screen/spec-editor/too-large [unit]
+#[test]
+fn a_file_over_128_kib_is_only_read() {
+    let large = format!("{}{}", format!("{}\n", "#".repeat(99)).repeat(1310), "#".repeat(73));
+    assert_eq!(large.len(), EDITABLE_BYTES + 1);
+    let mut app = editing_with(Lang::Es, RECEIPTS, 1, false, vec![file(RECEIPTS, &large)]);
+    app.on_key(KeyEvent::new(KeyCode::End, KeyModifiers::CONTROL));
+    type_text(&mut app, "x");
+    app.on_paste("y");
+    control(&mut app, 'k');
+    assert_eq!(text(&app), large);
+    let screen = rendered(&mut app, 160, 45);
+    assert!(screen.contains("Este fichero pasa de 128 KiB: aquí solo se puede leer"), "{screen}");
+    assert!(screen.contains("1311 "), "{screen}");
+}
+
+// spec: task-specs-screen/spec-editor/leaving-saves [unit]
+#[test]
+fn leaving_sends_the_changed_files_and_nothing_else() {
+    for leaves in ["esc", "preview", "quit"] {
+        let mut app = editing(7, true);
+        type_text(&mut app, "!");
+        control(&mut app, 'o');
+        type_text(&mut app, "receipts");
+        press(&mut app, KeyCode::Enter);
+        type_text(&mut app, "?");
+        let flow = match leaves {
+            "esc" => app.on_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)),
+            "preview" => control(&mut app, 'p'),
+            _ => control(&mut app, 'c'),
+        };
+        assert!(app.spec.editor.is_none(), "{leaves}");
+        assert_eq!(matches!(flow, Flow::Quit), leaves == "quit");
+
+        app.open_spec_editor("t-1", REFUNDS, 1, false);
+        deliver(&mut app, part(0, 1, project()));
+        assert!(text(&app).contains("a paid order!"), "{leaves}: the text waiting to be saved is shown");
+        press(&mut app, KeyCode::Esc);
+
+        let (_tx, rx) = mpsc::sync_channel(1);
+        let mut macs = vec![(app, rx)];
+        if leaves == "quit" {
+            assert!(!quits(&mut macs, 0), "the app waits for the saves");
+        }
+        confirm(&mut macs[0].0, 1);
+        confirm(&mut macs[0].0, 2);
+        if leaves == "quit" {
+            assert!(finishes_quit(&mut macs, 0));
+        }
+        let app = &macs[0].0;
+        let saved: Vec<(String, String)> = sent(app).iter().map(|request| (
+            request["action_id"].as_str().unwrap_or_default().to_owned(),
+            request["input"]["fields"]["path"].as_str().unwrap_or_default().to_owned(),
+        )).collect();
+        assert_eq!(saved.len(), 2, "{leaves}: {saved:?}");
+        assert!(saved[0].0.starts_with("spec_text:t-1@0") && saved[1].0.starts_with("spec_text:t-1@1"), "{saved:?}");
+        assert_eq!([saved[0].1.as_str(), saved[1].1.as_str()], [REFUNDS, RECEIPTS]);
+        assert!(app.spec.saves.is_empty());
+        assert_eq!(app.view_navigation.last() == Some(&preview_key("t-1")), leaves == "preview", "{leaves}");
+    }
+}
+
+// spec: task-specs-screen/spec-editor/nothing-changed [unit]
+#[test]
+fn leaving_without_changes_saves_nothing() {
+    let mut app = editing(7, true);
+    let before = requests(&app);
+    type_text(&mut app, "refund");
+    control(&mut app, 'z');
+    press(&mut app, KeyCode::Esc);
+    assert!(app.spec.editor.is_none());
+    assert!(app.spec.saves.is_empty());
+    assert_eq!(requests(&app), before);
+}
+
+// spec: task-specs-screen/spec-editor/save-that-does-not-arrive [unit]
+#[test]
+fn a_save_that_does_not_arrive_is_kept_sent_again_and_asked_about_on_quit() {
+    let mut app = editing_with(Lang::Es, REFUNDS, 7, true, project());
+    type_text(&mut app, "!");
+    press(&mut app, KeyCode::Esc);
+    let screen = rendered(&mut app, 160, 40);
+    assert!(screen.contains("COMPONENTES"), "the map shows at once:\n{screen}");
+    let id = app.spec.saves[0].id;
+    app.on_msg(Msg::SpecSaved { id, result: Err(Delivery::Unanswered) });
+    assert!(app.spec.saves[0].text.contains("a paid order!"));
+
+    let (_tx, rx) = mpsc::sync_channel(1);
+    let mut macs = vec![(app, rx)];
+    assert!(!quits(&mut macs, 0));
+    let app = &mut macs[0].0;
+    assert_eq!(app.modal.as_ref().map(|modal| modal.body.as_str()), Some("Tu edición no se ha guardado. ¿Salir y perderla?"));
+    app.modal = None;
+    app.mac_answered();
+    let requests = sent(app);
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[0], requests[1], "the same command goes again");
+}
+
+// spec: task-specs-screen/spec-editor/changed-in-another-terminal [unit]
+#[test]
+fn a_save_over_an_edit_of_another_terminal_asks_which_text_to_keep() {
+    for choice in ['1', '2'] {
+        let mut app = editing_with(Lang::Es, REFUNDS, 7, true, project());
+        type_text(&mut app, "!");
+        press(&mut app, KeyCode::Esc);
+        let id = app.spec.saves[0].id;
+        app.on_msg(Msg::SpecSaved { id, result: Ok(json!({"outcome": "rejected", "field": "text", "code": "stale_edit", "message": "stale"})) });
+        let mut current = part(0, 1, vec![file(REFUNDS, "Feature: From the other terminal\n")]);
+        current.edit_version = Some(4);
+        current.files[0].from = "their-from".into();
+        app.on_msg(Msg::SpecCurrent { id, result: Ok(Box::new(current)) });
+        let screen = rendered(&mut app, 100, 30);
+        for wanted in ["Has cambiado esta edición en otra terminal", "Quedarme con este texto", "Quedarme con el otro"] {
+            assert!(screen.contains(wanted), "{screen}");
+        }
+        press(&mut app, KeyCode::Char(choice));
+        assert!(app.spec.conflict.is_none());
+        let requests = sent(&app);
+        if choice == '1' {
+            assert_eq!(requests.len(), 2);
+            assert!(requests[1]["action_id"].as_str().is_some_and(|id| id.starts_with("spec_text:t-1@4")), "{}", requests[1]);
+            assert!(requests[1]["input"]["fields"]["text"].as_str().is_some_and(|text| text.contains("a paid order!")));
+            assert_eq!(requests[1]["input"]["fields"]["from"], "their-from");
+        } else {
+            assert_eq!(requests.len(), 1, "the other text stays in the edit");
+            assert!(app.spec.saves.is_empty());
+        }
+    }
+}
+
+// spec: task-specs-screen/spec-editor/specs-changed-meanwhile [unit]
+#[test]
+fn the_editor_says_that_the_original_changed_and_still_writes() {
+    let mut stale = file(REFUNDS, REFUNDS_TEXT);
+    stale.edited = true;
+    stale.stale = true;
+    let mut app = editing_with(Lang::Es, REFUNDS, 7, true, vec![stale]);
+    type_text(&mut app, "!");
+    assert!(text(&app).contains("a paid order!"));
+    let screen = rendered(&mut app, 160, 45);
+    assert!(screen.contains("El original ha cambiado desde que empezaste: esta edición no se puede aplicar"), "{screen}");
+}
+
+// spec: task-specs-screen/spec-editor/another-probata [unit]
+#[test]
+fn with_another_version_of_probata_the_editor_only_writes_and_colours() {
+    for daemon in [PROBATA_VERSION, "0.9.1"] {
+        let same = daemon == PROBATA_VERSION;
+        let mut app = opened(Lang::Es);
+        app.open_spec_editor("t-1", REFUNDS, 10, false);
+        let mut files = project();
+        files[0].text = REFUNDS_TEXT.replace("    Then only one is paid\n", "");
+        let mut answer = part(0, 1, files);
+        answer.probata = daemon.into();
+        deliver(&mut app, answer);
+        release(&mut app);
+        type_text(&mut app, "@");
+        release(&mut app);
+        assert_eq!(!offered(&app).is_empty(), same, "{daemon}");
+        assert_eq!(!problems(&app).is_empty(), same, "{daemon}");
+        let screen = rendered(&mut app, 160, 45);
+        let notice = format!("Esta terminal lleva otra versión de Probata ({PROBATA_VERSION}; Alondra, {daemon}): los errores se verán en la vista previa");
+        assert_eq!(screen.contains(&notice), !same, "{screen}");
+    }
+}
+
+// spec: task-specs-screen/spec-editor/keys-in-the-help [unit]
+#[test]
+fn f1_lists_every_key_of_the_editor_and_comes_back_to_the_same_place() {
+    for lang in [Lang::En, Lang::Es] {
+        let mut app = editing_with(lang, REFUNDS, 7, true, project());
+        let here = cursor(&app);
+        press(&mut app, KeyCode::F(1));
+        let help: String = draw::help_lines(&app, 94).iter().map(|line| format!("{line}\n")).collect();
+        for key in ["←↑↓→", "Home / End", "Ctrl+Home / End", "PgUp / PgDn", "Enter", "Tab", "Backspace / Del", "Ctrl+K", "Ctrl+Z / Ctrl+Y",
+            "Ctrl+F", "Ctrl+Space", "↑↓ Enter Tab", "Ctrl+G / Ctrl+B", "Ctrl+N", "Ctrl+O", "Ctrl+P", "F1", "Esc", "Ctrl+C"]
+        {
+            assert!(help.contains(key), "{key}:\n{help}");
+        }
+        for (_, label) in super::spec_draw::keys() {
+            assert!(help.contains(label), "{label}:\n{help}");
+        }
+        press(&mut app, KeyCode::Esc);
+        assert!(!app.help);
+        assert_eq!((path(&app).as_str(), cursor(&app)), (REFUNDS, here));
+    }
+}
+
+// spec: task-specs-screen/spec-editor/narrow [unit]
+#[test]
+fn the_editor_fits_the_terminal_with_problems_a_long_line_and_a_list_open() {
+    let broken = REFUNDS_TEXT
+        .replace("    Then the buyer gets the money\n", "")
+        .replace("    Then the buyer gets that part\n", "")
+        .replace("    Then only one is paid\n", "")
+        .replace("  A paid order can be refunded.", &format!("  {}", "long ".repeat(40)));
+    for (width, height) in [(160, 45), (80, 24)] {
+        let mut app = editing_with(Lang::En, REFUNDS, 6, true, {
+            let mut files = project();
+            files[0].text = broken.clone();
+            files
+        });
+        assert_eq!(problems(&app).len(), 3, "{:?}", problems(&app));
+        type_text(&mut app, " [[");
+        assert!(!offered(&app).is_empty());
+        let message = app.spec.editor.as_ref().unwrap().problems[0].message.clone();
+        let screen = rendered(&mut app, width, height);
+        let cursor_row = screen.lines().find(|row| row.contains("Scenario: Refund in full [[")).unwrap_or_else(|| panic!("{screen}"));
+        assert!(cursor_row.contains("6 "), "{screen}");
+        for wanted in ["rule", "3 errors", "Esc", message.split_whitespace().next().unwrap()] {
+            assert!(screen.contains(wanted), "lacks «{wanted}» at {width}x{height}:\n{screen}");
+        }
+    }
+}
+
+// spec: task-specs-screen/edits-on-the-map/add-inside [unit]
+#[test]
+fn a_command_that_asks_to_open_the_editor_opens_it_at_the_end_of_that_line() {
+    let mut app = opened(Lang::En);
+    let request = json!({"command_id": "views:1", "action_id": "spec_text:t-1@0~add"});
+    let reply = view_action_result(json!({"outcome": "applied", "stamp": "Added", "open": {"kind": "editor", "path": REFUNDS, "line": 6}}));
+    app.on_msg(Msg::ViewAction { request, result: reply });
+    deliver(&mut app, part(0, 1, project()));
+    assert_eq!((path(&app).as_str(), cursor(&app)), (REFUNDS, (5, "  Scenario: Refund in full".len())));
+}
+
+// spec: task-specs-screen/edits-on-the-map/rename-refused [unit]
+#[test]
+fn a_refused_name_stays_in_its_box() {
+    let mut map = plan_map(Lang::En);
+    let mut rename = action("spec_text:t-1@1~rename", "Rename", "R");
+    rename["input"] = json!({"kind": "text", "placeholder": "Title", "required": true, "multiline": false, "secret": false});
+    for node in map["nodes"].as_array_mut().unwrap().iter_mut().filter(|node| node["id"] == "summary") {
+        node["actions"] = json!([rename.clone()]);
+    }
+    let mut app = super::screens::card_screen(plan_view_of(plan_value(map, Lang::En)), Lang::En);
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Char('R'));
+    type_text(&mut app, "Refunds");
+    press(&mut app, KeyCode::Enter);
+    let request = sent(&app).pop().expect("the name is sent");
+    let reply = view_action_result(json!({"outcome": "rejected", "field": "text", "code": "name_taken", "message": "Another one here already has that name"}));
+    app.on_msg(Msg::ViewAction { request, result: reply });
+    assert_eq!(app.composer.as_ref().map(|composer| composer.input.text()), Some("Refunds".to_owned()));
+}
+
+// spec: task-specs-screen/edits-on-the-map/delivery-with-requested-changes-too [unit]
+#[test]
+fn a_choice_with_a_second_question_sends_only_the_answer_to_it() {
+    let mut value = plan_value(plan_map(Lang::Es), Lang::Es);
+    let approve = &mut value["sections"][0]["items"][0]["actions"][0];
+    approve.as_object_mut().unwrap().remove("option_id");
+    approve["presentation"] = json!("menu");
+    approve["description"] = json!("Tienes una edición de las specs sin aplicar");
+    approve["options"] = json!([{"id": "drop_edit", "label": "Hacer merge y descartarla", "style": "plain", "input": {"kind": "none"},
+        "then": {"title": "Tienes 3 cambios pedidos sin enviar", "options": [{"id": "drop_both", "label": "Hacer merge y descartarlos", "style": "plain", "input": {"kind": "none"}}]}}]);
+    let mut app = super::screens::card_screen(plan_view_of(value), Lang::Es);
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Char('1'));
+    press(&mut app, KeyCode::Char('1'));
+    assert_eq!(app.card_menu.as_ref().map(|menu| menu.title.as_str()), Some("Tienes 3 cambios pedidos sin enviar"));
+    assert!(app.posted.borrow().is_empty(), "nothing is sent yet");
+    press(&mut app, KeyCode::Char('1'));
+    let requests = sent(&app);
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0]["option_id"], "drop_both");
+}

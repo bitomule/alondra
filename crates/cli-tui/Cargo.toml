@@ -17,11 +17,14 @@ crossterm.workspace = true
 image.workspace = true
 libc.workspace = true
 mmdflux.workspace = true
+# implements: task-specs-screen
+probata = { git = "https://github.com/bitomule/probata", rev = "48810cd44cfd359cf470563363b5a752b319fb9f", default-features = false }
 pulldown-cmark = { version = "0.13.4", default-features = false }
 ratatui.workspace = true
 ratatui-image.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tui-textarea-2 = "=0.14.1"
 url = "2.5.7"
 
 [dev-dependencies]
