@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e890088683ff4bba9c9e603dea5c4cc4",
+      "fingerprint": "6cb867674eea023779a51991c926cae9",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -54,7 +54,7 @@
         {
           "role": "code",
           "id": "plugin/skills/spec-design/SKILL.md#Designing the specs of a plan > 5. Write the summary the user reads",
-          "digest": "b1b607313e256a08f7b773caf0a8784a"
+          "digest": "0569b313e8337cab0c875f6db6fff2ad"
         },
         {
           "role": "code",
@@ -77,6 +77,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "e890088683ff4bba9c9e603dea5c4cc4",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a8efb14f9a4d13ad2d2e65b816814ce8",
