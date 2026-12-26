@@ -2,56 +2,76 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "47f34a0c41a57289cba3b1c64c45bf57",
+      "fingerprint": "ceee910f167096e03908fe987717b185",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "task-flow/person-judgment/a-changed-screen-is-judged-again",
-          "digest": "e6650722284ad40a82b8407b1022ad1a7f1371e1f20115b4501b036dbacc7af6"
+          "digest": "a86f907b7084f4d238c0b53e37e528713d923bba9c31b877609aae7cb1413025"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/person-judgment/a-judgment-is-not-written-over-files-the-user-did-not-see",
+          "digest": "6b270762f18fbfb2dd877ffcac43149da635049d1ddf84ed8cb2fe71a9ecd0be"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/person-judgment/a-judgment-that-could-not-be-written-is-written-the-next-time-it-is-needed",
+          "digest": "b5687ba00f80f26fe5a43dc92af0cd76195953c3690590214fb0d59568702616"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/person-judgment/alondra-writes-the-answer-to-the-ledger",
+          "digest": "2411d25a01a3c8e0360da8187f303e2de9e172cdb609919a2c6ef44f3d97bb58"
         },
         {
           "role": "child",
           "id": "task-flow/person-judgment/an-agent-cannot-judge-it",
-          "digest": "97e6d1ff62cee8578379117d4d3f84198eb978da6e294618ad3b6ffe08228765"
+          "digest": "bd94177e0b6aafcd42e1e38c0e72b5de4f5118ef9c63e1aa66fd36a6c8bccf4c"
         },
         {
           "role": "child",
           "id": "task-flow/person-judgment/an-answer-about-an-older-commit",
-          "digest": "ca5047e43e33587211c8bbf73d196cd7c753a235711bac2e85bd7eb85cfab9cb"
+          "digest": "1a152d621aa5333206c8d43c84f9e20576f57e5e583f2f59521149c3ac8e6e9b"
         },
         {
           "role": "child",
           "id": "task-flow/person-judgment/only-what-a-person-judges",
-          "digest": "57945fe49da71a502d42ba697b6649348896356175251b2b648db8c7a1353783"
+          "digest": "1139f04228ed2e53df0d716614f5224564f0aef0a39105c2e6fe331558427087"
         },
         {
           "role": "child",
           "id": "task-flow/person-judgment/the-answer-is-the-record",
-          "digest": "d1025bd18c6c4f0f5d911f76a0039b9802ee149ab9bfadaa9b261ce2cf312c44"
+          "digest": "f07b958f22dce0a8401472cd367108c632c54640fd8053ce8166d93734dd1fc5"
         },
         {
           "role": "child",
           "id": "task-flow/person-judgment/the-card-holds-the-rule-and-its-evidence",
-          "digest": "91f1ba9748384ffe9c4f96479f4937317191a9a6750f004a566504bfe5729b7c"
+          "digest": "9c2531e50a3a49c921eb77ad3e6bbdb225db390b950bef66fe77bba3fdf904d1"
         },
         {
           "role": "child",
           "id": "task-flow/person-judgment/the-delivery-waits",
-          "digest": "09e11142c8682bfb1b5143c1c18a837b922bdc3140eb383da702f99b7fefd643"
+          "digest": "8c9b525fd603e94cdcd36467577c93e784c968b291e69a668ac9de494922f9b9"
         },
         {
           "role": "child",
           "id": "task-flow/person-judgment/words-alone-record-nothing",
-          "digest": "8805654d1b54f1c534728b34cc5a1024feed1f162cd94866de11284089918a4d"
+          "digest": "0eb27cdfebb4d447c19d34147eb70d49cf77840108a8a5608461fc8e32147148"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "088d8c9d1af5c02a0a1499ccdaf3513477850e069db58e87b01fa98c00b04247"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "47f34a0c41a57289cba3b1c64c45bf57",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
