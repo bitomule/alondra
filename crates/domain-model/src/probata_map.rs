@@ -20,6 +20,9 @@ pub struct ProbataMap {
     /// Every spec file the change adds, changes or removes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<ProbataFile>,
+    /// The components the change does not touch, with their specs.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rest: Vec<crate::specs::RestComponent>,
     /// The delivered commit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub commit: Option<String>,
@@ -66,5 +69,6 @@ impl ProbataMap {
             _ => return false,
         };
         found.any(|view| view["ref"] == reference && view["change"] != "removed")
+            || kind == "spec" && self.rest.iter().flat_map(|component| &component.specs).any(|spec| spec.id == reference)
     }
 }

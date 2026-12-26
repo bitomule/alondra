@@ -1,17 +1,19 @@
 @spec:task-specs-screen.requested-changes
 @decision:task-flow/requested-changes-wait-in-alondra
+@decision:spec-cards-open-on-their-summary
 Feature: Changes asked for on the map wait together until they are sent
   While a plan or a final delivery waits for the user, any node of its map, and any passage of the
   card's own text, can carry a change asked of the agent. Each waits in Alondra, shown on its node
   and listed in the summary, until the user sends them all at once as the card's request for
-  changes. Approving with changes still unsent asks first, and so does every button that takes a
-  final delivery as good: marking it as done, merging any of its pull requests, or approving the
-  plan a research delivers. It asks the same in a client that does not draw the map.
+  changes. The card says how many wait and sends them too. Approving with changes still unsent asks
+  first, and so does every button that takes a final delivery as good: marking it as done, merging
+  any of its pull requests, or approving the plan a research delivers. It asks the same in a client
+  that does not draw the map.
 
   @id:action-on-every-node @unit
   Scenario Outline: Every node of a waiting card's map can carry a requested change
     Given <card> of a Probata project that waits for the user, whose map has 12 nodes
-    When its map is built
+    When its specs are opened
     Then each of the 12 nodes holds the action "Request a change" in English and «Pedir un cambio» in Spanish with the key "c"
 
     Examples:
@@ -19,11 +21,22 @@ Feature: Changes asked for on the map wait together until they are sent
       | a plan card      |
       | a final delivery |
 
+  @id:asked-from-the-card @unit
+  Scenario Outline: A waiting card asks for changes and sends them without its map
+    Given <card> of a Probata project that waits for the user, with 2 requested changes
+    When the card is built in Spanish for a client that announces "probata_map"
+    Then it holds no map, it holds the actions «Pedir un cambio» with the key "c" and «Enviar los cambios pedidos» with the key "s", and the line «2 cambios pedidos sin enviar · s los envía»
+
+    Examples:
+      | card             |
+      | a plan card      |
+      | a final delivery |
+
   @id:none-once-answered @unit
-  Scenario: An answered card's map takes no requested change
+  Scenario: An answered card takes no requested change
     Given a plan card the user already approved
-    When its map is built
-    Then no node holds the action "Request a change"
+    When the card and its map are built
+    Then neither holds the action "Request a change"
 
   @id:shown-on-its-node @unit
   Scenario: A requested change shows on its node and in the summary
@@ -40,9 +53,9 @@ Feature: Changes asked for on the map wait together until they are sent
 
   @id:passage-of-the-text @unit
   Scenario: A passage of the card's text can carry a requested change
-    Given a plan card opened in the terminal on its tab "Plan"
+    Given a plan card opened in the terminal's reader
     When c is pressed on the passage "Point 2: keep the ledger in sync" and "Split this point in two" is written
-    Then the change waits with the first 200 characters of the passage as what it is about, and the summary lists it under «En el plan»
+    Then the change waits with the first 200 characters of the passage as what it is about, and the summary of the map lists it under «En el plan»
 
   @id:send-asks-first @unit
   Scenario: Sending asks first

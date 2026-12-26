@@ -5,7 +5,7 @@ use super::{
     action_id::{ActionId, Verb},
     common,
     text::{t, tf},
-    Action, Client, Confirm, Input, Lang, MapBlock, MapKind, MapLine, MapNode, Style,
+    Action, ActionBar, Client, Confirm, Input, Item, Lang, MapBlock, MapKind, MapLine, MapNode, Notice, Style, Tone,
 };
 use alondra_domain_model::{RequestedChange, Task};
 
@@ -68,6 +68,17 @@ impl Requests<'_> {
             edit.iter_mut().chain(remove.iter_mut()).for_each(|action| action.key = None);
         }
         MapBlock::Requested { label, text: change.text.clone(), about, orphaned: change.orphaned, actions: edit.into_iter().chain(remove).collect() }
+    }
+
+    /// What a card that draws no map says and offers of the changes asked for.
+    pub(super) fn card_items(&self, lang: Lang) -> Vec<Item> {
+        let n = self.task.specs.requested.iter().count();
+        let actions = self.ask(lang).into_iter().chain((n > 0).then(|| self.send(n, lang)).flatten()).collect();
+        let mut items = vec![Item::Actions(ActionBar { actions })];
+        if n > 0 {
+            items.push(Item::Notice(Notice { text: count_words(n, self.client, lang), tone: Tone::Info, action: None }));
+        }
+        items
     }
 
     /// Puts the action that asks for a change on every node, each waiting change on its node, and

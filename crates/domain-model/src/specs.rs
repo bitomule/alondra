@@ -222,6 +222,9 @@ pub struct SpecCheck {
     /// change over it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub kept: BTreeMap<String, KeptComponent>,
+    /// The components the change does not touch, with their specs.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rest: Vec<RestComponent>,
     /// What Probata reads of the change, which its card shows; only in projects it reads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub probata: Option<Box<ProbataMap>>,
@@ -251,7 +254,14 @@ pub struct KeptComponent {
 
 fn is_zero(value: &usize) -> bool { *value == 0 }
 
-/// A spec of a touched component that the change leaves as it is.
+/// A component a task's specs do not touch.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RestComponent {
+    pub id: String,
+    pub specs: Vec<KeptSpec>,
+}
+
+/// A spec of a component that the change leaves as it is.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KeptSpec {
     pub id: String,
@@ -260,8 +270,24 @@ pub struct KeptSpec {
     pub scenarios: usize,
 }
 
+fn kept_spec(loaded: &engine::LoadedSpec) -> KeptSpec {
+    KeptSpec { id: loaded.spec.id.clone(), path: loaded.path.clone(), title: loaded.spec.title.clone(), scenarios: loaded.spec.scenarios.len() }
+}
+
 fn parent(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(dir, _)| dir)
+}
+
+fn rest_components(project: &engine::Project, kept: &BTreeMap<String, KeptComponent>) -> Vec<RestComponent> {
+    let mut rest: Vec<RestComponent> = project.components().iter().filter(|component| !kept.contains_key(&component.id))
+        .map(|component| {
+            let mut specs: Vec<KeptSpec> = project.specs().iter().filter(|loaded| loaded.component == component.id).map(kept_spec).collect();
+            specs.sort_by(|a, b| a.id.cmp(&b.id));
+            RestComponent { id: component.id.clone(), specs }
+        })
+        .collect();
+    rest.sort_by(|a, b| a.id.cmp(&b.id));
+    rest
 }
 
 fn kept_components(project: &engine::Project, read: &dyn Files, changes: &SpecFiles, dirs: &SpecDirs) -> BTreeMap<String, KeptComponent> {
@@ -273,7 +299,7 @@ fn kept_components(project: &engine::Project, read: &dyn Files, changes: &SpecFi
         let boundary = read.read(&component.path).map(|bytes| String::from_utf8_lossy(&bytes).into_owned()).unwrap_or_default();
         let mut others: Vec<KeptSpec> = project.specs().iter()
             .filter(|loaded| loaded.component == component.id && !changes.contains_key(&loaded.path))
-            .map(|loaded| KeptSpec { id: loaded.spec.id.clone(), path: loaded.path.clone(), title: loaded.spec.title.clone(), scenarios: loaded.spec.scenarios.len() })
+            .map(kept_spec)
             .collect();
         others.sort_by(|a, b| a.id.cmp(&b.id));
         let more = others.len().saturating_sub(MAX_KEPT_SPECS);
@@ -337,6 +363,9 @@ pub struct SpecDraft {
     pub files: SpecFiles,
     pub check: SpecCheck,
     pub revision: Revision,
+    /// What the proposal means for a person, as its author wrote it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<crate::spec_summary::SpecSummary>,
     /// The user edited it on the card since the author proposed it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub edited: bool,
@@ -366,6 +395,9 @@ pub struct ApprovedSpecs {
     /// The components the approved specs touch, as they were kept when approved.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub kept: BTreeMap<String, KeptComponent>,
+    /// The components the approved specs do not touch, as they were when last proposed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rest: Vec<RestComponent>,
     /// What Probata read of the approved specs when they were approved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub probata: Option<Box<ProbataMap>>,
@@ -471,13 +503,16 @@ pub struct ProposedDecision {
     #[serde(default)]
     pub dirs: SpecDirs,
     pub mode: SpecMode,
-    /// What Probata reads of the task's specs with this decision among them, which the task keeps
-    /// once it is accepted; only in projects it reads.
+    /// What Probata reads of the decision, which its card draws; only in projects it reads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub probata: Option<Box<ProbataMap>>,
     /// What the decision means for a person, as its author wrote it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summary: Option<crate::spec_summary::SpecSummary>,
+    /// The same read with the specs the user had approved, which the task keeps once the decision
+    /// is accepted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probata_joined: Option<Box<ProbataMap>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -496,6 +531,9 @@ pub struct DecisionAnswer {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<String>,
     pub revision: Revision,
+    /// What Probata read of the decision when it was proposed, to draw it once the worktree is gone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probata: Option<Box<crate::ProbataMap>>,
 }
 
 /// The most amendments and decision answers a task keeps; the oldest settled go first.
@@ -552,8 +590,11 @@ impl TaskSpecs {
 
     pub fn approve(&mut self, card: &InteractionId, revision: Revision, level: SpecLevel, files: &SpecFiles, check: &SpecCheck) {
         let approved = self.approved.get_or_insert_with(|| ApprovedSpecs {
-            card: card.clone(), revision, level, mode: check.mode, files: SpecFiles::new(), before: BTreeMap::new(), dirs: check.dirs.clone(), parts: BTreeMap::new(), unwritten: BTreeSet::new(), kept: BTreeMap::new(), probata: None,
+            card: card.clone(), revision, level, mode: check.mode, files: SpecFiles::new(), before: BTreeMap::new(), dirs: check.dirs.clone(), parts: BTreeMap::new(), unwritten: BTreeSet::new(), kept: BTreeMap::new(), rest: vec![], probata: None,
         });
+        if !check.rest.is_empty() {
+            approved.rest = check.rest.clone();
+        }
         approved.merge(files, check, &check.before);
         self.write_failure = None;
     }
@@ -753,15 +794,19 @@ pub fn check_with_approved(base: &dyn Files, changes: &SpecFiles, approved: &Spe
     let promoted = accepted(changes, &dirs);
     let read = Overlay { base, changes: &promoted, images };
     let mut kept = BTreeMap::new();
+    let mut rest = vec![];
     match engine::load(&read) {
-        Ok(project) => kept = kept_components(&project, &read, changes, &dirs),
+        Ok(project) => {
+            kept = kept_components(&project, &read, changes, &dirs);
+            rest = rest_components(&project, &kept);
+        }
         Err(found) => problems.extend(found.iter().map(SpecProblem::from_engine)),
     }
     problems.sort_by(|a, b| (&a.path, a.line, &a.code).cmp(&(&b.path, b.line, &b.code)));
     problems.dedup();
     let (parts, shared) = crate::spec_parts::cited_parts(&read, base, changes, &dirs, images);
     let decisions = crate::spec_parts::decision_titles(&read, changes.keys().filter(|path| dirs.kind(path) == Some(SpecFileKind::Spec)).map(String::as_str), &dirs);
-    SpecCheck { mode, problems, before, dirs, parts, shared, decisions, kept, probata: None, probata_joined: None }
+    SpecCheck { mode, problems, before, dirs, parts, shared, decisions, kept, rest, probata: None, probata_joined: None }
 }
 
 /// Why the settings file `bytes` (`None` when there is none) cannot be read, if it cannot.
@@ -1629,6 +1674,7 @@ pub fn draft_elements(draft: &SpecDraft) -> std::collections::BTreeSet<String> {
             }
         }
     }
+    found.extend(draft.check.rest.iter().flat_map(|component| &component.specs).map(|spec| format!("spec:{}", spec.id)));
     found
 }
 

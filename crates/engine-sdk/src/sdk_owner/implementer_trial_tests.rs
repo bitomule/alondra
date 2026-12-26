@@ -36,7 +36,7 @@ fn approved_with_full_specs(slice: &Slice, efforts: &[(&str, &[&str])]) {
     let mut driver = slice.launch_with("decide:plan # Refunds\n\n- [ ] Refund part of an order\n");
     slice.run(&Actor::Agent { agent_id: driver.agent().clone() }, "specs", Command::ProposeSpecs { task_id: TASK.into(), level: SpecLevel::Full,
         files: vec![alondra_domain_model::SpecFile::of("specs/billing/partial.feature".into(), Some(SPEC.into()))],
-        check: alondra_domain_model::SpecCheck { mode: SpecMode::Uncommitted, ..Default::default() } });
+        check: alondra_domain_model::SpecCheck { mode: SpecMode::Uncommitted, ..Default::default() }, summary: Some(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds give back what is left")) });
     slice.until(&mut driver, |slice| !Slice::open_decision_cards(&slice.domain).is_empty());
     let card = Slice::open_decision_cards(&slice.domain).remove(0);
     slice.answer(&card, Hold::APPROVE, None).unwrap();

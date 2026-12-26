@@ -1,3 +1,4 @@
+// implements: spec-summaries
 //! The world a change to approved specs is photographed in: a project with specs, a task whose
 //! plan the user approved, and its implementer asking for a change that the author drafts with a
 //! plain summary. The inbox then holds the card that asks the user to approve it.
@@ -99,7 +100,7 @@ pub fn run(sandbox: &Sandbox) -> Result<()> {
         request(report, &fakes, &user, &script, "Read GitHub pull requests on a rhythm that follows their activity")?;
         let author = launched(report, &fakes, TASK)?;
         let specs = json!([{"path": "specs/github-reads/cache.feature", "text": CACHE}]);
-        turn(report, &fakes, &author, "the author proposes the plan's specs and its first turn ends", vec![Step::Call { tool: "propose_specs".into(), arguments: json!({"task_id": TASK, "level": "light", "files": specs}) }])?;
+        turn(report, &fakes, &author, "the author proposes the plan's specs and its first turn ends", vec![Step::Call { tool: "propose_specs".into(), arguments: json!({"task_id": TASK, "level": "light", "files": specs, "summary": super::spec_summary("Las lecturas de GitHub se guardan un rato", "Cada pantalla pedía lo mismo otra vez", "Abrir dos veces la misma lista", "Dos llamadas", "Una llamada")}) }])?;
         std::thread::scope(|scope| {
             let plan = scope.spawn(|| native::order(&fakes, &author, &Order { steps: vec![Step::OwnTurn { said: "Plan".into() }, Step::LeavePlanMode { points: 1, plan: None }], end_turn: false }));
             let card = wait(report, "the author's plan waits in Inbox", || card_in_inbox(&user, &format!("decision-{TASK}-")))?;

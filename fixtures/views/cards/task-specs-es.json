@@ -4,7 +4,7 @@
   "view": "task_specs",
   "key": "task_specs:t-1",
   "client": "ios",
-  "version": "vf2f26f6cdb71b3d0",
+  "version": "v989068cc3803a1ef",
   "cursor": "cursor-1",
   "title": "Specs de «Build a feature»",
   "status": {
@@ -594,7 +594,7 @@
                 "word": "nueva"
               },
               "note": "1 escenario",
-              "open": false,
+              "open": true,
               "blocks": [
                 {
                   "type": "facts",
@@ -733,7 +733,57 @@
                   "key": "c",
                   "resolves_card": false
                 }
-              ]
+              ],
+              "diff": {
+                "label": "Diff",
+                "lines": [
+                  {
+                    "kind": "added",
+                    "symbol": "+",
+                    "text": "@spec:billing.partial"
+                  },
+                  {
+                    "kind": "added",
+                    "symbol": "+",
+                    "text": "Feature: Partial refunds"
+                  },
+                  {
+                    "kind": "added",
+                    "symbol": "+",
+                    "text": "  Any amount up to what is left of the order comes back."
+                  },
+                  {
+                    "kind": "added",
+                    "symbol": "+",
+                    "text": ""
+                  },
+                  {
+                    "kind": "added",
+                    "symbol": "+",
+                    "text": "  @id:part"
+                  },
+                  {
+                    "kind": "added",
+                    "symbol": "+",
+                    "text": "  Scenario: Part of an order"
+                  },
+                  {
+                    "kind": "added",
+                    "symbol": "+",
+                    "text": "    Given a paid order of 30 EUR"
+                  },
+                  {
+                    "kind": "added",
+                    "symbol": "+",
+                    "text": "    When 10 EUR are refunded"
+                  },
+                  {
+                    "kind": "added",
+                    "symbol": "+",
+                    "text": "    Then the customer receives 10 EUR"
+                  }
+                ]
+              }
             },
             {
               "id": "scenario:billing.partial/part",
@@ -892,7 +942,7 @@
               ]
             }
           ],
-          "selected": "summary",
+          "selected": "scenario:billing.partial/part",
           "actions": [
             {
               "id": "requested_change:t-1@1~ask",

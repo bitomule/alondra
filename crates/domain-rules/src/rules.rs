@@ -4555,8 +4555,8 @@ pub(crate) fn apply(
         Command::StageHandoverFailed { task_id, transition, refused } => {
             stage_handover_failed(domain, actor, task_id, transition.as_deref(), *refused)?;
         }
-        Command::ProposeSpecs { task_id, level, files, check } => {
-            propose_specs(domain, actor, task_id, *level, files, check)?;
+        Command::ProposeSpecs { task_id, level, files, check, summary } => {
+            propose_specs(domain, actor, task_id, *level, files, check, summary.as_ref())?;
         }
         Command::ReviseSpecs { task_id, expected, level, files, check } => {
             revise_specs(domain, actor, task_id, *expected, *level, files, check)?;

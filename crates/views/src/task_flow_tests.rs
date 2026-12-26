@@ -63,9 +63,9 @@ fn the_plan_of_a_task_without_stages_shows_the_specs_its_agent_proposed() {
     let check = SpecCheck { mode: SpecMode::Committed, problems: vec![], before: [(REFUNDS_PATH.to_owned(), None)].into(), dirs, ..SpecCheck::default() };
     let task = state.tasks.get_mut(&"t-1".into()).unwrap();
     assert!(!task.stages.staged);
-    task.specs.draft = Some(SpecDraft { level: SpecLevel::Light, files: [(REFUNDS_PATH.to_owned(), Some(REFUNDS.into()))].into(), check, revision: 7, edited: false });
-    let view = render(&state, &LiveSnapshot::default(), Client::Tui, Lang::En, "card:i-1", "");
-    let section = view.sections.iter().find(|s| s.id == "specs").expect("the plan's card has a section of its specs");
+    task.specs.draft = Some(SpecDraft { level: SpecLevel::Light, files: [(REFUNDS_PATH.to_owned(), Some(REFUNDS.into()))].into(), check, revision: 7, edited: false, summary: None });
+    let view = render(&state, &LiveSnapshot::default(), Client::Tui, Lang::En, "task_specs:t-1", "");
+    let section = view.sections.iter().find(|s| s.id == "specs").expect("the specs of the plan's card");
     assert_eq!(section.title.as_deref(), Some("Specs"));
     let sheets: Vec<&SpecSheet> = section.items.iter().filter_map(|item| match item { Item::SpecSheet(sheet) => Some(&**sheet), _ => None }).collect();
     let [sheet] = sheets[..] else { panic!("{view:?}") };
@@ -257,23 +257,22 @@ fn a_delivery_says_which_judgments_were_the_users() {
 #[test]
 fn the_plan_of_a_probata_project_shows_each_file_whole_and_no_way_to_edit_it() {
     let mut state = fixture();
-    state.holds.insert("i-1".into(), Hold::Plan);
+    super::tests::hold_plan(&mut state);
     if let InteractionPayload::Question { options, .. } = &mut state.interactions.get_mut(&"i-1".into()).unwrap().payload { *options = Hold::Plan.options_offering(false); }
     let (methods, before) = ("[method.unit]\n\n[method.review]\njudge = \"agent\"\n", "[method.unit]\n");
     let dirs = SpecDirs { specs: "specs".into(), decisions: None, reference: None, probata: true };
     let check = SpecCheck { mode: SpecMode::Committed, before: [(BILLING_PATH.to_owned(), None), (METHODS_PATH.to_owned(), Some(before.into()))].into(), dirs, ..SpecCheck::default() };
     state.tasks.get_mut(&"t-1".into()).unwrap().specs.draft = Some(SpecDraft { level: SpecLevel::Light,
-        files: [(BILLING_PATH.to_owned(), Some(BILLING.into())), (METHODS_PATH.to_owned(), Some(methods.into()))].into(), check, revision: 7, edited: false });
+        files: [(BILLING_PATH.to_owned(), Some(BILLING.into())), (METHODS_PATH.to_owned(), Some(methods.into()))].into(), check, revision: 7, edited: false, summary: None });
     for (lang, said, edit, approve, changes) in [(Lang::En, "Before:", "Edit the specs", "Approve", "Request changes"), (Lang::Es, "Antes:", "Editar las specs", "Aprobar", "Pedir cambios")] {
         let view = render(&state, &LiveSnapshot::default(), Client::Tui, lang, "card:i-1", "");
-        let specs = shown(&view, "specs");
-        for wanted in [BILLING, methods, said, before] {
-            assert!(specs.contains(wanted.trim_end()), "{lang:?} lacks «{wanted}»: {specs}");
-        }
         let whole = serde_json::to_string(&view).unwrap();
         assert!(!whole.contains(edit), "no button edits a spec: {whole}");
         let opened = render(&state, &LiveSnapshot::default(), Client::Tui, lang, "task_specs:t-1", "");
-        assert!(shown(&opened, "specs").contains(BILLING.trim_end()), "{opened:?}");
+        let specs = shown(&opened, "specs");
+        for wanted in [BILLING, methods, said, before] {
+            assert!(specs.contains(wanted.trim_end()), "{lang:?} lacks «{wanted}»: {specs}");
+        }
         assert!(opened.sections.iter().filter(|section| section.id == "specs").flat_map(|section| &section.items).all(|item| !matches!(item, Item::Actions(_) | Item::SpecSheet(_))), "its files are only read: {opened:?}");
         assert!(whole.contains(approve) && whole.contains(changes), "{whole}");
     }

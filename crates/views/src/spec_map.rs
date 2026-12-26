@@ -7,6 +7,7 @@ use super::{
     action_id::{ActionId, Verb},
     common,
     spec_delivery,
+    spec_diff,
     spec_sheet::{decision_sheet, mark as sheet_mark, Editing},
     specs::Changes,
     text::{t, tf},
@@ -14,7 +15,7 @@ use super::{
     spec_requests::Requests,
     SheetChange, SheetMark, SheetPart, SheetPartKind, SheetReference, SheetScenario, SpecMap, SpecSheet, Style, Tone,
 };
-use alondra_domain_model::specs::{self, KeptComponent, SpecContent, SpecFileKind};
+use alondra_domain_model::specs::{self, KeptComponent, RestComponent, SpecContent, SpecFileKind};
 use alondra_domain_model::{DeliveredValidation, SpecDraft, SpecLevel, Task};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -28,6 +29,8 @@ pub(super) struct Origin<'a> {
     pub warning: Option<String>,
     pub changes: Changes<'a>,
     pub kept: &'a BTreeMap<String, KeptComponent>,
+    /// The components the task does not touch.
+    pub rest: &'a [RestComponent],
     /// The delivery the map shows the states of.
     pub delivered: Option<(&'a DeliveredValidation, &'a Task)>,
     /// What lets the user edit the specs from the map.
@@ -41,6 +44,42 @@ pub(super) struct Edit<'a> {
     pub draft: &'a SpecDraft,
     /// The key of the editor: `task_specs:<task>`.
     pub editor: String,
+}
+
+/// The group of the components a task does not touch, closed and without their scenarios.
+pub(super) fn rest_nodes(rest: &[RestComponent], listed: &BTreeSet<String>, lang: Lang) -> Vec<MapNode> {
+    let rest: Vec<&RestComponent> = rest.iter().filter(|component| !listed.contains(&component.id)).collect();
+    if rest.is_empty() {
+        return vec![];
+    }
+    let unchanged = || Some(MapMark::of(SheetChange::Unchanged, t!(lang, "unchanged", "sin cambios")));
+    let node = |id: String, parent: Option<String>, kind, title: String, mark, note| MapNode { id, parent, kind, title, mark, note, state: None, open: false, blocks: vec![], actions: vec![], diff: None };
+    let mut nodes = vec![node("rest".into(), None, MapKind::Group, t!(lang, "Rest of the project", "Resto del proyecto").into(), None, None)];
+    for component in rest {
+        let key = format!("component:{}", component.id);
+        let specs = count(component.specs.len(), "spec", "specs");
+        nodes.push(node(key.clone(), Some("rest".into()), MapKind::Component, component.id.clone(), unchanged(), Some(specs)));
+        nodes.extend(component.specs.iter().map(|spec| {
+            let scenarios = count(spec.scenarios, t!(lang, "scenario", "escenario"), t!(lang, "scenarios", "escenarios"));
+            node(format!("spec:{}", spec.id), Some(key.clone()), MapKind::Spec, spec.title.clone(), unchanged(), Some(scenarios))
+        }));
+    }
+    nodes
+}
+
+/// Selects what the reader opens the map on, with everything above it open: the first scenario that
+/// `unvalidated` picks, else the first thing that changes, else the summary.
+pub(super) fn open_on_change(nodes: &mut [MapNode], unvalidated: impl Fn(&MapNode) -> bool) -> String {
+    let changes = |node: &MapNode, kind: MapKind| node.kind == kind && node.mark.as_ref().is_some_and(|mark| mark.change != SheetChange::Unchanged);
+    let found = nodes.iter().find(|node| node.kind == MapKind::Scenario && unvalidated(node))
+        .or_else(|| [MapKind::Scenario, MapKind::Spec, MapKind::Decision].into_iter().find_map(|kind| nodes.iter().find(|node| changes(node, kind))));
+    let Some((selected, mut above)) = found.map(|node| (node.id.clone(), node.parent.clone())) else { return "summary".into() };
+    while let Some(id) = above {
+        let Some(node) = nodes.iter_mut().find(|node| node.id == id) else { break };
+        node.open = true;
+        above = node.parent.clone();
+    }
+    selected
 }
 
 fn symbol_mark(mark: &SheetMark) -> MapMark {
@@ -280,7 +319,7 @@ impl Builder<'_, '_> {
     }
 
     fn node(&self, id: impl Into<String>, parent: Option<&str>, kind: MapKind, title: impl Into<String>) -> MapNode {
-        MapNode { id: id.into(), parent: parent.map(str::to_owned), kind, title: title.into(), mark: None, note: None, state: None, open: false, blocks: vec![], actions: vec![] }
+        MapNode { id: id.into(), parent: parent.map(str::to_owned), kind, title: title.into(), mark: None, note: None, state: None, open: false, blocks: vec![], actions: vec![], diff: None }
     }
 
     fn run(&mut self) -> SpecMap {
@@ -319,12 +358,15 @@ impl Builder<'_, '_> {
                 self.reference_node(section, &touched);
             }
         }
+        let listed = components;
+        self.nodes.extend(rest_nodes(self.origin.rest, &listed, lang));
         let mut summary = summary;
         let mut actions = vec![];
         if let Some(requests) = self.origin.requests.take() {
             requests.decorate(&mut summary, &mut self.nodes, &mut actions, lang);
         }
-        SpecMap { stage, summary, nodes: std::mem::take(&mut self.nodes), selected: "summary".into(), actions }
+        let selected = open_on_change(&mut self.nodes, |node| node.state.as_ref().is_some_and(|state| matches!(state.icon, Icon::Warning | Icon::Notice | Icon::History)));
+        SpecMap { stage, summary, nodes: std::mem::take(&mut self.nodes), selected, actions }
     }
 
     fn summary_line(&self, touched: &[Touched], decisions: &[(String, DecisionSheet)], components: &BTreeSet<String>) -> String {
@@ -562,6 +604,8 @@ impl Builder<'_, '_> {
             lines.sort_by_key(|(standing, _)| *standing);
         }
         node.blocks.push(MapBlock::Lines { label: Some(t!(lang, "Scenarios", "Escenarios").into()), lines: lines.into_iter().map(|(_, line)| line).collect() });
+        node.diff = self.origin.changes.files.iter().find(|(path, _)| **path == spec.path)
+            .and_then(|(path, after)| spec_diff::diff(self.origin.changes.before.get(path).and_then(Option::as_ref).and_then(SpecContent::text), after.as_ref().and_then(SpecContent::text), lang));
         node.actions = self.spec_actions(spec);
         self.push(node);
         for scenario in scenarios {

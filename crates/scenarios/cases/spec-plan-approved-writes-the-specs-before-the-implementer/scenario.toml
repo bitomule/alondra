@@ -1,3 +1,4 @@
+# implements: task-specs-screen
 name = "in a project with specs, the author's specs go on the plan's card; once the user approves the plan Alondra writes them into the worktree before the implementer starts, a delivery that changes another spec is refused, and the implementer asks for a change instead"
 max_virtual = "2h"
 
@@ -68,7 +69,7 @@ name = "specs-on-the-plan"
 
 [[step.expect]]
 check = "view_shows"
-screen = "home"
+screen = "task_specs:t1"
 text = "Part of an order"
 
 [[step.expect]]

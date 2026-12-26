@@ -94,7 +94,7 @@ fn presenting_in(fails: bool, root: impl FnOnce(&Slice) -> PathBuf) -> (Slice, A
     let mut driver = slice.launch_with("decide:plan");
     let files = vec![SpecFile::of(PARTIAL_PATH.into(), Some(PARTIAL.into()))];
     slice.run(&Actor::Agent { agent_id: driver.agent().clone() }, "specs", Command::ProposeSpecs { task_id: TASK.into(), level: SpecLevel::Light, files,
-        check: SpecCheck { mode: SpecMode::Committed, ..Default::default() } });
+        check: SpecCheck { mode: SpecMode::Committed, ..Default::default() }, summary: Some(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds give back what is left")) });
     slice.until(&mut driver, |slice| !Slice::open_decision_cards(&slice.domain).is_empty());
     let card = Slice::open_decision_cards(&slice.domain).remove(0);
     (slice, worktree, driver, card)

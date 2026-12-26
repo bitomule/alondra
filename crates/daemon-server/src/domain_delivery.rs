@@ -1381,7 +1381,8 @@ mod tests {
     #[test]
     fn held_cards_push_their_top_answers_and_a_text_reply() {
         let permission = CardSpec::new(CardKind::Authorize, "Allow listing the folder").why("Read only.");
-        let plan = CardSpec::new(CardKind::Review, "Ship the parser").why("Two steps.");
+        let plan = CardSpec::new(CardKind::Review, "Ship the parser").why("Two steps.")
+            .content(alondra_domain_model::ContentKind::Plan, "1. Split the lexer\n2. Add tests");
         for (hold, card, level, expected) in [
             (Hold::Permission, permission, "time-sensitive",
                 json!([{"option": "allow", "label": "Allow"}, {"option": "deny", "label": "Deny"},

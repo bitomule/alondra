@@ -34,6 +34,13 @@ pub struct SpecSummary {
     pub blocks: Vec<SummaryBlock>,
 }
 
+impl SpecSummary {
+    /// The smallest summary that keeps its limits: one line, said again as its only block.
+    pub fn plain(line: &str) -> Self {
+        Self { headline: line.to_owned(), why: line.to_owned(), technical: None, language: alondra_foundation::Lang::En, blocks: vec![SummaryBlock::Text { text: line.to_owned() }] }
+    }
+}
+
 /// One case of a before and after block.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BeforeAfterRow {

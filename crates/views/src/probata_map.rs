@@ -4,6 +4,8 @@
 //! reader's language and never works out what changed. Probata marks a component or a spec only for
 //! what changes in itself, so the marks under each one are added up here.
 use super::{
+    spec_diff,
+    spec_map,
     spec_requests::Requests,
     spec_sheet::picture,
     text::{t, tf},
@@ -45,6 +47,8 @@ pub(super) fn build(origin: Origin<'_>, lang: Lang) -> SpecMap {
         nodes.push(node("files", None, MapKind::Group, t!(lang, "Files", "Archivos")));
         nodes.extend(map.files.iter().map(|file| builder.file(file)));
     }
+    let listed = components.iter().cloned().collect();
+    nodes.extend(spec_map::rest_nodes(&map.rest, &listed, lang));
     let mut summary = builder.counts();
     let mut actions = vec![];
     if let Some(requests) = &requests {
@@ -54,11 +58,12 @@ pub(super) fn build(origin: Origin<'_>, lang: Lang) -> SpecMap {
         Some(commit) => format!("{stage} · commit {}", commit.get(..7).unwrap_or(commit)),
         None => stage,
     };
-    SpecMap { stage, summary, nodes, selected: "summary".into(), actions }
+    let selected = spec_map::open_on_change(&mut nodes, |node| map.commit.is_some() && node.state.as_ref().is_some_and(|state| state.icon != Icon::Check));
+    SpecMap { stage, summary, nodes, selected, actions }
 }
 
 fn node(id: impl Into<String>, parent: Option<&str>, kind: MapKind, title: impl Into<String>) -> MapNode {
-    MapNode { id: id.into(), parent: parent.map(str::to_owned), kind, title: title.into(), mark: None, note: None, state: None, open: false, blocks: vec![], actions: vec![] }
+    MapNode { id: id.into(), parent: parent.map(str::to_owned), kind, title: title.into(), mark: None, note: None, state: None, open: false, blocks: vec![], actions: vec![], diff: None }
 }
 
 fn open(node: MapNode) -> MapNode {
@@ -313,6 +318,8 @@ impl Builder<'_> {
         found.open = found.state.as_ref().is_some_and(|state| state.icon != Icon::Check);
         found.blocks.extend(self.moved_from(rule));
         if spec {
+            let file = self.map.files.iter().find(|file| rule["source"]["file"] == file.path.as_str());
+            found.diff = file.and_then(|file| spec_diff::diff(file.before.as_deref(), file.text.as_deref(), lang));
             found.blocks.push(MapBlock::Facts { items: vec![MapFact { label: t!(lang, "Reference", "Referencia").into(), value: reference.to_owned(), mark: None, node: None }] });
         }
         let mut rested = texts(&rule["rests_on"]);

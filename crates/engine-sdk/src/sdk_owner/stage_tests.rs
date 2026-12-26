@@ -680,7 +680,7 @@ async fn a_task_whose_plan_and_specs_outgrew_the_old_packet_hands_over_to_its_im
     assert_eq!((plan.len() / 1000, specs.iter().map(|file| file.text.as_ref().unwrap().len()).sum::<usize>()), (120, 90_000), "the size of the live task");
     let mut driver = slice.launch_with(&format!("decide:plan {plan}"));
     slice.run(&Actor::Agent { agent_id: driver.agent().clone() }, "specs", Command::ProposeSpecs { task_id: task.clone(), level: SpecLevel::Full, files: specs.clone(),
-        check: alondra_domain_model::SpecCheck { mode: SpecMode::Uncommitted, ..Default::default() } });
+        check: alondra_domain_model::SpecCheck { mode: SpecMode::Uncommitted, ..Default::default() }, summary: Some(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds give back what is left")) });
     slice.until(&mut driver, |slice| !Slice::open_decision_cards(&slice.domain).is_empty());
     let card = Slice::open_decision_cards(&slice.domain).remove(0);
     slice.answer(&card, Hold::APPROVE, None).unwrap();

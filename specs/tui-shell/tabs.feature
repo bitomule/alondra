@@ -1,9 +1,9 @@
 @spec:tui-shell.tabs
-@decision:task-specs-screen/specs-open-as-one-map
+@decision:task-specs-screen/spec-cards-open-on-their-summary
 Feature: A card with tabs opens on its first tab
   The terminal opens a card the daemon sends with tabs on the first one, and Tab moves between them.
-  A card without tabs opens in the reader, as it always did. The card's buttons and the changes the
-  user asks for belong to the card, not to a tab, so they work the same from every tab.
+  A card without tabs, as every card about specs is, opens in the reader. The card's buttons and the
+  changes the user asks for belong to the card, not to a tab, so they work the same from every tab.
 
   @id:enter-opens-first-tab @unit
   Scenario: Enter opens a card with tabs on its first tab
@@ -31,17 +31,17 @@ Feature: A card with tabs opens on its first tab
     Then the tab "Specs" is the current one and that scenario is still selected
 
   @id:no-tabs-opens-reader @unit
-  Scenario Outline: A card without tabs opens in the reader as before
+  Scenario Outline: A card without tabs opens in the reader
     Given the Inbox with <card> selected
     When Enter is pressed
-    Then the reader opens with the card's text, as it did before this change, and no tab row is drawn
+    Then the reader opens with the card's text and no tab row is drawn
 
     Examples:
       | card                                                             |
       | a plan card of a project without specs                           |
       | a plan card of a project whose specs the previous engine reads   |
       | a plan card whose plan changes no spec                           |
-      | a plan card stored before Alondra kept Probata's reading of it   |
+      | a plan card of a Probata project with proposed specs             |
 
   @id:buttons-on-every-tab @unit
   Scenario Outline: The card's buttons work from every tab

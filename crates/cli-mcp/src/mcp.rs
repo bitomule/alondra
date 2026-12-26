@@ -47,7 +47,7 @@ fn instructions(role: Role, user: &str) -> String {
 }
 
 
-const SPEC_VIEW_DESCRIPTION: &str = "Read, without changing anything, what the spec engine's views say about the specs of your task's worktree with your draft files laid over them: each behaviour and case marked new, changed (with what it held before under was) or removed against the worktree's commit. Pass the same files you will give propose_amendment, whole. A draft the engine cannot read comes back as problems with file and line. Write the summary of a change from these views, at the level of a behaviour and its cases, in the user's language and plain words, instead of from the raw files; draw it with the most visual block that fits (a before and after, a table, a Mermaid diagram or an image). Paths, boundary lists, test names and Gherkin steps stay out of it.";
+const SPEC_VIEW_DESCRIPTION: &str = "Read, without changing anything, what the spec engine's views say about the specs of your task's worktree with your draft files laid over them: each behaviour and case marked new, changed (with what it held before under was) or removed against the worktree's commit. Pass the same files you will give propose_specs or propose_amendment, whole. A draft the engine cannot read comes back as problems with file and line. Write the summary of a change from these views, at the level of a behaviour and its cases, in the user's language and plain words, instead of from the raw files; draw it with the most visual block that fits (a before and after, a table, a Mermaid diagram or an image). Paths, boundary lists, test names and Gherkin steps stay out of it.";
 
 fn spec_view_files() -> Value {
     json!({"type":"array","maxItems":64,"items":{"type":"object","properties":{"path":{"type":"string","description":"Relative to the repository root, e.g. specs/billing/refunds.feature"},"text":{"type":"string","description":"The whole new text of the file; leave it out to remove the file"}},"required":["path"],"additionalProperties":false}})
@@ -117,7 +117,7 @@ fn tools(role: Role, user: &str) -> Value {
             "weekday": {"type": ["integer", "null"], "description": "For weekly: Sunday 0, Monday 1, through Saturday 6"},
             "interval": {"type": ["integer", "null"], "description": "For every_hours/days/months: interval from 1 to 365"},
             "start_at": {"type": ["integer", "null"], "description": "Unix milliseconds for once or interval anchor"},
-            "options": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Alondra launch choices, e.g. pr: review, effort: normal; only the user chooses automatic merge"},
+            "options": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Alondra launch choices, e.g. effort: normal. How the work merges is not one of them: it always follows the user's setting for the project"},
             "disallowed_tools": {"type": "array", "items": {"type": "string"}, "description": "Optional Claude tool deny patterns"}
         }, "required": ["title", "text", "project", "frequency", "hour", "minute"]}}));
     }
@@ -525,8 +525,8 @@ fn node_domain_tools(user: &str) -> Vec<Value> {
         (
             "propose_specs",
             "propose_specs",
-            "Author of a task in stages, in a project with specs: send the specs that go with your plan, before presenting the plan. Each file is a whole file of the repository: feature files (Gherkin syntax, one spec each, every scenario with its @id), a boundary.toml, decisions with status proposed, a reference section, or alondra.toml; a diagram a spec cites with @diagram: goes as text, and a mockup it cites with @mockup: goes with source, an image of your worktree. Alondra reads them with the spec engine over your worktree and refuses the call with every problem it finds, by file and line: fix them and send the whole set again. The plan's card shows them as specs the user reads, edits and approves with the plan; Alondra writes the approved files into the worktree before the implementer starts. level: none (no new specs, files empty), light (up to 5 scenarios, low risk) or full. Load the spec-design skill first (read_skill spec-design where the provider has no Skill tool).",
-            json!({"task_id":{"type":"string"},"level":{"type":"string","enum":["none","light","full"]},"files":json!({"type":"array","maxItems":64,"items":{"type":"object","properties":{"path":{"type":"string","description":"Relative to the repository root, e.g. specs/billing/refunds.feature"},"text":{"type":"string","description":"The whole new text of the file; leave it and source out to remove the file"},"source":{"type":"string","description":"Only for a mockup (.png, .jpg or .jpeg), instead of text: a PNG or JPEG of at most 2 MB in your worktree, relative to its root, that Alondra reads and keeps. It need not be at the mockup's path nor committed"}},"required":["path"],"additionalProperties":false}})}),
+            "Author of a task in stages, in a project with specs: send the specs that go with your plan, before presenting the plan. Each file is a whole file of the repository: feature files (Gherkin syntax, one spec each, every scenario with its @id), a boundary.toml, decisions with status proposed, a reference section, or alondra.toml; a diagram a spec cites with @diagram: goes as text, and a mockup it cites with @mockup: goes with source, an image of your worktree. Alondra reads them with the spec engine over your worktree and refuses the call with every problem it finds, by file and line: fix them and send the whole set again. The plan's card shows them as specs the user reads, edits and approves with the plan; Alondra writes the approved files into the worktree before the implementer starts. level: none (no new specs, files empty), light (up to 5 scenarios, low risk) or full. With files, send summary, in the user's language and plain words: what behaviour changes, before and after with the numbers when there are any, why, and the most visual block that fits, built from what spec_view returns for your draft. File paths, boundary lists, test names and Gherkin steps stay out of it; they go at most into its one-line technical note. The plan's card shows that summary, and the files open from a button. Load the spec-design skill first (read_skill spec-design where the provider has no Skill tool).",
+            json!({"task_id":{"type":"string"},"level":{"type":"string","enum":["none","light","full"]},"summary":summary_schema(),"files":json!({"type":"array","maxItems":64,"items":{"type":"object","properties":{"path":{"type":"string","description":"Relative to the repository root, e.g. specs/billing/refunds.feature"},"text":{"type":"string","description":"The whole new text of the file; leave it and source out to remove the file"},"source":{"type":"string","description":"Only for a mockup (.png, .jpg or .jpeg), instead of text: a PNG or JPEG of at most 2 MB in your worktree, relative to its root, that Alondra reads and keeps. It need not be at the mockup's path nor committed"}},"required":["path"],"additionalProperties":false}})}),
             vec!["task_id", "level", "files"],
         ),
         (
@@ -2655,6 +2655,16 @@ mod tests {
         for invalid in ["a".repeat(63), "A".repeat(64), "g".repeat(64), " ".repeat(64)] {
             assert!(validate_domain_bearer(&invalid).is_err());
         }
+    }
+
+    // spec: task-flow/schedule-merge/tool-offers-no-merge-choice [unit]
+    #[test]
+    fn the_schedule_tool_offers_the_orchestrator_no_merge_choice() {
+        let catalog = tools(Role::Orchestrator, "Ana");
+        let schema = &catalog.as_array().unwrap().iter().find(|tool| tool["name"] == "schedule_create").unwrap()["inputSchema"];
+        assert!(schema["properties"]["options"]["description"].as_str().unwrap().contains("effort: normal"));
+        let text = schema.to_string();
+        for choice in ["pr:", "review", "auto_merge"] { assert!(!text.contains(choice), "{choice}"); }
     }
 
     #[test]
