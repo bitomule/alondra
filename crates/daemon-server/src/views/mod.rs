@@ -79,4 +79,7 @@ pub(crate) fn this_service() -> alondra_view_model::Service {
 }
 #[cfg(test)]
 #[cfg(not(feature = "real-hosts"))]
+mod live_memory_tests;
+#[cfg(test)]
+#[cfg(not(feature = "real-hosts"))]
 mod measure_tests;
