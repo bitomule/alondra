@@ -1,3 +1,4 @@
+# implements: manual-tests/manual-tests
 //agent-host:codex_native_cells_test
 //agent-host:codex_native_test
 //apple/Mermaid:AlondraMermaidSignposts
