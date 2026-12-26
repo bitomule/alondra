@@ -10,7 +10,7 @@ use std::time::Duration;
 use alondra_core::accounts::Provider;
 use alondra_core::clock;
 use alondra_core::model_catalog::{self, Catalog, CatalogError};
-use alondra_core::model_label::model_name;
+use alondra_core::model_label::model_name_in;
 use alondra_core::model_prices::{self, Price, PriceBook, PriceList, PriceSource, UserModels};
 use alondra_core::model_selection::AccountModelCatalog;
 use alondra_view_model::models::{CHANGES_KEPT, Change, CheckOutcome, ModelChange, ModelsSnapshot, PriceRow};
@@ -305,8 +305,7 @@ impl ModelData {
         (self.relevant)().into_iter().map(|(provider, model)| {
             let id = format!("{}/{}", provider.as_str(), model_prices::model_id(&model, false));
             let price = book.price(&catalog, provider, &model).map(|(price, source)| (price.input, price.output, source));
-            let special = catalog.model(provider, &model).and_then(|entry| entry.name.clone());
-            (id.clone(), PriceRow { name: special.unwrap_or_else(|| model_name(&id)), id, price })
+            (id.clone(), PriceRow { name: model_name_in(&catalog, &id), id, price })
         }).collect()
     }
 

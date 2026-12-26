@@ -286,7 +286,8 @@ next recording writes format 2. The fixtures of both formats are in
 `crates/spec-engine/fixtures/ledger/`.
 
 Two versions of an entry join (`join_entries`): for each kind, the newest fingerprint of each side
-in turn, ours first, each once, keeping 8; where both sides recorded one fingerprint with
+in turn, ours first, each once, keeping 8 in either format (a project of format 1 gets a list only
+for a kind the join leaves with several); where both sides recorded one fingerprint with
 different verdicts, `unmet` wins. A side that cannot be read is refused with `invalid_ledger`.
 Joining certifies nothing about the merged tree: an entry that holds neither side's fingerprint
 of the merged files is stale.
@@ -615,7 +616,10 @@ judgment and records each result with `record_validation`, which also writes the
 each judgment into the validator's checkout: subject, check
 (`suite`, `adequate`, `judged`, `reference`), verdict (`met`, `unmet`, `incomplete`), the end of a
 run's output, a judgment's reasoning and, for `adequate`, the nearest wrong behaviour the tests
-would still accept. Only the validator records; Alondra fills the fingerprint itself.
+would still accept. Only the validator records; Alondra fills the fingerprint itself. In a project
+Probata reads, the pass of a test is never recorded: the validator reads the tests the work adds or
+changes and records only one that does not prove its rule (`check`, `unmet`), which then holds the
+delivery until a validator judges it `met` with its reasoning.
 
 It then delivers with only the ledgers committed, or ends the round with `end_validation`. The
 ledgers are the specs' (`<specs dir>/ledger/`) and the repository's done-check's (`.musts/ledger/`):

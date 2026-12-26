@@ -1406,14 +1406,14 @@ truth = ["sqlite:task_validations"]
 states = "crates/domain-model/src/validation.rs::ValidationState"
 variants = ["Running", "Met", "Unmet", "Incomplete"]
 terminals = ["Met", "Unmet"]
-initial = ["Running"]
+initial = ["Running", "Unmet"]
 transitions = ["Running -> Met", "Running -> Unmet", "Running -> Incomplete", "Incomplete -> Running", "Incomplete -> Met", "Incomplete -> Unmet", "Met -> Unmet", "Unmet -> Met", "Met -> Incomplete", "Unmet -> Incomplete"]
 ```
 
 - **Kind**: explicit, product. One thing the spec engine listed as not validated on the round's
   commit: a suite, that a scenario's tests check it (`adequate`), a judgment scenario
   (`judged`) or a reference section, at the fingerprint Alondra read of that commit. Where Probata
-  reads the specs: a test (`check`), a judgment (`judged`), the composition of a parent rule
+  reads the specs: a test a validator rejected (`check`), a judgment (`judged`), the composition of a parent rule
   (`composition`) or a judgment of a person (`person`).
 - **Moves**: `RecordValidation` by the round's validator [the round `Validating`; Alondra stamps
   `inputs` from the commit; a judgment has its reasoning, `adequate` met its nearest wrong
@@ -1428,6 +1428,12 @@ transitions = ["Running -> Met", "Running -> Unmet", "Running -> Incomplete", "I
   the card the validator asked for (`AskJudgment`, `settle_judgment_card`), while the round lists it
   at the fingerprint the card showed; the task keeps the last 64 cards asked (`TaskValidation::judgment_cards`), and
   an answer to an older card records nothing, so the validator asks again; `RecordValidation` of one is refused `person_judges`.
+  The pass of a `check` comes from Probata's ledger, so recording it is refused `pass_from_the_ledger`.
+  `Unmet` with its reasoning rejects the test: the round takes the item when it did not list it, born
+  `Unmet` and marked `rejected`. While the latest verdict of the task on a test is `Unmet`
+  (`TaskValidation::rejected_tests`, at any fingerprint) and the commit still has it, each round lists it
+  `Running` and a delivery is refused; only then is `Met`, with its reasoning, accepted. A `check` item not
+  marked `rejected`, which only a round of an earlier version holds, is not owed (`RoundItem::owed`).
 - **Concurrency**: a validator's `record_validation`, like `ready_for_validation`, is answered
   within the delivery budget (`crates/daemon-server/src/delivery_review.rs::DeliveryReviews::validate`): with its outcome,
   or `validation_pending` while the work goes on without the call. The same call sent again by

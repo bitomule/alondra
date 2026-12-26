@@ -572,7 +572,7 @@ fn what_a_validator_starts_from_does_not_grow_with_the_rounds() {
 #[test]
 fn a_validator_that_takes_over_a_round_gets_how_many_checks_are_left_and_not_why() {
     let mut s = implementing();
-    let items: Vec<ValidationItem> = (0..1_639).map(|at| listed(format!("billing/rule-{at} [unit]"), ValidationKind::Check)).collect();
+    let items: Vec<ValidationItem> = (0..1_639).map(|at| listed(format!("billing/rule-{at} [unit]"), ValidationKind::Suite)).collect();
     let validator = validating(&mut s, HEAD, items.clone(), 3);
     for item in &items[..6] {
         must(&mut s, validator.clone(), Command::RecordValidation { task_id: "t-refund".into(), subject: item.subject.clone(), check: item.kind, verdict: ValidationVerdict::Met,
@@ -592,7 +592,7 @@ fn a_validator_that_takes_over_a_round_gets_how_many_checks_are_left_and_not_why
 #[test]
 fn a_long_list_of_checks_is_named_up_to_100_with_the_judgments_first() {
     let mut s = implementing();
-    let mut items: Vec<ValidationItem> = (0..4_996).map(|at| listed(format!("billing/rule-{at} [unit]"), ValidationKind::Check)).collect();
+    let mut items: Vec<ValidationItem> = (0..4_996).map(|at| listed(format!("billing/rule-{at} [unit]"), ValidationKind::Suite)).collect();
     items.extend((0..4).map(|at| listed(format!("billing/screen-{at} [look]"), ValidationKind::Judged)));
     validating(&mut s, HEAD, items, 3);
 
@@ -608,7 +608,7 @@ fn a_long_list_of_checks_is_named_up_to_100_with_the_judgments_first() {
 #[test]
 fn an_explanation_several_checks_share_is_said_once_to_the_implementer() {
     let mut s = implementing();
-    let items: Vec<ValidationItem> = (0..1_633).map(|at| listed(format!("billing/rule-{at} [unit]"), ValidationKind::Check)).collect();
+    let items: Vec<ValidationItem> = (0..1_633).map(|at| listed(format!("billing/rule-{at} [unit]"), ValidationKind::Suite)).collect();
     let explanation = long_explanation();
     let first = validating(&mut s, HEAD, items.clone(), 3);
     must(&mut s, first, Command::EndValidation { task_id: "t-refund".into(), findings: explanation.clone() });

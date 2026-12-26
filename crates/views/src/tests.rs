@@ -7528,19 +7528,24 @@ fn generate_pacing_goldens() {
     }
 }
 
+#[test]
 fn a_pr_card_that_cannot_merge_says_why() {
-    let mut state = golden_fixture();
     let key = "card:hf-weekly-2026-09-30";
-    let reason = |view: &View| card_of(view).context.iter().find(|line| line.icon == Icon::Warning).map(|line| line.text.clone());
-    let offered = render(&state, &golden_live(), Client::Ios, Lang::Es, key, "");
-    assert!(card_of(&offered).actions.iter().any(|action| action.id.starts_with("merge:")));
-    assert_eq!(reason(&offered), None, "a card that merges needs no reason");
+    let moved_reason = "La PR #12 tiene commits que este resultado no incluye: no se puede hacer merge desde aquí hasta que el nodo la vuelva a presentar.";
+    for client in [Client::Ios, Client::Mac, Client::Tui] {
+        let mut state = golden_fixture();
+        let merge = |view: &View| {
+            let card = card_of(view);
+            card.actions.iter().chain(&card.more).filter(|action| action.id.starts_with("merge:"))
+                .map(|action| (action.enabled, action.disabled_reason.clone())).collect::<Vec<_>>()
+        };
+        let offered = render(&state, &golden_live(), client, Lang::Es, key, "");
+        assert_eq!(merge(&offered), [(true, None)], "{client:?}");
 
-    state.pull_requests.get_mut(&"github.com/example/repo#12".into()).unwrap().head = "89abcdef0123456789abcdef0123456789abcdef".into();
-    let moved = render(&state, &golden_live(), Client::Ios, Lang::Es, key, "");
-    assert!(!card_of(&moved).actions.iter().any(|action| action.id.starts_with("merge:")));
-    assert_eq!(reason(&moved).as_deref(), Some(
-        "La PR #12 tiene commits que este resultado no incluye: no se puede hacer merge desde aquí hasta que el nodo la vuelva a presentar."));
+        state.pull_requests.get_mut(&"github.com/example/repo#12".into()).unwrap().head = "89abcdef0123456789abcdef0123456789abcdef".into();
+        let moved = render(&state, &golden_live(), client, Lang::Es, key, "");
+        assert_eq!(merge(&moved), [(false, Some(moved_reason.to_owned()))], "{client:?}");
+    }
 }
 
 #[test]

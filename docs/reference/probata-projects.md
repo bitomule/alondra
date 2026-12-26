@@ -21,9 +21,20 @@ check holding a valid result at the fingerprint Alondra reads, and nothing but t
 delivered. A round lists only what the ledger does not hold valid, so a branch is never asked to
 validate what another task already recorded. Each check is named by its rule and its method, such as
 `billing/refund-what-is-left [unit]`. Nothing of the ledger is committed, so the commit that was
-validated is the one delivered. Whether a test really checks its rule is not listed: Probata answers
-that on demand. A delivery is refused when GitHub does not hold the results yet: continuous
-integration reads them there. Running `alondra spec run` again repeats the push.
+validated is the one delivered. Whether a test really checks its rule is not listed: the validator
+rejects one that does not, as the next section says. A delivery is refused when GitHub does not hold
+the results yet: continuous integration reads them there. Running `alondra spec run` again repeats
+the push.
+
+## Rejecting a test
+<!-- section: task-flow.rejected-test-overview explains: task-flow.rejected-test, decision:a-validator-only-rejects-a-test -->
+
+Nobody records in Alondra that a test passed: Probata's ledger says it. A test can pass and still not
+prove its rule, so whoever validates reads the tests the work adds or changes. A good one needs no
+record. A bad one is rejected with its reason and the work goes back. The rejection stays in the task
+and not in Probata's ledger, so it affects no other branch. From then on that the test passes is not
+enough there: it is listed again, and the work is not delivered until a validator judges it good and
+says why. When the work leaves nothing to judge, no validation opens and its tests are not read.
 
 ## Rules a person judges
 <!-- section: task-flow.person-judgment-overview explains: task-flow.person-judgment, decision:a-person-judgment-is-the-users-answer -->
