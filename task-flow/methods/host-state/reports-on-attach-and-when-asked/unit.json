@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "81aca07369f4a95abceee5a1f369042d",
+      "fingerprint": "de12a45dc8de0bc9af32f40d524954d5",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -524,9 +524,14 @@
         {
           "role": "test",
           "id": "agent-host/controls.test.mjs",
-          "digest": "c8d544b069585fd7d4205678e1dc59c8"
+          "digest": "2d4efba6c7eb1b695df1894b39f47a4d"
         }
       ]
+    },
+    {
+      "fingerprint": "81aca07369f4a95abceee5a1f369042d",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "6d5a44f318888d39673f3b6edb7a24e0",
@@ -835,11 +840,6 @@
     },
     {
       "fingerprint": "eb9484ecec646daa4ed6679d8d4802fd",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "5d326278890611d10a8bb7543e26a7a8",
       "verdict": "met",
       "evidence": []
     }

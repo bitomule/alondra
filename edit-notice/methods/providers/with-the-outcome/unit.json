@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "2b8fc1972f4298c5dcdef940172f2277",
+      "fingerprint": "d1088ea26f9ad07ce4939f04d619be13",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -15,6 +15,11 @@
           "role": "implementation",
           "id": "agent-host/codex-veto.ts",
           "digest": "32f41d04884e66812e3411588a203d6f"
+        },
+        {
+          "role": "implementation",
+          "id": "agent-host/edit-notice-daemon.mjs",
+          "digest": "f93283c08707f3712f9ca66a108915bf"
         },
         {
           "role": "implementation",
@@ -58,10 +63,20 @@
         },
         {
           "role": "test",
-          "id": "agent-host/edit-notice.test.mjs",
-          "digest": "0d94ed6ef2fdff1abcf9ad72b0f27434"
+          "id": "agent-host/edit-notice-claude-cases.mjs",
+          "digest": "125850cdf19508cc646900785b571733"
+        },
+        {
+          "role": "test",
+          "id": "agent-host/edit-notice-codex-cases.mjs",
+          "digest": "5d27e339d4fb4e991c964f92f89d72ff"
         }
       ]
+    },
+    {
+      "fingerprint": "2b8fc1972f4298c5dcdef940172f2277",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "433bfe6e52e1f65193f459378dd07155",

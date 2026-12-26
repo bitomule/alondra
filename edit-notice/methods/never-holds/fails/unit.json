@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "acee7d29139c75aa400c257c96491451",
+      "fingerprint": "57b06a77fa63693ad5f8f37b3d7c96c0",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -39,7 +39,7 @@
         {
           "role": "test",
           "id": "agent-host/edit-notice.test.mjs",
-          "digest": "0d94ed6ef2fdff1abcf9ad72b0f27434"
+          "digest": "ee3b3a80356778acdc882134594c9417"
         },
         {
           "role": "test",
@@ -47,6 +47,11 @@
           "digest": "198b432cd14ba5496c3f8e94dcd2a0b1"
         }
       ]
+    },
+    {
+      "fingerprint": "acee7d29139c75aa400c257c96491451",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "198986f9a0e340970617239357c4d088",

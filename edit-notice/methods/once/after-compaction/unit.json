@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "501189001b40fb2e100c824d2544c93b",
+      "fingerprint": "58d0443f61e35d7af021c9e3ded345eb",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -38,8 +38,13 @@
         },
         {
           "role": "test",
-          "id": "agent-host/edit-notice.test.mjs",
-          "digest": "0d94ed6ef2fdff1abcf9ad72b0f27434"
+          "id": "agent-host/edit-notice-claude-cases.mjs",
+          "digest": "125850cdf19508cc646900785b571733"
+        },
+        {
+          "role": "test",
+          "id": "agent-host/edit-notice-codex-cases.mjs",
+          "digest": "5d27e339d4fb4e991c964f92f89d72ff"
         },
         {
           "role": "test",
@@ -47,6 +52,11 @@
           "digest": "198b432cd14ba5496c3f8e94dcd2a0b1"
         }
       ]
+    },
+    {
+      "fingerprint": "501189001b40fb2e100c824d2544c93b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "7f5fc5428e14c6d543064126c993c945",
