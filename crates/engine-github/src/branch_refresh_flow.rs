@@ -230,9 +230,9 @@ pub(crate) async fn read_new_head(domain: &dyn Runtime, pr_id: &PrId) {
     }
 }
 
-/// What the ledger lacks at `head`, read in the task's worktree or, once released, in its repository. A branch Alondra did not touch and
-/// whose ledger cannot be read is merged as the node pushed it; one Alondra updated and cannot read
-/// goes back to its node.
+/// What the ledger lacks at `head`, read in the task's worktree or, once released, in its
+/// repository. A branch Alondra did not touch and whose ledger cannot be read is merged as the node
+/// pushed it; one Alondra updated and cannot read goes back to its node.
 async fn owed_at(domain: &dyn Runtime, state: &DomainState, pr_id: &PrId, head: &str, updated: bool) -> Outcome {
     let settled = |owed| Outcome::Settled { head: head.to_owned(), updated, owed };
     let unread = |reason: String| match updated {
