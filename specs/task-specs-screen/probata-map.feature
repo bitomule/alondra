@@ -1,5 +1,5 @@
 @spec:task-specs-screen.probata-map
-@decision:a-probata-map-holds-only-what-probata-reads
+@decision:a-probata-map-is-read-and-edited
 @decision:spec-cards-open-on-their-summary
 Feature: The map of a Probata project holds what Probata reads
   In a project whose specs Probata reads, the specs opened from the plan card, from the card of a
@@ -17,8 +17,9 @@ Feature: The map of a Probata project holds what Probata reads
   change alters that Probata's views do not show, such as that prose or the settings of the methods,
   is read in the group of files and in the diff of each spec, so nothing is approved unseen.
 
-  Specs are never edited from this map: the user asks for a change on any of its nodes. A project of
-  the previous engine keeps the editor it had, in every client.
+  A client without the editor of Probata specs only reads this map and asks for changes on its nodes;
+  what the editor adds is in "task-specs-screen.edits-on-the-map". A project of the previous engine
+  keeps the editor it had, in every client.
 
   Background:
     Given a Probata project with the component "billing", which depends on "ledger"
@@ -198,8 +199,8 @@ Feature: The map of a Probata project holds what Probata reads
       | plan was approved, and then a change to its specs too  | the approved specs with that change in  |
 
   @id:read-only @unit
-  Scenario: Nothing is edited from the map
-    When the map of the plan that waits is built
+  Scenario: Nothing is edited from the map in a client without the editor
+    When the map of the plan that waits is built for a client that announces "probata_map" and not "spec_editor"
     Then no node holds "Edit", "Add" or "Take out of the plan"
     And the node "Summary" holds "Change the level" while the plan waits, and no longer once it is approved
 
