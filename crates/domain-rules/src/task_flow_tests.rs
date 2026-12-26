@@ -70,10 +70,10 @@ pub(super) fn approved() -> DomainState {
 fn item(subject: &str, kind: ValidationKind) -> ValidationItem {
     ValidationItem { subject: subject.into(), kind, inputs: format!("sha256:{subject}-{}", kind.as_str()) }
 }
-fn ready() -> Command {
+pub(super) fn ready() -> Command {
     Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![item(FULL, ValidationKind::Adequate)], scope: vec![], unpassed: vec![] }
 }
-fn record(verdict: ValidationVerdict) -> Command {
+pub(super) fn record(verdict: ValidationVerdict) -> Command {
     Command::RecordValidation {
         task_id: "t".into(), subject: FULL.into(), check: ValidationKind::Adequate, verdict,
         reasoning: Some("The test asserts the refunded amount".into()), nearest_wrong: Some("Refunding 30 EUR".into()),
@@ -2313,7 +2313,7 @@ fn turn(s: &mut DomainState, generation: u64, name: &str) -> CommandOutcome {
     start_turn_with_every_input(s, generation, name);
     end_turn(s, generation, name)
 }
-fn register_pr(s: &mut DomainState, agent: &str) {
+pub(super) fn register_pr(s: &mut DomainState, agent: &str) {
     must(s, node(agent), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
         head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
@@ -2485,7 +2485,7 @@ fn the_approval_reaches_the_agent_once_its_files_are_written_and_it_goes_on_with
     goes_on(&s, "Commit them");
 }
 
-fn blocking_question(id: &str, blocking: bool) -> Command {
+pub(super) fn blocking_question(id: &str, blocking: bool) -> Command {
     Command::AskQuestion {
         attachments: vec![], interaction_id: id.into(), scope: Scope::Task { task_id: "t".into() }, recipient: Recipient::User,
         body: "The task waits for your decision on its specs".into(), blocking,

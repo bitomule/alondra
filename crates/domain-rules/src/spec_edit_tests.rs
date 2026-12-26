@@ -2,13 +2,13 @@
 use super::lifecycle_tests::{exec, must, node, user};
 use super::requested_changes_tests::{accepting, merging, waiting_delivery};
 use super::several_prs_tests as prs;
+use super::task_flow_tests as flow;
 use super::spec_tests::{answer, drafted_with, implementing, plan_card, plan_id, running, specs_of, told, written};
 use super::specs_tests::Mem;
 use super::validation_tests::{handover, validating};
 use super::*;
 use crate::specs::{self, AmendmentState, SpecContent};
 use serde_json::json;
-use std::collections::BTreeMap;
 
 const REFUNDS: &str = "specs/billing/refunds.feature";
 const RECEIPTS: &str = "specs/billing/receipts.feature";
@@ -298,6 +298,58 @@ fn applying_withdraws_a_delivery_and_its_merge_authorization() {
         assert_eq!(s.tasks[&id()].final_presentation, None);
         assert!(s.merge_authorizations.values().all(|authorization| !authorization.valid));
     }
+}
+
+// spec: task-flow/spec-edits/goes-back [unit]
+#[test]
+fn applying_withdraws_the_question_of_a_validation_that_could_not_succeed() {
+    let mut s = flow::approved();
+    flow::register_pr(&mut s, "a");
+    for round in 0..crate::validation::MAX_VALIDATION_ROUNDS {
+        if round == 2 {
+            must(&mut s, node("a"), flow::blocking_question("q-refund", false));
+            answer(&mut s, "q-refund".into(), "ok", Some("Keep the full refund")).unwrap();
+        }
+        must(&mut s, node("a"), flow::ready());
+        must(&mut s, node("a"), flow::record(ValidationVerdict::Unmet));
+        must(&mut s, node("a"), Command::EndValidation { task_id: id(), findings: "A full refund still pays 30 EUR".into() });
+    }
+    let mut s = probata(s);
+    let card = s.tasks[&id()].validation.exhausted.clone().expect("the user is asked how to go on");
+    save(&mut s, &[(REFUNDS, NEW)]).unwrap();
+    apply(&mut s).unwrap();
+    assert!(s.interactions[&card].withdrawn);
+    assert_eq!((s.tasks[&id()].validation.exhausted.clone(), s.tasks[&id()].validation.failed), (None, 0));
+    assert_eq!(crate::specs_tests::text(&specs_of(&s).approved.as_ref().unwrap().files, REFUNDS), Some(NEW));
+}
+
+// spec: task-flow/spec-edits/goes-back [unit]
+#[test]
+fn applying_after_one_pull_request_merged_withdraws_the_delivery_of_the_other() {
+    let (s, _) = waiting_delivery(&[7, 8], false, 0);
+    let mut s = probata(s);
+    let first = hosted_pr_id("github.com", "example/repo", 7);
+    prs::must(&mut s, Actor::System, Command::ObservePrState {
+        pr_id: first.clone(), head: prs::FIRST_HEAD.into(), base: "main".into(), state: PrState::Merged, merged_head: Some(prs::FIRST_HEAD.into()) });
+    save(&mut s, &[(REFUNDS, NEW)]).unwrap();
+    apply(&mut s).unwrap();
+    assert!(s.interactions[&InteractionId::from("d1")].withdrawn);
+    assert_eq!(s.tasks[&id()].final_presentation, None);
+    assert_eq!(s.pull_requests[&first].state, PrState::Merged);
+}
+
+// spec: task-flow/spec-edits/applied-to-approved-specs [unit]
+#[test]
+fn a_paused_task_is_told_of_the_applied_edit_once() {
+    let mut s = building();
+    must(&mut s, Actor::System, Command::MoveNode { agent_id: "b".into(), event: NodeEvent::Paused {
+        pause: Pause { reason: PauseReason::Memory, since: 1, cut: None, turn_since: None, cleanup: PauseCleanup::Done, released: false } } });
+    save(&mut s, &[(REFUNDS, NEW)]).unwrap();
+    apply_marked(&mut s);
+    let record = written(&s);
+    must(&mut s, Actor::System, record);
+    assert_eq!(crate::specs_tests::text(&specs_of(&s).approved.as_ref().unwrap().files, REFUNDS), Some(NEW));
+    assert_eq!(told(&s).iter().filter(|text| text.contains("The user edited the specs")).count(), 1);
 }
 
 // spec: task-flow/spec-edits/not-now [unit]

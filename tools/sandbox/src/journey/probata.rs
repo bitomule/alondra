@@ -84,6 +84,14 @@ fn shell(sandbox: &Sandbox, fakes: &Fakes, dir: &Path, command: &str) -> Result<
     Ok(said)
 }
 
+fn plan_summary() -> Value {
+    let [headline, why, case, before, after] = match card_language().as_str() {
+        "es" => ["Se puede devolver parte de un pedido", "Hoy solo se puede devolver entero, aunque el problema sea con un artículo", "Pedido de 30 € con un artículo de 10 € mal", "Se devuelven 30 €", "Se devuelven 10 €"],
+        _ => ["Part of an order can be refunded", "Today only the whole order can be refunded, even when one item is at fault", "Order of 30 € with a 10 € item at fault", "30 € are refunded", "10 € are refunded"],
+    };
+    json!({"headline": headline, "why": why, "language": card_language(), "blocks": [{"kind": "before_after", "rows": [{"case": case, "before": before, "after": after}]}]})
+}
+
 fn call(tool: &str, arguments: Value) -> Step {
     Step::Call { tool: tool.into(), arguments }
 }
@@ -152,7 +160,7 @@ fn planned(report: &mut Report, fakes: &Fakes, user: &User) -> Result<(Session, 
         {"path": DECISION, "text": ADR},
         {"path": FLOW, "text": DIAGRAM},
     ]);
-    turn(report, fakes, &author, "the author proposes the plan's specs and its first turn ends", vec![call("propose_specs", json!({"task_id": TASK, "level": "light", "files": specs, "summary": super::spec_summary("Se puede devolver parte de un pedido", "Hoy solo se puede devolver entero, aunque el problema sea con un artículo", "Pedido de 30 € con un artículo de 10 € mal", "Se devuelven 30 €", "Se devuelven 10 €")}))])?;
+    turn(report, fakes, &author, "the author proposes the plan's specs and its first turn ends", vec![call("propose_specs", json!({"task_id": TASK, "level": "light", "files": specs, "summary": plan_summary()}))])?;
     let (theirs, session) = (fakes.clone(), author.clone());
     let plan = std::thread::spawn(move || native::order(&theirs, &session, &Order { steps: vec![Step::OwnTurn { said: "Plan".into() }, Step::LeavePlanMode { points: 1, plan: None }], end_turn: false }));
     let card = wait(report, "the author's plan waits in Inbox", || card_in_inbox(user, &format!("decision-{TASK}-")))?;
