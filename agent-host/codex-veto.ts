@@ -1,3 +1,4 @@
+// implements: edit-notice/providers
 import { isAbsolute, resolve } from 'node:path';
 import { refusal } from './node-veto.js';
 
