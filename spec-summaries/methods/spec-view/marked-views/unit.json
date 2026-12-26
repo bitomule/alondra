@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "88052ab87f5fb9d72dc05febc54a6408",
+      "fingerprint": "1ab53dac420752fd98a30c137704dddc",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -13,8 +13,13 @@
         },
         {
           "role": "implementation",
+          "id": "crates/daemon-server/src/card_language.rs",
+          "digest": "34a38b3567377174498871d2a12086d1"
+        },
+        {
+          "role": "implementation",
           "id": "crates/daemon-server/src/spec_views.rs",
-          "digest": "9c3bbdbb4a0dea6069624785a9b8acb3"
+          "digest": "df537e4bd6d69b2786361c791e87b643"
         },
         {
           "role": "implementation",
@@ -24,17 +29,22 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/spec_summary.rs",
-          "digest": "85e887b132f33209c236bb7598cdf53d"
+          "digest": "bf95b2da092a498d594f8064ad7960d9"
         },
         {
           "role": "implementation",
           "id": "crates/system/src/probata_reading.rs",
-          "digest": "3449443c74c272baa43657ac4031005f"
+          "digest": "ac61d9f95c6dfdd47a8da71df393c28b"
         },
         {
           "role": "implementation",
           "id": "crates/views/src/spec_summary.rs",
           "digest": "d28a3d169d2034eb7eeb5da29ba79c96"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/sandbox/src/journey/spec_change.rs",
+          "digest": "c427cb04fc3ba9c357d531ab6f69498d"
         },
         {
           "role": "meaning",
@@ -59,9 +69,14 @@
         {
           "role": "test",
           "id": "crates/system/src/probata_reading_tests.rs",
-          "digest": "3ff0ca5d46fa5f9817f37f2efb6ddc7e"
+          "digest": "9abc545d399d1f495f953443cdf304d1"
         }
       ]
+    },
+    {
+      "fingerprint": "88052ab87f5fb9d72dc05febc54a6408",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "9d0b42a2e630cbf55a84f7db966f083e",
@@ -370,11 +385,6 @@
     },
     {
       "fingerprint": "8623973c6989b4d68d278e4edc428e49",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "2514812d47ae20a9779b45200d0259bb",
       "verdict": "met",
       "evidence": []
     }

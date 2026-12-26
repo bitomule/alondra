@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a055727101133a3f036d380b1957305f",
+      "fingerprint": "8819dc5b59aa0cc737455c680456a3ab",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -399,7 +399,7 @@
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/lib.rs",
-          "digest": "73fde8df434680496fbb3a8cae36a031"
+          "digest": "b05592f6b5f354b1bc83e880b5b2cda1"
         },
         {
           "role": "implementation",
@@ -424,7 +424,7 @@
         {
           "role": "implementation",
           "id": "crates/system/src/probata_reading.rs",
-          "digest": "71ba4d497a5d50ac64d7e0f10213927a"
+          "digest": "ac61d9f95c6dfdd47a8da71df393c28b"
         },
         {
           "role": "implementation",
@@ -527,6 +527,11 @@
           "digest": "6703cd68498f58d05d814a023851a895"
         }
       ]
+    },
+    {
+      "fingerprint": "a055727101133a3f036d380b1957305f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "3e468a441ec4ca46108261ed42ee2d42",
@@ -835,11 +840,6 @@
     },
     {
       "fingerprint": "72b9e4fb59e845ff594782468aee23ab",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "2a5c7ba2ee2c22bfc083f97ed43c0ccf",
       "verdict": "met",
       "evidence": []
     }

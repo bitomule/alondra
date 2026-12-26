@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "50361736f6241f7d34fff56b06042f52",
+      "fingerprint": "02bdb3b87bf870f973a98bde5324d305",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -13,8 +13,13 @@
         },
         {
           "role": "implementation",
+          "id": "crates/daemon-server/src/card_language.rs",
+          "digest": "34a38b3567377174498871d2a12086d1"
+        },
+        {
+          "role": "implementation",
           "id": "crates/daemon-server/src/spec_views.rs",
-          "digest": "9c3bbdbb4a0dea6069624785a9b8acb3"
+          "digest": "df537e4bd6d69b2786361c791e87b643"
         },
         {
           "role": "implementation",
@@ -24,17 +29,22 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/spec_summary.rs",
-          "digest": "85e887b132f33209c236bb7598cdf53d"
+          "digest": "bf95b2da092a498d594f8064ad7960d9"
         },
         {
           "role": "implementation",
           "id": "crates/system/src/probata_reading.rs",
-          "digest": "3449443c74c272baa43657ac4031005f"
+          "digest": "ac61d9f95c6dfdd47a8da71df393c28b"
         },
         {
           "role": "implementation",
           "id": "crates/views/src/spec_summary.rs",
           "digest": "d28a3d169d2034eb7eeb5da29ba79c96"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/sandbox/src/journey/spec_change.rs",
+          "digest": "c427cb04fc3ba9c357d531ab6f69498d"
         },
         {
           "role": "meaning",
@@ -57,6 +67,11 @@
           "digest": "84a1f12dc5bc202cd6052f8aa8c0c409"
         }
       ]
+    },
+    {
+      "fingerprint": "50361736f6241f7d34fff56b06042f52",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "028f427d74c9028cae300968804b1f2e",
@@ -365,11 +380,6 @@
     },
     {
       "fingerprint": "fc65a97f11e3d9b85395a5b716caa505",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "df3ea00c3cb8383ed79980d12ef17de0",
       "verdict": "met",
       "evidence": []
     }
