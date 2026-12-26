@@ -51,5 +51,7 @@ Specs are proposed with the plan and approved with it. Alondra reads the proposa
 the task's commit and refuses it with every error by file and line. The plan's card shows each file
 whole, as text; to change one, request changes.
 
-A lasting decision is kept as a record of its component, in its `adr` folder. One that replaces
-another names it and leaves its file as it was.
+A lasting decision is always kept as a Probata ADR (architecture decision record). Probata has no
+ADR of the whole project: each belongs to one component, the part of the project it decides about, and
+lives in the `adr` folder beside that component's specs. One that replaces another names it and
+leaves its file as it was.

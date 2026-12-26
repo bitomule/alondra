@@ -577,7 +577,8 @@ implementer hears the user's words.
 A lasting decision outside a plan goes on a card of its own (`propose_decision`): accepted, Alondra
 writes it and marks every decision it supersedes as superseded by it.
 
-In a project Probata reads, the decision's id is `<component>/<decision>`. Accepted, it is written as
+In a project Probata reads, a decision is always a Probata ADR, and Probata requires each ADR to
+belong to a component, so its id is `<component>/<decision>`. Accepted, it is written as
 `adr/<decision>.md` in the folder of that component's specs and joins the map the task keeps. It
 supersedes at most one decision, whose file is never written again: Probata works out from the new
 record which one is in force.
