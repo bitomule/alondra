@@ -41,12 +41,27 @@ build:clippy --@rules_rust//rust/settings:clippy_flags=-Dwarnings,-Dclippy::all,
 # BuildBuddy remote cache, opt-in: `--config=buildbuddy` reads it, `--config=upload` also writes.
 # A fresh clone builds without sending anything to a third party. On the maintainer's Mac,
 # ~/.bazelrc is read after this file and turns the cache and uploads on for every build. The API
-# key comes from a local credential helper. External contribution CI uses no remote cache.
+# key comes from a local credential helper. A pull request from a fork uses no remote cache.
 common:buildbuddy --remote_cache=grpcs://remote.buildbuddy.io
 common:buildbuddy --remote_cache_compression
 common:buildbuddy --noremote_upload_local_results
 common:upload --config=buildbuddy
 common:upload --remote_upload_local_results
+# On a runner the same helper reads the key from the file BUILDBUDDY_API_KEY_FILE names: an option that
+# held the key would be printed by --announce_rc and sent with the build's report.
+common:buildbuddy-key --credential_helper=remote.buildbuddy.io=%workspace%/tools/buildbuddy-credential-helper.sh
+
+# What GitHub Actions builds and tests, sent to BuildBuddy. Waiting for the upload would turn its failure
+# into exit code 38 or 45; in the background it is only a warning. A read-only key cannot upload the files
+# a report names, so none is tried.
+common:report --bes_backend=grpcs://remote.buildbuddy.io
+common:report --bes_results_url=https://app.buildbuddy.io/invocation/
+common:report --bes_upload_mode=fully_async
+common:report --bes_timeout=60s
+common:report --experimental_build_event_upload_strategy=local
+common:report --build_metadata=ROLE=CI
+common:report --build_metadata=REPO_URL=https://github.com/bitomule/alondra
+common:report --build_metadata=DISABLE_COMMIT_STATUS_REPORTING=true
 
 # Signing, linking and bundling outputs are machine-specific or cheap to redo; never cache them.
 # Every --modify_execution_info adds to the ones before it, so this list is the only one: a
@@ -77,6 +92,16 @@ test:ci --experimental_ui_max_stdouterr_bytes=16777216
 test:ci --test_env=DISABLE_AUTOUPDATER=1
 test:ci --test_env=CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
 
+# The check of a pull request from this repository, after `ci`. Most of it is then downloads, so more
+# actions start at once while the CPU they declare still lets only two compile.
+common:pull-request --config=buildbuddy-key
+common:pull-request --config=report
+common:pull-request --config=buildbuddy
+common:pull-request --noremote_upload_local_results
+build:pull-request --jobs=48
+build:pull-request --local_resources=cpu=2
+
+common:warming --config=buildbuddy-key
 common:warming --config=upload
 common:warming --remote_download_minimal
 

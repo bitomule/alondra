@@ -15,7 +15,7 @@ GitHub Actions makes a whole release, and the maintainer only approves it
 | Step | What it does |
 | --- | --- |
 | `checks` | Refuses the run unless the Cargo version is the one asked for, the commit is on `origin/main`, the tag names no other commit and `alondra-spec validate` lists nothing: no result missing and no file changed since the previous release without a spec. It fetches the ledger (`refs/probata/ledger`) and the history of the commit first and stops when it cannot. It reruns no suite: the ledger is the evidence |
-| `build` | Builds what a release ships. With `BUILDBUDDY_API_KEY` it reads the remote cache, up to 48 downloads at once and still two compilations, and never writes to it; without the key it compiles from scratch |
+| `build` | Builds what a release ships. With `BUILDBUDDY_API_KEY` it reads the remote cache, up to 48 downloads at once and still two compilations, and never writes to it, and every build and test is reported to BuildBuddy; without the key it compiles from scratch and reports nothing |
 | `sign`, `notarize`, `package`, `smoke` | Signs from a keychain created under `RUNNER_TEMP` for the job (deleted when the job ends, passed or failed), sends the signed binaries to Apple's notary service with an App Store Connect API key, and packages and starts them |
 | `tests` | The end-to-end tests of `RELEASE_ONLY_TESTS` (`local-release.py`), without any secret |
 | `rehearsal` | The upgrade rehearsal on the packaged archive, with only the token it downloads the previous release with |
@@ -109,7 +109,7 @@ same run. The job that makes the release is tried once: run it again by hand.
 
 ## Secrets
 
-All of them belong to the `release` environment, never to the repository.
+All of these belong to the `release` environment, never to the repository.
 
 | Secret | Holds |
 | --- | --- |
@@ -125,6 +125,10 @@ The tag is created with the job's own `github.token`, which has `contents: write
 `ci-release.py` takes the secrets out of its environment as it starts, so no program it runs inherits one it
 was not given, and none is ever an argument. The job signs only when the imported identity's SHA-1 is the
 approved one fixed in `deploy/brew/local-release.py`.
+
+Two more environments hold a `BUILDBUDDY_API_KEY` of their own: `cache-warm`, the key that writes to the
+remote cache, which only `main` reaches, and `pull-request`, a read-only key for the check of the pull
+requests of this repository. Each is a different key, so deleting one in BuildBuddy leaves the others.
 
 ### Rotating
 

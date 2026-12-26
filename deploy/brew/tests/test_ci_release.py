@@ -36,6 +36,7 @@ SECRETS = {'ALONDRA_SIGNING_P12': 'aWRlbnRpdHk=', 'ALONDRA_SIGNING_P12_PASSWORD'
            'ALONDRA_NOTARY_KEY_ID': 'KEYID00001', 'ALONDRA_NOTARY_ISSUER': '00000000-0000-0000-0000-0000000000aa'}
 TOKENS = {'GH_TOKEN': 'tap-token', 'ALONDRA_SOURCE_TOKEN': 'source-token'}
 CACHE_KEY = {'BUILDBUDDY_API_KEY': 'cache-key'}
+COMMIT = '0123456789abcdef0123456789abcdef01234567'
 EVERY_SECRET = (*SECRETS, *TOKENS, *CACHE_KEY)
 
 
@@ -55,7 +56,7 @@ class Job(unittest.TestCase):
         self.world.install(self)
         self.smoked = []
         self.environment = patch.dict(os.environ, {'GITHUB_ACTIONS': 'true', 'RUNNER_TEMP': str(self.runner),
-                                                   'GITHUB_STEP_SUMMARY': str(self.summary)})
+                                                   'GITHUB_STEP_SUMMARY': str(self.summary), 'GITHUB_SHA': COMMIT})
         self.environment.start()
         self.addCleanup(self.environment.stop)
         for name in EVERY_SECRET:
@@ -192,8 +193,8 @@ class CiReleaseTests(Job):
         real = self.world.bazel
 
         def bazel(args):
-            [rc] = [pathlib.Path(arg.removeprefix('--bazelrc=')) for arg in args if arg.startswith('--bazelrc=')]
-            seen.append((rc, rc.stat().st_mode & 0o777, rc.read_text(), args))
+            key_file = pathlib.Path(self.world.environment['BUILDBUDDY_API_KEY_FILE'])
+            seen.append((key_file, key_file.stat().st_mode & 0o777, key_file.read_text(), args))
             return real(args)
         for status in ('Accepted', 'Invalid'):
             self.world.notary_status = status
@@ -206,16 +207,51 @@ class CiReleaseTests(Job):
                     self.world.tags.clear()
                     self.refused(RuntimeError, 'Notarization was not accepted')
                 self.assertTrue(seen)
-                for rc, mode, text, args in seen:
-                    self.assertTrue(rc.is_relative_to(self.runner))
-                    self.assertEqual((mode, text), (0o600, 'common --remote_header=x-buildbuddy-api-key=cache-key\n'))
+                for key_file, mode, text, args in seen:
+                    self.assertTrue(key_file.is_relative_to(self.runner))
+                    self.assertEqual((mode, text), (0o600, 'cache-key\n'))
                     self.assertLess(args.index('--config=ci'), args.index('--config=buildbuddy'))
+                    self.assertIn('--config=buildbuddy-key', args)
                     self.assertLess(args.index('--config=ci'), args.index('--jobs=48'), 'the last --jobs wins')
                     self.assertIn('--local_resources=cpu=2', args)
                     self.assertEqual(args[-1], '--noremote_upload_local_results')
-                    self.assertFalse(rc.exists())
+                    self.assertFalse(key_file.exists())
         self.assertEqual(list(self.runner.iterdir()), [])
         self.assertFalse([call for call in self.world.calls if any('cache-key' in argument for argument in call)])
+
+    # spec: ci/buildbuddy/release-reports [unit]
+    def test_with_the_key_every_build_and_test_is_reported_and_nothing_else(self):
+        self.with_secrets()
+        self.given |= CACHE_KEY
+        self.job()
+        reports = {}
+        for call in self.world.commands('bazelisk'):
+            options = [argument for argument in call if argument == '--config=report' or argument.startswith('--build_metadata=')]
+            reports.setdefault(call[1], []).append(options)
+        reported = ['--config=report', f'--build_metadata=COMMIT_SHA={COMMIT}']
+        self.assertLessEqual({'build', 'test', 'info', 'cquery'}, set(reports))
+        for command, options in reports.items():
+            self.assertEqual(options, [reported if command in ('build', 'test') else []] * len(options), command)
+
+    # spec: ci/buildbuddy/release-reports [unit]
+    def test_without_the_key_nothing_is_reported(self):
+        self.with_secrets()
+        self.job()
+        self.assertFalse([call for call in self.world.commands('bazelisk') if '--config=report' in call])
+
+    # spec: ci/buildbuddy/key-is-never-an-option [unit]
+    def test_the_key_is_neither_an_option_nor_a_variable_of_bazel(self):
+        self.with_secrets()
+        self.given |= CACHE_KEY
+        self.job()
+        calls = [(argv, environment) for argv, environment in self.world.environments if argv[0] == 'bazelisk']
+        self.assertTrue(calls)
+        for argv, environment in calls:
+            self.assertFalse([argument for argument in argv if '_header' in argument or 'cache-key' in argument])
+            self.assertNotIn('BUILDBUDDY_API_KEY', environment)
+            self.assertNotIn('cache-key', environment.values())
+        others = [environment for argv, environment in self.world.environments if argv[0] != 'bazelisk']
+        self.assertFalse([environment for environment in others if 'BUILDBUDDY_API_KEY_FILE' in environment])
 
     # spec: ci/release-from-ci/build-reads-the-cache [unit]
     def test_without_the_key_every_bazel_call_compiles_from_scratch(self):

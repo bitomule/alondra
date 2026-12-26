@@ -5,6 +5,7 @@ load("//bazel/rules:tree.bzl", "repo_tree")
 repo_tree()
 
 exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
+exports_files(["check_build.py"], visibility = ["//tools:__pkg__"])
 
 low_opt_rust_test(
     name = "workflow_policy_test",
