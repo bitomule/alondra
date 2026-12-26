@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "334eb9549b357a335ea40e86542fc5b5",
+      "fingerprint": "37f80af30f26d0c8f45a66a5ac745fbb",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -63,6 +63,11 @@
         },
         {
           "role": "code",
+          "id": "crates/daemon-server/src/engine_tests/sdk_owner_tests.rs",
+          "digest": "48c581d4ab4fbe91583b8c7ee78b4a50"
+        },
+        {
+          "role": "code",
           "id": "crates/daemon-server/src/spec_checks.rs",
           "digest": "85770b555b5d3572db2689ca8c2bc686"
         },
@@ -74,7 +79,7 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/checks/contradiction.rs",
-          "digest": "1768a14e26a32c0cb14a0fb94b580d9d"
+          "digest": "32004c37e801ee77592ade526ce6ba89"
         },
         {
           "role": "code",
@@ -89,7 +94,7 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/checks/stall.rs",
-          "digest": "bfcc104fa684df042e2341ad7849dbd2"
+          "digest": "57074f6b9c931e636ef720ce1fbb21b2"
         },
         {
           "role": "code",
@@ -109,7 +114,7 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/node_machine.rs",
-          "digest": "4384dece7da7f745d4d4e474576acc33"
+          "digest": "3435260379bee1e32c350ecd7c36111e"
         },
         {
           "role": "code",
@@ -199,7 +204,7 @@
         {
           "role": "code",
           "id": "crates/domain-rules/src/sdk_node_tests.rs",
-          "digest": "390faaf5d87b7a4cb7d46683a09bca72"
+          "digest": "2bce9cf0806a530c8f54d67558c74353"
         },
         {
           "role": "code",
@@ -323,13 +328,18 @@
         },
         {
           "role": "code",
+          "id": "crates/engine-sdk/src/machine_hooks.rs",
+          "digest": "f01cfcd630c0bec51e1a17095618c4f0"
+        },
+        {
+          "role": "code",
           "id": "crates/engine-sdk/src/sdk_owner/codex_tests.rs",
           "digest": "c86f07b009c7e3383f50dc863797e9c7"
         },
         {
           "role": "code",
           "id": "crates/engine-sdk/src/sdk_owner/fixtures.rs",
-          "digest": "0540301068b2f909ee8578ddada85c9f"
+          "digest": "be3bcaba43b5b9c7c434ea601a73b4f6"
         },
         {
           "role": "code",
@@ -344,12 +354,12 @@
         {
           "role": "code",
           "id": "crates/machine-model/src/lib.rs",
-          "digest": "b45b2d75f6599856c8faffc26b287a1f"
+          "digest": "eaaccd41bc255cbc299e50aebd39fbd1"
         },
         {
           "role": "code",
           "id": "crates/machine-model/src/world.rs",
-          "digest": "68cdc5d76bfbffdfd8bc6043c892883c"
+          "digest": "5dea3946934bdd864668826e310ad083"
         },
         {
           "role": "code",
@@ -507,6 +517,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "334eb9549b357a335ea40e86542fc5b5",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "cebef060f9046964677fc9c10e968997",
