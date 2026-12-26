@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "2501fddf4d74951524472e1685a5b0d4",
+      "fingerprint": "902a8028e41345ede1931e2d0f1a0c63",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": ".gitignore",
-          "digest": "9d46057152eefe6a87f2895c6911b417"
+          "digest": "8eb8022c6d141bb12f9cdc01dc69b0d1"
         },
         {
           "role": "implementation",
@@ -89,7 +89,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/BUILD.bazel",
-          "digest": "457e3408b83974cdda5640e31eeeb659"
+          "digest": "c360dbe428ec82eb42b5744ec0931897"
         },
         {
           "role": "implementation",
@@ -144,17 +144,17 @@
         {
           "role": "implementation",
           "id": "docs/building-from-source.md#Building Alondra from source",
-          "digest": "c29fa2ae4ec8e90065ea9e7fd1e9af55"
+          "digest": "13798fc054cf9f21acbf2eb2003af54a"
         },
         {
           "role": "implementation",
           "id": "tools/BUILD.bazel",
-          "digest": "5d46f8952c9417314ce2a6c31bd9bf25"
+          "digest": "d92210674ff8781de57cbbf4690a0f4b"
         },
         {
           "role": "implementation",
           "id": "tools/tests/test_release_config.py",
-          "digest": "f9e403a60499d9e39b1ccb3af814a9a7"
+          "digest": "1384b815a5338203ef0323f213d3c706"
         },
         {
           "role": "implementation",
@@ -182,6 +182,11 @@
           "digest": "47622ada51e140b55733128aaf53ae01"
         }
       ]
+    },
+    {
+      "fingerprint": "2501fddf4d74951524472e1685a5b0d4",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "04edf533e8464caee797a671583f8130",
