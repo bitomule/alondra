@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "23178e08c018aa0b97e9c66f02027745",
+      "fingerprint": "57adb7f44e04152f8ccd8be57e78271f",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "apple/Features/Sources/Workspace/MacPresentationFeature.swift",
-          "digest": "3ded5de061f22929660dba15e57738f0"
+          "digest": "ad4b4b2017f516b64aab3fadb9080f09"
         },
         {
           "role": "implementation",
@@ -49,12 +49,12 @@
         {
           "role": "implementation",
           "id": "apple/iOS/ViewsShipping/ViewsScreenView.swift",
-          "digest": "e8bb8cbd372a25b43cae42683ac3d613"
+          "digest": "b09c13eb6edd1af91f3632c977bc22a3"
         },
         {
           "role": "implementation",
           "id": "apple/macOS/Workspace/MacServiceWorkspace.swift",
-          "digest": "c47473467a466d19b9a858e8e1be2c5c"
+          "digest": "3c761454f414cc0c5029f2937d5a23a0"
         },
         {
           "role": "implementation",
@@ -69,7 +69,7 @@
         {
           "role": "implementation",
           "id": "crates/views/src/task_lists.rs",
-          "digest": "636900d917c3ef76c456ad3a24208f4f"
+          "digest": "b6aaf5d31c238c30cab00a7e53e1dcfc"
         },
         {
           "role": "meaning",
@@ -699,7 +699,7 @@
         {
           "role": "runner-input",
           "id": "crates/domain-model/src/checklist.rs",
-          "digest": "fae7c0cb6bcf088a765bbd97734fe5d3"
+          "digest": "7110b35e7b70ac03b10d5aaf16b1a116"
         },
         {
           "role": "runner-input",
@@ -789,7 +789,7 @@
         {
           "role": "runner-input",
           "id": "crates/domain-model/src/command.rs",
-          "digest": "3c3b65d66a332ca1f147c738a5333e83"
+          "digest": "629cbb7b9ab2014e4278298da67218f7"
         },
         {
           "role": "runner-input",
@@ -879,7 +879,7 @@
         {
           "role": "runner-input",
           "id": "crates/domain-model/src/lib.rs",
-          "digest": "82242854a9d2d47edcef64e7662e1ae6"
+          "digest": "79d833a598ed15497ce184d73f15f22a"
         },
         {
           "role": "runner-input",
@@ -914,7 +914,7 @@
         {
           "role": "runner-input",
           "id": "crates/domain-model/src/merge_verdict.rs",
-          "digest": "549df8821c57aa28378333c23a43c3e8"
+          "digest": "568937c70767524d01c69e03146f0285"
         },
         {
           "role": "runner-input",
@@ -994,7 +994,7 @@
         {
           "role": "runner-input",
           "id": "crates/domain-model/src/probata_map.rs",
-          "digest": "4994473c3cdb3de5abb485de20bfd1b4"
+          "digest": "03b8bf5396b982788d8a60f486e68b28"
         },
         {
           "role": "runner-input",
@@ -1089,12 +1089,12 @@
         {
           "role": "runner-input",
           "id": "crates/domain-model/src/spec_parts.rs",
-          "digest": "de67f91baaf4a92f8c8179d3433272dd"
+          "digest": "fb3d5b72aee06f9a5fed69e0f07c48ad"
         },
         {
           "role": "runner-input",
           "id": "crates/domain-model/src/spec_summary.rs",
-          "digest": "85e887b132f33209c236bb7598cdf53d"
+          "digest": "bf95b2da092a498d594f8064ad7960d9"
         },
         {
           "role": "runner-input",
@@ -1104,7 +1104,7 @@
         {
           "role": "runner-input",
           "id": "crates/domain-model/src/specs.rs",
-          "digest": "e4b2110165130cebb0f3652c742d9d2c"
+          "digest": "55ed5a17b143f085b5b4f2395d3bb1fe"
         },
         {
           "role": "runner-input",
@@ -1489,12 +1489,12 @@
         {
           "role": "runner-input",
           "id": "crates/domain-rules/src/requested_changes_tests.rs",
-          "digest": "7ec53f956655d2fcf28909c73902e2fe"
+          "digest": "c7543b979e8996a2cb16cb961977020d"
         },
         {
           "role": "runner-input",
           "id": "crates/domain-rules/src/rules.rs",
-          "digest": "baf2dd7418e34ab025cebcf4020dca8f"
+          "digest": "ba2bce5310f5879d2134f5140d6e72b1"
         },
         {
           "role": "runner-input",
@@ -1564,7 +1564,7 @@
         {
           "role": "runner-input",
           "id": "crates/domain-rules/src/rules/spec_rules.rs",
-          "digest": "ed51fee00aec5427c674c28602b911fb"
+          "digest": "41fc10d0864ba211fa0d08de75af3fb6"
         },
         {
           "role": "runner-input",
@@ -1574,7 +1574,7 @@
         {
           "role": "runner-input",
           "id": "crates/domain-rules/src/rules/validation_rules.rs",
-          "digest": "36cef6fd14294bad60c2fe59ecad9f05"
+          "digest": "3a3b1629603f23241febfbccaa73ea26"
         },
         {
           "role": "runner-input",
@@ -1614,12 +1614,12 @@
         {
           "role": "runner-input",
           "id": "crates/domain-rules/src/spec_tests.rs",
-          "digest": "2ba328ce1a48f7c23aca5fce779f1540"
+          "digest": "e7ed4b2d20544562d219b87b0498d0c0"
         },
         {
           "role": "runner-input",
           "id": "crates/domain-rules/src/specs_tests.rs",
-          "digest": "b1e8b7870c1367c837360382a840381c"
+          "digest": "68f4891537233e42d14eb05de6617833"
         },
         {
           "role": "runner-input",
@@ -1654,7 +1654,7 @@
         {
           "role": "runner-input",
           "id": "crates/domain-rules/src/task_flow_tests.rs",
-          "digest": "dceead062002c113d180d8bf46a089e2"
+          "digest": "52e46ed2ac8ad7675bac5bade8cbf6c0"
         },
         {
           "role": "runner-input",
@@ -1664,7 +1664,7 @@
         {
           "role": "runner-input",
           "id": "crates/domain-rules/src/tests.rs",
-          "digest": "30c126b96bc77c704e59f1575eb071b5"
+          "digest": "3e93900c3347fe9284bde55e4d6f60c0"
         },
         {
           "role": "runner-input",
@@ -1819,7 +1819,7 @@
         {
           "role": "runner-input",
           "id": "crates/engine-ports/src/branch_refresh.rs",
-          "digest": "5cb05dda7705cf526d49324abb798af2"
+          "digest": "3e1a0001bfeb0c7694640208b6b30f6d"
         },
         {
           "role": "runner-input",
@@ -1839,12 +1839,17 @@
         {
           "role": "runner-input",
           "id": "crates/engine-ports/src/domain_api.rs",
-          "digest": "338544e50164768cf3c4592d8a9abcb7"
+          "digest": "940e29d7673784cc5668ebf6e3790951"
         },
         {
           "role": "runner-input",
           "id": "crates/engine-ports/src/domain_cutover.rs",
           "digest": "e4ab3e98147390466cdc72e36f04ec53"
+        },
+        {
+          "role": "runner-input",
+          "id": "crates/engine-ports/src/edit_notices.rs",
+          "digest": "f5d18a975caa2a19c91999c94c3674d8"
         },
         {
           "role": "runner-input",
@@ -1854,7 +1859,7 @@
         {
           "role": "runner-input",
           "id": "crates/engine-ports/src/files_retention.rs",
-          "digest": "461a629e6365f1351b9d831ab094835c"
+          "digest": "be5280829f01102349e32f7ed56ac8d9"
         },
         {
           "role": "runner-input",
@@ -1864,7 +1869,7 @@
         {
           "role": "runner-input",
           "id": "crates/engine-ports/src/github.rs",
-          "digest": "5189bab12bb7a4dc37438c3670a8e93b"
+          "digest": "374449daeac2357dfd88ecaadf9c02e7"
         },
         {
           "role": "runner-input",
@@ -1884,7 +1889,7 @@
         {
           "role": "runner-input",
           "id": "crates/engine-ports/src/github_reads.rs",
-          "digest": "8b483538299c9979b3f78a15928feca4"
+          "digest": "8ff1d6c05bec196a95f97bdeab1536cf"
         },
         {
           "role": "runner-input",
@@ -1909,7 +1914,7 @@
         {
           "role": "runner-input",
           "id": "crates/engine-ports/src/journal.rs",
-          "digest": "3035518a1d5852712ade40e6533f58df"
+          "digest": "3f28aae9f91a30316a23b83a9e7fb53e"
         },
         {
           "role": "runner-input",
@@ -1969,7 +1974,7 @@
         {
           "role": "runner-input",
           "id": "crates/engine-ports/src/lib.rs",
-          "digest": "5e3bcc09e10bab2393d6e875ce6f2f2d"
+          "digest": "8a892be400e566745002c79386d874cd"
         },
         {
           "role": "runner-input",
@@ -2064,7 +2069,7 @@
         {
           "role": "runner-input",
           "id": "crates/engine-ports/src/probata_reading.rs",
-          "digest": "0e9f8771d967d4804ba8bb8e28ba07b6"
+          "digest": "5976c3c7c65fae11e30fbb5ec742db65"
         },
         {
           "role": "runner-input",
@@ -2074,7 +2079,7 @@
         {
           "role": "runner-input",
           "id": "crates/engine-ports/src/registry.rs",
-          "digest": "1db7d55aa0b16ac95c82b9b33840e407"
+          "digest": "212f1933fffd4f3eb9d792a31cdc7fa4"
         },
         {
           "role": "runner-input",
@@ -2115,6 +2120,11 @@
           "role": "runner-input",
           "id": "crates/engine-ports/src/spec_reading.rs",
           "digest": "617e9e3156836fde017c896319b50f90"
+        },
+        {
+          "role": "runner-input",
+          "id": "crates/engine-ports/src/spec_sources.rs",
+          "digest": "606dc212e86299e8752b23e44b745e60"
         },
         {
           "role": "runner-input",
@@ -2829,7 +2839,7 @@
         {
           "role": "runner-input",
           "id": "crates/view-model/src/live.rs",
-          "digest": "2c0e819cb1c90882503dbb636b1a5565"
+          "digest": "2aea8a915e6f3293f3814872d896e0e9"
         },
         {
           "role": "runner-input",
@@ -2894,12 +2904,12 @@
         {
           "role": "runner-input",
           "id": "crates/view-model/src/screens.rs",
-          "digest": "b6d80cbc0d0aeabb855d4bcb3a712abd"
+          "digest": "0eab9e5622597580b8f529d69579ee22"
         },
         {
           "role": "runner-input",
           "id": "crates/view-model/src/spec_map.rs",
-          "digest": "e24aaf6236236b57523a336b03c8e5c4"
+          "digest": "e1f9ed0d9404b5ab138d40d99ad658fa"
         },
         {
           "role": "runner-input",
@@ -2954,7 +2964,7 @@
         {
           "role": "runner-input",
           "id": "crates/views/src/card.rs",
-          "digest": "9250ffa6dc689c6ff99c20d12e0c070b"
+          "digest": "93a6eed83619c9e6575b483afa4a2d90"
         },
         {
           "role": "runner-input",
@@ -2994,7 +3004,7 @@
         {
           "role": "runner-input",
           "id": "crates/views/src/delivery_card_tests.rs",
-          "digest": "6842ece4568b0235a817e4cd5e91f76d"
+          "digest": "e090846c509aaad9c97309df9da0f111"
         },
         {
           "role": "runner-input",
@@ -3023,8 +3033,13 @@
         },
         {
           "role": "runner-input",
+          "id": "crates/views/src/large_map_tests.rs",
+          "digest": "eb6fce7ccfa57a241d8b86e3198d90dc"
+        },
+        {
+          "role": "runner-input",
           "id": "crates/views/src/lib.rs",
-          "digest": "c48a1a1541d32861a1ece67c7a132710"
+          "digest": "a8e60417a9f7093ed880c1a62a448f3c"
         },
         {
           "role": "runner-input",
@@ -3094,12 +3109,12 @@
         {
           "role": "runner-input",
           "id": "crates/views/src/probata_map.rs",
-          "digest": "c739f1c9dfd94b710a6be36c439ac459"
+          "digest": "742a1741a109a5162e980d3a7f6c8771"
         },
         {
           "role": "runner-input",
           "id": "crates/views/src/probata_map_tests.rs",
-          "digest": "6b154ea49efa024ac4bc0ce32e081452"
+          "digest": "0838ab14cefb4cd804e43d6532a1bd59"
         },
         {
           "role": "runner-input",
@@ -3139,27 +3154,32 @@
         {
           "role": "runner-input",
           "id": "crates/views/src/spec_delivery.rs",
-          "digest": "1187bd4c106c0686fa4f91013ea49dfb"
+          "digest": "45d73edf6cc7128c38ecc3bcb762fb05"
+        },
+        {
+          "role": "runner-input",
+          "id": "crates/views/src/spec_diff.rs",
+          "digest": "f830d0b5a33ac62f5af674323e7a36f8"
         },
         {
           "role": "runner-input",
           "id": "crates/views/src/spec_map.rs",
-          "digest": "be2f1b2477eb98e3945d0d6a58a292fd"
+          "digest": "d1792aa795235c5079be863014e278a0"
         },
         {
           "role": "runner-input",
           "id": "crates/views/src/spec_map_tests.rs",
-          "digest": "a94006ce42ddb1e4533731032e4a6e3d"
+          "digest": "95693797c44e648d01b1c5b5ae3bbdf6"
         },
         {
           "role": "runner-input",
           "id": "crates/views/src/spec_requests.rs",
-          "digest": "17efa17375ec81bd8764b825f7164ac3"
+          "digest": "259d1ad7dd9bd5d8f7c71db1384c20f4"
         },
         {
           "role": "runner-input",
           "id": "crates/views/src/spec_requests_tests.rs",
-          "digest": "0aec520f4b639593cfa30b033048d44d"
+          "digest": "145634b4c678ef5fdc5629fe73aec4ae"
         },
         {
           "role": "runner-input",
@@ -3174,17 +3194,17 @@
         {
           "role": "runner-input",
           "id": "crates/views/src/spec_summary_tests.rs",
-          "digest": "c8b7816bfa47dfad047753d5b369d549"
+          "digest": "61c6bc52d34a0eb33042f3bc75eb9e2a"
         },
         {
           "role": "runner-input",
           "id": "crates/views/src/spec_view_tests.rs",
-          "digest": "7c56fa3dd7e3c045c579087f46412443"
+          "digest": "129cc863197ac049b91070dc0841cb2d"
         },
         {
           "role": "runner-input",
           "id": "crates/views/src/specs.rs",
-          "digest": "0ad6322e25050daa12750c48db2798dd"
+          "digest": "9a031ae4cee1c44bba3dfef21810cece"
         },
         {
           "role": "runner-input",
@@ -3199,12 +3219,12 @@
         {
           "role": "runner-input",
           "id": "crates/views/src/task_flow_tests.rs",
-          "digest": "59fe4a9276dbd8490135a500be076501"
+          "digest": "e2ccad0ef9c1f44481c44b7213b1c4e8"
         },
         {
           "role": "runner-input",
           "id": "crates/views/src/task_lists.rs",
-          "digest": "636900d917c3ef76c456ad3a24208f4f"
+          "digest": "b6aaf5d31c238c30cab00a7e53e1dcfc"
         },
         {
           "role": "runner-input",
@@ -3224,7 +3244,7 @@
         {
           "role": "runner-input",
           "id": "crates/views/src/task_specs_screen_tests.rs",
-          "digest": "782a26044c0a3bdc3c2d8131a5a938f9"
+          "digest": "b5a6c14959ac1711140aae227d8be141"
         },
         {
           "role": "runner-input",
@@ -3234,12 +3254,12 @@
         {
           "role": "runner-input",
           "id": "crates/views/src/tasks.rs",
-          "digest": "2165164b6bd24337b601c9ee646f00ba"
+          "digest": "784f9febb310b735d4002e675052f9fa"
         },
         {
           "role": "runner-input",
           "id": "crates/views/src/tests.rs",
-          "digest": "eaf3d73d5eb514966be46438f231a4c6"
+          "digest": "89c4a544ea1b0336647c1823697396dc"
         },
         {
           "role": "runner-input",
@@ -3329,7 +3349,7 @@
         {
           "role": "runner-input",
           "id": "crates/views/tests/views_budget_fixture.rs",
-          "digest": "f946e17eeafb35f789574dabd44b5efe"
+          "digest": "118e71bf9980275e80c3bbce90198ea4"
         },
         {
           "role": "runner-input",
@@ -3342,6 +3362,11 @@
           "digest": "79b774a9bdd1d7ea700b4be5c7472e1c"
         }
       ]
+    },
+    {
+      "fingerprint": "23178e08c018aa0b97e9c66f02027745",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "5b75f6a20a6a276731f6c0468629f794",
@@ -3650,11 +3675,6 @@
     },
     {
       "fingerprint": "aa1d7ddf0525206ccfb386c88bc528e8",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "23f6af86e6bc7db9a90da79323dffa87",
       "verdict": "met",
       "evidence": []
     }
