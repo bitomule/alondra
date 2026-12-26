@@ -9,7 +9,7 @@ use crate::domain_runtime::DomainRuntime;
 use crate::domain_store::StoreError;
 use alondra_domain_model::{
     Command, CommandEnvelope, DomainState, MergeAttemptState, OpenPrPending, OpenPrStatus, OpenedPr,
-    clip, hosted_pr_id, CardSpec, ChecksRead, ChecksRun, MergeVerdict, PrChecks, PrId, PrMergeable, PrState, PullRequest, Scope, TaskId, PROTOCOL_VERSION,
+    clip, hosted_pr_id, CardSpec, ChecksRead, ChecksRun, MergeVerdict, PrChecks, PrId, PrMergeable, PrState, PullRequest, Scope, Task, TaskId, PROTOCOL_VERSION,
 };
 use anyhow::Result;
 use std::collections::{BTreeMap, BTreeSet};
@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use alondra_engine_ports::github::GitHub;
-use alondra_engine_ports::github_limit::{Origin, counted_as};
+use alondra_engine_ports::github_limit::{Origin, counted_as, current_origin};
 pub use alondra_engine_ports::github::{Closed, GhFailure, HttpAnswer, Located, Observed, PrFacts, PrObserver, ReadIdentity, pr_url};
 use crate::pr_identity::{identify, read_start, relocate};
 
@@ -38,7 +38,7 @@ type Reads = BTreeMap<PrId, Result<PrFacts, GhFailure>>;
 
 /// Reads `prs` with one call per repository. A rate limit stops the round: GitHub would refuse the
 /// rest too.
-async fn read_together(observer: &impl PrObserver, prs: &[PullRequest]) -> Result<Reads, GhFailure> {
+async fn read_together(observer: &(impl PrObserver + ?Sized), prs: &[PullRequest]) -> Result<Reads, GhFailure> {
     let mut repositories: BTreeMap<(&str, &str), Vec<&PullRequest>> = BTreeMap::new();
     for pr in prs {
         repositories.entry((pr.host.as_str(), pr.repository.as_str())).or_default().push(pr);
@@ -185,44 +185,90 @@ pub async fn catch_up_task(domain: &dyn Runtime, github: &GitHub, task_id: &Task
 }
 
 /// Branches and the PRs the node opened are read from `github`; registered PRs use the caller's
-/// source of current facts.
+/// source of current facts. A final delivery reads its registered PRs while GitHub is asked for the
+/// PR of each branch, and again after them only when the task turned out to have opened another.
 pub async fn catch_up_task_using(domain: &dyn alondra_engine_ports::Runtime, github: &GitHub, source: &(impl PrObserver + ?Sized), task_id: &TaskId, is_final: bool) -> Result<()> {
     let state = domain.state();
     let Some(task) = state.tasks.get(task_id) else { return Ok(()) };
+    let mut read = Judged::default();
     if is_final {
-        for (path, _) in task.open_worktrees() {
-            let Some((host, repository, number)) = github.reads.branch_pr(std::path::Path::new(path)).await else { continue };
+        let registered = judged_prs(&state, task, is_final);
+        let (branches, registered) = tokio::join!(branch_prs(github, task), read_judged(source, &registered));
+        for (path, (host, repository, number)) in branches {
             match execute_system(domain, Command::NotePrOpened { task_id: task_id.clone(), host, repository, number }) {
                 Ok(()) => (),
                 Err(StoreError::Domain(error)) => log!("the open PR of {path} was refused: {error}"),
                 Err(StoreError::Storage(error)) => return Err(error),
             }
         }
+        read = registered;
     }
-    read_opened(domain, &github.observer, Some(task_id)).await?;
+    if noted(&domain.state()).any(|(id, _)| id == task_id) {
+        read_opened(domain, &github.observer, Some(task_id)).await?;
+        read.clear();
+    }
     let state = domain.state();
     let Some(task) = state.tasks.get(task_id) else { return Ok(()) };
-    let prs: Vec<&PullRequest> = state.task_prs(task)
-        .filter(|pr| pr.state == PrState::Open || (is_final && pr.state == PrState::Closed)).collect();
-    if is_final || prs.len() > 1 {
-        for pr in prs {
-            let started = read_start();
-            match source.observe(&pr.host, &pr.repository, pr.number).await {
-                Ok(facts) => {
-                    if let Some((pr, _)) = identify(domain, pr, &pr.repository, started, Ok((facts.identity.as_ref(), &facts.head)))? {
-                        apply(domain, &*domain.state(), &pr, &facts)?;
-                    }
+    let prs = judged_prs(&state, task, is_final);
+    if !is_final && prs.len() < 2 {
+        return Ok(());
+    }
+    let unread: Vec<PullRequest> = prs.iter().filter(|pr| !read.contains_key(&pr.id)).cloned().collect();
+    read.extend(read_judged(source, &unread).await);
+    for pr in &prs {
+        let Some((started, facts)) = read.remove(&pr.id) else { continue };
+        match facts {
+            Ok(facts) => {
+                if let Some((pr, _)) = identify(domain, pr, &pr.repository, started, Ok((facts.identity.as_ref(), &facts.head)))? {
+                    apply(domain, &*domain.state(), &pr, &facts)?;
                 }
-                Err(reason) => {
-                    identify(domain, pr, &pr.repository, started, Err(&reason))?;
-                    if is_final && !reason.not_found() {
-                        anyhow::bail!("Could not read {}#{} before the final delivery: {reason}", pr.repository, pr.number);
-                    }
+            }
+            Err(reason) => {
+                identify(domain, pr, &pr.repository, started, Err(&reason))?;
+                if is_final && !reason.not_found() {
+                    anyhow::bail!("Could not read {}#{} before the final delivery: {reason}", pr.repository, pr.number);
                 }
             }
         }
     }
     Ok(())
+}
+
+/// The registered PRs a delivery of `task` is judged on: the open ones, and for a final delivery the
+/// closed ones too.
+fn judged_prs(state: &DomainState, task: &Task, is_final: bool) -> Vec<PullRequest> {
+    state.task_prs(task).filter(|pr| pr.state == PrState::Open || (is_final && pr.state == PrState::Closed)).cloned().collect()
+}
+
+/// What GitHub reported of each PR a delivery is judged on, with when its read started.
+type Judged = BTreeMap<PrId, (alondra_domain_model::Millis, Result<PrFacts, GhFailure>)>;
+
+/// Reads `prs` with one call per repository; a rate limit leaves every one of them refused for it.
+async fn read_judged(source: &(impl PrObserver + ?Sized), prs: &[PullRequest]) -> Judged {
+    let started = read_start();
+    match read_together(source, prs).await {
+        Ok(reads) => reads.into_iter().map(|(id, facts)| (id, (started, facts))).collect(),
+        Err(limit) => prs.iter().map(|pr| (pr.id.clone(), (started, Err(limit.clone())))).collect(),
+    }
+}
+
+/// The open PR GitHub has for the branch of each worktree of `task`, asked for all of them at once.
+async fn branch_prs(github: &GitHub, task: &Task) -> Vec<(String, (String, String, u64))> {
+    let mut asked = tokio::task::JoinSet::new();
+    for (index, (path, _)) in task.open_worktrees().enumerate() {
+        let (reads, path) = (github.reads.clone(), path.to_owned());
+        asked.spawn(counted_as(current_origin(), async move {
+            let found = reads.branch_pr(std::path::Path::new(&path)).await;
+            (index, path, found)
+        }));
+    }
+    let mut found = BTreeMap::new();
+    while let Some(answer) = asked.join_next().await {
+        if let Ok((index, path, Some(pr))) = answer {
+            found.insert(index, (path, pr));
+        }
+    }
+    found.into_values().collect()
 }
 
 /// Bring the domain's view of each watched PR up to date with GitHub. A PR

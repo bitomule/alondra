@@ -100,7 +100,7 @@ impl Fixture {
     }
 
     fn request(&self, method: BranchUpdate) -> RefreshRequest {
-        RefreshRequest { worktree: self.task.clone(), base: "main".into(), head_ref: "task".into(), head: self.remote_head("task"), method, merged_below: vec![] }
+        RefreshRequest { worktree: self.task.clone(), released: false, base: "main".into(), head_ref: "task".into(), head: self.remote_head("task"), method, merged_below: vec![] }
     }
 
     fn remote_head(&self, branch: &str) -> String {
@@ -152,9 +152,12 @@ fn with_the_merge_setting_the_branch_gets_one_merge_commit_holding_the_joined_le
     let old = fixture.on_task("Refund part of an order", &[(UNIT, Some(&suite_entry(&["c3", "b2"]))), (LIB, Some("fn refund() { part() }\n"))]);
     let main = fixture.on_main(&[(UNIT, Some(&suite_entry(&["a1", "b2"])))]);
 
+    let before = GitBranchRefresher.remote_head(&fixture.task, "task");
     let (_, planned) = fixture.refresh(BranchUpdate::Merge);
 
     let new = fixture.remote_head("task");
+    assert_eq!((before, GitBranchRefresher.remote_head(&fixture.task, "task")), (Ok(Some(old.clone())), Ok(Some(new.clone()))));
+    assert_eq!(GitBranchRefresher.remote_head(&fixture.task, "gone"), Ok(None));
     assert_eq!(ready(&planned).new_head, new);
     assert_eq!(ready(&planned).taken, [UNIT]);
     assert_eq!(run(&fixture.remote, &["show", "-s", "--format=%P", &new]), format!("{old} {main}"));
@@ -373,6 +376,36 @@ fn a_worktree_at_another_commit_than_the_pull_requests_head_is_left_alone() {
     assert_eq!(planned, Planned::Unavailable("the worktree is not at the pull request's head".to_owned()));
     assert_eq!(fixture.remote_head("task"), old);
     assert_eq!(fixture.worktree_head(), local);
+}
+
+// spec: branch-update/delivered-pr/derived-conflict-can-be-accepted [unit]
+#[test]
+fn what_an_update_would_bring_is_told_from_the_repository_while_the_tasks_folder_is_released() {
+    let fixture = Fixture::new(&[(UNIT, Some("unit base\n")), (LIB, Some("fn refund() {}\n"))]);
+    let old = fixture.on_task("Record validations", &[(UNIT, Some("unit task\n")), (LIB, Some("fn refund() { task() }\n"))]);
+    fixture.on_main(&[(UNIT, Some("unit main\n"))]);
+    let request = RefreshRequest { worktree: fixture.main.clone(), released: true, ..fixture.request(BranchUpdate::Merge) };
+
+    assert!(matches!(GitBranchRefresher.plan(&request), Planned::Ready(_)));
+    fixture.on_main(&[(LIB, Some("fn refund() { main() }\n"))]);
+    assert_eq!(GitBranchRefresher.plan(&request), Planned::NotDerived { conflicted: vec![LIB.to_owned()] });
+    fixture.untouched(&old);
+}
+
+#[test]
+fn updates_of_one_worktree_built_at_the_same_time_do_not_get_in_each_others_way() {
+    let fixture = Fixture::new(&[(UNIT, Some("unit base\n"))]);
+    fixture.on_task("Record validations", &[(UNIT, Some("unit task\n"))]);
+    let request = fixture.request(BranchUpdate::Merge);
+    for round in 0..5 {
+        fixture.on_main(&[(UNIT, Some(&format!("unit main {round}\n")))]);
+        let together = std::sync::Barrier::new(3);
+        let plans: Vec<Planned> = std::thread::scope(|scope| {
+            let running: Vec<_> = (0..3).map(|_| scope.spawn(|| { together.wait(); GitBranchRefresher.plan(&request) })).collect();
+            running.into_iter().map(|plan| plan.join().unwrap()).collect()
+        });
+        assert!(plans.iter().all(|plan| matches!(plan, Planned::Ready(_))), "{plans:?}");
+    }
 }
 
 // spec: merge-queue/queue/not-updatable-merges-as-pushed [unit]

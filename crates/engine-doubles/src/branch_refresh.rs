@@ -14,6 +14,7 @@ pub struct ScriptedRefresher {
 struct State {
     planned: VecDeque<Planned>,
     published: VecDeque<Result<(), String>>,
+    pushed: Option<String>,
     expired: Option<Result<Owed, String>>,
     after_publish: Option<std::sync::Arc<dyn Fn(&Refresh) + Send + Sync>>,
     plans: Vec<RefreshRequest>,
@@ -65,11 +66,18 @@ impl BranchRefresher for ScriptedRefresher {
         let mut state = self.state();
         state.publications.push((request.clone(), refresh.clone()));
         let published = state.published.pop_front().unwrap_or(Ok(()));
-        if published.is_ok() && let Some(effect) = state.after_publish.clone() {
+        if published.is_ok() {
+            state.pushed = Some(refresh.new_head.clone());
+            let effect = state.after_publish.clone();
             drop(state);
-            effect(refresh);
+            if let Some(effect) = effect { effect(refresh); }
         }
         published
+    }
+
+    /// Where the last publication that succeeded left the branch.
+    fn remote_head(&self, _: &std::path::Path, _: &str) -> Result<Option<String>, String> {
+        Ok(self.state().pushed.clone())
     }
 
     fn expired(&self, _: &std::path::Path, _: &str) -> Result<Owed, String> {

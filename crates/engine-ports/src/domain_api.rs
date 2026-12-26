@@ -228,6 +228,12 @@ pub trait ToolsApi: Send + Sync {
     fn stamp_project(&self, runtime: &dyn Runtime, home: &Path, command: &mut Command);
 }
 
+/// What an update of a pull request needs of GitHub: the names of its branch and of the default one.
+pub struct RemoteBranches {
+    pub head: String,
+    pub default: String,
+}
+
 /// The pull requests as GitHub reports them and the domain records them.
 pub trait PullRequestsApi: Send + Sync {
     /// Reads from GitHub every PR of `task` a node was seen opening and makes it the task's.
@@ -236,6 +242,10 @@ pub trait PullRequestsApi: Send + Sync {
     /// Records what GitHub said of `pr`.
     fn observe(&self, runtime: &dyn Runtime, pr: &PrId, facts: &PrFacts) -> anyhow::Result<()>;
     fn record_verdict(&self, runtime: &dyn Runtime, pr: &PullRequest, verdict: MergeVerdict) -> anyhow::Result<()>;
+    /// Whether every file `pr` conflicts with its base in is derived, which Alondra resolves itself when
+    /// it merges it: never for one that stacks on another still open or targets a branch other than
+    /// the default. `branches` is read only when it is needed.
+    fn conflicts_only_in_derived_files<'a>(&'a self, runtime: &'a dyn Runtime, pr: &'a PullRequest, branches: Pending<'a, Option<RemoteBranches>>) -> Pending<'a, bool>;
     /// Why a result may not go out while one of its PRs is still a draft.
     fn draft_refusal<'a>(&'a self, state: &'a DomainState, targets: &'a [DeliveryTarget], merger: &'a dyn crate::github::PrMerger)
         -> Pending<'a, Option<DomainError>>;
