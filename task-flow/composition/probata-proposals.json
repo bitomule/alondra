@@ -2,10 +2,20 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d9541c47f594647b2cff99ff8300700a",
+      "fingerprint": "5756bfbce32239eb3f6cef8e221969a9",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/probata-proposals/a-decision-is-an-adr",
+          "digest": "803213924804cb1a262bda989b012810b0ec1282d8e8988dc581df58f1885122"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-proposals/a-decision-names-its-component",
+          "digest": "4a933bf4e835438647d210f14bd8f2b14e40246ee86e51978e7b35b2eae311cb"
+        },
         {
           "role": "child",
           "id": "task-flow/probata-proposals/a-proposal-probata-reads",
@@ -20,6 +30,11 @@
           "role": "child",
           "id": "task-flow/probata-proposals/a-refused-retirement-changes-nothing",
           "digest": "fb1a8b91b05c43ba074900a28f1fbffd7c990fefd131967a0ba376be7c54d8c4"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/probata-proposals/a-superseded-decision-keeps-its-text",
+          "digest": "540792d7258602048bfa307b9e104dd52cc18fd5a86b34ac0ecc11ce66a85610"
         },
         {
           "role": "child",
@@ -67,6 +82,11 @@
           "digest": "49c029304d9ad5d43df60a99d405afa9e391c82279fe1a669bea4a8740638945"
         }
       ]
+    },
+    {
+      "fingerprint": "d9541c47f594647b2cff99ff8300700a",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "e1daa5ebb74c559be82269482540841f",
