@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "6422c07e787d6c9c70b105dd109cb92e",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/schedule-merge/created-schedule-follows-the-setting",
+          "digest": "c28ed181865e23aaec611f34c6b9704aaee7073f45e0ebb1ac7c279f2916150d"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/schedule-merge/edited-schedule-follows-the-setting",
+          "digest": "38abfd4d3414c3563cdeb953f8104f238d970092d59016c81ba9fe915dda9c1a"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/schedule-merge/explicit-choice-is-refused",
+          "digest": "4bf25de00034dd0068dffeb6821d8368cde000747859ee94e9ce667422c67ba1"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/schedule-merge/request-automatic-merge-is-refused",
+          "digest": "feaae84423ae3b190e58668951ee9469785f68e69d5f5232fb006862b66db383"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/schedule-merge/tool-offers-no-merge-choice",
+          "digest": "6225a2584c38a1853ed40980346fcb4198d157bd6fd43f2bdabaa0b5c3175d7c"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
