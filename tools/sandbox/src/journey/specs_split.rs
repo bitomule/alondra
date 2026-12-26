@@ -111,15 +111,15 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
                 report.snapshot(&format!("specs-split-{client}-{lang}"), &view)?;
             }
         }
-        for client in ["ios", "mac"] {
-            let view = report.step(&format!("the specs open for a {client} app that does not draw the map"), || {
-                let (status, view) = phone.send("GET", &format!("/views/task_specs:{TASK}?protocol=1&client={client}&lang=en"), None)?;
+        for (client, lang) in [("ios", "es"), ("ios", "en"), ("mac", "es"), ("mac", "en")] {
+            let view = report.step(&format!("the specs open in {lang} for a {client} app that does not draw the map"), || {
+                let (status, view) = phone.send("GET", &format!("/views/task_specs:{TASK}?protocol=1&client={client}&lang={lang}"), None)?;
                 let bytes = serde_json::to_vec(&view)?.len();
                 eprintln!("specs of an older {client}: status {status}, {bytes} bytes");
                 ensure!(status == 200 && bytes <= BUDGET, "status {status}, {bytes} bytes");
                 Ok(view)
             })?;
-            report.snapshot(&format!("specs-split-older-{client}"), &view)?;
+            report.snapshot(&format!("specs-split-older-{client}-{lang}"), &view)?;
         }
         let view = phone.view(&format!("card:{card}"))?;
         let approve = phone.action(&view, "accept:").with_context(|| format!("the card offers no «Approve»: {view}"))?;

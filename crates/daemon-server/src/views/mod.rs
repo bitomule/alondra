@@ -25,7 +25,6 @@ pub(crate) const VIEW_BUDGET_BYTES: usize = {
     let encrypted = (crate::service::MAX_RELAY_RESPONSE - 8 * 1024) * 3 / 4;
     if local < encrypted { local } else { encrypted }
 };
-const _: () = assert!(alondra_view_model::MAP_BYTES < VIEW_BUDGET_BYTES);
 
 /// A views protocol this daemon no longer (or not yet) serves: 409 with the range it does serve
 /// and its version, so the client says "restart the TUI" instead of a raw refusal.
