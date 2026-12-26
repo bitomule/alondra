@@ -179,7 +179,7 @@ final class MacSpecMapScreenTests: XCTestCase {
         for _ in 0..<2 {
             for node in try XCTUnwrap(store.specs?.map.nodes) {
                 store.send(.specs(.nodeOpened(node.id)))
-                XCTAssertTrue(settle(view), node.title)
+                XCTAssertTrue(settle(view, stableTurns: 1), node.title)
             }
         }
         XCTAssertEqual(fetched.all.count, 2, "\(fetched.all)")
