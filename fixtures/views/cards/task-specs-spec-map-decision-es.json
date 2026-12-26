@@ -4,7 +4,7 @@
   "view": "task_specs",
   "key": "task_specs:t-1:card:i-2",
   "client": "ios",
-  "version": "v62a34a9c70b738f8",
+  "version": "v3f9cc60591a790cb",
   "cursor": "cursor-1",
   "title": "Specs de «Partial refunds»",
   "status": {
@@ -659,11 +659,7 @@
               "blocks": [
                 {
                   "type": "text",
-                  "text": "**Ahora**\n\n````\nFeature: Receipts\n  New words.\n````"
-                },
-                {
-                  "type": "text",
-                  "text": "**Antes**\n\n````\nFeature: Receipts\n  Old words.\n````"
+                  "text": "````\n Feature: Receipts\n-  Old words.\n+  New words.\n   one\n   two\n   three\n⋯\n````"
                 }
               ]
             },
@@ -681,11 +677,7 @@
               "blocks": [
                 {
                   "type": "text",
-                  "text": "**Ahora**\n\n````\nspeed = \"new\"\n````"
-                },
-                {
-                  "type": "text",
-                  "text": "**Antes**\n\n````\nspeed = \"old\"\n````"
+                  "text": "````\n-speed = \"old\"\n+speed = \"new\"\n````"
                 }
               ]
             }
