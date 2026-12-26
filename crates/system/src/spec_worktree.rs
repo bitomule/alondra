@@ -60,7 +60,7 @@ fn repository_of_removed(state: &DomainState, task: &TaskId) -> Option<PathBuf> 
 /// Runs git at `dir`, killed when it has not finished within the check's time limit, with the
 /// repository's replacement objects, grafts and cached commit graph ignored: what is read comes
 /// from git's objects, never from something the agent can write beside them.
-fn git(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
+pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     git_within(dir, args, CHECK_LIMIT)
 }
 

@@ -145,6 +145,11 @@ impl Journal for DomainStore {
     fn launched_by_alondra(&self, agent_id: &str) -> Result<bool> { DomainStore::launched_by_alondra(self, agent_id) }
     fn load(&mut self) -> Result<Arc<DomainState>> { DomainStore::load(self) }
     fn message_origin(&self, id: i64) -> Result<Option<(i64, String)>> { DomainStore::message_origin(self, id) }
+    fn edit_notices_known(&self, session: &str, agent: &str) -> Result<Vec<String>> { DomainStore::edit_notices_known(self, session, agent) }
+    fn claim_edit_notices(&mut self, task: &str, session: &str, agent: &str, components: &[String], now: i64) -> Result<Vec<String>> { DomainStore::claim_edit_notices(self, task, session, agent, components, now) }
+    fn forget_edit_notices(&mut self, session: &str, agent: &str) -> Result<()> { DomainStore::forget_edit_notices(self, session, agent) }
+    fn edit_notice_checkout(&self, session: &str, root: &str) -> Result<Option<String>> { DomainStore::edit_notice_checkout(self, session, root) }
+    fn save_edit_notice_checkout(&mut self, session: &str, root: &str, state: &str, now: i64) -> Result<()> { DomainStore::save_edit_notice_checkout(self, session, root, state, now) }
     fn metrics_inputs(&self, now: Millis) -> Result<MetricsInputs> { DomainStore::metrics_inputs(self, now) }
     fn orchestrator_delivery(&self, attempt_id: i64) -> Result<Option<String>> { DomainStore::orchestrator_delivery(self, attempt_id) }
     fn orchestrator_notices_out(&self) -> Result<Vec<String>> { DomainStore::orchestrator_notices_out(self) }

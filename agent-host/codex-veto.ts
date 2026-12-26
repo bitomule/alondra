@@ -29,7 +29,7 @@ export function codexRefusal(tool: unknown, input: unknown, cwd?: string): strin
   return refusal(tool, input);
 }
 
-function patchPaths(patch: string): string[] {
+export function patchPaths(patch: string): string[] {
   return patch.split('\n').flatMap((line) => {
     const named = /^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$/u.exec(line.trimEnd());
     return named ? [named[1]!.trim()] : [];

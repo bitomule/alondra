@@ -253,6 +253,8 @@ Pick the tool by what you need:
   this session.
 - `request_test`: the user tries a build or screen: `where` (build, version, screen) and `what`
   to look at. They answer Works or Doesn't work, with text.
+- `spec_rules`: the detail behind the notice you get the first time you change a part of a project
+  with specs. Send `file` or `rule` (`component/rule`) and follow `next` until there is none.
 - `suggest`: something you saw outside your task (an unrelated bug, an improvement). Send it as
   soon as you see it, with `what` you saw, `where` and `why_not_mine`, and keep working: it goes
   to the orchestrator, never to the user, and never blocks you or your delivery. Never put it in
