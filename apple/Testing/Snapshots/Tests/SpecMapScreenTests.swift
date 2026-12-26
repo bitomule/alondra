@@ -144,7 +144,7 @@ final class SpecMapScreenTests: XCTestCase {
         assertSays(step, ["Given", "a paid order of", "item", "price", "Lamp", "30", "Chair", "12", "Table", "45"])
 
         assertSays(try await node(SpecMapMac.decision, SpecMapMac()), ["An order never pays back more than it took.", "Partial refunds, new"])
-        assertSays(try await node("file:specs/billing/receipts.feature", SpecMapMac()), ["Now", "New words.", "Before", "Old words."])
+        assertSays(try await node("file:specs/billing/receipts.feature", SpecMapMac()), ["-  Old words.", "+  New words."])
     }
 
     // spec: spec-map-apps/map/node-content [unit]
