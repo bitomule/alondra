@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "e3667b6aa48a7b6f5a16ac7601fca8e7",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/no-carry-on-cards/after-merge-session-goes-to-the-orchestrator",
+          "digest": "66f4720465cfdba420999d46fb164c9c071ac1989beefbb7dab44e6e38ebf652"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/no-carry-on-cards/cancelled-decision-goes-on",
+          "digest": "ae8d7b3781683202e9c9b829845aec681cfe4f9612b5557a0e4fda1ec7bfb10d"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/no-carry-on-cards/failed-turn-wakes-the-node",
+          "digest": "9b11ee2a340f8b8ff277b6c8ef5baa6ca46713a9a752989f19c56d584e0c525c"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/no-carry-on-cards/failed-turns-past-the-wakes-go-to-the-orchestrator",
+          "digest": "58baf81f05369c7f0297f3e7880f33487e916cdd64df0fc37260dbeecabe6c30"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/no-carry-on-cards/no-history-asks-only-to-go-on",
+          "digest": "b6178d03caa3eae971d2814e7d116b729b470d884e7a74f66a8e7892011e6878"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/no-carry-on-cards/service-restart-resumes",
+          "digest": "be5abf2b3f5975103ce4bdf888822d006f3d18d0c0151e726830309c0cdddeb6"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/no-carry-on-cards/session-keeps-closing-goes-to-the-orchestrator",
+          "digest": "32da5d390fb5c10552abb1eb99fade96413921ac84fbfdda45212c2bb091bac4"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/no-carry-on-cards/stored-card-still-answers",
+          "digest": "441467dfe5a6e832b49abadf9812c5c148cf312cb5a241c9626541d6ec8cd2fe"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/no-carry-on-cards/unresumable-session-goes-to-the-orchestrator",
+          "digest": "4f6187424a292fc9f543a79efb71770c0d6870c5ce8ef73164ad69c02ce5b115"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
