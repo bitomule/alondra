@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "8443308ff8f8bee0abe61db41795a5d0",
+      "fingerprint": "f2bed753e77c3cd8ca190688dc00bd31",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "agent-host/fake-codex.py",
-          "digest": "1f2742f766ed5af8bae4353b10c8a008"
+          "digest": "ed96ed1381b637cead01acdc0472dfac"
         },
         {
           "role": "implementation",
@@ -84,7 +84,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/BUILD.bazel",
-          "digest": "2e2bb1d7b6283fc4d72d3ee844884f86"
+          "digest": "a47ed29a03d8888805c0122050b52154"
         },
         {
           "role": "implementation",
@@ -119,7 +119,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/lib.rs",
-          "digest": "82242854a9d2d47edcef64e7662e1ae6"
+          "digest": "c26f33ab7e9168d431e2d8c7034e5f8a"
         },
         {
           "role": "implementation",
@@ -562,6 +562,11 @@
           "digest": "24e0277ee47967dfba83dd12743e0da9"
         }
       ]
+    },
+    {
+      "fingerprint": "8443308ff8f8bee0abe61db41795a5d0",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "fc4f2eef5393eb127c025d841aaa83f7",
