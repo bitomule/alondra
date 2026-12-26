@@ -1,5 +1,6 @@
 #!/usr/bin/python3
 # implements: task-flow/codex-cut
+# implements: mcp-sign-in/codex-listener
 import json, os, sys, subprocess, threading
 import hashlib, re, shlex, signal
 if os.environ.get('ALONDRA_FAKE_ARGV'):
@@ -171,6 +172,9 @@ for line in sys.stdin:
         retained = retained_thread(requested)
         path = retained.get('path')
         result = {'thread': {'id': requested, 'cwd': retained.get('cwd'), 'path': path if path and os.path.isfile(path) and not fixture.get('missingRollout') else None, 'turns': []}}
+    elif method == 'mcpServer/oauth/login':
+        back = 'http%3A%2F%2F127.0.0.1%3A49300%2Fcallback%2FAbCdEfGhIjKl'
+        result = {'authorizationUrl': fixture.get('oauthPage', 'https://auth.example.com/authorize?response_type=code&client_id=fixture&state=s1&redirect_uri=' + back), 'loginId': 'fixture-login'}
     elif method == 'mcpServerStatus/list':
         if fixture.get('exitMcpAfterFinal'):
             finish()

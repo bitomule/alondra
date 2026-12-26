@@ -1,4 +1,5 @@
 // implements: node-environment/codex-permissions
+// implements: mcp-sign-in/codex-listener
 import { askNotice, HOOK_TIMEOUT_SECONDS } from './edit-notice.js';
 import { createHash } from 'node:crypto';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
@@ -26,6 +27,20 @@ type Asked = { id: RequestId; method: string; kind: DecisionKind; epoch: number;
 const object = (value: unknown): Json => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Json : {};
 const text = (value: unknown): string | undefined => typeof value === 'string' && value.length > 0 ? value : undefined;
 const requestKey = (id: RequestId): string => `${typeof id}:${id}`;
+
+/**
+ * Where a Codex sign-in page sends the browser back to, when that is Codex's own listener on this
+ * Mac: `http://127.0.0.1:<port>/callback`, or `/callback/<id>` when the provider does not name
+ * itself in its answer. Codex answers only the page; its `redirect_uri` and `state` say the rest.
+ */
+export function signInReturn(page: string): { callbackPort: number; state: string } | undefined {
+  let url: URL; let back: URL;
+  try { url = new URL(page); back = new URL(url.searchParams.get('redirect_uri') ?? ''); } catch { return undefined; }
+  const state = url.searchParams.get('state');
+  const loopback = back.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(back.hostname) && back.port !== '';
+  if (!state || !loopback || !/^\/callback(\/[^/]+)?$/.test(back.pathname) || back.search || back.hash || back.username || back.password) return undefined;
+  return { callbackPort: Number(back.port), state };
+}
 
 const ROLE_ENVIRONMENT = ['ALONDRA_HOME', 'ALONDRA_DOMAIN_CAPABILITY', 'ALONDRA_DOMAIN_PROTOCOL', 'ALONDRA_SESSION_ID', 'ALONDRA_ORCHESTRATOR', 'ALONDRA_ORCHESTRATOR_EXECUTION', 'ALONDRA_PORT', 'ALONDRA_SANDBOX', 'ALONDRA_BIN', 'ALONDRA_PROVIDER'] as const;
 export function alondraMcpEnvironment(config: HostConfiguration): Record<string, string> {
@@ -816,7 +831,8 @@ export class CodexSession implements HostSession {
   async mcpAuthenticate(server: string): Promise<unknown> {
     await this.ready;
     const result = await this.rpc('mcpServer/oauth/login', { threadId: this.thread, name: server });
-    return { authUrl: result.authorizationUrl, requiresUserAction: true };
+    const page = result.authorizationUrl;
+    return { authUrl: page, requiresUserAction: true, ...(typeof page === 'string' ? signInReturn(page) : {}) };
   }
   mcpClearAuth(_server: string): Promise<unknown> { return Promise.reject(new Error('Codex MCP clear authentication is unavailable')); }
   close(): void {

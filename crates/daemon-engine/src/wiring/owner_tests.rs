@@ -696,6 +696,9 @@ fn written_anywhere(root: &std::path::Path, needle: &[u8]) -> Vec<PathBuf> {
 // How a node's MCP servers are and the sign-in its Claude opened are facts of its observations; a
 // report init repeats changes nothing, and a failed MCP call reads the status only where the
 // binding can. The browser's return reaches Claude's listener once, and its code is kept nowhere.
+// A Codex node's sign-in comes back to `/callback/<id>`, and its listener takes it at that path.
+// spec: mcp-sign-in/codex-listener/host-reports-listener [unit]
+// spec: mcp-sign-in/codex-listener/return-with-callback-id [unit]
 #[test]
 fn a_node_s_mcp_servers_and_sign_in_are_recorded_and_its_return_reaches_only_claude_s_listener() {
     use crate::mcp_sign_in::{SignInError, complete};
@@ -734,6 +737,17 @@ fn a_node_s_mcp_servers_and_sign_in_are_recorded_and_its_return_reaches_only_cla
     assert_eq!(listeners.handed().last(), Some(&(port, format!("/callback?code={CODE}&state=s1"))));
     assert!(runtime.read().state().mcp[&agent].sign_ins.is_empty(), "the sign-in is no longer open");
     assert!(matches!(complete(&runtime, &task(), "linear", &back("s1")), Err(SignInError::Refused(_))), "a return is taken once");
+
+    let codex = 49_300;
+    observe(5, vec![Observation::McpSignIn { server: "linear".into(), sign_in: McpSignInReport::Browser {
+        url: "https://auth.example.com/authorize?state=s1&redirect_uri=http%3A%2F%2F127.0.0.1%3A49300%2Fcallback%2FAbCdEfGhIjKl".into(), callback_port: Some(codex), state: Some("s1".into()),
+    } }]);
+    let open = runtime.read().state().mcp[&agent].sign_ins["linear"].clone();
+    assert_eq!((open.callback_port, open.state.as_deref()), (Some(codex), Some("s1")), "Alondra records where Codex's sign-in comes back to");
+    assert_eq!(complete(&runtime, &task(), "linear", &format!("http://127.0.0.1:{codex}/callback/a/b?code={CODE}&state=s1")), Err(SignInError::NotAReturn));
+    complete(&runtime, &task(), "linear", &format!("http://127.0.0.1:{codex}/callback/AbCdEfGhIjKl?code={CODE}&state=s1")).unwrap();
+    assert_eq!(listeners.handed().last(), Some(&(codex, format!("/callback/AbCdEfGhIjKl?code={CODE}&state=s1"))), "Codex's listener gets the return at its own path");
+    assert!(runtime.read().state().mcp[&agent].sign_ins.is_empty(), "Codex's sign-in is no longer open");
     drop(runtime);
     assert_eq!(written_anywhere(&fixture.0, CODE.as_bytes()), Vec::<PathBuf>::new(), "the one-time code is written nowhere");
 }
