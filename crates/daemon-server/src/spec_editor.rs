@@ -25,6 +25,9 @@ pub(crate) fn current(port: &dyn SpecWorktrees, images: &dyn KeptImages, state: 
     paths.extend(task.specs.approved.iter().flat_map(|approved| approved.files.keys().cloned()));
     paths.extend(edit.iter().flat_map(|edit| edit.files.keys().cloned()));
     paths.retain(|path| dirs.editable(path) && !path.split('/').any(|part| part.starts_with('.')));
+    let features: BTreeSet<String> = paths.iter().filter(|path| path.ends_with(".feature")).cloned().collect();
+    let project = format!("{}/probata.toml", dirs.specs);
+    paths.retain(|path| edit.is_some_and(|edit| edit.files.contains_key(path)) || *path == project || read_beside(path, &features));
     let held = held_by_the_specs(port, images, state, task_id, &paths)?;
     let files = paths.into_iter().filter_map(|path| {
         let held = held.get(&path).cloned().flatten();
@@ -37,6 +40,20 @@ pub(crate) fn current(port: &dyn SpecWorktrees, images: &dyn KeptImages, state: 
         })
     }).collect();
     Ok((dirs, files))
+}
+
+/// Whether Probata reads `path` as a spec: a `<name>.toml` only beside its `<name>.feature`, a
+/// decision only in the `adr` folder of a folder with a feature.
+fn read_beside(path: &str, features: &BTreeSet<String>) -> bool {
+    if let Some(stem) = path.strip_suffix(".toml") {
+        return features.contains(&format!("{stem}.feature"));
+    }
+    if !path.ends_with(".md") {
+        return true;
+    }
+    path.rsplit_once('/').and_then(|(adr, _)| adr.rsplit_once('/')).is_some_and(|(component, _)| {
+        features.iter().any(|feature| feature.rsplit_once('/').is_some_and(|(folder, _)| folder == component))
+    })
 }
 
 /// The files in the parts of at most `budget` bytes each, `first` leading, then the edited ones.
