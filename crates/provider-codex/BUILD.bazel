@@ -112,4 +112,5 @@ exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
 
 repo_tree()
 
+# implements: program-updates
 exports_files(["fixtures/native/current/asks-permission.jsonl"])

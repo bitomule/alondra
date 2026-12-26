@@ -643,7 +643,7 @@ mod tests {
         const PROGRESS_ONLY: [&str; 10] = ["thread/started", "thread/settings/updated", "thread/readState/changed", "thread/tokenUsage/updated", "thread/goal/cleared",
             "mcpServer/startupStatus/updated", "item/agentMessage/delta", "turn/diff/updated", "turn/moderationMetadata", "serverRequest/resolved"];
         let batch = batch();
-        let lines: Vec<Value> = recording.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        let lines: Vec<Value> = recording.lines().filter(|line| !line.starts_with('#')).map(|line| serde_json::from_str(line).unwrap()).collect();
         let thread = lines.iter().find_map(|line| line.pointer("/params/threadId").and_then(Value::as_str)).unwrap().to_owned();
         let mut state = Checkpoint { thread: Some(thread.clone()), process: "process".into(), initialized: true, ..Default::default() };
         let (mut facts, mut context, mut inputs) = (vec![], vec![], 0);
