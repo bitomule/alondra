@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "2f602894a745593d002bbce2c3398f26",
+      "fingerprint": "1f87d07280c9275a2e6de3ea7f17302d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -174,7 +174,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/Triage/Card/CardBody.swift",
-          "digest": "feee1352abbe7418329d62db664fa469"
+          "digest": "ba99f31eada2bcc342fd4610ac1b2eb1"
         },
         {
           "role": "implementation",
@@ -232,6 +232,11 @@
           "digest": "554a1c3e0ca7d8962f64b8dc5456ff39"
         }
       ]
+    },
+    {
+      "fingerprint": "2f602894a745593d002bbce2c3398f26",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "340a07f6302b106a9f00c302f21515ef",

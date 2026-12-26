@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a188563ae9e61144d359817b01df04bc",
+      "fingerprint": "c6b913fbb60e0959b275815aaad8c528",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -94,7 +94,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/Triage/Card/CardFit.swift",
-          "digest": "5af85718a6354cae8dcf7c8e01c7a6dd"
+          "digest": "5f49ee523b8a6d43e81b8a7cd587b0fe"
         },
         {
           "role": "implementation",
@@ -104,7 +104,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/Triage/Card/CardSummary.swift",
-          "digest": "9d2b825e4e4afb3d2fad87dbeddca28f"
+          "digest": "53e588a73ce3d87affe679601e92993a"
         },
         {
           "role": "implementation",
@@ -179,9 +179,14 @@
         {
           "role": "test",
           "id": "crates/views/src/tests.rs",
-          "digest": "998d7dad929dcbc325636e1205eda49c"
+          "digest": "89c4a544ea1b0336647c1823697396dc"
         }
       ]
+    },
+    {
+      "fingerprint": "a188563ae9e61144d359817b01df04bc",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f4a0c7c1763bc56a45c2cad1767547e2",
