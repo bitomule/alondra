@@ -11,6 +11,8 @@
 //tests/native/claude:accounts_test
 //tests/native/claude:mcp_sign_in_test
 //tests/native/claude:text_roundtrip_test
+# Run by hand by whoever changes what a Codex node's commands may do: tests/native/codex/README.md
+//tests/native/codex:permissions_test
 //tests/sandbox:allow_always
 //tests/sandbox:demo_world
 //tests/sandbox:doc_review
