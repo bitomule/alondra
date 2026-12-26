@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:i-1",
   "client": "ios",
-  "version": "v8be7cf22d4f9cc5e",
+  "version": "v0f1f1978101c9494",
   "cursor": "cursor-1",
   "title": "Partial refunds",
   "status": {
@@ -75,7 +75,7 @@
           "kind": "review",
           "need": "Review the plan",
           "title_is_separate": true,
-          "why": "Customers get back part of what they paid.",
+          "why": "A customer can get part of an order back",
           "content_row": {
             "kind": "plan",
             "icon": "document",
@@ -112,7 +112,7 @@
             "tone": "accent"
           },
           "title": "Partial refunds",
-          "subtitle": "Customers get back part of what they paid.",
+          "subtitle": "A customer can get part of an order back",
           "context": [
             {
               "icon": "task",
@@ -183,6 +183,18 @@
       ]
     },
     {
+      "id": "summary",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "markdown",
+          "text": "**A customer can get part of an order back**\n\n| Case | Before | After |\n| --- | --- | --- |\n| Refund 10 EUR of 30 | It is refused | The customer receives 10 EUR |\n\n**Why**\n\nSupport refunds those parts by hand",
+          "truncated": false,
+          "commentable": true
+        }
+      ]
+    },
+    {
       "id": "content",
       "collapsed": false,
       "items": [
@@ -204,12 +216,6 @@
           "text": "Specs and scenarios: 3 new, 1 changed, 1 removed · Decisions: 1 new",
           "truncated": false,
           "commentable": false
-        },
-        {
-          "type": "markdown",
-          "text": "*The agent's explanation, not taken from the specs*\n\n**A customer can get part of an order back**\n\n| Case | Before | After |\n| --- | --- | --- |\n| Refund 10 EUR of 30 | It is refused | The customer receives 10 EUR |\n\n**Why**\n\nSupport refunds those parts by hand",
-          "truncated": false,
-          "commentable": true
         },
         {
           "type": "actions",

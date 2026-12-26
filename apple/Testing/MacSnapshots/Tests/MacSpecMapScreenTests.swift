@@ -131,12 +131,12 @@ final class MacSpecMapScreenTests: XCTestCase {
     private enum Key: CGKeyCode { case s = 1, c = 8, n = 45, left = 123, right, down, up }
 
     // spec: spec-map-apps/cards/plan-shows-its-summary [unit]
-    func test_aPlanReadsItsTextThenTheSummaryOfItsSpecsAndNoMap() throws {
+    func test_aPlanReadsTheSummaryOfItsSpecsThenItsTextAndNoMap() throws {
         for spanish in [false, true] {
             let text = said(detail(try card(SpecMapMac(spanish: spanish)), CGSize(width: 1200, height: 1400), spanish: spanish))
-            assertSays(text, ["Point 1: refund part of an order", SpecMapMac.passage] + (spanish
-                ? ["Specs y escenarios: 3 nuevos, 1 cambiado, 1 eliminado · Decisiones: 1 nueva", "Un cliente puede recuperar parte de un pedido", "Se rechaza", "Por qué", "Soporte devuelve esas partes a mano", "Ver las specs"]
-                : ["Specs and scenarios: 3 new, 1 changed, 1 removed · Decisions: 1 new", "A customer can get part of an order back", "It is refused", "Why", "Support refunds those parts by hand", "See the specs"]))
+            assertSays(text, spanish
+                ? ["Un cliente puede recuperar parte de un pedido", "Se rechaza", "Por qué", "Soporte devuelve esas partes a mano", "Point 1: refund part of an order", SpecMapMac.passage, "Specs y escenarios: 3 nuevos, 1 cambiado, 1 eliminado · Decisiones: 1 nueva", "Ver las specs"]
+                : ["A customer can get part of an order back", "It is refused", "Why", "Support refunds those parts by hand", "Point 1: refund part of an order", SpecMapMac.passage, "Specs and scenarios: 3 new, 1 changed, 1 removed · Decisions: 1 new", "See the specs"])
             assertNeverSays(text, ["billing", "Refund in full", "Receipts"])
         }
     }

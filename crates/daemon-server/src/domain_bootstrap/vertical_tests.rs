@@ -1109,6 +1109,7 @@ async fn http_alondra_keeps_the_image_of_a_results_summary() {
     fixture.domain.execute(&Actor::System, &recorded, None, || Ok(())).unwrap();
     let shot = worktree.join("shots/after.png");
     std::fs::create_dir_all(shot.parent().unwrap()).unwrap();
+    std::fs::write(shot.with_file_name(".gitignore"), "*\n").unwrap();
     std::fs::write(&shot, b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x01\x2c\0\0\0\xc8\x08\x06\0\0\0").unwrap();
     let mut envelope = fixture.envelope(report("pr-delivery"));
     envelope["command"]["card"]["summary"]["blocks"] = json!([{"kind":"image", "source":"shots/after.png", "alt":"The search after"}]);

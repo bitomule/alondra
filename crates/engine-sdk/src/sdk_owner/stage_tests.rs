@@ -635,7 +635,7 @@ fn large_specs() -> Vec<alondra_domain_model::SpecFile> {
 /// An approved plan of about 120,000 bytes.
 fn large_plan() -> String {
     let paragraph = "Refunds take the order's ledger, check what is left of it, and give back up to that amount on the card the customer paid with. ".repeat(10);
-    let mut plan = "# Refund part of an order\n\nRefunds change.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Refund any amount up to what is left\n- [ ] Test the refunds\n\n## Details\n".to_owned();
+    let mut plan = "# Refund part of an order\n\nRefunds change.\n\nAna asked.\n\nNo more.\n\n- [ ] Refund any amount up to what is left\n- [ ] Test the refunds\n\n## Details\n".to_owned();
     while plan.len() < 120_000 { plan.push_str(&format!("\n{paragraph}\n")); }
     plan
 }

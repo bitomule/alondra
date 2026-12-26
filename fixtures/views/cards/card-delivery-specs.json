@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:i-3",
   "client": "ios",
-  "version": "v89614a69d0cb7c53",
+  "version": "v250e3402e952555c",
   "cursor": "cursor-1",
   "title": "Refund part of an order",
   "status": {
@@ -120,6 +120,18 @@
             }
           ],
           "detail": "included"
+        }
+      ]
+    },
+    {
+      "id": "summary",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "markdown",
+          "text": "**You can refund part of an order**\n\n| Case | Before | After |\n| --- | --- | --- |\n| Refund 10 EUR of 30 EUR | Not possible | Refunds 10 EUR |\n| Refund more than what is left | Not possible | Refused, saying how much is left |\n\n```mermaid\nflowchart LR\n  ask[Ask for a refund] --> left{Enough left?}\n  left -->|Yes| refund[Refund the money]\n  left -->|No| refuse[Say how much is left]\n```\n\n**Why**\n\nUntil now the whole order had to be refunded and charged again",
+          "truncated": false,
+          "commentable": true
         }
       ]
     },

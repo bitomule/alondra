@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:i-1",
   "client": "ios",
-  "version": "ve20408e0378b5eb4",
+  "version": "va2339f502c8e1fc2",
   "cursor": "cursor-1",
   "title": "Partial refunds",
   "status": {
@@ -75,7 +75,7 @@
           "kind": "review",
           "need": "Revisa el plan",
           "title_is_separate": true,
-          "why": "Customers get back part of what they paid.",
+          "why": "Un cliente puede recuperar parte de un pedido",
           "content_row": {
             "kind": "plan",
             "icon": "document",
@@ -112,7 +112,7 @@
             "tone": "accent"
           },
           "title": "Partial refunds",
-          "subtitle": "Customers get back part of what they paid.",
+          "subtitle": "Un cliente puede recuperar parte de un pedido",
           "context": [
             {
               "icon": "task",
@@ -183,6 +183,18 @@
       ]
     },
     {
+      "id": "summary",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "markdown",
+          "text": "**Un cliente puede recuperar parte de un pedido**\n\n| Caso | Antes | Después |\n| --- | --- | --- |\n| Devolver 10 EUR de 30 | Se rechaza | El cliente recibe 10 EUR |\n\n**Por qué**\n\nSoporte devuelve esas partes a mano",
+          "truncated": false,
+          "commentable": true
+        }
+      ]
+    },
+    {
       "id": "content",
       "collapsed": false,
       "items": [
@@ -204,12 +216,6 @@
           "text": "Specs y escenarios: 3 nuevos, 1 cambiado, 1 eliminado · Decisiones: 1 nueva",
           "truncated": false,
           "commentable": false
-        },
-        {
-          "type": "markdown",
-          "text": "*Explicación del agente, no sale de las specs*\n\n**Un cliente puede recuperar parte de un pedido**\n\n| Caso | Antes | Después |\n| --- | --- | --- |\n| Devolver 10 EUR de 30 | Se rechaza | El cliente recibe 10 EUR |\n\n**Por qué**\n\nSoporte devuelve esas partes a mano",
-          "truncated": false,
-          "commentable": true
         },
         {
           "type": "actions",

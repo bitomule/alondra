@@ -234,8 +234,14 @@ Choose the block by what you have to show:
 A short text is the last choice, for what none of these shows. A diagram holds only what matters
 to the point, with its labels in the user's language.
 
-- **A final result** carries that opening in `summary` (`headline`, `why`, one to six `blocks`,
-  `language`, and an optional one-line `technical`), and `content` holds the report without it.
+- **A final result** carries that opening in `summary`: `headline` (one line, at most 120
+  characters), `why` (at most 400), `language`, an optional one-line `technical`, and one to six
+  `blocks`. Each block names its `kind` and carries what that kind shows:
+  `{"kind": "mermaid", "mermaid": "flowchart LR…"}`,
+  `{"kind": "before_after", "rows": [{"case": …, "before": …, "after": …}]}`,
+  `{"kind": "table", "columns": […], "rows": [[…]]}`,
+  `{"kind": "image", "source": "<a PNG or JPEG in a folder of your worktree git ignores>", "alt": …}` or
+  `{"kind": "text", "text": …}`. `content` holds the report without repeating it.
   Without it the call is refused with `summary_required`. A progress notice, or a result with
   `nothing_to_review`, needs none. A result that also carries a `plan` has this one summary for
   both.

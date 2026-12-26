@@ -40,12 +40,12 @@ final class SpecMapScreenTests: XCTestCase {
     }
 
     // spec: spec-map-apps/cards/plan-shows-its-summary [unit]
-    func test_aPlanReadsItsTextThenTheSummaryOfItsSpecsAndNoMap() async throws {
+    func test_aPlanReadsTheSummaryOfItsSpecsThenItsTextAndNoMap() async throws {
         for (language, spanish) in languages {
             let said = try await card(SpecMapMac(spanish: spanish), language)
-            assertSays(said, ["Point 1: refund part of an order", SpecMapMac.passage] + (spanish
-                ? ["Specs y escenarios: 3 nuevos, 1 cambiado, 1 eliminado · Decisiones: 1 nueva", "Un cliente puede recuperar parte de un pedido", "Se rechaza", "Por qué", "Soporte devuelve esas partes a mano", "Ver las specs"]
-                : ["Specs and scenarios: 3 new, 1 changed, 1 removed · Decisions: 1 new", "A customer can get part of an order back", "It is refused", "Why", "Support refunds those parts by hand", "See the specs"]))
+            assertSays(said, spanish
+                ? ["Un cliente puede recuperar parte de un pedido", "Se rechaza", "Por qué", "Soporte devuelve esas partes a mano", "Point 1: refund part of an order", SpecMapMac.passage, "Specs y escenarios: 3 nuevos, 1 cambiado, 1 eliminado · Decisiones: 1 nueva", "Ver las specs"]
+                : ["A customer can get part of an order back", "It is refused", "Why", "Support refunds those parts by hand", "Point 1: refund part of an order", SpecMapMac.passage, "Specs and scenarios: 3 new, 1 changed, 1 removed · Decisions: 1 new", "See the specs"])
             XCTAssertEqual(said.filter { $0.contains(SpecMapMac.passage) }.count, 1, "the plan is drawn once")
             assertNeverSays(said, ["billing", "Refund in full", "Receipts"])
         }
@@ -75,6 +75,7 @@ final class SpecMapScreenTests: XCTestCase {
     // spec: spec-map-apps/map/iphone-reaches-every-node [unit]
     func test_theSummaryListsEveryGroupInTheOrderOfTheMap() async throws {
         assertSays(try await summary(SpecMapMac()), [
+            "A customer can get part of an order back", "Why", "Support refunds those parts by hand",
             "Components", "billing", "Decisions", "A refund never exceeds what is left, new",
             "Files", "specs/billing/partial-refunds.feature, new", "specs/billing/refunds.feature, changed", "specs/billing/receipts.feature, changed", "specs/probata.toml, changed",
             "Rest of the project", "shipping, unchanged, 2 specs",

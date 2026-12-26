@@ -44,7 +44,7 @@
             "kind": "view"
           },
           "need": "Revisa el plan",
-          "subtitle": "- Move the GitHub client behind a port, with its adapter",
+          "subtitle": "The work below changes what happens today.\n\n- Move the GitHub client behind a port, with its adapter",
           "timestamps": [
             {
               "at": "2026-11-15T09:00:10.000+00:00",
@@ -55,7 +55,7 @@
           "title": "Move the GitHub client behind a port",
           "title_is_separate": true,
           "type": "card",
-          "why": "- Move the GitHub client behind a port, with its adapter"
+          "why": "The work below changes what happens today.\n\n- Move the GitHub client behind a port, with its adapter"
         }
       ],
       "title": "Te espera"
@@ -136,7 +136,7 @@
             "stamp": "Cambios solicitados",
             "style": "secondary"
           },
-          "subtitle": "- Move the GitHub client behind a port, with its adapter",
+          "subtitle": "The work below changes what happens today.\n\n- Move the GitHub client behind a port, with its adapter",
           "timestamps": [
             {
               "at": "2026-11-15T09:00:10.000+00:00",
@@ -147,7 +147,7 @@
           "title": "Move the GitHub client behind a port",
           "title_is_separate": true,
           "type": "card",
-          "why": "- Move the GitHub client behind a port, with its adapter"
+          "why": "The work below changes what happens today.\n\n- Move the GitHub client behind a port, with its adapter"
         }
       ]
     }

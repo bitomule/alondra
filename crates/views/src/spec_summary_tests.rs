@@ -96,6 +96,13 @@ fn faster_search() -> SpecSummary {
 fn resulting(mut state: DomainState, summary: Option<SpecSummary>) -> DomainState {
     let result = state.interactions.get_mut(&"i-3".into()).unwrap();
     result.body = "Detail of the work".into();
+    result.author = Author::Agent { agent_id: "a-1".into() };
+    result.blocking = false;
+    if let InteractionPayload::Delivery { targets, .. } = &mut result.payload
+        && targets.is_empty()
+    {
+        targets.push(DeliveryTarget::Text { text: "Detail of the work".into() });
+    }
     result.card = CardSpec::delivery("Detail of the work", &[], true);
     result.card.need = "Review the result".into();
     result.card.content = Some(alondra_domain_model::CardContent { kind: alondra_domain_model::ContentKind::Report, summary: None, body: "Detail of the work".into() });
@@ -142,7 +149,8 @@ fn a_result_that_proposes_a_plan_shows_its_summary_and_then_the_plan() {
 // spec: spec-summaries/result/stored-before [unit]
 #[test]
 fn a_result_stored_before_summaries_reads_as_it_did() {
-    let state = resulting(fixture(), None);
+    let mut state = resulting(fixture(), None);
+    state.interactions.retain(|id, _| id.0 == "i-3");
     let stored = serde_json::to_value(&state.interactions[&"i-3".into()]).unwrap();
     assert!(stored["card"].get("summary").is_none(), "it is stored as an older version did: {stored}");
     let mut read = state.clone();

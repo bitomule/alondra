@@ -1,7 +1,7 @@
 // implements: spec-summaries
 //! The plain summary an author writes with a change to approved specs, a lasting decision or a
-//! final result: what changes for a person, why, and the blocks that show it. Alondra checks its shape and limits and
-//! never reads its words; the cards draw it.
+//! final result: what changes for a person, why, and the blocks that show it. Alondra checks its
+//! shape and limits and never reads its words; the cards draw it.
 use crate::specs::{path_problem, StoredImage};
 use alondra_core::text::{t, Lang};
 use serde::{Deserialize, Serialize};
