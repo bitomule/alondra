@@ -48,8 +48,8 @@ fn permission(s: &mut DomainState, epoch: u64) -> CommandOutcome {
 fn plan(s: &mut DomainState, epoch: u64) -> CommandOutcome {
     must(s, Actor::System, Command::RecordDecisionRequest {
         task_id: TASK.into(), generation: 1, epoch, hold: Hold::Plan, tool: Some("ExitPlanMode".into()), input: serde_json::json!({}), mcp_server: None,
-        prompt: DecisionPrompt::Card { body: "- [ ] Fix it".into(), options: Hold::Plan.options(),
-            card: CardSpec::new(CardKind::Review, "Fix it").content(ContentKind::Plan, "- [ ] Fix it").into() },
+        prompt: DecisionPrompt::Card { body: "The work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Fix it".into(), options: Hold::Plan.options(),
+            card: CardSpec::new(CardKind::Review, "Fix it").content(ContentKind::Plan, "The work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Fix it").into() },
     })
 }
 

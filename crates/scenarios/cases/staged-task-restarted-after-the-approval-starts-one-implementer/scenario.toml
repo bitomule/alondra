@@ -21,7 +21,7 @@ max = "5m"
 do = "plan"
 task = "t1"
 request = "author-plan"
-plan = "# Stream the CSV export\n\n- [ ] Write rows to the response as they are read\n- [ ] Test an export larger than memory"
+plan = "# Stream the CSV export\n\nThe work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Write rows to the response as they are read\n- [ ] Test an export larger than memory"
 
 [[step]]
 do = "rest"

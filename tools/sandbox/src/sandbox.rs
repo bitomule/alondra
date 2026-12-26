@@ -123,6 +123,11 @@ pub fn wait_for<T>(what: &str, limit: Duration, mut attempt: impl FnMut() -> Res
     }
 }
 
+/// The summary of a result that is not what a journey is about: one line, in the language cards are read in.
+pub fn plain_summary(line: &str) -> serde_json::Value {
+    serde_json::json!({ "headline": line, "why": line, "language": card_language(), "blocks": [{ "kind": "text", "text": line }] })
+}
+
 /// The language the sandbox daemon reads cards in. `SANDBOX_LANG` pins it for the journey itself;
 /// a node, which inherits no such variable, finds it in the `lang` file its Mac's start wrote.
 pub fn card_language() -> String {

@@ -97,11 +97,14 @@ pub fn perform(fakes: &Fakes, worker: &Worker, step: &Step) -> Option<Result<mcp
                 Some(_) => json!([{"kind": "pull_request", "head": git(dir, &["rev-parse", "HEAD"])?}]),
                 None => json!([{"kind": "text", "text": need}]),
             };
-            let arguments = json!({
+            let mut arguments = json!({
                 "task_id": task()?, "interaction_id": format!("result-{}-{}", worker.short, hex(&random::<3>()?)), "language": crate::sandbox::card_language(),
                 "title": need, "need": if *is_final { "Review the result" } else { "Read the update" }, "body": "The sandbox changes are ready.", "targets": targets, "is_final": is_final,
                 "content": {"kind": "report", "body": "The sandbox node completed the scripted work."},
             });
+            if *is_final {
+                arguments["summary"] = crate::sandbox::plain_summary("The sandbox changes are ready.");
+            }
             // Alondra learns a pushed head from GitHub a moment later, and a slow git or GitHub
             // keeps it checking past its answer; a node told so sends the same card again, as the
             // refusal says.

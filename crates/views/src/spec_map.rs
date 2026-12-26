@@ -27,6 +27,8 @@ pub(super) struct Origin<'a> {
     pub level: Option<SpecLevel>,
     /// What stops the plan from being approved, first in the summary.
     pub warning: Option<String>,
+    /// What the author says the specs of a plan that waits change: the map opens on it.
+    pub summary: Option<String>,
     pub changes: Changes<'a>,
     pub kept: &'a BTreeMap<String, KeptComponent>,
     /// The components the task does not touch.
@@ -67,9 +69,13 @@ pub(super) fn rest_nodes(rest: &[RestComponent], listed: &BTreeSet<String>, lang
     nodes
 }
 
-/// Selects what the reader opens the map on, with everything above it open: the first scenario that
-/// `unvalidated` picks, else the first thing that changes, else the summary.
-pub(super) fn open_on_change(nodes: &mut [MapNode], unvalidated: impl Fn(&MapNode) -> bool) -> String {
+/// Selects what the reader opens the map on, with everything above it open: the summary when its
+/// author wrote one (`summarized`), else the first scenario that `unvalidated` picks, else the first
+/// thing that changes, else the summary.
+pub(super) fn open_on(nodes: &mut [MapNode], summarized: bool, unvalidated: impl Fn(&MapNode) -> bool) -> String {
+    if summarized {
+        return "summary".into();
+    }
     let changes = |node: &MapNode, kind: MapKind| node.kind == kind && node.mark.as_ref().is_some_and(|mark| mark.change != SheetChange::Unchanged);
     let found = nodes.iter().find(|node| node.kind == MapKind::Scenario && unvalidated(node))
         .or_else(|| [MapKind::Scenario, MapKind::Spec, MapKind::Machine, MapKind::Decision].into_iter().find_map(|kind| nodes.iter().find(|node| changes(node, kind))));
@@ -410,7 +416,7 @@ impl Builder<'_, '_> {
         if let Some(requests) = self.origin.requests.take() {
             requests.decorate(&mut summary, &mut self.nodes, &mut actions, &Default::default(), lang);
         }
-        let selected = open_on_change(&mut self.nodes, |node| node.state.as_ref().is_some_and(|state| matches!(state.icon, Icon::Warning | Icon::Notice | Icon::History)));
+        let selected = open_on(&mut self.nodes, self.origin.summary.is_some(), |node| node.state.as_ref().is_some_and(|state| matches!(state.icon, Icon::Warning | Icon::Notice | Icon::History)));
         SpecMap { stage, summary, nodes: std::mem::take(&mut self.nodes), selected, actions }
     }
 
@@ -459,6 +465,7 @@ impl Builder<'_, '_> {
         if let Some(warning) = self.origin.warning.clone() {
             node.blocks.push(MapBlock::Notice { text: warning, tone: Tone::Warning, link: None });
         }
+        node.blocks.extend(self.origin.summary.clone().map(|text| MapBlock::Text { text, mark: None }));
         if let Some(level) = self.origin.level {
             node.blocks.push(MapBlock::Facts { items: vec![MapFact { label: t!(lang, "Level", "Nivel").into(), value: level_detail(level, lang).into(), mark: None, node: None }] });
         }

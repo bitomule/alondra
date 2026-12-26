@@ -62,6 +62,11 @@ pub(crate) use crate::model_fixture::SdkLaunches;
 #[cfg(feature = "real-hosts")]
 pub(crate) use engine_fixtures::owner::SdkLaunches;
 
+/// A summary in the language of the Mac that runs the tests, the one the daemon asks for.
+pub(crate) fn plain_summary(line: &str) -> alondra_domain_model::spec_summary::SpecSummary {
+    alondra_domain_model::spec_summary::SpecSummary { language: alondra_core::user_language::current(), ..alondra_domain_model::spec_summary::SpecSummary::plain(line) }
+}
+
 /// Opens every runtime the engine's fixtures open on this thread as the daemon does, with the gate
 /// of a test.
 pub(crate) fn wired() {

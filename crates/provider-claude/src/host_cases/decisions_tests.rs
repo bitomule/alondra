@@ -33,7 +33,7 @@ fn a_question_is_asked_with_its_options() {
 fn a_plan_is_asked_with_its_text_and_file() {
     let (decision, _) = only_decision("decide:plan");
     assert_eq!((&decision["kind"], &decision["payload"]["input"]), (&serde_json::json!("plan"),
-        &serde_json::json!({"plan": "# Fixture plan\n\n- [ ] Change the fixture\n- [ ] Test the fixture", "planFilePath": "<plan file>"})));
+        &serde_json::json!({"plan": "# Fixture plan\n\nThe work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Change the fixture\n- [ ] Test the fixture", "planFilePath": "<plan file>"})));
 }
 
 #[test]

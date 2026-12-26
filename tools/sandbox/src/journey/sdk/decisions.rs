@@ -16,7 +16,7 @@ use crate::{fake::Fakes, sandbox::Sandbox};
 const PERMISSION: &str = "Prove the permission card";
 const QUESTION: &str = "Ask which format the notes use";
 const PLAN: &str = "Plan the notes format change";
-const PLAN_TEXT: &str = "# Notes format\n\n- [ ] Write the notes as plain text\n- [ ] Check the notes render";
+const PLAN_TEXT: &str = "# Notes format\n\nThe work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Write the notes as plain text\n- [ ] Check the notes render";
 const INTERRUPT: &str = "Wait for the slow check";
 const SECONDS: &str = "Run the four-second check";
 const GUARD: &str = "List the paired devices";

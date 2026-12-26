@@ -114,6 +114,7 @@ impl DomainState {
         if let Some(content) = &mut compact.card.content {
             content.body.clear();
         }
+        compact.card.summary = None;
         if let InteractionPayload::Question { options, .. } | InteractionPayload::ActionRequest { options, .. } = &mut compact.payload {
             for option in options {
                 option.description = None;

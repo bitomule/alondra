@@ -86,7 +86,15 @@ fn spec_files_schema(text: &str) -> Value {
     json!({"type":"array","maxItems":MAX_SPEC_FILES,"items":{"type":"object","properties":{"path":{"type":"string","description":"Relative to the repository root, e.g. specs/billing/refunds.feature"},"text":{"type":"string","description":text},"source":{"type":"string","description":"Instead of text: a file of your worktree, relative to its root, that Alondra reads once, when you call. The new text of the file, or for a mockup (.png, .jpg or .jpeg) a PNG or JPEG of at most 2 MB. It need not be at the file's path nor committed"}},"required":["path"],"additionalProperties":false}})
 }
 
-/// What an author sends with a change to specs or a decision for the user to read.
+/// The summary a final result opens with.
+fn result_summary_schema(user: &str) -> Value {
+    let mut schema = summary_schema();
+    schema["description"] = json!(format!("What {user} reads first: what changes for them, why, and the most visual block that fits. content follows it without repeating it. A final result without it is refused with summary_required; a progress notice or one with nothing_to_review needs none"));
+    schema
+}
+
+/// What an author sends with a change to specs, a decision or a final result for the user to read
+/// first.
 fn summary_schema() -> Value {
     json!({
         "type":"object",
@@ -96,7 +104,7 @@ fn summary_schema() -> Value {
             "why":{"type":"string","maxLength":400,"description":"Why, in one or two sentences"},
             "technical":{"type":"string","maxLength":160,"description":"Optional, one line: only what is technical"},
             "language":{"type":"string","enum":["en","es"],"description":"The language you wrote it in: the user's"},
-            "blocks":{"type":"array","minItems":1,"maxItems":6,"description":"What shows the change, in reading order","items":{"type":"object","properties":{
+            "blocks":{"type":"array","minItems":1,"maxItems":6,"description":"What shows the change, in reading order. Choose by what it is: a process with decisions in a mermaid flowchart; who talks to whom, in order, in a mermaid sequenceDiagram; states in a mermaid stateDiagram; what changes case by case in before_after; options or criteria in table; a screen in image; text only when nothing else fits","items":{"type":"object","properties":{
                 "kind":{"type":"string","enum":["before_after","table","mermaid","image","text"]},
                 "rows":{"type":"array","description":"before_after: 1 to 8 objects {case, before, after}; table: up to 12 arrays with one cell per column","anyOf":[
                     {"type":"array","items":{"type":"object","properties":{"case":{"type":"string"},"before":{"type":"string"},"after":{"type":"string"}},"required":["case","before","after"],"additionalProperties":false}},
@@ -393,8 +401,8 @@ fn card_tools(user: &str, interaction: &Value, node: bool) -> Vec<Value> {
         ]}});
         tools.push(domain_tool(
             "present_result",
-            &format!("Finishing is always present_result, never an ask. Use is_final true for final review, false for progress. A final pull_request target takes all open registered PRs, or none stacked above the commit in head; Alondra merges them. A final result needs content: the report written out in its body, never a path or a pasted document: {user} cannot open files from the app. Attach files. Say what the result means for {user} in plain words, never script names, task ids or internal steps. Commit and push first; answer or withdraw pending cards. Ask any open choices before delivering: acceptance does not answer them. Prove all approved checklist points with evidence. With an open PR and declared post_merge_work, omitted points remain pending; prove every point after merge before ending that work or cleanup_done. {rule}"),
-            json!({"task_id":{"type":"string"},"interaction_id":interaction["interaction_id"],"need":{"type":"string","description":"Leave it out: Alondra writes what the user does with a result from its kind (review the result, review the plan, read the update) and ignores what you send. A decision is an ask, never a result"},"why":why_schema(),"content":content_schema(),"targets":target,"is_final":{"type":"boolean"},"language":language_schema(),"nothing_to_review":{"type":"boolean","description":"With is_final true and only text targets: the work found nothing for the user to look at (a scheduled check with nothing open, nothing changed). The task closes in silence, without a card"},"checklist":checklist_schema(),"plan":{"type":"string","description":"Only on a final result without a pull request whose research concludes that something should be built: that plan, in Markdown, with one checklist line (- [ ] ...) per thing the implementation will deliver, and the report in content. title names the plan subject; plan holds only its content, never an opening heading repeating title. The result is then a plan card: the user reads the plan, opens the report as a document beside it, and presses Approve, which creates the tasks that build exactly this plan, or Request changes; its need asks to approve the plan, never to read the report or decide whether to build. Ask every decision the plan leaves open with ask before, never inside the plan. A research that proposes nothing to build leaves plan out: its report alone is marked Seen and creates nothing. Never put a plan only inside the report; a plan the user asked you for in your own task goes through ExitPlanMode instead"},"body":interaction["body"],"files":files_schema(),"attachments":attachments}),
+            &format!("Finishing is always present_result, never an ask. Use is_final true for final review, false for progress. A final pull_request target takes all open registered PRs, or none stacked above the commit in head; Alondra merges them. A final result needs summary and content: the report written out in its body, never a path or a pasted document: {user} cannot open files from the app. Say what the result means for {user} in plain words, never script names, task ids or internal steps. Commit and push first; answer or withdraw pending cards. Ask any open choices before delivering: acceptance does not answer them. Prove all approved checklist points with evidence. With an open PR and declared post_merge_work, omitted points remain pending; prove every point after merge before ending that work or cleanup_done. {rule}"),
+            json!({"task_id":{"type":"string"},"interaction_id":interaction["interaction_id"],"need":{"type":"string","description":"Leave it out: Alondra writes what the user does with a result from its kind (review the result, review the plan, read the update) and ignores what you send. A decision is an ask, never a result"},"why":why_schema(),"summary":result_summary_schema(user),"content":content_schema(),"targets":target,"is_final":{"type":"boolean"},"language":language_schema(),"nothing_to_review":{"type":"boolean","description":"With is_final true and only text targets: the work found nothing for the user to look at (a scheduled check with nothing open, nothing changed). The task closes in silence, without a card"},"checklist":checklist_schema(),"plan":{"type":"string","description":"Only on a final result without a pull request whose research concludes that something should be built: that plan, in Markdown, with one checklist line (- [ ] ...) per thing the implementation will deliver, and the report in content. title names the plan subject; plan holds only its content, never an opening heading repeating title. The result is then a plan card: the user reads the plan, opens the report as a document beside it, and presses Approve, which creates the tasks that build exactly this plan, or Request changes; its need asks to approve the plan, never to read the report or decide whether to build. Ask every decision the plan leaves open with ask before, never inside the plan. A research that proposes nothing to build leaves plan out: its report alone is marked Seen and creates nothing. Never put a plan only inside the report; a plan the user asked you for in your own task goes through ExitPlanMode instead"},"body":interaction["body"],"files":files_schema(),"attachments":attachments}),
             &["task_id", "interaction_id", "targets", "is_final", "language"],
         ));
     }
@@ -562,7 +570,7 @@ fn node_domain_tools(user: &str) -> Vec<Value> {
         (
             "propose_specs",
             "propose_specs",
-            "Author of a task in stages, in a project with specs: send the specs that go with your plan, before presenting the plan. Each file is a whole file of the repository, and what it holds depends on the engine alondra.toml names. With engine = 'probata': .feature rules (each scenario tagged with its method, no @id on a new one), probata.toml, a component's .toml (state machines, dependencies) and adr/<id>.md decisions, with no boundary.toml; an approved design an Assets: line names goes with source. With Alondra's own engine: feature files (one spec each, every scenario with its @id), a boundary.toml, decisions with status proposed and a reference section; a diagram a spec cites with @diagram: goes as text, and a mockup it cites with @mockup: goes with source, an image of your worktree. Either way alondra.toml may go too. Each file is sent as its text or, for many files, as the source that holds it in your worktree. Alondra reads them with the spec engine over your worktree and refuses the call with every problem it finds, by file and line: fix them and send the whole set again. The plan's card shows them as specs the user reads, edits and approves with the plan; Alondra writes the approved files into the worktree before the implementer starts. level: none (no new specs, files empty), light (up to 5 scenarios, low risk) or full. With files, send summary, in the user's language and plain words: what behaviour changes, before and after with the numbers when there are any, why, and the most visual block that fits, built from what spec_view returns for your draft. File paths, boundary lists, test names and Gherkin steps stay out of it; they go at most into its one-line technical note. The plan's card shows that summary, and the files open from a button. Load the spec-design skill first (read_skill spec-design where the provider has no Skill tool).",
+            "Author of a task in stages, in a project with specs: send the specs that go with your plan, before presenting the plan. Each file is a whole file of the repository, and what it holds depends on the engine alondra.toml names. With engine = 'probata': .feature rules (each scenario tagged with its method, no @id on a new one), probata.toml, a component's .toml (state machines, dependencies) and adr/<id>.md decisions, with no boundary.toml; an approved design an Assets: line names goes with source. With Alondra's own engine: feature files (one spec each, every scenario with its @id), a boundary.toml, decisions with status proposed and a reference section; a diagram a spec cites with @diagram: goes as text, and a mockup it cites with @mockup: goes with source, an image of your worktree. Either way alondra.toml may go too. Each file is sent as its text or, for many files, as the source that holds it in your worktree. Alondra reads them with the spec engine over your worktree and refuses the call with every problem it finds, by file and line: fix them and send the whole set again. The plan's card shows them as specs the user reads, edits and approves with the plan; Alondra writes the approved files into the worktree before the implementer starts. level: none (no new specs, files empty), light (up to 5 scenarios, low risk) or full. With files, send summary, in the user's language and plain words: first what behaviour changes, with the numbers when there are any, then why, and the block that shows it best, built from what spec_view returns for your draft; a process or states go in a diagram. File paths, boundary lists, test names and Gherkin steps stay out of it; they go at most into its one-line technical note. That summary opens the plan's card, so the plan does not repeat it; the files open from a button. Load the spec-design skill first (read_skill spec-design where the provider has no Skill tool).",
             json!({"task_id":{"type":"string"},"level":{"type":"string","enum":["none","light","full"]},"summary":summary_schema(),"files":spec_files_schema("The whole new text of the file; leave it and source out to remove the file")}),
             vec!["task_id", "level", "files"],
         ),
@@ -1834,7 +1842,7 @@ fn attach_card(name: &str, command: &mut serde_json::Map<String, Value>) -> Resu
     let mut why = take_text(command, "why");
     let mut content = command.remove("content").filter(|v| !v.is_null()).map(unplan_content);
     let mut card = serde_json::Map::new();
-    for key in ["recommended", "blocks", "replaces", "verify", "cause"] {
+    for key in ["recommended", "blocks", "replaces", "verify", "cause", "summary"] {
         if let Some(value) = command.remove(key).filter(|v| !v.is_null()) {
             card.insert(key.into(), value);
         }
@@ -4303,6 +4311,18 @@ mod card_tool_tests {
             "recipient":{"kind":"user"},"why":"x","blocking":true,"content":"the log"}}});
         let refused = check_arguments(&node, "answer_clarification", &clarified).unwrap_err();
         assert!(refused.starts_with("replacement: invalid_input: the arguments of ask") && refused.contains("`content` must be an object, got a string"), "{refused}");
+    }
+
+    #[test]
+    fn the_summary_of_a_result_goes_on_its_card_also_when_it_corrects_another() {
+        let summary = json!({"headline":"A search answers in half the time","why":"It read every file twice","language":"en","blocks":[{"kind":"text","text":"Half the time"}]});
+        let arguments = json!({"task_id":"t-1","interaction_id":"r-1","title":"Search","targets":[{"kind":"text","text":"Done"}],"is_final":true,"language":"en",
+            "summary":summary,"content":{"kind":"report","body":"Detail"}});
+        let result = built("present_result", arguments.clone());
+        assert_eq!((&result["card"]["summary"], result.get("summary")), (&summary, None));
+        let node = tools(Role::Node, "User");
+        assert_eq!(check_arguments(&node, "present_result", &arguments), Ok(()));
+        assert_eq!(check_arguments(&node, "answer_clarification", &json!({"id":"card-1","replacement":{"tool":"present_result","arguments":arguments}})), Ok(()));
     }
 
     #[test]

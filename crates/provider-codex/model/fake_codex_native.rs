@@ -302,7 +302,7 @@ impl Native {
             return;
         }
         self.user_item(printed, params);
-        let plan_text = "- [ ] Implement the change\n- [ ] Verify the result";
+        let plan_text = "The work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Implement the change\n- [ ] Verify the result";
         match turn_mode.as_str() {
             "permission" if number == 1 => printed.push(json!({"id": 88, "method": "item/commandExecution/requestApproval", "params": {"threadId": thread, "turnId": turn,
                 "itemId": "pending-permission", "command": "alondra-fixture-needs-consent", "cwd": self.cwd,

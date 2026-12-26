@@ -335,8 +335,11 @@ fn required_summary(summary: Option<&SpecSummary>) -> Result<&SpecSummary> {
     let Some(summary) = summary else {
         return refuse("summary_required", "summary", "Send the summary of the change with it: its headline, why, and one to six blocks that show it, in the user's language. Read the views of your draft with spec_view first");
     };
-    summary.check().or_else(|problem| refuse("summary_invalid", &problem.field, &problem.message))?;
+    check_summary(summary)?;
     Ok(summary)
+}
+pub(crate) fn check_summary(summary: &SpecSummary) -> Result<()> {
+    summary.check().or_else(|problem| refuse("summary_invalid", &problem.field, &problem.message))
 }
 /// The author proposes a lasting decision on a card of its own; Alondra writes it once the
 /// user accepts it, with any decision it replaces marked as replaced.

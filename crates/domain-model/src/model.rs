@@ -1241,6 +1241,10 @@ pub struct CardSpec {
     /// the user's language; the text is never read. Cards stored or sent without it still decode.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<alondra_foundation::Lang>,
+    /// What a final result says first: what changes, why and the blocks that show it. Results
+    /// stored before summaries, or sent by tools older than them, have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<Box<crate::spec_summary::SpecSummary>>,
 }
 /// A place that holds one open card at a time: a new card in it replaces the open one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1344,6 +1348,7 @@ impl CardSpec {
             form: None,
             system: None,
             language: None,
+            summary: None,
         }
     }
     pub fn needing(mut self, need: impl Into<String>) -> Self {

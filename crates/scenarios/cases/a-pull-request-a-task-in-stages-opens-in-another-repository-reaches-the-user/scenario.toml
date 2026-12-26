@@ -25,7 +25,7 @@ task = "t1"
 do = "plan"
 task = "t1"
 request = "author-plan"
-plan = "# Read the new config format\n\n- [ ] Parse the new format in the parser library"
+plan = "# Read the new config format\n\nThe work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Parse the new format in the parser library"
 
 [[step]]
 do = "rest"

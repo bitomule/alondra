@@ -914,7 +914,7 @@ impl Context<'_> {
                     targets,
                     is_final: true,
                     nothing_to_review: false,
-                    card: CardSpec::delivery("Review the result", &[], true),
+                    card: CardSpec { summary: Some(Box::new(alondra_domain_model::spec_summary::SpecSummary::plain("The work is ready"))), ..CardSpec::delivery("Review the result", &[], true) },
                 }).await?;
                 let said = std::mem::take(&mut self.refusal).unwrap_or_default();
                 let named = naming_head.map(|number| self.github.head_of(number));

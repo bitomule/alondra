@@ -21,7 +21,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from e2e_cards import Node, Sandbox, Terminal, listed  # noqa: E402
+from e2e_cards import Node, Sandbox, Terminal, listed, summary  # noqa: E402
 
 DELIVERY = "Review the blurry photos mode"
 QUESTION = "Pick the release channel"
@@ -192,7 +192,8 @@ def main():
         asker.call(asker.ask("question", QUESTION, ["stable", "beta"]))
         deliverer.call(("present_result", {"task_id": deliverer.task, "interaction_id": "delivery", "title": DELIVERY, "need": DELIVERY,
                                            "content": {"kind": "report", "body": "Home has a Blurry photos row."},
-                                           "targets": [{"kind": "text", "text": "Home has a Blurry photos row."}], "is_final": True}))
+                                           "targets": [{"kind": "text", "text": "Home has a Blurry photos row."}], "is_final": True,
+                                           "summary": summary("Home has a Blurry photos row")}))
         tui = Terminal([sandbox.alondra], sandbox.env, None)
         tui.until(lambda s: "TE ESPERA" in s, "the inbox never showed")
         shots = Shots(tui, args.captures, args.png)

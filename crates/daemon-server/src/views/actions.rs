@@ -4203,7 +4203,7 @@ for line in sys.stdin:
             task_id: "task".into(), staged: false, reason: "Simple work".into(), selections: Default::default(),
         });
         alondra_engine_kernel::domain_store::admit_through_sdk_deciding(&runtime, &"task".into(), "agent-a");
-        let body = "# Refunds\n\n- [ ] Pay 40 EUR on a full refund\n";
+        let body = "# Refunds\n\nThe work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Pay 40 EUR on a full refund\n";
         let card = CardSpec::new(CardKind::Review, "Review the plan").content(ContentKind::Plan, body);
         apply_seed_command(domain, Actor::System, "plan-card", Command::RecordDecisionRequest {
             task_id: "task".into(), generation: 1, epoch: 7, hold: Hold::Plan, tool: Some("plan".into()), input: json!({}), mcp_server: None,

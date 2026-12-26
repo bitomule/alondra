@@ -48,6 +48,13 @@ PLAN = """# Paso 1: relay de iroh de producción
 
 Paso 1 del plan de conexión rápida, en docs/relay-plan.md.
 
+Cada petición pasa hoy por el buzón y tarda 375 ms.
+
+| Ruta | Tiempo |
+| --- | --- |
+| Buzón actual | 375 ms |
+| Relay propio | 63–94 ms |
+
 ## Checklist
 
 - [ ] 1. Relay de iroh con comprobación de acceso

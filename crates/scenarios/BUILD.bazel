@@ -65,7 +65,7 @@ low_opt_rust_test(
     crate_root = "tests/harness/main.rs",
     data = [":host_relay"],
     edition = "2024",
-    env = {"HOME": ".", "TEST_EXECS": "$(rootpath :host_relay) /bin/sleep /usr/bin/id", "TZ": "UTC"} | RELAY_ENV,
+    env = {"ALONDRA_LANG": "en", "HOME": ".", "TEST_EXECS": "$(rootpath :host_relay) /bin/sleep /usr/bin/id", "TZ": "UTC"} | RELAY_ENV,
     version = VERSION,
     deps = all_crate_deps(normal = True, normal_dev = True) + [
         ":scenarios",

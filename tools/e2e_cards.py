@@ -62,6 +62,10 @@ ORCHESTRATOR_CARD = {"interaction_id": "orchestrator-decide", "scope": {"kind": 
                                                     {"id": "new_task", "label": "Create a task", "description": "A node fixes it"}]}
 
 
+def summary(line):
+    return {"headline": line, "why": line, "language": "en", "blocks": [{"kind": "text", "text": line}]}
+
+
 class Sandbox:
     def __init__(self, binaries, port, orchestrator="tools/e2e_fake_orchestrator.py", extra_env=None):
         named = {os.path.basename(p): os.path.abspath(p) for p in binaries if not p.endswith(".ok")}
@@ -231,7 +235,8 @@ def seed(asker, deliverer):
     deliverer.call(
         ("present_result", {"task_id": deliverer.task, "interaction_id": "delivery", "title": CARDS["delivery"], "need": CARDS["delivery"],
                             "content": {"kind": "report", "body": "The store moved in one go."},
-                            "targets": [{"kind": "text", "text": "The store moved in one go."}], "is_final": True}),
+                            "targets": [{"kind": "text", "text": "The store moved in one go."}], "is_final": True,
+                            "summary": summary("The store moved in one go")}),
     )
     asker.permission(f"{CARDS['permission']} --dry-run")
 

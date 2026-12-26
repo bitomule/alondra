@@ -11472,6 +11472,21 @@ fn a_plan_card_says_its_plan_on_its_face() {
     }
 }
 
+// spec: card-reading/plan-face/face-says-the-summary [unit]
+#[test]
+fn a_plan_card_with_specs_says_the_headline_of_their_summary() {
+    let mut state = spec_map_tests::planned();
+    let draft = state.tasks.get_mut(&"t-1".into()).unwrap().specs.draft.as_mut().unwrap();
+    draft.summary = Some(alondra_domain_model::spec_summary::SpecSummary::plain("Validation records only judgments"));
+    let plan = state.interactions.get_mut(&"i-1".into()).unwrap();
+    plan.body = HELD_PLAN.into();
+    plan.card = spec(alondra_domain_model::CardKind::Review, "Review the plan", "").content(alondra_domain_model::ContentKind::Plan, HELD_PLAN);
+    let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "card:i-1", "");
+    let card = card_of(&view);
+    assert_eq!(card.why.as_deref(), Some("Validation records only judgments\n\n- Record only judgments\n- Cover it with tests"));
+    assert!(card.actions.iter().any(|action| action.id.starts_with("accept:")), "{:?}", card.actions);
+}
+
 // spec: card-reading/plan-face/five-points [unit]
 #[test]
 fn a_long_plan_card_lists_five_points_and_counts_the_rest() {

@@ -31,7 +31,7 @@ max = "5m"
 do = "plan"
 task = "t1"
 request = "own-plan"
-plan = "# Add the CSV export\n\n- [ ] Write one line per row, with the amounts in euros."
+plan = "# Add the CSV export\n\nThe work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Write one line per row, with the amounts in euros."
 
 [[step]]
 do = "rest"

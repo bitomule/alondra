@@ -173,7 +173,7 @@ pub fn run(sandbox: &Sandbox) -> Result<()> {
         let plan = Step::Call { tool: "present_result".into(), arguments: serde_json::json!({
             "task_id": "t-plan", "interaction_id": "result-design-skills", "language": crate::sandbox::card_language(),
             "title": "Plan: two design skills", "need": "Review the plan",
-            "targets": [{"kind": "text", "text": "Design skills proposal"}], "is_final": true,
+            "targets": [{"kind": "text", "text": "Design skills proposal"}], "is_final": true, "summary": crate::sandbox::plain_summary("Web and native design get a skill each"),
             "content": {"kind": "report", "body": "Web and native design guidance will live in separate skills."},
             "plan": "Separate web and native design guidance.\n\n- [ ] Write the web design skill\n- [ ] Write the native design skill",
         }) };
@@ -236,7 +236,7 @@ pub fn run(sandbox: &Sandbox) -> Result<()> {
         let delivery = Step::Call { tool: "present_result".into(), arguments: serde_json::json!({
             "task_id": "t-screenshots", "interaction_id": "result-screenshots", "language": crate::sandbox::card_language(),
             "title": "Dark mode for the recipe list", "need": "Review the result",
-            "targets": [{"kind": "text", "text": "Dark mode screenshots"}], "is_final": true,
+            "targets": [{"kind": "text", "text": "Dark mode screenshots"}], "is_final": true, "summary": crate::sandbox::plain_summary("The recipe list has a dark mode"),
             "content": {"kind": "report", "body": screenshots(sandbox)?},
         }) };
         act(report, &fakes, &styling, "the node delivers a table of screenshots", &[delivery])?;

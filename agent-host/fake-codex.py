@@ -229,7 +229,7 @@ for line in sys.stdin:
             ready.wait()
         if turn_mode == 'replace_plan_with_work':
             if turn_number <= 2:
-                note('item/completed', {'threadId': thread, 'turnId': turn, 'item': {'type': 'plan', 'id': 'plan-work-' + str(turn_number), 'text': '- [ ] Implement the change\n- [ ] Verify the result'}})
+                note('item/completed', {'threadId': thread, 'turnId': turn, 'item': {'type': 'plan', 'id': 'plan-work-' + str(turn_number), 'text': 'The work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Implement the change\n- [ ] Verify the result'}})
                 if turn_number == 1:
                     owned = fixture['ownedCommand']
                     script = 'import os,sys; print(os.getpid(),flush=True); open(sys.argv[1]).read()'
@@ -323,7 +323,7 @@ for line in sys.stdin:
             note('turn/completed', {'threadId': thread, 'turn': {'id': turn, 'status': 'completed'}})
         elif (turn_mode == 'plan' and turn_number == 1) or (turn_mode == 'replace_plan' and turn_number <= 2):
             plan_item = 'plan-item-' + str(turn_number) if turn_mode == 'replace_plan' else 'plan-item'
-            note('item/completed', {'threadId': thread, 'turnId': turn, 'item': {'type':'plan','id':plan_item,'text':'- [ ] Implement the change\n- [ ] Verify the result'}})
+            note('item/completed', {'threadId': thread, 'turnId': turn, 'item': {'type':'plan','id':plan_item,'text':'The work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Implement the change\n- [ ] Verify the result'}})
             note('turn/completed', {'threadId': thread, 'turn': {'id':turn,'status':'completed'}})
         elif turn_mode == 'question':
             params = {'threadId': thread, 'turnId': turn, 'itemId': 'question-item', 'questions': [{'id': 'language', 'header': 'Language', 'question': 'Which language?', 'options': [{'label': 'English', 'description': 'English text'}], 'isSecret': False, 'isOther': True}]}
