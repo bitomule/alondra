@@ -59,6 +59,9 @@ pub enum MapKind {
     Other,
 }
 
+/// The most bytes of the map of a change of specs a screen is given whole.
+pub const MAP_BYTES: usize = 700 * 1024;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MapNode {
     pub id: String,
@@ -179,7 +182,7 @@ pub enum MapBlock {
     Table { label: String, rows: Vec<Vec<String>> },
     Result { result: SheetResult },
     /// A change the user asked of the agent on this node, waiting to be sent.
-    Requested { label: String, text: String, #[serde(default, skip_serializing_if = "std::ops::Not::not")] orphaned: bool, #[serde(default, skip_serializing_if = "Vec::is_empty")] actions: Vec<Action> },
+    Requested { label: String, text: String, #[serde(default, skip_serializing_if = "Option::is_none")] about: Option<String>, #[serde(default, skip_serializing_if = "std::ops::Not::not")] orphaned: bool, #[serde(default, skip_serializing_if = "Vec::is_empty")] actions: Vec<Action> },
     #[serde(other)]
     Unknown,
 }

@@ -1,41 +1,160 @@
-name: Warm remote cache
-on:
-  push:
-    branches: [main]
-  workflow_dispatch: {}
-permissions:
-  contents: read
-concurrency:
-  group: warm-remote-cache
-  cancel-in-progress: true
-jobs:
-  warm:
-    name: Warm
-    runs-on: xcode-27
-    timeout-minutes: 350
-    env:
-      ALONDRA_PRIVATE_LITERALS: none
-    environment: cache-warm
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Give Bazel the cache key without printing it
-        env:
-          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
-        run: |
-          umask 077
-          printf 'common --remote_header=x-buildbuddy-api-key=%s\n' "$BUILDBUDDY_API_KEY" > "$RUNNER_TEMP/buildbuddy.bazelrc"
-      - name: Build what a release ships and upload it to the cache
-        run: |
-          bazelisk --bazelrc="$RUNNER_TEMP/buildbuddy.bazelrc" build --config=ci --config=release --config=warming \
-            //crates/alondra:alondra //crates/alondrad:alondrad //crates/alondrad:alondrad-launcher \
-            //crates/alondra:alondra-spec //agent-host:release_host //agent-host:codex_release_host \
-            //agent-host:antigravity_release_host
-      - name: Run the release tests and upload their results to the cache
-        run: |
-          bazelisk --bazelrc="$RUNNER_TEMP/buildbuddy.bazelrc" test --config=ci --config=release --config=warming --keep_going \
-            --run_under=//tools:test_tmpdir //crates/... //deploy/brew/... //tools:test_wrapper_test
-      - name: Remove the key file
-        if: always()
-        run: rm -f "$RUNNER_TEMP/buildbuddy.bazelrc"
+# implements: ci/release-from-ci
+{
+  "name": "Warm remote cache",
+  "on": {
+    "push": {
+      "branches": [
+        "main"
+      ]
+    },
+    "workflow_dispatch": {}
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "concurrency": {
+    "group": "warm-remote-cache",
+    "cancel-in-progress": true
+  },
+  "jobs": {
+    "warm": {
+      "name": "Warm",
+      "runs-on": "xcode-27",
+      "timeout-minutes": 350,
+      "env": {
+        "ALONDRA_PRIVATE_LITERALS": "none"
+      },
+      "environment": "cache-warm",
+      "outputs": {
+        "started": "${{ steps.start.outputs.started }}"
+      },
+      "steps": [
+        {
+          "id": "start",
+          "name": "Mark that this attempt got a machine",
+          "run": "echo started=true >> \"$GITHUB_OUTPUT\""
+        },
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
+          "name": "Give Bazel the cache key without printing it",
+          "env": {
+            "BUILDBUDDY_API_KEY": "${{ secrets.BUILDBUDDY_API_KEY }}"
+          },
+          "run": "umask 077\nprintf 'common --remote_header=x-buildbuddy-api-key=%s\\n' \"$BUILDBUDDY_API_KEY\" > \"$RUNNER_TEMP/buildbuddy.bazelrc\"\n"
+        },
+        {
+          "name": "Build what a release ships and upload it to the cache",
+          "run": "bazelisk --bazelrc=\"$RUNNER_TEMP/buildbuddy.bazelrc\" build --config=ci --config=release --config=warming \\\n  //crates/alondra:alondra //crates/alondrad:alondrad //crates/alondrad:alondrad-launcher \\\n  //crates/alondra:alondra-spec //agent-host:release_host //agent-host:codex_release_host \\\n  //agent-host:antigravity_release_host\n"
+        },
+        {
+          "name": "Run the release tests and upload their results to the cache",
+          "run": "bazelisk --bazelrc=\"$RUNNER_TEMP/buildbuddy.bazelrc\" test --config=ci --config=release --config=warming --keep_going \\\n  --run_under=//tools:test_tmpdir //crates/... //deploy/brew/... //tools:test_wrapper_test\n"
+        },
+        {
+          "name": "Remove the key file",
+          "if": "always()",
+          "run": "rm -f \"$RUNNER_TEMP/buildbuddy.bazelrc\""
+        }
+      ]
+    },
+    "warm-2": {
+      "name": "Warm, second attempt",
+      "needs": "warm",
+      "if": "!cancelled() && needs.warm.result != 'skipped' && needs.warm.outputs.started != 'true'",
+      "runs-on": "xcode-27",
+      "timeout-minutes": 350,
+      "env": {
+        "ALONDRA_PRIVATE_LITERALS": "none"
+      },
+      "environment": "cache-warm",
+      "outputs": {
+        "started": "${{ steps.start.outputs.started }}"
+      },
+      "steps": [
+        {
+          "id": "start",
+          "name": "Mark that this attempt got a machine",
+          "run": "echo started=true >> \"$GITHUB_OUTPUT\""
+        },
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
+          "name": "Give Bazel the cache key without printing it",
+          "env": {
+            "BUILDBUDDY_API_KEY": "${{ secrets.BUILDBUDDY_API_KEY }}"
+          },
+          "run": "umask 077\nprintf 'common --remote_header=x-buildbuddy-api-key=%s\\n' \"$BUILDBUDDY_API_KEY\" > \"$RUNNER_TEMP/buildbuddy.bazelrc\"\n"
+        },
+        {
+          "name": "Build what a release ships and upload it to the cache",
+          "run": "bazelisk --bazelrc=\"$RUNNER_TEMP/buildbuddy.bazelrc\" build --config=ci --config=release --config=warming \\\n  //crates/alondra:alondra //crates/alondrad:alondrad //crates/alondrad:alondrad-launcher \\\n  //crates/alondra:alondra-spec //agent-host:release_host //agent-host:codex_release_host \\\n  //agent-host:antigravity_release_host\n"
+        },
+        {
+          "name": "Run the release tests and upload their results to the cache",
+          "run": "bazelisk --bazelrc=\"$RUNNER_TEMP/buildbuddy.bazelrc\" test --config=ci --config=release --config=warming --keep_going \\\n  --run_under=//tools:test_tmpdir //crates/... //deploy/brew/... //tools:test_wrapper_test\n"
+        },
+        {
+          "name": "Remove the key file",
+          "if": "always()",
+          "run": "rm -f \"$RUNNER_TEMP/buildbuddy.bazelrc\""
+        }
+      ]
+    },
+    "warm-3": {
+      "name": "Warm, third attempt",
+      "needs": "warm-2",
+      "if": "!cancelled() && needs.warm-2.result != 'skipped' && needs.warm-2.outputs.started != 'true'",
+      "runs-on": "xcode-27",
+      "timeout-minutes": 350,
+      "env": {
+        "ALONDRA_PRIVATE_LITERALS": "none"
+      },
+      "environment": "cache-warm",
+      "outputs": {
+        "started": "${{ steps.start.outputs.started }}"
+      },
+      "steps": [
+        {
+          "id": "start",
+          "name": "Mark that this attempt got a machine",
+          "run": "echo started=true >> \"$GITHUB_OUTPUT\""
+        },
+        {
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
+          "name": "Give Bazel the cache key without printing it",
+          "env": {
+            "BUILDBUDDY_API_KEY": "${{ secrets.BUILDBUDDY_API_KEY }}"
+          },
+          "run": "umask 077\nprintf 'common --remote_header=x-buildbuddy-api-key=%s\\n' \"$BUILDBUDDY_API_KEY\" > \"$RUNNER_TEMP/buildbuddy.bazelrc\"\n"
+        },
+        {
+          "name": "Build what a release ships and upload it to the cache",
+          "run": "bazelisk --bazelrc=\"$RUNNER_TEMP/buildbuddy.bazelrc\" build --config=ci --config=release --config=warming \\\n  //crates/alondra:alondra //crates/alondrad:alondrad //crates/alondrad:alondrad-launcher \\\n  //crates/alondra:alondra-spec //agent-host:release_host //agent-host:codex_release_host \\\n  //agent-host:antigravity_release_host\n"
+        },
+        {
+          "name": "Run the release tests and upload their results to the cache",
+          "run": "bazelisk --bazelrc=\"$RUNNER_TEMP/buildbuddy.bazelrc\" test --config=ci --config=release --config=warming --keep_going \\\n  --run_under=//tools:test_tmpdir //crates/... //deploy/brew/... //tools:test_wrapper_test\n"
+        },
+        {
+          "name": "Remove the key file",
+          "if": "always()",
+          "run": "rm -f \"$RUNNER_TEMP/buildbuddy.bazelrc\""
+        }
+      ]
+    }
+  }
+}

@@ -316,6 +316,8 @@ struct RootView<AccountContent: View>: View {
             ScheduleEditorView(store: screen)
         case .prReview(let screen):
             PRReviewView(store: screen)
+        case .specNode(let screen):
+            SpecNodeView(store: screen, openView: { store.send(.open(tab, $0)) })
         case .cardDetail(let review):
             if tab == .inbox {
                 CardDetailView(store: review).navigationTransition(.zoom(sourceID: String(review.screen.key.rawValue.dropFirst("card:".count)), in: triageZoom))

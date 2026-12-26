@@ -537,6 +537,9 @@ pub struct LiveOrchestrator {
     pub can_retry: bool,
     #[serde(default)]
     pub can_cancel: bool,
+    /// Its batches failed so many times in a row that the requests it has not split say so.
+    #[serde(default)]
+    pub stopped: bool,
     /// No batch starts because no Claude account has a session.
     #[serde(default)]
     pub waits_for_sign_in: bool,

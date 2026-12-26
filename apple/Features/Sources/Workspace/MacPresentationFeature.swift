@@ -55,6 +55,10 @@ public struct MacPresentationFeature: Sendable {
         public var actionPresented = false
         public var actionTarget: String?
         public var optimistic = Optimistic()
+        /// The map of the task's specs: the one in the detail, or the one of the card in it.
+        public var specs: SpecMapFeature.State?
+        /// A button of a card about specs that offers a choice, open.
+        public var choosing: WireAction?
         /// What the person wrote on parts of the sheets of the card they read, by the part it is anchored to.
         public var sheetComments: [String: ActionComment] = [:]
         public var composingSheetComment: SheetComposing?
@@ -138,6 +142,11 @@ public struct MacPresentationFeature: Sendable {
         /// The selected card no longer waits for the user: it is never shown, and the window says why.
         case settled(String)
         case beginViewAction(AlondraContract.Action, target: String? = nil)
+        case menuOptionPicked(AlondraContract.Action, optionID: String)
+        case menuClosed
+        case specs(SpecMapFeature.Action)
+        /// A button held for the answer to a requested change, once the card says what it offers now.
+        case heldPressed(AlondraContract.Action, text: String?)
         case sendReply(AlondraContract.Action, text: String)
         /// The option that accepts a card's MCP form, sent with what the person filled in.
         case sendForm(AlondraContract.Action, RequestedForm, content: [String: JSONValue])
@@ -179,6 +188,41 @@ public struct MacPresentationFeature: Sendable {
     public var body: some ReducerOf<Self> {
         Reduce { state, action in
             switch action {
+            case let .beginViewAction(action, _) where state.specs?.requests.isSettled == false:
+                return .send(.specs(.hold(action, text: nil)))
+            case let .sendReply(action, text) where state.specs?.requests.isSettled == false:
+                return .send(.specs(.hold(action, text: text)))
+            case let .beginViewAction(action, _) where state.specs != nil && action.presentation == .menu && !action.options.isEmpty:
+                state.choosing = action
+                return .none
+            case .menuClosed:
+                state.choosing = nil
+                return .none
+            case let .menuOptionPicked(action, optionID):
+                state.choosing = nil
+                guard let document = state.detailDocument else { return .none }
+                let lang = Locale.preferredLanguages.first?.lowercased().hasPrefix("es") == true ? "es" : "en"
+                state.actionFeature = ActionFeature.State(dataEpoch: document.dataEpoch, client: .mac, lang: lang)
+                state.actionFeature.unsure = action.id.flatMap { state.unsure[$0] }
+                state.activeForm = nil
+                state.actionTarget = state.selectedViewKey.flatMap(Self.cardID)
+                state.actionPresented = false
+                return .concatenate(.send(.action(.present(action))), .send(.action(.chooseOption(optionID))), .send(.action(.submit)))
+            case .specs(.delegate(.refreshed(let document))):
+                guard document.key == state.selectedViewKey else { return reloadDetail(state) }
+                state.detailDocument = document
+                return .send(.viewLoaded(document.key, .document(document)))
+            case .specs(.delegate(.changed)):
+                return reloadDetail(state)
+            case .specs(.delegate(.open)):
+                guard let key = state.specs?.key.rawValue, key != state.selectedViewKey else { return .none }
+                return .send(.select(.viewKey(key)))
+            case .specs(.delegate(.resume(let action, let text))):
+                return .concatenate(reloadDetail(state), .send(.heldPressed(action, text: text)))
+            case .heldPressed(let action, let text):
+                guard let offered = state.detailDocument?.cardActions.offering(action) else { return .none }
+                return .send(text.map { .sendReply(offered, text: $0) } ?? .beginViewAction(offered))
+            case .specs: return .none
             case let .beginViewAction(action, target):
                 guard let document = state.detailDocument ?? state.sidebarDocument else { return .none }
                 let lang = Locale.preferredLanguages.first?.lowercased().hasPrefix("es") == true ? "es" : "en"
@@ -418,11 +462,15 @@ public struct MacPresentationFeature: Sendable {
                     state.detailDocument = nil
                     return openVisibleViews(&state)
                 }
-                if state.selectedViewKey != key { state.sheetComments = [:] }
+                if state.selectedViewKey != key {
+                    state.sheetComments = [:]
+                    if state.specs?.key.rawValue != key { state.specs = nil }
+                    state.choosing = nil
+                }
                 state.selection = .viewKey(key)
                 state.selectedViewKey = key
                 state.arrivals.removeAll { $0 == key }
-                state.detailDocument = nil
+                state.detailDocument = state.specs.flatMap { $0.key.rawValue == key ? $0.document : nil }
                 state.openSections = []
                 state.sectionPages = [:]
                 return loadAndOpenView(key, visibleKeys: visibleViewKeys(state), carried: Self.carried(key, in: state.sidebarDocument))
@@ -513,6 +561,7 @@ public struct MacPresentationFeature: Sendable {
                             state.openSections.contains($0.id) && state.sectionPages[$0.id] != nil
                         }
                         state.detailDocument = document
+                        let specs = state.specs.follow(document, client: .mac).map(Action.specs)
                         state.$specEdits.withLock { $0.reconcile(document.version) }
                         if state.activeForm != nil,
                            let updated = document.sections.lazy.flatMap(\.items).compactMap({ item -> AlondraContract.Form? in
@@ -535,7 +584,7 @@ public struct MacPresentationFeature: Sendable {
                         }
                         return .merge(reopen.compactMap { section in
                             section.more.map { loadSection(section.id, key: $0.key, appending: false) }
-                        })
+                        } + [specs])
                     }
                 } else { state.viewError = nil }
             case let .viewFailed(_, message): state.viewError = message
@@ -621,6 +670,7 @@ public struct MacPresentationFeature: Sendable {
             }
         }
         .ifLet(\.$mcpSignIn, action: \.mcpSignIn) { McpSignInFeature() }
+        .ifLet(\.specs, action: \.specs) { SpecMapFeature() }
     }
 
     /// The daemon asks about an answer again: its card is shown, unless the person is already
@@ -755,6 +805,10 @@ public struct MacPresentationFeature: Sendable {
         }
     }
 
+    private func reloadDetail(_ state: State) -> Effect<Action> {
+        state.selectedViewKey.map { loadView($0, known: state.detailDocument?.version) } ?? .none
+    }
+
     private func loadSection(_ id: String, key: String, appending: Bool) -> Effect<Action> {
         .run { [viewsClient] send in
             do {
@@ -818,6 +872,14 @@ private func viewRowIDs(_ items: [ViewItem]) -> [String] {
         case let .row(row): return [row.id] + row.children.flatMap { viewRowIDs([.row($0)]) }
         case let .card(card): return [card.id]
         default: return []
+        }
+    }
+}
+
+private extension ViewDocument {
+    var cardActions: [WireAction] {
+        sections.flatMap(\.items).flatMap { item -> [WireAction] in
+            if case let .card(card) = item { card.actions + card.more + (card.reply.map { [$0] } ?? []) } else { [] }
         }
     }
 }

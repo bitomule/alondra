@@ -1,0 +1,230 @@
+{
+  "protocol": 1,
+  "data_epoch": "test-epoch",
+  "view": "card",
+  "key": "card:i-2",
+  "client": "ios",
+  "version": "vbf28feec53f0cfc0",
+  "cursor": "cursor-1",
+  "title": "Un cliente puede recuperar parte de un pedido",
+  "status": {
+    "version": "vde6ff8ef5ab6a3cb",
+    "summary": "3 preguntas · 1 por leer · 0 tareas trabajando",
+    "summary_parts": [
+      {
+        "id": "questions",
+        "count": 3,
+        "one": "{count} pregunta",
+        "other": "{count} preguntas"
+      },
+      {
+        "id": "to_read",
+        "count": 1,
+        "one": "{count} por leer",
+        "other": "{count} por leer"
+      },
+      {
+        "id": "working",
+        "count": 0,
+        "one": "{count} tarea trabajando",
+        "other": "{count} tareas trabajando"
+      }
+    ],
+    "badge": 4,
+    "counts": [
+      {
+        "id": "inbox",
+        "label": "Bandeja",
+        "value": 4
+      },
+      {
+        "id": "tasks",
+        "label": "Tareas",
+        "value": 1
+      },
+      {
+        "id": "working",
+        "label": "trabajando",
+        "value": 0
+      },
+      {
+        "id": "needs_you",
+        "label": "en bandeja",
+        "value": 1
+      },
+      {
+        "id": "queued",
+        "label": "en cola",
+        "value": 0
+      }
+    ],
+    "gauges": [],
+    "orchestrator": {
+      "text": "inactivo",
+      "tone": "neutral"
+    }
+  },
+  "sections": [
+    {
+      "id": "card",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "card",
+          "id": "i-2",
+          "kind": "decide",
+          "need": "Elige una opción",
+          "title_is_separate": true,
+          "why": "El autor de «Partial refunds» la propone como decisión duradera del proyecto: las specs pueden apoyarse en ella cuando la aceptes.",
+          "meta": "Alondra",
+          "content_row": {
+            "kind": "document",
+            "icon": "document",
+            "label": "Documento",
+            "summary": "Qué decide y por qué"
+          },
+          "reply": {
+            "id": "reply:i-2@1",
+            "label": "Responder",
+            "style": "secondary",
+            "role": "neutral",
+            "presentation": "button",
+            "input": {
+              "kind": "text",
+              "placeholder": "Responder a Partial refunds…",
+              "required": true,
+              "multiline": true
+            },
+            "attachments": true,
+            "enabled": true,
+            "stamp": "Respondiste",
+            "resolves_card": true
+          },
+          "link": {
+            "kind": "view",
+            "key": "card:i-2"
+          },
+          "icon": "question",
+          "eyebrow": {
+            "text": "Decidir",
+            "tone": "accent"
+          },
+          "title": "Un cliente puede recuperar parte de un pedido",
+          "subtitle": "El autor de «Partial refunds» la propone como decisión duradera del proyecto: las specs pueden apoyarse en ella cuando la aceptes.",
+          "context": [
+            {
+              "icon": "task",
+              "text": "Partial refunds",
+              "link": {
+                "kind": "view",
+                "key": "task:t-1"
+              },
+              "state": {
+                "text": "Te necesita",
+                "tone": "warning"
+              }
+            }
+          ],
+          "state": {
+            "text": "Bloquea a Partial refunds",
+            "tone": "warning"
+          },
+          "detail": "included",
+          "actions": [
+            {
+              "id": "ans:i-2@1",
+              "label": "Aceptar la decisión",
+              "style": "secondary",
+              "role": "neutral",
+              "option_id": "approve",
+              "presentation": "button",
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "enabled": true,
+              "stamp": "Respondida",
+              "resolves_card": true
+            },
+            {
+              "id": "ans:i-2@1",
+              "label": "Rechazar la decisión",
+              "style": "secondary",
+              "role": "neutral",
+              "option_id": "reject",
+              "presentation": "button",
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "enabled": true,
+              "stamp": "Respondida",
+              "resolves_card": true
+            },
+            {
+              "id": "",
+              "label": "Ver las specs",
+              "style": "plain",
+              "role": "neutral",
+              "presentation": "button",
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "enabled": true,
+              "link": {
+                "kind": "view",
+                "key": "task_specs:t-1:card:i-2"
+              },
+              "resolves_card": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "content",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "markdown",
+          "text": "| Caso | Antes | Después |\n| --- | --- | --- |\n| Devolver 10 EUR de 30 | Se rechaza | El cliente recibe 10 EUR |\n\n**Por qué**\n\nSoporte devuelve esas partes a mano",
+          "truncated": false,
+          "commentable": false
+        },
+        {
+          "type": "markdown",
+          "text": "Aceptar la decisión\n\nSe escribe en las decisiones del proyecto como aceptada, y la que sustituya queda marcada como sustituida por ella",
+          "truncated": false,
+          "commentable": false
+        },
+        {
+          "type": "markdown",
+          "text": "Rechazar la decisión\n\nNo se escribe nada; Alondra guarda que la rechazaste, con lo que escribas aquí",
+          "truncated": false,
+          "commentable": false
+        }
+      ]
+    },
+    {
+      "id": "context",
+      "title": "Contexto",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "facts",
+          "items": [
+            {
+              "label": "Tarea",
+              "value": "Partial refunds",
+              "link": {
+                "kind": "view",
+                "key": "task:t-1"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

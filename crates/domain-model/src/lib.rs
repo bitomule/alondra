@@ -87,7 +87,7 @@ mod system_card;
 pub use attention::*;
 pub use specs::{KeptImages, NoImages, SpecContent, StoredImage, AmendmentState, ApprovedSpecs, DecisionAnswer, DecisionFields, DecisionVerdict, ProposedDecision, SpecAmendment, SpecCheck, SpecDirs, SpecDraft, SpecFile, SpecFileKind, SpecFiles, SpecLevel, SpecMode, SpecProblem, TaskSpecs};
 pub use requested_changes::{RequestedChange, RequestedChanges};
-pub use probata_map::{ProbataAsset, ProbataFile, ProbataMap};
+pub use probata_map::{probata_name, ProbataAsset, ProbataFile, ProbataMap};
 pub use validation::{DeclaringTest, DeliveredCapture, DeliveredScenario, DeliveredSection, DeliveredSpec, DeliveredSuite, DeliveredValidation, DeliveredVerdict, RepeatedFailure, RoundItem, RoundState, TaskValidation, ValidationItem, ValidationKind, ValidationRecord, ValidationResult, ValidationRound, ValidationState, ValidationVerdict};
 pub use host_outcome::*;
 pub use node_tools::*;

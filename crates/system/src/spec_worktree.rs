@@ -1,5 +1,6 @@
 // implements: spec-reading
 //! The spec files of a task's own worktree, read and written with git and the disk.
+use crate::git_run::{git_within, start_git};
 use alondra_domain_model::specs::{self, Files, SpecFiles};
 use alondra_engine_ports::probata_reading::{ProbataChanges, ProbataProblem, ProbataReading, ProbataUnread};
 use alondra_engine_ports::spec_worktrees::FileBytes;
@@ -10,7 +11,6 @@ use std::path::{Path, PathBuf};
 use alondra_engine_ports::worktrees::CHECK_LIMIT;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStdin, Stdio};
-use alondra_foundation::outside::Command;
 use std::sync::{Arc, Mutex};
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
@@ -62,58 +62,6 @@ fn repository_of_removed(state: &DomainState, task: &TaskId) -> Option<PathBuf> 
 /// from git's objects, never from something the agent can write beside them.
 pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     git_within(dir, args, CHECK_LIMIT)
-}
-
-#[cfg(test)]
-thread_local! {
-    static STARTED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
-/// The git commands started, by the folder they were started at.
-#[cfg(test)]
-pub(crate) static RAN: std::sync::Mutex<Vec<(std::path::PathBuf, Vec<String>)>> = std::sync::Mutex::new(Vec::new());
-
-/// Starts git at `dir` with what is read coming from git's objects alone.
-fn start_git(dir: &Path, args: &[&str], stdin: Stdio) -> Result<Child, String> {
-    #[cfg(test)]
-    STARTED.with(|started| started.set(started.get() + 1));
-    #[cfg(test)]
-    RAN.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push((dir.to_path_buf(), args.iter().map(|arg| (*arg).to_owned()).collect()));
-    Command::new("git").arg("-C").arg(dir).args(["-c", "core.commitGraph=false"]).args(args)
-        .env("GIT_NO_REPLACE_OBJECTS", "1").env("GIT_GRAFT_FILE", "/dev/null")
-        .stdin(stdin).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
-        .map_err(|error| format!("git could not run: {error}"))
-}
-
-fn git_within(dir: &Path, args: &[&str], limit: Duration) -> Result<Vec<u8>, String> {
-    let mut child = start_git(dir, args, Stdio::null())?;
-    let drain = |pipe: Option<Box<dyn Read + Send>>| std::thread::spawn(move || {
-        let mut bytes = vec![];
-        if let Some(mut pipe) = pipe {
-            let _ = pipe.read_to_end(&mut bytes);
-        }
-        bytes
-    });
-    let stdout = drain(child.stdout.take().map(|pipe| Box::new(pipe) as Box<dyn Read + Send>));
-    let stderr = drain(child.stderr.take().map(|pipe| Box::new(pipe) as Box<dyn Read + Send>));
-    // The child stays unreaped until `wait` returns, so its pid cannot name another process when
-    // the deadline kills it.
-    let pid = child.id() as libc::pid_t;
-    let (exited, exit) = mpsc::channel();
-    std::thread::spawn(move || exited.send(child.wait()));
-    let status = match exit.recv_timeout(limit) {
-        Ok(status) => status.map_err(|error| format!("git could not run: {error}"))?,
-        Err(_) => {
-            unsafe { libc::kill(pid, libc::SIGKILL) };
-            let _ = exit.recv();
-            return Err(format!("git {} did not finish within {} seconds", args.first().unwrap_or(&""), limit.as_secs()));
-        }
-    };
-    let (stdout, stderr) = (stdout.join().unwrap_or_default(), stderr.join().unwrap_or_default());
-    if !status.success() {
-        return Err(format!("git {} failed: {}", args.first().unwrap_or(&""), String::from_utf8_lossy(&stderr).trim()));
-    }
-    Ok(stdout)
 }
 
 fn names(bytes: Vec<u8>) -> Vec<String> {
@@ -362,7 +310,7 @@ struct Batch {
 
 impl Batch {
     fn start(root: &Path) -> Result<Self, String> {
-        let mut child = start_git(root, &["cat-file", "--batch"], Stdio::piped())?;
+        let mut child = start_git(root, &["cat-file", "--batch"], &[], Stdio::piped())?;
         let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
             let _ = child.kill();
             let _ = child.wait();
@@ -640,9 +588,14 @@ impl SpecWorktrees for GitSpecWorktrees {
 mod hashes_tests;
 
 #[cfg(test)]
+#[path = "spec_sources_tests.rs"]
+mod sources_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::test_support::Directory;
+    use alondra_foundation::outside::Command;
 
     fn changes(entries: &[(&str, Option<&str>)]) -> FileBytes {
         entries.iter().map(|(path, text)| ((*path).to_owned(), text.map(|text| text.as_bytes().to_vec()))).collect()
@@ -869,7 +822,7 @@ mod tests {
     pub(super) const TESTS: &str = "// spec: billing.partial/part\n#[test]\nfn part() {}\n\n// spec: billing.partial/alone\n#[test]\nfn alone() {}\n";
 
     pub(super) fn started() -> usize {
-        STARTED.with(std::cell::Cell::get)
+        crate::git_run::STARTED.with(std::cell::Cell::get)
     }
 
     #[test]

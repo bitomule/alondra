@@ -12,7 +12,9 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The most files one proposal, amendment or decision changes.
-pub const MAX_SPEC_FILES: usize = 64;
+pub const MAX_SPEC_FILES: usize = 256;
+/// The most bytes the texts of one change add up to.
+pub const MAX_SPEC_TEXT_BYTES: usize = 2 * 1024 * 1024;
 /// The most bytes of one file, the engine's own limit for a feature file or a decision.
 pub const MAX_SPEC_FILE_BYTES: usize = 262_144;
 /// The longest reason an implementer gives for a change of spec.
@@ -24,7 +26,7 @@ pub const SETTINGS_PATH: &str = "alondra.toml";
 /// it.
 pub type SpecFiles = BTreeMap<String, Option<SpecContent>>;
 
-pub use crate::spec_parts::{citations, content_of, decision_titles, KeptImages, NoImages, SpecContent, StoredImage, MAX_MOCKUP_BYTES};
+pub use crate::spec_parts::{citations, content_of, decision_titles, mockup_name, KeptImages, NoImages, SpecContent, StoredImage, MAX_MOCKUP_BYTES};
 
 /// How much design a change of behaviour gets: no new specs, a light round, or the full one.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -401,9 +403,17 @@ pub struct ApprovedSpecs {
     /// What Probata read of the approved specs when they were approved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub probata: Option<Box<ProbataMap>>,
+    /// The rules of earlier readings: a later one reads only the components its change touches.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub named: BTreeSet<String>,
 }
 
 impl ApprovedSpecs {
+    /// Whether Probata read the rule `name` in the specs the user approved for the task.
+    pub fn names_rule(&self, name: &str) -> bool {
+        self.named.contains(name) || self.probata.iter().flat_map(|map| map.rule_names()).any(|(rule, removed)| rule == name && !removed)
+    }
+
     /// The files Alondra still writes: the committed ones not yet in the worktree.
     pub fn due(&self) -> SpecFiles {
         if self.mode != SpecMode::Committed {
@@ -443,7 +453,12 @@ impl ApprovedSpecs {
         self.parts.extend(check.parts.iter().map(|(path, part)| (path.clone(), part.clone())));
         self.kept.extend(check.kept.iter().map(|(id, kept)| (id.clone(), kept.clone())));
         if let Some(read) = check.probata_joined.as_ref().or(check.probata.as_ref()) {
-            self.probata = Some(read.clone());
+            if let Some(replaced) = self.probata.replace(read.clone()) {
+                self.named.extend(replaced.rule_names().filter(|(_, removed)| !removed).map(|(rule, _)| rule.to_owned()));
+            }
+            for (rule, _) in read.rule_names().filter(|(_, removed)| *removed) {
+                self.named.remove(rule);
+            }
         }
         for (path, text) in files {
             self.before.insert(path.clone(), base.get(path).cloned().flatten());
@@ -590,7 +605,7 @@ impl TaskSpecs {
 
     pub fn approve(&mut self, card: &InteractionId, revision: Revision, level: SpecLevel, files: &SpecFiles, check: &SpecCheck) {
         let approved = self.approved.get_or_insert_with(|| ApprovedSpecs {
-            card: card.clone(), revision, level, mode: check.mode, files: SpecFiles::new(), before: BTreeMap::new(), dirs: check.dirs.clone(), parts: BTreeMap::new(), unwritten: BTreeSet::new(), kept: BTreeMap::new(), rest: vec![], probata: None,
+            card: card.clone(), revision, level, mode: check.mode, files: SpecFiles::new(), before: BTreeMap::new(), dirs: check.dirs.clone(), parts: BTreeMap::new(), unwritten: BTreeSet::new(), kept: BTreeMap::new(), rest: vec![], probata: None, named: BTreeSet::new(),
         });
         if !check.rest.is_empty() {
             approved.rest = check.rest.clone();
@@ -664,12 +679,20 @@ pub fn path_problem(path: &str) -> Option<&'static str> {
     }
 }
 
+fn text_total<'a>(texts: impl Iterator<Item = &'a str>) -> Result<(), String> {
+    if texts.map(str::len).sum::<usize>() > MAX_SPEC_TEXT_BYTES {
+        return Err(format!("The texts of a proposal add up to at most {MAX_SPEC_TEXT_BYTES} bytes"));
+    }
+    Ok(())
+}
+
 /// The files of a proposal, checked for what the domain can tell without the worktree: how many,
 /// how large, and whether each path names a file of the repository. The error names the field.
 pub fn proposal(level: SpecLevel, files: &[SpecFile]) -> Result<SpecFiles, (String, String)> {
     if files.len() > MAX_SPEC_FILES {
         return Err(("files".into(), format!("A proposal changes at most {MAX_SPEC_FILES} files")));
     }
+    text_total(files.iter().filter_map(|file| file.text.as_deref())).map_err(|why| ("files".into(), why))?;
     let mut out = SpecFiles::new();
     for (index, file) in files.iter().enumerate() {
         if let Some(problem) = path_problem(&file.path) {
@@ -682,7 +705,7 @@ pub fn proposal(level: SpecLevel, files: &[SpecFile]) -> Result<SpecFiles, (Stri
             return Err((format!("files[{index}].source"), format!("{} has both text and source: send one", file.path)));
         }
         if file.source.is_some() && file.mockup.is_none() {
-            return Err((format!("files[{index}].source"), format!("Alondra could not read the mockup of {}", file.path)));
+            return Err((format!("files[{index}].source"), format!("Alondra could not read {} for {}", file.source.as_deref().unwrap_or_default(), file.path)));
         }
         if out.insert(file.path.clone(), file.content()).is_some() {
             return Err((format!("files[{index}].path"), format!("{} appears twice", file.path)));
@@ -1572,6 +1595,7 @@ pub fn edited(draft: &SpecDraft, edit: &SpecEdit) -> Result<(SpecLevel, SpecFile
     if files.len() > MAX_SPEC_FILES {
         return Err(edit_error("files", format!("A proposal changes at most {MAX_SPEC_FILES} files")));
     }
+    text_total(files.values().filter_map(|content| content.as_ref()?.text())).map_err(|why| edit_error("files", why))?;
     Ok((level, files))
 }
 

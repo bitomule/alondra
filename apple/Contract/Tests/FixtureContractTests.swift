@@ -1,3 +1,4 @@
+// implements: spec-map-apps
 import AlondraContract
 import Foundation
 import XCTest
@@ -35,8 +36,12 @@ final class FixtureContractTests: XCTestCase {
         }
     }
 
+    /// A button that asks before it acts, such as Approve with requested changes still unsent: its
+    /// words say what waits, over the choices.
+    private func asksFirst(_ action: AlondraContract.Action) -> Bool { action.presentation == .menu && !action.options.isEmpty }
+
     /// The apps draw a card's buttons as they come: the server already chose the three, left out
-    /// what cannot be used, painted each one and put words only under «Allow always».
+    /// what cannot be used, painted each one and put words only under «Allow always» and over a menu.
     func testEveryCardButtonComesReadyToPaint() throws {
         var checked = 0
         for url in try fixtureURLs() {
@@ -48,7 +53,7 @@ final class FixtureContractTests: XCTestCase {
                     XCTAssertTrue(action.enabled || action.disabledReason?.isEmpty == false, "\(name): \(action.label) is disabled and does not say why")
                     XCTAssertNotNil(action.role, "\(name): \(action.label)")
                     XCTAssertEqual(action.role == .risk, action.style == .destructive, "\(name): \(action.label)")
-                    if action.description != nil { XCTAssertNotNil(action.optionId, "\(name): \(action.label)") }
+                    if action.description != nil { XCTAssertTrue(action.optionId != nil || asksFirst(action), "\(name): \(action.label)") }
                 }
                 checked += card.actions.count
             }

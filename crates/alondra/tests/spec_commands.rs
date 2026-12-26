@@ -1460,3 +1460,61 @@ fn a_base_is_refused_in_a_project_of_the_other_engine() {
     assert_eq!(code, 2, "{out}");
     assert!(out.contains("`validate --base` needs"), "{out}");
 }
+
+const LEGACY_IMPLEMENTS: &str = concat!("// implem", "ents: billing/refund-what-is-left\n");
+const LEGACY_TESTS: &str = concat!("// sp", "ec: billing/refund-what-is-left [unit]\n#[test]\nfn legacy() {}\n");
+
+/// The Probata checkout of billing and shipping where `component` exempts `file`, which holds `text`.
+fn probata_repository_exempting(component: &str, file: &str, text: &str) -> test_support::Directory {
+    let root = probata_repository("ok");
+    let settings = format!("specs/{component}/{component}.toml");
+    committed(
+        &root,
+        &[("specs/shipping/shipping.feature", SHIPPING_FEATURE.to_owned()), (settings.as_str(), format!("exempt = [\"{file}\"]\n")), (file, text.to_owned())],
+        "exempt",
+    );
+    root
+}
+
+// spec: spec-cli/exempt-marks/refused-with-file-component-and-rule [unit]
+#[test]
+fn an_exempt_file_that_carries_a_mark_is_refused() {
+    let examples = [("billing", "src/billing/legacy.rs", LEGACY_IMPLEMENTS), ("shipping", "src/billing/legacy.rs", LEGACY_IMPLEMENTS), ("billing", "tests/legacy_test.rs", LEGACY_TESTS)];
+    for (component, file, mark) in examples {
+        let root = probata_repository_exempting(component, file, mark);
+
+        let (code, report) = probata_report(&root);
+
+        assert_eq!((code, report["status"].as_str()), (2, Some("unreadable")), "{report}");
+        let message = format!("{file} is exempt in the component `{component}`, so its marks count for no component: billing/refund-what-is-left. Take it out of `exempt` or remove the mark");
+        let problems = report["problems"].as_array().unwrap();
+        assert!(problems.iter().any(|problem| problem["code"] == "exempt_mark" && problem["path"] == file && problem["message"] == message.as_str()), "{report}");
+    }
+}
+
+// spec: spec-cli/exempt-marks/run-and-record-refuse-too [unit]
+#[test]
+fn a_command_that_writes_the_ledger_refuses_an_exempt_mark_too() {
+    let commands: [&[&str]; 2] = [&["run", "billing"], &["record", "billing/refund-what-is-left", "--kind", "adequate", "--verdict", "met", "--reasoning", "Read", "--nearest-wrong", "None"]];
+    for words in commands {
+        let root = probata_repository_exempting("shipping", "src/billing/legacy.rs", LEGACY_IMPLEMENTS);
+
+        let (code, out) = inside(&root, words);
+
+        assert_eq!(code, 2, "{words:?}: {out}");
+        assert!(out.contains("exempt_mark") && out.contains("src/billing/legacy.rs"), "{words:?}: {out}");
+        assert!(probata_ledger(&root).is_empty(), "{words:?}");
+    }
+}
+
+// spec: spec-cli/exempt-marks/exempt-file-without-marks [unit]
+#[test]
+fn an_exempt_file_without_marks_is_left_as_it_was() {
+    let root = probata_repository_exempting("billing", "docs/billing.md", "# Billing\n");
+
+    let (code, report) = probata_report(&root);
+
+    assert_eq!(code, 1, "{report}");
+    assert!(probata_items(&report).iter().any(|(kind, subject, state)| (kind.as_str(), subject.as_str(), state.as_str()) == ("test", "billing/refund-what-is-left", "missing")), "{report}");
+    assert!(!report.to_string().contains("exempt_mark"), "{report}");
+}

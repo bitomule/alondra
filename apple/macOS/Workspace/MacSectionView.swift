@@ -2,6 +2,7 @@
 import AlondraContract
 import AlondraDesign
 import AlondraFeatures
+import ComposableArchitecture
 import SwiftUI
 
 /// A server section as the Mac lays it out: cards in the card anatomy, everything else as it comes.
@@ -15,6 +16,9 @@ struct MacSectionView: View {
     var onForm: (AlondraContract.Form) -> Void
     var onContent: (ContentRef) -> Void
     var onFilledForm: (AlondraContract.Action, RequestedForm, [String: JSONValue]) -> Void = { _, _, _ in }
+    var typing: (Bool) -> Void = { _ in }
+    /// Set where a passage of the card's text can carry a requested change.
+    var specs: StoreOf<SpecMapFeature>?
     var opened = false
     var page: SectionPage?
     var onToggle: () -> Void = {}
@@ -65,7 +69,7 @@ struct MacSectionView: View {
             if !folded {
                 ForEach(identifiedItems, id: \.id) { _, item in
                     if case let .card(card) = item, card.need != nil {
-                        MacCardView(card: card, returnReason: returnReasons[card.id], onAction: onAction, onReply: onReply, onLink: onLink, onFilledForm: onFilledForm)
+                        MacCardView(card: card, returnReason: returnReasons[card.id], onAction: onAction, onReply: onReply, onLink: onLink, typing: typing, onFilledForm: onFilledForm)
                     } else if case let .actions(bar) = item {
                         MacActionBar(bar: bar, onAction: onAction)
                     } else if section.id == "documents", case let .facts(facts) = item {
@@ -73,6 +77,10 @@ struct MacSectionView: View {
                     } else if section.id == "technical", case let .markdown(markdown) = item {
                         Text(verbatim: markdown.text).font(.caption.monospaced()).foregroundStyle(.secondary)
                             .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                    } else if case let .markdown(markdown) = item, let specs, specs.canRequest {
+                        PassageText(blocks: MarkdownParser.blocks(from: markdown.text), tint: Palette.dawn, purpose: .change) {
+                            specs.state.request(onPassage: $0.plainText)?.text
+                        } onTap: { specs.send(.passageTapped($0.plainText)) }
                     } else {
                         ViewItemRenderer(item: item, onAction: onAction, onLink: onLink, onForm: onForm, onContent: onContent)
                     }

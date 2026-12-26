@@ -7,6 +7,7 @@ use std::io::{BufRead, Write};
 use std::path::PathBuf;
 use std::time::Duration;
 
+use alondra_domain_model::specs::MAX_SPEC_FILES;
 use alondra_spec_cli::{LedgerJudgment, RecordKind, RecordVerdict};
 use anyhow::Result;
 use serde_json::{Value, json};
@@ -47,12 +48,17 @@ fn instructions(role: Role, user: &str) -> String {
 }
 
 
-const SPEC_VIEW_DESCRIPTION: &str = "Read, without changing anything, what the spec engine's views say about the specs of your task's worktree with your draft files laid over them: each behaviour and case marked new, changed (with what it held before under was) or removed against the worktree's commit. Pass the same files you will give propose_specs or propose_amendment, whole. A draft the engine cannot read comes back as problems with file and line. Write the summary of a change from these views, at the level of a behaviour and its cases, in the user's language and plain words, instead of from the raw files; draw it with the most visual block that fits (a before and after, a table, a Mermaid diagram or an image). Paths, boundary lists, test names and Gherkin steps stay out of it.";
+const SPEC_VIEW_DESCRIPTION: &str = "Read, without changing anything, what the spec engine's views say about the specs of your task's worktree with your draft files laid over them: each behaviour and case marked new, changed (with what it held before under was) or removed against the worktree's commit. Pass the same files you will give propose_specs or propose_amendment, each with its text or its source. A draft the engine cannot read comes back as problems with file and line. Write the summary of a change from these views, at the level of a behaviour and its cases, in the user's language and plain words, instead of from the raw files; draw it with the most visual block that fits (a before and after, a table, a Mermaid diagram or an image). Paths, boundary lists, test names and Gherkin steps stay out of it.";
 
 const SPEC_RULES_DESCRIPTION: &str = "Read, without changing anything, everything the specs say about one file or one rule, as your task's worktrees hold them now: every rule with its steps and state (the ones the file names first), the decisions with their text and the checks a change to the file re-opens. Send file (a path of a worktree of your task) or rule (component/rule). A long answer comes in pages: send the same question again with next until there is none.";
 
 fn spec_view_files() -> Value {
-    json!({"type":"array","maxItems":64,"items":{"type":"object","properties":{"path":{"type":"string","description":"Relative to the repository root, e.g. specs/billing/refunds.feature"},"text":{"type":"string","description":"The whole new text of the file; leave it out to remove the file"}},"required":["path"],"additionalProperties":false}})
+    spec_files_schema("The whole new text of the file; leave it and source out to remove the file")
+}
+
+/// The files of a change of specs, whole.
+fn spec_files_schema(text: &str) -> Value {
+    json!({"type":"array","maxItems":MAX_SPEC_FILES,"items":{"type":"object","properties":{"path":{"type":"string","description":"Relative to the repository root, e.g. specs/billing/refunds.feature"},"text":{"type":"string","description":text},"source":{"type":"string","description":"Instead of text: a file of your worktree, relative to its root, that Alondra reads once, when you call. The new text of the file, or for a mockup (.png, .jpg or .jpeg) a PNG or JPEG of at most 2 MB. It need not be at the file's path nor committed"}},"required":["path"],"additionalProperties":false}})
 }
 
 /// What an author sends with a change to specs or a decision for the user to read.
@@ -260,7 +266,7 @@ fn checklist_schema() -> Value {
         "item":{"type":"string","description":"The number of the point in the approved plan, from 1"},
         "evidence":{"type":"array","minItems":1,"maxItems":alondra_domain_model::EVIDENCE_MAX_PER_ITEM,"items":{"type":"object","properties":{
             "kind":{"type":"string","enum":alondra_domain_model::EvidenceKind::ALL.map(alondra_domain_model::EvidenceKind::as_str)},
-            "value":{"type":"string","minLength":1,"maxLength":alondra_domain_model::EVIDENCE_MAX_TEXT,"description":"commit: its sha, in your branch's history; test or command: what you ran; screenshot: the id of one of this result's attachments; pr: your PR's number; file: its path; link: the URL; scenario: a scenario of the task's specs, <spec>/<scenario>"},
+            "value":{"type":"string","minLength":1,"maxLength":alondra_domain_model::EVIDENCE_MAX_TEXT,"description":"commit: its sha, in your branch's history; test or command: what you ran; screenshot: the id of one of this result's attachments; pr: your PR's number; file: its path; link: the URL; scenario: a scenario of the task's specs, <spec>/<scenario>, or in a project Probata reads <component>/<rule> as alondra spec run prints it"},
             "detail":{"type":"string","maxLength":alondra_domain_model::EVIDENCE_MAX_TEXT,"description":"What it showed, such as \"713 passed\""}
         },"required":["kind","value"],"additionalProperties":false}}
     },"required":["item","evidence"],"additionalProperties":false}})
@@ -528,8 +534,8 @@ fn node_domain_tools(user: &str) -> Vec<Value> {
         (
             "propose_specs",
             "propose_specs",
-            "Author of a task in stages, in a project with specs: send the specs that go with your plan, before presenting the plan. Each file is a whole file of the repository, and what it holds depends on the engine alondra.toml names. With engine = 'probata': .feature rules (each scenario tagged with its method, no @id on a new one), probata.toml, a component's .toml (state machines, dependencies) and adr/<id>.md decisions, with no boundary.toml; an approved design an Assets: line names goes with source. With Alondra's own engine: feature files (one spec each, every scenario with its @id), a boundary.toml, decisions with status proposed and a reference section; a diagram a spec cites with @diagram: goes as text, and a mockup it cites with @mockup: goes with source, an image of your worktree. Either way alondra.toml may go too. Alondra reads them with the spec engine over your worktree and refuses the call with every problem it finds, by file and line: fix them and send the whole set again. The plan's card shows them as specs the user reads, edits and approves with the plan; Alondra writes the approved files into the worktree before the implementer starts. level: none (no new specs, files empty), light (up to 5 scenarios, low risk) or full. With files, send summary, in the user's language and plain words: what behaviour changes, before and after with the numbers when there are any, why, and the most visual block that fits, built from what spec_view returns for your draft. File paths, boundary lists, test names and Gherkin steps stay out of it; they go at most into its one-line technical note. The plan's card shows that summary, and the files open from a button. Load the spec-design skill first (read_skill spec-design where the provider has no Skill tool).",
-            json!({"task_id":{"type":"string"},"level":{"type":"string","enum":["none","light","full"]},"summary":summary_schema(),"files":json!({"type":"array","maxItems":64,"items":{"type":"object","properties":{"path":{"type":"string","description":"Relative to the repository root, e.g. specs/billing/refunds.feature"},"text":{"type":"string","description":"The whole new text of the file; leave it and source out to remove the file"},"source":{"type":"string","description":"Only for a mockup (.png, .jpg or .jpeg), instead of text: a PNG or JPEG of at most 2 MB in your worktree, relative to its root, that Alondra reads and keeps. It need not be at the mockup's path nor committed"}},"required":["path"],"additionalProperties":false}})}),
+            "Author of a task in stages, in a project with specs: send the specs that go with your plan, before presenting the plan. Each file is a whole file of the repository, and what it holds depends on the engine alondra.toml names. With engine = 'probata': .feature rules (each scenario tagged with its method, no @id on a new one), probata.toml, a component's .toml (state machines, dependencies) and adr/<id>.md decisions, with no boundary.toml; an approved design an Assets: line names goes with source. With Alondra's own engine: feature files (one spec each, every scenario with its @id), a boundary.toml, decisions with status proposed and a reference section; a diagram a spec cites with @diagram: goes as text, and a mockup it cites with @mockup: goes with source, an image of your worktree. Either way alondra.toml may go too. Each file is sent as its text or, for many files, as the source that holds it in your worktree. Alondra reads them with the spec engine over your worktree and refuses the call with every problem it finds, by file and line: fix them and send the whole set again. The plan's card shows them as specs the user reads, edits and approves with the plan; Alondra writes the approved files into the worktree before the implementer starts. level: none (no new specs, files empty), light (up to 5 scenarios, low risk) or full. With files, send summary, in the user's language and plain words: what behaviour changes, before and after with the numbers when there are any, why, and the most visual block that fits, built from what spec_view returns for your draft. File paths, boundary lists, test names and Gherkin steps stay out of it; they go at most into its one-line technical note. The plan's card shows that summary, and the files open from a button. Load the spec-design skill first (read_skill spec-design where the provider has no Skill tool).",
+            json!({"task_id":{"type":"string"},"level":{"type":"string","enum":["none","light","full"]},"summary":summary_schema(),"files":spec_files_schema("The whole new text of the file; leave it and source out to remove the file")}),
             vec!["task_id", "level", "files"],
         ),
         (
@@ -542,8 +548,8 @@ fn node_domain_tools(user: &str) -> Vec<Value> {
         (
             "propose_amendment",
             "propose_amendment",
-            "Author: draft the change of specs the implementer asked for (amendment_id from your context), as the whole new text of each file it changes, or a file without text to remove it; no files at all when the approved specs already cover what was asked, and the implementer is told so. Alondra checks it with the spec engine, sends the user a card that shows your summary and hands the task back to the implementer at once. End your turn after it. A change that alters a file needs summary, in the user's language and plain words: what behaviour changes, before and after with the numbers when there are any, why, and the most visual block that fits, built from what spec_view returns for your draft. File paths, boundary lists, test names and Gherkin steps stay out of it; they go at most into its one-line technical note. The user reads only that summary and its buttons.",
-            json!({"task_id":{"type":"string"},"amendment_id":{"type":"string"},"summary":summary_schema(),"files":json!({"type":"array","maxItems":64,"items":{"type":"object","properties":{"path":{"type":"string","description":"Relative to the repository root, e.g. specs/billing/refunds.feature"},"text":{"type":"string","description":"The whole new text of the file; leave it and source out to remove the file"},"source":{"type":"string","description":"Only for a mockup (.png, .jpg or .jpeg), instead of text: a PNG or JPEG of at most 2 MB in your worktree, relative to its root, that Alondra reads and keeps. It need not be at the mockup's path nor committed"}},"required":["path"],"additionalProperties":false}})}),
+            "Author: draft the change of specs the implementer asked for (amendment_id from your context), as the whole new text of each file it changes (text, or source for a file of your worktree that holds it), or a file with neither to remove it; no files at all when the approved specs already cover what was asked, and the implementer is told so. Alondra checks it with the spec engine, sends the user a card that shows your summary and hands the task back to the implementer at once. End your turn after it. A change that alters a file needs summary, in the user's language and plain words: what behaviour changes, before and after with the numbers when there are any, why, and the most visual block that fits, built from what spec_view returns for your draft. File paths, boundary lists, test names and Gherkin steps stay out of it; they go at most into its one-line technical note. The user reads only that summary and its buttons.",
+            json!({"task_id":{"type":"string"},"amendment_id":{"type":"string"},"summary":summary_schema(),"files":spec_files_schema("The whole new text of the file; leave it and source out to remove the file")}),
             vec!["task_id", "amendment_id", "files"],
         ),
         (
@@ -2292,6 +2298,20 @@ fn skill_text(role: Role) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // spec: task-flow/specs-from-the-worktree/tools-say-it [unit]
+    #[test]
+    fn the_spec_tools_say_the_limit_and_that_a_source_holds_a_text() {
+        let catalog = tools(Role::Node, "Ana");
+        for name in ["propose_specs", "propose_amendment", "spec_view"] {
+            let tool = catalog.as_array().unwrap().iter().find(|tool| tool["name"] == name).unwrap();
+            let files = &tool["inputSchema"]["properties"]["files"];
+            assert_eq!(files["maxItems"], MAX_SPEC_FILES, "{name}");
+            assert_eq!(MAX_SPEC_FILES, 256);
+            let source = files["items"]["properties"]["source"]["description"].as_str().unwrap();
+            assert!(source.contains("a file of your worktree") && source.contains("The new text of the file") && source.contains("mockup"), "{name}: {source}");
+        }
+    }
 
     #[test]
     fn native_business_tools_require_the_private_root_mapping_and_reject_children() {

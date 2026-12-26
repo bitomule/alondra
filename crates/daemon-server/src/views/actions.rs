@@ -1569,13 +1569,15 @@ fn pr_of<'a>(
 }
 
 /// Changes and replies belong to the task's current delivery, so they are judged against that
-/// delivery's own revision; accepting and merging keep the revision of the card they came from.
+/// delivery's own revision, and the requested changes a card sends against their task, which moved
+/// when they were asked for; accepting and merging keep the revision of the card they came from.
 fn expected_revision(state: &alondra_domain_model::DomainState, command: &Command, action: &ActionId) -> Revision {
-    let presentation = match command {
-        Command::SubmitFeedback { presentation_id, .. } => Some(presentation_id),
+    let floor = match command {
+        Command::SubmitFeedback { presentation_id, .. } => state.interactions.get(presentation_id).map(|interaction| interaction.revision),
+        Command::SendRequestedChanges { task_id, .. } => state.tasks.get(task_id).map(|task| task.revision),
         _ => None,
-    };
-    let floor = presentation.and_then(|id| state.interactions.get(id)).map_or(0, |interaction| interaction.revision);
+    }
+    .unwrap_or(0);
     (action.revision as Revision).max(floor as Revision)
 }
 

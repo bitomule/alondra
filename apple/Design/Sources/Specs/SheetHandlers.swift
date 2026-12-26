@@ -1,3 +1,4 @@
+// implements: spec-map-apps
 import AlondraContract
 import SwiftUI
 
@@ -103,10 +104,12 @@ struct SheetMarkView: View {
     }
 }
 
-struct SheetSavingView: View {
+public struct SheetSavingView: View {
     let saving: SheetSaving
 
-    var body: some View {
+    public init(saving: SheetSaving) { self.saving = saving }
+
+    public var body: some View {
         switch saving {
         case .saving:
             Label { Text("Saving…", tableName: "AlondraDesign", bundle: #bundle) } icon: { ProgressView().controlSize(.mini) }

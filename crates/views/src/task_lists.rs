@@ -268,6 +268,25 @@ fn ended_items(entry: &EndedRequest<'_>, forest: &Forest<'_>, context: &RenderCo
     items
 }
 
+/// The requests nobody split because the orchestrator stopped: no task stands for them, so without
+/// these rows nothing leads to their state and their button to try again.
+fn stopped_requests(buckets: &BTreeMap<&RequestId, Bucket>, context: &RenderContext<'_>) -> Option<super::Section> {
+    context.live.orchestrator.as_ref().filter(|orchestrator| orchestrator.stopped)?;
+    let forest = Forest::new(context.domain, Bucket::Active, buckets);
+    let rows: Vec<_> = context.domain.requests.values()
+        .filter(|request| !request.closed && !request.withdrawn && buckets.contains_key(&request.id) && forest.tasks_of(&request.id).is_empty())
+        .take(PAGE)
+        .flat_map(|request| request_items(request, &forest, context))
+        .map(|mut item| {
+            if let Item::Row(row) = &mut item {
+                row.link = Some(super::Link::View { key: format!("request:{}", row.id) });
+            }
+            item
+        })
+        .collect();
+    (!rows.is_empty()).then(|| common::section("stopped", Some(t!(context.lang, "Stopped", "Detenidas").into()), rows))
+}
+
 fn page_of(key: &str) -> Result<Option<(&str, usize)>, BuildError> {
     if key == "tasks" {
         return Ok(None);
@@ -305,6 +324,9 @@ pub(super) fn list(key: &str, context: &RenderContext<'_>) -> Result<View, Build
     scheduled.count = (scheduled_count > 0).then_some(scheduled_count);
     view.sections.push(scheduled);
     let buckets = request_buckets(context.domain);
+    if let Some(stopped) = stopped_requests(&buckets, context) {
+        view.sections.push(stopped);
+    }
     let (items, count) = active_items(&buckets, context);
     let mut active = common::section("active", Some(t!(context.lang, "Active", "Activas").into()), items);
     active.count = Some(count);

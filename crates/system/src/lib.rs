@@ -20,6 +20,8 @@ pub mod codex_account;
 pub mod codex_credentials;
 pub mod disk;
 pub mod edit_notices;
+// implements: spec-reading
+mod git_run;
 pub mod launch_worktree;
 pub mod ledger_driver;
 pub mod local_network;

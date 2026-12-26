@@ -167,3 +167,24 @@ fn esc_goes_back_to_the_inbox_with_the_same_card_selected() {
     let screen = rendered(&mut app, 160, 40);
     assert!(!screen.contains("Specs   Plan"), "{screen}");
 }
+
+// spec: task-specs-screen/large-maps/asked-on-a-moved-scenario [unit]
+#[test]
+fn a_change_is_asked_for_on_a_moved_scenario_that_holds_no_action_of_its_own() {
+    let mut map = super::spec_map_tests::plan_map(Lang::En);
+    let moved = map["nodes"].as_array_mut().unwrap().iter_mut().find(|node| node["id"] == "scenario:billing.partial/two").unwrap();
+    moved["mark"] = serde_json::json!({ "symbol": "~", "word": "moved", "change": "changed" });
+    moved["actions"] = serde_json::json!([]);
+    moved["blocks"] = serde_json::json!([]);
+    let mut app = card_screen(super::spec_map_tests::plan_view_with(map, Lang::En), Lang::En);
+    press(&mut app, KeyCode::Enter);
+    go_to(&mut app, "same time");
+    press(&mut app, KeyCode::Char('c'));
+    type_text(&mut app, "What if a partial refund already exists?");
+    press(&mut app, KeyCode::Enter);
+    let asked = written(&app);
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert_eq!(asked[0].1["input"]["fields"]["element"], "scenario:billing.partial/two");
+    assert_eq!(asked[0].1["input"]["fields"]["title"], "Two refunds at the same time");
+    assert_eq!(asked[0].1["input"]["text"], "What if a partial refund already exists?");
+}

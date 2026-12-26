@@ -2,6 +2,8 @@
 //! The user's edits of a task's proposed specs on its plan's card: each one is made on the
 //! proposal, read by the spec engine over the task's worktree, and kept only when the engine can
 //! read the result; a problem goes back next to the field it is about.
+const _: () = assert!(alondra_view_model::MAP_BYTES < super::VIEW_BUDGET_BYTES);
+
 use super::actions::ActionRequest;
 use alondra_core::text::Lang;
 use alondra_domain_model::specs::{self, engine, DecisionFields, KeptImages as _, SpecEdit, SpecEditError, SpecFile, SpecLevel, StoredImage, MAX_MOCKUP_BYTES};

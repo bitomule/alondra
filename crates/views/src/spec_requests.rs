@@ -5,22 +5,28 @@ use super::{
     action_id::{ActionId, Verb},
     common,
     text::{t, tf},
-    Action, ActionBar, Confirm, Input, Item, Lang, MapBlock, MapKind, MapLine, MapNode, Notice, Style, Tone,
+    Action, ActionBar, Client, Confirm, Input, Item, Lang, MapBlock, MapKind, MapLine, MapNode, Notice, Style, Tone,
 };
 use alondra_domain_model::{RequestedChange, Task};
 
 /// The waiting map of `task`, which holds the changes asked for on it.
 pub(super) struct Requests<'a> {
     pub task: &'a Task,
+    pub client: Client,
 }
 
-fn count_words(n: usize, lang: Lang) -> String {
-    match (n, lang) {
-        (1, Lang::Es) => "1 cambio pedido sin enviar · s lo envía".to_owned(),
-        (n, Lang::Es) => format!("{n} cambios pedidos sin enviar · s los envía"),
-        (1, _) => "1 requested change not sent · s sends it".to_owned(),
-        (n, _) => format!("{n} requested changes not sent · s sends them"),
+fn count_words(n: usize, client: Client, lang: Lang) -> String {
+    let waiting = match (n, lang) {
+        (1, Lang::Es) => "1 cambio pedido sin enviar".to_owned(),
+        (n, Lang::Es) => format!("{n} cambios pedidos sin enviar"),
+        (1, _) => "1 requested change not sent".to_owned(),
+        (n, _) => format!("{n} requested changes not sent"),
+    };
+    if client == Client::Ios {
+        return waiting;
     }
+    let sends = if n == 1 { t!(lang, "s sends it", "s lo envía") } else { t!(lang, "s sends them", "s los envía") };
+    format!("{waiting} · {sends}")
 }
 
 impl Requests<'_> {
@@ -52,7 +58,7 @@ impl Requests<'_> {
         Some(action)
     }
 
-    fn block(&self, change: &RequestedChange, label: String, with_keys: bool, lang: Lang) -> MapBlock {
+    fn block(&self, change: &RequestedChange, label: String, about: Option<String>, with_keys: bool, lang: Lang) -> MapBlock {
         let mut edit = self.action(&format!("edit-{}", change.id), t!(lang, "Edit the request", "Editar la petición"), "E", Style::Secondary);
         if let Some(edit) = &mut edit {
             edit.input = Input::Text { placeholder: t!(lang, "What should change?", "¿Qué debería cambiar?").into(), required: true, multiline: true, secret: false };
@@ -61,7 +67,7 @@ impl Requests<'_> {
         if !with_keys {
             edit.iter_mut().chain(remove.iter_mut()).for_each(|action| action.key = None);
         }
-        MapBlock::Requested { label, text: change.text.clone(), orphaned: change.orphaned, actions: edit.into_iter().chain(remove).collect() }
+        MapBlock::Requested { label, text: change.text.clone(), about, orphaned: change.orphaned, actions: edit.into_iter().chain(remove).collect() }
     }
 
     /// What a card that draws no map says and offers of the changes asked for.
@@ -70,16 +76,17 @@ impl Requests<'_> {
         let actions = self.ask(lang).into_iter().chain((n > 0).then(|| self.send(n, lang)).flatten()).collect();
         let mut items = vec![Item::Actions(ActionBar { actions })];
         if n > 0 {
-            items.push(Item::Notice(Notice { text: count_words(n, lang), tone: Tone::Info, action: None }));
+            items.push(Item::Notice(Notice { text: count_words(n, self.client, lang), tone: Tone::Info, action: None }));
         }
         items
     }
 
-    /// Puts the action that asks for a change on every node, each waiting change on its node, and
-    /// the list of them all, with the action that sends them, on the summary.
-    pub(super) fn decorate(&self, summary: &mut String, nodes: &mut [MapNode], map_actions: &mut Vec<Action>, lang: Lang) {
+    /// Puts the action that asks for a change on every node but those `without_their_own`, which
+    /// the map's asks for; each waiting change on its node, and the list of them all, with the
+    /// action that sends them, on the summary.
+    pub(super) fn decorate(&self, summary: &mut String, nodes: &mut [MapNode], map_actions: &mut Vec<Action>, without_their_own: &std::collections::BTreeSet<String>, lang: Lang) {
         let waiting = &self.task.specs.requested;
-        for node in nodes.iter_mut() {
+        for node in nodes.iter_mut().filter(|node| !without_their_own.contains(&node.id)) {
             node.actions.extend(self.ask(lang));
         }
         map_actions.extend(self.ask(lang));
@@ -93,13 +100,13 @@ impl Requests<'_> {
             match home.and_then(|id| nodes.iter_mut().find(|node| node.id == id)) {
                 Some(node) => {
                     let first = !node.blocks.iter().any(|block| matches!(block, MapBlock::Requested { .. }));
-                    node.blocks.push(self.block(change, t!(lang, "Your request", "Tu petición").into(), first, lang));
+                    node.blocks.push(self.block(change, t!(lang, "Your request", "Tu petición").into(), None, first, lang));
                 }
                 None => homeless.push(change),
             }
         }
         let n = waiting.len();
-        *summary = format!("{summary} · {}", count_words(n, lang));
+        *summary = format!("{summary} · {}", count_words(n, self.client, lang));
         map_actions.extend(self.send(n, lang));
         let Some(first) = nodes.iter_mut().find(|node| node.kind == MapKind::Summary) else { return };
         let listed = |passage: bool| -> Vec<MapLine> {
@@ -120,7 +127,7 @@ impl Requests<'_> {
         let mut keyed = !first.blocks.iter().any(|block| matches!(block, MapBlock::Requested { .. }));
         for change in homeless {
             let label = format!("{} · {}", t!(lang, "Your request", "Tu petición"), change.title);
-            first.blocks.push(self.block(change, label, std::mem::take(&mut keyed), lang));
+            first.blocks.push(self.block(change, label, Some(change.title.clone()), std::mem::take(&mut keyed), lang));
         }
     }
 }

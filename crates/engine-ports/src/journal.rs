@@ -136,6 +136,8 @@ pub trait Journal: Send {
     fn delivery_evidence_page(&self, after: i64) -> Result<Vec<DeliveryEvidenceItem>>;
     fn dequeue_launch(&mut self, task_id: &TaskId) -> Result<()>;
     fn discard_expired_orchestrator_messages(&mut self, cutoff: i64) -> Result<usize>;
+    fn hold_orchestrator_messages(&mut self, since: i64) -> Result<()>;
+    fn release_orchestrator_messages(&mut self) -> Result<()>;
     fn ended_tasks_compacted(&self) -> Result<()>;
     fn enqueue_launch(&mut self, task_id: &TaskId, body: &serde_json::Value, origin: &str, now: i64) -> Result<()>;
     fn execute_authenticated(&mut self, actor: &Actor, envelope: &CommandEnvelope, transport: Option<TransportIdentity<'_>>) -> std::result::Result<Commit, StoreError>;

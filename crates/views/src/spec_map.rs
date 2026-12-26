@@ -363,7 +363,7 @@ impl Builder<'_, '_> {
         let mut summary = summary;
         let mut actions = vec![];
         if let Some(requests) = self.origin.requests.take() {
-            requests.decorate(&mut summary, &mut self.nodes, &mut actions, lang);
+            requests.decorate(&mut summary, &mut self.nodes, &mut actions, &Default::default(), lang);
         }
         let selected = open_on_change(&mut self.nodes, |node| node.state.as_ref().is_some_and(|state| matches!(state.icon, Icon::Warning | Icon::Notice | Icon::History)));
         SpecMap { stage, summary, nodes: std::mem::take(&mut self.nodes), selected, actions }

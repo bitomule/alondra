@@ -48,10 +48,20 @@ for it, and if the evidence changes later you are asked again.
 <!-- section: task-flow.probata-proposals-overview explains: task-flow.probata-proposals -->
 
 Specs are proposed with the plan and approved with it. Alondra reads the proposal with Probata over
-the task's commit and refuses it with every error by file and line. The plan's card shows each file
-whole, as text; to change one, request changes.
+the task's commit and refuses it with every error by file and line. The specs opened from the plan's
+card show each new file whole and each changed one by the lines that change; to change one, request
+changes.
 
 A lasting decision is always kept as a Probata ADR (architecture decision record). Probata has no
 ADR of the whole project: each belongs to one component, the part of the project it decides about, and
 lives in the `adr` folder beside that component's specs. One that replaces another names it and
 leaves its file as it was.
+
+## Proposing many files at once
+<!-- section: task-flow.specs-from-the-worktree-overview explains: task-flow.specs-from-the-worktree -->
+
+A change can touch up to 256 spec files, 2 MB of text in all. Instead of writing every text in the
+call, the agent names the file of its worktree that holds each one. Alondra reads them once, when
+they are proposed, and keeps that text: it is what the user approves, even if the worktree changes
+later. It reads only regular files inside the task's own worktree, never through a link, and one
+file it cannot read refuses the whole call.

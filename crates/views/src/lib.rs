@@ -59,6 +59,9 @@ use std::sync::Arc;
 pub struct Views;
 
 impl Screens for Views {
+    fn probata_map_bytes(&self, task: &alondra_domain_model::Task, map: &alondra_domain_model::ProbataMap, lang: Lang) -> usize {
+        specs::waiting_map_bytes(task, map, lang)
+    }
     fn build(&self, key: &str, context: RenderContext<'_>) -> Result<View, BuildError> {
         build(key, context)
     }
