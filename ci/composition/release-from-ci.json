@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6c131708e469bd565b3dcccb88fc9038",
+      "fingerprint": "a5e4eb16597849d30d487460ac9fdee5",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -60,6 +60,11 @@
           "role": "child",
           "id": "ci/release-from-ci/mac-is-the-reserve",
           "digest": "16710ba5b8ccfe803714414c0a6308bd5cba37777fc450c2f8b8292275521d4f"
+        },
+        {
+          "role": "child",
+          "id": "ci/release-from-ci/no-machine-tries-again",
+          "digest": "b88164abbb561b617069af62fa996dd1ceea63f478399cccaf2a6af3cdf5b9cd"
         },
         {
           "role": "child",
@@ -124,14 +129,19 @@
         {
           "role": "child",
           "id": "ci/release-from-ci/workflow-shape",
-          "digest": "21ab26d2892df030dbbd8ef4a97b4f3d32e1a6d55d69e9b5f834e33c5e51b1c5"
+          "digest": "0a305bd5de604933e006cd9a33bc9dbb9f953af7e7b0b9de5f27c56b0ec32196"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "6c131708e469bd565b3dcccb88fc9038",
+      "verdict": "met",
+      "evidence": [],
       "model": "sonnet"
     },
     {
