@@ -53,7 +53,7 @@ pub(super) fn look(root: &Path) -> Result<Checkout, String> {
 }
 
 /// The content `commit` holds for each of `files`, empty for one it has not.
-fn committed(root: &Path, commit: &str, files: &[String]) -> Result<BTreeMap<String, String>, String> {
+pub(super) fn committed(root: &Path, commit: &str, files: &[String]) -> Result<BTreeMap<String, String>, String> {
     let mut found: BTreeMap<String, String> = files.iter().map(|file| (file.clone(), String::new())).collect();
     if commit.is_empty() {
         return Ok(found);

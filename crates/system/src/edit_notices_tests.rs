@@ -155,6 +155,15 @@ fn a_file_a_shell_command_writes_counts_whatever_it_exits_with() {
     assert!(about(&project.ran(|root| Project::append(root, "src/refunds.rs")), "refunds"));
 }
 
+// spec: edit-notice/changes/edit-that-fails [unit]
+#[test]
+fn an_edit_that_leaves_the_file_as_it_was_says_nothing() {
+    let project = Project::new();
+    project.started();
+    let failed = project.ask(NoticeEvent::Edited { files: vec![project.root.join("src/refunds.rs")] }, None);
+    assert_eq!(failed, Answer::default());
+    assert!(about(&project.edit("src/refunds.rs"), "refunds"));
+}
 // spec: edit-notice/changes/committed-by-command [unit]
 #[test]
 fn a_command_that_changes_a_file_and_commits_it_counts() {

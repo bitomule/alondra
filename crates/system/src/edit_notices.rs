@@ -238,15 +238,24 @@ impl Notices {
         Ok(changed)
     }
 
-    /// Keeps the content of a file the edit tool wrote, so the next command does not count it again.
-    fn looked_at(&self, session: &str, root: &Path, file: &str, log: &dyn NoticeLog) -> Result<(), String> {
+    /// Keeps the content of a file the edit tool wrote, so the next command does not count it again,
+    /// and says whether it is other than the last one seen.
+    fn looked_at(&self, session: &str, root: &Path, file: &str, log: &dyn NoticeLog) -> Result<bool, String> {
         let turn = locked(&self.0.looking).entry((session.to_owned(), root.to_path_buf())).or_default().clone();
         let _turn = locked(&turn);
         let key = root.to_string_lossy();
-        let Some(kept) = log.checkout(session, &key).map_err(|error| error.to_string())? else { return Ok(()) };
+        let Some(kept) = log.checkout(session, &key).map_err(|error| error.to_string())? else { return Ok(true) };
         let mut kept: Checkout = serde_json::from_str(&kept).map_err(|error| error.to_string())?;
-        kept.dirty.extend(changes::contents(root, &[file.to_owned()])?);
-        save(session, &key, &kept, log)
+        let files = [file.to_owned()];
+        let before = match kept.dirty.get(file) {
+            Some(content) => Some(content.clone()),
+            None => changes::committed(root, &kept.head, &files)?.remove(file),
+        };
+        let now = changes::contents(root, &files)?;
+        let changed = before.as_ref() != now.get(file);
+        kept.dirty.extend(now);
+        save(session, &key, &kept, log)?;
+        Ok(changed)
     }
 
     fn changes(&self, session: &Session, asked: &Asked, log: &dyn NoticeLog) -> Result<Vec<Changed>, String> {
@@ -255,8 +264,7 @@ impl Notices {
                 let mut changed = Vec::new();
                 for file in files {
                     let Some((root, inside)) = changes::checkout_of(&asked.cwd.join(file)) else { continue };
-                    if specs_folder(&root)?.is_some() {
-                        self.looked_at(&session.session, &root, &inside, log)?;
+                    if specs_folder(&root)?.is_some() && self.looked_at(&session.session, &root, &inside, log)? {
                         changed.push((root, inside));
                     }
                 }
