@@ -1,1 +1,0 @@
-exempt = ["crates/relay/src/auth.rs"]
