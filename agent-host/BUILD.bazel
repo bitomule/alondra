@@ -173,6 +173,7 @@ js_test(
 )
 js_test(
     name = "controls_test",
+    tags = ["probata-data-tests"],
     env = {"TEST_EXECS": "$(rootpath :persistent-fake-claude.py)"},
     size = "small",
     timeout = "moderate",
@@ -293,6 +294,7 @@ js_run_binary(
 
 js_test(
     name = "codex_session_test",
+    tags = ["probata-data-tests"],
     env = {"TEST_EXECS": "$(rootpath :fake-codex.py)"},
     timeout = "long",
     entry_point = "codex-session.test.mjs",
