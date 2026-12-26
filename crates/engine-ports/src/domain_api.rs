@@ -236,6 +236,9 @@ pub trait PullRequestsApi: Send + Sync {
     /// Records what GitHub said of `pr`.
     fn observe(&self, runtime: &dyn Runtime, pr: &PrId, facts: &PrFacts) -> anyhow::Result<()>;
     fn record_verdict(&self, runtime: &dyn Runtime, pr: &PullRequest, verdict: MergeVerdict) -> anyhow::Result<()>;
+    /// Whether every file `pr` conflicts with its base in is derived, which Alondra resolves itself when
+    /// it merges it. `head_ref`, the name of its branch on the remote, is read only when it is needed.
+    fn conflicts_only_in_derived_files<'a>(&'a self, runtime: &'a dyn Runtime, pr: &'a PullRequest, head_ref: Pending<'a, Option<String>>) -> Pending<'a, bool>;
     /// Why a result may not go out while one of its PRs is still a draft.
     fn draft_refusal<'a>(&'a self, state: &'a DomainState, targets: &'a [DeliveryTarget], merger: &'a dyn crate::github::PrMerger)
         -> Pending<'a, Option<DomainError>>;

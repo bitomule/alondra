@@ -1307,6 +1307,8 @@ pub struct FakeGithub {
     pub on_default: std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>,
     /// What REST says of a PR while GraphQL is held; unlisted PRs cannot be read over REST.
     pub rest_statuses: std::sync::Mutex<BTreeMap<u64, Status>>,
+    /// The PRs whose branch Alondra said it pushed.
+    pub pushed: std::sync::Mutex<Vec<u64>>,
 }
 
 impl FakeGithub {
@@ -1316,7 +1318,7 @@ impl FakeGithub {
             drafts: Default::default(), readies: Default::default(), calls: Default::default(),
             required: Default::default(), bypassable: Default::default(), verdicts: Default::default(), refused_as: Default::default(), merged_anyway: Default::default(),
             no_access: Default::default(), default_base: std::sync::Mutex::new("main".into()),
-            retargets: Default::default(), after_retarget: Default::default(), on_draft: Default::default(), on_default: Default::default(), rest_statuses: Default::default() }
+            retargets: Default::default(), after_retarget: Default::default(), on_draft: Default::default(), on_default: Default::default(), rest_statuses: Default::default(), pushed: Default::default() }
     }
     pub fn open(&self, number: u64, head: &str, checks: Checks) {
         self.statuses.lock_or_recover("a test's fixture").insert(number, Ok(Status { state: PrState::Open, head: head.into(), head_ref: String::new(), base: "main".into(), checks,
@@ -1387,6 +1389,9 @@ impl FakeGithub {
 }
 
 impl PrMerger for FakeGithub {
+    fn branch_pushed(&self, pr: &PullRequest) {
+        self.pushed.lock_or_recover("a test's fixture").push(pr.number);
+    }
     fn default_branch<'a>(&'a self, _pr: &'a PullRequest) -> Pending<'a, String> {
         let hook = self.on_default.lock_or_recover("a test's fixture").take();
         if let Some(hook) = hook { hook(); }

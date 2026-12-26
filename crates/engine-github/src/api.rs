@@ -21,6 +21,10 @@ impl PullRequestsApi for Api {
         crate::domain_verdicts::record(runtime, pr, verdict)
     }
 
+    fn conflicts_only_in_derived_files<'a>(&'a self, runtime: &'a dyn Runtime, pr: &'a PullRequest, head_ref: Pending<'a, Option<String>>) -> Pending<'a, bool> {
+        Box::pin(crate::branch_refresh_flow::conflicts_only_in_derived_files(runtime, pr, head_ref))
+    }
+
     fn draft_refusal<'a>(&'a self, state: &'a DomainState, targets: &'a [DeliveryTarget], merger: &'a dyn PrMerger) -> Pending<'a, Option<DomainError>> {
         Box::pin(crate::domain_merges::draft_refusal(state, targets, merger))
     }

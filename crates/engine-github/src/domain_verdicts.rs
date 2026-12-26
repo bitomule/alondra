@@ -2,6 +2,7 @@
 //! Whether GitHub would let each PR the user can merge actually merge, kept in the domain so the
 //! merge button says so before anyone presses it. GitHub answers per PR and head; Alondra records
 //! the answer, and an answer it could not get stands as "unknown" until it can.
+use crate::branch_refresh_flow::conflicts_only_in_derived_files;
 use crate::domain_github::execute_system;
 use alondra_engine_ports::github::{GhFailure, PrMerger};
 use alondra_engine_ports::github_limit::{Origin, RateLimit, counted_as};
@@ -31,9 +32,14 @@ pub fn watched(state: &DomainState) -> Vec<PullRequest> {
     watched
 }
 
-/// Records what GitHub says of merging `pr` at its head, unless the domain already holds it.
+/// Records what GitHub says of merging `pr` at its head, unless the domain already holds it or
+/// `pr` has another base by now, which the answer says nothing about.
 pub fn record(domain: &dyn alondra_engine_ports::Runtime, pr: &PullRequest, verdict: MergeVerdict) -> Result<()> {
     let state = domain.state();
+    if state.pull_requests.get(&pr.id).is_some_and(|now| now.base != pr.base) {
+        log!("the merge verdict of {} was about {}, which is no longer its base", pr.id, pr.base);
+        return Ok(());
+    }
     let known = state.merge_verdicts.get(&pr.id).is_some_and(|observed| observed.head == pr.head && observed.verdict == verdict);
     if known {
         return Ok(());
@@ -57,15 +63,23 @@ pub async fn read(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest
             MergeVerdict::Unknown
         }
     };
+    let verdict = for_the_user(domain, github, pr, verdict).await;
     record(domain, pr, verdict.clone())?;
     Ok(verdict)
 }
 
-/// What the loop remembers between rounds: the head of each pull request it asked GitHub about
+/// GitHub's verdict as it counts for accepting `pr`: a conflict only in derived files does not stop
+/// the user, because Alondra resolves it itself when it merges the pull request.
+async fn for_the_user(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, verdict: MergeVerdict) -> MergeVerdict {
+    let head_ref = async { github.status(pr).await.ok().map(|status| status.head_ref) };
+    if verdict.conflicts() && conflicts_only_in_derived_files(domain, pr, head_ref).await { MergeVerdict::mergeable() } else { verdict }
+}
+
+/// What the loop remembers between rounds: the head and base of each pull request it asked GitHub about
 /// since the last full round, a full round a rate limit cut short, and the limit that holds it.
 #[derive(Default)]
 pub struct Rounds {
-    asked: BTreeMap<PrId, String>,
+    asked: BTreeMap<PrId, (String, String)>,
     owed_all: bool,
     held: Option<RateLimit>,
 }
@@ -81,9 +95,10 @@ impl Rounds {
 }
 
 /// Reads the PRs of deliveries, one call per repository: every one when `all`, otherwise only
-/// those without an answer for their head that were not already asked about at that head, so a
-/// change elsewhere in the domain never costs a GitHub read. A rate limit stops the round, keeps
-/// every verdict as it was and owes the next event a full round; nothing is read while it holds.
+/// those without an answer for their head that were not already asked about at that head, and those
+/// whose base changed since they were asked about, so a change elsewhere in the domain never costs a
+/// GitHub read. A rate limit stops the round, keeps every verdict as it was and owes the next event
+/// a full round; nothing is read while it holds.
 pub async fn refresh(domain: &dyn Runtime, github: &impl PrMerger, all: bool, rounds: &mut Rounds) -> Result<()> {
     if rounds.held().is_some() {
         rounds.owed_all |= all;
@@ -97,8 +112,8 @@ pub async fn refresh(domain: &dyn Runtime, github: &impl PrMerger, all: bool, ro
     let mut repositories: BTreeMap<(String, String), Vec<PullRequest>> = BTreeMap::new();
     for pr in watched(&state) {
         let answered = state.merge_verdicts.get(&pr.id).is_some_and(|observed| observed.head == pr.head && observed.verdict != MergeVerdict::Unknown);
-        let asked = rounds.asked.get(&pr.id) == Some(&pr.head);
-        if all || (!answered && !asked) {
+        let asked = rounds.asked.get(&pr.id).filter(|(head, _)| head == &pr.head).map(|(_, base)| base == &pr.base);
+        if all || asked == Some(false) || (!answered && asked.is_none()) {
             repositories.entry((pr.host.clone(), pr.repository.clone())).or_default().push(pr);
         }
     }
@@ -114,12 +129,12 @@ pub async fn refresh(domain: &dyn Runtime, github: &impl PrMerger, all: bool, ro
             Err(reason) => prs.iter().map(|_| Err(reason.clone())).collect(),
         };
         for (pr, verdict) in prs.iter().zip(verdicts) {
-            rounds.asked.insert(pr.id.clone(), pr.head.clone());
+            rounds.asked.insert(pr.id.clone(), (pr.head.clone(), pr.base.clone()));
             let verdict = verdict.unwrap_or_else(|reason| {
                 log!("cannot tell whether {} can merge: {reason}", pr.id);
                 MergeVerdict::Unknown
             });
-            record(domain, pr, verdict)?;
+            record(domain, pr, for_the_user(domain, github, pr, verdict).await)?;
         }
     }
     rounds.owed_all = false;

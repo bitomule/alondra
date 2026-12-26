@@ -141,6 +141,10 @@ impl BranchRefresher for Git {
         Ok(())
     }
 
+    fn remote_head(&self, worktree: &Path, _: &str) -> Result<Option<String>, String> {
+        Ok(lock(&self.state).publications.iter().rfind(|(request, _)| request.worktree == worktree).map(|(_, refresh)| refresh.new_head.clone()))
+    }
+
     fn expired(&self, worktree: &Path, commit: &str) -> Result<Owed, String> {
         Ok(lock(&self.state).owed.get(&(worktree.to_path_buf(), commit.to_owned())).cloned().unwrap_or_default())
     }

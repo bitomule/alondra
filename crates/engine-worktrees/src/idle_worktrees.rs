@@ -2,8 +2,8 @@
 //! The worktree of a task that waits with no node. Its folder goes while nothing of the task's own
 //! is in it (no uncommitted or untracked file, no commit that neither a remote nor the default branch has),
 //! its branch stays, and the folder comes back at the same path before the task's agent starts
-//! again. A worktree with work of its own, that another program locked, or where a command of the task's node
-//! runs, is never touched.
+//! again. A worktree with work of its own, that another program locked, where a command of the task's node
+//! runs or where Alondra is bringing its pull request up to date, is never touched.
 use std::path::Path;
 
 use alondra_domain_model::{Command, DomainState, TaskId, WorktreeEnd, WorktreeOrigin};
@@ -33,6 +33,11 @@ fn commands_use_worktree(domain: &dyn Runtime, task: &TaskId) -> Result<bool> {
     Ok(state.commands_use_worktree(task) || (owed && state.tasks.get(task).is_some_and(|own| !own.command_runs.is_empty())))
 }
 
+/// Whether Alondra is bringing a pull request of `task` up to date, which it does in its worktree.
+fn being_updated(domain: &dyn Runtime, task: &TaskId) -> bool {
+    domain.state().pull_requests.values().any(|pr| pr.task_id == *task && domain.ports().branch_update_claims().claimed(&pr.id))
+}
+
 /// Removes each worktree of `task` that Alondra made for it, in the folder named after it, that holds
 /// no work of its own, and records it as released while idle. One that approved specs are about to be
 /// written in stays, and so does one another program locked. The caller knows no agent of the task runs.
@@ -44,6 +49,10 @@ pub async fn release(domain: &dyn Runtime, task: &TaskId) -> Result<Freed> {
     let Some(own) = state.tasks.get(task).filter(|own| !own.over() && !own.ending() && own.specs.due().is_empty()) else { return Ok(Freed::default()) };
     if used {
         log!("keeping the worktrees of {task} while it waits: a command of its node uses them");
+        return Ok(Freed::default());
+    }
+    if being_updated(domain, task) {
+        log!("keeping the worktrees of {task} while it waits: its pull request is being brought up to date in them");
         return Ok(Freed::default());
     }
     let name = slug(&task.0);
@@ -73,7 +82,7 @@ pub async fn release(domain: &dyn Runtime, task: &TaskId) -> Result<Freed> {
             continue;
         }
         let branch = worktrees.branch_in(dir).await;
-        if commands_use_worktree(domain, task)? || execution(&domain.state()) != looked_at {
+        if commands_use_worktree(domain, task)? || being_updated(domain, task) || execution(&domain.state()) != looked_at {
             break;
         }
         if branch.is_some() && branch != recorded {
