@@ -1,3 +1,4 @@
+// implements: delivery-captures/gate
 // implements: worktree-volume
 //! The daemon's input adapter: the HTTP routes, the iroh and direct transports, the pushes and the
 //! screens' cache the clients read. `alondrad` assembles it with the engine and the screens.
@@ -118,6 +119,7 @@ pub(crate) mod app_requests;
 pub mod device_expiry;
 pub mod notices;
 pub mod public_content;
+pub(crate) mod delivery_captures;
 pub mod push_gate;
 pub mod push_transport;
 pub mod activity_push;

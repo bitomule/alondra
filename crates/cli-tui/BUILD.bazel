@@ -45,6 +45,7 @@ incremental_rust_test(
         "//fixtures/views:all",
         "//fixtures/views:card_catalog",
         "//fixtures/views:cards",
+        "//fixtures/views:delivery_captures",
         "//fixtures/views:metrics",
         "//fixtures/views:newer_daemon",
     ],
