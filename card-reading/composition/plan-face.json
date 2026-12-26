@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "d1941a057024ed285b8657f8b113526d",
+      "verdict": "unmet",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "card-reading/plan-face/face-says-the-plan",
+          "digest": "c568b2ddb2609e8e626617306b59a3fdc43fa313cdb18b284e1ddaed95b82f86"
+        },
+        {
+          "role": "child",
+          "id": "card-reading/plan-face/five-points",
+          "digest": "91a11273d4f71765418c970e73d074a51795dbfaa2d5e559353e8347bc125258"
+        },
+        {
+          "role": "child",
+          "id": "card-reading/plan-face/nothing-to-approve",
+          "digest": "0f42c30ce70d83b092690b4eed8bd7a8b20aafde240b31bc8c565dc70cad958a"
+        },
+        {
+          "role": "child",
+          "id": "card-reading/plan-face/numbered-points",
+          "digest": "d6eb5a7b05f91eb276bc9e500029613f1292b31772a6f30d78a200a3eceeb6be"
+        },
+        {
+          "role": "child",
+          "id": "card-reading/plan-face/task-named-once",
+          "digest": "7e17007f9c8992658dd1620f991c2e60f71b57b92406577be8824f251e5b6941"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
