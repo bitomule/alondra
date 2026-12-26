@@ -18,7 +18,8 @@ does not touch, with their specs.
 
 Every node says how it changed against what the project had, with a mark and a word: + new,
 ~ changed, − removed, · unchanged. A changed scenario marks the steps it removes and adds, and a
-changed spec also holds the unified diff of its file, with three lines of context. Once a delivery
+changed spec also holds the unified diff of its file, with three lines of context, which the
+terminal shows in a Diff tab beside the spec's detail, switched with Tab. Once a delivery
 is validated, each scenario says its state as the delivery card does, and each spec and component
 counts them, the ones not validated first. The map opens on the first thing that changes, or on a
 delivery on the first scenario not validated.
