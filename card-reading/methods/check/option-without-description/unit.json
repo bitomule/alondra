@@ -2,10 +2,15 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "3daede280bd898b771306882d4e5e476",
+      "fingerprint": "2340237d00de4da882843312a8d4364d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "implementation",
+          "id": "apple/Design/Sources/Markdown/MermaidBlockView.swift",
+          "digest": "41ba444143c396fccf2085bffad40eba"
+        },
         {
           "role": "implementation",
           "id": "apple/Design/Sources/Theme/CardFrame.swift",
@@ -23,6 +28,31 @@
         },
         {
           "role": "implementation",
+          "id": "apple/Features/Sources/CardDetail/CardDetailFeature.swift",
+          "digest": "44e54645829aaf5c9b326a1b460df088"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/ViewsUI/BlockButtonStyle.swift",
+          "digest": "08b35134f8a50c8b96e716e609814039"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/ViewsUI/BlockRow.swift",
+          "digest": "460af38b368f7864a7d7bbaf41b0e4ba"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/ViewsUI/TableRows.swift",
+          "digest": "dca17a00ecd221bbc596ddda9f60d766"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/ViewsUI/ViewsUI.swift",
+          "digest": "5e6edc0da3ca1ba0a76ccb6baab37f3b"
+        },
+        {
+          "role": "implementation",
           "id": "apple/Testing/MacSnapshots/Tests/MacCardGalleryTests.swift",
           "digest": "5f567b1cef78f59f67409279e763c302"
         },
@@ -35,6 +65,16 @@
           "role": "implementation",
           "id": "apple/Testing/Snapshots/Tests/RecordedComparisonTests.swift",
           "digest": "fbafae14556f164646f66083aacf389a"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Testing/Snapshots/Tests/TriageStackAccessibilityTests.swift",
+          "digest": "d5a023ab079fb4db756ac8c739826ae5"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/iOS/UI/Sources/CardDetail/ReviewBlocks.swift",
+          "digest": "fdb1c52ba4c15e2f5a086d532d6e2211"
         },
         {
           "role": "implementation",
@@ -74,7 +114,7 @@
         {
           "role": "implementation",
           "id": "apple/macOS/Workspace/MacActionColumn.swift",
-          "digest": "67e1b723a9ae8d41f49fd92a1c5d9798"
+          "digest": "0ea752febb5bf774d7d81f2df1863e96"
         },
         {
           "role": "implementation",
@@ -99,12 +139,12 @@
         {
           "role": "implementation",
           "id": "apple/macOS/Workspace/MacCardView.swift",
-          "digest": "cfe1cb8895de4dd164ea9c3780b6f426"
+          "digest": "eae5551c5383a18dbbc1187e532a8c10"
         },
         {
           "role": "implementation",
           "id": "apple/macOS/Workspace/MacSectionView.swift",
-          "digest": "3a43be344c6bd6cdac403492c5073d51"
+          "digest": "e5af386172ab8074ae38d974f810db45"
         },
         {
           "role": "implementation",
@@ -114,12 +154,12 @@
         {
           "role": "implementation",
           "id": "fixtures/views/BUILD.bazel",
-          "digest": "db3e9382f212c971c13ff0fd4fee3e26"
+          "digest": "4dce1377dd90f0224fc1d35deb40594a"
         },
         {
           "role": "implementation",
           "id": "tools/card_gallery.py",
-          "digest": "25f7bcd7330b9c78abede4a66e6de55b"
+          "digest": "0664096ed197b85946fd6a468695ffb1"
         },
         {
           "role": "meaning",
@@ -142,6 +182,11 @@
           "digest": "200c9d564e47ad4a9c842146f41cf60a"
         }
       ]
+    },
+    {
+      "fingerprint": "3daede280bd898b771306882d4e5e476",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a34db8163cf08a544ffa2a8f53a87570",

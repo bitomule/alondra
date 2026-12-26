@@ -2,19 +2,19 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "2f5c546cb74221af5f63a9ea8f41acc5",
+      "fingerprint": "366a2ff026341ce210bd09eb2b617263",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "BUILD.bazel",
-          "digest": "91f5d46d085c35707b78e52370a5e7dd"
+          "digest": "dd111baa92122ecd46e03f47f7e79f6a"
         },
         {
           "role": "implementation",
           "id": "apple/Contract/Sources/ViewModels.swift",
-          "digest": "13a38de5c9865b2f89844cdca9b36247"
+          "digest": "3c9895fce775b1be17d5ea82175acc55"
         },
         {
           "role": "implementation",
@@ -39,7 +39,7 @@
         {
           "role": "implementation",
           "id": "apple/macOS/Workspace/MacServiceWorkspace.swift",
-          "digest": "c47473467a466d19b9a858e8e1be2c5c"
+          "digest": "768d9b2df10ac5a3f38108f78a301dce"
         },
         {
           "role": "implementation",
@@ -64,7 +64,7 @@
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/tests/shots.rs",
-          "digest": "ae914ed9a1eff82c6de2bd5a0c672761"
+          "digest": "d93d266ceff04f357ee46a6e81898260"
         },
         {
           "role": "implementation",
@@ -129,7 +129,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-github/src/github_world.rs",
-          "digest": "35c27d0bcf9fb46e218945fac0d5088b"
+          "digest": "7c91d224d7b7631a10233a16a1144311"
         },
         {
           "role": "implementation",
@@ -262,6 +262,11 @@
           "digest": "2e6b372df4400bd8abfc39adaff623dc"
         }
       ]
+    },
+    {
+      "fingerprint": "2f5c546cb74221af5f63a9ea8f41acc5",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "8344129e917f323ed3a22957623aacff",

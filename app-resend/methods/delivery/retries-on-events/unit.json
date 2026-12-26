@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9bd1efa9367f2a59aeafa0621a0c8776",
+      "fingerprint": "cd083c1988c81d96605db857ef1d1847",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "apple/Data/Feed/Sources/FeedSession.swift",
-          "digest": "b88ae93d1a7643c2ec634a212638e468"
+          "digest": "bb93816a81088736f66c619ce3402069"
         },
         {
           "role": "implementation",
@@ -204,7 +204,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/ViewsShipping/AppScene.swift",
-          "digest": "13d8a26be5218b9bc7747fd5a87cc2b3"
+          "digest": "c00902e0adbf9b8bc2d40dc3beaa1f4a"
         },
         {
           "role": "implementation",
@@ -257,6 +257,11 @@
           "digest": "5adb28ad2f42a6c1465691ef96cf0c92"
         }
       ]
+    },
+    {
+      "fingerprint": "9bd1efa9367f2a59aeafa0621a0c8776",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "4f4dda3dcd5f57ed8148197eed4f2d12",

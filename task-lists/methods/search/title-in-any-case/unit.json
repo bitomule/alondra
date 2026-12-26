@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "297c6d9e3ba1622e959fda57d7923ef4",
+      "fingerprint": "dd4c503fa02c60b55f0bb22f5040c118",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "apple/Features/Sources/Workspace/MacPresentationFeature.swift",
-          "digest": "3ded5de061f22929660dba15e57738f0"
+          "digest": "084f1a0c28793becdb351554c01ff911"
         },
         {
           "role": "implementation",
@@ -49,12 +49,12 @@
         {
           "role": "implementation",
           "id": "apple/iOS/ViewsShipping/ViewsScreenView.swift",
-          "digest": "e8bb8cbd372a25b43cae42683ac3d613"
+          "digest": "b09c13eb6edd1af91f3632c977bc22a3"
         },
         {
           "role": "implementation",
           "id": "apple/macOS/Workspace/MacServiceWorkspace.swift",
-          "digest": "c47473467a466d19b9a858e8e1be2c5c"
+          "digest": "768d9b2df10ac5a3f38108f78a301dce"
         },
         {
           "role": "implementation",
@@ -92,6 +92,11 @@
           "digest": "fb960a7d37b9b15bf2b54672e1780b87"
         }
       ]
+    },
+    {
+      "fingerprint": "297c6d9e3ba1622e959fda57d7923ef4",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "3626c33efd23577d894a7f9cbdecac5c",

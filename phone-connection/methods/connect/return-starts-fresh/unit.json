@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ee8f8400809defa3f8a9cc28397ba116",
+      "fingerprint": "340a07f6302b106a9f00c302f21515ef",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "apple/Data/Feed/Sources/FeedSession.swift",
-          "digest": "b88ae93d1a7643c2ec634a212638e468"
+          "digest": "bb93816a81088736f66c619ce3402069"
         },
         {
           "role": "implementation",
@@ -94,7 +94,7 @@
         {
           "role": "implementation",
           "id": "apple/Features/Sources/Workspace/AppFeature.swift",
-          "digest": "ad353806ffdb5771e2e0a93dd37a04ee"
+          "digest": "72fcb0404923dd1de54df3bdf20920f3"
         },
         {
           "role": "implementation",
@@ -104,7 +104,7 @@
         {
           "role": "implementation",
           "id": "apple/Features/Sources/Workspace/MacPresentationFeature.swift",
-          "digest": "3ded5de061f22929660dba15e57738f0"
+          "digest": "084f1a0c28793becdb351554c01ff911"
         },
         {
           "role": "implementation",
@@ -144,7 +144,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/CardDetail/CardDetailView.swift",
-          "digest": "4974b325d6fa22e770357eeb62125884"
+          "digest": "4f93ab265452ebf27be4e70d24f52570"
         },
         {
           "role": "implementation",
@@ -194,7 +194,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/ViewsShipping/AppScene.swift",
-          "digest": "13d8a26be5218b9bc7747fd5a87cc2b3"
+          "digest": "c00902e0adbf9b8bc2d40dc3beaa1f4a"
         },
         {
           "role": "implementation",
@@ -232,6 +232,11 @@
           "digest": "554a1c3e0ca7d8962f64b8dc5456ff39"
         }
       ]
+    },
+    {
+      "fingerprint": "ee8f8400809defa3f8a9cc28397ba116",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "1fc237cd88baf94082c717b7c71fb1e0",
