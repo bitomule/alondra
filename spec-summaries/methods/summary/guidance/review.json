@@ -2,19 +2,19 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f81a4140334484d362584c436365d4b1",
+      "fingerprint": "325915183a71dd2daefdc65fa512406e",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "code",
           "id": "crates/cli-mcp/src/mcp.rs",
-          "digest": "90a13b03ecaf0efdc1b3888799703d51"
+          "digest": "9265cd378ff2272d533a01a999204d82"
         },
         {
           "role": "code",
           "id": "crates/daemon-server/Cargo.toml",
-          "digest": "887d7189269cd2067caeb40016a2eb3d"
+          "digest": "37d4be5b5907d366f2f36550937af13d"
         },
         {
           "role": "code",
@@ -24,7 +24,7 @@
         {
           "role": "code",
           "id": "crates/daemon-server/src/spec_views.rs",
-          "digest": "df537e4bd6d69b2786361c791e87b643"
+          "digest": "9d3e8631f9f9453233241e99e9d80483"
         },
         {
           "role": "code",
@@ -39,7 +39,7 @@
         {
           "role": "code",
           "id": "crates/system/src/probata_reading.rs",
-          "digest": "2ffce30ff02738dc5e879fd6a7d00e3a"
+          "digest": "e4ab1246c3d2932d15acbd0173e33572"
         },
         {
           "role": "code",
@@ -54,7 +54,7 @@
         {
           "role": "code",
           "id": "plugin/skills/spec-design/SKILL.md#Designing the specs of a plan > 5. Write the summary the user reads",
-          "digest": "0569b313e8337cab0c875f6db6fff2ad"
+          "digest": "ffa4bcae34cba7c91cb3a41ef4564843"
         },
         {
           "role": "code",
@@ -77,6 +77,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "f81a4140334484d362584c436365d4b1",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "1cdc0e442f93dad6d4eac982372b3438",
