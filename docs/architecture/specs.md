@@ -522,8 +522,8 @@ section, the settings), and a level:
 | `light` | Up to 5 scenarios and low risk |
 | `full` | More than 5 scenarios, a new boundary, or a risk of concurrency, security or stored data |
 
-In a project Probata reads, the files are those of [Two engines](#two-engines) and the plan's card
-shows each one whole, as text.
+In a project Probata reads, the files are those of [Two engines](#two-engines). The plan's card says
+the author's summary and leads to the specs, where each file shows whole, as text.
 
 Alondra reads the worktree with the proposal over it and refuses the call with every problem by
 file and line, so a proposal on a plan always reads clean. A proposal only changes `alondra.toml`

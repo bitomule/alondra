@@ -180,7 +180,8 @@ it.
 
 ### Pictures
 
-Alondra draws rules and state machines from the specs: never draw those by hand. An approved
+A diagram that repeats rules or a state machine is not a spec file; a state machine the plan
+changes is worth a `mermaid` block in the summary (section 5). An approved
 design the rule must match is a PNG or JPEG under the component's specs folder, named by an
 `Assets:` line of the rule, and sent with `source`. An exploratory mockup goes in the plan, not
 in the specs.
