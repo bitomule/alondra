@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "98206d4691f672c6bd2f8d58af5900ef",
+      "fingerprint": "703e86cace90fd4606b63d2a2e3cedb4",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "apple/Contract/Sources/ViewModels.swift",
-          "digest": "3c9895fce775b1be17d5ea82175acc55"
+          "digest": "13a38de5c9865b2f89844cdca9b36247"
         },
         {
           "role": "implementation",
@@ -39,7 +39,7 @@
         {
           "role": "implementation",
           "id": "apple/macOS/Workspace/MacServiceWorkspace.swift",
-          "digest": "768d9b2df10ac5a3f38108f78a301dce"
+          "digest": "c47473467a466d19b9a858e8e1be2c5c"
         },
         {
           "role": "implementation",
@@ -79,7 +79,12 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/client_routes/pr_details.rs",
-          "digest": "d81d29d1a55c3254ce1aaf23b8130d40"
+          "digest": "b6bf77065e3ff584a5056e4ed92f80e9"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/domain_bootstrap/delivery_reads_tests.rs",
+          "digest": "ff2f1f72638bb89a92b8f078bc5b6167"
         },
         {
           "role": "implementation",
@@ -109,7 +114,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-github/src/domain_github.rs",
-          "digest": "74f346b297de32662e807ce180077274"
+          "digest": "3b199fe3b10919f0fee3b279231786b1"
         },
         {
           "role": "implementation",
@@ -159,7 +164,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/github_reads.rs",
-          "digest": "8ff1d6c05bec196a95f97bdeab1536cf"
+          "digest": "a9f43e7dd152eb44e2c5451fb54afe9c"
         },
         {
           "role": "implementation",
@@ -169,17 +174,17 @@
         {
           "role": "implementation",
           "id": "crates/github-gh/BUILD.bazel",
-          "digest": "443b43d8c80174e1dee7cd5082f6af48"
+          "digest": "2ffced4551ea4ac0e733f852dd638f5c"
         },
         {
           "role": "implementation",
           "id": "crates/github-gh/src/batch.rs",
-          "digest": "03c16e924c244fa913ef26b2a75a64d4"
+          "digest": "20bb6b2f9147cd7344becb34f57c0385"
         },
         {
           "role": "implementation",
           "id": "crates/github-gh/src/cli.rs",
-          "digest": "0a822ef7b2efe11be529c40cde947774"
+          "digest": "0a977d231c4040890fff79a40484708d"
         },
         {
           "role": "implementation",
@@ -204,7 +209,7 @@
         {
           "role": "implementation",
           "id": "crates/github-gh/src/signal.rs",
-          "digest": "e9be03b109f5b9cd55799cbe0f580f11"
+          "digest": "06b8dc1aa1ca968a15a81cd186560d6e"
         },
         {
           "role": "implementation",
@@ -262,6 +267,11 @@
           "digest": "71264ec7f53e1050608af070fc6125cb"
         }
       ]
+    },
+    {
+      "fingerprint": "98206d4691f672c6bd2f8d58af5900ef",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "e17e88d3bdeef9447caae1bc9c34c234",
