@@ -2979,11 +2979,11 @@ mod tests {
     /// ones the engine gives, as its own tests check them.
     mod probata {
         use super::*;
-        use super::super::approval_packet::{answer_change, approve_plan, authoring, hand_over, implementing, implementing_with, must, node, written, TASK};
+        use super::super::approval_packet::{answer_change, approve_plan, authoring, hand_over, implementing, implementing_with, must, node, user, written, TASK};
         use crate::spec_checks;
         use alondra_core::text::Lang;
         use alondra_domain_model::person_judgment::JudgedRule;
-        use alondra_domain_model::specs::{Overlay, SpecDirs, SpecFile, SpecLevel, SpecMode};
+        use alondra_domain_model::specs::{DecisionFields, Overlay, SpecDirs, SpecFile, SpecLevel, SpecMode};
         use alondra_domain_model::{CommandEnvelope, PROTOCOL_VERSION};
         use alondra_domain_rules::Apply as _;
         use alondra_engine_ports::probata_reading::{ProbataCheck, ProbataProblem, ProbataRule};
@@ -3783,6 +3783,99 @@ mod tests {
             assert_eq!(methods_read(&repo, &mut s), format!("{SPEED}{METHODS}{SCREEN}"));
         }
 
+        const OLD_RECORD: &str = "specs/billing/adr/refund-everything.md";
+        const RECORD: &str = "specs/billing/adr/refund-what-is-left.md";
+
+        fn deciding(id: &str, supersedes: &[&str]) -> DecisionFields {
+            DecisionFields { id: id.into(), title: "Refund what is left".into(), context: "Orders grew".into(), decision: "Give back what is left".into(), consequences: "Partial refunds".into(),
+                confirmation: "A test refunds twice".into(), supersedes: supersedes.iter().map(|old| (*old).to_owned()).collect() }
+        }
+
+        fn with_an_old_decision() -> Tree {
+            project().with(OLD_RECORD, "+++\ntitle = \"Refund everything\"\ncomponent = \"billing\"\n+++\n")
+        }
+
+        /// The task of an author whose `decision`, over a commit that holds an older one, the user
+        /// answered with `option`.
+        fn decided(decision: DecisionFields, option: &str) -> DomainState {
+            let repo = Repo::new(with_an_old_decision());
+            let mut s = authoring();
+            let head = repo.tree(&sha('0'));
+            let (_, dirs) = specs::mode(&head).unwrap();
+            let files = spec_checks::decision_files(&head, &dirs, &decision).unwrap();
+            let read = spec_checks::read_with(&repo, &NoImages, &s, &TASK.into(), &files).unwrap();
+            let check = spec_checks::with_probata_map(&repo, &NoImages, &s, &TASK.into(), &files, spec_checks::Compared::WithTheBase, read).unwrap();
+            let summary = serde_json::from_value(serde_json::json!({ "headline": "Refunds give back what is left", "why": "Orders grew", "language": "en", "blocks": [{ "kind": "text", "text": "A refund can be partial" }] })).ok();
+            must(&mut s, node("a"), Command::ProposeDecision { task_id: TASK.into(), decision, files, check, summary });
+            let card = s.tasks[&TaskId::from(TASK)].specs.proposed_decisions[0].card.clone();
+            assert!(!card.0.contains('/'), "a card's id is one segment of a path: {card}");
+            must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card, option_id: option.into(), inputs: Default::default() });
+            s
+        }
+
+        // spec: task-flow/probata-proposals/a-decision-is-an-adr [unit]
+        #[test]
+        fn an_accepted_decision_is_written_as_a_record_of_its_component() {
+            let accepted = decided(deciding("billing/refund-what-is-left", &[]), alondra_domain_model::spec_card::APPROVE);
+            let due = accepted.tasks[&TaskId::from(TASK)].specs.due();
+            assert_eq!(due.keys().collect::<Vec<_>>(), [RECORD]);
+            let text = due[RECORD].as_ref().and_then(specs::SpecContent::text).unwrap();
+            for wanted in ["title = \"Refund what is left\"", "component = \"billing\"", "## Context\n\nOrders grew", "## Decision\n\nGive back what is left", "## Consequences\n\nPartial refunds", "## Confirmation\n\nA test refunds twice"] {
+                assert!(text.contains(wanted), "it lacks «{wanted}»: {text}");
+            }
+
+            let rejected = decided(deciding("billing/refund-what-is-left", &[]), alondra_domain_model::spec_card::REJECT);
+            assert!(rejected.tasks[&TaskId::from(TASK)].specs.due().is_empty(), "a rejected decision writes no file");
+        }
+
+        #[test]
+        fn an_accepted_decision_joins_the_map_the_task_keeps() {
+            let accepted = decided(deciding("billing/refund-what-is-left", &[]), alondra_domain_model::spec_card::APPROVE);
+            let approved = accepted.tasks[&TaskId::from(TASK)].specs.approved.as_ref().unwrap();
+            let kept = &approved.probata.as_ref().expect("the task keeps Probata's reading").views;
+            assert_eq!((&kept["proposed"], &kept["base"]), (&serde_json::json!([RECORD]), &serde_json::json!(sha('0'))));
+        }
+
+        #[test]
+        fn a_decision_proposed_before_its_map_was_kept_is_still_read() {
+            let stored = serde_json::json!({ "id": "keep-refunds", "title": "Keep refunds", "card": "spec-decision-t-keep-refunds", "files": {}, "mode": "committed" });
+            let read: alondra_domain_model::specs::ProposedDecision = serde_json::from_value(stored).unwrap();
+            assert_eq!((read.id.as_str(), read.probata), ("keep-refunds", None));
+        }
+
+        // spec: task-flow/probata-proposals/a-superseded-decision-keeps-its-text [unit]
+        #[test]
+        fn a_decision_that_replaces_another_leaves_the_old_one_as_it_was() {
+            let accepted = decided(deciding("billing/refund-what-is-left", &["billing/refund-everything"]), alondra_domain_model::spec_card::APPROVE);
+            let due = accepted.tasks[&TaskId::from(TASK)].specs.due();
+            assert_eq!(due.keys().collect::<Vec<_>>(), [RECORD], "the old file is not written");
+            assert!(due[RECORD].as_ref().and_then(specs::SpecContent::text).unwrap().contains("supersedes = \"refund-everything\""));
+        }
+
+        // spec: task-flow/probata-proposals/a-decision-names-its-component [unit]
+        #[test]
+        fn a_decision_that_cannot_be_a_record_is_refused_naming_its_field() {
+            let head = with_an_old_decision();
+            let (_, dirs) = specs::mode(&head).unwrap();
+            for (decision, field) in [
+                (deciding("refund-what-is-left", &[]), "decision.id"),
+                (deciding("parking/refund-what-is-left", &[]), "decision.id"),
+                (deciding("billing/refund-everything", &[]), "decision.id"),
+                (deciding("billing/refund-what-is-left", &["refund-everything", "refund-nothing"]), "decision.supersedes"),
+            ] {
+                let refused = spec_checks::decision_files(&head, &dirs, &decision).unwrap_err();
+                assert_eq!((refused.code.as_str(), refused.subject.as_deref()), ("invalid_input", Some(field)), "{decision:?}");
+            }
+        }
+
+        #[test]
+        fn a_record_goes_beside_the_specs_of_a_component_not_named_after_its_folder() {
+            let head = project().with("specs/orders/parcels.feature", "Feature: Parcels\n");
+            let (_, dirs) = specs::mode(&head).unwrap();
+            let files = spec_checks::decision_files(&head, &dirs, &deciding("parcels/refund-what-is-left", &[])).unwrap();
+            assert_eq!(files.keys().collect::<Vec<_>>(), ["specs/orders/adr/refund-what-is-left.md"]);
+        }
+
         // spec: task-flow/probata-proposals/approved-files-are-delivered-as-approved [unit]
         #[test]
         fn the_approved_files_are_the_ones_delivered() {
@@ -3831,7 +3924,7 @@ mod approval_packet {
         Actor::Agent { agent_id: agent.into() }
     }
 
-    fn user() -> Actor {
+    pub(super) fn user() -> Actor {
         Actor::User { user_id: "u".into() }
     }
 

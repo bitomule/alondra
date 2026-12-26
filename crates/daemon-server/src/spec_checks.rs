@@ -4,7 +4,7 @@
 //! user's approval. Both read what the branch committed, from git's objects, never a file put on
 //! the disk. The rules are the domain's; this only hands it the files.
 use alondra_engine_ports::Runtime;
-use alondra_domain_model::specs::{self, KeptImages, Overlay, SpecCheck, SpecContent, SpecFile, SpecFiles, SpecLevel, SpecMode, SpecProblem, MAX_MOCKUP_BYTES};
+use alondra_domain_model::specs::{self, DecisionFields, Files, KeptImages, Overlay, SpecCheck, SpecContent, SpecDirs, SpecFile, SpecFiles, SpecLevel, SpecMode, SpecProblem, MAX_MOCKUP_BYTES};
 use alondra_engine_ports::kept_images::HomeImages;
 use alondra_engine_ports::spec_reading::{commits_of_prs, of_own_repository, ApprovedFiles};
 use alondra_engine_ports::spec_worktrees::SpecWorktrees;
@@ -184,6 +184,22 @@ pub(crate) fn keep_images(summary: &mut Option<SpecSummary>, images: &dyn specs:
     Ok(())
 }
 
+/// The files a lasting decision writes over the commit `head` reads: a record of its component in a
+/// project Probata reads, and the project's own decision file elsewhere.
+pub(crate) fn decision_files(head: &dyn Files, dirs: &SpecDirs, decision: &DecisionFields) -> Result<SpecFiles, DomainError> {
+    let written = if dirs.probata {
+        let folder = specs::decision_component(&decision.id).and_then(|(component, _)| crate::spec_views::component_folder(head, dirs, component));
+        specs::decision_record_files(decision, folder.as_deref(), head)
+    } else {
+        specs::decision_files(decision, &specs::date_of(alondra_core::now_millis()), dirs, head)
+    };
+    written.map_err(|(field, message)| {
+        let mut refused = DomainError::new("invalid_input", message);
+        refused.subject = Some(field);
+        refused
+    })
+}
+
 /// Fills in a spec command what Alondra reads of the worktree, in place of whatever its sender
 /// put there: an agent's proposal as a device's edit.
 pub(crate) fn stamp(domain: &dyn Runtime, command: &mut Command) -> Result<(), DomainError> {
@@ -229,13 +245,8 @@ pub(crate) fn stamp(domain: &dyn Runtime, command: &mut Command) -> Result<(), D
                     return Ok(());
                 }
             };
-            let today = specs::date_of(alondra_core::now_millis());
-            *files = specs::decision_files(decision, &today, &dirs, &*head).map_err(|(field, message)| {
-                let mut refused = DomainError::new("invalid_input", message);
-                refused.subject = Some(field);
-                refused
-            })?;
-            *check = read(domain, &state, task_id, files)?;
+            *files = decision_files(&*head, &dirs, decision)?;
+            *check = mapped(task_id, files, Compared::WithTheBase)?;
         }
         _ => {}
     }

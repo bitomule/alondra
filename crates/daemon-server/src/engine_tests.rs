@@ -1,3 +1,4 @@
+// implements: delivery-captures/gate
 // implements: worktree-volume
 //! Tests of the engine that go through alondrad's routes, views or delivery. The engine crate
 //! cannot see those, so these run here, on the fixtures the engine's crates expose: on the doubled
@@ -9,6 +10,8 @@ mod acceptance_catalog_tests;
 mod admission_tests;
 #[cfg(not(feature = "real-hosts"))]
 mod approval_revocation_tests;
+#[cfg(not(feature = "real-hosts"))]
+mod delivery_captures_arrival_tests;
 #[cfg(not(feature = "real-hosts"))]
 mod domain_github_tests;
 #[cfg(not(feature = "real-hosts"))]

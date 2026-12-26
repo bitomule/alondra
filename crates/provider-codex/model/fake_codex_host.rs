@@ -1,3 +1,4 @@
+// implements: node-environment/codex-permissions
 //! A model of the Codex host: the persistent host with its Codex session (`agent-host/
 //! codex-session.ts`) and the repository's fake native app-server behind it (`fake_codex_native`),
 //! played in the test's own process. It speaks the daemon's wire with the real codec and proofs
@@ -19,10 +20,10 @@
 //! read-only thread that asks nothing, refuses every native request, and closes once its one turn
 //! completed.
 //!
-//! Gaps it leaves: no polling of a managed child that is still running, no
-//! code-cell control refusal, the app-server never dies by itself, and a host whose app-server
-//! exited ends only once the daemon read it, never on the deadline the real host keeps when its
-//! owner does not read.
+//! Gaps it leaves: no polling of a managed child that is still running, no managed requirements
+//! that rule out the node's permission profile, no code-cell control refusal, the app-server never
+//! dies by itself, and a host whose app-server exited ends only once the daemon read it, never on
+//! the deadline the real host keeps when its owner does not read.
 
 use alondra_agent_protocol as protocol;
 use alondra_engine_doubles::agent_host::{Serve, Served, Stop};
@@ -58,6 +59,8 @@ const ROLE_ENVIRONMENT: &[&str] = &[
     "ALONDRA_SANDBOX", "ALONDRA_BIN", "ALONDRA_PROVIDER",
 ];
 const APPROVED_PLAN: &str = "Implement the plan the user just approved. Continue the Alondra task and report its result through Alondra.";
+/// The permission profile a node's thread defines and its turns name.
+const WORKER_PERMISSIONS: &str = "alondra-worker";
 /// The file name of the Codex host of the release before (`agent-host/codex-legacy-fixture.ts`),
 /// which lives on after its app-server exited and keeps taking owners.
 pub const LEGACY_HOST: &str = "codex-legacy-fixture";
@@ -800,10 +803,17 @@ impl Session {
             enabled.insert("required".into(), json!(true));
             overrides.insert(format!("mcp_servers.{name}"), Value::Object(enabled));
         }
+        if !orchestrator {
+            overrides.insert(format!("permissions.{WORKER_PERMISSIONS}"), json!({
+                "extends": ":workspace",
+                "filesystem": {":tmpdir": "read", ":slash_tmp": "read", ":workspace_roots": {".claude": "read", ".mcp.json": "read"}},
+                "network": {"enabled": false},
+            }));
+        }
         let mut args = if orchestrator {
             json!({"cwd": Self::cwd(bootstrap), "config": overrides, "approvalPolicy": "never", "approvalsReviewer": "user", "sandbox": "read-only"})
         } else {
-            json!({"cwd": Self::cwd(bootstrap), "config": overrides, "approvalPolicy": "on-request", "approvalsReviewer": "auto_review", "sandbox": "workspace-write"})
+            json!({"cwd": Self::cwd(bootstrap), "config": overrides, "approvalPolicy": "on-request", "approvalsReviewer": "auto_review", "permissions": WORKER_PERMISSIONS})
         };
         if let Some(model) = &self.model {
             args["model"] = json!(model);
@@ -1295,14 +1305,12 @@ impl Session {
         let cwd = Self::cwd(bootstrap);
         let orchestrator = self.orchestrator.is_some();
         let never = orchestrator || self.mode == Mode::DontAsk;
-        let sandbox = if orchestrator || self.mode == Mode::Plan {
-            json!({"type": "readOnly"})
-        } else {
-            json!({"type": "workspaceWrite", "writableRoots": [cwd], "networkAccess": false, "excludeTmpdirEnvVar": true, "excludeSlashTmp": true})
-        };
-        let mut policy = json!({"cwd": cwd, "approvalPolicy": if never { "never" } else { "on-request" }, "approvalsReviewer": if never { "user" } else { "auto_review" }, "sandboxPolicy": sandbox});
+        let mut policy = json!({"cwd": cwd, "approvalPolicy": if never { "never" } else { "on-request" }, "approvalsReviewer": if never { "user" } else { "auto_review" }});
         if orchestrator {
+            policy["sandboxPolicy"] = json!({"type": "readOnly"});
             policy["environments"] = json!([]);
+        } else {
+            policy["permissions"] = json!(if self.mode == Mode::Plan { ":read-only" } else { WORKER_PERMISSIONS });
         }
         if let Some(model) = &chosen {
             policy["model"] = json!(model);
