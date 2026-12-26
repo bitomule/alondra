@@ -40,11 +40,12 @@ UNFINISHED_MANIFEST = MANIFEST + '.partial'
 FRESH_SDK, PREVIOUS_DOCTOR = rehearsal.FRESH_SDK_CASE, rehearsal.READER_CASE
 SDK_REHEARSAL = {'--sandbox-tool': '//tools/sandbox:alondra-sandbox'}
 RELEASE_CONFIG = '--config=release'
-# How a release uses the remote cache: options before the command, configurations after the release
-# one, and options that must win over every other, last of all.
-Cache = collections.namedtuple('Cache', 'startup configs last', defaults=((), (), ()))
+# How a release uses the remote cache: configurations after the release one, options that must win over
+# every other, last of all, options only a build or a test takes, and variables only Bazel gets.
+Cache = collections.namedtuple('Cache', 'configs last reports environment', defaults=((), (), (), ()))
 # What a release on this Mac compiles goes to the remote cache, so the next one starts from it.
 CACHE = Cache(configs=('--config=upload',))
+REPORTED = ('build', 'test')
 # End-to-end tests, which no wildcard runs: a release names them. They start the real daemon or the
 # real hosts and their fake native Claude and Codex.
 RELEASE_ONLY_TESTS = ('//crates/alondrad:codex_adoption_process_test', '//crates/engine-sdk:engine_sdk_host_test')
@@ -100,8 +101,9 @@ def run(*args, capture=False, env=None, check=True, errors=False):
 def bazel(command, *args, capture=False):
     """Every Bazel call of a release, in the release configuration: compiled from scratch, never
     incrementally like the edit loop, so the tests and the shipped binaries share one build."""
-    environment = {name: value for name, value in os.environ.items() if name != TAP_TOKEN}
-    return run('bazelisk', *CACHE.startup, command, RELEASE_CONFIG, *CACHE.configs, *args, *CACHE.last, capture=capture, env=environment)
+    environment = {name: value for name, value in os.environ.items() if name != TAP_TOKEN} | dict(CACHE.environment)
+    reports = CACHE.reports if command in REPORTED else ()
+    return run('bazelisk', command, RELEASE_CONFIG, *CACHE.configs, *reports, *args, *CACHE.last, capture=capture, env=environment)
 
 
 def changed_since():

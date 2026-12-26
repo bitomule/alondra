@@ -28,7 +28,8 @@ Read this before you plan a change to this repository. The core rules are in
   Whether the check is required is a branch-protection setting the maintainer decides.
 - CI signs and notarizes only from `main` or a version tag, with secrets held by the `release`
   environment, which waits for the maintainer's approval on every run. A secret belongs to an
-  environment, never to the repository, and only `release` and `cache-warm` exist.
+  environment, never to the repository, and only `release`, `cache-warm` and `pull-request` exist. The
+  last one is the only one a pull request reaches and holds one key, which reads the remote cache.
   `//tools/ci:workflow_policy_test` reads every workflow and refuses a secret outside those
   environments, `pull_request_target`, `workflow_run`, an action not pinned by full commit SHA and a
   token that writes outside `release`. Keep token permissions read-only and approve every
