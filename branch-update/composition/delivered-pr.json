@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "49f5760afef02f657946d6168a0bde94",
-      "verdict": "met",
+      "fingerprint": "08da8888d9a3caab7c1e8ae2c4997fa7",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
@@ -25,6 +25,11 @@
           "role": "child",
           "id": "branch-update/delivered-pr/awaiting-review-is-brought-up-to-date",
           "digest": "073008a8e04ba7475d69b36f2ab2a319f0d9ecc5684e3549899386f1f940acab"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/delivered-pr/derived-conflict-can-be-accepted",
+          "digest": "27fac857776c57f72a3508aec80bbd3f70184ab3c6409c273ef704f0f884208f"
         },
         {
           "role": "child",
@@ -57,6 +62,11 @@
           "digest": "be96a37c4022250d13d571d6240d543f9242c9312799b25c760dc6eee5b6955b"
         }
       ]
+    },
+    {
+      "fingerprint": "49f5760afef02f657946d6168a0bde94",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "c81424ce18a898b26e0278fafb9156ef",
