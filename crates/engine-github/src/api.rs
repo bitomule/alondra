@@ -3,7 +3,7 @@
 //! `DomainApi`. What a task's worktrees still hold comes from the port `TaskWorktrees`.
 use alondra_domain_model::{DeliveryTarget, DomainError, DomainState, MergeVerdict, PrId, PullRequest, Task, TaskId};
 use alondra_engine_ports::Runtime;
-use alondra_engine_ports::domain_api::{Pending, PullRequestsApi};
+use alondra_engine_ports::domain_api::{Pending, PullRequestsApi, RemoteBranches};
 use alondra_engine_ports::github::{GitHub, PrFacts, PrMerger, PrObserver};
 
 pub struct Api;
@@ -22,8 +22,8 @@ impl PullRequestsApi for Api {
         crate::domain_verdicts::record(runtime, pr, verdict)
     }
 
-    fn conflicts_only_in_derived_files<'a>(&'a self, runtime: &'a dyn Runtime, pr: &'a PullRequest, head_ref: Pending<'a, Option<String>>) -> Pending<'a, bool> {
-        Box::pin(crate::branch_refresh_flow::conflicts_only_in_derived_files(runtime, pr, head_ref))
+    fn conflicts_only_in_derived_files<'a>(&'a self, runtime: &'a dyn Runtime, pr: &'a PullRequest, branches: Pending<'a, Option<RemoteBranches>>) -> Pending<'a, bool> {
+        Box::pin(crate::branch_refresh_flow::conflicts_only_in_derived_files(runtime, pr, branches))
     }
 
     fn draft_refusal<'a>(&'a self, state: &'a DomainState, targets: &'a [DeliveryTarget], merger: &'a dyn PrMerger) -> Pending<'a, Option<DomainError>> {

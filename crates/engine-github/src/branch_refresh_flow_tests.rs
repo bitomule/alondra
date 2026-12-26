@@ -186,6 +186,30 @@ async fn the_user_can_accept_a_pull_request_whose_only_conflicts_are_derived_and
     }
 }
 
+// spec: branch-update/delivered-pr/derived-conflict-can-be-accepted [unit]
+// spec: branch-update/delivered-pr/stacked-goes-back-as-before [unit]
+// spec: branch-update/delivered-pr/other-base-goes-back-as-before [unit]
+#[tokio::test]
+async fn a_pull_request_that_merging_would_leave_as_pushed_cannot_be_accepted_with_its_conflict() {
+    let conflicts = MergeVerdict::Blocked { blockers: vec![MergeBlocker::Conflicts] };
+    let (_other, other_base, on_release) = presented("release-button", false);
+    command(&other_base, Actor::System, "base", Command::ObservePrState { pr_id: "pr".into(), head: HEAD.into(), base: "release".into(), state: PrState::Open, merged_head: None });
+    report(&on_release, HEAD, MergeState::Conflicting);
+    let (_stack, stacked, above) = crate::domain_merges::tests::stacked_open("main");
+    if let Some(Ok(child)) = above.statuses.lock().unwrap().get_mut(&8) {
+        child.head_ref = "above".into();
+    }
+    for (domain, github, pr, number) in [(&other_base, &on_release, "pr", 7), (&stacked, &above, "pr-down", 8)] {
+        let git = Arc::new(ScriptedRefresher::default());
+        domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree::default()));
+        domain.ports().provide::<dyn BranchRefresher>(git.clone());
+        git.plans(builds_pushed());
+        github.verdicts.lock().unwrap().insert(number, Ok(conflicts.clone()));
+        let pr = domain.state().unwrap().pull_requests[&PrId::from(pr)].clone();
+        assert_eq!(crate::domain_verdicts::read(&**domain, github, &pr).await.unwrap(), conflicts, "{}", pr.id);
+    }
+}
+
 /// Moves pull request `pr` to another base while git is still telling which files conflict.
 struct MovesTheBase(Arc<DomainRuntime>);
 
