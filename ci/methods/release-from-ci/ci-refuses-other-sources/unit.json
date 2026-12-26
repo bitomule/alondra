@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "84417e7bd3e790c46b1a590e866763e2",
+      "fingerprint": "d4333d3d823acf975f0193d64027545c",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -15,6 +15,11 @@
           "role": "contract",
           "id": "specs/spec-engine/surface.txt",
           "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
+        {
+          "role": "implementation",
+          "id": ".github/workflows/warm-remote-cache.yml",
+          "digest": "142aa8c40686dd1a34349f7fb133d66a"
         },
         {
           "role": "implementation",
@@ -84,7 +89,7 @@
         {
           "role": "implementation",
           "id": "docs/ci.md#Pull request checks > Credentials and releases",
-          "digest": "b540d68e295de56cf344cc938c107a12"
+          "digest": "aafb09a8f20d93bd633bcfdba94b30bc"
         },
         {
           "role": "implementation",
@@ -94,7 +99,7 @@
         {
           "role": "implementation",
           "id": "docs/releasing.md",
-          "digest": "350eb0a098158f1331731a186b661c11"
+          "digest": "118bf285290788067ffd3670c0329cb3"
         },
         {
           "role": "implementation",
@@ -129,9 +134,14 @@
         {
           "role": "test",
           "id": "deploy/brew/tests/test_ci_release.py",
-          "digest": "f10087deed9ae52735afff8f9e8af8d9"
+          "digest": "3733a86fef2d0a020bdb23efa1038e11"
         }
       ]
+    },
+    {
+      "fingerprint": "84417e7bd3e790c46b1a590e866763e2",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "7770771a223b6e13eaafc415f92cd63b",
@@ -440,11 +450,6 @@
     },
     {
       "fingerprint": "0fda6cab3a8e3ee7444bf03acaf38f8b",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "d587d43bc85e3d25bd3e063061fe6dc4",
       "verdict": "met",
       "evidence": []
     }
