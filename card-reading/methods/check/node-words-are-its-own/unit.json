@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "7665f97a4ecd86e0148b9bc11b878274",
+      "fingerprint": "86aa9c8afb674252cd376ed4cb3486a3",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -50,6 +50,11 @@
           "role": "implementation",
           "id": "apple/Features/Sources/ViewsUI/ViewsUI.swift",
           "digest": "5e6edc0da3ca1ba0a76ccb6baab37f3b"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Testing/Fixtures/CardFixtures.swift",
+          "digest": "b556263e7eaf21c08eb55b7179e86871"
         },
         {
           "role": "implementation",
@@ -182,6 +187,11 @@
           "digest": "200c9d564e47ad4a9c842146f41cf60a"
         }
       ]
+    },
+    {
+      "fingerprint": "7665f97a4ecd86e0148b9bc11b878274",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "baa610df1b469bf822e47f4202aa4dea",
