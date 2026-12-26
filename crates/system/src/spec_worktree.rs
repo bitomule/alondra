@@ -634,6 +634,10 @@ impl SpecWorktrees for GitSpecWorktrees {
 mod hashes_tests;
 
 #[cfg(test)]
+#[path = "spec_sources_tests.rs"]
+mod sources_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::test_support::Directory;

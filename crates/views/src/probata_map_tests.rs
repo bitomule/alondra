@@ -85,7 +85,7 @@ fn map_of(rules: Vec<Value>) -> ProbataMap {
         ],
         files: vec![
             file(PARTIAL_FILE, None, Some("Feature: Partial refunds\n")),
-            file("specs/billing/receipts.feature", Some("Feature: Receipts\n  Old words.\n"), Some("Feature: Receipts\n  New words.\n")),
+            file("specs/billing/receipts.feature", Some("Feature: Receipts\n  Old words.\n  one\n  two\n  three\n  far\n"), Some("Feature: Receipts\n  New words.\n  one\n  two\n  three\n  far\n")),
             file("specs/probata.toml", Some("speed = \"old\"\n"), Some("speed = \"new\"\n")),
         ],
         commit: None,
@@ -102,8 +102,9 @@ pub(super) fn probata_dirs() -> SpecDirs {
 }
 
 fn proposal(map: Option<ProbataMap>) -> (SpecFiles, SpecCheck) {
-    let files: SpecFiles = [(PARTIAL_FILE.to_owned(), Some(SpecContent::Text("Feature: Partial refunds\n".into())))].into();
-    let before: SpecFiles = [(PARTIAL_FILE.to_owned(), None)].into();
+    let methods = |last: &str| Some(SpecContent::Text(format!("[method.unit]\nfar = 1\nshard = 1\nkeep = 2\nkeep = 3\nspeed = \"{last}\"\n")));
+    let files: SpecFiles = [(PARTIAL_FILE.to_owned(), Some(SpecContent::Text("Feature: Partial refunds\n".into()))), ("specs/probata.toml".to_owned(), methods("new"))].into();
+    let before: SpecFiles = [(PARTIAL_FILE.to_owned(), None), ("specs/probata.toml".to_owned(), methods("old"))].into();
     (files, SpecCheck { mode: specs::SpecMode::Committed, before, dirs: probata_dirs(), probata: map.map(Box::new), ..SpecCheck::default() })
 }
 
@@ -186,7 +187,10 @@ fn no_map(view: &View) {
 
 fn holds_the_file_as_text(view: &View) {
     let specs = view.sections.iter().find(|section| section.id == "specs").unwrap_or_else(|| panic!("no section of specs: {view:?}"));
-    assert!(serde_json::to_string(specs).unwrap().contains("partial-refunds.feature"), "{specs:?}");
+    let specs = serde_json::to_string(specs).unwrap();
+    assert!(specs.contains("Feature: Partial refunds"), "the new file is whole: {specs}");
+    assert!(specs.contains("-speed = \\\"old\\\"\\n+speed = \\\"new\\\""), "the changed one by its lines: {specs}");
+    assert!(!specs.contains("far = 1"), "lines far from a change are left out: {specs}");
 }
 
 // spec: task-specs-screen/probata-map/tree [unit]
@@ -447,13 +451,16 @@ fn a_probata_decision_reads_as_prose() {
 
 // spec: task-specs-screen/probata-map/files [unit]
 #[test]
-fn every_changed_file_of_a_probata_map_is_read_whole() {
+fn every_changed_file_of_a_probata_map_is_read() {
     let map = drawn(&waiting(), Lang::En, "card:i-1");
     let files: Vec<&MapNode> = map.nodes.iter().filter(|node| node.kind == MapKind::File).collect();
     assert_eq!(files.iter().map(|node| (node.title.as_str(), node.mark.as_ref().unwrap().word.as_str())).collect::<Vec<_>>(),
         [(PARTIAL_FILE, "new"), ("specs/billing/receipts.feature", "changed"), ("specs/probata.toml", "changed")]);
+    let new = serde_json::to_string(files[0]).unwrap();
+    assert!(new.contains("Feature: Partial refunds"), "a new file is whole: {new}");
     let receipts = serde_json::to_string(files[1]).unwrap();
-    assert!(receipts.contains("Old words.") && receipts.contains("New words."), "{receipts}");
+    assert!(receipts.contains("-  Old words.\\n+  New words.\\n   one\\n   two\\n   three\\n⋯"), "{receipts}");
+    assert!(!receipts.contains("far"), "{receipts}");
 }
 
 // spec: task-specs-screen/probata-map/delivery-states [unit]

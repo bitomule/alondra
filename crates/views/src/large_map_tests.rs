@@ -163,6 +163,18 @@ fn what_stays_the_same_keeps_its_title_and_where_it_was() {
     assert!(text.contains("-@spec:task-flow.subject-7\n+@spec:part-07.subject-7\n Feature: Subject 7"), "{text}");
 }
 
+// spec: task-specs-screen/large-maps/one-action-for-what-stays-the-same [unit]
+#[test]
+fn what_stays_the_same_does_not_repeat_the_action_that_asks_for_a_change() {
+    let map = drawn(&of_the_plan(), Lang::En);
+    let asks = |actions: &[Action]| actions.iter().filter(|action| action.label == "Request a change" && action.key.as_deref() == Some("c")).count();
+    assert_eq!(asks(&map.actions), 1);
+    let moved: std::collections::BTreeSet<String> = (0..MOVED).map(|n| format!("scenario:{}", moved_ref(n))).collect();
+    for node in &map.nodes {
+        assert_eq!(asks(&node.actions), usize::from(!moved.contains(&node.id)), "{}", node.id);
+    }
+}
+
 // spec: task-specs-screen/large-maps/spanish-words [unit]
 #[test]
 fn the_notice_of_a_shortened_map_follows_the_users_language() {

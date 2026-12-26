@@ -148,11 +148,16 @@ The prose you explained the spec with.
 
 ## 4. Send them with the plan
 
-1. `propose_specs` with `task_id`, `level`, `files` (each the whole new text of a file, a
-   mockup with its `source`, or a path alone to remove it) and, unless the level is `none`, their
-   `summary` (below). Alondra reads them with the spec engine over your worktree
-   and refuses the call with every problem by file and line: fix them all and send the whole set
-   again.
+1. `propose_specs` with `task_id`, `level`, `files` (each a path with the whole new `text` of the
+   file or its `source`, or a path alone to remove it) and, unless the level is `none`, their
+   `summary` (below). For a draft of many files, write it in the `.scratch/` folder of your
+   worktree and send each one with its `source`, never its text: Alondra reads it once, when you
+   call, and that text is what the user approves, whatever you change later. A `source` may also
+   be the spec file itself. A change holds up to 256 files and 2 MB of text; one that no screen
+   can open even shortened is refused (`specs_too_large`): propose it in parts. `spec_view` and
+   `propose_amendment` take the same files. Alondra reads them with the spec engine over your
+   worktree and refuses the call with every problem by file and line: fix them all and send the
+   whole set again.
 2. Then present the plan through plan mode. Its checklist names the scenarios each point makes
    true (`spec-engine.scenario-ids/title-change-keeps-id`), so the implementer and the validator
    tie each point to its evidence. Attach a diagram to the plan when it helps the user see how it
@@ -180,7 +185,7 @@ The specs of a plan (`propose_specs`, unless the level is `none`), a change to a
 user reads only that summary and the buttons, never the files, so write it for someone who has not
 seen the specs:
 
-1. Call `spec_view` with the files of your draft, whole, as you will send them. It returns what
+1. Call `spec_view` with the files of your draft, as you will send them. It returns what
    the spec engine sees: each behaviour and case marked new, changed (with what it held before
    under `was`) or removed, or the problems of a draft it cannot read, by file and line. Write from
    those behaviours and cases, not from the raw files.

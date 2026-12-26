@@ -75,11 +75,12 @@ impl Requests<'_> {
         items
     }
 
-    /// Puts the action that asks for a change on every node, each waiting change on its node, and
-    /// the list of them all, with the action that sends them, on the summary.
-    pub(super) fn decorate(&self, summary: &mut String, nodes: &mut [MapNode], map_actions: &mut Vec<Action>, lang: Lang) {
+    /// Puts the action that asks for a change on every node but those `without_their_own`, which
+    /// the map's asks for; each waiting change on its node, and the list of them all, with the
+    /// action that sends them, on the summary.
+    pub(super) fn decorate(&self, summary: &mut String, nodes: &mut [MapNode], map_actions: &mut Vec<Action>, without_their_own: &std::collections::BTreeSet<String>, lang: Lang) {
         let waiting = &self.task.specs.requested;
-        for node in nodes.iter_mut() {
+        for node in nodes.iter_mut().filter(|node| !without_their_own.contains(&node.id)) {
             node.actions.extend(self.ask(lang));
         }
         map_actions.extend(self.ask(lang));

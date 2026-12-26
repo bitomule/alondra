@@ -64,7 +64,8 @@ fn draw(origin: &Origin<'_>, short: bool, lang: Lang) -> SpecMap {
     let mut summary = builder.counts();
     let mut actions = vec![];
     if let Some(requests) = &requests {
-        requests.decorate(&mut summary, &mut nodes, &mut actions, lang);
+        let same = map.rules().filter(|rule| builder.shortened(rule)).map(|rule| format!("scenario:{}", text(&rule["ref"]))).collect();
+        requests.decorate(&mut summary, &mut nodes, &mut actions, &same, lang);
     }
     let stage = match &map.commit {
         Some(commit) => format!("{stage} · commit {}", commit.get(..7).unwrap_or(commit)),
@@ -512,7 +513,7 @@ impl Builder<'_> {
         let fenced = |text: &str| format!("````\n{}\n````", text.trim_end());
         let whole = |label: &str, text: &str| MapBlock::Text { text: format!("**{label}**\n\n{}", fenced(text)), mark: None };
         match (file.before.as_deref(), file.text.as_deref()) {
-            (Some(before), Some(text)) => found.blocks.push(MapBlock::Text { text: fenced(&spec_diff::changed_lines(before, text, lang)), mark: None }),
+            (Some(before), Some(text)) => found.blocks.push(MapBlock::Text { text: fenced(&spec_diff::changed_lines(before, text)), mark: None }),
             (before, text) => {
                 found.blocks.extend(text.map(|text| whole(t!(lang, "Now", "Ahora"), text)));
                 found.blocks.extend(before.map(|text| whole(t!(lang, "Before", "Antes"), text)));

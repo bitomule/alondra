@@ -252,7 +252,7 @@ impl<'a> Changes<'a> {
                     };
                     let body = match content {
                         Some(SpecContent::Mockup(image)) => format!("![{path}]({})", image.route()),
-                        _ if self.dirs.probata => probata_text(text, self.before.get(path).and_then(Option::as_ref).and_then(SpecContent::text), lang),
+                        _ if self.dirs.probata => probata_text(text, self.before.get(path).and_then(Option::as_ref).and_then(SpecContent::text)),
                         Some(SpecContent::Text(text)) => fence(text),
                         None => String::new(),
                     };
@@ -265,9 +265,9 @@ impl<'a> Changes<'a> {
 }
 
 /// A file Probata reads as text: a new or removed one whole, a changed one by its changed lines.
-fn probata_text(text: Option<&str>, before: Option<&str>, lang: Lang) -> String {
+fn probata_text(text: Option<&str>, before: Option<&str>) -> String {
     match (before, text) {
-        (Some(before), Some(text)) if before != text => fence(&spec_diff::changed_lines(before, text, lang)),
+        (Some(before), Some(text)) if before != text => fence(&spec_diff::changed_lines(before, text)),
         _ => text.or(before).map(fence).unwrap_or_default(),
     }
 }
@@ -749,7 +749,7 @@ fn decision_specs(task: &Task, id: &str, card: &Interaction, context: &RenderCon
     }
     let answer = task.specs.decisions.iter().find(|answer| answer.id == id && answer.card == card.id).ok_or(BuildError::NotFound)?;
     if let Some(map) = answer.probata.as_deref() {
-        let items = map.files.iter().map(|file| commentable(format!("**`{}`**\n\n{}", file.path, probata_text(file.text.as_deref(), file.before.as_deref(), context.lang)))).collect();
+        let items = map.files.iter().map(|file| commentable(format!("**`{}`**\n\n{}", file.path, probata_text(file.text.as_deref(), file.before.as_deref())))).collect();
         return Ok((items, Some(Drawn::Probata(plain_probata_map(map, stage, context)))));
     }
     let approved = approved.ok_or(BuildError::NotFound)?;
