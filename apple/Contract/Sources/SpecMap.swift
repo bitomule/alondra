@@ -75,16 +75,20 @@ public struct MapLane: Codable, Equatable, Sendable {
 public struct MapRequestedChange: Codable, Equatable, Sendable {
     public var label: String
     public var text: String
+    /// The passage it is on, or the title that is left of an element that is gone. A change on a node
+    /// has none: it is on that node.
+    public var about: String?
     /// The element it is about is no longer in the map.
     public var orphaned: Bool
     public var actions: [Action]
-    public init(label: String, text: String, orphaned: Bool = false, actions: [Action] = []) {
-        self.label = label; self.text = text; self.orphaned = orphaned; self.actions = actions
+    public init(label: String, text: String, about: String? = nil, orphaned: Bool = false, actions: [Action] = []) {
+        self.label = label; self.text = text; self.about = about; self.orphaned = orphaned; self.actions = actions
     }
-    private enum CodingKeys: String, CodingKey { case label, text, orphaned, actions }
+    private enum CodingKeys: String, CodingKey { case label, text, about, orphaned, actions }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         label = try c.decode(String.self, forKey: .label); text = try c.decode(String.self, forKey: .text)
+        about = try c.decodeIfPresent(String.self, forKey: .about)
         orphaned = try c.decodeIfPresent(Bool.self, forKey: .orphaned) ?? false
         actions = try c.decodeOfferedActions(forKey: .actions)
     }

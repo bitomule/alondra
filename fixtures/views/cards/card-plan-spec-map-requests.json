@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:i-1",
   "client": "ios",
-  "version": "v3402b943c05ba8b7",
+  "version": "vc20972e87c321bc5",
   "cursor": "cursor-1",
   "title": "Body 0",
   "status": {
@@ -243,6 +243,7 @@
                   "type": "requested",
                   "label": "Your request · Point 2: keep the ledger in sync",
                   "text": "Split this point in two",
+                  "about": "Point 2: keep the ledger in sync",
                   "actions": [
                     {
                       "id": "requested_change:t-1@1~edit-c3",
@@ -281,6 +282,7 @@
                   "type": "requested",
                   "label": "Your request · A refund cancelled halfway",
                   "text": "Cover this one again",
+                  "about": "A refund cancelled halfway",
                   "orphaned": true,
                   "actions": [
                     {

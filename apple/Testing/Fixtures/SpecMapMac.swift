@@ -248,11 +248,11 @@ final class SpecMapMac: @unchecked Sendable {
         if !elements.isEmpty { blocks.append(["type": "lines", "label": spanish ? "Cambios pedidos" : "Requested changes", "lines": lines(elements)]) }
         if !passages.isEmpty { blocks.append(["type": "lines", "label": spanish ? "En el plan" : "In the plan", "lines": lines(passages)]) }
         return blocks + waiting.filter { !present.contains($0.element) }.enumerated().map { index, request in
-            block(request, label: "\(spanish ? "Tu petición" : "Your request") · \(request.title)", orphaned: isOrphaned(request, present), withKeys: index == 0)
+            block(request, label: "\(spanish ? "Tu petición" : "Your request") · \(request.title)", about: request.title, orphaned: isOrphaned(request, present), withKeys: index == 0)
         }
     }
 
-    private func block(_ request: Request, label: String, orphaned: Bool, withKeys: Bool) -> Object {
+    private func block(_ request: Request, label: String, about: String? = nil, orphaned: Bool, withKeys: Bool) -> Object {
         let templates = exampleNodes().flatMap { Self.list($0["blocks"]) }.first { $0["type"] as? String == "requested" }.map { Self.list($0["actions"]) } ?? []
         let actions = zip(templates, ["edit-", "rm-"]).map { template, kind -> Object in
             var action = template
@@ -261,6 +261,7 @@ final class SpecMapMac: @unchecked Sendable {
             return action
         }
         var block: Object = ["type": "requested", "label": label, "text": request.text, "actions": takesRequests ? actions : []]
+        if let about { block["about"] = about }
         if orphaned { block["orphaned"] = true }
         return block
     }

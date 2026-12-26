@@ -58,7 +58,7 @@ impl Requests<'_> {
         Some(action)
     }
 
-    fn block(&self, change: &RequestedChange, label: String, with_keys: bool, lang: Lang) -> MapBlock {
+    fn block(&self, change: &RequestedChange, label: String, about: Option<String>, with_keys: bool, lang: Lang) -> MapBlock {
         let mut edit = self.action(&format!("edit-{}", change.id), t!(lang, "Edit the request", "Editar la petición"), "E", Style::Secondary);
         if let Some(edit) = &mut edit {
             edit.input = Input::Text { placeholder: t!(lang, "What should change?", "¿Qué debería cambiar?").into(), required: true, multiline: true, secret: false };
@@ -67,7 +67,7 @@ impl Requests<'_> {
         if !with_keys {
             edit.iter_mut().chain(remove.iter_mut()).for_each(|action| action.key = None);
         }
-        MapBlock::Requested { label, text: change.text.clone(), orphaned: change.orphaned, actions: edit.into_iter().chain(remove).collect() }
+        MapBlock::Requested { label, text: change.text.clone(), about, orphaned: change.orphaned, actions: edit.into_iter().chain(remove).collect() }
     }
 
     /// Puts the action that asks for a change on every node, each waiting change on its node, and
@@ -88,7 +88,7 @@ impl Requests<'_> {
             match home.and_then(|id| nodes.iter_mut().find(|node| node.id == id)) {
                 Some(node) => {
                     let first = !node.blocks.iter().any(|block| matches!(block, MapBlock::Requested { .. }));
-                    node.blocks.push(self.block(change, t!(lang, "Your request", "Tu petición").into(), first, lang));
+                    node.blocks.push(self.block(change, t!(lang, "Your request", "Tu petición").into(), None, first, lang));
                 }
                 None => homeless.push(change),
             }
@@ -115,7 +115,7 @@ impl Requests<'_> {
         let mut keyed = !first.blocks.iter().any(|block| matches!(block, MapBlock::Requested { .. }));
         for change in homeless {
             let label = format!("{} · {}", t!(lang, "Your request", "Tu petición"), change.title);
-            first.blocks.push(self.block(change, label, std::mem::take(&mut keyed), lang));
+            first.blocks.push(self.block(change, label, Some(change.title.clone()), std::mem::take(&mut keyed), lang));
         }
     }
 }

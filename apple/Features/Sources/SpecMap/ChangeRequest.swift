@@ -54,19 +54,13 @@ extension SpecMap {
     }
 
     /// The changes the daemon says wait to be sent, in the order it lists their nodes. A passage and
-    /// an element that is gone have no node: the daemon puts them on the summary, whose lines say
-    /// what each is about.
+    /// an element that is gone have no node: the daemon puts them on the summary and says what each
+    /// is about.
     var requests: [ChangeRequest] {
-        var unplaced = summaryNode?.blocks.flatMap { block -> [MapLine] in
-            if case .lines(_, let lines) = block { lines.filter { $0.node == nil && $0.detail != nil } } else { [] }
-        } ?? []
-        return nodes.flatMap { node in
+        nodes.flatMap { node in
             node.blocks.compactMap { block -> ChangeRequest? in
                 guard case .requested(let change) = block, let id = change.id else { return nil }
-                let line = node.kind == .summary
-                    ? unplaced.firstIndex { change.orphaned ? $0.detail?.hasSuffix(change.text) == true : $0.detail == change.text }
-                    : nil
-                let subject: ChangeRequest.Subject = switch line.map({ unplaced.remove(at: $0).text }) {
+                let subject: ChangeRequest.Subject = switch change.about {
                 case .some(let title): change.orphaned ? .gone(title) : .passage(title)
                 case nil: .node(node.id)
                 }
