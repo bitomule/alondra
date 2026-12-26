@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9adffa141269f142bd160b87732a0947",
+      "fingerprint": "42fdce380cf7fe154549031ff2eb8351",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/spec_actions.rs",
-          "digest": "d4863d1f2f5e706b4dcd2cf1372582a3"
+          "digest": "5b8d0a09ddf974b933e61b32db047678"
         },
         {
           "role": "implementation",
@@ -84,7 +84,7 @@
         {
           "role": "implementation",
           "id": "tools/sandbox/src/journey/specs_split.rs",
-          "digest": "b663bd4ab9e28ff056ff53ecc0d4b07c"
+          "digest": "2a0c717d546e3596a9de71a208011329"
         },
         {
           "role": "meaning",
@@ -107,6 +107,11 @@
           "digest": "b7a2aa3799785cf087d16af7d8a42cc0"
         }
       ]
+    },
+    {
+      "fingerprint": "9adffa141269f142bd160b87732a0947",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "25328e543a7e1a53f3b2dbe1fce254cb",
