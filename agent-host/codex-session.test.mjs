@@ -12,6 +12,7 @@ import { failedAdoptedHost } from './codex-host-failure.mjs';
 import { codexVetoCases } from './codex-veto-cases.mjs';
 import { NODE_VETO_HOOK_ARGUMENT } from './codex-veto.js';
 import { WALK_REFUSAL } from './node-veto.js';
+import './edit-notice-codex-cases.mjs';
 
 function fixture(t, options = {}) {
   const home = mkdtempSync(join(tmpdir(), 'alondra-codex-'));
