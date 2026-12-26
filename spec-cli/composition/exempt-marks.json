@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "b70f91b58ec0bdf86147387233a1a24a",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-cli/exempt-marks/exempt-file-without-marks",
+          "digest": "0c2a6712bbd18e17945325a044460a554448d6965ba1ad81a99c43a1f757a12d"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/exempt-marks/refused-with-file-component-and-rule",
+          "digest": "4601bbb67e9e565b25b2177bbfa95936ea9401ad197c26bd1f13f29abfbb787e"
+        },
+        {
+          "role": "child",
+          "id": "spec-cli/exempt-marks/run-and-record-refuse-too",
+          "digest": "91554cfcd5042c117c34e3799374af6deda4bb40ac9844651996fa73ec11fb03"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "3d01ada8aedc7e60da6f7c473d7c8229bcc08e5a6a62119606a00f64656e8edf"
+        }
+      ]
+    }
+  ]
+}
