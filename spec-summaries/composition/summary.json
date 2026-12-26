@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "13cfe4e3f223545c2bc6bfc21053fd4a",
+      "fingerprint": "d7be3e6cef77d931ab97a49557e2cf15",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "child",
           "id": "spec-summaries/summary/guidance",
-          "digest": "4ce9823c8381c86139dd6a5800d5d314a0a8b01fc2ce6a38cc4f979edc719419"
+          "digest": "2fd59b71ede27672ec52d5fa0d973364fa2bcd5b396c7ccc9d2703413654dff6"
         },
         {
           "role": "child",
@@ -33,13 +33,23 @@
         },
         {
           "role": "child",
+          "id": "spec-summaries/summary/no-specs-need-none",
+          "digest": "7b3a97476a7f43f38fbb73c0b4d94aa516d5eb3dc4ac9fd7ce1eda4f15b96160"
+        },
+        {
+          "role": "child",
           "id": "spec-summaries/summary/old-changes-read",
           "digest": "f699504e7ac8bec232ccf850dc336aadf2b5c497871ba14e2570c5e98c3b661d"
         },
         {
           "role": "child",
+          "id": "spec-summaries/summary/plan-keeps-it",
+          "digest": "b60ea3350ad42f624378e91552ac3a70ad06595758421be36472bf688450c007"
+        },
+        {
+          "role": "child",
           "id": "spec-summaries/summary/required",
-          "digest": "a804a04cad8122a9d00ebc285046249b51123dd0a07ffe19c10cc65401a105c7"
+          "digest": "6b3fa09f64dda861a7ba7a0f60893ccd6542210695541f23d9695da03cdbf615"
         },
         {
           "role": "child",
@@ -51,7 +61,12 @@
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "13cfe4e3f223545c2bc6bfc21053fd4a",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
