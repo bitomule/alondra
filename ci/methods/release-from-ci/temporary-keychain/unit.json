@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "06db05e77b64250dcc5394944220a27f",
+      "fingerprint": "03d1bbd818eccb801fa1808d68420a2d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": ".gitignore",
-          "digest": "8eb8022c6d141bb12f9cdc01dc69b0d1"
+          "digest": "9d46057152eefe6a87f2895c6911b417"
         },
         {
           "role": "implementation",
@@ -84,7 +84,7 @@
         {
           "role": "implementation",
           "id": "docs/building-from-source.md#Building Alondra from source",
-          "digest": "13798fc054cf9f21acbf2eb2003af54a"
+          "digest": "c29fa2ae4ec8e90065ea9e7fd1e9af55"
         },
         {
           "role": "implementation",
@@ -137,6 +137,11 @@
           "digest": "38803e96d9dca266b0fc733fffdc1712"
         }
       ]
+    },
+    {
+      "fingerprint": "06db05e77b64250dcc5394944220a27f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "55ac0a30e8a1e62f20654e9693469cad",
@@ -445,11 +450,6 @@
     },
     {
       "fingerprint": "1167ef5ff4763e340591355d33a0aa6e",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "f54bff23e61b2cbc7f422fe46331f3f5",
       "verdict": "met",
       "evidence": []
     }
