@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "5235d5d3fa66994c5caeb46ab7a759c1",
-      "verdict": "unmet",
+      "fingerprint": "7c1b4372da8ff02ea66508b02180b187",
+      "verdict": "met",
       "evidence": [],
       "inputs": [
         {
@@ -23,13 +23,18 @@
         },
         {
           "role": "child",
+          "id": "github-reads/delivery-reads/earlier-merge-answer-never-counts",
+          "digest": "37cee883945be4066c0ee1be5f14e31a74fb2e12435bbf5d634f411be2f287f8"
+        },
+        {
+          "role": "child",
           "id": "github-reads/delivery-reads/nothing-read-before-counts",
           "digest": "7889446e9f40f86d9ceaea827ba8d36d0310ba40873490d4e62ddaab54d48652"
         },
         {
           "role": "child",
           "id": "github-reads/delivery-reads/one-read-for-every-check",
-          "digest": "145f083e64c58277cf5429caf62b7f7b83d1ecef3f095a8bf817a14bbcb7a490"
+          "digest": "e16f402b5fa6a44847a34d338d8ecdd7ebd9715ffe8f5917d0f64dfd26bea371"
         },
         {
           "role": "parent",
@@ -37,6 +42,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "5235d5d3fa66994c5caeb46ab7a759c1",
+      "verdict": "unmet",
+      "evidence": []
     }
   ]
 }
