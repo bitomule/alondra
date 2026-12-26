@@ -707,7 +707,10 @@ class WorkflowTests(unittest.TestCase):
         self.jobs = self.workflow['jobs']
 
     def triggered_by(self, event):
-        return [job for job in self.jobs.values() if event in job['if']]
+        def first_attempt(job):
+            return first_attempt(self.jobs[job['needs']]) if 'needs' in job else job
+
+        return [job for job in self.jobs.values() if event in first_attempt(job)['if']]
 
     # spec: ci/release-from-ci/workflow-shape [unit]
     def test_the_triggers_are_a_dispatch_with_its_inputs_and_pull_requests_to_the_release_files(self):
@@ -718,19 +721,21 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(triggers['pull_request']['paths'], ['.github/workflows/release.yml', 'deploy/brew/**'])
 
     # spec: ci/release-from-ci/workflow-shape [unit]
-    def test_the_pull_request_job_has_no_environment_no_secret_and_a_dry_run(self):
-        [job] = self.triggered_by('pull_request')
-        self.assertNotIn('environment', job)
-        self.assertNotIn('secrets.', json.dumps(job))
-        self.assertNotIn('secrets[', json.dumps(job))
-        commands = ' '.join(step.get('run', '') for step in job['steps'])
-        self.assertIn('ci-release.py', commands)
-        self.assertIn('--dry-run', commands)
+    def test_the_pull_request_jobs_have_no_environment_no_secret_and_a_dry_run(self):
+        for job in self.triggered_by('pull_request'):
+            self.assertNotIn('environment', job)
+            self.assertNotIn('secrets.', json.dumps(job))
+            self.assertNotIn('secrets[', json.dumps(job))
+            self.assertEqual(job['permissions'], {'contents': 'read'})
+            commands = ' '.join(step.get('run', '') for step in job['steps'])
+            self.assertIn('ci-release.py', commands)
+            self.assertIn('--dry-run', commands)
 
     # spec: ci/release-from-ci/workflow-shape [unit]
     def test_secrets_are_read_only_by_the_release_job_in_its_environment_on_dispatch(self):
         holders = {name: job for name, job in self.jobs.items() if 'secrets.' in json.dumps(job)}
         [(name, job)] = holders.items()
+        self.assertEqual(self.triggered_by('workflow_dispatch'), [job])
         self.assertEqual(job['environment'], 'release')
         self.assertEqual(job['if'], "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'")
         given = {}
@@ -745,19 +750,37 @@ class WorkflowTests(unittest.TestCase):
     # spec: ci/release-from-ci/workflow-shape [unit]
     def test_only_the_release_job_may_write_and_runs_of_a_version_queue(self):
         self.assertEqual(self.workflow['permissions'], {'contents': 'read'})
-        [dry_run], [release_job] = self.triggered_by('pull_request'), self.triggered_by('workflow_dispatch')
-        self.assertEqual(dry_run['permissions'], {'contents': 'read'})
+        [release_job] = self.triggered_by('workflow_dispatch')
         self.assertEqual(release_job['permissions'], {'contents': 'write'})
-        self.assertEqual(len(self.jobs), 2)
+        self.assertEqual(len(self.triggered_by('pull_request')), len(self.jobs) - 1)
         concurrency = self.workflow['concurrency']
         self.assertIs(concurrency['cancel-in-progress'], False)
         self.assertIn('inputs.version', concurrency['group'])
 
     # spec: ci/release-from-ci/workflow-shape [unit]
-    def test_both_jobs_check_out_one_commit_and_keep_no_credential(self):
+    def test_every_job_checks_out_one_commit_and_keeps_no_credential(self):
         for name, job in self.jobs.items():
             [checkout] = [step for step in job['steps'] if step.get('uses', '').startswith('actions/checkout@')]
             self.assertEqual(checkout['with'], {'fetch-depth': 1, 'persist-credentials': False}, name)
+
+    # spec: ci/release-from-ci/no-machine-tries-again [unit]
+    def test_a_job_that_got_no_machine_is_tried_again_at_most_three_times(self):
+        for workflow, first in (('release.yml', 'dry-run'), ('warm-remote-cache.yml', 'warm')):
+            with self.subTest(workflow=workflow):
+                jobs = json.loads((REPO_ROOT / '.github/workflows' / workflow).read_text())['jobs']
+                attempts = [first, f'{first}-2', f'{first}-3']
+                self.assertEqual([name for name in jobs if name.startswith(first)], attempts)
+                shared = [{key: value for key, value in jobs[name].items() if key not in ('name', 'needs', 'if')}
+                          for name in attempts]
+                self.assertEqual(shared[1:], shared[:-1])
+                marker = jobs[first]['steps'][0]
+                self.assertEqual(marker['run'], 'echo started=true >> "$GITHUB_OUTPUT"')
+                self.assertEqual(jobs[first]['outputs'], {'started': f'${{{{ steps.{marker["id"]}.outputs.started }}}}'})
+                self.assertNotIn('needs', jobs[first])
+                for before, name in zip(attempts, attempts[1:]):
+                    self.assertEqual(jobs[name]['needs'], before)
+                    self.assertEqual(jobs[name]['if'], f"!cancelled() && needs.{before}.result != 'skipped' "
+                                                       f"&& needs.{before}.outputs.started != 'true'")
 
 
 if __name__ == '__main__':
