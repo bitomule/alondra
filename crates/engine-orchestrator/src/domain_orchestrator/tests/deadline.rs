@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! What a task waits for from the orchestrator has no deadline: a stopped node's case is reminded
 //! when a turn of the orchestrator ends handled with it unsettled, and settled by Alondra when the
 //! turn that read the reminder ends too. A busy or failing orchestrator ends no such turn, however

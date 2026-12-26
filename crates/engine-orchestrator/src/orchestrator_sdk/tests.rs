@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! Orchestrator batches through the real SDK host: the pinned Node host with the official SDK and
 //! a fake native Claude that answers each prompt as its marker says. A held turn waits on a FIFO
 //! the test writes, never on a clock.

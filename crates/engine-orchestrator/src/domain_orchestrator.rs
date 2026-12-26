@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! The orchestrator executor: one durable inbox batch per print-mode
 //! Claude invocation of `mcp-orchestrator`, with a bearer bound to this
 //! execution. The batch is claimed from the domain outbox before Claude runs

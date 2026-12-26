@@ -1,3 +1,4 @@
+// implements: session-recovery
 use super::testing::{Fixture, fixture};
 use super::*;
 use alondra_domain_model::LaunchPlan;

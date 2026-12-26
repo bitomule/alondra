@@ -1,3 +1,4 @@
+// implements: session-recovery
 use super::testing::{Fixture, fixture};
 use super::*;
 

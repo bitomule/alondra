@@ -1,3 +1,4 @@
+// implements: session-recovery
 use super::*;
 
 impl Executor {
