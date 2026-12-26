@@ -11,7 +11,8 @@ bazelisk and the `ci` configuration from the pull request's own tree, at the Rus
 repository's Bazel configuration pins, and runs `alondra-spec validate`.
 That command runs no test and writes nothing: it passes only when every suite and judgment the specs
 list is recorded as valid for the tree. Nothing of musts is downloaded or run. The job reads the
-repository and nothing else: no secret, no publication.
+repository and publishes nothing. A branch of this repository, and a manual run, also get a key that
+reads the remote cache; a pull request from a fork gets no secret.
 
 The `ci` and `release` configurations set `--lockfile_mode=error`: a dependency change that does not
 commit its `MODULE.bazel.lock` ends that build with an error. A local build updates the lock.
@@ -20,15 +21,31 @@ Raising the version reopens no result: the files that hold it count for no check
 Probata the code builds on is pinned in the manifest of each crate that uses it, so changing it
 validates those crates' specs again.
 
+## BuildBuddy in GitHub Actions
+<!-- section: ci.buildbuddy-overview explains: ci.buildbuddy, decision:ci-secrets-live-in-protected-environments -->
+
+The check of a pull request reads BuildBuddy's remote cache and cannot write to it. A cache filled on
+macOS holds nothing a Linux runner can use, so the workflow `Warm remote cache` also builds
+`alondra-spec` on Linux after each merge into main. When BuildBuddy does not answer, the check builds
+without it.
+
+That check, the warming and the release send what they build and test to BuildBuddy, marked as CI with
+the commit and the repository. The report is sent in the background and one that cannot be sent never
+fails a workflow. It holds the command line, the names and values of the environment variables Bazel
+was started with, the output and the result of each target, but no file. That is why the key is never
+in Bazel's environment or options: a credential helper reads it from a file that the job deletes.
+BuildBuddy shows those reports only to the members of the organization.
+
 ## What a workflow may do
 <!-- section: ci.workflow-policy-overview explains: ci.workflow-policy, decision:ci-secrets-live-in-protected-environments -->
 
 A test reads every workflow and composite action of the repository and refuses the ones that could
-leak a secret. A job uses a secret only when it names the environment `release` or `cache-warm`,
-which GitHub gives only to the branches and tags each accepts. The triggers `pull_request_target`
-and `workflow_run` are refused, because they run with the repository's rights on somebody else's
-code. Every action is pinned to a full commit. Every workflow declares read-only permissions, and
-only a job in `release` may add a write permission, by name.
+leak a secret. A job uses a secret only when it names the environment `release`, `cache-warm` or
+`pull-request`, which GitHub gives only to the branches and tags each accepts. Pull requests reach only
+the last one, and the test accepts a single secret in it: the key that reads the remote cache. The
+triggers `pull_request_target` and `workflow_run` are refused, because they run with the repository's
+rights on somebody else's code. Every action is pinned to a full commit. Every workflow declares
+read-only permissions, and only a job in `release` may add a write permission, by name.
 
 The workflows, the release scripts, the CI tools and the files that choose Bazel and its
 dependencies have a code owner in `.github/CODEOWNERS`.
