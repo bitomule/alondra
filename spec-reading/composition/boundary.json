@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "32a7b831effcc7aefb52a4b0f0d16285",
+      "fingerprint": "e1ba70dfda3ebf62c577d4643bff8eee",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
-          "id": "spec-reading/boundary/depends-only-on-the-engine-and-the-spec-commands",
-          "digest": "02951a8588fc76a7e2e738da0d53cc19b38cba77ca8b0292184db054a390f234"
+          "id": "spec-reading/boundary/uses-no-code-of-the-parts-that-read-through-it",
+          "digest": "e0a2f092f37b12a796973db219fb1b530d0fda2d07fd35a4211edbc9e7e0335d"
         },
         {
           "role": "parent",
@@ -17,6 +17,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "32a7b831effcc7aefb52a4b0f0d16285",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "7f76e9a82b6632cf0abb0b6b271ad40c",
