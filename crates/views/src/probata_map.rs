@@ -15,6 +15,7 @@ use super::{
 use alondra_view_model::MAP_BYTES;
 use alondra_domain_model::{ProbataFile, ProbataMap, SpecContent};
 use serde_json::Value;
+use std::collections::HashMap;
 
 pub(super) struct Origin<'a> {
     pub map: &'a ProbataMap,
@@ -41,7 +42,7 @@ pub(super) fn bytes(map: &SpecMap) -> usize {
 fn draw(origin: &Origin<'_>, short: bool, lang: Lang) -> SpecMap {
     let Origin { map, stage, warning, summary_actions, requests } = origin;
     let (map, stage, warning, summary_actions) = (*map, stage.clone(), warning.clone(), summary_actions.clone());
-    let builder = Builder { map, lang, short };
+    let builder = Builder::new(map, lang, short);
     let components = builder.components();
     let mut nodes = vec![builder.summary(&components, warning, summary_actions)];
     if !components.is_empty() {
@@ -64,7 +65,7 @@ fn draw(origin: &Origin<'_>, short: bool, lang: Lang) -> SpecMap {
     let mut summary = builder.counts();
     let mut actions = vec![];
     if let Some(requests) = &requests {
-        let same = map.rules().filter(|rule| builder.shortened(rule)).map(|rule| format!("scenario:{}", text(&rule["ref"]))).collect();
+        let same = builder.rules.iter().filter(|rule| builder.shortened(rule)).map(|rule| format!("scenario:{}", text(&rule["ref"]))).collect();
         requests.decorate(&mut summary, &mut nodes, &mut actions, &same, lang);
     }
     let stage = match &map.commit {
@@ -148,9 +149,33 @@ struct Builder<'a> {
     map: &'a ProbataMap,
     lang: Lang,
     short: bool,
+    /// The rules of the map and, by their reference, what is right under each one and what was read
+    /// of it: a large map holds more than a thousand, too many to look through once per rule.
+    rules: Vec<&'a Value>,
+    children: HashMap<&'a str, Vec<&'a Value>>,
+    reads: HashMap<&'a str, &'a Value>,
 }
 
-impl Builder<'_> {
+impl<'a> Builder<'a> {
+    fn new(map: &'a ProbataMap, lang: Lang, short: bool) -> Self {
+        let rules: Vec<&Value> = map.rules().collect();
+        let mut children: HashMap<&str, Vec<&Value>> = HashMap::new();
+        for &rule in &rules {
+            if let Some(parent) = rule["parent"].as_str() {
+                children.entry(parent).or_default().push(rule);
+            }
+        }
+        let mut reads = HashMap::new();
+        for read in map.graph.iter().filter(|read| read["change"] != "removed") {
+            reads.entry(text(&read["ref"])).or_insert(read);
+        }
+        Self { map, lang, short, rules, children, reads }
+    }
+
+    fn children_of(&self, reference: &str) -> &[&'a Value] {
+        self.children.get(reference).map_or(&[], Vec::as_slice)
+    }
+
     fn change(&self, value: &Value, feminine: bool) -> MapMark {
         let lang = self.lang;
         let word = |one: &str, other: &str| if feminine { other.to_owned() } else { one.to_owned() };
@@ -171,7 +196,7 @@ impl Builder<'_> {
     /// The components Probata lists, and those only a removed item names.
     fn components(&self) -> Vec<String> {
         let mut found: Vec<String> = self.map.views["components"].as_array().into_iter().flatten().map(|component| text(&component["id"]).to_owned()).collect();
-        for view in self.map.rules().chain(self.map.decisions()) {
+        for view in self.rules.iter().copied().chain(self.map.decisions()) {
             let component = text(&view["component"]).to_owned();
             if !found.contains(&component) {
                 found.push(component);
@@ -204,9 +229,9 @@ impl Builder<'_> {
         }
     }
 
-    fn descendants<'b>(&'b self, reference: &'b str) -> Vec<&'b Value> {
-        self.map.rules().filter(|rule| rule["parent"] == reference)
-            .flat_map(|child| std::iter::once(child).chain(self.descendants(text(&child["ref"])))).collect()
+    fn descendants(&self, reference: &str) -> Vec<&'a Value> {
+        self.children_of(reference).iter()
+            .flat_map(|child| std::iter::once(*child).chain(self.descendants(text(&child["ref"])))).collect()
     }
 
     /// A spec or scenario that is new or removed as a whole says only that.
@@ -219,7 +244,7 @@ impl Builder<'_> {
     }
 
     fn component_mark(&self, id: &str) -> MapMark {
-        let under: Vec<&Value> = self.map.rules().filter(|rule| rule["component"] == id).collect();
+        let under: Vec<&Value> = self.rules.iter().copied().filter(|rule| rule["component"] == id).collect();
         self.with_under(self.change(&self.component_view(id)["change"], false), &under)
     }
 
@@ -274,7 +299,7 @@ impl Builder<'_> {
         if !depends.is_empty() {
             component.blocks.push(MapBlock::Facts { items: vec![MapFact { label: t!(lang, "Depends on", "Depende de").into(), value: depends.join(", "), mark: None, node: None }] });
         }
-        let specs: Vec<&Value> = self.map.rules().filter(|rule| rule["component"] == id && rule["parent"].is_null()).collect();
+        let specs: Vec<&Value> = self.rules.iter().copied().filter(|rule| rule["component"] == id && rule["parent"].is_null()).collect();
         if !specs.is_empty() {
             let lines = specs.iter().map(|spec| self.line(spec)).collect();
             component.blocks.push(MapBlock::Lines { label: Some("Specs".into()), lines });
@@ -305,7 +330,7 @@ impl Builder<'_> {
         if rule["change"] == "removed" {
             return None;
         }
-        self.map.graph.iter().find(|read| read["ref"] == rule["ref"] && read["change"] != "removed")
+        self.reads.get(text(&rule["ref"])).copied()
     }
 
     fn state(&self, rule: &Value) -> Option<SheetLine> {
@@ -330,7 +355,7 @@ impl Builder<'_> {
         let lang = self.lang;
         let reference = text(&rule["ref"]);
         let spec = rule["parent"].is_null();
-        let children: Vec<&Value> = self.map.rules().filter(|child| child["parent"] == reference).collect();
+        let children = self.children_of(reference);
         let mut found = node(Self::node_of(rule), Some(parent), if spec { MapKind::Spec } else { MapKind::Scenario }, text(&rule["title"]));
         found.mark = Some(self.rule_mark(rule));
         found.state = self.state(rule);
