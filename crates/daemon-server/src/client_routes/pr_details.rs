@@ -414,6 +414,12 @@ impl super::Client {
         {
             return Merge::Clean;
         }
+        self.ask_merge_state(pr, head, attempts, pause).await
+    }
+
+    /// `merge_state` without trusting an answer read before this call: a presentation counts only
+    /// what is read for it.
+    async fn ask_merge_state(&self, pr: &PullRequest, head: &str, attempts: usize, pause: Duration) -> Merge {
         let view = self.pr_view();
         let url = alondra_engine_ports::github::pr_url(&pr.host, &pr.repository, pr.number);
         for attempt in 0..attempts {
@@ -457,7 +463,7 @@ impl super::Client {
             if *head != pr.head {
                 continue;
             }
-            if self.merge_state(pr, head, PRESENT_ATTEMPTS, PRESENT_PAUSE).await == Merge::Conflicts
+            if self.ask_merge_state(pr, head, PRESENT_ATTEMPTS, PRESENT_PAUSE).await == Merge::Conflicts
                 && !self.conflicts_only_in_derived_files(&state, &pr.task_id, pr).await
             {
                 return Err(conflicts_refusal(&state, task_id, pr));
@@ -1320,6 +1326,20 @@ mod tests {
         assert!(accepted.conflicts && accepted.matches_revision(&pr.head, &pr.base));
         assert_eq!(accepted.observed_at, Some(61_000));
         assert_eq!(client.domain.state(), state);
+    }
+
+    // spec: github-reads/delivery-reads/earlier-merge-answer-never-counts [unit]
+    #[tokio::test]
+    async fn freshness_recent_clean_read_before_a_presentation_does_not_hide_a_conflict() {
+        let (_home, client, pr) = foreground_fixture();
+        let clock = cache_clock(&client.details);
+        let source = std::sync::Arc::new(CacheView::new(Some("CONFLICTING")));
+        client.use_pr_view(source.clone());
+        cached_clean(&client, &pr);
+        clock.store(21_000, std::sync::atomic::Ordering::SeqCst);
+        let result = client.verify_presentation(&foreground_presentation(&pr)).await;
+        assert_eq!(result.unwrap_err().code, "pr_conflicts");
+        assert_eq!(source.metrics().0, 1, "the presentation asked GitHub instead of trusting the read of 20 s before");
     }
 
     #[tokio::test]
