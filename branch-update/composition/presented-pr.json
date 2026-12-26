@@ -2,39 +2,39 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ab5cab30a0571fea65bdf4e84608c67e",
-      "verdict": "met",
+      "fingerprint": "37c074ad952f376556ffba4bf41e1dbd",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "branch-update/presented-pr/behind-delivered-as-is",
-          "digest": "794c87a02ee740cf360cea8e4668c02ad4c96446aa526ae16a4cb615347c6963"
+          "digest": "b51c9ce6a0a982ee6114a3530a2549bdcf92c3757c036defebccbb5a70bb649f"
         },
         {
           "role": "child",
           "id": "branch-update/presented-pr/expired-are-listed",
-          "digest": "c66bbb5ed3972ecc9499819df29a0dea1b369e3010a761535166f70fd6d3da02"
+          "digest": "32d70e0028f92d9cc390072dbac9a0dede2bc95979500eed2cd584834e9fd327"
         },
         {
           "role": "child",
           "id": "branch-update/presented-pr/only-ledgers-brought-up-to-date",
-          "digest": "68b4f4eb544c423a9ed0a33f7c69961d938e3cd4694a9a66b4ce6e6e38cd2c84"
+          "digest": "748d4b3c36202c95f5f861b118bb4f509162af396400bef7ce14d2f9c24cb19f"
         },
         {
           "role": "child",
           "id": "branch-update/presented-pr/presenting-again-is-delivered",
-          "digest": "bfe75382b4bf361ef8d1bd56ae9235018bd37fc10ac025781d8a9a0d7252f3f4"
+          "digest": "0af001ac02eac6dda37c1f518e940ffa3881cbcc876b832f7dbc0916f06d3286"
         },
         {
           "role": "child",
           "id": "branch-update/presented-pr/real-conflict-refused-as-before",
-          "digest": "f568e887fa82aade11ded8a26e1aaa306f4ab10df145b486f18db388607a54e0"
+          "digest": "3c0872475a70c31f7fce4489570945ca1f80d2bf93cbe2f7031f6e61fec47334"
         },
         {
           "role": "child",
           "id": "branch-update/presented-pr/recorded-judgment-with-more-listed-refused",
-          "digest": "9b72db35f26f3f12ef60177c020a4863e0839171fa77d5ca5209fc970bd4dc22"
+          "digest": "6a1d29d22b1f5bf5b9564310f7bd636b0f6255bb0db5204b5af9f8c8e5c5f44a"
         },
         {
           "role": "parent",
@@ -42,6 +42,11 @@
           "digest": "4c23232e4f6a7f0fe8964fa8078a1bf288cac27f704788f5cba2dc96ac9f0958"
         }
       ]
+    },
+    {
+      "fingerprint": "ab5cab30a0571fea65bdf4e84608c67e",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "cfcfe4c25faae2dc3eb9faccbbf6fba7",
