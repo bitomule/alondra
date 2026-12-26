@@ -1,3 +1,4 @@
+// implements: daemon-memory/served-screens
 //! Where a view's time goes on a copy of a real domain: `ALONDRA_VIEWS_MEASURE_DB=<copy of
 //! domain.db>` and run this ignored test from the Bazel-built `alondrad_test`.
 use super::live_memory_tests::kept_bytes;

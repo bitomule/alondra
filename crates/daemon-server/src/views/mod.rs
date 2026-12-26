@@ -1,3 +1,4 @@
+// implements: daemon-memory/served-screens
 use crate::locks::Poisonable as _;
 pub(crate) mod cache;
 mod attachment_images;
