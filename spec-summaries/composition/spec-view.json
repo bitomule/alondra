@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9a85d5a72aaed4a48d76f785f2b3bbd0",
+      "fingerprint": "7b0940965fb1b07f9039a97f27e5ccc4",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -10,6 +10,11 @@
           "role": "child",
           "id": "spec-summaries/spec-view/changes-nothing",
           "digest": "f6631dc49d27b8558f7353d67599d74c77999b2dcddc94342f252500f5118705"
+        },
+        {
+          "role": "child",
+          "id": "spec-summaries/spec-view/from-the-worktree",
+          "digest": "3bae391a2cd38b1336b4508a959b89dfeb8f7465d467401a94323a9c483277a4"
         },
         {
           "role": "child",
@@ -36,7 +41,12 @@
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "9a85d5a72aaed4a48d76f785f2b3bbd0",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
