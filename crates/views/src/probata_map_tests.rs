@@ -20,7 +20,7 @@ fn rule(reference: &str, title: &str, change: &str) -> Value {
     json!({ "view": "rule", "ref": reference, "id": id, "component": "billing", "title": title, "parent": parent, "rests_on": [], "background": [], "given": [], "examples": null, "properties": {}, "change": change })
 }
 
-fn scenario(reference: &str, title: &str, change: &str, when: &str, then: &str) -> Value {
+pub(super) fn scenario(reference: &str, title: &str, change: &str, when: &str, then: &str) -> Value {
     let mut found = rule(reference, title, change);
     found["given"] = json!([{ "text": "a paid order of 30 EUR" }]);
     found["properties"] = json!({ "when": when, "then": then });
@@ -71,7 +71,7 @@ fn image() -> StoredImage {
     StoredImage { file: "files/images/abc.png".into(), fingerprint: "sha256:abc".into(), bytes: 10, width: 1170, height: 2532 }
 }
 
-fn file(path: &str, before: Option<&str>, text: Option<&str>) -> ProbataFile {
+pub(super) fn file(path: &str, before: Option<&str>, text: Option<&str>) -> ProbataFile {
     ProbataFile { path: path.into(), before: before.map(str::to_owned), text: text.map(str::to_owned) }
 }
 
@@ -93,7 +93,7 @@ fn map_of(rules: Vec<Value>) -> ProbataMap {
     }
 }
 
-fn map() -> ProbataMap {
+pub(super) fn map() -> ProbataMap {
     map_of(rules())
 }
 
@@ -101,7 +101,7 @@ fn probata_dirs() -> SpecDirs {
     SpecDirs { probata: true, ..dirs() }
 }
 
-fn proposal(map: Option<ProbataMap>) -> (SpecFiles, SpecCheck) {
+pub(super) fn proposal(map: Option<ProbataMap>) -> (SpecFiles, SpecCheck) {
     let files: SpecFiles = [(PARTIAL_FILE.to_owned(), Some(SpecContent::Text("Feature: Partial refunds\n".into())))].into();
     let before: SpecFiles = [(PARTIAL_FILE.to_owned(), None)].into();
     (files, SpecCheck { mode: specs::SpecMode::Committed, before, dirs: probata_dirs(), probata: map.map(Box::new), ..SpecCheck::default() })
@@ -112,7 +112,7 @@ pub(super) fn waiting() -> DomainState {
     planned_with(proposal(Some(map())))
 }
 
-fn approved_with(map: Option<ProbataMap>) -> DomainState {
+pub(super) fn approved_with(map: Option<ProbataMap>) -> DomainState {
     let mut state = waiting();
     state.holds.clear();
     let (files, check) = proposal(map);
@@ -123,7 +123,7 @@ fn approved_with(map: Option<ProbataMap>) -> DomainState {
 }
 
 /// A final delivery i-3 of t-1 with `delivered` as what Probata read at its commit.
-fn delivered_with(delivered: Option<ProbataMap>) -> DomainState {
+pub(super) fn delivered_with(delivered: Option<ProbataMap>) -> DomainState {
     let mut state = delivery();
     let task = state.tasks.get_mut(&"t-1".into()).unwrap();
     let approved = task.specs.approved.as_mut().unwrap();

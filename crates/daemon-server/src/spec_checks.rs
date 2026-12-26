@@ -208,16 +208,48 @@ pub(crate) fn held_by_the_specs<'a>(port: &dyn SpecWorktrees, images: &dyn KeptI
     -> Result<BTreeMap<String, Option<String>>, DomainError> {
     let Some((task, root)) = state.tasks.get(task_id).zip(port.own(state, task_id)) else { return Ok(BTreeMap::new()) };
     let head = port.head(&root).map_err(unreadable)?;
+    let over = over_the_commit(port, images, state, task, &root, &*head);
+    let files = Overlay { base: &*head, changes: &over, images };
+    Ok(paths.into_iter().map(|path| (path.clone(), files.read(path).and_then(|bytes| String::from_utf8(bytes).ok()))).collect())
+}
+
+/// Every file the task's specs hold differently from its commit: the approved changes it lacks and
+/// the waiting proposal.
+fn over_the_commit(port: &dyn SpecWorktrees, images: &dyn KeptImages, state: &DomainState, task: &Task, root: &std::path::Path, head: &dyn Files) -> SpecFiles {
     let mut over = match &task.specs.approved {
-        Some(approved) if approved.mode == SpecMode::Committed => approved.over(&*head, &commits_of_prs(port, state, task, &root, |pr| pr == PrState::Merged), images),
+        Some(approved) if approved.mode == SpecMode::Committed => approved.over(head, &commits_of_prs(port, state, task, root, |pr| pr == PrState::Merged), images),
         Some(approved) => approved.files.clone(),
         None => SpecFiles::new(),
     };
     if let Some(draft) = &task.specs.draft {
         over.extend(draft.files.iter().map(|(path, content)| (path.clone(), content.clone())));
     }
-    let files = Overlay { base: &*head, changes: &over, images };
-    Ok(paths.into_iter().map(|path| (path.clone(), files.read(path).and_then(|bytes| String::from_utf8(bytes).ok()))).collect())
+    over
+}
+
+/// What the preview of the edit `changes` draws: the errors Probata finds with it over the task's
+/// specs, or the map of what it changes, marked against the specs as they are now.
+pub(crate) fn preview_check(domain: &dyn Runtime, state: &DomainState, task_id: &TaskId, changes: &SpecFiles) -> Result<SpecCheck, DomainError> {
+    let Some(port) = domain.ports().spec_worktrees() else { return Ok(SpecCheck::default()) };
+    preview_check_with(&*port, &HomeImages::new(domain.home()), state, task_id, changes)
+}
+
+pub(crate) fn preview_check_with(port: &dyn SpecWorktrees, images: &dyn KeptImages, state: &DomainState, task_id: &TaskId, changes: &SpecFiles) -> Result<SpecCheck, DomainError> {
+    let Some((task, root)) = state.tasks.get(task_id).zip(port.own(state, task_id)) else { return Ok(SpecCheck::default()) };
+    let mut over_approved = task.specs.draft.as_ref().map(|draft| draft.files.clone()).unwrap_or_default();
+    over_approved.extend(changes.iter().map(|(path, content)| (path.clone(), content.clone())));
+    let mut check = read_with(port, images, state, task_id, &over_approved)?;
+    if !check.dirs.probata || check.mode == SpecMode::Off || !check.problems.is_empty() {
+        return Ok(check);
+    }
+    let head = port.head_commit(&root).map_err(unreadable)?;
+    let files = port.head(&root).map_err(unreadable)?;
+    let current = over_the_commit(port, images, state, task, &root, &*files);
+    let mut proposed = current.clone();
+    proposed.extend(changes.iter().map(|(path, content)| (path.clone(), content.clone())));
+    let ask = ProbataMapAsk { head: head.clone(), proposed: texts_of(&proposed), base: head, base_over: texts_of(&current), states: false };
+    check.probata = Some(Box::new(read_map(port, images, &root, &ask, &proposed, changes)?));
+    Ok(check)
 }
 
 /// Fills in a command on the user's edit what Alondra reads of the worktree: what the task's specs
@@ -229,7 +261,22 @@ fn stamp_edit(domain: &dyn Runtime, state: &DomainState, command: &mut Command) 
         Command::SaveSpecEdit { task_id, files, reading, .. } => {
             *reading = EditReading::default();
             let Some(port) = port else { return Ok(()) };
-            reading.held = held_by_the_specs(&*port, &images, state, task_id, files.iter().map(|file| &file.path))?;
+            let kept = state.tasks.get(task_id).and_then(|task| task.specs.edit.as_ref()).map(|edit| edit.files.clone()).unwrap_or_default();
+            reading.held = held_by_the_specs(&*port, &images, state, task_id, files.iter().map(|file| &file.path).chain(kept.keys()))?;
+            let mut changes: SpecFiles = kept.into_iter().map(|(path, file)| (path, (!file.removed).then(|| SpecContent::Text(file.text)))).collect();
+            for file in files.iter() {
+                let held = reading.held.get(&file.path).cloned().flatten();
+                let same = if file.removed { held.is_none() } else { held.as_deref() == Some(file.text.as_str()) };
+                if same {
+                    changes.remove(&file.path);
+                } else {
+                    changes.insert(file.path.clone(), (!file.removed).then(|| SpecContent::Text(file.text.clone())));
+                }
+            }
+            // An edit is kept even when nothing can be read for its preview.
+            if !changes.is_empty() {
+                reading.check = preview_check_with(&*port, &images, state, task_id, &changes).unwrap_or_default();
+            }
         }
         Command::ApplySpecEdit { task_id, reading, .. } => {
             *reading = EditReading::default();

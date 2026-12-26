@@ -12,6 +12,7 @@ pub mod review_export;
 pub mod screens;
 pub mod spec_sheet;
 pub mod spec_map;
+pub mod spec_editor;
 pub mod action_id;
 pub mod command_line;
 pub mod components;

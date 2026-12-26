@@ -792,6 +792,15 @@ pub struct ActionOption {
     /// The screen choosing it opens, when it does not answer the action.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<Link>,
+    /// Choosing it asks this next: nothing is sent until one of these is chosen, whose id is then
+    /// the `option_id` of the action.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub then: Option<Box<Followup>>,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Followup {
+    pub title: String,
+    pub options: Vec<ActionOption>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -856,6 +865,12 @@ pub enum LocalLink {
     McpSignIn {
         card: String,
         server: String,
+    },
+    /// The client opens its editor of spec files on this file of the task, at this line.
+    SpecEditor {
+        task: String,
+        path: String,
+        line: u32,
     },
     /// The client has the nodes that wait for the server connect it again.
     McpReconnect {

@@ -98,12 +98,17 @@ pub enum Verb {
     /// Edit the specs a task proposes with its plan, named as the subject: `extra` says which
     /// spec, scenario or decision and how, the revision is the proposal's.
     SpecEdit,
+    /// Change the user's edit of the specs of the task named as the subject, or apply it: `extra`
+    /// says how, the revision is the edit's version, 0 when there is none.
+    SpecText,
+    /// Discard the user's edit of the specs of the task named as the subject.
+    SpecDiscard,
     /// Ask the agent for a change on an element of the plan or delivery named as the subject, or
     /// edit, remove or send the changes waiting: `extra` says which.
     RequestedChange,
 }
 impl Verb {
-    pub const ALL: [Self; 68] = [
+    pub const ALL: [Self; 70] = [
         Self::Ans,
         Self::Read,
         Self::Accept,
@@ -171,6 +176,8 @@ impl Verb {
         Self::AccountAdd,
         Self::AccountCredential,
         Self::SpecEdit,
+        Self::SpecText,
+        Self::SpecDiscard,
         Self::RequestedChange,
     ];
     pub fn as_str(self) -> &'static str {
@@ -242,6 +249,8 @@ impl Verb {
             Self::AccountAdd => "account_add",
             Self::AccountCredential => "account_credential",
             Self::SpecEdit => "spec_edit",
+            Self::SpecText => "spec_text",
+            Self::SpecDiscard => "spec_discard",
             Self::RequestedChange => "requested_change",
         }
     }

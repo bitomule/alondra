@@ -4,12 +4,12 @@
 //! read the result; a problem goes back next to the field it is about.
 use super::actions::ActionRequest;
 use alondra_core::text::Lang;
-use alondra_domain_model::specs::{self, engine, DecisionFields, KeptImages as _, SpecEdit, SpecEditError, SpecFile, SpecLevel, StoredImage, MAX_MOCKUP_BYTES};
+use alondra_domain_model::specs::{self, engine, DecisionFields, KeptImages as _, SavedSpecFile, SpecEdit, SpecEditError, SpecFile, SpecLevel, StoredImage, MAX_MOCKUP_BYTES};
 use alondra_domain_model::specs::engine::PartKind;
 use alondra_engine_ports::kept_images::HomeImages;
 use std::path::Path;
 use alondra_domain_model::{Actor, Command, CommandEnvelope, DataEpoch, DomainError, DomainState, TaskId};
-use alondra_view_model::action_id::ActionId;
+use alondra_view_model::action_id::{ActionId, Verb};
 use serde_json::{json, Value};
 
 fn field<'a>(request: &'a ActionRequest, name: &str) -> &'a str {
@@ -240,6 +240,81 @@ pub(crate) fn requested_change(
             Ok(json!({"protocol":alondra_view_model::VIEWS_PROTOCOL,"outcome":"applied","stamp":stamp,"revision":outcome.revision}))
         }
         Err(alondra_engine_ports::journal::StoreError::Domain(error)) => Ok(json!({"protocol":alondra_view_model::VIEWS_PROTOCOL,"outcome":"rejected","field":"text","message":error.message})),
+        Err(alondra_engine_ports::journal::StoreError::Storage(error)) => Err(error.into()),
+    }
+}
+
+fn refused(lang: Lang, code: &str, message: &str) -> Value {
+    let message = if code == "stale_edit" && lang == Lang::Es { "Esta edición cambió en otra terminal" } else { message };
+    json!({"protocol":alondra_view_model::VIEWS_PROTOCOL,"outcome":"rejected","field":"text","code":code,"message":message})
+}
+
+/// What the user does with their edit of a task's specs: save a file of it, run a command of a map
+/// node on it, apply it or discard it. A command says what to open next.
+pub(crate) fn edit(
+    domain: &dyn alondra_engine_ports::Runtime, state: &DomainState, action: &ActionId, request: &ActionRequest, user_id: &str, lang: Lang,
+    authorize: &(dyn Fn() -> anyhow::Result<()> + Sync),
+) -> anyhow::Result<Value> {
+    let task_id = TaskId(action.subject.clone());
+    let Some(task) = state.tasks.get(&task_id) else { return Ok(refused(lang, "not_found", "This task is no longer listed")) };
+    let held = task.specs.edit.as_ref().map(|edit| edit.version);
+    let expected = (action.revision != 0).then_some(action.revision);
+    let elsewhere = || refused(lang, "stale_edit", "This edit changed in another terminal");
+    let extra = action.extra.as_deref().unwrap_or_default();
+    let (op, target) = extra.split_once('-').unwrap_or((extra, ""));
+    let saving = |files: Vec<SavedSpecFile>| Command::SaveSpecEdit {
+        task_id: task_id.clone(), expected, files, at: alondra_core::now_millis().max(0) as u64, reading: Default::default(),
+    };
+    let mut open = None;
+    let mut command = match (action.verb, op) {
+        (Verb::SpecDiscard, _) if held != expected => return Ok(elsewhere()),
+        (Verb::SpecDiscard, _) => Command::DiscardSpecEdit { task_id: task_id.clone() },
+        (_, "save") => saving(vec![SavedSpecFile {
+            path: field(request, "path").to_owned(),
+            text: raw(request, "text").to_owned(),
+            from: request.input.fields.get("from").and_then(Value::as_str).map(str::to_owned),
+            removed: request.input.fields.get("removed").and_then(Value::as_bool).unwrap_or(false),
+        }]),
+        (_, "apply") => Command::ApplySpecEdit { task_id: task_id.clone(), expected: action.revision, reading: Default::default() },
+        _ if held != expected => return Ok(elsewhere()),
+        _ => {
+            let Some(port) = domain.ports().spec_worktrees() else { return Ok(refused(lang, "no_specs", "This task has no specs to edit")) };
+            let images = HomeImages::new(domain.home());
+            let (dirs, files) = match crate::spec_editor::current(&*port, &images, state, &task_id) {
+                Ok(current) => current,
+                Err(error) => return Ok(refused(lang, &error.code, &error.message)),
+            };
+            let texts = files.into_iter().filter(|file| !file.removed).map(|file| (file.path, file.text)).collect();
+            let title = request.input.text.as_deref().unwrap_or_default();
+            let done = match crate::spec_commands::run(&dirs.specs, &texts, op, target, request.option_id.as_deref().unwrap_or_default(), title) {
+                Ok(done) => done,
+                Err(why) => return Ok(refused(lang, "invalid_input", why.message(lang))),
+            };
+            open = Some(done.open);
+            saving(done.changes.into_iter().map(|(path, text)| SavedSpecFile { path, removed: text.is_none(), text: text.unwrap_or_default(), from: None }).collect())
+        }
+    };
+    if let Err(error) = crate::spec_checks::stamp(domain, &mut command) {
+        return Ok(refused(lang, &error.code, &error.message));
+    }
+    let envelope = CommandEnvelope {
+        protocol_version: 2, data_epoch: DataEpoch(request.data_epoch.clone()), command_id: request.command_id.clone().into(), expected_revision: state.revision, command,
+    };
+    let actor = Actor::User { user_id: user_id.to_owned() };
+    match domain.execute(&actor, &envelope, None, || authorize().map_err(|_| DomainError::new("forbidden", "device approval was revoked").into())) {
+        Ok(outcome) => {
+            let version = domain.state().tasks.get(&task_id).and_then(|task| task.specs.edit.as_ref()).map(|edit| edit.version);
+            let stamp = match (action.verb, op, lang) {
+                (Verb::SpecDiscard, _, Lang::Es) => "Edición descartada",
+                (Verb::SpecDiscard, _, _) => "Edit discarded",
+                (_, "apply", Lang::Es) => "Edición aplicada",
+                (_, "apply", _) => "Edit applied",
+                (_, _, Lang::Es) => "Edición guardada",
+                (_, _, _) => "Edit saved",
+            };
+            Ok(json!({"protocol":alondra_view_model::VIEWS_PROTOCOL,"outcome":"applied","stamp":stamp,"revision":outcome.revision,"edit_version":version,"open":open}))
+        }
+        Err(alondra_engine_ports::journal::StoreError::Domain(error)) => Ok(super::actions::domain_refusal_value(&error, lang)),
         Err(alondra_engine_ports::journal::StoreError::Storage(error)) => Err(error.into()),
     }
 }

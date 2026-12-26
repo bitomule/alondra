@@ -280,4 +280,5 @@ mod spec_summary;
 mod spec_map;
 mod spec_diff;
 mod probata_map;
+mod spec_edit;
 mod spec_requests;

@@ -156,7 +156,7 @@ fn specs_menu(key: &str, label: &str) -> views::Action {
     action.enabled = true;
     let (style, input) = (action.style.clone(), action.input.clone());
     action.options = ["a", "b"]
-        .map(|id| views::ActionOption { id: id.into(), label: id.into(), description: None, style: style.clone(), input: input.clone(), key: None, link: None })
+        .map(|id| views::ActionOption { id: id.into(), label: id.into(), description: None, style: style.clone(), input: input.clone(), key: None, link: None, then: None })
         .to_vec();
     action
 }

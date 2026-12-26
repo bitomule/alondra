@@ -1,0 +1,115 @@
+//! The commands of the nodes of a Probata map, over the texts of a small project.
+use crate::spec_commands::{run, Done, Refused, Texts};
+use alondra_core::text::Lang;
+use alondra_domain_model::specs::handle;
+use alondra_view_model::spec_editor::SpecOpen;
+
+const REFUNDS: &str = "specs/billing/refunds.feature";
+const DECISION: &str = "specs/billing/adr/never-exceeds.md";
+
+const FEATURE: &str = "@spec:billing.refunds\n@decision:never-exceeds\nFeature: Refunds\n  Money goes back.\n\n  # written by hand\n  Scenario: Refund in full\n    When the order is refunded\n    Then the customer is paid, unlike [[refunds/refund-in-part]]\n\n  Scenario: Refund in part\n    When a part is refunded\n    Then the customer is paid\n\n  @id:part\n  Scenario: Refund by hand\n    When a person refunds\n    Then the customer is paid\n";
+
+fn texts() -> Texts {
+    [
+        (REFUNDS, FEATURE),
+        (DECISION, "---\ntitle: A refund never exceeds what is left\ncomponent: billing\n---\n\nText.\n"),
+        ("specs/shipping/shipping.feature", "@spec:shipping.shipping\n@decision:billing/never-exceeds\nFeature: Shipping\n  See [[billing/refunds]].\n\n  Scenario: Ship\n    When it ships\n    Then it arrives\n"),
+        ("specs/shipping/shipping.toml", "depends = [\"billing\"]\n"),
+    ].into_iter().map(|(path, text)| (path.to_owned(), text.to_owned())).collect()
+}
+
+fn on(op: &str, node: &str, option: &str, title: &str) -> Result<Done, Refused> {
+    run("specs", &texts(), op, &handle(node), option, title)
+}
+
+fn written<'a>(done: &'a Done, path: &str) -> &'a str {
+    done.changes.get(path).and_then(Option::as_deref).unwrap_or_else(|| panic!("{path} is not written: {:?}", done.changes.keys()))
+}
+
+fn editor(path: &str, line: u32) -> SpecOpen {
+    SpecOpen::Editor { path: path.into(), line }
+}
+
+// spec: task-specs-screen/edits-on-the-map/add-inside [unit]
+#[test]
+fn adding_writes_the_smallest_piece_and_opens_the_editor_on_it() {
+    let scenario = on("add", "spec:billing/refunds", "scenario", "Refund twice").unwrap();
+    let text = written(&scenario, REFUNDS);
+    assert_eq!(text.strip_prefix(FEATURE), Some("\n  Scenario: Refund twice\n    When\n    Then\n"));
+    let when = text.lines().count() as u32 - 1;
+    assert_eq!(scenario.open, editor(REFUNDS, when));
+    let spec = on("add", "component:billing", "spec", "Refund twice").unwrap();
+    assert_eq!(written(&spec, "specs/billing/refund-twice.feature"), "@spec:billing.refund-twice\nFeature: Refund twice\n  \n");
+    assert_eq!(spec.open, editor("specs/billing/refund-twice.feature", 3));
+    let decision = on("add", "component:billing", "decision", "Refund twice").unwrap();
+    let text = written(&decision, "specs/billing/adr/refund-twice.md");
+    assert!(text.contains("title: Refund twice\ncomponent: billing\n"), "{text}");
+    let component = on("add", "components", "component", "Refund twice").unwrap();
+    assert!(written(&component, "specs/refund-twice/refund-twice.feature").contains("Feature: Refund twice"));
+}
+
+// spec: task-specs-screen/edits-on-the-map/rename [unit]
+#[test]
+fn renaming_changes_the_name_and_every_reference_to_it() {
+    let scenario = on("rename", "scenario:billing/refunds/refund-in-part", "", "Refund a part").unwrap();
+    let text = written(&scenario, REFUNDS);
+    assert!(text.contains("Scenario: Refund a part\n") && text.contains("[[refunds/refund-a-part]]"), "{text}");
+    let tagged = on("rename", "scenario:billing/refunds/part", "", "Refund a part").unwrap();
+    assert_eq!(written(&tagged, REFUNDS), FEATURE.replace("Scenario: Refund by hand", "Scenario: Refund a part"));
+    let decision = on("rename", "decision:billing/never-exceeds", "", "Refund what is left").unwrap();
+    assert_eq!(decision.changes.get(DECISION), Some(&None));
+    assert!(written(&decision, "specs/billing/adr/refund-what-is-left.md").contains("title: Refund what is left\n"));
+    assert!(written(&decision, REFUNDS).contains("@decision:refund-what-is-left\n"));
+    assert!(written(&decision, "specs/shipping/shipping.feature").contains("@decision:billing/refund-what-is-left\n"));
+    let component = on("rename", "component:billing", "", "payments").unwrap();
+    assert_eq!(component.changes.get(REFUNDS), Some(&None));
+    assert!(written(&component, "specs/payments/refunds.feature").starts_with("@spec:payments.refunds\n"));
+    let shipping = written(&component, "specs/shipping/shipping.feature");
+    assert!(shipping.contains("@decision:payments/never-exceeds") && shipping.contains("[[payments/refunds]]"), "{shipping}");
+    assert_eq!(written(&component, "specs/shipping/shipping.toml"), "depends = [\"payments\"]\n");
+    assert_eq!(component.open, SpecOpen::Preview { node: "component:payments".into() });
+}
+
+// spec: task-specs-screen/edits-on-the-map/rename-refused [unit]
+#[test]
+fn a_name_that_cannot_be_is_refused() {
+    for (title, refused, message) in [
+        ("Refund in part", Refused::Taken, "Another one here already has that name"),
+        ("···", Refused::NoName, "A name needs at least one letter or digit"),
+    ] {
+        let found = on("rename", "scenario:billing/refunds/refund-in-full", "", title).unwrap_err();
+        assert_eq!((&found, found.message(Lang::En)), (&refused, message));
+    }
+}
+
+// spec: task-specs-screen/edits-on-the-map/take-out [unit]
+#[test]
+fn taking_out_removes_only_that() {
+    let scenario = on("out", "scenario:billing/refunds/part", "", "").unwrap();
+    let text = written(&scenario, REFUNDS);
+    assert!(!text.contains("Refund by hand") && !text.contains("@id:part"), "{text}");
+    assert!(FEATURE.starts_with(text), "{text}");
+    let component = on("out", "component:billing", "", "").unwrap();
+    assert_eq!(component.changes, [(DECISION.to_owned(), None), (REFUNDS.to_owned(), None)].into());
+    let decision = on("out", "decision:billing/never-exceeds", "", "").unwrap();
+    assert_eq!(decision.changes, [(DECISION.to_owned(), None)].into());
+}
+
+// spec: task-specs-screen/edits-on-the-map/decision-replaced [unit]
+#[test]
+fn replacing_a_decision_adds_one_that_supersedes_it() {
+    let done = on("replace", "decision:billing/never-exceeds", "", "Refunds may exceed").unwrap();
+    let path = "specs/billing/adr/refunds-may-exceed.md";
+    let text = written(&done, path);
+    assert!(text.contains("title: Refunds may exceed\n") && text.contains("supersedes: never-exceeds\n"), "{text}");
+    assert_eq!(done.changes.len(), 1);
+    assert!(matches!(&done.open, SpecOpen::Editor { path: opened, .. } if opened == path));
+}
+
+// spec: task-specs-screen/edits-on-the-map/commands-keep-the-text [unit]
+#[test]
+fn a_command_changes_only_its_piece_of_the_text() {
+    let done = on("rename", "scenario:billing/refunds/refund-in-full", "", "Refund it all").unwrap();
+    assert_eq!(written(&done, REFUNDS), FEATURE.replace("Scenario: Refund in full", "Scenario: Refund it all"));
+    assert_eq!(done.changes.len(), 1);
+}

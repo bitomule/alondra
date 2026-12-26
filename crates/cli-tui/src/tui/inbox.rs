@@ -347,6 +347,7 @@ impl App {
                     }
                     alondra_view_model::LocalLink::McpSignIn { card, server } => self.mcp_connect(card, server),
                     alondra_view_model::LocalLink::McpReconnect { card } => self.mcp_reconnect(card),
+                    alondra_view_model::LocalLink::SpecEditor { .. } => {}
                     alondra_view_model::LocalLink::CrashReport { failure } => self.open_crash_report(failure),
                     alondra_view_model::LocalLink::AccountAdd { .. } | alondra_view_model::LocalLink::AccountSignIn { .. } => {}
                     alondra_view_model::LocalLink::OpenPath { path } => {
