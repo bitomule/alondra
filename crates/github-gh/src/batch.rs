@@ -32,6 +32,13 @@ impl Batch {
         Some(Batch { repository: self.repository.clone(), prs })
     }
 
+    /// Whether GitHub had worked out, for every open pull request here, if it can merge. It works
+    /// that out after the read that asks for it, and announces nothing when it has.
+    pub fn computed(&self) -> bool {
+        self.prs.iter().filter_map(|(_, view)| view.as_ref().ok())
+            .all(|view| view["state"].as_str() != Some("OPEN") || view["mergeable"].as_str() != Some("UNKNOWN"))
+    }
+
     /// The pull requests this read found open: the ones a later read of the repository brings too.
     pub fn open(&self) -> impl Iterator<Item = u64> + '_ {
         self.prs.iter().filter(|(_, view)| view.as_ref().is_ok_and(|view| view["state"].as_str() == Some("OPEN"))).map(|(number, _)| *number)
