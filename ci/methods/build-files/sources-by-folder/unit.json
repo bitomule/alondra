@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "597eeaa8a82684716226def81f097cbf",
+      "fingerprint": "605c3e48c66df6803f8b66469f983ac3",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,37 +29,32 @@
         {
           "role": "implementation",
           "id": "apple/BUILD.bazel",
-          "digest": "fd1b0337c60c3e1e7ae280375692e7d5"
+          "digest": "01ab29a9a6565ac675e9d877ae1453e8"
         },
         {
           "role": "implementation",
           "id": "apple/Design/BUILD.bazel",
-          "digest": "8d1e25203e86ec657cf8bcd5c738634b"
-        },
-        {
-          "role": "implementation",
-          "id": "apple/Features/BUILD.bazel",
-          "digest": "df774bf51846e1bce18a717f72efcf34"
+          "digest": "206d225ee582ac88b33d8dc5ecb288ae"
         },
         {
           "role": "implementation",
           "id": "apple/Testing/Fixtures/BUILD.bazel",
-          "digest": "a838e2e5314293c5d958a4f78ab0e007"
+          "digest": "2b86dafbb700293190618aa113adb0e7"
         },
         {
           "role": "implementation",
           "id": "apple/Testing/MacSnapshots/BUILD.bazel",
-          "digest": "d3506221f4049944baae14f724909f30"
+          "digest": "c337b028700e98ba32ea3b8ff942f6b2"
         },
         {
           "role": "implementation",
           "id": "apple/Testing/Snapshots/BUILD.bazel",
-          "digest": "fddce174b6b78c8f4a9ad02e6533f730"
+          "digest": "c965771ca5d09e858746556fd7ca3165"
         },
         {
           "role": "implementation",
           "id": "apple/iOS/UI/BUILD.bazel",
-          "digest": "8590c6720095a7e194a88266d8a60285"
+          "digest": "6cf4f31cd866281011a8e27a0f3dc942"
         },
         {
           "role": "implementation",
@@ -89,7 +84,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/BUILD.bazel",
-          "digest": "457e3408b83974cdda5640e31eeeb659"
+          "digest": "c360dbe428ec82eb42b5744ec0931897"
         },
         {
           "role": "implementation",
@@ -177,6 +172,11 @@
           "digest": "47622ada51e140b55733128aaf53ae01"
         }
       ]
+    },
+    {
+      "fingerprint": "597eeaa8a82684716226def81f097cbf",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a76eb6884917f9a31457b594c55e6b66",
