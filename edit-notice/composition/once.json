@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "c9d77ad391645388a0cd3bf83a54f7df",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "edit-notice/once/after-compaction",
+          "digest": "bbc3b94e231c407aa1280a9e778d0ac95d5e5be27a6ec325520c25250a549d76"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/once/after-resume",
+          "digest": "937b3c8c5e0d5c9e0612d1acbcb6aa595ef81d0489e317ffffb192f6d697cf03"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/once/another-part",
+          "digest": "57f3ce0f6d9abf907706d2dcd3a9ba90653732ff697d41d41f88c9e28d45f6be"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/once/each-subagent",
+          "digest": "bee13330b5cae1525cfd1db2c19b7415b963a862dce978f577b87fd7ca9359da"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/once/next-stage",
+          "digest": "cc61bed0d1641b43941fbf2c89c666818da1ceefb5a040558bee4d8b5ccab4c2"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/once/same-part-once",
+          "digest": "06b5a3312aa9deb0d078a516a988f07d2ade766036199ead7ce943cf237da969"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/once/two-at-once",
+          "digest": "5d610fc4e4d678ca81b2a128c6fb8ac706ede6ea112195a38e78f5e116daeaf7"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
