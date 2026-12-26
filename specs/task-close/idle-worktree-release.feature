@@ -11,7 +11,8 @@ Feature: A task with no node to work holds no worktree without work of its own
   another program has locked, with its record as it was, and one where specs the user approved are
   still to be written. Commands a node
   handed to Alondra run in its worktree with no agent process: the folder stays while one of them
-  runs and until the node was told how they ended, because their output is kept in it. Each start
+  runs and until the node was told how they ended, because their output is kept in it. It stays
+  too while Alondra brings the task's pull request up to date in it. Each start
   of the daemon applies the same rule to every waiting task. The daemon's log names every worktree
   released, its task and why.
 
@@ -144,6 +145,14 @@ Feature: A task with no node to work holds no worktree without work of its own
     When the command ends, the node is told its outcome, and "t1" waits again with no agent process
     Then the folder "repo/.claude/worktrees/t1" does not exist
     And the record of that worktree in "t1" reads "released while idle"
+
+  @id:branch-update-keeps-folder @unit
+  Scenario: A worktree where Alondra is bringing a pull request up to date stays until it ends
+    Given open task "t1" that waits with no agent process, whose worktree "repo/.claude/worktrees/t1" holds no work of its own
+    And Alondra is bringing the pull request of "t1" up to date in that worktree
+    When Alondra looks for the worktrees of waiting tasks to release
+    Then the folder "repo/.claude/worktrees/t1" exists
+    And once the update ended and Alondra looks again, the folder does not exist
 
   @id:release-is-logged @unit
   Scenario: The log names each worktree released, its task and why

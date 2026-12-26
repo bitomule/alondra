@@ -5,10 +5,15 @@ Feature: Accepted pull requests enter the default branch through Alondra's queue
   Once the user accepts a pull request, Alondra brings it up to date with the default branch
   before merging it, also when it is only behind and nothing conflicts, so the commit that enters
   the default branch is one whose every check holds a valid result. The only exception is a pull
-  request it cannot bring up to date: one stacked on another or targeting a branch other than the
-  default one, or one whose task worktree is missing, dirty or at another commit, or whose update
-  or push failed. That one is merged at the head the node pushed when nothing conflicts, and goes
-  back to the node when something does. Two pull requests overlap when a component one of them
+  request it cannot bring up to date: one that targets a branch other than the default one and
+  carries nothing that merged into it, or one whose task worktree is missing, dirty or at another
+  commit, or whose update or push failed. That one is merged at the head the node pushed when
+  nothing conflicts, and goes back to the node when something does. A worktree Alondra released
+  while the task waited is not missing: when the pull request conflicts, Alondra makes it again on
+  the branch it was on and brings the pull request up to date there; when nothing conflicts it
+  stays released and the pull request is merged at the head the node pushed. One stacked on another
+  waits for the one below to merge, as "task-flow.stacked-delivery" says, and is then replayed, as
+  "branch-update.stacked-pr" says. Two pull requests overlap when a component one of them
   changes is the same as, or depends on, a component the other changes. Pull requests that do not
   overlap are merged without waiting for each other; those that overlap enter one after the other
   in the order the user accepted them, so the one that goes second is brought up to date with the
@@ -56,7 +61,27 @@ Feature: Accepted pull requests enter the default branch through Alondra's queue
       | the task's worktree has uncommitted changes                    |
       | the task's worktree is checked out at a commit other than "N"  |
       | the task has no worktree of its own                            |
+      | Alondra released the task's worktree while the task waited     |
       | "origin" refuses the push of the updated branch                |
+
+  @id:other-branch-merges-as-pushed @unit
+  Scenario: An accepted pull request into another branch that conflicts with nothing is merged as the node pushed it
+    Given task "t1" delivered pull request 7 at head "N", which targets the branch "release" and carries nothing of a pull request merged into "main", and the user accepted it
+    And pull request 7 is behind "release" and GitHub reports no conflict between them
+    When Alondra looks at pull request 7 to merge it
+    Then pull request 7 is merged into "release" at head "N"
+    And no branch update is recorded for it
+    And the node got no message and the user got no card
+
+  @id:released-worktree-is-made-again-for-a-conflict @unit
+  Scenario: An accepted pull request that conflicts only in derived files is merged although its worktree was released
+    Given task "t1" delivered pull request 7 at head "N", and Alondra released the task's worktree while the task waited
+    And GitHub reports that pull request 7 conflicts with "main", and only derived files conflict
+    And every check holds a valid result, shared with "origin", on the updated branch
+    When the user accepts pull request 7 and Alondra looks at it to merge it
+    Then Alondra makes the worktree again on the branch it was on and brings pull request 7 up to date there
+    And pull request 7 is merged at its new head
+    And the node got no message and the user got no card
 
   @id:not-updatable-with-conflict-goes-back @unit
   Scenario Outline: An accepted pull request that cannot be brought up to date and conflicts goes back to the node
@@ -72,7 +97,7 @@ Feature: Accepted pull requests enter the default branch through Alondra's queue
       | obstacle                                                       |
       | the task's worktree has uncommitted changes                    |
       | the task's worktree is checked out at a commit other than "N"  |
-      | the task has no worktree of its own                            |
+      | the task has no worktree and Alondra did not release it        |
 
   @id:merged-only-at-the-head-it-checked @unit
   Scenario: GitHub is asked to merge only the head Alondra checked
