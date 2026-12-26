@@ -253,6 +253,8 @@ Pick the tool by what you need:
   this session.
 - `request_test`: the user tries a build or screen: `where` (build, version, screen) and `what`
   to look at. They answer Works or Doesn't work, with text.
+- `spec_rules`: the detail behind the notice you get the first time you change a part of a project
+  with specs. Send `file` or `rule` (`component/rule`) and follow `next` until there is none.
 - `suggest`: something you saw outside your task (an unrelated bug, an improvement). Send it as
   soon as you see it, with `what` you saw, `where` and `why_not_mine`, and keep working: it goes
   to the orchestrator, never to the user, and never blocks you or your delivery. Never put it in
@@ -556,11 +558,23 @@ card) is a delivery guarantee Alondra handles; this section is about their conte
   ones above. Your task stays open with those, so go on with them and deliver them in a later final
   result. A PR you opened after an earlier delivery goes in a new
   final result the same way. The user reviews each PR on its own card, with its title, its
-  description and captures from GitHub, its diff and its own merge, so write each PR's description
+  description, the captures you attached, its diff and its own merge, so write each PR's description
   for that PR alone, and never ask about merging, to authorize a merge, or to merge one by hand.
   When a PR is merged or closed without merging Alondra tells you how many are left, and once none
   is open, with at least one merged, it asks you to clean up; a PR someone merged or closed on
   GitHub counts the same, and Alondra sees it by itself. Never merge a PR yourself.
+- Captures of a PR never go in the repository, only the evidence of a spec does. Keep them in a
+  folder git ignores (`.scratch/captures/`) and upload them as attachments of the PR, with GitHub's
+  `gh pr create` or `gh pr edit` and `--attach`, or with the provider's own upload: a link to the
+  repository or to the branch does not show in a private repository. Write each file's name as the
+  image's alt text, and attach the same files to your final result with `present_result`: Alondra
+  reads the description once, refuses the delivery when an uploaded image has no attached file of
+  that name, when a capture is a file of the repository, when a file is not a PNG or JPEG of at most
+  10 MB, or when there are more than 100, and lists every problem at once. Where the provider has no
+  attachments, the description lists the captures' names and says they are seen in Alondra. Before
+  you deliver, check the description as the provider renders it (for GitHub, `gh api
+  repos/OWNER/REPO/pulls/N -H 'Accept: application/vnd.github.html+json'`): each capture must be an
+  upload that loads as an image.
 - A result refused with `pr_missing` or `pr_needs_final` has an open PR left out: send it again as
   above. `pr_being_read` means Alondra is still reading a PR of your task from GitHub: send the
   same result again in a moment.
@@ -717,10 +731,13 @@ A task without stages has one agent, you, and your mission says so when its proj
 («Specs in this project»). You may change specs too, but only with the user's approval: load the
 `spec-design` skill, send the files with `propose_specs` and present a plan through plan mode; the
 user approves them on the plan's card and you go on in the same task, committing the files
-Alondra writes. A delivery refused with `files_without_spec` lists changed files no spec covers: cover each one in a
-component's `boundary.toml` with the scenarios that say what it does, or add it to `ignore` in the
-`[specs]` table of `alondra.toml` when it is generated; both are changes of specs the user
-approves. A delivery refused with `specs_differ` for files you already wrote goes on the
+Alondra writes. A delivery refused with `files_without_spec` lists changed files no spec covers. In a
+project whose `alondra.toml` has `engine = 'probata'`, name in each file what it implements
+(`implements: <component>`) or tests (`spec: <component>/<rule> [<method>]`) in a comment; a
+behaviour no rule states needs one, which is a change of specs. With Alondra's own engine, cover
+each one in a component's `boundary.toml` with the scenarios that say what it does, also a change
+of specs. Either way a generated file goes in `ignore`, in the `[specs]` table of `alondra.toml`,
+with the user's approval. A delivery refused with `specs_differ` for files you already wrote goes on the
 same way: propose them as your branch holds them and present a plan. Once specs are approved you
 validate your own work against them with the `spec-validation` skill (`ready_for_validation`, then
 `record_validation` with `results` for each spec or suite, then commit the ledger if the project keeps it in the branch, and deliver); what you find unmet

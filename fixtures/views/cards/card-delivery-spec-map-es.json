@@ -1,0 +1,253 @@
+{
+  "protocol": 1,
+  "data_epoch": "test-epoch",
+  "view": "card",
+  "key": "card:i-3",
+  "client": "ios",
+  "version": "v115d804cd00d155a",
+  "cursor": "cursor-1",
+  "title": "Body 2",
+  "status": {
+    "version": "v05b16b48acf5e020",
+    "summary": "2 preguntas · 2 por leer · 0 tareas trabajando",
+    "summary_parts": [
+      {
+        "id": "questions",
+        "count": 2,
+        "one": "{count} pregunta",
+        "other": "{count} preguntas"
+      },
+      {
+        "id": "to_read",
+        "count": 2,
+        "one": "{count} por leer",
+        "other": "{count} por leer"
+      },
+      {
+        "id": "working",
+        "count": 0,
+        "one": "{count} tarea trabajando",
+        "other": "{count} tareas trabajando"
+      }
+    ],
+    "badge": 3,
+    "counts": [
+      {
+        "id": "inbox",
+        "label": "Bandeja",
+        "value": 4
+      },
+      {
+        "id": "tasks",
+        "label": "Tareas",
+        "value": 1
+      },
+      {
+        "id": "working",
+        "label": "trabajando",
+        "value": 0
+      },
+      {
+        "id": "needs_you",
+        "label": "en bandeja",
+        "value": 1
+      },
+      {
+        "id": "queued",
+        "label": "en cola",
+        "value": 0
+      }
+    ],
+    "gauges": [],
+    "orchestrator": {
+      "text": "inactivo",
+      "tone": "neutral"
+    }
+  },
+  "sections": [
+    {
+      "id": "card",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "card",
+          "id": "i-3",
+          "kind": "review",
+          "need": "Revisa el resultado",
+          "title_is_separate": true,
+          "meta": "Alondra",
+          "content_row": {
+            "kind": "report",
+            "icon": "notice",
+            "label": "Informe",
+            "summary": "1 punto"
+          },
+          "reply": {
+            "id": "reply:i-3@1",
+            "label": "Responder",
+            "style": "secondary",
+            "role": "neutral",
+            "presentation": "button",
+            "input": {
+              "kind": "text",
+              "placeholder": "Responder a Partial refunds…",
+              "required": true,
+              "multiline": true
+            },
+            "attachments": true,
+            "enabled": true,
+            "stamp": "Enviado",
+            "resolves_card": false
+          },
+          "link": {
+            "kind": "view",
+            "key": "card:i-3"
+          },
+          "icon": "document",
+          "eyebrow": {
+            "text": "Revisar",
+            "tone": "accent"
+          },
+          "title": "Body 2",
+          "context": [
+            {
+              "icon": "task",
+              "text": "Partial refunds",
+              "link": {
+                "kind": "view",
+                "key": "task:t-1"
+              },
+              "state": {
+                "text": "Te necesita",
+                "tone": "warning"
+              }
+            }
+          ],
+          "detail": "included"
+        }
+      ]
+    },
+    {
+      "id": "content",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "markdown",
+          "text": "Body 2",
+          "truncated": false,
+          "commentable": false
+        }
+      ]
+    },
+    {
+      "id": "specs",
+      "title": "Specs",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "markdown",
+          "text": "Validado por el mismo agente que hizo el trabajo.",
+          "truncated": false,
+          "commentable": false
+        },
+        {
+          "type": "markdown",
+          "text": "**5 de 6 escenarios validados** en el commit `0123456`. Un juicio es el veredicto de un validador, nunca un hecho que mostró un test.",
+          "truncated": false,
+          "commentable": false
+        },
+        {
+          "type": "facts",
+          "items": [
+            {
+              "label": "billing.partial",
+              "value": "2 validados · 1 sin validar",
+              "link": {
+                "kind": "view",
+                "key": "delivery_spec:i-3:billing.partial"
+              }
+            },
+            {
+              "label": "billing.refunds",
+              "value": "3 validados · 0 sin validar",
+              "link": {
+                "kind": "view",
+                "key": "delivery_spec:i-3:billing.refunds"
+              }
+            }
+          ]
+        },
+        {
+          "type": "actions",
+          "actions": [
+            {
+              "id": "",
+              "label": "Ver las specs",
+              "style": "plain",
+              "role": "neutral",
+              "presentation": "button",
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "enabled": true,
+              "link": {
+                "kind": "view",
+                "key": "task_specs:t-1:card:i-3"
+              },
+              "resolves_card": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "requests",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "actions",
+          "actions": [
+            {
+              "id": "requested_change:t-1@1~ask",
+              "label": "Pedir un cambio",
+              "style": "secondary",
+              "role": "neutral",
+              "presentation": "button",
+              "input": {
+                "kind": "text",
+                "placeholder": "¿Qué debería cambiar?",
+                "required": true,
+                "multiline": true
+              },
+              "attachments": false,
+              "enabled": true,
+              "key": "c",
+              "resolves_card": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "context",
+      "title": "Contexto",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "facts",
+          "items": [
+            {
+              "label": "Tarea",
+              "value": "Partial refunds",
+              "link": {
+                "kind": "view",
+                "key": "task:t-1"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

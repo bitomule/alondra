@@ -1,0 +1,253 @@
+{
+  "protocol": 1,
+  "data_epoch": "test-epoch",
+  "view": "card",
+  "key": "card:i-3",
+  "client": "ios",
+  "version": "vb684ee405a2ec301",
+  "cursor": "cursor-1",
+  "title": "Body 2",
+  "status": {
+    "version": "v67d44b9523ab58c0",
+    "summary": "2 questions · 2 to read · 0 tasks working",
+    "summary_parts": [
+      {
+        "id": "questions",
+        "count": 2,
+        "one": "{count} question",
+        "other": "{count} questions"
+      },
+      {
+        "id": "to_read",
+        "count": 2,
+        "one": "{count} to read",
+        "other": "{count} to read"
+      },
+      {
+        "id": "working",
+        "count": 0,
+        "one": "{count} task working",
+        "other": "{count} tasks working"
+      }
+    ],
+    "badge": 3,
+    "counts": [
+      {
+        "id": "inbox",
+        "label": "Inbox",
+        "value": 4
+      },
+      {
+        "id": "tasks",
+        "label": "Tasks",
+        "value": 1
+      },
+      {
+        "id": "working",
+        "label": "working",
+        "value": 0
+      },
+      {
+        "id": "needs_you",
+        "label": "in inbox",
+        "value": 1
+      },
+      {
+        "id": "queued",
+        "label": "queued",
+        "value": 0
+      }
+    ],
+    "gauges": [],
+    "orchestrator": {
+      "text": "idle",
+      "tone": "neutral"
+    }
+  },
+  "sections": [
+    {
+      "id": "card",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "card",
+          "id": "i-3",
+          "kind": "review",
+          "need": "Review the result",
+          "title_is_separate": true,
+          "meta": "Alondra",
+          "content_row": {
+            "kind": "report",
+            "icon": "notice",
+            "label": "Report",
+            "summary": "1 point"
+          },
+          "reply": {
+            "id": "reply:i-3@1",
+            "label": "Reply",
+            "style": "secondary",
+            "role": "neutral",
+            "presentation": "button",
+            "input": {
+              "kind": "text",
+              "placeholder": "Reply to Partial refunds…",
+              "required": true,
+              "multiline": true
+            },
+            "attachments": true,
+            "enabled": true,
+            "stamp": "Sent",
+            "resolves_card": false
+          },
+          "link": {
+            "kind": "view",
+            "key": "card:i-3"
+          },
+          "icon": "document",
+          "eyebrow": {
+            "text": "Review",
+            "tone": "accent"
+          },
+          "title": "Body 2",
+          "context": [
+            {
+              "icon": "task",
+              "text": "Partial refunds",
+              "link": {
+                "kind": "view",
+                "key": "task:t-1"
+              },
+              "state": {
+                "text": "Needs you",
+                "tone": "warning"
+              }
+            }
+          ],
+          "detail": "included"
+        }
+      ]
+    },
+    {
+      "id": "content",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "markdown",
+          "text": "Body 2",
+          "truncated": false,
+          "commentable": false
+        }
+      ]
+    },
+    {
+      "id": "specs",
+      "title": "Specs",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "markdown",
+          "text": "Validated by the same agent that did the work.",
+          "truncated": false,
+          "commentable": false
+        },
+        {
+          "type": "markdown",
+          "text": "**5 of 6 scenarios validated** on commit `0123456`. A judgment is a validator's verdict, never a fact a test showed.",
+          "truncated": false,
+          "commentable": false
+        },
+        {
+          "type": "facts",
+          "items": [
+            {
+              "label": "billing.partial",
+              "value": "2 validated · 1 not validated",
+              "link": {
+                "kind": "view",
+                "key": "delivery_spec:i-3:billing.partial"
+              }
+            },
+            {
+              "label": "billing.refunds",
+              "value": "3 validated · 0 not validated",
+              "link": {
+                "kind": "view",
+                "key": "delivery_spec:i-3:billing.refunds"
+              }
+            }
+          ]
+        },
+        {
+          "type": "actions",
+          "actions": [
+            {
+              "id": "",
+              "label": "See the specs",
+              "style": "plain",
+              "role": "neutral",
+              "presentation": "button",
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "enabled": true,
+              "link": {
+                "kind": "view",
+                "key": "task_specs:t-1:card:i-3"
+              },
+              "resolves_card": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "requests",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "actions",
+          "actions": [
+            {
+              "id": "requested_change:t-1@1~ask",
+              "label": "Request a change",
+              "style": "secondary",
+              "role": "neutral",
+              "presentation": "button",
+              "input": {
+                "kind": "text",
+                "placeholder": "What should change?",
+                "required": true,
+                "multiline": true
+              },
+              "attachments": false,
+              "enabled": true,
+              "key": "c",
+              "resolves_card": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "context",
+      "title": "Context",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "facts",
+          "items": [
+            {
+              "label": "Task",
+              "value": "Partial refunds",
+              "link": {
+                "kind": "view",
+                "key": "task:t-1"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

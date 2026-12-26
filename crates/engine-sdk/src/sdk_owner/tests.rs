@@ -540,18 +540,38 @@ fn a_close_records_the_interrupted_result_of_a_host_that_reacts_after_more_than_
 #[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_close_commits_every_event_a_host_that_already_ended_left_unread() {
+    close_a_host_that_ends_with_two_events_unread(|slice, _, served| {
+        let mut ended = Some(served);
+        slice.on_acknowledge(move || {
+            if let Some(host) = ended.take() {
+                host.wait();
+            }
+        });
+    });
+}
+
+// The same end while the owner is still in a step of its turn: the step reads the first event and
+// cannot acknowledge it, and the close then took the host for closed with the result unread.
+#[cfg(not(feature = "real-hosts"))]
+#[test]
+fn a_close_commits_every_event_left_unread_by_a_host_that_ended_during_a_step() {
+    close_a_host_that_ends_with_two_events_unread(|_, driver, served| {
+        driver.before_host_wait = Some(Box::new(move || {
+            served.wait();
+        }));
+    });
+}
+
+/// Closes the owner of a host that writes two more events and ends, read as `reads_late` arranges.
+#[cfg(not(feature = "real-hosts"))]
+fn close_a_host_that_ends_with_two_events_unread(reads_late: impl FnOnce(&Slice, &mut Driver, alondra_engine_doubles::agent_host::Served)) {
     let slice = Slice::new();
     slice.hosts.model().set_interrupted(alondra_claude_host_model::Interrupted::SaysThenWrites);
     let mut driver = slice.launch_working();
     driver.interrupt_grace = Duration::from_secs(30);
     let folder = driver.worker.state_directory().to_path_buf();
     let served = slice.hosts.hosts.served(&folder).expect("the host runs");
-    let mut ended = Some(served.clone());
-    slice.on_acknowledge(move || {
-        if let Some(host) = ended.take() {
-            host.wait();
-        }
-    });
+    reads_late(&slice, &mut driver, served.clone());
     let mut owner = Owner::spawn(driver);
     let closed = owner.close();
     assert!(closed.is_ok(), "{:?}", closed.as_ref().err().map(|failed| &failed.why));
@@ -1951,17 +1971,16 @@ async fn a_replacement_that_gives_up_with_a_claimed_message_leaves_no_claim_hold
     resumed.sealed();
     let permit = resumed.permits.pop_back().expect("the message waits for the host");
     resumed.domain.own(resumed.scope.clone(), |owner| owner.claim(permit)).unwrap();
-    let _abandoned = resumed.sealed().attempts.pop().unwrap();
+    let abandoned = resumed.sealed().attempts.pop().unwrap().intent_id();
     resumed.fail_next_step = true;
+    slice.hosts.hold();
     let mut changed = restarted.subscribe();
     let owner = Owner::spawn(resumed);
     let reader = Arc::clone(&restarted);
     changed.wait_for(|_| reader.state().unwrap().tasks[&TaskId::from(TASK)].host_failures.ends.iter().any(|end| end.outcome == alondra_domain_model::HostOutcome::StoppedByAlondra)).await.unwrap();
     restarted.add_sdk_owner(owner);
-    let rows: Vec<(String, String)> = slice.observer().prepare("SELECT input_id,status FROM lifecycle_dispatches WHERE task_id=?1 AND kind='input' ORDER BY id").unwrap()
-        .query_map([TASK], |row| Ok((row.get(0)?, row.get(1)?))).unwrap().map(Result::unwrap).collect();
-    assert!(!rows.iter().any(|(_, status)| status == "claimed"), "no claim is left with no owner: {rows:?}");
-    assert!(rows.iter().any(|(_, status)| status == "rejected"), "the dead host never received the claimed message: {rows:?}");
+    let status: String = slice.observer().query_row("SELECT status FROM lifecycle_dispatches WHERE id=?1", [abandoned], |row| row.get(0)).unwrap();
+    assert_eq!(status, "rejected", "the claim with no owner is settled: the dead host never received the message");
     assert!(!Slice::lifecycle(&*restarted).pending_inputs().is_empty(), "the message waits for the next host");
 }
 

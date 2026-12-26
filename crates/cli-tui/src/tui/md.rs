@@ -1343,7 +1343,7 @@ pub fn wrap(
     lines
 }
 
-fn hard_wrap(text: &str, width: usize, prefix: Span<'static>, style: Style) -> Vec<Line<'static>> {
+pub fn hard_wrap(text: &str, width: usize, prefix: Span<'static>, style: Style) -> Vec<Line<'static>> {
     let avail = width.saturating_sub(prefix.width()).max(1);
     let mut out = vec![];
     let mut cur = String::new();

@@ -23,7 +23,7 @@
       },
       "aps": {
         "alert": {
-          "body": "Review",
+          "body": "- Write one line per row, with the amounts in euros.",
           "title": "Add the CSV export"
         },
         "badge": 1,

@@ -536,7 +536,7 @@ fn replying_to_a_second_pr_keeps_both_replies_with_the_working_node() {
     });
     assert_eq!(cards(&s), [CLOUD], "replying to the first PR leaves the other card");
     let index = ReadIndex::build(&s);
-    let other = index.cards().iter().find(|item| matches!(&item.subject,
+    let other = index.cards().into_iter().find(|item| matches!(&item.subject,
         InboxSubject::Interaction { pr_id: Some(pr_id), .. } if pr_id.0 == CLOUD)).unwrap();
     let merge = other.available_actions.iter().find(|action| action.kind == "authorize_merge").unwrap();
     assert!(merge.enabled, "the untouched PR retains its merge action");
@@ -738,7 +738,7 @@ fn observe(s: &mut DomainState, pr: &str, head: &str, state: PrState) {
 
 /// Waiting for You, by the id each card is opened with.
 fn cards(s: &DomainState) -> Vec<String> {
-    alondra_domain_model::ReadIndex::build(s).cards().iter().map(|item| {
+    alondra_domain_model::ReadIndex::build(s).cards().into_iter().map(|item| {
         let InboxSubject::Interaction { interaction_id, pr_id } = &item.subject;
         pr_id.as_ref().map_or_else(|| interaction_id.0.clone(), |pr| pr.0.clone())
     }).collect()

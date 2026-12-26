@@ -1,3 +1,4 @@
+// implements: spec-summaries
 //! A node declares the language of each card it sends. The declaration is compared with the user's
 //! language; the text of the card is never read.
 
@@ -27,7 +28,7 @@ pub fn declared(command: &Command) -> Option<Lang> {
         | Command::RequestAction { card, .. }
         | Command::PresentResult { card, .. } => card.language,
         Command::AskQuestions { language, .. } | Command::AskJudgment { language, .. } => *language,
-        Command::ProposeAmendment { summary, .. } | Command::ProposeDecision { summary, .. } => summary.as_ref().map(|summary| summary.language),
+        Command::ProposeSpecs { summary, .. } | Command::ProposeAmendment { summary, .. } | Command::ProposeDecision { summary, .. } => summary.as_ref().map(|summary| summary.language),
         _ => None,
     }
 }

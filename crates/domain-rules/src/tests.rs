@@ -1289,6 +1289,7 @@ fn closed_request_prevents_reopening_its_terminal_task() {
 fn orchestrator() -> Actor {
     Actor::Orchestrator { generation: 0 }
 }
+// spec: task-flow/schedule-merge/request-automatic-merge-is-refused [unit]
 #[test]
 fn only_the_user_chooses_automatic_merge_for_a_request() {
     let mut s = fixture();
@@ -3497,7 +3498,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::RecoverStoppedTasks { release: "0.0.0".into() }, true),
         (Command::RecordTaskStages { task_id: ids.task.into(), staged: false, reason: "Small".into(), selections: Default::default() }, false),
         (Command::RecordRunModel { task_id: ids.task.into(), agent: "agent".into(), model: "claude-opus-5-6".into() }, false),
-        (Command::ProposeSpecs { task_id: ids.task.into(), level: crate::SpecLevel::Light, files: vec![], check: Default::default() }, false),
+        (Command::ProposeSpecs { task_id: ids.task.into(), level: crate::SpecLevel::Light, files: vec![], check: Default::default(), summary: None }, false),
         (Command::ReviseSpecs { task_id: ids.task.into(), expected: 1, level: crate::SpecLevel::Light, files: vec![], check: Default::default() }, false),
         (Command::RecordSpecSettings { task_id: ids.task.into(), problem: None }, false),
         (Command::RecordSpecsWritten { task_id: ids.task.into(), written: Default::default() }, false),

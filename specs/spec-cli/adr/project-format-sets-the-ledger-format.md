@@ -13,10 +13,12 @@ The "format" of "alondra.toml" also sets the ledger format: "format = 1" writes 
 
 Recording never removes a record of a kind it was not asked to record. When an entry already holds several records of the other kind, they stay a list even in a project of format 1.
 
+Joining two versions of an entry never drops a fingerprint to fit format 1. When the two sides hold different fingerprints, the joined entry is a list in either format, up to the 8 of format 2. When they hold the same one, a project of format 1 gets format 1.
+
 ## Consequences
 
-Installing a newer alondra never changes the format a branch reads. Until a project declares "format = 2", its entries keep one fingerprint of each kind it records and two branches that recorded the same entry conflict as before format 2. An entry that already holds a list of the other kind stays unreadable to an engine from before format 2, as it already was, until that kind is recorded again. The move of this repository to "format = 2" waits until a release whose alondra reads it is installed.
+Installing a newer alondra never changes the format a branch records. Until a project declares "format = 2", recording a kind of an entry keeps one fingerprint of it. A list, left by a join or kept for the other kind, stays unreadable to an engine from before format 2 until that kind is recorded again. The move of this repository to "format = 2" waits until a release whose alondra reads it is installed.
 
 ## Confirmation
 
-The scenarios of "spec-engine.ledger-format" and "spec-cli.declared-format", where the reader of format 1, kept as it was before format 2, reads what a project of format 1 gets.
+The scenarios of "spec-engine.ledger-format", "spec-engine.ledger-merge" and "spec-cli.declared-format", where the reader of format 1, kept as it was before format 2, reads what a project of format 1 records.

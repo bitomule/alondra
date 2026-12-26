@@ -66,6 +66,7 @@ pub(super) enum Act {
     RowAction(Box<Action>),
     ReaderClose,
     ShellTab,
+    MapDiff,
     MapInto,
     MapOut,
     MapEnter,
@@ -435,7 +436,7 @@ impl App {
             t.add(vec![char('d')], "d", tr!("delete comment", "borrar comentario"), Act::ReaderDelete);
         }
         let view = self.card_view.as_ref().filter(|view| view.key == r.key.0);
-        if let Some(send) = view.filter(|_| self.shell.is_some()).and_then(|view| super::spec_map::map_action(view, "send")).filter(|send| send.enabled) {
+        if let Some(send) = view.and_then(|view| super::spec_map::map_action(view, "send")).filter(|send| send.enabled) {
             t.add(vec![char('s')], "s", super::md::inline_text(&send.label), Act::Server(Box::new(send), None));
         }
         let sends = match view {
@@ -500,8 +501,11 @@ impl App {
         }
         if view.tabs.len() > 1 {
             t.add(vec![plain(KeyCode::Tab), plain(KeyCode::BackTab)], "Tab", tr!("next tab", "otra pestaña"), Act::ShellTab);
+        } else if (state.wide || state.reading) && state.node(map).is_some_and(|node| node.diff.is_some()) {
+            let label = if state.diff { tr!("see the spec", "ver la spec") } else { tr!("see the diff", "ver el diff") };
+            t.add(vec![plain(KeyCode::Tab), plain(KeyCode::BackTab)], "Tab", label, Act::MapDiff);
         }
-        if state.node(map).is_some_and(|node| super::spec_map::detail_opens(node)) {
+        if !state.diff && state.node(map).is_some_and(|node| super::spec_map::detail_opens(node)) {
             t.add(vec![char('o')], "o", tr!("open the mockup", "abrir el mockup"), Act::MapOpen);
         }
         if let Some(node) = state.node(map) {
@@ -972,6 +976,7 @@ impl App {
             Act::MapBack => self.map_back(),
             Act::MapFind => self.map_find_start(),
             Act::MapNext => self.map_move(MapMove::Next),
+            Act::MapDiff => self.map_move(MapMove::Diff),
             Act::MapOpen => self.map_open_mockup(),
             Act::ReaderFind => {
                 if let Some(reader) = self.reader.as_mut() {

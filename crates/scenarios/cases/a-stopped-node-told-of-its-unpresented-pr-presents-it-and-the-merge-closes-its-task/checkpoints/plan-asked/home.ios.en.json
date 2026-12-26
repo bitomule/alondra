@@ -63,7 +63,6 @@
                 "key": "card:decision-t1-1-6",
                 "kind": "view"
               },
-              "meta": "Move the GitHub client behind a port",
               "need": "Review the plan",
               "reply": {
                 "attachments": true,
@@ -85,10 +84,7 @@
                 "stamp": "Changes requested",
                 "style": "secondary"
               },
-              "state": {
-                "text": "Blocks Move the GitHub client behind a port",
-                "tone": "warning"
-              },
+              "subtitle": "- Move the GitHub client behind a port, with its adapter",
               "timestamps": [
                 {
                   "at": "2026-11-15T09:00:10.000+00:00",
@@ -98,7 +94,8 @@
               ],
               "title": "Move the GitHub client behind a port",
               "title_is_separate": true,
-              "type": "card"
+              "type": "card",
+              "why": "- Move the GitHub client behind a port, with its adapter"
             }
           ]
         },

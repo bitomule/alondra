@@ -145,7 +145,7 @@ pub struct McpNodeReading {
 impl DomainState {
     /// The MCP servers each open task's node reported, by task.
     pub fn mcp_nodes(&self) -> Vec<McpNodeReading> {
-        self.tasks.values().filter(|task| !task.over()).filter_map(|task| {
+        self.open_tasks().filter_map(|task| {
             let agent = task.agent_id.clone()?;
             let node = self.mcp.get(&agent)?;
             Some(McpNodeReading { task: task.id.clone(), agent, generation: node.generation, servers: node.servers.clone(), signing_in: node.sign_ins.keys().cloned().collect() })

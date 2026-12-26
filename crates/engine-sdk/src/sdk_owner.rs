@@ -3194,7 +3194,8 @@ impl Driver {
     }
 
     /// Once its host was asked to interrupt its turn and stop, reads and commits what the host still
-    /// says, the turn's interrupted result among it, until the host closes. A host still open
+    /// says, the turn's interrupted result among it, until a read finds the host closed: a step that
+    /// could not acknowledge an event took it for closed with more left to read. A host still open
     /// `interrupt_grace` after the request, by the clock or by the polls that found it silent, is
     /// killed: its turn then has no result to record, and ends with the host as the turn of any
     /// host that was lost.
@@ -3202,7 +3203,7 @@ impl Driver {
         self.settling = true;
         let deadline = clock::instant() + self.interrupt_grace;
         let mut silent = Duration::ZERO;
-        while !self.host_closed {
+        loop {
             if silent >= self.interrupt_grace || clock::instant() >= deadline {
                 log!("the host of {} stayed open {}s after it was asked to interrupt its turn and stop: it is killed", self.task, self.interrupt_grace.as_secs_f64());
                 self.killed_by_alondra = Some("it stayed open after it was asked to interrupt its turn and stop");

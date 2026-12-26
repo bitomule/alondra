@@ -1068,8 +1068,7 @@ impl Context<'_> {
                 let level = alondra_domain_model::SpecLevel::parse(level).ok_or_else(|| Self::failed(index, format!("{level} is not a level")))?;
                 let files = files.iter().map(|file| alondra_domain_model::SpecFile { path: file.path.clone(), text: file.text.clone(), source: file.source.clone(), mockup: None }).collect();
                 self.node_command(index, task, &format!("/tasks/{task}/specs"), refused.as_deref(), Command::ProposeSpecs {
-                    task_id: task.clone().into(), level, files, check: Default::default(),
-                }).await?;
+                    task_id: task.clone().into(), level, files, check: Default::default(), summary: Some(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds give back what is left")) }).await?;
                 self.settle().await?;
             }
             Step::RequestSpecChange { task, reason } => {
@@ -2364,7 +2363,7 @@ impl Context<'_> {
         let sent = checkpoint.pushes.then(|| self.pushes.take());
         if let Some(sent) = &sent {
             let mut rendered = Value::Array(
-                settled(sent)
+                checkpoint::settled(sent)
                     .into_iter()
                     .map(|push| {
                         let device = if push.device == self.phone.device() { "<phone>" } else { push.device.as_str() };
@@ -2729,19 +2728,6 @@ impl Context<'_> {
         }
         Ok(())
     }
-}
-
-/// The pushes a phone is left with: every alert in the order sent, then the last retraction and
-/// the last badge, which carry the whole queue. Whether a burst of cards leaving the queue settles
-/// into one of those pushes or two, and which of the two goes last, depends on how the daemon's
-/// threads race the paused clock; what the phone ends with does not.
-fn settled(sent: &[SentPush]) -> Vec<&SentPush> {
-    let last_of = |delivery: &str| sent.iter().rev().find(|push| push.delivery == delivery);
-    sent.iter()
-        .filter(|push| !matches!(push.delivery, "badge" | "background"))
-        .chain(last_of("background"))
-        .chain(last_of("badge"))
-        .collect()
 }
 
 /// The action `verb` of the card of `presentation`, as the view serves it: the action whose id

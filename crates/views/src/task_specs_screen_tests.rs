@@ -33,7 +33,7 @@ fn proposed() -> DomainState {
     let (files, check) = proposal();
     let task = state.tasks.get_mut(&"t-1".into()).unwrap();
     task.title = "Partial refunds".into();
-    task.specs.draft = Some(SpecDraft { level: SpecLevel::Light, files, check, revision: 7, edited: false });
+    task.specs.draft = Some(SpecDraft { level: SpecLevel::Light, files, check, revision: 7, edited: false, summary: None });
     state
 }
 
@@ -360,133 +360,154 @@ mod from_the_map {
         }
     }
 
+    fn card_view(state: &DomainState, lang: Lang, key: &str) -> View {
+        render(state, &LiveSnapshot::default(), Client::Tui, lang, key, "")
+    }
+
+    fn section_of(view: &View) -> &Section {
+        view.sections.iter().find(|section| section.id == "specs").unwrap_or_else(|| panic!("no section of specs: {view:?}"))
+    }
+
+    fn says_the_way(view: &View, label: &str, key: &str) {
+        let shown = serde_json::to_string(view).unwrap();
+        let linked = section_of(view).items.iter().filter_map(|item| match item { Item::Actions(bar) => Some(&bar.actions), _ => None }).flatten()
+            .filter(|action| action.label == label && matches!(&action.link, Some(Link::View { key: found }) if found == key)).count();
+        assert_eq!(linked, 1, "{label} → {key}: {shown}");
+    }
+
+    fn no_map_nor_tab(view: &View) {
+        assert!(view.tabs.is_empty() && view.sections.iter().all(|section| section.tab.is_none()), "{:?}", view.tabs);
+        let shown = serde_json::to_string(view).unwrap();
+        assert!(!shown.contains(r#""type":"spec_map""#) && !shown.contains("spec_sheet") && !shown.contains("decision_sheet") && !shown.contains("specs/billing"), "{shown}");
+    }
+
+    fn summed_up(mut state: DomainState) -> DomainState {
+        let draft = state.tasks.get_mut(&"t-1".into()).unwrap().specs.draft.as_mut().unwrap();
+        draft.summary = Some(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds give back what is left"));
+        state
+    }
+
     // spec: task-specs-screen/from-cards/plan-card [unit]
     #[test]
-    fn a_plan_card_opens_on_the_map_of_its_proposal() {
-        let mut state = planned();
-        state.interactions.get_mut(&"i-1".into()).unwrap().body = "Refund what is left of an order\n\n- [ ] Refund the rest of an order".into();
-        for (lang, tabs) in [(Lang::En, ["Specs", "Plan"]), (Lang::Es, ["Specs", "Plan"])] {
-            let view = with_map(&state, lang, "card:i-1");
-            assert_eq!(view.tabs.iter().map(|tab| tab.title.as_str()).collect::<Vec<_>>(), tabs);
-            let map_section = view.sections.iter().find(|section| section.items.iter().any(|item| matches!(item, Item::SpecMap(_)))).unwrap();
-            assert_eq!(map_section.tab.as_deref(), Some("specs"));
-            assert_eq!(the_map(&view).selected, "summary");
-            let card = view.sections.iter().find(|section| section.id == "card").unwrap();
-            assert_eq!(card.tab, None, "the buttons belong to the card, on both tabs");
-            let before = shown(&state, lang, "card:i-1");
-            for held in before.sections.iter().filter(|section| !["card", "specs", "spec_map"].contains(&section.id.as_str())) {
-                let now = view.sections.iter().find(|section| section.id == held.id).unwrap_or_else(|| panic!("{} is gone", held.id));
-                assert_eq!(now.tab.as_deref(), Some("plan"), "{}", held.id);
-                assert_eq!(serde_json::to_string(&now.items).unwrap(), serde_json::to_string(&held.items).unwrap(), "{}", held.id);
-            }
-            let text = serde_json::to_string(&view.sections.iter().filter(|section| section.tab.is_none() || section.tab.as_deref() == Some("plan")).collect::<Vec<_>>()).unwrap();
-            assert!(text.contains("Refund what is left of an order") && text.contains("Refund the rest of an order"), "{text}");
-            assert!(view.sections.iter().all(|section| section.id == "card" || section.tab.is_some()), "{lang:?}");
+    fn a_plan_card_says_the_count_the_summary_and_leads_to_the_specs() {
+        for (state, lang, button) in [
+            (crate::tests::probata_map_tests::waiting(), Lang::En, "See the specs"),
+            (crate::tests::probata_map_tests::waiting(), Lang::Es, "Ver las specs"),
+            (planned(), Lang::En, "Edit the specs"),
+            (planned(), Lang::Es, "Editar las specs"),
+        ] {
+            let view = card_view(&summed_up(state), lang, "card:i-1");
+            no_map_nor_tab(&view);
+            let items = &section_of(&view).items;
+            let [Item::Markdown(count), Item::Markdown(summary), Item::Actions(_)] = &items[..] else { panic!("{items:?}") };
+            assert!(count.text.to_lowercase().contains("spec") && summary.text.starts_with("**Refunds give back what is left**") && summary.commentable, "{items:?}");
+            says_the_way(&view, button, "task_specs:t-1");
         }
+    }
+
+    // spec: task-specs-screen/from-cards/plan-stored-before [unit]
+    #[test]
+    fn a_plan_proposed_before_summaries_still_leads_to_its_specs() {
+        let view = card_view(&planned(), Lang::En, "card:i-1");
+        let items = &section_of(&view).items;
+        assert!(matches!(&items[..], [Item::Markdown(_), Item::Actions(_)]), "{items:?}");
+        says_the_way(&view, "Edit the specs", "task_specs:t-1");
     }
 
     // spec: task-specs-screen/from-cards/delivery-card [unit]
     #[test]
-    fn a_final_delivery_opens_on_the_map_of_what_it_validated() {
-        let mut state = delivery();
-        let interaction = state.interactions.get_mut(&"i-3".into()).unwrap();
-        interaction.card = alondra_domain_model::CardSpec::derived(alondra_domain_model::CardKind::Review, "Review the delivery");
-        interaction.card.content = Some(alondra_domain_model::CardContent {
-            kind: alondra_domain_model::ContentKind::Report, summary: None, body: "You can now refund part of an order.".into(),
-        });
-        for (id, number) in [("pr-1", 12), ("pr-2", 13)] {
-            let mut pr = pr_fixture().pull_requests[&"pr-1".into()].clone();
-            pr.id = id.into();
-            pr.number = number;
-            state.pull_requests.insert(id.into(), pr);
-        }
-        if let InteractionPayload::Delivery { targets, .. } = &mut state.interactions.get_mut(&"i-3".into()).unwrap().payload {
-            *targets = ["pr-1", "pr-2"].map(|id| alondra_domain_model::DeliveryTarget::PullRequest { pr_id: id.into(), head: "abcdef12".into() }).to_vec();
-        }
-        let task = state.tasks.get_mut(&"t-1".into()).unwrap();
-        task.pr_id = Some("pr-1".into());
-        task.later_prs = vec!["pr-2".into()];
-        state.checklists.insert("t-1".into(), alondra_domain_model::Checklist { plan: "i-1".into(), items: vec![alondra_domain_model::ChecklistItem { id: "1".into(), text: "Refund part of an order".into() }] });
-        state.checklist_marks.insert("i-3".into(), vec![alondra_domain_model::ChecklistMark { item: "1".into(),
-            evidence: vec![alondra_domain_model::Evidence { kind: alondra_domain_model::EvidenceKind::Test, value: "refunds_part".into(), detail: None }] }]);
-        for (lang, second) in [(Lang::En, "Result"), (Lang::Es, "Resultado")] {
-            let view = with_map(&state, lang, "card:i-3");
-            let map_section = view.sections.iter().find(|section| section.items.iter().any(|item| matches!(item, Item::SpecMap(_)))).unwrap();
-            assert_eq!(map_section.tab.as_deref(), Some("specs"));
-            let result: Vec<&Section> = view.sections.iter().filter(|section| section.tab.as_deref() == Some("result")).collect();
-            let shown = serde_json::to_string(&result).unwrap();
-            for held in ["You can now refund part of an order.", "#13", "Refund part of an order", "refunds_part"] {
-                assert!(shown.contains(held), "the Result tab holds {held}: {shown}");
-            }
-            assert!(view.sections.iter().all(|section| section.id == "card" || section.tab.is_some()));
-            assert!(serde_json::to_string(view.sections.iter().find(|section| section.id == "card").unwrap()).unwrap().contains("#12"));
-            assert_eq!(view.tabs.iter().map(|tab| tab.title.as_str()).collect::<Vec<_>>(), ["Specs", second]);
-            let map = the_map(&view);
-            assert_eq!(map.nodes.iter().filter(|node| node.kind == MapKind::Scenario && node.state.is_some()).count(), 6);
-        }
+    fn a_final_delivery_keeps_its_rows_and_leads_to_the_specs() {
+        let view = card_view(&delivery(), Lang::En, "card:i-3");
+        no_map_nor_tab(&view);
+        let items = &section_of(&view).items;
+        assert!(items.len() > 1 && matches!(items.last(), Some(Item::Actions(_))), "{items:?}");
+        says_the_way(&view, "See the specs", "task_specs:t-1:card:i-3");
     }
 
-    // spec: task-specs-screen/from-cards/change-card [unit]
-    #[test]
-    fn a_change_to_approved_specs_opens_on_the_map_of_the_change() {
-        use alondra_domain_model::spec_card::SpecCard;
-        use alondra_domain_model::{Author, SystemCard};
+    fn system_card(state: &mut DomainState, spec_card: alondra_domain_model::spec_card::SpecCard) {
+        use alondra_domain_model::{Author, CardSpec, SystemCard};
+        let own = CardSpec { system: Some(SystemCard::SpecChange), ..spec_card.card(&state.tasks[&"t-1".into()], Lang::En) };
+        let card = state.interactions.get_mut(&"i-2".into()).unwrap();
+        card.author = Author::System;
+        card.system_card = Some(SystemCard::SpecChange);
+        card.card = own;
+        card.payload = InteractionPayload::Question { options: spec_card.options(Lang::En), answer: None };
+        card.body = spec_card.to_body();
+    }
+
+    fn changing() -> DomainState {
+        let mut state = delivery();
+        let task = state.tasks.get_mut(&"t-1".into()).unwrap();
+        task.validation.delivered.clear();
+        let was = task.specs.approved.as_ref().unwrap().files[PARTIAL_PATH].clone();
+        let now = super::super::spec_map_tests::PARTIAL.replace("    When 10 EUR are refunded\n", "    When 15 EUR are refunded\n");
+        task.specs.amended(SpecAmendment {
+            id: "a1".into(), reason: "Refund in two steps".into(), state: AmendmentState::Proposed,
+            files: [(PARTIAL_PATH.to_owned(), Some(SpecContent::Text(now)))].into(),
+            before: [(PARTIAL_PATH.to_owned(), was)].into(), check: None, card: Some("i-2".into()), words: None, summary: None,
+        });
+        system_card(&mut state, alondra_domain_model::spec_card::SpecCard::Amendment { task: "t-1".into(), id: "a1".into() });
+        state
+    }
+
+    fn deciding() -> DomainState {
         let mut state = delivery();
         let task = state.tasks.get_mut(&"t-1".into()).unwrap();
         task.validation.delivered.clear();
         let approved = task.specs.approved.clone().unwrap();
-        let was = approved.files[PARTIAL_PATH].clone();
-        let now = super::super::spec_map_tests::PARTIAL.replace("    When 10 EUR are refunded\n", "    When 15 EUR are refunded\n")
-            .replace("  @id:at-once\n  Scenario: Two refunds at the same time\n    Given an order with 20 EUR left\n    When two refunds of 20 EUR arrive together\n    Then only one is paid\n",
-                "  @id:twice\n  Scenario: A refund in two steps\n    Given a paid order\n    When it is refunded twice\n    Then both are paid\n");
-        task.specs.amended(SpecAmendment {
-            id: "a1".into(), reason: "Refund in two steps".into(), state: AmendmentState::Proposed,
-            files: [(PARTIAL_PATH.to_owned(), Some(model_specs::SpecContent::Text(now)))].into(),
-            before: [(PARTIAL_PATH.to_owned(), was)].into(), check: None, card: Some("i-2".into()), words: None, summary: None,
+        task.specs.proposed_decisions.push(alondra_domain_model::ProposedDecision {
+            id: "refund-what-is-left".into(), title: "A refund never exceeds what is left".into(), card: "i-2".into(),
+            files: [(DECISION_PATH.to_owned(), approved.files[DECISION_PATH].clone())].into(), before: Default::default(),
+            dirs: approved.dirs.clone(), mode: approved.mode, summary: None, probata: None, probata_joined: None,
         });
-        let card = state.interactions.get_mut(&"i-2".into()).unwrap();
-        card.author = Author::System;
-        card.system_card = Some(SystemCard::SpecChange);
-        card.body = SpecCard::Amendment { task: "t-1".into(), id: "a1".into() }.to_body();
-        for (lang, second, words) in [(Lang::En, "Change", ["changed", "changed", "unchanged", "new", "removed"]), (Lang::Es, "Cambio", ["cambiada", "cambiado", "sin cambios", "nuevo", "eliminado"])] {
-            let view = with_map(&state, lang, "card:i-2");
-            assert_eq!(view.tabs.iter().map(|tab| tab.title.as_str()).collect::<Vec<_>>(), ["Specs", second]);
-            let map = the_map(&view);
-            let marked: Vec<&str> = ["spec:billing.partial", "scenario:billing.partial/part", "scenario:billing.partial/more-than-left", "scenario:billing.partial/twice", "scenario:billing.partial/at-once"]
-                .iter().map(|id| node(&map, id).mark.as_ref().unwrap().word.as_str()).collect();
-            assert_eq!(marked, words);
-            let tab = second.to_lowercase();
-            let key = if lang == Lang::En { tab } else { "change".to_owned() };
-            let asked: Vec<&Section> = view.sections.iter().filter(|section| section.tab.as_deref() == Some(key.as_str())).collect();
-            assert!(serde_json::to_string(&asked).unwrap().contains("Refund in two steps"), "the Change tab says why: {asked:?}");
+        system_card(&mut state, alondra_domain_model::spec_card::SpecCard::Decision { task: "t-1".into(), id: "refund-what-is-left".into() });
+        state
+    }
+
+    // spec: task-specs-screen/from-cards/change-card [unit]
+    #[test]
+    fn the_card_of_a_change_or_of_a_decision_leads_to_its_specs() {
+        for (state, buttons) in [(changing(), ["Approve the change", "Keep the approved specs"]), (deciding(), ["Accept the decision", "Reject the decision"])] {
+            let view = card_view(&state, Lang::En, "card:i-2");
+            no_map_nor_tab(&view);
+            let shown = serde_json::to_string(&view).unwrap();
+            assert!(buttons.iter().all(|button| shown.contains(button)), "{buttons:?}: {shown}");
+            assert!(shown.contains("See the specs") && shown.contains("task_specs:t-1:card:i-2"), "{shown}");
         }
+    }
+
+    // spec: task-specs-screen/from-cards/opened-from-a-card [unit]
+    #[test]
+    fn the_specs_of_a_card_open_on_its_own_map() {
+        let changed = the_map(&with_map(&changing(), Lang::En, "card:i-2"));
+        assert_eq!(node(&changed, "scenario:billing.partial/part").mark.as_ref().unwrap().word, "changed");
+        let decided = the_map(&with_map(&deciding(), Lang::En, "card:i-2"));
+        assert_eq!(node(&decided, "decision:refund-what-is-left").mark.as_ref().unwrap().word, "new");
+        let delivered = the_map(&with_map(&delivery(), Lang::En, "card:i-3"));
+        assert_eq!(delivered.nodes.iter().filter(|node| node.kind == MapKind::Scenario && node.state.is_some()).count(), 6);
     }
 
     // spec: task-specs-screen/from-cards/project-without-specs [unit]
     #[test]
-    fn in_a_project_without_specs_a_card_holds_no_tab_and_nothing_about_specs() {
+    fn in_a_project_without_specs_a_card_holds_nothing_about_specs() {
         let mut state = fixture();
         state.holds.insert("i-1".into(), Hold::Plan);
         for key in ["card:i-1", "card:i-3"] {
-            let view = with_map(&state, Lang::En, key);
-            assert!(view.tabs.is_empty());
-            let json = serde_json::to_string(&view).unwrap();
-            assert!(!json.contains("spec_map") && !json.contains(r#""title":"Specs""#), "{key}: {json}");
-            let before = shown(&state, Lang::En, key);
-            assert_eq!(serde_json::to_string(&view.sections).unwrap(), serde_json::to_string(&before.sections).unwrap(), "{key}");
-            assert!(view.sections.iter().all(|section| section.id != "specs" && section.tab.is_none()), "{key}");
+            let view = card_view(&state, Lang::En, key);
+            let shown = serde_json::to_string(&view).unwrap();
+            assert!(view.tabs.is_empty() && view.sections.iter().all(|section| section.id != "specs"), "{key}: {shown}");
+            assert!(!shown.contains("task_specs:"), "{key}: {shown}");
         }
     }
 
     // spec: task-specs-screen/from-cards/plan-without-spec-changes [unit]
     #[test]
-    fn a_plan_that_changes_no_spec_holds_no_tab() {
+    fn a_plan_that_changes_no_spec_only_says_so() {
         let state = planned_empty();
         for (lang, said) in [(Lang::En, "This plan changes no spec"), (Lang::Es, "Este plan no cambia ninguna spec")] {
-            let view = with_map(&state, lang, "card:i-1");
-            assert!(view.tabs.is_empty());
-            let section = view.sections.iter().find(|section| section.id == "specs").unwrap();
-            assert!(section.items.iter().any(|item| matches!(item, Item::Markdown(markdown) if markdown.text.contains(said))), "{section:?}");
+            let view = card_view(&state, lang, "card:i-1");
+            let section = section_of(&view);
+            assert!(matches!(&section.items[..], [Item::Markdown(markdown)] if markdown.text.contains(said)), "{section:?}");
         }
     }
 
@@ -496,23 +517,6 @@ mod from_the_map {
         draft.level = SpecLevel::None;
         draft.files.clear();
         state
-    }
-
-    // spec: task-specs-screen/from-cards/client-without-map [unit]
-    #[test]
-    fn a_client_without_the_map_gets_the_card_as_before() {
-        let mut view = render(&planned(), &LiveSnapshot::default(), Client::Tui, Lang::En, "card:i-1", "");
-        ClientCapabilities::default().adapt_view(&mut view, Lang::En);
-        assert!(view.tabs.is_empty() && view.sections.iter().all(|section| section.tab.is_none()));
-        let specs = view.sections.iter().find(|section| section.id == "specs").unwrap();
-        let sheet = |item: &&Item| matches!(item, Item::SpecSheet(_) | Item::DecisionSheet(_));
-        let state = planned();
-        let draft = state.tasks[&"t-1".into()].specs.draft.clone().unwrap();
-        let held = specs::Changes::of_draft(&draft).items(None, Lang::En);
-        let drawn: Vec<&Item> = specs.items.iter().filter(sheet).collect();
-        assert!(drawn.iter().any(|item| matches!(item, Item::SpecSheet(_))) && drawn.iter().any(|item| matches!(item, Item::DecisionSheet(_))), "{drawn:?}");
-        assert_eq!(serde_json::to_string(&drawn).unwrap(), serde_json::to_string(&held.iter().filter(sheet).collect::<Vec<_>>()).unwrap());
-        assert!(!serde_json::to_string(&view).unwrap().contains("spec_map"));
     }
 
     // spec: task-specs-screen/from-task-detail/approved-specs-read-only [unit]

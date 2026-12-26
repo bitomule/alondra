@@ -88,6 +88,13 @@ public struct AppFeature: Sendable {
         .forEach(\.inboxPath, action: \.inboxPath)
         .forEach(\.tasksPath, action: \.tasksPath)
         .forEach(\.newRequestPath, action: \.newRequestPath)
+        Reduce { state, action in
+            let effect = Self.passSpecs(action, state)
+            SpecMapStack.settle(&state.inboxPath)
+            SpecMapStack.settle(&state.tasksPath)
+            SpecMapStack.settle(&state.newRequestPath)
+            return effect
+        }
         .ifLet(\.$mcpSignIn, action: \.mcpSignIn) { McpSignInFeature() }
     }
 
@@ -174,14 +181,17 @@ public struct AppFeature: Sendable {
             Self.push(key, onto: &state.tasksPath, owner: "ios.tasks")
             return .none
         case .inboxPath(.element(id: let id, action: let route)):
+            if let node = route.openedNode { SpecMapStack.open(node, from: id, in: &state.inboxPath) }
             if case .handOff(let request)? = route.delegate { return deliver(request, from: state.inboxPath[id: id]?.key) }
             if case .open(let key)? = route.delegate { Self.push(key, onto: &state.inboxPath, owner: "ios.detail") }
             return .none
         case .tasksPath(.element(id: let id, action: let route)):
+            if let node = route.openedNode { SpecMapStack.open(node, from: id, in: &state.tasksPath) }
             if case .handOff(let request)? = route.delegate { return deliver(request, from: state.tasksPath[id: id]?.key) }
             if case .open(let key)? = route.delegate { Self.push(key, onto: &state.tasksPath, owner: "ios.tasks") }
             return .none
         case .newRequestPath(.element(id: let id, action: let route)):
+            if let node = route.openedNode { SpecMapStack.open(node, from: id, in: &state.newRequestPath) }
             if case .handOff(let request)? = route.delegate { return deliver(request, from: state.newRequestPath[id: id]?.key) }
             if case .open(let key)? = route.delegate { Self.push(key, onto: &state.newRequestPath, owner: "ios.new_request") }
             return .none
@@ -234,6 +244,27 @@ public struct AppFeature: Sendable {
                 catch { await send(.handOffFailed(prepared, SendFailure(error))) }
             }
         )
+    }
+
+    /// What the reader does on a node of a map goes to the screen that loads the map. Opening
+    /// another node is decided here, since it stands over the one that led to it.
+    private static func passSpecs(_ action: Action, _ state: State) -> Effect<Action> {
+        func host(_ id: StackElementID, _ path: StackState<DetailRoute.State>, _ specs: SpecMapFeature.Action) -> (StackElementID, DetailRoute.Action)? {
+            var passed = specs
+            if case .nodeOpened = specs { passed = .listClosed }
+            guard let host = SpecMapStack.host(of: id, in: path), let action = path[id: host]?.action(for: passed) else { return nil }
+            return (host, action)
+        }
+        switch action {
+        case .inboxPath(.element(id: let id, action: .specNode(.specs(let specs)))):
+            return host(id, state.inboxPath, specs).map { .send(.inboxPath(.element(id: $0.0, action: $0.1))) } ?? .none
+        case .tasksPath(.element(id: let id, action: .specNode(.specs(let specs)))):
+            return host(id, state.tasksPath, specs).map { .send(.tasksPath(.element(id: $0.0, action: $0.1))) } ?? .none
+        case .newRequestPath(.element(id: let id, action: .specNode(.specs(let specs)))):
+            return host(id, state.newRequestPath, specs).map { .send(.newRequestPath(.element(id: $0.0, action: $0.1))) } ?? .none
+        default:
+            return .none
+        }
     }
 
     /// A key outside the route table opens nothing, and a screen already on top is not pushed twice.

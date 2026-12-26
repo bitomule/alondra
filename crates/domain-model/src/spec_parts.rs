@@ -108,7 +108,8 @@ impl KeptImages for NoImages {
     }
 }
 
-fn mockup_name(path: &str) -> bool {
+/// Whether the file at `path` holds an image rather than a text.
+pub fn mockup_name(path: &str) -> bool {
     [".png", ".jpg", ".jpeg"].iter().any(|extension| path.ends_with(extension))
 }
 

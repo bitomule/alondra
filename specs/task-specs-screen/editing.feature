@@ -1,5 +1,5 @@
 @spec:task-specs-screen.editing
-@decision:specs-open-as-one-map
+@decision:spec-cards-open-on-their-summary
 Feature: While its plan waits, the specs are edited from their map
   While a task's plan waits for approval, each node of the map that can change carries the actions
   it allows, each with its key: e edits it with the forms the editor already had, a adds inside

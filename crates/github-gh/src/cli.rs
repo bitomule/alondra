@@ -132,10 +132,11 @@ impl GhCli {
     }
 
     /// The pull requests `numbers` of one repository and its merge settings, in one GraphQL call,
-    /// unless every one of them was read already and nothing changed in the repository since.
+    /// unless every one of them was read already and nothing changed in the repository since. A
+    /// read in which GitHub had not yet said whether one of them can merge is asked again.
     pub async fn read_prs(&self, host: &str, repository: &str, numbers: &[u64]) -> Result<crate::batch::Batch, GhFailure> {
         let known = self.reads.batches.recall(host, repository, &());
-        if may_reuse() && let Some(read) = known.as_ref().and_then(|known| known.of(numbers)) {
+        if may_reuse() && let Some(read) = known.as_ref().and_then(|known| known.of(numbers)).filter(crate::batch::Batch::computed) {
             return Ok(read);
         }
         let mut wanted = numbers.to_vec();

@@ -7,14 +7,12 @@ Feature: A command costs what it changes, not the size of the domain
 
   Its time followed the size of the domain too: telling a node took about 1 ms on a HOME of 100
   tasks and between 19 and 41 ms on one of 2,300, because each commit compared, checked and
-  rebuilt every task, card and validation. A command now spends much less of its time on the size
-  of the domain, but not none yet: the read index, many rules and the saving of a task's history
-  still read more on the realistic HOME. The limit is a ratchet: on the realistic HOME asking and
-  answering costs at most four times what it costs on a HOME of 100 tasks, each change that makes
-  a command cost less of the domain lowers that limit, and the goal is three times. A command
-  finds the task each node works on without a look at every task per running node. Every
-  invariant the domain checks is still checked, and what the daemon serves still equals what a
-  rebuild from the whole domain gives.
+  rebuilt every task, card and validation. A command now reads the tasks still open and what it
+  writes itself, and leaves the ended ones alone: on the realistic HOME asking and answering costs
+  at most three times what it costs on a HOME of 100 tasks. What still grows is the inbox, which is
+  listed again on each command. A command finds the task each node works on without a look at every
+  task per running node. Every invariant the domain checks is still checked, and what the daemon
+  serves still equals what a rebuild from the whole domain gives.
 
   @id:command-cost-independent-of-domain-size @unit
   Scenario: The same command allocates the same on a small and on a realistic HOME
@@ -30,18 +28,18 @@ Feature: A command costs what it changes, not the size of the domain
     Then the bytes kept allocated afterwards are at most 2 MB above those kept before them
 
   @id:tell-time-independent-of-domain-size @unit
-  Scenario: Telling a running node allocates at most 2.5 KB more per extra task of the domain
+  Scenario: Telling a running node allocates at most 1.25 KB more per extra task of the domain
     Given a HOME with 100 tasks and the realistic HOME with 2,300 tasks, each with 60 running tasks
     And 60 "TellNode" commands already committed on each, one per running task
     When 20 "TellNode" commands to the running tasks are committed on each
-    Then the bytes the process allocates per command on the realistic HOME are at most 2.5 KB per extra task more than on the small HOME
+    Then the bytes the process allocates per command on the realistic HOME are at most 1.25 KB per extra task more than on the small HOME
     And the count does not depend on how busy the Mac is, because bytes allocated are counted, not time
 
   @id:question-time-independent-of-domain-size @unit
-  Scenario: Asking and answering a question costs at most four times more on the realistic HOME than on a small one
+  Scenario: Asking and answering a question costs at most three times more on the realistic HOME than on a small one
     Given a HOME with 100 tasks and the realistic HOME with 2,300 tasks, each with 60 running tasks
     When the node of a running task asks a question and the user answers it, 100 times on each HOME, in 10 rounds that alternate between the two HOMEs
-    Then the median over the rounds of the processor time per command on the realistic HOME is at most 4 times the one on the small HOME
+    Then the median over the rounds of the processor time per command on the realistic HOME is at most 3 times the one on the small HOME
 
   @id:node-tasks-found-without-a-look-per-node @unit
   Scenario: Telling a node does not look through every task once per running node

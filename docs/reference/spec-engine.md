@@ -60,15 +60,14 @@ repository of thousands of files is matched against every pattern of every compo
 How much an entry remembers depends on the ledger format the project declares in
 `alondra.toml`. With format 2, a ledger entry remembers the last 8 states it was validated at,
 newest first. Validating again at a new state puts it in front; a ninth pushes out the oldest.
-With format 1, an entry remembers only the last state, and validating again replaces it. An entry
+With format 1, validating again replaces the state the entry remembered. An entry
 counts as valid when one of the states it remembers is the current one, and for a judgment, the
 verdict given at that state is the one that counts.
 
-With format 2, because an entry remembers several states, two branches that validated the same
-suite no longer fight over one line. Their two versions join: the newest state of each branch in
-turn, never the same one twice, up to 8. With format 1 the join keeps the version of the branch
-being merged into (ours).
-In both formats, if both judged the very same state and disagree, the objection wins.
+Two branches that validated the same suite do not have to fight over one line. Their two versions
+join: the newest state of each branch in turn, never the same one twice, up to 8. This is so in
+both formats: with format 1, a join of two different states leaves the entry holding both until it
+is validated again. If both judged the very same state and disagree, the objection wins.
 `alondra spec merge-ledger` does that join as a git merge driver, so a merge on your machine never
 stops on the ledger. A merge done on the code host does not run it: the tool that brings a pull
 request's branch up to date there does the same join for each conflicting ledger entry with
@@ -80,7 +79,7 @@ branches changed what a suite covers, the merged state is one neither validated,
 stale until someone runs it again.
 
 Entries written in either format always read. The next validation writes them in the format the
-project declares: a project on format 1 keeps single-state entries until it moves to format 2.
+project declares: a project on format 1 records single-state entries until it moves to format 2.
 One thing is never thrown away: recording one judgment of a scenario leaves the records of the
 other one as they were, even when there are several and the project is on format 1.
 

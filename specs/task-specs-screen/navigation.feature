@@ -1,5 +1,5 @@
 @spec:task-specs-screen.navigation
-@decision:specs-open-as-one-map
+@decision:spec-cards-open-on-their-summary
 @decision:tui-images/one-image-path-in-the-tui
 Feature: The terminal draws the map of a task's specs and moves through it
   The terminal draws the map as the daemon sends it: a header with the stage, the summary line, the
@@ -20,7 +20,7 @@ Feature: The terminal draws the map of a task's specs and moves through it
   Scenario: The map at 160 columns
     When it is drawn at 160 columns
     Then its header reads «Plan por aprobar» and the summary line is under it
-    And the left column holds «Resumen», «COMPONENTES», «DECISIONES» and «ARCHIVOS» with their nodes, and the right column holds the detail of «Resumen»
+    And the left column holds «Resumen», «COMPONENTES», «DECISIONES» and «ARCHIVOS» with their nodes, and the right column holds the detail of the selected node
     And the keys row lists the keys to move and every action of the selected node with the key the daemon gives it
 
   @id:marks-with-words @unit
@@ -119,11 +119,43 @@ Feature: The terminal draws the map of a task's specs and moves through it
     Then every node has been selected once, in the order of the tree
 
   @id:folded-in-the-card-pane @unit
-  Scenario: The Inbox shows a plan card's specs folded
+  Scenario: The Inbox shows a plan card's specs as its summary
     Given the Inbox at 160 columns with that plan's card selected
     When its detail pane is drawn
-    Then it shows the plan's text, then «Specs» with the summary line and one line per component and per spec with its mark and its word
-    And it shows no scenario and no step, and a line «⏎ abre las specs»
+    Then it shows the plan's text, then «Specs» with the count line and the summary
+    And it shows no scenario and no step, and the button to the specs
+
+  @id:diff-tab @unit
+  Scenario: A changed spec has a Diff tab beside its detail
+    Given the spec "Refunds" is selected, whose map holds a diff with an added, a removed, an unchanged line and a gap, at 160 columns
+    When its detail is drawn
+    Then above it are the tabs «Spec» and «Diff», with «Spec» on screen
+    And Tab shows the diff in its place, each added line starting with "+", each removed one with "−", each unchanged one with a space and the gap as "⋯", also with colours turned off and with the indentation of each line kept
+    And Tab again shows the detail, and neither press sends anything to the daemon
+    And a line wider than the pane goes on in the next row with its symbol repeated
+    And a node without a diff has no tabs and the keys row lists no Tab
+    And below 100 columns the tabs appear once its detail is on screen
+
+  @id:walks-the-rest-of-the-project @unit
+  Scenario: The rest of the project is walked like the rest of the map
+    Given a map whose last group is «Resto del proyecto», closed, with the component "shipping", closed, holding "Parcels" with "2 escenarios"
+    When the group is opened with l, then "shipping" with l
+    Then "Parcels" is listed with "2 escenarios" and the word «sin cambios», can be selected, and has no scenario under it
+
+  @id:plan-card-in-terminal @unit
+  Scenario: A plan card in the terminal says its plan above its buttons
+    Given the Inbox at 160 columns with a plan card of a task that waits for approval, titled with the name of its task, whose plan has context and points and whose specs have a summary
+    When the card is drawn in the detail and opened with Enter
+    Then both show the context and the points of the plan, then the count line of the specs, the headline, the before and after table and why, before «Ver las specs» is pressed
+    And the name of the task is not on the line under the title
+    And no line says «Bloquea a» followed by the name of the task
+
+  @id:no-blind-approval-in-terminal @unit
+  Scenario: A plan card with no approval cannot be approved from the terminal
+    Given a plan card the daemon sends without "Approve", with "Request changes"
+    When it is drawn in the Inbox and opened with Enter
+    Then neither the card nor the keys row lists «Aprobar»
+    And pressing 1 sends no approval
 
   @id:captures @look
   Scenario: The map reads well in a real terminal
@@ -132,7 +164,7 @@ Feature: The terminal draws the map of a task's specs and moves through it
     Criteria: no text is cut off or overlaps, at 160 and at 80 columns
     Criteria: a changed scenario can be understood from its capture alone: what it said before and what it says now
     Given the terminal in a tmux session of the sandbox with an invented Probata project, in Spanish and in English, at 160 and at 80 columns
-    When the plan card, its map (summary, component, spec, changed scenario), the requested changes, a change of specs and a final delivery are captured
+    When the plan card, its map (summary, component, spec, changed scenario), the requested changes, a change of specs, a final delivery, the diff of a changed spec and the rest of the project are captured
     Then every change and every state in the captures says its word beside its mark
     And no text is cut off or overlaps, at 160 and at 80 columns
     And a changed scenario can be understood from its capture alone: what it said before and what it says now

@@ -59,6 +59,9 @@ pub enum MapKind {
     Other,
 }
 
+/// The most bytes of the map of a change of specs a screen is given whole.
+pub const MAP_BYTES: usize = 700 * 1024;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MapNode {
     pub id: String,
@@ -83,6 +86,33 @@ pub struct MapNode {
     /// What the node allows, each with its key.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub actions: Vec<Action>,
+    /// The unified diff of a changed spec's file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diff: Option<MapDiff>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MapDiffKind {
+    Added,
+    Removed,
+    Context,
+    /// Unchanged lines left out between two changes.
+    Gap,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MapDiffLine {
+    pub kind: MapDiffKind,
+    /// «+», «−», a space or «⋯», so a change never reads by colour alone.
+    pub symbol: String,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MapDiff {
+    pub label: String,
+    pub lines: Vec<MapDiffLine>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -152,7 +182,7 @@ pub enum MapBlock {
     Table { label: String, rows: Vec<Vec<String>> },
     Result { result: SheetResult },
     /// A change the user asked of the agent on this node, waiting to be sent.
-    Requested { label: String, text: String, #[serde(default, skip_serializing_if = "std::ops::Not::not")] orphaned: bool, #[serde(default, skip_serializing_if = "Vec::is_empty")] actions: Vec<Action> },
+    Requested { label: String, text: String, #[serde(default, skip_serializing_if = "Option::is_none")] about: Option<String>, #[serde(default, skip_serializing_if = "std::ops::Not::not")] orphaned: bool, #[serde(default, skip_serializing_if = "Vec::is_empty")] actions: Vec<Action> },
     #[serde(other)]
     Unknown,
 }

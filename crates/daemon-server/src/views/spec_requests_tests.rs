@@ -45,26 +45,34 @@ async fn a_passage_of_more_than_200_characters_waits_cut_to_its_first_200() {
 // spec: task-specs-screen/requested-changes/approve-asks-first [unit]
 #[tokio::test]
 async fn approving_with_unsent_changes_sends_them_instead_or_approves_dropping_them() {
-    let (home, domain, client, card) = waiting_plan_home();
-    for (command_id, text) in [(FIRST, "One"), (SECOND, "Two"), (THIRD, "Three")] {
-        asked(&home, &*domain, &client, command_id, "spec:billing.refunds", "Refunds", text).await;
+    for (option, stamp) in [("send", "Cambios solicitados"), ("drop", "Aprobado")] {
+        let (home, domain, client, card) = waiting_plan_home();
+        let approve = ActionId::new(Verb::Accept, &card.0, domain.state().interactions[&card].revision, None).unwrap();
+        for (command_id, text) in [(FIRST, "One"), (SECOND, "Two"), (THIRD, "Three")] {
+            asked(&home, &*domain, &client, command_id, "spec:billing.refunds", "Refunds", text).await;
+        }
+        let mut state = (*domain.state()).clone();
+        let request = action_request(&*domain, FOURTH, "es", approve.to_string(), Some(option), json!({}));
+        let (command, said) = mapped(&state, &approve, &request, &[], Lang::Es).unwrap_or_else(|| panic!("{option} maps to nothing"));
+        assert_eq!(said, stamp, "{option}");
+        let envelope = CommandEnvelope {
+            protocol_version: 2, data_epoch: state.data_epoch.clone(), command_id: FOURTH.into(),
+            expected_revision: expected_revision(&state, &command, &approve), command,
+        };
+        state.execute(&Actor::User { user_id: "user".into() }, &envelope).unwrap_or_else(|error| panic!("{option}: {error}"));
+
+        assert!(state.tasks[&"task".into()].specs.requested.is_empty(), "{option}");
+        let InteractionPayload::Question { answer, .. } = &state.interactions[&card].payload else { panic!("the card of a plan") };
+        let answer = answer.as_ref().unwrap_or_else(|| panic!("{option} answers the card"));
+        assert_eq!(answer.option_id == Hold::APPROVE, option == "drop", "{answer:?}");
+        let text = format!("{answer:?}");
+        assert_eq!(["One", "Two", "Three"].iter().all(|change| text.contains(change)), option == "send", "{text}");
     }
-    let state = domain.state();
-    let approve = ActionId::new(Verb::Accept, &card.0, state.revision, None).unwrap();
-    let choose = |option: Option<&str>| {
-        let request = action_request(&*domain, FOURTH, "es", approve.to_string(), option, json!({}));
-        mapped(&state, &approve, &request, &[], Lang::Es)
-    };
-    let Some((Command::SendRequestedChanges { task_id, change_ids }, stamp)) = choose(Some("send")) else { panic!("sending them instead of approving") };
-    assert_eq!((task_id.0.as_str(), change_ids.len(), stamp.as_str()), ("task", 3, "Cambios solicitados"));
-    let Some((Command::DroppingRequestedChanges { take }, stamp)) = choose(Some("drop")) else { panic!("approving and dropping them") };
-    let Command::AnswerQuestion { interaction_id, option_id, .. } = *take else { panic!("approving the plan") };
-    assert_eq!((interaction_id, option_id.as_str(), stamp.as_str()), (card, Hold::APPROVE, "Aprobado"));
 }
 
 /// A final delivery that waits for the user with 3 requested changes, and the keys of its cards.
-fn delivery_with_changes(numbers: usize, plan: bool) -> (ActionHome, std::sync::Arc<dyn alondra_engine_ports::Runtime>, Vec<String>) {
-    let (home, domain, _) = action_home();
+fn delivery_with_changes(numbers: usize, plan: bool) -> (ActionHome, std::sync::Arc<dyn alondra_engine_ports::Runtime>, std::sync::Arc<crate::client_routes::Client>, Vec<String>) {
+    let (home, domain, client) = action_home();
     let cards = match numbers {
         0 => {
             presented_result(&*domain, plan);
@@ -95,7 +103,7 @@ fn delivery_with_changes(numbers: usize, plan: bool) -> (ActionHome, std::sync::
             task_id: "task".into(), change_id: format!("c{n}"), element: "spec:billing.refunds".into(), title: "Refunds".into(), text: format!("Change {n}"), at: 1,
         });
     }
-    (home, domain, cards)
+    (home, domain, client, cards)
 }
 
 fn presented_result(domain: &dyn alondra_engine_ports::Runtime, plan: bool) {
@@ -145,10 +153,11 @@ fn taking_a_final_delivery_as_good_with_unsent_changes_asks_first() {
         (1, false, "Squash y merge", "Enviarlos en vez de hacer merge", "Hacer merge y descartarlos"),
         (0, true, "Aprobar", "Enviarlos en vez de aprobar", "Aprobar y descartarlos"),
     ] {
-        let (_home, domain, cards) = delivery_with_changes(numbers, plan);
+        let (_home, domain, _, cards) = delivery_with_changes(numbers, plan);
         for announces in [true, false] {
             let button = taking_button(&*domain, &cards[0], announces);
             assert_eq!((button.label.as_str(), button.presentation, button.option_id.as_deref()), (label, alondra_view_model::Presentation::Menu, None), "{label} {announces}");
+            assert_eq!(button.stamp, None, "{label}: sending the changes takes nothing as good");
             assert_eq!(button.description.as_deref(), Some("Tienes 3 cambios pedidos sin enviar"), "{label}");
             assert_eq!(button.options.iter().map(|option| option.label.as_str()).collect::<Vec<_>>(), [send, drop], "{label}");
         }
@@ -157,18 +166,15 @@ fn taking_a_final_delivery_as_good_with_unsent_changes_asks_first() {
 }
 
 // spec: task-specs-screen/requested-changes/delivery-choice [unit]
-#[test]
-fn the_choice_on_a_final_delivery_sends_the_changes_or_drops_them() {
+#[tokio::test]
+async fn the_choice_on_a_final_delivery_sends_the_changes_or_drops_them() {
     for (numbers, plan) in [(0, false), (1, false), (0, true)] {
         for sending in [true, false] {
-            let (_home, domain, cards) = delivery_with_changes(numbers, plan);
+            let (home, domain, client, cards) = delivery_with_changes(numbers, plan);
             let button = taking_button(&*domain, &cards[0], false);
             let option = &button.options[usize::from(!sending)];
-            let id = ActionId::parse(&button.id).unwrap();
-            let request = action_request(&*domain, FIRST, "es", button.id.clone(), Some(&option.id), json!({}));
-            let state = domain.state();
-            let (command, _) = mapped(&state, &id, &request, &[], Lang::Es).unwrap_or_else(|| panic!("{} maps to nothing", option.label));
-            apply_seed_command(&*domain, Actor::User { user_id: "user".into() }, "choice", command);
+            let answered = act(&home, &*domain, &client, FIRST, ActionId::parse(&button.id).unwrap(), Some(&option.id), None).await;
+            assert_eq!(answered["outcome"], "applied", "{}: {answered}", option.label);
 
             let state = domain.state();
             let InteractionPayload::Delivery { acceptance, feedback, .. } = &state.interactions[&"result".into()].payload else { unreachable!() };
@@ -191,7 +197,7 @@ fn the_choice_on_a_final_delivery_sends_the_changes_or_drops_them() {
 // spec: task-specs-screen/requested-changes/every-pull-request-asks [unit]
 #[test]
 fn the_merge_button_of_every_pull_request_asks_while_changes_wait() {
-    let (_home, domain, cards) = delivery_with_changes(2, false);
+    let (_home, domain, _, cards) = delivery_with_changes(2, false);
     assert_eq!(cards.len(), 2);
     for key in &cards {
         let button = taking_button(&*domain, key, false);

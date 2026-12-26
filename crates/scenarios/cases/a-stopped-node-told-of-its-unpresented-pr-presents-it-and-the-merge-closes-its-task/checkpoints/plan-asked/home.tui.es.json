@@ -43,12 +43,8 @@
             "key": "card:decision-t1-1-6",
             "kind": "view"
           },
-          "meta": "Move the GitHub client behind a port",
           "need": "Revisa el plan",
-          "state": {
-            "text": "Bloquea a Move the GitHub client behind a port",
-            "tone": "warning"
-          },
+          "subtitle": "- Move the GitHub client behind a port, with its adapter",
           "timestamps": [
             {
               "at": "2026-11-15T09:00:10.000+00:00",
@@ -58,7 +54,8 @@
           ],
           "title": "Move the GitHub client behind a port",
           "title_is_separate": true,
-          "type": "card"
+          "type": "card",
+          "why": "- Move the GitHub client behind a port, with its adapter"
         }
       ],
       "title": "Te espera"
@@ -117,7 +114,6 @@
             "key": "card:decision-t1-1-6",
             "kind": "view"
           },
-          "meta": "Move the GitHub client behind a port",
           "need": "Revisa el plan",
           "reply": {
             "attachments": true,
@@ -140,10 +136,7 @@
             "stamp": "Cambios solicitados",
             "style": "secondary"
           },
-          "state": {
-            "text": "Bloquea a Move the GitHub client behind a port",
-            "tone": "warning"
-          },
+          "subtitle": "- Move the GitHub client behind a port, with its adapter",
           "timestamps": [
             {
               "at": "2026-11-15T09:00:10.000+00:00",
@@ -153,7 +146,8 @@
           ],
           "title": "Move the GitHub client behind a port",
           "title_is_separate": true,
-          "type": "card"
+          "type": "card",
+          "why": "- Move the GitHub client behind a port, with its adapter"
         }
       ]
     }

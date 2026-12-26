@@ -3,12 +3,15 @@
 Feature: Specs of a Probata project are proposed and approved with the plan
   The specs of a Probata project change only with the user's approval, as in any project with specs.
   Alondra reads a proposal with Probata over the task's commit: the ".feature" files, "probata.toml",
-  the ".toml" beside a feature and the decisions in "adr". Until the cards draw Probata's rules, each
-  file is shown as its text, whole, and the user asks for changes instead of editing it there.
+  the ".toml" beside a feature and the decisions in "adr". Its specs show each new file whole and each
+  changed one by its changed lines, and the user asks for changes instead of editing it there.
 
   A project may stop keeping specs in a folder, as when it moves its decisions to "adr", while a task
   still holds an approved file there. That task may retire the file: propose it without text, which
   removes it once the user approves. Any other change outside the folders of specs stays refused.
+
+  A lasting decision is a file of the "adr" folder of its component, beside its specs. The decision it
+  replaces keeps its text: the new one names it, and Probata reads from that which one is in force.
 
   A task may propose another change after its first pull request merged. What the user approved
   before and "main" already has is read as "main" has it now, with whatever others added since. What
@@ -63,11 +66,11 @@ Feature: Specs of a Probata project are proposed and approved with the plan
     And the call is accepted
 
   @id:the-card-shows-the-text @unit
-  Scenario: The plan's card shows each file whole
-    Given an accepted proposal of "specs/billing/billing.feature" and "specs/probata.toml"
-    When the card of the plan is shown
-    Then it shows the whole text of both files, and the text each had before when it existed
-    And it offers to approve the plan and to request changes, and no button to edit a spec
+  Scenario: The specs of the plan show what each file changes
+    Given an accepted proposal of "specs/billing/billing.feature", which is new, and "specs/probata.toml", which adds one method
+    When the user opens the specs from the card of the plan
+    Then they show the whole text of the new file, and of "specs/probata.toml" the lines it adds with up to three lines around them
+    And the card offers to approve the plan and to request changes, and no button to edit a spec
 
   @id:approved-files-are-delivered-as-approved @unit
   Scenario: The approved files are the ones delivered
@@ -104,3 +107,29 @@ Feature: Specs of a Probata project are proposed and approved with the plan
     When its agent calls "propose_amendment" with that file and a new text
     Then the call is refused with "specs_unreadable" naming "docs/decisions/keep-refunds.md"
     And the refusal says that the file can only be retired, by sending it without text
+
+  @id:a-decision-is-an-adr @unit
+  Scenario: An accepted decision is written as a decision record of its component
+    Given the commit has "specs/billing/billing.feature"
+    When its agent calls "propose_decision" with the id "billing/refund-what-is-left" and the user accepts it
+    Then Alondra writes "specs/billing/adr/refund-what-is-left.md" with its title, its component "billing" and its four sections, and Probata reads it without errors
+    And a rejected one writes no file
+
+  @id:a-decision-names-its-component @unit
+  Scenario Outline: A decision that cannot be a record of the project is refused
+    Given the commit has "specs/billing/billing.feature"
+    When its agent calls "propose_decision" with <decision>
+    Then the call is refused with "invalid_input" naming the field "<field>", and no card is sent
+
+    Examples:
+      | decision                                                                              | field               |
+      | the id "refund-what-is-left", without a component                                     | decision.id         |
+      | the id "parking/refund-what-is-left", whose component does not exist                  | decision.id         |
+      | the id "billing/refund-everything", when the commit already has that decision         | decision.id         |
+      | two decisions in "supersedes"                                                         | decision.supersedes |
+
+  @id:a-superseded-decision-keeps-its-text @unit
+  Scenario: A decision that replaces another leaves the old one as it was
+    Given the commit has "specs/billing/adr/refund-everything.md"
+    When a decision that supersedes "billing/refund-everything" is accepted
+    Then the new file names "refund-everything" as the one it supersedes, and the bytes of the old file are the same

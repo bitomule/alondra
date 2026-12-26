@@ -173,6 +173,8 @@ pub fn router(state: Arc<DomainDaemon>) -> Router {
         .route("/tools/read-skill", post(read_role_skill))
         .route("/agents/context", post(read_task_context))
         .route("/agents/spec-views", post(read_spec_views))
+        .route("/agents/edit-notice", post(crate::edit_notices::notice))
+        .route("/agents/spec-rules", post(crate::edit_notices::rules))
         .route("/agents/plan-mode",post(request_plan_mode))
         .route("/agents/waiting-machine", post(agent_waiting_machine))
         .route("/agents/worktree", post(crate::subagent_worktrees::route))

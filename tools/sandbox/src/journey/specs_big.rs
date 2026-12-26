@@ -80,7 +80,7 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
         script.tasks[0].staged = true;
         request(report, fakes, &user, &script, "Make every component answer the same way")?;
         let author = launched(report, fakes, "t-big")?;
-        let propose = Step::Call { tool: "propose_specs".into(), arguments: json!({"task_id": "t-big", "level": "light", "files": proposal()}) };
+        let propose = Step::Call { tool: "propose_specs".into(), arguments: json!({"task_id": "t-big", "level": "light", "files": proposal(), "summary": super::spec_summary("Se puede devolver parte de un pedido", "Hoy solo se puede devolver entero, aunque el problema sea con un artículo", "Pedido de 30 € con un artículo de 10 € mal", "Se devuelven 30 €", "Se devuelven 10 €")}) };
         turn(report, fakes, &author, "the author proposes the plan's specs and its first turn ends", vec![propose])?;
         let plan = Order { steps: vec![Step::OwnTurn { said: "Plan".into() }, Step::LeavePlanMode { points: 1, plan: None }], end_turn: false };
         let (fakes, author) = (fakes.clone(), author.clone());

@@ -8,6 +8,9 @@ use sha2::{Digest, Sha256};
 /// root knows which crate implements it: the screens are a leaf every other crate reaches through
 /// this trait, so editing a screen rebuilds that crate and the binaries alone.
 pub trait Screens: Send + Sync {
+    /// How many bytes the map of `map` takes on the card of a plan of `task` that waits, shortened
+    /// if it must be.
+    fn probata_map_bytes(&self, task: &Task, map: &alondra_domain_model::ProbataMap, lang: Lang) -> usize;
     /// The view `key` names.
     fn build(&self, key: &str, context: RenderContext<'_>) -> Result<View, BuildError>;
     /// The app icon badge: the cards of the Waiting for You queue that ask the user for something.
@@ -83,7 +86,7 @@ impl Settled {
 }
 impl RenderContext<'_> {
     /// Waiting for You, in its order, each card with its buttons.
-    pub fn waiting(&self) -> &[InboxItem] {
+    pub fn waiting(&self) -> Vec<&InboxItem> {
         self.index.cards()
     }
     pub fn reading(&self, task: &TaskId) -> Option<&TaskReading> {
@@ -99,7 +102,7 @@ impl RenderContext<'_> {
     pub fn waiting_cards_of(&self, task: &TaskId) -> impl Iterator<Item = &InboxItem> {
         self.reading(task).into_iter().flat_map(|read| &read.waiting).flat_map(|id| {
             let cards = self.index.cards_of(id);
-            if cards.is_empty() { self.index.snoozed_card(id).map(|entry| std::slice::from_ref(&entry.card)).unwrap_or_default() } else { cards }
+            if cards.is_empty() { self.index.snoozed_card(id).map(|entry| &entry.card).into_iter().collect() } else { cards }
         })
     }
     /// The task a node works for: its latest open one, or else its latest.

@@ -1,3 +1,4 @@
+// implements: card-reading
 import AlondraMermaid
 import Foundation
 import SwiftUI
@@ -81,14 +82,22 @@ public struct MermaidBlockView: View {
         Button { showsCode.toggle() } label: {
             Group {
                 if showsCode {
-                    Label(MermaidWords.app(.diagram), systemImage: "point.3.connected.trianglepath.dotted")
+                    toggleLabel(.diagram, systemImage: "point.3.connected.trianglepath.dotted")
                 } else {
-                    Label(MermaidWords.app(.code), systemImage: "chevron.left.forwardslash.chevron.right")
+                    toggleLabel(.code, systemImage: "chevron.left.forwardslash.chevron.right")
                 }
             }
             .font(.caption.weight(.semibold))
         }
         .buttonStyle(.borderless)
+    }
+
+    private func toggleLabel(_ phrase: MermaidPhrase, systemImage: String) -> some View {
+        Label {
+            Text(LocalizedStringKey(phrase.key), tableName: "AlondraDesign", bundle: #bundle)
+        } icon: {
+            Image(systemName: systemImage)
+        }
     }
 
     private func code(header: AnyView) -> some View {
