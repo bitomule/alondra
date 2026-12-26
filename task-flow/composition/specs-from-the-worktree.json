@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "dcef0b34aafc6cc816732f0274496303",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/specs-from-the-worktree/guide-says-it",
+          "digest": "49a0661325c1808cec8c601bb3e835052361b206a0466a06b3f93e8212a60b80"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/specs-from-the-worktree/how-many",
+          "digest": "169b4394ddc34d835d15139e37eaa1cef0aa61702277bf811cd23960c2c74090"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/specs-from-the-worktree/kept-when-proposed",
+          "digest": "dcfd011aaedd51fe9e4f4214b34b08f1fdfbde691b8ab5e4d78d3a18ee4ee6f2"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/specs-from-the-worktree/mixed-call",
+          "digest": "332d42a7fc388e2a883e0539259b0f101da6cd766f4a64f43242b2ccb06efc12"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/specs-from-the-worktree/read-from-the-worktree",
+          "digest": "2249e89d2e3f22d7eb50a9ad2f1f1a91818fe1625e4165f6f29c3bf127d3436f"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/specs-from-the-worktree/same-path",
+          "digest": "ddeb19e58e469d1d52f4ac3aa19e752e61f0595270feb6a2dbbf0b79f1fe46a8"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/specs-from-the-worktree/text-and-source",
+          "digest": "255c1b9a75abcf9728fc4ec1f5661583dea5f4f9adc517b46362177df4895d0a"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/specs-from-the-worktree/tools-say-it",
+          "digest": "3d2ac994e3c334b96ef92cd7d1a8c85faa088a32a54eb82fdc7b3b384b0449d2"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/specs-from-the-worktree/unreadable-source",
+          "digest": "6c0850f9a214e72d8b9ead46d1b843e0874889519a032be3a459cad5c77c78ae"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "976b478352156317a46c416a1994db5603d494c933ff78d63cf936edec52c217"
+        }
+      ]
+    }
+  ]
+}
