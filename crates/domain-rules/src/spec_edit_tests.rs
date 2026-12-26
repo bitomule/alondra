@@ -151,7 +151,7 @@ fn only_the_user_edits() {
     let kept = specs_of(&s).edit.clone();
     let save = saving(&s, version(&s), &[(REFUNDS, OLD)]);
     let apply = applying(&s);
-    for (actor, command) in [(node("b"), save), (Actor::Orchestrator { generation: 1 }, apply), (node("b"), Command::DiscardSpecEdit { task_id: id() })] {
+    for (actor, command) in [(node("b"), save), (Actor::Orchestrator { generation: 0 }, apply), (node("b"), Command::DiscardSpecEdit { task_id: id() })] {
         assert_eq!(refusal(exec(&mut s, actor, command)).0, "forbidden");
         assert_eq!(specs_of(&s).edit, kept);
     }
@@ -404,8 +404,8 @@ fn an_edit_that_crosses_what_the_task_does_leaves_one_result() {
 
     let (s, _) = waiting_delivery(&[7], false, 0);
     let mut s = probata(s);
-    save(&mut s, &[(REFUNDS, NEW)]).unwrap();
     prs::must(&mut s, prs::user(), merging(7));
+    save(&mut s, &[(REFUNDS, NEW)]).unwrap();
     apply(&mut s).unwrap();
     let claimed = claim(&s);
     assert_eq!(prs::exec(&mut s, Actor::System, claimed).expect_err("the merge does not start").code.to_string(), "acceptance_stale");

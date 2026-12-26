@@ -17,13 +17,13 @@ fn editor(domain: &DomainState, actor: &Actor, task_id: &TaskId) -> Result<Strin
         return fail("forbidden", "Only the user edits the specs");
     };
     if domain.task(task_id)?.over() {
-        return refuse("task_not_active", "task_id", ENDED);
+        return fail("task_not_active", ENDED);
     }
     Ok(user_id.clone())
 }
 
 fn unread<T>() -> Result<T> {
-    refuse("worktree_unreadable", "task_id", "Alondra could not read the task's specs: try again")
+    fail("worktree_unreadable", "Alondra could not read the task's specs: try again")
 }
 
 /// Saves files of the user's edit over the version `expected`. A file saved with the text the
@@ -33,18 +33,18 @@ pub(crate) fn save_spec_edit(domain: &mut DomainState, actor: &Actor, task_id: &
     let user_id = editor(domain, actor, task_id)?;
     let specs = &domain.tasks[task_id].specs;
     let Some(dirs) = specs.dirs().filter(|dirs| dirs.probata) else {
-        return refuse("no_specs", "task_id", "This task has no specs to edit");
+        return fail("no_specs", "This task has no specs to edit");
     };
     if specs.edit.as_ref().map(|edit| edit.version) != expected {
-        return refuse("stale_edit", "expected", EDITED_ELSEWHERE);
+        return fail("stale_edit", EDITED_ELSEWHERE);
     }
     let mut kept = specs.edit.as_ref().map(|edit| edit.files.clone()).unwrap_or_default();
     for file in files {
         if !dirs.editable(&file.path) {
-            return refuse("invalid_input", "files", "Only the files Probata reads as specs are edited");
+            return fail("invalid_input", "Only the files Probata reads as specs are edited");
         }
         if file.text.len() > MAX_EDITED_FILE_BYTES {
-            return refuse("invalid_input", "files", "A file edited here holds at most 128 KiB");
+            return fail("invalid_input", "A file edited here holds at most 128 KiB");
         }
         let Some(held) = reading.held.get(&file.path) else { return unread() };
         if held.as_deref() == Some(file.text.as_str()) {
@@ -57,7 +57,7 @@ pub(crate) fn save_spec_edit(domain: &mut DomainState, actor: &Actor, task_id: &
         kept.insert(file.path.clone(), EditedFile { text: file.text.clone(), from });
     }
     if kept.len() > MAX_EDIT_FILES {
-        return refuse("invalid_input", "files", &format!("An edit changes at most {MAX_EDIT_FILES} files"));
+        return fail("invalid_input", &format!("An edit changes at most {MAX_EDIT_FILES} files"));
     }
     let version = domain.revision + 1;
     domain.tasks.get_mut(task_id).expect("read above").specs.edit =
@@ -68,7 +68,7 @@ pub(crate) fn save_spec_edit(domain: &mut DomainState, actor: &Actor, task_id: &
 pub(crate) fn discard_spec_edit(domain: &mut DomainState, actor: &Actor, task_id: &TaskId) -> Result<()> {
     editor(domain, actor, task_id)?;
     if domain.tasks[task_id].specs.edit.is_none() {
-        return refuse("edit_gone", "task_id", GONE);
+        return fail("edit_gone", GONE);
     }
     domain.tasks.get_mut(task_id).expect("read above").specs.edit = None;
     Ok(())
@@ -80,13 +80,13 @@ fn not_now(domain: &DomainState, task_id: &TaskId) -> Result<()> {
     let specs = &domain.tasks[task_id].specs;
     let orphans = orphaned_proposals(domain, task_id);
     if specs.amendments.iter().any(|a| a.state == AmendmentState::Proposed && !orphans.contains(&a.id)) {
-        return refuse("spec_change_pending", "task_id", "Answer first the change of the specs the agent proposed");
+        return fail("spec_change_pending", "Answer first the change of the specs the agent proposed");
     }
     if specs.requested().is_some() {
-        return refuse("spec_change_pending", "task_id", "The agent is preparing a change of these specs: answer it first");
+        return fail("spec_change_pending", "The agent is preparing a change of these specs: answer it first");
     }
     if specs.approved.is_none() && specs.draft.is_some() && domain.open_plan_card(task_id).is_none() {
-        return refuse("plan_changing", "task_id", "The agent is changing the plan: apply your edit when the new one arrives");
+        return fail("plan_changing", "The agent is changing the plan: apply your edit when the new one arrives");
     }
     let merging = domain.merge_authorizations.values().any(|a| {
         a.task_id == *task_id
@@ -94,7 +94,7 @@ fn not_now(domain: &DomainState, task_id: &TaskId) -> Result<()> {
             && domain.pull_requests.get(&a.pr_id).is_some_and(|pr| pr.state == PrState::Open && pr.head == a.head)
     });
     if merging {
-        return refuse("merge_in_progress", "task_id", "A pull request of this task is being merged");
+        return fail("merge_in_progress", "A pull request of this task is being merged");
     }
     Ok(())
 }
@@ -111,29 +111,29 @@ fn changed_underneath(edit: &UserSpecEdit, reading: &EditReading) -> Result<()> 
     if changed.is_empty() {
         return Ok(());
     }
-    refuse("stale_specs", "task_id", &format!("{} changed since your edit began. Your text is still saved", changed.join(", ")))
+    fail("stale_specs", &format!("{} changed since your edit began. Your text is still saved", changed.join(", ")))
 }
 
 pub(crate) fn apply_spec_edit(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, expected: Revision, reading: &EditReading,
     effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
     let user_id = editor(domain, actor, task_id)?;
     let Some(edit) = domain.tasks[task_id].specs.edit.clone() else {
-        return refuse("edit_gone", "task_id", GONE);
+        return fail("edit_gone", GONE);
     };
     if edit.version != expected {
-        return refuse("stale_edit", "expected", EDITED_ELSEWHERE);
+        return fail("stale_edit", EDITED_ELSEWHERE);
     }
     not_now(domain, task_id)?;
     changed_underneath(&edit, reading)?;
     if !reading.check.clean() {
-        return refuse("specs_unreadable", "task_id", &format!("Probata cannot read your edit:\n{}", reading.check.summary()));
+        return fail("specs_unreadable", &format!("Probata cannot read your edit:\n{}", reading.check.summary()));
     }
     let proposed = domain.tasks[task_id].specs.draft.clone().filter(|_| domain.open_plan_card(task_id).is_some());
     if let Some(draft) = proposed {
         return change_the_proposal(domain, task_id, &edit, draft, &reading.check);
     }
     if domain.tasks[task_id].specs.approved.is_none() {
-        return refuse("no_specs", "task_id", "This task has no specs to edit");
+        return fail("no_specs", "This task has no specs to edit");
     }
     change_the_approved(domain, task_id, &edit, reading, user_id, effects, lifecycles)
 }
@@ -142,7 +142,7 @@ fn change_the_proposal(domain: &mut DomainState, task_id: &TaskId, edit: &UserSp
     let mut files = draft.files;
     files.extend(edit.changes());
     if files.len() > MAX_SPEC_FILES {
-        return refuse("invalid_input", "files", &format!("A proposal changes at most {MAX_SPEC_FILES} files"));
+        return fail("invalid_input", &format!("A proposal changes at most {MAX_SPEC_FILES} files"));
     }
     let revision = domain.revision + 1;
     let specs = &mut domain.tasks.get_mut(task_id).expect("active").specs;
@@ -241,10 +241,10 @@ pub(crate) fn take_discarding_spec_edit(domain: &mut DomainState, actor: &Actor,
         Command::AcceptDelivery { presentation_id, .. }
         | Command::DecideProposedPlan { presentation_id, .. }
         | Command::AuthorizeMerge { presentation_id, .. } => presentation_id,
-        _ => return refuse("not_a_take", "take", "An edit of the specs is discarded this way only by taking a delivery as good"),
+        _ => return fail("not_a_take", "An edit of the specs is discarded this way only by taking a delivery as good"),
     };
     let Scope::Task { task_id } = domain.interaction(card)?.scope.clone() else {
-        return refuse("not_found", "take", "This card belongs to no task");
+        return fail("not_found", "This card belongs to no task");
     };
     domain.active(&task_id)?;
     domain.tasks.get_mut(&task_id).expect("active").specs.edit = None;
