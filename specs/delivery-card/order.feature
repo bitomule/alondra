@@ -3,8 +3,8 @@ Feature: The summary of a delivery comes before its specs
   The person reviewing a delivery first reads what changes for them, in the words the
   agent wrote, and only then how it was validated. The card of a final delivery shows
   the card itself, then the summary the agent sent with the result, then the delivery's own
-  content (its own text, never the description of its pull request), then the section "Specs", then the points of the approved
-  plan, then the rest as before.
+  content (its own text, never the description of its pull request), then the section "Specs",
+  then the points of the approved plan, then the rest as before.
 
   @id:summary-before-specs @unit
   Scenario Outline: Sections of a final delivery

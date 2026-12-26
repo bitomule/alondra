@@ -241,9 +241,9 @@ Feature: The map of a Probata project holds what Probata reads
     Then it holds no tab and no map, and <specs>
 
     Examples:
-      | project                                         | specs                                                  |
-      | a project whose specs the previous engine reads | its section "Specs" holds "Edit the specs"             |
-      | a project without specs                         | no section "Specs"                                     |
+      | project                                         | specs                                          |
+      | a project whose specs the previous engine reads | its section "Specs" holds "Edit the specs"     |
+      | a project without specs                         | no section "Specs"                             |
 
   @id:dependency-marks @unit
   Scenario: A change of dependencies is drawn and marked

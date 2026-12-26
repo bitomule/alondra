@@ -29,10 +29,10 @@ Feature: A final result opens with its summary
     Then it is accepted
 
     Examples:
-      | delivery                                                                     |
-      | its agent sends a progress notice, with "is_final" false                     |
-      | its agent sends a final result with "nothing_to_review" true                 |
-      | Alondra itself delivers the open pull request of an agent that stopped       |
+      | delivery                                                               |
+      | its agent sends a progress notice, with "is_final" false               |
+      | its agent sends a final result with "nothing_to_review" true           |
+      | Alondra itself delivers the open pull request of an agent that stopped |
 
   @id:limits @unit
   Scenario Outline: The summary of a result keeps the limits of any summary
@@ -41,12 +41,12 @@ Feature: A final result opens with its summary
     Then the call is refused with the code "summary_invalid" and the field "<field>", and no card is created
 
     Examples:
-      | problem                                              | field                     |
-      | has a headline of 121 characters                     | summary.headline          |
-      | has an empty why                                     | summary.why               |
-      | has no block                                         | summary.blocks            |
-      | has 7 blocks                                         | summary.blocks            |
-      | has a Mermaid block that starts with the word "pie"  | summary.blocks[0].mermaid |
+      | problem                                             | field                     |
+      | has a headline of 121 characters                    | summary.headline          |
+      | has an empty why                                    | summary.why               |
+      | has no block                                        | summary.blocks            |
+      | has 7 blocks                                        | summary.blocks            |
+      | has a Mermaid block that starts with the word "pie" | summary.blocks[0].mermaid |
 
   @id:language @unit
   Scenario: The summary of a result is in the user's language
@@ -62,9 +62,9 @@ Feature: A final result opens with its summary
     And "Detail of the work" comes after that section
 
     Examples:
-      | target                 |
-      | a text                 |
-      | an open pull request   |
+      | target               |
+      | a text               |
+      | an open pull request |
 
   @id:proposed-plan @unit
   Scenario: A result that proposes a plan has one summary

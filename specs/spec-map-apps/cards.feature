@@ -48,9 +48,9 @@ Feature: In the apps a card about specs says what changes and leads to its map
     Then <shown>
 
     Examples:
-      | app        | shown                                                                                                                      |
-      | iPhone app | the screen "Summary" is shown, with the author's summary above the groups of the map, and going back shows the card       |
-      | Mac app    | "Summary" is selected in the sidebar, and the author's summary is shown beside it                                         |
+      | app        | shown                                                                                                               |
+      | iPhone app | the screen "Summary" is shown, with the author's summary above the groups of the map, and going back shows the card |
+      | Mac app    | "Summary" is selected in the sidebar, and the author's summary is shown beside it                                   |
 
   @id:other-cards-open-their-map @unit
   Scenario Outline: A delivery, a change and a lasting decision lead to their own map

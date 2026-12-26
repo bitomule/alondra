@@ -37,14 +37,14 @@ Feature: A task's specs are one map, from its components to its scenarios
     Then the selected node is <selected>, and every node above it starts open
 
     Examples:
-      | map                                                             | selected                                        |
-      | a plan that waits, whose specs have a summary                   | "Summary"                                       |
-      | a plan that waits, stored with no summary, whose first change in tree order is a scenario | that scenario         |
-      | a plan that waits, stored with no summary, that only adds a decision | that decision                              |
-      | the approved specs of a task, whose first change is a scenario  | that scenario                                   |
-      | a delivery with a scenario not validated after a validated one  | the first scenario not validated                |
-      | a delivery with every scenario validated                        | the first scenario that changes                 |
-      | a plan that changes nothing the map draws                       | "Summary"                                       |
+      | map                                                                                       | selected                         |
+      | a plan that waits, whose specs have a summary                                             | "Summary"                        |
+      | a plan that waits, stored with no summary, whose first change in tree order is a scenario | that scenario                    |
+      | a plan that waits, stored with no summary, that only adds a decision                      | that decision                    |
+      | the approved specs of a task, whose first change in tree order is a scenario              | that scenario                    |
+      | a delivery with a scenario not validated after a validated one                            | the first scenario not validated |
+      | a delivery with every scenario validated                                                  | the first scenario that changes  |
+      | a plan that changes nothing the map draws                                                 | "Summary"                        |
 
   @id:rest-of-the-project @unit
   Scenario Outline: The components the task does not touch are listed apart

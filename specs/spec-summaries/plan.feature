@@ -15,16 +15,16 @@ Feature: A plan opens with what changes, why and a block that shows it
     Then the plan is denied, no card is created and the agent is told to open with what changes, why and at least one block
 
     Examples:
-      | plan                                                                                  |
-      | has nothing before the checklist                                                      |
-      | has only headings before the checklist                                                |
-      | has one paragraph and a table                                                         |
-      | has two paragraphs and no block                                                       |
-      | starts with a table and then has two paragraphs                                       |
-      | has two paragraphs and a block of code in "rust"                                      |
-      | has two paragraphs and a Mermaid diagram that starts with the word "pie"              |
-      | has two paragraphs and a bulleted list                                                |
-      | has a first paragraph of 401 characters, a second paragraph and a table               |
+      | plan                                                                     |
+      | has nothing before the checklist                                         |
+      | has only headings before the checklist                                   |
+      | has one paragraph and a table                                            |
+      | has two paragraphs and no block                                          |
+      | starts with a table and then has two paragraphs                          |
+      | has two paragraphs and a block of code in "rust"                         |
+      | has two paragraphs and a Mermaid diagram that starts with the word "pie" |
+      | has two paragraphs and a bulleted list                                   |
+      | has a first paragraph of 401 characters, a second paragraph and a table  |
 
   @id:block-after-the-checklist @unit
   Scenario: A block after the first point does not open the plan
@@ -39,12 +39,12 @@ Feature: A plan opens with what changes, why and a block that shows it
     Then the plan's card is created with the plan word for word
 
     Examples:
-      | block                                                        |
-      | a table                                                      |
-      | a Mermaid diagram that starts with "flowchart LR"            |
-      | an image                                                     |
-      | a third paragraph                                            |
-      | a table, each of the three under a heading of its own        |
+      | block                                                 |
+      | a table                                               |
+      | a Mermaid diagram that starts with "flowchart LR"     |
+      | an image                                              |
+      | a third paragraph                                     |
+      | a table, each of the three under a heading of its own |
 
   @id:words-not-read @unit
   Scenario Outline: The words of the opening are never read
@@ -53,10 +53,10 @@ Feature: A plan opens with what changes, why and a block that shows it
     Then the plan's card is created
 
     Examples:
-      | words                                              |
-      | words that name neither a change nor a reason      |
-      | Spanish                                            |
-      | English                                            |
+      | words                                         |
+      | words that name neither a change nor a reason |
+      | Spanish                                       |
+      | English                                       |
 
   @id:both-missing @unit
   Scenario: A plan with neither opening nor checklist hears both at once
