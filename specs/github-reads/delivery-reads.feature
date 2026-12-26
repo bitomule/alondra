@@ -1,9 +1,10 @@
 @spec:github-reads.delivery-reads
 Feature: A delivery reads its pull requests from GitHub once, for every check it makes
   A final result is judged on what GitHub says of the task's open pull requests: where each one is,
-  whether it merges, the commit of its base branch, whether it is a draft and the default branch of
-  its repository. The delivery asks for all of it in the grouped read of each repository, the one
-  every part of the daemon shares, and each check takes its part from that answer.
+  whether it merges, the commit of its base branch, whether it is a draft, its description, which its
+  captures are checked against, and the default branch of its repository. The delivery asks for all of
+  it in the grouped read of each repository, the one every part of the daemon shares, and each check
+  takes its part from that answer.
 
   The answer counts for one presentation only. What was read before the node presented never
   counts, and presenting again reads GitHub anew. Within the presentation, a check asks GitHub again
@@ -16,7 +17,7 @@ Feature: A delivery reads its pull requests from GitHub once, for every check it
   Scenario: Two pull requests of one repository are checked with one read
     Given a task whose open pull requests "owner/site#7" and "owner/site#8" merge cleanly into "main"
     When its node presents both as its final result
-    Then the delivery spends exactly 1 call on GitHub for the state, the commit, the base branch and its commit, the draft mark and the mergeability of both, and for the default branch of "owner/site"
+    Then the delivery spends exactly 1 call on GitHub for the state, the commit, the base branch and its commit, the draft mark, the mergeability and the description of both, and for the default branch of "owner/site"
     And the result is stored with the commit that call reported for each pull request
 
   @id:branch-rules-asked-once @unit
@@ -31,6 +32,13 @@ Feature: A delivery reads its pull requests from GitHub once, for every check it
     When the node presents its final result, and presents it again after a refusal
     Then each presentation reads "owner/site#7" from GitHub anew
     And both are judged on commit "b2"
+
+  @id:earlier-merge-answer-never-counts @unit
+  Scenario: A merge answer read shortly before the node presented never counts
+    Given Alondra read 20 seconds ago that "owner/site#7" merges cleanly into "main" at commit "b2"
+    And "main" has changed since, so that "owner/site#7" now conflicts with it at the same commit
+    When the node presents "owner/site#7" at "b2" as its final result
+    Then the delivery asks GitHub whether it merges and refuses the result for the conflict
 
   @id:an-unsettled-answer-is-asked-again @unit
   Scenario Outline: A check asks GitHub again when the shared answer does not settle it
