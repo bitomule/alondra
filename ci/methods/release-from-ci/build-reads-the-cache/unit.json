@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "99d7a44ba09e026d7b72c89d1e462a71",
+      "fingerprint": "a8421f6580f8d6d57504b87829382bb0",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "Makefile",
-          "digest": "eb4536da45f62b2b7932f2bc96f2d34b"
+          "digest": "879f6d4db09a66d9143107183b026f89"
         },
         {
           "role": "implementation",
@@ -132,6 +132,11 @@
           "digest": "f10087deed9ae52735afff8f9e8af8d9"
         }
       ]
+    },
+    {
+      "fingerprint": "99d7a44ba09e026d7b72c89d1e462a71",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a43d743fd67c5af9e41047e132e339a8",
@@ -440,11 +445,6 @@
     },
     {
       "fingerprint": "bb9f604d15f0d57e812cb9558f754d92",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "0896ce92be54132dc44f9908b0a6292c",
       "verdict": "met",
       "evidence": []
     }

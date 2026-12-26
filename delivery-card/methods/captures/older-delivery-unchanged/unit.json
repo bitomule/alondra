@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "65f3d0d97edcafbdc57d73da440a120a",
-      "verdict": "met",
+      "fingerprint": "57582ac05882c38423c643513561dffa",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
@@ -39,7 +39,7 @@
         {
           "role": "implementation",
           "id": "apple/Testing/MacSnapshots/Tests/MacSpecSheetSnapshotTests.swift",
-          "digest": "0cc2f5c89aa869f31d375b492329b88b"
+          "digest": "1dadfa94b3a8b7182004ccd33fb1534a"
         },
         {
           "role": "implementation",
@@ -64,12 +64,12 @@
         {
           "role": "implementation",
           "id": "crates/views/src/card.rs",
-          "digest": "3fad0aa310af5f270a109cdde8a4eb91"
+          "digest": "93a6eed83619c9e6575b483afa4a2d90"
         },
         {
           "role": "implementation",
           "id": "crates/views/src/spec_delivery.rs",
-          "digest": "3cd095152f29940a5b6070a126bcacf3"
+          "digest": "45d73edf6cc7128c38ecc3bcb762fb05"
         },
         {
           "role": "implementation",
@@ -99,9 +99,14 @@
         {
           "role": "test",
           "id": "crates/views/src/delivery_card_tests.rs",
-          "digest": "6842ece4568b0235a817e4cd5e91f76d"
+          "digest": "e090846c509aaad9c97309df9da0f111"
         }
       ]
+    },
+    {
+      "fingerprint": "65f3d0d97edcafbdc57d73da440a120a",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ffbe3961e50dfe5583845f48c4baf2d4",
