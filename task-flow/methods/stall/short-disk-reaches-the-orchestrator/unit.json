@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "68a75a85896a1be87b1c9ba7a452eaeb",
+      "fingerprint": "d2f65b45e703bc2e03221fd9503c4e01",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -74,12 +74,12 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/spec_checks.rs",
-          "digest": "9ca98b15f6ef6bb96c3e9016e34d36ed"
+          "digest": "dd732a5624ed2b94402478579e4c6968"
         },
         {
           "role": "implementation",
           "id": "crates/domain-model/BUILD.bazel",
-          "digest": "a47ed29a03d8888805c0122050b52154"
+          "digest": "2e2bb1d7b6283fc4d72d3ee844884f86"
         },
         {
           "role": "implementation",
@@ -114,7 +114,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/lib.rs",
-          "digest": "c26f33ab7e9168d431e2d8c7034e5f8a"
+          "digest": "82242854a9d2d47edcef64e7662e1ae6"
         },
         {
           "role": "implementation",
@@ -154,7 +154,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/specs.rs",
-          "digest": "5bdae4711da6d9c97a3cf111ac73bff5"
+          "digest": "e4b2110165130cebb0f3652c742d9d2c"
         },
         {
           "role": "implementation",
@@ -199,7 +199,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules/spec_rules.rs",
-          "digest": "68b14c435182cbd74c04fcb5939bbb93"
+          "digest": "ed51fee00aec5427c674c28602b911fb"
         },
         {
           "role": "implementation",
@@ -534,6 +534,11 @@
       ]
     },
     {
+      "fingerprint": "68a75a85896a1be87b1c9ba7a452eaeb",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "b7846a19364cc886348af29b80a5dde1",
       "verdict": "met",
       "evidence": []
@@ -840,11 +845,6 @@
     },
     {
       "fingerprint": "31f6271a522c9c14f024afcf40285382",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "ed47de5f2349e49a6703a2b8a0e3bc5d",
       "verdict": "met",
       "evidence": []
     }

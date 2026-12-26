@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "30b1829432edcf5163e7d31d142f56c2",
+      "fingerprint": "c917213b27240decfaacdb8dca3eaba8",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -79,7 +79,7 @@
         {
           "role": "implementation",
           "id": "docs/on-your-mac.md#What Alondra does on your Mac > Programs installed and started",
-          "digest": "7a22877d3e1fe81e4dc9edfd28bd777d"
+          "digest": "252dc56e24598fa1a8ae5fce5f234d60"
         },
         {
           "role": "meaning",
@@ -102,6 +102,11 @@
           "digest": "7e0faab3549f85d7f4718b979747a551"
         }
       ]
+    },
+    {
+      "fingerprint": "30b1829432edcf5163e7d31d142f56c2",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "e5790d21db57822059e6f1402a158d3e",
