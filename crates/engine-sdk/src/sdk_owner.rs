@@ -3717,6 +3717,11 @@ mod step_fixtures;
 #[path = "sdk_owner/tests.rs"]
 mod tests;
 #[cfg(test)]
+#[cfg(feature = "whole-engine")]
+#[cfg(not(feature = "codex"))]
+#[path = "sdk_owner/carry_on_tests.rs"]
+mod carry_on_tests;
+#[cfg(test)]
 #[cfg(any(feature = "codex", feature = "real-hosts"))]
 #[path = "sdk_owner/codex_tests.rs"]
 mod codex_tests;
@@ -4182,10 +4187,27 @@ fn retake_told(domain: &dyn Runtime, command: &Command) {
         && domain.state().tasks.get(task_id).is_none_or(|task| task.slot.liveness() != Liveness::Unknown) {
         take_if_unowned(domain, task_id);
     }
+    if let Some(task) = answered_without_the_gate(&domain.state(), command) {
+        take_if_unowned(domain, &task);
+    }
     if let Command::SetModel { task_id, .. } | Command::SetPermissionMode { task_id, .. } | Command::ReadMcpStatus { task_id }
         | Command::ReconnectMcp { task_id, .. } | Command::StartMcpSignIn { task_id, .. } | Command::ClearMcpSignIn { task_id, .. } = command {
         wake_released(domain, task_id);
     }
+}
+
+/// The task whose card or case `command` answered, when its node goes on with no word of the gate:
+/// the gate's look takes over the session of any other.
+pub(crate) fn answered_without_the_gate(state: &DomainState, command: &Command) -> Option<TaskId> {
+    let task = match command {
+        Command::SettleStall { task_id, .. } => task_id,
+        Command::AnswerQuestion { interaction_id, option_id, .. } if option_id != alondra_domain_model::RETAKE => match &state.interactions.get(interaction_id)?.scope {
+            Scope::Task { task_id } => task_id,
+            Scope::Orchestrator { .. } => return None,
+        },
+        _ => return None,
+    };
+    state.goes_on_without_the_gate(task).then(|| task.clone())
 }
 
 /// The SDK host of `agent` is one a test plays by hand, with no owner thread: it counts as owned.
