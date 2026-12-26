@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f67b15f386fc417659cbfe1aadf23d62",
+      "fingerprint": "a96ec74ddaac2e5a140e9843523be12e",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -79,7 +79,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/client_routes/pr_details.rs",
-          "digest": "b6bf77065e3ff584a5056e4ed92f80e9"
+          "digest": "1ee7bcb25f50558995f689edcacd7db0"
         },
         {
           "role": "implementation",
@@ -124,7 +124,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-github/src/domain_verdicts.rs",
-          "digest": "21a0bab769dfb0c03d2d34d01bc8a064"
+          "digest": "da6ff369e4f79d4ab935628d6db6ddbb"
         },
         {
           "role": "implementation",
@@ -134,7 +134,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-github/src/github_world.rs",
-          "digest": "35c27d0bcf9fb46e218945fac0d5088b"
+          "digest": "932ff811144ef2ef95f278b6dbd5e24c"
         },
         {
           "role": "implementation",
@@ -154,7 +154,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/github.rs",
-          "digest": "374449daeac2357dfd88ecaadf9c02e7"
+          "digest": "5189bab12bb7a4dc37438c3670a8e93b"
         },
         {
           "role": "implementation",
@@ -164,7 +164,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/github_reads.rs",
-          "digest": "a9f43e7dd152eb44e2c5451fb54afe9c"
+          "digest": "8b483538299c9979b3f78a15928feca4"
         },
         {
           "role": "implementation",
@@ -199,7 +199,7 @@
         {
           "role": "implementation",
           "id": "crates/github-gh/src/merges.rs",
-          "digest": "d8a6c2bd189792d3264d3bc726bc50d4"
+          "digest": "6dfb903715913d1d5b8485c72140fb0b"
         },
         {
           "role": "implementation",
@@ -267,6 +267,11 @@
           "digest": "ff2f1f72638bb89a92b8f078bc5b6167"
         }
       ]
+    },
+    {
+      "fingerprint": "f67b15f386fc417659cbfe1aadf23d62",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "8907116295d2ca6b5e9a16ae317b8881",

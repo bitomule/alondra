@@ -1,0 +1,92 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "f1815cd0e4f02119ca003a046b453b8a",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/push_gate.rs",
+          "digest": "7656173c1d988be73c3a7aa6c3cd7a4d"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/branch_refreshes.rs",
+          "digest": "882a82b2760951f80004c295372d8723"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-rules/src/rules/branch_refresh_rules.rs",
+          "digest": "af680ea479990ac2a188ef73ffc21e80"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-doubles/src/branch_refresh.rs",
+          "digest": "c8338f33d3f94892295807010fa62965"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/src/branch_refresh_flow.rs",
+          "digest": "1cd9451ee2bf049d62a2d0806a6f4c47"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-ports/src/branch_refresh.rs",
+          "digest": "5cb05dda7705cf526d49324abb798af2"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/src/branch_refresh.rs",
+          "digest": "323a1ade73747a9ac90f5834be92936e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/src/ledger_driver.rs",
+          "digest": "69480a83af7183ed5c3c843bc4602cc2"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "bdb4335e2b9cc6690fbc44bd8a0d8c23"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/engine-github/src/branch_refresh_flow_tests.rs",
+          "digest": "bc1506423ea65bd336d3bcbcaa2abb36"
+        },
+        {
+          "role": "test",
+          "id": "crates/scenarios/cases/a-delivered-pull-request-that-comes-to-conflict-only-in-ledgers-once-its-folder-is-released-can-be-accepted/scenario.toml",
+          "digest": "d2712e86b697c65a2e8dd21ca91912f0"
+        },
+        {
+          "role": "test",
+          "id": "crates/scenarios/cases/a-presented-pull-request-whose-only-conflicts-are-ledgers-is-delivered-as-is/scenario.toml",
+          "digest": "5c1806e3c3b6e3c0f463a85d50b7609d"
+        },
+        {
+          "role": "test",
+          "id": "crates/system/src/branch_refresh_tests.rs",
+          "digest": "c816ff5a3032ed4e915c71bb515300ac"
+        },
+        {
+          "role": "test",
+          "id": "crates/system/src/spec_worktree.rs",
+          "digest": "0c1a3b08b30c8b6c77fac2eb85842ba8"
+        }
+      ]
+    }
+  ]
+}
