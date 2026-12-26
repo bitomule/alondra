@@ -2,7 +2,8 @@
 //! carries its specs, the implementer runs the tests, the validator records them, is refused its
 //! delivery while a rule waits for a person, asks the user, and delivers. `JOURNEY_CASES` leaves
 //! its cards waiting on purpose: `PRO1` the plan's, `PRO1,PRO2` the one that asks for the judgment,
-//! and `PRO1,CHG` a change to the approved specs, a case that runs only when it is named.
+//! and `PRO1,CHG` a change to the approved specs, a case that runs only when it is named. `DEC`,
+//! which also runs only when named, has the author propose a lasting decision that replaces one.
 use std::{path::Path, process::Command, thread::JoinHandle};
 
 use anyhow::{Context, Result, bail, ensure};
@@ -17,6 +18,9 @@ const METHODS: &str = "[method.unit]\n\n[runner.unit]\npath = \"tools/unit.sh\"\
 const REFUNDS: &str = "specs/billing/refunds.feature";
 const PARTIAL: &str = "specs/billing/partial-refunds.feature";
 const DECISION: &str = "specs/billing/adr/never-exceeds.md";
+const REPLACED: &str = "specs/billing/adr/refunds-by-hand.md";
+const RECORD: &str = "specs/billing/adr/refunds-are-checked.md";
+const BY_HAND: &str = "+++\ntitle = \"Support refunds by hand\"\ncomponent = \"billing\"\n+++\n\n## Context\n\nOrders are few.\n\n## Decision\n\nSupport sends every refund itself.\n";
 const FLOW: &str = "specs/billing/refund-flow.mmd";
 const MORE_THAN_LEFT: &str = "\n  @unit @id:more-than-left\n  Scenario: More than what is left\n    Given a paid order of 30 EUR with 18 EUR refunded\n    When 20 EUR are refunded\n    Then the refund is refused with \"Only 12.00 EUR is left to refund\"\n";
 const IN_FULL: &str = "\n  @unit @id:in-full\n  Scenario: Refund in full\n    Given a paid order of 30 EUR\n    When the order is refunded\n    Then the customer receives 30 EUR\n";
@@ -56,7 +60,7 @@ fn project(fakes: &Fakes) -> Result<()> {
     let refunds = format!("{REFUNDS_HEAD}{MORE_THAN_LEFT}{IN_FULL}{IN_PART}");
     let files = [
         ("alondra.toml", SETTINGS), ("specs/probata.toml", METHODS), ("specs/billing/boundary.toml", "depends = [\"ledger\"]\n"),
-        ("specs/ledger/boundary.toml", "depends = []\n"), (REFUNDS, &refunds),
+        ("specs/ledger/boundary.toml", "depends = []\n"), (REFUNDS, &refunds), (REPLACED, BY_HAND),
         ("tests/billing.rs", BEFORE_TESTS), ("src/billing.rs", BEFORE), ("tools/unit.sh", RUNNER),
     ];
     for (path, text) in files {
@@ -99,12 +103,48 @@ fn deliver(head: &str) -> Step {
 
 type Plan = JoinHandle<Result<Vec<Outcome>>>;
 
-fn planned(report: &mut Report, fakes: &Fakes, user: &User) -> Result<(Session, Plan, String)> {
+fn authored(report: &mut Report, fakes: &Fakes, user: &User) -> Result<Session> {
     report.step("the repository lets Probata read its specs", || project(fakes))?;
     let mut script = task_script("req-probata", TASK, "Refund part of an order");
     script.tasks[0].staged = true;
     request(report, fakes, user, &script, "Let customers get part of an order refunded")?;
-    let author = launched(report, fakes, TASK)?;
+    launched(report, fakes, TASK)
+}
+
+fn decided(report: &mut Report, fakes: &Fakes, user: &User) -> Result<()> {
+    let author = authored(report, fakes, user)?;
+    let (headline, why) = match card_language().as_str() {
+        "es" => ("Cada devolución se comprueba antes de pagarla", "Soporte devolvió dos veces el mismo pedido."),
+        _ => ("Every refund is checked before it is paid", "Support refunded the same order twice."),
+    };
+    let propose = |id: &str| call("propose_decision", json!({
+        "task_id": TASK,
+        "decision": {"id": id, "title": "Refunds are checked", "context": "Support refunded an order twice.", "decision": "A refund is checked against what is left.",
+            "consequences": "Support no longer sends refunds by hand.", "confirmation": "A test refunds an order twice.", "supersedes": ["billing/refunds-by-hand"]},
+        "summary": {"headline": headline, "why": why, "language": card_language(), "blocks": [{"kind": "text", "text": why}]},
+    }));
+    refused(report, fakes, &author, "a decision without a component is refused", &propose("refunds-are-checked"), "write its id as component/refunds-are-checked")?;
+    turn(report, fakes, &author, "the author proposes a decision that replaces another", vec![propose("billing/refunds-are-checked")])?;
+    let card = wait(report, "the decision waits in Inbox", || card_in_inbox(user, "spec-decision-"))?;
+    let view = user.view(&format!("card:{card}"))?;
+    report.snapshot("card-probata-decision", &view)?;
+    let accept = ["Accept the decision", "Aceptar la decisión"].iter().find_map(|label| user.action_labeled(&view, label)).with_context(|| format!("the card offers no «Accept the decision»: {view}"))?;
+    report.step("the user accepts the decision", || user.press(accept["id"].as_str().unwrap_or_default(), accept["option_id"].as_str(), None))?;
+    let written = wait(report, "Alondra writes it beside the specs of its component", || {
+        let written = std::fs::read_to_string(author.cwd.join(RECORD)).ok();
+        Ok((written, crate::fake::git(&author.cwd, &["status", "--porcelain"])?))
+    })?;
+    report.step("it names its component and the decision it replaces, whose file did not change", || {
+        for wanted in ["title = \"Refunds are checked\"", "component = \"billing\"", "supersedes = \"refunds-by-hand\"", "## Confirmation"] {
+            ensure!(written.contains(wanted), "it lacks {wanted}: {written}");
+        }
+        ensure!(std::fs::read_to_string(author.cwd.join(REPLACED))? == BY_HAND, "the replaced decision changed");
+        Ok(())
+    })
+}
+
+fn planned(report: &mut Report, fakes: &Fakes, user: &User) -> Result<(Session, Plan, String)> {
+    let author = authored(report, fakes, user)?;
     let changed = IN_FULL.replace("receives 30 EUR", "receives 30 EUR and a receipt by email");
     let specs = json!([
         {"path": REFUNDS, "text": format!("{REFUNDS_HEAD}{MORE_THAN_LEFT}{changed}")},
@@ -225,12 +265,16 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
         return;
     };
     let (mut plan, mut question) = (None, None);
-    let named = std::env::var("JOURNEY_CASES").is_ok_and(|only| only.split(',').any(|case| case.trim() == "CHG"));
+    let named = |wanted: &str| std::env::var("JOURNEY_CASES").is_ok_and(|only| only.split(',').any(|case| case.trim() == wanted));
+    if named("DEC") {
+        report.case("DEC", "A decision the user accepts is kept beside the specs of its component", |report| decided(report, fakes, &user));
+        return;
+    }
     report.case("PRO1", "The plan of a project Probata reads carries its specs", |report| {
         plan = Some(planned(report, fakes, &user)?);
         Ok(())
     });
-    if named {
+    if named("CHG") {
         report.case("CHG", "A change to the approved specs waits for the user", |report| changed(report, fakes, &user, plan.take().context("no plan waits")?));
         return;
     }

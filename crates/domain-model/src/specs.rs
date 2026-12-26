@@ -471,6 +471,10 @@ pub struct ProposedDecision {
     #[serde(default)]
     pub dirs: SpecDirs,
     pub mode: SpecMode,
+    /// What Probata reads of the task's specs with this decision among them, which the task keeps
+    /// once it is accepted; only in projects it reads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probata: Option<Box<ProbataMap>>,
     /// What the decision means for a person, as its author wrote it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summary: Option<crate::spec_summary::SpecSummary>,
@@ -1186,6 +1190,47 @@ pub fn decision_fields(text: &str) -> DecisionFields {
         confirmation: section("Confirmation"),
         supersedes,
     }
+}
+
+/// The decision record of a component Probata reads: its status follows from the records that
+/// supersede it, so it is not written.
+fn decision_record(component: &str, fields: &DecisionFields) -> String {
+    let sections = [&fields.context, &fields.decision, &fields.consequences, &fields.confirmation];
+    let body: Vec<String> = DECISION_SECTIONS.iter().zip(sections).map(|(name, text)| format!("## {name}\n\n{}\n", text.trim())).collect();
+    let supersedes = fields.supersedes.first().map(|old| format!("supersedes = {}\n", toml_string(old))).unwrap_or_default();
+    format!("+++\ntitle = {}\ncomponent = {}\n{supersedes}+++\n\n{}", toml_string(fields.title.trim()), toml_string(component), body.join("\n"))
+}
+
+/// The component and the name of the decision `id` of a project Probata reads.
+pub fn decision_component(id: &str) -> Option<(&str, &str)> {
+    id.split_once('/')
+}
+
+/// The record `fields` writes in a project Probata reads: `component/decision` goes to the `adr`
+/// folder of the component, which `folder` is, `None` when there is no such component. The one it
+/// supersedes is only named, never written again.
+pub fn decision_record_files(fields: &DecisionFields, folder: Option<&str>, base: &dyn Files) -> Result<SpecFiles, (String, String)> {
+    let refused = |field: &str, message: String| Err((format!("decision.{field}"), message));
+    let Some((component, name)) = decision_component(&fields.id) else {
+        return refused("id", format!("In this project a decision belongs to a component: write its id as component/{}", fields.id));
+    };
+    if let Some(problem) = identifier_problem(component).or_else(|| identifier_problem(name)) {
+        return refused("id", problem.into());
+    }
+    let Some(folder) = folder else {
+        return refused("id", format!("There is no component {component} in the specs of the task's commit"));
+    };
+    if fields.supersedes.len() > 1 {
+        return refused("supersedes", "A decision replaces at most one: propose another for each of the others".into());
+    }
+    let path = format!("{folder}/adr/{name}.md");
+    if base.read(&path).is_some() {
+        return refused("id", format!("The decision {} already exists: choose another id, and name it in supersedes to replace it", fields.id));
+    }
+    let own = format!("{component}/");
+    let supersedes = fields.supersedes.iter().map(|old| old.strip_prefix(&own).unwrap_or(old).to_owned()).collect();
+    let fields = DecisionFields { supersedes, ..fields.clone() };
+    Ok([(path, Some(SpecContent::Text(decision_record(component, &fields))))].into())
 }
 
 /// The files a lasting decision writes once accepted: its own, and every decision it supersedes

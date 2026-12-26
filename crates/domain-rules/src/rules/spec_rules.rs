@@ -343,10 +343,15 @@ pub(crate) fn propose_decision(domain: &mut DomainState, actor: &Actor, task_id:
     let task = domain.assigned(actor, task_id)?;
     check_refusal(check)?;
     let summary = required_summary(summary)?;
-    let Some(path) = check.dirs.decision_path(&fields.id) else {
-        return refuse("decisions_disabled", "decision", "This project does not keep decisions: its alondra.toml has no [decisions] enabled");
+    let written = if check.dirs.probata {
+        !files.is_empty()
+    } else {
+        let Some(path) = check.dirs.decision_path(&fields.id) else {
+            return refuse("decisions_disabled", "decision", "This project does not keep decisions: its alondra.toml has no [decisions] enabled");
+        };
+        files.get(&path).is_some_and(Option::is_some)
     };
-    if files.get(&path).is_none_or(Option::is_none) || files.len() > specs::MAX_SPEC_FILES {
+    if !written || files.len() > specs::MAX_SPEC_FILES {
         return refuse("invalid_input", "decision", "Alondra could not write this decision's file");
     }
     if fields.title.trim().is_empty() {
@@ -355,11 +360,11 @@ pub(crate) fn propose_decision(domain: &mut DomainState, actor: &Actor, task_id:
     if task.specs.proposed_decisions.iter().any(|d| d.id == fields.id) {
         return refuse("decision_pending", "decision.id", "This decision already waits for the user on its card");
     }
-    let card_id = InteractionId(format!("{DECISION_PREFIX}{}-{}", task_id.0, fields.id));
+    let card_id = InteractionId(format!("{DECISION_PREFIX}{}-{}", task_id.0, fields.id.replace('/', ".")));
     if domain.interactions.contains_key(&card_id) {
         return refuse("decision_pending", "decision.id", "The user already answered a decision with this id in this task: choose another id");
     }
-    let proposed = ProposedDecision { id: fields.id.clone(), title: fields.title.trim().to_owned(), card: card_id.clone(), files: files.clone(), before: check.before.clone(), dirs: check.dirs.clone(), mode: check.mode, summary: Some(summary.clone()) };
+    let proposed = ProposedDecision { id: fields.id.clone(), title: fields.title.trim().to_owned(), card: card_id.clone(), files: files.clone(), before: check.before.clone(), dirs: check.dirs.clone(), mode: check.mode, probata: check.probata.clone(), summary: Some(summary.clone()) };
     domain.tasks.get_mut(task_id).expect("assigned").specs.proposed_decisions.push(proposed);
     let body = SpecCard::Decision { task: task_id.0.clone(), id: fields.id.clone() };
     raise_spec_card(domain, &card_id, task_id, &body, effects, created)
@@ -412,7 +417,7 @@ pub(crate) fn settle_spec_card(domain: &mut DomainState, card: &InteractionId, o
             task.specs.answered(DecisionAnswer { id: id.clone(), verdict, card: card.clone(), words: words.clone(), revision });
             if approved {
                 let files = specs::accepted(&proposed.files, &proposed.dirs);
-                let check = SpecCheck { mode: proposed.mode, dirs: proposed.dirs.clone(), before: proposed.before.clone(), ..SpecCheck::default() };
+                let check = SpecCheck { mode: proposed.mode, dirs: proposed.dirs.clone(), before: proposed.before.clone(), probata: proposed.probata.clone(), ..SpecCheck::default() };
                 task.specs.approve(card, revision, SpecLevel::None, &files, &check);
                 format!("The user accepted the decision «{}».{said}", proposed.title)
             } else {

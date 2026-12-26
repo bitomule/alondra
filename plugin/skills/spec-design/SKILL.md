@@ -80,7 +80,8 @@ After the last round, turn the prose into files:
 - **A lasting decision** the specs rest on (a format, an architecture choice, a rule) is a
   decision file with `status = "proposed"`, cited from the spec with `@decision:<id>`; approving
   the plan accepts it. One that should bind future work outside this plan goes on a card of its
-  own with `propose_decision`.
+  own with `propose_decision`. In a project whose specs Probata reads its id is
+  `<component>/<decision>`, and it supersedes at most one.
 - **The reference section** of each spec: the prose you explained it with, under `## <heading>`
   with its `<!-- section: <id> explains: <spec id> -->` line, in the project's reference folder.
 - Specs, decisions and reference prose are written in English in a public repository.
