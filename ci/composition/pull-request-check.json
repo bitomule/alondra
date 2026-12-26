@@ -2,49 +2,54 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f18d176f6f11ae7831f1cab9841eda3a",
+      "fingerprint": "f8efdb3338a627743cc221541f2e0742",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "ci/pull-request-check/builds-the-validator-from-the-pull-request",
-          "digest": "283a53a7c5d972aab47fe69ad9082bcac2bdbb7f19dbea1d0c989622203d4a8e"
+          "digest": "02a6739dd862ab072c92d39c145c66031b51a2cf20968a19263475866955b084"
         },
         {
           "role": "child",
           "id": "ci/pull-request-check/holds-no-privilege",
-          "digest": "2b2721d0e3bcc0cb28bcf58bc5ad07d88dc04b6462bf58dc345d66d1146b2e55"
+          "digest": "cbad80ff696b61f3d6b78ece643262440e57f65fa095a4f98299011cb3a66ea2"
+        },
+        {
+          "role": "child",
+          "id": "ci/pull-request-check/key-only-for-own-branches",
+          "digest": "fb89ca75e62fe82121ee2657b4524a4e44310444a0f2882900b34e87047082d5"
         },
         {
           "role": "child",
           "id": "ci/pull-request-check/no-musts",
-          "digest": "3fa556e967b11189d9006e3bc2b6f5ddf244cf687c754b8278e2e2e928a0f22b"
+          "digest": "d1bebc82a3fb05b97f964a7524717151f8dd50bb5e1d39bcb7a474c3dde53e67"
         },
         {
           "role": "child",
           "id": "ci/pull-request-check/one-job-named-ci",
-          "digest": "768149c6e87f23e7ceee1da373907c1ea925a70c457e38eb6568d5fbfe011f71"
+          "digest": "7692264fd8c148600d0d5947a8e2730fa7efce4cc4795c2d630ff747c7e8c477"
         },
         {
           "role": "child",
           "id": "ci/pull-request-check/pinned-rust",
-          "digest": "06566f3e008aec24d06cc3a4750d7d85f9f15e82af012a672c3603dabc3988cc"
+          "digest": "8e7f93c13b61c0aa9202ee077aa83fd10bc8c4a1517a11be766c6ab069aabd61"
         },
         {
           "role": "child",
           "id": "ci/pull-request-check/probata-pin-reopens-what-uses-it",
-          "digest": "c8d48ca4eb89b48d67defe53ef6943b6e6a87d3cb7c39837072d794d7521f393"
+          "digest": "19e43df9a8c684926d793180e4e28598b41e0f1f83f29015f95569a969391870"
         },
         {
           "role": "child",
           "id": "ci/pull-request-check/stale-module-lock-refused",
-          "digest": "c89d638dbb48fd7e0ec7a69deb03e13cea68d46b49d650f68de11d6e192f2073"
+          "digest": "6c80eec0789b112e11ee64a2436cd14cb790f6b8d2bca51873acd52a02eba8fe"
         },
         {
           "role": "child",
           "id": "ci/pull-request-check/version-bump-reopens-nothing",
-          "digest": "5d7eb46b667e2f502f0023d53ab8d0a3f3e53e715e90773671d38dbee898f11a"
+          "digest": "8793bebe0bee6b1a4dbe54855bddb2718670acbcc5c09e72cf6032b603b1dfe6"
         },
         {
           "role": "parent",
@@ -52,6 +57,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "f18d176f6f11ae7831f1cab9841eda3a",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "9f05a584a2829a30769df3f85e0cbf17",
