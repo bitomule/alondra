@@ -94,17 +94,21 @@ clean-xcode-test-results:
 	after=$$(du -sk "$(HOME)/Library/Developer/Xcode/DerivedData" 2>/dev/null | cut -f1); \
 	echo "DerivedData: $$((before / 1024)) MB -> $$((after / 1024)) MB"
 
-MAC_SNAPSHOT_TARGET := //apple/Testing/MacSnapshots:AlondraMacSnapshotTests
+MAC_SNAPSHOT_TARGETS := //apple/Testing/MacSnapshots:all
 MAC_SNAPSHOT_ROOT := apple/Testing/MacSnapshots/Tests/__Snapshots__
 
 mac-snapshots-record:
-	-bazelisk test $(MAC_SNAPSHOT_TARGET) \
+	-bazelisk test $(MAC_SNAPSHOT_TARGETS) \
 		--test_env=SNAPSHOT_TESTING_RECORD=failed \
 		--test_env=SNAPSHOT_ROOT=$(MAC_SNAPSHOT_ROOT) \
 		--nocache_test_results --test_output=errors
-	@outputs=$$(find .bazel-links/bazel-testlogs/apple/Testing/MacSnapshots/AlondraMacSnapshotTests -type d -name test.outputs | head -1); \
-	if [ -n "$$outputs" ] && [ -d "$$outputs/$(MAC_SNAPSHOT_ROOT)" ]; then \
-		mkdir -p $(MAC_SNAPSHOT_ROOT) && cp -R "$$outputs/$(MAC_SNAPSHOT_ROOT)/." $(MAC_SNAPSHOT_ROOT)/ && chmod -R u+w $(MAC_SNAPSHOT_ROOT); \
+	@copied=; for outputs in $$(find .bazel-links/bazel-testlogs/apple/Testing/MacSnapshots -type d -name test.outputs); do \
+		if [ -d "$$outputs/$(MAC_SNAPSHOT_ROOT)" ]; then \
+			mkdir -p $(MAC_SNAPSHOT_ROOT) && cp -R "$$outputs/$(MAC_SNAPSHOT_ROOT)/." $(MAC_SNAPSHOT_ROOT)/ && chmod -R u+w $(MAC_SNAPSHOT_ROOT); \
+			copied=yes; \
+		fi; \
+	done; \
+	if [ -n "$$copied" ]; then \
 		echo "Baselines copied to $(MAC_SNAPSHOT_ROOT)"; \
 	else \
 		echo "Every baseline still matches its screen: nothing recorded"; \

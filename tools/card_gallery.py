@@ -17,7 +17,8 @@ The TUI writes HTML pages, which Chrome draws; iPhone and Mac write PNGs. Each s
 docs/captures/<gallery>/<client>-<appearance>-<language>.png.
 
 The screens of a task's specs are the gallery `spec-map-apps`, from two tests run the same way:
-`--test_filter=SpecMapSnapshotTests/test_gallery` and `--test_filter=MacSpecMapScreenTests/test_gallery`.
+`--test_filter=SpecMapSnapshotTests/test_gallery` on the same iPhone target, and
+`--test_filter=MacSpecMapScreenTests/test_gallery` on `//apple/Testing/MacSnapshots:AlondraMacSpecMapTests`.
 
     python3 tools/card_gallery.py --gallery spec-map-apps ios mac
 """
@@ -36,10 +37,10 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 CAPTURES = ROOT / "docs" / "captures"
 TESTLOGS = ROOT / ".bazel-links" / "bazel-testlogs"
 IOS = TESTLOGS / "apple/Testing/Snapshots/AlondraScreenSnapshotTests/test.outputs"
-MAC = TESTLOGS / "apple/Testing/MacSnapshots/AlondraMacSnapshotTests/test.outputs"
+MAC = TESTLOGS / "apple/Testing/MacSnapshots"
 PICTURES = {
-    "card-gallery": {"tui": TESTLOGS / "crates/cli-tui/cli_tui_test/test.outputs", "ios": IOS / "card-gallery/ios", "mac": MAC / "card-gallery/mac"},
-    "spec-map-apps": {"ios": IOS / "spec-map-apps/ios", "mac": MAC / "spec-map-apps/mac"},
+    "card-gallery": {"tui": TESTLOGS / "crates/cli-tui/cli_tui_test/test.outputs", "ios": IOS / "card-gallery/ios", "mac": MAC / "AlondraMacSnapshotTests/test.outputs/card-gallery/mac"},
+    "spec-map-apps": {"ios": IOS / "spec-map-apps/ios", "mac": MAC / "AlondraMacSpecMapTests/test.outputs/spec-map-apps/mac"},
 }
 WIDTH = {"card-gallery": {"tui": 830, "ios": 393, "mac": 900}, "spec-map-apps": {"ios": 590, "mac": 1100}}
 COLUMNS = {"card-gallery": {"tui": 4, "ios": 7, "mac": 4}, "spec-map-apps": {"ios": 6, "mac": 3}}
