@@ -278,7 +278,7 @@ class LocalReleaseTests(unittest.TestCase):
         with patch.object(l, 'run', side_effect=fake), patch.object(l, 'bazel_file', return_value='alondra-spec'), \
              self.assertRaisesRegex(RuntimeError, 'These changed files have no spec: tools/report.py'):
             l.prepare('0.1.2', 'source', self.root / 'artifacts')
-        self.assertEqual([call for call in calls if call[0] == 'bazelisk'], [('bazelisk', *l.CACHE.startup, 'build', l.RELEASE_CONFIG, *l.CACHE.configs, l.SPEC_VALIDATOR, *l.CACHE.last)])
+        self.assertEqual([call for call in calls if call[0] == 'bazelisk'], [('bazelisk', 'build', l.RELEASE_CONFIG, *l.CACHE.configs, l.SPEC_VALIDATOR, *l.CACHE.last)])
 
     def test_a_release_the_ledger_validated_runs_no_suite(self):
         with patch.object(l, 'run', side_effect=alondra(CLEAN)):

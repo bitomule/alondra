@@ -276,7 +276,6 @@ class World:
         raise AssertionError(f'Unexpected git call: {args}')
 
     def bazel(self, args):
-        args = [arg for arg in args if not arg.startswith('--bazelrc=')]
         if args[0] == 'test' and self.failing_tests & set(args):
             return '', '', 3
         if args[0] == 'info':

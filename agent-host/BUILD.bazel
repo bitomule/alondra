@@ -34,11 +34,9 @@ js_test(
 
 js_test(
     name = "edit_notice_test",
-    env = {"TEST_EXECS": "$(rootpath :persistent-fake-claude.py) $(rootpath :fake-codex.py)"},
     size = "small",
-    no_copy_to_bin = ["//crates/agent-protocol:wire_fixtures"],
     entry_point = "edit-notice.test.mjs",
-    data = [":host_lib", ":codex_bundle", "owned-host.mjs", "controls-fixture.mjs", "persistent-fake-claude.py", "fake-codex.py", "//crates/agent-protocol:fixtures/start.json", "//crates/agent-protocol:fixtures/attach-orchestrator.json", ":node_modules/@anthropic-ai/claude-agent-sdk", ":node_modules/@modelcontextprotocol/sdk", ":node_modules/zod"],
+    data = [":host_lib"],
 )
 
 js_test(
@@ -175,12 +173,13 @@ js_test(
 )
 js_test(
     name = "controls_test",
+    tags = ["probata-data-tests"],
     env = {"TEST_EXECS": "$(rootpath :persistent-fake-claude.py)"},
     size = "small",
     timeout = "moderate",
     no_copy_to_bin = ["//crates/agent-protocol:wire_fixtures"],
     entry_point = "controls.test.mjs",
-    data = [":host_lib", "owned-host.mjs", "controls-fixture.mjs", "persistent-fake-claude.py", "//crates/agent-protocol:fixtures/start.json", "//crates/agent-protocol:fixtures/attach-orchestrator.json", ":node_modules/@anthropic-ai/claude-agent-sdk", ":node_modules/@modelcontextprotocol/sdk", ":node_modules/zod"],
+    data = ["edit-notice-claude-cases.mjs", "edit-notice-daemon.mjs", ":host_lib", "owned-host.mjs", "controls-fixture.mjs", "persistent-fake-claude.py", "//crates/agent-protocol:fixtures/start.json", "//crates/agent-protocol:fixtures/attach-orchestrator.json", ":node_modules/@anthropic-ai/claude-agent-sdk", ":node_modules/@modelcontextprotocol/sdk", ":node_modules/zod"],
 )
 js_test(
     name = "consecutive_inputs_test",
@@ -295,10 +294,11 @@ js_run_binary(
 
 js_test(
     name = "codex_session_test",
+    tags = ["probata-data-tests"],
     env = {"TEST_EXECS": "$(rootpath :fake-codex.py)"},
     timeout = "long",
     entry_point = "codex-session.test.mjs",
-    data = [":host_lib", ":codex_bundle", "fake-codex.py", "codex-exit-fixture.mjs", "codex-host-failure.mjs", "codex-failed-cleanup-fixture.mjs", "codex-ack-progress-fixture.mjs", "codex-veto-cases.mjs", "node-veto-cases.mjs", ":node_modules/zod"],
+    data = ["edit-notice-codex-cases.mjs", "edit-notice-daemon.mjs", ":host_lib", ":codex_bundle", "fake-codex.py", "codex-exit-fixture.mjs", "codex-host-failure.mjs", "codex-failed-cleanup-fixture.mjs", "codex-ack-progress-fixture.mjs", "codex-veto-cases.mjs", "node-veto-cases.mjs", ":node_modules/zod"],
 )
 
 js_test(

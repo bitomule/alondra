@@ -28,6 +28,8 @@ _LOCAL.loader.exec_module(local)
 SIGNING_P12 = 'ALONDRA_SIGNING_P12'
 SIGNING_P12_PASSWORD = 'ALONDRA_SIGNING_P12_PASSWORD'
 CACHE_KEY = 'BUILDBUDDY_API_KEY'
+# Names the file that holds it, for `tools/buildbuddy-credential-helper.sh`.
+CACHE_KEY_FILE = 'BUILDBUDDY_API_KEY_FILE'
 # The job's own token, which writes the tag; GH_TOKEN is the tap's.
 SOURCE_TOKEN = 'ALONDRA_SOURCE_TOKEN'
 # Taken out of the environment as the job starts, so no program it runs inherits one.
@@ -42,7 +44,7 @@ TIMINGS = 'timings.json'
 FROM_SCRATCH = local.Cache(configs=('--config=ci',))
 # Most of the build is then downloads: `--config=ci` allows two actions at once, downloads included, so
 # more start while the CPU they declare still lets only two compile.
-READ_CACHE = ('--config=ci', '--config=buildbuddy', '--jobs=48', '--local_resources=cpu=2')
+READ_CACHE = ('--config=ci', '--config=buildbuddy', '--config=buildbuddy-key', '--jobs=48', '--local_resources=cpu=2')
 NEVER_UPLOAD = '--noremote_upload_local_results'
 KEYCHAIN_LIFETIME_SECONDS = '21600'
 
@@ -159,16 +161,18 @@ def release_credentials(held, dry_run):
 
 @contextlib.contextmanager
 def remote_cache(key):
-    """The key reaches Bazel in a file only the job reads, never in an argument."""
+    """The key reaches Bazel in a file only the job reads, never in an argument: Bazel sends its options
+    with the report of a build. Every build and test is reported with the release commit."""
     if not key:
         yield FROM_SCRATCH
         return
     with local.scratch('alondra-cache-') as temp:
-        rc = pathlib.Path(temp) / 'buildbuddy.bazelrc'
-        descriptor = os.open(rc, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        key_file = pathlib.Path(temp) / 'buildbuddy-api-key'
+        descriptor = os.open(key_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(descriptor, 'w') as handle:
-            handle.write(f'common --remote_header=x-buildbuddy-api-key={key}\n')
-        yield local.Cache((f'--bazelrc={rc}',), READ_CACHE, (NEVER_UPLOAD,))
+            handle.write(f'{key}\n')
+        reports = ('--config=report', f'--build_metadata=COMMIT_SHA={os.environ["GITHUB_SHA"]}')
+        yield local.Cache(READ_CACHE, (NEVER_UPLOAD,), reports, ((CACHE_KEY_FILE, str(key_file)),))
 
 
 def keychain_search_list():
