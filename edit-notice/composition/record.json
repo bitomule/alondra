@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "067f9cea6dc943fbe4a903836730b31d",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "edit-notice/record/kept-per-task",
+          "digest": "ce40308eb6868d673509a97a30966da26af1e490803b4af1a4659db75d7fab69"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/record/only-given",
+          "digest": "d24c7e63902499293a184b3e8fcb411f6fa97c4a397f9d52a3fdc2c232c13a10"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/record/outlives-the-session",
+          "digest": "d101e80838ef512f9aea4286f53e40ade3d22e6f68eae05d1e32c9014fa8369a"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
