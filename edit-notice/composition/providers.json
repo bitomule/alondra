@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "b27883395732e461f8b984e9126f0771",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "edit-notice/providers/antigravity-hooks-kept",
+          "digest": "f66955008d332c30a4976769ff9331c35ea95c068de1124833f1cadac3f0caa8"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/providers/antigravity-next-step",
+          "digest": "0d774c938ffd2ad1f34eff6f827b9872d4a0a114a09c36fbec0dc7065d34ae89"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/providers/antigravity-system-account",
+          "digest": "26b07f4d03289b473a17f2562c25fa9a3574edda66bf6f9bf276dccd188c0253"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/providers/orchestrator",
+          "digest": "19daba151982b639f77f1e394a119d4918903219babe6f41ddbee5658fecdfd4"
+        },
+        {
+          "role": "child",
+          "id": "edit-notice/providers/with-the-outcome",
+          "digest": "7315800aff7ecd4bc1d98e224ad4ea7bdfb7c5f99353241a03f012efda3d335f"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
