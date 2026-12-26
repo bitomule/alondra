@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "41eaf6aca840822fcae92b65fa2a90fc",
+      "fingerprint": "d0b3f3274b2b626cc926e961e9f4375f",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -89,7 +89,7 @@
         {
           "role": "implementation",
           "id": "docs/releasing.md",
-          "digest": "350eb0a098158f1331731a186b661c11"
+          "digest": "118bf285290788067ffd3670c0329cb3"
         },
         {
           "role": "implementation",
@@ -122,6 +122,11 @@
           "digest": "a91b6d0c22d39451b6843b13e1432321"
         }
       ]
+    },
+    {
+      "fingerprint": "41eaf6aca840822fcae92b65fa2a90fc",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "7507306ce5e36e386087e9d6be2596d9",
@@ -430,11 +435,6 @@
     },
     {
       "fingerprint": "521e50d0f1784114f880da3826f07206",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "6919cd725d48d38e941b52b2d4cb736b",
       "verdict": "met",
       "evidence": []
     }

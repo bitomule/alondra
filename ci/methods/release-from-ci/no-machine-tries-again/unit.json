@@ -1,0 +1,127 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "4af4b23fbcc714a0645c755a500fed6a",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "boundary",
+          "id": "spec-engine/surface",
+          "digest": "700f694eb2391fc02a9eedb6a8d7a67b"
+        },
+        {
+          "role": "contract",
+          "id": "specs/spec-engine/surface.txt",
+          "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
+        {
+          "role": "implementation",
+          "id": ".gitignore",
+          "digest": "8eb8022c6d141bb12f9cdc01dc69b0d1"
+        },
+        {
+          "role": "implementation",
+          "id": "Makefile",
+          "digest": "eb4536da45f62b2b7932f2bc96f2d34b"
+        },
+        {
+          "role": "implementation",
+          "id": "bazel/rules/tree.bzl",
+          "digest": "d9036c3a84dd4ca454eceeceb31803e1"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/BUILD.bazel",
+          "digest": "3d9777345bcc32872dc7ea437fae5786"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/brew/BUILD.bazel",
+          "digest": "0c57c7f7a346164a18719d829a5d6767"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/brew/ci-release.py",
+          "digest": "1f4040350f932da1692f15889e85a2b2"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/brew/local-release.py",
+          "digest": "41f61f38761a84beddaf83e8fbda9cdd"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/brew/release.py",
+          "digest": "bc710755d55128f9004ce9b98a07dcca"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/brew/release.sh",
+          "digest": "fa24d0c8a4f1feb3d90793a3c30f4a88"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/brew/tests/fakes/programs.py",
+          "digest": "0afdfcd9a3fdc98bd7db1d8cace6a3c0"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/brew/tests/test_release.py",
+          "digest": "4583386113baa0ffed5ba4f525a36c3a"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/brew/upgrade-rehearsal.py",
+          "digest": "2301c8db06d42b1980931212bcf88404"
+        },
+        {
+          "role": "implementation",
+          "id": "docs/building-from-source.md#Building Alondra from source",
+          "digest": "13798fc054cf9f21acbf2eb2003af54a"
+        },
+        {
+          "role": "implementation",
+          "id": "docs/on-your-mac.md#What Alondra does on your Mac > Programs installed and started",
+          "digest": "252dc56e24598fa1a8ae5fce5f234d60"
+        },
+        {
+          "role": "implementation",
+          "id": "docs/releasing.md",
+          "digest": "118bf285290788067ffd3670c0329cb3"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/BUILD.bazel",
+          "digest": "d92210674ff8781de57cbbf4690a0f4b"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/tests/test_repo_tree_exclusions.py",
+          "digest": "a021f99ce4c1dcd2b2074349081315ce"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "4f280e481558cec241acd7ea526ca058"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "deploy/brew/tests/test_ci_release.py",
+          "digest": "95f42430dce675a745a868dd2c3c4e9a"
+        }
+      ]
+    }
+  ]
+}
