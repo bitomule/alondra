@@ -28,7 +28,7 @@ fn requested_action<'a>(actions: &'a [Action], extra: &str) -> Option<&'a Action
 
 fn requested_blocks(node: &MapNode) -> Vec<(&str, &str, bool, Vec<&str>)> {
     node.blocks.iter().filter_map(|block| match block {
-        MapBlock::Requested { label, text, orphaned, actions } => Some((label.as_str(), text.as_str(), *orphaned, actions.iter().map(|action| action.label.as_str()).collect())),
+        MapBlock::Requested { label, text, orphaned, actions, .. } => Some((label.as_str(), text.as_str(), *orphaned, actions.iter().map(|action| action.label.as_str()).collect())),
         _ => None,
     }).collect()
 }
@@ -167,6 +167,7 @@ fn a_change_whose_element_is_gone_is_listed_marked_and_can_still_be_edited_and_r
     assert!(listed[0].detail.as_deref().unwrap().starts_with("su elemento ya no está"), "{:?}", listed[0].detail);
     assert_eq!(listed[0].node, None);
     assert!(requested_blocks(summary).iter().any(|(_, _, orphaned, actions)| *orphaned && actions.len() == 2));
+    assert!(summary.blocks.iter().any(|block| matches!(block, MapBlock::Requested { about: Some(title), .. } if title == "Two refunds at the same time")), "it says what it was about");
     assert!(requested_action(&map.actions, "send").is_some(), "it can still be sent");
 }
 

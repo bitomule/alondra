@@ -19,6 +19,20 @@ final class CapabilityNegotiationTests: XCTestCase {
         await session.stop()
     }
 
+    // spec: spec-map-apps/cards/announces-the-map [unit]
+    func testTheMapOfProbataProjectsIsAnnouncedOnlyToADaemonThatOffersItAndThePreviousEnginesNever() async throws {
+        for client in [ViewClient.ios, .mac] {
+            for (offered, announced) in [(["probata_map", "spec_map"], ["probata_map"]), (["spec_map"], [])] {
+                let peer = CapabilityPeer(modern: true, offering: offered)
+                let session = FeedSession(transport: peer, client: client, lang: "en")
+                _ = try await session.load("card:i-1")
+                let requests = await peer.requests
+                XCTAssertEqual(requests.last?.capabilities, announced, "\(client) offered \(offered)")
+                await session.stop()
+            }
+        }
+    }
+
     func testLegacyServiceNeverReceivesAnUnknownQueryParameter() async throws {
         let peer = CapabilityPeer(modern: false)
         let session = FeedSession(transport: peer, client: .ios, lang: "en")
@@ -68,8 +82,10 @@ private actor CapabilityPeer: ViewTransport {
     private(set) var requests: [CapabilityRequest] = []
     let polls: AsyncStream<CapabilityPoll>
     private let pollContinuation: AsyncStream<CapabilityPoll>.Continuation
-    init(modern: Bool) {
+    private let offered: [String]
+    init(modern: Bool, offering offered: [String] = ["provider_accounts", "unimplemented_feature"]) {
         self.modern = modern
+        self.offered = offered
         (polls, pollContinuation) = AsyncStream.makeStream(bufferingPolicy: .unbounded)
     }
     func setModern(_ value: Bool) { modern = value }
@@ -79,7 +95,8 @@ private actor CapabilityPeer: ViewTransport {
     func fetchView(key: String, client: ViewClient, lang: String, known: String?, capabilities: [String]) async throws -> ViewFetch {
         requests.append(CapabilityRequest(capabilities: capabilities, known: known))
         let version = modern && !capabilities.isEmpty ? "modern" : "legacy"
-        let service = modern ? #", "service":{"version":"test","views_protocol":{"min":1,"max":1},"capabilities":["provider_accounts","unimplemented_feature"]}"# : ""
+        let names = offered.map { "\"\($0)\"" }.joined(separator: ",")
+        let service = modern ? #", "service":{"version":"test","views_protocol":{"min":1,"max":1},"capabilities":[\#(names)]}"# : ""
         let json = """
         {"protocol":1,"view":"accounts","key":"accounts","client":"ios","version":"\(version)",
         "cursor":"\(version)-cursor","data_epoch":"epoch","status":{"version":"s","summary":"Ready","badge":0,

@@ -15,6 +15,8 @@ struct MacCardView: View {
     var onAction: (AlondraContract.Action) -> Void
     var onReply: (AlondraContract.Action, String) -> Void
     var onLink: (AlondraContract.Link) -> Void
+    /// Told while the reply is written, so no single key does anything else.
+    var typing: (Bool) -> Void = { _ in }
     var onFilledForm: (AlondraContract.Action, RequestedForm, [String: JSONValue]) -> Void = { _, _, _ in }
 
     @State private var reply = ""
@@ -70,6 +72,8 @@ struct MacCardView: View {
                     .disabled(replyFocused)
             }
         }
+        .onChange(of: replyFocused) { _, focused in typing(focused) }
+        .onDisappear { typing(false) }
         .accessibilityElement(children: .contain)
     }
 

@@ -8,7 +8,7 @@ filegroup(
 )
 
 exports_files(
-    ["RequestedFormCard.swift", "SpanishTestData.swift", "SpecSheetFixtures.swift"],
+    ["FixtureEdits.swift", "Fixtures.swift", "Gate.swift", "RequestedFormCard.swift", "Responses.swift", "SpanishTestData.swift", "SpecMapGallery.swift", "SpecMapMac.swift", "SpecSheetFixtures.swift"],
     visibility = ["//apple:__subpackages__"],
 )
 

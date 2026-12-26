@@ -182,7 +182,7 @@ pub enum MapBlock {
     Table { label: String, rows: Vec<Vec<String>> },
     Result { result: SheetResult },
     /// A change the user asked of the agent on this node, waiting to be sent.
-    Requested { label: String, text: String, #[serde(default, skip_serializing_if = "std::ops::Not::not")] orphaned: bool, #[serde(default, skip_serializing_if = "Vec::is_empty")] actions: Vec<Action> },
+    Requested { label: String, text: String, #[serde(default, skip_serializing_if = "Option::is_none")] about: Option<String>, #[serde(default, skip_serializing_if = "std::ops::Not::not")] orphaned: bool, #[serde(default, skip_serializing_if = "Vec::is_empty")] actions: Vec<Action> },
     #[serde(other)]
     Unknown,
 }
