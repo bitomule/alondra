@@ -4,6 +4,7 @@
 //! the answer, and an answer it could not get stands as "unknown" until it can.
 use crate::branch_refresh_flow::conflicts_only_in_derived_files;
 use crate::domain_github::execute_system;
+use alondra_engine_ports::domain_api::RemoteBranches;
 use alondra_engine_ports::github::{GhFailure, PrMerger};
 use alondra_engine_ports::github_limit::{Origin, RateLimit, counted_as};
 use alondra_engine_ports::Runtime;
@@ -71,8 +72,8 @@ pub async fn read(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest
 /// GitHub's verdict as it counts for accepting `pr`: a conflict only in derived files does not stop
 /// the user, because Alondra resolves it itself when it merges the pull request.
 async fn for_the_user(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest, verdict: MergeVerdict) -> MergeVerdict {
-    let head_ref = async { github.status(pr).await.ok().map(|status| status.head_ref) };
-    if verdict.conflicts() && conflicts_only_in_derived_files(domain, pr, head_ref).await { MergeVerdict::mergeable() } else { verdict }
+    let branches = async { Some(RemoteBranches { head: github.status(pr).await.ok()?.head_ref, default: github.default_branch(pr).await.ok()? }) };
+    if verdict.conflicts() && conflicts_only_in_derived_files(domain, pr, branches).await { MergeVerdict::mergeable() } else { verdict }
 }
 
 /// What the loop remembers between rounds: the head and base of each pull request it asked GitHub about

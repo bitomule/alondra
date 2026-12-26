@@ -511,13 +511,14 @@ impl super::Client {
     /// Whether the only files `pr` conflicts with its base in are derived: it is then delivered as the
     /// node pushed it, and the merge queue brings it up to date once the user accepts it.
     pub(crate) async fn conflicts_only_in_derived_files(&self, pr: &PullRequest) -> bool {
-        let view = self.pr_view();
+        let (view, merger) = (self.pr_view(), self.pr_merger());
         let url = alondra_engine_ports::github::pr_url(&pr.host, &pr.repository, pr.number);
-        let head_ref = Box::pin(async move {
+        let branches = Box::pin(async move {
             let facts = alondra_engine_ports::github::pr_facts(&view.view(&url).await?).ok()?;
-            facts.identity.map(|identity| identity.head_ref)
+            let default = merger.default_branch(pr).await.ok()?;
+            Some(alondra_engine_ports::domain_api::RemoteBranches { head: facts.identity?.head_ref, default })
         });
-        self.api.pull_requests.conflicts_only_in_derived_files(&*self.domain, pr, head_ref).await
+        self.api.pull_requests.conflicts_only_in_derived_files(&*self.domain, pr, branches).await
     }
 
     /// The delivered pull requests the user has not accepted whose conflicts with their base are only

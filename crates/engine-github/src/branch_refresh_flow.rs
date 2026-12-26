@@ -13,6 +13,7 @@ use alondra_core::clock;
 use alondra_domain_model::{BranchRefreshState, Command, DeliveryTarget, DomainState, Instruction, MergeFailure, PrId, PrState, PullRequest, WorktreeEnd};
 use crate::domain_github::pr_url;
 use alondra_engine_ports::Runtime;
+use alondra_engine_ports::domain_api::RemoteBranches;
 use alondra_engine_ports::branch_refresh::{BranchRefresher, Outcome, Planned, Refresh, RefreshRequest};
 use alondra_engine_ports::github::{MergeState, PrMerger};
 use anyhow::Result;
@@ -22,17 +23,22 @@ use std::time::Duration;
 /// How long git may take to plan or to push one update.
 pub const LIMIT: Duration = Duration::from_secs(300);
 
-/// Whether every file `pr` conflicts with its base in is derived, told from the project's repository
-/// while the task's folder is released. Nothing is pushed and nothing in the worktree or on the
-/// remote changes; `head_ref` is read only for a task whose branch Alondra can update.
-pub async fn conflicts_only_in_derived_files(domain: &dyn Runtime, pr: &PullRequest, head_ref: impl Future<Output = Option<String>>) -> bool {
+/// Whether every file `pr` conflicts with its base in is derived and merging it brings it up to date,
+/// told from the project's repository while the task's folder is released. Nothing is pushed and
+/// nothing in the worktree or on the remote changes; `branches` is read only for a task whose branch
+/// Alondra can update.
+pub async fn conflicts_only_in_derived_files(domain: &dyn Runtime, pr: &PullRequest, branches: impl Future<Output = Option<RemoteBranches>>) -> bool {
     let state = domain.state();
     let Some(refresher) = domain.ports().branch_refresher() else { return false };
     let Some(port) = domain.ports().spec_worktrees() else { return false };
     let own = port.own(&state, &pr.task_id);
     let released = own.is_none();
     let Some(worktree) = own.or_else(|| port.repository(&state, &pr.task_id)) else { return false };
-    let Some(head_ref) = head_ref.await.filter(|head_ref| !head_ref.is_empty()) else { return false };
+    let Some(RemoteBranches { head: head_ref, default }) = branches.await.filter(|branches| !branches.head.is_empty()) else { return false };
+    if state.merged_below(pr, &default).is_empty() && let Some(why) = left_as_pushed(&state, pr, &default) {
+        log!("{} conflicts with {} and is left to its node: {why}", pr.id, pr.base);
+        return false;
+    }
     let request = RefreshRequest { worktree, released, base: pr.base.clone(), head_ref, head: pr.head.clone(), method: state.branch_update, merged_below: vec![] };
     let why = match clock::timeout(LIMIT, clock::spawn_blocking(move || refresher.plan(&request))).await {
         Ok(Ok(Planned::Ready(_))) => return true,
@@ -44,6 +50,16 @@ pub async fn conflicts_only_in_derived_files(domain: &dyn Runtime, pr: &PullRequ
     };
     log!("{} conflicts with {} {why}", pr.id, pr.base);
     false
+}
+
+/// Why merging `pr`, when nothing below it merged, leaves its branch as its node pushed it.
+fn left_as_pushed(state: &DomainState, pr: &PullRequest, default: &str) -> Option<String> {
+    let upstream_open = state.tasks.get(&pr.task_id).and_then(|task| task.stack.as_ref())
+        .is_some_and(|stack| state.pull_requests.get(state.surviving_pr(&stack.pr_id)).is_none_or(|upstream| upstream.state != PrState::Merged));
+    if upstream_open {
+        return Some("the pull request is stacked on another".into());
+    }
+    (default != pr.base).then(|| format!("it targets {}, not the default branch {default}", pr.base))
 }
 
 /// Brings `pr` up to date, or finishes the update it already has, and says what its ledger lacks at
@@ -64,13 +80,8 @@ pub async fn bring_up_to_date(domain: &dyn Runtime, github: &impl PrMerger, pr: 
         Restack::Done(outcome) => return Ok(outcome),
         Restack::Conflicts(files) => return Ok(Outcome::Declined(format!("files that are not derived conflict: {}", files.join(", ")))),
     }
-    let upstream_open = state.tasks.get(&pr.task_id).and_then(|task| task.stack.as_ref())
-        .is_some_and(|stack| state.pull_requests.get(state.surviving_pr(&stack.pr_id)).is_none_or(|upstream| upstream.state != PrState::Merged));
-    if upstream_open {
-        return Ok(Outcome::Declined("the pull request is stacked on another".into()));
-    }
-    if default != pr.base {
-        return Ok(Outcome::Declined(format!("it targets {}, not the default branch {default}", pr.base)));
+    if let Some(why) = left_as_pushed(&state, pr, &default) {
+        return Ok(Outcome::Declined(why));
     }
     match update(domain, github, pr, status, &default, vec![]).await? {
         Restack::NotStacked => Ok(Outcome::Declined("the branch is not stacked".into())),
