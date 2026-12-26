@@ -1,6 +1,6 @@
 ---
 name: spec-design
-description: How the author of a task, or the agent of a task without stages, designs its specs with the user in a project with specs (an alondra.toml that turns them on) — interview in rounds, find the gaps, turn the answers into Gherkin scenarios, a boundary, decisions and a reference section, and send them with the plan. Use it before presenting a plan that changes specs in a repository that has them.
+description: How the author of a task, or the agent of a task without stages, designs its specs with the user in a project with specs (an alondra.toml that turns them on) — interview in rounds, find the gaps, turn the answers into Probata specs (rules, state machines, decisions) and send them with the plan. Use it before presenting a plan that changes specs in a repository that has them.
 ---
 
 # Designing the specs of a plan
@@ -10,11 +10,15 @@ whose `alondra.toml` turns specs on. The specs you send with your plan are what 
 as the truth: once approved, Alondra writes them into the worktree, the work is built against them
 (by a new agent in a task in stages, by you in a task without them), and nothing changes them
 without the user's approval. Code is regenerated from specs, never the other way round, so a
-behaviour no scenario states is a behaviour nobody promised.
+behaviour no rule states is a behaviour nobody promised.
 
-Read `docs/architecture/specs.md` of the repository (or its own equivalent) for the formats, and
-the specs already under the specs folder of the component you touch: extend them, never repeat
-them.
+`alondra.toml` says which engine reads the specs. With `engine = 'probata'` in `[specs]`, follow
+this guide as written. Without that key Alondra's own engine reads them: section 3 is replaced by
+the last section, and the rest holds.
+
+Before you write, read the `.feature`, `.toml` and `adr/` files of the components you touch and
+`probata.toml` in the specs folder. Edit the rule that already says it and cite the decision that
+already settles it; never add a second one.
 
 ## 1. Size the work first
 
@@ -24,7 +28,7 @@ Pick the level and say it in the proposal (`level`):
 |---|---|---|---|
 | `none` | The change alters no behaviour: a refactor, documentation, a rename | none | the implementer only |
 | `light` | Up to 5 scenarios and low risk | one round | author, implementer, validator |
-| `full` | More than 5 scenarios, a new boundary, or a risk of concurrency, security or migration of stored data | rounds until no branch is open; boundary review; decisions | the three, and an adversarial review |
+| `full` | More than 5 scenarios, a new component or state machine, or a risk of concurrency, security or migration of stored data | rounds until no branch is open; decisions | the three, and an adversarial review |
 
 With `none`, send `propose_specs` with no files and present the plan. The user can change the
 level on the plan's card.
@@ -34,7 +38,7 @@ level on the plan's card.
 Each round is one `ask` with every question that can already be answered (up to 4 per card,
 with `questions`), each with the option you recommend and why. Facts you find yourself in the
 code, the docs and the existing specs; decisions are the user's. Ask again only when an answer
-opens something new.
+opens something new. A gap you find while writing the specs is another round, before you propose.
 
 Look for the gaps on purpose; each is a scenario or a decision, never an assumption. The first
 round asks about every one of these the request leaves open, stored data and concurrency
@@ -42,6 +46,8 @@ included, even when you have a likely answer: recommend it, but let the user dec
 
 - **Errors and refusals**: what is refused, with what message, and what stays unchanged.
 - **Empty and first states**: nothing yet, one item, the limit.
+- **States**: when something has a life (an order, a session), which states it has, which events
+  move it, from which states each is allowed and what happens to one that is not.
 - **Stored data**: what is already saved by older versions and must still read; what the change
   writes and who reads it later.
 - **Performance**: a budget a test can measure. Prefer a count (reads, calls, allocations) over
@@ -52,114 +58,172 @@ included, even when you have a likely answer: recommend it, but let the user dec
 - **Out of scope**: what this change does not do, said so.
 
 Talk to the user in prose, never in Gherkin: explain each spec in a few plain sentences of what
-it does and why. That prose becomes the spec's description and its reference section.
+it does and why.
 
 ## 3. Write the specs
 
-After the last round, turn the prose into files:
+Probata reads these files of the specs folder. Use only what is described here: the language is
+not yours to extend. Specs are written in English in a public repository.
 
-- **One `.feature` file per spec**, one observable behaviour at the boundary of a component:
-  `@spec:<component>.<name>` above `Feature:`, the explanation as its description, and one
-  scenario per case a test can check, each with `@id:<name>` (lowercase letters, digits, dots and
-  hyphens). Titles can change; identifiers never do.
+| File | Holds |
+|---|---|
+| `<component>/<name>.feature` | the rules |
+| `<component>/<name>.toml`, beside `<name>.feature` | that component's state machines, dependencies, terms and boundaries |
+| `<component>/adr/<id>.md` | a decision |
+| `probata.toml` | the methods that prove a rule and what runs each |
+
+A `.toml` with no `.feature` of its name beside it is not read.
+
+### Rules
+
+- **Component and ids.** A component is the title of a `Feature` as a slug: lowercase, accents
+  dropped, every other run of characters one `-` (`Free over 50` is `free-over-50`). A feature
+  tagged `@spec:<component>.<name>` is instead one parent rule `<name>` of that component, the
+  usual shape when a component has several features. A rule's id is its title as a slug, after
+  its parents': `billing/refunds/more-than-what-is-left-is-refused`. Write no `@id:` on a new rule.
+- **One scenario is one rule** a test can check: `Given` (optional), one action in `When`, its
+  outcome in `Then`, in that order, `And` continuing each. A table goes only under a `Given`; a
+  doc string is refused; several cases of one rule are a `Scenario Outline` with one `Examples`
+  table. `Background` holds only `Given` steps, inside a `Rule` or an `@spec` feature.
+- **Every scenario names its method** with a tag declared in `probata.toml` (`@unit`); a tag on a
+  `Feature` or `Rule` is inherited and cannot be removed below it. A misspelt tag is read as no
+  method.
+- **A scenario written after a `Rule:` belongs to it**: the feature's own scenarios go before the
+  first one.
+- **`Rule:` groups scenarios.** With `When:` and `Then:` lines in its description it promises
+  something of its own, proven by its own tests. A validator also judges that its children add up
+  to it, so write children that cover the whole promise.
 - **Steps state exact names, fields, formats and numbers, and assert in the positive**: "Then the
   route `/tasks` answers 201 with the new task's id", never "Then it does not fail". A check an
   empty implementation passes proves nothing.
 - **No implementation detail**: no function names, no internal types, no file layout.
-- **Performance and concurrency are scenarios too**, with the budget or guarantee a test measures
-  ("Then validating 1,000 scenarios reads each file once").
-- **A behaviour only a person or an agent can judge** (a screen, a wording) is `@judged`, or
-  `@judged:capture` with `@evidence:<pattern>` for committed captures.
-- **A document is never judged against the code.** What it says is compared by a test (every
-  symbol it cites exists, its list of states matches the enum) or the document is generated.
-- **Cite code by file and symbol** (`src/refunds.rs::refund`), never by a line number, in specs
-  and in any document a validation reads: `alondra spec lint` refuses a line number.
-- **A new component** gets `specs/<component>/boundary.toml` (what it owns, what it regenerates,
-  its inputs and suites) and the scenarios its boundary needs (`@boundary:dependencies`, and
-  `@boundary:surface` or `@boundary:data` when it names them).
-- **A lasting decision** the specs rest on (a format, an architecture choice, a rule) is a
-  decision file with `status = "proposed"`, cited from the spec with `@decision:<id>`; approving
-  the plan accepts it. One that should bind future work outside this plan goes on a card of its
-  own with `propose_decision`. In a project whose specs Probata reads its id is
-  `<component>/<decision>`, and it supersedes at most one.
-- **The reference section** of each spec: the prose you explained it with, under `## <heading>`
-  with its `<!-- section: <id> explains: <spec id> -->` line, in the project's reference folder.
-- Specs, decisions and reference prose are written in English in a public repository.
+- **Performance and concurrency are rules too**, with the budget or guarantee a test measures
+  ("Then validating 1,000 rules reads each file once").
+- **Description lines** of a scenario are prose, except `Key: value` lines: `Rests on:` (a
+  decision), `Criteria:`, `Evidence:`, `Assets:`, `Crosses:`.
+- **A title is the rule's identity.** Retitling changes its id, so its test marks must follow and
+  it is validated again. To reword a title and keep the rule, add `@id:<old id>` (only the last
+  part, without the component and parents).
 
-Size it to the level: a light change is a few scenarios in an existing spec, never a new
-component.
+### Methods
 
-### Diagrams and mockups
+`probata.toml` declares each method (`[method.unit]`) and, for one that runs, its runner
+(`[runner.unit]`, with the program that runs the tests). Use the methods the project declares.
+Adding or changing a method or runner is a change of specs like any other.
 
-When a picture says it better than prose, put it next to the feature file and cite it with
-`@diagram:<file>` or `@mockup:<file>` on the feature or on the scenario it illustrates. The
-user sees it drawn on the plan's card, edits it there and approves it with the specs, and a
-delivery that holds another is refused.
+A method with `judged =` is not run: someone looks. `agent` reads the rule and its code,
+`capture` or `video` looks at the rule's `Evidence:` files, `person` is the user. Prefer a test;
+a judgment only for what a test cannot decide (how a screen looks, a wording). A judged rule
+needs `Criteria:` lines, one per thing to hold, and only a judged rule has them; `capture` and
+`video` also need `Evidence:`. The code an `agent` or `person` judges is what says
+`implements: <component>/<rule>`.
 
-- A diagram is a `.mmd` file (a flowchart, sequence, state or class diagram): send its Mermaid
-  text in `text`, like any other file.
-- A mockup is a PNG or JPEG of at most 2 MB: send it with `source`, the path in your worktree of
-  the image you made. Alondra keeps a copy and writes it at the mockup's path once approved, so
-  neither file needs to be committed.
+A document is never judged against the code. What it says is compared by a test or generated.
 
-### The files, exactly
+### State machines
 
-A feature file, `specs/<component>/<name>.feature`:
+When the interview found states and events, declare the machine in the component's `.toml`, not
+as one scenario per transition:
 
-```gherkin
-@spec:billing.partial
-@decision:refund-what-is-left
-Feature: Partial refunds
-  A customer gets back any amount up to what is left of the order, and nothing more.
-
-  @id:more-than-left
-  Scenario: More than what is left
-    Given a paid order of 30 EUR with 18 EUR refunded
-    When 20 EUR are refunded
-    Then the refund is refused with "Only 12.00 EUR is left to refund"
+```toml
+# billing/billing.toml
+[machine.Order]
+verify = ["unit"]
+states = ["paid*", "part-refunded", "refunded!"]
+transitions = [
+  { event = "refund-part", from = ["paid", "part-refunded"], to = "part-refunded", guard = "money is left after it" },
+  { event = "refund-rest", from = ["paid", "part-refunded"], to = "refunded" },
+]
 ```
 
-A decision, `docs/decisions/<id>.md` (Markdown with a `+++` header, never a `.toml` file):
+- **The machine declares its methods** (`verify`): each event is one check per method, cited as
+  `billing/Order/refund-part [unit]`. Only methods that run tests: a judged one is refused.
+- The machine name starts with a capital, states and events are lowercase with hyphens, `*` marks
+  an initial state and `!` a final one, which has no way out. Leave no state unreachable, and give
+  every state that is not final a way out.
+- `guard` is a label for people, never evaluated. Transitions of one event with different guards
+  cannot be cited by a test: give each its own event.
+- A machine says what is allowed. What a refused event answers and leaves unchanged is a rule of
+  its own in the `.feature`, and so is anything a guard promises.
+- A change to a transition re-opens its event's tests.
+
+### Decisions
+
+A lasting decision the specs rest on (a format, an architecture choice, a rule) is
+`specs/<component>/adr/<id>.md`, cited with `@decision:<id>` or `Rests on: <id>`; approving the
+plan accepts it. It is never edited: a new one that `supersedes` it (one at most) replaces it. A
+decision of the plan goes only as that file in `propose_specs`; one that comes up apart from a
+plan goes on a card of its own with `propose_decision`, with the id `<component>/<decision>`.
 
 ```markdown
-+++
-id = "refund-what-is-left"
-title = "A refund never exceeds what is left of its order"
-status = "proposed"
-date = "2026-11-26"
-supersedes = []
-superseded_by = ""
-+++
-
+---
+title: A refund never exceeds what is left of its order
+supersedes: refund-everything
+---
 ## Context
 ## Decision
 ## Consequences
 ## Confirmation
 ```
 
-Each of the four sections holds its text. A reference section, in `docs/reference/<area>.md`:
+Behaviour goes in rules and reasons in decisions. Do not write a document that repeats them.
 
-```markdown
-## How a partial refund works
-<!-- section: billing.partial-overview explains: billing.partial, decision:refund-what-is-left -->
+### Components that lean on others
 
-The prose you explained the spec with.
+In the `.toml` of a component: `depends = ["orders"]` lets it cite another component's rules and
+decisions, each with its component (`@decision:orders/keep-cancelled`; a bare id is one of its
+own); `[term.peak]` with `says = "…"` defines a word, cited as `[[peak]]`;
+`[boundary.<name>]` states a contract it offers, with `title`, `consumers`, at least one of
+`operations`, `events` or `data`, and `compatibility` (`writers` and `contract` optional), each
+crossing promised by a rule with `Crosses: <boundary>/<name>`. Add one only when the change needs
+it.
+
+### Pictures
+
+Alondra draws rules and state machines from the specs: never draw those by hand. An approved
+design the rule must match is a PNG or JPEG under the component's specs folder, named by an
+`Assets:` line of the rule, and sent with `source`. An exploratory mockup goes in the plan, not
+in the specs.
+
+### A component
+
+```gherkin
+@unit
+Feature: Billing
+  Money paid for an order and given back.
+
+  Rule: Refunds
+    When: a support agent refunds a paid order
+    Then: the customer gets back at most what is left of it
+
+    Scenario: More than what is left is refused
+      Rests on: refund-what-is-left
+      Given a paid order of 30 EUR with 18 EUR refunded
+      When 20 EUR are refunded
+      Then the refund is refused with "Only 12.00 EUR is left to refund"
 ```
+
+### What ties code and tests to the rules
+
+Whoever implements marks them with comment lines: `// spec: billing/refunds/… [unit]` above the
+test that proves a rule (or `billing/Order/refund-part [unit]` for an event), and
+`// implements: billing` or `// implements: billing/refunds` on the code. A rule or event with no
+test mark is not proven, and a changed file that no mark covers holds back the delivery
+(`files_without_spec`) unless `ignore` in `alondra.toml` names it as generated.
 
 ## 4. Send them with the plan
 
 1. `propose_specs` with `task_id`, `level`, `files` (each the whole new text of a file, a
    mockup with its `source`, or a path alone to remove it) and, unless the level is `none`, their
-   `summary` (below). Alondra reads them with the spec engine over your worktree
-   and refuses the call with every problem by file and line: fix them all and send the whole set
-   again.
-2. Then present the plan through plan mode. Its checklist names the scenarios each point makes
-   true (`spec-engine.scenario-ids/title-change-keeps-id`), so the implementer and the validator
-   tie each point to its evidence. Attach a diagram to the plan when it helps the user see how it
-   works; it is an explanation, never a spec.
+   `summary` (below). Alondra reads them with the spec engine over your worktree and refuses the
+   call with every problem by file and line: fix them all and send the whole set again.
+2. Then present the plan through plan mode. Its checklist names the rules and events each point
+   makes true (`billing/refunds/more-than-what-is-left-is-refused`, `billing/Order/refund-part`),
+   so the implementer and the validator tie each point to its evidence.
 3. The plan's card shows your summary, and a button opens the specs: the user asks for changes on
-   a scenario there (or edits them, in a project of the previous engine) and approves the exact set. Comments come back to you as the request for changes: propose the
-   specs again, then present the plan again.
+   a rule there (or edits them, in a project of Alondra's own engine) and approves the exact set.
+   Comments come back to you as the request for changes: propose the specs again, then present the
+   plan again.
 
 Once approved, the author of a task in stages ends its turn. If the implementer later asks for a
 change (`request_spec_change`), a new author starts from that request: draft it with
@@ -196,3 +260,27 @@ seen the specs:
    - `language`: the language you wrote it in.
 3. File paths, boundary lists, test names and Gherkin steps stay out of the headline, why and
    blocks. If one matters, it goes at most into the one-line technical note.
+
+## Projects on Alondra's own engine
+
+Without `engine = 'probata'`, section 3 reads so. `docs/architecture/specs.md` of the repository,
+when it has one, and the specs already there show the rest.
+
+- **One `.feature` per spec**, under `specs/<component>/`: `@spec:<component>.<name>` above
+  `Feature:`, its explanation as description, and one scenario per case, each with `@id:<name>`
+  (lowercase letters, digits, dots and hyphens; titles change, ids never). What only a person or
+  an agent can judge is `@judged`, or `@judged:capture` with `@evidence:<pattern>`. The writing
+  rules of "Rules" hold: exact values, positive assertions, no implementation detail. There are
+  no state machines: each transition and refusal is a scenario.
+- **A new component** gets `specs/<component>/boundary.toml` (what it owns, what it regenerates,
+  its inputs and suites) and its boundary scenarios (`@boundary:dependencies`, and
+  `@boundary:surface` or `@boundary:data` when it names them).
+- **A decision** is `docs/decisions/<id>.md` with a `+++` header (`id`, `title`,
+  `status = "proposed"`, `date`, `supersedes = []`, `superseded_by = ""`) and the sections
+  Context, Decision, Consequences and Confirmation, cited with `@decision:<id>`.
+- **Reference prose**, in the reference folder: `## <heading>` and the line
+  `<!-- section: <id> explains: <spec id> -->`, then what you explained to the user.
+- **Pictures** beside the feature, cited with `@diagram:<file>.mmd` or `@mockup:<file>` (PNG or
+  JPEG up to 2 MB, sent with `source`).
+- **Cite code by file and symbol**, never by a line number: `alondra spec lint` refuses one.
+- The plan names scenarios as `billing.partial/part`.

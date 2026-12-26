@@ -1,9 +1,42 @@
 # Specs
 
 How a project keeps its specs, what the spec engine checks and what it can and cannot guarantee.
-The behaviour is specified in `specs/spec-engine/`; this page is the map and the exact formats.
-Where it disagrees with a spec, the spec wins. To turn specs on in a project of your own, follow
-[the guide](../enable-specs.md).
+The behaviour is specified in `specs/`; this page is the map. Where it disagrees with a spec, the
+spec wins. To turn specs on in a project of your own, follow [the guide](../enable-specs.md).
+
+## Two engines
+
+`[specs] engine` in `alondra.toml` says who reads the specs of a project:
+
+- **`probata`** (this repository): [Probata](https://github.com/bitomule/probata), at the release
+  `Cargo.lock` pins. It owns the format, the checks, the fingerprints and the ledger; its
+  reference is the source of truth for them.
+- **`alondra`**, the default: Alondra's own engine, until every project that uses it has
+  migrated. Its formats, ledger, states and commands are what this page describes from
+  [Three levels](#three-levels) up to [Specs in a task](#specs-in-a-task).
+
+The agents learn how to write and check the specs of either engine from the `spec-design` and
+`spec-validation` skills (`plugin/skills/`), which are complete on their own.
+
+### What a Probata project keeps
+
+```
+alondra.toml                          settings, with engine = 'probata'
+specs/probata.toml                    the methods that prove a rule and their runners
+specs/<component>/<name>.feature      rules
+specs/<component>/<name>.toml         state machines, dependencies, terms, boundaries
+specs/<component>/adr/<id>.md         decisions
+refs/probata/ledger                   what was validated, outside every branch
+```
+
+- A `Scenario` is a rule and a `Rule` the parent of its scenarios; a rule's id is its title as a
+  slug, after its parents'. A tag names each method that must prove it.
+- A state machine is a `[machine.<Name>]` table with its states and transitions. It declares its
+  methods (`verify`), and each event is one check per method, `billing/Order/pay [unit]`. Only
+  methods that run tests prove a machine: what a refused event does is a rule of its own.
+- A test declares what it proves with a `spec:` comment and code with an `implements:` comment.
+- A method is either run by a runner or judged: by an agent, on a capture or video, or by the
+  user.
 
 ## What is guaranteed
 <!-- implements: task-flow -->
@@ -489,6 +522,9 @@ section, the settings), and a level:
 | `light` | Up to 5 scenarios and low risk |
 | `full` | More than 5 scenarios, a new boundary, or a risk of concurrency, security or stored data |
 
+In a project Probata reads, the files are those of [Two engines](#two-engines) and the plan's card
+shows each one whole, as text.
+
 Alondra reads the worktree with the proposal over it and refuses the call with every problem by
 file and line, so a proposal on a plan always reads clean. A proposal only changes `alondra.toml`
 and files under the specs folder (never its ledger), the decisions folder and the reference folder.
@@ -686,7 +722,7 @@ is never asked:
 
 | Check | What it is | Who records it |
 |---|---|---|
-| `check` | a test of a rule, `<component>/<rule> [<method>]` | the validator |
+| `check` | a test of a rule, `<component>/<rule> [<method>]`, or of a machine event, `<component>/<Machine>/<event> [<method>]` | the validator |
 | `judged` | a rule judged by an agent | the validator |
 | `composition` | the rules under a parent rule add up to it | the validator |
 | `person` | a rule only a person judges | the user, on the card the validator asks for with `ask` and `judges` |
