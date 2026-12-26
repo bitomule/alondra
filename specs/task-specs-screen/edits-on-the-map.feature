@@ -6,7 +6,8 @@ Feature: The specs of a Probata project are edited, previewed and applied from t
   it comes from, to add inside it, to rename it and to take it out, beside asking the agent for the
   change. All of them change the user's edit and nothing else. The edit is seen as a map of its own,
   before and now, and from there it is applied or discarded. While an edit waits, the map and the
-  cards say so in every client.
+  cards say so in every client. In a map too large to be shown whole, the scenarios that stay the same
+  do not repeat these actions: the map holds them once, as "task-specs-screen.large-maps" says.
 
   Background:
     Given a Probata project with the component "billing", which has the spec "Refunds" with the scenario "Refund in full" at the line 12 of "specs/billing/refunds.feature", and the decision "Hold the payment", which the project already had

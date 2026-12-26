@@ -134,6 +134,18 @@ Feature: Alondra keeps the user's edit of a task's specs until it is applied or 
     Then it is refused naming "specs/billing/refunds.feature" and the line Probata reports
     And the task holds the edit, and its proposed and approved specs are byte for byte what they were
 
+  @id:too-large-to-show @unit
+  Scenario Outline: An edit that would leave specs no screen can show is refused
+    Given a task <state>, and an edit without errors after which the map of its specs takes more than 700 KB even shortened
+    When the user applies the edit
+    Then it is refused with "specs_too_large", with the size of the map and the limit of 700 KB
+    And the task holds the edit, and its proposed and approved specs are byte for byte what they were
+
+    Examples:
+      | state                         |
+      | whose plan waits for approval |
+      | whose plan was approved       |
+
   @id:the-same-file-changed @unit
   Scenario Outline: An edit is refused when a file it changes is not the one the user started from
     Given an edit of "specs/billing/refunds.feature" and nothing else
