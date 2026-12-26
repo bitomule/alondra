@@ -1,0 +1,77 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "f0879e8f538ef6908b24821d948ba140",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/alondrad/src/measure_memory.rs",
+          "digest": "f21db5ab138e532d020eee5c1be07d3c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/views/live_memory_tests.rs",
+          "digest": "5fdbef26caf1d06cc469196bcfb2af89"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/views/measure_tests.rs",
+          "digest": "70e931d1dca463ef04ab762ccd84d924"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/views/mod.rs",
+          "digest": "fe363b70e1b0958d7c1307db35dcff7b"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/memory-budget/BUILD.bazel",
+          "digest": "1cfe61989db3b0d98f249a04f293f07a"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/memory-budget/Cargo.toml",
+          "digest": "1e6b26a8969bef4cd8ec1a84f0bcda52"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/memory-budget/src/home.rs",
+          "digest": "845bc97d53ace61a51dfdd806dc5c6a5"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/store-sqlite/src/load_bench.rs",
+          "digest": "c915e4d27be75328f0953a8b6c370052"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/store-sqlite/src/provider_accounts.rs",
+          "digest": "1de52f4b8a20adbf995e90c260b0f22e"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "011a9d15b1396ffec3fcfd1f84bdb9f6"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/daemon-server/src/views/live_memory_tests.rs",
+          "digest": "5fdbef26caf1d06cc469196bcfb2af89"
+        }
+      ]
+    }
+  ]
+}
