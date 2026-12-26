@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "1e54eebb3582253afd675fec6ef43e8d",
+      "fingerprint": "f7f315799dc4448bf33c3d40a0501906",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "code",
           "id": "crates/system/Cargo.toml",
-          "digest": "47b7d0968969d832faa56934a02def1c"
+          "digest": "59ba1b45cb58746cee86fab48ec0e63e"
         },
         {
           "role": "code",
@@ -19,7 +19,7 @@
         {
           "role": "code",
           "id": "crates/system/src/spec_worktree.rs",
-          "digest": "952b045d15d873a55cd5df1143bd4c07"
+          "digest": "6d2e1a3bc2da7ebf204484da4c1febe9"
         },
         {
           "role": "code",
@@ -42,6 +42,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "1e54eebb3582253afd675fec6ef43e8d",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d99921fca50cbd890eab70601d1dfcdb",
