@@ -403,9 +403,17 @@ pub struct ApprovedSpecs {
     /// What Probata read of the approved specs when they were approved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub probata: Option<Box<ProbataMap>>,
+    /// The rules of earlier readings: a later one reads only the components its change touches.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub named: BTreeSet<String>,
 }
 
 impl ApprovedSpecs {
+    /// Whether Probata read the rule `name` in the specs the user approved for the task.
+    pub fn names_rule(&self, name: &str) -> bool {
+        self.named.contains(name) || self.probata.iter().flat_map(|map| map.rule_names()).any(|(rule, removed)| rule == name && !removed)
+    }
+
     /// The files Alondra still writes: the committed ones not yet in the worktree.
     pub fn due(&self) -> SpecFiles {
         if self.mode != SpecMode::Committed {
@@ -445,7 +453,12 @@ impl ApprovedSpecs {
         self.parts.extend(check.parts.iter().map(|(path, part)| (path.clone(), part.clone())));
         self.kept.extend(check.kept.iter().map(|(id, kept)| (id.clone(), kept.clone())));
         if let Some(read) = check.probata_joined.as_ref().or(check.probata.as_ref()) {
-            self.probata = Some(read.clone());
+            if let Some(replaced) = self.probata.replace(read.clone()) {
+                self.named.extend(replaced.rule_names().filter(|(_, removed)| !removed).map(|(rule, _)| rule.to_owned()));
+            }
+            for (rule, _) in read.rule_names().filter(|(_, removed)| *removed) {
+                self.named.remove(rule);
+            }
         }
         for (path, text) in files {
             self.before.insert(path.clone(), base.get(path).cloned().flatten());
@@ -592,7 +605,7 @@ impl TaskSpecs {
 
     pub fn approve(&mut self, card: &InteractionId, revision: Revision, level: SpecLevel, files: &SpecFiles, check: &SpecCheck) {
         let approved = self.approved.get_or_insert_with(|| ApprovedSpecs {
-            card: card.clone(), revision, level, mode: check.mode, files: SpecFiles::new(), before: BTreeMap::new(), dirs: check.dirs.clone(), parts: BTreeMap::new(), unwritten: BTreeSet::new(), kept: BTreeMap::new(), rest: vec![], probata: None,
+            card: card.clone(), revision, level, mode: check.mode, files: SpecFiles::new(), before: BTreeMap::new(), dirs: check.dirs.clone(), parts: BTreeMap::new(), unwritten: BTreeSet::new(), kept: BTreeMap::new(), rest: vec![], probata: None, named: BTreeSet::new(),
         });
         if !check.rest.is_empty() {
             approved.rest = check.rest.clone();

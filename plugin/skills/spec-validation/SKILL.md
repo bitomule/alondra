@@ -130,7 +130,8 @@ verdicts by it.
 - **Everything met**: deliver the commit you validated with `present_result` (`is_final` true, the
   PR in `targets`). The ledger is in git outside every branch, so there is nothing of it to
   commit. Mark every point of the approved plan with its evidence, citing as `scenario` evidence
-  the rules the round listed (`billing/refunds/a-part-of-the-order-comes-back`) and as `test`
+  the rules it makes true by the name `alondra spec run` prints, without the method
+  (`billing/refunds/a-part-of-the-order-comes-back`), listed by the round or not, and as `test`
   evidence the rest. In a task in stages you did not get the plan: `present_result` names the
   points that need evidence when you call it without them. Alondra checks the delivered commit
   before the user sees it: the engine reads it clean, the specs are the approved ones, every

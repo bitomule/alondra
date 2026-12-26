@@ -266,7 +266,7 @@ fn checklist_schema() -> Value {
         "item":{"type":"string","description":"The number of the point in the approved plan, from 1"},
         "evidence":{"type":"array","minItems":1,"maxItems":alondra_domain_model::EVIDENCE_MAX_PER_ITEM,"items":{"type":"object","properties":{
             "kind":{"type":"string","enum":alondra_domain_model::EvidenceKind::ALL.map(alondra_domain_model::EvidenceKind::as_str)},
-            "value":{"type":"string","minLength":1,"maxLength":alondra_domain_model::EVIDENCE_MAX_TEXT,"description":"commit: its sha, in your branch's history; test or command: what you ran; screenshot: the id of one of this result's attachments; pr: your PR's number; file: its path; link: the URL; scenario: a scenario of the task's specs, <spec>/<scenario>"},
+            "value":{"type":"string","minLength":1,"maxLength":alondra_domain_model::EVIDENCE_MAX_TEXT,"description":"commit: its sha, in your branch's history; test or command: what you ran; screenshot: the id of one of this result's attachments; pr: your PR's number; file: its path; link: the URL; scenario: a scenario of the task's specs, <spec>/<scenario>, or in a project Probata reads <component>/<rule> as alondra spec run prints it"},
             "detail":{"type":"string","maxLength":alondra_domain_model::EVIDENCE_MAX_TEXT,"description":"What it showed, such as \"713 passed\""}
         },"required":["kind","value"],"additionalProperties":false}}
     },"required":["item","evidence"],"additionalProperties":false}})
