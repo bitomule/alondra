@@ -150,10 +150,10 @@ pub(crate) fn at_commit(root: &Path, commit: &str) -> Result<(), ProbataUnread> 
 }
 
 /// The ledger the library keeps in memory for a project, read again from git by every reading.
-struct OpenLedger<'a>(&'a Path);
+pub(crate) struct OpenLedger<'a>(&'a Path);
 
 impl<'a> OpenLedger<'a> {
-    fn of(root: &'a Path) -> Self {
+    pub(crate) fn of(root: &'a Path) -> Self {
         ledger::store::close(root);
         Self(root)
     }
@@ -288,7 +288,7 @@ fn unread_files<'a>(root: &'a Path, workspace: &'a Workspace) -> impl Iterator<I
 }
 
 /// Every error of the specs, and every proposed file Probata would not read when `proposed`.
-fn problems(root: &Path, workspace: &Workspace, proposed: bool) -> Vec<ProbataProblem> {
+pub(crate) fn problems(root: &Path, workspace: &Workspace, proposed: bool) -> Vec<ProbataProblem> {
     let unread = unread_files(root, workspace).filter(|_| proposed);
     workspace.errors().chain(unread)
         .map(|found| ProbataProblem { path: relative(root, &found.file), line: found.pos.line as usize, message: found.message.clone() })

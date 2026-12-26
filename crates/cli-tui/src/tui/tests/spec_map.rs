@@ -674,3 +674,166 @@ fn a_changed_card_on_its_tabs_is_the_one_the_next_poll_asks_about() {
     assert!(app.shell.is_some());
     assert_eq!(app.open_views.lock().unwrap().get(&card.key), Some(&card.version));
 }
+
+/// A map whose spec «Refunds» changed, with a group of the components the task does not touch.
+fn changed_map() -> Value {
+    let mut map = plan_map(Lang::Es);
+    let nodes = map["nodes"].as_array_mut().unwrap();
+    let refunds = nodes.iter_mut().find(|node| node["id"] == "spec:billing.refund").unwrap();
+    let long = format!("    Then the refund is refused with {}end of the line", "a long reason ".repeat(12));
+    refunds["diff"] = json!({"label": "Diff", "lines": [
+        {"kind": "context", "symbol": " ", "text": "  Scenario: A refund has a limit"},
+        {"kind": "removed", "symbol": "−", "text": "    When 40 EUR are refunded"},
+        {"kind": "added", "symbol": "+", "text": "    When 20 EUR are refunded"},
+        {"kind": "gap", "symbol": "⋯", "text": ""},
+        {"kind": "added", "symbol": "+", "text": long},
+    ]});
+    let unchanged = json!({"change": "unchanged", "symbol": "·", "word": "sin cambios"});
+    nodes.push(json!({"id": "rest", "kind": "group", "title": "Resto del proyecto", "open": false, "blocks": []}));
+    nodes.push(json!({"id": "component:shipping", "parent": "rest", "kind": "component", "title": "shipping", "mark": unchanged, "note": "1 spec", "open": false, "blocks": []}));
+    nodes.push(json!({"id": "spec:shipping.parcels", "parent": "component:shipping", "kind": "spec", "title": "Parcels", "mark": unchanged, "note": "2 escenarios", "open": false, "blocks": []}));
+    map
+}
+
+/// The specs of a task as the terminal opens them: a view of its own, with no tabs.
+fn specs_screen(map: Value) -> App {
+    let mut view = plan_view_with(map, Lang::Es);
+    view.key = "task_specs:t-1".into();
+    view.tabs.clear();
+    view.sections.retain(|section| section.id == "spec_map");
+    for section in &mut view.sections {
+        section.tab = None;
+    }
+    let mut app = card_screen(view.clone(), Lang::Es);
+    app.open_shell(view);
+    app
+}
+
+fn tab_hint(app: &App) -> Option<String> {
+    draw::footer_keys(app).into_iter().find(|(key, _)| key == "Tab").map(|(_, label)| label)
+}
+
+/// The text of the detail pane, on the right of the tree.
+fn detail_pane(screen: &str) -> String {
+    screen.lines().filter_map(|line| line.split_once('│').and_then(|(_, rest)| rest.split_once('│')).map(|(_, detail)| detail.to_owned())).collect::<Vec<_>>().join("\n")
+}
+
+/// «Partial refunds» also holds the word, so the spec is reached from one of its scenarios.
+fn go_to_refunds(app: &mut App) {
+    go_to(app, "A refund has a limit");
+    press(app, KeyCode::Char('h'));
+    assert_eq!(selected(app), "spec:billing.refund");
+}
+
+// spec: task-specs-screen/navigation/diff-tab [unit]
+#[test]
+fn a_changed_spec_has_a_diff_tab_beside_its_detail() {
+    let mut app = specs_screen(changed_map());
+    let _ = rendered(&mut app, 160, 40);
+    assert_eq!(tab_hint(&app), None, "the summary has no diff");
+    go_to_refunds(&mut app);
+    let spec = detail_pane(&rendered(&mut app, 160, 40));
+    assert!(spec.find("Spec   Diff").zip(spec.find("┌ Refunds")).is_some_and(|(tabs, detail)| tabs < detail), "{spec}");
+    assert_eq!(tab_hint(&app).as_deref(), Some("ver el diff"));
+    let before = requests(&app);
+    press(&mut app, KeyCode::Tab);
+    let diff = detail_pane(&rendered(&mut app, 160, 40));
+    assert!(!diff.contains("┌ Refunds"), "{diff}");
+    for wanted in ["   Scenario: A refund has a limit", " −     When 40 EUR are refunded", " +     When 20 EUR are refunded", " ⋯"] {
+        assert!(diff.contains(wanted), "lacks «{wanted}»:\n{diff}");
+    }
+    let tail = diff.lines().find(|line| line.contains("end of the line")).unwrap_or_else(|| panic!("{diff}"));
+    assert!(tail.starts_with(" + ") && !tail.contains("Then the refund"), "a wrapped row repeats its symbol: {tail}");
+    assert_eq!(tab_hint(&app).as_deref(), Some("ver la spec"));
+    press(&mut app, KeyCode::Tab);
+    assert!(detail_pane(&rendered(&mut app, 160, 40)).contains("┌ Refunds"));
+    assert_eq!(requests(&app), before, "the tabs sent something");
+}
+
+// spec: task-specs-screen/navigation/diff-tab [unit]
+#[test]
+fn below_100_columns_the_diff_tabs_come_with_the_detail() {
+    let mut app = specs_screen(changed_map());
+    let _ = rendered(&mut app, 80, 40);
+    go_to_refunds(&mut app);
+    let tree = rendered(&mut app, 80, 40);
+    assert!(!tree.contains("Spec   Diff") && tab_hint(&app).is_none(), "{tree}");
+    press(&mut app, KeyCode::Enter);
+    let detail = rendered(&mut app, 80, 40);
+    assert!(detail.contains("Spec   Diff"), "{detail}");
+    press(&mut app, KeyCode::Tab);
+    let diff = rendered(&mut app, 80, 40);
+    assert!(diff.contains("+     When 20 EUR are refunded"), "{diff}");
+}
+
+// spec: task-specs-screen/navigation/walks-the-rest-of-the-project [unit]
+#[test]
+fn the_rest_of_the_project_is_walked_like_the_rest_of_the_map() {
+    let mut app = specs_screen(changed_map());
+    let closed = rendered(&mut app, 160, 40);
+    assert!(closed.contains("RESTO DEL PROYECTO") && !closed.contains("shipping"), "{closed}");
+    for _ in 0..30 {
+        press(&mut app, KeyCode::Char('j'));
+    }
+    assert_eq!(selected(&app), "rest");
+    for id in ["component:shipping", "spec:shipping.parcels"] {
+        press(&mut app, KeyCode::Char('l'));
+        press(&mut app, KeyCode::Char('l'));
+        assert_eq!(selected(&app), id);
+    }
+    let screen = rendered(&mut app, 160, 40);
+    let parcels = lines_with(&screen, "Parcels").into_iter().next().unwrap_or_else(|| panic!("{screen}"));
+    assert!(parcels.contains("sin cambios") && parcels.contains("2 escenarios"), "{parcels}");
+    press(&mut app, KeyCode::Char('j'));
+    assert_eq!(selected(&app), "spec:shipping.parcels", "no scenario under it");
+}
+
+/// The plan card as the daemon sends it, titled with the name of its task.
+fn plan_card(change: impl FnOnce(&mut Value)) -> views::View {
+    let mut value = super::parity::view_fixture("card-plan-specs-es.json");
+    let card = &mut value["sections"][0]["items"][0];
+    card["title"] = json!("Build a feature");
+    change(card);
+    let summary = json!({"type": "markdown", "truncated": false, "commentable": true,
+        "text": "**Se puede devolver parte de un pedido**\n\n| Caso | Antes | Después |\n|---|---|---|\n| Un artículo mal | 30 € | 10 € |\n\n**Por qué**\n\nHoy solo se devuelve entero"});
+    value["sections"][2]["items"].as_array_mut().unwrap().insert(1, summary);
+    serde_json::from_value(value).unwrap()
+}
+
+// spec: task-specs-screen/navigation/plan-card-in-terminal [unit]
+#[test]
+fn a_plan_card_says_its_plan_above_its_buttons_and_names_its_task_once() {
+    let view = plan_card(|card| card["state"] = json!({"text": "Bloquea a Build a feature", "tone": "warning"}));
+    let mut app = card_screen(view, Lang::Es);
+    let pane = rendered(&mut app, 160, 60);
+    press(&mut app, KeyCode::Enter);
+    let opened = rendered(&mut app, 160, 60);
+    for screen in [&pane, &opened] {
+        for wanted in ["Split the lexer", "Add tests", "1 componente · 1 spec", "Se puede devolver parte", "Antes", "Hoy solo se devuelve entero", "Editar las specs"] {
+            assert!(screen.contains(wanted), "lacks «{wanted}»:\n{screen}");
+        }
+        assert!(!screen.contains("Bloquea a"), "{screen}");
+        let rows: Vec<&str> = screen.lines().collect();
+        let title = rows.iter().position(|row| row.contains("Build a feature")).unwrap_or_else(|| panic!("{screen}"));
+        assert!(!rows[title + 1].contains("Build a feature"), "the line under the title repeats it:\n{screen}");
+    }
+}
+
+// spec: task-specs-screen/navigation/no-blind-approval-in-terminal [unit]
+#[test]
+fn a_plan_card_with_no_approval_cannot_be_approved_from_the_terminal() {
+    let view = plan_card(|card| {
+        card["actions"].as_array_mut().unwrap().retain(|action| action["label"] != "Aprobar");
+    });
+    let mut app = card_screen(view, Lang::Es);
+    for enter in [false, true] {
+        if enter {
+            press(&mut app, KeyCode::Enter);
+        }
+        let screen = rendered(&mut app, 160, 60);
+        let keys = draw::footer_keys(&app);
+        assert!(!screen.contains("Aprobar") && keys.iter().all(|(_, label)| label != "Aprobar"), "{keys:?}\n{screen}");
+        press(&mut app, KeyCode::Char('1'));
+        assert!(app.posted.borrow().iter().all(|(_, body)| !body["action_id"].as_str().is_some_and(|id| id.starts_with("accept:"))));
+    }
+}

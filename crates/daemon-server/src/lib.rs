@@ -129,6 +129,7 @@ pub mod service;
 pub use service::scenario_phone;
 pub mod settings;
 mod node_tools;
+mod edit_notices;
 mod subagent_worktrees;
 pub(crate) mod spec_checks;
 mod spec_commands;

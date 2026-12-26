@@ -16,6 +16,7 @@ pub mod approval_lease;
 pub mod claude_history;
 pub mod conversation_file;
 pub mod disk;
+pub mod edit_notices;
 pub mod domain_api;
 pub mod domain_cutover;
 pub mod extensions;

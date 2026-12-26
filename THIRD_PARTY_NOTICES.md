@@ -1,5 +1,5 @@
 <!-- input rust 0a3d813f30fef8f074bdeb8dc313f635a194e619539c8fe021ecebf283fcdb27 -->
-<!-- input agent-host 6c1d3a28ff37edd985ead260697cbec4b58d011f57ced48ddfc89e799fe7bdbf -->
+<!-- input agent-host 5dbf7011bdadd66d1967707b25c02c8a521860095d04dd2b4d49deb832e9ff65 -->
 <!-- input swift 5e3a984143a16160bef20b810ed7bb645d3a71727de7dbe6d105fead2661a976 -->
 <!-- input node f62c4c8cd4cc1614d8ec6c8e7989c589f9756c982fa5e76326c62251c71ec1bb -->
 
@@ -43019,7 +43019,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 #### MIT
 
-Used by: @hono/node-server 1.19.17
+Used by: @hono/node-server 2.2.0
 
 ````text
 MIT License
@@ -43047,7 +43047,7 @@ SOFTWARE.
 
 #### MIT
 
-Used by: @modelcontextprotocol/sdk 1.29.0
+Used by: @modelcontextprotocol/sdk 1.32.3
 
 ````text
 MIT License
@@ -43161,7 +43161,7 @@ SOFTWARE.
 
 #### MIT
 
-Used by: body-parser 2.3.0, type-is 2.1.0
+Used by: body-parser 2.4.0, type-is 2.1.0
 
 ````text
 (The MIT License)
@@ -43395,7 +43395,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 #### MIT
 
-Used by: cross-spawn 7.0.6
+Used by: cross-spawn 7.1.2
 
 ````text
 The MIT License (MIT)
@@ -43767,7 +43767,7 @@ SOFTWARE.
 
 #### BSD-3-Clause
 
-Used by: fast-uri 3.1.8
+Used by: fast-uri 3.1.9
 
 ````text
 Copyright (c) 2011-2021, Gary Court until https://github.com/garycourt/uri-js/commit/a1acf730b4bba3f1097c9f52e7d9d3aba8cdcaae
@@ -44029,7 +44029,7 @@ SOFTWARE.
 
 #### MIT
 
-Used by: hono 4.13.13
+Used by: hono 4.13.28
 
 ````text
 MIT License
@@ -44650,7 +44650,7 @@ SOFTWARE.
 
 #### BSD-3-Clause
 
-Used by: qs 6.16.0
+Used by: qs 6.17.2
 
 ````text
 BSD 3-Clause License
@@ -45043,7 +45043,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 #### MIT
 
-Used by: zod 4.3.6
+Used by: zod 4.6.7
 
 ````text
 MIT License
