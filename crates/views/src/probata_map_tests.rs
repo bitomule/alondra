@@ -525,7 +525,11 @@ fn what_was_stored_without_a_probata_reading_shows_its_files_as_text() {
         no_map(&view);
         holds_the_file_as_text(&view);
     }
-    no_map(&view(&delivered_with(None), Lang::En, "card:i-3", "probata_map"));
+    let mut delivered = delivered_with(None);
+    delivered.tasks.get_mut(&"t-1".into()).unwrap().specs.approved = approved_with(None).tasks[&"t-1".into()].specs.approved.clone();
+    let view = view(&delivered, Lang::En, "card:i-3", "probata_map");
+    no_map(&view);
+    holds_the_file_as_text(&view);
 }
 
 // spec: task-specs-screen/probata-map/only-for-clients-that-draw-it [unit]

@@ -224,8 +224,8 @@ test mark is not proven, and a changed file that no mark covers holds back the d
    `propose_amendment` take the same files. Alondra reads them with the spec engine over your
    worktree and refuses the call with every problem by file and line: fix them all and send the
    whole set again.
-2. Then present the plan through plan mode. Its checklist names the scenarios each point makes
-   true (`billing/refunds/more-than-what-is-left-is-refused`, `billing/Order/refund-part`),
+2. Then present the plan through plan mode. Its checklist names the rules and events each point
+   makes true (`billing/refunds/more-than-what-is-left-is-refused`, `billing/Order/refund-part`),
    so the implementer and the validator tie each point to its evidence.
 3. The plan's card shows your summary, and a button opens the specs: the user asks for changes on
    a rule there (or edits them, in a project of Alondra's own engine) and approves the exact set.

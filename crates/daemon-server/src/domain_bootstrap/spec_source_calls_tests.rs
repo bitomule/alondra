@@ -145,7 +145,7 @@ async fn a_text_named_by_its_source_is_read_from_the_worktree_by_both_tools() {
     write(&root, DRAFT, again.as_bytes());
     call(&fixture, amending(vec![sourced(SPEC, DRAFT)])).unwrap();
     let asked = task(&fixture).specs.amendments.into_iter().next().unwrap();
-    assert!(serde_json::to_string(&asked).unwrap().contains("30 EUR"), "{asked:?}");
+    assert_eq!(asked.files[SPEC], Some(again.as_str().into()), "{asked:?}");
     assert!(!root.join(SPEC).exists());
 }
 
@@ -226,7 +226,9 @@ async fn a_change_whose_map_cannot_fit_is_refused_when_it_is_proposed() {
         let before = fixture.domain.state().unwrap();
         let refused = call(&fixture, command(vec![sourced(SPEC, DRAFT)])).unwrap_err();
         assert_eq!(refused.code, "specs_too_large");
-        assert!(refused.message.contains(" KB") && refused.message.contains("limit is 700 KB") && refused.message.contains("in parts"), "{}", refused.message);
+        let size = refused.message.split_once("takes ").and_then(|(_, rest)| rest.split_once(" KB")).and_then(|(size, _)| size.parse::<usize>().ok());
+        assert!(size.is_some_and(|size| size > 700), "the size of the map: {}", refused.message);
+        assert!(refused.message.contains("limit is 700 KB") && refused.message.contains("in parts"), "{}", refused.message);
         assert_eq!(fixture.domain.state().unwrap().revision, before.revision, "nothing is held and no card is raised");
     }
 }
