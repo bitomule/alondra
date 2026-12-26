@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "5293b8aaa11b015d0dc776070f87ac88",
+      "fingerprint": "1cd9bcd57a3663fd4610cab9a692eb74",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": ".bazelrc",
-          "digest": "206b8d459d659d7de77cab5aab8175f4"
+          "digest": "d892241120763141a2b51eae1bd9c439"
         },
         {
           "role": "implementation",
@@ -49,12 +49,12 @@
         {
           "role": "implementation",
           "id": "tools/BUILD.bazel",
-          "digest": "d92210674ff8781de57cbbf4690a0f4b"
+          "digest": "5d46f8952c9417314ce2a6c31bd9bf25"
         },
         {
           "role": "implementation",
           "id": "tools/tests/test_release_config.py",
-          "digest": "1384b815a5338203ef0323f213d3c706"
+          "digest": "f9e403a60499d9e39b1ccb3af814a9a7"
         },
         {
           "role": "implementation",
@@ -64,7 +64,7 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "72cc743b1b3293984e45b9d58aa68b11"
+          "digest": "787911be8bff94873b1bdf67e334f64d"
         },
         {
           "role": "method",
@@ -79,9 +79,14 @@
         {
           "role": "test",
           "id": "tools/tests/test_ci.py",
-          "digest": "17654c7cd99bb15bf9f83d1c24cbc7c8"
+          "digest": "5455d7507bed4757ff1c2d6bbb7b5fc7"
         }
       ]
+    },
+    {
+      "fingerprint": "5293b8aaa11b015d0dc776070f87ac88",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "013219f41b28681f1de08139595dfe0c",
@@ -390,11 +395,6 @@
     },
     {
       "fingerprint": "9c33ba3ee24dc78a9881524d00b4421c",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "8317f31fd2add4d4f2fa76d729a53970",
       "verdict": "met",
       "evidence": []
     }

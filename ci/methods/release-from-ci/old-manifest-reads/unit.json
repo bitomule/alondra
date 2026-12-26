@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f56dd8afb502fc9d17d849fb9c5b4bba",
+      "fingerprint": "10b31ff167c56dc9189e84dd310f84fc",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": ".github/workflows/warm-remote-cache.yml",
-          "digest": "142aa8c40686dd1a34349f7fb133d66a"
+          "digest": "7e5ffd287ce038b57eec5ea027528242"
         },
         {
           "role": "implementation",
@@ -49,12 +49,12 @@
         {
           "role": "implementation",
           "id": "deploy/brew/ci-release.py",
-          "digest": "1f4040350f932da1692f15889e85a2b2"
+          "digest": "9ba833bfc4cbf7796c2b4641e76b0b9d"
         },
         {
           "role": "implementation",
           "id": "deploy/brew/local-release.py",
-          "digest": "41f61f38761a84beddaf83e8fbda9cdd"
+          "digest": "4c622f1cb604d33e17e8ffa7bcc5a818"
         },
         {
           "role": "implementation",
@@ -69,7 +69,7 @@
         {
           "role": "implementation",
           "id": "deploy/brew/tests/fakes/programs.py",
-          "digest": "0afdfcd9a3fdc98bd7db1d8cace6a3c0"
+          "digest": "12943be83852650ebea6dc2e3be00e9b"
         },
         {
           "role": "implementation",
@@ -99,17 +99,17 @@
         {
           "role": "implementation",
           "id": "docs/releasing.md",
-          "digest": "118bf285290788067ffd3670c0329cb3"
+          "digest": "de208d6b71d48c9d38b26d477afcf655"
         },
         {
           "role": "implementation",
           "id": "tools/BUILD.bazel",
-          "digest": "d92210674ff8781de57cbbf4690a0f4b"
+          "digest": "5d46f8952c9417314ce2a6c31bd9bf25"
         },
         {
           "role": "implementation",
           "id": "tools/tests/test_release_config.py",
-          "digest": "1384b815a5338203ef0323f213d3c706"
+          "digest": "f9e403a60499d9e39b1ccb3af814a9a7"
         },
         {
           "role": "implementation",
@@ -134,9 +134,14 @@
         {
           "role": "test",
           "id": "deploy/brew/tests/test_local_release.py",
-          "digest": "a91b6d0c22d39451b6843b13e1432321"
+          "digest": "37353dd72467192ee7a31aa52ca43e38"
         }
       ]
+    },
+    {
+      "fingerprint": "f56dd8afb502fc9d17d849fb9c5b4bba",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "fb188106a1c945cc8975aebf9864ad28",
@@ -445,11 +450,6 @@
     },
     {
       "fingerprint": "5994476b743cd52c01c973481b64d455",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "265a17d98c22fe5e9a0a8038e4f45326",
       "verdict": "met",
       "evidence": []
     }

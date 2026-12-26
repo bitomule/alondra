@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "c11976dd08650f47cb5eaf5325e55155",
+      "fingerprint": "07679d71130f0457f76bedd22c35ab1f",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -44,12 +44,12 @@
         {
           "role": "implementation",
           "id": "tools/BUILD.bazel",
-          "digest": "d92210674ff8781de57cbbf4690a0f4b"
+          "digest": "5d46f8952c9417314ce2a6c31bd9bf25"
         },
         {
           "role": "implementation",
           "id": "tools/tests/test_release_config.py",
-          "digest": "1384b815a5338203ef0323f213d3c706"
+          "digest": "f9e403a60499d9e39b1ccb3af814a9a7"
         },
         {
           "role": "implementation",
@@ -59,7 +59,7 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "e75cdc3217090d88735693a7f5cccd33"
+          "digest": "48e7656bfad2c4aca2976ed7bf124c8f"
         },
         {
           "role": "method",
@@ -74,9 +74,14 @@
         {
           "role": "test",
           "id": "tools/ci/workflow_policy.rs",
-          "digest": "c00d0379f0ccddadb0ae15f7319aa13a"
+          "digest": "b3a65484d3b5eb5aa285a81449ebc078"
         }
       ]
+    },
+    {
+      "fingerprint": "c11976dd08650f47cb5eaf5325e55155",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "bd4f1c41c27d5de70cf3a6cd2f366e35",
@@ -385,11 +390,6 @@
     },
     {
       "fingerprint": "def182270f7b768d8394db49250acb5c",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "60979abfc58b38b0faf1eeed4ea35567",
       "verdict": "met",
       "evidence": []
     }
