@@ -1,3 +1,4 @@
+// implements: daemon-memory/served-screens
 use crate::locks::Poisonable as _;
 pub(crate) mod cache;
 mod attachment_images;
@@ -77,6 +78,9 @@ fn note_client(version: &str) {
 pub(crate) fn this_service() -> alondra_view_model::Service {
     alondra_view_model::service(env!("CARGO_PKG_VERSION"))
 }
+#[cfg(test)]
+#[cfg(not(feature = "real-hosts"))]
+mod live_memory_tests;
 #[cfg(test)]
 #[cfg(not(feature = "real-hosts"))]
 mod measure_tests;

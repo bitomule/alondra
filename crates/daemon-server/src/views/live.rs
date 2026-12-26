@@ -26,14 +26,15 @@ use sha2::Digest;
 use std::{collections::{BTreeMap, BTreeSet, HashMap}, sync::Mutex};
 use tokio::sync::watch;
 
-/// An immutable published snapshot; unchanged fields share their values and content hashes.
+/// An immutable published snapshot; unchanged fields share their values and content hashes. The
+/// whole copy a screen is drawn from weighs far more than those fields, so it belongs to whoever
+/// reads it and is freed with the last clone of that reader's snapshot.
 #[derive(Clone, Debug)]
-pub(crate) struct Snapshot(std::sync::Arc<SnapshotData>);
+pub(crate) struct Snapshot(std::sync::Arc<SnapshotData>, std::sync::OnceLock<std::sync::Arc<LiveSnapshot>>);
 
 #[derive(Debug)]
 struct SnapshotData {
     parts: super::components::Components,
-    materialized: std::sync::OnceLock<LiveSnapshot>,
     digest: std::sync::OnceLock<[u8; 32]>,
     observation: Observation,
     #[cfg(test)]
@@ -49,13 +50,15 @@ impl Snapshot {
     }
 
     fn from_components(parts: super::components::Components, observation: &Observation) -> Self {
-        Self(std::sync::Arc::new(SnapshotData {
-            parts, materialized: std::sync::OnceLock::new(), digest: std::sync::OnceLock::new(),
+        Self::kept(std::sync::Arc::new(SnapshotData {
+            parts, digest: std::sync::OnceLock::new(),
             observation: observation.clone(),
             #[cfg(test)]
             serializations: std::sync::atomic::AtomicUsize::new(0),
         }))
     }
+
+    fn kept(data: std::sync::Arc<SnapshotData>) -> Self { Self(data, std::sync::OnceLock::new()) }
 
     pub(crate) fn digest(&self) -> [u8; 32] {
         self.content_digest(&self.0.observation, super::observation::Serialization::Digest)
@@ -93,7 +96,7 @@ impl Snapshot {
 impl std::ops::Deref for Snapshot {
     type Target = LiveSnapshot;
     fn deref(&self) -> &LiveSnapshot {
-        self.0.materialized.get_or_init(|| self.0.parts.materialize(&self.0.observation))
+        self.1.get_or_init(|| std::sync::Arc::new(self.0.parts.materialize(&self.0.observation)))
     }
 }
 
@@ -143,7 +146,7 @@ impl LiveReadCache {
 pub(crate) struct LiveSnapshots {
     mac_name: std::sync::OnceLock<Option<String>>,
     /// A holder that panics empties it: see `cache`.
-    entries: Mutex<HashMap<String, (Facts, Snapshot)>>,
+    entries: Mutex<HashMap<String, (Facts, std::sync::Arc<SnapshotData>)>>,
     nodes: super::node_rows::Cache,
     #[cfg(test)]
     gathered: std::sync::atomic::AtomicUsize,
@@ -238,13 +241,30 @@ impl Marks {
 }
 
 impl LiveSnapshots {
+    #[cfg(test)]
+    pub(super) fn forget(&self) { cache(&self.entries).clear(); }
+
+    #[cfg(test)]
+    pub(super) fn forget_stale(&self, client: &crate::client_routes::Client) {
+        let marks = Marks::now(client);
+        cache(&self.entries).retain(|_, (facts, _)| facts.unchanged(&marks));
+    }
+
+    /// The entries held, and how many of them no longer match the facts.
+    #[cfg(test)]
+    pub(super) fn held(&self, client: &crate::client_routes::Client) -> (usize, usize) {
+        let marks = Marks::now(client);
+        let entries = cache(&self.entries);
+        (entries.len(), entries.values().filter(|(facts, _)| !facts.unchanged(&marks)).count())
+    }
+
     fn mac_name(&self) -> Option<String> {
         self.mac_name.get_or_init(alondra_foundation::outside::computer_name).clone()
     }
 
     /// Facts still require a fresh read. Only its already-proven identical value is reused.
     fn reuse_payload(&self, key: &str, fresh: Snapshot) -> Snapshot {
-        let previous = cache(&self.entries).get(key).map(|(_, live)| live.clone());
+        let previous = cache(&self.entries).get(key).map(|(_, live)| Snapshot::kept(live.clone()));
         let fresh_observation = fresh.0.observation.clone();
         match previous { Some(previous) => fresh.reuse_components(&previous, &fresh_observation), None => fresh }
     }
@@ -263,8 +283,8 @@ impl LiveSnapshots {
         if facts.revision != state.revision { invalid |= Cause::Revision.bit(); }
         client.view_observation.invalid(Stage::Lookup, invalid);
         if invalid != 0 { return None; }
-        if *live.0.parts.observed_at.value() != observed_at { *live = live.clone().with_clock(observed_at); }
-        Some(live.clone())
+        if *live.parts.observed_at.value() != observed_at { *live = Snapshot::kept(live.clone()).with_clock(observed_at).0; }
+        Some(Snapshot::kept(live.clone()))
     }
 
     fn insert(&self, client: &crate::client_routes::Client, key: String, facts: Facts, live: Snapshot) {
@@ -277,7 +297,7 @@ impl LiveSnapshots {
             entries.retain(|_, (facts, _)| facts.unchanged(&marks));
             if entries.len() >= 64 { entries.clear(); }
         }
-        entries.insert(key, (facts, live));
+        entries.insert(key, (facts, live.0));
     }
 }
 
