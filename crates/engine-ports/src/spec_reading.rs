@@ -7,7 +7,7 @@ use alondra_domain_model::delivery_validation::{CommitReading, SpecFileChange, M
 use alondra_domain_model::specs::{self, engine, Files, SpecFiles, SpecMode};
 use alondra_domain_model::validation::MAX_SCOPE_FILES;
 use alondra_domain_model::{DeliveryTarget, DomainState, PrId, PrState, PullRequest, Task, TaskId, ValidationItem, ValidationKind};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 /// The project the spec engine reads in `files`: `None` when it does not use specs.
@@ -67,7 +67,7 @@ pub fn uncovered_paths(project: &engine::Project, changed: &[String]) -> Vec<Str
 }
 
 fn empty(commit: &str, worktree: bool) -> CommitReading {
-    CommitReading { commit: commit.to_owned(), worktree, specs: true, owed: vec![], rejected: vec![], problems: vec![], since: None, changed: vec![], base: None, tip: None, pr_base: None, default_branch: None, spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None }
+    CommitReading { commit: commit.to_owned(), worktree, specs: true, owed: vec![], rejected: vec![], problems: vec![], since: None, changed: vec![], base: None, tip: None, pr_base: None, default_branch: None, spec_changes: vec![], uncovered: vec![], uncovered_count: 0, repository: None, shared_ledger: None, merged: None }
 }
 
 /// A reading that says why Alondra could not read `commit`: a fact like any other, which never
@@ -119,6 +119,30 @@ pub fn commits_of_prs(port: &dyn SpecWorktrees, state: &DomainState, task: &Task
     state.task_prs(task).filter(|pr| wanted(pr.state) && of_own_repository(port, root, pr))
         .filter_map(|pr| port.commit(root, pr.merged_head.as_ref().unwrap_or(&pr.head)).ok())
         .collect()
+}
+
+/// The pull request of `task`, or of a task it continues, whose merge already took
+/// `commit`, a commit of the repository at `root`: git finds it in the history of the commit that
+/// pull request was merged at. `None` when git finds it in none, or cannot say.
+pub fn merged_in<'a>(port: &dyn SpecWorktrees, state: &'a DomainState, task: &'a Task, root: &Path, commit: &str) -> Option<&'a PullRequest> {
+    let mut seen = BTreeSet::new();
+    let mut next = Some(task);
+    while let Some(task) = next.filter(|task| seen.insert(&task.id)) {
+        let holds = |merged: &str| merged == commit || (port.commit(root, merged).is_ok() && port.merge_base(root, commit, merged).is_ok_and(|fork| fork == commit));
+        let took = state.task_prs(task).filter(|pr| pr.state == PrState::Merged && of_own_repository(port, root, pr))
+            .find(|pr| pr.merged_head.as_deref().is_some_and(holds));
+        if took.is_some() {
+            return took;
+        }
+        next = task.continues.as_ref().and_then(|earlier| state.tasks.get(earlier));
+    }
+    None
+}
+
+/// What a delivery reads of `commit`, which `pr` already merged: nothing of it is compared or validated again.
+fn already_merged(port: &dyn SpecWorktrees, root: &Path, commit: &str, pr: &PullRequest) -> Result<CommitReading, DeliveryUnread> {
+    let files = port.commit(root, commit)?;
+    Ok(CommitReading { base: Some(commit.to_owned()), shared_ledger: uses_probata(&*files).then(Default::default), merged: Some(format!("{}#{}", pr.repository, pr.number)), ..empty(commit, true) })
 }
 
 /// What Alondra reads of `commit` in the repository at `root` for the task of `approved`, whose
@@ -424,7 +448,7 @@ pub fn read_other(port: &dyn SpecWorktrees, root: &Path, commit: &str, github: &
 
 /// What Alondra reads before a delivery of `task_id` in stages: the commit each open pull request
 /// `targets` delivers is at (every open one when it names none), against the commit GitHub reports its base branch at (`tips`, by pull request),
-/// and the commit its worktree is at for a delivery without one. A pull request of another
+/// and the commit its worktree is at for a delivery without one, unless a pull request already merged it. A pull request of another
 /// repository is read in the task's worktree of that repository. A commit it cannot read refuses
 /// the delivery: what is read never depends on a remote or a reference the agent can change.
 pub fn read_delivery(port: &dyn SpecWorktrees, state: &DomainState, task_id: &TaskId, targets: &[DeliveryTarget], tips: &BTreeMap<PrId, GitHubBase>) -> Result<Vec<CommitReading>, DeliveryUnread> {
@@ -440,7 +464,10 @@ pub fn read_delivery(port: &dyn SpecWorktrees, state: &DomainState, task_id: &Ta
         port,
         || gated.then(|| {
             let head = port.head_commit(&root).map_err(DeliveryUnread::Commit)?;
-            read_commit(port, &root, &approved, &head, None)
+            match merged_in(port, state, task, &root, &head) {
+                Some(pr) => already_merged(port, &root, &head, pr),
+                None => read_commit(port, &root, &approved, &head, None),
+            }
         }),
         || {
             let mut readings = vec![];

@@ -2,12 +2,13 @@
 //! Checks a final delivery's captures against the description of its open pull requests before
 //! the delivery is stored: the description is read once, from the provider, and compared with the
 //! files the delivery attaches. The rules are the domain's; this only hands it what it needs.
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use alondra_domain_model::delivery_captures::{self, AttachedFile, Description};
+use alondra_domain_model::delivery_captures::{self, AttachedFile, Content, Description};
 use alondra_domain_model::{AttachmentRef, Command, DeliveryTarget, DomainError, DomainState, PrState, PullRequest, TaskId};
 use alondra_engine_ports::github::Gh;
+use alondra_engine_ports::stored_files::{self, Unopened};
 use alondra_engine_ports::Runtime;
 use alondra_domain_model::specs::{self, engine, Files as _};
 use serde_json::Value;
@@ -36,14 +37,21 @@ async fn description(gh: &dyn Gh, pr: &PullRequest) -> Result<String, DomainErro
     value["data"]["repository"]["pullRequest"]["body"].as_str().map(str::to_owned).ok_or_else(unreadable)
 }
 
-fn is_image(home: &Path, attachment: &AttachmentRef) -> bool {
-    let reference = Path::new(&attachment.content_reference);
-    let path = if reference.is_absolute() { reference.to_path_buf() } else { home.join(reference) };
-    let mut header = Vec::with_capacity(16);
-    alondra_engine_ports::stored_files::open_stored_file(home, &path)
-        .and_then(|file| Ok(file.take(16).read_to_end(&mut header)?))
-        .is_ok()
-        && matches!(alondra_core::markdown::images::image_extension(&header), Some("png" | "jpg"))
+fn content(home: &Path, attachment: &AttachmentRef, roots: &[PathBuf]) -> Content {
+    match stored_files::open_attachment(home, &attachment.content_reference, &attachment.content_digest, roots) {
+        Ok(file) => {
+            let mut header = Vec::with_capacity(16);
+            let read = file.take(16).read_to_end(&mut header);
+            if read.is_ok() && matches!(alondra_core::markdown::images::image_extension(&header), Some("png" | "jpg")) {
+                Content::Image
+            } else {
+                Content::NotAnImage
+            }
+        }
+        Err(Unopened::Missing) => Content::Missing,
+        Err(Unopened::OutOfReach) => Content::OutOfReach,
+        Err(Unopened::Forbidden) => Content::Forbidden,
+    }
 }
 
 /// The names of the delivery's captures in the order its card shows them, when the delivery is a
@@ -64,9 +72,10 @@ pub(crate) async fn check(home: &Path, state: &DomainState, command: &Command, g
     if prs.is_empty() {
         return Ok(None);
     }
+    let roots = state.worktree_roots();
     let attached: Vec<AttachedFile> = attachments
         .iter()
-        .map(|attachment| AttachedFile { name: attachment.name.clone(), bytes: attachment.bytes, image: is_image(home, attachment) })
+        .map(|attachment| AttachedFile { name: attachment.name.clone(), bytes: attachment.bytes, content: content(home, attachment, &roots) })
         .collect();
     let mut captures: Vec<String> = vec![];
     let mut problems: Vec<String> = vec![];

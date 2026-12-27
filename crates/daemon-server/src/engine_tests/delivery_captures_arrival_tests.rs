@@ -159,6 +159,21 @@ impl World {
         alondra_engine_ports::stored_files::attachment_ref(&self.home, name.into(), name.into(), &stored).unwrap()
     }
 
+    /// A worktree of the task, as the daemon records it.
+    fn worktree(&self) -> crate::test_support::Directory {
+        let worktree = crate::test_support::Directory::new();
+        std::fs::create_dir_all(worktree.join(".git")).unwrap();
+        let state = self.daemon.domain().state();
+        self.daemon.domain().execute(&Actor::System, &CommandEnvelope {
+            protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: "worktree".into(),
+            expected_revision: state.revision,
+            command: Command::RecordTaskWorktree {
+                task_id: "task".into(), path: worktree.to_string_lossy().into_owned(), origin: WorktreeOrigin::Task, branch: None,
+            },
+        }, None, || Ok(())).unwrap();
+        worktree
+    }
+
     fn pngs(&self, names: &[String]) -> Vec<AttachmentRef> {
         names.iter().map(|name| self.attach(name, PNG)).collect()
     }
@@ -212,6 +227,21 @@ impl Reply {
         assert_ne!(self.status, StatusCode::OK, "{}", self.body);
         assert!(self.body.to_string().contains(&message.replace('"', "\\\"")), "{message} is not in {}", self.body);
     }
+}
+
+const JPEG: &[u8] = b"\xff\xd8\xff\xe0000000";
+/// A folder of a worktree the fake git does not list as uncommitted, as a node's ignored scratch folder.
+const IGNORED: &str = ".claude";
+
+/// A file of `folder`'s own `files` folder, attached by its path there, as a node attaches a capture
+/// of its worktree before Alondra copies it.
+fn attached_from(folder: &Path, name: &str, content: &[u8]) -> AttachmentRef {
+    let stored = folder.join("files").join(name);
+    std::fs::create_dir_all(folder.join("files")).unwrap();
+    std::fs::write(&stored, content).unwrap();
+    let mut attachment = alondra_engine_ports::stored_files::attachment_ref(folder, name.into(), name.into(), &stored).unwrap();
+    attachment.content_reference = stored.to_string_lossy().into_owned();
+    attachment
 }
 
 fn upload(name: &str, number: usize) -> String {
@@ -329,6 +359,46 @@ async fn an_attached_capture_whose_content_is_text_is_refused_on_arrival() {
     let before = world.cards();
     let text = world.attach("home.png", b"not an image at all");
     world.deliver("delivery", vec![text]).await.refused("home.png is not a PNG or JPEG image: upload and attach it as one of those.");
+    assert_eq!(world.cards(), before);
+}
+
+// spec: delivery-captures/gate/a-capture-attached-from-the-task-s-worktree [unit]
+#[tokio::test]
+async fn a_jpeg_attached_from_the_tasks_worktree_is_accepted_and_the_card_keeps_alondras_copy() {
+    let world = World::new(Some(&upload("home.jpg", 1)));
+    let worktree = world.worktree();
+    let reply = world.deliver("delivery", vec![attached_from(&worktree.join(IGNORED), "home.jpg", JPEG)]).await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    let state = world.daemon.domain().state();
+    let kept = &state.interactions[&InteractionId::from("delivery")].attachments;
+    assert_eq!(world.stored_attachments("delivery"), ["home.jpg"]);
+    assert_eq!(std::fs::read(world.home.join(&kept[0].content_reference)).unwrap(), JPEG);
+    assert!(kept[0].content_reference.starts_with("files/"), "{}", kept[0].content_reference);
+}
+
+// spec: delivery-captures/gate/an-attached-capture-that-cannot-be-read [unit]
+#[tokio::test]
+async fn a_capture_that_cannot_be_read_is_refused_with_why() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let world = World::new(Some(&upload("home.jpg", 1)));
+    let worktree = world.worktree();
+    let elsewhere = crate::test_support::Directory::new();
+    let before = world.cards();
+
+    let gone = attached_from(&worktree.join(IGNORED), "home.jpg", JPEG);
+    std::fs::remove_file(&gone.content_reference).unwrap();
+    world.deliver("gone", vec![gone]).await
+        .refused("home.jpg cannot be read: the attached file no longer exists. Attach a file that exists.");
+
+    let outside = attached_from(&elsewhere, "home.jpg", JPEG);
+    world.deliver("outside", vec![outside]).await
+        .refused("home.jpg cannot be read: the attached file is outside Alondra's files folder and the task's worktrees. Copy it into your worktree and attach that copy.");
+
+    let closed = attached_from(&worktree.join(IGNORED), "home.jpg", JPEG);
+    std::fs::set_permissions(&closed.content_reference, std::fs::Permissions::from_mode(0o000)).unwrap();
+    world.deliver("closed", vec![closed]).await
+        .refused("home.jpg cannot be read: Alondra has no permission to open the attached file. Give it read permission and deliver again.");
+
     assert_eq!(world.cards(), before);
 }
 

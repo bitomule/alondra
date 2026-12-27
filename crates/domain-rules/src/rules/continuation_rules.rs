@@ -15,6 +15,14 @@ pub(crate) fn continuation_refusal(domain: &DomainState, original: &TaskId, requ
         return refuse("invalid_input", "plan_items", "a task that carries on another takes that task's whole plan: leave plan_items out");
     }
     if domain.lifecycle_of(original).is_ok_and(|lifecycle| lifecycle.phase() == alondra_domain::TaskPhase::Delivered) {
+        let merged = domain.merged_pr_names(carried);
+        let delivery = carried.final_presentation.as_ref().and_then(|id| domain.interactions.get(id));
+        if delivery.is_some_and(|delivery| domain.merged_delivery(delivery) && !domain.delivery_shown(delivery)) {
+            return refuse("delivery_open", "continues", &format!(
+                "task {original} delivered its work and {} is merged: nothing waits for the user, and no task has to continue it. \
+                 If that work lacks something, {original} itself takes it to a new pull request: in a task in stages its validator ends its validation with what is missing and a new implementer does it",
+                merged.join(", ")));
+        }
         return refuse("delivery_open", "continues", &format!(
             "task {original} delivered its work and it waits for the user's review: the user settles that delivery first, then a task may continue it"));
     }

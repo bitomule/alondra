@@ -67,7 +67,7 @@ pub struct DomainRuntime {
     /// How many read indexes publication built: one per commit that changed the domain.
     pub index_builds: std::sync::atomic::AtomicU64,
 }
-pub use alondra_engine_kernel_api::domain_runtime::{Retained, RuntimeRecords, observers, seals, worktree_roots};
+pub use alondra_engine_kernel_api::domain_runtime::{Retained, RuntimeRecords, observers, seals};
 
 pub mod batch_operations;
 pub mod extensions;
@@ -1039,7 +1039,7 @@ impl DomainRuntime {
             None
         };
         authorize()?;
-        let prepared = crate::domain_content::prepare(&self.home, envelope, &worktree_roots(&*store.load()?))?;
+        let prepared = crate::domain_content::prepare(&self.home, envelope, &store.load()?.worktree_roots())?;
         let commit = match launch {
             Some(launch) => store.execute_launching(actor, &prepared.envelope, transport, launch),
             None if on_current => store.execute_filling_revision(actor, &prepared.envelope),
@@ -1137,7 +1137,7 @@ impl DomainRuntime {
             }
             Principal::Orchestrator { generation, .. } => Actor::Orchestrator { generation },
         };
-        let prepared = crate::domain_content::prepare(&self.home, envelope, &worktree_roots(&*store.load()?))?;
+        let prepared = crate::domain_content::prepare(&self.home, envelope, &store.load()?.worktree_roots())?;
         let commit = match &principal {
             Principal::Orchestrator { execution_id, .. } => store.execute_from_batch(&actor, &prepared.envelope, execution_id),
             _ => store.execute_filling_revision(&actor, &prepared.envelope),

@@ -496,6 +496,27 @@ class CiReleaseTests(Job):
         self.assertEqual(list(self.runner.iterdir()), [])
 
     # spec: ci/release-from-ci/temporary-keychain [unit]
+    def test_a_certificate_without_its_private_key_is_refused_by_name(self):
+        self.with_secrets()
+        self.world.imported = []
+        self.refused(RuntimeError, 'The imported identity is not the approved Developer ID identity: '
+                                   'ALONDRA_SIGNING_P12 holds no certificate with its private key')
+        [keychain] = self.world.keychains
+        self.assertEqual(self.world.deleted_keychains, [keychain])
+        self.assertEqual(self.world.signed, [])
+
+    def test_a_failed_keychain_command_never_shows_a_password(self):
+        for verb in ('create-keychain', 'unlock-keychain', 'import', 'set-key-partition-list'):
+            with self.subTest(verb):
+                self.with_secrets()
+                self.world.security_failure = verb
+                with patch.object(ci.secrets, 'token_urlsafe', return_value='keychain-password'), \
+                     self.assertRaises(RuntimeError) as stopped:
+                    self.job()
+                self.assertEqual(str(stopped.exception), f'security {verb} failed with exit code 1')
+                self.assertTrue(stopped.exception.__suppress_context__)
+
+    # spec: ci/release-from-ci/temporary-keychain [unit]
     def test_the_keychain_goes_when_the_job_fails_after_signing(self):
         self.with_secrets()
         self.world.notary_status = 'Invalid'

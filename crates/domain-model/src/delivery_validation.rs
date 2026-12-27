@@ -104,6 +104,10 @@ pub struct CommitReading {
     /// Present when Probata reads the project's specs there: its results change without a commit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shared_ledger: Option<SharedLedger>,
+    /// The pull request (`owner/repo#N`) of the task, or of one it continues, whose merge already
+    /// took the commit: nothing in it is left to deliver, so nothing else of it was read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merged: Option<String>,
 }
 
 fn is_zero(count: &u32) -> bool {
@@ -494,6 +498,11 @@ impl DeliveryCheck {
     }
 }
 
+/// The validations of `round` its validator found not met.
+fn unmet_of(round: &ValidationRound) -> Vec<String> {
+    round.items.iter().filter(|item| item.state == ValidationState::Unmet).map(|item| format!("{} ({})", item.subject, item.kind.as_str())).collect()
+}
+
 /// The commits a delivery carries: the head of each pull request it presents, or, without one,
 /// the last commit Alondra read at the task's worktree, which it reads before every final delivery.
 /// A task without a worktree delivers no commit.
@@ -623,6 +632,40 @@ impl DomainState {
             .then(|| DeliveryCheck::SpecsDiffer { unapproved, other, missing: missing.into_iter().collect() })
     }
 
+    /// Where the result of a task whose commit its pull requests already merged stands: its open
+    /// round holds it only for what its validator found not met.
+    fn merged_work_check(task: &Task, validator: bool) -> DeliveryCheck {
+        match task.round_awaiting_validator() {
+            Some(_) if !validator => DeliveryCheck::RoundOpen,
+            Some(round) if !unmet_of(round).is_empty() => DeliveryCheck::Unmet(unmet_of(round)),
+            _ => DeliveryCheck::Validated,
+        }
+    }
+
+    /// The round in which the validator of `task` still says what its merged work lacks: every pull
+    /// request of the task ended, one of them merged, and the round validated that work, already
+    /// delivered or still open when it was merged.
+    pub fn merged_work_round(&self, task: &Task) -> Option<&ValidationRound> {
+        let task = self.tasks.get(&task.id)?;
+        if !task.stages.staged || task.stages.role() != Some(ExecutionRole::Validator) || task.stages.handover.is_some() || task.over() || task.ending.is_some()
+            || self.open_prs(task).next().is_some() || self.merged_pr(task).is_none() {
+            return None;
+        }
+        let delivery_merged = || task.final_presentation.as_ref().and_then(|id| self.interactions.get(id)).is_some_and(|delivery| self.merged_delivery(delivery));
+        let of_merged_head = |round: &ValidationRound| self.task_prs(task).filter_map(|pr| pr.merged_head.as_deref())
+            .any(|merged| merged == round.head || merged == round.implemented);
+        task.validation.current().filter(|round| match round.state {
+            RoundState::Delivered => true,
+            RoundState::Validating => delivery_merged() || of_merged_head(round),
+            _ => false,
+        })
+    }
+
+    /// The merged pull requests of `task`, each as `owner/repo#N`.
+    pub fn merged_pr_names(&self, task: &Task) -> Vec<String> {
+        self.task_prs(task).filter(|pr| pr.state == PrState::Merged).map(|pr| format!("{}#{}", pr.repository, pr.number)).collect()
+    }
+
     /// Where a delivery of `task_id` carrying `targets` stands against its validation.
     pub fn delivery_check(&self, task_id: &TaskId, targets: &[DeliveryTarget]) -> DeliveryCheck {
         let Some(task) = self.tasks.get(task_id) else { return DeliveryCheck::NotGated };
@@ -637,6 +680,9 @@ impl DomainState {
         let unread: Vec<String> = commits.iter().filter(|(commit, pr)| task.validation.reading_of(commit, pr.is_none()).is_none()).map(|(commit, _)| commit.clone()).collect();
         if !unread.is_empty() {
             return DeliveryCheck::Unread(unread);
+        }
+        if !commits.is_empty() && commits.iter().all(|(commit, pr)| pr.is_none() && task.validation.reading_of(commit, true).is_some_and(|reading| reading.merged.is_some())) {
+            return Self::merged_work_check(task, validator);
         }
         for (commit, pr) in &commits {
             let (Some(pr), Some(reading)) = (pr.as_ref().and_then(|id| self.pull_requests.get(id)), task.validation.reading_of(commit, false)) else { continue };
@@ -701,7 +747,7 @@ impl DomainState {
             if !validator {
                 return DeliveryCheck::RoundOpen;
             }
-            let unmet: Vec<String> = round.items.iter().filter(|item| item.state == ValidationState::Unmet).map(|item| format!("{} ({})", item.subject, item.kind.as_str())).collect();
+            let unmet = unmet_of(round);
             if !unmet.is_empty() {
                 return DeliveryCheck::Unmet(unmet);
             }
