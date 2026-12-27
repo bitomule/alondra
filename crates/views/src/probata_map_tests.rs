@@ -14,6 +14,8 @@ const PARTIAL: &str = "billing/partial-refunds";
 const AT_ONCE: &str = "billing/partial-refunds/at-once";
 const DECISION: &str = "billing/never-exceeds";
 const PARTIAL_FILE: &str = "specs/billing/partial-refunds.feature";
+const REMOVED_FILE: &str = "specs/billing/vouchers.feature";
+const REMOVED_TEXT: &str = "Feature: Vouchers\n  one\n  two\n  three\n  four\n  five\n  six\n  seven\n  Paid with a voucher.\n";
 
 fn rule(reference: &str, title: &str, change: &str) -> Value {
     let (parent, id) = reference.rsplit_once('/').unwrap();
@@ -104,8 +106,8 @@ pub(super) fn probata_dirs() -> SpecDirs {
 
 fn proposal(map: Option<ProbataMap>) -> (SpecFiles, SpecCheck) {
     let methods = |last: &str| Some(SpecContent::Text(format!("[method.unit]\nfar = 1\nshard = 1\nkeep = 2\nkeep = 3\nspeed = \"{last}\"\n")));
-    let files: SpecFiles = [(PARTIAL_FILE.to_owned(), Some(SpecContent::Text("Feature: Partial refunds\n".into()))), ("specs/probata.toml".to_owned(), methods("new"))].into();
-    let before: SpecFiles = [(PARTIAL_FILE.to_owned(), None), ("specs/probata.toml".to_owned(), methods("old"))].into();
+    let files: SpecFiles = [(PARTIAL_FILE.to_owned(), Some(SpecContent::Text("Feature: Partial refunds\n".into()))), (REMOVED_FILE.to_owned(), None), ("specs/probata.toml".to_owned(), methods("new"))].into();
+    let before: SpecFiles = [(PARTIAL_FILE.to_owned(), None), (REMOVED_FILE.to_owned(), Some(SpecContent::Text(REMOVED_TEXT.into()))), ("specs/probata.toml".to_owned(), methods("old"))].into();
     (files, SpecCheck { mode: specs::SpecMode::Committed, before, dirs: probata_dirs(), probata: map.map(Box::new), ..SpecCheck::default() })
 }
 
@@ -188,6 +190,9 @@ fn no_map(view: &View) {
 
 fn holds_the_file_as_text(view: &View) {
     let specs = view.sections.iter().find(|section| section.id == "specs").unwrap_or_else(|| panic!("no section of specs: {view:?}"));
+    let removed: Vec<String> = specs.items.iter().map(|item| serde_json::to_string(item).unwrap()).filter(|item| item.contains(REMOVED_FILE)).collect();
+    let whole = serde_json::to_string(REMOVED_TEXT.trim_end()).unwrap();
+    assert!(matches!(&removed[..], [item] if item.contains("removed") && item.contains(whole.trim_matches('"'))), "the removed file is whole: {removed:?}");
     let specs = serde_json::to_string(specs).unwrap();
     assert!(specs.contains("Feature: Partial refunds"), "the new file is whole: {specs}");
     assert!(specs.contains("-speed = \\\"old\\\"\\n+speed = \\\"new\\\""), "the changed one by its lines: {specs}");
