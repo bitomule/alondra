@@ -1,4 +1,4 @@
-# implements: task-flow/contradiction
+# spec: task-flow/contradiction/the-turn-claude-opens-when-a-subagent-ends-is-read-to-its-end [unit]
 name = "the turn claude opens when a subagent ends is read to its end, although a command the subagent waited for ended first"
 max_virtual = "30m"
 
