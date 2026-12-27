@@ -2,44 +2,44 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "060b3cde35334e4d6f6b17f2e5211291",
+      "fingerprint": "fe9a340f730d08e84624aa80da897458",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "tui-shell/tabs/buttons-on-every-tab",
-          "digest": "88794b9ad79b06acf5099a87c876c6eefa5f7d2f2f80417b9237d4e1f64303fe"
+          "digest": "8ae259871ccbf70c8274d8cb2a4916337795772a65e344204f2e715c6446f827"
         },
         {
           "role": "child",
           "id": "tui-shell/tabs/changes-on-every-tab",
-          "digest": "8f543cce726a1332f918d90ca20144745106f40794998529e5c9b87cf22957e6"
+          "digest": "61540c67668cd72337e327dcdc20c839766994c8297939cc4545001b40791e9c"
         },
         {
           "role": "child",
           "id": "tui-shell/tabs/enter-opens-first-tab",
-          "digest": "0e7ee8aa1a21dcc8d63dcb6607a2c4c704d728e705eb1f82f98cc411897aeee3"
+          "digest": "0e85adc0e13542107559f0c4b1f0e987943dafdcbaf7d2bb7dc32d7deb0cd9f7"
         },
         {
           "role": "child",
           "id": "tui-shell/tabs/esc-goes-back",
-          "digest": "2f5aeac4d9e65e44d3902fcd2b26f5ec37fc6d18168b0459d8b2b34764301972"
+          "digest": "841162678c31c7937041fd246d4535787468979c883f91af238c1df88d8478f2"
         },
         {
           "role": "child",
           "id": "tui-shell/tabs/no-tabs-opens-reader",
-          "digest": "2c0fefe023323cf9df97ab2df83c5468c4eb0b3b177f9d5c5481534a3194e9d4"
+          "digest": "e1afa78b353f3b4619bd88d4255014e8010e417cb711817fae2b8333c9a25e83"
         },
         {
           "role": "child",
           "id": "tui-shell/tabs/selection-kept",
-          "digest": "e6ef4426b45a5935f7653c5961890ba20e91e0a7e16cd34dc00b9588300e8f59"
+          "digest": "9b92dcd9f79c3b140748ec6cc3a811d27f634038abd24b9833ef685d416c428f"
         },
         {
           "role": "child",
           "id": "tui-shell/tabs/tab-switches",
-          "digest": "3333844bb4d1f5565d2d6f55c692d2d526e4c466e677adb0d995fab03a88ff79"
+          "digest": "9181f4c43426b609a3ab1c559ee3c2adf2be3be0f493d00afd926c221650022a"
         },
         {
           "role": "parent",
@@ -47,6 +47,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "060b3cde35334e4d6f6b17f2e5211291",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "e49e97700f1bb5dec93129d8f732fa94",
