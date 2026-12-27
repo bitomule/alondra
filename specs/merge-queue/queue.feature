@@ -85,19 +85,22 @@ Feature: Accepted pull requests enter the default branch through Alondra's queue
 
   @id:not-updatable-with-conflict-goes-back @unit
   Scenario Outline: An accepted pull request that cannot be brought up to date and conflicts goes back to the node
-    Given task "t1" delivered pull request 7 at head "N", and the user accepted it
-    And GitHub reports that pull request 7 conflicts with "main"
+    Given task "t1" delivered pull request 7 at head "N", which targets the branch "<base>", and the user accepted it
+    And GitHub reports that pull request 7 conflicts with "<base>"
     And <obstacle>
     When Alondra looks at pull request 7 to merge it
-    Then the node is told that pull request 7 conflicts with "main" and how to update the branch
+    Then the node is told that pull request 7 conflicts with "<base>" and how to update the branch
     And pull request 7 stays open with its remote branch at head "N"
     And no update of its branch is left to finish
 
     Examples:
-      | obstacle                                                       |
-      | the task's worktree has uncommitted changes                    |
-      | the task's worktree is checked out at a commit other than "N"  |
-      | the task has no worktree and Alondra did not release it        |
+      | base    | obstacle                                                                                                |
+      | main    | the task's worktree has uncommitted changes                                                             |
+      | main    | the task's worktree is checked out at a commit other than "N"                                           |
+      | main    | the task has no worktree and Alondra did not release it                                                 |
+      | main    | Alondra released the task's worktree while the task waited, and a file that is not derived conflicts too |
+      | main    | only derived files conflict and "origin" refuses the push of the updated branch                         |
+      | release | pull request 7 carries nothing of a pull request merged into "main"                                     |
 
   @id:merged-only-at-the-head-it-checked @unit
   Scenario: GitHub is asked to merge only the head Alondra checked

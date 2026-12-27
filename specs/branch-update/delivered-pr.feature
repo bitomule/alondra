@@ -17,7 +17,10 @@ Feature: An accepted pull request that conflicts only in derived files is brough
   the one below merges it is rebased onto the default branch, as `branch-update.stacked-pr` says.
   One that targets a branch other than the repository's default and stacks on nothing is left as
   before for now. Merging does not resolve a conflict of those two, so it is the node's even when
-  only derived files conflict, and the user cannot accept them while they have it. Some scenario
+  only derived files conflict, and the user cannot accept them while they have it. What cannot be
+  read is never guessed: a conflict stays the node's while GitHub does not say which branch is the
+  default, an update stays as it is while the remote does not say where the branch is, and what
+  GitHub said about a base the pull request no longer has is left out. Some scenario
   identifiers keep the names they had before the decision of 11 December, because identifiers
   never change.
 
@@ -85,6 +88,31 @@ Feature: An accepted pull request that conflicts only in derived files is brough
     Then the presentation is refused with "pr_conflicts", and a delivery already presented goes back to the node with the conflict
     And until then its merge button is disabled because of the conflicts
     And no update is recorded and the remote branch is where the node pushed it
+
+  @id:unknown-default-branch-keeps-the-conflict @unit
+  Scenario: A conflict is the node's while GitHub does not say which branch is the default
+    Given the user has not decided on the delivery
+    And GitHub says that pull request 7 conflicts with its base, and only derived files conflict
+    And GitHub does not say which branch is the default of the repository
+    When Alondra reads whether pull request 7 merges
+    Then it keeps the conflict, and the merge button is disabled because of it
+
+  @id:merge-answer-about-another-base-is-left-out @unit
+  Scenario: What GitHub said about an earlier base is left out and the new base is asked about
+    Given the user has not decided on the delivery
+    And pull request 7 changes its base from "main" to "next" while Alondra is finding out whether it merges into "main"
+    When that answer about "main" arrives
+    Then it is not recorded for pull request 7
+    And the next time Alondra looks it asks GitHub whether pull request 7 merges into "next", without waiting for the next full round
+
+  @id:unanswered-remote-keeps-the-update @unit
+  Scenario: An update is kept while the remote does not say where the branch is
+    Given the user accepted the delivery and authorized its merge
+    And Alondra recorded the update and pushed it, and GitHub still reports the head the node pushed
+    When Alondra looks at the pull request to merge it and the remote does not answer where the branch is
+    Then the update is kept and nothing is pushed again
+    And pull request 7 is not merged and the node gets no message
+    And once GitHub reports the updated head, pull request 7 is merged there
 
   @id:restart-after-the-push @unit
   Scenario: A restart between the push and Alondra recording it carries the delivery to the new head
