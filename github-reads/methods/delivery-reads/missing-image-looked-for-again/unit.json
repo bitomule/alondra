@@ -1,0 +1,272 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "7b5ba9fbe4152ef4312a5a987c8f0dd3",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "BUILD.bazel",
+          "digest": "91f5d46d085c35707b78e52370a5e7dd"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Contract/Sources/ViewModels.swift",
+          "digest": "399dcfe9c37c29309273e83c984692ad"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Design/Sources/UsageExhaustedBanner.swift",
+          "digest": "542f891fceb4ffc4b4bc11bbc076d649"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Testing/Snapshots/Tests/TriageSnapshotTests.swift",
+          "digest": "8cd97b67bd3dcf1ffafc5ed8bf5c4f00"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/iOS/UI/Sources/Triage/TriageView.swift",
+          "digest": "7c81584c016cf9eedb6b82f6418067ae"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/macOS/Workspace/DeliveryBanner.swift",
+          "digest": "faf18e0033eb5babf3de68e5b42dc631"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/macOS/Workspace/MacServiceWorkspace.swift",
+          "digest": "3c761454f414cc0c5029f2937d5a23a0"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/alondrad/src/assemble.rs",
+          "digest": "231a05ff038343366946c29538d544b4"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/alondrad/src/production.rs",
+          "digest": "43d867d492fcc08db96b7867b2616433"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-report/src/report/check/schema.rs",
+          "digest": "2de5bfdc7a7d7c339cd12a345ce2d95b"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/draw.rs",
+          "digest": "8e32ab5f715747ebc88f12328584c82a"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/tests/shots.rs",
+          "digest": "ae914ed9a1eff82c6de2bd5a0c672761"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-engine/src/domain_orchestrator_reads.rs",
+          "digest": "ab5f9e0371a9dba673414391b4b294ce"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/client_routes.rs",
+          "digest": "585be6e9a4c50c46f4eba93d55b28738"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/client_routes/pr_details.rs",
+          "digest": "2f04355be39cc78a6d521c8c81d4d73c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/domain_bootstrap/delivery_reads_tests.rs",
+          "digest": "bc71b6421bea21df6848fa4daafa31b6"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/views/components.rs",
+          "digest": "989d2e5223d83d56f267ebba03e693b6"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/views/feed.rs",
+          "digest": "e6a39ae74cc3813d754ab65b5ae894c5"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/views/live.rs",
+          "digest": "de8663564a86adda7549a2cadb66d1b6"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/github_wait.rs",
+          "digest": "1c5985d82b1c54e9dd2221df6268420e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/BUILD.bazel",
+          "digest": "8af0508947abe839f9165c2b1c3251b0"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/src/domain_github.rs",
+          "digest": "3b199fe3b10919f0fee3b279231786b1"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/src/domain_merges/tests.rs",
+          "digest": "f5edb6919cbfb9aab38b3badc6b7092e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/src/domain_verdicts.rs",
+          "digest": "30f0924b88eaa731023d9fa1b3d6140b"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/src/github_calls.rs",
+          "digest": "95b1ecf7bb542d13be7ba45d9738da09"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/src/github_world.rs",
+          "digest": "932ff811144ef2ef95f278b6dbd5e24c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/src/lib.rs",
+          "digest": "13c2a737e336a3b0449499ad7526a1b8"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/src/pr_snapshots.rs",
+          "digest": "4ee68113fbeaef6ce0c112515ed45eea"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-kernel/src/retention.rs",
+          "digest": "a0e9c222b4d11f3e73b27f5427fe15a9"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-ports/src/github.rs",
+          "digest": "5189bab12bb7a4dc37438c3670a8e93b"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-ports/src/github_limit.rs",
+          "digest": "485eca3d831372ab2b806e778413f596"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-ports/src/github_reads.rs",
+          "digest": "8b483538299c9979b3f78a15928feca4"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-ports/src/lib.rs",
+          "digest": "8a892be400e566745002c79386d874cd"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/github-gh/BUILD.bazel",
+          "digest": "2ffced4551ea4ac0e733f852dd638f5c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/github-gh/src/batch.rs",
+          "digest": "2e46fc59bc6c92d3c83b5c5c85e26255"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/github-gh/src/cli.rs",
+          "digest": "28c8b4eb260837ab1d25a54791a67c5d"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/github-gh/src/cli_tests.rs",
+          "digest": "789ac5074dffb4754afc826ae5115ce9"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/github-gh/src/lib.rs",
+          "digest": "53f91e39a02e4e81753db6d0b8b2248f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/github-gh/src/merges.rs",
+          "digest": "6dfb903715913d1d5b8485c72140fb0b"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/github-gh/src/prs.rs",
+          "digest": "053b2d4a820320899bcaaacbe3880667"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/github-gh/src/signal.rs",
+          "digest": "06b8dc1aa1ca968a15a81cd186560d6e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/src/fake_command.rs",
+          "digest": "64a8921530987e816f81401d95caddf1"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/src/format.rs",
+          "digest": "ee2037d891aee700e21617150be25eca"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/src/runner.rs",
+          "digest": "cdd2ebd57c105ba94e05eaf3d5da7f97"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/tests/harness/fake_command.rs",
+          "digest": "4a55deb334298ba11ae49dfbceb1274f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/tests/harness/main.rs",
+          "digest": "caa1f28f72269ce4354239f2f8ccc01c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/view-model/src/live.rs",
+          "digest": "2aea8a915e6f3293f3814872d896e0e9"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/sandbox/src/fake/gh.rs",
+          "digest": "7be3addc20c07602ffee48c90e5914ba"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "8524ed3aa9cd69eaaefb43dbcfaec2f7"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/daemon-server/src/client_routes/pr_details.rs",
+          "digest": "2f04355be39cc78a6d521c8c81d4d73c"
+        }
+      ]
+    }
+  ]
+}
