@@ -142,6 +142,7 @@ fn setup() -> Setup {
         host_environment: test_support::fixture_environment(&home),
         native_executable: under.native.clone(),
         native_directory: cwd,
+        earlier_directories: Vec::new(),
         native_environment,
         profile_id: "alondra".into(),
         account_id: "default".into(),

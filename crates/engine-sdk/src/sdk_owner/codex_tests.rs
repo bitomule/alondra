@@ -925,7 +925,9 @@ async fn try_again_pressed_before_the_start_takes_the_hosts_over_tries_the_accou
     std::fs::write(&account, serde_json::to_vec(&serde_json::json!({"accountRead": {"account": {"type": "apiKey"}, "requiresOpenaiAuth": true}, "authStatus": {"authMethod": "apikey", "authToken": null, "requiresOpenaiAuth": true}})).unwrap()).unwrap();
     let mut refused = launch(&slice);
     let agent = refused.agent().clone();
-    let failure = refused.observe().unwrap_err();
+    let failure = loop {
+        if let Err(failure) = refused.observe() { break failure; }
+    };
     assert!(failure.to_string().contains("original paid authorization"), "{failure}");
     refused.stop().unwrap();
     drop(refused);

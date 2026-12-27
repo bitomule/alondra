@@ -936,8 +936,7 @@ async fn a_new_session_whose_launch_is_refused_too_stops_on_one_card_and_its_oth
     assert!(handover.starts_with("Alondra task context") && input.ends_with(TOLD), "the handover comes first: {first_input}");
 }
 
-    no_host_resumed(&slice, &session);
-    assert_eq!(hosts_resuming(&slice, &session), 0, "not even a host that ended before its Claude started resumed it");
+// spec: session-recovery/refused-launch/unreachable-host-counts-as-a-failure [unit]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_host_that_starts_and_never_answers_counts_once_and_another_takes_the_task_without_a_card() {
     let mut slice = Slice::new();

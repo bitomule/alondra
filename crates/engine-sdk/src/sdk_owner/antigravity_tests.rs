@@ -100,6 +100,23 @@ fn key_digest(key: &str) -> serde_json::Value {
     serde_json::Value::String(sha2::Sha256::digest(key.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
+/// The turn a node ends on a Google account marks the account, so the next poll of the Mac's
+/// accounts reads its usage again.
+// spec: antigravity/usage/usage-read-while-nodes-run [unit]
+#[test]
+fn a_turn_a_node_ends_marks_its_account_for_the_next_usage_poll() {
+    let slice = Slice::new(&default_account(), Access::Google);
+    let account = AccountKey::new(Provider::Antigravity, default_account());
+    let last_turn = |slice: &Slice, account: &AccountKey| alondra_daemon_engine::antigravity_accounts::last_turn(&slice.home, account);
+    let before = alondra_core::now_millis();
+    assert_eq!(last_turn(&slice, &account), None);
+    let mut driver = slice.launch(&default_account());
+    slice.drive_until(&mut driver, |slice, _| last_turn(slice, &account).is_some());
+    assert!(last_turn(&slice, &account).is_some_and(|at| at >= before), "the ended turn marked the account it ran on");
+    assert_eq!(last_turn(&slice, &AccountKey::new(Provider::Claude, default_account())), None, "and no other");
+    driver.stop().unwrap();
+}
+
 // spec: antigravity/nodes/interrupt-cancels-the-prompt [unit]
 #[test]
 fn interrupting_a_node_cancels_its_prompt_and_ends_its_turn() {
@@ -316,13 +333,15 @@ fn tools_card(domain: &DomainRuntime) -> Option<InteractionId> {
 }
 
 fn turn_ended(domain: &DomainRuntime, turns: usize) -> bool {
-    super::codex_tests::turns_started(domain) >= turns && lifecycle(domain).activity() != ActivityView::Working
+    domain.read().state().lifecycle_journal[&TaskId::from(TASK)].iter().filter(|record| matches!(record, LifecycleRecord::TurnStarted { .. })).count() >= turns && lifecycle(domain).activity() != ActivityView::Working
 }
 
 // spec: antigravity/nodes/blocked-tools-hold-the-task-and-the-account [unit]
 // spec: antigravity/nodes/trying-again-gives-the-account-back [unit]
 #[test]
 fn an_agy_without_alondras_tools_stops_its_task_until_another_agy_starts_them() {
+    // assumption: agy accepts in `session/new` an MCP server its organization does not allow, never starts it and reports no error.
+    // assumption: agy starts the MCP servers of its session as the session opens, before its first turn ends.
     let slice = Slice::new(&default_account(), Access::Google);
     slice.tools_from.store(2, Ordering::SeqCst);
     let mut driver = slice.launch(&default_account());
@@ -344,6 +363,7 @@ fn an_agy_without_alondras_tools_stops_its_task_until_another_agy_starts_them() 
 // spec: antigravity/nodes/late-notice-lifts-the-hold [unit]
 #[test]
 fn tools_that_start_after_the_turn_ended_send_the_task_on_in_the_same_agy() {
+    // assumption: agy accepts in `session/new` an MCP server its organization does not allow, never starts it and reports no error.
     let slice = Slice::new(&default_account(), Access::Google);
     slice.tools_from.store(usize::MAX, Ordering::SeqCst);
     let mut driver = slice.launch(&default_account());
@@ -359,6 +379,7 @@ fn tools_that_start_after_the_turn_ended_send_the_task_on_in_the_same_agy() {
 // spec: antigravity/nodes/notice-survives-a-restart [unit]
 #[test]
 fn a_new_daemon_that_adopts_an_agy_with_its_tools_never_stops_the_task_for_them() {
+    // assumption: agy starts the MCP servers of its session as the session opens, before its first turn ends.
     let slice = Slice::new(&default_account(), Access::Google);
     let mut driver = slice.launch(&default_account());
     slice.drive_until(&mut driver, |slice, _| turn_ended(&slice.domain, 1));

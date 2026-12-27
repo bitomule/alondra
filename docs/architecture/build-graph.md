@@ -261,11 +261,11 @@ only through the port `SdkEngine` (see "`engine-sdk` asks the engine through `Sd
 - The SDK's tests run in three targets of the same sources, split by the features `whole-engine`,
   `codex` and `antigravity` (see "`engine-sdk`'s tests without the engine"):
   `//crates/engine-sdk:engine_sdk_test` runs the crate's own pieces on the doubles of the rest of
-  the engine, and the Antigravity node cases on the Antigravity host model; it links neither
-  `daemon-engine`, `engine-admission` nor a Codex crate;
+  the engine; it links neither `daemon-engine`, `engine-admission`, Antigravity nor Codex;
   `//crates/engine-sdk:engine_sdk_engine_test` opens the whole engine on the doubled hosts with the
   Claude host model, links no Codex crate and carries no host executable;
-  `//crates/engine-sdk:engine_sdk_codex_test` compiles only the Codex cases, on the Claude and Codex
+  `//crates/engine-sdk:engine_sdk_codex_test` compiles only the Codex and Antigravity cases, on the
+  Claude, Antigravity and Codex
   host models with Codex's provider, so an edit of `provider-codex` reruns only them. No test of
   the SDK starts a real host: the host models are held to the real hosts by the host contract
   (see "Real-host tests removed"). None carries a binary of the root (see "Tests leave the
@@ -1932,10 +1932,10 @@ The engine's test assemblies no longer wire the real Antigravity provider:
 - the test of a task whose provider nothing wired.
 
 None of their tests runs an Antigravity node. Its cases (`sdk_owner/antigravity_tests.rs`) run in
-`engine_sdk_test` on the Antigravity host model (feature `antigravity`).
+`engine_sdk_codex_test` on the Antigravity host model (feature `antigravity`).
 
 `provider-antigravity` left the deps of `engine_sdk_engine_test`, `daemon_engine_test` and
-`daemon_server_test`. Only `engine_sdk_test` and the root link it. `TESTS_KEPT_APART` keeps it out of those five: with the
+`daemon_server_test`. Only `engine_sdk_codex_test` and the root link it. `TESTS_KEPT_APART` keeps it out of those four: with the
 dependency back, `crate_layers_test` fails with `//crates/engine-sdk:engine_sdk_engine_test depends
 on //crates/provider-antigravity:provider_antigravity again`. `test_catalog -- compare` over the
 three packages finds the same 1,740 tests in the same targets.
