@@ -109,6 +109,8 @@ public actor FeedSession {
     /// The Mac may hold changes this device has not heard of: the next poll is answered at once.
     private var behind = false
     private var askingAtOnce = false
+    /// The last poll was refused for what this app announces, and no poll was answered since.
+    private var announcementRefused = false
     private var subscribers: [UUID: AsyncStream<FeedSnapshot>.Continuation] = [:]
     private var eventSubscribers: [UUID: AsyncStream<FeedEvent>.Continuation] = [:]
     private var reconnectionSubscribers: [UUID: AsyncStream<Void>.Continuation] = [:]
@@ -594,6 +596,7 @@ public actor FeedSession {
 
     public var openViewKeys: [String] { openKeys.sorted() }
     public func currentSnapshot() -> FeedSnapshot { snapshot }
+    func heldDocument(_ key: String) -> ViewDocument? { documents[key] }
 
     private var snapshot: FeedSnapshot {
         FeedSnapshot(documents: documents, status: status, cursor: cursor, dataEpoch: dataEpoch, reset: reset)
@@ -742,6 +745,7 @@ public actor FeedSession {
                 scheduleRecovery()
                 failures = 0
                 behind = false
+                announcementRefused = false
                 emit(.current(FeedConfirmation(at: now(), versions: versions)))
             } catch is CancellationError { return }
             catch {
@@ -749,7 +753,13 @@ public actor FeedSession {
                 // answered with a reset when the Mac's data changed meanwhile. Only a refusal
                 // that retrying cannot fix ends the feed; reconnect() starts it again. Any route,
                 // relay or network failure is retried, slower each time.
-                guard !Task.isCancelled, generation == current, Self.isTransient(error) else { return }
+                guard !Task.isCancelled, generation == current else { return }
+                if Self.isInvalidRequest(error), !capabilities.isEmpty, !announcementRefused {
+                    announcementRefused = true
+                    setCapabilities([])
+                    return
+                }
+                guard Self.isTransient(error) else { return }
                 failures += 1
                 do { try await retryDelay(failures) } catch { return }
             }
@@ -856,6 +866,14 @@ public actor FeedSession {
         if wasMissing, documents[key] != nil { emit(.stale([key])) }
     }
 
+    /// A Mac from before capabilities refuses a question that names them.
+    private static func isInvalidRequest(_ error: any Error) -> Bool {
+        switch error {
+        case APIError.unexpected(status: 400), APIError.server(status: 400, kind: _, detail: _, reasons: _): true
+        default: false
+        }
+    }
+
     private static func isMissingView(_ error: any Error) -> Bool {
         switch error {
         case APIError.unexpected(status: 404), APIError.server(status: 404, kind: _, detail: _, reasons: _):
@@ -888,10 +906,11 @@ public actor FeedSession {
         return true
     }
 
-    /// Opening a new view after an ended/failed feed starts a fresh poll for the current union.
+    /// Opening a new view after an ended/failed feed starts a fresh poll for the current union. What
+    /// is held is kept: the poll names the views that changed meanwhile, and only those are read.
     public func reconnect() {
         behind = true
-        if !setCapabilities([]) { restartRecovery(); resetLoads(); restartFeed() }
+        restartRecovery(); resetLoads(); restartFeed()
         guard active else { return }
         announceReconnection()
     }
