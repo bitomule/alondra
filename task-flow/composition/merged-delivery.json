@@ -2,69 +2,99 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "29aed454b9e6dbeb7c67531d13e1f607",
+      "fingerprint": "8338a9717cfc3534f9ad2ed0deb221ab",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
+          "id": "task-flow/merged-delivery/a-check-that-fails-after-the-merge-is-recorded-and-goes-with-the-findings",
+          "digest": "46b615f53ba5c6fe9cce835c44f085539b1b13b770db32bbf368762e850c5843"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/merged-delivery/a-result-on-work-already-merged-is-not-asked-for-its-specs-again",
+          "digest": "000b6f9876b6842546863c08eda2ce954104bb6941087b57a9dd6e8ad3f383de"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/merged-delivery/a-round-left-open-on-merged-work-holds-the-result-only-for-what-it-found-not-met",
+          "digest": "adb9bee32843b7a64fd0c4d95cf3c9fe95ed24931daa80fb29d5f66a710fe71c"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/merged-delivery/a-spec-change-nobody-approved-on-top-of-merged-work-is-refused",
+          "digest": "baf3eb12e143889f817bbf1f126e7d4de711f481736124367b775ca07aee0b49"
+        },
+        {
+          "role": "child",
           "id": "task-flow/merged-delivery/idle-turn-with-unproven-points-keeps-post-merge-work",
-          "digest": "fa936915b7cd8b38868062ce807066f3066472a0d9a2473eef5e623f3cb41ec5"
+          "digest": "6f2e5587a02fc67257518cb8dfbac5fd5417cc8c577cb71640e21f797d39781a"
         },
         {
           "role": "child",
           "id": "task-flow/merged-delivery/in-review-has-a-card-the-inbox-shows",
-          "digest": "bdf011d9a2ba20fd7692c100ccc0e3018b411f0d7be2cd90854110f50629b16c"
+          "digest": "b114cede0871d21a9391e8b3a79452a39d8709d5c72325cde304b3cfe2774cc2"
         },
         {
           "role": "child",
           "id": "task-flow/merged-delivery/merged-delivery-at-start-untouched",
-          "digest": "72a0ae3470cdb629b1ce8ff1d25ee324fb6ab94b986c9b38d20189b1429919b7"
+          "digest": "2adff11ad8ca4c5d32dda9189c1bef55a58ed9e05ff5e62c95b32bc5b0ce7126"
         },
         {
           "role": "child",
           "id": "task-flow/merged-delivery/merged-delivery-has-a-way-out",
-          "digest": "e4c8535d1ff3133010d59ede90fe929a5ac8806615407e1bb586bb5e5007d0ae"
+          "digest": "b23c540341346cc3fa3ca2f2f9fbbe56000bee89d8c0f06ca68982366696f2c7"
         },
         {
           "role": "child",
           "id": "task-flow/merged-delivery/new-pr-after-merge-goes-back-to-work",
-          "digest": "e94b18d07efb69fdfd02979cdf664ccf4674873b6ad020520e327d4343add70f"
+          "digest": "3a624f5d504908958e4851ad7fb447c3c2cb03adb25ab245984f2c206835c67f"
         },
         {
           "role": "child",
           "id": "task-flow/merged-delivery/new-pr-after-merge-presented",
-          "digest": "83f1e4148b322e13d325affe53b9bb66c5a32195d7033285ea5ab7533f2ac110"
+          "digest": "3ee54c2ba7615916cd7651d7df551e5bd05b51500063184ac703423fd484a3e8"
         },
         {
           "role": "child",
           "id": "task-flow/merged-delivery/new-pr-after-merge-wakes",
-          "digest": "449a1d671d779b8eb5d3b0a44d1410c33b2078461b742bb145ec9878ec53a5a0"
+          "digest": "ecec42faa44373499af91fc7fefc62d2aa42632198a8f1398df09bec87438ced"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/merged-delivery/no-round-opens-on-a-commit-already-merged",
+          "digest": "afa08446fa0437010c6f50536df230cb0343d6676c6dcf78840ed5d1fa3645f6"
         },
         {
           "role": "child",
           "id": "task-flow/merged-delivery/real-case-own-round-after-merge",
-          "digest": "7b2f208c1c164132a5a3fb2be93a324c5a50b41739cc526aa8aec5cb08e941b8"
+          "digest": "5a76bb5d55b93483197861d946fd4008d7083f77f25fd1b7936e7bbf68ac01e9"
         },
         {
           "role": "child",
           "id": "task-flow/merged-delivery/stuck-own-round-at-start",
-          "digest": "9325f0bebf21f9aa11a126d9c336152237cac79b5b8434d3cea3de5d475d439a"
+          "digest": "9b8b47a742466b639ef3bfe52ef0144aa9e083f34ddc943dad76acf7b2900add"
         },
         {
           "role": "child",
           "id": "task-flow/merged-delivery/stuck-unpresented-pr-at-start",
-          "digest": "9741df39a72777f3316f960e94c7f21f7f014622856d94e217d8762154428471"
+          "digest": "7f6b9ab1991544ad1195f299abd3350d9b5641a45f08c7eeda855b6d3a0b9e39"
         },
         {
           "role": "child",
           "id": "task-flow/merged-delivery/two-starts-wake-once",
-          "digest": "59403475df18589f84b02a2b9aa096df729ab3b86012f0ab969a1ad8e89b4f60"
+          "digest": "b8bcbd6e964f67202b5093b1ab310770012a7807bc52b1e0ff607ba22e6491c2"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/merged-delivery/what-merged-work-lacks-goes-to-an-implementer-without-a-card",
+          "digest": "a2a511464ef633ad32804961a54573f9d9ad06696cf08dc171d7d29bf7c283dc"
         },
         {
           "role": "child",
           "id": "task-flow/merged-delivery/woken-at-start-stops-again",
-          "digest": "ab9e31f85060f8c122ca0d87cb051be408748f99f469dc4ef001dc8db2cdccbc"
+          "digest": "560c0c6fa7d376a4e321a96973a2addcab0be620595bf6995ebc469c6ee84522"
         },
         {
           "role": "parent",
@@ -72,6 +102,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "29aed454b9e6dbeb7c67531d13e1f607",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
