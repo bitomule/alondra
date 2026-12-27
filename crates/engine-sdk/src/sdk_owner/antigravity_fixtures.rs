@@ -91,7 +91,7 @@ impl Slice {
         for folder in [&worktree, &plugin] {
             std::fs::DirBuilder::new().mode(0o700).create(folder).unwrap();
         }
-        let domain = Arc::new(crate::model_fixture::open(&home).unwrap());
+        let domain = Arc::new(crate::engine_fixtures::open(&home).unwrap());
         let hosts = alondra_engine_doubles::agent_host::of(domain.ports());
         let (claude, model) = (ClaudeModel::new(&home, Arc::default()), AntigravityModel::default());
         hosts.set_serve(Models { claude: claude.clone(), #[cfg(feature = "codex")] codex: Default::default(), antigravity: model.clone() });
@@ -200,7 +200,7 @@ impl Slice {
 
     /// A second daemon on the same home, store and hosts, as one that started after the first.
     pub fn restart(&self) -> Arc<DomainRuntime> {
-        let domain = Arc::new(crate::model_fixture::open(&self.home).unwrap());
+        let domain = Arc::new(crate::engine_fixtures::open(&self.home).unwrap());
         self.hosts.provide(domain.ports());
         domain.enable_sdk(self.backend.clone());
         self.restarted.lock().unwrap().push(Arc::clone(&domain));

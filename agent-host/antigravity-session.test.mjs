@@ -1107,7 +1107,8 @@ test('a Cloud project account without a key and with a project and a location, b
 test('each assumption the fake agy marks is named inside a test that relies on it, and no test names one the fake does not mark', () => {
   const made = new Set([...readFileSync(FAKE, 'utf8').matchAll(/assume\("([^"]+)"\)/g)].map((match) => match[1]));
   const bodies = SOURCE.join('\n').split(/^(?=\s*test\()/m).slice(1);
-  const named = new Set(bodies.flatMap(namedAssumptions));
+  const engine = readFileSync(resolve('crates/engine-sdk/src/sdk_owner/antigravity_tests.rs'), 'utf8');
+  const named = new Set([...bodies.flatMap(namedAssumptions), ...namedAssumptions(engine)]);
   assert.ok(made.size > 0, 'the fake marks what it assumes where it does it');
   for (const assumption of made) assert.ok(named.has(assumption), `no test names the fake's assumption "${assumption}"`);
   for (const assumption of named) assert.ok(made.has(assumption), `a test names "${assumption}", which the fake does not mark`);

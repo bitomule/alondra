@@ -225,7 +225,7 @@ async fn a_transcript_written_from_another_folder_is_not_the_tasks_transcript() 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_folder_git_cannot_make_again_is_the_orchestrators_case_and_no_card() {
     let mut slice = Slice::new();
-    let directory = task_worktree(&slice);
+    let directory = slice.worktree.clone();
     resting_in(&mut slice, &directory).await;
     std::fs::remove_dir_all(&directory).unwrap();
     assert!(told(&slice).await.is_none(), "no card stops the task");

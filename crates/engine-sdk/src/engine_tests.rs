@@ -52,6 +52,8 @@ pub fn open_at(home: &std::path::Path, database: &std::path::Path, files: &dyn a
     let runtime = crate::engine_assembly::open_engine_at(home, database, files)?;
     #[cfg(feature = "codex")]
     alondra_provider_codex::wire(runtime.ports());
+    #[cfg(feature = "antigravity")]
+    alondra_provider_antigravity::wire(runtime.ports());
     alondra_engine_doubles::machine::wire(runtime.ports(), alondra_daemon_support::watcher::claude_home);
     alondra_engine_doubles::agent_host::wire(runtime.ports());
     alondra_engine_admission::for_tests(&runtime);
