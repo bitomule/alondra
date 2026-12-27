@@ -1,0 +1,64 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "97f3ef431e6a1d34aeebb514712c20d0",
+      "verdict": "met",
+      "evidence": [
+        "docs/captures/visual-summaries/ios-dark-es.png 69e5eac8bdce2f50e709eeb91c61be84",
+        "docs/captures/visual-summaries/ios-light-es.png 9f54dca0364e59ce056df92ba9676744",
+        "docs/captures/visual-summaries/mac-dark-es.png 5f451ac8d593ed22d8c873a2b474d0c6",
+        "docs/captures/visual-summaries/mac-light-es.png f38d8360c11b2f85f7e0bd4b25fc3d22",
+        "docs/captures/visual-summaries/tui-dark-es.png eda5a78898457a6c99f893ed109527df",
+        "docs/captures/visual-summaries/tui-light-es.png 5f3cb9783a0b93c74ff447b79e2fa2c2"
+      ],
+      "inputs": [
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "1bdd3a4ceb8d925dde7fe3be6d0ed6c3"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/visual-summaries/ios-dark-es.png",
+          "digest": "69e5eac8bdce2f50e709eeb91c61be84"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/visual-summaries/ios-light-es.png",
+          "digest": "9f54dca0364e59ce056df92ba9676744"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/visual-summaries/mac-dark-es.png",
+          "digest": "5f451ac8d593ed22d8c873a2b474d0c6"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/visual-summaries/mac-light-es.png",
+          "digest": "f38d8360c11b2f85f7e0bd4b25fc3d22"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/visual-summaries/tui-dark-es.png",
+          "digest": "eda5a78898457a6c99f893ed109527df"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/visual-summaries/tui-light-es.png",
+          "digest": "5f3cb9783a0b93c74ff447b79e2fa2c2"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "a96dfbbf4605285ddf0d4e4894693c4f"
+        },
+        {
+          "role": "method",
+          "id": "look",
+          "digest": "86b979895a4a9d2a26788ffb069ff845"
+        }
+      ]
+    }
+  ]
+}
