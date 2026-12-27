@@ -7,6 +7,9 @@
 #[path = "../../test_support.rs"]
 pub mod test_support;
 #[cfg(test)]
+#[path = "../../finished_history.rs"]
+mod finished_history;
+#[cfg(test)]
 #[path = "../../daemon-engine/src/opening.rs"]
 pub mod engine_opening;
 #[cfg(test)]
@@ -131,6 +134,9 @@ pub use service::scenario_phone;
 pub mod settings;
 mod node_tools;
 mod edit_notices;
+mod finished_work;
+#[cfg(test)]
+mod finished_work_tests;
 mod subagent_worktrees;
 pub(crate) mod spec_checks;
 pub(crate) mod spec_views;

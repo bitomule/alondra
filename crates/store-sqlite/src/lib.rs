@@ -9,6 +9,9 @@ use alondra_daemon_engine_model::options;
 #[cfg(test)]
 #[path = "../../test_support.rs"]
 mod test_support;
+#[cfg(test)]
+#[path = "../../finished_history.rs"]
+mod finished_history;
 pub mod testing;
 
 use crate::locks::Poisonable as _;
@@ -22,6 +25,7 @@ pub mod live_read_trace;
 mod owner;
 mod discarded_observations;
 mod edit_notices;
+mod finished_work;
 pub use discarded_observations::{AdapterRefusal, DiscardReason};
 pub use owner::{OwnerTransaction, Preparer, StagedOutcome};
 pub use owner::{Refuse, carried_refusal, refuse_next};
@@ -761,6 +765,7 @@ impl DomainStore {
         tx.execute_batch(MODEL_METRICS)?;
         tx.execute_batch(sdd_record::SCHEMA)?;
         tx.execute_batch(edit_notices::SCHEMA)?;
+        tx.execute_batch(finished_work::USES)?;
         model_metrics::add_routing_columns(&tx)?;
         model_metrics::add_validation_columns(&tx)?;
         model_metrics::add_turn_columns(&tx)?;

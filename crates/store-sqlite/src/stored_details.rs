@@ -37,7 +37,7 @@ impl DetailsSource for StoredDetails {
         let read = || -> anyhow::Result<TaskDetails> {
             let connection = self.open()?;
             Ok(TaskDetails {
-                cards: crate::repository::load_cards(&connection, Some(&task.0))?.into_iter().map(|(_, card)| card).collect(),
+                cards: crate::repository::load_cards(&connection, crate::repository::CardsOf::Task(&task.0))?.into_iter().map(|(_, card)| card).collect(),
                 stages: stored(&connection, "task_stages", "stages", task)?,
                 specs: stored(&connection, "task_specs", "specs", task)?,
                 validation: stored(&connection, "task_validations", "validation", task)?,

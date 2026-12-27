@@ -17,6 +17,7 @@ pub mod doctor;
 mod files;
 mod help;
 mod metrics;
+mod metrics_search;
 mod metrics_specs;
 mod provider_accounts;
 mod report_wait;

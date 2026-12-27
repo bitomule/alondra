@@ -75,6 +75,7 @@ crates/engine-ports/src/pr_images.rs	[_, _, "assets", _, uuid] if uuid_like(uuid
 crates/engine-ports/src/pr_images.rs	links.entry(uuid.to_ascii_lowercase()).or_insert(link);	format	URL host and attachment uuid normalised
 crates/engine-ports/src/uploads.rs	Path::new(name).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()	format	file extension or URL scheme
 crates/core/src/accounts.rs	if !names.insert(name.to_lowercase()) {	format	emails and account names compare without case
+crates/store-sqlite/src/finished_work.rs	project.trim().to_lowercase()	format	project names compare without case
 crates/core/src/artifact.rs	if kind == "claude.ai/artifact/" && text[..i].ends_with("claude.ai/code/") {	format	artifact URL
 crates/core/src/config.rs	let flag = |v: String| matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on");	format	flag or setting value
 crates/domain-model/src/command.rs	let host = host.trim().to_ascii_lowercase();	format	host and repository names are case-insensitive
@@ -163,6 +164,7 @@ crates/daemon-server/src/domain_api.rs	.and_then(|value| value.strip_prefix("Bea
 crates/daemon-server/src/domain_api.rs	let Some(token) = header.to_str().ok().and_then(|value| value.strip_prefix("Bearer ")) else {	security-parse	Authorization header scheme (RFC 6750)
 crates/daemon-server/src/node_tools.rs	let bearer = headers.get("authorization").and_then(|value| value.to_str().ok()).and_then(|value| value.strip_prefix("Bearer "));	security-parse	Authorization header scheme (RFC 6750)
 crates/daemon-server/src/subagent_worktrees.rs	let bearer = headers.get("authorization").and_then(|value| value.to_str().ok()).and_then(|value| value.strip_prefix("Bearer "));	security-parse	Authorization header scheme (RFC 6750)
+crates/daemon-server/src/finished_work.rs	let bearer = headers.get("authorization").and_then(|value| value.to_str().ok()).and_then(|value| value.strip_prefix("Bearer "))	security-parse	Authorization header scheme (RFC 6750)
 crates/daemon-server/src/domain_bootstrap.rs	.and_then(|value| value.strip_prefix("Bearer "));	security-parse	Authorization header scheme (RFC 6750)
 crates/daemon-server/src/domain_bootstrap.rs	let bearer=headers.get("authorization").and_then(|header|header.to_str().ok()).and_then(|header|header.strip_prefix("Bearer ")).unwrap_or_default();	security-parse	Authorization header scheme (RFC 6750)
 crates/daemon-server/src/domain_bootstrap.rs	let Some(bearer) = headers.get("authorization").and_then(|value| value.to_str().ok()).and_then(|value| value.strip_prefix("Bearer ")) else {	security-parse	Authorization header scheme (RFC 6750)
