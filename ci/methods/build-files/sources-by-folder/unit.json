@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9966b3e56b0aedd1f05c78e15b893b89",
+      "fingerprint": "6f7ebb5a681c331931435e6cd87180f3",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -18,6 +18,11 @@
         },
         {
           "role": "implementation",
+          "id": ".bazelignore",
+          "digest": "49275260538825c42d606c6de166def6"
+        },
+        {
+          "role": "implementation",
           "id": ".gitignore",
           "digest": "9d46057152eefe6a87f2895c6911b417"
         },
@@ -29,7 +34,7 @@
         {
           "role": "implementation",
           "id": "apple/BUILD.bazel",
-          "digest": "fd1b0337c60c3e1e7ae280375692e7d5"
+          "digest": "64b6bd630c2b5232c8ad82ac1a43b509"
         },
         {
           "role": "implementation",
@@ -89,7 +94,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/BUILD.bazel",
-          "digest": "a55acc34e738d5bf6d119ce8950b45e2"
+          "digest": "6d6e36ff09e08d642f883afddcb16175"
         },
         {
           "role": "implementation",
@@ -159,7 +164,7 @@
         {
           "role": "implementation",
           "id": "tools/tests/test_repo_tree_exclusions.py",
-          "digest": "a021f99ce4c1dcd2b2074349081315ce"
+          "digest": "76bdcaed75054bc38ef65b58245e11aa"
         },
         {
           "role": "meaning",
@@ -182,6 +187,11 @@
           "digest": "47622ada51e140b55733128aaf53ae01"
         }
       ]
+    },
+    {
+      "fingerprint": "9966b3e56b0aedd1f05c78e15b893b89",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "0d7b24780b95750e69ca7c82bee5e5e6",
