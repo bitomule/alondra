@@ -264,8 +264,8 @@ async fn an_edit_that_would_leave_specs_no_screen_can_show_is_refused() {
         let mut apply = Command::ApplySpecEdit { task_id: TASK.into(), expected, reading: Default::default() };
         let refused = crate::spec_checks::stamp(&*fixture.domain, &mut apply).unwrap_err();
         assert_eq!(refused.code, "specs_too_large", "approved: {approved}");
-        let size = refused.message.split_once("takes ").and_then(|(_, rest)| rest.split_once(" KB")).and_then(|(size, _)| size.parse::<usize>().ok());
-        assert!(size.is_some_and(|size| size > 700) && refused.message.contains("limit is 700 KB"), "{}", refused.message);
+        let sizes: Vec<usize> = refused.message.split(" KB").filter_map(|part| part.rsplit(' ').next()?.parse().ok()).collect();
+        assert!(matches!(sizes[..], [size, 700] if size > 700), "{}", refused.message);
         assert_eq!(task(&fixture).specs, before, "approved: {approved}");
     }
 }
