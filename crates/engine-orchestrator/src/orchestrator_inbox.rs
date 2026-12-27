@@ -579,7 +579,7 @@ fn carry_out(runtime: &dyn Runtime, state: &DomainState, step: &Step) -> bool {
             (format!("raise-{id}"), Command::RaiseProblem {
                 attachments: vec![], interaction_id: id.clone().into(), scope: Scope::Orchestrator { request_id: Some(request.clone()) },
                 body: problem.to_body(), options: vec![option(UNSPLIT_RETRY, UNSPLIT_RETRY_LABEL), option(UNSPLIT_CLOSE, UNSPLIT_CLOSE_LABEL)],
-                card: spec.cause(UNSPLIT_CAUSE),
+                card: spec.cause(&format!("{UNSPLIT_CAUSE}:{request}")),
             })
         }
         Step::Withdraw { question } => (format!("withdraw-{question}-{}", current.revision), Command::Withdraw { interaction_id: question.clone() }),

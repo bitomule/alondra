@@ -306,6 +306,22 @@ async fn every_request_of_a_handled_batch_ends_with_a_task_an_answer_or_a_questi
     assert_eq!(f.cards(UNSPLIT_PROBLEM_PREFIX), [format!("{UNSPLIT_PROBLEM_PREFIX}r-1-1")], "then it is a question to the user");
 }
 
+#[tokio::test]
+async fn each_request_left_without_a_task_keeps_its_own_question() {
+    let f = fixture();
+    let user = || Actor::User { user_id: "u".into() };
+    for id in ["r-1", "r-2"] {
+        f.run(user(), id, Command::CreateRequest { request_id: id.into(), body: format!("Do {id}"), auto_merge: false, maintenance: false, message: false });
+    }
+    for _ in 0..3 {
+        f.tick().await;
+    }
+    assert_eq!(f.prompts().len(), 2, "the requests, then their reminders, then nothing");
+    assert_eq!(f.cards(UNSPLIT_PROBLEM_PREFIX), ["r-1-1", "r-2-1"].map(|id| format!("{UNSPLIT_PROBLEM_PREFIX}{id}")));
+    let state = f.domain().state();
+    assert!(state.interactions.values().filter(|i| i.id.0.starts_with(UNSPLIT_PROBLEM_PREFIX)).all(|i| state.open(i)), "one question replaced another");
+}
+
 async fn ended(marker: &str) -> Fixture {
     let f = fixture();
     f.ask(1, &format!("{marker} Where do I put change 1?"));

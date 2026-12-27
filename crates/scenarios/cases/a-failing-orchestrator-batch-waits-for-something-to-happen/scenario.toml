@@ -174,7 +174,7 @@ screens = ["home", "request:last"]
 
 [[step.expect]]
 check = "orchestrator_starts"
-count = 10
+count = 11
 
 [[step.expect]]
 check = "view_shows"
@@ -182,5 +182,9 @@ screen = "request:last"
 text = "Stopped: Alondra's attempts keep failing"
 present = false
 
+# The orchestrator of the case makes no task: each request goes back to it once, and then each one
+# asks the user.
 [[step.expect]]
-check = "no_user_card"
+check = "view_shows"
+screen = "home"
+text = "was not turned into tasks"
