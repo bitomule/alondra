@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "5d9ff8c39083401841b6c597a0e1e579",
+      "fingerprint": "b243793454192b45a77a48661b1739f0",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -69,7 +69,7 @@
         {
           "role": "code",
           "id": "crates/daemon-server/src/spec_checks.rs",
-          "digest": "85770b555b5d3572db2689ca8c2bc686"
+          "digest": "de5a7b118a3b894a2c9ebb360ff1bf23"
         },
         {
           "role": "code",
@@ -104,7 +104,7 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/delivery_validation.rs",
-          "digest": "19be28731eaf8d6b4749ba0855c320cf"
+          "digest": "f34837c67eee03fc424621ec66fb9285"
         },
         {
           "role": "code",
@@ -164,7 +164,7 @@
         {
           "role": "code",
           "id": "crates/domain-rules/src/delivery_guard_tests.rs",
-          "digest": "db3eff0cc4135b82aca8a833776b2cf6"
+          "digest": "b6940fbd043a2fed7342e5add5e26521"
         },
         {
           "role": "code",
@@ -174,7 +174,7 @@
         {
           "role": "code",
           "id": "crates/domain-rules/src/rules/continuation_rules.rs",
-          "digest": "cbfa4e029ac96cf32f2563484a195ce4"
+          "digest": "e326a48e1b817566127f094c9c586a3d"
         },
         {
           "role": "code",
@@ -199,7 +199,7 @@
         {
           "role": "code",
           "id": "crates/domain-rules/src/rules/validation_rules.rs",
-          "digest": "3a3b1629603f23241febfbccaa73ea26"
+          "digest": "220c38ddfbe40c450516f048f71fbf9e"
         },
         {
           "role": "code",
@@ -224,7 +224,7 @@
         {
           "role": "code",
           "id": "crates/domain-rules/src/validation_tests.rs",
-          "digest": "5ba245836f5ac7f487118054bf524b05"
+          "digest": "1fa716b4a92bbbef52e2ca363fe72bc0"
         },
         {
           "role": "code",
@@ -264,7 +264,7 @@
         {
           "role": "code",
           "id": "crates/engine-kernel/src/domain_runtime.rs",
-          "digest": "e03e9e2c8b6cd81f24e40b28032920c9"
+          "digest": "6c218c6781f2f2ad9403e8cf0eaecd70"
         },
         {
           "role": "code",
@@ -289,7 +289,7 @@
         {
           "role": "code",
           "id": "crates/engine-ports/src/spec_reading.rs",
-          "digest": "617e9e3156836fde017c896319b50f90"
+          "digest": "5e4c8d32689c3c10b92a2f2daaa4b83d"
         },
         {
           "role": "code",
@@ -517,6 +517,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "5d9ff8c39083401841b6c597a0e1e579",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a5560346c73bdd3e4295543d85a3e0f4",
@@ -825,11 +830,6 @@
     },
     {
       "fingerprint": "ef49d849ad2c8ffb0b1dd46200eedaff",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "541a4d6231980aeb21865b8ec587ce4c",
       "verdict": "met",
       "evidence": []
     }
