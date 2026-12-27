@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d328f0787cfed7e76acf83667679a8d9",
+      "fingerprint": "8e11962f10a6174fb758ec0ea7efb479",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -244,9 +244,14 @@
         {
           "role": "test",
           "id": "apple/Data/Feed/Tests/ReconnectReadsTests.swift",
-          "digest": "c1a3cdd19f3925296378da5f0485dd5e"
+          "digest": "c8be9f2c873cf84032e68c92cc2ea53d"
         }
       ]
+    },
+    {
+      "fingerprint": "d328f0787cfed7e76acf83667679a8d9",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
