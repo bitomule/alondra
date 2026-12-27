@@ -35,6 +35,7 @@ low_opt_rust_test(
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
     crate_name = "alondra_engine_live",
     crate_root = "src/lib.rs",
+    compile_data = ["//crates/provider-codex:fixtures/native/current/edits-and-runs.jsonl"],
     edition = "2024",
     # Bazel test-setup resolves a relative HOME to this test's TEST_TMPDIR.
     env = {"HOME": ".", "TEST_EXECS": "/usr/bin/true"},

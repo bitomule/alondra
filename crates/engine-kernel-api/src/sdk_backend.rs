@@ -376,6 +376,7 @@ mod tests {
         }
     }
 
+    // spec: program-updates/installing/nothing-else-starts-it [unit]
     #[test]
     fn a_program_being_replaced_starts_no_host() {
         use alondra_core::program_updates::{Program, Record};
