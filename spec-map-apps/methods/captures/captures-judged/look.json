@@ -2,6 +2,77 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "21152fe617723b254bec63d932618b22",
+      "verdict": "met",
+      "evidence": [
+        "docs/captures/spec-map-apps/ios-dark-en.png 0f4a72367c75cf00ef3359fb79545571",
+        "docs/captures/spec-map-apps/ios-dark-es.png b53e7618f45a7a0abe60a228824da92a",
+        "docs/captures/spec-map-apps/ios-light-en.png deb6b75c853306b3cc36d2e1cc87ac27",
+        "docs/captures/spec-map-apps/ios-light-es.png 59d8a6317d336bf1fb4144b999a2dfda",
+        "docs/captures/spec-map-apps/mac-dark-en.png 7cb90019ffaaa1c1d23049cf0f08958d",
+        "docs/captures/spec-map-apps/mac-dark-es.png 202c35234c5d33f2d9ff86a5ac31767b",
+        "docs/captures/spec-map-apps/mac-light-en.png b2a3a4e3fcdb8debffd2056b807957ad",
+        "docs/captures/spec-map-apps/mac-light-es.png 89ca10a82b384c767947ec49e79a6501"
+      ],
+      "inputs": [
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "e4164494c198fb67ad9614ba15ad8d67"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-map-apps/ios-dark-en.png",
+          "digest": "0f4a72367c75cf00ef3359fb79545571"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-map-apps/ios-dark-es.png",
+          "digest": "b53e7618f45a7a0abe60a228824da92a"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-map-apps/ios-light-en.png",
+          "digest": "deb6b75c853306b3cc36d2e1cc87ac27"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-map-apps/ios-light-es.png",
+          "digest": "59d8a6317d336bf1fb4144b999a2dfda"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-map-apps/mac-dark-en.png",
+          "digest": "7cb90019ffaaa1c1d23049cf0f08958d"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-map-apps/mac-dark-es.png",
+          "digest": "202c35234c5d33f2d9ff86a5ac31767b"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-map-apps/mac-light-en.png",
+          "digest": "b2a3a4e3fcdb8debffd2056b807957ad"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/spec-map-apps/mac-light-es.png",
+          "digest": "89ca10a82b384c767947ec49e79a6501"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "324a3cc16e5c8fce7d98f1e1df49cebb"
+        },
+        {
+          "role": "method",
+          "id": "look",
+          "digest": "86b979895a4a9d2a26788ffb069ff845"
+        }
+      ]
+    },
+    {
       "fingerprint": "030426a0e85b58569c6520d85c3b4cac",
       "verdict": "met",
       "evidence": [
@@ -13,63 +84,6 @@
         "docs/captures/spec-map-apps/mac-dark-es.png bc8156c1c72a3b818f57edf0b6dcc794",
         "docs/captures/spec-map-apps/mac-light-en.png 88f402cbbe0efdedec55fa50780decd9",
         "docs/captures/spec-map-apps/mac-light-es.png 208d8c24e6fdcf78afed907bcdb4a8bb"
-      ],
-      "inputs": [
-        {
-          "role": "criteria",
-          "id": "rule",
-          "digest": "e4164494c198fb67ad9614ba15ad8d67"
-        },
-        {
-          "role": "evidence",
-          "id": "docs/captures/spec-map-apps/ios-dark-en.png",
-          "digest": "bf0def228059c94e4a72a0f1bb1364f6"
-        },
-        {
-          "role": "evidence",
-          "id": "docs/captures/spec-map-apps/ios-dark-es.png",
-          "digest": "4643b97d8a28732bbcaf14e19baec608"
-        },
-        {
-          "role": "evidence",
-          "id": "docs/captures/spec-map-apps/ios-light-en.png",
-          "digest": "3cdabc30a86f5efb267816b60b979d6d"
-        },
-        {
-          "role": "evidence",
-          "id": "docs/captures/spec-map-apps/ios-light-es.png",
-          "digest": "892159d1127ffde920a999fbb3ba3624"
-        },
-        {
-          "role": "evidence",
-          "id": "docs/captures/spec-map-apps/mac-dark-en.png",
-          "digest": "db8792874df018246da236d6adbb3d40"
-        },
-        {
-          "role": "evidence",
-          "id": "docs/captures/spec-map-apps/mac-dark-es.png",
-          "digest": "bc8156c1c72a3b818f57edf0b6dcc794"
-        },
-        {
-          "role": "evidence",
-          "id": "docs/captures/spec-map-apps/mac-light-en.png",
-          "digest": "88f402cbbe0efdedec55fa50780decd9"
-        },
-        {
-          "role": "evidence",
-          "id": "docs/captures/spec-map-apps/mac-light-es.png",
-          "digest": "208d8c24e6fdcf78afed907bcdb4a8bb"
-        },
-        {
-          "role": "meaning",
-          "id": "rule",
-          "digest": "970aaca692097539e17efbb7dc0ca238"
-        },
-        {
-          "role": "method",
-          "id": "look",
-          "digest": "86b979895a4a9d2a26788ffb069ff845"
-        }
       ]
     }
   ]
