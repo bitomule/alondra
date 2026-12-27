@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "64a4f8a18f466764cab675d76d93b5bd",
+      "fingerprint": "06a28d2211ac55c0837d5e2a8a24276f",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -32,11 +32,21 @@
           "digest": "f2e43b23c91911d5cce6877a010a65d6a38be91f9a6c09330be1c17c2d5d971b"
         },
         {
+          "role": "child",
+          "id": "phone-connection/saved-data/the-mark-goes-over-a-queue-opened-from-a-notification",
+          "digest": "7459d1439fe1f30daa45a0d2c60e17ebbd29ebf485d108d9ffd03e3f648db089"
+        },
+        {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "64a4f8a18f466764cab675d76d93b5bd",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
