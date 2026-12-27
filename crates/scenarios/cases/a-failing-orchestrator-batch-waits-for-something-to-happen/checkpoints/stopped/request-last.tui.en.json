@@ -47,7 +47,7 @@
             {
               "attachments": false,
               "enabled": true,
-              "id": "orch_retry:orchestrator@<revision>~c70a1e95-e31a-40e8-8c49-fcda32668e03",
+              "id": "orch_retry:orchestrator@<revision>~<run>",
               "input": {
                 "kind": "none"
               },
