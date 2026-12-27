@@ -283,6 +283,18 @@ async fn a_pull_request_that_merging_moves_onto_the_default_branch_is_judged_the
     }
 }
 
+// spec: branch-update/delivered-pr/unusable-worktree-keeps-the-conflict [unit]
+#[tokio::test]
+async fn a_conflict_stays_while_the_tasks_worktree_has_changes_or_is_at_another_commit() {
+    use alondra_engine_ports::branch_refresh::{DIRTY_WORKTREE, WORKTREE_ELSEWHERE};
+    for unusable in [DIRTY_WORKTREE, WORKTREE_ELSEWHERE] {
+        let (_home, domain, github) = presented("unusable", false);
+        let (verdict, asked) = accepting(&domain, &github, "pr", vec![Planned::Unavailable(unusable.into())]).await;
+        assert_eq!((verdict, asked.iter().map(|request| request.released).collect::<Vec<_>>()), (conflicts(), vec![false]), "{unusable}");
+    }
+}
+
+// spec: branch-update/delivered-pr/unusable-worktree-keeps-the-conflict [unit]
 #[tokio::test]
 async fn a_conflict_stays_when_the_tasks_folder_is_gone_and_alondra_did_not_release_it() {
     let (_home, domain, github) = presented("folder-gone", false);
@@ -509,6 +521,51 @@ async fn an_update_another_caller_is_pushing_is_neither_dropped_nor_started_agai
     assert_eq!(refresh_state(&world), Some(BranchRefreshState::Planned));
     drop(pushing);
     assert!(world.domain.ports().branch_update_claims().claim(&pr.id).is_some());
+}
+
+/// Whether the worktree of task `t` is kept for its pull request.
+fn keeps_folder(domain: &DomainRuntime) -> bool {
+    domain.ports().branch_update_claims().use_worktree(&domain.state().unwrap(), &"t".into())
+}
+
+/// Builds the update and notes whether the folder was kept meanwhile.
+struct NotesTheFolder { domain: Arc<DomainRuntime>, kept: std::sync::Mutex<Vec<bool>> }
+
+impl BranchRefresher for NotesTheFolder {
+    fn plan(&self, _: &RefreshRequest) -> Planned {
+        self.kept.lock().unwrap().push(keeps_folder(&self.domain));
+        builds_pushed()
+    }
+    fn publish(&self, _: &RefreshRequest, _: &Refresh) -> Result<(), String> {
+        self.kept.lock().unwrap().push(keeps_folder(&self.domain));
+        Ok(())
+    }
+    fn remote_head(&self, _: &std::path::Path, _: &str) -> Result<Option<String>, String> { Ok(Some(PUSHED.into())) }
+    fn expired(&self, _: &std::path::Path, _: &str) -> Result<Owed, String> { Ok(Owed::default()) }
+}
+
+// spec: task-close/idle-worktree-release/branch-update-keeps-folder [unit]
+#[tokio::test]
+async fn the_folder_is_kept_from_the_plan_of_an_update_until_github_reports_its_head() {
+    let world = conflicting("keeps-folder");
+    let git = Arc::new(NotesTheFolder { domain: world.domain.clone(), kept: Default::default() });
+    world.domain.ports().provide::<dyn BranchRefresher>(git.clone());
+    assert!(!keeps_folder(&world.domain));
+    let mut merger = now();
+
+    rounds(&world, &mut merger, 1).await;
+    assert_eq!(*git.kept.lock().unwrap(), [true, true], "while it is built and pushed");
+    assert!(keeps_folder(&world.domain), "pushed, and GitHub still reports the head before it");
+    rounds(&world, &mut now(), 1).await;
+    assert!(keeps_folder(&world.domain), "a restart does not let it go");
+
+    report(&world.github, PUSHED, MergeState::Clean);
+    rounds(&world, &mut merger, 1).await;
+    assert_eq!(refresh_state(&world), Some(BranchRefreshState::Pushed));
+    assert!(keeps_folder(&world.domain), "reported, and what the ledger lacks there is not read yet");
+    rounds(&world, &mut merger, 1).await;
+    assert_eq!(refresh_state(&world), Some(BranchRefreshState::Settled));
+    assert!(!keeps_folder(&world.domain));
 }
 
 // spec: branch-update/delivered-pr/other-base-goes-back-as-before [unit]

@@ -191,10 +191,8 @@ async fn update<G: PrMerger + ?Sized>(domain: &dyn Runtime, github: &G, pr: &Pul
     let mut state = domain.state();
     let own = |state: &DomainState| domain.ports().spec_worktrees().and_then(|port| port.own(state, &pr.task_id));
     let mut worktree = own(&state);
-    if worktree.is_none() && released_while_idle(&state, pr) && status.merge_state == MergeState::Conflicting {
-        if let Err(error) = alondra_engine_ports::task_worktrees::of(domain.ports()).restore_idle(domain, &pr.task_id).await {
-            log!("the folder of {} was not made again to update {}: {error:#}", pr.task_id, pr.id);
-        }
+    if status.merge_state == MergeState::Conflicting {
+        make_folder_again(domain, pr).await;
         state = domain.state();
         worktree = own(&state);
     }
@@ -211,6 +209,29 @@ async fn update<G: PrMerger + ?Sized>(domain: &dyn Runtime, github: &G, pr: &Pul
         Ok(Err(_)) | Err(_) => return declined("planning the update did not finish"),
     };
     publish_recorded(domain, github, pr, &refresher, request, refresh).await.map(Restack::Done)
+}
+
+/// Makes again the folder of the task of `pr` when Alondra released it, once a release under way ended.
+pub(crate) async fn make_folder_again(domain: &dyn Runtime, pr: &PullRequest) {
+    let Some(worktrees) = domain.ports().port::<dyn alondra_engine_ports::task_worktrees::TaskWorktrees>() else { return };
+    if let Err(error) = worktrees.restore_idle(domain, &pr.task_id).await {
+        log!("the folder of {} was not made again to work on {}: {error:#}", pr.task_id, pr.id);
+    }
+}
+
+/// What the ledger still lacks at the head Alondra's own update left `pr` at, when the folder of its
+/// task went before that was settled, as after a restart. `None` when there is no such head or folder
+/// gone, or when the pull request conflicts, which needs another update first.
+pub(crate) async fn left_by_the_update(domain: &dyn Runtime, pr: &PullRequest, status: &Status) -> Option<Outcome> {
+    let state = domain.state();
+    let updated = state.branch_refreshes.get(&pr.id).is_some_and(|refresh| refresh.state == BranchRefreshState::Settled && refresh.to_head == pr.head);
+    if !updated || status.head != pr.head || status.merge_state == MergeState::Conflicting || domain.ports().spec_worktrees()?.own(&state, &pr.task_id).is_some() {
+        return None;
+    }
+    Some(match owed_at(domain, &state, &pr.id, &pr.head, true).await {
+        Outcome::Settled { head, owed, .. } => Outcome::Settled { head, updated: !owed.is_empty(), owed },
+        outcome => outcome,
+    })
 }
 
 /// Records the update `from` the head `pr` is at `to` `refresh.new_head`, pushes it and, once GitHub

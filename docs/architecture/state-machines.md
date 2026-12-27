@@ -6322,8 +6322,8 @@ truth = ["sqlite:task_worktree_records", "sqlite:task_worktrees", "sqlite:task_u
   `command_runs`, its journal and the outbox, and asked again right before the deletion). It is refused as well
   while approved specs are owed to that folder, and while another program locks it with `git worktree lock`: its
   record stays open, and the next look (the task comes to wait again, or the daemon starts) releases it once the lock
-  is gone. Nor does it go while Alondra brings the task's pull request up to date in it
-  (`crates/engine-ports/src/branch_refresh.rs::updating`): that look does not count, and the next pass of the closer releases it. The release stops if the
+  is gone. Nor does it go while Alondra updates the task's pull request or runs the tests that left expired in it
+  (`crates/engine-ports/src/branch_refresh.rs::use_worktree`): that look does not count, and the next pass of the closer releases it. The release stops if the
   task's execution changes while git is read. The branch it was on is recorded first,
   the folder goes, the branch stays, and the log names the folder, the task and the reason. What a deletion cut short
   left is deleted by the next one. `idle_worktrees::restore` makes the folder again at the same path on that branch,
@@ -6331,6 +6331,7 @@ truth = ["sqlite:task_worktree_records", "sqlite:task_worktrees", "sqlite:task_u
   (`crates/engine-sdk/src/sdk_owner/session_recovery.rs::before_launch`, `crates/engine-sdk/src/sdk_owner.rs::restore_released`,
   `crates/engine-sdk/src/spec_writes.rs::restore_folders` before the approved specs of a resting task are written,
   `crates/engine-github/src/branch_refresh_flow.rs::update` before a pull request that conflicts is brought up to date,
+  `crates/engine-github/src/domain_merges.rs::start_job` before the tests an update left expired run,
   `crates/daemon-engine/src/domain_orchestrator_tools.rs::launch_guarded`), and records it again with
   `RecordTaskWorktree` (`end` back to None). The close moves it to `Removed`. A release and a restore never
   interleave: both hold `crates/engine-worktrees/src/idle_worktrees.rs::IDLE_WORKTREES`. The tasks already looked at are kept in memory only
@@ -6530,7 +6531,9 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
   A replay writes `refs/remotes/alondra-replaced/<head>` before it pushes, so a stop in between never leaves the
   published commits counted as unpushed work.
 - **Released folder**: the folder Alondra released while the task waited is made again (`restore_idle`) to update a pull request
-  that conflicts, and stays while the update runs (`branch_update_claims`).
+  that conflicts, or to run the tests an update left expired (`start_job`), and stays while an update is being built, while its
+  record is live, also after a restart, and while those tests run (`Claims::use_worktree`). Without a folder those tests cannot
+  run, and the pull request goes back to the node (`left_by_the_update` tells what is owed once the folder is gone).
 
 ### Findings
 

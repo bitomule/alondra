@@ -10,7 +10,7 @@
 use alondra_daemon_support::locks::Poisonable as _;
 use alondra_core::clock;
 use alondra_core::clock::Instant;
-use crate::branch_refresh_flow::{Restack, bring_up_to_date, hand_back_expired, hand_back_tests, observe_status, read_new_head, recorded, restack_onto};
+use crate::branch_refresh_flow::{Restack, bring_up_to_date, hand_back_expired, hand_back_tests, left_by_the_update, make_folder_again, observe_status, read_new_head, recorded, restack_onto};
 use crate::merge_queue::{Runs, Touched, touched};
 use alondra_engine_ports::branch_refresh::{Outcome, Owed};
 use alondra_engine_ports::suite_runs::{FailedTest, Ran, RunRequest, SuiteRuns, Unmet};
@@ -780,11 +780,17 @@ impl Merger {
         if let Some(step) = self.job_running(domain, item, status).await? {
             return Ok(Some(step));
         }
-        let queued = self.touched.get(&(item.pr.id.clone(), item.head.clone())).is_some_and(|changes| changes.queued);
-        if !queued && domain.state().live_refresh(&item.pr.id).is_none() && status.merge_state != MergeState::Conflicting {
-            return Ok(None);
-        }
-        match bring_up_to_date(domain, github, &item.pr, status).await? {
+        let outcome = match left_by_the_update(domain, &item.pr, status).await {
+            Some(outcome) => outcome,
+            None => {
+                let queued = self.touched.get(&(item.pr.id.clone(), item.head.clone())).is_some_and(|changes| changes.queued);
+                if !queued && domain.state().live_refresh(&item.pr.id).is_none() && status.merge_state != MergeState::Conflicting {
+                    return Ok(None);
+                }
+                bring_up_to_date(domain, github, &item.pr, status).await?
+            }
+        };
+        match outcome {
             Outcome::Declined(reason) => {
                 log!("{} was not brought up to date: {reason}", item.pr.id);
                 Ok(None)
@@ -796,7 +802,7 @@ impl Merger {
                 Ok(Some(Step::Settled))
             }
             Outcome::Settled { head, updated, owed } => {
-                let step = self.owed_at(domain, item, status, head, updated, owed)?;
+                let step = self.owed_at(domain, item, status, head, updated, owed).await?;
                 if step.is_none() {
                     read_new_head(domain, &item.pr.id).await;
                 }
@@ -807,7 +813,7 @@ impl Merger {
 
     /// What the ledger lacks at `head`, where the PR now is: nothing lets the merge go on; tests are
     /// run by Alondra, results the remote lacks are shared again, and the rest goes back to the node.
-    fn owed_at(&mut self, domain: &dyn Runtime, item: &Due, status: &Status, head: String, updated: bool, owed: Owed) -> Result<Option<Step>> {
+    async fn owed_at(&mut self, domain: &dyn Runtime, item: &Due, status: &Status, head: String, updated: bool, owed: Owed) -> Result<Option<Step>> {
         let pr = &item.pr;
         if owed.is_empty() {
             if updated {
@@ -825,13 +831,13 @@ impl Merger {
                 return Ok(Some(Step::Settled));
             }
             log!("running the tests {} lacks at {head}: {}", pr.id, owed.tests.join(", "));
-            return Ok(self.start_job(domain, item, head, |runner, request| runner.run(request)));
+            return self.start_job(domain, item, &status.base, head, |runner, request| runner.run(request)).await;
         }
         if !owed.unshared.is_empty() {
             let (tries, why) = self.unshared.entry(key).or_default();
             *tries += 1;
             if *tries < SHARE_TRIES {
-                return Ok(self.start_job(domain, item, head, |runner, request| runner.share(request)));
+                return self.start_job(domain, item, &status.base, head, |runner, request| runner.share(request)).await;
             }
             let why = why.clone().unwrap_or_else(|| "the remote's ledger does not hold them".into());
             self.clear_action(domain, pr);
@@ -844,17 +850,26 @@ impl Merger {
         Ok(Some(Step::Settled))
     }
 
-    /// Runs `job` in the task's own worktree in the background; `None` when Alondra cannot.
-    fn start_job(&mut self, domain: &dyn Runtime, item: &Due, head: String, job: fn(&dyn SuiteRuns, &RunRequest) -> Ran) -> Option<Step> {
+    /// Runs `job` in the task's own worktree in the background, made again when Alondra released it
+    /// and kept until the job ends; without one the pull request goes back to its node. What the pull
+    /// request changes is read again after it, as it could not be told with the folder gone. `None`
+    /// when Alondra has no way to run tests.
+    async fn start_job(&mut self, domain: &dyn Runtime, item: &Due, base: &str, head: String, job: fn(&dyn SuiteRuns, &RunRequest) -> Ran) -> Result<Option<Step>> {
         let pr = &item.pr;
-        let runner = domain.ports().suite_runs();
-        let worktree = domain.ports().spec_worktrees().and_then(|port| port.own(&domain.state(), &pr.task_id));
-        let (Some(runner), Some(worktree)) = (runner, worktree) else {
-            log!("{} lacks results at {head}, and Alondra cannot run them in a worktree of its own", pr.id);
-            return None;
+        let Some(runner) = domain.ports().suite_runs() else {
+            log!("{} lacks results at {head}, and Alondra has no way to run them", pr.id);
+            return Ok(None);
         };
-        self.runs.start(&pr.id, runner, RunRequest { worktree, head }, job);
-        Some(Step::Wait)
+        let in_worktree = domain.ports().branch_update_claims().job(&pr.id);
+        make_folder_again(domain, pr).await;
+        self.touched.remove(&(pr.id.clone(), head.clone()));
+        let Some(worktree) = domain.ports().spec_worktrees().and_then(|port| port.own(&domain.state(), &pr.task_id)) else {
+            self.clear_action(domain, pr);
+            hand_back_tests(domain, &pr.id, &head, &format!("Alondra could not run the tests left after its branch was brought up to date with {base}: the task has no worktree."))?;
+            return Ok(Some(Step::Settled));
+        };
+        self.runs.start(&pr.id, runner, RunRequest { worktree, head }, in_worktree, job);
+        Ok(Some(Step::Wait))
     }
 
     /// The job of a PR: it waits while it runs; a test that did not pass goes back to the node, and

@@ -10,6 +10,7 @@
 //! at on a later round.
 use alondra_core::clock;
 use alondra_domain_model::PrId;
+use alondra_engine_ports::branch_refresh::Job;
 use alondra_engine_ports::probata_reading::ProbataChanges;
 use alondra_engine_ports::suite_runs::{Ran, RunRequest, SuiteRuns};
 use std::collections::{BTreeMap, BTreeSet};
@@ -73,13 +74,15 @@ impl Running {
 }
 
 impl Runs {
-    /// Starts `job` for the head of `request`; it begins when no other one runs.
-    pub fn start(&mut self, pr: &PrId, runner: Arc<dyn SuiteRuns>, request: RunRequest, job: fn(&dyn SuiteRuns, &RunRequest) -> Ran) {
+    /// Starts `job` for the head of `request`; it begins when no other one runs. `in_worktree` keeps
+    /// the worktree of `request` until it ended.
+    pub fn start(&mut self, pr: &PrId, runner: Arc<dyn SuiteRuns>, request: RunRequest, in_worktree: Job, job: fn(&dyn SuiteRuns, &RunRequest) -> Ran) {
         let gate = self.gate.clone();
         let head = request.head.clone();
         let abandoned = Arc::new(AtomicBool::new(false));
         let wanted = abandoned.clone();
         let running = clock::spawn_blocking(move || {
+            let _in_worktree = in_worktree;
             let _one_at_a_time = gate.lock().unwrap_or_else(PoisonError::into_inner);
             if wanted.load(Ordering::SeqCst) {
                 return Ran::Tested(vec![]);

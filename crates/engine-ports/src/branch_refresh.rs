@@ -101,23 +101,53 @@ impl Owed {
 }
 
 /// A record of an update that one caller planned is another's to drop while it is being pushed,
-/// so each pull request is updated by whoever claimed it.
+/// so each pull request is updated by whoever claimed it. The jobs of the merge queue that run in the
+/// task's worktree are counted here too, as the worktree stays for both.
 #[derive(Default)]
-pub struct Claims(std::sync::Mutex<std::collections::BTreeSet<alondra_domain_model::PrId>>);
+pub struct Claims {
+    updating: std::sync::Mutex<std::collections::BTreeSet<alondra_domain_model::PrId>>,
+    jobs: std::sync::Arc<Jobs>,
+}
+
+type Jobs = std::sync::Mutex<std::collections::BTreeMap<alondra_domain_model::PrId, usize>>;
 
 impl Claims {
     pub fn claim(&self, pr: &alondra_domain_model::PrId) -> Option<Claim<'_>> {
-        let free = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(pr.clone());
+        let free = self.updating.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(pr.clone());
         free.then(|| Claim { claims: self, pr: pr.clone() })
     }
 
-    pub fn claimed(&self, pr: &alondra_domain_model::PrId) -> bool {
-        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains(pr)
+    /// Counts a job that runs for `pr` in its task's worktree until what it returns is dropped.
+    pub fn job(&self, pr: &alondra_domain_model::PrId) -> Job {
+        *self.jobs.lock().unwrap_or_else(std::sync::PoisonError::into_inner).entry(pr.clone()).or_default() += 1;
+        Job { jobs: self.jobs.clone(), pr: pr.clone() }
     }
 
-    /// Whether Alondra is bringing a pull request of `task` up to date, which it does in its worktree.
-    pub fn updating(&self, state: &alondra_domain_model::DomainState, task: &alondra_domain_model::TaskId) -> bool {
-        state.pull_requests.values().any(|pr| pr.task_id == *task && self.claimed(&pr.id))
+    /// Whether Alondra works on a pull request of `task` in its worktree: it is building or pushing an
+    /// update, one is recorded that has not ended, also after a restart, or a job runs there.
+    pub fn use_worktree(&self, state: &alondra_domain_model::DomainState, task: &alondra_domain_model::TaskId) -> bool {
+        state.pull_requests.values().filter(|pr| pr.task_id == *task).any(|pr| {
+            state.live_refresh(&pr.id).is_some()
+                || self.updating.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains(&pr.id)
+                || self.jobs.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains_key(&pr.id)
+        })
+    }
+}
+
+pub struct Job {
+    jobs: std::sync::Arc<Jobs>,
+    pr: alondra_domain_model::PrId,
+}
+
+impl Drop for Job {
+    fn drop(&mut self) {
+        let mut jobs = self.jobs.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(count) = jobs.get_mut(&self.pr) {
+            *count -= 1;
+            if *count == 0 {
+                jobs.remove(&self.pr);
+            }
+        }
     }
 }
 
@@ -128,6 +158,6 @@ pub struct Claim<'a> {
 
 impl Drop for Claim<'_> {
     fn drop(&mut self) {
-        self.claims.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&self.pr);
+        self.claims.updating.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&self.pr);
     }
 }

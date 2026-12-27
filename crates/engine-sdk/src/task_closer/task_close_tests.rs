@@ -1546,23 +1546,47 @@ async fn a_paused_node_keeps_its_worktree_until_it_was_told_how_its_command_ende
 async fn a_worktree_where_alondra_brings_a_pull_request_up_to_date_stays_until_the_update_ends() {
     use crate::engine_fixtures::sdk_node_fixture::{SDK_TASK, run};
     crate::engine_tests::wired();
-    let mut node = crate::engine_fixtures::sdk_node_fixture::SdkNode::working_in_task_worktree();
-    run(&node.domain, Actor::Agent { agent_id: alondra_domain_model::AgentId(node.agent()) }, Command::RegisterPr { task_id: SDK_TASK.into(), pr_id: "pr".into(), host: "github.com".into(),
-        repository: "owner/repo".into(), number: 7, head: "1".repeat(40), base: "main".into(), branch: None, allowed_methods: vec![MergeMethod::Squash], worktree: None });
-    node.hand_to_daemon().await;
-    let dir = node.worktree();
-    let updating = node.domain.ports().branch_update_claims().claim(&"pr".into()).unwrap();
-    pause_for(&node, PauseReason::ByUser).await;
-    let mut seen = Default::default();
-    assert_eq!(node.domain.engine().release_waiting_worktrees(&mut seen, true).await, (0, 0));
-    assert!(dir.join(".git").is_file());
-    assert_eq!(idle_end(&node), Some(None));
+    #[derive(Debug, Clone, Copy)]
+    enum Work { Building, PushedUnreported, StoppedBeforeSettling, Tests }
+    let (old, new) = ("1".repeat(40), "2".repeat(40));
+    for work in [Work::Building, Work::PushedUnreported, Work::StoppedBeforeSettling, Work::Tests] {
+        let mut node = crate::engine_fixtures::sdk_node_fixture::SdkNode::working_in_task_worktree();
+        run(&node.domain, Actor::Agent { agent_id: alondra_domain_model::AgentId(node.agent()) }, Command::RegisterPr { task_id: SDK_TASK.into(), pr_id: "pr".into(), host: "github.com".into(),
+            repository: "owner/repo".into(), number: 7, head: old.clone(), base: "main".into(), branch: None, allowed_methods: vec![MergeMethod::Squash], worktree: None });
+        node.hand_to_daemon().await;
+        let dir = node.worktree();
+        let system = |command| node.domain.execute_system_command(command).unwrap();
+        let reported = || system(Command::ObservePrState { pr_id: "pr".into(), head: new.clone(), base: "main".into(), state: PrState::Open, merged_head: None });
+        let claims = node.domain.ports().branch_update_claims();
+        let (mut building, mut tests) = (None, None);
+        match work {
+            Work::Building => building = claims.claim(&"pr".into()),
+            Work::Tests => tests = Some(claims.job(&"pr".into())),
+            Work::PushedUnreported | Work::StoppedBeforeSettling => {
+                system(Command::RecordBranchRefresh { pr_id: "pr".into(), from_head: old.clone(), to_head: new.clone() });
+            }
+        }
+        if matches!(work, Work::StoppedBeforeSettling) {
+            reported();
+        }
+        pause_for(&node, PauseReason::ByUser).await;
+        let mut seen = Default::default();
+        assert_eq!(node.domain.engine().release_waiting_worktrees(&mut seen, true).await, (0, 0), "{work:?}");
+        assert!(dir.join(".git").is_file(), "{work:?}");
+        assert_eq!(idle_end(&node), Some(None), "{work:?}");
 
-    drop(updating);
-    assert_eq!(node.domain.engine().release_waiting_worktrees(&mut seen, true).await.0, 1, "the look during the update does not count as its look");
-    assert!(!dir.exists());
-    assert_eq!(idle_end(&node), Some(Some(WorktreeEnd::ReleasedWhileIdle)));
-    node.domain.stop_sdk_owners();
+        drop((building, tests));
+        if matches!(work, Work::PushedUnreported) {
+            reported();
+        }
+        if matches!(work, Work::PushedUnreported | Work::StoppedBeforeSettling) {
+            system(Command::SettleBranchRefresh { pr_id: "pr".into() });
+        }
+        assert_eq!(node.domain.engine().release_waiting_worktrees(&mut seen, true).await.0, 1, "{work:?}: the look during the work does not count as its look");
+        assert!(!dir.exists(), "{work:?}");
+        assert_eq!(idle_end(&node), Some(Some(WorktreeEnd::ReleasedWhileIdle)), "{work:?}");
+        node.domain.stop_sdk_owners();
+    }
 }
 
 // spec: task-close/idle-worktree-release/release-is-logged [unit]

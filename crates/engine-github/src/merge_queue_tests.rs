@@ -60,7 +60,7 @@ impl SpecWorktrees for Worktrees {
         let released = state.tasks[task].worktrees.values().any(|worktree| worktree.end.is_some());
         (!released && !self.missing.load(Ordering::SeqCst)).then_some(path)
     }
-    fn repository(&self, _: &DomainState, _: &TaskId) -> Option<PathBuf> { unimplemented!() }
+    fn repository(&self, _: &DomainState, task: &TaskId) -> Option<PathBuf> { Some(worktree_of(&task.to_string())) }
     fn all(&self, _: &DomainState, _: &TaskId) -> Vec<PathBuf> { vec![] }
     fn head(&self, _: &Path) -> Result<SpecSource, String> { unimplemented!() }
     fn base(&self, _: &Path) -> Result<SpecSource, String> { unimplemented!() }
@@ -919,6 +919,79 @@ async fn after_a_restart_in_the_middle_of_a_run_the_tests_run_again_and_the_merg
     assert_eq!(world.merged(), [(7, UPDATED.to_owned())]);
 }
 
+/// Pull request 7 at the head Alondra's update left it at, with a test to run there, after the daemon
+/// stopped in the middle of that test and released the folder of its task as it started.
+async fn stopped_during_a_run(gate: Arc<Gate>) -> World {
+    let world = world(Some(gate), Duration::ZERO);
+    world.first(&[BILLING]);
+    world.accept_first();
+    world.update_to("t", UPDATED);
+    world.git.owes("t", UPDATED, owes_test(UNIT));
+    world.suites.ends("t", passed(), Owed::default());
+    world.suites.ends("t", passed(), Owed::default());
+    let mut before = now();
+    until(&world, &mut before, |world| world.suites.requests().len() == 1).await;
+    release_worktree(&world);
+    world
+}
+
+// spec: merge-queue/expired-suites/released-worktree-is-made-again-to-run-them [unit]
+#[tokio::test]
+async fn a_folder_released_before_its_tests_ran_is_made_again_to_run_them() {
+    let gate = open_gate();
+    let world = stopped_during_a_run(gate.clone()).await;
+    let ends = |world: &World| world.domain.state().unwrap().tasks[&TaskId::from("t")].worktrees.values().map(|worktree| worktree.end).collect::<Vec<_>>();
+    assert_eq!(ends(&world), [Some(WorktreeEnd::ReleasedWhileIdle)]);
+    let mut after = now();
+
+    rounds(&world, &mut after, 1).await;
+    assert_eq!(ends(&world), [None], "the folder is back before the test runs");
+    assert!(world.merged().is_empty());
+    gate.open();
+    until(&world, &mut after, |world| !world.merged().is_empty()).await;
+
+    assert_eq!(world.suites.requests(), [request_of("t", UPDATED), request_of("t", UPDATED)]);
+    assert_eq!(world.merged(), [(7, UPDATED.to_owned())]);
+    assert_only_told_to_clean_up(&world);
+}
+
+// spec: merge-queue/expired-suites/no-worktree-goes-back [unit]
+#[tokio::test]
+async fn expired_tests_with_no_folder_to_run_in_go_back_to_the_node() {
+    let gate = open_gate();
+    let world = stopped_during_a_run(gate.clone()).await;
+    world.worktrees.missing.store(true, Ordering::SeqCst);
+
+    rounds(&world, &mut now(), 2).await;
+    gate.open();
+
+    let handed_back = feedback(&world.domain);
+    assert_eq!(handed_back.len(), 1, "{handed_back:?}");
+    assert!(handed_back[0].contains("could not run the tests") && handed_back[0].contains("the task has no worktree"), "{}", handed_back[0]);
+    assert!(world.merged().is_empty());
+    assert_eq!(world.suites.requests().len(), 1, "only the run the daemon stopped in");
+}
+
+// spec: task-close/idle-worktree-release/branch-update-keeps-folder [unit]
+#[tokio::test]
+async fn the_folder_is_kept_while_the_tests_an_update_left_expired_run() {
+    let gate = open_gate();
+    let world = world(Some(gate.clone()), Duration::ZERO);
+    world.first(&[BILLING]);
+    world.accept_first();
+    world.update_to("t", UPDATED);
+    world.git.owes("t", UPDATED, owes_test(UNIT));
+    world.suites.ends("t", passed(), Owed::default());
+    let kept = |world: &World| world.domain.ports().branch_update_claims().use_worktree(&world.domain.state().unwrap(), &"t".into());
+    let mut merger = now();
+    until(&world, &mut merger, |world| world.suites.requests().len() == 1).await;
+    assert!(world.domain.state().unwrap().live_refresh(&PrId::from("pr")).is_none(), "the update itself ended");
+    assert!(kept(&world));
+    gate.open();
+    until(&world, &mut merger, |world| !world.merged().is_empty()).await;
+    assert!(!kept(&world));
+}
+
 fn request_of(task: &str, head: &str) -> RunRequest {
     RunRequest { worktree: worktree_of(task), head: head.into() }
 }
@@ -930,16 +1003,17 @@ async fn a_run_still_waiting_for_the_machine_never_starts_once_its_pull_request_
     let git = Arc::new(Git { github: Arc::new(FakeGithub::new()), events: events.clone(), state: Mutex::default() });
     let suites = Arc::new(Suites::new(git, events, Some(gate.clone()), Duration::ZERO));
     let mut runs = crate::merge_queue::Runs::default();
+    let claims = alondra_engine_ports::branch_refresh::Claims::default();
     let (first, second, third) = (PrId::from("pr7"), PrId::from("pr8"), PrId::from("pr9"));
     let run: fn(&dyn SuiteRuns, &RunRequest) -> Ran = |runner, request| runner.run(request);
-    runs.start(&first, suites.clone(), request_of("t", UPDATED), run);
+    runs.start(&first, suites.clone(), request_of("t", UPDATED), claims.job(&first), run);
     while suites.requests().is_empty() {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
-    runs.start(&second, suites.clone(), request_of("t8", SECOND_UPDATED), run);
+    runs.start(&second, suites.clone(), request_of("t8", SECOND_UPDATED), claims.job(&second), run);
     runs.forget(&second);
     gate.open();
-    runs.start(&third, suites.clone(), request_of("t9", OTHER), run);
+    runs.start(&third, suites.clone(), request_of("t9", OTHER), claims.job(&third), run);
 
     for pr in [&first, &third] {
         while runs.ended(pr).await.is_none() {
