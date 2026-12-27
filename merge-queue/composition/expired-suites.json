@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "1bc2b8fba261562937c65cac0d564043",
-      "verdict": "unmet",
+      "fingerprint": "79837850b0d7909b27c328a7b587cb9a",
+      "verdict": "met",
       "evidence": [],
       "inputs": [
         {
@@ -28,6 +28,11 @@
         },
         {
           "role": "child",
+          "id": "merge-queue/expired-suites/no-worktree-goes-back",
+          "digest": "444a84cada7e985f0d9372d369689266c779f67d116585294cc91fd550810764"
+        },
+        {
+          "role": "child",
           "id": "merge-queue/expired-suites/one-suite-command-at-a-time",
           "digest": "e63b26a85245b34b4692e275c04370630b9ae58b4a3f4034cef265767eb2569b"
         },
@@ -35,6 +40,11 @@
           "role": "child",
           "id": "merge-queue/expired-suites/only-expired-suites-run",
           "digest": "049cd393a13d450a720bd459e7328f6193d772c8bf2a3e2b6d95c33e8f0d1377"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/expired-suites/released-worktree-is-made-again-to-run-them",
+          "digest": "3eca7624447811a8290e5ce239100be05696bb25b06c9fa96ae193f22b2a4e85"
         },
         {
           "role": "child",
@@ -67,6 +77,11 @@
           "digest": "6ca8861bc667d7d85d50d30794b33c7ae18253ef04e4d2b9c9a3fdc652002550"
         }
       ]
+    },
+    {
+      "fingerprint": "1bc2b8fba261562937c65cac0d564043",
+      "verdict": "unmet",
+      "evidence": []
     },
     {
       "fingerprint": "b85c29dff7dc80b306c0ab4363f4acab",
