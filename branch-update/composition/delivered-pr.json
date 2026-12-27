@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "3918fc308507140bec0b5e76bd5e760d",
+      "fingerprint": "01d11acd3a0c0f9f038a1c77fefb7cdf",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -38,6 +38,11 @@
         },
         {
           "role": "child",
+          "id": "branch-update/delivered-pr/merge-answer-about-another-base-is-left-out",
+          "digest": "36251f6ef7d724c1b1d0ae17a1c45ed44bffebfd245ae556ea6ba49d938da1a5"
+        },
+        {
+          "role": "child",
           "id": "branch-update/delivered-pr/other-base-goes-back-as-before",
           "digest": "fcc0caac954c2a3e6f063e8258c0688b1674fe63ec846f7f7d1b8dca39a54d51"
         },
@@ -62,11 +67,26 @@
           "digest": "38d0b178af47372ea5d173cc7e46f2c3f5ecb3656b52aba27afb8d22bf23dbdc"
         },
         {
+          "role": "child",
+          "id": "branch-update/delivered-pr/unanswered-remote-keeps-the-update",
+          "digest": "0db772d912e97e1336bc820a1e76473f28ab28b75947f8f2627e26e2999d7a5b"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/delivered-pr/unknown-default-branch-keeps-the-conflict",
+          "digest": "0bbf9948520338f8f6dd68986e5d64b5876d410f704da2947170f8456d950ce2"
+        },
+        {
           "role": "parent",
           "id": "rule",
           "digest": "be96a37c4022250d13d571d6240d543f9242c9312799b25c760dc6eee5b6955b"
         }
       ]
+    },
+    {
+      "fingerprint": "3918fc308507140bec0b5e76bd5e760d",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "08da8888d9a3caab7c1e8ae2c4997fa7",
