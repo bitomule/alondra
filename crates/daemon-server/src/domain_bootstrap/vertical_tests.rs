@@ -1440,7 +1440,7 @@ mod validation_calls {
                 "mergeable":mergeable, "mergeStateStatus":state})));
         }
 
-        fn run_as(&self, actor: Actor, id: &str, mut command: Value) {
+        fn run_json(&self, actor: Actor, id: &str, mut command: Value) {
             alondra_domain_model::derive_wire_card(command.as_object_mut().unwrap());
             let state = self.domain.state().unwrap();
             self.domain.execute(&actor, &CommandEnvelope {
@@ -1453,18 +1453,18 @@ mod validation_calls {
         async fn other_task_delivers(&mut self) {
             self.create_task("other-task", true).await;
             let other = || Actor::Agent { agent_id: "agent-b".into() };
-            self.run_as(Actor::System, "agent-b", json!({"kind":"register_agent", "agent_id":"agent-b", "name":"Agent B", "at":0}));
-            self.run_as(Actor::User { user_id: "fixture-user".into() }, "assign-b", json!({"kind":"assign_task", "task_id":"other-task", "agent_id":"agent-b"}));
-            self.run_as(other(), "register-b", json!({"kind":"register_pr", "task_id":"other-task", "pr_id":"pr-2", "host":"github.com", "repository":"example/project",
+            self.run_json(Actor::System, "agent-b", json!({"kind":"register_agent", "agent_id":"agent-b", "name":"Agent B", "at":0}));
+            self.run_json(Actor::User { user_id: "fixture-user".into() }, "assign-b", json!({"kind":"assign_task", "task_id":"other-task", "agent_id":"agent-b"}));
+            self.run_json(other(), "register-b", json!({"kind":"register_pr", "task_id":"other-task", "pr_id":"pr-2", "host":"github.com", "repository":"example/project",
                 "number":8, "head":REGISTERED, "base":"main", "allowed_methods":["squash"]}));
-            self.run_as(other(), "present-b", json!({"kind":"present_result", "task_id":"other-task", "interaction_id":"other-delivery",
+            self.run_json(other(), "present-b", json!({"kind":"present_result", "task_id":"other-task", "interaction_id":"other-delivery",
                 "body":"Code ready", "is_final":true, "targets":[{"kind":"pull_request", "pr_id":"pr-2", "head":REGISTERED}]}));
         }
 
         /// The task registered pull request 7 into `main`, stacked on the one of another task, still open.
         async fn stacked_on_one_still_open(&mut self) {
             self.other_task_delivers().await;
-            self.run_as(Actor::Agent { agent_id: "agent-b".into() }, "ready-b", json!({"kind":"publish_stack_readiness", "task_id":"other-task",
+            self.run_json(Actor::Agent { agent_id: "agent-b".into() }, "ready-b", json!({"kind":"publish_stack_readiness", "task_id":"other-task",
                 "presentation_id":"other-delivery", "pr_id":"pr-2", "head":REGISTERED, "ready":true}));
             let cwd = self.home.to_str().unwrap().to_owned();
             self.producer(true, json!({"kind":"create_request", "request_id":"request-pr-task", "body":"Work on pr-task"})).await;

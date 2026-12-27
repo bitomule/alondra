@@ -57,7 +57,7 @@ fn worktree_of(task: &str) -> PathBuf {
 impl SpecWorktrees for Worktrees {
     fn own(&self, state: &DomainState, task: &TaskId) -> Option<PathBuf> {
         let path = worktree_of(&task.to_string());
-        let released = state.tasks[task].worktrees.get(path.to_str()?).is_some_and(|worktree| worktree.end.is_some());
+        let released = state.tasks[task].worktrees.values().any(|worktree| worktree.end.is_some());
         (!released && !self.missing.load(Ordering::SeqCst)).then_some(path)
     }
     fn repository(&self, _: &DomainState, _: &TaskId) -> Option<PathBuf> { unimplemented!() }
@@ -460,7 +460,7 @@ const ROUNDS: usize = 3;
 /// Alondra released the worktree of task "t" while it waited.
 fn release_worktree(world: &World) {
     alondra_engine_doubles::sdk::Engine::wire(world.domain.ports());
-    let path = worktree_of("t").to_str().unwrap().to_owned();
+    let path = alondra_engine_doubles::worktrees::testing::task_worktree(&world._home.0, "refunds").display().to_string();
     command(&world.domain, Actor::System, "worktree", Command::RecordTaskWorktree { task_id: "t".into(), path: path.clone(), origin: WorktreeOrigin::Task, branch: Some("refunds".into()) });
     command(&world.domain, Actor::System, "released", Command::ReleaseTaskWorktree { task_id: "t".into(), path, end: WorktreeEnd::ReleasedWhileIdle });
 }
@@ -545,8 +545,7 @@ async fn an_accepted_pull_request_that_conflicts_only_in_derived_files_is_merged
     rounds(&world, &mut merger, ROUNDS).await;
 
     let state = world.domain.state().unwrap();
-    let worktree = &state.tasks[&TaskId::from("t")].worktrees[worktree_of("t").to_str().unwrap()];
-    assert_eq!(worktree.branch.as_deref(), Some("refunds"));
+    assert_eq!(state.tasks[&TaskId::from("t")].worktrees.values().map(|worktree| worktree.branch.as_deref()).collect::<Vec<_>>(), [Some("refunds")]);
     assert_eq!(world.git.publications().iter().map(|(request, _)| request.worktree.clone()).collect::<Vec<_>>(), [worktree_of("t")]);
     assert_eq!(world.merged(), [(7, UPDATED.to_owned())]);
     assert_only_told_to_clean_up(&world);
