@@ -5,7 +5,7 @@ use serde_json::json;
 
 use super::{Report, User, steps::*};
 use crate::{
-    fake::{Checks, Fakes, script::Step},
+    fake::{Checks, Fakes, native::Session, script::Step},
     sandbox::Sandbox,
 };
 
@@ -59,7 +59,7 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
         act(report, fakes, &node, "the node delivers PR #3", &Step::work(3, "farewell.txt"))?;
         let (first, view) = review_card(report, &user, &node)?;
         press(report, &user, &view, "changes:", None, Some("Say goodbye in Spanish too"), "the user asks for changes with a comment")?;
-        wait(report, "the comment reaches the node", || told(fakes, &node, "Say goodbye in Spanish too"))?;
+        let node = next_round(report, fakes, &node, "t-t3", "Say goodbye in Spanish too")?;
         state(report, &user, "t-t3", "Working")?;
         report.step("the first card leaves Inbox", || {
             if user.inbox()?.iter().any(|id| *id == first) {
@@ -93,9 +93,8 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
             Step::RegisterPr { number: 4 },
         ];
         act(report, fakes, &node, "the node opens and registers PR #4", &opened)?;
-        let task = user.view("task:t-t4")?;
-        report.snapshot("task-t-t4", &task)?;
-        press(report, &user, &task, "cancel:", None, None, "the user cancels the task")?;
+        report.snapshot("task-t-t4", &user.view("task:t-t4")?)?;
+        cancel(report, &user, "t-t4")?;
         state(report, &user, "t-t4", CANCELLED)?;
         ended(report, fakes, &user, &node)
     });
@@ -115,7 +114,7 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
             Ok((inbox.iter().all(|id| *id != card).then_some(()), format!("{inbox:?}")))
         })
     });
-    report.case("TC6", "A node that stops is Alondra's to fix: the first stop wakes it, the next goes to the orchestrator, which tells it what to do, and the one after closes the task with a result; no card ever asks the user", |report| {
+    report.case("TC6", "A node that stops is Alondra's to fix: three stops in a row wake it, the next goes to the orchestrator, which cannot close the task and tells the node what to do; no card ever asks the user", |report| {
         request(report, fakes, &user, &task_script("req-t6", "t-t6", "Tidy the greeting file"), "Tidy the greeting file")?;
         let node = launched(report, fakes, "t-t6")?;
         state(report, &user, "t-t6", WORKING)?;
@@ -126,33 +125,33 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
             }
             Ok(())
         });
-        act(report, fakes, &node, "the node ends its turn without delivering or asking", &speak("I looked at the file."))?;
-        wait(report, "Alondra wakes the node with what happened", || told(fakes, &node, "Your turn ended without a result"))?;
-        no_card(report, "after the first stop")?;
-        state(report, &user, "t-t6", WORKING)?;
+        let woken = [("first", "Your turn ended without a result"), ("second", "This is reminder 2 of 3"), ("third", "This is reminder 3 of 3")];
+        for (which, told_text) in woken {
+            act(report, fakes, &node, &format!("the node ends its turn without delivering or asking, the {which} time"), &speak("I looked at the file."))?;
+            wait(report, &format!("Alondra wakes the node after the {which} stop"), || told(fakes, &node, told_text))?;
+            no_card(report, &format!("after the {which} stop"))?;
+            state(report, &user, "t-t6", WORKING)?;
+        }
         let orchestrator = fakes.dir.join("orchestrator");
-        report.step("the orchestrator will tell the node what to do", || {
+        report.step("the orchestrator will try to close the task, then tell the node what to do", || {
             std::fs::create_dir_all(&orchestrator)?;
-            std::fs::write(orchestrator.join("stall.json"), json!({"kind": "instruct", "text": "Rename greeting.txt to hello.txt and present it with present_result"}).to_string())?;
+            std::fs::write(orchestrator.join("stall.json"), json!([
+                {"kind": "close", "text": "The greeting file was read; nothing was renamed."},
+                {"kind": "instruct", "text": "Rename greeting.txt to hello.txt and present it with present_result"},
+            ]).to_string())?;
             Ok(())
         })?;
-        act(report, fakes, &node, "the woken node stops again", &speak("Still looking."))?;
+        act(report, fakes, &node, "the node stops a fourth time", &speak("Still looking."))?;
         wait(report, "the orchestrator's instruction reaches the node", || told(fakes, &node, "Rename greeting.txt to hello.txt"))?;
-        no_card(report, "after the second stop")?;
+        report.step("closing the stopped node's task was refused", || {
+            let actions = fakes.orchestrator_actions()?;
+            let close = actions.iter().find(|action| action["arguments"]["outcome"]["kind"] == "close").context("no close was tried")?;
+            anyhow::ensure!(close["refused"] == true && close.to_string().contains("must be one of instruct"), "{close}");
+            Ok(())
+        })?;
+        no_card(report, "after the fourth stop")?;
         state(report, &user, "t-t6", WORKING)?;
-        report.step("the orchestrator will close the task with what got done", || {
-            std::fs::write(orchestrator.join("stall.json"), json!({"kind": "close", "result": "The greeting file was read; nothing was renamed."}).to_string())?;
-            Ok(())
-        })?;
-        act(report, fakes, &node, "the node stops a third time", &speak("Not sure what to do."))?;
-        state(report, &user, "t-t6", STALL_CLOSED)?;
-        no_card(report, "when the task closes")?;
-        let task = user.view("task:t-t6")?;
-        report.snapshot("task-t-t6-closed", &task)?;
-        report.step("the task says what got done", || {
-            anyhow::ensure!(task.to_string().contains("The greeting file was read; nothing was renamed."), "{task}");
-            Ok(())
-        })?;
+        cancel(report, &user, "t-t6")?;
         ended(report, fakes, &user, &node)
     });
     report.case("TC7", "A node's suggestion the orchestrator leaves unsettled comes back to it once, at once, and when that batch ends unsettled too Alondra discards it and tells the node; no clock waits and no card asks the user", |report| {
@@ -184,8 +183,7 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
             }
             Ok(())
         })?;
-        let task = user.view("task:t-t7")?;
-        press(report, &user, &task, "cancel:", None, None, "the user cancels the task")?;
+        cancel(report, &user, "t-t7")?;
         state(report, &user, "t-t7", CANCELLED)?;
         ended(report, fakes, &user, &node)
     });
@@ -215,14 +213,18 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
         report.step("the orchestrator's conversation reaches its size limit", || {
             std::fs::write(orchestrator.join("tokens"), "150000").map_err(Into::into)
         })?;
-        let full = answered(report, "req-t8c")?;
+        answered(report, "req-t8c")?;
         report.step("the new conversation is small again", || std::fs::write(orchestrator.join("tokens"), "25").map_err(Into::into))?;
         let fresh = answered(report, "req-t8d")?;
         report.step("the batch after the limit starts a new conversation and is told why", || {
-            let prompt = fresh["prompt"].as_str().unwrap_or_default();
-            anyhow::ensure!(full["session"] == first["session"], "the batch that reached the limit still resumed it: {full}");
-            anyhow::ensure!(fresh["session"] != first["session"] && fresh["resumed"] == false, "{fresh}");
+            let text = std::fs::read_to_string(orchestrator.join("batches.jsonl"))?;
+            let batches: Vec<serde_json::Value> = text.lines().filter_map(|line| serde_json::from_str(line).ok()).collect();
+            let after = batches.iter().position(|batch| batch["at"] == second["at"]).context("the second batch is not recorded")?;
+            let new = after + batches[after..].iter().position(|batch| batch["resumed"] == false).context("no new conversation started")?;
+            let prompt = batches[new]["prompt"].as_str().unwrap_or_default();
+            anyhow::ensure!(batches[new - 1]["session"] == first["session"], "the batch that reached the limit still resumes the old one: {}", batches[new - 1]);
             anyhow::ensure!(prompt.contains("THIS IS A NEW CONVERSATION") && prompt.contains("reached its size limit"), "{prompt}");
+            anyhow::ensure!(fresh["session"] != first["session"], "{fresh}");
             Ok(())
         })
     });
@@ -260,16 +262,27 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
         let deliver = Step::Deliver { need: "Review the draft".into(), pr: Some(12), is_final: true };
         refused(report, fakes, &node, "Alondra refuses the final delivery of the draft", &deliver, "draft").map(drop)
     });
-    report.case("F3", "Failing checks send the merge back to the node; the fixed head is merged", |report| {
+    report.case("F3", "A required check in red refuses the delivery; one that turns red before the merge sends the PR back to the node, and the fixed head is merged", |report| {
         request(report, fakes, &user, &task_script("req-f3", "t-f3", "Add a checked file"), "Add a checked file")?;
         let node = launched(report, fakes, "t-f3")?;
         state(report, &user, "t-f3", WORKING)?;
+        report.step("main requires the build check", || fakes.require_checks("main", &["build"]))?;
         let mut work = Step::work(13, "checked.txt");
+        let deliver = work.pop().expect("work ends with a delivery");
         work[2] = Step::OpenPr { number: 13, draft: false, checks: Checks::Failure };
-        act(report, fakes, &node, "the node delivers PR #13, whose checks fail", &work)?;
+        act(report, fakes, &node, "the node opens and registers PR #13, whose build fails", &work)?;
+        refused(report, fakes, &node, "Alondra refuses the delivery and names the failed check", &deliver, "required checks fail: build")?;
+        let set = |checks: Checks| fakes.update_pr(13, |pr| {
+            if let Some(pr) = pr {
+                pr.checks = checks;
+            }
+        });
+        report.step("the build passes", || set(Checks::Success))?;
+        act(report, fakes, &node, "the node delivers PR #13", &[deliver])?;
         let (first, view) = review_card(report, &user, &node)?;
+        report.step("the build fails again", || set(Checks::Failure))?;
         press(report, &user, &view, "merge:", None, None, "the user merges PR #13")?;
-        wait(report, "Alondra hands the task back to the node, naming the failed check", || told(fakes, &node, "build"))?;
+        let node = next_round(report, fakes, &node, "t-f3", "build")?;
         report.step("nothing was merged", || {
             let pr = fakes.pr(13)?.context("no PR 13")?;
             if pr.state != "OPEN" {
@@ -277,12 +290,11 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
             }
             Ok(())
         })?;
-        state(report, &user, "t-f3", "Couldn't merge")?;
-        fakes.update_pr(13, |pr| {
-            if let Some(pr) = pr {
-                pr.checks = Checks::Success;
-            }
+        wait(report, "the task says it couldn't merge", || {
+            let view = user.view("task:t-f3")?.to_string();
+            Ok((view.contains("Couldn't merge").then_some(()), view))
         })?;
+        report.step("the build passes", || set(Checks::Success))?;
         let fix = [
             Step::Commit { file: "checked.txt".into(), text: "fixed\n".into() },
             Step::Push,
@@ -295,7 +307,37 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
         }
         let head = head(&node)?;
         press(report, &user, &view, "merge:", None, None, "the user merges the fixed PR")?;
-        merged(report, fakes, 13, &head)
+        merged(report, fakes, 13, &head)?;
+        report.step("main requires no check again", || fakes.require_checks("main", &[]))
+    });
+    report.case("F6", "A required check that fails on a PR the node has not presented reaches the node", |report| {
+        request(report, fakes, &user, &task_script("req-f6", "t-f6", "Add a red file"), "Add a red file")?;
+        let node = launched(report, fakes, "t-f6")?;
+        state(report, &user, "t-f6", WORKING)?;
+        report.step("main requires the build check", || fakes.require_checks("main", &["build"]))?;
+        let opened = [
+            Step::Commit { file: "red.txt".into(), text: "red\n".into() },
+            Step::Push,
+            Step::OpenPr { number: 17, draft: false, checks: Checks::Failure },
+            Step::RegisterPr { number: 17 },
+        ];
+        act(report, fakes, &node, "the node opens PR #17, whose build fails, and registers it", &opened)?;
+        let pushed = head(&node)?;
+        wait(report, "Alondra records that the checks of PR #17 ended", || {
+            let seen = count(sandbox, &format!("pr_checks WHERE head='{pushed}' AND checks LIKE '%\"finished\"%'"))?;
+            Ok(((seen > 0).then_some(()), format!("{seen} records")))
+        })?;
+        act(report, fakes, &node, "the node ends its turn to wait for CI", &[Step::Speak { said: "CI is running.".into(), behind: None, listed: None }])?;
+        wait(report, "the node hears that the required check failed", || told(fakes, &node, "failed on"))?;
+        report.step("the news names the PR and the check", || {
+            let inputs = fakes.received(&node.short)?;
+            anyhow::ensure!(inputs.iter().any(|input| input.text.contains("sandbox/repo#17 failed on") && input.text.contains(": build. Fix them and push.")),
+                "{:?}", inputs.last().map(|input| &input.text));
+            Ok(())
+        })?;
+        report.step("main requires no check again", || fakes.require_checks("main", &[]))?;
+        cancel(report, &user, "t-f6")?;
+        ended(report, fakes, &user, &node)
     });
     report.case("F4", "A task owns every PR its node opens, and its delivery carries both", |report| {
         request(report, fakes, &user, &task_script("req-f4", "t-f4", "Add two PRs"), "Add two PRs")?;
@@ -335,6 +377,32 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
     });
 }
 
+/// Cancels `task` from its screen, pressing again when it changed under the user, as a person does.
+fn cancel(report: &mut Report, user: &User, task: &str) -> anyhow::Result<()> {
+    wait(report, "the user cancels the task", || {
+        let view = user.view(&format!("task:{task}"))?;
+        let action = user.action(&view, "cancel:").context("the task offers no cancel")?;
+        let pressed = user.press(action["id"].as_str().context("action id")?, action["option_id"].as_str(), None);
+        match pressed {
+            Ok(_) => Ok((Some(()), String::new())),
+            Err(error) if error.to_string().contains("no_longer_available") => Ok((None, error.to_string())),
+            Err(error) => Err(error),
+        }
+    })
+}
+
+/// The session Alondra starts for the next round of `task`, once it was told `text`.
+fn next_round(report: &mut Report, fakes: &Fakes, before: &Session, task: &str, text: &str) -> anyhow::Result<Session> {
+    wait(report, &format!("a new session of {task} hears “{text}”"), || {
+        let session = fakes.session_of(task)?.filter(|session| session.short != before.short && session.running() && session.capability().is_some());
+        let (heard, seen) = match &session {
+            Some(session) => told(fakes, session, text)?,
+            None => (None, format!("no new session; the first {:?}", told(fakes, before, text)?.1)),
+        };
+        Ok((session.filter(|_| heard.is_some()), seen))
+    })
+}
+
 /// Makes `git status` in `worktree` take `seconds`: git asks a file-system monitor hook, kept in
 /// the sandbox outside the worktree, that sleeps before it answers.
 fn slow_status(sandbox: &Sandbox, worktree: &std::path::Path, seconds: u32) -> anyhow::Result<()> {
@@ -353,12 +421,17 @@ fn slow_status(sandbox: &Sandbox, worktree: &std::path::Path, seconds: u32) -> a
 
 /// Whether the lifecycle of `task` on Mac 1 recorded the end of a turn.
 fn turn_ended(sandbox: &Sandbox, task: &str) -> anyhow::Result<bool> {
+    Ok(count(sandbox, &format!("lifecycle_events WHERE task_id='{task}' AND event LIKE '%\"turn_ended\"%'"))? > 0)
+}
+
+/// How many rows of Mac 1's store `from` matches, a table with its condition.
+fn count(sandbox: &Sandbox, from: &str) -> anyhow::Result<u64> {
     let output = std::process::Command::new("sqlite3")
         .arg("-readonly")
         .arg(sandbox.dir.join("mac-1/domain.db"))
-        .arg(format!("SELECT count(*) FROM lifecycle_events WHERE task_id='{task}' AND event LIKE '%\"turn_ended\"%'"))
+        .arg(format!("SELECT count(*) FROM {from}"))
         .output()
         .context("sqlite3")?;
     anyhow::ensure!(output.status.success(), "sqlite3: {}", String::from_utf8_lossy(&output.stderr));
-    Ok(String::from_utf8_lossy(&output.stdout).trim() != "0")
+    Ok(String::from_utf8_lossy(&output.stdout).trim().parse()?)
 }
