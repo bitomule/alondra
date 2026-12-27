@@ -13,7 +13,7 @@ fn texts() -> Texts {
     [
         (REFUNDS, FEATURE),
         (DECISION, "---\ntitle: A refund never exceeds what is left\ncomponent: billing\n---\n\nText.\n"),
-        ("specs/shipping/shipping.feature", "@spec:shipping.shipping\n@decision:billing/never-exceeds\nFeature: Shipping\n  See [[billing/refunds]].\n\n  Scenario: Ship\n    When it ships\n    Then it arrives\n"),
+        ("specs/shipping/shipping.feature", "@spec:shipping.shipping\n@decision:billing/never-exceeds\nFeature: Shipping\n  See [[billing/refunds]] and [[billing/refunds/refund-in-part]].\n\n  Scenario: Ship\n    When it ships\n    Then it arrives\n"),
         ("specs/shipping/shipping.toml", "depends = [\"billing\"]\n"),
     ].into_iter().map(|(path, text)| (path.to_owned(), text.to_owned())).collect()
 }
@@ -24,6 +24,10 @@ fn on(op: &str, node: &str, option: &str, title: &str) -> Result<Done, Refused> 
 
 fn written<'a>(done: &'a Done, path: &str) -> &'a str {
     done.changes.get(path).and_then(Option::as_deref).unwrap_or_else(|| panic!("{path} is not written: {:?}", done.changes.keys()))
+}
+
+fn preview(node: &str) -> SpecOpen {
+    SpecOpen::Preview { node: node.into() }
 }
 
 fn editor(path: &str, line: u32) -> SpecOpen {
@@ -44,8 +48,11 @@ fn adding_writes_the_smallest_piece_and_opens_the_editor_on_it() {
     let decision = on("add", "component:billing", "decision", "Refund twice").unwrap();
     let text = written(&decision, "specs/billing/adr/refund-twice.md");
     assert!(text.contains("title: Refund twice\ncomponent: billing\n"), "{text}");
+    assert_eq!(decision.open, editor("specs/billing/adr/refund-twice.md", text.lines().count() as u32));
+    assert!(text.ends_with("---\n\n"), "the last line is the empty body: {text}");
     let component = on("add", "components", "component", "Refund twice").unwrap();
     assert!(written(&component, "specs/refund-twice/refund-twice.feature").contains("Feature: Refund twice"));
+    assert_eq!(component.open, editor("specs/refund-twice/refund-twice.feature", 3));
 }
 
 // spec: task-specs-screen/edits-on-the-map/rename [unit]
@@ -54,10 +61,14 @@ fn renaming_changes_the_name_and_every_reference_to_it() {
     let scenario = on("rename", "scenario:billing/refunds/refund-in-part", "", "Refund a part").unwrap();
     let text = written(&scenario, REFUNDS);
     assert!(text.contains("Scenario: Refund a part\n") && text.contains("[[refunds/refund-a-part]]"), "{text}");
+    let elsewhere = written(&scenario, "specs/shipping/shipping.feature");
+    assert!(elsewhere.contains("[[billing/refunds/refund-a-part]]"), "{elsewhere}");
+    assert_eq!(scenario.open, preview("scenario:billing/refunds/refund-a-part"));
     let tagged = on("rename", "scenario:billing/refunds/part", "", "Refund a part").unwrap();
     assert_eq!(written(&tagged, REFUNDS), FEATURE.replace("Scenario: Refund by hand", "Scenario: Refund a part"));
     let decision = on("rename", "decision:billing/never-exceeds", "", "Refund what is left").unwrap();
     assert_eq!(decision.changes.get(DECISION), Some(&None));
+    assert_eq!(decision.open, preview("decision:billing/refund-what-is-left"));
     assert!(written(&decision, "specs/billing/adr/refund-what-is-left.md").contains("title: Refund what is left\n"));
     assert!(written(&decision, REFUNDS).contains("@decision:refund-what-is-left\n"));
     assert!(written(&decision, "specs/shipping/shipping.feature").contains("@decision:billing/refund-what-is-left\n"));
@@ -67,7 +78,7 @@ fn renaming_changes_the_name_and_every_reference_to_it() {
     let shipping = written(&component, "specs/shipping/shipping.feature");
     assert!(shipping.contains("@decision:payments/never-exceeds") && shipping.contains("[[payments/refunds]]"), "{shipping}");
     assert_eq!(written(&component, "specs/shipping/shipping.toml"), "depends = [\"payments\"]\n");
-    assert_eq!(component.open, SpecOpen::Preview { node: "component:payments".into() });
+    assert_eq!(component.open, preview("component:payments"));
 }
 
 // spec: task-specs-screen/edits-on-the-map/rename-refused [unit]
@@ -89,10 +100,13 @@ fn taking_out_removes_only_that() {
     let text = written(&scenario, REFUNDS);
     assert!(!text.contains("Refund by hand") && !text.contains("@id:part"), "{text}");
     assert!(FEATURE.starts_with(text), "{text}");
+    assert_eq!(scenario.open, preview("scenario:billing/refunds/part"));
     let component = on("out", "component:billing", "", "").unwrap();
     assert_eq!(component.changes, [(DECISION.to_owned(), None), (REFUNDS.to_owned(), None)].into());
+    assert_eq!(component.open, preview("component:billing"));
     let decision = on("out", "decision:billing/never-exceeds", "", "").unwrap();
     assert_eq!(decision.changes, [(DECISION.to_owned(), None)].into());
+    assert_eq!(decision.open, preview("decision:billing/never-exceeds"));
 }
 
 // spec: task-specs-screen/edits-on-the-map/decision-replaced [unit]
@@ -103,7 +117,8 @@ fn replacing_a_decision_adds_one_that_supersedes_it() {
     let text = written(&done, path);
     assert!(text.contains("title: Refunds may exceed\n") && text.contains("supersedes: never-exceeds\n"), "{text}");
     assert_eq!(done.changes.len(), 1);
-    assert!(matches!(&done.open, SpecOpen::Editor { path: opened, .. } if opened == path));
+    assert_eq!(done.open, editor(path, text.lines().count() as u32));
+    assert!(text.ends_with("---\n\n"), "the last line is the empty body: {text}");
 }
 
 // spec: task-specs-screen/edits-on-the-map/commands-keep-the-text [unit]

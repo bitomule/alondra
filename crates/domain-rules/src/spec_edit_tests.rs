@@ -5,7 +5,7 @@ use super::several_prs_tests as prs;
 use super::task_flow_tests as flow;
 use super::spec_tests::{answer, drafted_with, implementing, plan_card, plan_id, running, specs_of, told, written};
 use super::specs_tests::Mem;
-use super::validation_tests::{handover, validating};
+use super::validation_tests::{hand_over, handover, validating};
 use super::*;
 use crate::specs::{self, AmendmentState, SpecContent};
 use serde_json::json;
@@ -197,6 +197,66 @@ fn an_edit_has_limits() {
     assert_eq!(refusal(save(&mut s, &[(REFUNDS, &large)])).1, "A file edited here holds at most 128 KiB");
     assert_eq!(refusal(save(&mut s, &[("src/billing.rs", "fn main() {}")])).1, "Only the files Probata reads as specs are edited");
     assert_eq!(specs_of(&s).edit, None);
+}
+
+// spec: task-specs-screen/edits-on-the-map/edited-by-the-user [unit]
+#[test]
+fn applying_to_a_waiting_plan_replaces_what_its_card_counts() {
+    let mut s = plan_waits();
+    save(&mut s, &[(REFUNDS, NEW)]).unwrap();
+    assert_eq!(specs_of(&s).draft.as_ref().unwrap().check.probata, None);
+    apply_marked(&mut s);
+    assert_eq!(specs_of(&s).draft.as_ref().unwrap().check.probata, marked().probata);
+}
+
+// spec: task-specs-screen/edits-on-the-map/delivery-with-requested-changes-too [unit]
+#[test]
+fn merging_discards_the_edit_and_drops_the_requested_changes_at_once() {
+    let (s, _) = waiting_delivery(&[7], false, 3);
+    let mut s = probata(s);
+    save(&mut s, &[(REFUNDS, NEW)]).unwrap();
+    let take = Command::DiscardingSpecEdit { take: Box::new(Command::DroppingRequestedChanges { take: Box::new(merging(7)) }) };
+    prs::must(&mut s, prs::user(), take);
+    assert_eq!(specs_of(&s).edit, None);
+    assert!(specs_of(&s).requested.0.is_empty());
+    assert!(s.merge_authorizations.values().any(|authorization| authorization.valid));
+}
+
+// spec: task-flow/spec-edits/goes-back [unit]
+#[test]
+fn work_sent_back_by_an_edit_is_delivered_only_once_what_it_left_stale_is_valid() {
+    let stale = vec![ValidationItem { subject: "billing.partial/part".into(), kind: ValidationKind::Adequate, inputs: "sha256:edited".into() }];
+    let head = "3333333333333333333333333333333333333333";
+    let read = |owed: Vec<ValidationItem>, since: Option<&str>| Command::RecordCommitReading { task_id: id(), reading: CommitReading {
+        commit: head.into(), worktree: true, specs: true, owed, problems: vec![], since: since.map(str::to_owned), changed: vec![], base: Some("b".repeat(40)), tip: None, pr_base: None,
+        default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, rejected: vec![], repository: None, shared_ledger: None,
+    } };
+    let delivery = |name: &str| Command::PresentResult {
+        attachments: vec![], task_id: id(), interaction_id: name.into(), body: "Partial refunds work".into(),
+        targets: vec![DeliveryTarget::Text { text: "Done".into() }], is_final: true, nothing_to_review: false,
+        checklist: vec![ChecklistMark { item: "1".into(), evidence: vec![Evidence { kind: EvidenceKind::Scenario, value: "billing.partial/part".into(), detail: None }] }],
+        card: CardSpec::delivery("Review the result", &[], true),
+    };
+    let mut s = probata(validating());
+    save(&mut s, &[(REFUNDS, NEW)]).unwrap();
+    apply(&mut s).unwrap();
+    let record = written(&s);
+    must(&mut s, Actor::System, record);
+    hand_over(&mut s, "d", 4);
+    must(&mut s, Actor::System, read(stale.clone(), None));
+    assert_eq!(refusal(exec(&mut s, node("d"), delivery("early"))).0, "validation_required");
+
+    must(&mut s, node("d"), Command::ReadyForValidation { task_id: id(), head: head.into(), items: stale, scope: vec![], unpassed: vec![] });
+    hand_over(&mut s, "e", 5);
+    assert_eq!(refusal(exec(&mut s, node("e"), delivery("unchecked"))).0, "validation_pending");
+    must(&mut s, node("e"), Command::RecordValidation {
+        task_id: id(), subject: "billing.partial/part".into(), check: ValidationKind::Adequate, verdict: ValidationVerdict::Met,
+        reasoning: Some("The test asserts the receipt".into()), nearest_wrong: Some("No receipt".into()), output: None, evidence: vec![],
+        inputs: "sha256:edited".into(), listed: None, head: None,
+    });
+    must(&mut s, Actor::System, read(vec![], Some(head)));
+    must(&mut s, node("e"), delivery("checked"));
+    assert_eq!(s.tasks[&id()].final_presentation, Some("checked".into()));
 }
 
 // spec: task-flow/spec-edits/applied-to-a-waiting-plan [unit]

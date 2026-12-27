@@ -414,8 +414,13 @@ fn a_plan_whose_specs_the_user_edited_says_so() {
     let draft = state.tasks.get_mut(&"t-1".into()).unwrap().specs.draft.as_mut().unwrap();
     draft.edited = true;
     draft.summary = Some(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds can be partial"));
+    let mut applied = read_map();
+    applied.views["against"] = json!({ "counts": { "rules": { "new": 7 } } });
+    draft.check = read_check(applied);
     let view = shown(&state, Lang::Es, "card:i-1", EDITOR);
     assert!(notices(&view).iter().any(|notice| notice == "Has editado estas specs después de este resumen"), "{view:?}");
+    let written: Vec<&str> = view.sections.iter().flat_map(|section| &section.items).filter_map(|item| match item { Item::Markdown(markdown) => Some(markdown.text.as_str()), _ => None }).collect();
+    assert!(written.iter().any(|text| text.contains("7 nuevos")), "the count of the specs with the edit in: {written:?}");
 }
 
 // spec: task-specs-screen/large-maps/edit-too-large-to-show [unit]

@@ -4428,6 +4428,22 @@ for line in sys.stdin:
             lang: lang.into(), action_id: action.to_string(), option_id: Some("squash".into()), input: ActionInput::default() }
     }
 
+    // spec: task-specs-screen/edits-on-the-map/delivery-with-requested-changes-too [unit]
+    #[test]
+    fn merging_and_discarding_both_is_one_command() {
+        let pr = alondra_domain_model::hosted_pr_id("github.com", "ana/lumo", 42);
+        let state = state_after(task_with_prs(&[(&pr, "ana/lumo", 42)]));
+        let action = ActionId::new(Verb::Merge, &pr.0, state.revision, Some("01234567-result".into())).unwrap();
+        let mut request = request_for(&state, &action, "es");
+        request.option_id = Some("discard_drop_squash".into());
+
+        let (command, _) = map_domain_action(&state, &action, &request, &[], Lang::Es).unwrap();
+
+        let Command::DiscardingSpecEdit { take } = command else { panic!("the edit is not discarded: {command:?}") };
+        let Command::DroppingRequestedChanges { take } = *take else { panic!("the requested changes are not dropped: {take:?}") };
+        assert!(matches!(*take, Command::AuthorizeMerge { method: MergeMethod::Squash, .. }), "{take:?}");
+    }
+
     #[tokio::test]
     async fn an_action_on_a_joined_card_is_refused_and_touches_nothing() {
         let (state, _, copy) = joined_copy();
