@@ -161,11 +161,12 @@ fn a_generated_diagram_says_where_it_comes_from_and_a_cited_one_does_not() {
     let views = read.views["views"].as_array_mut().unwrap();
     views.iter_mut().find(|view| view["ref"] == "billing/partial/part").unwrap()["properties"] = json!({ "assets": ["specs/billing/refund-flow.mmd"] });
     read.assets = vec![ProbataAsset { path: "specs/billing/refund-flow.mmd".into(), content: SpecContent::Text("flowchart LR\n  a --> b".into()) }];
+    read.impact = Some(ProbataImpact::Reopens { tests: vec!["tests/refund_test.rs".into()], judgments: vec![] });
     for (lang, line) in [(Lang::En, "Generated from the specs"), (Lang::Es, "Generado de las specs")] {
         let map = built(read.clone(), lang);
         let (cited, generated): (Vec<_>, Vec<_>) = diagrams(&map).into_iter().partition(|(title, _)| title.contains("refund-flow.mmd"));
         assert_eq!(cited.iter().map(|(_, origin)| *origin).collect::<Vec<_>>(), [None]);
-        assert_eq!(generated.iter().map(|(_, origin)| *origin).collect::<Vec<_>>(), [Some(line); 4], "the links twice, the tree and the machine: {generated:?}");
+        assert_eq!(generated.iter().map(|(_, origin)| *origin).collect::<Vec<_>>(), [Some(line); 5], "the links twice, the impact, the tree and the machine: {generated:?}");
     }
 }
 
@@ -271,6 +272,13 @@ fn the_summary_draws_the_components_and_what_they_ask_of_each_other() {
         assert_eq!(arrows(&links), [("billing", "depends on", "ledger"), ("billing", "Entries: post, posted, entries", "ledger")], "{id}");
         assert_eq!(links.list, ["billing", "ledger", "billing → ledger: depends on", "billing → ledger: Entries: post, posted, entries"]);
     }
+
+    let touched = vec![component("billing", &["ledger"], json!([])), component("mail", &["queue"], json!([]))];
+    let map = built(read_with(touched, vec![ledger(), component("queue", &[], json!([]))], rules(), json!({})), Lang::En);
+    let own = [("billing", "depends on", "ledger"), ("billing", "Entries: post, posted, entries", "ledger")];
+    assert_eq!(arrows(&diagram(node(&map, "component:billing"), LINKS)), own);
+    assert_eq!(arrows(&diagram(node(&map, "component:mail"), LINKS)), [("mail", "depends on", "queue")]);
+    assert_eq!(arrows(&diagram(node(&map, "summary"), LINKS)), [own[0], ("mail", "depends on", "queue"), own[1]]);
 }
 
 // spec: task-specs-screen/diagrams/linked-components [unit]
@@ -347,7 +355,11 @@ fn a_delivery_says_how_many_scenarios_of_each_component_are_validated() {
 // spec: task-specs-screen/diagrams/coverage-only-delivered [unit]
 #[test]
 fn a_plan_does_not_say_its_coverage() {
-    for (state, key) in [(planned_with(proposal(Some(covered()))), "card:i-1"), (approved_with(Some(covered())), "task_specs:t-1")] {
+    for (state, key) in [
+        (planned_with(proposal(Some(covered()))), "card:i-1"),
+        (approved_with(Some(covered())), "task_specs:t-1"),
+        (changing_to(covered(), Lang::En), "card:i-2"),
+    ] {
         let shown = serde_json::to_string(&drawn(&state, Lang::En, key)).unwrap();
         assert!(!shown.contains("Coverage"), "{shown}");
     }
