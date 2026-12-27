@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e5642f937726d85440b220082c06f1d6",
+      "fingerprint": "5d2e332ef251ba9caa3c8534acc6f25a",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -13,8 +13,8 @@
         },
         {
           "role": "child",
-          "id": "model-catalog/program-versions/codex-waits-for-alondra",
-          "digest": "9786025270924ae3eaf5183a6129ec2653d5e8d3cbb47760e482525e3684e007"
+          "id": "model-catalog/program-versions/codex-is-updated-for-its-models",
+          "digest": "ad35af74ef9740a94dfc0cda32b0832bfc7731039eb15214d91e3ca0051de8b0"
         },
         {
           "role": "child",
@@ -52,6 +52,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "e5642f937726d85440b220082c06f1d6",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
