@@ -1,4 +1,5 @@
 #!/usr/bin/python3
+# implements: spec-summaries
 """Loopback-only Responses model double for the opt-in native owner/store proof."""
 import gzip
 import json

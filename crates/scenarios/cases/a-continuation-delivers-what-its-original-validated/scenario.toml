@@ -1,3 +1,4 @@
+# implements: spec-summaries
 name = "a task in stages whose validator recorded every check and committed the ledger is continued by another task in stages: once the new task's plan is approved, its implementer delivers that commit without validating it again, because what the original's validator recorded counts for the task that continues it"
 max_virtual = "3h"
 

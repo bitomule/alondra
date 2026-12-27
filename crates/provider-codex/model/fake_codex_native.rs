@@ -1,3 +1,4 @@
+// implements: spec-summaries
 //! The repository's fake native Codex app-server (`agent-host/fake-codex.py`), played in the test's
 //! process: it reads the same environment and the same sidecar file beside its executable, writes
 //! every message it gets to the same transcript, and answers each request with what that script

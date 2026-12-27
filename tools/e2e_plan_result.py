@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: spec-summaries
 """A research that ends in a plan, and one that ends in a report alone, end to end against a sandbox.
 
 A node without a model writes its report in a temporary folder, as a background session writes

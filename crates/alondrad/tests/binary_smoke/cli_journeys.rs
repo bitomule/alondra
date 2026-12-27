@@ -1,3 +1,4 @@
+// implements: spec-summaries
 //! One v2-only daemon on a temporary HOME. A fake Claude session speaks to it the
 //! way a real one does: through the real `alondra mcp-node` binary with the
 //! capability the daemon issued it.

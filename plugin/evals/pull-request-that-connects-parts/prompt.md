@@ -1,4 +1,5 @@
 ---
+# implements: spec-summaries/guidance/example-cases
 name: pull-request-that-connects-parts
 description: A pull request that changes how components connect explains it with a diagram
 tags: [skill, pr]

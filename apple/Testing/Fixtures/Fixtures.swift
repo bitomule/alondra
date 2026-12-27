@@ -1,3 +1,4 @@
+// implements: spec-summaries
 import AlondraContract
 import Foundation
 import XCTest

@@ -1,3 +1,4 @@
+# implements: spec-summaries
 """The TUI's optimistic answers, in the real TUI inside tmux against its own throwaway sandbox.
 
   reply     a reply written on a delivery takes it out of the queue and the detail at once; once

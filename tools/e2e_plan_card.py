@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: spec-summaries
 """A plan that cites a Markdown file reaches the user with the file inside, against its own sandbox.
 
 A node without a model asks to leave plan mode twice, as Claude Code does in the Agent SDK host: one plan that

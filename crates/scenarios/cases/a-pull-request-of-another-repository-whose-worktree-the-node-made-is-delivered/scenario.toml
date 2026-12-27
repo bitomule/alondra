@@ -1,3 +1,4 @@
+# implements: spec-summaries
 name = "a pull request of another repository whose worktree the node made itself is delivered once it names that worktree"
 max_virtual = "3h"
 

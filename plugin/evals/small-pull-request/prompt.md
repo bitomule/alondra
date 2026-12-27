@@ -1,4 +1,5 @@
 ---
+# implements: spec-summaries/guidance/example-cases
 name: small-pull-request
 description: A small fix is described in a few sentences
 tags: [skill, pr]

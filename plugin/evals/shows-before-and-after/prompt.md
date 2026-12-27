@@ -1,4 +1,5 @@
 ---
+# implements: spec-summaries/guidance/example-cases
 name: shows-before-and-after
 description: A result that changes several cases shows each one before and after
 tags: [skill, delivery]

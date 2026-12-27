@@ -1,4 +1,5 @@
 ---
+# implements: spec-summaries/guidance/example-cases
 name: shows-the-states
 description: A plan about the states of something shows them and what moves between them
 tags: [skill, plan]

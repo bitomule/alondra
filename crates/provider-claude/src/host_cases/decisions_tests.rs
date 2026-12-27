@@ -1,3 +1,4 @@
+// implements: spec-summaries
 //! Decisions: what the host asks the daemon when Claude calls a tool its rules do not allow, or an
 //! MCP server asks for input, as the fake native Claude does for `decide:<scenario> <argument>`.
 use super::*;

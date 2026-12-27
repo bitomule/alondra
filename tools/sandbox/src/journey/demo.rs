@@ -1,3 +1,4 @@
+// implements: spec-summaries
 //! The world the demo captures show: invented projects with one task in each state a reader meets
 //! (working, waiting for another, a question, a plan to approve, a PR to review), and no data of
 //! anyone's own. Everything is created by one request, so the inbox carries one notice, not one per task.

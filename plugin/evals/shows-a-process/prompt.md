@@ -1,4 +1,5 @@
 ---
+# implements: spec-summaries/guidance/example-cases
 name: shows-a-process
 description: A plan about a process with decisions shows how it branches
 tags: [skill, plan]

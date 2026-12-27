@@ -1,4 +1,5 @@
 ---
+# implements: spec-summaries/guidance/example-cases
 name: shows-an-exchange
 description: A result about an exchange between several parties shows who sends what to whom
 tags: [skill, delivery]

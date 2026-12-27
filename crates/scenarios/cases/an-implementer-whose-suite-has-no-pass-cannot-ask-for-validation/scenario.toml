@@ -1,3 +1,4 @@
+# implements: spec-summaries
 name = "an implementer whose suite holds no pass on its commit cannot ask for validation, and once it passes the round opens and the validator still runs it"
 max_virtual = "3h"
 

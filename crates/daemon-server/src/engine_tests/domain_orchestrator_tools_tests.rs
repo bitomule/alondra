@@ -1,3 +1,4 @@
+// implements: spec-summaries
 //! The orchestrator's tools over the daemon's own routes.
 use crate::engine_tests::Kernel as _;
 use crate::domain_store::model_metrics::Decision;
