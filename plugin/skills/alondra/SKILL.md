@@ -686,8 +686,10 @@ While your task waits, Alondra turns down a plan you present and the user cannot
 `search_finished_work` finds, in your task's project, closed requests, done and cancelled tasks,
 their deliveries and the questions answered in them. Before you ask the user something they may
 have answered already (a preference, a name, a direction, why something is as it is), search it
-with two or three of its words, and open what looks right with `read_finished_work`. It finds
-words, not meanings: when nothing comes back, try a synonym or the other language of the project.
+with two or three of its words, and open what looks right with `read_finished_work`. Every word must
+be in the result, in any order; a word also finds the ones that start with it, and case and accents
+make no difference. It finds words, not meanings: when nothing comes back, try a synonym or the other
+language of the project.
 
 - Only a decision whose `answered_by` is `user` is the user's. One with `orchestrator`, `agent` or
   `alondra` is not, and you never present it as theirs. It covers what it was about: a new case
