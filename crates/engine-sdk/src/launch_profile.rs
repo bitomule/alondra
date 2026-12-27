@@ -185,6 +185,7 @@ pub(crate) fn node_environment(home: &std::path::Path, agent: &AgentId, capabili
 mod tests {
     use super::*;
 
+    // spec: session-recovery/refused-launch/the-node-guide-fits [unit]
     #[test]
     fn the_shipped_node_guide_leaves_half_of_the_startup_data_free() {
         let plugin = tempfile::tempdir().unwrap();
@@ -198,6 +199,7 @@ mod tests {
         }
     }
 
+    // spec: session-recovery/refused-launch/the-host-reads-up-to-the-limit [unit]
     #[test]
     fn the_host_reads_as_much_startup_data_as_the_daemon_writes() {
         let reader = include_str!("../../../agent-host/bootstrap.ts");
