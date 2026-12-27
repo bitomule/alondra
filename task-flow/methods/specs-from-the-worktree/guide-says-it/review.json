@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d8af638d453c4d55bfbd35cfe00fef48",
+      "fingerprint": "b396aad608297df4bc76fbc0f8519a1c",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -459,7 +459,7 @@
         {
           "role": "code",
           "id": "tools/sandbox/src/fake/orchestrator.rs",
-          "digest": "3cc5654b1a47f8dcc694c16c8e1bffcf"
+          "digest": "7646e0c95fcaf5089a721f15af4803c1"
         },
         {
           "role": "code",
@@ -493,6 +493,16 @@
         },
         {
           "role": "code",
+          "id": "tools/sandbox/src/journey/steps.rs",
+          "digest": "b1140011724af35da864031e49ee5ed1"
+        },
+        {
+          "role": "code",
+          "id": "tools/sandbox/src/journey/task_cycle.rs",
+          "digest": "083496f40ce567f75f99e61f29973859"
+        },
+        {
+          "role": "code",
           "id": "tools/sandbox/src/journey/validation.rs",
           "digest": "69b54b7078d69b4d0c12efc708b04831"
         },
@@ -517,6 +527,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "d8af638d453c4d55bfbd35cfe00fef48",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "e7d573a73ae07496b97d9b0b94884d7c",
