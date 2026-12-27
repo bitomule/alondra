@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f704daee4f5e4d0e06d8970ae24cc96f",
+      "fingerprint": "1d9d4754ec0371ec870b95abdad9e165",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -10,6 +10,11 @@
           "role": "child",
           "id": "task-close/idle-worktree-release/approved-specs-keep-folder",
           "digest": "83eb7e7ca365c8d2996de8d9130570935b39bb0577c05c5913b887f75eb3e333"
+        },
+        {
+          "role": "child",
+          "id": "task-close/idle-worktree-release/branch-update-keeps-folder",
+          "digest": "7ecd0599e111a23717323ce89669d87be20e2eb608632d9162355c775c18ad0a"
         },
         {
           "role": "child",
@@ -121,7 +126,12 @@
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "f704daee4f5e4d0e06d8970ae24cc96f",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-opus-5-6"
     },
     {
