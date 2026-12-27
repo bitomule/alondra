@@ -52,6 +52,8 @@ const WORKER_PROFILE: Json = {
   filesystem: { ':tmpdir': 'read', ':slash_tmp': 'read', ':workspace_roots': { '.claude': 'read', '.mcp.json': 'read' } },
   network: { enabled: false },
 };
+/** Alondra runs what these tools hand it outside the profile, so Codex's reviewer decides each call. */
+const REVIEWED_TOOLS: Json = Object.fromEntries(['run_command', 'spec_run'].map((tool) => [tool, { approval_mode: 'prompt' }]));
 /** How a node's commands are confined: Codex takes a permission profile or sandbox settings, never both. */
 type Confinement = 'profile' | 'sandbox';
 
@@ -403,7 +405,7 @@ export class CodexSession implements HostSession {
     for (const [name, server] of Object.entries(mcp)) {
       if (name === 'alondra' || name === 'alondra-orchestrator') {
         const explicit = Object.fromEntries(Object.entries(object(object(server).env)).filter(([key]) => !key.startsWith('ALONDRA_')));
-        mcp[name] = { ...object(server), env: { ...explicit, ...roleEnvironment }, env_vars: [], default_tools_approval_mode: 'approve' };
+        mcp[name] = { ...object(server), env: { ...explicit, ...roleEnvironment }, env_vars: [], default_tools_approval_mode: 'approve', ...(this.config.orchestrator ? {} : { tools: REVIEWED_TOOLS }) };
       }
       overrides[`mcp_servers.${name}`] = { ...object(mcp[name]), enabled: true, required: true };
     }

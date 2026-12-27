@@ -5,8 +5,7 @@ load("//bazel/rules:tree.bzl", "repo_tree")
 js_test(
     name = "permissions_test",
     entry_point = "permissions.test.mjs",
-    data = ["//agent-host:host_lib", "//agent-host:fake-codex-mcp.py", "//agent-host:node_modules/zod"],
-    no_copy_to_bin = ["//agent-host:fake-codex-mcp.py"],
+    data = ["//agent-host:host_lib", "//agent-host:node_modules/zod"],
     tags = ["manual", "native"],
     timeout = "short",
 )
