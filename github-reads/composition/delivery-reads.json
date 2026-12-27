@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "7c1b4372da8ff02ea66508b02180b187",
+      "fingerprint": "d00050e1482eecd50cd9ce139a8e80d7",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -28,6 +28,11 @@
         },
         {
           "role": "child",
+          "id": "github-reads/delivery-reads/missing-image-looked-for-again",
+          "digest": "2250314314736b6a6c9e3839259824533904098848118a3d289a8f3fe2075ab2"
+        },
+        {
+          "role": "child",
           "id": "github-reads/delivery-reads/nothing-read-before-counts",
           "digest": "7889446e9f40f86d9ceaea827ba8d36d0310ba40873490d4e62ddaab54d48652"
         },
@@ -37,11 +42,21 @@
           "digest": "e16f402b5fa6a44847a34d338d8ecdd7ebd9715ffe8f5917d0f64dfd26bea371"
         },
         {
+          "role": "child",
+          "id": "github-reads/delivery-reads/rule-the-plan-lacks-asked-once",
+          "digest": "c93e279ceb8df3aa944672efa1407ffd62799d4545bd62960fea510cc18b7d6d"
+        },
+        {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "7c1b4372da8ff02ea66508b02180b187",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "5235d5d3fa66994c5caeb46ab7a759c1",
