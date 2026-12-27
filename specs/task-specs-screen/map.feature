@@ -179,3 +179,22 @@ Feature: A task's specs are one map, from its components to its scenarios
     Given a task whose plan waits for approval with proposed specs
     When the view "task_specs:<task>" is built for a client that does not announce "spec_map"
     Then it holds no map, and the same sections it held before this change: the level, the list of what to edit, the spec sheets and the decision sheets
+
+  @id:dependency-marks @unit
+  Scenario: The dependency diagrams mark what the plan adds and removes
+    Given a plan whose proposed boundary of "billing" depends on "ledger" and "payments", where the boundary before depended on "ledger" and "orders"
+    When the nodes "Summary" and "billing" of its map are built
+    Then each holds a Mermaid flowchart with the boxes "billing", "ledger", "orders" and "payments"
+    And its arrow from "billing" to "payments" is labelled "+" and its arrow from "billing" to "orders" is labelled "−"
+    And its arrow from "billing" to "ledger" has no label and no box is marked
+
+  @id:dependency-marks-edges @unit
+  Scenario Outline: Every dependency of the plan is marked, also when none is left
+    Given a plan that <change>
+    When the node "billing" of its map is built
+    Then its dependency diagram has one arrow from "billing" to "ledger" labelled "<label>"
+
+    Examples:
+      | change                                                    | label |
+      | adds the component "billing", which depends on "ledger"   | +     |
+      | removes "ledger", the only dependency of "billing"        | −     |

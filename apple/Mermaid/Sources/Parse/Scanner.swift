@@ -1,3 +1,4 @@
+// implements: diagram-marks
 import Foundation
 
 /// The block's lines with their 1-based numbers, without the front matter and `%%` comments.
@@ -251,5 +252,48 @@ enum Styling {
 
     static func matches(_ cursor: Cursor, keywords: [String] = keywords) -> Bool {
         keywords.contains { cursor.starts(withWord: $0) }
+    }
+}
+
+/// The `added`, `changed` and `removed` classes of a diagram, the only styling it draws. A diagram
+/// that declares none of them marks nothing.
+struct Marks {
+    private var declared = false
+    private var assigned: [String: ChangeMark] = [:]
+
+    /// Reads a `classDef`, `class` or `cssClass` statement; any other styling is ignored.
+    mutating func read(_ statement: String) {
+        let words = statement.split(whereSeparator: { $0.isWhitespace || $0 == ";" }).map(String.init)
+        guard let keyword = words.first, words.count > 1 else { return }
+        switch keyword {
+        case "classDef":
+            if words[1].split(separator: ",").contains(where: { ChangeMark(rawValue: String($0)) != nil }) { declared = true }
+        case "class", "cssClass":
+            guard words.count > 2, let mark = ChangeMark(rawValue: words[words.count - 1]) else { return }
+            let ids = words[1..<(words.count - 1)].joined()
+            for id in ids.split(separator: ",") {
+                assign(mark, to: id.trimmingCharacters(in: CharacterSet(charactersIn: "\"`")))
+            }
+        default:
+            break
+        }
+    }
+
+    mutating func assign(_ name: String, to id: String) {
+        guard let mark = ChangeMark(rawValue: name) else { return }
+        assign(mark, to: id)
+    }
+
+    private mutating func assign(_ mark: ChangeMark, to id: String) {
+        assigned[id] = mark
+    }
+
+    func box(_ id: String) -> ChangeMark? {
+        declared ? assigned[id] : nil
+    }
+
+    func arrow(_ label: String?) -> (mark: ChangeMark, text: String)? {
+        guard declared, let label, let found = ChangeMark.prefix(of: label) else { return nil }
+        return (found.mark, found.rest.isEmpty ? found.mark.symbol : "\(found.mark.symbol) \(found.rest)")
     }
 }

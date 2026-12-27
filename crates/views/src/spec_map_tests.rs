@@ -535,3 +535,43 @@ fn a_spec_that_does_not_change_holds_no_diff() {
     let map = the_map(&with_map(&planned_with((files, check)), Lang::En, "task_specs:t-1"));
     assert!(map.node("spec:billing.refunds").is_none_or(|node| node.diff.is_none()));
 }
+
+fn with_boundary(before: Option<&str>, proposed: &str) -> SpecMap {
+    let (mut files, mut check) = proposal();
+    files.insert(BOUNDARY_PATH.to_owned(), text(proposed));
+    check.before.insert(BOUNDARY_PATH.to_owned(), before.and_then(text));
+    check.kept.get_mut("billing").unwrap().boundary = proposed.into();
+    the_map(&with_map(&planned_with((files, check)), Lang::En, "task_specs:t-1"))
+}
+
+fn depending_on(names: &str) -> String {
+    BILLING_BOUNDARY.replace("depends_on = [\"payments\"]", &format!("depends_on = [{names}]"))
+}
+
+// spec: task-specs-screen/map/dependency-marks [unit]
+#[test]
+fn the_dependency_diagrams_mark_what_the_plan_adds_and_removes() {
+    let map = with_boundary(Some(&depending_on("\"ledger\", \"orders\"")), &depending_on("\"ledger\", \"payments\""));
+    for id in ["summary", "component:billing"] {
+        let code = diagram(node(&map, id));
+        for line in ["billing --> ledger", "billing -- \"+\" --> payments", "billing -- \"−\" --> orders", "classDef added ", "classDef removed ", "orders[\"orders\"]"] {
+            assert!(code.contains(line), "{id}: {line} in {code}");
+        }
+        assert_eq!(code.matches("linkStyle").count(), 2, "{code}");
+        assert!(!code.contains(":::"), "{code}");
+    }
+}
+
+// spec: task-specs-screen/map/dependency-marks-edges [unit]
+#[test]
+fn every_dependency_of_the_plan_is_marked_also_when_none_is_left() {
+    let ledger = depending_on("\"ledger\"");
+    for (before, proposed, arrow) in [
+        (None, ledger.clone(), "billing -- \"+\" --> ledger"),
+        (Some(ledger.clone()), depending_on(""), "billing -- \"−\" --> ledger"),
+    ] {
+        let code = diagram(node(&with_boundary(before.as_deref(), &proposed), "component:billing"));
+        assert!(code.contains(arrow), "{arrow} in {code}");
+        assert_eq!(code.matches("-->").count(), 1, "{code}");
+    }
+}

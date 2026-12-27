@@ -455,6 +455,31 @@ Pick the tool by what you need:
   wakes you when Claude answers again. When that message arrives the limit has renewed: go on
   with your task at once.
 
+## A diagram that shows a change
+<!-- implements: diagram-marks/guidance/explains-marks -->
+
+When a diagram explains a change, draw one diagram that holds the before and the after, with only
+the neighbours needed to understand the change. What does not change carries no mark.
+
+In a flowchart, a state diagram or a class diagram, write the symbol in the text and give the box
+its class. These three lines read well on GitHub in light and in dark; the apps paint their own
+colours:
+
+```mermaid
+flowchart LR
+    A[Orders] --> B["~ Payments"]:::changed
+    B -- "+" --> C["+ Refunds"]:::added
+    B -- "−" --> D["− Old log"]:::removed
+    classDef added fill:#d7f5dd,stroke:#1a7f37,color:#0b3d1a
+    classDef changed fill:#fff0c2,stroke:#9a6700,color:#4d3300
+    classDef removed fill:#ffdcd9,stroke:#cf222e,color:#67060c
+```
+
+An arrow is marked by the symbol at the start of its label (`-- "+" -->`, `: − stop`), in a
+diagram that declares one of those classes; `linkStyle` colours it on GitHub. A sequence diagram
+has no such classes: the symbol goes at the start of the message text
+(`App->>Server: + Ask for a refund`).
+
 ## What a delivery is not
 
 - Progress. While you work on your own, including waiting for a build, an upload or a review,
