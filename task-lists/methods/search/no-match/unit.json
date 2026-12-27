@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0fd1af499551d11ddfa7a14cbe00028e",
+      "fingerprint": "bb9276033cc00143c20b8fc6f5788e04",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "apple/Data/Feed/Sources/ViewTransport.swift",
-          "digest": "cf60b254cb934be311e575af575f1fa1"
+          "digest": "b3eec0af7c42593870d00ef5ca8fef37"
         },
         {
           "role": "implementation",
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/routes.rs",
-          "digest": "d1b0d9ea605ef41ebdfd45b7c6fd4c22"
+          "digest": "5e7dca2b7553978712b8e0322d1f51e4"
         },
         {
           "role": "implementation",
@@ -92,6 +92,11 @@
           "digest": "fb960a7d37b9b15bf2b54672e1780b87"
         }
       ]
+    },
+    {
+      "fingerprint": "0fd1af499551d11ddfa7a14cbe00028e",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "21a72c6be9eb266d2e4ad9b469feee37",
