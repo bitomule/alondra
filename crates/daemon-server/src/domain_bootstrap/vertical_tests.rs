@@ -1098,35 +1098,6 @@ async fn http_an_agent_whose_tools_are_older_than_alondra_can_still_deliver() {
     fixture.finish().await;
 }
 
-// spec: spec-summaries/result/image-kept [unit]
-#[tokio::test]
-async fn http_alondra_keeps_the_image_of_a_results_summary() {
-    let mut fixture = Fixture::start().await;
-    fixture.task("pr-task", false).await;
-    let worktree = alondra_engine_doubles::worktrees::testing::task_worktree(&fixture.home.join("repositories"), "pr-task");
-    let recorded: CommandEnvelope = serde_json::from_value(fixture.envelope(json!({"kind":"record_task_worktree",
-        "task_id":"pr-task", "path":worktree.to_str().unwrap(), "origin":"task", "branch":"worktree-pr-task"}))).unwrap();
-    fixture.domain.execute(&Actor::System, &recorded, None, || Ok(())).unwrap();
-    let shot = worktree.join("shots/after.png");
-    std::fs::create_dir_all(shot.parent().unwrap()).unwrap();
-    std::fs::write(shot.with_file_name(".gitignore"), "*\n").unwrap();
-    std::fs::write(&shot, b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x01\x2c\0\0\0\xc8\x08\x06\0\0\0").unwrap();
-    let mut envelope = fixture.envelope(report("pr-delivery"));
-    envelope["command"]["card"]["summary"]["blocks"] = json!([{"kind":"image", "source":"shots/after.png", "alt":"The search after"}]);
-    envelope["expected_revision"] = json!(0);
-    let (status, body) = fixture.post(&fixture.agent, &envelope).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    std::fs::remove_file(&shot).unwrap();
-
-    let state = fixture.domain.state().unwrap();
-    let summary = state.interactions[&"pr-delivery".into()].card.summary.clone().unwrap();
-    let alondra_domain_model::spec_summary::SummaryBlock::Image { image: Some(copy), .. } = &summary.blocks[0] else { panic!("{summary:?}") };
-    assert!(summary.opening(summary.language).contains(&format!("![The search after]({})", copy.route())));
-    use alondra_domain_model::specs::KeptImages as _;
-    assert!(alondra_engine_ports::kept_images::HomeImages::new(&fixture.home).read(copy).is_some(), "the copy outlives the file");
-    fixture.finish().await;
-}
-
 /// What the daemon answers a delivery within in these tests: far below NODE_WAITS.
 const ANSWER_WITHIN: std::time::Duration = std::time::Duration::from_millis(100);
 

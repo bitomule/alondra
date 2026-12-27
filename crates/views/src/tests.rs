@@ -35,6 +35,8 @@ mod delivery_card_tests;
 mod spec_view_tests;
 #[path = "spec_summary_tests.rs"]
 mod spec_summary_tests;
+#[path = "visual_summaries_tests.rs"]
+mod visual_summaries_tests;
 #[path = "task_flow_tests.rs"]
 mod task_flow_tests;
 #[path = "account_usage_tests.rs"]

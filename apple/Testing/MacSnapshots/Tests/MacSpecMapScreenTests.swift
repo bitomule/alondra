@@ -152,7 +152,7 @@ final class MacSpecMapScreenTests: XCTestCase {
 
     // spec: spec-map-apps/map/rest-of-the-project [unit]
     func test_theTreeEndsWithTheComponentsTheTaskDoesNotTouchAndTheirNotes() throws {
-        let store = try map(SpecMapMac())
+        let store = try map(SpecMapMac(), node: SpecMapMac.full)
         let closed = said(detail(store))
         assertSays(closed, ["Files", "Rest of the project"])
         assertNeverSays(closed, ["shipping"])

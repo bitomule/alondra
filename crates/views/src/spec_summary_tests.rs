@@ -3,7 +3,7 @@ use super::spec_view_tests::{amended_plan, texts};
 use super::*;
 use alondra_domain_model::spec_card::SpecCard;
 use alondra_domain_model::spec_summary::SpecSummary;
-use alondra_domain_model::{AmendmentState, Author, CardSpec, SpecAmendment, SystemCard};
+use alondra_domain_model::{AmendmentState, Author, CardSpec, DeliveryTarget, InteractionPayload, SpecAmendment, SystemCard};
 use alondra_view_model::ClientCapabilities;
 
 fn summary() -> SpecSummary {
@@ -93,7 +93,9 @@ fn faster_search() -> SpecSummary {
 }
 
 /// `state` with its final result i-3 saying "Detail of the work" under `summary`.
-fn resulting(mut state: DomainState, summary: Option<SpecSummary>) -> DomainState {
+pub(super) fn resulting(mut state: DomainState, summary: Option<SpecSummary>) -> DomainState {
+    state.revision = 10;
+    state.tasks.get_mut(&"t-1".into()).unwrap().state = alondra_domain_model::TaskState::ForYourReview;
     let result = state.interactions.get_mut(&"i-3".into()).unwrap();
     result.body = "Detail of the work".into();
     result.author = Author::Agent { agent_id: "a-1".into() };

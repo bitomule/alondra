@@ -4,6 +4,7 @@ use super::screens::{card_screen, rendered};
 use super::*;
 use crate::i18n::Lang;
 use alondra_view_model as views;
+use ratatui::style::Color;
 use serde_json::{json, Value};
 
 pub(super) fn action(id: &str, label: &str, key: &str) -> Value {
@@ -973,5 +974,18 @@ fn a_plan_card_with_no_approval_cannot_be_approved_from_the_terminal() {
         assert!(!screen.contains("Aprobar") && keys.iter().all(|(_, label)| label != "Aprobar"), "{keys:?}\n{screen}");
         press(&mut app, KeyCode::Char('1'));
         assert!(app.posted.borrow().iter().all(|(_, body)| !body["action_id"].as_str().is_some_and(|id| id.starts_with("accept:"))));
+    }
+}
+
+#[test]
+fn the_selected_row_never_leaves_its_text_to_the_terminal_over_its_own_background() {
+    let mut app = opened(Lang::Es);
+    for node in ["summary", "components"] {
+        app.shell.as_mut().unwrap().map.selected = node.into();
+        let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(160, 40)).unwrap();
+        terminal.draw(|frame| draw::draw(frame, &mut app)).unwrap();
+        let painted: Vec<_> = terminal.backend().buffer().content().iter().filter(|cell| cell.bg == Color::Indexed(236)).collect();
+        assert!(painted.iter().any(|cell| cell.symbol() != " "), "{node}: no selected row");
+        assert!(painted.iter().all(|cell| cell.fg != Color::Reset), "{node}: unreadable on a light terminal");
     }
 }

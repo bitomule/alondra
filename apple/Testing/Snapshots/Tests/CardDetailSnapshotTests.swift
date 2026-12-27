@@ -341,12 +341,16 @@ final class CardDetailSnapshotTests: XCTestCase {
 
     // MARK: A final delivery with its specs
 
-    func test_deliveryWithItsSpecs() throws {
-        assertWholeCard(try Fixtures.document("card-delivery-specs"), language: .english)
+    func test_deliveryWithItsSpecs() async throws {
+        let document = try Fixtures.document("card-delivery-specs")
+        await drawDiagrams(of: document)
+        assertWholeCard(document, language: .english)
     }
 
-    func test_deliveryWithItsSpecs_es() throws {
-        assertWholeCard(try Fixtures.document("card-delivery-specs-es"), language: .spanish)
+    func test_deliveryWithItsSpecs_es() async throws {
+        let document = try Fixtures.document("card-delivery-specs-es")
+        await drawDiagrams(of: document)
+        assertWholeCard(document, language: .spanish)
     }
 
     private func assertWholeCard(_ document: ViewDocument, language: SnapshotLanguage, testName: String = #function, line: UInt = #line) {
