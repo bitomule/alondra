@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "39bba084324e107ffea63a56cb536cf4",
+      "fingerprint": "0d7b24780b95750e69ca7c82bee5e5e6",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,12 +24,12 @@
         {
           "role": "implementation",
           "id": "Makefile",
-          "digest": "879f6d4db09a66d9143107183b026f89"
+          "digest": "c57ee8c4644725b859ad949321baaff2"
         },
         {
           "role": "implementation",
           "id": "apple/BUILD.bazel",
-          "digest": "64b6bd630c2b5232c8ad82ac1a43b509"
+          "digest": "fd1b0337c60c3e1e7ae280375692e7d5"
         },
         {
           "role": "implementation",
@@ -74,7 +74,7 @@
         {
           "role": "implementation",
           "id": "crates/BUILD.bazel",
-          "digest": "3d9777345bcc32872dc7ea437fae5786"
+          "digest": "6297e60e32ec55b31286cb5674d2a03b"
         },
         {
           "role": "implementation",
@@ -89,7 +89,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/BUILD.bazel",
-          "digest": "457e3408b83974cdda5640e31eeeb659"
+          "digest": "6d6e36ff09e08d642f883afddcb16175"
         },
         {
           "role": "implementation",
@@ -129,7 +129,7 @@
         {
           "role": "implementation",
           "id": "crates/store-sqlite/BUILD.bazel",
-          "digest": "5094ac299b383b935db500eebe087caa"
+          "digest": "b6635bd5c4067eb71e6e83d910a935d9"
         },
         {
           "role": "implementation",
@@ -149,7 +149,7 @@
         {
           "role": "implementation",
           "id": "tools/BUILD.bazel",
-          "digest": "5d46f8952c9417314ce2a6c31bd9bf25"
+          "digest": "2a5c57152998ca234967aa84cc7bdcb1"
         },
         {
           "role": "implementation",
@@ -182,6 +182,11 @@
           "digest": "47622ada51e140b55733128aaf53ae01"
         }
       ]
+    },
+    {
+      "fingerprint": "39bba084324e107ffea63a56cb536cf4",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "9cb26d526fb76f3038414cf8f451889d",

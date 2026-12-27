@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "37d51dfe86f6a92ab5bd45ce1a932d5b",
+      "fingerprint": "6c0b0e8e10a2eef3a7b2ca5069ba4e93",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-orchestrator/src/domain_orchestrator.rs",
-          "digest": "689ae1751d2e884f14e61389b1b284db"
+          "digest": "485af938601e6c83dcf92f5b680021a6"
         },
         {
           "role": "implementation",
@@ -123,6 +123,11 @@
         },
         {
           "role": "implementation",
+          "id": "crates/provider-claude/model/fake_orchestrator.rs",
+          "digest": "f10a427514a9fb2e9ea574f629cc5804"
+        },
+        {
+          "role": "implementation",
           "id": "crates/provider-claude/src/context.rs",
           "digest": "9a1e23c89bd916a45fcf3693f2948104"
         },
@@ -135,6 +140,11 @@
           "role": "implementation",
           "id": "crates/provider-host/src/agent.rs",
           "digest": "e03151468e6367ae36bac617e9d666fc"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/a-failing-orchestrator-batch-waits-for-something-to-happen/scenario.toml",
+          "digest": "547fb5b681d8e8d3410e7c37ef1c8534"
         },
         {
           "role": "implementation",
@@ -154,7 +164,7 @@
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/journal.rs",
-          "digest": "553dd67bd9eba17d5a33b5989dccf845"
+          "digest": "29edc86c7667058f0cc33bc59fce4e5c"
         },
         {
           "role": "implementation",
@@ -182,6 +192,11 @@
           "digest": "108390e8db0716c67beba910382e125a"
         }
       ]
+    },
+    {
+      "fingerprint": "37d51dfe86f6a92ab5bd45ce1a932d5b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "c603489b4f0e93fbca42ab3bce472dca",
@@ -490,11 +505,6 @@
     },
     {
       "fingerprint": "7d467feab1b3ae66d661dac72d3b6e86",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "d918931a4b3e9c71694482586ce2cbc8",
       "verdict": "met",
       "evidence": []
     }

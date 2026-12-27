@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "4285ad3df8ab6ac57e1d31062b51c675",
+      "fingerprint": "4fd0dcaacee512d2b3a1128690926c0c",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -18,11 +18,6 @@
         },
         {
           "role": "implementation",
-          "id": ".bazelignore",
-          "digest": "49275260538825c42d606c6de166def6"
-        },
-        {
-          "role": "implementation",
           "id": ".bazelrc",
           "digest": "ba3fec3c6955bd0b7dfac50c3580398b"
         },
@@ -34,7 +29,7 @@
         {
           "role": "implementation",
           "id": "Makefile",
-          "digest": "879f6d4db09a66d9143107183b026f89"
+          "digest": "c57ee8c4644725b859ad949321baaff2"
         },
         {
           "role": "implementation",
@@ -44,7 +39,7 @@
         {
           "role": "implementation",
           "id": "crates/BUILD.bazel",
-          "digest": "3d9777345bcc32872dc7ea437fae5786"
+          "digest": "6297e60e32ec55b31286cb5674d2a03b"
         },
         {
           "role": "implementation",
@@ -54,7 +49,7 @@
         {
           "role": "implementation",
           "id": "tools/BUILD.bazel",
-          "digest": "5d46f8952c9417314ce2a6c31bd9bf25"
+          "digest": "2a5c57152998ca234967aa84cc7bdcb1"
         },
         {
           "role": "implementation",
@@ -64,7 +59,7 @@
         {
           "role": "implementation",
           "id": "tools/tests/test_repo_tree_exclusions.py",
-          "digest": "76bdcaed75054bc38ef65b58245e11aa"
+          "digest": "a021f99ce4c1dcd2b2074349081315ce"
         },
         {
           "role": "meaning",
@@ -87,6 +82,11 @@
           "digest": "5455d7507bed4757ff1c2d6bbb7b5fc7"
         }
       ]
+    },
+    {
+      "fingerprint": "4285ad3df8ab6ac57e1d31062b51c675",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "945ab49287b4c8b2eba19d73e4248f36",
@@ -395,11 +395,6 @@
     },
     {
       "fingerprint": "ae44f3b7215036f81be67c4247b9dd1b",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "9265da81d6516d3b7916ed0f6a838e10",
       "verdict": "met",
       "evidence": []
     }
