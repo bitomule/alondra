@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a5e4eb16597849d30d487460ac9fdee5",
+      "fingerprint": "cb89c72062a4b0cb528bd4617ed9e404",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -94,7 +94,7 @@
         {
           "role": "child",
           "id": "ci/release-from-ci/previous-doctor-reads-settled-settings",
-          "digest": "e2a30d116daebb9bf46550fdabbaee5888ee1e7cf58316854fb2214b0b7f7e6d"
+          "digest": "559ab88551275813f76abae851576fcb195b9b1b30c0b6de2a0595202add2bb2"
         },
         {
           "role": "child",
@@ -123,6 +123,11 @@
         },
         {
           "role": "child",
+          "id": "ci/release-from-ci/the-upgrade-rehearsal-changes-nothing-outside-its-own-folder",
+          "digest": "760fc2f2dbe055e49b64e67752423614e34269011c7704f7b3ce04c52d067aec"
+        },
+        {
+          "role": "child",
           "id": "ci/release-from-ci/uploaded-mismatch-refused",
           "digest": "3f724a330653530ae8e28b89305eac54a217d6a26b923f9e6196d918ca3345e0"
         },
@@ -137,6 +142,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "a5e4eb16597849d30d487460ac9fdee5",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "6c131708e469bd565b3dcccb88fc9038",
