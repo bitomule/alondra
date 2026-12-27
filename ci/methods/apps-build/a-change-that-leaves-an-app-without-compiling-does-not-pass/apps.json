@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "19b975be2cbba0d4c9fc75299249e7c7",
+      "fingerprint": "039a7a9791ba104385b0038971c5c5b1",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -18,13 +18,18 @@
         },
         {
           "role": "implementation",
+          "id": ".bazelignore",
+          "digest": "49275260538825c42d606c6de166def6"
+        },
+        {
+          "role": "implementation",
           "id": ".gitignore",
           "digest": "9d46057152eefe6a87f2895c6911b417"
         },
         {
           "role": "implementation",
           "id": "Makefile",
-          "digest": "879f6d4db09a66d9143107183b026f89"
+          "digest": "c57ee8c4644725b859ad949321baaff2"
         },
         {
           "role": "implementation",
@@ -34,7 +39,7 @@
         {
           "role": "implementation",
           "id": "crates/BUILD.bazel",
-          "digest": "3d9777345bcc32872dc7ea437fae5786"
+          "digest": "6297e60e32ec55b31286cb5674d2a03b"
         },
         {
           "role": "implementation",
@@ -44,7 +49,7 @@
         {
           "role": "implementation",
           "id": "tools/BUILD.bazel",
-          "digest": "5d46f8952c9417314ce2a6c31bd9bf25"
+          "digest": "2a5c57152998ca234967aa84cc7bdcb1"
         },
         {
           "role": "implementation",
@@ -54,7 +59,7 @@
         {
           "role": "implementation",
           "id": "tools/tests/test_repo_tree_exclusions.py",
-          "digest": "a021f99ce4c1dcd2b2074349081315ce"
+          "digest": "76bdcaed75054bc38ef65b58245e11aa"
         },
         {
           "role": "meaning",
@@ -144,12 +149,12 @@
         {
           "role": "runner-input",
           "id": "apple/Contract/Sources/ViewKey.swift",
-          "digest": "f8150c03dfa02c347f623bcdedc3731f"
+          "digest": "a1bd9358b300d5d02269ebe7448da5ea"
         },
         {
           "role": "runner-input",
           "id": "apple/Contract/Sources/ViewModels.swift",
-          "digest": "399dcfe9c37c29309273e83c984692ad"
+          "digest": "e42e54e18900b46091539fe2e16c3389"
         },
         {
           "role": "runner-input",
@@ -1299,7 +1304,7 @@
         {
           "role": "runner-input",
           "id": "apple/Data/Transport/Sources/OperationAPI.swift",
-          "digest": "c62cb67558987acf79d7793f0667b8b2"
+          "digest": "4ce72cc9bdac186bf266e841433eebe6"
         },
         {
           "role": "runner-input",
@@ -1354,7 +1359,7 @@
         {
           "role": "runner-input",
           "id": "apple/Data/Transport/Tests/APIRequestTests.swift",
-          "digest": "bc63ba7aa1a5abb1ea7cfc74d574aced"
+          "digest": "742fd944b76efd4492c7a40f0c06c037"
         },
         {
           "role": "runner-input",
@@ -2194,7 +2199,7 @@
         {
           "role": "runner-input",
           "id": "apple/Features/Sources/Settings/MacSettingsView.swift",
-          "digest": "2f00895344791485601eec25a841d3d0"
+          "digest": "2d8b0a312ae907afdf6a13445c8cdf8e"
         },
         {
           "role": "runner-input",
@@ -2228,18 +2233,28 @@
         },
         {
           "role": "runner-input",
+          "id": "apple/Features/Sources/Settings/ProgramsScreen.swift",
+          "digest": "25d3c9695777e5a910da2541442de330"
+        },
+        {
+          "role": "runner-input",
+          "id": "apple/Features/Sources/Settings/ProgramsSettingsLine.swift",
+          "digest": "e4a344a5cfd80c69584dc50a17eeeceb"
+        },
+        {
+          "role": "runner-input",
           "id": "apple/Features/Sources/Settings/ServerSettingsFeature.swift",
-          "digest": "5c795cac905a40cfa2fe1a373369a7eb"
+          "digest": "11163afd702509ee99405b5b0d94f946"
         },
         {
           "role": "runner-input",
           "id": "apple/Features/Sources/Settings/ServerSettingsSection.swift",
-          "digest": "9b0cb6768961216c8264dcd6e3a15835"
+          "digest": "733745e2718c4b941fe59977dabc5960"
         },
         {
           "role": "runner-input",
           "id": "apple/Features/Sources/Settings/SettingsFeature.swift",
-          "digest": "6820f6cb35dd388f0c893a8918e5d000"
+          "digest": "327a94c1ae4bc867ff03686fc05bb859"
         },
         {
           "role": "runner-input",
@@ -2699,7 +2714,7 @@
         {
           "role": "runner-input",
           "id": "apple/Features/Tests/Settings/ServerSettingsFeatureTests.swift",
-          "digest": "7ee9afa7829c8dd70b2a690d7eba8e22"
+          "digest": "bada0480af6a7cc11c71d9cf377b6aaf"
         },
         {
           "role": "runner-input",
@@ -4389,7 +4404,7 @@
         {
           "role": "runner-input",
           "id": "apple/Testing/MacSnapshots/Tests/MacWorkspaceSnapshotTests.swift",
-          "digest": "dfb65768440d795fcf343bc10be5cc27"
+          "digest": "28be4406936b01afc16f8cd78f88bf79"
         },
         {
           "role": "runner-input",
@@ -6128,6 +6143,11 @@
         },
         {
           "role": "runner-input",
+          "id": "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_settings_programs.light.png",
+          "digest": "a6bf6f9f5f5e28ced79c65df723fae8d"
+        },
+        {
+          "role": "runner-input",
           "id": "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_sidebar_anUnconfirmedAnswerBringsItsCardBackSayingWhich.dark.png",
           "digest": "5dbbb4f47b6a0068714556504a99ace0"
         },
@@ -6783,6 +6803,11 @@
         },
         {
           "role": "runner-input",
+          "id": "apple/Testing/Snapshots/Tests/ProgramsSnapshotTests.swift",
+          "digest": "47f3d316831b60e014b654dd7f52dc14"
+        },
+        {
+          "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/RecordedComparisonTests.swift",
           "digest": "fbafae14556f164646f66083aacf389a"
         },
@@ -7119,152 +7144,152 @@
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/AccountSnapshotTests/test_settings.dark.png",
-          "digest": "21812858ec122691ff65b15798dc0681"
+          "digest": "1cd0adcef5ef80e25bd52ab2a24c5b54"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/AccountSnapshotTests/test_settings.light.png",
-          "digest": "789702bda2f1455980ccf471205629c3"
+          "digest": "b7d8b255f41a96d24152dc8968da5e09"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/AccountSnapshotTests/test_settings_accessibilitySize.ax3.png",
-          "digest": "db2a3f771f636b3f84f18da1f1a8d5b2"
+          "digest": "ba0fca32e574ecac8cfd62a8a0c16bd1"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/AccountSnapshotTests/test_settings_alertsAndLiveActivityFailures_spanish.light_es.png",
-          "digest": "4e9996216555eced9c0e9c71a6704930"
+          "digest": "8d080c110880ee4a67f0397881d355df"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/AccountSnapshotTests/test_settings_alertsMacUnreachable_spanish.light_es.png",
-          "digest": "7b1d57f10a17b202c93545bfde583276"
+          "digest": "ac15125ae42b4ffaaba2e24c55025827"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/AccountSnapshotTests/test_settings_alertsOffAndNothingToSelect.light.png",
-          "digest": "5eca38424b0eecc1da075390601458d1"
+          "digest": "0d663e8ca45562e80d71a87f368cf372"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/AccountSnapshotTests/test_settings_alertsRefusedByTheMac_spanish.light_es.png",
-          "digest": "a8c3f68ecebf229ffbb83b1be2ae3cb4"
+          "digest": "886c25806ca7f31c72f13530964ca10a"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/AccountSnapshotTests/test_settings_alertsRelayDown_spanish.light_es.png",
-          "digest": "9122618542e96bbb330576fdd278b4df"
+          "digest": "837eb0e7ce75d059b58c2a18a821822e"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/AccountSnapshotTests/test_settings_failuresStayInTheirRows.light.png",
-          "digest": "7d0656f933e99e4c4cc21f55349c45e2"
+          "digest": "3c1353d3e32a3f85e23e106965670917"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/AccountSnapshotTests/test_settings_failuresStayInTheirRows_spanish.light_es.png",
-          "digest": "3429e69defd2f9d7827c568af8d375fd"
+          "digest": "f6d98e29e04a76f17493cd8c42f15d16"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/AccountSnapshotTests/test_settings_liveActivityIncompatibleWithAlertsDenied_spanish.ax3_es.png",
-          "digest": "9d8fb75331cf89028ee074565bb0b08a"
+          "digest": "3b9ccddb65d736203080edc8558bb428"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/AccountSnapshotTests/test_settings_liveActivityIncompatibleWithAlertsDenied_spanish.light_es.png",
-          "digest": "aba7186d88e14ee2475712cfa8af14a2"
+          "digest": "97e42d8e85c1875111ad58b5d0748351"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/AccountSnapshotTests/test_settings_macsOverTheLiveConnection.dark.png",
-          "digest": "e99e71d2c89261205a9812d386dca69a"
+          "digest": "cc60207534fc0d7aa4b3a784f3535dbe"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/AccountSnapshotTests/test_settings_macsOverTheLiveConnection.light.png",
-          "digest": "42701b67ce6aa68102a950802fa23a70"
+          "digest": "a1c0102c7b2d618cbc57c8a88374ae5c"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/AccountSnapshotTests/test_settings_macsOverTheLiveConnection_spanish.light_es.png",
-          "digest": "6e13134c385edc490aa6567c338b2984"
+          "digest": "e715a1c1b95e904ef0214f82be6c7fe3"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/AccountSnapshotTests/test_settings_macsPairedOnTheLocalNetwork.dark.png",
-          "digest": "69cde3a255ba511c1873b60f6c05f991"
+          "digest": "fc906c9195e86b08ea3f6cd3e2fed9f7"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/AccountSnapshotTests/test_settings_macsPairedOnTheLocalNetwork.light.png",
-          "digest": "c07875dd62cc6cd3324b3faf5c85405d"
+          "digest": "0f2be2a6fbb24441aa6ce0e587253809"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/AccountSnapshotTests/test_settings_macsPairedOnTheLocalNetwork_spanish.light_es.png",
-          "digest": "352e25e6eb0ba4f11f3191d9620afca1"
+          "digest": "bd9fe4d81d8a0eef66c7a2a775863c78"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/AccountSnapshotTests/test_settings_mergeMethodChosen_spanish.light_es.png",
-          "digest": "2a9ee6937181f845779185e6ddf1c393"
+          "digest": "005308e3c8d828a1395b9eb33bea752f"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/AccountSnapshotTests/test_settings_oneMacAfterLinkingAgain_spanish.light_es.png",
-          "digest": "e5a49bb637fbcbe2b596708731c6d1a9"
+          "digest": "97c5cd6166efdbe8fe37c7fa9eceab15"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/AccountSnapshotTests/test_settings_oneMacWithItsRemovedAccountPath_spanish.dark_es.png",
-          "digest": "b197c81318ddf4d161df8045491a143f"
+          "digest": "b4ff6f9ada90d14caa9125adca6fad4e"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/AccountSnapshotTests/test_settings_oneMacWithItsRemovedAccountPath_spanish.light_es.png",
-          "digest": "c651bc2b6f60f456589d07745c690944"
+          "digest": "2e46a90febc50387a417e6519f120fd1"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/AccountSnapshotTests/test_settings_permissionsAllowedAlways.dark.png",
-          "digest": "f817baa90bfdbfcdb1c50d7357f1cbef"
+          "digest": "413985881775d204f92659275e2727dc"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/AccountSnapshotTests/test_settings_permissionsAllowedAlways.light.png",
-          "digest": "8d9e1f4e8a89da3b716526849e722d7d"
+          "digest": "f6a1529339b214bd3ed973718d7a5d0c"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/AccountSnapshotTests/test_settings_permissionsAllowedAlways_spanish.light_es.png",
-          "digest": "55e086622e936f4842bedaeaafd8defa"
+          "digest": "d6560bab52ef90be734943cbb5ae41ad"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/AccountSnapshotTests/test_settings_spanish.light_es.png",
-          "digest": "067c9f28d0b952118a4fd76e3793e636"
+          "digest": "576757da15dd2b222395614c2a27f892"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/AccountSnapshotTests/test_settings_thisMac.dark.png",
-          "digest": "d1655cf4d8010e10eec966c9ecbe9109"
+          "digest": "6776303bc542258506d74f916787ed59"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/AccountSnapshotTests/test_settings_thisMac.light.png",
-          "digest": "25d1a5ac39b1a4b43b9a165fe025c1b9"
+          "digest": "d0464fd3171c513032a0b1b5991e0a25"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/AccountSnapshotTests/test_settings_thisMac_spanish.dark_es.png",
-          "digest": "6b0fc88bbe6720be0903e4fc7ec201e8"
+          "digest": "fb7b37e53d9e93fc572775f95f6b0d70"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/AccountSnapshotTests/test_settings_thisMac_spanish.light_es.png",
-          "digest": "7693e87e9601f88599b5f5500bceb30a"
+          "digest": "adf8ed289fdc15cc731b656f2c20da3a"
         },
         {
           "role": "runner-input",
@@ -9230,6 +9255,11 @@
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/PRReviewSnapshotTests/test_prReview_spanishDaemonLabels.sheet_light_es.png",
           "digest": "fff9431fef87349c9064b07cc4e8af36"
+        },
+        {
+          "role": "runner-input",
+          "id": "apple/Testing/Snapshots/Tests/__Snapshots__/ProgramsSnapshotTests/test_programs.light.png",
+          "digest": "9beca1205c84835399f5a7c46d0c8f8a"
         },
         {
           "role": "runner-input",
@@ -11574,7 +11604,7 @@
         {
           "role": "runner-input",
           "id": "apple/iOS/Resources/Localizable.xcstrings",
-          "digest": "63226bf3283e2a7670a63485efb0ffb8"
+          "digest": "38d8b42f01beb46eecf57ba4089369d6"
         },
         {
           "role": "runner-input",
@@ -11644,7 +11674,7 @@
         {
           "role": "runner-input",
           "id": "apple/iOS/UI/Sources/Settings/SettingsView.swift",
-          "digest": "f998f7d8356c25e2c43e88455d849d85"
+          "digest": "244a62e945493136f59f73845aba73c5"
         },
         {
           "role": "runner-input",
@@ -11804,7 +11834,7 @@
         {
           "role": "runner-input",
           "id": "apple/iOS/UI/Sources/Tasks/TasksView.swift",
-          "digest": "558c83d2edd94ae501f7412e77682eb6"
+          "digest": "0bf58af0dbcf8d9d2019526cc7ea6282"
         },
         {
           "role": "runner-input",
@@ -11899,7 +11929,7 @@
         {
           "role": "runner-input",
           "id": "apple/iOS/ViewsShipping/AppScene.swift",
-          "digest": "c00902e0adbf9b8bc2d40dc3beaa1f4a"
+          "digest": "f852081d240d87bd655024c05b45de67"
         },
         {
           "role": "runner-input",
@@ -11989,7 +12019,7 @@
         {
           "role": "runner-input",
           "id": "apple/macOS/Resources/Localizable.xcstrings",
-          "digest": "2677c05a1a5bf038e624bf47f63879f8"
+          "digest": "5aa408e30d879dae416fc47616edc67d"
         },
         {
           "role": "runner-input",
@@ -12039,7 +12069,7 @@
         {
           "role": "runner-input",
           "id": "apple/macOS/ViewsShipping/SettingsScene.swift",
-          "digest": "02fb89c51345c33d5b9550f8822a8c35"
+          "digest": "71a61be4f1872c4eb59a803f2451c48a"
         },
         {
           "role": "runner-input",
@@ -12149,7 +12179,7 @@
         {
           "role": "runner-input",
           "id": "apple/macOS/Workspace/MacServiceWorkspace.swift",
-          "digest": "3c761454f414cc0c5029f2937d5a23a0"
+          "digest": "37363fc24743addcd4e79ced837d8d0a"
         },
         {
           "role": "runner-input",
@@ -13213,6 +13243,16 @@
         },
         {
           "role": "runner-input",
+          "id": "fixtures/views/cards/programs-ios.json",
+          "digest": "b1ea4da81aacc9f0d4f7c408614eed1d"
+        },
+        {
+          "role": "runner-input",
+          "id": "fixtures/views/cards/programs-mac.json",
+          "digest": "571965e61ae097ac2235c4dd40e41030"
+        },
+        {
+          "role": "runner-input",
           "id": "fixtures/views/cards/pull-request-ios.json",
           "digest": "081195c9e1241ed08d04f57f4067cf4d"
         },
@@ -13634,7 +13674,7 @@
         {
           "role": "runner-input",
           "id": "fixtures/views/routes/keys.txt",
-          "digest": "de40f36b5fdff619ba852cc430123234"
+          "digest": "fe5fee7564f007e323eb6ac0037adb17"
         },
         {
           "role": "test",
@@ -13642,6 +13682,11 @@
           "digest": "64b6bd630c2b5232c8ad82ac1a43b509"
         }
       ]
+    },
+    {
+      "fingerprint": "19b975be2cbba0d4c9fc75299249e7c7",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
