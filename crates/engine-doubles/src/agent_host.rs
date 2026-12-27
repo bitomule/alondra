@@ -210,6 +210,8 @@ struct Life {
     frozen: bool,
     /// Its process reads as gone while its endpoint answers, and no stop changes that.
     haunts: bool,
+    /// A host takes the first stop asked of it and ignores the ones that follow, as the real one does.
+    stopping: bool,
 }
 impl Host {
     fn life(&self) -> MutexGuard<'_, Life> {
@@ -220,6 +222,9 @@ impl Host {
     }
     fn alive(&self) -> bool {
         self.exit().is_none()
+    }
+    fn first_stop(&self) -> bool {
+        !std::mem::replace(&mut self.life().stopping, true)
     }
     fn end(&self, status: ExitStatus) {
         let closed = {
@@ -426,7 +431,8 @@ impl Shared {
         match stop {
             Stop::Kill => host.end(stop.status()),
             Stop::Request | Stop::AfterInterrupt if host.life().frozen => {}
-            Stop::Request | Stop::AfterInterrupt => self.serve().stop(&Served(host.clone()), stop),
+            Stop::Request | Stop::AfterInterrupt if host.first_stop() => self.serve().stop(&Served(host.clone()), stop),
+            Stop::Request | Stop::AfterInterrupt => {}
         }
     }
 }
@@ -541,7 +547,7 @@ impl InProcessHosts {
     /// recorded. A frozen host takes no signal until it thaws.
     pub fn terminate_process(&self, process: u32) {
         let host = self.0.folders().values().filter_map(|folder| folder.host.clone()).find(|host| host.process == process);
-        if let Some(host) = host.filter(|host| host.alive() && !host.life().frozen) {
+        if let Some(host) = host.filter(|host| host.alive() && !host.life().frozen && host.first_stop()) {
             self.0.serve().stop(&Served(host), Stop::Request);
         }
     }
@@ -1044,6 +1050,34 @@ mod tests {
         assert!(asked.elapsed() < Duration::from_secs(1), "nothing waits for a host that cannot answer");
         stop.kill().unwrap();
         assert_eq!(hosts.live(), Vec::<PathBuf>::new(), "a kill ends it");
+    }
+
+    #[test]
+    fn a_host_takes_the_first_stop_and_ignores_the_ones_that_follow() {
+        #[derive(Default)]
+        struct Heard(Mutex<Vec<Stop>>);
+        impl Serve for Arc<Heard> {
+            fn connect(&self, host: &Served, stream: UnixStream) {
+                host.hold(stream);
+            }
+            fn stop(&self, _: &Served, stop: Stop) {
+                self.0.lock().unwrap().push(stop);
+            }
+        }
+        let fixture = Fixture::new();
+        let state = private(&fixture.0);
+        let heard = Arc::new(Heard::default());
+        let hosts = InProcessHosts::default();
+        hosts.set_serve(heard.clone());
+        let host = launch(&hosts, &fixture, &state);
+        let stop = host.stopper();
+        stop.request_after_interrupt().unwrap();
+        stop.request_after_interrupt().unwrap();
+        stop.request().unwrap();
+        assert_eq!(*heard.0.lock().unwrap(), [Stop::AfterInterrupt]);
+        assert_eq!(hosts.stops(&state), [Stop::AfterInterrupt, Stop::AfterInterrupt, Stop::Request], "every stop asked is recorded");
+        stop.kill().unwrap();
+        assert_eq!(hosts.live(), Vec::<PathBuf>::new());
     }
 
     #[test]
