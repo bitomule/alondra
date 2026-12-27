@@ -298,11 +298,11 @@ fn failed_spawn_clears_only_fresh_material_and_releases_all_lock_copies() {
     drop(file);
     assert!(!directory.join("s").exists());
 }
-// A host's startup data that is empty or over 64 KiB is refused before any process starts, with
+// A host's startup data that is empty or over 256 KiB is refused before any process starts, with
 // the cause as the error's type: the owner decides on it, never on the error's words.
 #[test]
 fn startup_data_empty_or_over_the_limit_is_refused_by_its_type_before_any_process_starts() {
-    for (bootstrap, expected) in [(Vec::new(), LaunchRefusal::StartupDataEmpty), (vec![b'x'; 65_537], LaunchRefusal::StartupDataTooLarge)] {
+    for (bootstrap, expected) in [(Vec::new(), LaunchRefusal::StartupDataEmpty), (vec![b'x'; 262_145], LaunchRefusal::StartupDataTooLarge)] {
         let directory = support::directory();
         let executable = directory.join("not-executable");
         fs::write(&executable, b"not executable").unwrap();

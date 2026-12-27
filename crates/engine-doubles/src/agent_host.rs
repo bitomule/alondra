@@ -457,7 +457,7 @@ impl InProcessHosts {
 
     /// From now on, a launch whose startup data `which` picks is refused with `refusal` once that
     /// data is built, before any host starts, as the real launch refuses data that is empty or
-    /// over 64 KiB. `None` lets every launch start again.
+    /// over 256 KiB. `None` lets every launch start again.
     pub fn refuse_startup_data(&self, refused: Option<(LaunchRefusal, Box<dyn Fn(&[u8]) -> bool + Send + Sync>)>) {
         *self.0.startup_data.lock().unwrap_or_else(PoisonError::into_inner) = refused.map(|(refusal, which)| (refusal, Arc::from(which)));
     }
