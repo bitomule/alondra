@@ -285,10 +285,11 @@ fn stamp_edit(domain: &dyn Runtime, state: &DomainState, command: &mut Command) 
             let compared = if proposal.is_some() { Compared::WithTheBase } else { Compared::WithTheApproved };
             let check = read(domain, state, task_id, &changes)?;
             reading.check = with_probata_map(&*port, &images, state, task_id, &changes, compared, check)?;
-            if fits_a_screen(task, &reading.check).is_err() {
+            if let Some(size) = size_over_a_screen(task, &reading.check) {
+                let limit = MAP_BYTES / 1024;
                 let message = match alondra_core::user_language::current() {
-                    alondra_core::text::Lang::Es => "Esta edición es demasiado grande para mostrarla: deshaz antes una parte",
-                    _ => "This edit is too large to be shown: undo part of it first",
+                    alondra_core::text::Lang::Es => format!("Esta edición es demasiado grande para mostrarla: su mapa ocupa {size} KB y el límite son {limit} KB. Deshaz antes una parte"),
+                    _ => format!("This edit is too large to be shown: its map takes {size} KB and the limit is {limit} KB. Undo part of it first"),
                 };
                 return Err(DomainError::new("specs_too_large", message));
             }
@@ -359,15 +360,18 @@ pub(crate) fn stamp(domain: &dyn Runtime, command: &mut Command) -> Result<(), D
 
 /// Refuses a change whose map no screen could open, as it is proposed or as the task would keep it.
 pub(crate) fn fits_a_screen(task: &Task, check: &SpecCheck) -> Result<(), DomainError> {
+    let Some(size) = size_over_a_screen(task, check) else { return Ok(()) };
+    Err(DomainError::new("specs_too_large", format!(
+        "The map of this change takes {size} KB even with what stays the same shortened, and the limit is {} KB. Propose the change in parts.",
+        MAP_BYTES / 1024)))
+}
+
+/// The size in KB of the largest map of `check`, when no screen could open it.
+fn size_over_a_screen(task: &Task, check: &SpecCheck) -> Option<usize> {
     let lang = alondra_core::user_language::current();
     let largest = [&check.probata, &check.probata_joined].into_iter().flatten()
-        .map(|map| crate::screens::get().probata_map_bytes(task, map, lang)).max().unwrap_or_default();
-    if largest <= MAP_BYTES {
-        return Ok(());
-    }
-    Err(DomainError::new("specs_too_large", format!(
-        "The map of this change takes {} KB even with what stays the same shortened, and the limit is {} KB. Propose the change in parts.",
-        largest.div_ceil(1024), MAP_BYTES / 1024)))
+        .map(|map| crate::screens::get().probata_map_bytes(task, map, lang)).max()?;
+    (largest > MAP_BYTES).then(|| largest.div_ceil(1024))
 }
 
 pub(crate) fn delivery_refusal(domain: &dyn Runtime, state: &DomainState, task_id: &TaskId, targets: &[DeliveryTarget]) -> Option<DomainError> {

@@ -3,6 +3,7 @@
 use super::*;
 use alondra_domain_model::spec_summary::SpecSummary;
 use alondra_domain_model::specs::{self, Files, SpecContent, SpecFile};
+use alondra_domain_model::SavedSpecFile;
 use alondra_domain_model::{CardKind, CardSpec, ContentKind, Hold, ProbataFile, SpecLevel, TaskId};
 use alondra_engine_ports::probata_reading::{ProbataMapAsk, ProbataMapRead, ProbataProblem};
 use alondra_engine_ports::spec_worktrees::{FileBytes, SpecSource, SpecWorktrees};
@@ -12,6 +13,8 @@ use std::path::Path;
 const TASK: &str = "sources";
 const SPEC: &str = "specs/billing/billing.feature";
 const DRAFT: &str = "draft/billing.feature";
+/// A file of the worktree after which every map of it is too large for a screen.
+const GROWN: &str = "grown";
 const COMMITTED: &str = "Feature: Billing\n\n  @unit\n  Scenario: Refund what is left\n    Then the customer receives 10 EUR\n";
 const CHANGED: &str = "Feature: Billing\n\n  @unit\n  Scenario: Refund what is left\n    Then the customer receives 20 EUR\n";
 const SETTINGS: &str = "format = 2\n\n[specs]\nenabled = true\nengine = 'probata'\n";
@@ -60,7 +63,8 @@ impl SpecWorktrees for Worktree {
         Ok(json!({ "asked": draft }))
     }
     fn probata_map(&self, _: &Path, _: &ProbataMapAsk) -> Result<ProbataMapRead, String> {
-        Ok(ProbataMapRead { views: self.views.clone(), graph: vec![], assets: vec![], files: Vec::<ProbataFile>::new(), rest: vec![] })
+        let views = if self.root.join(GROWN).exists() { too_large() } else { self.views.clone() };
+        Ok(ProbataMapRead { views, graph: vec![], assets: vec![], files: Vec::<ProbataFile>::new(), rest: vec![] })
     }
 }
 
@@ -112,11 +116,15 @@ fn amending(files: Vec<SpecFile>) -> Command {
     Command::ProposeAmendment { task_id: TASK.into(), amendment_id: "a1".into(), files, check: Default::default(), summary: Some(SpecSummary::plain("Refunds give back what is left")) }
 }
 
-fn approve(fixture: &Fixture) {
+fn hold_the_plan(fixture: &Fixture) {
     let body = "- [ ] Refund what is left\n";
     let card = CardSpec::new(CardKind::Review, "Review the plan").content(ContentKind::Plan, body);
     execute(fixture, Actor::System, Command::HoldHook { interaction_id: "sources-plan".into(), task_id: TASK.into(), agent_id: "agent-a".into(), hold: Hold::Plan,
         body: body.into(), options: Hold::Plan.options_offering(false), card });
+}
+
+fn approve(fixture: &Fixture) {
+    hold_the_plan(fixture);
     execute(fixture, Actor::User { user_id: "fixture-user".into() }, Command::AnswerQuestion { attachments: vec![],
         interaction_id: "sources-plan".into(), option_id: Hold::APPROVE.into(), inputs: Default::default() });
 }
@@ -230,6 +238,35 @@ async fn a_change_whose_map_cannot_fit_is_refused_when_it_is_proposed() {
         assert!(size.is_some_and(|size| size > 700), "the size of the map: {}", refused.message);
         assert!(refused.message.contains("limit is 700 KB") && refused.message.contains("in parts"), "{}", refused.message);
         assert_eq!(fixture.domain.state().unwrap().revision, before.revision, "nothing is held and no card is raised");
+    }
+}
+
+// spec: task-flow/spec-edits/too-large-to-show [unit]
+#[tokio::test]
+async fn an_edit_that_would_leave_specs_no_screen_can_show_is_refused() {
+    for approved in [false, true] {
+        let (fixture, root) = working(json!({})).await;
+        call(&fixture, proposing(vec![sourced(SPEC, DRAFT)])).unwrap();
+        if approved {
+            approve(&fixture);
+        } else {
+            hold_the_plan(&fixture);
+        }
+        let user = || Actor::User { user_id: "fixture-user".into() };
+        let text = CHANGED.replace("20 EUR", "30 EUR");
+        let mut save = Command::SaveSpecEdit { task_id: TASK.into(), expected: None, at: 1, reading: Default::default(),
+            files: vec![SavedSpecFile { path: SPEC.into(), text, from: None, removed: false }] };
+        crate::spec_checks::stamp(&*fixture.domain, &mut save).unwrap();
+        execute(&fixture, user(), save);
+        let before = task(&fixture).specs;
+        write(&root, GROWN, b"");
+        let expected = before.edit.as_ref().unwrap().version;
+        let mut apply = Command::ApplySpecEdit { task_id: TASK.into(), expected, reading: Default::default() };
+        let refused = crate::spec_checks::stamp(&*fixture.domain, &mut apply).unwrap_err();
+        assert_eq!(refused.code, "specs_too_large", "approved: {approved}");
+        let size = refused.message.split_once("takes ").and_then(|(_, rest)| rest.split_once(" KB")).and_then(|(size, _)| size.parse::<usize>().ok());
+        assert!(size.is_some_and(|size| size > 700) && refused.message.contains("limit is 700 KB"), "{}", refused.message);
+        assert_eq!(task(&fixture).specs, before, "approved: {approved}");
     }
 }
 
