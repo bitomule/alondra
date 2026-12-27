@@ -6,7 +6,7 @@
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 
-use super::decisions::{option_action, script_tool};
+use super::{decisions::{option_action, script_tool}, model_requests};
 use crate::journey::{Report, User, steps::*, user::mentions};
 use crate::{fake::Fakes, sandbox::Sandbox};
 
@@ -21,6 +21,10 @@ const SUBAGENT_WHEN: &str = "Check the links slowly";
 const SUBAGENT: &str = "Check the links";
 /// The call its subagent runs meanwhile.
 const SUBAGENT_CALL: &str = "sleep 45";
+/// What Alondra tells a node that stopped with nothing of its own running.
+const NOTHING_LEFT: &str = "Your turn ended without a result";
+/// What it tells one whose turn end it could not apply.
+const UNREAD_END: &str = "Alondra could not read how your last turn ended";
 
 pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User) {
     report.case("S14", "A task's detail shows what its node of the Agent SDK plans, runs, runs in the background, said and cost", |report| {
@@ -32,6 +36,7 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User) {
             "prompt": format!("{SUBAGENT_WHEN}: run the check and report back."), "run_in_background": true}))?;
         script_tool(sandbox, SUBAGENT_WHEN, "toolu_s14_6_check", "Bash", json!({"command": SUBAGENT_CALL, "description": "Check the links one by one"}))?;
         script_tool(sandbox, WHEN, "toolu_s14_7_call", "Bash", json!({"command": CALL, "description": "Wait for the check"}))?;
+        let earlier = model_requests(sandbox)?.len();
         request(report, fakes, user, &task_script("req-s14", "t-s14", WHEN), WHEN)?;
 
         let detail = wait(report, "while its call runs, the task's detail shows it, its steps, its subagent's call and its shell in the background", || {
@@ -71,7 +76,9 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User) {
         })?;
         wait(report, "once its subagent ends, nothing runs right now", || {
             let detail = user.view("task:t-s14")?;
-            Ok((section(&detail, "activity").is_none().then_some(()), detail.to_string()))
+            let readings = section(&detail, "readings").context("no readings section")?;
+            let ended = !mentions(&readings, "1 subagent") && section(&detail, "activity").is_none();
+            Ok((ended.then_some(()), detail.to_string()))
         })?;
         report.step("the background shell stops", || {
             let stopped = std::process::Command::new("pkill").args(["-f", &format!("^{SHELL}$")]).status().context("pkill")?;
@@ -83,6 +90,14 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User) {
             let readings = section(&detail, "readings").context("no readings section")?;
             let ended = section(&detail, "background").is_none_or(|background| !mentions(&background, "Running"));
             Ok(((ended && !mentions(&readings, "1 command")).then_some(()), detail.to_string()))
+        })?;
+        let told = wait(report, "with nothing of its own left, the node is told what it lacks", || {
+            let told: Vec<String> = model_requests(sandbox)?.iter().skip(earlier).filter_map(|request| request["user"].as_str().map(str::to_owned)).collect();
+            Ok((told.iter().any(|text| text.contains(NOTHING_LEFT)).then(|| told.clone()), format!("{told:?}")))
+        })?;
+        report.step("Alondra read the end of every turn, the one its subagent's end woke included", || {
+            ensure!(!told.iter().any(|text| text.contains(UNREAD_END)), "{told:?}");
+            Ok(())
         })
     });
 }

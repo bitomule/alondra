@@ -1,3 +1,4 @@
+// implements: task-flow/contradiction
 use alondra_provider_host::{HostScope, InputRecord, SessionRecord};
 use alondra_agent_application::{Normalization, ObservationMetadata, ObservationNormalizer};
 use alondra_agent_protocol::{
@@ -136,6 +137,10 @@ struct LogicalTurn {
     /// The run of the work whose notification opened this turn, when no input of Alondra's did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     woken_by: Option<String>,
+    /// The runs of the other work whose notifications this turn took up: its result names one of
+    /// them or `woken_by`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    also_woken_by: Vec<String>,
     /// A notification opened this turn: its result comes from one.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     notified: bool,
@@ -158,6 +163,10 @@ struct LogicalWork {
     /// Claude Code runs it in the background: it lists the work as live until it ends.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     background: bool,
+    /// Claude Code said, as it started, that whoever ran it waits for it: the root turn or a
+    /// subagent that outlives that turn.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    foreground: bool,
 }
 const DESCRIPTION_LIMIT: usize = 200;
 
@@ -494,6 +503,7 @@ fn fold(
                             error_said: None,
                             resets_at: None,
                             woken_by: None,
+                            also_woken_by: vec![],
                             notified: false,
                             unprompted: false,
                             awaits_init: true,
@@ -557,6 +567,7 @@ fn fold(
                     error_said: None,
                     resets_at: None,
                     woken_by: None,
+                    also_woken_by: vec![],
                     notified: false,
                     unprompted: true,
                     awaits_init: false,
@@ -645,6 +656,7 @@ fn fold(
                         id: id.clone(),
                         description: payload.get("description").and_then(Value::as_str).map(|text| text.chars().take(DESCRIPTION_LIMIT).collect()),
                         background: payload.get("is_backgrounded").and_then(Value::as_bool) == Some(true) || state.listed.contains(task),
+                        foreground: payload.get("is_backgrounded").and_then(Value::as_bool) == Some(false),
                     },
                 );
                 facts.push(Observation::WorkStarted {
@@ -677,9 +689,9 @@ fn fold(
                     continuation: continuation.clone(),
                 });
                 // Claude Code tracks a foreground command that runs for seconds as its own work:
-                // it ends inside the turn that waits for it, and only work that outlives its turn
-                // wakes another.
-                if state.turn.is_some() {
+                // it ends inside the turn or the subagent that waits for it, and only background work
+                // that outlives its turn wakes another.
+                if state.turn.is_some() || (work.foreground && !work.background) {
                     facts.push(Observation::ContinuationConsumed { continuation });
                 } else {
                     state.woken.push(Woken { run, continuation: continuation.as_str().into(), task: Some(task.into()), description: work.description });
@@ -760,7 +772,10 @@ fn fold(
     // stopped opens one that only has its result.
     let opens = kind == "assistant" || (kind == "result" && from_notification(payload));
     if opens && state.turn.is_none() && payload.get("user_message_uuids").is_none() && !state.woken.is_empty() {
-        let woken = std::mem::take(&mut state.woken).remove(0);
+        let mut waiting = std::mem::take(&mut state.woken);
+        let runs: Option<Vec<String>> = waiting.iter().map(|woken| woken.run.clone()).collect();
+        let mut runs = runs.unwrap_or_default().into_iter();
+        let woken = waiting.remove(0);
         state.running = None;
         let logical = format!("claude-message:{}", native_uuid(payload, "uuid")?.as_str());
         facts.push(Observation::TurnResumed {
@@ -775,7 +790,8 @@ fn fold(
             error_detail: None,
             error_said: None,
             resets_at: None,
-            woken_by: woken.run,
+            woken_by: runs.next(),
+            also_woken_by: runs.collect(),
             notified: true,
             unprompted: false,
             awaits_init: false,
@@ -828,6 +844,7 @@ fn fold(
                 error_said: None,
                 resets_at: None,
                 woken_by: None,
+                also_woken_by: vec![],
                 notified: false,
                 unprompted: false,
                 awaits_init: false,
@@ -876,7 +893,7 @@ fn fold(
         if consumed.is_empty() && !turn.unprompted {
             if turn.notified || turn.woken_by.is_some() {
                 let run = payload.get("origin").and_then(|origin| origin.get("runId")).and_then(Value::as_str);
-                if !from_notification(payload) || turn.woken_by.as_deref().is_some_and(|woken| run != Some(woken)) {
+                if !from_notification(payload) || turn.woken_by.as_deref().is_some_and(|woken| !run.is_some_and(|run| run == woken || turn.also_woken_by.iter().any(|also| also == run))) {
                     return Err(AdapterError::Unsupported);
                 }
             } else {
@@ -1614,6 +1631,7 @@ mod tests {
             error_said: None,
             resets_at: None,
             woken_by: None,
+            also_woken_by: vec![],
             notified: false,
             unprompted: false,
             awaits_init: false,
@@ -1895,6 +1913,57 @@ mod tests {
         assert_eq!(fold(&result, &session(), &mut state, input).unwrap(), vec![Observation::TurnEnded { turn, outcome: TurnOutcome::Completed, disposition: TurnDisposition::Reusable }]);
         assert!(state.turn.is_none() && state.woken.is_empty());
     }
+    // The native Claude's own messages, from journey S14: a subagent outlives the turn that started
+    // it and runs a Bash it waits for. That command's end wakes nobody; the subagent's does.
+    // spec: task-flow/contradiction/the-turn-claude-opens-when-a-subagent-ends-is-read-to-its-end [unit]
+    #[test]
+    fn a_command_a_subagent_waits_for_wakes_no_turn_once_the_root_turn_ended() {
+        let mut state = state();
+        fold(&event(json!({"type":"assistant","uuid":REPLY,"parent_tool_use_id":null,"user_message_uuid":FIRST,"user_message_uuids":[FIRST]})), &session(), &mut state, input).unwrap();
+        fold(&event(json!({"type":"system","subtype":"task_started","uuid":SECOND,"task_id":"agent-1","run_id":"run-agent","tool_use_id":"toolu_1","task_type":"local_agent","is_backgrounded":true})), &session(), &mut state, input).unwrap();
+        fold(&event(json!({"type":"system","subtype":"task_started","uuid":THIRD,"task_id":"bash-1","run_id":"run-bash","owned_by_subagent":true,"parent_task_id":"agent-1","tool_use_id":"toolu_2","task_type":"local_bash","is_backgrounded":false})), &session(), &mut state, input).unwrap();
+        fold(&event(json!({"type":"result","uuid":FOURTH,"subtype":"success","user_message_uuid":FIRST,"user_message_uuids":[FIRST]})), &session(), &mut state, input).unwrap();
+
+        let command = ContinuationId::new(format!("claude-notification:{NOTIFIED}")).unwrap();
+        assert_eq!(fold(&event(json!({"type":"system","subtype":"task_notification","uuid":NOTIFIED,"task_id":"bash-1","run_id":"run-bash","tool_use_id":"toolu_2","status":"completed"})), &session(), &mut state, input).unwrap(), vec![
+            Observation::WorkEnded { work: WorkId::new(format!("claude-task:{THIRD}")).unwrap(), continuation: command.clone() },
+            Observation::ContinuationConsumed { continuation: command },
+        ], "the subagent read it");
+
+        fold(&event(json!({"type":"system","subtype":"task_notification","uuid":"10000000-0000-4000-8000-000000000040","task_id":"agent-1","run_id":"run-agent","tool_use_id":"toolu_1","status":"completed"})), &session(), &mut state, input).unwrap();
+        let turn = TurnId::new("claude-message:10000000-0000-4000-8000-000000000041").unwrap();
+        assert_eq!(fold(&event(json!({"type":"assistant","uuid":"10000000-0000-4000-8000-000000000041","parent_tool_use_id":null})), &session(), &mut state, input).unwrap(), vec![
+            Observation::TurnResumed { continuation: ContinuationId::new("claude-notification:10000000-0000-4000-8000-000000000040").unwrap(), turn: turn.clone() },
+            Observation::ModelAnswered,
+        ], "the subagent's end opens the turn");
+        let result = event(json!({"type":"result","uuid":"10000000-0000-4000-8000-000000000042","subtype":"success","origin":{"kind":"task-notification","producer":"session-task","runId":"run-agent"}}));
+        assert_eq!(fold(&result, &session(), &mut state, input).unwrap(), vec![Observation::TurnEnded { turn, outcome: TurnOutcome::Completed, disposition: TurnDisposition::Reusable }]);
+    }
+    // spec: task-flow/contradiction/a-claude-turn-opened-by-several-finished-works-ends-with-a-result-that-names-any-of-them [unit]
+    #[test]
+    fn a_turn_that_took_up_several_runs_ends_with_a_result_that_names_any_of_them() {
+        for (named, ends) in [("run-1", true), ("run-2", true), ("run-3", false)] {
+            let mut state = state();
+            fold(&event(json!({"type":"assistant","uuid":REPLY,"parent_tool_use_id":null,"user_message_uuid":FIRST,"user_message_uuids":[FIRST]})), &session(), &mut state, input).unwrap();
+            for (task, run, id) in [("bash-1", "run-1", SECOND), ("bash-2", "run-2", THIRD)] {
+                fold(&event(json!({"type":"system","subtype":"task_started","uuid":id,"task_id":task,"run_id":run,"task_type":"local_bash","is_backgrounded":true})), &session(), &mut state, input).unwrap();
+            }
+            fold(&event(json!({"type":"result","uuid":FOURTH,"subtype":"success","user_message_uuid":FIRST,"user_message_uuids":[FIRST]})), &session(), &mut state, input).unwrap();
+            for (task, run, id) in [("bash-1", "run-1", NOTIFIED), ("bash-2", "run-2", "10000000-0000-4000-8000-000000000030")] {
+                fold(&event(json!({"type":"system","subtype":"task_notification","uuid":id,"task_id":task,"run_id":run,"status":"completed"})), &session(), &mut state, input).unwrap();
+            }
+            fold(&event(json!({"type":"assistant","uuid":"10000000-0000-4000-8000-000000000031","parent_tool_use_id":null})), &session(), &mut state, input).unwrap();
+            let result = event(json!({"type":"result","uuid":"10000000-0000-4000-8000-000000000032","subtype":"success","origin":{"kind":"task-notification","runId":named}}));
+            let ended = fold(&result, &session(), &mut state, input);
+            if ends {
+                let turn = TurnId::new("claude-message:10000000-0000-4000-8000-000000000031").unwrap();
+                assert_eq!(ended.unwrap(), vec![Observation::TurnEnded { turn, outcome: TurnOutcome::Completed, disposition: TurnDisposition::Reusable }], "{named}");
+                assert!(state.turn.is_none(), "{named}");
+            } else {
+                assert!(matches!(ended, Err(AdapterError::Unsupported)), "{named}");
+            }
+        }
+    }
     #[test]
     fn a_control_result_is_how_the_mcp_servers_are_and_carries_no_failure() {
         let mut result = event(json!({"control":"mcp_status","command_id":"lifecycle-control-1","servers":[{"name":"fixture","status":"connected"}]}));
@@ -2022,7 +2091,7 @@ mod tests {
         fold(&requested(10, "decision-2"), &session(), &mut state, input).unwrap();
         assert_eq!(fold(&settled(11, "decision-2", 10, DecisionOutcome::Cancelled), &session(), &mut state, input).unwrap(),
             vec![Observation::DecisionSettled { epoch: 10, answered: false, continued: false }]);
-        state.work.insert("agent-1".into(), LogicalWork { run: Some("run-1".into()), id: "claude-task:agent".into(), description: None, background: false });
+        state.work.insert("agent-1".into(), LogicalWork { run: Some("run-1".into()), id: "claude-task:agent".into(), description: None, background: false, foreground: false });
         fold(&requested(12, "decision-3"), &session(), &mut state, input).unwrap();
         assert_eq!(fold(&settled(13, "decision-3", 12, DecisionOutcome::Answered), &session(), &mut state, input).unwrap(),
             vec![Observation::DecisionSettled { epoch: 12, answered: true, continued: true }], "the background work that asked goes on with it");
