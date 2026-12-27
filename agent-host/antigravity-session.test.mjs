@@ -120,6 +120,46 @@ test('the host announces its own version and capabilities and agy versions are r
   assert.equal(agyVersionSupported([0, 9, 99]), false);
 });
 
+// spec: antigravity/nodes/turn-through-host-and-agy [unit]
+test('a node on the default Google account starts agy acp once and runs its turn on it', { timeout: 30000 }, async (t) => {
+  const f = fixture(t, { worker: { effort: 'high' } });
+  await f.session.offer(input(3), 'Write the release notes through Antigravity');
+  await f.next(method('alondra/promptEnded'));
+  const [start, ...later] = f.starts();
+  assert.deepEqual(later, []);
+  assert.deepEqual(start.argv, ['acp', '--sandbox']);
+  assert.equal(start.values.AGY_CLI_DISABLE_AUTO_UPDATE, '1');
+  assert.equal(start.values.GEMINI_HOME, undefined);
+  const messages = f.messages();
+  assert.equal(messages.some((message) => message.method === 'authenticate'), false);
+  const created = messages.filter((message) => message.method === 'session/new');
+  assert.equal(created.length, 1);
+  assert.equal(created[0].params.mcpServers[0].name, 'alondra');
+  assert.deepEqual(created[0].params._meta, { antigravity: { systemPrompt: { append: 'Node instructions' } } });
+  assert.deepEqual(prompts(messages)[0].params.prompt, [{ type: 'text', text: 'Write the release notes through Antigravity' }]);
+  assert.deepEqual(messages.filter((message) => message.method === 'session/set_config_option').map((message) => [message.params.configId, message.params.value]), [['thought_level', 'high']]);
+  const said = f.events.filter(method('session/update')).map((event) => event.payload.params.update).filter((update) => update.sessionUpdate === 'agent_message_chunk');
+  assert.deepEqual(said.map((update) => update.content.text), ['Hello from Antigravity']);
+});
+
+// spec: antigravity/nodes/dead-agy-resumes-the-session [unit]
+test('a session whose agy was killed mid-turn is resumed by the next host, which runs the next turn', { timeout: 30000 }, async (t) => {
+  const f = fixture(t, { script: [[{ message: 'Working' }, { hold: {} }]] });
+  await f.session.offer(input(3), 'Start');
+  await f.next(method('session/update'));
+  process.kill(f.starts()[0].pid, 'SIGKILL');
+  await f.session.finished;
+  assert.equal(f.session.failure, 'native_process_exited');
+  const from = f.events.length;
+  const next = f.start({ resume: true, processGeneration: 'second-host', env: { ...f.base.env, ALONDRA_FAKE_AGY_SCRIPT: '[]' } });
+  await next.offer(input(4), 'Go on');
+  assert.equal((await f.next(method('alondra/sessionReady'), from)).payload.params.resumed, true);
+  await f.next(method('alondra/promptEnded'), from);
+  const messages = f.messages();
+  assert.deepEqual(messages.filter((message) => message.method === 'session/resume').map((message) => message.params.sessionId), ['fixture-acp-session-1']);
+  assert.equal(messages.filter((message) => message.method === 'session/new').length, 1);
+});
+
 // spec: antigravity/host-opening/starts-agy-acp-and-initializes [unit]
 // spec: antigravity/host-opening/session-ready-says-what-opened [unit]
 // spec: antigravity/host-opening/no-mcp-controls [unit]
@@ -575,6 +615,7 @@ test('answers the host gives by itself never use up the decisions a session can 
 
 // spec: antigravity/sessions/interrupt-cancels-the-turn [unit]
 // spec: antigravity/permissions/interrupt-cancels-pending-request [unit]
+// spec: antigravity/nodes/interrupt-cancels-the-prompt [unit]
 test('interrupting cancels the turn and its pending permission, and agy ends the prompt cancelled', { timeout: 30000 }, async (t) => {
   // assumption: agy reports its usage with `usage_update` before it answers a prompt that does not end with `end_turn`.
   // assumption: agy ends a prompt with the stop reason `cancelled` once it receives `session/cancel`.
@@ -589,6 +630,7 @@ test('interrupting cancels the turn and its pending permission, and agy ends the
   const ended = await f.next(method('alondra/promptEnded'));
   assert.equal(ended.payload.params.stopReason, 'cancelled');
   const messages = f.messages();
+  assert.equal(messages.filter((message) => message.method === 'session/cancel').length, 1, 'agy is told to cancel once');
   const cancel = messages.findIndex((message) => message.method === 'session/cancel');
   assert.deepEqual(messages[cancel].params, { sessionId: 'fixture-acp-session-1' });
   assert.equal(messages[cancel].id, undefined, 'session/cancel is a notification');
@@ -650,6 +692,7 @@ async function until(done, what) {
 }
 
 // spec: antigravity/sessions/force-stop-ends-agys-group [unit]
+// spec: antigravity/nodes/force-stop-ends-host-and-agy [unit]
 test('a force stop sent to the host ends agy and a process it started that ignores SIGTERM', { timeout: 60000 }, async (t) => {
   // assumption: a process agy starts stays in agy's process group.
   const named = namedAssumptions(testAt(Number(/:(\d+):\d+\)?$/.exec(new Error().stack.split('\n')[1])[1])));
@@ -713,7 +756,7 @@ test('a force stop sent to the host ends agy and a process it started that ignor
   await until(() => lines(join(record, 'children.jsonl')).length > 0 && lines(join(record, 'starts.jsonl')).length > 0, 'agy started a process');
   const agy = lines(join(record, 'starts.jsonl'))[0].pid;
   const child = lines(join(record, 'children.jsonl'))[0].pid;
-  assert(!gone(agy) && !gone(child), 'agy and the process it started run');
+  assert(!gone(agy) && !gone(child) && !gone(-host.pid), 'the host\'s group holds agy and the process it started');
   await command('force-stop-fixture', { type: 'force_stop' });
   assert.equal((await exited).signal, 'SIGKILL', `the host ended its own group: ${stderr}`);
   await until(() => gone(agy) && gone(child) && gone(-host.pid), 'nothing of agy\'s group runs after the force stop');
@@ -910,6 +953,7 @@ test('a named Google account runs agy on its own folder and file storage', { tim
 });
 
 // spec: antigravity/host-opening/api-key-reaches-only-agy [unit]
+// spec: antigravity/nodes/key-reaches-only-its-agy [unit]
 test('an API key reaches only agy\'s environment, never an observation, the MCP server or agy\'s input', { timeout: 30000 }, async (t) => {
   const { key } = keyFolder(t);
   const account = '/Users/ana/.alondra/provider-accounts/antigravity/paid';
@@ -917,6 +961,8 @@ test('an API key reaches only agy\'s environment, never an observation, the MCP 
   await f.session.offer(input(3), 'Use the key');
   await f.next(method('alondra/promptEnded'));
   const [start] = f.starts();
+  assert.deepEqual(start.argv, ['acp', '--gemini-dir', account, '--sandbox']);
+  assert.equal(start.values.GEMINI_HOME, account);
   assert.equal(start.geminiKeyMatches, true);
   assert.equal(start.googleKeyMatches, null);
   assert.equal(start.values.AGY_ACP_FORCE_FILE_STORAGE, undefined);
