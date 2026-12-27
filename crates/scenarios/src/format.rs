@@ -215,6 +215,8 @@ pub enum Step {
     /// delivers in words. With `refused`, the daemon must turn the delivery down with that code, and
     /// nothing is presented.
     Present { task: String, id: String, #[serde(default)] prs: Vec<u64>, #[serde(default)] text: Option<String>, body: String, #[serde(default)] refused: Option<String>,
+        /// Files of the task's worktree the result attaches, each inside a folder named `files`.
+        #[serde(default)] attachments: Vec<String>,
         /// Point 1 of the approved plan, marked done with each of these scenarios as its evidence.
         #[serde(default)] scenarios: Vec<String>,
         /// Point 1 of the approved plan, marked done with each of these links as its evidence.
@@ -513,6 +515,8 @@ pub enum GithubChange {
     OpenPr { number: u64, head: String, base: String, #[serde(default)] draft: bool, #[serde(default)] repository: Option<String> },
     /// The PR leaves draft, as `gh pr ready` does.
     MarkReady { number: u64 },
+    /// The node writes `body` as the PR's description.
+    Describe { number: u64, body: String },
     MergeExternally { number: u64 },
     CloseExternally { number: u64 },
     /// Someone pushes to the PR's branch: its head on GitHub moves, and the node still names the

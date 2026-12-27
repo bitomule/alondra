@@ -243,6 +243,59 @@ pub fn open_stored_file(home: &Path, path: &Path) -> Result<std::fs::File> {
     Ok(std::fs::File::from(directory))
 }
 
+/// The folder of `files` that holds the copies named by their SHA256.
+pub const MANAGED_FOLDER: &str = "domain-v2";
+
+/// Why the file of an attachment cannot be opened.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unopened {
+    Missing,
+    OutOfReach,
+    Forbidden,
+}
+
+impl std::fmt::Display for Unopened {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Missing => "attachment source no longer exists",
+            Self::OutOfReach => "attachment source is outside Alondra's folders and the task's worktrees",
+            Self::Forbidden => "no permission to open the attachment source",
+        })
+    }
+}
+
+impl std::error::Error for Unopened {}
+
+/// The file an attachment would be kept from, found as `prepare` finds it: the copy already kept
+/// under its SHA256, else the file its reference names.
+pub fn open_attachment(home: &Path, reference: &str, digest: &str, source_roots: &[PathBuf]) -> std::result::Result<std::fs::File, Unopened> {
+    if digest.len() == 64
+        && digest.bytes().all(|byte| byte.is_ascii_hexdigit())
+        && let Ok(file) = open_stored_file(home, &home.join("files").join(MANAGED_FOLDER).join(digest))
+    {
+        return Ok(file);
+    }
+    open_source(home, &home.join(reference), source_roots)
+}
+
+/// The file a stored reference names: inside Alondra's files folder, or inside one of `roots`.
+pub fn open_source(home: &Path, path: &Path, roots: &[PathBuf]) -> std::result::Result<std::fs::File, Unopened> {
+    if let Ok(file) = open_stored_file(home, path) {
+        return Ok(file);
+    }
+    let unopened = |error: std::io::Error| match error.kind() {
+        std::io::ErrorKind::PermissionDenied => Unopened::Forbidden,
+        _ => Unopened::Missing,
+    };
+    let canonical = path.canonicalize().map_err(unopened)?;
+    let files = home.join("files");
+    if !roots.iter().chain([&files]).filter_map(|root| root.canonicalize().ok()).any(|root| canonical.starts_with(root)) {
+        return Err(Unopened::OutOfReach);
+    }
+    use std::os::unix::fs::OpenOptionsExt as _;
+    std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(canonical).map_err(unopened)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
