@@ -625,10 +625,14 @@ fn the_judgment_of_the_user_reaches_the_ledger_of_origin_as_a_persons() {
 
         judge_person(&project.root, &judgment).unwrap();
 
-        let entry = in_origin(&project);
-        assert!(entry.contains(&format!("\"verdict\": \"{verdict}\"")) && entry.contains(&judgment.inputs), "{entry}");
+        let here = git(&project.root, &["show", &format!("{LEDGER}:{SCREEN_ENTRY}")]);
+        for entry in [here, in_origin(&project)] {
+            assert!(entry.contains(&format!("\"verdict\": \"{verdict}\"")) && entry.contains(&judgment.inputs), "{entry}");
+        }
         let judged = std::fs::read_to_string(project.root.join(".probata/runs/judgements.jsonl")).unwrap();
-        assert!(judged.contains("\"by\":\"person\"") && judged.contains("The total is cut"), "{judged}");
+        let judged: serde_json::Value = serde_json::from_str(judged.trim()).unwrap();
+        assert_eq!(["verdict", "fingerprint", "by", "reasoning"].map(|field| judged[field].as_str()),
+            [Some(verdict), Some(judgment.inputs.as_str()), Some("person"), Some("The total is cut")], "{judged}");
     }
 }
 
