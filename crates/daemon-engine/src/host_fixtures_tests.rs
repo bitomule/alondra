@@ -61,7 +61,6 @@ fn stand_in_host(root: &HostRoot) -> (std::process::Child, Vec<alondra_process_g
     (holder, processes)
 }
 
-// spec: legacy.all-tests/no-real-host-test-is-left
 #[test]
 fn a_test_that_leaves_a_host_running_fails_and_the_host_ends_with_it() {
     let root = HostRoot::new();
@@ -77,7 +76,6 @@ fn a_test_that_leaves_a_host_running_fails_and_the_host_ends_with_it() {
     assert_eq!(survivors(&processes), Vec::<String>::new(), "the host's group ended with the test");
 }
 
-// spec: legacy.all-tests/no-real-host-test-is-left
 #[test]
 fn a_reaper_whose_pipe_closes_while_its_parent_still_lives_ends_the_hosts_and_their_folder() {
     let mut root = HostRoot::new();
@@ -102,7 +100,6 @@ fn a_test_process_holding_a_stand_in_host() {
     }
 }
 
-// spec: legacy.all-tests/no-real-host-test-is-left
 #[test]
 fn a_test_process_killed_mid_test_leaves_no_host_and_no_folder() {
     use std::io::{BufRead, Read};

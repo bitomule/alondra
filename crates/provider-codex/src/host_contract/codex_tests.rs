@@ -41,7 +41,6 @@ fn pinned_turn() -> Vec<String> {
     ])
 }
 
-// spec: legacy.host-contract/codex-attach
 #[test]
 fn a_codex_host_announces_host_state_and_journals_it_first_at_cursor_one() {
     let recorded = turn();
@@ -50,7 +49,6 @@ fn a_codex_host_announces_host_state_and_journals_it_first_at_cursor_one() {
     assert_eq!(recorded.events[0], "1 host_state turn_open=false native=unstarted outstanding=0 offered=0 decisions=0 idle=false");
 }
 
-// spec: legacy.host-contract/codex-turn
 #[test]
 fn a_codex_host_journals_the_same_events_over_a_whole_turn_as_the_contract_pins() {
     let recorded = turn();

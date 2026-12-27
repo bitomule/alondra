@@ -90,7 +90,6 @@ mod tests {
         events
     }
 
-    // spec: legacy.host-contract/drift-fails
     #[test]
     fn a_host_that_sends_one_more_host_state_fails_naming_the_first_position_that_differs() {
         let (real, fake) = (sequence(true), sequence(false));

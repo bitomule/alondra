@@ -40,7 +40,6 @@ fn pinned_turn() -> Vec<String> {
     ])
 }
 
-// spec: legacy.host-contract/claude-attach
 #[test]
 fn a_claude_host_announces_host_state_and_journals_it_first_at_cursor_one() {
     let recorded = turn();
@@ -49,7 +48,6 @@ fn a_claude_host_announces_host_state_and_journals_it_first_at_cursor_one() {
     assert_eq!(recorded.events[0], "1 host_state turn_open=false native=unstarted outstanding=0 offered=0 decisions=0 idle=false");
 }
 
-// spec: legacy.host-contract/claude-turn
 #[test]
 fn a_claude_host_journals_the_same_events_over_a_whole_turn_as_the_contract_pins() {
     let recorded = turn();
@@ -74,7 +72,6 @@ fn pinned_launch() -> Vec<String> {
     ])
 }
 
-// spec: legacy.host-contract/claude-turn
 #[test]
 fn a_claude_host_a_daemon_launches_journals_the_same_events_up_to_the_result_as_the_contract_pins() {
     let launched = super::launch("Write the release notes", None);
@@ -102,7 +99,6 @@ fn pinned_launched_turn() -> Vec<String> {
     ])
 }
 
-// spec: legacy.host-contract/claude-turn
 #[test]
 fn a_claude_host_a_daemon_launches_journals_a_one_message_turn_to_its_closing_host_state_as_the_contract_pins() {
     let launched = super::launch("large-context-unsized", None);
