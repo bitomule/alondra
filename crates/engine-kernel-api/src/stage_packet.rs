@@ -186,6 +186,9 @@ fn round_packet(task: &Task) -> String {
         } else {
             format!("Validate commit {}: between it and the commit you deliver only the ledger may change. Alondra records the fingerprint of each validation from that commit itself.", round.head)
         }];
+    if let Some(pr) = round.pr.as_ref().filter(|_| !task.later_prs.is_empty()) {
+        out.push(format!("This round validates pull request {}. Work in the worktree of this task that has its branch checked out (`git worktree list` shows it), and leave the others on their branches.", pr.0));
+    }
     let left = round.owed().count();
     let mut owed: Vec<_> = round.items.iter().filter(|item| item.left()).collect();
     owed.sort_by_key(|item| !item.kind.judgment() && !item.rejected);

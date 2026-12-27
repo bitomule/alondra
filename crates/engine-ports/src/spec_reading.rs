@@ -192,7 +192,7 @@ pub fn read_commit(port: &dyn SpecWorktrees, root: &Path, approved: &ApprovedFil
         reading.uncovered = found.uncovered.iter().take(MAX_UNCOVERED).cloned().collect();
         reading.rejected = found.rejected(approved.task);
         hold(&mut reading, &found, found.owed());
-        since_handed(port, root, approved.task, &mut reading, github.zip(tip.as_deref().map(|tip| tip as &dyn Files)), &*files, &[DONE_CHECK_LEDGER.to_owned()])?;
+        since_handed(port, root, approved, &mut reading, github.zip(tip.as_deref().map(|tip| tip as &dyn Files)), &*files, &[DONE_CHECK_LEDGER.to_owned()])?;
         return Ok(reading);
     }
     let project = match load(&*files) {
@@ -214,7 +214,7 @@ pub fn read_commit(port: &dyn SpecWorktrees, root: &Path, approved: &ApprovedFil
     let uncovered = uncovered_paths(&project, &branch);
     reading.uncovered_count = uncovered.len() as u32;
     reading.uncovered = uncovered.into_iter().take(MAX_UNCOVERED).collect();
-    since_handed(port, root, approved.task, &mut reading, github.zip(tip.as_deref().map(|tip| tip as &dyn Files)), &*files, &[ledger, DONE_CHECK_LEDGER.to_owned()])?;
+    since_handed(port, root, approved, &mut reading, github.zip(tip.as_deref().map(|tip| tip as &dyn Files)), &*files, &[ledger, DONE_CHECK_LEDGER.to_owned()])?;
     Ok(reading)
 }
 
@@ -245,8 +245,8 @@ fn hold(reading: &mut CommitReading, found: &ProbataReading, owed: Vec<Validatio
 
 /// Adds to the reading of a commit the files that changed since the commit the implementer of the
 /// task's round handed over, outside `ledgers` and what came from the base `github` reports.
-fn since_handed(port: &dyn SpecWorktrees, root: &Path, task: &Task, reading: &mut CommitReading, github: Option<(&GitHubBase, &dyn Files)>, files: &dyn Files, ledgers: &[String]) -> Result<(), String> {
-    let Some(round) = task.validation.current() else { return Ok(()) };
+fn since_handed(port: &dyn SpecWorktrees, root: &Path, approved: &ApprovedFiles, reading: &mut CommitReading, github: Option<(&GitHubBase, &dyn Files)>, files: &dyn Files, ledgers: &[String]) -> Result<(), String> {
+    let Some(round) = approved.state.round_handing_over(approved.task, &reading.commit) else { return Ok(()) };
     reading.since = Some(round.implemented.clone());
     let handed_over_is_in_history = port.merge_base(root, &reading.commit, &round.implemented).is_ok_and(|fork| fork == round.implemented);
     if !handed_over_is_in_history {
@@ -374,6 +374,15 @@ fn worktree_in(port: &dyn SpecWorktrees, state: &DomainState, task_id: &TaskId, 
 /// its own.
 pub fn worktree_at(port: &dyn SpecWorktrees, state: &DomainState, task_id: &TaskId, own: &Path, commit: &str) -> PathBuf {
     repository_at(port, own).and_then(|home| worktree_in(port, state, task_id, own, &home, commit)).unwrap_or_else(|| own.to_path_buf())
+}
+
+/// The worktree of `task_id` that has the branch of `pr` checked out, its own before the others, or
+/// else the one at its commit; none when it has neither.
+pub fn worktree_of_pr(port: &dyn SpecWorktrees, state: &DomainState, task_id: &TaskId, own: &Path, pr: &PullRequest) -> Option<PathBuf> {
+    let others = port.all(state, task_id).into_iter().filter(|root| root != own);
+    let held: Vec<PathBuf> = std::iter::once(own.to_path_buf()).chain(others).filter(|root| of_own_repository(port, root, pr)).collect();
+    let on_branch = held.iter().find(|root| pr.branch.is_some() && port.checked_out_branch(root) == pr.branch);
+    on_branch.or_else(|| held.iter().find(|root| port.head_commit(root).is_ok_and(|head| head == pr.head))).cloned()
 }
 
 /// Where the commit of `pr` is read for `task_id`: in the task's worktree of the pull request's

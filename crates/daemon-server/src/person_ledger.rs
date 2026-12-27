@@ -24,9 +24,9 @@ pub(crate) fn write(domain: &dyn Runtime, task: &TaskId, tell: bool, wanted: imp
     let Some(port) = domain.ports().spec_worktrees() else { return };
     let state = domain.state();
     let Some(found) = state.tasks.get(task) else { return };
-    let Some(root) = port.own(&state, task) else { return };
     for asked in found.validation.owed_judgments().filter(|asked| wanted(&asked.card)) {
         let Some(owed) = &asked.owed else { continue };
+        let Some(root) = crate::validation_checks::judged_root(&*port, &state, found, asked) else { return };
         let judgment = PersonJudgment { subject: asked.subject.clone(), inputs: asked.inputs.clone(), met: owed.met, reasoning: owed.reasoning.clone() };
         match port.probata_judge_person(&root, &judgment) {
             Ok(()) => record(domain, task, &asked.card, None),

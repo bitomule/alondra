@@ -66,11 +66,13 @@ fn open_validation_round<'a>(domain: &'a DomainState, task_id: &TaskId) -> Resul
 /// spec engine lists on its commit. In a task without stages in a project with specs, the same
 /// agent validates it: its round opens at once, with that agent as its validator. Alondra stamps
 /// `head` only on a commit the spec engine reads as a project with specs, so that commit is enough
-/// for it, before any delivery of the task was read as after.
+/// for it, before any delivery of the task was read as after. `named` is the pull request it
+/// validates: an open round of another one whose every check is met ends to give way to it.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn ready_for_validation(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, head: &str, items: &[ValidationItem], scope: &[String], unpassed: &[String], lifecycles: &mut Lifecycles) -> Result<()> {
+pub(crate) fn ready_for_validation(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, named: Option<&str>, head: &str, items: &[ValidationItem], scope: &[String], unpassed: &[String], lifecycles: &mut Lifecycles) -> Result<()> {
     role_allows(domain, actor, task_id, RoleTool::ReadyForValidation)?;
     let task = domain.assigned(actor, task_id)?;
+    let named = named.map(|named| domain.open_pr_named(task, named)).transpose()?;
     let itself = !task.stages.staged && (task.validates_itself() || is_commit_sha(head));
     if task.stages.staged && task.stages.role() != Some(ExecutionRole::Implementer) {
         return refuse("validation_needs_stages", "task_id",
@@ -81,7 +83,17 @@ pub(crate) fn ready_for_validation(domain: &mut DomainState, actor: &Actor, task
             "Alondra read no commit of this task as a project with specs: nothing here needs validating, so deliver with present_result as usual. \
              In a project with specs, commit your work in this task's worktree and call ready_for_validation again: you validate your own work in the round it opens");
     }
-    if itself && task.validation.current().is_some_and(|round| round.state == RoundState::Validating) {
+    let open = task.validation.current().filter(|round| itself && round.state == RoundState::Validating);
+    let gives_way = open.zip(named).filter(|(round, pr)| domain.pr_of_round(task, round) != Some(&pr.id));
+    if let Some((round, pr)) = gives_way {
+        let left: Vec<&str> = round.items.iter().filter(|item| item.left()).map(|item| item.subject.as_str()).collect();
+        if !left.is_empty() {
+            return refuse("validation_open", "task_id", &format!(
+                "Your round {} of validation is open with checks not met: {}. Record each as met before you validate pull request {}#{}, \
+                 or end the round with end_validation saying what is not met or could not run, fix it and validate it again.",
+                round.number, left.join(", "), pr.repository, pr.number));
+        }
+    } else if open.is_some() {
         return refuse("validation_open", "task_id",
             "Your round of validation is open: validate what it lists, record the results of each spec or suite together in one call of record_validation with `results`, then deliver, or end it with end_validation. \
              If you changed your work after the commit this round validates, for a reason outside your specs (a build the base branch broke, a conflict with it), \
@@ -120,6 +132,7 @@ pub(crate) fn ready_for_validation(domain: &mut DomainState, actor: &Actor, task
         number,
         head: head.to_owned(),
         implemented: head.to_owned(),
+        pr: named.or_else(|| domain.open_pr_at(task, head)).map(|pr| pr.id.clone()),
         items: task.validation.listed(items),
         scope: scope.iter().take(MAX_SCOPE_FILES).cloned().collect(),
         state: RoundState::Requested,
@@ -129,7 +142,12 @@ pub(crate) fn ready_for_validation(domain: &mut DomainState, actor: &Actor, task
     };
     let generation = itself.then(|| task.stages.runs.last().map(|run| run.generation)).flatten();
     let round = if itself { ValidationRound { state: RoundState::Validating, generation: generation.or(Some(0)), ..round } } else { round };
+    let met = gives_way.map(|(_, pr)| format!("Every check of this round is met: its agent went on to validate pull request {}#{}.", pr.repository, pr.number));
     let task = domain.tasks.get_mut(task_id).expect("assigned");
+    if let Some((last, findings)) = task.validation.current_mut().zip(met) {
+        last.state = RoundState::Blocked;
+        last.findings = Some(findings);
+    }
     task.validation.push_round(round);
     if itself {
         return Ok(());
@@ -464,7 +482,7 @@ pub(crate) fn record_judgment_ledger(domain: &mut DomainState, actor: &Actor, ta
 pub(crate) fn end_round_of_closed_pr(domain: &mut DomainState, task_id: &TaskId, pr_id: &PrId, lifecycles: &mut Lifecycles) -> Result<()> {
     let (Some(task), Some(pr)) = (domain.tasks.get(task_id), domain.pull_requests.get(pr_id)) else { return Ok(()) };
     let Some(round) = task.validation.open_round() else { return Ok(()) };
-    let of_its_commit = round.head == pr.head || round.implemented == pr.head;
+    let of_its_commit = round.pr.as_ref() == Some(pr_id) || round.head == pr.head || round.implemented == pr.head;
     let own_repository = task.validation.reading_of(&pr.head, false).is_none_or(|reading| reading.repository.is_none());
     let last_of_its_repository = own_repository && !domain.open_prs(task)
         .any(|other| other.host == pr.host && normalize_pr_repository(&other.repository) == normalize_pr_repository(&pr.repository));
