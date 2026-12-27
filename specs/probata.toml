@@ -36,6 +36,15 @@ inputs = [
   "crates/views/**",
 ]
 
+[method.apps]
+uses = "bazel/test"
+
+[runner.apps]
+path = "extensions/bazel/probata-bazel"
+timeout = "30min"
+targets = ["//apple:ios_app_build_test", "//apple:mac_app_build_test"]
+inputs = ["apple/**", "fixtures/views/**"]
+
 [method.review]
 judged = "agent"
 
