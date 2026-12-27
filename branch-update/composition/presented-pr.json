@@ -2,14 +2,19 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "37c074ad952f376556ffba4bf41e1dbd",
-      "verdict": "unmet",
+      "fingerprint": "8408688caba16d45561148d39eaef77f",
+      "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "branch-update/presented-pr/behind-delivered-as-is",
           "digest": "b51c9ce6a0a982ee6114a3530a2549bdcf92c3757c036defebccbb5a70bb649f"
+        },
+        {
+          "role": "child",
+          "id": "branch-update/presented-pr/conflict-merging-would-not-resolve-refused",
+          "digest": "16c9c1a899f0eaef09633b8f955b33b0d764fd4ce11130508c5591dbbbe5298a"
         },
         {
           "role": "child",
@@ -42,6 +47,11 @@
           "digest": "4c23232e4f6a7f0fe8964fa8078a1bf288cac27f704788f5cba2dc96ac9f0958"
         }
       ]
+    },
+    {
+      "fingerprint": "37c074ad952f376556ffba4bf41e1dbd",
+      "verdict": "unmet",
+      "evidence": []
     },
     {
       "fingerprint": "ab5cab30a0571fea65bdf4e84608c67e",
