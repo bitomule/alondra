@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "a30c57a3d1ed8e0da400c3c096ef291b",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-summaries/captures/reads-well",
+          "digest": "5078f229f7717b6ce61aa246a290ce9d8f30a5aef57dbbaa7424375f8a997e30"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
