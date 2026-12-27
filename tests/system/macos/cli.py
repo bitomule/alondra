@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: local-api
 """Public package/local-runtime gate. No login, pairing or Claude substitute."""
 import fcntl
 import hashlib
@@ -135,9 +136,34 @@ def stored_domain(state):
     return {'revision': revision, 'tasks': tasks, 'agents': agents}
 
 
+def startup_probes(state):
+    """The provider probes the daemon has recorded, or `None` while an account is still unchecked."""
+    try:
+        with closing(sqlite3.connect((state / 'domain.db').as_uri() + '?mode=ro', uri=True)) as db:
+            accounts = db.execute('SELECT accounts FROM accounts WHERE singleton=1').fetchone()
+            (probes,) = db.execute("SELECT COUNT(*) FROM semantic_receipts WHERE command_id LIKE 'provider-probe-%'").fetchone()
+    except sqlite3.OperationalError:
+        return None
+    if accounts is None or any(account['state'] == 'unchecked' for account in json.loads(accounts[0])):
+        return None
+    return probes
+
+
+def startup_writes(process, state, before, within=None):
+    """Waits for the probe of this start: it writes to the domain after the daemon already answers."""
+    deadline = None if within is None else time.monotonic() + within
+    while deadline is None or time.monotonic() < deadline:
+        require(process.poll() is None, 'daemon exited before its startup probe')
+        probes = startup_probes(state)
+        if probes is not None and probes > before:
+            return probes
+        time.sleep(.1)
+    raise RuntimeError('daemon startup probe timeout')
+
+
 def local_daemon_checks(binary, daemon, env, port, state, version, logs, with_tui, owned, ready_within=20):
     """Two starts of the daemon on an empty home: it answers, reads the configuration a finished
-    setup leaves, stays empty and writes nothing to the domain. That file is what makes `alondra`
+    setup leaves, stays empty, and a restart leaves the domain as the first start did. That file is what makes `alondra`
     open the TUI rather than the setup wizard.
 
     Every daemon started is appended to `owned`, so the caller can still stop it after a signal.
@@ -149,6 +175,7 @@ def local_daemon_checks(binary, daemon, env, port, state, version, logs, with_tu
     (state / 'config.toml').write_text('listen = "127.0.0.1"\n')
     result = {}
     revisions = []
+    probes = 0
     for cycle in range(2):
         process = None
         with (logs / f'daemon-{cycle}.log').open('xb') as daemon_log:
@@ -157,6 +184,7 @@ def local_daemon_checks(binary, daemon, env, port, state, version, logs, with_tu
                                            stderr=subprocess.STDOUT, preexec_fn=bound_daemon_files)
                 owned.append(process)
                 readiness(process, port, version, ready_within)
+                probes = startup_writes(process, state, probes, ready_within)
                 blocks = status_blocks(command([str(binary), 'status'], env, logs / f'status-{cycle}.log'))
                 require(blocks.get('Waiting for You') == [] and 'Tasks' in blocks, 'expected an empty home view')
                 require(command([str(binary), 'config', 'get', 'home'], env, logs / f'home-{cycle}.log').strip() == str(state),
