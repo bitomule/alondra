@@ -61,7 +61,7 @@
           "struck": false,
           "title": "Desde",
           "trailing": {
-            "at": "2026-11-15T09:01:23.000+00:00",
+            "at": "2026-11-15T09:01:53.000+00:00",
             "format": "relative",
             "kind": "time"
           },
@@ -76,11 +76,11 @@
         {
           "depth": 0,
           "icon": "history",
-          "id": "2026-11-15T09:01:23.000+00:00",
+          "id": "2026-11-15T09:01:53.000+00:00",
           "struck": false,
           "title": "Trabajando",
           "trailing": {
-            "at": "2026-11-15T09:01:23.000+00:00",
+            "at": "2026-11-15T09:01:53.000+00:00",
             "format": "relative",
             "kind": "time"
           },
@@ -106,7 +106,7 @@
           "struck": false,
           "title": "Último mensaje",
           "trailing": {
-            "at": "2026-11-15T09:01:23.000+00:00",
+            "at": "2026-11-15T09:01:53.000+00:00",
             "format": "relative",
             "kind": "time"
           },
@@ -145,7 +145,7 @@
             },
             {
               "label": "Modelo",
-              "value": "demo-model · automático"
+              "value": "Claude · demo-model · esfuerzo automático"
             },
             {
               "label": "Cuenta de Claude",
@@ -300,6 +300,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"
@@ -330,17 +331,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],

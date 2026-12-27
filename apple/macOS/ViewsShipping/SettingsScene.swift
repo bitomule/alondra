@@ -1,3 +1,4 @@
+// implements: settings-screen/models-and-prices
 import AlondraAccount
 import AlondraFeatures
 import AlondraFeed
@@ -87,6 +88,7 @@ struct MacServiceSettingsScene: View {
         state.allowedRules = AllowedRulesFeature.State(client: .mac)
         state.accounts = ServerSettingsFeature.State(key: .accounts, client: .mac)
         state.mcpServers = ServerSettingsFeature.State(key: .mcpServers, client: .mac)
+        state.modelPrices = ServerSettingsFeature.State(key: .modelPrices, client: .mac)
         store = Store(initialState: state) { SettingsFeature() } withDependencies: {
                 $0.serviceSettings = client
                 $0.viewsClient = ViewsClient.live(session: viewsFeed, sender: sender, monitor: services.monitor)

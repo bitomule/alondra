@@ -1,3 +1,4 @@
+// implements: github-reads
 //! Merging a pull request with `gh`, and what GitHub's rules and checks say about merging it.
 use crate::cli::GhCli;
 use crate::verdict::{ReviewRule, ReviewRuleset, CheckKind, classify, derive, explains_with_rules, gate};
@@ -26,7 +27,9 @@ impl GhCli {
         };
         let mut args = vec!["pr", "merge", &url, flag, "--match-head-commit", head];
         if bypass { args.push("--admin"); }
-        self.run(&args, None, Duration::from_secs(120)).await.map(|_| ())
+        let merged = self.run(&args, None, Duration::from_secs(120)).await.map(|_| ());
+        self.changes.bump(&pr.host, &pr.repository);
+        merged
     }
 }
 
@@ -61,13 +64,17 @@ impl GhCli {
 
     /// The rulesets of `base` that require a review, each with whether the account may bypass it.
     async fn review_rulesets(&self, pr: &PullRequest, base: &str) -> Result<Vec<ReviewRuleset>, GhFailure> {
+        self.remembered(&self.reads.reviews, &pr.host, &pr.repository, base.to_owned(), self.review_rulesets_now(pr, base)).await
+    }
+
+    async fn review_rulesets_now(&self, pr: &PullRequest, base: &str) -> Result<Vec<ReviewRuleset>, GhFailure> {
         let host = alondra_domain_model::normalize_pr_host(&pr.host);
         let repo = format!("repos/{}", pr.repository);
-        let rules = self.api(&["--hostname", &host, &format!("{repo}/rules/branches/{base}?per_page=100")], Duration::from_secs(30)).await?;
+        let rules = self.rule(&host, &pr.repository, &format!("{repo}/rules/branches/{base}?per_page=100")).await?;
         let Some(rules) = rules_read(&rules)? else { return Ok(vec![]) };
         let mut rulesets = vec![];
         for id in review_ruleset_ids(&rules) {
-            let ruleset = self.api(&["--hostname", &host, &format!("{repo}/rulesets/{id}")], Duration::from_secs(30)).await?;
+            let ruleset = self.rule(&host, &pr.repository, &format!("{repo}/rulesets/{id}")).await?;
             let ruleset = rules_read(&ruleset)?.unwrap_or_default();
             let name = ruleset["name"].as_str().map_or_else(|| id.to_string(), str::to_owned);
             rulesets.push(ReviewRuleset { name, bypassed: viewer_bypasses(&ruleset) });
@@ -76,34 +83,46 @@ impl GhCli {
     }
 }
 
+fn status_of(value: &Value) -> Result<Status, GhFailure> {
+    let facts = alondra_engine_ports::github::pr_facts(value).map_err(GhFailure::Unreadable)?;
+    Ok(Status { state: facts.state, head: facts.head, head_ref: value["headRefName"].as_str().unwrap_or_default().to_owned(), base: facts.base, checks: rollup(value), passed: passed(value),
+        merge_state: merge_state(value), review_required: value["reviewDecision"].as_str() == Some("REVIEW_REQUIRED"), identity: facts.identity })
+}
+
 impl PrMerger for GhCli {
     fn default_branch<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, String> {
-        Box::pin(async move {
+        Box::pin(self.remembered(&self.reads.default_branches, &pr.host, &pr.repository, (), async move {
+            if let Some(name) = self.read_repository(&pr.host, &pr.repository).and_then(|read| read["defaultBranchRef"]["name"].as_str().map(str::to_owned)) {
+                return Ok(name);
+            }
             let url = format!("https://{}/{}", alondra_domain_model::normalize_pr_host(&pr.host), pr.repository);
             let out = self.run(&["repo", "view", &url, "--json", "defaultBranchRef"], None, Duration::from_secs(30)).await?;
             let value: Value = serde_json::from_slice(&out).map_err(GhFailure::unreadable)?;
             value["defaultBranchRef"]["name"].as_str().filter(|name| !name.is_empty()).map(str::to_owned)
                 .ok_or_else(|| GhFailure::Unreadable("GitHub did not provide the repository's default branch".into()))
-        })
+        }))
     }
     /// Like every change below, `gh` cannot check which pull request it changes: the key is the
     /// one `status` read at this address just before, in the same round.
     fn retarget<'a>(&'a self, pr: &'a PullRequest, _expected: &'a ProviderPrKey, base: &'a str) -> Pending<'a, ()> {
         Box::pin(async move {
             let url = pr_url(&pr.host, &pr.repository, pr.number);
-            self.run(&["pr", "edit", &url, "--base", base], None, Duration::from_secs(30)).await.map(|_| ())
+            let edited = self.run(&["pr", "edit", &url, "--base", base], None, Duration::from_secs(30)).await.map(|_| ());
+            self.changes.bump(&pr.host, &pr.repository);
+            edited
         })
     }
     fn status<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, Status> {
-        Box::pin(async move {
+        if let Some(view) = self.read_pull_request(&pr.host, &pr.repository, pr.number) {
+            return Box::pin(std::future::ready(status_of(&view)));
+        }
+        Box::pin(self.remembered(&self.reads.statuses, &pr.host, &pr.repository, pr.number, async move {
             let url = pr_url(&pr.host, &pr.repository, pr.number);
             let out = self.run(&["pr", "view", &url, "--json", "state,headRefOid,headRefName,baseRefName,statusCheckRollup,mergeStateStatus,mergeable,reviewDecision,fullDatabaseId,id,url"], None,
                 Duration::from_secs(30)).await?;
             let value: Value = serde_json::from_slice(&out).map_err(GhFailure::unreadable)?;
-            let facts = alondra_engine_ports::github::pr_facts(&value).map_err(GhFailure::Unreadable)?;
-            Ok(Status { state: facts.state, head: facts.head, head_ref: value["headRefName"].as_str().unwrap_or_default().to_owned(), base: facts.base, checks: rollup(&value), passed: passed(&value),
-                merge_state: merge_state(&value), review_required: value["reviewDecision"].as_str() == Some("REVIEW_REQUIRED"), identity: facts.identity })
-        })
+            status_of(&value)
+        }))
     }
     fn merge<'a>(&'a self, pr: &'a PullRequest, _expected: &'a ProviderPrKey, head: &'a str, method: MergeMethod) -> Pending<'a, ()> {
         Box::pin(self.gh_merge(pr, head, method, false))
@@ -111,8 +130,36 @@ impl PrMerger for GhCli {
     fn merge_bypassing<'a>(&'a self, pr: &'a PullRequest, _expected: &'a ProviderPrKey, head: &'a str, method: MergeMethod) -> Pending<'a, ()> {
         Box::pin(self.gh_merge(pr, head, method, true))
     }
-    fn is_draft<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, bool> {
+    fn status_over_rest<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, Option<Status>> {
         Box::pin(async move {
+            let path = format!("repos/{}/pulls/{}", pr.repository, pr.number);
+            let Ok(answer) = self.api(&["--hostname", &alondra_domain_model::normalize_pr_host(&pr.host), &path], Duration::from_secs(30)).await else { return Ok(None) };
+            Ok(crate::rest::as_status(&answer))
+        })
+    }
+    fn merge_over_rest<'a>(&'a self, pr: &'a PullRequest, head: &'a str, method: MergeMethod) -> Pending<'a, Option<Result<(), GhFailure>>> {
+        Box::pin(async move {
+            let path = format!("repos/{}/pulls/{}/merge", pr.repository, pr.number);
+            let sha = format!("sha={head}");
+            let method = format!("merge_method={}", match method {
+                MergeMethod::Merge => "merge",
+                MergeMethod::Squash => "squash",
+                MergeMethod::Rebase => "rebase",
+            });
+            let host = alondra_domain_model::normalize_pr_host(&pr.host);
+            match self.api(&["--hostname", &host, "-X", "PUT", &path, "-f", &sha, "-f", &method], Duration::from_secs(120)).await {
+                Ok(answer) if answer.success() => Ok(Some(Ok(()))),
+                Ok(answer) => Ok(Some(Err(answer.failure()))),
+                Err(failure) if failure.rate_limited() => Ok(None),
+                Err(failure) => Ok(Some(Err(failure))),
+            }
+        })
+    }
+    fn is_draft<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, bool> {
+        if let Some(draft) = self.read_pull_request(&pr.host, &pr.repository, pr.number).and_then(|view| view["isDraft"].as_bool()) {
+            return Box::pin(std::future::ready(Ok(draft)));
+        }
+        Box::pin(self.remembered(&self.reads.drafts, &pr.host, &pr.repository, pr.number, async move {
             let url = pr_url(&pr.host, &pr.repository, pr.number);
             let out = self.run(&["pr", "view", &url, "--json", "isDraft", "--jq", ".isDraft"], None, Duration::from_secs(30)).await?;
             match String::from_utf8_lossy(&out).trim() {
@@ -120,53 +167,58 @@ impl PrMerger for GhCli {
                 "false" => Ok(false),
                 other => Err(GhFailure::Unreadable(format!("GitHub did not say whether the PR is a draft: {other}"))),
             }
-        })
+        }))
     }
     fn ready<'a>(&'a self, pr: &'a PullRequest, _expected: &'a ProviderPrKey) -> Pending<'a, ()> {
         Box::pin(async move {
             let url = pr_url(&pr.host, &pr.repository, pr.number);
-            self.run(&["pr", "ready", &url], None, Duration::from_secs(60)).await.map(|_| ())
+            let ready = self.run(&["pr", "ready", &url], None, Duration::from_secs(60)).await.map(|_| ());
+            self.changes.bump(&pr.host, &pr.repository);
+            ready
         })
     }
     fn required_checks<'a>(&'a self, pr: &'a PullRequest, base: &'a str) -> Pending<'a, Vec<String>> {
-        Box::pin(async move {
+        Box::pin(self.remembered(&self.reads.required, &pr.host, &pr.repository, base.to_owned(), async move {
             let host = alondra_domain_model::normalize_pr_host(&pr.host);
             let repo = format!("repos/{}", pr.repository);
-            let rules = self.api(&["--hostname", &host, &format!("{repo}/rules/branches/{base}?per_page=100")], Duration::from_secs(30)).await?;
+            let rules = self.rule(&host, &pr.repository, &format!("{repo}/rules/branches/{base}?per_page=100")).await?;
             let mut required = match rules_read(&rules)? {
                 Some(rules) => ruleset_checks(&rules),
                 None => vec![],
             };
-            let classic = self.api(&["--hostname", &host, &format!("{repo}/branches/{base}/protection/required_status_checks")],
-                Duration::from_secs(30)).await?;
+            let classic = self.rule(&host, &pr.repository, &format!("{repo}/branches/{base}/protection/required_status_checks")).await?;
             if let Some(classic) = rules_read(&classic)? {
                 required.extend(classic_checks(&classic));
             }
             required.sort();
             required.dedup();
             Ok(required)
-        })
+        }))
     }
     fn bypassable_checks<'a>(&'a self, pr: &'a PullRequest, base: &'a str) -> Pending<'a, Vec<String>> {
-        Box::pin(async move {
+        Box::pin(self.remembered(&self.reads.bypassable, &pr.host, &pr.repository, base.to_owned(), async move {
             let host = alondra_domain_model::normalize_pr_host(&pr.host);
             let repo = format!("repos/{}", pr.repository);
-            let rules = self.api(&["--hostname", &host, &format!("{repo}/rules/branches/{base}?per_page=100")], Duration::from_secs(30)).await?;
+            let rules = self.rule(&host, &pr.repository, &format!("{repo}/rules/branches/{base}?per_page=100")).await?;
             let Some(rules) = rules_read(&rules)? else { return Ok(vec![]) };
             let mut can_bypass = BTreeMap::new();
             for id in check_rulesets(&rules) {
-                let ruleset = self.api(&["--hostname", &host, &format!("{repo}/rulesets/{id}")], Duration::from_secs(30)).await?;
+                let ruleset = self.rule(&host, &pr.repository, &format!("{repo}/rulesets/{id}")).await?;
                 let ruleset = rules_read(&ruleset)?;
                 can_bypass.insert(id, ruleset.is_some_and(|ruleset| viewer_bypasses(&ruleset)));
             }
-            let classic = self.api(&["--hostname", &host, &format!("{repo}/branches/{base}/protection/required_status_checks")],
-                Duration::from_secs(30)).await?;
+            let classic = self.rule(&host, &pr.repository, &format!("{repo}/branches/{base}/protection/required_status_checks")).await?;
             let classic = rules_read(&classic)?.map(|classic| classic_checks(&classic)).unwrap_or_default();
             Ok(bypassable(&rules, &can_bypass, &classic))
-        })
+        }))
     }
     fn can_merge<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, bool> {
-        Box::pin(async move {
+        Box::pin(self.remembered(&self.reads.permissions, &pr.host, &pr.repository, (), async move {
+            match self.read_repository(&pr.host, &pr.repository).as_ref().and_then(|read| read["viewerPermission"].as_str()) {
+                Some("ADMIN" | "MAINTAIN" | "WRITE") => return Ok(true),
+                Some("TRIAGE" | "READ") => return Ok(false),
+                _ => {}
+            }
             let url = format!("https://{}/{}", alondra_domain_model::normalize_pr_host(&pr.host), pr.repository);
             let out = self.run(&["repo", "view", &url, "--json", "viewerPermission", "--jq", ".viewerPermission"], None,
                 Duration::from_secs(30)).await?;
@@ -175,7 +227,7 @@ impl PrMerger for GhCli {
                 "TRIAGE" | "READ" | "null" => Ok(false),
                 other => Err(GhFailure::Unreadable(format!("GitHub reported an unknown permission {other:?}"))),
             }
-        })
+        }))
     }
     fn verdict<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, MergeVerdict> {
         Box::pin(async move {
@@ -208,6 +260,9 @@ impl PrMerger for GhCli {
         })
     }
     fn in_queue<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, bool> {
+        if let Some(queued) = self.read_pull_request(&pr.host, &pr.repository, pr.number).and_then(|view| view["isInMergeQueue"].as_bool()) {
+            return Box::pin(std::future::ready(Ok(queued)));
+        }
         Box::pin(async move {
             let (owner, name) = pr.repository.split_once('/')
                 .ok_or_else(|| GhFailure::Unreadable("the PR's repository is not owner/name".into()))?;

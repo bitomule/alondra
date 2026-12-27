@@ -1,6 +1,6 @@
 use super::*;
 use alondra_core::accounts::{AccountBilling, AccountKey, AccountState};
-use alondra_core::model_selection::{PendingTaskSelection, TaskSelection};
+use alondra_core::model_selection::{ModelSelection, PendingTaskSelection, TaskSelection};
 
 impl DomainState {
     pub fn task_selection_stamp(&self, task_id: &TaskId) -> Option<String> {
@@ -70,6 +70,15 @@ impl DomainState {
 pub const MOVE_REASON: &str = "Moved to another account";
 
 impl DomainState {
+    /// The model and effort of `selection` as the catalog of `account` offers them now. A selection
+    /// names the reading of the catalog it was made from, which any later reading leaves behind.
+    pub fn current_model(&self, account: &AccountKey, selection: &ModelSelection) -> Result<ModelSelection> {
+        let catalog = self.model_catalogs.iter().find(|catalog| catalog.account == *account)
+            .ok_or_else(|| DomainError::new("model_catalog_unavailable", format!("Refresh the models of {}", account.wire_id())))?;
+        catalog.resolve(&alondra_core::model_selection::ModelCandidate { model: selection.model.model.clone(), reasoning_effort: selection.reasoning_effort.clone() })
+            .map_err(|reason| DomainError::new("model_unavailable", format!("{}: {reason}", account.wire_id())))
+    }
+
     /// The account a task is moving to: its pending selection names another account than the
     /// one its execution runs on.
     pub fn moving_to(&self, task_id: &TaskId) -> Option<&AccountKey> {
@@ -77,7 +86,8 @@ impl DomainState {
         task.pending_selection.as_ref().map(|pending| &pending.account).filter(|account| **account != task.account_key())
     }
 
-    /// Whether the account a started task runs on has used up its session or week at `now`: no
+    /// Whether the account a started task runs on has used up its session or week at `now`, or the
+    /// pool of the task's model where models run out by pools: no
     /// turn of its node gets through until that resets, even one that still reads as running
     /// because its end never arrived, so moving it to another account is how it goes on.
     pub fn out_of_quota(&self, task_id: &TaskId, now: alondra_core::Millis) -> bool {
@@ -86,6 +96,7 @@ impl DomainState {
         self.account_usage.iter()
             .find(|usage| usage.provider == account.provider && usage.account == account.account)
             .is_some_and(|usage| usage.plan_exhausted(now))
+            || self.task_pool(task_id).is_some_and(|pool| pool.spent(now))
     }
 
     /// The account the task runs on, or will start on: its execution's, or the one its selection

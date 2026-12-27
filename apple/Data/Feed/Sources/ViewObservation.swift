@@ -1,17 +1,19 @@
+// implements: phone-connection
 import AlondraContract
 import Foundation
 
 enum ViewObservation {
-    /// Subscribes before opening the key so a change between the two cannot be missed, sends the
-    /// known version with every refresh so an unchanged view costs nothing, and releases the key
-    /// when the consumer stops. A refresh that fails for any reason other than the key going away
-    /// is retried on the next change.
+    /// Subscribes before opening the key so a change between the two cannot be missed, and releases
+    /// the key when the consumer stops. The session reads what changed, once for everyone who
+    /// observes it; this one reads the key itself only when the session holds nothing for it, which
+    /// is also how a key that went away ends the stream. A read that fails for any other reason is
+    /// retried on the next event.
     static func stream(session: FeedSession, key: ViewKey) -> AsyncThrowingStream<ViewFetch, any Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 let events = await session.events()
                 let lease: ViewLease
-                var version: String
+                var shown: ViewDocument
                 do {
                     let opened = try await session.open(key.rawValue)
                     guard let document = opened.document else {
@@ -20,7 +22,7 @@ enum ViewObservation {
                         return
                     }
                     lease = opened.lease
-                    version = document.version
+                    shown = document
                     continuation.yield(.document(document))
                 } catch {
                     continuation.finish(throwing: error)
@@ -28,21 +30,11 @@ enum ViewObservation {
                 }
                 var failure: (any Error)?
                 for await event in events {
-                    let known: String?
-                    switch event {
-                    case .stale(let keys):
-                        guard keys.contains(key.rawValue) else { continue }
-                        known = version
-                    case .reset:
-                        known = nil
-                    case .snapshot:
-                        continue
-                    }
                     do {
-                        if case .document(let document) = try await session.load(key.rawValue, known: known, priority: .background) {
-                            version = document.version
-                            continuation.yield(.document(document))
-                        }
+                        guard let document = try await current(key.rawValue, after: event, in: session),
+                              document.version != shown.version || document.dataEpoch != shown.dataEpoch else { continue }
+                        shown = document
+                        continuation.yield(.document(document))
                     } catch FeedError.missingView {
                         failure = ViewsClientError.missingView
                         break
@@ -57,5 +49,17 @@ enum ViewObservation {
             }
             continuation.onTermination = { _ in task.cancel() }
         }
+    }
+
+    private static func current(_ key: String, after event: FeedEvent, in session: FeedSession) async throws -> ViewDocument? {
+        if let held = await session.heldDocument(key) { return held }
+        switch event {
+        case .stale(let keys) where !keys.contains(key): return nil
+        case .current(let confirmation) where confirmation.versions[key] != nil: return nil
+        case .snapshot: return nil
+        case .stale, .reset, .current: break
+        }
+        guard case .document(let document) = try await session.load(key, known: nil, priority: .background) else { return nil }
+        return document
     }
 }

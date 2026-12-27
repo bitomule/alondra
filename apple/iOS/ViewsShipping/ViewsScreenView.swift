@@ -1,3 +1,4 @@
+// implements: task-lists
 import AlondraContract
 import AlondraFeed
 import AlondraFeatures
@@ -92,7 +93,9 @@ struct ViewsScreenView: View {
 
     private var screenContent: some View {
         Group {
-            if let document = store.document {
+            if let specs = store.scope(state: \.specs, action: \.specs) {
+                SpecMapScreen(store: specs, follow: follow)
+            } else if let document = store.document {
                 documentScreen(document)
             } else if store.loading {
                 if isSpecsScreen {
@@ -209,7 +212,7 @@ struct ViewsScreenView: View {
             taskNow(section)
         } else if store.key.rawValue.hasPrefix("task:"), section.id == "waiting" {
             taskWaiting(section)
-        } else if isTasksScreen, ["active", "finished"].contains(section.id) {
+        } else if isTasksScreen, ["active", "finished", "cancelled"].contains(section.id) {
             if !section.collapsed {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .firstTextBaseline) {

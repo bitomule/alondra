@@ -16,8 +16,7 @@ running a task, except the trial that picks the implementer's model for the task
 When a task ends, done or cancelled, Alondra writes its record: whether it had specs and at what
 level, whether it went in stages, when it was created, first delivered and done, the validation
 rounds it took and the unmet validations they found before its first delivery, the changes of its
-specs asked and approved, the times its delivery was sent back, whether it was reopened, and the
-later tasks that fix it. Nothing is estimated: what Alondra does not have is empty. A reopened task
+specs asked and approved, the times its delivery was sent back, whether it was reopened. Nothing is estimated: what Alondra does not have is empty. A reopened task
 updates its record when it ends again. The record is never pruned, unlike the other metrics. Tasks
 that ended before the record existed get one from what is still stored; when their usage per
 session is gone, their cost per role is empty and only their cost per model remains.

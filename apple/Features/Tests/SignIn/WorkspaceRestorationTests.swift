@@ -10,7 +10,6 @@ import Testing
         let clock = TestClock()
         let store = TestStore(initialState: SignInFeature.State()) { SignInFeature() } withDependencies: {
             $0.continuousClock = clock
-            $0.withRandomNumberGenerator = .init(LowestRandom())
             $0.cloudPairing.hasSavedConfiguration = { true }
             $0.cloudPairing.restore = {
                 for await _ in network { break }
@@ -29,20 +28,18 @@ import Testing
         await store.receive(\.restorationFailed) {
             $0.restorationInFlight = false
             $0.restoreProblem = .noInternet
-            $0.restoreFailures = 1
         }
         #expect(store.state.showsWorkspace)
         #expect(store.state.configuration == .saved)
         #expect(!store.state.reauthenticationRequired)
-        await store.skipInFlightEffects()
     }
 
-    @Test func failedRestoreIsRetriedAutomaticallyWithBackoffAndWinsWhenTheMacAnswers() async {
+    // spec: app-resend/delivery/retries-on-events [unit]
+    @Test func aFailedRestoreIsRetriedByTheNextEventAndNeverByItself() async {
         let clock = TestClock()
         let attempts = LockIsolated(0)
         let store = TestStore(initialState: SignInFeature.State()) { SignInFeature() } withDependencies: {
             $0.continuousClock = clock
-            $0.withRandomNumberGenerator = .init(LowestRandom())
             $0.cloudPairing.hasSavedConfiguration = { true }
             $0.cloudPairing.restore = {
                 attempts.withValue { $0 += 1 }
@@ -56,19 +53,41 @@ import Testing
         await store.send(.appeared)
         await store.receive(\.restorationFailed)
         #expect(store.state.restoreProblem == .serverUnreachable)
-        await clock.advance(by: .milliseconds(500))
+        await clock.advance(by: .seconds(3600))
+        #expect(attempts.value == 1, "Time passing alone retries nothing")
+        await store.send(.retryNow)
         await store.receive(\.retryRestore)
         await store.receive(\.restorationFailed)
-        #expect(store.state.restoreFailures == 2)
-        #expect(attempts.value == 2)
-        await clock.advance(by: .milliseconds(999))
-        #expect(attempts.value == 2, "The second wait backs off to at least one second")
-        await clock.advance(by: .seconds(2))
+        await store.send(.retryNow)
         await store.receive(\.retryRestore)
         await store.receive(\.restored)
         #expect(store.state.phase == .approved)
         #expect(store.state.restoreProblem == nil)
-        #expect(store.state.restoreFailures == 0)
+        await store.finish()
+    }
+
+    @Test func anEventDuringARestoreThatThenFailsIsNotLost() async {
+        let attempts = LockIsolated(0)
+        let (release, released) = AsyncStream<Void>.makeStream()
+        let store = TestStore(initialState: SignInFeature.State()) { SignInFeature() } withDependencies: {
+            $0.cloudPairing.hasSavedConfiguration = { true }
+            $0.cloudPairing.restore = {
+                attempts.withValue { $0 += 1 }
+                if attempts.value > 1 { return true }
+                for await _ in release { break }
+                throw URLError(.timedOut)
+            }
+            $0.cloudPairing.classify = { _ in .serverUnreachable }
+        }
+        store.exhaustivity = .off
+        await store.send(.appeared)
+        await store.receive(\.configurationLoaded)
+        await store.send(.retryNow)
+        released.yield()
+        await store.receive(\.restorationFailed)
+        await store.receive(\.retryRestore)
+        await store.receive(\.restored)
+        #expect(store.state.phase == .approved)
         await store.finish()
     }
 
@@ -77,7 +96,6 @@ import Testing
         let attempts = LockIsolated(0)
         let store = TestStore(initialState: SignInFeature.State()) { SignInFeature() } withDependencies: {
             $0.continuousClock = clock
-            $0.withRandomNumberGenerator = .init(LowestRandom())
             $0.cloudPairing.hasSavedConfiguration = { true }
             $0.cloudPairing.restore = {
                 attempts.withValue { $0 += 1 }
@@ -94,7 +112,7 @@ import Testing
         #expect(store.state.restoreProblem == .accessNotConfirmed)
         #expect(!store.state.reauthenticationRequired)
         #expect(store.state.showsWorkspace)
-        await clock.advance(by: .milliseconds(500))
+        await store.send(.retryNow)
         await store.receive(\.retryRestore)
         await store.receive(\.restored)
         #expect(store.state.phase == .approved)
@@ -107,7 +125,6 @@ import Testing
         let attempts = LockIsolated(0)
         let store = TestStore(initialState: SignInFeature.State()) { SignInFeature() } withDependencies: {
             $0.continuousClock = clock
-            $0.withRandomNumberGenerator = .init(LowestRandom())
             $0.cloudPairing.hasSavedConfiguration = { true }
             $0.cloudPairing.restore = {
                 attempts.withValue { $0 += 1 }
@@ -184,8 +201,4 @@ import Testing
         #expect(!store.state.showsWorkspace)
         await store.finish()
     }
-}
-
-private struct LowestRandom: RandomNumberGenerator {
-    mutating func next() -> UInt64 { 0 }
 }

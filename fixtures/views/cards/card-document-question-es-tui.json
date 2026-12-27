@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:a98d034b-249e-4487-a89b-57de38c26372",
   "client": "tui",
-  "version": "v8af6931c4dc048f3",
+  "version": "v75d69a0bf55f4b1d",
   "cursor": "cursor-1",
   "title": "Choose the welcome copy",
   "status": {
-    "version": "v959c14ee1b52c030",
+    "version": "vdf605cd37542c318",
     "summary": "2 preguntas · 3 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -49,17 +49,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],

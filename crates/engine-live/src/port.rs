@@ -1,13 +1,15 @@
+// implements: task-screens
+// implements: stage-handover/budget
 //! The live reports as the engine asks for them: the port `LiveReports` over the runtime's node
 //! reports and contexts.
 use crate::contexts::ContextsOf as _;
 use crate::node_reports::ReportsOf as _;
-use alondra_core::accounts::Provider;
+use alondra_core::accounts::{AccountKey, Provider};
 use alondra_core::{Millis, now_millis};
 use alondra_domain_model::{AgentId, TaskId};
 use alondra_engine_ports::Runtime;
 use alondra_engine_ports::live_view::Used;
-use alondra_engine_ports::node_reports::{Envelope, Hello, LiveReports, Reported};
+use alondra_engine_ports::node_reports::{Envelope, LiveReports, Reported};
 use alondra_engine_ports::sdk::{LastRequest, SessionStart, StartKind};
 use alondra_foundation::changes::{Cursor, Delta};
 use alondra_provider_contract::{ContextEvent, LiveScope};
@@ -21,24 +23,8 @@ impl LiveReports for Port {
         runtime.reports().session(session)
     }
 
-    fn connect(&self, runtime: &dyn Runtime, hello: Hello, at: Millis) -> u64 {
-        runtime.reports().connect(hello, at)
-    }
-
     fn report(&self, runtime: &dyn Runtime, envelope: Envelope, at: Millis) {
         runtime.reports().apply(envelope, at);
-    }
-
-    fn disconnect(&self, runtime: &dyn Runtime, session: &str, number: u64) -> bool {
-        runtime.reports().disconnect(session, number)
-    }
-
-    fn set_peer(&self, runtime: &dyn Runtime, session: &str, pid: u32) {
-        runtime.reports().set_peer(session, pid);
-    }
-
-    fn connected(&self, runtime: &dyn Runtime, session: &str) -> bool {
-        runtime.reports().connected(session)
     }
 
     fn is_node(&self, runtime: &dyn Runtime, session: &str) -> bool {
@@ -95,7 +81,12 @@ impl LiveReports for Port {
     }
 
     fn context_observed(&self, runtime: &dyn Runtime, task: &TaskId, event: ContextEvent, at: Millis) -> Option<SessionStart> {
-        let start = runtime.contexts().observed(task, event, at)?;
+        let windows = matches!(event, ContextEvent::Windows(_));
+        let start = runtime.contexts().observed(task, event, at);
+        if windows {
+            crate::contexts::keep_window(runtime, task);
+        }
+        let start = start?;
         Some(SessionStart { kind: start.kind, requested_at: start.requested_at, since_previous: start.since_previous, tokens: start.tokens,
             written_1h: start.cached.written_1h, written_5m: start.cached.written_5m, read: start.cached.read })
     }
@@ -106,6 +97,10 @@ impl LiveReports for Port {
 
     fn last_request(&self, runtime: &dyn Runtime, task: &TaskId) -> Option<LastRequest> {
         runtime.contexts().last_request(task)
+    }
+
+    fn reported_window(&self, runtime: &dyn Runtime, account: &AccountKey, model: &str) -> Option<u64> {
+        runtime.contexts().reported_window(account, model)
     }
 
     fn context_used(&self, runtime: &dyn Runtime, task: &TaskId) -> Option<Used> {

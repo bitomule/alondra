@@ -360,6 +360,7 @@ final class AppFeatureTests: XCTestCase {
         XCTAssertNil(store.state.notice, "nothing shows while it retries")
 
         connection.set(.unreachable(.macNotAnswering))
+        await clock.advance(by: ConnectionMachine.noticeAfter)
         await store.receive(\.triage.answerOverdue, "c-1")
         await store.receive(\.triage.delegate.answerNotConfirmed)
         XCTAssertEqual(store.state.triage.orderedIDs, cards, "it waits again")
@@ -386,6 +387,133 @@ final class AppFeatureTests: XCTestCase {
         XCTAssertTrue(store.state.inboxPath.isEmpty)
         XCTAssertTrue(store.state.tasksPath.isEmpty)
         XCTAssertTrue(store.state.newRequestPath.isEmpty)
+    }
+
+    // MARK: Saved data
+
+    private static let confirmedAt = Date(timeIntervalSince1970: 100)
+    private static let lostAt = Date(timeIntervalSince1970: 200)
+    private static let answeredAt = Date(timeIntervalSince1970: 300)
+
+    /// Waiting for You drawn from what the Mac confirmed at `confirmedAt`, and the connection lost at `lostAt`.
+    @MainActor
+    private func storeWithSavedQueue(_ queue: [String]) async throws -> TestStoreOf<AppFeature> {
+        let store = TestStore(initialState: AppFeature.State()) { AppFeature() } withDependencies: {
+            $0.continuousClock = clock
+            $0.date.now = Self.lostAt
+            $0.viewsClient.load = { _, _ in throw ViewsClientError.missingView }
+            $0.viewsClient.openScreen = { _, _ in }
+            $0.viewsClient.closeScreen = { _ in }
+        }
+        store.exhaustivity = .off
+        await store.send(.connectionChanged(.connected(.irohRelay)))
+        await store.send(.triage(.screen(.loaded(try Fixtures.home(queue: queue, version: "v1")))))
+        await store.send(.viewsFeed(.current(FeedConfirmation(at: Self.confirmedAt, versions: ["home": "v1"]))))
+        XCTAssertNil(store.state.savedSince)
+        await store.send(.connectionChanged(.connecting))
+        XCTAssertEqual(store.state.savedSince, Self.confirmedAt)
+        return store
+    }
+
+    // spec: phone-connection/saved-data/mark-goes-when-current [unit]
+    @MainActor
+    func testACardAlreadySettledLeavesBeforeTheSavedMarkDoes() async throws {
+        let settled = Fixtures.questionID, waiting = Fixtures.informationID
+        let store = try await storeWithSavedQueue([settled, waiting])
+
+        await store.send(.connectionChanged(.connected(.irohRelay)))
+        XCTAssertEqual(store.state.savedSince, Self.confirmedAt)
+        await store.send(.viewsFeed(.current(FeedConfirmation(at: Self.answeredAt, versions: ["home": "v2"]))))
+        XCTAssertTrue(store.state.triage.orderedIDs.contains(settled))
+        XCTAssertEqual(store.state.savedSince, Self.confirmedAt, "the settled card is still on screen")
+
+        await store.send(.triage(.screen(.loaded(try Fixtures.home(queue: [waiting], version: "v2")))))
+        XCTAssertEqual(store.state.triage.orderedIDs, [waiting])
+        XCTAssertNil(store.state.savedSince)
+    }
+
+    // spec: phone-connection/saved-data/mark-goes-with-nothing-new [unit]
+    @MainActor
+    func testTheSavedMarkGoesWithTheFirstAnswerWhenNothingChanged() async throws {
+        let store = try await storeWithSavedQueue([Fixtures.questionID])
+        await store.send(.connectionChanged(.connected(.irohRelay)))
+        await store.send(.viewsFeed(.current(FeedConfirmation(at: Self.answeredAt, versions: ["home": "v1"]))))
+        XCTAssertNil(store.state.savedSince)
+    }
+
+    // spec: phone-connection/saved-data/the-mark-goes-over-a-queue-opened-from-a-notification [unit]
+    @MainActor
+    func testTheSavedMarkGoesWithTheFirstAnswerOverAQueueOpenedFromANotification() async throws {
+        let card = Fixtures.questionID
+        let versions = ["home": "h1", ViewKey.focusedHome(card).rawValue: "f1"]
+        let store = try await storeWithSavedQueue([card])
+        store.dependencies.viewsClient.observe = { _ in AsyncThrowingStream { _ in } }
+        await store.send(.connectionChanged(.connected(.irohRelay)))
+        await store.send(.notificationOpened(cardID: card))
+        await store.skipReceivedActions()
+        await store.send(.triage(.screen(.loaded(try Fixtures.home(queue: [card], version: "f1", focus: card)))))
+        await store.send(.connectionChanged(.connecting))
+        XCTAssertEqual(store.state.savedSince, Self.confirmedAt)
+
+        await store.send(.connectionChanged(.connected(.irohRelay)))
+        await store.send(.viewsFeed(.current(FeedConfirmation(at: Self.answeredAt, versions: versions))))
+        XCTAssertNil(store.state.savedSince)
+
+        await store.send(.connectionChanged(.connecting))
+        XCTAssertEqual(store.state.savedSince, Self.answeredAt, "the saved time is that of the last answer")
+    }
+
+    // spec: phone-connection/saved-data/the-mark-goes-over-a-queue-opened-from-a-notification [unit]
+    @MainActor
+    func testAQueueOpenedFromANotificationIsTheOnlyOneFollowed() async throws {
+        let card = Fixtures.questionID
+        let focused = ViewKey.focusedHome(card)
+        let feed = FeedStub([try Fixtures.home(queue: [card]), try Fixtures.home(queue: [card], version: "f1", focus: card)])
+        let followed = FollowedKeys(feed.observeOpen)
+        let store = TestStore(initialState: AppFeature.State()) { AppFeature() } withDependencies: {
+            $0.continuousClock = clock
+            $0.viewsClient.observe = followed.observe
+        }
+        store.exhaustivity = .off
+        let appeared = await store.send(.appeared)
+        let shown = await store.send(.triage(.task))
+        await fulfillment(of: [followed.expectation { $0.filter { $0 == .home }.count == 2 }], timeout: 10)
+
+        let focus = await store.send(.notificationOpened(cardID: card))
+
+        await fulfillment(of: [followed.expectation { queues in
+            queues.filter { $0 == focused }.count == 2 && !queues.contains(.home)
+        }], timeout: 10)
+        await focus.cancel()
+        await shown.cancel()
+        await appeared.cancel()
+    }
+
+    @MainActor
+    func testAFocusedQueueTheMacNoLongerHasGivesWayToTheWholeQueueFromAnyTab() async throws {
+        let feed = FeedStub([try Fixtures.home(queue: [Fixtures.questionID])])
+        var state = AppFeature.State()
+        state.triage.screen = ScreenFeature.State(key: .focusedHome("gone"))
+        let store = TestStore(initialState: state) { AppFeature() } withDependencies: {
+            $0.continuousClock = clock
+            $0.viewsClient.observe = feed.observeOpen
+        }
+        store.exhaustivity = .off
+
+        let appeared = await store.send(.appeared)
+        await store.receive(\.queueMissing)
+        await store.receive(\.triage.screen.loaded)
+        XCTAssertEqual(store.state.triage.screen.key, .home)
+        XCTAssertEqual(store.state.triage.orderedIDs, [Fixtures.questionID])
+        await appeared.cancel()
+    }
+
+    @MainActor
+    func testAnAnswerFromBeforeTheConnectionWasLostDoesNotClearTheMark() async throws {
+        let store = try await storeWithSavedQueue([Fixtures.questionID])
+        await store.send(.connectionChanged(.connected(.irohRelay)))
+        await store.send(.viewsFeed(.current(FeedConfirmation(at: Self.lostAt.addingTimeInterval(-1), versions: ["home": "v1"]))))
+        XCTAssertEqual(store.state.savedSince, Self.confirmedAt)
     }
 
     // MARK: Feed
@@ -433,5 +561,53 @@ final class AppFeatureTests: XCTestCase {
 
         await store.send(.viewsFeed(.stale(["task:t-1", "schedules"])))
         await store.send(.viewsFeed(.reset))
+    }
+}
+
+/// The queues observed right now, however many screens observe each.
+private final class FollowedKeys: @unchecked Sendable {
+    typealias Observe = @Sendable (ViewKey) -> AsyncThrowingStream<ViewFetch, any Error>
+    private let lock = NSLock()
+    private let source: Observe
+    private var open: [ViewKey] = []
+    private var waiting: [(reached: ([ViewKey]) -> Bool, expectation: XCTestExpectation)] = []
+
+    init(_ source: @escaping Observe) { self.source = source }
+
+    var observe: Observe {
+        { [self] key in
+            guard key == .home || key.rawValue.hasPrefix("home?") else { return source(key) }
+            update { $0.append(key) }
+            let documents = source(key)
+            return AsyncThrowingStream { continuation in
+                let task = Task {
+                    do {
+                        for try await fetch in documents { continuation.yield(fetch) }
+                        continuation.finish()
+                    } catch { continuation.finish(throwing: error) }
+                }
+                continuation.onTermination = { [self] _ in
+                    task.cancel()
+                    update { open in open.firstIndex(of: key).map { _ = open.remove(at: $0) } }
+                }
+            }
+        }
+    }
+
+    func expectation(_ reached: @escaping ([ViewKey]) -> Bool) -> XCTestExpectation {
+        let expectation = XCTestExpectation(description: "the queues followed are the expected ones")
+        lock.withLock { waiting.append((reached, expectation)) }
+        update { _ in }
+        return expectation
+    }
+
+    private func update(_ change: (inout [ViewKey]) -> Void) {
+        let met = lock.withLock {
+            change(&open)
+            let met = waiting.filter { $0.reached(open) }.map(\.expectation)
+            waiting.removeAll { $0.reached(open) }
+            return met
+        }
+        for expectation in met { expectation.fulfill() }
     }
 }

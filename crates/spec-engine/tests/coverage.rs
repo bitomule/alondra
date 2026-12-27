@@ -24,7 +24,7 @@ fn with_boundary(extra: &str) -> Tree {
     tree
 }
 
-// spec: spec-engine.coverage/owned-file-is-covered
+// spec: spec-engine/coverage/owned-file-is-covered [unit]
 #[test]
 fn a_file_a_component_owns_is_covered_by_it() {
     let loaded = project(&billing());
@@ -32,7 +32,7 @@ fn a_file_a_component_owns_is_covered_by_it() {
     assert_eq!(loaded.classify("crates/billing/src/lib.rs"), covered_by("billing"));
 }
 
-// spec: spec-engine.coverage/boundary-paths-cover
+// spec: spec-engine/coverage/boundary-paths-cover [unit]
 #[test]
 fn every_path_a_boundary_names_is_covered() {
     let cases = [
@@ -50,7 +50,7 @@ fn every_path_a_boundary_names_is_covered() {
     assert_eq!(project(&tree).classify("tests/billing_test.rs"), covered_by("billing"));
 }
 
-// spec: spec-engine.coverage/spec-folders-are-covered
+// spec: spec-engine/coverage/spec-folders-are-covered [unit]
 #[test]
 fn the_files_of_the_specs_themselves_are_covered_by_no_component() {
     let loaded = project(&billing());
@@ -60,7 +60,7 @@ fn the_files_of_the_specs_themselves_are_covered_by_no_component() {
     }
 }
 
-// spec: spec-engine.coverage/ignored-by-pattern
+// spec: spec-engine/coverage/ignored-by-pattern [unit]
 #[test]
 fn a_file_an_ignore_pattern_matches_is_ignored() {
     let mut tree = billing();
@@ -73,7 +73,7 @@ fn a_file_an_ignore_pattern_matches_is_ignored() {
     assert_eq!(loaded.classify("crates/other/Cargo.lock"), Coverage::Uncovered);
 }
 
-// spec: spec-engine.coverage/owned-beats-ignored
+// spec: spec-engine/coverage/owned-beats-ignored [unit]
 #[test]
 fn a_boundary_wins_over_the_ignore_list() {
     let mut tree = billing();
@@ -82,7 +82,7 @@ fn a_boundary_wins_over_the_ignore_list() {
     assert_eq!(project(&tree).classify("crates/billing/src/generated.rs"), covered_by("billing"));
 }
 
-// spec: spec-engine.coverage/uncovered-file
+// spec: spec-engine/coverage/uncovered-file [unit]
 #[test]
 fn a_file_nothing_names_is_uncovered() {
     let mut tree = billing();
@@ -91,7 +91,7 @@ fn a_file_nothing_names_is_uncovered() {
     assert_eq!(project(&tree).classify("tools/report.py"), Coverage::Uncovered);
 }
 
-// spec: spec-engine.coverage/no-ignore-key
+// spec: spec-engine/coverage/no-ignore-key [unit]
 #[test]
 fn settings_without_an_ignore_list_ignore_nothing() {
     let text = "format = 1\n\n[specs]\nenabled = true\n";
@@ -100,7 +100,7 @@ fn settings_without_an_ignore_list_ignore_nothing() {
     assert_eq!(project(&billing()).classify(".musts/ledger/a1.json"), Coverage::Uncovered);
 }
 
-// spec: spec-engine.coverage/ignore-pattern-outside-repository
+// spec: spec-engine/coverage/ignore-pattern-outside-repository [unit]
 #[test]
 fn an_ignore_pattern_that_is_not_a_path_of_the_repository_is_refused_at_its_line() {
     for (value, code) in [
@@ -117,7 +117,7 @@ fn an_ignore_pattern_that_is_not_a_path_of_the_repository_is_refused_at_its_line
     }
 }
 
-// spec: spec-engine.coverage/classifying-reads-no-file
+// spec: spec-engine/coverage/classifying-reads-no-file [unit]
 #[test]
 fn classifying_many_paths_asks_the_caller_for_no_file() {
     let tree = billing();

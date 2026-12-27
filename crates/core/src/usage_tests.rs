@@ -27,7 +27,7 @@ fn margin_ranks_every_provider_by_relative_native_quota_independent_of_order() {
 #[test]
 fn an_unmeasured_or_limit_only_account_never_claims_a_native_percentage() {
     let marker = UsageReading { plan: None, complete: false, windows: vec![WindowReading {
-        kind: WindowKind::Other(NATIVE_LIMIT_MARKER.into()), used: Share::NONE, resets_at: None, exhausted: true,
+        kind: WindowKind::Other(NATIVE_LIMIT_MARKER.into()), used: Share::NONE, resets_at: None, exhausted: true, models: vec![]
     }] };
     let usage = record(None, Provider::Codex, &id("default"), &marker, NOW, TODAY);
     assert_eq!(launch_margin(Some(&usage), NOW), None);
@@ -51,7 +51,7 @@ fn status(text: &str, state: AccountState, billing: AccountBilling) -> AccountSt
 }
 
 fn window(kind: WindowKind, used: f64, resets_at: Millis) -> WindowReading {
-    WindowReading { kind, used: Share::of(used), resets_at: Some(resets_at), exhausted: false }
+    WindowReading { kind, used: Share::of(used), resets_at: Some(resets_at), exhausted: false, models: vec![] }
 }
 
 fn reading(session: f64, week: f64) -> UsageReading {
@@ -99,7 +99,7 @@ fn todays_slice_is_anchored_at_the_days_first_reading_of_the_week() {
 #[test]
 fn a_partial_reading_changes_only_its_windows_and_a_complete_one_replaces_them_all() {
     let usage = measured("default");
-    let event = UsageReading { windows: vec![WindowReading { kind: WindowKind::Session, used: Share::FULL, resets_at: Some(SESSION_RESET), exhausted: true }], plan: Some("max".into()), complete: false };
+    let event = UsageReading { windows: vec![WindowReading { kind: WindowKind::Session, used: Share::FULL, resets_at: Some(SESSION_RESET), exhausted: true, models: vec![] }], plan: Some("max".into()), complete: false };
     let limited = record(Some(&usage), Provider::Claude, &id("default"), &event, NOW + 5, TODAY);
     assert_eq!(limited.window(&WindowKind::Weekly), usage.window(&WindowKind::Weekly), "the week keeps its reading");
     assert!(limited.window(&WindowKind::Session).unwrap().reading.exhausted);
@@ -114,14 +114,14 @@ fn a_partial_reading_changes_only_its_windows_and_a_complete_one_replaces_them_a
 #[test]
 fn a_probe_measured_before_a_limit_and_recorded_after_it_leaves_the_limit_standing() {
     let usage = measured("default");
-    let rejected = UsageReading { windows: vec![WindowReading { kind: WindowKind::Session, used: Share::FULL, resets_at: Some(SESSION_RESET), exhausted: true }], plan: None, complete: false };
+    let rejected = UsageReading { windows: vec![WindowReading { kind: WindowKind::Session, used: Share::FULL, resets_at: Some(SESSION_RESET), exhausted: true, models: vec![] }], plan: None, complete: false };
     let limited = record(Some(&usage), Provider::Claude, &id("default"), &rejected, NOW + 200, TODAY);
     let late = UsageReading { windows: vec![window(WindowKind::Session, 0.97, SESSION_RESET), window(WindowKind::Weekly, 0.6, WEEK_RESET)], plan: None, complete: true };
     let probed = record(Some(&limited), Provider::Claude, &id("default"), &late, NOW + 100, TODAY);
     assert!(probed.plan_exhausted(NOW + 150), "the session the provider refused stays out until it resets");
     assert_eq!(probed.window(&WindowKind::Session), limited.window(&WindowKind::Session));
     assert_eq!(probed.window(&WindowKind::Weekly).unwrap().reading.used, Share::of(0.6), "a window measured before the probe takes its reading");
-    let limited_week = UsageReading { windows: vec![WindowReading { kind: WindowKind::Other("weekly_opus".into()), used: Share::FULL, resets_at: Some(WEEK_RESET), exhausted: true }], plan: None, complete: false };
+    let limited_week = UsageReading { windows: vec![WindowReading { kind: WindowKind::Other("weekly_opus".into()), used: Share::FULL, resets_at: Some(WEEK_RESET), exhausted: true, models: vec![] }], plan: None, complete: false };
     let with_model_limit = record(Some(&usage), Provider::Claude, &id("default"), &limited_week, NOW + 200, TODAY);
     let without_it = record(Some(&with_model_limit), Provider::Claude, &id("default"), &late, NOW + 100, TODAY);
     assert!(without_it.window(&WindowKind::Other("weekly_opus".into())).is_some(), "a complete probe measured before a window was reported does not remove it");
@@ -130,7 +130,7 @@ fn a_probe_measured_before_a_limit_and_recorded_after_it_leaves_the_limit_standi
 #[test]
 fn a_native_limit_without_reset_requires_fresh_positive_account_capacity_to_clear() {
     let provider = Provider::Codex; let account = AccountId::default_account();
-    let marker = UsageReading { plan: None, complete: false, windows: vec![WindowReading { kind: WindowKind::Other("codex:account:limit".into()), used: Share::NONE, resets_at: None, exhausted: true }] };
+    let marker = UsageReading { plan: None, complete: false, windows: vec![WindowReading { kind: WindowKind::Other("codex:account:limit".into()), used: Share::NONE, resets_at: None, exhausted: true, models: vec![] }] };
     let held = record(None, provider, &account, &marker, 100, TODAY);
     let has_marker = |usage: &AccountUsage| usage.windows.iter().any(|window| window.reading.kind.is_native_limit_marker());
     let account_windows = vec![window(WindowKind::Other("codex:account:primary:90".into()), 0.1, 10_000), window(WindowKind::Other("codex:account:secondary:1200".into()), 0.2, 20_000)];
@@ -147,7 +147,7 @@ fn a_native_limit_without_reset_requires_fresh_positive_account_capacity_to_clea
 #[test]
 fn a_window_whose_reset_has_passed_counts_as_unused() {
     let usage = record(None, Provider::Claude, &id("default"), &UsageReading {
-        windows: vec![WindowReading { kind: WindowKind::Session, used: Share::FULL, resets_at: Some(SESSION_RESET), exhausted: true }, window(WindowKind::Weekly, 0.2, WEEK_RESET)],
+        windows: vec![WindowReading { kind: WindowKind::Session, used: Share::FULL, resets_at: Some(SESSION_RESET), exhausted: true, models: vec![] }, window(WindowKind::Weekly, 0.2, WEEK_RESET)],
         plan: None, complete: true,
     }, NOW, TODAY);
     let signed_in = AccountState::SignedIn;
@@ -214,7 +214,7 @@ const LAST_DAY_RESET: Millis = NOW + 18_000_000;
 fn one_out_of_its_week_and_one_over_todays_share() -> ([AccountStatus; 2], [AccountUsage; 2]) {
     let accounts = [status("default", AccountState::SignedIn, AccountBilling::default()), status("claude-2", AccountState::SignedIn, AccountBilling::default())];
     let read = |windows| UsageReading { windows, plan: Some("max".into()), complete: true };
-    let idle = WindowReading { kind: WindowKind::Session, used: Share::NONE, resets_at: None, exhausted: false };
+    let idle = WindowReading { kind: WindowKind::Session, used: Share::NONE, resets_at: None, exhausted: false, models: vec![] };
     let out = record(None, Provider::Claude, &id("default"), &read(vec![idle, window(WindowKind::Weekly, 1.0, LAST_DAY_RESET)]), NOW, TODAY);
     let week = |session, week| read(vec![window(WindowKind::Session, session, SESSION_RESET), window(WindowKind::Weekly, week, NOW + 580_000_000)]);
     let start = record(None, Provider::Claude, &id("claude-2"), &week(0.0, 0.0), NOW - 3_600_000, TODAY);
@@ -233,8 +233,8 @@ fn the_pace_card_quotes_each_account_and_never_an_average_of_them() {
     assert_eq!(summed.week_percent.round(), 57.0, "the average no account has");
     assert!(summed.over_pace);
     let card = PaceCard::of(&summed.accounts, NOW, on_the_30th_at_one);
-    assert_eq!(card.why(Lang::En, 240), "claude-2: 15% used today of its 14% share, 85% of the week left · default: at its weekly limit, back Nov 30 at 01:00");
-    assert_eq!(card.why(Lang::Es, 240), "claude-2: hoy 15 % de su parte del 14 %, le queda el 85 % de la semana · default: en su límite semanal, vuelve el 30 nov a las 01:00");
+    assert_eq!(card.why(Lang::En, 240), "claude-2: 15% of the week spent today, its share was 14%, 85% left · default: at its weekly limit, back Nov 30 at 01:00");
+    assert_eq!(card.why(Lang::Es, 240), "claude-2: hoy gastó el 15 % de la semana y su parte era el 14 %, le queda el 85 % · default: en su límite semanal, vuelve el 30 nov a las 01:00");
     assert_eq!(PaceCard::from_body(&card.to_body()), Some(card));
 }
 
@@ -252,6 +252,13 @@ fn the_pace_is_over_only_when_no_account_that_can_work_has_any_of_todays_share_l
     assert!(!none_has_share_left(&[over(), line(AccountStand::CanWork, Some(5.0), None, None)]), "today is not known yet");
     assert!(!none_has_share_left(&[stopped()]), "nothing can work: there is no pace to go over");
     assert!(!none_has_share_left(&[]));
+}
+
+#[test]
+fn twenty_one_percent_spent_of_a_thirty_percent_share_is_not_over_the_pace() {
+    let under = line(AccountStand::CanWork, Some(40.0), None, Some((21.0, 30.0)));
+    assert!(!none_has_share_left(std::slice::from_ref(&under)));
+    assert!(PaceCard::of(&[under], NOW, on_the_30th_at_one).accounts.is_empty(), "no card quotes an account under its share");
 }
 
 #[test]
@@ -314,7 +321,7 @@ fn state() -> impl Strategy<Value = AccountState> {
 fn arbitrary_reading() -> impl Strategy<Value = UsageReading> {
     let kind = prop_oneof![Just(WindowKind::Session), Just(WindowKind::Weekly), Just(WindowKind::Other("seven_day_opus".into()))];
     let window = (kind, 0.0..=1.0f64, proptest::option::of(NOW - 86_400_000..NOW + 8 * 86_400_000), any::<bool>())
-        .prop_map(|(kind, used, resets_at, exhausted)| WindowReading { kind, used: Share::of(used), resets_at, exhausted });
+        .prop_map(|(kind, used, resets_at, exhausted)| WindowReading { kind, used: Share::of(used), resets_at, exhausted, models: vec![] });
     (proptest::collection::vec(window, 0..4), any::<bool>()).prop_map(|(mut windows, complete)| {
         let mut seen = std::collections::BTreeSet::new();
         windows.retain(|w| seen.insert(w.kind.clone()));
@@ -349,7 +356,7 @@ proptest! {
         prop_assert_eq!(own_margin(AccountState::SignedOut, Some(&usage), Share::of(reserve), NOW, TODAY), Some(0.0));
         let latest = usage.measured_at().unwrap_or(NOW).max(NOW);
         let exhausted = record(Some(&usage), Provider::Claude, &id("default"), &UsageReading {
-            windows: vec![WindowReading { kind: WindowKind::Other("seven_day_opus".into()), used: Share::of(0.4), resets_at: Some(NOW + 60_000), exhausted: true }],
+            windows: vec![WindowReading { kind: WindowKind::Other("seven_day_opus".into()), used: Share::of(0.4), resets_at: Some(NOW + 60_000), exhausted: true, models: vec![] }],
             plan: None, complete: false,
         }, latest, TODAY);
         prop_assert_eq!(own_margin(AccountState::SignedIn, Some(&exhausted), Share::of(reserve), NOW, TODAY), Some(0.0));
@@ -490,7 +497,7 @@ proptest! {
 fn without_recorded_accounts_the_default_sign_in_is_chosen() {
     assert_eq!(choose_account(Policy::Margin, Provider::Claude, &[], &[], default_reserve(), NOW, TODAY), Some(AccountId::default_account()));
     let out = record(None, Provider::Claude, &AccountId::default_account(), &reading(1.0, 0.5), NOW, TODAY);
-    assert_eq!(choose_account(Policy::Chain, Provider::Claude, &[], &[out.clone()], default_reserve(), NOW, TODAY), None);
+    assert_eq!(choose_account(Policy::Chain, Provider::Claude, &[], std::slice::from_ref(&out), default_reserve(), NOW, TODAY), None);
     assert_eq!(margin_returns_at(Provider::Claude, &[], &[out], NOW), Some(SESSION_RESET));
 }
 
@@ -512,7 +519,7 @@ fn margin_spreads_new_work_and_a_chain_fills_the_first_account() {
     assert_eq!(choose(Policy::Margin, &over), Some("main".into()), "the reserve never holds work back: both past it, the first");
     over[0] = record(None, Provider::Claude, &id("main"), &reading(1.0, 0.2), NOW, TODAY);
     assert_eq!(choose(Policy::Margin, &over), Some("work".into()), "only a limit run out does");
-    let opus = UsageReading { windows: vec![WindowReading { kind: WindowKind::Other("seven_day_opus".into()), used: Share::FULL, resets_at: Some(WEEK_RESET), exhausted: true }], plan: None, complete: false };
+    let opus = UsageReading { windows: vec![WindowReading { kind: WindowKind::Other("seven_day_opus".into()), used: Share::FULL, resets_at: Some(WEEK_RESET), exhausted: true, models: vec![] }], plan: None, complete: false };
     let only_opus = [record(Some(&usage(0.2, 0.2)[0]), Provider::Claude, &id("main"), &opus, NOW, TODAY), over[1].clone()];
     assert_eq!(choose(Policy::Chain, &only_opus), Some("main".into()), "one model's week alone leaves the others working");
 }
@@ -626,7 +633,7 @@ fn a_provider_stands_as_its_best_account_and_the_whole_as_its_worst_provider() {
     assert!(worst(&[per_use]).is_none(), "only accounts paid per use: nothing to show");
 }
 
-// spec: antigravity.usage/usage-gauge-shows-antigravity
+// spec: antigravity/usage/usage-gauge-shows-antigravity [unit]
 #[test]
 fn codex_windows_count_as_its_week_and_its_session_by_how_long_they_last() {
     let codex = AccountStatus { provider: Provider::Codex, ..status("codex", AccountState::SignedIn, AccountBilling::Subscription { plan: None, weight: None }) };
@@ -664,7 +671,7 @@ fn an_account_not_checked_yet_is_listed_but_stands_nowhere() {
 #[test]
 fn a_native_limit_clears_with_the_only_window_the_plan_reports() {
     let provider = Provider::Codex; let account = AccountId::default_account();
-    let marker = UsageReading { plan: None, complete: false, windows: vec![WindowReading { kind: WindowKind::Other("codex:account:limit".into()), used: Share::NONE, resets_at: None, exhausted: true }] };
+    let marker = UsageReading { plan: None, complete: false, windows: vec![WindowReading { kind: WindowKind::Other("codex:account:limit".into()), used: Share::NONE, resets_at: None, exhausted: true, models: vec![] }] };
     let held = record(None, provider, &account, &marker, 100, TODAY);
     let codex = AccountStatus { provider, ..status("default", AccountState::SignedIn, AccountBilling::Subscription { plan: None, weight: None }) };
     assert!(!can_work(&codex, Some(&held), 200), "the marker holds the account");
@@ -682,7 +689,7 @@ fn a_native_limit_clears_with_the_only_window_the_plan_reports() {
 #[test]
 fn a_codex_turn_that_worked_clears_an_earlier_limit_only() {
     let provider = Provider::Codex; let account = AccountId::default_account();
-    let marker = UsageReading { plan: None, complete: false, windows: vec![WindowReading { kind: WindowKind::Other("codex:account:limit".into()), used: Share::NONE, resets_at: None, exhausted: true }] };
+    let marker = UsageReading { plan: None, complete: false, windows: vec![WindowReading { kind: WindowKind::Other("codex:account:limit".into()), used: Share::NONE, resets_at: None, exhausted: true, models: vec![] }] };
     let held = record(None, provider, &account, &marker, 100, TODAY);
     let worked = record(Some(&held), provider, &account, &native_turn_worked(), 200, TODAY);
     assert!(worked.windows.is_empty(), "{:?}", worked.windows);

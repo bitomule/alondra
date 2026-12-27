@@ -67,6 +67,7 @@ fn shards_of(names: &[String], seconds: &BTreeMap<String, f64>, shards: usize) -
 }
 
 fn main() {
+    alondra_scenarios::fake_command::serve_if_asked();
     if !report::supervised() {
         std::process::exit(watched());
     }

@@ -8,6 +8,14 @@ pub(crate) const BOUNDARY: &str = "id = \"billing\"\nowns = [\"crates/billing/**
 pub(crate) const REFUNDS: &str = "@spec:billing.refunds\nFeature: Refunds return the money\n  A refund gives back what an order cost.\n\n  @id:full\n  Scenario: Full refund\n    Given a paid order of 30 EUR\n    When the order is refunded\n    Then the customer receives 30 EUR\n\n  @id:stands-alone @boundary:dependencies\n  Scenario: Billing uses no other component\n    Given the billing crate\n    When its dependencies are listed\n    Then none is another component\n";
 pub(crate) const REFUNDS_PATH: &str = "specs/billing/refunds.feature";
 
+/// A summary that keeps its limits, for the tests that propose a change or a decision.
+pub(crate) fn plain_summary() -> Option<alondra_domain_model::spec_summary::SpecSummary> {
+    serde_json::from_value(serde_json::json!({
+        "headline": "Refunds give back what is left of the order", "why": "A refund never gives back more than the order cost", "language": "en",
+        "blocks": [{ "kind": "text", "text": "A refund can be partial" }],
+    })).ok()
+}
+
 /// The files of a repository, in memory.
 #[derive(Clone, Default)]
 pub(crate) struct Mem(pub(crate) BTreeMap<String, String>);
@@ -144,7 +152,7 @@ fn drift_refuses_a_head_whose_settings_cannot_be_read_and_ignores_a_project_with
 
 fn draft(files: SpecFiles) -> SpecDraft {
     let check = check(&Mem::project(), &files, &NoImages);
-    SpecDraft { level: SpecLevel::Light, files, check, revision: 3, edited: false }
+    SpecDraft { level: SpecLevel::Light, files, check, revision: 3, edited: false, summary: None }
 }
 
 #[test]
@@ -337,7 +345,7 @@ fn a_mockup_the_branch_holds_unlike_the_approved_or_the_base_one_is_a_spec_chang
 fn pictured_draft(images: &Shots) -> SpecDraft {
     let files = pictured(images);
     let check = check(&repository(), &files, images);
-    SpecDraft { level: SpecLevel::Light, files, check, revision: 3, edited: false }
+    SpecDraft { level: SpecLevel::Light, files, check, revision: 3, edited: false, summary: None }
 }
 
 const SPEC: &str = "specs/billing/partial.feature";
@@ -387,7 +395,7 @@ fn removing_the_citation_of_an_image_the_project_has_removes_it_unless_another_s
     committed.0.insert("specs/billing/flow.mmd".into(), FLOW.into());
     committed.0.insert("specs/billing/sheet.png".into(), png(390, 844));
     let changed: SpecFiles = [(SPEC.to_owned(), Some(PICTURED.into()))].into();
-    let draft = |base: &Bytes| SpecDraft { level: SpecLevel::Light, files: changed.clone(), check: check(base, &changed, &images), revision: 3, edited: false };
+    let draft = |base: &Bytes| SpecDraft { level: SpecLevel::Light, files: changed.clone(), check: check(base, &changed, &images), revision: 3, edited: false, summary: None };
     let remove = SpecEdit::RemovePart { path: SPEC.into(), scenario: Some("part".into()), kind: engine::PartKind::Mockup, part: "sheet.png".into() };
     let (_, files) = edited(&draft(&committed), &remove).unwrap();
     assert_eq!(files.get("specs/billing/sheet.png"), Some(&None), "the change removes the file");

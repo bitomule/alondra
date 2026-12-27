@@ -19,7 +19,7 @@ fn group_of<'a>(groups: &'a [Group], name: &str) -> &'a Group {
     groups.iter().find(|group| group.group == name).unwrap()
 }
 
-// spec: sdd-record.query/json-shape
+// spec: sdd-record/query/json-shape [unit]
 #[test]
 fn the_report_has_the_period_the_tasks_and_both_comparisons() {
     let records = [record("a", SpecsLevel::NoSpecs, None), record("b", SpecsLevel::Full, Some(1_000_000)), record("c", SpecsLevel::Full, Some(2_000_000))];
@@ -30,7 +30,7 @@ fn the_report_has_the_period_the_tasks_and_both_comparisons() {
     assert!(json["comparison"]["by_implementer_model"].is_array());
 }
 
-// spec: sdd-record.query/group-figures
+// spec: sdd-record/query/group-figures [unit]
 #[test]
 fn every_group_carries_the_same_figures() {
     let json = serde_json::to_value(report(&[record("a", SpecsLevel::Light, Some(1_000_000))], Period::All, NOW)).unwrap();
@@ -43,7 +43,7 @@ fn every_group_carries_the_same_figures() {
     }
 }
 
-// spec: sdd-record.query/shares
+// spec: sdd-record/query/shares [unit]
 #[test]
 fn rework_and_clean_shares_count_tasks_not_events() {
     let mut reopened = record("a", SpecsLevel::Full, None);
@@ -57,7 +57,7 @@ fn rework_and_clean_shares_count_tasks_not_events() {
     assert_eq!((full.rework_share, full.clean_share), (0.5, 0.25));
 }
 
-// spec: sdd-record.query/unknown-cost-left-out
+// spec: sdd-record/query/unknown-cost-left-out [unit]
 #[test]
 fn a_task_with_unknown_cost_is_left_out_of_the_cost_figures_only() {
     let report = report(&[record("a", SpecsLevel::Light, Some(3_000_000)), record("b", SpecsLevel::Light, None)], Period::All, NOW);
@@ -65,7 +65,7 @@ fn a_task_with_unknown_cost_is_left_out_of_the_cost_figures_only() {
     assert_eq!((light.tasks, light.tasks_with_cost, light.cost_usd_median), (2, 1, Some(3.0)));
 }
 
-// spec: sdd-record.query/by-implementer-model
+// spec: sdd-record/query/by-implementer-model [unit]
 #[test]
 fn tasks_with_approved_specs_are_compared_by_their_implementers_model() {
     let mut opus = record("c", SpecsLevel::Full, None);
@@ -77,7 +77,7 @@ fn tasks_with_approved_specs_are_compared_by_their_implementers_model() {
     assert_eq!(models.iter().map(|group| (group.group.as_str(), group.tasks)).collect::<Vec<_>>(), [("opus", 1), ("sonnet", 2)]);
 }
 
-// spec: sdd-record.query/enough
+// spec: sdd-record/query/enough [unit]
 #[test]
 fn a_group_is_enough_to_compare_from_twenty_tasks() {
     for (count, enough) in [(19, false), (20, true)] {
@@ -86,7 +86,7 @@ fn a_group_is_enough_to_compare_from_twenty_tasks() {
     }
 }
 
-// spec: sdd-record.query/empty
+// spec: sdd-record/query/empty [unit]
 #[test]
 fn a_period_without_ended_tasks_answers_with_empty_lists() {
     let mut old = record("old", SpecsLevel::Full, None);

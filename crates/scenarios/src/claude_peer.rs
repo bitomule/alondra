@@ -1,3 +1,4 @@
+// implements: outside-world
 //! The Claude host of a scenario: it stands where the SDK host stands, on the host's socket, and
 //! speaks the daemon's wire protocol with the real codec and the real proofs. Nothing of the
 //! daemon's side of the protocol is replaced: the normalizer, the correlation of commands and the
@@ -327,6 +328,12 @@ impl Session {
             Some("event") => {
                 self.cursor += 1;
                 body.insert("cursor".into(), self.cursor.into());
+                // The result of a control answers the command the daemon sent last.
+                if let (Some(payload), Some(command)) = (body.get_mut("observation").and_then(|observation| observation.pointer_mut("/payload"))
+                    .filter(|payload| payload.get("control").is_some()).and_then(Value::as_object_mut), self.last.as_ref())
+                {
+                    payload.insert("command_id".into(), Value::String(command.command_id.to_string()));
+                }
                 if let Some(observation) = body.get_mut("observation") {
                     self.ids.lock().unwrap_or_else(std::sync::PoisonError::into_inner).assign(observation);
                     if let Some(session) = self.bootstrap.native.session_id.clone().map(Value::String) {
@@ -544,12 +551,49 @@ impl Drop for Reading {
 /// Each host the daemon starts plays the next transcript: a host that ended and the one that
 /// replaces it are two.
 pub struct PeerLauncher {
+    /// Where each host's agent says it started Alondra's tools, in order, for a provider whose
+    /// nodes tell it: none for one that never starts them.
+    notices: Mutex<VecDeque<Option<std::net::SocketAddr>>>,
     app_server: bool,
     capabilities: &'static [&'static str],
     transcripts: Mutex<VecDeque<Transcript>>,
     ids: Arc<Mutex<FrameComparator>>,
     pub seen: Arc<Mutex<Seen>>,
     pub activity: Activity,
+    pub hosts: Hosts,
+}
+
+/// The processes of every host a peer started, to end when the run that started them ends.
+#[derive(Clone, Default)]
+pub struct Hosts(Arc<Mutex<Vec<alondra_process_group::Member>>>);
+
+impl Hosts {
+    pub fn members(&self) -> Vec<alondra_process_group::Member> {
+        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+    }
+
+    /// Writes down the processes of `child`'s group, or ends the group when they cannot be read:
+    /// a process the run cannot name is one it could not end.
+    pub(crate) fn started(&self, child: &mut std::process::Child) -> std::io::Result<()> {
+        let group = child.id() as i32;
+        match alondra_process_group::members(group) {
+            Ok(members) => {
+                self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).extend(members);
+                Ok(())
+            }
+            Err(error) => {
+                unsafe { libc::killpg(group, libc::SIGKILL) };
+                let _ = child.wait();
+                Err(error)
+            }
+        }
+    }
+
+    /// Ends every process the hosts started that still runs; a PID another process took by now
+    /// is left alone.
+    pub fn end(&self) -> std::io::Result<()> {
+        alondra_process_group::end_tree(&self.members(), std::time::Duration::from_secs(5))
+    }
 }
 
 impl PeerLauncher {
@@ -568,9 +612,15 @@ impl PeerLauncher {
         self
     }
 
+    /// The agent of each host starts Alondra's MCP server, which tells the daemon at the address given.
+    pub fn telling(mut self, notices: Vec<Option<std::net::SocketAddr>>) -> Self {
+        self.notices = Mutex::new(notices.into());
+        self
+    }
+
     /// A peer whose hosts announce `capabilities` in their hello: what the provider's real host announces.
     pub fn declaring(capabilities: &'static [&'static str], transcripts: Vec<Transcript>) -> Self {
-        Self { app_server: false, capabilities, transcripts: Mutex::new(transcripts.into()), ids: Arc::default(), seen: Arc::default(), activity: Activity::default() }
+        Self { notices: Mutex::default(), app_server: false, capabilities, transcripts: Mutex::new(transcripts.into()), ids: Arc::default(), seen: Arc::default(), activity: Activity::default(), hosts: Hosts::default() }
     }
 }
 
@@ -590,6 +640,12 @@ impl Drop for PeerLauncher {
 }
 
 impl HostLauncher for PeerLauncher {
+    /// The provider's command line is a file that only stands where it would be: it runs nothing and
+    /// answers no probe, as a file that cannot be executed fails to.
+    fn run(&self, run: alondra_agent_runtime::owned_host::ProbeRun) -> std::io::Result<alondra_agent_runtime::owned_host::ProbeOutput> {
+        Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, format!("{} cannot be executed", run.command.get_program().to_string_lossy())))
+    }
+
     fn spawn(&self, mut spawn: HostSpawn<'_>) -> std::io::Result<Child> {
         let invalid = |why: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, why.to_owned());
         let mut text = String::new();
@@ -623,6 +679,7 @@ impl HostLauncher for PeerLauncher {
             std::io::BufRead::read_line(&mut stdout, &mut String::new())?;
             child.stdout = Some(stdout.into_inner());
         }
+        self.hosts.started(&mut child)?;
         let seen = self.seen.clone();
         let mut queue = steps(&transcript);
         let capabilities = self.capabilities.iter().map(|c| (*c).to_owned()).chain(transcript.header.reports_state.then(|| "host_state".to_owned())).collect();
@@ -640,8 +697,13 @@ impl HostLauncher for PeerLauncher {
             seen.handoffs.push(bootstrap.worker.as_ref().and_then(|worker| worker.handoff_context.clone()));
             seen.remaining.len() - 1
         };
+        let notice = self.notices.lock().unwrap_or_else(std::sync::PoisonError::into_inner).pop_front().flatten()
+            .and_then(|daemon| Some((daemon, bootstrap.native.env.get("ALONDRA_DOMAIN_CAPABILITY")?.clone())));
         let mut session = Session { acknowledged: bootstrap.journal_base, ends_after: None, app_server: self.app_server, capabilities, host, activity: self.activity.clone(), group: child.id() as i32, cursor: bootstrap.journal_base, attaches: 0, bootstrap, secret, last: None, ids: self.ids.clone(), clock: alondra_core::clock::Clock::current() };
         std::thread::spawn(move || {
+            if let Some((daemon, capability)) = notice && let Err(why) = crate::http::tell_tools_started(daemon, &capability) {
+                seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner).failure.get_or_insert(PeerError::Protocol(format!("the notice of Alondra's tools: {why}")));
+            }
             for stream in listener.incoming().flatten() {
                 let served = serve(stream, &mut queue, &mut session, &seen);
                 let mut seen = seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner);

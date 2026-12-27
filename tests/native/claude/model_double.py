@@ -1,3 +1,4 @@
+# implements: outside-world
 """A local stand-in for the Messages API that the native Claude of the e2e sandbox talks to.
 
 Usage: model_double.py <log> [<request scripts>]
@@ -11,7 +12,8 @@ calls create_task and then launch for every scripted task, or close_request with
 `answer`, one tool call per reply, and ends the turn once they are all made. Auto mode's safety check of an action (it stops at `</block>` or
 `</severity>`) is answered with an allow. A task's request whose prompt holds the `when` text of a call scripted in
 `model-tools/*.json` next to <log> ({"when", "id", "name", "input"}) and that offers its tool gets
-that tool call, once per prompt; the request after its result is logged with it. A call with
+that tool call, once per prompt; the request after its result is logged with it. While Claude Code
+defers the tool (offered only after a ToolSearch loads it), the request gets that ToolSearch first. A call with
 `after_tool_result` instead waits for that successful tool result and runs once per conversation,
 including when a subagent notification starts a new prompt. `{plan_file}` in
 a scripted input becomes the plan file Claude Code's plan mode named in the request, and
@@ -159,8 +161,12 @@ def task_calls(log, body, text):
             results = tool_results(body)
             ready = any(result['tool_use_id'] == after and not result['is_error'] for result in results)
             ready = ready and not any(result['tool_use_id'] == call['id'] for result in results)
-        if ready and call['name'] in offered:
+        if not ready:
+            continue
+        if call['name'] in offered:
             calls.append((call['id'], call['name'], with_listed_worktrees(with_plan_file(call['input'], body), text)))
+        elif 'ToolSearch' in offered:
+            calls.append(('toolu_search_' + call['id'], 'ToolSearch', {'query': 'select:' + call['name'], 'max_results': 1}))
     return calls
 
 
@@ -174,8 +180,11 @@ def orchestrator_calls(scripts, text):
             continue
         if script.get('answer') is not None:
             calls.append(('toolu_close_' + request, 'close_request', {'request_id': request, 'answer': script['answer'], 'outcome': 'answered'}))
+        asked = re.search(r'^request ' + re.escape(request) + r' \(.*?\): (.+)$', text, re.MULTILINE)
         for task in script['tasks']:
-            launch = {'name': 'sandbox/' + task['task_id'], 'cwd': os.path.join(os.path.dirname(os.path.dirname(scripts)), 'repo'), 'model': 'sonnet', 'reason': 'A scripted sandbox node'}
+            launch = {'name': 'sandbox/' + task['task_id'], 'cwd': os.path.join(os.path.dirname(os.path.dirname(scripts)), 'repo'), 'model': 'sonnet', 'reason': 'A scripted sandbox node',
+                      # The daemon refuses a launch without a mission of at least two lines.
+                      'mission': 'Task: ' + task['title'] + '\nThe user asked: ' + (asked.group(1) if asked else task['title'])}
             calls.append(('toolu_create_' + task['task_id'], 'create_task', {
                 'task_id': task['task_id'], 'request_id': request, 'title': task['title'], 'agent_id': None,
                 'review_prs': False, 'dependencies': [], 'launch': launch}))
@@ -190,15 +199,6 @@ ERRORS = {
     401: {'type': 'authentication_error', 'message': 'invalid x-api-key'},
     529: {'type': 'overloaded_error', 'message': 'Overloaded'},
 }
-
-
-# A task's answers report this usage while a file named `model-usage` next to the log holds it as
-# JSON: a long conversation, with what its request read from and wrote to the prompt cache.
-def task_usage(log):
-    try:
-        return json.loads(Path(log).with_name('model-usage').read_text())
-    except (FileNotFoundError, ValueError):
-        return None
 
 
 def refusal(log):
@@ -268,7 +268,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not orchestrator and Path(self.server.log).with_name('model-hold').exists():
             # Held unanswered, as when the Mac shuts down before the model replies.
             threading.Event().wait()
-        usage = (None if orchestrator else task_usage(self.server.log)) or {'input_tokens': 10, 'output_tokens': 0}
+        usage = {'input_tokens': 10, 'output_tokens': 0}
         message = {'id': 'msg_sandbox_' + str(served), 'type': 'message', 'role': 'assistant', 'model': body.get('model'),
                    'content': [], 'stop_reason': None, 'stop_sequence': None, 'usage': usage}
         made = made_since_prompt(body)

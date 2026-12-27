@@ -1,3 +1,4 @@
+// implements: spec-cli
 use clap::{Arg, ArgAction, Command};
 
 /// clap writes "Usage", "Commands", "Arguments", "Options", "Print help" and the `help`

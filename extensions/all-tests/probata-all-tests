@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""Every test of the repository in one Bazel pass, for the checks of the method that uses it.
+
+Bazel's shared queue can hold an invocation for an hour before it runs a test. A queued invocation
+writes no event, so the time limit starts at the first event of Bazel's report."""
+
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+PROTOCOL = "probata.methods/1"
+TASK = "all-tests"
+DEFAULT_COMMAND = ["bazelisk"]
+EVERYTHING = "//..."
+FINISH_GRACE = 60
+STOP_GRACE = 10
+
+
+def resolve(req):
+    checks = req.get("checks")
+    if not isinstance(checks, list) or not checks:
+        raise ValueError("checks must be a non-empty list")
+    command = (req.get("config") or {}).get("command", DEFAULT_COMMAND)
+    if not isinstance(command, list) or not command or not all(isinstance(part, str) and part for part in command):
+        raise ValueError("command must be a list of non-empty strings")
+    ids = sorted(check["id"] for check in checks)
+    return [{"id": TASK, "satisfies": ids, "inputs": [], "payload": {"command": command}}]
+
+
+def cut(proc, clock, sleep):
+    """Interrupt Bazel, which cancels its build, and kill its process group if it does not stop."""
+    for sig, grace in ((signal.SIGINT, STOP_GRACE), (signal.SIGKILL, STOP_GRACE)):
+        try:
+            (getattr(proc, "killpg", None) or (lambda s: os.killpg(proc.pid, s)))(sig)
+        except (ProcessLookupError, PermissionError):
+            return
+        end = clock() + grace
+        while proc.poll() is None and clock() < end:
+            sleep(0.1)
+        if proc.poll() is not None:
+            return
+
+
+def supervise(proc, report, limit, clock=time.monotonic, sleep=time.sleep):
+    """Waits for Bazel and returns its exit code; the queue wait never counts against `limit`."""
+    started = finished = None
+    seen = 0
+    while True:
+        code = proc.poll()
+        now = clock()
+        if report.is_file():
+            size = report.stat().st_size
+            if size and started is None:
+                started = now
+            if size > seen:
+                with report.open("rb") as f:
+                    f.seek(max(0, seen - 32))
+                    if finished is None and b'"buildFinished"' in f.read():
+                        finished = now
+                seen = size
+        if code is not None:
+            return code
+        if finished is not None and now - finished > FINISH_GRACE:
+            cut(proc, clock, sleep)
+            raise ValueError(f"Bazel reported its end but did not exit within {FINISH_GRACE}s: cut, nothing recorded")
+        if started is not None and finished is None and limit is not None and now - started > limit:
+            cut(proc, clock, sleep)
+            raise ValueError(f"the tests ran more than {limit}s after Bazel started (queue wait not counted): cut, nothing recorded")
+        sleep(0.2)
+
+
+def reported_exit(report):
+    """The exit code Bazel's report gives at its end, or None when the report has no end."""
+    finished = None
+    with report.open() as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            event = json.loads(line)
+            if "buildFinished" in event.get("id", {}):
+                finished = event["finished"]["exitCode"].get("code", 0)
+    return finished
+
+
+def run(task, limit=None, popen=subprocess.Popen, clock=time.monotonic, sleep=time.sleep):
+    command = task["payload"]["command"]
+    with tempfile.TemporaryDirectory(prefix="probata-all-tests-") as tmp:
+        report = Path(tmp) / "events.jsonl"
+        argv = command + ["test", f"--build_event_json_file={report}", EVERYTHING]
+        with tempfile.TemporaryFile() as log:
+            proc = popen(argv, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+            stop = lambda *_: (cut(proc, clock, sleep), sys.exit(130))
+            previous = {sig: signal.signal(sig, stop) for sig in (signal.SIGTERM, signal.SIGINT)}
+            try:
+                code = supervise(proc, report, limit, clock, sleep)
+            finally:
+                for sig, handler in previous.items():
+                    signal.signal(sig, handler)
+            if code:
+                log.seek(max(0, log.tell() - 4096))
+                print(log.read().decode(errors="replace"), file=sys.stderr)
+        if code not in (0, 3) or not report.is_file():
+            raise ValueError(f"Bazel exited {code} without usable test results: a failure of the build or of Bazel, nothing recorded")
+        if reported_exit(report) != code:
+            raise ValueError(f"incomplete or inconsistent Bazel report (exit {code}): nothing recorded")
+    return {"exit": code}
+
+
+def assess(task, evidence):
+    code = evidence.get("exit") if isinstance(evidence, dict) else None
+    if code not in (0, 3):
+        raise ValueError("invalid test evidence")
+    detail = "every test of //... passed" if code == 0 else "a test of //... failed"
+    return [{"id": check, "passed": code == 0, "detail": detail, "artifacts": []} for check in task["satisfies"]]
+
+
+def main():
+    try:
+        req = json.load(sys.stdin)
+        if not isinstance(req, dict) or req.get("protocol") != PROTOCOL:
+            raise ValueError(f"expected {PROTOCOL}")
+        if req.get("request") == "evidence":
+            task = req["task"]
+            if sorted(task["satisfies"]) != sorted(check["id"] for check in req["checks"]):
+                raise ValueError("evidence does not belong to this task")
+            response = {"results": assess(task, req["evidence"])}
+        elif req.get("request") == "resolve":
+            response = {"tasks": resolve(req)}
+        elif req.get("request") == "run":
+            tasks = resolve(req)
+            if req.get("task") != tasks[0]:
+                raise ValueError("task differs from the current resolution")
+            limit = (req.get("limits") or {}).get("execution")
+            if limit is not None and (not isinstance(limit, (int, float)) or limit <= 0):
+                raise ValueError("limits.execution must be a positive number of seconds")
+            response = {"evidence": run(tasks[0], limit=limit)}
+        else:
+            raise ValueError("expected resolve, run or evidence")
+    except (ValueError, KeyError, TypeError, AttributeError, OSError) as exc:
+        print(json.dumps({"protocol": PROTOCOL, "error": str(exc)}))
+        return 1
+    print(json.dumps({"protocol": PROTOCOL, **response}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

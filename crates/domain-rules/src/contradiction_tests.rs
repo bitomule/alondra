@@ -38,7 +38,7 @@ fn working(s: &DomainState) -> bool {
     lifecycle(s).activity() == alondra_domain::ActivityView::Working
 }
 
-// spec: task-flow.contradiction/first-closes-and-wakes
+// spec: task-flow/contradiction/first-closes-and-wakes [unit]
 #[test]
 fn a_turn_end_the_lifecycle_could_not_apply_ends_its_open_turn_and_wakes_the_node() {
     let mut s = world();
@@ -55,7 +55,7 @@ fn a_turn_end_the_lifecycle_could_not_apply_ends_its_open_turn_and_wakes_the_nod
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow.contradiction/second-replaces-host
+// spec: task-flow/contradiction/second-replaces-host [unit]
 #[test]
 fn a_second_contradiction_with_no_progress_gives_the_node_a_host_that_resumes_its_session() {
     let mut s = world();
@@ -66,14 +66,14 @@ fn a_second_contradiction_with_no_progress_gives_the_node_a_host_that_resumes_it
     assert_eq!(contradictions(&s).last(), Some(&(ContradictionRecord::TurnEndUnapplied, RecoveryRecord::ReplaceHost)));
     assert!(lifecycle(&s).replaces_host(), "the owner replaces the host");
     assert!(working(&s), "the turn stays open until the host ends");
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: true });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: true, end: None });
     assert!(!lifecycle(&s).replaces_host(), "the host's end settles the replacement");
     assert!(!lifecycle(&s).pending_inputs().is_empty(), "the resumed session gets what it goes on with");
     assert!(user_cards(&s).is_empty());
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow.contradiction/third-opens-the-orchestrator-case
+// spec: task-flow/contradiction/third-opens-the-orchestrator-case [unit]
 #[test]
 fn the_third_contradiction_with_no_progress_is_the_orchestrators_case_never_a_user_card() {
     let mut s = world();
@@ -81,7 +81,7 @@ fn the_third_contradiction_with_no_progress_is_the_orchestrators_case_never_a_us
     unapplied(&mut s, UnappliedEvidence::TurnEnd);
     start(&mut s, "turn-2");
     unapplied(&mut s, UnappliedEvidence::TurnEnd);
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: true });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: true, end: None });
     start(&mut s, "turn-3");
     unapplied(&mut s, UnappliedEvidence::TurnEnd);
     assert_eq!(contradictions(&s).last(), Some(&(ContradictionRecord::TurnEndUnapplied, RecoveryRecord::OpenCase)));
@@ -93,7 +93,7 @@ fn the_third_contradiction_with_no_progress_is_the_orchestrators_case_never_a_us
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow.contradiction/progress-starts-again
+// spec: task-flow/contradiction/progress-starts-again [unit]
 #[test]
 fn a_turn_the_provider_ended_between_two_contradictions_starts_the_count_again() {
     let mut s = world();
@@ -114,7 +114,7 @@ fn a_turn_the_provider_ended_between_two_contradictions_starts_the_count_again()
     assert_eq!(contradictions(&s).last(), Some(&(ContradictionRecord::TurnEndUnapplied, RecoveryRecord::CloseTurn)));
 }
 
-// spec: task-flow.contradiction/evidence-without-contradiction
+// spec: task-flow/contradiction/evidence-without-contradiction [unit]
 #[test]
 fn evidence_that_contradicts_nothing_is_recorded_and_changes_nothing_else() {
     let mut s = world();
@@ -135,7 +135,7 @@ fn evidence_that_contradicts_nothing_is_recorded_and_changes_nothing_else() {
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow.contradiction/only-alondra-records
+// spec: task-flow/contradiction/only-alondra-records [unit]
 #[test]
 fn only_alondra_records_unapplied_evidence() {
     let mut s = world();
@@ -161,7 +161,7 @@ fn the_aggregate_takes_only_the_recovery_its_count_gives() {
     assert!(replaced.replaces_host());
 }
 
-// spec: task-flow.contradiction/records-read-back
+// spec: task-flow/contradiction/records-read-back [unit]
 #[test]
 fn new_records_read_back_as_written() {
     let mut s = world();
@@ -170,7 +170,7 @@ fn new_records_read_back_as_written() {
     unapplied(&mut s, UnappliedEvidence::TurnEnd);
     start(&mut s, "turn-2");
     unapplied(&mut s, UnappliedEvidence::TurnEnd);
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: true });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: true, end: None });
     start(&mut s, "turn-3");
     unapplied(&mut s, UnappliedEvidence::TurnEnd);
     let task = TaskId::from("t");
@@ -201,7 +201,7 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(32))]
     /// However many contradictions come, a turn the provider ended between each two of them keeps
     /// every one at its first recovery: no new host, no case.
-    // spec: task-flow.contradiction/progress-never-opens-a-case
+    // spec: task-flow/contradiction/progress-never-opens-a-case [unit]
     #[test]
     fn progress_between_contradictions_never_opens_a_case(rounds in 1usize..8) {
         let mut s = world();

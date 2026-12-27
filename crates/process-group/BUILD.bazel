@@ -17,7 +17,10 @@ low_opt_rust_test(
     name = "process_group_test",
     env = {"TEST_EXECS": "/bin/cat /bin/sh /bin/sleep /usr/bin/true"},
     size = "small",
-    crate = ":process_group",
+    srcs = ["src/lib.rs", "src/owner.rs", "//crates:test_support.rs"],
+    crate_name = "alondra_process_group",
+    crate_root = "src/lib.rs",
+    deps = all_crate_deps(normal = True, normal_dev = True) + ["//crates/foundation:foundation"],
     edition = "2024",
 )
 

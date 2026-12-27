@@ -1,3 +1,4 @@
+# implements: antigravity
 [package]
 name = "alondra-provider-antigravity"
 version.workspace = true

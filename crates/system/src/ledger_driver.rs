@@ -1,3 +1,4 @@
+// implements: branch-update
 //! Registers the installed CLI as the merge driver of the spec ledger in a repository with specs,
 //! so a merge git runs on this Mac joins the entries both sides changed. The configuration is the
 //! repository's, shared by all its worktrees; a registration that fails never stops a task.
@@ -6,17 +7,19 @@ use alondra_domain_model::specs::{self, SpecMode};
 use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
-use tokio::process::Command;
+use alondra_foundation::outside::AsyncCommand as Command;
 
 const DRIVER_KEY: &str = "merge.alondra-ledger.driver";
 const LIMIT: Duration = Duration::from_secs(30);
 
 /// Registers `cli` as the ledger merge driver of the repository at `top` when the specs of
-/// `worktree` are on and the configuration has no driver or one whose program does not exist. The
-/// error says why a registration that was needed failed and with which CLI.
+/// `worktree` are on, with their ledger in the branch, and the configuration has no driver or one
+/// whose program does not exist. The error says why a registration that was needed failed and with which CLI.
 pub async fn register(top: &Path, worktree: &Path, cli: Option<&Path>) -> Result<(), String> {
     let folder = worktree.to_path_buf();
-    let checked = clock::spawn_blocking(move || crate::spec_worktree::Checkout::of(&folder).is_ok_and(|files| matches!(specs::mode(&files), Ok((mode, _)) if mode != SpecMode::Off)));
+    let checked = clock::spawn_blocking(move || crate::spec_worktree::Checkout::of(&folder).is_ok_and(|files| {
+        matches!(specs::mode(&files), Ok((mode, _)) if mode != SpecMode::Off) && !specs::read_by_probata(&files)
+    }));
     if !checked.await.unwrap_or(false) || works(top).await {
         return Ok(());
     }

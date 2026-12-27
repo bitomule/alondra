@@ -1,0 +1,60 @@
+# spec: antigravity/quota/used-up-quota-holds-the-task-and-the-account [unit]
+# spec: antigravity/sandbox/leaving-the-sandbox-asks-the-user [unit]
+name = "an antigravity command that leaves agy's sandbox reaches the user as a readable card and goes on once allowed; a turn the quota cut holds the task until the reset, and then it goes on by itself"
+max_virtual = "2h"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "antigravity_node"
+task = "t1"
+transcripts = ["asks-to-leave-the-sandbox-then-quota-runs-out.ndjson", "goes-on-after-the-quota-reset.ndjson"]
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "asks-to-leave-the-sandbox"
+screens = ["home", "task:t1"]
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "run_command: Open the pull request"
+
+[[step]]
+do = "answer"
+card = "decision-t1"
+option = "allow"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "waits-for-the-quota-reset"
+screens = ["home", "tasks", "task:t1"]
+
+[[step]]
+do = "advance"
+by = "40m"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "goes-on-after-the-reset"
+screens = ["home", "tasks", "task:t1"]
+pushes = true
+
+[[step.expect]]
+check = "transcripts_played"

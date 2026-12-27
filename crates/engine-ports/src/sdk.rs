@@ -4,7 +4,7 @@
 use crate::Runtime;
 use crate::hosts::Launched;
 use crate::node_close::{Answer, CloseOutcome, Sessions};
-use alondra_core::accounts::{AccountId, Provider};
+use alondra_core::accounts::{AccountId, AccountKey, Provider};
 use alondra_core::model_selection::{SelectionDecision, TaskSelection};
 use alondra_core::{Millis, Node};
 use alondra_domain_model::{AgentId, DomainError, DomainState, StartFacts, TaskId};
@@ -103,8 +103,6 @@ pub trait SdkEngine: Send + Sync {
 
     /// The live state of the `claude --bg` node `session`.
     fn node(&self, runtime: &dyn Runtime, session: &str) -> Option<Node>;
-    /// `session`'s node is gone: it is closed and out of the live view.
-    fn node_removed(&self, runtime: &dyn Runtime, session: &str);
     fn close_interrupted_at(&self, runtime: &dyn Runtime, session: &str) -> Option<Millis>;
     fn set_close_interrupted(&self, runtime: &dyn Runtime, session: &str, at: Option<Millis>);
     /// False when `session` is watched already; true when the watch starts now.
@@ -115,12 +113,8 @@ pub trait SdkEngine: Send + Sync {
     fn close_node<'a>(&'a self, runtime: &'a dyn Runtime, sessions: &'a dyn Sessions, agent: &'a AgentId, leave_if_not_listed: bool) -> Answer<'a, anyhow::Result<CloseOutcome>>;
     /// Whether Alondra launched `agent`'s session: a recorded launch, or a scheduled run it started.
     fn launched_by_alondra(&self, runtime: &dyn Runtime, agent: &AgentId) -> anyhow::Result<bool>;
-    /// Forgets what Alondra kept about `session` only while it lived.
-    fn forget_ended_session(&self, runtime: &dyn Runtime, session: &str) -> anyhow::Result<()>;
     /// The user closed `session`'s node: its tasks are released.
     fn user_closed(&self, runtime: &dyn Runtime, session: &str) -> anyhow::Result<()>;
-    /// `agent`'s session ended: its bearer is revoked and its session kept only while it has an open task.
-    fn session_ended(&self, runtime: &dyn Runtime, agent: &AgentId) -> anyhow::Result<()>;
 
     /// What a host of `provider` observed, for the live view and the node's metrics.
     fn feed(&self, runtime: &dyn Runtime, provider: Provider, agent: &AgentId, observation: &OrderedObservation);
@@ -138,5 +132,7 @@ pub trait SdkEngine: Send + Sync {
     fn context_observed(&self, runtime: &dyn Runtime, task: &TaskId, provider: Provider, observation: &OrderedObservation, at: Millis) -> Option<SessionStart>;
     fn forget_context(&self, runtime: &dyn Runtime, task: &TaskId);
     fn last_request(&self, runtime: &dyn Runtime, task: &TaskId) -> Option<LastRequest>;
+    /// The last context window a session of `account` asked to run `model` reported for it.
+    fn reported_window(&self, runtime: &dyn Runtime, account: &AccountKey, model: &str) -> Option<u64>;
 
 }

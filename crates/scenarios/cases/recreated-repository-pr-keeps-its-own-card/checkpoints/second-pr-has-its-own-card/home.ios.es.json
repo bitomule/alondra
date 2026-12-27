@@ -23,7 +23,7 @@
                   "input": {
                     "kind": "none"
                   },
-                  "label": "Squash and merge",
+                  "label": "Squash y merge",
                   "option_id": "squash",
                   "presentation": "button",
                   "resolves_card": true,
@@ -199,17 +199,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 0
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -304,6 +299,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"
@@ -334,17 +330,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],

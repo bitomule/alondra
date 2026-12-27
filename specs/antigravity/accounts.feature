@@ -9,7 +9,7 @@ Feature: Antigravity accounts and how each reaches Google
   folder of its own, so its sign-in never mixes with the user's. Alondra
   never signs in for the user: it shows the command that does.
 
-  @id:access-sets-its-own-environment
+  @id:access-sets-its-own-environment @unit
   Scenario: Every agy an account starts inherits no Google credential and gets only its account's own
     Given an inherited environment holding "GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_CLOUD_PROJECT", "GEMINI_HOME" and other providers' variables
     When agy is started for an account of each access, as the default account and as a named account with and without a key
@@ -22,7 +22,7 @@ Feature: Antigravity accounts and how each reaches Google
     And "GOOGLE_CLOUD_QUOTA_PROJECT" and "GOOGLE_CLOUD_LOCATION" are set only for "enterprise" and "cloud_project"
     And "GOOGLE_CLOUD_PROJECT" is set only for "cloud_project", to the account's project
 
-  @id:service-account-file-only-with-adc
+  @id:service-account-file-only-with-adc @unit
   Scenario: A cloud account names its service account file only when it signs in with application default credentials
     Given a "cloud_project" account whose credentials file is "/Users/ana/keys/sa.json"
     When agy is started for it without a key, and then with a key
@@ -30,7 +30,7 @@ Feature: Antigravity accounts and how each reaches Google
     And with a key "GOOGLE_APPLICATION_CREDENTIALS" is not set
     And only "agy acp" takes the "--gemini-dir" argument
 
-  @id:settings-refuse-what-the-access-does-not-take
+  @id:settings-refuse-what-the-access-does-not-take @unit
   Scenario Outline: Settings that do not fit the access are refused
     Given an Antigravity account with access "<access>" and <setting>
     When its settings are checked
@@ -47,7 +47,7 @@ Feature: Antigravity accounts and how each reaches Google
       | enterprise    | the credentials file "/Users/ana/sa.json"                           | refused  |
       | cloud_project | a project, a location and the credentials file "/Users/ana/sa.json" | accepted |
 
-  @id:api-key-account-is-always-named
+  @id:api-key-account-is-always-named @unit
   Scenario: The default account is agy's own sign-in, never a key
     Given a fresh accounts file
     When an account "Studio" with access "api_key" is added
@@ -56,7 +56,7 @@ Feature: Antigravity accounts and how each reaches Google
     And an accounts file whose default Antigravity account has access "api_key" is refused
     And adding a Codex account with Antigravity settings is refused
 
-  @id:pay-per-use-follows-the-access
+  @id:pay-per-use-follows-the-access @unit
   Scenario Outline: A key access is billed per use and reads no usage
     Given the Antigravity access "<access>"
     When its default billing and its usage reading are asked for
@@ -69,8 +69,7 @@ Feature: Antigravity accounts and how each reaches Google
       | api_key       | billed per use    | never reads |
       | cloud_project | billed per use    | never reads |
 
-  @id:older-options-still-read
-  @boundary:data
+  @id:older-options-still-read @unit
   Scenario: Options written before Antigravity existed still read
     Given an "options.toml" whose accounts section has no Antigravity account
     When it is read
@@ -78,7 +77,7 @@ Feature: Antigravity accounts and how each reaches Google
     And an accounts section with a "cloud_project" account and an "api_key" account reads back unchanged after it is written
     And an Antigravity account that holds a "key" is refused: a key never goes in "options.toml"
 
-  @id:named-account-has-a-private-folder
+  @id:named-account-has-a-private-folder @unit
   Scenario: A named account gets a private folder linked to the user's own configuration
     Given a named Antigravity account "work" and a "~/.gemini" holding "GEMINI.md", "skills", "config/mcp_config.json" and the sign-in "oauth_creds.json"
     When its folder is prepared
@@ -89,14 +88,14 @@ Feature: Antigravity accounts and how each reaches Google
     And the default account gets no folder
     And removing the account removes its folder and never what its links point to
 
-  @id:linked-account-folder-is-refused
+  @id:linked-account-folder-is-refused @unit
   Scenario: A named account's folder that is a link is never used
     Given the folder of the account "work" is a symbolic link to another folder
     When the folder is prepared and a key is saved
     Then both are refused
     And removing the account removes the link and keeps the folder it pointed to
 
-  @id:sign-in-command-shown
+  @id:sign-in-command-shown @unit
   Scenario Outline: Accounts show the command that signs each account in
     Given an Antigravity account with access "<access>" and folder <folder>
     When its sign-in command is asked for
@@ -109,19 +108,19 @@ Feature: Antigravity accounts and how each reaches Google
       | api_key       | "/x"                                            | none                                                                                                                                                                                                         |
       | cloud_project | none, with the project "demo-project"           | "gcloud auth application-default login --project demo-project"                                                                                                                                               |
 
-  @id:last-account-on
+  @id:last-account-on @unit
   Scenario: An Antigravity account can stay on as the only account that runs nodes
     Given Antigravity and Claude both connected, each with its default account on
     When the Claude account is turned off
     Then an account that runs nodes is still on
 
-  @id:orchestrator-never-on-antigravity
+  @id:orchestrator-never-on-antigravity @unit
   Scenario: The orchestrator never runs on an Antigravity account
     Given a signed-in Antigravity account
     When an account is chosen for the orchestrator
     Then the choice is refused with "account_unavailable"
 
-  @id:node-runs-on-the-account-it-names
+  @id:node-runs-on-the-account-it-names @unit
   Scenario: A node runs on the Antigravity account its task names
     Given a signed-in default Antigravity account whose catalog offers "fixture-gemini"
     When a task that names that account is launched

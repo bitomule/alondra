@@ -1,3 +1,4 @@
+// implements: task-flow
 //! The launch tools' tests that start no node; the ones that do run with `engine-sdk`.
 use super::*;
 use serde_json::json;
@@ -14,15 +15,6 @@ fn a_launch_or_send_with_an_unknown_approach_is_refused_naming_the_three() {
     let send = serde_json::from_value::<SendBody>(json!({"node": "n", "text": "Go", "approach": "swarm"})).err().unwrap().to_string();
     for error in [launch, send] {
         assert!(["solo", "subagents", "workflow"].iter().all(|name| error.contains(name)), "{error}");
-    }
-}
-
-#[test]
-fn a_stopped_session_is_one_claude_agents_no_longer_shows_running() {
-    let listing = json!([{"id": "agent-b", "state": "idle"}, {"id": "old00000", "state": "stopped"}, {"id": "done0000", "state": "done"}]).to_string();
-    assert!(crate::sdk_handover::still_running(&listing, "agent-b"));
-    for gone in ["old00000", "done0000", "missing0"] {
-        assert!(!crate::sdk_handover::still_running(&listing, gone), "{gone}");
     }
 }
 

@@ -7,13 +7,15 @@ Feature: A task with no node to work holds no worktree without work of its own
   keeps its branch, if the worktree holds no work of its own. Work of its own is an uncommitted
   or untracked file, or a commit that neither the default branch nor any branch of a remote has.
   Before the agent of the task starts again, Alondra makes the folder again at the same path on
-  the branch it was on. A worktree with work of its own stays on disk untouched. Commands a node
+  the branch it was on. A worktree with work of its own stays on disk untouched. So does one
+  another program has locked, with its record as it was, and one where specs the user approved are
+  still to be written. Commands a node
   handed to Alondra run in its worktree with no agent process: the folder stays while one of them
   runs and until the node was told how they ended, because their output is kept in it. Each start
   of the daemon applies the same rule to every waiting task. The daemon's log names every worktree
   released, its task and why.
 
-  @id:made-when-node-starts
+  @id:made-when-node-starts @unit
   Scenario: A launch with no free slot makes no worktree until the task is admitted
     Given open task "t1" that never started and has no worktree
     And no slot is free
@@ -21,11 +23,20 @@ Feature: A task with no node to work holds no worktree without work of its own
     Then "t1" waits in the queue
     And the folder "repo/.claude/worktrees/t1" does not exist
     And "t1" records no worktree
+
+  @id:made-when-node-starts-2 @unit
+  Scenario: A launch with no free slot makes no worktree until the task is admitted (2)
+    Given open task "t1" that never started and has no worktree
+    And no slot is free
+    And the orchestrator launches "t1"
+    And "t1" waits in the queue
+    And the folder "repo/.claude/worktrees/t1" does not exist
+    And "t1" records no worktree
     When a slot frees and "t1" is admitted
     Then the folder "repo/.claude/worktrees/t1" exists with branch "worktree-t1" checked out at the tip of "origin/main"
     And the node of "t1" starts in that folder
 
-  @id:failed-start-keeps-no-worktree
+  @id:failed-start-keeps-no-worktree @unit
   Scenario Outline: A start that fails after its worktree was made leaves no worktree behind
     Given open task "t1" that never started and has no worktree
     When "t1" is admitted and <failure>
@@ -38,7 +49,7 @@ Feature: A task with no node to work holds no worktree without work of its own
       | no Agent SDK host is available           |
       | the host of its node fails to start      |
 
-  @id:clean-released-when-back-in-queue
+  @id:clean-released-when-back-in-queue @unit
   Scenario Outline: A worktree without work of its own is removed when the task stops to wait
     Given open task "t1" with its worktree "repo/.claude/worktrees/t1" on branch "worktree-t1" at the tip of "origin/main", with no uncommitted or untracked files
     When <stop>
@@ -55,7 +66,7 @@ Feature: A task with no node to work holds no worktree without work of its own
       | "t1" starts waiting for another task and its agent stops    |
       | the agent process of "t1", waiting for the user, is stopped |
 
-  @id:own-work-kept
+  @id:own-work-kept @unit
   Scenario Outline: A worktree with work of its own stays as it is
     Given open task "t1" with its worktree "repo/.claude/worktrees/t1" holding <work>
     When the user pauses "t1"
@@ -70,20 +81,50 @@ Feature: A task with no node to work holds no worktree without work of its own
       | a detached HEAD with no uncommitted file                                   |
       | the ignored folder ".scratch/p1", a worktree with the untracked file "x"   |
 
-  @id:published-commits-released
+  @id:published-commits-released @unit
   Scenario: Commits a remote already has do not keep the folder
     Given open task "t1" with its worktree on branch "worktree-t1", clean, holding commit "c3" over "origin/main" pushed to "origin/worktree-t1"
     When the user pauses "t1"
     Then the folder "repo/.claude/worktrees/t1" does not exist
     And branch "worktree-t1" still points at "c3"
 
-  @id:running-never-released
+  @id:locked-by-another-kept @unit
+  Scenario Outline: A worktree another program locked stays while its task waits
+    Given open task "t1" with its worktree "repo/.claude/worktrees/t1" holding no work of its own, which another program locked with the reason "release running"
+    When <moment>
+    Then the folder "repo/.claude/worktrees/t1" exists with every file it had, locked with "release running"
+    And the record of that worktree in "t1" is unchanged
+    And the user has no new card
+
+    Examples:
+      | moment                                                         |
+      | the user pauses "t1"                                           |
+      | "t1" starts waiting for another task and its agent stops       |
+      | the daemon starts while "t1" waits with no agent process       |
+
+  @id:lock-gone-released @unit
+  Scenario: A worktree kept for another program's lock is released at the next start once the lock is gone
+    Given open task "t1" that waits with no agent process, whose worktree "repo/.claude/worktrees/t1", with no work of its own, stayed because another program had it locked
+    And the other program has taken its lock off
+    When the daemon starts
+    Then the folder "repo/.claude/worktrees/t1" does not exist
+    And the record of that worktree in "t1" reads "released while idle"
+
+  @id:approved-specs-keep-folder @unit
+  Scenario: A worktree where approved specs are still to be written stays
+    Given open task "t1" that waits with no agent process, with its worktree "repo/.claude/worktrees/t1" holding no work of its own
+    And the user approved a change of its specs with "specs/billing/partial.feature", which is not written in that worktree yet
+    When Alondra releases the worktrees of waiting tasks
+    Then the folder "repo/.claude/worktrees/t1" exists
+    And the record of that worktree in "t1" is unchanged
+
+  @id:running-never-released @unit
   Scenario: A worktree whose agent is running is never removed
     Given open task "t1" whose agent process is running in "repo/.claude/worktrees/t1" with no work of its own
     When the turn of that agent ends
     Then the folder "repo/.claude/worktrees/t1" exists
 
-  @id:running-commands-keep-folder
+  @id:running-commands-keep-folder @unit
   Scenario Outline: A worktree where a command of its node runs stays until the node was told its outcome
     Given open task "t1" with its worktree "repo/.claude/worktrees/t1" holding no work of its own
     And the node of "t1" handed Alondra the command "bazelisk test //app:tests", which <state>
@@ -97,20 +138,20 @@ Feature: A task with no node to work holds no worktree without work of its own
       | runs                                             | the user pauses "t1"                                   |
       | ended, and the node was not told its outcome yet | the user pauses "t1"                                   |
 
-  @id:released-once-commands-are-told
+  @id:released-once-commands-are-told @unit
   Scenario: A worktree kept for a command is released the next time its task waits
     Given open task "t1" whose worktree, with no work of its own, stayed because a command of its node ran in it
     When the command ends, the node is told its outcome, and "t1" waits again with no agent process
     Then the folder "repo/.claude/worktrees/t1" does not exist
     And the record of that worktree in "t1" reads "released while idle"
 
-  @id:release-is-logged
+  @id:release-is-logged @unit
   Scenario: The log names each worktree released, its task and why
     Given open task "t1" that waits with no agent process, whose worktree "repo/.claude/worktrees/t1" on branch "worktree-t1" holds no work of its own
     When Alondra releases that worktree
     Then the daemon's log has one line with the path of the worktree, "of t1", "it waits with no agent or command running and holds no work of its own", "worktree-t1" and the space it freed
 
-  @id:deletion-cut-short
+  @id:deletion-cut-short @unit
   Scenario Outline: A deletion that could not finish neither keeps the task's record open nor stops a later one
     Given open task "t1" that waits with no agent process and no work of its own in "repo/.claude/worktrees/t1"
     And <obstacle>
@@ -124,7 +165,7 @@ Feature: A task with no node to work holds no worktree without work of its own
       | an earlier deletion left files in "repo/.claude/worktrees/.t1.removing"  |
       | one file of the worktree cannot be deleted once the folder was set aside |
 
-  @id:relaunch-recreates-and-resumes
+  @id:relaunch-recreates-and-resumes @unit
   Scenario: The task's next turn recreates the folder and resumes the same session
     Given open task "t1" with session "s1" paused by the user, whose worktree "repo/.claude/worktrees/t1" was released while idle with branch "worktree-t1" at commit "c2"
     When the user resumes "t1"
@@ -133,7 +174,7 @@ Feature: A task with no node to work holds no worktree without work of its own
     And the task records no new session
     And the user has no new card
 
-  @id:released-folder-of-a-closing-task-comes-back
+  @id:released-folder-of-a-closing-task-comes-back @unit
   Scenario: What a closing task is told after its folder was released resumes its session
     Given open task "t1" with session "s1", whose worktree "repo/.claude/worktrees/t1" was released while idle on branch "worktree-t1" at commit "c2"
     And the delivery of "t1" was accepted and Alondra asked its node to finish what remains
@@ -143,26 +184,26 @@ Feature: A task with no node to work holds no worktree without work of its own
     And "t1" is never left with no host and nothing waiting for a slot
     And the user has no new card
 
-  @id:recreated-on-the-branch-it-had
+  @id:recreated-on-the-branch-it-had @unit
   Scenario: A worktree released on another branch comes back on that branch
     Given open task "t1" whose worktree "repo/.claude/worktrees/t1" was released while idle on branch "port-x" at commit "c5"
     When the user resumes "t1"
     Then the folder "repo/.claude/worktrees/t1" exists with branch "port-x" checked out at "c5"
 
-  @id:vanished-folder-recreated
+  @id:vanished-folder-recreated @unit
   Scenario: A folder deleted outside Alondra is made again before the next turn
     Given open task "t1" whose locked worktree "repo/.claude/worktrees/t1" on branch "worktree-t1" was deleted from disk outside Alondra
     When the next input of "t1" is delivered
     Then the folder "repo/.claude/worktrees/t1" exists with branch "worktree-t1" checked out before its agent starts
 
-  @id:end-after-idle-release
+  @id:end-after-idle-release @unit
   Scenario: A task that ends while its worktree is released ends without a worktree to remove
     Given open task "t1" whose worktree was released while idle
     When "t1" is cancelled
     Then "t1" ends with no card about worktrees
     And the record of that worktree in "t1" ends as "removed"
 
-  @id:never-started-released-at-start
+  @id:never-started-released-at-start @unit
   Scenario: The daemon's start removes the clean worktrees of waiting tasks, once
     Given open task "t1" that never started, with a worktree of 950 MB with no work of its own
     And open task "t2" that never started, with a worktree holding the untracked file "notes.md"
@@ -171,11 +212,21 @@ Feature: A task with no node to work holds no worktree without work of its own
     Then the folders of "t1" and "t3" do not exist and their records read "released while idle"
     And the folder of "t2" exists with every file it had
     And the daemon's log has the line "released the worktrees of 2 waiting tasks: 1.9 GB freed"
+
+  @id:never-started-released-at-start-2 @unit
+  Scenario: The daemon's start removes the clean worktrees of waiting tasks, once (2)
+    Given open task "t1" that never started, with a worktree of 950 MB with no work of its own
+    And open task "t2" that never started, with a worktree holding the untracked file "notes.md"
+    And open task "t3" that started and waits for another task with no agent process, with a worktree of 950 MB with no work of its own
+    And the daemon starts
+    And the folders of "t1" and "t3" do not exist and their records read "released while idle"
+    And the folder of "t2" exists with every file it had
+    And the daemon's log has the line "released the worktrees of 2 waiting tasks: 1.9 GB freed"
     When the daemon starts again
     Then no folder is removed
     And the daemon's log has no new line about waiting tasks
 
-  @id:launching-task-kept-at-start
+  @id:launching-task-kept-at-start @unit
   Scenario: The start never removes the worktree of a task being launched
     Given open task "t1" that never started, with a worktree with no work of its own
     And the launch of "t1" is under way

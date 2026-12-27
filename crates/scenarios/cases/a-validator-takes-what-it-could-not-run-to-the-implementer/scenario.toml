@@ -1,0 +1,224 @@
+# implements: task-flow/blocked-delivery
+# implements: stage-handover
+name = "a validator whose suite could not run because the repository's own checks are red, and the next validator the same, send the work back to an implementer instead of asking the user, however long the explanation the first one left on every check, also when the first host of the first validator ended before Claude said anything and its first input went again"
+max_virtual = "3h"
+
+# A model whose window holds what each stage starts from, not the first validator's explanation once
+# for each check it left.
+[world]
+context_window = 8300
+
+[[step]]
+do = "request"
+text = "Let customers get part of an order refunded"
+task = "t1"
+title = "Refund part of an order"
+
+[[step]]
+do = "node"
+task = "t1"
+model = "demo-model"
+stages = true
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "worktree"
+task = "t1"
+
+[[step.base]]
+path = "alondra.toml"
+text = "format = 1\n\n[specs]\nenabled = true\nignore = [\"README.md\"]\n"
+
+[[step.base]]
+path = "specs/billing/boundary.toml"
+text = "id = \"billing\"\nowns = [\"crates/billing/**\"]\n\n[[suite]]\nid = \"unit\"\nrun = [\"true\"]\ntests = [\"crates/billing/tests/*.rs\"]\n"
+
+[[step.base]]
+path = "specs/billing/partial.feature"
+text = "@spec:billing.partial\nFeature: Partial refunds\n  Any amount up to what is left of the order comes back.\n\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n\n  @id:part-1\n  Scenario: 1 EUR of an order\n    Given a paid order of 30 EUR\n    When 1 EUR are refunded\n    Then the customer receives 1 EUR\n\n  @id:part-2\n  Scenario: 2 EUR of an order\n    Given a paid order of 30 EUR\n    When 2 EUR are refunded\n    Then the customer receives 2 EUR\n\n  @id:part-3\n  Scenario: 3 EUR of an order\n    Given a paid order of 30 EUR\n    When 3 EUR are refunded\n    Then the customer receives 3 EUR\n\n  @id:part-4\n  Scenario: 4 EUR of an order\n    Given a paid order of 30 EUR\n    When 4 EUR are refunded\n    Then the customer receives 4 EUR\n\n  @id:part-5\n  Scenario: 5 EUR of an order\n    Given a paid order of 30 EUR\n    When 5 EUR are refunded\n    Then the customer receives 5 EUR\n\n  @id:part-6\n  Scenario: 6 EUR of an order\n    Given a paid order of 30 EUR\n    When 6 EUR are refunded\n    Then the customer receives 6 EUR\n\n  @id:part-7\n  Scenario: 7 EUR of an order\n    Given a paid order of 30 EUR\n    When 7 EUR are refunded\n    Then the customer receives 7 EUR\n\n  @id:part-8\n  Scenario: 8 EUR of an order\n    Given a paid order of 30 EUR\n    When 8 EUR are refunded\n    Then the customer receives 8 EUR\n\n  @id:part-9\n  Scenario: 9 EUR of an order\n    Given a paid order of 30 EUR\n    When 9 EUR are refunded\n    Then the customer receives 9 EUR\n\n  @id:part-10\n  Scenario: 10 EUR of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n\n  @id:alone @boundary:dependencies\n  Scenario: Billing uses no other component\n    Given the billing crate\n    When its dependencies are listed\n    Then none is another component\n"
+
+[[step.base]]
+path = "crates/billing/tests/refunds.rs"
+text = "// spec: billing.partial/part\n#[test]\nfn part() { assert_eq!(refund(30, 10), 10); }\n\n// spec: billing.partial/part-1\n#[test]\nfn part_1() { assert_eq!(refund(30, 1), 1); }\n\n// spec: billing.partial/part-2\n#[test]\nfn part_2() { assert_eq!(refund(30, 2), 2); }\n\n// spec: billing.partial/part-3\n#[test]\nfn part_3() { assert_eq!(refund(30, 3), 3); }\n\n// spec: billing.partial/part-4\n#[test]\nfn part_4() { assert_eq!(refund(30, 4), 4); }\n\n// spec: billing.partial/part-5\n#[test]\nfn part_5() { assert_eq!(refund(30, 5), 5); }\n\n// spec: billing.partial/part-6\n#[test]\nfn part_6() { assert_eq!(refund(30, 6), 6); }\n\n// spec: billing.partial/part-7\n#[test]\nfn part_7() { assert_eq!(refund(30, 7), 7); }\n\n// spec: billing.partial/part-8\n#[test]\nfn part_8() { assert_eq!(refund(30, 8), 8); }\n\n// spec: billing.partial/part-9\n#[test]\nfn part_9() { assert_eq!(refund(30, 9), 9); }\n\n// spec: billing.partial/part-10\n#[test]\nfn part_10() { assert_eq!(refund(30, 10), 10); }\n\n// spec: billing.partial/alone\n#[test]\nfn alone() { assert!(dependencies().is_empty()); }\n"
+
+[[step.base]]
+path = "crates/billing/src/lib.rs"
+text = "pub fn refund(_paid: u32, _part: u32) -> u32 { 0 }\n"
+
+[[step]]
+do = "plan"
+task = "t1"
+request = "author-plan"
+plan = "# Refund part of an order\n\n- [ ] Refund any amount up to what is left (billing.partial/part)"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "press"
+presentation = "decision-t1-1-6"
+action = "accept"
+screen = "home"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+
+[[step]]
+do = "commit"
+task = "t1"
+message = "Refund part of an order"
+
+[[step.files]]
+path = "crates/billing/src/lib.rs"
+text = "pub fn refund(paid: u32, part: u32) -> u32 { part.min(paid) }\n"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 7
+head = "refunds"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t1"
+number = 7
+
+[[step]]
+do = "push"
+task = "t1"
+number = 7
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "spec_run"
+task = "t1"
+message = "Run the suites"
+
+[[step]]
+do = "claude_broken"
+task = "t1"
+starts = 1
+
+[[step]]
+do = "ready_for_validation"
+task = "t1"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "a-validator-takes-over"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 4
+running = 1
+sessions = 3
+
+
+[[step]]
+do = "record_validation"
+task = "t1"
+subject = "billing/unit"
+check = "suite"
+verdict = "incomplete"
+
+[[step]]
+do = "record_validation"
+task = "t1"
+subject = "billing.partial/part"
+check = "adequate"
+verdict = "met"
+
+[[step]]
+do = "end_validation"
+task = "t1"
+findings = "The suite cannot run: the repository's done-check fails because a glob misses the captures\nerror: no file matches the glob captures/refund-01/*.png of the done-check\nerror: no file matches the glob captures/refund-02/*.png of the done-check\nerror: no file matches the glob captures/refund-03/*.png of the done-check\nerror: no file matches the glob captures/refund-04/*.png of the done-check\nerror: no file matches the glob captures/refund-05/*.png of the done-check\nerror: no file matches the glob captures/refund-06/*.png of the done-check\nerror: no file matches the glob captures/refund-07/*.png of the done-check\nerror: no file matches the glob captures/refund-08/*.png of the done-check\nerror: no file matches the glob captures/refund-09/*.png of the done-check\nerror: no file matches the glob captures/refund-10/*.png of the done-check\nerror: no file matches the glob captures/refund-11/*.png of the done-check\nerror: no file matches the glob captures/refund-12/*.png of the done-check\nerror: no file matches the glob captures/refund-13/*.png of the done-check\nerror: no file matches the glob captures/refund-14/*.png of the done-check\nerror: no file matches the glob captures/refund-15/*.png of the done-check\nerror: no file matches the glob captures/refund-16/*.png of the done-check\nerror: no file matches the glob captures/refund-17/*.png of the done-check\nerror: no file matches the glob captures/refund-18/*.png of the done-check\nerror: no file matches the glob captures/refund-19/*.png of the done-check\nerror: no file matches the glob captures/refund-20/*.png of the done-check\nerror: no file matches the glob captures/refund-21/*.png of the done-check\nerror: no file matches the glob captures/refund-22/*.png of the done-check\nerror: no file matches the glob captures/refund-23/*.png of the done-check\nerror: no file matches the glob captures/refund-24/*.png of the done-check\nerror: no file matches the glob captures/refund-25/*.png of the done-check\nerror: no file matches the glob captures/refund-26/*.png of the done-check\nerror: no file matches the glob captures/refund-27/*.png of the done-check\nerror: no file matches the glob captures/refund-28/*.png of the done-check\nerror: no file matches the glob captures/refund-29/*.png of the done-check\nerror: no file matches the glob captures/refund-30/*.png of the done-check"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "a-second-validator-tries-once-more"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 5
+running = 1
+sessions = 4
+
+[[step.expect]]
+check = "node_told"
+text = "misses the captures"
+times = 0
+
+[[step.expect]]
+check = "no_cards"
+task = "t1"
+
+[[step]]
+do = "end_validation"
+task = "t1"
+findings = "The suite still cannot run: the done-check glob misses the captures"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "an-implementer-takes-it-without-a-card"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 6
+running = 1
+sessions = 5
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "cannot be validated"
+present = false
+
+[[step.expect]]
+check = "node_told"
+text = "the done-check glob misses the captures"
+times = 1

@@ -1,3 +1,4 @@
+// implements: github-reads
 //! The `gh` calls Alondra makes, answered from `fakes/github/prs.json`. A PR's head is its branch's tip
 //! in the sandbox's bare remote, so a push changes it as it does on GitHub.
 use std::collections::BTreeMap;
@@ -102,6 +103,7 @@ pub fn run(fakes: &Fakes, args: &[String]) -> Result<i32> {
         return super::github_api::api(fakes, method, path, rest == ["--input", "-"]);
     }
     let answer = match words.as_slice() {
+        ["auth", "token", "--hostname", host] => token(host),
         ["pr", "view", url, "--json", fields, rest @ ..] if url.starts_with("https://") => view(fakes, url, fields, rest),
         ["pr", "view", "--json", fields, ..] => view_branch(fakes, fields),
         ["pr", "merge", url, method, "--match-head-commit", head] => merge(fakes, url, method, head),
@@ -109,8 +111,10 @@ pub fn run(fakes: &Fakes, args: &[String]) -> Result<i32> {
         ["pr", "diff", url] => diff(fakes, url),
         ["pr", "ready", url] => change(fakes, url, |pr| pr.draft = false),
         ["pr", "close", url, ..] => change(fakes, url, |pr| pr.state = "CLOSED".into()),
+        ["auth", "token", "--hostname", _] => Ok("sandbox-token".into()),
         ["repo", "view", _, "--json", "defaultBranchRef"] => Ok(json!({"defaultBranchRef": {"name": "main"}}).to_string()),
         ["repo", "view", _, "--json", _] => Ok(json!({"mergeCommitAllowed": false, "squashMergeAllowed": true, "rebaseMergeAllowed": false}).to_string()),
+        ["auth", "token", "--hostname", _] => Ok("sandbox".into()),
         ["api", "graphql", ..] => Ok("false".into()),
         ["api", "--hostname", _, "-H", accept, endpoint] => return api(fakes, accept, endpoint),
         ["api", "--include", "--hostname", _, endpoint] => return branch_rules(endpoint),
@@ -125,6 +129,15 @@ pub fn run(fakes: &Fakes, args: &[String]) -> Result<i32> {
             eprintln!("{error}");
             Ok(1)
         }
+    }
+}
+
+/// What `gh auth token` prints: the daemon reads it before every GitHub call, and the fake `gh`
+/// is signed in to github.com only, as a Mac with one account is.
+fn token(host: &str) -> Result<String, String> {
+    match host {
+        "github.com" => Ok("sandbox-token".into()),
+        _ => Err(format!("no oauth token found for {host}")),
     }
 }
 
@@ -400,4 +413,22 @@ pub fn open(fakes: &Fakes, worktree: &std::path::Path, number: u64, draft: bool,
     let stored = pr.clone();
     fakes.update_pr(number, move |slot| *slot = Some(stored))?;
     Ok(pr)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn gh(fakes: &Fakes, words: &[&str]) -> i32 {
+        run(fakes, &words.iter().map(|word| word.to_string()).collect::<Vec<_>>()).unwrap()
+    }
+
+    #[test]
+    fn the_fake_gh_is_signed_in_to_github_com_and_to_no_other_host() {
+        let sandbox = tempfile::tempdir().unwrap();
+        std::fs::create_dir(sandbox.path().join("fakes")).unwrap();
+        let fakes = Fakes::open(sandbox.path()).unwrap();
+        assert_eq!(gh(&fakes, &["auth", "token", "--hostname", "github.com"]), 0);
+        assert_eq!(gh(&fakes, &["auth", "token", "--hostname", "git.example.com"]), 1);
+    }
 }

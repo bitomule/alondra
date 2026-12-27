@@ -23,7 +23,7 @@
                   "input": {
                     "kind": "none"
                   },
-                  "label": "Squash and merge",
+                  "label": "Squash y merge",
                   "option_id": "squash",
                   "presentation": "button",
                   "resolves_card": true,
@@ -184,6 +184,11 @@
           "id": "context",
           "items": [
             {
+              "text": "1 de 2 en la pila",
+              "tone": "neutral",
+              "type": "notice"
+            },
+            {
               "items": [
                 {
                   "label": "Tarea",
@@ -220,17 +225,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -321,12 +321,12 @@
                   "input": {
                     "kind": "none"
                   },
-                  "label": "Squash and merge",
+                  "label": "Hacer merge después de #7",
                   "option_id": "squash",
                   "presentation": "button",
                   "resolves_card": true,
                   "role": "advance",
-                  "stamp": "Haciendo merge…",
+                  "stamp": "En cola…",
                   "style": "primary"
                 }
               ],
@@ -482,6 +482,16 @@
           "id": "context",
           "items": [
             {
+              "text": "Depende de #7 · Pull request 7",
+              "tone": "neutral",
+              "type": "notice"
+            },
+            {
+              "text": "2 de 2 en la pila",
+              "tone": "neutral",
+              "type": "notice"
+            },
+            {
               "items": [
                 {
                   "label": "Tarea",
@@ -518,17 +528,12 @@
           },
           {
             "id": "needs_you",
-            "label": "esperando por ti",
+            "label": "en bandeja",
             "value": 1
           },
           {
-            "id": "paused",
-            "label": "en pausa",
-            "value": 0
-          },
-          {
-            "id": "other_waiting",
-            "label": "en espera",
+            "id": "queued",
+            "label": "en cola",
             "value": 0
           }
         ],
@@ -623,6 +628,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"
@@ -653,17 +659,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],

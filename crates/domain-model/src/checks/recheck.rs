@@ -71,7 +71,6 @@ impl DomainState {
             dependencies: tasks.iter().any(|id| earlier.tasks.get(id).is_none_or(|before| {
                 let now = &self.tasks[id];
                 before.dependencies != now.dependencies
-                    || before.waiting_for_tasks != now.waiting_for_tasks
                     || before.ended_task_waits.keys().ne(now.ended_task_waits.keys())
                     || before.delivered_dependencies != now.delivered_dependencies
                     || before.stack.as_ref().map(|s| &s.upstream_task) != now.stack.as_ref().map(|s| &s.upstream_task)
@@ -96,7 +95,7 @@ impl DomainState {
             reread.extend(self.interactions.get(id).and_then(task_of).cloned());
             reread.extend(earlier.interactions.get(id).and_then(task_of).cloned());
         }
-        let stacked: Vec<TaskId> = self.tasks.values()
+        let stacked: Vec<TaskId> = self.stacked_tasks()
             .filter(|t| t.stack.as_ref().is_some_and(|s| reread.contains(&s.upstream_task)))
             .map(|t| t.id.clone())
             .collect();

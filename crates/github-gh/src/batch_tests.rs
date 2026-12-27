@@ -25,7 +25,7 @@ fn one_query_asks_for_every_pull_request_with_what_says_which_one_it_is_and_the_
     }
 }
 
-// spec: github-reads.budget/missing-pr-in-a-batch
+// spec: github-reads/budget/missing-pr-in-a-batch [unit]
 #[test]
 fn a_pull_request_github_no_longer_has_does_not_stop_the_others_of_its_repository() {
     let answer = graphql(serde_json::json!({
@@ -53,8 +53,8 @@ fn a_repository_github_has_nothing_for_makes_each_of_its_pull_requests_missing_a
     assert!(matches!(&read(&no_answer, &[7]).unwrap().prs[..], [(7, Err(failure))] if !failure.not_found()), "a pull request GitHub left out is not gone for certain");
 }
 
-// spec: github-reads.budget/one-call-per-repository
-// spec: github-reads.budget/an-hour-of-following
+// spec: github-reads/budget/one-call-per-repository [unit]
+// spec: github-reads/budget/an-hour-of-following [unit]
 #[tokio::test]
 async fn the_pull_requests_of_one_repository_cost_one_call_with_its_merge_methods_and_their_details_one_more() {
     let directory = crate::test_support::Directory::new();

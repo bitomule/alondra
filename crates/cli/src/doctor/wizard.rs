@@ -1,3 +1,4 @@
+// implements: worktree-volume
 use super::ui::Ui;
 use super::{Env, Outcome, Status};
 
@@ -30,10 +31,10 @@ pub fn steps() -> Vec<Step> {
         Step { name: "", checks: &["claude.profile"], show: Show::Wizard },
         Step { name: tr!("Claude Code sign-in", "Sesión de Claude Code"), checks: &["claude.signin"], show: Show::Always },
         Step { name: tr!("Projects folder", "Carpeta de proyectos"), checks: &["projects"], show: Show::Wizard },
-        Step { name: tr!("Worktrees folder", "Carpeta de worktrees"), checks: &["worktrees"], show: Show::Always },
+        Step { name: tr!("Worktrees folder", "Carpeta de worktrees"), checks: &["worktrees", "worktrees.outside", "worktrees.unrecorded"], show: Show::Always },
         Step {
             name: tr!("Background service", "Servicio en segundo plano"),
-            checks: &["config", "service", "alondrad", "login-item", "state", "startup", "upgrade", "update", "hooks"],
+            checks: &["config", "service", "alondrad", "login-item", "state", "startup", "upgrade", "update"],
             show: Show::Always,
         },
         Step { name: tr!("Codex sign-in", "Sesión de Codex"), checks: &["codex.signin"], show: Show::Always },

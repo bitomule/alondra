@@ -36,7 +36,7 @@ fn approved_with_full_specs(slice: &Slice, efforts: &[(&str, &[&str])]) {
     let mut driver = slice.launch_with("decide:plan # Refunds\n\n- [ ] Refund part of an order\n");
     slice.run(&Actor::Agent { agent_id: driver.agent().clone() }, "specs", Command::ProposeSpecs { task_id: TASK.into(), level: SpecLevel::Full,
         files: vec![alondra_domain_model::SpecFile::of("specs/billing/partial.feature".into(), Some(SPEC.into()))],
-        check: alondra_domain_model::SpecCheck { mode: SpecMode::Uncommitted, ..Default::default() } });
+        check: alondra_domain_model::SpecCheck { mode: SpecMode::Uncommitted, ..Default::default() }, summary: Some(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds give back what is left")) });
     slice.until(&mut driver, |slice| !Slice::open_decision_cards(&slice.domain).is_empty());
     let card = Slice::open_decision_cards(&slice.domain).remove(0);
     slice.answer(&card, Hold::APPROVE, None).unwrap();
@@ -49,7 +49,7 @@ fn starts_on(slice: &Slice) -> (String, Option<String>) {
     (pending.model.model.clone(), pending.reasoning_effort.clone())
 }
 
-// spec: sdd-record.implementer-trial/alternates
+// spec: sdd-record/implementer-trial/alternates [unit]
 #[tokio::test]
 async fn a_task_with_approved_specs_passes_to_its_implementer_on_the_due_arm() {
     let slice = Slice::new();
@@ -66,7 +66,7 @@ async fn a_task_with_approved_specs_passes_to_its_implementer_on_the_due_arm() {
     slice.domain.stop_sdk_owners();
 }
 
-// spec: sdd-record.implementer-trial/out-of-trial-keeps-turn
+// spec: sdd-record/implementer-trial/out-of-trial-keeps-turn [unit]
 #[tokio::test]
 async fn a_task_whose_arm_no_account_offers_passes_on_its_usual_model_and_keeps_the_turn() {
     let slice = Slice::new();
@@ -99,8 +99,8 @@ fn check_options(slice: &Slice) {
     alondra_daemon_engine::accounts::check_current(&*slice.domain, &slice._home);
 }
 
-// spec: sdd-record.implementer-trial/options-change
-// spec: sdd-record.implementer-trial/invalid-trial
+// spec: sdd-record/implementer-trial/options-change [unit]
+// spec: sdd-record/implementer-trial/invalid-trial [unit]
 #[tokio::test]
 async fn the_trial_follows_the_options_file_and_an_invalid_one_leaves_it_as_it_was() {
     let slice = Slice::new();

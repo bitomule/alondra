@@ -1,0 +1,22 @@
+{
+  "name": "bazel",
+  "version": "1.0.0",
+  "protocol": "probata.methods/1",
+  "capabilities": {
+    "test": {
+      "resolve": "probata-bazel",
+      "run": "probata-bazel",
+      "evidence": "probata-bazel",
+      "selectors": [
+        "**/BUILD",
+        "**/BUILD.bazel",
+        "**/*.bzl",
+        "MODULE.bazel*",
+        ".bazel*"
+      ],
+      "limits": [
+        "execution"
+      ]
+    }
+  }
+}

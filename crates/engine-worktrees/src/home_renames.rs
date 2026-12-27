@@ -1,3 +1,4 @@
+// implements: task-close
 //! Startup moves of HOME files to their current names, removal of the copies earlier migrations
 //! left under the old ones once they are no longer a way back, and of files no reader uses any
 //! more.

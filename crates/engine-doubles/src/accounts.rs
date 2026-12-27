@@ -13,7 +13,7 @@ use alondra_engine_ports::accounts::{Accept, Accounts as Port};
 use alondra_core::Millis;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use alondra_foundation::outside::Command;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// The settings file each profile keeps trust in: none for the user's own, else the account folder.
@@ -376,6 +376,16 @@ impl Port for Accounts {
         Self::grant_in(&mut state, None, repository)?;
         for profile in profiles.iter().filter(|profile| profile.is_dir()) {
             Self::grant_in(&mut state, Some(profile), repository)?;
+        }
+        Ok(())
+    }
+
+    fn carry_trust(&self, from: &Path, to: &Path, profiles: &[PathBuf]) -> Result<(), String> {
+        let mut state = self.state();
+        for profile in std::iter::once(None).chain(profiles.iter().map(|profile| Some(profile.as_path()))) {
+            if state.trust.get(&profile.map(Path::to_path_buf)).is_some_and(|projects| projects.get(from) == Some(&true)) {
+                Self::grant_in(&mut state, profile, to)?;
+            }
         }
         Ok(())
     }

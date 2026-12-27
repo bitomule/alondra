@@ -1,3 +1,4 @@
+# implements: ci/build-files
 load("//tools/layers:crates.bzl", "adapter_out_crate")
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("//bazel/rules:rust_test.bzl", "incremental_rust_test")
@@ -14,7 +15,7 @@ SQL = [
     "src/model_metrics.sql",
     "src/sdd_record.sql",
 ]
-TEST_DATA = SQL + ["//fixtures/domain-v2:acceptance.json", "//:specs/sdd-record/boundary.toml"]
+TEST_DATA = SQL + ["//fixtures/domain-v2:acceptance.json"]
 
 # The tests alondrad's check of the acceptance catalog finds its evidence in.
 exports_files(["src/tests.rs", "src/schedule_acceptance_tests.rs"], visibility = ["//crates/alondrad:__pkg__", "//crates/daemon-server:__pkg__"])
@@ -65,30 +66,6 @@ filegroup(
     name = "report_sources",
     srcs = production_sources(),
     visibility = ["//crates/alondra:__pkg__", "//crates/cli-report:__pkg__", "//crates/alondrad:__pkg__", "//crates/daemon-server:__pkg__"],
-)
-
-# What the component sdd-record owns, reads and tests here, for the test that validates the repository's specs.
-filegroup(
-    name = "sdd_record_files",
-    srcs = [
-        "src/repository.rs",
-        "src/sdd_record.sql",
-        "src/model_metrics.sql",
-        "src/sdd_record.rs",
-        "src/sdd_record_tests.rs",
-    ],
-    visibility = ["//:__pkg__"],
-)
-
-# What the component branch-update reads and tests here, for the test that validates the repository's specs.
-filegroup(
-    name = "branch_update_files",
-    srcs = [
-        "src/branch_refresh_tests.rs",
-        "src/lib.rs",
-        "src/repository.rs",
-    ],
-    visibility = ["//:__pkg__"],
 )
 
 repo_tree()

@@ -1,5 +1,6 @@
 //! What the over-pace card quotes: each account's own figures, as the usage gauge shows them.
 //! The card's body holds them, so every client words them in its own language.
+// implements: usage-hold
 
 use serde::{Deserialize, Serialize};
 
@@ -92,8 +93,8 @@ impl PaceAccount {
         let name = &self.name;
         match &self.stand {
             PaceStand::SpentShare { today_spent, today_share, week_left } => tf!(lang,
-                "{name}: {spent}% used today of its {share}% share, {left}% of the week left",
-                "{name}: hoy {spent} % de su parte del {share} %, le queda el {left} % de la semana",
+                "{name}: {spent}% of the week spent today, its share was {share}%, {left}% left",
+                "{name}: hoy gastó el {spent} % de la semana y su parte era el {share} %, le queda el {left} %",
                 name = name, spent = today_spent, share = today_share, left = week_left),
             PaceStand::AtLimit { limit, back } => {
                 let held = match limit {

@@ -1,3 +1,4 @@
+// implements: daemon-memory
 //! `alondrad --measure-memory <home>`: the memory the domain of a stopped HOME keeps once opened,
 //! in total and by part, read from a private copy of its database so nothing of the HOME changes.
 use alondra_domain_model::{DomainState, ReadIndex};

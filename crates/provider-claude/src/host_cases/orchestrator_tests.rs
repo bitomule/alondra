@@ -1,3 +1,4 @@
+// implements: worktree-volume
 //! An orchestrator batch: one prompt, one turn and every event the host sends until Claude exits,
 //! from a new conversation, a resumed one, one the native Claude no longer has, and a turn stopped
 //! while it is held. `sdk_worker_test` runs it on the real host with the fake orchestrator Claude,
@@ -129,7 +130,7 @@ impl Batches {
             state_directory: state,
             host_environment: test_support::fixture_environment(&self.directory.join("home")),
             native_executable: under.native.clone(),
-            native_directory: cwd,
+            native_directory: cwd, earlier_directories: vec![],
             native_environment: under.native_environment.clone(),
             profile_id: "alondra".into(),
             account_id: "case-account".into(),

@@ -9,6 +9,7 @@ publish.workspace = true
 alondra-client-port.workspace = true
 alondra-core.workspace = true
 alondra-domain-model.workspace = true
+alondra-spec-cli.workspace = true
 anyhow.workspace = true
 libc.workspace = true
 serde_json.workspace = true

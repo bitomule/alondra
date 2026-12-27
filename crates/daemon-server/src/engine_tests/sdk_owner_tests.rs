@@ -1,3 +1,4 @@
+// implements: task-flow
 //! The SDK owner's journeys that go through alondrad: an answer delivered to the node, a
 //! button pressed in a client, the context a view shows.
 use alondra_engine_admission::AdmissionOf as _;
@@ -509,7 +510,7 @@ async fn accepted_then_conflicting(slice: &Slice, driver: &mut Driver) {
     let node = Actor::Agent { agent_id: driver.agent().clone() };
     slice.run(&node, "register", Command::RegisterPr {
         task_id: TASK.into(), pr_id: "pr-notes".into(), host: "github.example.invalid".into(), repository: "synthetic/notes".into(),
-        number: 7, head: "head-a".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        number: 7, head: "head-a".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     let targets = vec![DeliveryTarget::PullRequest { pr_id: "pr-notes".into(), head: "head-a".into() }];
     slice.run(&node, "deliver", Command::PresentResult {

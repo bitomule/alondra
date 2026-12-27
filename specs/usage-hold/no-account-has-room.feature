@@ -6,17 +6,16 @@ Feature: With every signed-in account out of usage and no reset time, the app sa
   started and the notice to the phone say there is no usage left and what lets work go on: a usage
   reading that shows room on an account. They no longer send the user to Accounts as if a sign-in
   were missing. With no account signed in (every account signed out, turned off or pay per use)
-  they keep saying to check Accounts, and if an account has a known reset time they keep showing
-  until when.
+  they keep saying to check Accounts.
 
-  @id:header-no-usage-left
+  @id:header-no-usage-left @unit
   Scenario: The status header says there is no usage left and when it goes on
     Given a Mac with two signed-in Claude subscription accounts, both refused for their usage limit with no reset time
     When the status header is read in Spanish
     Then it reads "Sin margen de uso · sigue cuando una cuenta tenga margen"
     And in English it reads "No usage left · goes on when an account has room"
 
-  @id:queued-task-no-usage-left
+  @id:queued-task-no-usage-left @unit
   Scenario: A queued task that has not started says it starts once an account has room
     Given a Mac with one signed-in Claude subscription account refused for its usage limit with no reset time
     And a task queued after that refusal that has not started
@@ -24,14 +23,14 @@ Feature: With every signed-in account out of usage and no reset time, the app sa
     Then it reads "Sin margen de uso · arranca cuando una cuenta tenga margen"
     And in English it reads "No usage left · starts once an account has room"
 
-  @id:notice-no-usage-left
+  @id:notice-no-usage-left @unit
   Scenario: The notice to the phone says there is no usage left and when it goes on
     Given a Mac with one signed-in Codex subscription account refused for its usage limit with no reset time
     When Alondra pauses new work for it and tells the phone in Spanish
     Then the notice reads "Sin margen de uso: sigue cuando una cuenta tenga margen"
     And in English it reads "No usage left: goes on when an account has room"
 
-  @id:no-signed-in-account-keeps-check-accounts
+  @id:no-signed-in-account-keeps-check-accounts @unit
   Scenario: With no signed-in account the app still says to check Accounts
     Given a Mac whose only Claude account is signed out and whose only Codex account is pay per use
     When the status header and the notice to the phone are read in Spanish

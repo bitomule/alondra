@@ -1,0 +1,167 @@
+# spec: github-reads/delivery-wait/held-delivery-waits [unit]
+# spec: github-reads/delivery-wait/survives-a-restart [unit]
+name = "A delivery GitHub's limit holds back waits for GitHub across a restart, and its node is told once to present it again, which goes through"
+max_virtual = "3h"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "node"
+task = "t1"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 7
+head = "csv-export"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t1"
+number = 7
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "github"
+event = "rate_limit"
+lasts = "40m"
+
+[[step]]
+do = "present"
+task = "t1"
+id = "d1"
+prs = [7]
+body = "The CSV export is ready"
+refused = "github_unreachable"
+says = ["GitHub's rate limit", "end your turn"]
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "waits-for-github"
+screens = ["home", "tasks"]
+
+[[step.expect]]
+check = "view_shows"
+screen = "tasks"
+text = "waits for GitHub"
+present = true
+
+[[step.expect]]
+check = "stall_case"
+task = "t1"
+open = false
+
+[[step.expect]]
+check = "no_user_card"
+
+[[step.expect]]
+check = "node_told"
+text = "GitHub answers again"
+times = 0
+
+[[step]]
+do = "restart"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "still-waits-after-the-restart"
+screens = ["home", "tasks"]
+
+[[step.expect]]
+check = "view_shows"
+screen = "tasks"
+text = "waits for GitHub"
+present = true
+
+[[step.expect]]
+check = "node_told"
+text = "GitHub answers again"
+times = 0
+
+[[step]]
+do = "advance"
+by = "50m"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "github-answers"
+screens = ["home", "tasks"]
+
+[[step.expect]]
+check = "view_shows"
+screen = "tasks"
+text = "waits for GitHub"
+present = false
+
+[[step.expect]]
+check = "node_told"
+text = "GitHub answers again"
+times = 1
+
+[[step.expect]]
+check = "stall_case"
+task = "t1"
+open = false
+
+[[step.expect]]
+check = "no_user_card"
+
+[[step]]
+do = "present"
+task = "t1"
+id = "d1"
+prs = [7]
+body = "The CSV export is ready"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "presented"
+screens = ["home", "tasks"]
+
+[[step.expect]]
+check = "view_shows"
+screen = "tasks"
+text = "waits for GitHub"
+present = false
+
+[[step.expect]]
+check = "node_told"
+text = "GitHub answers again"
+times = 1
+
+[[step.expect]]
+check = "stall_case"
+task = "t1"
+open = false

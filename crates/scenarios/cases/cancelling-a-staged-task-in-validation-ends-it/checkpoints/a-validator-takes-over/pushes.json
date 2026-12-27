@@ -23,7 +23,7 @@
       },
       "aps": {
         "alert": {
-          "body": "Review",
+          "body": "- Refund any amount up to what is left (billing.partial/part)",
           "title": "Refund part of an order"
         },
         "badge": 1,

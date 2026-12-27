@@ -34,17 +34,18 @@
               "actions": [
                 {
                   "attachments": false,
+                  "description": "As soon as a slot is free",
                   "enabled": true,
-                  "id": "pause:<node>@<revision>",
+                  "id": "resume:<node>@<revision>",
                   "input": {
                     "kind": "none"
                   },
-                  "label": "Pause",
+                  "label": "Resume",
                   "presentation": "button",
                   "resolves_card": false,
-                  "role": "neutral",
-                  "stamp": "Paused",
-                  "style": "secondary"
+                  "role": "advance",
+                  "stamp": "Resuming…",
+                  "style": "primary"
                 }
               ],
               "badges": [
@@ -66,7 +67,7 @@
                   "icon": "notice",
                   "id": "activity",
                   "struck": false,
-                  "title": "Running · waits for room on the disk · resumes by itself"
+                  "title": "Queued · waits for room on the disk · 1st of 1 · Disk · 1.0 GB free of 5.0 GB needed"
                 }
               ],
               "depth": 1,
@@ -87,9 +88,9 @@
           ],
           "depth": 0,
           "icon": "task",
-          "id": "block:waiting",
+          "id": "block:queued",
           "struck": false,
-          "title": "Waiting",
+          "title": "Queued",
           "trailing": {
             "kind": "text",
             "text": "1"
@@ -104,13 +105,21 @@
       "count": 0,
       "id": "finished",
       "items": [],
-      "title": "Completed"
+      "title": "Delivered"
+    },
+    {
+      "collapsed": true,
+      "count": 0,
+      "id": "cancelled",
+      "items": [],
+      "title": "Cancelled"
     }
   ],
   "service": {
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"
@@ -141,17 +150,12 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "id": "queued",
+        "label": "queued",
         "value": 1
       }
     ],

@@ -15,7 +15,7 @@
               "kind": "state",
               "label": "Estado",
               "tone": "neutral",
-              "value": "Pausada · La pausaste a las 09:00"
+              "value": "Pausada · La pausaste a las 09:01"
             },
             {
               "kind": "request",
@@ -102,7 +102,7 @@
           "struck": false,
           "title": "Último mensaje",
           "trailing": {
-            "at": "2026-11-15T09:00:40.000+00:00",
+            "at": "2026-11-15T09:01:10.000+00:00",
             "format": "relative",
             "kind": "time"
           },
@@ -140,8 +140,8 @@
               "value": "La revisas tú; al aceptarla, Alondra hace el merge"
             },
             {
-              "label": "Esfuerzo",
-              "value": "Automático"
+              "label": "Modelo",
+              "value": "Claude · esfuerzo automático"
             }
           ],
           "type": "facts"
@@ -270,6 +270,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"
@@ -300,18 +301,13 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "en pausa",
+        "id": "queued",
+        "label": "en cola",
         "value": 1
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
-        "value": 0
       }
     ],
     "gauges": [

@@ -1,0 +1,47 @@
+name = "a provider outage sends at most five automatic continuations"
+max_virtual = "1h"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "node"
+task = "t1"
+
+[[step]]
+do = "provider_down"
+error = "server_error"
+detail = "connection_failed"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "advance"
+by = "11m"
+
+[[step]]
+do = "checkpoint"
+name = "five-retries"
+
+[[step.expect]]
+check = "node_told"
+text = "Claude answers again: go on with your task from where it stopped."
+times = 5
+
+[[step]]
+do = "advance"
+by = "3m"
+
+[[step]]
+do = "checkpoint"
+name = "no-sixth-retry"
+
+[[step.expect]]
+check = "node_told"
+text = "Claude answers again: go on with your task from where it stopped."
+times = 5

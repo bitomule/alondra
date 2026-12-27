@@ -15,9 +15,10 @@ pub(crate) fn scheduled_message(domain: &mut DomainState, source: &TaskId, text:
     let body = format!("User message about scheduled task {source} “{}”:\n\n{text}\n\nOriginal request:\n{}\n\nLatest result:\n{result}", task.title, request.body);
     let auto_merge = request.auto_merge;
     apply(domain, &Actor::Orchestrator { generation: domain.orchestrator_generation }, &Command::CreateRequest {
-        request_id: request_id.clone(), body, auto_merge, maintenance: false, message: false,
+        request_id: request_id.clone(), body, auto_merge: false, maintenance: false, message: false,
     }, effects, created, lifecycles)?;
     let request = domain.requests.get_mut(&request_id).unwrap();
+    request.auto_merge = auto_merge;
     request.title = Some(clip(&task.title, REQUEST_TITLE_LIMIT));
     request.origin = RequestOrigin::User;
     apply(domain, &Actor::Orchestrator { generation: domain.orchestrator_generation }, &Command::CreateTask { priority: Default::default(),

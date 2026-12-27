@@ -6,14 +6,16 @@ use std::collections::BTreeMap;
 
 /// A fake `agy` written for the test: it answers `--version`, the ACP methods a check sends, and
 /// `-p /usage`, as `FAKE_AGY` (a JSON object in its environment) says, and records every request
-/// to `FAKE_AGY_TRACE`. A prompt fails the test.
+/// to `FAKE_AGY_TRACE`. A prompt fails the test. `silent` names a call it never answers: a fault a
+/// test injects, not something `agy` is known to do.
 const FAKE_AGY: &str = r#"#!/usr/bin/python3
-import json, os, sys
+import json, os, signal, sys
 behaviour = json.loads(os.environ.get('FAKE_AGY', '{}'))
 trace = os.environ['FAKE_AGY_TRACE']
 def record(entry):
     with open(trace, 'a') as out: out.write(json.dumps(entry) + '\n')
 record({'argv': sys.argv[1:], 'env': {k: v for k, v in os.environ.items() if k not in ('FAKE_AGY', 'FAKE_AGY_TRACE')}})
+if behaviour.get('silent') == sys.argv[1]: signal.pause()
 if sys.argv[1:] == ['--version']:
     print(behaviour.get('version', '1.5.14')); sys.exit(0)
 if sys.argv[1:3] == ['-p', '/usage']:
@@ -53,6 +55,20 @@ for line in sys.stdin:
     else:
         record({'unexpected': method}); answer(error=-32601)
 "#;
+
+/// The time a fake `agy` has to answer when the test is not about that time: one that is late
+/// because the machine is busy is still read.
+const PATIENT: Limits = Limits { version: Duration::from_secs(300), probe: Duration::from_secs(300), close: Duration::from_secs(300) };
+/// The time a fake `agy` that never answers has.
+const BRIEF: Duration = Duration::from_millis(1);
+
+fn check(probe: &ProbeSpec) -> CheckReport {
+    check_within(probe, &PATIENT)
+}
+
+fn usage(probe: &ProbeSpec) -> Result<UsageOutcome, String> {
+    usage_within(probe, &PATIENT)
+}
 
 struct Fake {
     _root: Directory,
@@ -95,7 +111,7 @@ fn work() -> AccountKey {
     AccountKey::new(Provider::Antigravity, AccountId::parse("work").unwrap())
 }
 
-// spec: antigravity.accounts/named-account-has-a-private-folder
+// spec: antigravity/accounts/named-account-has-a-private-folder [unit]
 #[test]
 fn a_named_account_gets_a_private_folder_linked_to_the_users_configuration() {
     let root = Directory::new();
@@ -124,7 +140,7 @@ fn a_named_account_gets_a_private_folder_linked_to_the_users_configuration() {
     assert!(gemini.join("GEMINI.md").exists() && gemini.join("skills").is_dir(), "removing the account never removes what its links point to");
 }
 
-// spec: antigravity.accounts/linked-account-folder-is-refused
+// spec: antigravity/accounts/linked-account-folder-is-refused [unit]
 #[test]
 fn a_linked_account_folder_is_refused() {
     let root = Directory::new();
@@ -140,10 +156,10 @@ fn a_linked_account_folder_is_refused() {
     assert!(fs::symlink_metadata(home.join("provider-accounts/antigravity/work")).is_err(), "removing the account removes the link");
 }
 
-// spec: antigravity.key-file/written-whole-and-private
-// spec: antigravity.key/invalid-key-is-refused
-// spec: antigravity.key/default-account-keeps-no-key
-// spec: antigravity.key/removing-the-account-removes-its-key
+// spec: antigravity/key-file/written-whole-and-private [unit]
+// spec: antigravity/key/invalid-key-is-refused [unit]
+// spec: antigravity/key/default-account-keeps-no-key [unit]
+// spec: antigravity/key/removing-the-account-removes-its-key [unit]
 #[test]
 fn the_key_is_kept_in_a_0600_file_replaced_whole_whatever_the_umask() {
     let root = Directory::new();
@@ -189,7 +205,7 @@ fn the_key_is_kept_in_a_0600_file_replaced_whole_whatever_the_umask() {
     assert!(!path.exists(), "removing the account removes its key");
 }
 
-// spec: antigravity.key-file/links-are-never-followed
+// spec: antigravity/key-file/links-are-never-followed [unit]
 #[test]
 fn a_linked_or_shared_key_file_is_never_read_or_written_through() {
     let root = Directory::new();
@@ -214,16 +230,16 @@ fn a_linked_or_shared_key_file_is_never_read_or_written_through() {
     assert!(key(&home, &work()).is_err(), "a key others can read is refused");
 }
 
-// spec: antigravity.key-file/never-printed
+// spec: antigravity/key-file/never-printed [unit]
 #[test]
 fn a_secret_never_prints() {
     let secret = Secret::new("AIza-visible".into());
     assert!(!format!("{secret:?}").contains("AIza"));
 }
 
-// spec: antigravity.account-check/no-prompt-no-sign-in
-// spec: antigravity.models/each-model-has-its-own-levels
-// spec: antigravity.models/catalog-from-select-options
+// spec: antigravity/account-check/no-prompt-no-sign-in [unit]
+// spec: antigravity/models/each-model-has-its-own-levels [unit]
+// spec: antigravity/models/catalog-from-select-options [unit]
 #[test]
 fn a_signed_in_google_account_reads_its_catalog_without_a_prompt_or_a_sign_in() {
     let fake = Fake::new();
@@ -241,7 +257,7 @@ fn a_signed_in_google_account_reads_its_catalog_without_a_prompt_or_a_sign_in() 
     assert!(!methods.iter().any(|method| method == "authenticate" || method == "session/prompt"), "{methods:?}");
 }
 
-// spec: antigravity.account-check/states-of-a-check
+// spec: antigravity/account-check/states-of-a-check [unit]
 #[test]
 fn the_check_reports_signed_out_too_old_missing_and_another_agent() {
     let fake = Fake::new();
@@ -256,9 +272,20 @@ fn the_check_reports_signed_out_too_old_missing_and_another_agent() {
     assert_eq!(check(&missing).check, Check::Unavailable(Unavailable::NotInstalled));
 }
 
+#[test]
+fn an_agy_that_does_not_answer_in_time_cannot_be_checked() {
+    let fake = Fake::new();
+    let mute = check_within(&fake.probe(Access::Google, json!({"silent": "--version"}), None, None), &Limits { version: BRIEF, ..PATIENT });
+    assert_eq!((mute.version, mute.check), (None, Check::Unavailable(Unavailable::Failed)));
+    let stuck = check_within(&fake.probe(Access::Google, json!({"silent": "acp"}), None, None), &Limits { probe: BRIEF, ..PATIENT });
+    assert_eq!((stuck.version, stuck.check), (Some(Version(1, 5, 14)), Check::Unavailable(Unavailable::Failed)));
+    let unread = usage_within(&fake.probe(Access::Google, json!({"silent": "-p"}), None, None), &Limits { probe: BRIEF, ..PATIENT });
+    assert!(unread.is_err_and(|why| why.contains("timed out")));
+}
+
 /// The check itself, run on an agy giving each version and name of `fixtures/antigravity-agents.json`,
 /// reaches the result the host's tests reach on the same rows.
-// spec: antigravity.account-check/the-check-and-the-host-accept-the-same-agy
+// spec: antigravity/account-check/the-check-and-the-host-accept-the-same-agy [unit]
 #[test]
 fn the_check_run_on_each_shared_agy_reaches_the_hosts_result() {
     let rules: Value = serde_json::from_str(include_str!("../../core/fixtures/antigravity-agents.json")).unwrap();
@@ -277,8 +304,8 @@ fn the_check_run_on_each_shared_agy_reaches_the_hosts_result() {
     }
 }
 
-// spec: antigravity.account-check/key-account-signs-in-with-its-own-key
-// spec: antigravity.account-check/only-sign-in-required-is-signed-out
+// spec: antigravity/account-check/key-account-signs-in-with-its-own-key [unit]
+// spec: antigravity/account-check/only-sign-in-required-is-signed-out [unit]
 #[test]
 fn a_key_account_authenticates_with_its_own_key_alone() {
     let fake = Fake::new();
@@ -310,7 +337,7 @@ fn a_key_account_authenticates_with_its_own_key_alone() {
         Check::Unavailable(Unavailable::Failed), "only ACP's auth-required code means signed out");
 }
 
-// spec: antigravity.usage/usage-read-through-agy
+// spec: antigravity/usage/usage-read-through-agy [unit]
 #[test]
 fn the_usage_reading_reads_the_report_and_tells_a_refusal() {
     let fake = Fake::new();

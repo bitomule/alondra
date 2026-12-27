@@ -9,7 +9,25 @@ use axum::http::StatusCode;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 pub use alondra_engine_ports::node_close::{Answer, CloseOutcome, Ran, Reason, Sessions, agents_args, listing};
-pub use alondra_engine_kernel_api::bg_sessions::{agents, claude};
+
+/// The JSON of `claude agents --json --all` on this Mac.
+pub async fn agents() -> Result<String, String> {
+    listing(claude(agents_args()).await?)
+}
+
+/// Runs `claude` on this Mac; Err when it could not run or did not answer in 60 s.
+pub async fn claude(args: Vec<String>) -> Result<Ran, String> {
+    let run = alondra_foundation::outside::AsyncCommand::new("claude").args(&args).kill_on_drop(true).output();
+    match alondra_core::clock::timeout(std::time::Duration::from_secs(60), run).await {
+        Ok(Ok(out)) => Ok(Ran {
+            success: out.status.success(),
+            stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+        }),
+        Ok(Err(e)) => Err(e.to_string()),
+        Err(_) => Err(format!("claude {} did not answer in 60 s", args.join(" "))),
+    }
+}
 
 /// Claude Code and git on this Mac.
 pub struct Machine(pub std::sync::Arc<dyn alondra_engine_ports::worktrees::Worktrees>);
@@ -97,8 +115,8 @@ pub async fn close_node(
     removed
 }
 
-/// `claude rm` until `claude agents` no longer lists the session. Its connection drops on the way,
-/// so the caller holds the session's watch: the revival must not restart what is being closed.
+/// `claude rm` until `claude agents` no longer lists the session. The caller holds the session's
+/// watch meanwhile, so no other close starts on it.
 async fn remove(domain: &dyn Runtime, sessions: &dyn Sessions, agent_id: &str, short: &str) -> anyhow::Result<CloseOutcome> {
     let short = short.to_owned();
     let job = std::fs::read_to_string(crate::watcher::claude_home().join("jobs").join(&short).join("state.json"))
@@ -152,7 +170,7 @@ fn repository_of(dir: &Path) -> Result<PathBuf, String> {
 /// Whether the repository of `dir` still lists it in `git worktree list --porcelain -z`.
 async fn registered(dir: &Path) -> Result<bool, String> {
     let repo_git = repository_of(dir)?;
-    let out = tokio::process::Command::new("git")
+    let out = alondra_foundation::outside::AsyncCommand::new("git")
         .arg(format!("--git-dir={}", repo_git.display()))
         .args(["worktree", "list", "--porcelain", "-z"])
         .output()
@@ -181,7 +199,7 @@ async fn discard_if_identical(dir: &Path, branch: &str) -> Result<(), String> {
         let repo_git = repo_git.clone();
         let index = index.clone();
         async move {
-            let out = tokio::process::Command::new("git")
+            let out = alondra_foundation::outside::AsyncCommand::new("git")
                 .env("GIT_INDEX_FILE", &index)
                 .arg(format!("--git-dir={}", repo_git.display()))
                 .args(&args)

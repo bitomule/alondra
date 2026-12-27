@@ -1,6 +1,8 @@
+// implements: task-flow
 use super::*;
 use alondra_domain_model::spec_card::{self, SpecCard, AMENDMENT_PREFIX, DECISION_PREFIX};
 use alondra_domain_model::specs::{self, AmendmentState, DecisionAnswer, DecisionFields, DecisionVerdict, ProposedDecision, SpecAmendment, SpecCheck, SpecDraft, SpecFile, SpecFiles, SpecLevel, SpecMode, SpecProblem, MAX_SPEC_REASON};
+use alondra_domain_model::spec_summary::SpecSummary;
 use alondra_domain_model::{stage_input, ExecutionRole, HandoverCause, RoleTool, StageHandover};
 
 pub(crate) fn proposal_files(level: SpecLevel, files: &[SpecFile]) -> Result<SpecFiles> {
@@ -20,7 +22,7 @@ pub(crate) fn check_refusal(check: &SpecCheck) -> Result<()> {
 /// The author of a task in stages, or the agent of a task without them, proposes the specs that go
 /// with its plan: the plan's card shows them, the user edits them there, and approving the plan
 /// approves this exact set.
-pub(crate) fn propose_specs(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, level: SpecLevel, files: &[SpecFile], check: &SpecCheck) -> Result<()> {
+pub(crate) fn propose_specs(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, level: SpecLevel, files: &[SpecFile], check: &SpecCheck, summary: Option<&SpecSummary>) -> Result<()> {
     role_allows(domain, actor, task_id, RoleTool::ProposeSpecs)?;
     let task = domain.assigned(actor, task_id)?;
     if task.specs.approved.as_ref().is_some_and(|approved| domain.holds.get(&approved.card) == Some(&Hold::Plan)) {
@@ -33,10 +35,15 @@ pub(crate) fn propose_specs(domain: &mut DomainState, actor: &Actor, task_id: &T
     }
     let files = proposal_files(level, files)?;
     check_refusal(check)?;
+    let summary = match files.is_empty() {
+        true => None,
+        false => Some(required_summary(summary)?.clone()),
+    };
     let revision = domain.revision + 1;
     let specs = &mut domain.tasks.get_mut(task_id).expect("assigned").specs;
     specs.settings = None;
-    specs.draft = Some(SpecDraft { level, files, check: check.clone(), revision, edited: false });
+    specs.draft = Some(SpecDraft { level, files, check: check.clone(), revision, summary, edited: false });
+    mark_orphans_of_the_proposal(domain, task_id);
     Ok(())
 }
 /// The user edits the proposal on the plan's card: `expected` is the revision of the proposal
@@ -61,10 +68,11 @@ pub(crate) fn revise_specs(domain: &mut DomainState, actor: &Actor, task_id: &Ta
     let revision = domain.revision + 1;
     let specs = &mut domain.tasks.get_mut(task_id).expect("active").specs;
     for id in removed {
-        specs.answered(DecisionAnswer { id, verdict: DecisionVerdict::Rejected, card: card.clone(), words: None, revision });
+        specs.answered(DecisionAnswer { id, verdict: DecisionVerdict::Rejected, card: card.clone(), words: None, revision, probata: None });
     }
     specs.settings = None;
-    specs.draft = Some(SpecDraft { level, files, check: check.clone(), revision, edited: true });
+    specs.draft = Some(SpecDraft { level, files, check: check.clone(), revision, summary: draft.summary, edited: true });
+    mark_orphans_of_the_proposal(domain, task_id);
     Ok(())
 }
 /// What Alondra last read of the settings of the task's worktree.
@@ -97,7 +105,7 @@ pub(crate) fn approve_plan_specs(domain: &mut DomainState, task_id: &TaskId, car
     let Some(draft) = task.specs.draft.take() else { return };
     let dirs = draft.check.dirs.clone();
     for (_, fields) in specs::draft_decisions(&draft.files, &dirs) {
-        task.specs.answered(DecisionAnswer { id: fields.id, verdict: DecisionVerdict::Accepted, card: card.clone(), words: words.map(str::to_owned), revision });
+        task.specs.answered(DecisionAnswer { id: fields.id, verdict: DecisionVerdict::Accepted, card: card.clone(), words: words.map(str::to_owned), revision, probata: None });
     }
     let files = specs::accepted(&draft.files, &dirs);
     task.specs.approve(card, revision, draft.level, &files, &draft.check);
@@ -116,6 +124,25 @@ pub(crate) fn record_specs_written(domain: &mut DomainState, actor: &Actor, task
     let text = format!(
         "{}Alondra wrote into your worktree the spec changes the user approved: {}. Commit them exactly as they are, in a commit of their own; never edit them.",
         approvals(domain, &domain.tasks[task_id], &done), done.join(", "));
+    tell(domain, task_id, text, lifecycles)
+}
+/// Alondra could not write the approved files into the task's worktree. Its step ends there: the
+/// execution working on the task hears it once, and Alondra goes on trying.
+pub(crate) fn record_specs_unwritten(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, reason: &str, lifecycles: &mut Lifecycles) -> Result<()> {
+    system(actor)?;
+    nonempty(reason)?;
+    let due = domain.task(task_id)?.specs.due();
+    if due.is_empty() {
+        return Ok(());
+    }
+    let task = domain.tasks.get_mut(task_id).expect("checked above");
+    let known = task.specs.write_failure.replace(reason.to_owned());
+    if known.is_some() || packet_tells(task) {
+        return Ok(());
+    }
+    let text = format!(
+        "Alondra could not write into your worktree the spec changes the user approved ({}): {reason}. Fix what stops it if it is in your worktree or on your disk, and go on meanwhile with what does not need them. Alondra keeps trying and tells you once they are there.",
+        due.keys().cloned().collect::<Vec<_>>().join(", "));
     tell(domain, task_id, text, lifecycles)
 }
 /// Whether a change of role that has not started yet owes the task: the packet of its new
@@ -157,8 +184,7 @@ pub(crate) fn tell(domain: &mut DomainState, task_id: &TaskId, text: String, lif
     if execution.host().as_str() == alondra_domain::CLAUDE_BG_HOST || domain.tasks.get(task_id).is_none_or(|task| task.over()) {
         return Ok(());
     }
-    let input = domain.next_input(task_id);
-    domain.decide(lifecycles, task_id, LifecycleRecord::Told { input, text: Some(text), answers: None })
+    domain.tell_task(task_id, text, lifecycles)
 }
 /// The refusal of a call that needs the approved files while Alondra still owes them to the
 /// worktree.
@@ -203,7 +229,7 @@ pub(crate) fn request_spec_change(domain: &mut DomainState, actor: &Actor, task_
     }
     let next = task.specs.amendments.iter().filter_map(|a| a.id.strip_prefix('a')?.parse::<u64>().ok()).max().unwrap_or(0) + 1;
     let id = format!("a{next}");
-    task.specs.amended(SpecAmendment { id: id.clone(), reason: reason.trim().to_owned(), state: AmendmentState::Requested, files: SpecFiles::new(), before: BTreeMap::new(), check: None, card: None, words: None });
+    task.specs.amended(SpecAmendment { id: id.clone(), reason: reason.trim().to_owned(), state: AmendmentState::Requested, files: SpecFiles::new(), before: BTreeMap::new(), check: None, card: None, words: None, summary: None });
     if itself {
         let text = format!(
             "Draft the change of the specs you asked for yourself: call propose_amendment with amendment_id {id} and every spec, boundary or decision file it changes, whole, or with no files if the approved specs already cover it. The user decides it on its card; carry on meanwhile with what does not depend on it.");
@@ -217,8 +243,8 @@ pub(crate) fn request_spec_change(domain: &mut DomainState, actor: &Actor, task_
 /// working on it nor one it hands over to for that change: nobody can settle them any more, so
 /// they are dropped instead of holding the task's delivery for good.
 pub(crate) fn drop_undrafted_spec_changes(domain: &mut DomainState) {
-    let undrafted: Vec<TaskId> = domain.tasks.values()
-        .filter(|task| task.stages.staged && !task.over())
+    let undrafted: Vec<TaskId> = domain.open_tasks()
+        .filter(|task| task.stages.staged)
         .filter(|task| task.specs.amendments.iter().any(|a| a.state == AmendmentState::Requested && !drafter_owed(task, &a.id)))
         .map(|task| task.id.clone())
         .collect();
@@ -253,7 +279,7 @@ fn orphaned_proposals(domain: &DomainState, task_id: &TaskId) -> Vec<String> {
 /// The author drafted the change the implementer asked for: the user gets a card with what
 /// each file held and what it would hold, and the implementer carries on meanwhile.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn propose_amendment(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, amendment_id: &str, files: &[SpecFile], check: &SpecCheck,
+pub(crate) fn propose_amendment(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, amendment_id: &str, files: &[SpecFile], check: &SpecCheck, summary: Option<&SpecSummary>,
     effects: &mut Vec<DomainEffect>, created: &mut Vec<String>, lifecycles: &mut Lifecycles) -> Result<()> {
     role_allows(domain, actor, task_id, RoleTool::ProposeAmendment)?;
     let task = domain.assigned(actor, task_id)?;
@@ -279,6 +305,7 @@ pub(crate) fn propose_amendment(domain: &mut DomainState, actor: &Actor, task_id
     }
     let files = proposal_files(SpecLevel::Light, files)?;
     check_refusal(check)?;
+    let summary = required_summary(summary)?;
     let before: SpecFiles = files.iter()
         .map(|(path, _)| (path.clone(), approved.files.get(path).cloned()
             .unwrap_or_else(|| check.before.get(path).cloned().flatten())))
@@ -291,6 +318,7 @@ pub(crate) fn propose_amendment(domain: &mut DomainState, actor: &Actor, task_id
     amendment.files = files;
     amendment.before = before;
     amendment.check = Some(Box::new(check.clone()));
+    amendment.summary = Some(summary.clone());
     amendment.card = Some(card_id.clone());
     let body = SpecCard::Amendment { task: task_id.0.clone(), id: requested.id.clone() };
     raise_spec_card(domain, &card_id, task_id, &body, effects, created)?;
@@ -302,18 +330,32 @@ pub(crate) fn propose_amendment(domain: &mut DomainState, actor: &Actor, task_id
     let input = domain.next_input(task_id);
     domain.decide(lifecycles, task_id, LifecycleRecord::Told { input, text: Some(stage_input(ExecutionRole::Implementer)), answers: None })
 }
+/// The summary a proposal carries, when it keeps its limits: the author writes what the user reads.
+fn required_summary(summary: Option<&SpecSummary>) -> Result<&SpecSummary> {
+    let Some(summary) = summary else {
+        return refuse("summary_required", "summary", "Send the summary of the change with it: its headline, why, and one to six blocks that show it, in the user's language. Read the views of your draft with spec_view first");
+    };
+    summary.check().or_else(|problem| refuse("summary_invalid", &problem.field, &problem.message))?;
+    Ok(summary)
+}
 /// The author proposes a lasting decision on a card of its own; Alondra writes it once the
 /// user accepts it, with any decision it replaces marked as replaced.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn propose_decision(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, fields: &DecisionFields, files: &SpecFiles, check: &SpecCheck,
+pub(crate) fn propose_decision(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, fields: &DecisionFields, files: &SpecFiles, check: &SpecCheck, summary: Option<&SpecSummary>,
     effects: &mut Vec<DomainEffect>, created: &mut Vec<String>) -> Result<()> {
     role_allows(domain, actor, task_id, RoleTool::ProposeDecision)?;
     let task = domain.assigned(actor, task_id)?;
     check_refusal(check)?;
-    let Some(path) = check.dirs.decision_path(&fields.id) else {
-        return refuse("decisions_disabled", "decision", "This project does not keep decisions: its alondra.toml has no [decisions] enabled");
+    let summary = required_summary(summary)?;
+    let written = if check.dirs.probata {
+        !files.is_empty()
+    } else {
+        let Some(path) = check.dirs.decision_path(&fields.id) else {
+            return refuse("decisions_disabled", "decision", "This project does not keep decisions: its alondra.toml has no [decisions] enabled");
+        };
+        files.get(&path).is_some_and(Option::is_some)
     };
-    if files.get(&path).is_none_or(Option::is_none) || files.len() > specs::MAX_SPEC_FILES {
+    if !written || files.len() > specs::MAX_SPEC_FILES {
         return refuse("invalid_input", "decision", "Alondra could not write this decision's file");
     }
     if fields.title.trim().is_empty() {
@@ -322,11 +364,11 @@ pub(crate) fn propose_decision(domain: &mut DomainState, actor: &Actor, task_id:
     if task.specs.proposed_decisions.iter().any(|d| d.id == fields.id) {
         return refuse("decision_pending", "decision.id", "This decision already waits for the user on its card");
     }
-    let card_id = InteractionId(format!("{DECISION_PREFIX}{}-{}", task_id.0, fields.id));
+    let card_id = InteractionId(format!("{DECISION_PREFIX}{}-{}", task_id.0, fields.id.replace('/', ".")));
     if domain.interactions.contains_key(&card_id) {
         return refuse("decision_pending", "decision.id", "The user already answered a decision with this id in this task: choose another id");
     }
-    let proposed = ProposedDecision { id: fields.id.clone(), title: fields.title.trim().to_owned(), card: card_id.clone(), files: files.clone(), before: check.before.clone(), dirs: check.dirs.clone(), mode: check.mode };
+    let proposed = ProposedDecision { id: fields.id.clone(), title: fields.title.trim().to_owned(), card: card_id.clone(), files: files.clone(), before: check.before.clone(), dirs: check.dirs.clone(), mode: check.mode, probata: check.probata.clone(), probata_joined: check.probata_joined.clone(), summary: Some(summary.clone()) };
     domain.tasks.get_mut(task_id).expect("assigned").specs.proposed_decisions.push(proposed);
     let body = SpecCard::Decision { task: task_id.0.clone(), id: fields.id.clone() };
     raise_spec_card(domain, &card_id, task_id, &body, effects, created)
@@ -376,10 +418,10 @@ pub(crate) fn settle_spec_card(domain: &mut DomainState, card: &InteractionId, o
             let Some(index) = task.specs.proposed_decisions.iter().position(|d| d.id == id) else { return Ok(()) };
             let proposed = task.specs.proposed_decisions.remove(index);
             let verdict = if approved { DecisionVerdict::Accepted } else { DecisionVerdict::Rejected };
-            task.specs.answered(DecisionAnswer { id: id.clone(), verdict, card: card.clone(), words: words.clone(), revision });
+            task.specs.answered(DecisionAnswer { id: id.clone(), verdict, card: card.clone(), words: words.clone(), revision, probata: proposed.probata.clone() });
             if approved {
                 let files = specs::accepted(&proposed.files, &proposed.dirs);
-                let check = SpecCheck { mode: proposed.mode, dirs: proposed.dirs.clone(), before: proposed.before.clone(), ..SpecCheck::default() };
+                let check = SpecCheck { mode: proposed.mode, dirs: proposed.dirs.clone(), before: proposed.before.clone(), probata: proposed.probata.clone(), probata_joined: proposed.probata_joined.clone(), ..SpecCheck::default() };
                 task.specs.approve(card, revision, SpecLevel::None, &files, &check);
                 format!("The user accepted the decision «{}».{said}", proposed.title)
             } else {

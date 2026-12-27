@@ -16,7 +16,7 @@ fn boundary_problem(tree: &Tree, code: Code) -> Problem {
     found
 }
 
-// spec: spec-engine.boundary/reads-boundary
+// spec: spec-engine/boundary/reads-boundary [unit]
 #[test]
 fn reads_every_value_of_a_complete_boundary() {
     let mut tree = promised();
@@ -62,7 +62,7 @@ fn reads_every_value_of_a_complete_boundary() {
     );
 }
 
-// spec: spec-engine.boundary/spec-belongs-to-the-component-of-its-folder
+// spec: spec-engine/boundary/spec-belongs-to-the-component-of-its-folder [unit]
 #[test]
 fn a_feature_file_belongs_to_the_component_of_its_folder() {
     let mut tree = billing();
@@ -76,7 +76,7 @@ fn a_feature_file_belongs_to_the_component_of_its_folder() {
     assert!(owners.contains(&("specs/accounts/core.feature", "accounts")), "{owners:#?}");
 }
 
-// spec: spec-engine.boundary/spec-without-component-is-a-problem
+// spec: spec-engine/boundary/spec-without-component-is-a-problem [unit]
 #[test]
 fn a_feature_file_in_a_folder_without_boundary_is_refused() {
     let tree = billing().with(
@@ -90,7 +90,7 @@ fn a_feature_file_in_a_folder_without_boundary_is_refused() {
     assert_eq!(found.path, "specs/orphan/refunds.feature");
 }
 
-// spec: spec-engine.boundary/folder-and-id-must-agree
+// spec: spec-engine/boundary/folder-and-id-must-agree [unit]
 #[test]
 fn a_boundary_whose_id_is_not_its_folder_is_refused() {
     let mut tree = billing();
@@ -102,7 +102,7 @@ fn a_boundary_whose_id_is_not_its_folder_is_refused() {
     assert_eq!(found.line, line_of(&tree.text(BOUNDARY_PATH), "id = \"payments\""));
 }
 
-// spec: spec-engine.boundary/unknown-key-is-a-problem
+// spec: spec-engine/boundary/unknown-key-is-a-problem [unit]
 #[test]
 fn an_unknown_boundary_key_is_refused_at_its_line() {
     let mut tree = billing();
@@ -113,7 +113,7 @@ fn an_unknown_boundary_key_is_refused_at_its_line() {
     assert_eq!(found.line, line_of(&tree.text(BOUNDARY_PATH), "owner ="));
 }
 
-// spec: spec-engine.boundary/ledger-inside-component-is-a-problem
+// spec: spec-engine/boundary/ledger-inside-component-is-a-problem [unit]
 #[test]
 fn a_component_that_owns_or_reads_the_ledger_is_refused() {
     let mut owning = billing();
@@ -126,7 +126,7 @@ fn a_component_that_owns_or_reads_the_ledger_is_refused() {
     }
 }
 
-// spec: spec-engine.boundary/ledger-reach-is-read-from-the-pattern
+// spec: spec-engine/boundary/ledger-reach-is-read-from-the-pattern [unit]
 #[test]
 fn whether_a_pattern_reaches_the_ledger_is_read_from_the_pattern_itself() {
     let rows = [
@@ -155,7 +155,7 @@ fn whether_a_pattern_reaches_the_ledger_is_read_from_the_pattern_itself() {
     }
 }
 
-// spec: spec-engine.boundary/oversized-boundary-is-a-problem
+// spec: spec-engine/boundary/oversized-boundary-is-a-problem [unit]
 #[test]
 fn a_boundary_beyond_the_size_limit_is_refused() {
     let mut fits = billing();
@@ -168,7 +168,7 @@ fn a_boundary_beyond_the_size_limit_is_refused() {
     boundary_problem(&beyond, Code::TooLarge);
 }
 
-// spec: spec-engine.boundary/regenerated-files-must-be-owned
+// spec: spec-engine/boundary/regenerated-files-must-be-owned [unit]
 #[test]
 fn regenerating_files_the_component_does_not_own_is_refused() {
     let mut tree = billing();
@@ -177,7 +177,7 @@ fn regenerating_files_the_component_does_not_own_is_refused() {
     boundary_problem(&tree, Code::RegeneratesOutsideOwns);
 }
 
-// spec: spec-engine.boundary/unknown-dependency-is-a-problem
+// spec: spec-engine/boundary/unknown-dependency-is-a-problem [unit]
 #[test]
 fn a_dependency_on_a_missing_component_is_refused() {
     let mut tree = billing();
@@ -189,7 +189,7 @@ fn a_dependency_on_a_missing_component_is_refused() {
     assert_eq!(found.line, line_of(&tree.text(BOUNDARY_PATH), "depends_on ="));
 }
 
-// spec: spec-engine.boundary/dependency-cycle-is-a-problem
+// spec: spec-engine/boundary/dependency-cycle-is-a-problem [unit]
 #[test]
 fn two_components_that_depend_on_each_other_are_refused() {
     let mut tree = billing();
@@ -210,7 +210,7 @@ fn two_components_that_depend_on_each_other_are_refused() {
     );
 }
 
-// spec: spec-engine.boundary/duplicate-suite-is-a-problem
+// spec: spec-engine/boundary/duplicate-suite-is-a-problem [unit]
 #[test]
 fn two_suites_with_one_id_are_refused() {
     let mut tree = billing();
@@ -225,7 +225,7 @@ fn two_suites_with_one_id_are_refused() {
     assert_eq!(found.line, line_of(&tree.text(BOUNDARY_PATH), "run = [\"cargo\"") - 1);
 }
 
-// spec: spec-engine.boundary/suite-needs-a-command
+// spec: spec-engine/boundary/suite-needs-a-command [unit]
 #[test]
 fn a_suite_with_nothing_to_run_is_refused() {
     let mut tree = billing();
@@ -236,7 +236,7 @@ fn a_suite_with_nothing_to_run_is_refused() {
     assert_eq!(found.line, line_of(&tree.text(BOUNDARY_PATH), "run = []"));
 }
 
-// spec: spec-engine.boundary/pattern-outside-repository-is-a-problem
+// spec: spec-engine/boundary/pattern-outside-repository-is-a-problem [unit]
 #[test]
 fn a_pattern_that_leaves_the_repository_is_refused() {
     for pattern in ["../other/**", "/usr/lib/**", "crates/../../x"] {
@@ -251,7 +251,7 @@ fn a_pattern_that_leaves_the_repository_is_refused() {
     }
 }
 
-// spec: spec-engine.boundary/promise-without-scenario-is-a-problem
+// spec: spec-engine/boundary/promise-without-scenario-is-a-problem [unit]
 #[test]
 fn a_promise_no_scenario_states_is_refused() {
     let mut surface = billing().with("specs/billing/surface.txt", "pub fn refund()\n");
@@ -269,7 +269,7 @@ fn a_promise_no_scenario_states_is_refused() {
     assert_eq!(Code::BoundaryWithoutScenario.as_str(), "boundary_without_scenario");
 }
 
-// spec: spec-engine.boundary/promise-with-scenario-loads
+// spec: spec-engine/boundary/promise-with-scenario-loads [unit]
 #[test]
 fn promises_stated_by_scenarios_load_and_are_validated_like_any_other() {
     let mut tree = promised();

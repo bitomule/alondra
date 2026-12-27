@@ -1,3 +1,4 @@
+// implements: app-resend
 import AlondraContract
 import ComposableArchitecture
 import Foundation
@@ -67,7 +68,8 @@ public struct SignInFeature: Sendable {
         /// Why the saved workspace could not be restored. Set only after a failure, and kept while
         /// the automatic retries run so the connection screen does not flicker.
         public var restoreProblem: ConnectionProblem?
-        public var restoreFailures = 0
+        /// An event arrived while a restore was running: if that one fails, it goes again at once.
+        public var retryAsked = false
         public var reauthenticationRequired = false
         public var logoutIncomplete = false
         public var showsWorkspace: Bool { configuration != .missing }
@@ -109,9 +111,7 @@ public struct SignInFeature: Sendable {
         case findMac(FindMacFeature.Action), showAccount(Bool), choose(Path)
     }
     @Dependency(\.cloudPairing) var service
-    @Dependency(\.continuousClock) var clock
-    @Dependency(\.withRandomNumberGenerator) var random
-    private enum CancelID { case operation, restoreRetry }
+    private enum CancelID { case operation }
     public init() {}
     public var body: some ReducerOf<Self> {
         BindingReducer()
@@ -176,10 +176,11 @@ public struct SignInFeature: Sendable {
                 if state.logoutIncomplete { return .send(.logout) }
                 guard !state.restorationInFlight else { return .none }
                 state.phase = .restoring; state.error = nil; state.reauthenticationRequired = false
-                return .concatenate(.cancel(id: CancelID.restoreRetry), .send(.appeared))
+                return .send(.appeared)
             case .retryNow:
+                if state.restorationInFlight { state.retryAsked = true; return .none }
                 guard let problem = state.restoreProblem, !problem.needsAction,
-                      !state.restorationInFlight, !state.logoutIncomplete else { return .none }
+                      !state.logoutIncomplete else { return .none }
                 return .send(.retryRestore)
             case .reauthenticate:
                 guard state.configuration == .saved, !state.restorationInFlight, !state.logoutIncomplete else { return .none }
@@ -203,20 +204,15 @@ public struct SignInFeature: Sendable {
                 state.restorationInFlight = false
                 state.restoreProblem = problem
                 state.reauthenticationRequired = problem == .sessionExpired
-                guard !problem.needsAction else { return .none }
-                let delay = ConnectionBackoff.standard.delay(attempt: state.restoreFailures,
-                    random: random { Double($0.next() >> 11) / Double(1 << 53) })
-                state.restoreFailures += 1
-                return .run { send in
-                    try await clock.sleep(for: delay)
-                    await send(.retryRestore)
-                }.cancellable(id: CancelID.restoreRetry, cancelInFlight: true)
+                let again = state.retryAsked
+                state.retryAsked = false
+                return again && !problem.needsAction ? .send(.retryRestore) : .none
             case .restored(let generation, let approved):
                 guard generation == state.generation else { return .none }
                 state.restorationInFlight = false
                 state.reauthenticationRequired = false
                 state.restoreProblem = nil
-                state.restoreFailures = 0
+                state.retryAsked = false
                 if state.phase == .signingOut { state.logoutIncomplete = false }
                 state.configuration = approved ? .saved : .missing
                 state.phase = approved ? .approved : .signedOut
@@ -325,10 +321,10 @@ public struct SignInFeature: Sendable {
                 guard state.phase != .signingOut else { return .none }
                 state.restorationInFlight = false
                 state.restoreProblem = nil
-                state.restoreFailures = 0
+                state.retryAsked = false
                 state.generation += 1; state.phase = .signingOut; state.payload = ""; state.error = nil
                 let generation = state.generation
-                return .concatenate(.cancel(id: CancelID.operation), .cancel(id: CancelID.restoreRetry), .run { send in
+                return .concatenate(.cancel(id: CancelID.operation), .run { send in
                     await service.cancel()
                     do { try await service.logout() }
                     catch { await send(.failed(generation, service.describe(error))); return }

@@ -17,7 +17,7 @@ fn decision_problem(tree: &Tree, code: Code) -> Problem {
     found
 }
 
-// spec: spec-engine.decisions/reads-decision
+// spec: spec-engine/decisions/reads-decision [unit]
 #[test]
 fn reads_every_field_and_section_of_a_decision() {
     let tree = billing().with(&decision_path("keep-ledger"), &decision_file("keep-ledger", "Keep a ledger", "accepted", &[], ""));
@@ -35,7 +35,7 @@ fn reads_every_field_and_section_of_a_decision() {
     assert_eq!(decision.confirmation.trim(), section_text("keep-ledger", "Confirmation"));
 }
 
-// spec: spec-engine.decisions/file-name-and-id-must-agree
+// spec: spec-engine/decisions/file-name-and-id-must-agree [unit]
 #[test]
 fn a_decision_whose_id_is_not_its_file_name_is_refused() {
     let tree = billing().with(&decision_path("keep-ledger"), &decision_file("drop-ledger", "Drop the ledger", "accepted", &[], ""));
@@ -45,7 +45,7 @@ fn a_decision_whose_id_is_not_its_file_name_is_refused() {
     assert_eq!(found.code.as_str(), "decision_id_mismatch");
 }
 
-// spec: spec-engine.decisions/unknown-status-is-a-problem
+// spec: spec-engine/decisions/unknown-status-is-a-problem [unit]
 #[test]
 fn a_status_outside_the_five_is_refused_at_its_line() {
     let text = decision_file("keep-ledger", "Keep a ledger", "approved", &[], "");
@@ -56,7 +56,7 @@ fn a_status_outside_the_five_is_refused_at_its_line() {
     assert_eq!(found.line, line_of(&text, "status ="));
 }
 
-// spec: spec-engine.decisions/missing-section-is-a-problem
+// spec: spec-engine/decisions/missing-section-is-a-problem [unit]
 #[test]
 fn a_decision_without_one_of_its_four_sections_is_refused() {
     for section in ["Context", "Decision", "Consequences", "Confirmation"] {
@@ -71,7 +71,7 @@ fn a_decision_without_one_of_its_four_sections_is_refused() {
     }
 }
 
-// spec: spec-engine.decisions/missing-header-is-a-problem
+// spec: spec-engine/decisions/missing-header-is-a-problem [unit]
 #[test]
 fn a_decision_without_its_header_is_refused_at_line_one() {
     let text = decision_file("keep-ledger", "Keep a ledger", "accepted", &[], "");
@@ -83,7 +83,7 @@ fn a_decision_without_its_header_is_refused_at_line_one() {
     assert_eq!(found.line, 1);
 }
 
-// spec: spec-engine.decisions/citing-unknown-decision-is-a-problem
+// spec: spec-engine/decisions/citing-unknown-decision-is-a-problem [unit]
 #[test]
 fn citing_a_decision_nobody_wrote_is_refused_at_the_tag() {
     let mut tree = billing();
@@ -96,7 +96,7 @@ fn citing_a_decision_nobody_wrote_is_refused_at_the_tag() {
     assert_eq!(found.line, line_of(&text, "@decision:keep-ledger"));
 }
 
-// spec: spec-engine.decisions/citing-unaccepted-decision-is-a-problem
+// spec: spec-engine/decisions/citing-unaccepted-decision-is-a-problem [unit]
 #[test]
 fn citing_a_decision_that_is_not_accepted_is_refused_at_the_tag() {
     for status in ["proposed", "rejected", "superseded", "deprecated"] {
@@ -121,7 +121,7 @@ fn citing_a_decision_that_is_not_accepted_is_refused_at_the_tag() {
     assert_eq!(Code::DecisionNotAccepted.as_str(), "decision_not_accepted");
 }
 
-// spec: spec-engine.decisions/replacement-links-both-ways
+// spec: spec-engine/decisions/replacement-links-both-ways [unit]
 #[test]
 fn a_replacement_acknowledged_by_the_old_decision_loads() {
     let tree = billing()
@@ -140,7 +140,7 @@ fn a_replacement_acknowledged_by_the_old_decision_loads() {
     assert_eq!(new.supersedes, ["keep-ledger"]);
 }
 
-// spec: spec-engine.decisions/one-sided-replacement-is-a-problem
+// spec: spec-engine/decisions/one-sided-replacement-is-a-problem [unit]
 #[test]
 fn a_replacement_the_old_decision_does_not_acknowledge_is_refused() {
     let tree = billing()
@@ -153,7 +153,7 @@ fn a_replacement_the_old_decision_does_not_acknowledge_is_refused() {
     decision_problem(&tree, Code::SupersessionMismatch);
 }
 
-// spec: spec-engine.decisions/superseded-decision-names-its-replacement
+// spec: spec-engine/decisions/superseded-decision-names-its-replacement [unit]
 #[test]
 fn a_superseded_decision_whose_replacement_does_not_name_it_back_is_refused() {
     let unaware = decision_file("per-test-ledger", "A ledger entry per test", "accepted", &[], "");
@@ -170,7 +170,7 @@ fn a_superseded_decision_whose_replacement_does_not_name_it_back_is_refused() {
     }
 }
 
-// spec: spec-engine.decisions/oversized-decision-is-a-problem
+// spec: spec-engine/decisions/oversized-decision-is-a-problem [unit]
 #[test]
 fn a_decision_beyond_the_size_limit_is_refused() {
     let text = decision_file("keep-ledger", "Keep a ledger", "accepted", &[], "");
@@ -182,7 +182,7 @@ fn a_decision_beyond_the_size_limit_is_refused() {
     decision_problem(&beyond, Code::TooLarge);
 }
 
-// spec: spec-engine.decisions/decisions-off-reads-no-file
+// spec: spec-engine/decisions/decisions-off-reads-no-file [unit]
 #[test]
 fn with_decisions_off_no_decision_file_is_read() {
     let tree = billing()
@@ -196,7 +196,7 @@ fn with_decisions_off_no_decision_file_is_read() {
     assert!(!tree.was_read(&decision_path("keep-ledger")));
 }
 
-// spec: spec-engine.decisions/citing-with-decisions-off-is-a-problem
+// spec: spec-engine/decisions/citing-with-decisions-off-is-a-problem [unit]
 #[test]
 fn citing_a_decision_with_decisions_off_is_refused_at_the_tag() {
     let mut tree = billing()

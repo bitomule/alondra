@@ -2,7 +2,7 @@ use super::client_language_tests::system_fixture;
 use super::*;
 use alondra_domain_model::{ExecutionRole, InteractionPayload, StartProblem, SystemCard, SystemCardKind};
 
-fn every_start_problem() -> Vec<StartProblem> {
+pub(super) fn every_start_problem() -> Vec<StartProblem> {
     let account = alondra_core::accounts::AccountKey::new(alondra_core::accounts::Provider::Claude, alondra_core::accounts::AccountId::parse("claude-2").unwrap());
     vec![
         StartProblem::LaunchFailed { error: "spawn failed".into() },
@@ -17,7 +17,7 @@ fn every_start_problem() -> Vec<StartProblem> {
     ]
 }
 
-fn state_with(problem: &StartProblem) -> DomainState {
+pub(super) fn state_with(problem: &StartProblem) -> DomainState {
     let mut state = system_fixture(SystemCardKind::StartProblem);
     let interaction = state.interactions.get_mut(&"i-1".into()).unwrap();
     interaction.system_card = Some(SystemCard::StartProblem);
@@ -28,7 +28,7 @@ fn state_with(problem: &StartProblem) -> DomainState {
     state
 }
 
-// spec: problem-cards.language/no-surface-keeps-english
+// spec: problem-cards/language/no-surface-keeps-english [unit]
 #[test]
 fn a_start_problem_reads_in_spanish_on_every_surface() {
     let mut failures = vec![];
@@ -59,7 +59,7 @@ fn a_start_problem_reads_in_spanish_on_every_surface() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-// spec: problem-cards.language/no-surface-keeps-english
+// spec: problem-cards/language/no-surface-keeps-english [unit]
 #[test]
 fn no_screen_shows_the_english_words_of_a_start_problem_in_spanish() {
     let mut failures = vec![];
@@ -82,7 +82,7 @@ fn no_screen_shows_the_english_words_of_a_start_problem_in_spanish() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-// spec: problem-cards.language/stopped-session-card
+// spec: problem-cards/language/stopped-session-card [unit]
 #[test]
 fn a_task_whose_session_could_not_be_resumed_reads_in_the_readers_language() {
     let state = system_fixture(SystemCardKind::HostLost);
@@ -90,28 +90,55 @@ fn a_task_whose_session_could_not_be_resumed_reads_in_the_readers_language() {
         let spanish = render(&state, &LiveSnapshot::default(), client, Lang::Es, "card:i-1", "");
         let english = render(&state, &LiveSnapshot::default(), client, Lang::En, "card:i-1", "");
         let (spanish, english) = (card_of(&spanish), card_of(&english));
-        assert_eq!(spanish.title, "«Publicar la versión» se paró: Alondra no pudo retomar su sesión");
-        assert_eq!(spanish.need.as_deref(), Some("Resuelve el problema"));
-        assert_eq!(english.title, "“Publicar la versión” stopped: Alondra could not resume its session");
-        assert_eq!(english.need.as_deref(), Some("Resolve the problem"));
+        assert_eq!(spanish.title, "Alondra no pudo retomar su sesión");
+        assert!(!spanish.title_is_separate && spanish.need == Some(spanish.title.clone()), "{:?}", spanish.need);
+        assert_eq!(english.title, "Alondra could not resume its session");
+        assert!(!english.title_is_separate && english.need == Some(english.title.clone()), "{:?}", english.need);
     }
 }
 
-// spec: problem-cards.language/validator-does-not-start-card
+// spec: problem-cards/language/validator-does-not-start-card [unit]
 #[test]
 fn a_validator_that_does_not_start_reads_in_the_readers_language() {
     let state = state_with(&StartProblem::StageStartRefused { role: ExecutionRole::Validator, error: String::new() });
     let spanish = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::Es, "card:i-1", "");
     let english = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "card:i-1", "");
-    assert_eq!(card_of(&spanish).title, "El validador de «Publicar la versión» no arranca");
-    assert_eq!(card_of(&english).title, "The validator of “Publicar la versión” does not start");
+    assert_eq!(card_of(&spanish).title, "El validador no arranca");
+    assert_eq!(card_of(&english).title, "The validator does not start");
 }
 
-const PROBLEM_CARDS_BOUNDARY: &str = include_str!("../../../specs/problem-cards/boundary.toml");
 
-// spec: problem-cards.boundary/depends-on-no-component
+// spec: problem-cards/language/title-never-names-its-task [unit]
 #[test]
-fn the_problem_cards_depend_on_no_other_component() {
-    let listed: Vec<&str> = PROBLEM_CARDS_BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-    assert_eq!(listed, ["[]"], "the problem cards");
+fn no_problem_or_stopped_node_card_names_its_task_in_the_title() {
+    const LONG: &str = "Publicar la versión nueva de la app de reservas, con sus capturas y sus textos ya";
+    assert!(LONG.chars().count() >= 80);
+    let mut checked = 0;
+    for mut entry in super::card_catalog_tests::catalog() {
+        let tasks: Vec<_> = entry.state.tasks.keys().cloned().collect();
+        for id in tasks {
+            entry.state.tasks.get_mut(&id).unwrap().title = LONG.into();
+        }
+        for lang in [Lang::Es, Lang::En] {
+            let view = super::card_catalog_tests::detail(&entry, Client::Ios, lang);
+            let card = card_of(&view);
+            let permission = entry.name.starts_with("permission");
+            if permission || !matches!(card.kind, Some(alondra_domain_model::CardKind::Problem | alondra_domain_model::CardKind::Decide)) || card.meta.is_none() {
+                continue;
+            }
+            checked += 1;
+            assert!(!card.title.contains(LONG), "{} {lang:?}: {}", entry.name, card.title);
+            assert!(card.meta.as_deref().is_some_and(|meta| meta.contains(LONG)), "{} {lang:?}: {:?}", entry.name, card.meta);
+        }
+    }
+    assert!(checked > 40, "{checked}");
+}
+
+// spec: problem-cards/language/notification-names-the-task [unit]
+#[test]
+fn the_notification_of_a_problem_card_starts_with_its_task() {
+    let state = state_with(&StartProblem::StageStartRefused { role: ExecutionRole::Validator, error: String::new() });
+    let alert = push_content(&state, "i-1", Lang::Es).unwrap().alert.expect("it notifies");
+    assert_eq!(alert.title, "El validador no arranca");
+    assert!(alert.body.as_deref().unwrap().starts_with("Publicar la versión"), "{:?}", alert.body);
 }

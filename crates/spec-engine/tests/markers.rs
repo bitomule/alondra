@@ -8,7 +8,7 @@ fn markers_in<'a>(loaded: &'a Project, path: &str) -> Vec<&'a Marker> {
     loaded.markers().iter().filter(|marker| marker.path == path).collect()
 }
 
-// spec: spec-engine.markers/finds-markers-in-comments
+// spec: spec-engine/markers/finds-markers-in-comments [unit]
 #[test]
 fn finds_a_marker_in_each_kind_of_comment() {
     for line in ["// spec: billing.refunds/full", "# spec: billing.refunds/full", "    /// spec: billing.refunds/full"] {
@@ -25,7 +25,7 @@ fn finds_a_marker_in_each_kind_of_comment() {
     }
 }
 
-// spec: spec-engine.markers/names-the-test-under-the-marker
+// spec: spec-engine/markers/names-the-test-under-the-marker [unit]
 #[test]
 fn names_the_test_declared_after_the_attribute_lines() {
     for (declaration, name) in [
@@ -47,7 +47,7 @@ fn names_the_test_declared_after_the_attribute_lines() {
     }
 }
 
-// spec: spec-engine.markers/one-test-declares-several-scenarios
+// spec: spec-engine/markers/one-test-declares-several-scenarios [unit]
 #[test]
 fn several_markers_above_one_test_declare_each_scenario() {
     let mut tree = billing();
@@ -62,7 +62,7 @@ fn several_markers_above_one_test_declare_each_scenario() {
     assert_eq!(state(&loaded.report(None), "billing.refunds/partial", Kind::Passes), State::Missing);
 }
 
-// spec: spec-engine.markers/several-tests-declare-one-scenario
+// spec: spec-engine/markers/several-tests-declare-one-scenario [unit]
 #[test]
 fn a_scenario_declared_in_two_files_lists_both_in_path_order() {
     let tree = billing()
@@ -80,7 +80,7 @@ fn a_scenario_declared_in_two_files_lists_both_in_path_order() {
     assert_eq!(paths, ["crates/billing/tests/again.rs", FULL_TEST]);
 }
 
-// spec: spec-engine.markers/orphan-marker-is-a-problem
+// spec: spec-engine/markers/orphan-marker-is-a-problem [unit]
 #[test]
 fn a_marker_for_a_scenario_that_does_not_exist_is_refused() {
     let text = "use super::*;\n// spec: billing.refunds/gone\n#[test]\nfn refunds_nothing() {}\n";
@@ -94,7 +94,7 @@ fn a_marker_for_a_scenario_that_does_not_exist_is_refused() {
     assert_eq!(found.line, line_of(text, "spec: billing.refunds/gone"));
 }
 
-// spec: spec-engine.markers/only-suite-tests-are-searched
+// spec: spec-engine/markers/only-suite-tests-are-searched [unit]
 #[test]
 fn a_file_no_suite_names_is_never_read() {
     let outside = "tools/scratch/gone.rs";
@@ -107,7 +107,7 @@ fn a_file_no_suite_names_is_never_read() {
     assert!(!tree.was_read(outside));
 }
 
-// spec: spec-engine.markers/malformed-marker-is-a-problem
+// spec: spec-engine/markers/malformed-marker-is-a-problem [unit]
 #[test]
 fn a_marker_without_spec_and_scenario_is_refused() {
     let text = "use super::*;\n// spec: billing.refunds\n#[test]\nfn refunds_something() {}\n";
@@ -120,7 +120,7 @@ fn a_marker_without_spec_and_scenario_is_refused() {
     assert_eq!(found.line, line_of(text, "spec: billing.refunds"));
 }
 
-// spec: spec-engine.markers/test-of-another-component-is-a-problem
+// spec: spec-engine/markers/test-of-another-component-is-a-problem [unit]
 #[test]
 fn a_test_that_declares_a_scenario_of_another_component_is_refused() {
     let text = "use super::*;\n// spec: accounts.core/stands-alone\n#[test]\nfn accounts_stand_alone() {}\n";

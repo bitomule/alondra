@@ -8,4 +8,4 @@ export class PersistentHost extends OwnedPersistentHost {
   }
 }
 
-export { listed, HOST_CAPABILITIES } from './persistent-core.js';
+export { listed, settled, HOST_CAPABILITIES } from './persistent-core.js';

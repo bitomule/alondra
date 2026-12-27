@@ -10,7 +10,7 @@ fn kept_by_opening(home: &Home) -> i64 {
     kept
 }
 
-// spec: daemon-memory.ended-journals/ended-journal-holds-no-memory
+// spec: daemon-memory/ended-journals/ended-journal-holds-no-memory [unit]
 #[test]
 fn ended_tasks_events_take_no_memory_once_loaded() {
     let ended = REALISTIC.tasks - REALISTIC.running;
@@ -27,7 +27,7 @@ fn one_running_task(events: usize) -> Home {
     Home::built(&Shape { tasks: 20, running: 1, ended_events: 60, busiest_events: 3, running_events: events, cards: 0, validations: 0, outputs: 0, ..SMALL })
 }
 
-// spec: daemon-memory.ended-journals/task-ending-releases-journal
+// spec: daemon-memory/ended-journals/task-ending-releases-journal [unit]
 #[test]
 fn a_task_that_ends_releases_its_events() {
     let task = TaskId::from("running-0");
@@ -69,7 +69,7 @@ fn assert_runs_as_its_whole_journal_says(runtime: &alondra_engine_kernel::domain
     state.kept_lifecycles_match_journals().unwrap();
 }
 
-// spec: daemon-memory.ended-journals/reopened-task-reads-its-journal
+// spec: daemon-memory/ended-journals/reopened-task-reads-its-journal [unit]
 #[test]
 fn a_reopened_task_goes_on_from_the_state_its_whole_journal_left() {
     let home = ended_with_500_events();
@@ -84,7 +84,7 @@ fn a_reopened_task_goes_on_from_the_state_its_whole_journal_left() {
     assert_eq!(first_revision_after(&home, "ended-0", 500), 501);
 }
 
-// spec: daemon-memory.ended-journals/restart-keeps-ended-journal-on-disk
+// spec: daemon-memory/ended-journals/restart-keeps-ended-journal-on-disk [unit]
 #[test]
 fn after_a_restart_an_ended_task_is_loaded_without_its_events_and_still_reopens() {
     let home = ended_with_500_events();

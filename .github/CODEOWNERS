@@ -1,0 +1,7 @@
+/.github/ @bitomule
+/deploy/ @bitomule
+/tools/ci/ @bitomule
+/.bazelrc @bitomule
+/.bazeliskrc @bitomule
+/.bazelversion @bitomule
+/MODULE.bazel @bitomule

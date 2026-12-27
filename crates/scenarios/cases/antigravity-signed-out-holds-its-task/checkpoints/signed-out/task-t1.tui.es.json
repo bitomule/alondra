@@ -64,12 +64,12 @@
       "id": "waiting",
       "items": [
         {
-          "content_row": {
-            "icon": "document",
-            "kind": "document",
-            "label": "Detalle",
-            "summary": "Alondra no ha podido continuar esta tarea. Puedes reintenta…"
-          },
+          "badges": [
+            {
+              "text": "Alondra · Ana's Mac",
+              "tone": "neutral"
+            }
+          ],
           "context": [
             {
               "icon": "task",
@@ -96,8 +96,8 @@
             "key": "card:host-lost-t1-<revision>",
             "kind": "view"
           },
-          "meta": "Alondra",
-          "need": "Resuelve el problema",
+          "meta": "Add the CSV export",
+          "need": "Inicia sesión en Antigravity fuera de Alondra",
           "state": {
             "text": "Bloquea a Add the CSV export",
             "tone": "warning"
@@ -111,7 +111,6 @@
             }
           ],
           "title": "Inicia sesión en Antigravity fuera de Alondra",
-          "title_is_separate": true,
           "type": "card",
           "why": "Antigravity rechazó la cuenta de esta tarea antes de recibir su entrada: no tiene la sesión iniciada o rechazó su clave. Inicia sesión con el comando que muestra Cuentas o pon su clave, y pulsa Reintentar."
         }
@@ -148,7 +147,7 @@
             },
             {
               "label": "Modelo",
-              "value": "demo-model · automático"
+              "value": "Antigravity · demo-model · esfuerzo automático"
             }
           ],
           "type": "facts"
@@ -286,6 +285,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"
@@ -316,17 +316,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],

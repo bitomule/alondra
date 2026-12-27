@@ -183,7 +183,7 @@ final class ViewModelsTests: XCTestCase {
         }
     }
 
-    // spec: antigravity.apps/provider-reads-from-the-wire
+    // spec: antigravity/apps/provider-reads-from-the-wire [unit]
     func testEveryProviderNamesItselfAndDecodesFromTheWire() throws {
         XCTAssertEqual(try ["claude", "codex", "antigravity"].map { try JSONDecoder().decode(AccountProvider.self, from: Data("\"\($0)\"".utf8)).displayName }, ["Claude", "Codex", "Antigravity"])
         XCTAssertThrowsError(try JSONDecoder().decode(AccountProvider.self, from: Data(#""future""#.utf8))) {
@@ -191,7 +191,7 @@ final class ViewModelsTests: XCTestCase {
         }
     }
 
-    // spec: antigravity.apps/older-daemon-has-no-key-field
+    // spec: antigravity/apps/older-daemon-has-no-key-field [unit]
     func testAnAccountSaysWhetherItKeepsAKeyAndAnOlderDaemonsAccountHasNoKeyField() throws {
         let account = #"{"key":{"provider":"antigravity","account":"studio"},"position":1,"availability":{"text":"Signed in","tone":"success"},"active_nodes":0,"freshness":{"text":"Usage not reported","tone":"neutral"},"windows":[]"#
         let keyed = try JSONDecoder().decode(AccountPresentation.self, from: Data((account + #","credential":{"label":"Gemini API key","state":{"text":"Key set","tone":"success"},"set":true}}"#).utf8))
@@ -201,7 +201,7 @@ final class ViewModelsTests: XCTestCase {
         XCTAssertNil(try JSONDecoder().decode(AccountPresentation.self, from: Data((account + "}").utf8)).credential)
     }
 
-    // spec: antigravity.apps/provider-reads-from-the-wire
+    // spec: antigravity/apps/provider-reads-from-the-wire [unit]
     func testAnAntigravityAccountLinkKeepsItsProviderAndIsNeverReadAsClaudes() throws {
         let json = #"{"kind":"local","local":{"kind":"account_sign_in","account":"work","command":"alondra accounts login work","provider":"antigravity","argv":["accounts","login","work"]}}"#
         let link = try JSONDecoder().decode(Link.self, from: Data(json.utf8))
@@ -290,5 +290,25 @@ final class ViewModelsTests: XCTestCase {
         let sent = try XCTUnwrap(JSONSerialization.jsonObject(with: ContractCodec.encode(request(true))) as? [String: Any])
         XCTAssertNil(sent["resolves_card"], "the server decides it again; the device never sends it")
         XCTAssertEqual(Set(sent.keys), ["protocol", "command_id", "data_epoch", "client", "lang", "action_id", "input"])
+    }
+
+    // spec: github-reads/status-line/line-on-every-app [unit]
+    func testTheViewStatusKeepsTheDaemonsGitHubLimitLineApartFromTheOtherNotices() throws {
+        let base = #"{"version":"s1","summary":"x","badge":0,"counts":[],"gauges":[],"orchestrator":{"text":"idle","tone":"neutral"}"#
+        let status = { (fields: String) in try JSONDecoder().decode(ViewStatus.self, from: Data((base + fields + "}").utf8)) }
+        let line = "GitHub limita las lecturas hasta las 16:20"
+        let limit = #","github_limit":{"text":"GitHub limita las lecturas hasta las 16:20","tone":"warning"}"#
+        let others = #","usage_exhausted":{"scope":"this_mac","until":"2026-10-05T14:30:00.000+02:00","macs_exhausted":1,"macs_total":2},"session_wait":{"text":"Esperando una sesión de Claude","tone":"warning"}"#
+
+        XCTAssertNil(try status("").githubLimit)
+        XCTAssertNil(try status(others).githubLimit)
+        let limited = try status(limit)
+        XCTAssertEqual(limited.githubLimit?.text, line)
+        XCTAssertNil(limited.usageExhausted)
+        XCTAssertNil(limited.sessionWait)
+        let together = try status(others + limit)
+        XCTAssertEqual(together.githubLimit?.text, line)
+        XCTAssertEqual(together.usageExhausted?.scope, "this_mac")
+        XCTAssertEqual(together.sessionWait?.text, "Esperando una sesión de Claude")
     }
 }

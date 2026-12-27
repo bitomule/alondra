@@ -1,5 +1,6 @@
+// implements: app-resend
 //! What the daemon measures of every request an app makes: what it asked for (a view or an
-//! action), the route it came over, how long the Mac took, how long it waited in the journal, how
+//! action), which kind of app asked, the route it came over, how long the Mac took, how long it waited in the journal, how
 //! many bytes went each way and, when the Mac refused it, the real reason. Every request ends in
 //! one `app request:` line of the daemon's log, the Mac's side of the same request the app times
 //! from its own, so a slow screen can be told apart from a slow network.
@@ -66,7 +67,14 @@ pub(crate) struct Observed {
     waited_ms: AtomicU64,
     status: AtomicU16,
     reason: Mutex<Option<String>>,
-    asked: Mutex<Option<String>>,
+    asked: Mutex<Option<Asked>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Asked {
+    what: String,
+    method: String,
+    client: &'static str,
 }
 
 tokio::task_local! {
@@ -93,7 +101,7 @@ pub(crate) fn current_route() -> Option<Route> {
 
 /// What the request asks for, once its envelope is open.
 pub(crate) fn asked(method: &str, path: &str) {
-    let asked = format!("{}|{method}", what(method, path));
+    let asked = Asked { what: what(method, path), method: method.to_owned(), client: client(path) };
     let _ = OBSERVED.try_with(|observed| *observed.asked.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(asked));
 }
 
@@ -123,13 +131,24 @@ pub(crate) fn what(method: &str, path: &str) -> String {
     match first {
         "views" => {
             let key = segments.next().unwrap_or("");
-            let screen = key.split(':').next().unwrap_or("");
+            let screen = key.split([':', '%']).next().unwrap_or("");
             if plain(screen) { format!("view:{screen}") } else { "view".to_owned() }
         }
         "actions" => "action".to_owned(),
         word if plain(word) && method == "GET" => word.to_owned(),
         word if plain(word) => format!("{method}:{word}"),
         _ => "other".to_owned(),
+    }
+}
+
+/// The kind of app that asked, as the query of a view or of the changes says it.
+fn client(path: &str) -> &'static str {
+    let query = path.split_once('?').map_or("", |(_, query)| query);
+    match query.split('&').find_map(|pair| pair.strip_prefix("client=")) {
+        Some("ios") => "ios",
+        Some("mac") => "mac",
+        Some("tui") => "tui",
+        _ => "unknown",
     }
 }
 
@@ -150,27 +169,30 @@ impl Finished<'_> {
     }
 
     pub(crate) fn log(&self) {
+        log!("{}", self.line());
+    }
+
+    fn line(&self) -> String {
         let asked = self.observed.asked.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
-        let (what, method) = asked.as_deref().and_then(|asked| asked.split_once('|')).unwrap_or(("unopened", "-"));
+        let Asked { what, method, client } =
+            asked.unwrap_or_else(|| Asked { what: "unopened".to_owned(), method: "-".to_owned(), client: "unknown" });
         let status = self.observed.status.load(Ordering::Relaxed);
         let reason = self.observed.reason.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
         let reason = reason.map(|reason| format!(" reason={reason}")).unwrap_or_default();
-        log!(
-            "app request: what={} method={} route={} status={status} total_ms={} wait_ms={} request_bytes={} response_bytes={}{reason}",
-            what,
-            method,
+        format!(
+            "app request: what={what} method={method} client={client} route={} status={status} total_ms={} wait_ms={} request_bytes={} response_bytes={}{reason}",
             self.arrival.route.label(),
             millis(self.total),
             self.observed.waited_ms.load(Ordering::Relaxed),
             self.arrival.request_bytes,
             self.response_bytes,
-        );
+        )
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Arrival, Finished, Route, answered, asked, observing, what};
+    use super::{Arrival, Asked, Finished, Route, answered, asked, observing, what};
     use serde_json::json;
 
     #[tokio::test]
@@ -182,8 +204,32 @@ mod tests {
         .await;
         assert_eq!(observed.status.load(std::sync::atomic::Ordering::Relaxed), 413);
         assert_eq!(observed.reason.lock().unwrap().as_deref(), Some("payload_too_large"));
-        assert_eq!(observed.asked.lock().unwrap().as_deref(), Some("view:card|GET"));
+        let card = Asked { what: "view:card".to_owned(), method: "GET".to_owned(), client: "unknown" };
+        assert_eq!(*observed.asked.lock().unwrap(), Some(card));
         Finished { arrival: Arrival::new(Route::IrohRelay, 10), total: std::time::Duration::ZERO, observed: &observed, response_bytes: 0 }.log();
+    }
+
+    // spec: app-resend/reads/the-line-of-a-request-in-the-mac-s-log-says-which-kind-of-app-made-it [unit]
+    #[tokio::test]
+    async fn the_line_names_the_kind_of_app_and_no_device() {
+        let cases = [("&client=ios", "ios"), ("&client=mac", "mac"), ("&client=tui", "tui"), ("&client=device-1", "unknown"), ("", "unknown")];
+        for (query, logged) in cases {
+            let ((), observed) = observing(Route::IrohDirect, async {
+                asked("GET", &format!("/views/home?protocol=1{query}&lang=en"));
+                answered(&json!({"status": 200, "body": {}}));
+            })
+            .await;
+            let finished = Finished {
+                arrival: Arrival::new(Route::IrohDirect, 735),
+                total: std::time::Duration::from_millis(12),
+                observed: &observed,
+                response_bytes: 26_251,
+            };
+            assert_eq!(
+                finished.line(),
+                format!("app request: what=view:home method=GET client={logged} route=iroh_direct status=200 total_ms=12 wait_ms=0 request_bytes=735 response_bytes=26251")
+            );
+        }
     }
 
     #[test]
@@ -196,6 +242,9 @@ mod tests {
     fn names_the_view_or_action_and_nothing_that_identifies_it() {
         assert_eq!(what("GET", "/views/home?protocol=1&client=ios"), "view:home");
         assert_eq!(what("GET", "/views/card:i-123?protocol=1"), "view:card");
+        assert_eq!(what("GET", "/views/card%3Ai-123?protocol=1"), "view:card");
+        assert_eq!(what("GET", "/views/pull_request%3Apr-1?protocol=1"), "view:pull_request");
+        assert_eq!(what("GET", "/views/home%3Ffocus%3Di-1"), "view:home");
         assert_eq!(what("POST", "/actions"), "action");
         assert_eq!(what("GET", "/v1/changes?wait=25"), "changes");
         assert_eq!(what("GET", "/views/Weird Key"), "view");

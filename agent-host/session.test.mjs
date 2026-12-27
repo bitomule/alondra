@@ -65,7 +65,7 @@ try {
     return { observations, decision, init, session, interruptReceipt: interruption ? await interruption : undefined };
     } finally { session.close(); await session.finished; }
   }
-  // spec: task-flow.lost-signal/hosts-name-decisions-by-epoch
+  // spec: task-flow/lost-signal/hosts-name-decisions-by-epoch [unit]
   const callbackEvents = [];
   const callbacks = new PermissionCallbacks((event) => { callbackEvents.push(event); return callbackEvents.length; });
   const identity = (event, epoch) => ({ request_id: event.request_id, epoch, kind: event.kind, tool_use_id: event.tool_use_id ?? null, asked: event.payload });
@@ -163,7 +163,7 @@ try {
   const alias = await run('uuid_alias', undefined, 'ABCDEFAB-1234-4ABC-8DEF-ABCDEFABCDEF');
   assert(alias.observations.some((o) => o.type === 'sdk' && o.kind === 'result' && o.payload.user_message_uuid === 'abcdefab-1234-4abc-8def-abcdefabcdef'));
   const success = await run('success');
-  // spec: task-flow.host-state/claude-host-reports-its-state
+  // spec: task-flow/host-state/claude-host-reports-its-state [unit]
   const states = (run) => run.observations.filter((observation) => observation.type === 'host_state');
   const input = start.action.input_id.toLowerCase();
   assert(states(success).some((state) => state.turn_open && state.native === 'running' && state.offered_inputs.includes(input)), 'an offered input opens a turn the host reports');
@@ -237,7 +237,7 @@ try {
   assert(logout.observations.some((o) => o.type === 'sdk' && o.failures.some((f) => f.code === 'authentication_failed')));
   assert(logout.observations.some((o) => o.type === 'sdk' && o.kind === 'result' && o.failures.length > 0));
   const eof = await run('eof');
-  // spec: task-flow.host-state/claude-host-reports-a-stream-that-ended
+  // spec: task-flow/host-state/claude-host-reports-a-stream-that-ended [unit]
   assert(states(eof).filter((state) => state.offered_inputs.includes(input)).every((state) => state.turn_open && state.outstanding_inputs.includes(input)), 'a stream that ends without a result never reports its turn closed');
   const { idle, ...ended } = eof.session.state();
   assert.deepEqual(ended, { turn_open: true, native: 'exited', outstanding_inputs: [input], offered_inputs: [input], open_decisions: [] }, 'once the process exited, the state asked for says so with the turn still open');

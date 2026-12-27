@@ -15,7 +15,7 @@
               "kind": "state",
               "label": "State",
               "tone": "neutral",
-              "value": "Paused · You paused it at 09:00"
+              "value": "Paused · You paused it at 09:01"
             },
             {
               "kind": "request",
@@ -106,7 +106,7 @@
           "struck": false,
           "title": "Last message",
           "trailing": {
-            "at": "2026-11-15T09:00:40.000+00:00",
+            "at": "2026-11-15T09:01:10.000+00:00",
             "format": "relative",
             "kind": "time"
           },
@@ -144,8 +144,8 @@
               "value": "You review it; accepting it merges it"
             },
             {
-              "label": "Effort",
-              "value": "Auto"
+              "label": "Model",
+              "value": "Claude · automatic effort"
             }
           ],
           "type": "facts"
@@ -297,6 +297,7 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
+      "probata_map",
       "provider_accounts",
       "spec_fields",
       "spec_map"
@@ -327,18 +328,13 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "paused",
+        "id": "queued",
+        "label": "queued",
         "value": 1
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
-        "value": 0
       }
     ],
     "gauges": [

@@ -1,3 +1,4 @@
+// implements: command-runs
 use super::*;
 use crate::domain_runtime::DomainRuntime;
 use crate::machine_watch::step;
@@ -177,15 +178,24 @@ fn a_start_ahead_of_a_turn_keeps_its_slot_only_if_nothing_but_the_spacing_holds_
 }
 
 #[test]
-fn the_age_of_a_waiting_turn_survives_a_restart_and_an_older_file_has_none() {
-    let home = crate::test_support::Directory::new();
-    std::fs::create_dir_all(&home).unwrap();
-    std::fs::write(home.join(FILE), r#"{"last_admission":7,"pauses":{"paused":{},"owed":{},"held":{},"resumed":{}}}"#).unwrap();
-    assert!(Admission::persisted_in(&home).lock().saved.turn_waits.is_empty(), "a file of an older daemon still reads");
-    let gate = Admission::persisted_in(&home);
-    gate.lock().saved.turn_waits.insert("t".into(), 1_000);
-    gate.save(&gate.lock());
-    assert_eq!(Admission::persisted_in(&home).lock().saved.turn_waits.get(&TaskId::from("t")), Some(&1_000));
+fn the_wait_an_older_gate_kept_in_its_file_is_read_once_into_the_tasks_slot() {
+    let older = crate::test_support::Directory::new();
+    std::fs::create_dir_all(&older).unwrap();
+    std::fs::write(older.join(FILE), r#"{"last_admission":7,"pauses":{"paused":{},"owed":{},"held":{},"resumed":{}}}"#).unwrap();
+    assert!(Admission::persisted_in(&older).lock().saved.turn_waits.is_empty(), "a file of an older daemon still reads");
+
+    let (home, domain) = world();
+    super::command_slot_tests::give_their_slots_back(&domain, "keeper", &["t1"], |id| end_turn(&domain, id));
+    super::command_slot_tests::message(&domain, "t1", "Go on");
+    drop(domain);
+    std::fs::write(home.0.join(FILE), r#"{"last_admission":7,"pauses":{"paused":{},"owed":{},"held":{},"resumed":{}},"turn_waits":{"t1":2000},"granted":{"t1":1000}}"#).unwrap();
+    let domain = crate::wiring::open(&home.0).unwrap();
+    let snapshot = domain.admission().snapshot(&domain, 3_000).unwrap();
+
+    assert_eq!(domain.state().unwrap().tasks[&TaskId::from("t1")].slot.waits_since(), Some(1_000), "it waits since the earlier time the file kept");
+    assert_eq!(snapshot.queue.iter().find(|waiting| waiting.key == Key::Turn("t1".into())).map(|waiting| waiting.since), Some(1_000));
+    let file: serde_json::Value = serde_json::from_slice(&std::fs::read(home.0.join(FILE)).unwrap()).unwrap();
+    assert!(file.get("turn_waits").is_none() && file.get("granted").is_none(), "the file no longer keeps them: {file}");
 }
 
 fn fine() -> MacState {
@@ -549,15 +559,15 @@ fn the_log_says_why_the_queue_waits_and_repeats_it_only_when_its_cause_changes_o
     let working: Vec<TaskId> = vec!["t-a".into(), "t-b".into()];
     let on_user: Vec<TaskId> = vec!["t-c".into()];
     let slots = Hold::Slots { working: 3, limit: 3 };
-    assert_eq!(hold_line(&DomainState::new("test"), 4, "t-x", TaskPriority::High, &slots, &working, &on_user, 0).unwrap(),
+    assert_eq!(hold_line(&DomainState::new("test"), 4, "t-x", TaskPriority::High, &slots, None, &working, &on_user, 0).unwrap(),
         "the admission gate holds 4 waiting (next t-x, High): 3 of 3 working (t-a, t-b, 1 starting); waiting on the user, not counted: t-c");
     let short = Hold::Memory { why: NoRoom::Free { free: 22, needed: 27, floor: 20, nodes: 3, cost: 410_000_000 }, free: Some(22) };
-    assert_eq!(hold_line(&DomainState::new("test"), 1, "t-x", TaskPriority::Low, &short, &[], &[], 2).unwrap(),
+    assert_eq!(hold_line(&DomainState::new("test"), 1, "t-x", TaskPriority::Low, &short, None, &[], &[], 2).unwrap(),
         "the admission gate holds 1 waiting (next t-x, Low): memory has no room for one more node: 22% free, 27% needed to keep 20% free with 3 node(s) at 0.38 GiB each (22% free); 2 node(s) paused");
     let swapping = Hold::Memory { why: NoRoom::Swapping { swapped: 300 << 20, free: 31, needed: 33 }, free: Some(31) };
-    assert_eq!(hold_line(&DomainState::new("test"), 1, "t-x", TaskPriority::Low, &swapping, &[], &[], 0).unwrap(),
+    assert_eq!(hold_line(&DomainState::new("test"), 1, "t-x", TaskPriority::Low, &swapping, None, &[], &[], 0).unwrap(),
         "the admission gate holds 1 waiting (next t-x, Low): memory has no room for one more node: macOS swapped out 300 MiB in the last minute with 31% free, 33% needed while it swaps (31% free)");
-    assert_eq!(hold_line(&DomainState::new("test"), 1, "t-x", TaskPriority::Normal, &Hold::Spacing { until: 5 }, &[], &[], 0), None, "the minute between starts is not news");
+    assert_eq!(hold_line(&DomainState::new("test"), 1, "t-x", TaskPriority::Normal, &Hold::Spacing { until: 5 }, None, &[], &[], 0), None, "the minute between starts is not news");
 
     let mut told = Told::default();
     let tight = |free| Cause::of(&Hold::Memory { why: NoRoom::Free { free, needed: 20, floor: 20, nodes: 1, cost: 1 }, free: Some(free) });
@@ -573,7 +583,7 @@ fn the_log_says_why_the_queue_waits_and_repeats_it_only_when_its_cause_changes_o
     assert!(told.due(Cause::of(&Hold::Slots { working: 4, limit: 4 }), 11 * MIN + 1), "after the queue moved, the next wait is told");
 }
 
-fn sample(domain: &DomainRuntime, free: u32, from: Millis, to: Millis) {
+pub(super) fn sample(domain: &DomainRuntime, free: u32, from: Millis, to: Millis) {
     let mut now = from;
     while now < to {
         crate::machine_watch::pace(domain, &Machine { at: now, memory_total: 16 << 30, memory_available: 12 << 30, memory_free_percent: Some(free), cpus: 11, load: [5.0; 3], ..Machine::default() });
@@ -583,7 +593,7 @@ fn sample(domain: &DomainRuntime, free: u32, from: Millis, to: Millis) {
 
 /// The node's turn ends, as its mod and the Stop hook say.
 /// The node's turn ends with nothing for anyone: what it goes on with waits for it.
-fn end_turn(domain: &DomainRuntime, id: &str) {
+pub(super) fn end_turn(domain: &DomainRuntime, id: &str) {
     let turn = domain.state().unwrap().lifecycle_of(&id.into()).unwrap().turn().expect("a turn runs").as_str().to_owned();
     run(domain, Actor::System, Command::RecordTurnBoundary { task_id: id.into(), generation: 1, turn, failure: None, failed: None });
 }
@@ -873,18 +883,25 @@ fn a_start_whose_launch_outlasts_three_minutes_keeps_its_slot_until_the_launch_e
     assert_eq!(ask(&domain, "t2", now + IN_FLIGHT), Ok(()), "a launch that ended without a node leaves its slot");
 }
 
-/// A turn the gate gave a slot whose owner had not taken it yet when the daemon restarted waits
-/// again from when it first waited, ahead of the turns that began waiting after it.
+/// A turn in the queue waits, after a restart of the daemon, since it first waited, ahead of the
+/// turns that began waiting after it.
 #[test]
-fn a_turn_given_a_slot_keeps_its_place_in_the_queue_across_a_restart() {
-    let waiting = BTreeSet::from([TaskId::from("t1")]);
-    let mut inner = Inner::default();
-    settle_waits(&mut inner, &waiting, 1_000);
-    grant(&mut inner, &"t1".into(), 2_000);
-    let saved: Saved = serde_json::from_slice(&serde_json::to_vec(&inner.saved).unwrap()).unwrap();
-    let mut restarted = Inner { saved, ..Inner::default() };
-    settle_waits(&mut restarted, &waiting, 3_000);
-    assert_eq!(restarted.saved.turn_waits.get(&TaskId::from("t1")), Some(&1_000), "it waits since its first wait, not since the restart");
+fn a_turn_in_the_queue_keeps_its_place_across_a_restart() {
+    use super::command_slot_tests::{BASE, MIN, give_their_slots_back, message};
+    let (home, domain) = world();
+    give_their_slots_back(&domain, "t1", &["t2"], |id| end_turn(&domain, id));
+    message(&domain, "t2", "Go on");
+    look(&domain, &home.0, BASE + MIN);
+    let since = |domain: &DomainRuntime, now| domain.admission().snapshot(domain, now).unwrap().queue.iter()
+        .find(|waiting| waiting.key == Key::Turn("t2".into())).map(|waiting| waiting.since);
+    let first = since(&domain, BASE + MIN);
+    assert!(first.is_some_and(|first| first <= BASE + MIN), "its turn waits in the queue: {first:?}");
+    drop(domain);
+
+    let domain = crate::wiring::open(&home.0).unwrap();
+    run(&domain, Actor::System, Command::ReconcileHosts { alive: BTreeMap::new(), unknown: Default::default() });
+
+    assert_eq!(since(&domain, BASE + 3 * MIN), first, "it waits since its first wait, not since the restart");
 }
 
 fn home_with_previous_gate_file() -> crate::test_support::Directory {
@@ -1040,6 +1057,11 @@ fn look(domain: &DomainRuntime, home: &Path, now: Millis) {
         .block_on(pass_at(domain, home, now)).unwrap();
 }
 
+/// The nodes of `ids` gave their slot back before they were paused, so they come back through the queue.
+fn own_no_slot<'a>(domain: &DomainRuntime, ids: impl IntoIterator<Item = &'a str>) {
+    run(domain, Actor::System, Command::ReturnSlots { task_ids: ids.into_iter().map(TaskId::from).collect() });
+}
+
 fn priority() -> impl proptest::strategy::Strategy<Value = TaskPriority> {
     use proptest::prelude::*;
     prop_oneof![Just(TaskPriority::Low), Just(TaskPriority::Normal), Just(TaskPriority::High)]
@@ -1049,7 +1071,7 @@ proptest::proptest! {
     #![proptest_config(proptest::prelude::ProptestConfig { cases: 12, ..proptest::prelude::ProptestConfig::default() })]
 
     /// 27 October: with the limit at 6 the user resumed 19 paused nodes and every one went on at
-    /// once. However many nodes the user resumes together, and whenever the working ones end
+    /// once. However many nodes that own no slot the user resumes together, and whenever the working ones end
     /// their turns, never more than the limit work, by the gate's count or by the nodes out of
     /// their pause; they come back by priority, then by the age of their pause, and all of them
     /// come back in the end.
@@ -1068,6 +1090,7 @@ proptest::proptest! {
         for (index, (id, priority)) in ids.iter().zip(&nodes).enumerate() {
             paused_by_user(&domain, id, *priority, base + index as Millis);
         }
+        own_no_slot(&domain, ids.iter().map(String::as_str));
         let resumed_at = base + MIN;
         for id in &ids {
             let session = format!("agent-{id}");
@@ -1136,6 +1159,7 @@ fn nodes_the_user_resumed_still_wait_for_a_slot_after_the_daemon_restarts() {
     for (index, id) in ["t1", "t2", "t3"].iter().enumerate() {
         paused_by_user(&domain, id, TaskPriority::Normal, base + index as Millis);
     }
+    own_no_slot(&domain, ["t1", "t2", "t3"]);
     create(&domain, "t4");
     start(&domain, "t4", base);
     for id in ["t1", "t2", "t3"] {
@@ -1607,7 +1631,7 @@ fn the_gate_names_as_many_tasks_as_it_counts() {
     assert_eq!(snapshot.working_tasks.len(), snapshot.working, "{:?}", snapshot.working_tasks);
     let state = domain.state().unwrap();
     let working: Vec<TaskId> = snapshot.working_tasks.iter().cloned().collect();
-    let line = hold_line(&DomainState::new("test"), 1, "t4", TaskPriority::Normal, &Hold::Slots { working: snapshot.working, limit: 3 }, &working, &[], 0).unwrap();
+    let line = hold_line(&DomainState::new("test"), 1, "t4", TaskPriority::Normal, &Hold::Slots { working: snapshot.working, limit: 3 }, None, &working, &[], 0).unwrap();
     assert!(line.contains("3 of 3 working (t1, t2, t3)") && !line.contains("starting"), "{line}");
     assert_eq!(super::working_tasks(&*domain, &state).len(), domain.read().index().slots().len());
 }

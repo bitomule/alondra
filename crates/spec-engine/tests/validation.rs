@@ -27,7 +27,7 @@ fn ended(name: &str, child: &str) -> String {
     format!("    <testcase name=\"{name}\" classname=\"billing\">{child}</testcase>\n")
 }
 
-// spec: spec-engine.validation/clean-project
+// spec: spec-engine/validation/clean-project [unit]
 #[test]
 fn a_project_recorded_with_current_fingerprints_is_clean() {
     let mut tree = billing();
@@ -43,7 +43,7 @@ fn a_project_recorded_with_current_fingerprints_is_clean() {
     }
 }
 
-// spec: spec-engine.validation/kinds-of-suite-are-all-the-same
+// spec: spec-engine/validation/kinds-of-suite-are-all-the-same [unit]
 #[test]
 fn every_runner_is_a_suite_and_a_scenario_needs_the_suites_that_declare_it() {
     let mut tree = billing()
@@ -72,7 +72,7 @@ fn every_runner_is_a_suite_and_a_scenario_needs_the_suites_that_declare_it() {
     assert_eq!(state(&report, "billing.refunds/stands-alone", Kind::Passes), State::Valid);
 }
 
-// spec: spec-engine.validation/items-of-a-scenario
+// spec: spec-engine/validation/items-of-a-scenario [unit]
 #[test]
 fn a_scenario_has_the_items_its_tests_and_judgment_call_for() {
     let mut tree = billing().with("crates/billing/tests/reviewed.rs", &test_file("billing.refunds/reviewed", "reviews_the_refund"));
@@ -86,7 +86,7 @@ fn a_scenario_has_the_items_its_tests_and_judgment_call_for() {
     assert_eq!(sorted_kinds(&report, "billing.refunds/reviewed"), [Kind::Passes, Kind::Adequate, Kind::Judged]);
 }
 
-// spec: spec-engine.validation/never-validated-is-missing
+// spec: spec-engine/validation/never-validated-is-missing [unit]
 #[test]
 fn with_an_empty_ledger_everything_is_missing() {
     let report = project(&billing()).report(None);
@@ -97,7 +97,7 @@ fn with_an_empty_ledger_everything_is_missing() {
     assert_eq!(state(&report, FULL, Kind::Adequate), State::Missing);
 }
 
-// spec: spec-engine.validation/changed-inputs-are-stale
+// spec: spec-engine/validation/changed-inputs-are-stale [unit]
 #[test]
 fn editing_an_owned_source_makes_the_suite_and_passes_stale_but_not_adequacy() {
     let mut tree = billing();
@@ -111,7 +111,7 @@ fn editing_an_owned_source_makes_the_suite_and_passes_stale_but_not_adequacy() {
     assert_eq!(state(&report, FULL, Kind::Adequate), State::Valid);
 }
 
-// spec: spec-engine.validation/unmet-verdict-is-reported
+// spec: spec-engine/validation/unmet-verdict-is-reported [unit]
 #[test]
 fn an_unmet_adequacy_is_reported_as_unmet_and_pending() {
     let mut tree = billing();
@@ -124,7 +124,7 @@ fn an_unmet_adequacy_is_reported_as_unmet_and_pending() {
     assert_eq!(report.status, ReportStatus::Pending);
 }
 
-// spec: spec-engine.validation/uncovered-scenario-is-reported
+// spec: spec-engine/validation/uncovered-scenario-is-reported [unit]
 #[test]
 fn a_scenario_nothing_verifies_is_uncovered_and_pending() {
     let mut tree = billing();
@@ -138,7 +138,7 @@ fn a_scenario_nothing_verifies_is_uncovered_and_pending() {
     assert_eq!(report.status, ReportStatus::Pending);
 }
 
-// spec: spec-engine.validation/scenario-passes-with-all-its-suites
+// spec: spec-engine/validation/scenario-passes-with-all-its-suites [unit]
 #[test]
 fn a_scenario_declared_in_two_suites_needs_both_recorded() {
     let mut tree = billing();
@@ -152,7 +152,7 @@ fn a_scenario_declared_in_two_suites_needs_both_recorded() {
     assert_eq!(state(&report, "billing.refunds/partial", Kind::Passes), State::Valid);
 }
 
-// spec: spec-engine.validation/problems-make-it-unreadable
+// spec: spec-engine/validation/problems-make-it-unreadable [unit]
 #[test]
 fn a_report_of_problems_is_unreadable_with_no_items() {
     let mut tree = billing()
@@ -179,7 +179,7 @@ fn a_report_of_problems_is_unreadable_with_no_items() {
     );
 }
 
-// spec: spec-engine.validation/results-require-the-declared-test
+// spec: spec-engine/validation/results-require-the-declared-test [unit]
 #[test]
 fn with_results_the_declared_test_itself_must_have_passed() {
     let others = [passed("refunds_in_part"), passed("stands_alone")];
@@ -210,7 +210,7 @@ fn with_results_the_declared_test_itself_must_have_passed() {
     }
 }
 
-// spec: spec-engine.validation/results-need-a-test-name
+// spec: spec-engine/validation/results-need-a-test-name [unit]
 #[test]
 fn with_results_a_marker_above_no_named_test_fails() {
     let mut tree = billing();
@@ -226,7 +226,7 @@ fn with_results_a_marker_above_no_named_test_fails() {
     assert_eq!(state(&loaded.report(None), FULL, Kind::Passes), State::Valid);
 }
 
-// spec: spec-engine.validation/unreadable-listed-file-is-a-problem
+// spec: spec-engine/validation/unreadable-listed-file-is-a-problem [unit]
 #[test]
 fn a_listed_file_the_caller_cannot_read_is_refused() {
     let mut base = rich();
@@ -249,7 +249,7 @@ fn a_listed_file_the_caller_cannot_read_is_refused() {
     }
 }
 
-// spec: spec-engine.validation/oversized-results-are-a-problem
+// spec: spec-engine/validation/oversized-results-are-a-problem [unit]
 #[test]
 fn results_beyond_the_size_limit_are_refused() {
     let document = junit(&[passed("refunds_in_full")]);
@@ -266,7 +266,7 @@ fn results_beyond_the_size_limit_are_refused() {
     assert_eq!(refused.code, Code::TooLarge, "{refused:#?}");
 }
 
-// spec: spec-engine.validation/reads-junit-results
+// spec: spec-engine/validation/reads-junit-results [unit]
 #[test]
 fn only_a_case_without_failure_error_or_skip_counts_as_passed() {
     let document = junit(&[
@@ -284,7 +284,7 @@ fn only_a_case_without_failure_error_or_skip_counts_as_passed() {
     }
 }
 
-// spec: spec-engine.validation/unreadable-results-are-a-problem
+// spec: spec-engine/validation/unreadable-results-are-a-problem [unit]
 #[test]
 fn results_that_are_not_well_formed_xml_are_refused() {
     let refused = read_results(b"<testsuites><testsuite><testcase name=\"pays\"></testsuite></testsuites>").unwrap_err();
@@ -320,7 +320,7 @@ const REPORT_JSON: &str = r#"{
   "problems": []
 }"#;
 
-// spec: spec-engine.validation/report-as-json
+// spec: spec-engine/validation/report-as-json [unit]
 #[test]
 fn the_report_as_json_is_exactly_the_documented_text() {
     let mut tree = Tree::new()
@@ -337,7 +337,7 @@ fn the_report_as_json_is_exactly_the_documented_text() {
     assert_eq!(project(&tree).report(None).to_json(), REPORT_JSON);
 }
 
-// spec: spec-engine.validation/problem-as-json
+// spec: spec-engine/validation/problem-as-json [unit]
 #[test]
 fn a_problem_as_json_holds_code_path_line_and_message_in_that_order() {
     let report = Report::unreadable(vec![Problem {
@@ -360,7 +360,7 @@ fn a_problem_as_json_holds_code_path_line_and_message_in_that_order() {
     assert!(positions.windows(2).all(|pair| pair[0] < pair[1]), "{json}");
 }
 
-// spec: spec-engine.validation/reads-each-file-at-most-once
+// spec: spec-engine/validation/reads-each-file-at-most-once [unit]
 #[test]
 fn loading_and_reporting_read_each_file_at_most_once() {
     let mut feature = String::from(

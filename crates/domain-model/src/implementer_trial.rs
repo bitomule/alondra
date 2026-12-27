@@ -1,3 +1,4 @@
+// implements: sdd-record
 //! The implementer trial the user configured, as the domain keeps it: its arms, how many tasks it
 //! takes and how many it has taken, and which arm a task passing to its implementer is due.
 use alondra_core::model_selection::{ImplementerTrial, TrialArm};

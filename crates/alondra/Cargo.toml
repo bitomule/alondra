@@ -16,6 +16,7 @@ alondra-spec-cli.workspace = true
 anyhow.workspace = true
 
 [dev-dependencies]
+clap.workspace = true
 libc.workspace = true
 p256 = { version = "0.14.0", features = ["ecdsa", "pem", "pkcs8"] }
 proptest.workspace = true

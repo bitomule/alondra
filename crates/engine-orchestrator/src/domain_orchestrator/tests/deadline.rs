@@ -1,8 +1,10 @@
+// implements: session-recovery
 //! What a task waits for from the orchestrator has no deadline: a stopped node's case is reminded
 //! when a turn of the orchestrator ends handled with it unsettled, and settled by Alondra when the
 //! turn that read the reminder ends too. A busy or failing orchestrator ends no such turn, however
 //! long the clock runs.
 use super::testing::fixture;
+use super::tests::DIED_BEFORE_ANSWERING;
 use super::*;
 use alondra_domain_model::{
     LaunchPlan, LifecycleRecord, Recipient, TaskId, RuntimeObservation, STALL_ATTEMPTS, StallOutcome, UNSETTLED_INSTRUCT, is_stall_case, is_stopped_card,
@@ -114,18 +116,13 @@ async fn tick_at(executor: &Executor, at: i64) {
 /// The orchestrator keeps failing a batch with messages always waiting for it.
 fn busy(f: &super::testing::Fixture, at: i64) {
     f.executor.domain.tell_orchestrator(&format!("busy-{at}"), None, format!("Work that arrived at {at}")).unwrap();
-    let mut runtime = load(&f.executor.home).unwrap();
-    runtime.retry_at = Some(i64::MAX);
-    runtime.last_error = Some("the batch failed".into());
-    save(&f.executor.home, &runtime).unwrap();
+    f.mark(DIED_BEFORE_ANSWERING);
 }
 
 /// The orchestrator is free again: its next tick runs a batch.
 fn free(f: &super::testing::Fixture) {
-    let mut runtime = load(&f.executor.home).unwrap();
-    runtime.retry_at = None;
-    runtime.last_error = None;
-    save(&f.executor.home, &runtime).unwrap();
+    f.clear_marker();
+    f.executor.resume_after_restart().unwrap();
 }
 
 #[tokio::test]

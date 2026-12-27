@@ -1,3 +1,4 @@
+// implements: task-specs-screen
 //! The daemon client every adapter uses: requests, views, the feed, actions, domain commands and
 //! files, and how a failure reads. Which route a request takes is the installed transport's.
 use std::sync::{Arc, Mutex, OnceLock};
@@ -95,6 +96,12 @@ pub struct ViewsFeed {
     pub superseded: bool,
     #[serde(default)]
     pub service: Option<alondra_view_model::Service>,
+}
+
+/// What a terminal announces to a daemon: the capabilities it draws among those the daemon offers.
+pub fn announced_capabilities(service: Option<&alondra_view_model::Service>) -> alondra_view_model::ClientCapabilities {
+    let supported = service.map(|service| service.capabilities.iter().filter(|cap| matches!(cap.as_str(), "provider_accounts" | "model_selection" | "account_presentation" | "spec_fields" | "probata_map")).cloned().collect::<Vec<_>>().join(",")).unwrap_or_default();
+    alondra_view_model::ClientCapabilities::parse(&supported).unwrap_or_default()
 }
 
 impl Client {
@@ -240,8 +247,7 @@ impl Client {
     }
 
     fn observe_capabilities(&self, service: Option<&alondra_view_model::Service>) -> bool {
-        let supported = service.map(|service| service.capabilities.iter().filter(|cap| matches!(cap.as_str(), "provider_accounts" | "model_selection" | "account_presentation" | "spec_fields")).cloned().collect::<Vec<_>>().join(",")).unwrap_or_default();
-        let next = alondra_view_model::ClientCapabilities::parse(&supported).unwrap_or_default();
+        let next = announced_capabilities(service);
         let mut capabilities = self.capabilities.lock().unwrap_or_else(|poison| poison.into_inner());
         if *capabilities == next { return false; }
         *capabilities = next;

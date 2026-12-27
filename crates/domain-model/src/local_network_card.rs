@@ -54,7 +54,7 @@ impl LocalNetworkCard {
 
 /// The words of the card's option in the viewer's language.
 pub fn option_text(id: &str, label: &str, lang: Lang) -> Option<(&'static str, &'static str)> {
-    (id == LOCAL_NETWORK_ALLOWED_OPTION && label == LOCAL_NETWORK_ALLOWED_LABEL).then(|| (
+    (id == LOCAL_NETWORK_ALLOWED_OPTION && label == LOCAL_NETWORK_ALLOWED_LABEL).then_some((
         t!(lang, "I've allowed it", "Ya lo he permitido"),
         t!(lang, "Alondra checks again now and closes this card if macOS lets it through",
             "Alondra lo comprueba ahora y cierra esta tarjeta si macOS ya lo deja pasar"),

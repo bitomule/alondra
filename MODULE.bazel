@@ -100,6 +100,7 @@ crate.from_cargo(
         "//crates/e2e:Cargo.toml",
         "//crates/alondra:Cargo.toml",
         "//crates/relay:Cargo.toml",
+        "//tools/ci:Cargo.toml",
     ],
 )
 

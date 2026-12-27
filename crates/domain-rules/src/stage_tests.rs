@@ -38,7 +38,7 @@ fn plan_card() -> Command {
     let body = "# Plan\n\n- [ ] Add the parser\n- [ ] Test it\n";
     let card = CardSpec::new(CardKind::Review, "Review the plan").content(ContentKind::Plan, body);
     Command::RecordDecisionRequest { task_id: "t".into(), generation: 1, epoch: 7, hold: Hold::Plan, tool: Some("plan".into()), input: json!({}), mcp_server: None,
-        prompt: DecisionPrompt::Card { body: body.into(), options: Hold::Plan.options_offering(false), card } }
+        prompt: DecisionPrompt::Card { body: body.into(), options: Hold::Plan.options_offering(false), card: card.into() } }
 }
 fn approve(s: &mut DomainState) {
     must(s, Actor::System, plan_card());
@@ -105,7 +105,7 @@ fn the_implementer_takes_the_task_over_from_a_new_execution_with_its_own_selecti
     must(&mut s, Actor::System, Command::RecordDecisionSettled { task_id: "t".into(), generation: 1, epoch: 7 });
     must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: None });
     begin(&mut s, "stage-1").unwrap();
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: true });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: true, end: None });
     let task = &s.tasks[&TaskId::from("t")];
     assert_eq!(task.selection.as_ref().map(|selection| selection.profile), Some(ModelProfile::Implementation), "the implementer's selection, kept apart from the task's");
     assert_eq!(task.pending_selection, Some(pending()));
@@ -128,9 +128,9 @@ fn a_host_that_closes_while_the_task_hands_over_does_not_pause_it() {
     must(&mut s, Actor::System, Command::RecordDecisionSettled { task_id: "t".into(), generation: 1, epoch: 7 });
     must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: None });
     begin(&mut s, "stage-1").unwrap();
-    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "its new host stopped before it could take the task's next message".into(), quiet: false, signed_out: false, node: Some("a".into()), cause: None });
+    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "its new host stopped before it could take the task's next message".into(), quiet: false, signed_out: false, node: Some("a".into()), cause: None, release: String::new() });
     assert!(s.lifecycle_journal[&TaskId::from("t")].iter().all(|record| !matches!(record, LifecycleRecord::Paused { .. })), "the hand-over is not an outage the user has to answer");
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: true });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: true, end: None });
     admit(&mut s, "b", 2);
     assert_eq!(roles(&s), [Some(ExecutionRole::Author), Some(ExecutionRole::Implementer)]);
     assert_aggregate_rules(&s);
@@ -145,7 +145,7 @@ fn a_host_that_closes_while_the_change_of_role_waits_for_an_account_raises_no_ca
     must(&mut s, Actor::System, Command::RecordDecisionSettled { task_id: "t".into(), generation: 1, epoch: 7 });
     must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: None });
     assert!(stages(&s).handover.as_ref().is_some_and(StageHandover::due), "the change of role is due and has not begun");
-    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "its new host stopped before it could take the task's next message".into(), quiet: false, signed_out: false, node: Some("a".into()), cause: None });
+    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "its new host stopped before it could take the task's next message".into(), quiet: false, signed_out: false, node: Some("a".into()), cause: None, release: String::new() });
     assert!(s.lifecycle_journal[&TaskId::from("t")].iter().all(|record| !matches!(record, LifecycleRecord::Paused { .. })), "the task waits, it is not paused");
     assert!(open_problem_cards(&s).is_empty(), "no card asks the user about a task that waits for its account");
     assert_aggregate_rules(&s);
@@ -171,7 +171,7 @@ fn a_change_of_role_that_keeps_failing_waits_for_the_user_who_can_try_again() {
     assert!(stages(&s).handover.as_ref().is_some_and(StageHandover::due), "trying again makes the change due once more");
 }
 
-// spec: problem-cards.one-card/answer-covers-both
+// spec: problem-cards/one-card/answer-covers-both [unit]
 #[test]
 fn trying_again_on_the_one_card_makes_the_next_agent_start_due_once_more() {
     let mut s = running(Some(true));
@@ -182,7 +182,7 @@ fn trying_again_on_the_one_card_makes_the_next_agent_start_due_once_more() {
         must(&mut s, Actor::System, Command::AbortTaskSelection { task_id: "t".into(), selection: None, refused: None });
         must(&mut s, Actor::System, Command::StageHandoverFailed { task_id: "t".into(), transition: Some(id), refused: false });
     }
-    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "its host stopped".into(), quiet: false, signed_out: false, node: Some("a".into()), cause: None });
+    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "its account is not signed in".into(), quiet: false, signed_out: true, node: Some("a".into()), cause: None, release: String::new() });
     must(&mut s, Actor::System, Command::RaiseStartProblem { task_id: "t".into(), problem: StartProblem::StageStartRefused { role: ExecutionRole::Implementer, error: String::new() } });
     let stopped = s.interactions.values().find(|card| s.folded_into_start_problem(card)).expect("the stopped session's card is folded").id.clone();
     assert_eq!(open_problem_cards(&s).len(), 1);
@@ -266,7 +266,7 @@ proptest! {
                 Step::Admit => {
                     generation += 1;
                     let role = stages.next_role();
-                    stages.admitted(TaskRun { generation, agent: AgentId::from(format!("agent-{generation}").as_str()), role, provider: Provider::Claude, account: None, model: None });
+                    stages.admitted(TaskRun { generation, agent: AgentId::from(format!("agent-{generation}").as_str()), role, provider: Provider::Claude, account: None, model: None, reported: None });
                     prop_assert!(stages.handover.is_none());
                 }
                 Step::Approve if stages.role() == Some(ExecutionRole::Author) && stages.handover.is_none() => {
@@ -293,11 +293,11 @@ fn open_problem_cards(s: &DomainState) -> Vec<(Option<SystemCard>, CardKind)> {
         .map(|card| (card.system_card.clone(), card.card.kind)).collect()
 }
 
-// spec: problem-cards.one-card/start-problem-replaces-stopped-card
+// spec: problem-cards/one-card/start-problem-replaces-stopped-card [unit]
 #[test]
 fn a_task_that_stopped_and_cannot_start_leaves_one_card() {
     let mut s = running(Some(true));
-    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "its host stopped".into(), quiet: false, signed_out: false, node: Some("a".into()), cause: None });
+    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "its account is not signed in".into(), quiet: false, signed_out: true, node: Some("a".into()), cause: None, release: String::new() });
     assert_eq!(open_problem_cards(&s).len(), 1, "the stopped session has its card");
     let stopped = s.interactions.values().find(|card| card.id.0.starts_with(alondra_domain_model::HOST_LOST_PREFIX)).expect("the stopped session's card").id.clone();
     assert!(!s.grouped_away(&s.interactions[&stopped]), "it is shown while nothing else explains the stop");
@@ -307,12 +307,23 @@ fn a_task_that_stopped_and_cannot_start_leaves_one_card() {
     assert_aggregate_rules(&s);
 }
 
-// spec: problem-cards.one-card/stopped-card-after-start-problem
+// spec: problem-cards/one-card/stopped-card-after-start-problem [unit]
 #[test]
 fn a_host_that_ends_while_a_start_problem_is_open_adds_no_second_card() {
     let mut s = running(Some(true));
     must(&mut s, Actor::System, Command::RaiseStartProblem { task_id: "t".into(), problem: StartProblem::StageStartRefused { role: ExecutionRole::Validator, error: String::new() } });
-    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "its host stopped".into(), quiet: false, signed_out: false, node: Some("a".into()), cause: None });
+    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "its account is not signed in".into(), quiet: false, signed_out: true, node: Some("a".into()), cause: None, release: String::new() });
     assert_eq!(open_problem_cards(&s), [(Some(SystemCard::StartProblem), CardKind::Problem)]);
     assert_aggregate_rules(&s);
+}
+
+#[test]
+fn the_model_a_node_reports_is_kept_on_its_latest_execution() {
+    let mut s = running(Some(false));
+    let agent = stages(&s).runs.last().unwrap().agent.clone();
+    let report = |s: &mut DomainState, agent: AgentId| must(s, Actor::System, Command::RecordRunModel { task_id: "t".into(), agent, model: "claude-opus-5-6".into() });
+    report(&mut s, "another".into());
+    assert_eq!(stages(&s).runs.last().unwrap().reported, None);
+    report(&mut s, agent);
+    assert_eq!(stages(&s).runs.last().unwrap().reported.as_deref(), Some("claude-opus-5-6"));
 }

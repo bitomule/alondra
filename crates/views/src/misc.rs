@@ -1,5 +1,6 @@
+// implements: account-usage
 use super::{
-    BuildError, ChoiceItem, Client, Field, FieldKind, Form, Icon, Item, Notice, RenderContext,
+    BuildError, ChoiceItem, Field, FieldKind, Form, Icon, Item, Notice, RenderContext,
     Style, TimeFormat, Tone, Trailing, View, action_id::Verb, common, text::t,
 };
 use alondra_core::options::{Kind as OptionKind, Spec};
@@ -350,44 +351,6 @@ pub(super) fn issue_picker(key: &str, context: &RenderContext<'_>) -> Result<Vie
     Ok(view)
 }
 
-pub(super) fn search(key: &str, context: &RenderContext<'_>) -> Result<View, BuildError> {
-    let q = common::key_param(key, "search", "q")?
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    let mut view = common::view(
-        "search",
-        key,
-        Some(if q.is_empty() { t!(context.lang, "Search", "Buscar").to_owned() }
-            else { format!("{}: {q}", t!(context.lang, "Search", "Buscar")) }),
-        context,
-        vec![],
-    );
-    let rows: Vec<_> = context
-        .domain
-        .tasks
-        .values()
-        .filter(|task| task.title.to_ascii_lowercase().contains(&q))
-        .chain(context.live.search_matches.iter().flatten()
-            .filter_map(|agent| common::current_task(context, &alondra_domain_model::AgentId(agent.clone()))))
-        .fold(Vec::<&alondra_domain_model::Task>::new(), |mut found, task| {
-            if !found.iter().any(|seen| seen.id == task.id) { found.push(task); }
-            found
-        })
-        .into_iter()
-        .map(|task| Item::Row(super::tasks::task_row(task, context)))
-        .collect();
-    let count = rows.len();
-    view.sections.push(common::section("results",
-        Some(if count == 1 { t!(context.lang, "1 result found", "1 resultado encontrado").into() }
-            else if context.lang == super::Lang::Es { format!("{count} resultados encontrados") }
-            else { format!("{count} results found") }), rows));
-    if count == 0 && !q.is_empty() {
-        view.empty = Some(Notice { text: t!(context.lang, "No results found", "No se encontraron resultados").into(),
-            tone: Tone::Neutral, action: None });
-    }
-    Ok(view)
-}
-
 /// Where the CLI posts maintenance for the orchestrator: only the message action, and no screen
 /// links to it, because the orchestrator is Alondra's own.
 pub(super) fn orchestrator(key: &str, context: &RenderContext<'_>) -> View {
@@ -525,6 +488,7 @@ pub(super) fn enrich_model_fields(fields: &mut Vec<Field>, context: &RenderConte
         let reason = match account.state {
             alondra_core::accounts::AccountState::SignedOut => Some(super::accounts::account_sign_in_hint(account, lang)),
             alondra_core::accounts::AccountState::Disabled => Some(t!(lang, "This account is turned off", "Esta cuenta está desactivada").into()),
+            alondra_core::accounts::AccountState::PolicyRefused if super::accounts::refusal_label(account, lang).is_some() => super::accounts::refusal_label(account, lang).map(str::to_owned),
             alondra_core::accounts::AccountState::PolicyRefused => Some(t!(lang, "Its provider refused this account's configuration; sign in again or change it", "Su proveedor rechazó la configuración de esta cuenta; vuelve a iniciar sesión o cámbiala").into()),
             alondra_core::accounts::AccountState::Unavailable => Some(t!(lang, "This account could not be checked", "No se pudo comprobar esta cuenta").into()),
             _ => None,

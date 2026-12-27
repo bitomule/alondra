@@ -1,3 +1,4 @@
+// implements: tui-task-lists
 //! The inbox: the daemon's items, each key mapped to the one semantic command
 //! the item offers. Reading is not replying, and authorizing a merge is not a merge.
 
@@ -31,14 +32,12 @@ impl App {
         0
     }
 
-    /// Items waiting for the user, as the daemon counts them, else as the inbox shows them.
-    /// The server's count of what waits for the user, less the cards answered here that it still lists.
+    /// Feed status can arrive before its home revision; keep the badge with the list until that revision arrives.
     pub fn attention(&self) -> usize {
         let answered = self.home_view.iter().flat_map(|home| &home.sections).flat_map(|section| &section.items)
             .filter(|item| matches!(item, alondra_view_model::Item::Card(card) if self.optimistic.hides(&Key(card.id.clone()))))
             .count();
-        self.view_status
-            .as_ref()
+        self.home_view.as_ref().map(|home| &home.status).or(self.view_status.as_ref())
             .and_then(|s| s.counts.iter().find(|c| c.id == "inbox"))
             .map_or_else(|| self.inbox_count(), |c| (c.value as usize).saturating_sub(answered))
     }
@@ -52,8 +51,14 @@ impl App {
         if self.sel.as_ref() != Some(&keys[idx]) {
             self.detail_scroll = 0;
         }
+        self.sel = Some(keys[idx].clone());
+        if let Some(view) = self.selected_view_key() {
+            self.refused.ask_again(&view);
+        }
         self.sel_idx = idx;
         self.card_menu = None;
+        self.kept_detail = None;
+        self.leave_pages_loading();
         self.sel = Some(keys[idx].clone());
         self.settle_until = 0;
     }
@@ -69,10 +74,8 @@ impl App {
             return false;
         };
         if !self.open_sections.remove(&id) {
-            if !self.section_pages.contains_key(&id) {
-                self.load_section(&id);
-            }
-            self.open_sections.insert(id);
+            self.open_sections.insert(id.clone());
+            self.group_opened(&id);
         }
         true
     }
@@ -103,6 +106,8 @@ impl App {
                     self.detail_view.total,
                 )
             }
+            Cmd::Move(Motion::Down) if self.down_into_next_page() => {}
+            Cmd::Move(Motion::Bottom) if self.bottom_after_pages() => {}
             Cmd::Move(Motion::Down) => self.move_inbox(i + 1),
             Cmd::Move(Motion::Up) => self.move_inbox(i - 1),
             Cmd::Move(Motion::Top) => self.move_inbox(0),
@@ -411,6 +416,7 @@ impl App {
                         acting: Some(acting.clone()),
                         review: None,
                         secret: *secret,
+                        fields: self.fields_of(action),
                     },
                     "",
                 );
@@ -422,6 +428,16 @@ impl App {
             }
         }
         Flow::Go
+    }
+
+    /// What a request for a change is about: the node selected on the map, by its id and its title.
+    fn fields_of(&self, action: &alondra_view_model::Action) -> std::collections::BTreeMap<String, String> {
+        use alondra_view_model::action_id::{ActionId, Verb};
+        let asks = ActionId::parse(&action.id).is_ok_and(|id| id.verb == Verb::RequestedChange && id.extra.as_deref() == Some("ask"));
+        let Some(shell) = self.shell.as_ref().filter(|_| asks) else { return Default::default() };
+        let Some(view) = self.card_view.as_ref().filter(|view| view.key == shell.key) else { return Default::default() };
+        let node = shell.map(view).and_then(|map| shell.map.node(map));
+        node.map(|node| [("element".to_owned(), node.id.clone()), ("title".to_owned(), node.title.clone())].into()).unwrap_or_default()
     }
 
     /// What the user wrote on the open card, which goes with the option they press: the comments

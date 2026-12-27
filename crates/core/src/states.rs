@@ -329,7 +329,7 @@ pub fn limbo(view: &View, now: Millis) -> Vec<(String, &'static str)> {
 
 /// The user typed the node's last prompt in its own terminal or through Remote Control: they
 /// are talking with it and have its answer on screen. What Alondra, a plugin or Claude Code
-/// submitted, and a prompt whose origin no mod reported, do not count.
+/// submitted, and a prompt whose origin nothing reported, do not count.
 pub fn talking_with_user(node: &Node) -> bool {
     node.last_prompt_origin.is_some_and(PromptOrigin::is_user)
 }

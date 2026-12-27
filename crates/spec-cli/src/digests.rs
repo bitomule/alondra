@@ -1,3 +1,4 @@
+// implements: spec-cli
 //! The SHA-256 of each git object a command hashed, remembered in the clone's common git dir so a
 //! file git sees unchanged is not read again by a later command, in any worktree of the clone.
 use std::collections::HashMap;

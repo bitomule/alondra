@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:result-1",
   "client": "ios",
-  "version": "v8bb2bdbe6d8bc944",
+  "version": "vfe4a5172ce3a15e0",
   "cursor": "cursor-1",
   "title": "Approve the plan to index Redraft's whole library",
   "status": {
-    "version": "vf1c96c998084e482",
+    "version": "v68ed4a56515843e6",
     "summary": "1 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -43,17 +43,12 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "id": "queued",
+        "label": "queued",
         "value": 0
       }
     ],
@@ -74,7 +69,7 @@
           "kind": "review",
           "need": "Review the plan",
           "title_is_separate": true,
-          "why": "The research found it viable. Approving it creates the tasks that build it; the report is beside it.",
+          "why": "The research found it viable. Approving it creates the tasks that build it; the report is beside it.\n\nMeasurements in docs/measurements.md\n\n- Store each photo's feature print in Core Data\n- Index changes in the background\n- Show indexing progress on the home screen",
           "meta": "Redraft: analyse the whole library at once",
           "content_row": {
             "kind": "plan",
@@ -112,7 +107,7 @@
             "tone": "accent"
           },
           "title": "Approve the plan to index Redraft's whole library",
-          "subtitle": "The research found it viable. Approving it creates the tasks that build it; the report is beside it.",
+          "subtitle": "The research found it viable. Approving it creates the tasks that build it; the report is beside it.\n\nMeasurements in docs/measurements.md\n\n- Store each photo's feature print in Core Data\n- Index changes in the background\n- Show indexing progress on the home screen",
           "context": [
             {
               "icon": "task",

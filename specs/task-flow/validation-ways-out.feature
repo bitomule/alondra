@@ -19,7 +19,7 @@ Feature: A round of validation always has a way out
   already recorded without reading the commit again, so an unread commit would stay unread on
   every send.
 
-  @id:follows-a-merge-of-the-base
+  @id:follows-a-merge-of-the-base @unit
   Scenario: The round follows a commit that brings in its base
     Given a task in stages whose round 1 validates commit "c1", which forked from "main" at "b1"
     And "main" moved to "b2", which changed "crates/billing/src/money.rs" and with it the fingerprint of "billing/unit"
@@ -29,7 +29,7 @@ Feature: A round of validation always has a way out
     And the record holds the fingerprint of "billing/unit" on "c2"
     And the commit the implementer handed over is still "c1"
 
-  @id:own-change-is-not-followed
+  @id:own-change-is-not-followed @unit
   Scenario: A commit with a change of the validator's own is not followed
     Given a task in stages whose round 1 validates commit "c1", which forked from "main" at "b1"
     And "main" moved to "b2", which changed "crates/billing/src/money.rs"
@@ -38,7 +38,7 @@ Feature: A round of validation always has a way out
     Then round 1 still validates "c1"
     And the record holds the fingerprint of "billing/unit" on "c1"
 
-  @id:merged-work-is-delivered
+  @id:merged-work-is-delivered @unit
   Scenario: A validator that merged its base delivers the merged commit
     Given a task in stages whose validator took round 1 on the implementer's commit of pull request #7
     And "main" moved on with a commit that changed the fingerprint of the suite "billing/unit"
@@ -48,7 +48,7 @@ Feature: A round of validation always has a way out
     Then the delivery is accepted
     And the task waits for the user's review
 
-  @id:answered-card-does-not-hold
+  @id:answered-card-does-not-hold @unit
   Scenario: A card the user already answered does not refuse the next end of the round
     Given a task in stages whose round 1 two validators ended without running all of it
     And the user answered the card that asked how the task goes on with "Validate again"
@@ -59,7 +59,7 @@ Feature: A round of validation always has a way out
     And the task hands over to a new implementer
     And no new card asks the user how the task goes on
 
-  @id:own-round-left-unfinished
+  @id:own-round-left-unfinished @unit
   Scenario: A round its own agent left unfinished does not hold the delivery
     Given a task without stages whose agent ended its round 1 with "end_validation" before running all of it
     And the spec engine lists nothing to validate on the agent's commit, so "ready_for_validation" is refused with "nothing_to_validate"
@@ -67,7 +67,7 @@ Feature: A round of validation always has a way out
     Then the delivery is accepted
     And the task waits for the user's review
 
-  @id:round-no-validator-takes
+  @id:round-no-validator-takes @unit
   Scenario: A stored round no validator will take does not hold the delivery
     Given a task in stages whose round 1 was stored waiting for a validator
     And the task's current agent is its implementer and no change of role to a validator is pending
@@ -76,14 +76,14 @@ Feature: A round of validation always has a way out
     Then the delivery is accepted
     And the task waits for the user's review
 
-  @id:coming-validator-holds
+  @id:coming-validator-holds @unit
   Scenario: A round a validator is coming for still holds the delivery
     Given a task in stages whose implementer called "ready_for_validation" on its commit
     And no validator has started yet
     When the implementer presents its final result
     Then the result is refused with "validation_open"
 
-  @id:used-delivery-id
+  @id:used-delivery-id @unit
   Scenario: A delivery sent with the id of a card already stored is refused at once
     Given a task whose delivery "result-1" Alondra stored and then withdrew
     And the agent's new commit has no reading yet

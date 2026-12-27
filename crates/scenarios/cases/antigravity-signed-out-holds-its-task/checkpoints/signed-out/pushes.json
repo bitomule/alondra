@@ -29,7 +29,7 @@
       },
       "aps": {
         "alert": {
-          "body": "Antigravity refused this task's account before taking its input: it is not signed in, or its key was refused. Sign in with the command Accounts shows for it, or set its key, then…",
+          "body": "Add the CSV export — Antigravity refused this task's account before taking its input: it is not signed in, or its key was refused. Sign in with the command Accounts shows for it,…",
           "title": "Sign in to Antigravity outside Alondra"
         },
         "badge": 1,

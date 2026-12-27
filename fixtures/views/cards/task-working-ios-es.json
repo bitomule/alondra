@@ -4,11 +4,11 @@
   "view": "task",
   "key": "task:t-1",
   "client": "ios",
-  "version": "vae906e703a46a6cd",
+  "version": "vf4a11c5fdadedb55",
   "cursor": "cursor-1",
   "title": "Build a feature",
   "status": {
-    "version": "vd0932136e8ce983a",
+    "version": "v597fab695bef1a98",
     "summary": "1 tarea trabajando",
     "summary_parts": [
       {
@@ -37,17 +37,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],
@@ -410,7 +405,7 @@
             },
             {
               "label": "Modelo",
-              "value": "Opus"
+              "value": "Claude · Opus 5.5"
             }
           ]
         }

@@ -10,8 +10,7 @@ the nodes already at work may still take, plus a line of 5 GB. What a node may t
 of the peaks its project's earlier nodes took, measured from the Mac's own samples of the disk and
 never under 1 GB. A project measured fewer than three times uses the average of the projects measured
 enough, or its own if larger; before any project is measured enough, 8 GB. It is a minimum, not the
-worst case: most nodes read, write and run commands without building. A node at work reserves its
-estimate less what it already took, and a task counts one estimate however many times it starts,
+worst case: most nodes read, write and run commands without building. A task counts one estimate however many times it starts,
 resumes or hands over to another stage. When the estimates fall short and the disk drops under its
 floor, the next turns of the nodes at work wait for room.
 
@@ -41,7 +40,7 @@ volume that cannot be read, is not mounted, is read-only or is on the network is
 never stops the queue. A watched volume is low under the same lines as the Mac's own disk, and once
 low it needs the same margin to recover. It holds only the tasks that write to it, which wait behind
 the others, and the node of a task that waited for the disk comes back only once it has room. Nodes
-already at work go on, and Alondra deletes no build output.
+already at work go on.
 
 ## Which disk is full
 <!-- section: disk-gate.build-volume-shown-overview explains: disk-gate.build-volume-shown -->

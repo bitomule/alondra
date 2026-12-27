@@ -1,3 +1,4 @@
+// implements: worktree-volume
 #![forbid(unsafe_code)]
 //! Claude through the shared host transport: what its Agent SDK host runs and declares, and the
 //! translation of Claude's messages and decisions.
@@ -7,6 +8,7 @@ mod decision;
 mod mcp;
 mod normalizer;
 mod said;
+mod session_folders;
 mod session_worktrees;
 
 pub use agent::{Claude, capabilities, wire};
@@ -15,9 +17,9 @@ pub use alondra_provider_host::{
     Retained, answered_by_event, answered_control, conversation_session,
 };
 pub use context::{context_event, sdk_message};
-pub use mcp::{ClaudeMcpServers, mcp_traits};
+pub use mcp::{CONNECTORS_PAGE, ClaudeMcpServers, mcp_traits};
 pub use normalizer::background_left;
-pub use session_worktrees::SubagentNotes;
+pub use session_worktrees::{SubagentNotes, follow_conversations};
 
 /// Opaque technical worker. The application owns SQL, policy and publication.
 /// Configuration alone creates no host, SDK query or native process.

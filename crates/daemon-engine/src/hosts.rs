@@ -31,6 +31,14 @@ impl Hosts<'_> {
         self.port.owns(self.domain, agent)
     }
 
+    pub fn node_groups_by_agent(&self) -> Vec<(AgentId, i32)> {
+        self.port.node_groups_by_agent(self.domain)
+    }
+
+    pub fn recover_blocked(&self, task: TaskId, agent: AgentId, host: alondra_process_group::Member, message: &'static str) -> bool {
+        self.port.recover_blocked(self.domain, task, agent, host, message)
+    }
+
     pub fn node_footprints(&self) -> std::io::Result<std::collections::BTreeMap<AgentId, u64>> {
         self.port.node_footprints(self.domain)
     }

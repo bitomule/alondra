@@ -21,7 +21,7 @@ Feature: A branch whose only conflicts are derived files is brought up to date w
     Given a repository whose remote branch "main" and task branch "task" both changed since they forked
     And the task's worktree is clean and at the head the remote holds for "task"
 
-  @id:merge-joins-the-ledger
+  @id:merge-joins-the-ledger @unit
   Scenario: With the merge setting the branch gets one merge commit holding the joined ledger entry
     Given the setting to update a branch with its base is "merge"
     And the repository's "alondra.toml" has "format = 2"
@@ -34,7 +34,7 @@ Feature: A branch whose only conflicts are derived files is brought up to date w
     And in that commit "crates/billing/src/lib.rs" holds the text it had on "task"
     And the task's worktree is clean and at that commit
 
-  @id:format-1-takes-the-base-version
+  @id:format-1-takes-the-base-version @unit
   Scenario: In a project of format 1 a ledger entry both sides changed takes the base's version
     Given the setting to update a branch with its base is "merge"
     And the repository's "alondra.toml" has "format = 1"
@@ -47,7 +47,7 @@ Feature: A branch whose only conflicts are derived files is brought up to date w
     And in that commit "crates/billing/src/lib.rs" holds the text it had on "task"
     And the task's worktree is clean and at that commit
 
-  @id:merge-takes-the-base-version
+  @id:merge-takes-the-base-version @unit
   Scenario: With the merge setting a derived file outside the ledger takes the base's version
     Given the setting to update a branch with its base is "merge"
     And the ".gitattributes" of "main" holds the line ".checks/records/** alondra-derived"
@@ -59,7 +59,7 @@ Feature: A branch whose only conflicts are derived files is brought up to date w
     And in that commit "crates/billing/src/lib.rs" holds the text it had on "task"
     And the task's worktree is clean and at that commit
 
-  @id:rebase-replays-the-task-commits
+  @id:rebase-replays-the-task-commits @unit
   Scenario: With the rebase setting the task's commits are replayed on the base with the joined ledger entries
     Given the setting to update a branch with its base is "rebase"
     And the repository's "alondra.toml" has "format = 2"
@@ -73,17 +73,17 @@ Feature: A branch whose only conflicts are derived files is brought up to date w
     And in the new head "crates/billing/src/lib.rs" holds the text it had on "task"
     And the task's worktree is clean and at the new head
 
-  @id:entries-git-merged-are-joined
+  @id:entries-git-merged-are-joined @unit
   Scenario: A ledger entry git could merge line by line is still joined by the engine
     Given the setting to update a branch with its base is "merge"
     And the repository's "alondra.toml" has "format = 2"
     And at the fork "specs/ledger/billing/scenarios/billing.partial/part.toml" holds no record
-    And "main" added an "[[adequate]]" record at "sha256:<A>" met to it and "task" added a "[[judged]]" record at "sha256:<J>" met with its evidence
+    And "main" added an "[ [adequate] ]" record at "sha256:<A>" met to it and "task" added a "[ [judged] ]" record at "sha256:<J>" met with its evidence
     When Alondra brings "task" up to date with "main"
-    Then in the new head of "task" the entry holds the "[[adequate]]" record "sha256:<A>" and the "[[judged]]" record "sha256:<J>" with its evidence, each once
+    Then in the new head of "task" the entry holds the "[ [adequate] ]" record "sha256:<A>" and the "[ [judged] ]" record "sha256:<J>" with its evidence, each once
     And the entry holds the bytes the engine writes for that join
 
-  @id:additions-on-both-sides-join
+  @id:additions-on-both-sides-join @unit
   Scenario: A ledger entry added on both sides is joined
     Given the setting to update a branch with its base is "merge"
     And the repository's "alondra.toml" has "format = 2"
@@ -91,7 +91,7 @@ Feature: A branch whose only conflicts are derived files is brought up to date w
     When Alondra brings "task" up to date with "main"
     Then in the new head of "task" "specs/ledger/reference/billing.toml" holds the records "sha256:<T>" then "sha256:<M>"
 
-  @id:unreadable-entry-takes-the-base-version
+  @id:unreadable-entry-takes-the-base-version @unit
   Scenario: A ledger entry the engine cannot read on one side takes the base's version
     Given the setting to update a branch with its base is "merge"
     And "main" recorded "specs/ledger/billing/suites/unit.toml" as inputs = ["sha256:<M>"]
@@ -100,7 +100,7 @@ Feature: A branch whose only conflicts are derived files is brought up to date w
     Then the remote "task" is at a new commit whose parents are the old head of "task" and the head of "main"
     And in that commit "specs/ledger/billing/suites/unit.toml" holds the text it has on "main"
 
-  @id:rebase-after-merged-base-takes-a-merge-commit
+  @id:rebase-after-merged-base-takes-a-merge-commit @unit
   Scenario: With the rebase setting a branch that already merged its base is brought up to date with a merge commit
     Given the setting to update a branch with its base is "rebase"
     And the repository's "alondra.toml" has "format = 2"
@@ -113,7 +113,7 @@ Feature: A branch whose only conflicts are derived files is brought up to date w
     And in that commit "specs/ledger/billing/suites/unit.toml" holds inputs = ["sha256:<T>", "sha256:<M>", "sha256:<F>"] and a line break
     And in that commit "crates/billing/src/lib.rs" holds the text settled by hand in the merge commit
 
-  @id:deletions-and-additions-end-as-the-base
+  @id:deletions-and-additions-end-as-the-base @unit
   Scenario: A ledger entry deleted by the base, or a derived file outside the ledger added on both sides, ends as the base has it
     Given the setting to update a branch with its base is "merge"
     And the ".gitattributes" of "main" holds the line ".checks/records/** alondra-derived"
@@ -123,19 +123,19 @@ Feature: A branch whose only conflicts are derived files is brought up to date w
     Then the new head of "task" has no file "specs/ledger/billing/scenarios/billing.partial/part.toml"
     And in the new head ".checks/records/lint" holds the text it has on "main"
 
-  @id:task-deletions-stay-deleted
+  @id:task-deletions-stay-deleted @unit
   Scenario: With the merge setting a ledger entry the task's own commits deleted stays deleted
     Given the setting to update a branch with its base is "merge"
     And the repository's "alondra.toml" has "format = 2"
     And "task" has a commit that deleted "specs/ledger/billing/suites/unit.toml"
     And "main" changed "specs/ledger/billing/suites/unit.toml" after the fork
-    And at the fork "specs/ledger/billing/scenarios/billing.partial/part.toml" holds an "[[adequate]]" record at "sha256:<F>" met
-    And "main" added an "[[adequate]]" record at "sha256:<M>" met to it and "task" one at "sha256:<T>" met
+    And at the fork "specs/ledger/billing/scenarios/billing.partial/part.toml" holds an "[ [adequate] ]" record at "sha256:<F>" met
+    And "main" added an "[ [adequate] ]" record at "sha256:<M>" met to it and "task" one at "sha256:<T>" met
     When Alondra brings "task" up to date with "main"
     Then the new head of "task" has no file "specs/ledger/billing/suites/unit.toml"
-    And in the new head the scenario entry holds the "[[adequate]]" records "sha256:<T>", "sha256:<M>" and "sha256:<F>", in that order
+    And in the new head the scenario entry holds the "[ [adequate] ]" records "sha256:<T>", "sha256:<M>" and "sha256:<F>", in that order
 
-  @id:task-deletions-stay-deleted-on-rebase
+  @id:task-deletions-stay-deleted-on-rebase @unit
   Scenario: With the rebase setting a ledger entry a replayed commit deleted stays deleted
     Given the setting to update a branch with its base is "rebase"
     And "task" has a commit that deleted "specs/ledger/billing/suites/unit.toml"
@@ -143,14 +143,14 @@ Feature: A branch whose only conflicts are derived files is brought up to date w
     When Alondra brings "task" up to date with "main"
     Then the new head of "task" has no file "specs/ledger/billing/suites/unit.toml"
 
-  @id:declared-in-gitattributes
+  @id:declared-in-gitattributes @unit
   Scenario: A path the base marks as derived in its .gitattributes is taken from the base too
     Given the ".gitattributes" of "main" holds the line ".checks/records/** alondra-derived"
     And "main" and "task" each changed ".checks/records/build" in a different way
     When Alondra brings "task" up to date with "main"
     Then in the new head of "task" ".checks/records/build" holds the text it has on "main"
 
-  @id:branch-cannot-declare-itself
+  @id:branch-cannot-declare-itself @unit
   Scenario: A declaration made only on the task branch does not count
     Given the ".gitattributes" of "task" holds the line "crates/** alondra-derived" and that of "main" does not
     And "main" and "task" each changed "crates/billing/src/lib.rs" in a different way
@@ -158,7 +158,7 @@ Feature: A branch whose only conflicts are derived files is brought up to date w
     Then the files reported as conflicting are exactly "crates/billing/src/lib.rs"
     And the remote "task", the local branch and the worktree stay at the old head of "task"
 
-  @id:real-conflict-changes-nothing
+  @id:real-conflict-changes-nothing @unit
   Scenario: A conflict outside derived files leaves the branch as it was
     Given "main" and "task" each changed "specs/ledger/billing/suites/unit.toml" in a different way
     And "main" and "task" each changed "crates/billing/src/lib.rs" in a different way
@@ -167,7 +167,7 @@ Feature: A branch whose only conflicts are derived files is brought up to date w
     And the remote "task", the local branch and the worktree stay at the old head of "task"
     And the worktree holds no file that git reports as unmerged
 
-  @id:dirty-worktree-changes-nothing
+  @id:dirty-worktree-changes-nothing @unit
   Scenario: A worktree with uncommitted changes is left alone
     Given "main" and "task" each changed "specs/ledger/billing/suites/unit.toml" in a different way
     And the task's worktree has an uncommitted change to "README.md"
@@ -175,7 +175,7 @@ Feature: A branch whose only conflicts are derived files is brought up to date w
     Then the reason given is "the worktree has uncommitted changes"
     And the remote "task" stays at its old head and "README.md" keeps the uncommitted change
 
-  @id:worktree-elsewhere-changes-nothing
+  @id:worktree-elsewhere-changes-nothing @unit
   Scenario: A worktree at another commit than the pull request's head is left alone
     Given "main" and "task" each changed "specs/ledger/billing/suites/unit.toml" in a different way
     And the task's worktree holds a commit the remote "task" does not have
@@ -183,7 +183,7 @@ Feature: A branch whose only conflicts are derived files is brought up to date w
     Then the reason given is "the worktree is not at the pull request's head"
     And the remote "task" and the worktree stay where they were
 
-  @id:moved-branch-is-never-overwritten
+  @id:moved-branch-is-never-overwritten @unit
   Scenario: A remote branch that moved meanwhile is never overwritten
     Given "main" and "task" each changed "specs/ledger/billing/suites/unit.toml" in a different way
     And Alondra built the update of "task"

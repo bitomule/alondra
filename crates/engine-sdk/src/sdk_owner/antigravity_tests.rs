@@ -8,7 +8,10 @@ use alondra_antigravity_host_model::{ACP_SESSION, ANSWER, Turns};
 use alondra_core::accounts::{AccountId, AccountKey, Provider};
 use alondra_core::antigravity_account::Access;
 use alondra_domain::ActivityView;
-use alondra_domain_model::{Command, LifecycleRecord, TaskId};
+use alondra_domain_model::{Command, InteractionId, LifecycleRecord, TaskId};
+use alondra_engine_kernel::domain_runtime::DomainRuntime;
+use serde_json::Value;
+use std::sync::atomic::Ordering;
 use fixtures::*;
 use alondra_daemon_engine_model::LaunchOptions;
 use alondra_engine_ports::hosts::Launch;
@@ -47,7 +50,7 @@ fn turns_started(slice: &Slice) -> usize {
     slice.domain.read().state().lifecycle_journal[&TaskId::from(TASK)].iter().filter(|record| matches!(record, LifecycleRecord::TurnStarted { .. })).count()
 }
 
-// spec: antigravity.nodes/turn-through-host-and-agy
+// spec: antigravity/nodes/turn-through-host-and-agy [unit]
 #[test]
 fn a_node_on_the_default_google_account_runs_its_turn_through_the_host() {
     let slice = Slice::new(&default_account(), Access::Google);
@@ -73,7 +76,7 @@ fn a_node_on_the_default_google_account_runs_its_turn_through_the_host() {
 
 /// An API key reaches the host only as the path of its account's key file: nothing the daemon
 /// sends holds it, and no file but that one under Alondra's home.
-// spec: antigravity.nodes/key-reaches-only-its-agy
+// spec: antigravity/nodes/key-reaches-only-its-agy [unit]
 #[test]
 fn an_api_key_accounts_key_reaches_the_host_only_through_its_key_file() {
     let slice = Slice::new(&studio(), Access::ApiKey);
@@ -97,7 +100,7 @@ fn key_digest(key: &str) -> serde_json::Value {
     serde_json::Value::String(sha2::Sha256::digest(key.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-// spec: antigravity.nodes/interrupt-cancels-the-prompt
+// spec: antigravity/nodes/interrupt-cancels-the-prompt [unit]
 #[test]
 fn interrupting_a_node_cancels_its_prompt_and_ends_its_turn() {
     let (slice, mut driver) = working(&default_account(), Access::Google);
@@ -109,7 +112,7 @@ fn interrupting_a_node_cancels_its_prompt_and_ends_its_turn() {
     driver.stop().unwrap();
 }
 
-// spec: antigravity.nodes/force-stop-ends-host-and-agy
+// spec: antigravity/nodes/force-stop-ends-host-and-agy [unit]
 #[test]
 fn stopping_a_node_ends_its_host() {
     let (slice, mut driver) = working(&default_account(), Access::Google);
@@ -121,7 +124,7 @@ fn stopping_a_node_ends_its_host() {
     assert_eq!(slice.hosts.live(), Vec::<PathBuf>::new(), "the node holds no host afterwards");
 }
 
-// spec: antigravity.nodes/restarted-daemon-adopts-the-host
+// spec: antigravity/nodes/restarted-daemon-adopts-the-host [unit]
 #[test]
 fn a_restarted_daemon_takes_over_the_running_host() {
     let (slice, driver) = working(&default_account(), Access::Google);
@@ -139,7 +142,7 @@ fn a_restarted_daemon_takes_over_the_running_host() {
     adopted.stop().unwrap();
 }
 
-// spec: antigravity.nodes/dead-agy-resumes-the-session
+// spec: antigravity/nodes/dead-agy-resumes-the-session [unit]
 #[test]
 fn a_node_whose_host_ended_mid_turn_goes_on_with_a_new_host() {
     let (slice, mut driver) = working(&default_account(), Access::Google);
@@ -160,7 +163,7 @@ fn a_node_whose_host_ended_mid_turn_goes_on_with_a_new_host() {
 /// The key goes while a node of the account works: the host that replaces the one that ended is
 /// handed the turn's input and refuses it as signed out, as the real host does for an account
 /// without its key file.
-// spec: antigravity.nodes/removed-key-starts-no-later-agy
+// spec: antigravity/nodes/removed-key-starts-no-later-agy [unit]
 #[test]
 fn after_a_key_is_removed_no_later_host_of_the_account_runs_a_turn() {
     let (slice, mut driver) = working(&studio(), Access::ApiKey);
@@ -185,7 +188,7 @@ fn after_a_key_is_removed_no_later_host_of_the_account_runs_a_turn() {
     assert!(!file.exists());
 }
 
-// spec: antigravity.models/unoffered-level-refuses-the-launch
+// spec: antigravity/models/unoffered-level-refuses-the-launch [unit]
 #[test]
 fn a_launch_whose_model_does_not_offer_the_asked_level_is_refused_before_any_host() {
     let slice = Slice::new(&default_account(), Access::Google);
@@ -241,14 +244,190 @@ fn a_session_agy_forgot_starts_with_the_handoff(event: Forgotten) {
     next.stop().unwrap();
 }
 
-// spec: antigravity.sessions/a-session-agy-forgot-starts-with-the-handoff
+// spec: antigravity/sessions/a-session-agy-forgot-starts-with-the-handoff [unit]
 #[test]
 fn a_session_agy_forgot_after_its_host_died_starts_with_the_handoff() {
     a_session_agy_forgot_starts_with_the_handoff(Forgotten::HostDied);
 }
 
-// spec: antigravity.sessions/a-session-agy-forgot-starts-with-the-handoff
+// spec: antigravity/sessions/a-session-agy-forgot-starts-with-the-handoff [unit]
 #[test]
 fn a_session_agy_forgot_after_a_new_daemon_took_over_starts_with_the_handoff() {
     a_session_agy_forgot_starts_with_the_handoff(Forgotten::NewDaemonTookOver);
+}
+
+/// What the daemon and the host accept as a host's startup data.
+const STARTUP_DATA_LIMIT: usize = 64 * 1024;
+
+fn task_folder(slice: &Slice) -> PathBuf {
+    slice.home.join("files/tasks").join(TASK)
+}
+
+/// The first prompt of the session agy opens after it forgot the one of a node that answered
+/// `answer`, and the slice whose task's folder holds the files it names.
+fn forgotten_session_first_prompt(request: &str, answer: &str) -> (Slice, String) {
+    let slice = Slice::with_request(&default_account(), Access::Google, request);
+    slice.model.lack_system_prompt();
+    slice.model.forget_sessions();
+    slice.model.set_answer(answer);
+    let mut driver = slice.launch(&default_account());
+    slice.drive_until(&mut driver, |slice, _| turns_started(slice) >= 1 && lifecycle(&*slice.domain).activity() != ActivityView::Working);
+    slice.model.kill_native(host_process(&driver));
+    until_host_ended(&mut driver);
+    let mut next = driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).unwrap();
+    slice.drive_until(&mut next, |slice, _| slice.model.prompts().len() >= 2);
+    let first = slice.model.prompts()[1].clone();
+    next.stop().unwrap();
+    (slice, first)
+}
+
+// spec: antigravity/sessions/a-large-task-starts-after-agy-forgot [unit]
+#[test]
+fn a_task_with_a_long_history_starts_its_host_after_agy_forgot_its_session() {
+    let line = "Every change of the year, one by one. ";
+    let request = format!("Write the release notes. {}", line.repeat(600_000 / line.len() + 1));
+    let draft = "The notes so far list each change in detail. ";
+    let answer = format!("{}END OF THE FIRST DRAFT", draft.repeat(600_000 / draft.len() + 1));
+    let (slice, first) = forgotten_session_first_prompt(&request, &answer);
+    let handoff = &first[first.find("Alondra task context").unwrap()..first.find("Your turn ended without a result").unwrap()];
+    assert!(handoff.len() < STARTUP_DATA_LIMIT, "the handoff fits the host's startup data: {} bytes", handoff.len());
+    let records = std::fs::read_to_string(task_folder(&slice).join("task-records.md")).unwrap();
+    assert!(records.contains(&request), "the file of the task's records holds all of its records");
+    assert!(handoff.contains("END OF THE FIRST DRAFT") && handoff.len() < 3_000 * 3 + 4_096, "the handoff keeps only the end of the last answer: {} bytes", handoff.len());
+}
+
+// spec: antigravity/sessions/the-handoff-files-are-private [unit]
+#[test]
+fn the_files_the_handoff_names_are_readable_only_by_the_macs_user() {
+    use std::os::unix::fs::PermissionsExt;
+    let (slice, first) = forgotten_session_first_prompt("Write the release notes", "First draft of the notes written");
+    let folder = task_folder(&slice);
+    assert!(first.contains(&folder.join("task-records.md").display().to_string()), "{first}");
+    assert!(folder.join("task-records.md").is_file(), "the records file is written before the host starts");
+    assert_eq!(std::fs::metadata(&folder).unwrap().permissions().mode() & 0o777, 0o700);
+}
+
+fn account_state(domain: &DomainRuntime, account: &AccountId) -> alondra_core::accounts::AccountState {
+    domain.state().unwrap().accounts.iter().find(|status| status.provider == Provider::Antigravity && status.id == *account).unwrap().state
+}
+
+fn tools_card(domain: &DomainRuntime) -> Option<InteractionId> {
+    crate::sdk_owner::fixtures::open_card(domain, alondra_domain_model::TOOLS_BLOCKED_PREFIX).map(|card| card.id)
+}
+
+fn turn_ended(domain: &DomainRuntime, turns: usize) -> bool {
+    super::codex_tests::turns_started(domain) >= turns && lifecycle(domain).activity() != ActivityView::Working
+}
+
+// spec: antigravity/nodes/blocked-tools-hold-the-task-and-the-account [unit]
+// spec: antigravity/nodes/trying-again-gives-the-account-back [unit]
+#[test]
+fn an_agy_without_alondras_tools_stops_its_task_until_another_agy_starts_them() {
+    let slice = Slice::new(&default_account(), Access::Google);
+    slice.tools_from.store(2, Ordering::SeqCst);
+    let mut driver = slice.launch(&default_account());
+    slice.drive_until(&mut driver, |slice, _| tools_card(&slice.domain).is_some());
+    assert_eq!(account_state(&slice.domain, &default_account()), alondra_core::accounts::AccountState::PolicyRefused);
+    assert_eq!(slice.model.prompts().len(), 1, "nothing is tried again by itself");
+    crate::sdk_owner::fixtures::answer(&slice.domain, &tools_card(&slice.domain).unwrap(), alondra_domain_model::TRY_TOOLS_AGAIN);
+    slice.drive_until(&mut driver, |_, driver| driver.host_to_replace());
+    let mut again = driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).unwrap();
+    slice.drive_until(&mut again, |slice, _| turn_ended(&slice.domain, 2));
+    assert_eq!(tools_card(&slice.domain), None);
+    assert_eq!(account_state(&slice.domain, &default_account()), alondra_core::accounts::AccountState::SignedIn);
+    let sessions = slice.model.sessions();
+    assert_eq!((sessions[1]["session"].as_str(), sessions[1]["resumed"].as_bool()), (Some(ACP_SESSION), Some(true)), "the task goes on in the same session");
+    assert_eq!(slice.model.starts().len(), 2);
+    again.stop().unwrap();
+}
+
+// spec: antigravity/nodes/late-notice-lifts-the-hold [unit]
+#[test]
+fn tools_that_start_after_the_turn_ended_send_the_task_on_in_the_same_agy() {
+    let slice = Slice::new(&default_account(), Access::Google);
+    slice.tools_from.store(usize::MAX, Ordering::SeqCst);
+    let mut driver = slice.launch(&default_account());
+    slice.drive_until(&mut driver, |slice, _| tools_card(&slice.domain).is_some());
+    slice.tools_started(&slice.domain);
+    assert_eq!(tools_card(&slice.domain), None, "the card is withdrawn");
+    slice.drive_until(&mut driver, |slice, _| turn_ended(&slice.domain, 2));
+    assert_eq!(tools_card(&slice.domain), None, "and does not come back");
+    assert_eq!(slice.model.starts().len(), 1, "the agy that started them late goes on");
+    driver.stop().unwrap();
+}
+
+// spec: antigravity/nodes/notice-survives-a-restart [unit]
+#[test]
+fn a_new_daemon_that_adopts_an_agy_with_its_tools_never_stops_the_task_for_them() {
+    let slice = Slice::new(&default_account(), Access::Google);
+    let mut driver = slice.launch(&default_account());
+    slice.drive_until(&mut driver, |slice, _| turn_ended(&slice.domain, 1));
+    drop(driver);
+    let restarted = slice.restart();
+    let mut adopted = crate::sdk_owner::adopt(restarted.clone(), &slice.backend, TASK.into(), Some(&slice.plugin)).unwrap();
+    slice.tools_from.store(usize::MAX, Ordering::SeqCst);
+    slice.drive_until(&mut adopted, |_, _| turn_ended(&restarted, 2));
+    assert_eq!(tools_card(&restarted), None);
+    assert_ne!(account_state(&restarted, &default_account()), alondra_core::accounts::AccountState::PolicyRefused);
+    assert_eq!(slice.model.starts().len(), 1, "the new daemon drives the agy that had them");
+    adopted.stop().unwrap();
+}
+
+/// Google refuses the account's key during a turn: the task waits on the sign-in card, and once
+/// another key is saved and the user presses «I signed in», a new agy gets that key.
+// spec: antigravity/signed-out/a-key-refused-during-a-turn-holds-the-task [unit]
+// spec: antigravity/signed-out/new-key-lets-the-task-go-on [unit]
+#[test]
+fn a_task_whose_key_google_refused_goes_on_in_a_new_agy_with_the_next_key() {
+    const NEXT: &str = "AIza-fixture-key-google-takes";
+    let slice = Slice::new(&studio(), Access::ApiKey);
+    let account = AccountKey::new(Provider::Antigravity, studio());
+    slice.model.set_turns(Turns::KeyRefusedUnless(NEXT));
+    let mut driver = slice.launch(&studio());
+    let held = |slice: &Slice| slice.domain.state().unwrap().claude_held().into_iter().map(|held| held.hold).collect::<Vec<_>>();
+    slice.drive_until(&mut driver, |slice, _| !held(slice).is_empty());
+    assert_eq!(held(&slice), [alondra_domain_model::ProviderHold::SignedOut]);
+    assert_eq!(account_state(&slice.domain, &studio()), alondra_core::accounts::AccountState::SignedOut);
+    let secret = alondra_core::antigravity_account::Secret::new(NEXT.into());
+    alondra_daemon_engine::accounts::set_credential_authorized(&*slice.domain, &slice.home, &user(), &account, Some(secret), || Ok(())).unwrap();
+    let state = slice.domain.state().unwrap();
+    let mut accounts = state.accounts.clone();
+    for status in &mut accounts { status.state = alondra_core::accounts::AccountState::SignedIn; }
+    slice.run(&system(), "the-new-key-checks", Command::RecordAccounts { accounts, reserve: state.account_reserve });
+    let card = slice.domain.state().unwrap().claude_held()[0].card.clone();
+    crate::sdk_owner::fixtures::answer(&slice.domain, &card, alondra_domain_model::SIGNED_IN);
+    slice.drive_until(&mut driver, |_, driver| driver.host_to_replace());
+    let mut next = driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).unwrap();
+    slice.drive_until(&mut next, |slice, _| turn_ended(&slice.domain, 2));
+    let keys: Vec<Value> = slice.model.starts().iter().map(|start| start["gemini_key_sha256"].clone()).collect();
+    assert_eq!(keys, [key_digest(KEY), key_digest(NEXT)], "the new agy got the new key");
+    assert!(held(&slice).is_empty());
+    assert_eq!(account_state(&slice.domain, &studio()), alondra_core::accounts::AccountState::SignedIn);
+    next.stop().unwrap();
+}
+
+/// The quota of the task's model runs out during its turn: only its pool is spent.
+// spec: antigravity/usage/used-up-quota-holds-the-group [unit]
+// spec: antigravity/usage/one-spent-group-never-holds-the-account [unit]
+#[test]
+fn a_quota_used_up_during_a_turn_spends_only_the_pool_of_its_model() {
+    use alondra_core::usage::{Share, UsageReading, WindowKind, WindowReading};
+    let slice = Slice::new(&default_account(), Access::Google);
+    slice.model.set_turns(Turns::QuotaSpent { resets_at: 4_102_444_800 });
+    let pool = |model: &str| WindowReading { kind: WindowKind::Other(format!("{}requests:{model}", alondra_core::antigravity_account::WINDOW_PREFIX)),
+        used: Share::of(0.3), resets_at: None, exhausted: false, models: vec![format!("{model}-high")] };
+    let now = alondra_core::now_millis();
+    slice.run(&system(), "usage", Command::RecordAccountUsage { provider: Provider::Antigravity, account: default_account(), at: now, day: "2026-12-25".into(),
+        reading: UsageReading { plan: None, complete: true, windows: vec![pool(MODEL), pool("gemini-4-neon")] } });
+    let mut driver = slice.launch(&default_account());
+    slice.drive_until(&mut driver, |slice, _| !slice.domain.state().unwrap().claude_held().is_empty());
+    let state = slice.domain.state().unwrap();
+    let usage = state.account_usage.iter().find(|usage| usage.provider == Provider::Antigravity).unwrap();
+    let spent: Vec<&str> = usage.windows.iter().filter(|window| window.reading.spent(now)).flat_map(|window| &window.reading.models).map(String::as_str).collect();
+    assert_eq!(spent, [format!("{MODEL}-high")], "the other group keeps its room");
+    assert!(!usage.plan_exhausted(now), "the account is not out of quota as a whole");
+    let held = &state.claude_held()[0];
+    assert_eq!((held.hold, held.pool.as_ref()), (alondra_domain_model::ProviderHold::Usage, Some(&pool(MODEL).kind)));
+    assert_eq!(state.usage_resets_by_task(now), std::collections::BTreeMap::from([(TaskId::from(TASK), 4_102_444_800_000)]), "it waits for that pool's reset");
+    driver.stop().unwrap();
 }

@@ -1,0 +1,2 @@
+# The failures of the card catalog today, one per card, language and rule. The check fails on a
+# new one and on one fixed and still listed: remove its line when a change fixes it.

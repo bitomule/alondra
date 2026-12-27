@@ -206,7 +206,7 @@ fn prs_of(domain: &DomainRuntime, task: &str, agent: &str, prs: &[(&str, u64)]) 
     for (repository, number) in prs {
         command(domain, Actor::Agent { agent_id: agent.into() }, &format!("pr-{repository}-{number}"), Command::RegisterPr {
             task_id: task.into(), pr_id: format!("pr-{number}").into(), host: "github.com".into(), repository: (*repository).into(),
-            number: *number, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+            number: *number, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
         });
     }
 }
@@ -252,7 +252,7 @@ fn feedback(domain: &DomainRuntime) -> Vec<String> {
     }
 }
 
-// spec: github-reads.no-card/no-card-while-limited
+// spec: github-reads/no-card/no-card-while-limited [unit]
 #[test]
 fn forty_minutes_of_spent_budget_open_no_card_hand_nothing_back_and_count_no_failure() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -285,7 +285,7 @@ fn forty_minutes_of_spent_budget_open_no_card_hand_nothing_back_and_count_no_fai
     });
 }
 
-// spec: github-reads.no-card/merge-after-the-reset
+// spec: github-reads/no-card/merge-after-the-reset [unit]
 #[test]
 fn a_merge_refused_for_the_limit_spends_none_of_its_tries_and_merges_after_the_reset() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -309,7 +309,7 @@ fn a_merge_refused_for_the_limit_spends_none_of_its_tries_and_merges_after_the_r
     });
 }
 
-// spec: github-reads.no-card/real-failures-still-count
+// spec: github-reads/no-card/real-failures-still-count [unit]
 #[tokio::test]
 async fn a_pull_request_github_cannot_report_for_another_reason_still_raises_its_card() {
     let (_fixture, domain) = open("real-failures");
@@ -325,7 +325,7 @@ async fn a_pull_request_github_cannot_report_for_another_reason_still_raises_its
     assert_eq!(raised[0].card.title.as_deref(), Some("Alondra cannot read PR owner/repo#7 on GitHub"));
 }
 
-// spec: github-reads.no-card/open-card-closes-on-a-read
+// spec: github-reads/no-card/open-card-closes-on-a-read [unit]
 #[tokio::test]
 async fn a_card_raised_before_a_restart_closes_on_the_first_good_read() {
     let (_fixture, domain) = open("card-before-restart");
@@ -343,7 +343,7 @@ async fn a_card_raised_before_a_restart_closes_on_the_first_good_read() {
     assert_eq!(problems(&domain), vec![], "the restarted daemon withdraws the card it never counted");
 }
 
-// spec: github-reads.budget/one-call-per-repository
+// spec: github-reads/budget/one-call-per-repository [unit]
 #[tokio::test]
 async fn one_round_costs_one_call_per_repository_and_records_each_pull_request_as_github_reported_it() {
     let (_fixture, domain) = open("one-call-per-repository");
@@ -371,7 +371,7 @@ async fn one_round_costs_one_call_per_repository_and_records_each_pull_request_a
     }
 }
 
-// spec: github-reads.budget/an-hour-of-following
+// spec: github-reads/budget/an-hour-of-following [unit]
 #[test]
 fn an_hour_of_following_25_pull_requests_with_the_apps_showing_their_details_stays_within_120_calls() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -433,7 +433,7 @@ async fn ended(domain: &DomainRuntime, github: &Counting, ended: TaskState) {
     }
     command(domain, Actor::System, "node-end", Command::RecordNodeEnd { task_id: "t".into(), end: NodeEnd::Closed, agent_id: None });
 }
-// spec: github-reads.budget/ended-task-not-read
+// spec: github-reads/budget/ended-task-not-read [unit]
 #[test]
 fn a_pull_request_of_an_ended_task_is_not_read_for_an_hour() {
     for end in [TaskState::Done, TaskState::Cancelled] {
@@ -458,7 +458,7 @@ fn a_pull_request_of_an_ended_task_is_not_read_for_an_hour() {
     }
 }
 
-// spec: github-reads.budget/owed-close-still-read
+// spec: github-reads/budget/owed-close-still-read [unit]
 #[tokio::test]
 async fn a_pull_request_alondra_still_has_to_close_is_read_until_it_is_closed() {
     let (_fixture, domain) = open("owed-close");
@@ -476,7 +476,7 @@ async fn a_pull_request_alondra_still_has_to_close_is_read_until_it_is_closed() 
     assert_eq!(observer.reads(), reads, "never read again after its close");
 }
 
-// spec: github-reads.budget/hourly-line
+// spec: github-reads/budget/hourly-line [unit]
 #[test]
 fn every_hour_the_log_says_what_github_cost_by_part_of_the_daemon_and_by_pull_request() {
     assert_eq!(crate::github_calls::hourly_line(&Default::default(), 0), "GitHub calls in the last hour: 0; 0 pull requests followed");
@@ -490,6 +490,7 @@ fn every_hour_the_log_says_what_github_cost_by_part_of_the_daemon_and_by_pull_re
         let gh = GhCli::at(scripted_gh(&directory, "HTTP/2.0 200 OK\r\n\r\n{\"data\":{\"repository\":{}}}", "")).without_limits().counted_in(calls);
         let site: Vec<u64> = (1..=25).collect();
         for _ in 0..60 {
+            alondra_engine_ports::github_reads::ReadChanges::invalidate(&gh, "github.com", "owner/site");
             let _ = counted_as(Origin::Watcher, gh.observe_many("github.com", "owner/site", &site)).await;
         }
         for _ in 0..2 {
@@ -513,7 +514,7 @@ fn every_hour_the_log_says_what_github_cost_by_part_of_the_daemon_and_by_pull_re
     });
 }
 
-// spec: github-reads.budget/hourly-line
+// spec: github-reads/budget/hourly-line [unit]
 #[test]
 fn each_loop_of_the_daemon_counts_its_calls_to_github_as_its_own() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -544,7 +545,7 @@ fn each_loop_of_the_daemon_counts_its_calls_to_github_as_its_own() {
     });
 }
 
-// spec: github-reads.rate-limit/refused-only-in-words
+// spec: github-reads/rate-limit/refused-only-in-words [unit]
 #[test]
 fn a_close_gh_refuses_only_in_words_counts_no_failure_of_the_pull_request() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -566,7 +567,7 @@ fn a_close_gh_refuses_only_in_words_counts_no_failure_of_the_pull_request() {
     });
 }
 
-// spec: github-reads.budget/missing-pr-in-a-batch
+// spec: github-reads/budget/missing-pr-in-a-batch [unit]
 #[tokio::test]
 async fn a_pull_request_github_no_longer_has_is_recorded_missing_and_the_others_as_github_reported_them() {
     let (_fixture, domain) = open("missing-in-a-batch");
@@ -596,7 +597,7 @@ async fn a_pull_request_github_no_longer_has_is_recorded_missing_and_the_others_
     assert_eq!(recorded(9), (PrState::Open, HEAD.to_owned(), Some(1)), "9 recorded as missing");
 }
 
-// spec: github-reads.rate-limit/no-call-while-held
+// spec: github-reads/rate-limit/no-call-while-held [unit]
 #[test]
 fn the_pr_watcher_reads_again_at_the_reset_github_gave_not_at_its_next_round() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -648,7 +649,7 @@ fn verdicts(domain: &DomainRuntime) -> Vec<(PrId, String, MergeVerdict)> {
     domain.state().unwrap().merge_verdicts.iter().map(|(id, observed)| (id.clone(), observed.head.clone(), observed.verdict.clone())).collect()
 }
 
-// spec: github-reads.budget/verdicts-one-call-per-repository
+// spec: github-reads/budget/verdicts-one-call-per-repository [unit]
 #[tokio::test]
 async fn the_merge_verdicts_of_presented_pull_requests_cost_one_call_per_repository() {
     let (_fixture, domain) = open("verdicts-per-repository");
@@ -686,7 +687,7 @@ async fn the_merge_verdicts_of_presented_pull_requests_cost_one_call_per_reposit
     assert_eq!(recorded, expected, "GitHub's verdict of each of the 8 for its head: #3 in conflict, #42 unknown as GitHub has another head");
 }
 
-// spec: github-reads.budget/unknown-verdict-not-asked-on-every-change
+// spec: github-reads/budget/unknown-verdict-not-asked-on-every-change [unit]
 #[test]
 fn a_verdict_github_cannot_give_is_not_asked_again_on_every_change_of_the_domain() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -739,7 +740,7 @@ fn the_verdicts_loop_sets_no_timer_while_no_pull_request_is_presented() {
     });
 }
 
-// spec: github-reads.rate-limit/verdicts-wait-for-the-reset
+// spec: github-reads/rate-limit/verdicts-wait-for-the-reset [unit]
 #[test]
 fn a_merge_verdict_refused_for_the_limit_asks_github_nothing_more_until_the_reset() {
     VirtualRuntime::new(EPOCH - 60_000).unwrap().block_on(async {
@@ -776,13 +777,84 @@ fn a_merge_verdict_refused_for_the_limit_asks_github_nothing_more_until_the_rese
     });
 }
 
-const BOUNDARY: &str = include_str!("../../../specs/github-reads/boundary.toml");
+/// GitHub's answer to "did it change?": never, with the interval it asks to wait, remembering
+/// when each repository was asked and which ones were told their reads are out of date.
+struct Signal {
+    polls: Mutex<Vec<(String, clock::Instant)>>,
+    invalidated: Mutex<Vec<String>>,
+    next_after: Duration,
+}
 
-// spec: github-reads.boundary/depends-only-on-task-flow
+impl Signal {
+    fn new(next_after: Duration) -> Self {
+        Self { polls: Mutex::default(), invalidated: Mutex::default(), next_after }
+    }
+
+    fn asked(&self, repository: &str) -> Vec<clock::Instant> {
+        self.polls.lock().unwrap().iter().filter(|(asked, _)| asked == repository).map(|(_, at)| *at).collect()
+    }
+}
+
+impl alondra_engine_ports::github_reads::ReadChanges for Signal {
+    fn poll<'a>(&'a self, _: &'a str, repository: &'a str) -> Pending<'a, alondra_engine_ports::github_reads::Polled> {
+        self.polls.lock().unwrap().push((repository.to_owned(), clock::instant()));
+        let next_after = self.next_after;
+        Box::pin(async move { Ok(alondra_engine_ports::github_reads::Polled { changed: false, next_after }) })
+    }
+
+    fn invalidate(&self, _: &str, repository: &str) {
+        self.invalidated.lock().unwrap().push(repository.to_owned());
+    }
+}
+
+// spec: github-reads/events/github-sets-the-pace [unit]
 #[test]
-fn github_reads_depend_only_on_the_task_flows_spec_reading() {
-    let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-    assert_eq!(listed, [r#"["task-flow"]"#]);
-    assert!(include_str!("domain_github.rs").contains("alondra_engine_ports::spec_reading::read_held"),
-        "the PR watcher hands a held delivery's GitHub base to the task flow's spec reading");
+fn each_followed_repository_is_asked_no_sooner_than_the_interval_github_gave() {
+    VirtualRuntime::new(EPOCH).unwrap().block_on(async {
+        let (_fixture, domain) = open("signal-pace");
+        registered(&domain);
+        more_prs(&domain, &[("owner/app", 41)]);
+        let (signal, github) = (Arc::new(Signal::new(Duration::from_secs(90))), Arc::new(Counting::new()));
+        let asking = tokio::spawn(crate::pr_snapshots::run(Arc::new(domain), signal.clone(), github));
+        settle().await;
+        pass(Duration::from_secs(3600)).await;
+        asking.abort();
+        for repository in ["owner/repo", "owner/app"] {
+            let asked = signal.asked(repository);
+            assert!((40..=41).contains(&asked.len()), "{repository} was asked {} times in an hour", asked.len());
+            assert!(asked.windows(2).all(|pair| pair[1].duration_since(pair[0]) >= Duration::from_secs(90)), "{repository} is never asked within 90 s of the last answer");
+        }
+    });
+}
+
+// spec: github-reads/events/no-signal-while-limited [unit]
+#[test]
+fn nothing_is_asked_of_github_while_a_limit_holds_and_every_repository_is_read_again_when_it_ends() {
+    VirtualRuntime::new(EPOCH).unwrap().block_on(async {
+        let (_fixture, domain) = open("signal-limited");
+        registered(&domain);
+        more_prs(&domain, &[("owner/app", 41)]);
+        let (signal, github) = (Arc::new(Signal::new(Duration::from_secs(60))), Arc::new(Counting::new()));
+        *github.limit.lock().unwrap() = Some(RateLimit { resumes: Some(clock::now_millis() + 600_000), ..RateLimit::primary(PRIMARY) });
+        let asking = tokio::spawn(crate::pr_snapshots::run(Arc::new(domain), signal.clone(), github));
+        settle().await;
+        pass(Duration::from_secs(599)).await;
+        assert_eq!(signal.polls.lock().unwrap().len(), 0, "no request while GitHub holds the calls");
+        assert!(signal.invalidated.lock().unwrap().is_empty());
+        pass(Duration::from_secs(2)).await;
+        asking.abort();
+        let mut invalidated = signal.invalidated.lock().unwrap().clone();
+        invalidated.sort();
+        assert_eq!(invalidated, ["owner/app", "owner/repo"], "each repository is read again once, when the limit ends");
+        assert!(!signal.polls.lock().unwrap().is_empty(), "and asked about again after it");
+    });
+}
+
+// spec: github-reads/events/hourly-line-counts-not-modified-apart [unit]
+#[test]
+fn the_hourly_line_counts_the_answers_that_cost_nothing_apart() {
+    let calls = alondra_engine_ports::github_limit::CallCount {
+        by_origin: BTreeMap::from([(Origin::Watcher, 4), (Origin::Merger, 1)]), by_pr: BTreeMap::new(), not_modified: 36 };
+    assert_eq!(crate::github_calls::hourly_line(&calls, 40),
+        "GitHub calls in the last hour: 5 (PR watcher 4, merger 1), 36 more answered 304 at no cost; 40 pull requests followed, 0.1 calls per pull request");
 }

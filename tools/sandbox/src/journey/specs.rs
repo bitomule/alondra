@@ -1,3 +1,4 @@
+// implements: task-specs-screen
 //! A project with specs (`SANDBOX` opt-in `specs`): its repository turns specs on, a task in stages
 //! starts as its author, which proposes the specs of its plan. What follows is the user's, on the
 //! plan's card: the author presents its plan with `alondra-sandbox fake node t-specs --step
@@ -16,7 +17,7 @@ const FLOW: &str = "flowchart LR\n  Order[Paid order] --> Check{Within what is l
 const PARTIAL: &str = "@spec:billing.partial\n@decision:refund-what-is-left\n@diagram:refund-flow.mmd\nFeature: Partial refunds\n  A customer gets back any amount up to what is left of the order, and nothing more.\n\n  @id:part @mockup:refund-sheet.png\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n    And 20 EUR are left to refund\n\n  @id:more-than-left\n  Scenario: More than what is left\n    Given a paid order of 30 EUR with 18 EUR refunded\n    When 20 EUR are refunded\n    Then the refund is refused with \"Only 12.00 EUR is left to refund\"\n\n  @id:at-once\n  Scenario: Two refunds at the same time\n    Given a paid order of 30 EUR\n    When 20 EUR and 15 EUR are refunded at the same time\n    Then one refund is made and the other is refused with \"Only 10.00 EUR is left to refund\"\n";
 const DECISION: &str = "+++\nid = \"refund-what-is-left\"\ntitle = \"A refund never exceeds what is left of its order\"\nstatus = \"proposed\"\ndate = \"2026-11-26\"\nsupersedes = []\nsuperseded_by = \"\"\n+++\n\n## Context\n\nSupport agents refund from two Macs at once.\n\n## Decision\n\nEvery refund is checked against what is left of its order, one at a time per order.\n\n## Consequences\n\nA second refund of the same order waits for the first.\n\n## Confirmation\n\nThe scenario billing.partial/at-once.\n";
 
-fn git(dir: &std::path::Path, args: &[&str]) -> Result<()> {
+pub(super) fn git(dir: &std::path::Path, args: &[&str]) -> Result<()> {
     let output = std::process::Command::new("git").current_dir(dir).args(["-c", "user.name=Ana", "-c", "user.email=ana@example.com"]).args(args).output()?;
     if !output.status.success() {
         bail!("git {args:?}: {}", String::from_utf8_lossy(&output.stderr));
@@ -54,7 +55,7 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
             {"path": "specs/billing/refund-flow.mmd", "text": FLOW},
             {"path": "specs/billing/refund-sheet.png", "source": SHOT},
         ]);
-        let propose = Step::Call { tool: "propose_specs".into(), arguments: json!({"task_id": "t-specs", "level": "light", "files": files}) };
+        let propose = Step::Call { tool: "propose_specs".into(), arguments: json!({"task_id": "t-specs", "level": "light", "files": files, "summary": super::spec_summary("Se puede devolver parte de un pedido", "Hoy solo se puede devolver entero, aunque el problema sea con un artículo", "Pedido de 30 € con un artículo de 10 € mal", "Se devuelven 30 €", "Se devuelven 10 €")}) };
         act(report, fakes, &author, "the author proposes the plan's specs", &[propose])
     });
 }

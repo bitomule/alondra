@@ -1,7 +1,10 @@
+# implements: ci
 BIN ?= $(HOME)/.local/bin
 PLUGIN := $(CURDIR)/plugin
 LABEL = $(shell $(BIN)/alondra config get service_label 2>/dev/null)
 DEVICE ?=
+# What is installed or measured keeps Rust optimized: `.bazelrc` compiles it at opt-level 0.
+OPTIMIZED_RUST := --@rules_rust//rust/settings:extra_rustc_flags=
 # A Rust target's executable: cquery also lists the clippy report it builds beside it.
 exe_path = $$(bazelisk cquery --output=files $(1) 2>/dev/null | grep -v '\.ok$$')
 # That path is relative to the execution root, which the symlink prefix in .bazelrc links as .bazel-links/bazel-out.
@@ -22,7 +25,7 @@ BETA_GROUP := Internal Pilot,Private Pilot
 APPLE_VERSION = $(shell sed -n 's/^ *version = "\(.*\)".*/\1/p' tools/shared.bzl)
 APPLE_BUILD = $(shell sed -n 's/^ *build_number = "\(.*\)".*/\1/p' tools/shared.bzl)
 
-.PHONY: tools ledger-merge-driver clean-incremental action-outcomes worktree-volume-bench connection-measurements reap-test-hosts version-guard increment-version build-release snapshots-record tui-shots mac-snapshots-record mermaid-snapshots-record mermaid-fixtures-record no-holds build test install run tui setup launchd unlaunchd restart status doctor mac device device-console e2e-sandbox regeneration-pilot e2e-sandbox-stop tui-sandboxtui-sandbox-stop demo-captures e2e-iroh e2e-iroh-cli e2e-wizard e2e-doc-review e2e-doc-links e2e-pr-images e2e-doc-mermaid e2e-sandbox-logs e2e-direct-cards e2e-allow-always e2e-turn-end-wait e2e-interrupt-unheard e2e-cards-tui e2e-tui-optimistic e2e-ios-cards e2e-ios-live-activity e2e-plan-card e2e-card-attachments e2e-plan-result e2e-plan-review e2e-pause-queued e2e-cancel e2e-snooze-clock e2e-ios-offline soak load-bench views-measure tasks-screen upgrade-rehearsal clean-xcode-test-results e2e-explore skill-evals
+.PHONY: tools beta beta-status ledger-merge-driver clean-incremental action-outcomes worktree-volume-bench connection-measurements reap-test-hosts version-guard increment-version build-release snapshots-record tui-shots mac-snapshots-record mermaid-snapshots-record mermaid-fixtures-record no-holds build test install run tui setup launchd unlaunchd restart status doctor mac device device-console e2e-sandbox regeneration-pilot e2e-sandbox-stop tui-sandboxtui-sandbox-stop demo-captures e2e-iroh e2e-iroh-cli e2e-wizard e2e-doc-review e2e-doc-links e2e-pr-images e2e-doc-mermaid e2e-sandbox-logs e2e-direct-cards e2e-allow-always e2e-turn-end-wait e2e-interrupt-unheard e2e-cards-tui e2e-tui-optimistic e2e-ios-cards e2e-ios-live-activity e2e-plan-card e2e-card-attachments e2e-plan-result e2e-plan-review e2e-pause-queued e2e-cancel e2e-snooze-clock e2e-ios-offline views-measure tasks-screen upgrade-rehearsal clean-xcode-test-results e2e-explore skill-evals
 
 build:
 	bazelisk build //crates/... //apple:AlondraMac
@@ -91,17 +94,21 @@ clean-xcode-test-results:
 	after=$$(du -sk "$(HOME)/Library/Developer/Xcode/DerivedData" 2>/dev/null | cut -f1); \
 	echo "DerivedData: $$((before / 1024)) MB -> $$((after / 1024)) MB"
 
-MAC_SNAPSHOT_TARGET := //apple/Testing/MacSnapshots:AlondraMacSnapshotTests
+MAC_SNAPSHOT_TARGETS := //apple/Testing/MacSnapshots:all
 MAC_SNAPSHOT_ROOT := apple/Testing/MacSnapshots/Tests/__Snapshots__
 
 mac-snapshots-record:
-	-bazelisk test $(MAC_SNAPSHOT_TARGET) \
+	-bazelisk test $(MAC_SNAPSHOT_TARGETS) \
 		--test_env=SNAPSHOT_TESTING_RECORD=failed \
 		--test_env=SNAPSHOT_ROOT=$(MAC_SNAPSHOT_ROOT) \
 		--nocache_test_results --test_output=errors
-	@outputs=$$(find .bazel-links/bazel-testlogs/apple/Testing/MacSnapshots/AlondraMacSnapshotTests -type d -name test.outputs | head -1); \
-	if [ -n "$$outputs" ] && [ -d "$$outputs/$(MAC_SNAPSHOT_ROOT)" ]; then \
-		mkdir -p $(MAC_SNAPSHOT_ROOT) && cp -R "$$outputs/$(MAC_SNAPSHOT_ROOT)/." $(MAC_SNAPSHOT_ROOT)/ && chmod -R u+w $(MAC_SNAPSHOT_ROOT); \
+	@copied=; for outputs in $$(find .bazel-links/bazel-testlogs/apple/Testing/MacSnapshots -type d -name test.outputs); do \
+		if [ -d "$$outputs/$(MAC_SNAPSHOT_ROOT)" ]; then \
+			mkdir -p $(MAC_SNAPSHOT_ROOT) && cp -R "$$outputs/$(MAC_SNAPSHOT_ROOT)/." $(MAC_SNAPSHOT_ROOT)/ && chmod -R u+w $(MAC_SNAPSHOT_ROOT); \
+			copied=yes; \
+		fi; \
+	done; \
+	if [ -n "$$copied" ]; then \
 		echo "Baselines copied to $(MAC_SNAPSHOT_ROOT)"; \
 	else \
 		echo "Every baseline still matches its screen: nothing recorded"; \
@@ -150,7 +157,8 @@ brew-guard:
 		echo "Alondra is installed with Homebrew; dev installs would replace the user's daemon. Use make e2e-sandbox, or FORCE_DEV_INSTALL=1 if you really mean it"; exit 1; \
 	fi
 
-install: brew-guard build
+install: brew-guard
+	bazelisk build $(OPTIMIZED_RUST) //crates/alondrad //crates/alondrad:alondrad-launcher //crates/alondra
 	mkdir -p $(BIN) $(PLUGIN)/bin $(HOME)/.alondra
 	install -m 755 $(call exe,//crates/alondrad) $(BIN)/alondrad
 	install -m 755 $(call exe,//crates/alondra) $(BIN)/alondra
@@ -206,8 +214,8 @@ mac:
 # MACS=n daemons in service mode with a loopback relay and a synthetic phone (tools/e2e-sandbox.sh).
 # Every Mac runs its tasks through the Agent SDK host with the sandbox's scripted Claude; SDK=1
 # FAKES=1 gives Mac 1 the pinned native Claude instead (tools/e2e_sdk_backend.py).
-SDK_HOST_TARGETS = //agent-host:pinned_node //agent-host:persistent.cjs //agent-host:antigravity.cjs
-SDK_HOST_ENV = SDK_NODE=$(call bazel_artifact,//agent-host:pinned_node) SDK_HOST=$(call bazel_artifact,//agent-host:persistent.cjs) SDK_ANTIGRAVITY_HOST=$(call bazel_artifact,//agent-host:antigravity.cjs)
+SDK_HOST_TARGETS = //agent-host:pinned_node //agent-host:persistent.cjs //agent-host:antigravity.cjs //agent-host:codex.cjs
+SDK_HOST_ENV = SDK_NODE=$(call bazel_artifact,//agent-host:pinned_node) SDK_HOST=$(call bazel_artifact,//agent-host:persistent.cjs) SDK_ANTIGRAVITY_HOST=$(call bazel_artifact,//agent-host:antigravity.cjs) SDK_CODEX_HOST=$(call bazel_artifact,//agent-host:codex.cjs)
 e2e-sandbox:
 	bazelisk build //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox $(SDK_HOST_TARGETS) \
 		$(if $(filter 1,$(SDK)),@claude_native_test//:archive)
@@ -309,28 +317,28 @@ e2e-cards-tui:
 # A cancelled task reads «Cancelando» until Alondra records the end of its node, then «Cancelada»,
 # seen in the real TUI in tmux (tools/e2e_cancel.py). E2E_CAPTURES=<dir> keeps each screen.
 e2e-cancel:
-	bazelisk build //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox
-	tools/e2e_cancel.py $(if $(E2E_CAPTURES),--captures $(E2E_CAPTURES)) \
+	bazelisk build //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox $(SDK_HOST_TARGETS)
+	$(SDK_HOST_ENV) python3 tools/e2e_cancel.py $(if $(E2E_CAPTURES),--captures $(E2E_CAPTURES)) \
 		$$(bazelisk cquery --output=files '//crates/alondrad + //crates/alondra + //crates/relay:alondra-relay + //tools/sandbox:alondra-sandbox' 2>/dev/null | grep -v '\.ok$$')
 
 # Snoozed cards come back on their own at start and at their hour, with their notice, through a
 # sandbox daemon that restarts (tools/e2e_snooze_clock.py).
 e2e-snooze-clock:
-	bazelisk build //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox
-	tools/e2e_snooze_clock.py $(call exe,//crates/alondrad) $(call exe,//crates/alondra) $(call exe,//crates/relay:alondra-relay) $(call exe,//tools/sandbox:alondra-sandbox)
+	bazelisk build //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox $(SDK_HOST_TARGETS)
+	$(SDK_HOST_ENV) python3 tools/e2e_snooze_clock.py $(call exe,//crates/alondrad) $(call exe,//crates/alondra) $(call exe,//crates/relay:alondra-relay) $(call exe,//tools/sandbox:alondra-sandbox)
 
 # A decision of the user holds the tasks after it until the orchestrator reviews their plans, seen in
 # the real TUI in tmux (tools/e2e_plan_review.py). E2E_CAPTURES=<dir> keeps each screen.
 e2e-plan-review:
-	bazelisk build //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox
-	tools/e2e_plan_review.py $(if $(E2E_CAPTURES),--captures $(E2E_CAPTURES)) \
+	bazelisk build //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox $(SDK_HOST_TARGETS)
+	$(SDK_HOST_ENV) python3 tools/e2e_plan_review.py $(if $(E2E_CAPTURES),--captures $(E2E_CAPTURES)) \
 		$$(bazelisk cquery --output=files '//crates/alondrad + //crates/alondra + //crates/relay:alondra-relay + //tools/sandbox:alondra-sandbox' 2>/dev/null | grep -v '\.ok$$')
 
 # Pausing a task that waits for its automatic start takes it out of the queue, seen in the real TUI in
 # tmux (tools/e2e_pause_queued.py). E2E_CAPTURES=<dir> keeps each screen.
 e2e-pause-queued:
-	bazelisk build //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox
-	tools/e2e_pause_queued.py $(if $(E2E_CAPTURES),--captures $(E2E_CAPTURES)) \
+	bazelisk build //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox $(SDK_HOST_TARGETS)
+	$(SDK_HOST_ENV) python3 tools/e2e_pause_queued.py $(if $(E2E_CAPTURES),--captures $(E2E_CAPTURES)) \
 		$$(bazelisk cquery --output=files '//crates/alondrad + //crates/alondra + //crates/relay:alondra-relay + //tools/sandbox:alondra-sandbox' 2>/dev/null | grep -v '\.ok$$')
 
 # The TUI's optimistic answers in the real TUI inside tmux, against its own sandbox: a reply leaves and
@@ -338,8 +346,8 @@ e2e-pause-queued:
 # 30 s with a notice (tools/e2e_tui_optimistic.py). Screens land in E2E_CAPTURES (.e2e-captures by
 # default); PNG=1 also renders them as images.
 e2e-tui-optimistic:
-	bazelisk build //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox
-	python3 tools/e2e_tui_optimistic.py --captures $(or $(E2E_CAPTURES),$(CURDIR)/.e2e-captures) $(if $(PNG),--png) \
+	bazelisk build //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox $(SDK_HOST_TARGETS)
+	$(SDK_HOST_ENV) python3 tools/e2e_tui_optimistic.py --captures $(or $(E2E_CAPTURES),$(CURDIR)/.e2e-captures) $(if $(PNG),--png) \
 		$$(bazelisk cquery --output=files '//crates/alondrad + //crates/alondra + //crates/relay:alondra-relay + //tools/sandbox:alondra-sandbox' 2>/dev/null | grep -v '\.ok$$')
 
 E2E_IOS_APP = //apple:AlondraiOS --ios_multi_cpus=sim_arm64 --define=alondra_sandbox=1
@@ -347,24 +355,24 @@ E2E_IOS_APP = //apple:AlondraiOS --ios_multi_cpus=sim_arm64 --define=alondra_san
 # A plan that cites a Markdown file shows the file inside, against its own sandbox
 # (tools/e2e_plan_card.py): CLIENT=tui|ios|mac, captures in E2E_CAPTURES (.e2e-captures by default).
 e2e-plan-card:
-	bazelisk build //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox $(if $(filter ios,$(CLIENT)),$(E2E_IOS_APP))
+	bazelisk build //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox $(SDK_HOST_TARGETS) $(if $(filter ios,$(CLIENT)),$(E2E_IOS_APP))
 	$(if $(filter ios,$(CLIENT)),export E2E_IOS_IPA=$$(bazelisk cquery --output=files $(E2E_IOS_APP) 2>/dev/null | grep '\.ipa$$');) \
-	python3 tools/e2e_plan_card.py --client $(or $(CLIENT),tui) --captures $(or $(E2E_CAPTURES),$(CURDIR)/.e2e-captures) \
+	$(SDK_HOST_ENV) python3 tools/e2e_plan_card.py --client $(or $(CLIENT),tui) --captures $(or $(E2E_CAPTURES),$(CURDIR)/.e2e-captures) \
 		$$(bazelisk cquery --output=files '//crates/alondrad + //crates/alondra + //crates/relay:alondra-relay + //tools/sandbox:alondra-sandbox' 2>/dev/null | grep -v '\.ok$$')
 
 # A card with an image, a video and a text file (tools/e2e_card_attachments.py): two synthetic phones download
 # them directly and over the relay; CLIENT=ios draws them in the iOS app, CLIENT=keep leaves the sandbox up for the Mac app.
 e2e-card-attachments:
-	bazelisk build //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox $(if $(filter ios,$(CLIENT)),$(E2E_IOS_APP))
+	bazelisk build //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox $(SDK_HOST_TARGETS) $(if $(filter ios,$(CLIENT)),$(E2E_IOS_APP))
 	$(if $(filter ios,$(CLIENT)),export E2E_IOS_IPA=$$(bazelisk cquery --output=files $(E2E_IOS_APP) 2>/dev/null | grep '\.ipa$$');) \
-	python3 tools/e2e_card_attachments.py --client $(or $(CLIENT),phone) --captures $(or $(E2E_CAPTURES),$(CURDIR)/.e2e-captures) \
+	$(SDK_HOST_ENV) python3 tools/e2e_card_attachments.py --client $(or $(CLIENT),phone) --captures $(or $(E2E_CAPTURES),$(CURDIR)/.e2e-captures) \
 		$$(bazelisk cquery --output=files '//crates/alondrad + //crates/alondra + //crates/relay:alondra-relay + //tools/sandbox:alondra-sandbox' 2>/dev/null | grep -v '\.ok$$')
 
 # A research that ends in a plan card, and one that ends in a report alone (tools/e2e_plan_result.py):
 # the report outlives its temporary folder, only approving the plan hands it on, and a report is only seen. CLIENT=tui|phone, captures in E2E_CAPTURES.
 e2e-plan-result:
-	bazelisk build //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox
-	python3 tools/e2e_plan_result.py --client $(or $(CLIENT),tui) --captures $(or $(E2E_CAPTURES),$(CURDIR)/.e2e-captures) \
+	bazelisk build //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox $(SDK_HOST_TARGETS)
+	$(SDK_HOST_ENV) python3 tools/e2e_plan_result.py --client $(or $(CLIENT),tui) --captures $(or $(E2E_CAPTURES),$(CURDIR)/.e2e-captures) \
 		$$(bazelisk cquery --output=files '//crates/alondrad + //crates/alondra + //crates/relay:alondra-relay + //tools/sandbox:alondra-sandbox' 2>/dev/null | grep -v '\.ok$$')
 
 e2e-ios-cards:
@@ -395,17 +403,17 @@ e2e-interrupt-unheard:
 # The iOS app loses its Mac with the app open (daemon frozen) and finds it again by itself, and at
 # once back in the foreground (tools/e2e_ios_offline.py). E2E_CAPTURES=<dir> keeps what it showed.
 e2e-ios-offline:
-	bazelisk build $(E2E_IOS_APP) //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox
+	bazelisk build $(E2E_IOS_APP) //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox $(SDK_HOST_TARGETS)
 	export E2E_IOS_IPA=$$(bazelisk cquery --output=files $(E2E_IOS_APP) 2>/dev/null | grep '\.ipa$$'); \
-	python3 tools/e2e_ios_offline.py $(if $(E2E_CAPTURES),--captures $(E2E_CAPTURES)) \
+	$(SDK_HOST_ENV) python3 tools/e2e_ios_offline.py $(if $(E2E_CAPTURES),--captures $(E2E_CAPTURES)) \
 		$$(bazelisk cquery --output=files '//crates/alondrad + //crates/alondra + //crates/relay:alondra-relay + //tools/sandbox:alondra-sandbox' 2>/dev/null | grep -v '\.ok$$')
 
 # The real Live Activity in a pooled simulator (tools/e2e_ios_live_activity.py): the Lock Screen,
 # light and dark, English and Spanish, in E2E_CAPTURES (.e2e-captures by default).
 e2e-ios-live-activity:
-	bazelisk build $(E2E_IOS_APP) //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox
+	bazelisk build $(E2E_IOS_APP) //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox $(SDK_HOST_TARGETS)
 	export E2E_IOS_IPA=$$(bazelisk cquery --output=files $(E2E_IOS_APP) 2>/dev/null | grep '\.ipa$$'); \
-	python3 tools/e2e_ios_live_activity.py --captures $(or $(E2E_CAPTURES),$(CURDIR)/.e2e-captures) \
+	$(SDK_HOST_ENV) python3 tools/e2e_ios_live_activity.py --captures $(or $(E2E_CAPTURES),$(CURDIR)/.e2e-captures) \
 		$$(bazelisk cquery --output=files '//crates/alondrad + //crates/alondra + //crates/relay:alondra-relay + //tools/sandbox:alondra-sandbox' 2>/dev/null | grep -v '\.ok$$')
 
 # Scripted journeys on a fresh sandbox with the fake claude and gh (tools/sandbox/src/journey);
@@ -442,23 +450,22 @@ e2e-sandbox-logs:
 	@dir=$${SANDBOX_DIR:-$$(git rev-parse --show-toplevel)/.scratch/sandbox}; \
 	if [ "$(MAC)" = relay ]; then tail -F $$dir/relay.log; else tail -F $$dir/mac-$${MAC:-1}/alondrad.log; fi
 
-# The previous published release must restart into this build on copies of the live HOME, and its
-# claude --bg nodes move to the Agent SDK with their sessions, also with the daemon killed after each
-# step (deploy/brew/upgrade-rehearsal.py; the release runs it on the signed archive). FROM=version
-# names the release to upgrade from; by default the newest published one.
+# The previous published release must restart into this build on homes the two releases write
+# (deploy/brew/upgrade-rehearsal.py; the release runs it on the signed archive). FROM=version names
+# the release to upgrade from; by default the newest published one.
 REHEARSAL_TARGETS = //crates/alondrad //crates/alondrad:alondrad-launcher //crates/alondra //tools/sandbox:alondra-sandbox \
 	//agent-host:release_host
 upgrade-rehearsal:
 	bazelisk build $(REHEARSAL_TARGETS)
 	python3 deploy/brew/upgrade-rehearsal.py --new $(call exe,//crates/alondrad) --cli $(call exe,//crates/alondra) \
-		--host $$(bazelisk cquery --output=files //agent-host:release_host 2>/dev/null | grep 'alondra-host$$') \
+		--host "$(CURDIR)/.bazel-links/$$(bazelisk cquery --output=files //agent-host:release_host 2>/dev/null | grep 'alondra-host$$')" \
 		--sdk-fixtures agent-host --sandbox-tool $(call exe,//tools/sandbox:alondra-sandbox) --from $(or $(FROM),latest)
 
 # Where each view's time and CPU go on a copy of a real domain:
 # sqlite3 -readonly ~/.alondra/domain.db ".backup /path/copy.db" && make views-measure DB=/path/copy.db
 views-measure:
 	@test -n "$(DB)" || { echo "DB=<copy of domain.db> is required"; exit 1; }
-	bazelisk build //crates/daemon-server:daemon_server_test
+	bazelisk build $(OPTIMIZED_RUST) //crates/daemon-server:daemon_server_test
 	home=$$(mktemp -d) && trap 'rm -rf "$$home"' EXIT && HOME="$$home" ALONDRA_VIEWS_MEASURE_DB="$(abspath $(DB))" \
 		$(call exe,//crates/daemon-server:daemon_server_test) --ignored --exact views::measure_tests::measure_real_domain_views --nocapture
 
@@ -474,16 +481,6 @@ worktree-volume-bench:
 	@test -n "$(ROOT)" || { echo "ROOT=<folder for the throwaway worktrees> is required"; exit 1; }
 	python3 tools/worktree_volume_bench.py --root "$(ROOT)" --commit "$(COMMIT)" $(if $(BENCH_JSON),--json "$(BENCH_JSON)")
 
-# Latency of /v1/health, views and hooks plus alondrad's CPU under N simulated nodes (tools/load_bench.py).
-load-bench:
-	bazelisk build //crates/alondrad //crates/alondra //crates/store-sqlite:store_sqlite_test
-	python3 tools/load_bench.py --daemon .bazel-links/bazel-bin/crates/alondrad/alondrad \
-		--cli .bazel-links/bazel-bin/crates/alondra/alondra --seed .bazel-links/bazel-bin/crates/store-sqlite/store_sqlite_test $(LOAD_BENCH_ARGS)
-
-soak:
-	bazelisk build //crates/alondrad
-	taskpolicy -b python3 tools/soak.py --binary $(call exe,//crates/alondrad) $(SOAK_ARGS)
-
 # The TUI's Tasks tab for the running alondrad's overview, at 130x33, as text (SCREEN=path keeps it).
 tasks-screen:
 	curl -sf http://127.0.0.1:47800/v1/overview -o /tmp/alondra-overview.json
@@ -494,19 +491,27 @@ tasks-screen:
 version-guard:
 	python3 deploy/apple/version_guard.py
 
+increment-version: NEW_BUILD ?= $(shell echo $$(( $(APPLE_BUILD) + 1 )))
 increment-version:
 	@set -e; \
-	NEW_BUILD=$$(( $(APPLE_BUILD) + 1 )); \
-	sed -i '' 's/build_number = "$(APPLE_BUILD)"/build_number = "'$$NEW_BUILD'"/' tools/shared.bzl; \
+	sed -i '' 's/build_number = "$(APPLE_BUILD)"/build_number = "$(NEW_BUILD)"/' tools/shared.bzl; \
 	python3 deploy/apple/version_guard.py || { git checkout -- tools/shared.bzl; exit 1; }; \
 	git add tools/shared.bzl; \
-	git commit -m "🔖 Release $(APPLE_VERSION) ($$NEW_BUILD)"; \
-	git tag -a "v$(APPLE_VERSION)-$$NEW_BUILD" -m "Release $(APPLE_VERSION) build $$NEW_BUILD"
+	git commit -m "🔖 Release $(APPLE_VERSION) ($(NEW_BUILD))"; \
+	git tag -a "v$(APPLE_VERSION)-$(NEW_BUILD)" -m "Release $(APPLE_VERSION) build $(NEW_BUILD)"
 
 # Signed, verified IPA and PKG at IPA_PATH and PKG_PATH; uploads nothing.
 build-release: version-guard
 	python3 deploy/apple/prepare.py ios --output .beta-build/ios
 	python3 deploy/apple/prepare.py macos --output .beta-build/macos
+
+# The TestFlight beta of the iPhone and Mac apps, when they changed since the last one; NOTES=<file> has its notes.
+beta:
+	python3 deploy/apple/beta.py publish $(if $(NOTES),--notes "$(NOTES)")
+
+# Whether a beta is due and what it would bring; changes nothing.
+beta-status:
+	python3 deploy/apple/beta.py status
 
 # Ends the Alondra hosts that cut tests left running. DRY_RUN=1 lists them and ends nothing.
 reap-test-hosts:
@@ -515,5 +520,5 @@ reap-test-hosts:
 # An rlib that rustc's incremental state left incoherent fails to link with "Undefined symbols ... .llvm.<hash>",
 # and a rebuild keeps it because Bazel's action cache holds it: drop this checkout's outputs and state.
 clean-incremental:
-	@base=$$(bazelisk info output_base) && test -d "$$base" && bazelisk clean && rm -rf "$$base/rustc-incremental" "$$base/rustc-incremental-clippy"
+	@base=$$(bazelisk info output_base) && test -d "$$base" && bazelisk clean && rm -rf "$$base/rustc-incremental"
 

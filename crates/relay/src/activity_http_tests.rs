@@ -1,3 +1,4 @@
+// implements: relay
 // The Live Activity routes end to end: real signatures and envelopes, a fake APNs.
 mod activity_http_tests {
     use super::*;
@@ -19,6 +20,8 @@ mod activity_http_tests {
         epoch: [u8; 16],
         client: reqwest::Client,
         pushed: Arc<Mutex<Vec<Pushed>>>,
+        /// While held, the fake APNs records a push and does not answer it.
+        apns_answers: Arc<tokio::sync::Mutex<()>>,
         nonce: std::sync::atomic::AtomicU8,
         tasks: Vec<tokio::task::JoinHandle<()>>,
         macs: Vec<(String, SigningKey)>,
@@ -42,13 +45,17 @@ mod activity_http_tests {
         async fn new() -> Self {
             let pushed = Arc::new(Mutex::new(Vec::<Pushed>::new()));
             let captured = pushed.clone();
+            let apns_answers = Arc::new(tokio::sync::Mutex::new(()));
+            let answering = apns_answers.clone();
             let apns = Router::new().route(
                 "/3/device/{token}",
                 post(move |Path(token): Path<String>, headers: HeaderMap, Json(body): Json<Value>| {
                     let captured = captured.clone();
+                    let answering = answering.clone();
                     async move {
                         let dead = token == dead_token();
                         captured.lock().unwrap().push(Pushed { token, headers, body });
+                        drop(answering.lock().await);
                         if dead {
                             (StatusCode::GONE, Json(json!({"reason":"Unregistered"}))).into_response()
                         } else {
@@ -90,6 +97,7 @@ mod activity_http_tests {
                 server,
                 client: reqwest::Client::new(),
                 pushed,
+                apns_answers,
                 nonce: std::sync::atomic::AtomicU8::new(1),
                 tasks: vec![apns_task, relay_task],
                 macs: vec![("mac-1".into(), mac_1), ("mac-2".into(), mac_2)],
@@ -133,8 +141,11 @@ mod activity_http_tests {
         }
 
         async fn send(&self, mac: &str, body: &Value) -> (StatusCode, Value) {
+            self.send_to(mac, "/v1/mac/activity", body).await
+        }
+
+        async fn send_to(&self, mac: &str, path: &str, body: &Value) -> (StatusCode, Value) {
             let bytes = serde_json::to_vec(body).unwrap();
-            let path = "/v1/mac/activity";
             let request = self.client.post(format!("{}{path}", self.url)).body(bytes.clone());
             let response = sign(&self.epoch, request, self.mac_key(mac), mac, "POST", path, &bytes, self.nonce()).send().await.unwrap();
             let status = response.status();
@@ -170,6 +181,38 @@ mod activity_http_tests {
 
     fn macs(push: &Pushed) -> Vec<String> {
         push.body["aps"]["content-state"]["macs"].as_array().unwrap().iter().map(|e| e["sender"].as_str().unwrap().to_owned()).collect()
+    }
+
+    // spec: relay/account-limits/change-budget [unit]
+    #[tokio::test]
+    async fn an_accounts_reports_are_accepted_at_a_bounded_rate() {
+        let f = Fixture::new().await;
+        for n in 0..budget::BURST {
+            assert_eq!(f.report("mac-1", "client-a", true, true, false).await, StatusCode::ACCEPTED, "{n}");
+        }
+        assert_eq!(f.report("mac-1", "client-a", true, true, false).await, StatusCode::TOO_MANY_REQUESTS);
+        f.at(budget::REFILL_MS);
+        assert_eq!(f.report("mac-1", "client-a", true, true, false).await, StatusCode::ACCEPTED);
+    }
+
+    // spec: relay/account-limits/push-budget [unit]
+    #[tokio::test]
+    async fn an_accounts_pushes_to_apns_share_one_budget() {
+        let f = Fixture::new().await;
+        let push_registration = PushRegistration { token: "cc".repeat(32), environment: "sandbox".into(), push_binding: URL_SAFE_NO_PAD.encode([7u8; 32]) };
+        f.server.auth.register_push("client-a", push_registration, None).unwrap();
+        let push = || json!({"device_id": "client-a", "envelope": f.envelope("mac-1", "client-a", "push", now_ms() + 120_000, f.mac_key("mac-1"))});
+        f.server.budgets.pushes.spend("owner", T, budget::BURST - 1);
+        assert_eq!(f.send_to("mac-1", "/v1/mac/push", &push()).await.0, StatusCode::ACCEPTED);
+        assert_eq!(f.send_to("mac-1", "/v1/mac/push", &push()).await.0, StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(f.take_pushed().len(), 1);
+
+        assert_eq!(f.register("client-a", registration(Some(update_token()))).await, StatusCode::NO_CONTENT);
+        assert!(f.take_pushed().is_empty(), "the Live Activity waits for the budget too");
+        assert!(f.server.activity.owes(PHONE_ID));
+        f.at(budget::REFILL_MS);
+        activity::retry_round(&f.server).await;
+        assert_eq!(f.take_pushed().len(), 1);
     }
 
     #[tokio::test]
@@ -239,7 +282,7 @@ mod activity_http_tests {
             let _gate = f.server.device_gate.write().await;
             let mac_1 = auth::Identity { device_id: "mac-1".into(), owner_sub: "owner".into() };
             f.server.auth.revoke(&mac_1, "client-a").unwrap();
-            activity::after_revocation(&f.server).await;
+            activity::prune_revoked(&f.server);
         }
         assert!(f.server.activity.phone(PHONE_ID).unwrap().reports.contains_key("mac-1"), "the write failed");
 
@@ -248,6 +291,34 @@ mod activity_http_tests {
         let phone = f.server.activity.phone(PHONE_ID).unwrap();
         assert_eq!(phone.reports.keys().collect::<Vec<_>>(), ["mac-2"], "the removed Mac leaves the Live Activity");
         assert!(!phone.pairings.contains_key("client-a"));
+    }
+
+    // spec: relay/device-gate/removal-does-not-wait-for-apns [unit]
+    #[tokio::test]
+    async fn a_revocation_waits_for_apns_without_holding_the_device_gate_exclusively() {
+        let f = Fixture::new().await;
+        for device in ["client-a", "client-b"] {
+            assert_eq!(f.register(device, registration(Some(update_token()))).await, StatusCode::NO_CONTENT);
+        }
+        assert_eq!(f.report("mac-1", "client-a", true, false, false).await, StatusCode::ACCEPTED);
+        assert_eq!(f.report("mac-2", "client-b", true, false, false).await, StatusCode::ACCEPTED);
+        f.take_pushed();
+        f.at(20 * 60_000);
+        let request = sign(&f.epoch, f.client.delete(format!("{}/v1/macs/mac-1", f.url)), f.mac_key("mac-1"),
+            "mac-1", "DELETE", "/v1/macs/mac-1", &[], f.nonce());
+        let unanswered = f.apns_answers.lock().await;
+        let revocation = tokio::spawn(request.send());
+        while f.pushed.lock().unwrap().is_empty() {
+            if revocation.is_finished() {
+                let status = revocation.await.unwrap().unwrap().status();
+                panic!("answered {status} without telling the phone: {:?}", f.server.activity.phone(PHONE_ID));
+            }
+            tokio::task::yield_now().await;
+        }
+        assert!(f.server.device_gate.try_read().is_ok(), "other requests go on while APNs answers");
+        assert!(!revocation.is_finished(), "the revocation answers once the phone was told");
+        drop(unanswered);
+        assert_eq!(revocation.await.unwrap().unwrap().status(), StatusCode::NO_CONTENT);
     }
 
     #[tokio::test]

@@ -5,7 +5,7 @@ Feature: Ignored files take one grey line
   the reviewer knows the change touched them without reading their names. A delivery
   recorded before this change still shows what it recorded.
 
-  @id:ignored-total
+  @id:ignored-total @unit
   Scenario Outline: The total of ignored files
     Given a final delivery whose commit changed <count> ignored files
     When its card is drawn in <language>
@@ -18,13 +18,13 @@ Feature: Ignored files take one grey line
       | 1     | Spanish  | Además, 1 archivo ignorado por las specs.     |
       | 530   | English  | Also 530 files the specs ignore.              |
 
-  @id:nothing-ignored
+  @id:nothing-ignored @unit
   Scenario: A delivery that changed no ignored file
     Given a final delivery whose commit changed no ignored file
     When its card is drawn
     Then the section "Specs" holds no line about ignored files
 
-  @id:older-delivery-kept
+  @id:older-delivery-kept @unit
   Scenario: A delivery recorded before ignored files were counted
     Given a final delivery recorded with 200 files outside the task's components and no count of ignored files
     When its card is drawn in Spanish

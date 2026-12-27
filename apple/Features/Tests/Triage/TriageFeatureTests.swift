@@ -1,3 +1,4 @@
+// implements: phone-connection
 import AlondraContract
 import AlondraFeatures
 import AlondraFeed
@@ -813,6 +814,33 @@ final class TriageFeatureTests: XCTestCase {
         XCTAssertEqual(store.state.cards[id: ids.question]?.actions.changed?.title, "The PR moved on")
     }
 
+    /// An answer sent while the Mac already counted as not answering was called undelivered at once,
+    /// though it had only just started trying.
+    @MainActor
+    func testAnAnswerSentToAMacAlreadyOutOfReachHasItsWholeTimeToArriveInSilence() async throws {
+        let clock = TestClock<Duration>()
+        let connection = ConnectionStub(.unreachable(.macNotAnswering))
+        let gate = Gate()
+        let store = gated(try fullFeed(), clock: clock, gate: gate)
+        store.dependencies.viewsClient.connection = { connection.stream() }
+        await store.send(.task)
+        await store.skipReceivedActions()
+
+        _ = try await answer(store, id: ids.question)
+        await clock.advance(by: ConnectionMachine.noticeAfter - .seconds(1))
+        await store.skipReceivedActions(strict: false)
+        XCTAssertFalse(store.state.orderedIDs.contains(ids.question))
+        XCTAssertFalse(store.state.optimistic.isOverdue(ids.question), "29 s of silent retries say nothing")
+
+        await clock.advance(by: .seconds(1))
+        await store.receive(\.answerOverdue, ids.question)
+        await store.receive(\.delegate.answerNotConfirmed)
+        XCTAssertEqual(store.state.currentID, ids.question)
+        await gate.open()
+        await store.skipReceivedActions(strict: false)
+        await store.skipInFlightEffects(strict: false)
+    }
+
     @MainActor
     func testAnAnswerTheMacNeverConfirmsLeavesAtOnceAndOnlyComesBackWithAToastAfterTheTimeout() async throws {
         let clock = TestClock<Duration>()
@@ -838,6 +866,7 @@ final class TriageFeatureTests: XCTestCase {
         XCTAssertFalse(store.state.orderedIDs.contains(ids.question), "nothing until the timeout")
 
         connection.set(.unreachable(.macNotAnswering))
+        await clock.advance(by: ConnectionMachine.noticeAfter)
         await store.receive(\.answerOverdue, ids.question)
         await store.receive(\.delegate.answerNotConfirmed)
         XCTAssertEqual(store.state.currentID, ids.question, "the unconfirmed card waits again, in front")
@@ -898,6 +927,7 @@ final class TriageFeatureTests: XCTestCase {
         XCTAssertFalse(store.state.orderedIDs.contains(ids.question), "it leaves before it is even prepared")
 
         connection.set(.unreachable(.macNotAnswering))
+        await clock.advance(by: ConnectionMachine.noticeAfter)
         await store.receive(\.delegate.answerNotConfirmed)
         XCTAssertEqual(store.state.currentID, ids.question)
         XCTAssertTrue(feed.requests.isEmpty, "nothing reached the Mac")
@@ -919,6 +949,7 @@ final class TriageFeatureTests: XCTestCase {
         XCTAssertFalse(store.state.orderedIDs.contains(ids.delivery))
 
         connection.set(.unreachable(.macNotAnswering))
+        await clock.advance(by: ConnectionMachine.noticeAfter)
         await store.receive(\.answerOverdue, ids.delivery)
         await store.receive(\.delegate.answerNotConfirmed)
         XCTAssertEqual(store.state.currentID, ids.delivery)
@@ -968,6 +999,7 @@ final class TriageFeatureTests: XCTestCase {
         XCTAssertEqual(store.state.orderedIDs, [ids.information, ids.delivery, ids.pullRequest])
 
         connection.set(.unreachable(.macNotAnswering))
+        await clock.advance(by: ConnectionMachine.noticeAfter)
         await store.receive(\.answerOverdue, ids.question)
         await store.receive(\.delegate.answerNotConfirmed)
         XCTAssertEqual(store.state.currentID, ids.question, "still not delivered after the timeout: it waits again")

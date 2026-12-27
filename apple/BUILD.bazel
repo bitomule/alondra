@@ -1,3 +1,4 @@
+# implements: ci/build-files
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@build_bazel_rules_apple//apple:ios.bzl", "ios_application", "ios_extension")
@@ -115,11 +116,17 @@ sh_test(
 )
 
 filegroup(
+    name = "spec_map_sources",
+    srcs = glob(["macOS/Workspace/SpecMap/*.swift"]),
+    visibility = ["//apple/Features:__pkg__"],
+)
+
+filegroup(
     name = "view_sources",
     srcs = glob([
         "iOS/ViewsShipping/*.swift",
         "macOS/ViewsShipping/*.swift",
-        "macOS/Workspace/*.swift",
+        "macOS/Workspace/**/*.swift",
         "iOSLiveActivity/Views/*.swift",
         "iOSLiveActivity/Sources/*.swift",
     ]) + ["//apple/Features:sources", "//apple/iOS/UI:sources"],
@@ -247,7 +254,7 @@ build_test(
 swift_library(
     name = "AlondraMacWorkspace",
     copts = STRICT_SWIFT_CONCURRENCY_COPTS,
-    srcs = glob(["macOS/Workspace/*.swift"]),
+    srcs = glob(["macOS/Workspace/**/*.swift"]),
     module_name = "AlondraMacWorkspace",
     visibility = ["//apple:__subpackages__"],
     deps = [
@@ -385,17 +392,3 @@ ios_extension(
 
 repo_tree()
 
-# What the component account-usage owns here, for the test that validates the repository's specs.
-filegroup(
-    name = "account_usage_files",
-    srcs = ["macOS/Workspace/MacGaugeParts.swift"],
-    visibility = ["//:__pkg__"],
-)
-
-filegroup(
-    name = "github_reads_files",
-    srcs = [
-        "macOS/Workspace/DeliveryBanner.swift",
-    ],
-    visibility = ["//:__pkg__"],
-)

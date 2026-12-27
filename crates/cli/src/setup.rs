@@ -491,8 +491,17 @@ fn listening_process(port: u16) -> Result<i32> {
 /// How long `doctor --fix` waits for a daemon to start, to leave or to answer. `ALONDRA_SERVICE_WAIT_SECS`
 /// shortens it for the tests that wait for a daemon that never does.
 pub(crate) fn service_wait() -> Duration {
-    std::env::var("ALONDRA_SERVICE_WAIT_SECS").ok().and_then(|v| v.parse::<f64>().ok())
-        .filter(|s| *s > 0.0).map(Duration::from_secs_f64).unwrap_or(Duration::from_secs(30))
+    seconds_from("ALONDRA_SERVICE_WAIT_SECS").unwrap_or(Duration::from_secs(30))
+}
+
+/// How long `doctor --fix` waits for a daemon it asked to leave before it ends it, and again after
+/// ending it. `ALONDRA_SERVICE_LEAVE_SECS` shortens it for the tests whose daemon never leaves.
+fn leave_wait() -> Duration {
+    seconds_from("ALONDRA_SERVICE_LEAVE_SECS").unwrap_or_else(service_wait)
+}
+
+fn seconds_from(variable: &str) -> Option<Duration> {
+    std::env::var(variable).ok().and_then(|v| v.parse::<f64>().ok()).filter(|s| *s > 0.0).map(Duration::from_secs_f64)
 }
 
 fn send(pid: i32, signal: i32) -> std::io::Result<()> {
@@ -538,12 +547,12 @@ fn leave_for_launchd(daemon: i32, within: Duration, interval: Duration) -> Resul
 
 /// A daemon that ignores SIGUSR1 is stuck; its SDK hosts are separate processes that the daemon
 /// launchd starts adopts, so ending it with SIGKILL loses none of them.
-fn end_stuck(daemon: i32, within: Duration, interval: Duration) -> Result<()> {
-    if leave_for_launchd(daemon, within, interval).is_ok() {
+fn end_stuck(daemon: i32, leave_within: Duration, interval: Duration) -> Result<()> {
+    if leave_for_launchd(daemon, leave_within, interval).is_ok() {
         return Ok(());
     }
     send(daemon, libc::SIGKILL).context("kill")?;
-    if gone(daemon, within, interval) {
+    if gone(daemon, service_wait(), interval) {
         return Ok(());
     }
     bail!(tr!("the daemon holding this HOME did not stop", "el daemon que retiene este HOME no se ha parado"))
@@ -848,7 +857,7 @@ impl Installation {
         hand_over_to_launchd(
             self.job_loaded(),
             || self.bootstrap(),
-            || leave_for_launchd(daemon, service_wait(), LEAVE_INTERVAL),
+            || leave_for_launchd(daemon, leave_wait(), LEAVE_INTERVAL),
         )?;
         self.record_brew_keg()
     }
@@ -874,7 +883,7 @@ impl Installation {
             self.bootstrap()?;
         }
         for holder in holders {
-            end_stuck(holder, service_wait(), LEAVE_INTERVAL)?;
+            end_stuck(holder, leave_wait(), LEAVE_INTERVAL)?;
         }
         self.record_brew_keg()
     }

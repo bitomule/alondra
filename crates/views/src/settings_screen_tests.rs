@@ -35,7 +35,7 @@ fn line(catalogs: Vec<AccountModelCatalog>, lang: Lang, title: &str) -> String {
     role(&render(&state, &live, Client::Tui, lang, "accounts", ""), title).subtitle.expect("a role says its model")
 }
 
-// spec: settings-screen.default-model/names-the-providers-default
+// spec: settings-screen/default-model/names-the-providers-default [unit]
 #[test]
 fn a_role_with_no_chosen_model_names_its_providers_default() {
     let catalogs = || vec![catalog(Provider::Claude, Some("the-model"))];
@@ -43,13 +43,13 @@ fn a_role_with_no_chosen_model_names_its_providers_default() {
     assert_eq!(line(catalogs(), Lang::Es, "Claude · Implementación"), "El modelo predeterminado de Claude");
 }
 
-// spec: settings-screen.default-model/before-the-models-are-read
+// spec: settings-screen/default-model/before-the-models-are-read [unit]
 #[test]
 fn before_the_models_are_read_the_row_names_the_providers_default() {
     assert_eq!(line(vec![], Lang::En, "Codex · Design"), "Codex's default model");
 }
 
-// spec: settings-screen.default-model/no-default-known
+// spec: settings-screen/default-model/no-default-known [unit]
 #[test]
 fn a_provider_with_no_default_asks_for_a_choice() {
     let catalogs = || vec![catalog(Provider::Codex, None)];
@@ -73,7 +73,7 @@ fn texts(value: &serde_json::Value, found: &mut Vec<String>) {
     }
 }
 
-// spec: settings-screen.default-model/same-words-when-choosing
+// spec: settings-screen/default-model/same-words-when-choosing [unit]
 #[test]
 fn choosing_a_model_uses_the_same_words() {
     for (lang, role_title, model, effort) in [
@@ -111,11 +111,3 @@ fn choosing_a_model_uses_the_same_words() {
     }
 }
 
-const SETTINGS_SCREEN_BOUNDARY: &str = include_str!("../../../specs/settings-screen/boundary.toml");
-
-// spec: settings-screen.boundary/depends-on-no-component
-#[test]
-fn the_settings_screen_depends_on_no_other_component() {
-    let listed: Vec<&str> = SETTINGS_SCREEN_BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-    assert_eq!(listed, ["[]"], "the Settings screen");
-}

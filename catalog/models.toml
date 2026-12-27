@@ -1,0 +1,26 @@
+# What a provider does not say of a model. Every Mac with Alondra reads this file from GitHub, so a
+# change here reaches all of them without a release. Raise `revision` with every change.
+# implements: model-catalog
+#
+#   [[model]]
+#   id = "claude/claude-opus-5-6"   # provider/exact model version
+#   name = "Opus 5.6"               # optional: a special name, when the id does not give a good one
+#   price = { input = 4, output = 20, cache_read = 0.2, cache_write = 5 }   # optional: USD per
+#                                   # million tokens, to correct the public list
+#   requires = "2.1.354"            # optional: first version of its provider's program that has it
+#
+#   [[broken]]
+#   program = "claude"              # claude, codex or antigravity
+#   version = "2.1.353"
+#   reason = "what fails"
+
+format = 1
+revision = 1
+
+[[model]]
+id = "claude/claude-opus-5-6"
+requires = "2.1.354"
+
+[[model]]
+id = "claude/claude-sonnet-5-6"
+requires = "2.1.354"

@@ -1,3 +1,4 @@
+// implements: task-flow
 //! The SDK owners as their tests here and in the crates above drive them: a slice of the daemon with
 //! one task on a real host, and what they read of it.
 //! The vertical slice through the real owner: the daemon's store, commands and `own`, the pinned
@@ -253,14 +254,6 @@ impl Slice {
             .collect()
     }
 
-    /// What the turn-end card of the task asks the user.
-    pub fn turn_end_need(domain: &DomainRuntime) -> String {
-        let read = domain.read();
-        let state = read.state();
-        let card = state.interactions.values().find(|card| card.id.0.starts_with(&format!("{TURN_ENDED_PREFIX}{TASK}-"))).expect("a turn-end card");
-        card.card.effective_title().replace(&state.tasks[&TaskId::from(TASK)].title, "<title>")
-    }
-
     pub fn decision_cards(domain: &DomainRuntime) -> Vec<DecisionCard> {
         let read = domain.read();
         read.state()
@@ -420,6 +413,13 @@ impl<H: Hosts> Slice<H> {
         while driver.pending_permits() > 0 || driver.waits_for_host() {
             advance(driver);
         }
+    }
+
+    /// The tasks at a pause give their slot back, as the gate has them do when more work than its limit.
+    pub fn give_slots_back(&self, tasks: &[&str]) {
+        self.run(&Actor::System, "give-slots-back", Command::ReturnSlots { task_ids: tasks.iter().map(|task| TaskId::from(*task)).collect() });
+        let state = self.domain.state().unwrap();
+        assert!(tasks.iter().all(|task| !state.tasks[&TaskId::from(*task)].owns_slot()), "each was at a pause");
     }
 
     /// The prompts Claude got, besides the wake Alondra sends after a turn that ended empty.
@@ -626,6 +626,27 @@ pub fn lifecycle(domain: &dyn alondra_engine_ports::Runtime) -> alondra_domain::
     replay(&TASK.into(), &read.state().lifecycle_journal.read(&TaskId::from(TASK)).unwrap()).unwrap()
 }
 
+/// The body of the orchestrator's case of the task, when it cannot start.
+pub fn cannot_start(domain: &DomainRuntime) -> Option<String> {
+    let read = domain.read();
+    let state = read.state();
+    if !state.cannot_start(&TASK.into()) {
+        return None;
+    }
+    state.interactions.values().find(|card| alondra_domain_model::is_stall_case(card) && state.open(card)).map(|card| card.body.clone())
+}
+
+/// The orchestrator has the task, which cannot start, try once more, and the gate gives it a slot.
+pub async fn try_again(domain: &Arc<DomainRuntime>, home: &std::path::Path) {
+    let state = domain.state().unwrap();
+    let case = state.interactions.values().find(|card| alondra_domain_model::is_stall_case(card) && state.open(card)).expect("the task cannot start").id.clone();
+    let settle = Command::SettleStall { case_id: case, task_id: TASK.into(), outcome: alondra_domain_model::StallOutcome::Instruct { text: "Your session was cut off when its host stopped: go on".into() } };
+    let orchestrator = Actor::Orchestrator { generation: state.orchestrator_generation };
+    domain.execute_with(&orchestrator, &envelope(&state, &format!("try-again-{}", state.revision), settle), None, None, || Ok(())).unwrap();
+    alondra_engine_admission::admission::pass_at(&**domain, home, alondra_core::now_millis()).await.unwrap();
+    domain.join_retakes();
+}
+
 /// The open card of the task whose id starts with `prefix`.
 pub fn open_card(domain: &DomainRuntime, prefix: &str) -> Option<Interaction> {
     domain.read().state().interactions.values()
@@ -645,13 +666,13 @@ pub fn claude_ready<H: Hosts>(slice: &Slice<H>) {
     let mut accounts=state.accounts.clone();
     accounts.retain(|account|!(account.provider==Provider::Claude && account.id.is_default()));
     accounts.push(alondra_core::accounts::AccountStatus{ antigravity: None,provider:Provider::Claude,id:AccountId::default_account(),name:"Claude fixture".into(),state:alondra_core::accounts::AccountState::SignedIn,native_identity:None,email:None,plan:None,billing:Default::default(),sign_ins:0,profile:None});
-    slice.run(&system(),"claude-fixture-account",Command::RecordAccounts{accounts,reserve:state.account_reserve});
+    slice.run(&system(),&format!("claude-fixture-account-{}",state.revision),Command::RecordAccounts{accounts,reserve:state.account_reserve});
     claude_window(slice,Some(200_000),1);
 }
 /// The context window Claude's catalog gives its model, as measured at `measured_at`.
 pub fn claude_window<H: Hosts>(slice: &Slice<H>, window: Option<u64>, measured_at: alondra_core::Millis) {
     use alondra_core::model_selection::{AccountModelCatalog,CatalogModel};
-    slice.run(&system(),&format!("claude-fixture-catalog-{measured_at}"),Command::RecordModelCatalog{catalog:AccountModelCatalog{
+    slice.run(&system(),&format!("claude-fixture-catalog-{measured_at}-{}",slice.domain.state().unwrap().revision),Command::RecordModelCatalog{catalog:AccountModelCatalog{
         account:AccountKey::native(Provider::Claude),revision:format!("claude-catalog-{measured_at}"),measured_at,native_default:Some("claude-fixture".into()),
         models:vec![CatalogModel{model:"claude-fixture".into(),display_name:"Claude fixture".into(),reasoning_efforts:vec!["high".into()],default_reasoning_effort:Some("high".into()),context_window:window,input_modalities:vec!["text".into()],is_default:true,hidden:false}],
     }});
@@ -732,18 +753,6 @@ impl<H: Hosts> Slice<H> {
     }
 }
 
-
-/// The task is cancelled from its turn-end card, which stays answered with that choice.
-pub fn assert_cancelled_from_its_card<H: Hosts>(slice: &Slice<H>, reply: &serde_json::Value) {
-    assert_eq!(reply["outcome"], "applied", "{reply}");
-    let state = slice.domain.state().unwrap();
-    assert!(state.tasks[&TaskId::from(TASK)].cancelled(), "the task is cancelled");
-    let cards: Vec<_> = state.interactions.values()
-        .filter(|card| card.id.0.starts_with(&format!("{TURN_ENDED_PREFIX}{TASK}-")))
-        .map(|card| (matches!(&card.payload, InteractionPayload::Question { answer: Some(answer), .. } if answer.option_id == alondra_domain_model::CANCEL_TASK), card.withdrawn))
-        .collect();
-    assert!(cards.contains(&(true, false)), "the card keeps the user's choice: {cards:?}");
-}
 
 impl<H: Hosts> Slice<H> {
     /// Launches task `task` of the request told `prompt`, and reads its host until `done`.

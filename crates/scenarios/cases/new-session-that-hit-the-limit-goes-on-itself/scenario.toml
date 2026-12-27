@@ -1,4 +1,4 @@
-# spec: usage-hold.resume-on-margin/reading-with-room-resumes
+# spec: usage-hold/resume-on-margin/reading-with-room-resumes [unit]
 name = "a large conversation whose new session started while the usage limit held it, so that its first request answered with no tokens, goes on in that same new session when the limit renews"
 max_virtual = "6h"
 

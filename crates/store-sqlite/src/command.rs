@@ -1,3 +1,4 @@
+// implements: worktree-volume
 use super::*;
 
 #[derive(Debug)]
@@ -153,6 +154,11 @@ pub(super) fn stage(
     if let Command::RecordTaskWorktree { path, .. } = &envelope.command {
         protected.registrable(std::path::Path::new(path)).map_err(|why| DomainError::new("invalid_input", why.to_string()))?;
     }
+    if let Command::MoveTaskWorktree { path, to, .. } = &envelope.command
+        && std::path::Path::new(path).exists()
+    {
+        protected.registrable(std::path::Path::new(to)).map_err(|why| DomainError::new("invalid_input", why.to_string()))?;
+    }
     if let Command::TellNode { task_id, from_user: true, .. } = &envelope.command
         && !state.is_scheduled_task(task_id)
         && conn.query_row("SELECT EXISTS(SELECT 1 FROM task_closings WHERE task_id=?1 AND rm_started_at IS NOT NULL)",
@@ -205,6 +211,9 @@ pub(super) fn stage(
                 }
             }
             _ => {}
+        }
+        if let Command::MoveTaskWorktree { task_id, path, to } = &envelope.command {
+            crate::worktree_moves::record(conn, task_id, path, to, protected.stored(std::path::Path::new(to)).as_ref())?;
         }
         if let Some((task_id, plan)) = plan_set_by(&envelope.command) {
             store_launch_plan(conn, task_id, plan)?;
@@ -267,12 +276,14 @@ pub(super) fn stage(
                 "INSERT INTO task_cancel_reason(task_id,reason) VALUES(?1,?2) ON CONFLICT(task_id) DO UPDATE SET reason=excluded.reason",
                 params![task_id.0, reason])?;
         }
-        for (id, task) in &next.tasks {
-            if let Some(before) = state.tasks.get(id).filter(|before| needs_a_node_again(before, task)) {
+        let written = next.tasks.changes_from(&state.tasks).changed;
+        for id in &written {
+            if let Some(before) = state.tasks.get(*id).filter(|before| needs_a_node_again(before, &next.tasks[*id])) {
                 queue_for_a_node(conn, id, before.state.terminal())?;
             }
         }
         let at = alondra_core::now_millis();
+        super::metrics_fold::note_answers(conn, actor, &envelope.command, &next, at).context("answers")?;
         let command = String::from_utf8(canonical::bytes(&envelope.command)?).context("command encoding")?;
         repository::exec(
             conn,
@@ -282,7 +293,9 @@ pub(super) fn stage(
         repository::exec(conn, "INSERT INTO command_bodies(revision,command) VALUES(?1,?2)", params![outcome.revision as i64, command])?;
         for request in next
             .requests
-            .keys()
+            .changes_from(&state.requests)
+            .changed
+            .into_iter()
             .filter(|id| !state.requests.contains_key(*id))
         {
             repository::exec(
@@ -291,7 +304,7 @@ pub(super) fn stage(
                 params![at, request.0],
             )?;
         }
-        for (id, task) in next.tasks.iter().filter(|(id, task)| {
+        for (id, task) in written.into_iter().map(|id| (id, &next.tasks[id])).filter(|(id, task)| {
             state.tasks.get(*id).map(|before| before.state) != Some(task.state)
         }) {
             repository::exec(
@@ -310,6 +323,9 @@ pub(super) fn stage(
                     }
                 ],
             )?;
+            if task.state.terminal() {
+                super::estimates::fix(conn, Some(&id.0), &super::estimates::current_price).context("estimate the cost of an ended task")?;
+            }
         }
         for (index, effect) in outcome.effects.iter().enumerate() {
             let (kind, agent, task, interaction, message) = match effect {

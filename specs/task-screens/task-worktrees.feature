@@ -5,7 +5,7 @@ Feature: The worktrees a live task holds are listed on its row
   as in the task list. A task that is paused or waits for room, for another task or for the user
   is live, so its row lists them too. A task that has ended lists none.
 
-  @id:every-origin
+  @id:every-origin @unit
   Scenario: A live task lists its worktrees whatever made them
     Given a running task with an open worktree made for it
     And an open worktree inherited from an earlier node
@@ -14,26 +14,26 @@ Feature: The worktrees a live task holds are listed on its row
     When the task list is shown
     Then the row of the task lists the four folders
 
-  @id:paused-or-waiting-task
+  @id:paused-or-waiting-task @unit
   Scenario: A paused task and a waiting task still list their worktrees
     Given a task paused by the user with an open worktree
     And a task that waits for another task with an open worktree
     When the task list is shown
     Then the row of each task lists its folder
 
-  @id:ended-worktree-not-listed
+  @id:ended-worktree-not-listed @unit
   Scenario: A worktree that has ended is not listed
     Given a running task with an open worktree and a worktree that was removed
     When the task list is shown
     Then the row of the task lists only the open worktree
 
-  @id:ended-task-lists-none
+  @id:ended-task-lists-none @unit
   Scenario: A task that has ended lists no worktree
     Given a done task whose record still holds an open worktree
     When the task list is shown
     Then the row of the task lists no folder
 
-  @id:status-json-carries-them
+  @id:status-json-carries-them @unit
   Scenario: The machine-readable status carries them
     Given a live task with an open worktree
     When `alondra status --json` is read

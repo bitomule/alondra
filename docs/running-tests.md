@@ -44,10 +44,12 @@ build the script and run it outside Bazel:
 `make measure-round` times a validation round (`views_test`, `domain_rules_test`,
 `engine_sdk_engine_test`, `cli_tui_test` and `scenarios_test`, one at a time through the queue) cold
 and after an edit of `domain-model`, in each compilation mode, and prints per suite the total,
-analysis, compiling, test and queue-wait seconds. It empties this checkout's Bazel outputs first. Tests
-compile their Rust at opt-level 0 (`test --@rules_rust//rust/settings:extra_rustc_flags` in
-`.bazelrc`); Swift and C stay at `-c opt`, where the Apple suites pass, and CI and release empty the
-flag. A test that counts the instructions or memory of optimized Rust goes through `opt_test_of`
+analysis, compiling, test and queue-wait seconds. It empties this checkout's Bazel outputs first.
+`build`, `run` and `test` compile Rust at opt-level 0
+(`build --@rules_rust//rust/settings:extra_rustc_flags` in `.bazelrc`), so going from one to another
+recompiles nothing; Swift and C stay at `-c opt`, where the Apple suites pass, and CI and release empty
+the flag. `make install` and the measurement `make views-measure` empty it
+too. A test that counts the instructions or memory of optimized Rust goes through `opt_test_of`
 (`bazel/rules/opt_test.bzl`), which builds it without the flag.
 
 `bazel run //tools:test_catalog -- list` prints every Rust test of `//crates/...` with its target and
@@ -63,8 +65,14 @@ the daemon. No test starts the real daemon several times: a restarted daemon ado
 played in process, with the daemon's runtime restarted over the same doubled host
 (`sdk_owner::codex_tests`). The real `alondra` and `alondrad` run in the root, in
 `//crates/alondrad:binary_smoke_test`.
+A test that needs the local Mac's hardware (`//crates/views:views_budget_test` counts CPU instructions,
+which a GitHub runner does not allow) is `manual` and has a method of its own in `specs/probata.toml`
+(`speed`): no wildcard and no CI runs it, `alondra spec run` runs it on a Mac when a file of the crates
+it measures changed, and a release refuses a commit whose ledger lacks its result.
 
 ## Iterating without blocking the queue
+<!-- implements: command-runs/run-and-wake/guide-hands-waits-to-alondra -->
+<!-- implements: spec-cli/run-component/guides-run-pending-once -->
 
 On a shared Mac every Bazel command waits in one queue (bazelqueue) that runs one pass at a time,
 so a pass holds back every other checkout for as long as it runs. A pass of cached tests is short; a
@@ -73,7 +81,7 @@ crate such as `core` or `engine-ports`) or when an option skips the cache. Waiti
 not running, is where most of a checkout's time goes, and every extra pass adds to everyone's wait.
 
 The passes that can be avoided come from the same few habits, each with its rule in `AGENTS.md`
-("Build and test"):
+("Build and test") or `docs/agents/`:
 
 | Habit | Instead |
 |---|---|
@@ -82,6 +90,7 @@ The passes that can be avoided come from the same few habits, each with its rule
 | A second copy of a command after the first was killed while still queued, or started while it waits | One copy at a time, handed to Alondra with `run_command` (outside Alondra, in the background with the longest limit) |
 | Turns of `sleep`, `until`, `tail` or status checks while a command waits in the queue | `run_command`, then end the turn: Alondra wakes the node once, when the command ends |
 | `--runs_per_test`, `--nocache_test_results`, `--config=release` to "prove" a fix under load | Reproduce the load inside the test with fake clocks and injected limits |
+| `alondra spec run <component>` by hand, one after another, before handing work over | `alondra spec run` without a component, once, on the commit handed over, through `run_command`: it runs every suite not validated, the one that owns the rest of the repository last, and skips what is validated (`--force` runs it again) |
 | Subagents building next to their session | Only the task's session runs Bazel |
 
 ## How many processes a test may run
@@ -245,8 +254,8 @@ env = {"TEST_EXECS": "/usr/bin/git $(rootpath :alondra) tmpdir"},
 - `own-sandbox`, alone: the test starts `sandbox-exec` itself, which cannot run inside the guard's
   sandbox, so the target runs without the guard;
 - `e2e`, alone, on a `manual` target tagged `e2e`: an end-to-end test that exists to run a real
-  tool. It leaves the validation of every edit and runs in the suite `opt-in` of `legacy`, which
-  lists it in `tools/tests/manual_tests.txt`; `bazelisk test <target>` runs it on request.
+  tool. It leaves the validation of every edit and is listed in
+  `tools/tests/manual_tests.txt`; `bazelisk test <target>` runs it on request.
   The two native Codex checks of `//agent-host` take the Codex executable from the environment:
   export `CODEX_NATIVE_EXECUTABLE` (for example `/opt/homebrew/bin/codex`) before the run.
 
@@ -287,7 +296,7 @@ generated from the BUILD files: `bazel run //tools:test_execs -- write` rewrites
 | `/usr/bin/head` | `//crates/daemon-server:daemon_server_test`, `//crates/engine-github:engine_github_test` | Fake `gh` scripts print part of a recorded answer. |
 | `/usr/bin/make` | `//deploy/apple:increment_version_test`, `//tools:bazel_artifact_paths_test` | The test runs Makefile targets to check the paths they print. |
 | `/usr/bin/sw_vers` | `//crates/alondra:cli_api_test`, `//crates/alondra:doctor_service_test` | The CLI's doctor reads the macOS version. |
-| `e2e` | `//agent-host:codex_native_cells_test`, `//agent-host:codex_native_test` | End to end: runs without the guard, only in the suite `opt-in` of `legacy` or on request. |
+| `e2e` | `//agent-host:codex_native_cells_test`, `//agent-host:codex_native_test` | End to end: runs without the guard, only on request. |
 | `//agent-host:alondra-antigravity-host` | `//crates/provider-antigravity:antigravity_host_test` | The Antigravity host contract runs the Antigravity host a release ships, to hold its model to it. |
 | `//agent-host:alondra-codex-host` | `//crates/provider-codex:codex_host_test` | The Codex host case runs the Codex host a release ships, to hold its model to it. |
 | `//agent-host:alondra-host` | `//crates/daemon-engine:daemon_engine_test` | Engine and server tests run the host a release ships. |
@@ -318,7 +327,7 @@ generated from the BUILD files: `bazel run //tools:test_execs -- write` rewrites
 | `/usr/bin/xcrun` | `//:sourcekit_lsp_workspace_test` | The test starts the real SourceKit-LSP through `xcrun`. |
 | `/usr/sbin/diskutil` | `//crates/system:system_test` | The disk checks ask `diskutil` about volumes. |
 | `/usr/sbin/pkgutil` | `//deploy/apple:prepare_test` | The Apple release script checks the package it built. |
-| `path:claude` | `//:plugin_validate_test` | The node mod's tests run with the Claude Code on PATH (`claude plugin test`). |
+| `path:claude` | `//:plugin_validate_test` | The plugin check runs `claude plugin validate` with the Claude Code on PATH. |
 | (none: not guarded) | `//apple/...` | Swift tests drive simulators, `xcodebuild` and the Xcode tools; they run without the guard. |
 | (none: not guarded) | `//tests/...` | The opt-in suites run real daemons, relays and the native Claude on request; they run without the guard. |
 | (none: not guarded) | every `rust_doc_test` | rustdoc compiles each example with the C toolchain and runs it from its own temporary folder; doctests run without the guard. |
@@ -385,7 +394,9 @@ The slowest targets, measured in a full run on a busy machine:
 | `//apple/Testing/TriageTouch:TriageTouchUITests` | 159.6 | 600 |
 | `//apple/Testing/Snapshots:AlondraTriageSnapshotTests` | 140.3 | 300 |
 | `//apple/Testing/Snapshots:AlondraDetailSnapshotTests` | 110.1 | 300 |
+| `//apple/Testing/MacSnapshots:AlondraMacSpecMapTests` | 93.4 | 300 |
 | `//apple/Testing/Snapshots:AlondraScreenSnapshotTests` | 92.1 | 300 |
+| `//apple/Testing/MacSnapshots:AlondraMacSpecSheetSnapshotTests` | 88.6 | 300 |
 | `//agent-host:codex_session_test` | 63.3 | 300 |
 | `//apple/Mermaid:AlondraMermaidSnapshotTests` | 47.8 | 300 |
 | `//crates/core:alondra_core_test` | 44.5 | 300 |
@@ -406,6 +417,8 @@ crate, and the two Apple tests that start the daemon are `apple-daemon-process`.
 
 `AlondraSnapshotTests` is a suite of three targets that run side by side. To record its baselines,
 `make snapshots-record` runs all three.
+
+The Mac's suites are three targets too, and `make mac-snapshots-record` runs them all.
 
 ## Conversation scenarios
 

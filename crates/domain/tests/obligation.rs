@@ -44,7 +44,7 @@ proptest! {
     #![proptest_config(ProptestConfig {
         cases: 256,
         failure_persistence: None,
-        rng_seed: proptest::test_runner::RngSeed::Fixed(0xa10d_a),
+        rng_seed: proptest::test_runner::RngSeed::Fixed(0xa10da),
         ..ProptestConfig::default()
     })]
     #[test]

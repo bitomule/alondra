@@ -5,7 +5,7 @@ Feature: A past time reads as a day the reader understands
   «ayer» for yesterday, the weekday within the last week and the date before that. The weekday and
   the month are in the reader's language.
 
-  @id:paused-at
+  @id:paused-at @unit
   Scenario Outline: The time a task was paused
     Given it is Monday 30 November 2026 at 10:00 local time
     And the user paused a task at <at>
@@ -23,7 +23,7 @@ Feature: A past time reads as a day the reader understands
       | 27 Nov 2026 18:34      | English  | You paused it on Friday at 18:34      |
       | 20 Nov 2026 08:00      | English  | You paused it on 20 Nov at 08:00      |
 
-  @id:service-down-since
+  @id:service-down-since @unit
   Scenario Outline: The time the provider's service went down
     Given it is Monday 30 November 2026 at 10:00 local time
     And a task waits for the Claude service, down since 27 Nov 2026 18:34

@@ -3085,7 +3085,7 @@ fn the_journal_of_interleaved_tasks_is_read_in_one_pass_over_its_pages() {
 fn the_journal_reads_every_task_with_its_events() {
     let mut fixture = Fixture::new();
     fixture.add_task("task");
-    let path = fixture.directory.join("task");
+    let _path = fixture.directory.join("task");
     let mut tx = fixture.transaction();
     tx.create_without_text(&"task".into(), id("initial")).unwrap();
     tx.apply(&"task".into(), 0, "admit", claude_bg("task")).unwrap();
@@ -3748,7 +3748,7 @@ fn adoption_rejects_claimed_controls_without_bytes_and_retains_recorded_ones() {
             abandoned.push(attempt);
         }
     }
-    fixture.runtime("task", RuntimeFact::HostEnded { unheard_card: "host-ended".into(), resume: None });
+    fixture.runtime("task", RuntimeFact::HostEnded { unheard_card: "host-ended".into(), resume: None, stalled: false, by_alondra: false });
     assert!(fixture.transaction().unresolved(&"task".into()).unwrap().is_empty(), "the uncertain input was already settled, as in the real journal");
     let mut tx = fixture.transaction();
     tx.reserve_owner(&stamp, grant.generation()).unwrap();
@@ -4669,6 +4669,39 @@ fn a_transaction_on_a_cached_connection_replays_none_of_the_events_already_commi
         "a tell on a task with {TOLD} committed tells replays none of them"
     );
     assert_eq!(*seen(&fixture.connection, &cache, &task), *replayed(&fixture.connection, &task));
+}
+
+#[test]
+fn a_tell_neither_counts_the_history_nor_looks_up_the_pending_inputs_again() {
+    const TOLD: usize = 300;
+    let (fixture, task) = told(TOLD);
+    let cache = AggregateCache::default();
+    let mut tx = cached(&fixture.connection, &cache);
+    tell(&mut tx, &task, "warm");
+    tx.commit().unwrap();
+
+    let before = measure::counts();
+    for n in 0..5 {
+        let mut tx = cached(&fixture.connection, &cache);
+        tell(&mut tx, &task, &format!("next-{n}"));
+        tx.commit().unwrap();
+    }
+    let next = measure::counts() - before;
+    assert_eq!((next.history_counts, next.input_checks), (0, 0), "nothing else wrote since the last tell");
+    assert_eq!(*seen(&fixture.connection, &cache, &task), *replayed(&fixture.connection, &task));
+}
+
+#[test]
+fn an_event_gone_from_the_middle_of_the_history_refuses_the_cached_aggregate() {
+    let (fixture, task) = told(20);
+    let cache = AggregateCache::default();
+    seen(&fixture.connection, &cache, &task);
+    fixture.connection.set_db_config(rusqlite::config::DbConfig::SQLITE_DBCONFIG_ENABLE_TRIGGER, false).unwrap();
+    fixture.connection.execute("DELETE FROM lifecycle_events WHERE task_id=?1 AND revision=5", [task.0.as_str()]).unwrap();
+    fixture.connection.set_db_config(rusqlite::config::DbConfig::SQLITE_DBCONFIG_ENABLE_TRIGGER, true).unwrap();
+
+    let tx = cached(&fixture.connection, &cache);
+    assert!(tx.load(&task).is_err(), "a history that lost an event is not read from the cache");
 }
 
 #[test]

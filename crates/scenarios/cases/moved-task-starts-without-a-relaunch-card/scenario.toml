@@ -1,6 +1,6 @@
-# spec: problem-cards.moved-task-start/moved-task-waits-for-a-slot-without-a-card
-# spec: problem-cards.moved-task-start/moved-task-starts-at-once
-# spec: problem-cards.moved-task-start/moved-task-start-survives-a-restart
+# spec: problem-cards/moved-task-start/moved-task-waits-for-a-slot-without-a-card [unit]
+# spec: problem-cards/moved-task-start/moved-task-starts-at-once [unit]
+# spec: problem-cards/moved-task-start/moved-task-start-survives-a-restart [unit]
 name = "a task the user moves to another account while every slot is taken waits for one without a card asking to relaunch it, and starts there by itself once a slot frees; one moved while a slot is free starts there at once"
 max_virtual = "2h"
 
@@ -46,13 +46,18 @@ do = "weekly_limit"
 account = "default"
 resets_in = "50m"
 
-[[step]]
-do = "turn_end"
-task = "t2"
-
+# Over the limit it gives its slot back as its turn ends, so once moved it waits for one.
 [[step]]
 do = "node_limit"
 count = 1
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "turn_end"
+task = "t2"
 
 [[step]]
 do = "move_task"

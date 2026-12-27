@@ -1,3 +1,4 @@
+// implements: task-close
 //! A task whose work is merged ends as delivered, presented or not. The merge Alondra observes and
 //! the daemon's start are the only events that ask; a task whose agent is in a turn, one that owes
 //! work after the merge and one the user still owes an answer to a message stay.

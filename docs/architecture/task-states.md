@@ -1,3 +1,4 @@
+<!-- implements: task-close -->
 # Task states
 
 What a task shows, who owes its next step, and what keeps it from standing still. This is the
@@ -18,15 +19,15 @@ deadlines that each say why they exist, and tests that prove no task is left sta
 
 ## The seven visible states
 
-| State | When | Block of the Tasks list |
-|---|---|---|
-| Working | A turn runs, work of the node's own runs in the background, or the work it declared for after the merge runs | In progress |
-| Waiting | It goes on by itself: a slot of the gate (with its place), memory, disk, the provider's usage limit (with its reset time), the provider's API, another task or pull request, or a short step of Alondra's own | Waiting |
-| Needs you | A card of yours is open that is not its delivery, and the inbox lists it | For you |
-| Paused | You paused it, or interrupted its turn | Waiting |
-| Delivered | Its result is presented: for your review, held behind another task, or accepted and closing | For you / In progress |
-| Finished | Completed | — |
-| Cancelled | Cancelled by you, or closed by Alondra with the reason | — |
+| State | When |
+|---|---|
+| Working | A turn runs, work of the node's own runs in the background, the work it declared for after the merge runs, or Alondra does a step of its own for a task that owns a slot |
+| Waiting | It goes on by itself: a slot of the gate (with its place), memory, disk, the provider's usage limit (with its reset time), the provider's API, another task or pull request, or a short step of Alondra's own for a task with no slot |
+| Needs you | A card of yours is open that is not its delivery, and the inbox lists it |
+| Paused | You paused it, or interrupted its turn |
+| Delivered | Its result is presented: for your review, held behind another task, or accepted and closing |
+| Finished | Completed |
+| Cancelled | Cancelled by you, or closed by Alondra with the reason |
 
 Precedence, first match wins (`situation_with` in `crates/domain-model/src/situation.rs`):
 ended; a card of yours the inbox lists; a closed node, which reads as waiting for a slot before
@@ -36,8 +37,24 @@ yet, which reads as a step of Alondra's; a standing delivery; a cancellation sti
 which already reads as cancelled; waiting, with its reason. `Waiting` without a reason cannot be
 built.
 
+## Three groups: inbox, working and queued
+
+Every open task is counted in exactly one of three groups (`Tally`, decided by `TaskReading::tally`
+in `crates/domain-model/src/read_index.rs` and never stored), and the Tasks list, the header, the Mac
+window, the TUI, `alondra status` and the Live Activity all read it:
+
+| Group | When | Block of the Tasks list |
+|---|---|---|
+| Inbox | It waits for you: a card to answer, act on or test, or its result or plan to review, even while a command of its own still runs | Bandeja / Inbox |
+| Working | It uses a slot of the working limit: a turn, a step Alondra takes for it, its merge or its closing included, or commands that still run | Trabajando / Working |
+| Queued | Any other open task: it waits for a slot, memory, disk, a usage limit, the provider, another task or a step, or you paused it | En cola / Queued |
+
+A task that owns a slot and lends it while it waits is not working, so the working count is always the
+number of slots in use (`ReadIndex::slots`); a task that ended is in none. The row of each task still says what it waits
+for. The decision is `specs/task-screens/adr/three-task-counts.md`.
+
 Every task that has not ended is in exactly one block of the Tasks list, and it never depends on its
-request: `task_bucket` in `crates/views/src/tasks.rs` puts an open task in the active list whether its
+request: `task_bucket` in `crates/views/src/task_lists.rs` puts an open task in the active list whether its
 request is closed, cleared or missing, and a request is closed or cleared only while none of its tasks
 is open (the domain reopens it when one starts again). Only an ended task leaves the active list.
 `every_open_task_is_in_exactly_one_block_whatever_its_request_says` enumerates every task state against
@@ -46,12 +63,14 @@ every request flag.
 `Situation` (`crates/domain-model/src/situation.rs`) is that state, computed once per task in the
 `ReadIndex` from the lifecycle, the task's row (a closed node, a cancellation winding down) and the
 cards the inbox lists. Labels, icons, detail lines, blocks, counters, the Live Activity and the
-gate's slots all read it (`classify` in `crates/views/src/task_state.rs`, `Tally` for blocks and
-counts); clients never compute a state.
+gate's slots all read it (`classify` in `crates/views/src/task_state.rs`, and `Tally` with the slot
+for blocks and counts); clients never compute a state.
 
-A step of Alondra's own (starting a session, handing an input or an answer, waking a node) holds a
-slot of the gate and is not work: the header says how many tasks work, the queue says how many
-slots are taken, and both numbers come from the same computation.
+A step of Alondra's own (starting a session, handing an input or an answer, waking a node, merging)
+counts as work while its task owns a slot of the gate: the row reads Working and says which step it is.
+A task owns its slot until it ends or waits for another task, and lends it while it waits for you or
+nobody can move it (`docs/architecture/admission.md`). The header's count of tasks at work and the
+gate's count of slots taken come from the same computation.
 
 ## A task in stages
 
@@ -162,7 +181,7 @@ bounds the engine's own work, and none opens a card on its own except where the 
 | `RELAUNCH_WAITS` (2 s, 10 s, 30 s, 2 min, then 5 min) and `SILENT_HOSTS` (3) | `crates/engine-sdk/src/sdk_owner.rs` | The wait before each new host that replaces one that ended without taking its input; after three hosts in a row whose Claude never showed it ran, the task holds on the card that says its session could not be resumed | A back-off between attempts and a count of ended hosts, not a time a step may take. It is the one rule here that opens a card |
 | Idle release, 2 minutes | `crates/engine-sdk/src/idle_release.rs` | Closes the host of a node that rests; its next input starts a host that resumes the session | It frees memory; the task owes nothing while it rests |
 | `UNKNOWN_RESET_WAIT_MS`, 30 minutes | `crates/daemon-engine/src/usage_pause.rs` | A usage window reported exhausted with no reset time stops holding starts | It stands in for a reset time the provider did not give |
-| `TERMINATE_AFTER` 10 s, `KILL_AFTER` 20 s | `crates/engine-admission/src/pauses.rs` | Signals to the processes of a paused node that do not stop | Bounds a stop Alondra asked for |
+| `TERMINATE_AFTER` 10 s | `crates/engine-admission/src/pauses.rs` | Marks done the cleanup of a pause of a node outside the Agent SDK; it signals nothing | It decides nothing a fact should: no step reads the mark |
 | Cleanup wait, `RETRY` 5 minutes | `crates/engine-sdk/src/task_closer.rs` | How long a node may take to clean up before Alondra closes it anyway, and how often a failed close is tried again | Bounds a close Alondra asked for |
 | Handoff I/O timeout | `crates/engine-sdk/src/sdk_owner.rs`, `crates/provider-claude/src/adapter.rs` | How long a stopping owner waits for the input or control it hands to the host before asking the host to end | Bounds one frame on the host's socket |
 

@@ -72,6 +72,14 @@ impl RunCommand {
     pub fn running(&self) -> bool {
         self.end.is_none()
     }
+    /// Alondra started it and it has not ended: it holds its task's slot.
+    pub fn started_and_running(&self) -> bool {
+        self.started.is_some() && self.end.is_none()
+    }
+    /// It waits to start: it starts once its task holds a slot.
+    pub fn waits_to_start(&self) -> bool {
+        self.started.is_none() && self.end.is_none()
+    }
 }
 
 impl CommandRun {

@@ -3,7 +3,8 @@
 //! release in a new Cellar directory, so the launcher is copied to a fixed path under
 //! `ALONDRA_HOME` and only replaced when its own version changes.
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
+use alondra_foundation::outside::Command;
 
 pub const NAME: &str = "alondrad-launcher";
 

@@ -8,6 +8,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::borrow::Borrow;
 use std::collections::BTreeSet;
 use std::ops::{Index, RangeBounds};
+use std::sync::Arc;
 
 /// How many written keys a clone remembers. Past it, comparing with its origin walks both maps.
 const REMEMBERED_WRITES: usize = 1024;
@@ -32,6 +33,28 @@ struct Since<K: Ord> {
 impl<K: Ord> Since<K> {
     fn none() -> Self {
         Self { origin: None, written: None }
+    }
+}
+
+/// The keys of the entries a condition chose in one version of a map: with them, choosing the same
+/// entries in a clone of that version reads only them and what the clone wrote.
+pub struct Selection<K: Ord> {
+    version: u64,
+    keys: Arc<BTreeSet<K>>,
+}
+
+/// No version of a map has this number, so nothing is read from an empty selection.
+const NO_VERSION: u64 = 0;
+
+impl<K: Ord> Clone for Selection<K> {
+    fn clone(&self) -> Self {
+        Self { version: self.version, keys: Arc::clone(&self.keys) }
+    }
+}
+
+impl<K: Ord> Default for Selection<K> {
+    fn default() -> Self {
+        Self { version: NO_VERSION, keys: Arc::default() }
     }
 }
 
@@ -113,8 +136,26 @@ impl<K: Ord, V> PersistentMap<K, V> {
     }
     /// The keys written since this map was cloned from `earlier`, when `earlier` has not changed
     /// since and the writes were few enough to remember.
-    fn written_since(&self, earlier: &Self) -> Option<&BTreeSet<K>> {
-        if self.since.origin == Some(earlier.version) { self.since.written.as_ref() } else { None }
+    pub(crate) fn written_since(&self, earlier: &Self) -> Option<&BTreeSet<K>> {
+        self.written_since_version(earlier.version)
+    }
+    pub(crate) fn written_since_version(&self, version: u64) -> Option<&BTreeSet<K>> {
+        if self.since.origin == Some(version) { self.since.written.as_ref() } else { None }
+    }
+    pub(crate) fn version(&self) -> u64 {
+        self.version
+    }
+    /// The entries `chosen` chooses, in key order. When `kept` is what the same condition chose in
+    /// this version of the map or in the one it was cloned from, the others are not read.
+    pub(crate) fn choose<'a>(&'a self, kept: &Selection<K>, chosen: impl Fn(&V) -> bool) -> Vec<(&'a K, &'a V)> {
+        let entry = |key: &K| self.entries.get_key_value(key).filter(|(_, value)| chosen(value));
+        if kept.version == self.version {
+            return kept.keys.iter().filter_map(entry).collect();
+        }
+        match self.written_since_version(kept.version) {
+            Some(written) => kept.keys.union(written).filter_map(entry).collect(),
+            None => self.entries.iter().filter(|(_, value)| chosen(value)).collect(),
+        }
     }
 }
 
@@ -180,6 +221,16 @@ impl<K: Ord, V: PartialEq> PersistentMap<K, V> {
                 },
             }
         }
+    }
+}
+
+impl<K: Ord + Clone, V> PersistentMap<K, V> {
+    /// What `chosen` chooses in this version of the map, read from what it chose before.
+    pub(crate) fn select(&self, kept: &Selection<K>, chosen: impl Fn(&V) -> bool) -> Selection<K> {
+        let entries = self.choose(kept, chosen);
+        let same = entries.len() == kept.keys.len() && entries.iter().zip(kept.keys.iter()).all(|((key, _), kept)| *key == kept);
+        let keys = if same { Arc::clone(&kept.keys) } else { Arc::new(entries.into_iter().map(|(key, _)| key.clone()).collect()) };
+        Selection { version: self.version, keys }
     }
 }
 
@@ -373,7 +424,7 @@ impl<'de, K: Ord + Clone + Deserialize<'de>, V: Clone + Deserialize<'de>> Deseri
 
 #[cfg(test)]
 mod tests {
-    use super::{PersistentMap, REMEMBERED_WRITES};
+    use super::{PersistentMap, REMEMBERED_WRITES, Selection};
 
     fn map(entries: impl IntoIterator<Item = (u32, String)>) -> PersistentMap<u32, String> {
         entries.into_iter().collect()
@@ -464,6 +515,52 @@ mod tests {
 
         assert_eq!(walked(&now, &earlier), (vec![1, 2], vec![]));
         assert_eq!(walked(&now, &earlier), whole(&now, &earlier));
+    }
+
+    fn long(value: &String) -> bool {
+        value.len() > 7
+    }
+
+    fn chosen(map: &PersistentMap<u32, String>, kept: &Selection<u32>, read: &std::cell::Cell<usize>) -> Vec<u32> {
+        let found = map.choose(kept, |value| {
+            read.set(read.get() + 1);
+            long(value)
+        });
+        found.into_iter().map(|(key, _)| *key).collect()
+    }
+
+    #[test]
+    fn a_selection_is_read_again_from_the_chosen_entries_and_the_written_ones() {
+        let earlier = map((0..100).map(|n| (n, format!("entry {n}"))));
+        let kept = earlier.select(&Selection::default(), long);
+        let mut now = earlier.clone();
+        now.set(3, "long enough".into());
+        now.set(50, "short".into());
+        now.unset(&60);
+        now.set(200, "long and new".into());
+
+        let read = std::cell::Cell::new(0);
+        let found = chosen(&now, &kept, &read);
+        assert_eq!(found, now.iter().filter(|(_, value)| long(value)).map(|(key, _)| *key).collect::<Vec<_>>());
+        assert_eq!(read.get(), 91, "the 89 chosen before still there and the 2 written that were not");
+
+        let after = now.select(&kept, long);
+        assert_eq!(chosen(&now, &after, &read), found);
+        assert_eq!(chosen(&now.clone(), &after, &read), found);
+    }
+
+    #[test]
+    fn a_selection_of_another_map_is_not_trusted() {
+        let earlier = map((0..100).map(|n| (n, format!("entry {n}"))));
+        let kept = earlier.select(&Selection::default(), long);
+        let mut middle = earlier.clone();
+        middle.set(3, "long enough".into());
+        let mut now = middle.clone();
+        now.set(4, "long enough".into());
+
+        let read = std::cell::Cell::new(0);
+        assert_eq!(chosen(&now, &kept, &read), [3, 4].into_iter().chain(10..100).collect::<Vec<_>>());
+        assert_eq!(chosen(&map([(1, "long enough".into())]), &kept, &read), vec![1]);
     }
 
     #[test]

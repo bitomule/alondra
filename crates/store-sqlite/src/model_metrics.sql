@@ -1,5 +1,6 @@
 -- Created on every open, like task_models, so a store made before model metrics gains them
 -- without being moved aside.
+-- implements: antigravity/token-spend
 
 -- Every model the orchestrator or the user's effort chose for a Task: each launch, relaunch and
 -- each message that hands a Task to a node with a model or an approach, with the provider it runs
@@ -216,6 +217,14 @@ CREATE TRIGGER IF NOT EXISTS immutable_review_finding BEFORE UPDATE ON review_fi
 CREATE TRIGGER IF NOT EXISTS retain_review_finding BEFORE DELETE ON review_findings
  BEGIN SELECT RAISE(ABORT,'review findings are retained'); END;
 
+-- The Antigravity turns already counted, so one read again after a restart adds nothing.
+CREATE TABLE IF NOT EXISTS antigravity_turns (
+ task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+ session_id TEXT NOT NULL,
+ input_id TEXT NOT NULL,
+ PRIMARY KEY(session_id,input_id)
+) WITHOUT ROWID;
+
 CREATE TABLE IF NOT EXISTS codex_usage_baselines (
  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
  account TEXT NOT NULL,
@@ -245,3 +254,15 @@ CREATE TABLE IF NOT EXISTS session_starts (
  read INTEGER NOT NULL CHECK(read>=0)
 );
 CREATE INDEX IF NOT EXISTS session_starts_task ON session_starts(task_id);
+
+-- When the user answered each question, permission or plan of a task, when its next turn started,
+-- and what the first request after that wrote to and read from the prompt cache.
+CREATE TABLE IF NOT EXISTS task_answers (
+ card_id TEXT PRIMARY KEY CHECK(length(card_id)>0),
+ task_id TEXT NOT NULL CHECK(length(task_id)>0),
+ answered_at INTEGER NOT NULL,
+ started_at INTEGER,
+ written INTEGER CHECK(written IS NULL OR written>=0),
+ read INTEGER CHECK(read IS NULL OR read>=0)
+);
+CREATE INDEX IF NOT EXISTS task_answers_task ON task_answers(task_id);

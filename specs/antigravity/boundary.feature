@@ -8,8 +8,10 @@ Feature: What the Antigravity integration depends on
   drives, the host protocol every agent host speaks, and the accounts, usage
   and views every provider shares.
 
-  @id:reaches-google-only-through-agy @judged @boundary:dependencies
+  @id:reaches-google-only-through-agy @review
   Scenario: Nothing in the integration calls a Google endpoint itself
+    Criteria: the only programs it starts are "agy" (as "agy --version", "agy acp" and "agy -p /usage") and the Antigravity host
+    Criteria: the only network call it makes itself is the check of a Gemini API key against Google's public Gemini API
     Given the code the component owns
     When every process it starts and every network call it makes is listed
     Then the only programs it starts are "agy" (as "agy --version", "agy acp" and "agy -p /usage") and the Antigravity host

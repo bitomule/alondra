@@ -36,7 +36,11 @@ pub struct ModelSheet {
     pub cost: Cost,
     #[serde(default)]
     pub benchmark: Option<f64>,
+    /// The exact model whose shipped price the family is compared at.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub priced_as: String,
     /// USD per million input, output, cache-read and cache-write tokens.
+    #[serde(default)]
     pub usd_per_mtok: [f64; 4],
     pub good_for: Vec<TaskKind>,
     pub cautions: String,
@@ -56,7 +60,11 @@ struct File {
 }
 
 fn parse(text: &str) -> Result<Vec<ModelSheet>, String> {
-    let file: File = toml::from_str(text).map_err(|error| error.to_string())?;
+    let mut file: File = toml::from_str(text).map_err(|error| error.to_string())?;
+    for sheet in &mut file.sheet {
+        sheet.usd_per_mtok = crate::model_prices::shipped_list().0.get(&sheet.priced_as)
+            .ok_or_else(|| format!("no shipped price for {}", sheet.priced_as))?.price.per_million();
+    }
     if let Some(blank) = file.sheet.iter().find(|sheet| sheet.prefix.trim().is_empty() || sheet.good_for.is_empty()) {
         return Err(format!("a {} sheet has no match or no kinds", blank.provider.as_str()));
     }

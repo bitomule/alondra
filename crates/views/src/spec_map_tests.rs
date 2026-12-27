@@ -2,6 +2,7 @@
 //! builds for a client that announces `spec_map`, in both languages.
 use super::*;
 use alondra_domain_model::specs::{self, DecisionFields, KeptComponent, KeptSpec, SpecDirs, StoredImage};
+use alondra_view_model::MapDiffKind;
 use alondra_domain_model::{
     DeclaringTest, DeliveredScenario, DeliveredSpec, DeliveredValidation, DeliveredVerdict, Hold, ValidationKind, ValidationVerdict, SpecCheck, SpecContent, SpecDraft, SpecFiles, SpecLevel, SpecMode, SpecProblem,
 };
@@ -13,7 +14,7 @@ pub(super) const BALANCES_PATH: &str = "specs/payments/balances.feature";
 pub(super) const BOUNDARY_PATH: &str = "specs/billing/boundary.toml";
 const DIAGRAM_PATH: &str = "specs/billing/refund-flow.mmd";
 const MOCKUP_PATH: &str = "specs/billing/refund-sheet.png";
-const DECISION_PATH: &str = "docs/decisions/refund-what-is-left.md";
+pub(super) const DECISION_PATH: &str = "docs/decisions/refund-what-is-left.md";
 const REFERENCE_PATH: &str = "docs/reference/billing.md";
 const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
 
@@ -28,11 +29,10 @@ const REFERENCE_AFTER: &str = "# Billing\n\n## How refunds work\n<!-- section: b
 
 fn refunds_after() -> String {
     REFUNDS_BEFORE.replace("    Then the customer receives 30 EUR\n", "    Then the customer receives 30 EUR\n    And the sheet says \"Refunded\"\n    And nothing is left to refund\n")
-        .replace("And the sheet", "And the sheet")
 }
 
 pub(super) fn dirs() -> SpecDirs {
-    SpecDirs { specs: "specs".into(), decisions: Some("docs/decisions".into()), reference: Some("docs/reference".into()) }
+    SpecDirs { specs: "specs".into(), decisions: Some("docs/decisions".into()), reference: Some("docs/reference".into()), probata: false }
 }
 
 fn image() -> StoredImage {
@@ -91,15 +91,24 @@ pub(super) fn planned() -> DomainState {
 
 pub(super) fn planned_with((files, check): (SpecFiles, SpecCheck)) -> DomainState {
     let mut state = fixture();
-    state.holds.insert("i-1".into(), Hold::Plan);
+    super::tests::hold_plan(&mut state);
     let task = state.tasks.get_mut(&"t-1".into()).unwrap();
     task.title = "Partial refunds".into();
-    task.specs.draft = Some(SpecDraft { level: SpecLevel::Light, files, check, revision: 7, edited: false });
+    task.specs.draft = Some(SpecDraft { level: SpecLevel::Light, files, check, revision: 7, edited: false, summary: None });
     state
 }
 
+/// Where the button of the card `key` leads; any other key is itself.
+pub(super) fn specs_of(state: &DomainState, key: &str) -> String {
+    match key.strip_prefix("card:") {
+        Some(card) if state.holds.get(&card.into()) == Some(&Hold::Plan) => "task_specs:t-1".into(),
+        Some(_) => format!("task_specs:t-1:{key}"),
+        None => key.into(),
+    }
+}
+
 pub(super) fn with_map(state: &DomainState, lang: Lang, key: &str) -> View {
-    let mut view = render(state, &LiveSnapshot::default(), Client::Tui, lang, key, "");
+    let mut view = render(state, &LiveSnapshot::default(), Client::Tui, lang, &specs_of(state, key), "");
     ClientCapabilities::parse("spec_map").unwrap().adapt_view(&mut view, lang);
     view
 }
@@ -130,7 +139,7 @@ fn diagram(node: &MapNode) -> String {
     node.blocks.iter().find_map(|block| match block { MapBlock::Diagram { code, .. } if code.starts_with("flowchart") => Some(code.clone()), _ => None }).expect("a flowchart")
 }
 
-// spec: task-specs-screen.map/summary
+// spec: task-specs-screen/map/summary [unit]
 #[test]
 fn the_summary_says_what_the_specs_change() {
     let state = planned();
@@ -140,11 +149,11 @@ fn the_summary_says_what_the_specs_change() {
     ] {
         let map = the_map(&with_map(&state, lang, "task_specs:t-1"));
         assert_eq!((map.stage.as_str(), map.summary.as_str()), (stage, summary), "{lang:?}");
-        assert_eq!((map.nodes[0].title.as_str(), map.nodes[0].kind, map.selected.as_str()), (first, MapKind::Summary, "summary"));
+        assert_eq!((map.nodes[0].title.as_str(), map.nodes[0].kind, map.selected.as_str()), (first, MapKind::Summary, "scenario:billing.partial/part"));
     }
 }
 
-// spec: task-specs-screen.map/summary-components
+// spec: task-specs-screen/map/summary-components [unit]
 #[test]
 fn the_summary_names_each_touched_component_and_draws_what_it_depends_on() {
     let map = the_map(&with_map(&planned(), Lang::En, "task_specs:t-1"));
@@ -159,7 +168,7 @@ fn the_summary_names_each_touched_component_and_draws_what_it_depends_on() {
     assert_eq!(code.matches("-->").count(), 1);
 }
 
-// spec: task-specs-screen.map/tree
+// spec: task-specs-screen/map/tree [unit]
 #[test]
 fn the_map_lists_its_nodes_in_a_fixed_order() {
     let map = the_map(&with_map(&planned(), Lang::En, "task_specs:t-1"));
@@ -181,7 +190,7 @@ fn the_map_lists_its_nodes_in_a_fixed_order() {
     assert_eq!(partial, ["Part of an order", "More than what is left", "Two refunds at the same time"]);
 }
 
-// spec: task-specs-screen.map/marks
+// spec: task-specs-screen/map/marks [unit]
 #[test]
 fn a_spec_says_how_it_changed_with_a_mark_and_a_word() {
     let removed = "@spec:billing.gone\nFeature: Gone\n\n  @id:x\n  Scenario: Gone\n    Given a thing\n    When it happens\n    Then it is done\n";
@@ -229,26 +238,27 @@ pub(super) fn delivery() -> DomainState {
             spec("billing.refunds", REFUNDS_PATH, &refunds, Some(&refunds), vec![
                 scenario("billing.refunds", "full", "valid", None), scenario("billing.refunds", "refused", "valid", None), scenario("billing.refunds", "third", "valid", None)]),
         ],
-        suites: vec![], outside: vec![], ignored: 0, sections: vec![],
+        suites: vec![], outside: vec![], ignored: 0, sections: vec![], probata: None,
     });
     state
 }
 
-// spec: task-specs-screen.map/starts-open
+// spec: task-specs-screen/map/starts-open [unit]
 #[test]
 fn what_starts_open_is_decided_by_the_daemon() {
     let map = the_map(&with_map(&planned(), Lang::En, "task_specs:t-1"));
     for open in ["components", "component:billing", "component:payments", "decisions", "reference"] {
         assert!(node(&map, open).open, "{open}");
     }
-    assert!(map.nodes.iter().filter(|node| node.kind == MapKind::Spec).all(|node| !node.open));
+    let opened: Vec<&str> = map.nodes.iter().filter(|node| node.kind == MapKind::Spec && node.open).map(|node| node.id.as_str()).collect();
+    assert_eq!(opened, ["spec:billing.partial"]);
     let map = the_map(&with_map(&delivery(), Lang::En, "card:i-3"));
     let opened: Vec<&str> = map.nodes.iter().filter(|node| node.kind == MapKind::Spec && node.open).map(|node| node.id.as_str()).collect();
     assert_eq!(opened, ["spec:billing.partial"]);
     assert!(node(&map, "component:billing").open);
 }
 
-// spec: task-specs-screen.map/validated-states
+// spec: task-specs-screen/map/validated-states [unit]
 #[test]
 fn once_delivered_each_scenario_says_its_state() {
     for (lang, summary) in [
@@ -290,7 +300,7 @@ fn once_delivered_each_scenario_says_its_state() {
     }
 }
 
-// spec: task-specs-screen.map/component-node
+// spec: task-specs-screen/map/component-node [unit]
 #[test]
 fn a_component_shows_its_boundary_all_its_specs_and_what_it_depends_on() {
     for (lang, note, unchanged, receipts) in [(Lang::En, "2 of 4 specs", "boundary unchanged", "4 scenarios"), (Lang::Es, "2 de 4 specs", "frontera sin cambios", "4 escenarios")] {
@@ -315,7 +325,7 @@ fn a_component_shows_its_boundary_all_its_specs_and_what_it_depends_on() {
     }
 }
 
-// spec: task-specs-screen.map/changed-boundary
+// spec: task-specs-screen/map/changed-boundary [unit]
 #[test]
 fn a_boundary_the_plan_changes_says_what_it_adds() {
     let (mut files, mut check) = proposal();
@@ -329,7 +339,7 @@ fn a_boundary_the_plan_changes_says_what_it_adds() {
     assert!(billing.blocks.iter().any(|block| matches!(block, MapBlock::Text { text, .. } if text == "boundary changed")));
 }
 
-// spec: task-specs-screen.map/boundary-not-kept
+// spec: task-specs-screen/map/boundary-not-kept [unit]
 #[test]
 fn a_task_proposed_before_components_were_kept_says_so() {
     let (files, mut check) = proposal();
@@ -338,12 +348,12 @@ fn a_task_proposed_before_components_were_kept_says_so() {
         let map = the_map(&with_map(&planned_with((files.clone(), check.clone())), lang, "task_specs:t-1"));
         let billing = node(&map, "component:billing");
         assert!(billing.blocks.iter().any(|block| matches!(block, MapBlock::Notice { text, .. } if text == notice)), "{billing:?}");
-        let names: Vec<&str> = lines(billing, if lang == Lang::En { "Specs" } else { "Specs" }).iter().map(|line| line.text.as_str()).collect();
+        let names: Vec<&str> = lines(billing, "Specs").iter().map(|line| line.text.as_str()).collect();
         assert_eq!(names, ["Partial refunds", "Refunds"]);
     }
 }
 
-// spec: task-specs-screen.map/spec-node
+// spec: task-specs-screen/map/spec-node [unit]
 #[test]
 fn a_spec_shows_its_explanation_what_it_rests_on_its_diagrams_and_its_scenarios() {
     let map = the_map(&with_map(&planned(), Lang::En, "task_specs:t-1"));
@@ -361,7 +371,7 @@ fn a_spec_shows_its_explanation_what_it_rests_on_its_diagrams_and_its_scenarios(
     assert_eq!(scenarios[1].detail.as_deref(), Some("test"));
 }
 
-// spec: task-specs-screen.map/scenario-node
+// spec: task-specs-screen/map/scenario-node [unit]
 #[test]
 fn a_changed_scenario_shows_the_steps_it_removes_and_adds() {
     let (files, mut check) = proposal();
@@ -387,7 +397,7 @@ fn a_changed_scenario_shows_the_steps_it_removes_and_adds() {
     }
 }
 
-// spec: task-specs-screen.map/reference-as-prose
+// spec: task-specs-screen/map/reference-as-prose [unit]
 #[test]
 fn reference_prose_reads_as_text() {
     let map = the_map(&with_map(&planned(), Lang::En, "task_specs:t-1"));
@@ -400,24 +410,22 @@ fn reference_prose_reads_as_text() {
     assert_eq!(links, [Some("spec:billing.refunds"), Some("spec:billing.partial")]);
 }
 
-// spec: task-specs-screen.map/settings-unreadable
+// spec: task-specs-screen/map/settings-unreadable [unit]
 #[test]
 fn a_project_whose_settings_cannot_be_read_says_so_first() {
     let mut state = fixture();
     state.holds.insert("i-1".into(), Hold::Plan);
     state.tasks.get_mut(&"t-1".into()).unwrap().specs.settings = Some(SpecProblem::new("unreadable_file", "alondra.toml", 3, "expected a table"));
-    for (lang, fix, stage) in [
-        (Lang::En, "Fix this before approving the plan.", "Plan waiting for approval · cannot be approved yet"),
-        (Lang::Es, "Corrige esto antes de aprobar el plan.", "Plan por aprobar · aún no se puede aprobar"),
+    for (lang, fix) in [
+        (Lang::En, "Fix this before approving the plan."),
+        (Lang::Es, "Corrige esto antes de aprobar el plan."),
     ] {
-        let map = the_map(&with_map(&state, lang, "card:i-1"));
-        assert_eq!(map.stage, stage);
-        let MapBlock::Notice { text, .. } = &node(&map, "summary").blocks[0] else { panic!("{map:?}") };
-        assert!(text.starts_with(fix) && text.contains("alondra.toml:3"), "{text}");
+        let card = render(&state, &LiveSnapshot::default(), Client::Tui, lang, "card:i-1", "");
+        assert!(card.sections.iter().flat_map(|section| &section.items).any(|item| matches!(item, Item::Notice(notice) if notice.text.starts_with(fix))), "{card:?}");
     }
 }
 
-// spec: task-specs-screen.map/only-for-clients-that-draw-it
+// spec: task-specs-screen/map/only-for-clients-that-draw-it [unit]
 #[test]
 fn a_client_that_does_not_announce_the_map_gets_the_screen_it_got_before() {
     let mut view = render(&planned(), &LiveSnapshot::default(), Client::Tui, Lang::En, "task_specs:t-1", "");
@@ -427,4 +435,103 @@ fn a_client_that_does_not_announce_the_map_gets_the_screen_it_got_before() {
     let ids: Vec<&str> = view.sections.iter().map(|section| section.id.as_str()).collect();
     assert_eq!(ids, ["level", "documents", "specs", "decisions", "files"], "{ids:?}");
     assert!(view.tabs.is_empty());
+}
+
+// spec: task-specs-screen/map/opens-on-the-first-change [unit]
+#[test]
+fn the_map_opens_on_the_first_thing_that_changes() {
+    let (mut files, check) = proposal();
+    files.retain(|path, _| path == DECISION_PATH);
+    let decision_only = planned_with((files, check.clone()));
+    let nothing = planned_with((SpecFiles::new(), check));
+    let mut all_valid = delivery();
+    let delivered = &mut all_valid.tasks.get_mut(&"t-1".into()).unwrap().validation.delivered[0];
+    delivered.specs.iter_mut().flat_map(|spec| &mut spec.scenarios).flat_map(|scenario| &mut scenario.states).for_each(|state| state.1 = "valid".into());
+    for (state, key, selected) in [
+        (planned(), "task_specs:t-1", "scenario:billing.partial/part"),
+        (decision_only, "task_specs:t-1", "decision:refund-what-is-left"),
+        (delivery(), "card:i-3", "scenario:billing.partial/at-once"),
+        (all_valid, "card:i-3", "scenario:billing.partial/more-than-left"),
+        (nothing, "task_specs:t-1", "summary"),
+    ] {
+        let map = the_map(&with_map(&state, Lang::En, key));
+        assert_eq!(map.selected, selected);
+        let mut above = node(&map, selected).parent.clone();
+        while let Some(id) = above {
+            assert!(node(&map, &id).open, "{id} above {selected}");
+            above = node(&map, &id).parent.clone();
+        }
+    }
+}
+
+fn shipping() -> Vec<specs::RestComponent> {
+    let spec = |id: &str, title: &str, scenarios| KeptSpec { id: format!("shipping.{id}"), path: format!("specs/shipping/{id}.feature"), title: title.into(), scenarios };
+    vec![specs::RestComponent { id: "shipping".into(), specs: vec![spec("parcels", "Parcels", 2), spec("returns", "Returns", 1)] }]
+}
+
+// spec: task-specs-screen/map/rest-of-the-project [unit]
+#[test]
+fn the_components_the_task_does_not_touch_are_listed_apart() {
+    let (files, mut check) = proposal();
+    check.rest = shipping();
+    let waiting = planned_with((files, check));
+    let mut approved = delivery();
+    let task = approved.tasks.get_mut(&"t-1".into()).unwrap();
+    task.specs.approved.as_mut().unwrap().rest = shipping();
+    let delivered = approved.clone();
+    approved.tasks.get_mut(&"t-1".into()).unwrap().validation.delivered.clear();
+    let summary = the_map(&with_map(&planned(), Lang::En, "task_specs:t-1")).summary;
+    for (state, key) in [(waiting.clone(), "task_specs:t-1"), (approved, "task_specs:t-1"), (delivered, "card:i-3")] {
+        for (lang, title, two) in [(Lang::En, "Rest of the project", "2 scenarios"), (Lang::Es, "Resto del proyecto", "2 escenarios")] {
+            let map = the_map(&with_map(&state, lang, key));
+            let rest = node(&map, "rest");
+            assert_eq!((rest.title.as_str(), rest.open), (title, false));
+            assert!(!node(&map, "component:shipping").open);
+            assert_eq!(node(&map, "spec:shipping.parcels").note.as_deref(), Some(two));
+            assert!(map.nodes.iter().all(|node| !node.id.starts_with("scenario:shipping")));
+            let after: Vec<&str> = map.nodes.iter().skip_while(|node| node.id != "rest").map(|node| node.id.as_str()).collect();
+            assert_eq!(after, ["rest", "component:shipping", "spec:shipping.parcels", "spec:shipping.returns"]);
+        }
+    }
+    assert_eq!(the_map(&with_map(&waiting, Lang::En, "task_specs:t-1")).summary, summary);
+}
+
+// spec: task-specs-screen/map/rest-stored-before [unit]
+#[test]
+fn specs_proposed_before_the_rest_was_kept_have_no_such_group() {
+    assert!(the_map(&with_map(&planned(), Lang::En, "task_specs:t-1")).node("rest").is_none());
+}
+
+fn symbols(before: Option<&str>, after: Option<&str>) -> String {
+    super::super::spec_diff::diff(before, after, Lang::En).map(|diff| diff.lines.iter().map(|line| line.symbol.as_str()).collect()).unwrap_or_default()
+}
+
+fn numbered(changed: &[usize]) -> String {
+    (0..40).map(|line| if changed.contains(&line) { format!("new {line}\n") } else { format!("line {line}\n") }).collect()
+}
+
+// spec: task-specs-screen/map/diff [unit]
+#[test]
+fn a_changed_spec_holds_the_diff_of_its_file() {
+    let before = numbered(&[]);
+    assert_eq!(symbols(Some(&before), Some(&numbered(&[10]))), "   −+   ");
+    assert_eq!(symbols(Some(&before), Some(&numbered(&[5, 25]))), "   −+   ⋯   −+   ");
+    assert_eq!(symbols(Some(&before), Some(&numbered(&[10, 14]))), "   −+   −+   ");
+    assert_eq!(symbols(None, Some("a\nb\n")), "++");
+    assert_eq!(symbols(Some("a\nb\n"), None), "−−");
+    let map = the_map(&with_map(&planned(), Lang::En, "task_specs:t-1"));
+    let diff = node(&map, "spec:billing.refunds").diff.as_ref().expect("a diff");
+    assert_eq!(diff.label, "Diff");
+    assert!(diff.lines.iter().any(|line| line.kind == MapDiffKind::Added && line.text.contains("And nothing is left to refund")), "{diff:?}");
+}
+
+// spec: task-specs-screen/map/no-diff-without-change [unit]
+#[test]
+fn a_spec_that_does_not_change_holds_no_diff() {
+    assert_eq!(symbols(Some("a\n"), Some("a\n")), "");
+    let (mut files, mut check) = proposal();
+    files.insert(REFUNDS_PATH.into(), text(REFUNDS_BEFORE));
+    check.before.insert(REFUNDS_PATH.into(), text(REFUNDS_BEFORE));
+    let map = the_map(&with_map(&planned_with((files, check)), Lang::En, "task_specs:t-1"));
+    assert!(map.node("spec:billing.refunds").is_none_or(|node| node.diff.is_none()));
 }

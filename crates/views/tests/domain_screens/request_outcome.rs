@@ -2,7 +2,6 @@
 //! task, «Done» when its tasks are over. Nobody else's requests get a card, and the orchestrator
 //! cannot send a second one.
 use alondra_domain_model::*;
-use alondra_views as views;
 use alondra_domain_model::request_outcome::DoneCard;
 use std::collections::BTreeSet;
 use alondra_domain_rules::Apply as _;
@@ -57,8 +56,7 @@ fn ok(s: &mut DomainState, a: Actor, c: Command) -> CommandOutcome {
 }
 
 fn state() -> DomainState {
-    let mut s = DomainState::new("epoch");
-    s
+    DomainState::new("epoch")
 }
 
 fn asked(s: &mut DomainState, actor: Actor, id: &str, maintenance: bool) {

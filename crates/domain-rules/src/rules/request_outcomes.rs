@@ -18,7 +18,7 @@ pub(super) fn refresh_absorbed_outcomes(domain: &mut DomainState, before: &Domai
 }
 
 pub(super) fn request_outcome(domain: &DomainState, request: &RequestId) -> DoneCard {
-    let mut tasks: Vec<&Task> = domain.tasks.values().filter(|t| &t.request_id == request).collect();
+    let mut tasks = domain.tasks_of_request(request);
     tasks.sort_by(|a, b| a.revision.cmp(&b.revision).then_with(|| a.id.cmp(&b.id)));
     let mut seen = BTreeSet::new();
     let resolved: Vec<(&Task, &Task)> = tasks.iter().flat_map(|task| outcome_tasks(domain, task).into_iter().map(move |outcome| (*task, outcome)))
@@ -28,9 +28,11 @@ pub(super) fn request_outcome(domain: &DomainState, request: &RequestId) -> Done
         let task = if outcome.request_id == *request && !domain.task_absorptions.contains_key(&task.id) { outcome } else { task };
         let prs: Vec<OpenedPr> = domain.task_prs(outcome).filter(|pr| pr.state == PrState::Merged)
             .map(|pr| OpenedPr { host: pr.host.clone(), repository: pr.repository.clone(), number: pr.number }).collect();
+        let delivery = outcome.final_presentation.as_ref().filter(|_| outcome.state == TaskState::Done).and_then(|id| domain.interactions.get(id));
         DoneTask {
+            headline: delivery.and_then(|delivery| delivery.card.title.clone()),
             id: task.id.0.clone(), title: task.title.clone(), cancelled: outcome.cancelled(),
-            result: outcome.final_presentation.as_ref().filter(|_| outcome.state == TaskState::Done).and_then(|id| domain.interactions.get(id)).and_then(delivery_result),
+            result: delivery.and_then(delivery_result),
             pending: !outcome.over(), pr: prs.first().map(|pr| pr.number), prs,
             absorbed_into: (outcome.id != task.id).then(|| After { id: outcome.id.0.clone(), title: outcome.title.clone() }),
         }

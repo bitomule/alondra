@@ -1,3 +1,5 @@
+// implements: task-flow
+// implements: session-recovery/refused-launch
 //! What every screen reads of the domain, decided once for each committed revision: who holds
 //! what back, what each task asks of the user and what its node does, and Waiting for You in its
 //! order with the buttons of every card in it. Built with the same rules the state answers on
@@ -35,6 +37,8 @@ pub struct TaskReading {
     pub waits_for_review: bool,
     /// The one state it shows.
     pub situation: Situation,
+    /// It uses a slot of the gate, which counts it as working.
+    pub uses_slot: bool,
     /// The card its lifecycle waits on the user for that the inbox does not list.
     pub unlisted: Option<InteractionId>,
     /// The open card handing a refused launch plan to the orchestrator.
@@ -71,15 +75,13 @@ pub struct NodeReading {
 }
 
 /// What the status header counts and the phone's Live Activity shows: the cards in Waiting for You, and the open
-/// tasks by what each one is doing, which add up to every open task.
+/// tasks by the one group each is in, which add up to every open task.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ActivityCounts {
     pub inbox: u32,
     pub needs_you: u32,
     pub working: u32,
     pub queued: u32,
-    pub paused: u32,
-    pub waiting: u32,
 }
 
 impl ActivityCounts {
@@ -88,18 +90,16 @@ impl ActivityCounts {
     }
 
     pub fn tasks(&self) -> u32 {
-        self.needs_you + self.working + self.queued + self.paused + self.waiting
+        self.needs_you + self.working + self.queued
     }
 
     fn of_tasks<'a>(inbox: u32, readings: impl Iterator<Item = &'a TaskReading>) -> Self {
         let mut counts = Self { inbox, ..Self::default() };
         for tally in readings.filter_map(TaskReading::tally) {
             *match tally {
-                Tally::NeedsYou => &mut counts.needs_you,
+                Tally::Inbox => &mut counts.needs_you,
                 Tally::Working => &mut counts.working,
                 Tally::Queued => &mut counts.queued,
-                Tally::Paused => &mut counts.paused,
-                Tally::Waiting => &mut counts.waiting,
             } += 1;
         }
         counts
@@ -110,6 +110,14 @@ impl ActivityCounts {
 pub struct SnoozedCard {
     pub card: InboxItem,
     pub until: i64,
+}
+
+/// One card the user sees for a waiting one: itself, by its place among them, or what it is for
+/// one of its PRs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum ShownCard {
+    Whole(usize),
+    OfPr(Box<InboxItem>),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -135,13 +143,16 @@ pub struct ReadIndex {
     groups: PersistentMap<String, Vec<InteractionId>>,
     schedule: Arc<ScheduleReading>,
     tasks: PersistentMap<TaskId, Arc<TaskReading>>,
+    /// The tasks whose reading says something: every open one, and each ended one that a card, a
+    /// refused plan or another task still holds. The counts and the slots are read from these.
+    speaking: PersistentMap<TaskId, ()>,
     nodes: PersistentMap<AgentId, Arc<NodeReading>>,
     live_nodes: PersistentMap<AgentId, Arc<LiveNodeReading>>,
     acting: Vec<(TaskId, CardRef)>,
     queue: Vec<InteractionId>,
     queue_at: HashMap<InteractionId, usize>,
     waiting: Vec<InboxItem>,
-    cards: Vec<InboxItem>,
+    cards: Vec<ShownCard>,
     cards_at: HashMap<InteractionId, std::ops::Range<usize>>,
     snoozed: Vec<SnoozedCard>,
     snoozed_at: HashMap<InteractionId, usize>,
@@ -195,6 +206,7 @@ impl ReadIndex {
         self.task_selections = earlier.task_selections.clone();
         self.pending_selections = earlier.pending_selections.clone();
         self.tasks = earlier.tasks.clone();
+        self.speaking = earlier.speaking.clone();
         self.nodes = earlier.nodes.clone();
         self.live_nodes = earlier.live_nodes.clone();
     }
@@ -247,7 +259,18 @@ impl ReadIndex {
     }
     /// Each task whose lifecycle waits on the user for a card the inbox does not list, with that card.
     pub fn unlisted_waits(&self) -> impl Iterator<Item = (&TaskId, &InteractionId)> {
-        self.tasks.iter().filter_map(|(task, read)| read.unlisted.as_ref().map(|card| (task, card)))
+        self.speaking_tasks().filter_map(|(task, read)| read.unlisted.as_ref().map(|card| (task, card)))
+    }
+    fn speaking_tasks(&self) -> impl Iterator<Item = (&TaskId, &TaskReading)> {
+        self.speaking.keys().filter_map(|task| Some((task, self.task(task)?)))
+    }
+    fn read_task(&mut self, task: &TaskId, reading: Arc<TaskReading>) {
+        match (reading.says_something(), self.speaking.contains_key(task)) {
+            (true, false) => self.speaking.set(task.clone(), ()),
+            (false, true) => self.speaking.unset(task),
+            _ => {}
+        }
+        self.tasks.set(task.clone(), reading);
     }
     pub fn task(&self, task: &TaskId) -> Option<&TaskReading> {
         self.tasks.get(task).map(|reading| &**reading)
@@ -255,10 +278,13 @@ impl ReadIndex {
     /// Puts `task` in `live`, as its lifecycle would, so a screen test reaches every state.
     #[doc(hidden)]
     pub fn put_live(&mut self, task: &TaskId, live: alondra_domain::LiveState) {
-        let reading = Arc::make_mut(self.tasks.get_mut(task).expect("an indexed task"));
+        let mut reading = self.task(task).expect("an indexed task").clone();
         reading.situation = Situation::of_live(&live);
+        reading.uses_slot = matches!(reading.situation, Situation::Working(_));
         reading.activity = Some(TaskActivity::Live(live.clone()));
         reading.live = Some(live);
+        self.read_task(task, Arc::new(reading));
+        self.activity = ActivityCounts::of_tasks(self.cards.len() as u32, self.speaking_tasks().map(|(_, reading)| reading));
     }
     pub fn node(&self, node: &AgentId) -> Option<&NodeReading> {
         self.nodes.get(node).map(|reading| &**reading)
@@ -281,12 +307,18 @@ impl ReadIndex {
     }
     /// Waiting for You as the user sees it: a delivery of several PRs is one card per open PR
     /// (`DomainState::pr_cards`).
-    pub fn cards(&self) -> &[InboxItem] {
-        &self.cards
+    pub fn cards(&self) -> Vec<&InboxItem> {
+        self.shown(&self.cards)
     }
     /// The cards one waiting card of the queue is shown as.
-    pub fn cards_of(&self, card: &InteractionId) -> &[InboxItem] {
-        self.cards_at.get(card).map_or(&[], |range| &self.cards[range.clone()])
+    pub fn cards_of(&self, card: &InteractionId) -> Vec<&InboxItem> {
+        self.cards_at.get(card).map_or(vec![], |range| self.shown(&self.cards[range.clone()]))
+    }
+    fn shown<'a>(&'a self, cards: &'a [ShownCard]) -> Vec<&'a InboxItem> {
+        cards.iter().map(|card| match card {
+            ShownCard::Whole(at) => &self.waiting[*at],
+            ShownCard::OfPr(item) => item,
+        }).collect()
     }
     pub fn snoozed(&self) -> &[SnoozedCard] {
         &self.snoozed
@@ -515,13 +547,25 @@ impl ReadSnapshot {
 }
 
 impl TaskReading {
-    /// The task belongs in «For you»: a card of it the inbox lists asks the user, or its delivery
-    /// is in front of them for review and nothing it asked the orchestrator holds it.
-    /// What the task counts as, once it is known whether it waits for the user.
-    pub fn tally(&self) -> Option<Tally> {
-        if self.for_you() { Some(Tally::NeedsYou) } else { self.situation.tally() }
+    /// It says more than that the task ended.
+    fn says_something(&self) -> bool {
+        self.tally().is_some() || self.uses_slot || self.unlisted.is_some() || self.plan_refusal.is_some()
+            || !self.waiting.is_empty() || !self.open_blockers.is_empty() || !self.open_dependencies.is_empty()
     }
 
+    /// The group the task is counted in: in the inbox while it waits for the user, working while it uses
+    /// a slot, so the working count is the slots in use, and queued otherwise. None once it ended.
+    pub fn tally(&self) -> Option<Tally> {
+        match self.situation {
+            _ if self.for_you() => Some(Tally::Inbox),
+            _ if self.uses_slot => Some(Tally::Working),
+            Situation::Finished | Situation::Cancelled => None,
+            _ => Some(Tally::Queued),
+        }
+    }
+
+    /// The task belongs in «For you»: a card of it the inbox lists asks the user, or its delivery
+    /// is in front of them for review and nothing it asked the orchestrator holds it.
     pub fn for_you(&self) -> bool {
         match self.situation {
             Situation::NeedsYou => true,
@@ -708,7 +752,7 @@ impl<'a> Builder<'a> {
         index.model_profiles = state.model_profiles.clone();
         index.model_profiles_version = state.model_profiles_version.clone();
         let mut account_nodes = std::collections::BTreeMap::new();
-        for task in state.tasks.values().filter(|task| !task.over() && task.agent_id.is_some()) {
+        for task in state.open_tasks().filter(|task| task.agent_id.is_some()) {
             *account_nodes.entry(task.account_key()).or_insert(0) += 1;
         }
         index.account_nodes = account_nodes.into_iter().collect();
@@ -719,9 +763,9 @@ impl<'a> Builder<'a> {
                 index.blocked_by.insert(d.id.clone(), by);
             }
         }
-        let attention: HashMap<&TaskId, Attention> = state.tasks.values().filter(|t| !t.over()).map(|t| (&t.id, self.attention(t))).collect();
+        let attention: HashMap<&TaskId, Attention> = state.open_tasks().map(|t| (&t.id, self.attention(t))).collect();
         let attention_of = |t: &Task| attention.get(&t.id).cloned().unwrap_or(Attention::Idle);
-        index.acting = state.tasks.values().filter_map(|t| match attention.get(&t.id) {
+        index.acting = state.open_tasks().filter_map(|t| match attention.get(&t.id) {
             Some(Attention::Act(card)) => Some((t.id.clone(), card.clone())),
             _ => None,
         }).collect();
@@ -749,13 +793,10 @@ impl<'a> Builder<'a> {
             || state.interactions.get(card).and_then(|i| i.card.group.as_ref()).and_then(|group| index.groups.get(&group.id))
                 .is_some_and(|members| members.iter().any(shown))
             || state.interactions.get(card).is_some_and(|i| state.grouped_away(i) || state.mcp_grouped_away(i));
-        let mut slots = BTreeSet::new();
-        let mut readings = std::mem::take(&mut index.tasks);
-        for id in moved.tasks.removed.iter().copied() {
-            readings.unset(id);
-        }
+        let mut read = vec![];
         let problems = StartProblems::new(state);
-        for t in self.unkept_tasks(&readings, &waiting_of_task, &moved, &unsettled) {
+        let nodes = super::slot::OpenNodeTasks::new(state);
+        for t in self.unkept_tasks(&index, &waiting_of_task, &moved, &unsettled) {
             let waiting = waiting_of_task.remove(&t.id).unwrap_or_default();
             let waits_for_user = waiting.iter().any(|item| item.kind != "information");
             let waits_for_review = waits_for_user
@@ -769,10 +810,11 @@ impl<'a> Builder<'a> {
                         interaction_id == id
                     })
             };
-            if readings.get(&t.id).is_some_and(|prior| waits_as_before(prior)) && self.kept(t, readings.get(&t.id), &unsettled, &problems, &index) {
+            if index.task(&t.id).is_some_and(waits_as_before) && self.kept(t, index.task(&t.id), &unsettled, &problems, &index) {
                 continue;
             }
             let Reckoned { situation, unlisted } = problems.situation(t, &Listing { needs_you: waits_for_user && !waits_for_review, listed: &listed });
+            let governed = !t.state.terminal() && state.governed(t);
             let facts = TaskReading {
                 attention: attention_of(t),
                 activity: state.task_activity(t),
@@ -789,29 +831,31 @@ impl<'a> Builder<'a> {
                     interaction_id.clone()
                 }).collect(),
                 situation,
+                uses_slot: governed && state.takes_slot(t, situation, &nodes),
                 unlisted,
                 plan_refusal: problems.plan_refusal(&t.id).map(|card| card.id.clone()),
                 replanned_for: problems.replanned_for(t),
             };
-            readings.set(t.id.clone(), Arc::new(facts));
+            read.push((&t.id, Arc::new(facts)));
         }
-        for t in state.tasks.values().filter(|t| !t.state.terminal()) {
-            let (Some(agent), Some(read)) = (t.agent_id.as_ref().filter(|agent| Some(*agent) != state.orchestrator_session.as_ref()), readings.get(&t.id)) else { continue };
-            if admitted_through_sdk(state, &t.id, agent) && state.takes_slot(t, read.situation) {
-                slots.insert(agent.clone());
-            }
+        for id in moved.tasks.removed.iter().copied() {
+            index.tasks.unset(id);
+            index.speaking.unset(id);
         }
-        index.tasks = readings;
-        index.slots = slots;
+        for (id, reading) in read {
+            index.read_task(id, reading);
+        }
+        index.slots = index.speaking_tasks().filter(|(_, reading)| reading.uses_slot)
+            .filter_map(|(id, _)| state.tasks.get(id)?.agent_id.clone()).collect();
         self.nodes(&mut index, waiting_of_node, &moved, &unsettled);
-        index.activity = ActivityCounts::of_tasks(index.cards.len() as u32, index.tasks.values().map(|reading| &**reading));
+        index.activity = ActivityCounts::of_tasks(index.cards.len() as u32, index.speaking_tasks().map(|(_, reading)| reading));
         index.cards_before = self.cards_before.into_iter().map(|(delivery, cards)| (delivery.clone(), cards)).collect();
         index.blocks = self.blocks;
         index
     }
 
     fn open_dependencies(state: &DomainState, t: &Task) -> Vec<TaskId> {
-        t.dependencies.iter().chain(t.waiting_for_tasks.iter().filter(|id| !t.ended_task_waits.contains_key(*id))).chain(&t.delivered_dependencies)
+        t.dependencies.iter().chain(&t.delivered_dependencies)
             .filter(|id| **id != t.id && state.tasks.get(id).is_some_and(|d| !d.state.terminal()))
             .collect::<BTreeSet<_>>().into_iter()
             .cloned()
@@ -850,16 +894,14 @@ impl<'a> Builder<'a> {
     /// otherwise those still open, unsettled, waited on or held back now, whose reading before
     /// was more than an ended task's, whose lifecycle or pull requests moved, or that depend on a
     /// task that opened again.
-    fn unkept_tasks(&self, readings: &PersistentMap<TaskId, Arc<TaskReading>>, waiting: &HashMap<&TaskId, Vec<&InboxItem>>, moved: &Moved<'a>, unsettled: &Unsettled<'a>) -> Vec<&'a Task> {
+    fn unkept_tasks(&self, index: &ReadIndex, waiting: &HashMap<&TaskId, Vec<&InboxItem>>, moved: &Moved<'a>, unsettled: &Unsettled<'a>) -> Vec<&'a Task> {
         let state = self.state;
         let Some((earlier, _)) = self.before else { return state.tasks.values().collect() };
-        let mut tasks: BTreeSet<&TaskId> = state.tasks.values().filter(|t| !t.state.terminal()).map(|t| &t.id).collect();
+        let mut tasks: BTreeSet<&TaskId> = state.unsettled_tasks().map(|t| &t.id).collect();
         tasks.extend(unsettled.tasks.iter().copied());
         tasks.extend(waiting.keys().copied());
         tasks.extend(self.open_blockers.keys().copied());
-        tasks.extend(readings.iter().filter(|(_, prior)| {
-            !prior.waiting.is_empty() || prior.plan_refusal.is_some() || !prior.open_dependencies.is_empty() || !prior.open_blockers.is_empty()
-        }).map(|(id, _)| id));
+        tasks.extend(index.speaking.keys());
         tasks.extend(state.changed_lifecycles(earlier));
         for pr in moved.prs.changed.iter().chain(&moved.prs.removed).copied() {
             tasks.extend(state.pull_requests.get(pr).map(|pr| &pr.task_id));
@@ -870,14 +912,14 @@ impl<'a> Builder<'a> {
             .collect();
         if !opened.is_empty() {
             tasks.extend(state.tasks.values().filter(|t| {
-                t.dependencies.iter().chain(&t.waiting_for_tasks).chain(&t.delivered_dependencies).any(|id| opened.contains(id))
+                t.dependencies.iter().chain(&t.delivered_dependencies).any(|id| opened.contains(id))
             }).map(|t| &t.id));
         }
         tasks.into_iter().filter_map(|id| state.tasks.get(id)).collect()
     }
 
     /// An ended task nothing touched, still waiting on the same cards, reads as it did: `prior` stays.
-    fn kept(&self, t: &Task, prior: Option<&Arc<TaskReading>>, unsettled: &Unsettled<'_>, problems: &StartProblems<'_>, index: &ReadIndex) -> bool {
+    fn kept(&self, t: &Task, prior: Option<&TaskReading>, unsettled: &Unsettled<'_>, problems: &StartProblems<'_>, index: &ReadIndex) -> bool {
         let (Some((earlier, _)), Some(prior)) = (self.before, prior) else { return false };
         let state = self.state;
         t.state.terminal()
@@ -1105,7 +1147,7 @@ impl<'a> Builder<'a> {
             by.sort_by_key(|i| i.order);
             (d, by.into_iter().map(|i| i.id.clone()).collect())
         }).collect();
-        for b in state.tasks.values().filter(|b| state.holds_back(b)) {
+        for b in state.open_tasks().filter(|b| state.holds_back(b)) {
             for t in &b.blocks {
                 self.open_blockers.entry(t).or_default().push(b.id.clone());
             }
@@ -1118,22 +1160,7 @@ impl<'a> Builder<'a> {
 
     /// `delivery_blocked_by`, from the cards already found in front of each delivery.
     fn delivery_blocked_by(&self, delivery: &Interaction) -> Vec<InteractionId> {
-        let state = self.state;
-        let mut by = self.cards_before.get(&delivery.id).cloned().unwrap_or_default();
-        let upstream = match &delivery.scope {
-            Scope::Task { task_id } => state.tasks.get(task_id).and_then(|t| t.stack.as_ref()),
-            _ => None,
-        };
-        if let Some(stack) = upstream
-            && let Some(upstream_delivery) = state.interactions.get(&stack.presentation_id)
-            && state.open(upstream_delivery)
-            && upstream_delivery.id != delivery.id
-            && state.pull_requests.get(&stack.pr_id).is_none_or(|pr| pr.state == PrState::Open)
-            && !by.contains(&upstream_delivery.id)
-        {
-            by.push(upstream_delivery.id.clone());
-        }
-        by
+        self.cards_before.get(&delivery.id).cloned().unwrap_or_default()
     }
 
     fn inbox(&self, index: &mut ReadIndex, attention: &dyn Fn(&Task) -> Attention, moved: &Moved<'a>, unsettled: &Unsettled<'a>) {
@@ -1184,10 +1211,13 @@ impl<'a> Builder<'a> {
                 index.waiting.push(item);
             }
         }
-        for item in &index.waiting {
+        for (at, item) in index.waiting.iter().enumerate() {
             let InboxSubject::Interaction { interaction_id, .. } = &item.subject;
             let start = index.cards.len();
-            index.cards.extend(state.pr_cards(item));
+            index.cards.extend(state.pr_cards(item).into_iter().map(|card| match card {
+                Cow::Borrowed(_) => ShownCard::Whole(at),
+                Cow::Owned(card) => ShownCard::OfPr(Box::new(card)),
+            }));
             index.cards_at.insert(interaction_id.clone(), start..index.cards.len());
         }
         index.asks_outside_tasks = index.waiting.iter().any(|item| item.task_id.is_none() && item.kind != "information");
@@ -1252,7 +1282,7 @@ impl<'a> Builder<'a> {
                 && state.pull_requests.get(&a.pr_id).is_some_and(|pr| pr.state == PrState::Open))
             .filter_map(|a| a.claimed_by.as_ref())
             .collect();
-        for agent in self.unkept_agents(index, &waiting, &merging, moved, unsettled) {
+        for agent in self.unkept_agents(&waiting, &merging, moved, unsettled) {
             if self.node_kept(agent, index, &waiting, &merging, unsettled) {
                 continue;
             }
@@ -1283,7 +1313,7 @@ impl<'a> Builder<'a> {
     /// The agents whose reading [`Builder::node_kept`] may not keep: every one without an index
     /// before; otherwise those the revision changed or unsettled, those cards wait on or a merge
     /// claims now or before, and those of a task still open or whose lifecycle moved.
-    fn unkept_agents(&self, index: &ReadIndex, waiting: &HashMap<AgentId, Vec<InteractionId>>, merging: &BTreeSet<&AgentId>, moved: &Moved<'a>, unsettled: &Unsettled<'a>) -> Vec<&'a Agent> {
+    fn unkept_agents(&self, waiting: &HashMap<AgentId, Vec<InteractionId>>, merging: &BTreeSet<&AgentId>, moved: &Moved<'a>, unsettled: &Unsettled<'a>) -> Vec<&'a Agent> {
         let state = self.state;
         let Some((earlier, before)) = self.before else { return state.agents.values().collect() };
         let mut agents: BTreeSet<&AgentId> = moved.agents.changed.iter().copied().collect();
@@ -1295,7 +1325,7 @@ impl<'a> Builder<'a> {
         agents.extend(earlier.merge_authorizations.values().filter_map(|a| a.claimed_by.as_ref()));
         let reread_tasks = unsettled.tasks.iter().copied()
             .chain(state.changed_lifecycles(earlier))
-            .chain(state.tasks.values().filter(|t| !t.state.terminal()).map(|t| &t.id));
+            .chain(state.unsettled_tasks().map(|t| &t.id));
         for task in reread_tasks {
             agents.extend(state.tasks.get(task).and_then(|t| t.agent_id.as_ref()));
             agents.extend(earlier.tasks.get(task).and_then(|t| t.agent_id.as_ref()));
@@ -1372,7 +1402,7 @@ pub fn assert_index_matches(state: &DomainState) {
             // their kind is read from the id.
             let kind = match &card.system_card {
                 Some(super::SystemCard::ClaudeOutage { .. }) => Some(super::SystemCard::ClaudeOutage { quiet: false, detail: None, said: None }),
-                Some(super::SystemCard::HostLost { .. } | super::SystemCard::SessionNeverStarts { .. } | super::SystemCard::WorktreeUnrecoverable | super::SystemCard::NewSessionCancelled) => Some(super::SystemCard::HostLost { signed_out: false }),
+                Some(super::SystemCard::HostLost { .. } | super::SystemCard::SessionNeverStarts { .. } | super::SystemCard::WorktreeUnrecoverable | super::SystemCard::NewSessionCancelled | super::SystemCard::LaunchRefusedAnew { .. }) => Some(super::SystemCard::HostLost { signed_out: false }),
                 other => other.clone(),
             };
             assert_eq!(kind, super::SystemCard::of_stored_id(&card.id.0), "Alondra's card {} says what it is as its id does", card.id);
@@ -1419,10 +1449,10 @@ pub fn assert_index_matches(state: &DomainState) {
     for item in &waiting {
         let InboxSubject::Interaction { interaction_id, .. } = &item.subject;
         assert_eq!(index.waiting_card(interaction_id), Some(item));
-        assert_eq!(index.cards_of(interaction_id), state.pr_cards(item).as_slice(), "the cards {interaction_id} is shown as");
+        assert_eq!(index.cards_of(interaction_id), state.pr_cards(item).iter().map(|card| &**card).collect::<Vec<_>>(), "the cards {interaction_id} is shown as");
     }
-    let cards: Vec<InboxItem> = waiting.iter().flat_map(|item| state.pr_cards(item)).collect();
-    assert_eq!(index.cards(), cards.as_slice(), "Waiting for You, one card per open PR");
+    let cards: Vec<Cow<InboxItem>> = waiting.iter().flat_map(|item| state.pr_cards(item)).collect();
+    assert_eq!(index.cards(), cards.iter().map(|card| &**card).collect::<Vec<_>>(), "Waiting for You, one card per open PR");
     let unread_information = state.interactions.values().filter(|i| {
         i.recipient == Recipient::User
             && matches!(&i.payload, InteractionPayload::Information { read_by } if read_by.is_empty())
@@ -1520,7 +1550,7 @@ pub fn assert_index_matches(state: &DomainState) {
         assert_eq!(read.waiting, ids(&on_task), "the cards {} waits on", t.id);
         assert_eq!(read.waits_for_user, answers().next().is_some());
         assert_eq!(read.waits_for_review, answers().next().is_some() && answers().all(|item| item.kind == "delivery"));
-        let open: Vec<TaskId> = t.dependencies.iter().chain(t.waiting_for_tasks.iter().filter(|id| !t.ended_task_waits.contains_key(*id))).chain(&t.delivered_dependencies)
+        let open: Vec<TaskId> = t.dependencies.iter().chain(&t.delivered_dependencies)
             .filter(|id| **id != t.id)
             .filter_map(|id| state.tasks.get(id))
             .filter(|d| !d.state.terminal())

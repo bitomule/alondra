@@ -67,6 +67,11 @@ final class DesignSnapshotTests: XCTestCase {
         }
     }
 
+    // spec: node-content/apps/images [unit]
+    func test_markdownRemoteImage() {
+        assertAppSnapshot(of: screen { RemoteImageSample().padding() }, as: deviceImage(.light), named: SnapshotVariant.light.suffix)
+    }
+
     func test_mermaidBlocks() async {
         await MermaidSample.prepare()
         assertVariants {
@@ -236,6 +241,22 @@ private struct MermaidSample: View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Self.segments) { MarkdownSegmentView(segment: $0) }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct RemoteImageSample: View {
+    private let segments = MarkdownParser.segments(from: """
+    The build, from the CI page:
+
+    ![Build status](https://ci.example.com/badge/main.png)
+    """)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(segments) { MarkdownSegmentView(segment: $0) }
+        }
+        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

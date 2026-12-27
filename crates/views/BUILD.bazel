@@ -1,3 +1,4 @@
+# implements: disk-gate
 load("//tools/layers:crates.bzl", "application_crate")
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("@crates//:defs.bzl", "all_crate_deps")
@@ -26,14 +27,14 @@ application_crate(
     srcs = production_sources(test_only = VIEWS_TEST_ONLY),
     crate_name = "alondra_views",
     version = "0.1.0",
-    test_visibility = ["//crates/cli:__pkg__", "//crates/cli-tui:__pkg__", "//crates/daemon-server:__pkg__", "//crates/memory-budget:__pkg__"],
+    test_visibility = ["//crates/cli:__pkg__", "//crates/cli-tui:__pkg__", "//crates/daemon-server:__pkg__", "//crates/machine-model:__pkg__", "//crates/memory-budget:__pkg__"],
     deps = VIEWS_DEPS,
 )
 
 incremental_rust_test(
     name = "views_test",
     timeout = "moderate",
-    compile_data = ["//:specs/delivery-card/boundary.toml", "//crates/cli-tui:delivery_card_files", "//crates/view-model:report_sources", "//fixtures/views:all", "//fixtures/views:cards", "//fixtures/views:metrics", "//fixtures/accounts:recorded-rows.json", "//:specs/account-usage/boundary.toml", "//:specs/metrics-report/boundary.toml", "//:specs/settings-screen/boundary.toml", "//:specs/task-screens/boundary.toml", "//:specs/task-specs-screen/boundary.toml", "//:specs/problem-cards/boundary.toml", "//crates/view-model:delivery_card_files", "//crates/view-model:task_specs_screen_files", "//:specs/view-protocol/boundary.toml", "//crates/view-model:view_protocol_files"],
+    compile_data = ["src/card_reading_known.txt", "//crates/cli-tui:files", "//crates/view-model:report_sources", "//fixtures/views:all", "//fixtures/views:cards", "//fixtures/views:card_catalog", "//fixtures/views:metrics", "//fixtures/accounts:recorded-rows.json", "//crates/view-model:files"],
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
     crate_name = "alondra_views",
     crate_root = "src/lib.rs",
@@ -59,7 +60,7 @@ low_opt_rust_test(
 )
 
 # The domain and the screens never read what hooks deduced of a node: that deduction is kept only
-# for the `claude --bg` nodes still handed over to the Agent SDK.
+# for the `claude --bg` nodes an earlier release stored.
 low_opt_rust_test(
     name = "hook_deduction_boundary_test",
     size = "small",
@@ -110,17 +111,21 @@ rust_library(
 # from scratch on every edit below it, so it holds only what it measures: `budget_inputs_test` keeps
 # the fixture's source and the JSON library out of its compile. The count does not depend on the
 # load, but the run still slows down when the Mac's queue is full: the limit is "moderate" (300 s).
+# It needs a Mac that counts instructions (not a GitHub runner), so it stays `manual`: no wildcard runs
+# it, and `alondra spec run` does, through the method `speed` of `specs/probata.toml`.
 opt_test_of(
     rust_test,
     name = "views_budget_test",
     size = "small",
     timeout = "moderate",
+    tags = ["manual"],
     crate_root = "tests/views_budget.rs",
     srcs = ["tests/views_budget.rs", "tests/views_budget_meter.rs"],
     # The budgets count the whole process's instructions: one test at a time.
     args = ["--test-threads=1"],
     edition = "2024",
     version = "0.1.0",
+    visibility = ["//deploy/brew:__pkg__"],
     deps = ["//crates/domain-rules:domain_rules"] + [
         ":budget_fixture",
         ":views",
@@ -142,7 +147,7 @@ rust_inputs_test(
     test_sources = False,
 )
 
-exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
+exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__", "//deploy/brew:__pkg__"])
 
 # The library compiles only production sources: a test file among its inputs would rebuild every
 # crate above it whenever the test changes.
@@ -164,124 +169,6 @@ filegroup(
     visibility = ["//crates/alondra:__pkg__", "//crates/cli-report:__pkg__", "//crates/views:__pkg__"],
 )
 
-# The views suite of the component task-flow, for the test that validates the repository's specs.
-filegroup(
-    name = "task_flow_files",
-    srcs = ["src/task_flow_tests.rs"],
-    visibility = ["//:__pkg__"],
-)
-
-# What the component task-screens owns and its views suite, for the test that validates the
-# repository's specs.
-filegroup(
-    name = "task_screens_files",
-    srcs = [
-        "src/common.rs",
-        "src/status.rs",
-        "src/task_node.rs",
-        "src/task_screens_tests.rs",
-        "src/task_state.rs",
-        "src/tasks.rs",
-    ],
-    visibility = ["//:__pkg__"],
-)
-
-# What the components metrics-report and settings-screen own here and their views suites, for the
-# test that validates the repository's specs.
-filegroup(
-    name = "metrics_report_files",
-    srcs = ["src/metrics.rs", "src/metrics_report_tests.rs"],
-    visibility = ["//:__pkg__"],
-)
-
-filegroup(
-    name = "settings_screen_files",
-    srcs = ["src/model_controls.rs", "src/settings_screen_tests.rs"],
-    visibility = ["//:__pkg__"],
-)
-
-# The views suite of the component disk-gate, for the test that validates the repository's specs.
-filegroup(
-    name = "disk_gate_files",
-    srcs = [
-        "src/client_language_tests.rs",
-        "src/disk_gate_tests.rs",
-        "BUILD.bazel",
-        "src/common.rs",
-        "src/lib.rs",
-        "src/task_state.rs",
-        "src/tests.rs",
-    ],
-    visibility = ["//:__pkg__"],
-)
-
-# The views suite of the component account-usage, for the test that validates the repository's specs.
-filegroup(
-    name = "account_usage_files",
-    srcs = [
-        "src/account_usage_tests.rs",
-        "src/accounts.rs",
-        "src/misc.rs",
-        "src/provider_unavailable.rs",
-    ],
-    visibility = ["//:__pkg__"],
-)
-
-# What the component task-specs-screen owns and its suite, for the test that validates the
-# repository's specs.
-filegroup(
-    name = "task_specs_screen_files",
-    srcs = ["src/specs.rs", "src/spec_map.rs", "src/spec_map_tests.rs", "src/task_specs_screen_tests.rs"],
-    visibility = ["//:__pkg__"],
-)
-
-# What the component view-protocol owns and tests here, for the test that validates the
-# repository's specs.
-filegroup(
-    name = "view_protocol_files",
-    srcs = ["src/lib.rs", "src/capabilities_tests.rs"],
-    visibility = ["//:__pkg__"],
-)
-
-# What the component problem-cards reads here and its suite, for the test that validates the
-# repository's specs.
-filegroup(
-    name = "problem_cards_files",
-    srcs = ["src/card.rs", "src/problem_card_language_tests.rs"],
-    visibility = ["//:__pkg__"],
-)
-
-# What the component usage-hold tests here, for the test that validates the repository's specs.
-filegroup(
-    name = "usage_hold_files",
-    srcs = [
-        "src/card.rs",
-        "src/status.rs",
-        "src/task_state.rs",
-        "src/tasks.rs",
-        "src/usage_hold_tests.rs",
-    ],
-    visibility = ["//:__pkg__"],
-)
-
-# What the component delivery-card owns here, for the test that validates the repository's specs.
-filegroup(
-    name = "delivery_card_files",
-    srcs = ["src/card.rs", "src/delivery_card_tests.rs", "src/spec_delivery.rs", "src/spec_sheet.rs"],
-    visibility = ["//:__pkg__"],
-)
-
-# What the component session-recovery owns or reads here, for the test that validates the repository's specs.
-filegroup(
-    name = "session_recovery_files",
-    srcs = [
-        "src/session_recovery_language_tests.rs",
-        "src/card.rs",
-        "src/tasks.rs",
-    ],
-    visibility = ["//:__pkg__"],
-)
-
 repo_tree()
 
 # Every edit of the rules recompiles this test crate: incremental, that takes 5-15 s instead of 15-37 s
@@ -295,12 +182,3 @@ repo_tree()
     for target in ["views_test", "domain_screens_test"]
 ]
 
-filegroup(
-    name = "github_reads_files",
-    srcs = [
-        "src/github_limit_tests.rs",
-        "src/status.rs",
-        "src/tests.rs",
-    ],
-    visibility = ["//:__pkg__"],
-)

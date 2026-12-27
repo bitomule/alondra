@@ -1,0 +1,66 @@
+# spec: github-reads/rate-limit/delivery-reads-over-rest-while-graphql-is-held [unit]
+name = "A final delivery with a pull request is accepted while GitHub holds its GraphQL reads"
+max_virtual = "1h"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "node"
+task = "t1"
+
+[[step]]
+do = "worktree"
+task = "t1"
+images = [{ path = ".scratch/.gitignore", text = "*\n" }, { path = ".scratch/files/export.png", png = [4, 4] }]
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 7
+head = "csv-export"
+base = "main"
+
+[[step]]
+do = "github"
+event = "describe"
+number = 7
+body = "![export.png](https://github.com/user-attachments/assets/00000000-0000-0000-0000-000000000001)"
+
+[[step]]
+do = "register_pr"
+task = "t1"
+number = 7
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "github"
+event = "hold_graphql"
+lasts = "40m"
+
+[[step]]
+do = "present"
+task = "t1"
+id = "d1"
+prs = [7]
+body = "The CSV export is ready"
+attachments = [".scratch/files/export.png"]
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "after-the-delivery"
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "GitHub limits reads until"

@@ -1,3 +1,4 @@
+// implements: disk-gate
 //! The gate every node start passes through: at most the working-node limit at once, one start
 //! a minute (one every 3 while macOS warns of memory pressure), none while memory has no room for
 //! one more node (`MacState::room`, which reserves free memory for every node admitted in the last
@@ -11,7 +12,7 @@
 //! A turn that starts in a resting node passes here too (`may_take_turn`), and only needs a slot.
 //!
 //! Launches the orchestrator or the user asked for wait in the durable `launch_queue` and this
-//! gate starts them; the automatic launches, the scheduled runs and the revival of lost nodes keep
+//! gate starts them; the automatic launches and the scheduled runs keep
 //! their own durable claims and only ask the gate, which wakes them when their turn comes. Nodes
 //! paused for the machine (`pauses`) wait here too and the gate tells them to carry on.
 use crate::engine::EngineOf as _;
@@ -23,7 +24,7 @@ use crate::pauses::{Pauses, Paused, Reason};
 pub use alondra_engine_ports::admission::{FILE, Hold, Key, PREVIOUS_FILE, Waiting, open_task_of, priority_of, run_priority};
 use crate::machine_state::{MacState, NoRoom, WARNING_SPACING};
 use alondra_engine_ports::journal::{AutoLaunchReason, AutoLaunchState};
-use alondra_domain_model::{AgentId, Command, CommandEnvelope, DomainState, NodeEvent, PROTOCOL_VERSION, Pause, PauseCleanup, PauseReason, TaskId, TaskPriority, TaskState, TurnHold};
+use alondra_domain_model::{AgentId, CameBack, Command, CommandEnvelope, DomainState, NodeEvent, PROTOCOL_VERSION, Pause, PauseCleanup, PauseReason, Returns, TaskId, TaskPriority, TaskState, TurnHold};
 use alondra_core::machine_incident::bytes_text;
 use alondra_view_model::{Lang, LiveHold, LivePacing, LivePaused, LivePauseReason, LiveQueued};
 use alondra_core::Millis;
@@ -38,7 +39,7 @@ use std::time::Duration;
 pub const SPACING: Millis = 60_000;
 /// The limit of tests and of a sandbox with fast timing, in place of automatic.
 pub const UNPACED: u32 = 12;
-/// A node admitted this recently counts as working even before its mod reports a turn, and its
+/// A node admitted this recently counts as working even before its host reports a turn, and its
 /// memory, which does not show yet, is reserved before one more starts. A start whose launch is
 /// still under way holds its slot past it, however long the launch takes (`holds_slot`).
 const IN_FLIGHT: Millis = 3 * 60_000;
@@ -121,13 +122,26 @@ struct Saved {
     last_admission: Option<Millis>,
     #[serde(default)]
     pauses: Pauses,
-    /// Since when each node waits for a slot to start a turn.
-    #[serde(default)]
+    /// Since when each node waited for a slot, as a gate that kept the queue itself wrote it: read
+    /// once into the tasks (`ImportQueueTimes`), then never written again.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     turn_waits: BTreeMap<TaskId, Millis>,
-    /// Since when each turn given a slot its owner has not taken yet had waited: a restart loses
-    /// the slot, never the turn's place in the queue.
-    #[serde(default)]
+    /// Since when each turn such a gate had given a slot had waited, read once the same way. The
+    /// grant itself gives no slot.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     granted: BTreeMap<TaskId, Millis>,
+}
+
+impl Saved {
+    /// The wait times an older gate kept, the earlier of the two for a task in both, taken out of
+    /// the file.
+    fn take_queue_times(&mut self) -> BTreeMap<TaskId, Millis> {
+        let mut since = std::mem::take(&mut self.turn_waits);
+        for (task, at) in std::mem::take(&mut self.granted) {
+            since.entry(task).and_modify(|kept| *kept = (*kept).min(at)).or_insert(at);
+        }
+        since
+    }
 }
 
 /// The pacing the gate keeps to: a minute between starts and the automatic limit, unless a test
@@ -163,12 +177,17 @@ struct Inner {
     /// Resumes the gate let through whose node was seen at work since: its own phase holds its
     /// slot from then on, so the admission no longer counts.
     at_work: BTreeSet<Key>,
-    /// The turns the gate gave a slot that their owner has not taken yet: each holds it until its
-    /// owner takes it or ends, or its node stops waiting, whatever the time.
-    turns: BTreeSet<TaskId>,
-    /// The turns whose owner took the slot the gate gave, with what waited then, while it is on its
-    /// way: an answer counts here until it reaches its turn. What waits after it queues again.
-    taken: BTreeMap<TaskId, BTreeSet<String>>,
+    /// The turns a look gave a slot whose grant the domain has not recorded yet: they count as
+    /// working, and no other look gives them one, until it has.
+    granting: BTreeSet<TaskId>,
+    /// The turns told to go on in their task's slot that have not reached their node yet, with what
+    /// waited then, so no look tells them twice. An owner that ends forgets its own, and a restart
+    /// forgets them all: each is told again.
+    going: BTreeMap<TaskId, BTreeSet<String>>,
+    /// The tasks the last look saw at work over the limit: each gives its slot back at its next pause.
+    over: alondra_domain_model::OverTheLimit,
+    /// The tasks the last look saw come back with every slot taken, and from what.
+    returns: Returns,
     tuning: Tuning,
     told: Told,
     /// Resumes the node machine refused, by session, with the revision of its task's lifecycle
@@ -246,9 +265,13 @@ impl Default for Admission {
 pub struct Snapshot {
     /// What waits, in order; the turns only look at the slots (`turns_to_grant`).
     pub queue: Vec<Waiting>,
+    /// The queue as every reader numbers it: each task once, in the place of the first thing it waits
+    /// with. A scheduled run that has no task yet has no place.
+    places: Vec<(TaskId, Waiting)>,
     pub working: usize,
     /// The tasks behind `working`: the busy ones and those starting.
     pub working_tasks: BTreeSet<TaskId>,
+    returns: Returns,
     pub limit: u32,
     /// What `options.toml` sets and what this Mac takes, which `limit` comes from.
     pub setting: NodeLimit,
@@ -265,6 +288,8 @@ pub struct Snapshot {
     /// The starts held by a low volume besides the Mac's own that they write to, behind the rest
     /// of the queue.
     volume_holds: BTreeMap<Key, Hold>,
+    /// The starts of a task that owns its slot: they wait for the disk and the memory, never for a slot.
+    own_slot: BTreeSet<Key>,
     disk_detail: Option<String>,
 }
 
@@ -292,6 +317,65 @@ impl Snapshot {
             Key::Turn(_) => (self.working >= self.limit as usize).then(|| (head, Hold::Slots { working: self.working, limit: self.limit })),
             _ => Some((head, self.hold.clone()?)),
         }
+    }
+
+    /// What the tasks at work beyond the limit came back from, when it is known of all of them.
+    fn back(&self) -> Option<CameBack> {
+        self.returns.cause(self.working, self.limit as usize)
+    }
+
+    fn slots_line(&self) -> String {
+        slots_line(self.working, self.limit, self.back())
+    }
+
+    /// The tasks that wait on the user and do not count as working: one whose command runs while its
+    /// card is open works.
+    fn waiting_on_user(&self, state: &DomainState) -> Vec<TaskId> {
+        state.agents_waiting_on_user().into_iter().filter_map(|agent| state.node_task(agent))
+            .filter(|task| !self.working_tasks.contains(&task.id)).map(|task| task.id.clone()).collect()
+    }
+
+    /// The reading a gate with `queue` waiting and `working_tasks` at work would give, on a Mac with room
+    /// for everything but what `hold` says.
+    pub(crate) fn of_queue(state: &DomainState, queue: Vec<Waiting>, working_tasks: BTreeSet<TaskId>, limit: u32, returns: &Returns, hold: Option<Hold>) -> Self {
+        let working = working_tasks.len();
+        Self {
+            places: places_of(state, &queue), queue, working, returns: returns.seeing(state, &working_tasks, working, limit as usize), working_tasks, limit,
+            setting: NodeLimit::Fixed(limit), limits: NodeLimits { most: limit, auto: limit }, mac: MacState::default(), in_flight: 0, hold,
+            disk: None, disk_needed: 0, disk_holders: vec![], volume_holds: BTreeMap::new(), own_slot: BTreeSet::new(), disk_detail: None,
+        }
+    }
+
+    /// What the screens draw of the queue: every task in it, with its place and what holds it.
+    pub(crate) fn live_queue(&self, state: &DomainState, pauses: &Pauses) -> Vec<LiveQueued> {
+        let back = self.back();
+        let hold = self.hold.as_ref().map(|hold| live_hold(state, hold, back));
+        self.places.iter().enumerate().map(|(index, (task, waiting))| {
+            let own = self.volume_holds.get(&waiting.key).filter(|_| self.disk.is_none()).map(|hold| live_hold(state, hold, back));
+            let hold = match waiting.key {
+                Key::Turn(_) => LiveHold::Slots { working: self.working, limit: self.limit, back },
+                _ => own.or_else(|| hold.clone()).unwrap_or(LiveHold::Next),
+            };
+            let pausable = match &waiting.key {
+                Key::Resume(session) => pauses.paused.get(session).is_some_and(|paused| paused.reason == Reason::ByUser),
+                Key::Run(_) => false,
+                Key::Task(_) | Key::Turn(_) => true,
+            };
+            let node = match &waiting.key {
+                Key::Resume(session) => Some(session.clone()),
+                Key::Turn(task) => state.tasks.get(task).and_then(|task| task.agent_id.as_ref()).map(|agent| agent.0.clone()),
+                Key::Task(_) | Key::Run(_) => None,
+            };
+            LiveQueued { task_id: task.0.clone(), position: index + 1, of: self.places.len(), hold, pausable, node }
+        }).collect()
+    }
+
+    /// Why the queue does not move, worded for the log, all of it from this one reading.
+    pub(crate) fn held_line(&self, state: &DomainState, paused: usize) -> Option<String> {
+        let (head, hold) = self.next_held()?;
+        let working: Vec<TaskId> = self.working_tasks.iter().cloned().collect();
+        let runs = self.queue.iter().filter(|waiting| task_of(state, &waiting.key).is_none()).count();
+        hold_line(state, self.places.len() + runs, &key_text(state, &head.key), head.priority, &hold, self.back(), &working, &self.waiting_on_user(state), paused)
     }
 }
 
@@ -321,6 +405,11 @@ impl Admission {
         let held = std::mem::take(&mut self.lock().saved.pauses.held);
         if !held.is_empty() {
             hand_queue_pauses(domain, held);
+        }
+        let since = self.lock().saved.take_queue_times();
+        if !since.is_empty() {
+            import_queue_times(domain, since);
+            self.save(&self.lock());
         }
         let mut inner = self.lock();
         if !inner.legacy.is_empty() {
@@ -396,8 +485,10 @@ impl Admission {
         true
     }
 
-    /// The user paused a node: it stops at once and only the user brings it back. One the user
-    /// resumed that still waits in the queue to come back leaves it and keeps its pause.
+    /// The user paused a node, and only the user brings it back: a node of the Agent SDK stops at
+    /// once (`hold_sdk_turn`); for a `claude --bg` node the pause is only recorded and stops
+    /// nothing. One the user resumed that still waits in the queue to come back leaves it and keeps
+    /// its pause.
     pub fn pause_by_user(&self, domain: &dyn Runtime, session: &str, now: Millis) -> Result<(), &'static str> {
         let task = open_task_of(&domain.state(), session).ok_or("This node has no open task")?;
         let mut inner = self.lock_with(domain);
@@ -448,8 +539,8 @@ impl Admission {
     }
 
     /// The user wrote to a `claude --bg` node paused by them, or for memory by an older daemon: the
-    /// message already went down its connection and is what it goes on with, so the pause ends
-    /// without the resume notice.
+    /// message, accepted because the node moves to the Agent SDK and delivered once the move is
+    /// done, is what it goes on with, so the pause ends without the resume notice.
     pub(crate) fn release_by_user_message(&self, domain: &dyn Runtime, session: &str) {
         let mut inner = self.lock_with(domain);
         if inner.saved.pauses.paused.get(session).is_some_and(|paused| paused.reason.holds()) {
@@ -475,48 +566,101 @@ impl Admission {
         self.changed.notify_one();
     }
 
-    /// Whether the node of `task` may go on with what waits for a slot, counted at once when it may.
-    /// If not, it waits in the queue by its priority and age, and the runtime wakes it when the
-    /// gate gives it the slot. The queue comes from the domain's state, so a node waits there whether
-    /// or not its owner asked; asking only lets it go on in the same look when there is room. A slot
-    /// given counts from then on until what the node goes on with reaches it.
+    /// Whether the node of `task` may go on with what waits for the gate's word. A task that owns its
+    /// slot goes on in it, once the Mac has room for the host its turn needs. Any other waits in the
+    /// queue by its priority and age, and the runtime wakes it when the gate gives it the slot. What
+    /// waits comes from the domain's state, whether or not its owner asked; asking only lets it go on
+    /// in the same look when there is room.
     pub fn may_take_turn(&self, domain: &dyn Runtime, task: &TaskId, now: Millis) -> bool {
         if fixes_accepted_pr(domain, task) {
-            let mut inner = self.lock();
-            inner.turns.remove(task);
-            if inner.saved.turn_waits.remove(task).is_some() | inner.saved.granted.remove(task).is_some() {
-                self.save(&inner);
-            }
             log!("the admission gate lets {task} fix its accepted PR without a slot");
             return true;
         }
+        if self.slots_may_return(&domain.state()) {
+            self.return_slots(domain, now);
+        }
         {
             let state = domain.state();
-            let mut inner = self.lock();
-            if take_granted(&mut inner, &state, task) {
-                return true;
-            }
-            if inner.saved.turn_waits.contains_key(task) {
+            if !state.waits_for_turn(task) {
                 return false;
             }
+            let mut inner = self.lock();
+            if covered(&inner, &state, task) {
+                return true;
+            }
+            if waits_for_no_slot(&state, task) && !needs_a_host(&state, task) {
+                go(&mut inner, &state, task);
+                return true;
+            }
         }
+        self.grant(domain, now).contains(task)
+    }
+
+    /// One look that gives the free slots to the turns whose place comes, recorded in their tasks,
+    /// and wakes them with the ones that go on in their own slot. Says which go on.
+    fn grant(&self, domain: &dyn Runtime, now: Millis) -> Vec<TaskId> {
         let state = domain.state();
         let queued = queued_launches(domain, &state, now);
         let mut inner = self.lock_with(domain);
         let state = domain.state();
-        if take_granted(&mut inner, &state, task) {
-            return true;
-        }
-        if carries_slot_over(&mut inner, &state, task, now) {
-            inner.taken.insert(task.clone(), slot_waiters(&state, task));
-            return true;
-        }
-        let granted = grant_turns(domain, &state, &mut inner, queued, now);
-        self.save(&inner);
-        let may = take_granted(&mut inner, &state, task);
+        let grants = grant_turns(domain, &state, &mut inner, queued, now);
         drop(inner);
-        go_on(domain, &state, &granted);
-        may
+        let going = self.record_grants(domain, grants, now);
+        go_on(domain, &state, &going);
+        going
+    }
+
+    /// Records in the domain the grants a look decided, with the time it first saw each turn
+    /// waiting, outside the gate's lock. Says which turns go on.
+    fn record_grants(&self, domain: &dyn Runtime, grants: Grants, now: Millis) -> Vec<TaskId> {
+        if !grants.unstamped.is_empty() {
+            slot_command(domain, Command::StampQueued { task_ids: grants.unstamped, at: now });
+        }
+        let granted: Vec<TaskId> = grants.given.iter()
+            .filter(|task| slot_command(domain, Command::GrantSlot { task_id: (*task).clone() }))
+            .cloned().collect();
+        let state = domain.state();
+        let mut inner = self.lock();
+        for task in &grants.given {
+            inner.granting.remove(task);
+        }
+        for task in &granted {
+            go(&mut inner, &state, task);
+        }
+        granted.into_iter().chain(grants.behind_nobody).collect()
+    }
+
+    /// A task that works over the limit gives its slot back at its next pause, before the gate decides
+    /// anything with it.
+    fn return_slots(&self, domain: &dyn Runtime, now: Millis) {
+        let state = domain.state();
+        if self.lock().over.is_empty() && !state.tasks.values().any(alondra_domain_model::Task::owns_slot) {
+            return;
+        }
+        let queued = queued_launches(domain, &state, now);
+        let mut inner = self.lock_with(domain);
+        let state = domain.state();
+        let snapshot = snapshot_locked(domain, &state, &inner, queued, now);
+        let limit = usize::try_from(snapshot.limit).unwrap_or(usize::MAX);
+        let over = state.over_the_limit(&snapshot.working_tasks, snapshot.working, limit);
+        inner.returns = snapshot.returns.clone();
+        let task_ids = state.slots_to_return(&inner.over, &over, |task| covered(&inner, &state, task)
+            || resume_awaiting_its_turn(&inner, &state, task, now).is_some());
+        inner.over = over;
+        drop(inner);
+        if task_ids.is_empty() {
+            return;
+        }
+        log!("{}: {} give their slot back at their pause", snapshot.slots_line(), task_ids.iter().map(|task| task.0.as_str()).collect::<Vec<_>>().join(", "));
+        if let Err(error) = system_command(domain, alondra_domain_model::Command::ReturnSlots { task_ids }) {
+            log!("the slots over the limit were not given back: {error:?}");
+        }
+    }
+
+    /// Whether a slot may have to be given back before `task` takes one: a task that owns one is at
+    /// a pause. The gate looks again at every change, so nothing else needs a look here.
+    fn slots_may_return(&self, state: &DomainState) -> bool {
+        state.tasks.values().any(|task| task.owns_slot() && state.at_a_pause(task))
     }
 
     fn next_hold_reading(&self) -> u64 {
@@ -537,30 +681,50 @@ impl Admission {
         record_holds(domain, reading, holds);
     }
 
-    /// Whether what `task` goes on with still waits for a slot: its state waits for one and the
-    /// gate has not given it one that covers it. A slot given and taken is no longer a wait.
+    /// Whether what `task` goes on with still waits: it is in the queue, it owns its slot and needs a
+    /// host the gate has not found room for yet, or the gate keeps it back until the user answers. A
+    /// turn told to go on, or whose resume the gate let through, no longer waits.
     pub(crate) fn waits_for_slot(&self, domain: &dyn Runtime, state: &DomainState, task: &TaskId) -> bool {
-        if !state.waits_for_turn(task) || fixes_accepted_pr(domain, task) {
+        if state.turn_kept_back(task) {
+            return !fixes_accepted_pr(domain, task);
+        }
+        if !state.turn_passes_gate(task) || !state.waits_for_turn(task) || fixes_accepted_pr(domain, task) {
             return false;
         }
         let inner = self.lock();
-        !inner.turns.contains(task) && !covered(&inner, state, task) && resume_awaiting_its_turn(&inner, state, task, alondra_core::now_millis()).is_none()
+        (needs_a_host(state, task) || !waits_for_no_slot(state, task)) && !covered(&inner, state, task) && resume_awaiting_its_turn(&inner, state, task, alondra_core::now_millis()).is_none()
     }
 
-    /// Whether the gate gave `task` a slot that still counts for it.
+    /// Whether a command `task` handed Alondra may start now: its task owns a slot, or the gate gives
+    /// it one. A command waits for its turn like a turn does, and only a task whose node the gate does
+    /// not govern starts it at once.
+    pub fn may_run_commands(&self, domain: &dyn Runtime, task: &TaskId, now: Millis) -> bool {
+        if self.slots_may_return(&domain.state()) {
+            self.return_slots(domain, now);
+        }
+        let state = domain.state();
+        let Some(own) = state.tasks.get(task) else { return false };
+        if !state.governed(own) || carries_its_slot(&state, task) {
+            return true;
+        }
+        if state.goes_on_without_a_slot(task) {
+            return false;
+        }
+        drop(state);
+        self.may_take_turn(domain, task, now)
+    }
+
+    /// Whether the gate let `task` go on with a turn that has not reached its node yet.
     pub fn gave_slot(&self, task: &TaskId) -> bool {
-        let inner = self.lock();
-        inner.turns.contains(task) || inner.taken.contains_key(task)
+        self.lock().going.contains_key(task)
     }
 
-    /// The owner of `task` ends: nothing of it holds a slot, and its task waits in the queue again
-    /// with the age it had while its state still waits for one. `ends` marks the owner ended while
-    /// the gate is held: a look before it granted a turn this withdraws, and the poke has it granted
-    /// again; a turn granted after it is the next owner's, and nothing of this one withdraws it.
+    /// The owner of `task` ends: a turn it was told to go on with waits for the next one. `ends`
+    /// marks it ended while the gate is held: a look before it told a turn this forgets, and the poke
+    /// has the gate look again; a turn told after it is the next owner's.
     pub(crate) fn owner_ended(&self, task: &TaskId, ends: &dyn Fn()) {
         let mut inner = self.lock();
-        inner.turns.remove(task);
-        inner.taken.remove(task);
+        inner.going.remove(task);
         ends();
         drop(inner);
         self.poke();
@@ -569,6 +733,9 @@ impl Admission {
     /// Whether `waiting` may start now. If it may, the start is counted at once; if not, it is
     /// kept in the queue and the caller is woken through `subscribe` when its turn may have come.
     pub fn ask(&self, domain: &dyn Runtime, waiting: Waiting, now: Millis) -> Result<(), Hold> {
+        if self.slots_may_return(&domain.state()) {
+            self.return_slots(domain, now);
+        }
         let state = domain.state();
         let queued = queued_launches(domain, &state, now);
         let mut inner = self.lock_with(domain);
@@ -653,6 +820,7 @@ impl Admission {
         let state = domain.state();
         let queued = queued_launches(domain, &state, now);
         let inner = self.lock_with(domain);
+        let state = domain.state();
         Some(snapshot_locked(domain, &state, &inner, queued, now))
     }
 
@@ -672,28 +840,7 @@ impl Admission {
         let held = |session: &String| pauses.paused.get(session).is_some_and(|paused| paused.reason != Reason::Disk) && !pauses.resumed.contains_key(session)
             && !snapshot.volume_holds.contains_key(&Key::Resume(session.clone()));
         let is_paused = |waiting: &Waiting| matches!(&waiting.key, Key::Resume(session) if held(session));
-        let starts: Vec<&Waiting> = snapshot.queue.iter().filter(|waiting| !is_paused(waiting)).collect();
-        let total = starts.len();
-        let hold = snapshot.hold.as_ref().map(|hold| live_hold(&state, hold));
-        let queued = starts.iter().enumerate().filter_map(|(index, waiting)| {
-            let task = task_of(&state, &waiting.key)?;
-            let own = snapshot.volume_holds.get(&waiting.key).filter(|_| snapshot.disk.is_none()).map(|hold| live_hold(&state, hold));
-            let hold = match waiting.key {
-                Key::Turn(_) => LiveHold::Slots { working: snapshot.working, limit: snapshot.limit },
-                _ => own.or_else(|| hold.clone()).unwrap_or(LiveHold::Next),
-            };
-            let pausable = match &waiting.key {
-                Key::Resume(session) => pauses.paused.get(session).is_some_and(|paused| paused.reason == Reason::ByUser),
-                Key::Run(_) => false,
-                Key::Task(_) | Key::Turn(_) => true,
-            };
-            let node = match &waiting.key {
-                Key::Resume(session) => Some(session.clone()),
-                Key::Turn(task) => state.tasks.get(task).and_then(|task| task.agent_id.as_ref()).map(|agent| agent.0.clone()),
-                Key::Task(_) | Key::Run(_) => None,
-            };
-            Some(LiveQueued { task_id: task.0, position: index + 1, of: total, hold, pausable, node })
-        }).collect();
+        let queued = snapshot.live_queue(&state, &pauses);
         let mut order: Vec<String> = snapshot.queue.iter().filter(|waiting| is_paused(waiting))
             .filter_map(|waiting| match &waiting.key { Key::Resume(session) => Some(session.clone()), _ => None }).collect();
         let rest: Vec<String> = pauses.paused.keys().filter(|session| held(session) && !order.contains(session)).cloned().collect();
@@ -770,6 +917,11 @@ fn hold_of(inner: &Inner, head: &Waiting, snapshot: &Snapshot, now: Millis) -> R
     }
     if let Some(hold) = snapshot.volume_holds.get(&head.key) {
         return Err(hold.clone());
+    }
+    if snapshot.own_slot.contains(&head.key) {
+        return if inner.ignores_mac { Ok(()) } else {
+            snapshot.mac.room(snapshot.in_flight, now).map_err(|why| Hold::Memory { why, free: snapshot.mac.free_percent })
+        };
     }
     if inner.ignores_mac {
         return decide_pacing(snapshot.working, snapshot.limit, false, inner.saved.last_admission, inner.tuning.spacing, now);
@@ -897,7 +1049,7 @@ fn lifecycle_revision(state: &DomainState, session: &str) -> Option<u64> {
 }
 
 /// A paused node's turn came: it is owed the word to carry on, told once the gate's lock is free
-/// (`deliver_owed`), or brought back first if it is not connected.
+/// (`deliver_owed`).
 fn resume_locked(domain: &dyn Runtime, inner: &mut Inner, session: &str, now: Millis) {
     let Some(mut paused) = inner.saved.pauses.paused.remove(session) else { return };
     if let Reason::ApiError(retry) = &paused.reason && retry.outage {
@@ -919,8 +1071,8 @@ fn fixes_accepted_pr(domain: &dyn Runtime, task: &TaskId) -> bool {
     domain.state().task_merge_failure(task).is_some()
 }
 
-/// Tells a node it goes on: as an input of its Agent SDK task, which its host takes once the pause
-/// ends, or down the connection of a `claude --bg` node.
+/// Tells a node it goes on, as an input of its Agent SDK task, which its host takes once the pause
+/// ends; no other node can be reached.
 fn tell_to_go_on(domain: &dyn Runtime, session: &str, text: &str) -> bool {
     if crate::pauses::through_sdk(domain, session) {
         let Some(task) = open_task_of(&domain.state(), session) else { return true };
@@ -930,7 +1082,7 @@ fn tell_to_go_on(domain: &dyn Runtime, session: &str, text: &str) -> bool {
         let command = format!("resume-{session}-{}", alondra_foundation::random_hex(8));
         return domain.engine().tell_node(&task, text, &command);
     }
-    domain.engine().tell_session(session, text)
+    false
 }
 
 /// Whether the task of a node of the Agent SDK already has what it goes on with, as a pause by the
@@ -977,47 +1129,105 @@ fn resume_awaiting_its_turn(inner: &Inner, state: &DomainState, task: &TaskId, n
         .map(|(key, _)| key.clone())
 }
 
-/// A slot the gate gave `task` is its owner's: taking it marks what waited then, and it stays
-/// counted until that reaches the node. Something that waits after it asks for a slot of its own.
-fn take_granted(inner: &mut Inner, state: &DomainState, task: &TaskId) -> bool {
-    if inner.turns.remove(task) {
-        inner.saved.granted.remove(task);
-        inner.taken.insert(task.clone(), slot_waiters(state, task));
-    }
-    covered(inner, state, task)
-}
-
 fn slot_waiters(state: &DomainState, task: &TaskId) -> BTreeSet<String> {
-    state.lifecycle_of(task).map(|lifecycle| lifecycle.slot_waiters()).unwrap_or_default()
+    let mut waiters = state.lifecycle_of(task).map(|lifecycle| lifecycle.slot_waiters()).unwrap_or_default();
+    if let Some(own) = state.tasks.get(task).filter(|own| state.commands_wait_for_slot(own) && !state.goes_on_without_a_slot(task)) {
+        waiters.extend(own.command_runs.iter().flat_map(|run| run.commands.iter().enumerate()
+            .filter(|(_, command)| command.waits_to_start())
+            .map(move |(index, _)| format!("command:{}:{index}", run.id))));
+    }
+    waiters
 }
 
-/// The slot `task`'s owner took still covers everything that waits.
+/// `task` owns a slot, or a command of it runs in one: what its node goes on with takes that slot, so
+/// the task never waits behind others for what is its own nor counts twice.
+fn carries_its_slot(state: &DomainState, task: &TaskId) -> bool {
+    state.tasks.get(task).is_some_and(|task| task.owns_slot() || alondra_domain_model::runs_commands(task))
+}
+
+/// What `task`'s node goes on with waits behind nobody: it takes the slot the task has, or none.
+fn waits_for_no_slot(state: &DomainState, task: &TaskId) -> bool {
+    carries_its_slot(state, task) || state.goes_on_without_a_slot(task)
+}
+
+/// `task` goes on with what waits now, in its slot or without one.
+fn go(inner: &mut Inner, state: &DomainState, task: &TaskId) {
+    inner.going.insert(task.clone(), slot_waiters(state, task));
+}
+
+/// The tasks in the queue that no look is giving a slot, each with the time it began to wait, `now`
+/// for one the gate has not seen waiting yet. A task whose admitted resume holds the slot for its
+/// turn waits for no other.
+fn queued_turns<'a>(state: &'a DomainState, inner: &Inner, waiting: &'a BTreeSet<TaskId>, now: Millis) -> BTreeMap<&'a TaskId, Millis> {
+    waiting.iter()
+        .filter(|task| !waits_for_no_slot(state, task) && !inner.granting.contains(*task) && resume_awaiting_its_turn(inner, state, task, now).is_none())
+        .map(|task| (task, waits_since(state, task, now)))
+        .collect()
+}
+
+fn waits_since(state: &DomainState, task: &TaskId, now: Millis) -> Millis {
+    state.tasks.get(task).and_then(|own| own.slot.waits_since()).unwrap_or(now)
+}
+
+/// The turns that go on, or that a look is giving a slot, and have not reached their node yet.
+fn on_their_way(inner: &Inner) -> impl Iterator<Item = &TaskId> {
+    inner.going.keys().chain(inner.granting.iter().filter(|task| !inner.going.contains_key(*task)))
+}
+
+/// What the slot given to `task` starts is its node's, not only a command Alondra runs for it.
+fn node_goes_on(state: &DomainState, task: &TaskId) -> bool {
+    state.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.waits_for_slot()) || tries_to_start_again(state, task)
+}
+
+/// `task` could not start and one more host is to try. Its session may never have opened, so its
+/// lifecycle alone does not say that it waits for the gate.
+fn tries_to_start_again(state: &DomainState, task: &TaskId) -> bool {
+    state.next_host(task) == alondra_domain_model::NextHost::CannotStart && !state.cannot_start(task)
+        && state.tasks.get(task).is_some_and(|own| own.slot.host().is_none() && own.slot.waits())
+}
+
+/// `task` was told to go on with everything that waits.
 fn covered(inner: &Inner, state: &DomainState, task: &TaskId) -> bool {
-    inner.taken.get(task).is_some_and(|held| slot_waiters(state, task).is_subset(held))
+    inner.going.get(task).is_some_and(|held| slot_waiters(state, task).is_subset(held))
 }
 
-/// What the gate holds each turn that waits, has no slot and is not among `due`.
+/// What the gate holds each turn that waits, was given no slot and is not among `due`. A task that
+/// owns its slot waits only for the room its host needs.
 fn turn_holds(domain: &dyn Runtime, state: &DomainState, inner: &Inner, snapshot: &Snapshot, due: &[TaskId], now: Millis) -> BTreeMap<TaskId, TurnHold> {
     let starting = hosts_starting(state, inner, snapshot);
     let mut holds: BTreeMap<TaskId, TurnHold> = waiting_turns(state).into_iter()
-        .filter(|task| !inner.turns.contains(task) && !due.contains(task) && !covered(inner, state, task) && state.turn_may_be_held(task))
-        .map(|task| {
+        .filter(|task| !inner.granting.contains(task) && !due.contains(task) && !covered(inner, state, task)
+            && resume_awaiting_its_turn(inner, state, task, now).is_none() && state.turn_may_be_held(task))
+        .filter_map(|task| {
             let hold = Some(&task).filter(|task| needs_a_host(state, task))
                 .and_then(|task| room_for_a_host(domain, state, inner, snapshot, task, &[], starting, now).err())
-                .unwrap_or(TurnHold::Slot);
-            (task, hold)
+                .or_else(|| (!waits_for_no_slot(state, &task)).then_some(TurnHold::Slot))?;
+            Some((task, hold))
         }).collect();
+    for waiting in snapshot.queue.iter().filter(|waiting| snapshot.own_slot.contains(&waiting.key)) {
+        if let Key::Task(task) = &waiting.key && state.turn_may_be_held(task)
+            && let Err(held) = hold_of(inner, waiting, snapshot, now) {
+            let hold = match held {
+                Hold::Memory { .. } => TurnHold::Memory,
+                Hold::Disk { .. } | Hold::BuildDisk { .. } => TurnHold::Disk,
+                Hold::Slots { .. } | Hold::Spacing { .. } => continue,
+            };
+            holds.entry(task.clone()).or_insert(hold);
+        }
+    }
     for waiting in &snapshot.queue {
         let Key::Resume(session) = &waiting.key else { continue };
         let pauses = &inner.saved.pauses;
         let resumed = pauses.resumed.contains_key(session);
+        let said_disk = !resumed && pauses.paused.get(session).is_some_and(|paused| matches!(paused.reason, Reason::Declared { .. }))
+            && domain.machine_watch().declared_disk(session);
         let parked = pauses.paused.get(session).is_some_and(|paused| paused.reason != Reason::Disk)
-            && !resumed && !snapshot.volume_holds.contains_key(&waiting.key);
+            && !resumed && !said_disk && !snapshot.volume_holds.contains_key(&waiting.key);
         if parked {
             continue;
         }
         if let Some(task) = open_task_of(state, session) && state.turn_may_be_held(&task)
-            && let Some(hold) = snapshot.resume_hold(&waiting.key).or(resumed.then_some(TurnHold::Slot)) {
+            && let Some(hold) = said_disk.then_some(TurnHold::Disk).or_else(|| snapshot.resume_hold(&waiting.key)).or(resumed.then_some(TurnHold::Slot)) {
             holds.entry(task).or_insert(hold);
         }
     }
@@ -1043,27 +1253,72 @@ pub(crate) fn record_holds(domain: &dyn Runtime, reading: u64, holds: BTreeMap<T
     }
 }
 
-/// Keeps the turns that still wait, then gives the free slots to those whose place comes, and says
-/// which it gave. `state` was read holding the gate, so what it counts is what is reserved.
-fn grant_turns(domain: &dyn Runtime, state: &DomainState, inner: &mut Inner, queued: Vec<Waiting>, now: Millis) -> Vec<TaskId> {
-    settle_turns(state, inner, now);
-    let snapshot = snapshot_locked(domain, state, inner, queued, now);
-    let granted = turns_due(domain, state, inner, &snapshot, now);
-    for task in granted.iter().filter(|task| needs_a_host(state, task)) {
+/// What a look decided, to record in the domain once the gate's lock is free.
+struct Grants {
+    /// The turns given a slot.
+    given: Vec<TaskId>,
+    /// The turns that wait behind nobody: they go on in the slot their task owns, or without one.
+    behind_nobody: Vec<TaskId>,
+    /// The turns left waiting that the gate saw for the first time. One that goes on in this look, or
+    /// was told to before, waits no more, whichever of the gate and its owner looked first.
+    unstamped: BTreeSet<TaskId>,
+}
+
+/// Lets the turns that wait behind nobody go on, and gives the free slots to those whose place
+/// comes, and to a turn the slot its admitted resume holds. The ones given count as working from now
+/// on (`granting`) until the domain records them. `state` was read holding the gate, so what it
+/// counts is what is reserved.
+fn grant_turns(domain: &dyn Runtime, state: &DomainState, inner: &mut Inner, queued: Vec<Waiting>, now: Millis) -> Grants {
+    let waiting = waiting_turns(state);
+    inner.going.retain(|task, held| waiting.contains(task) && slot_waiters(state, task).is_subset(held));
+    let idle: Vec<&TaskId> = waiting.iter().filter(|task| !inner.granting.contains(*task) && !inner.going.contains_key(*task)).collect();
+    let (resumed, idle): (Vec<&TaskId>, Vec<&TaskId>) = idle.into_iter().partition(|task| carries_slot_over(inner, state, task, now));
+    for task in &resumed {
+        log!("the admission gate lets {task} take its turn with the slot its resume holds");
+    }
+    let (resumed_owners, resumed): (Vec<&TaskId>, Vec<&TaskId>) = resumed.into_iter().partition(|task| waits_for_no_slot(state, task));
+    let mut given: Vec<TaskId> = resumed.into_iter().cloned().collect();
+    inner.granting.extend(given.iter().cloned());
+    let (mut resting, ready): (Vec<&TaskId>, Vec<&TaskId>) = idle.into_iter().filter(|task| waits_for_no_slot(state, task))
+        .partition(|task| needs_a_host(state, task));
+    resting.sort_by_key(|task| (priority_of(state, Some(task)), waits_since(state, task, now)));
+    let mut behind_nobody: Vec<TaskId> = ready.into_iter().chain(resumed_owners).cloned().collect();
+    for task in &behind_nobody {
+        go(inner, state, task);
+    }
+    let mut snapshot = snapshot_locked(domain, state, inner, queued.clone(), now);
+    for task in resting {
+        if room_for_a_host(domain, state, inner, &snapshot, task, &[], hosts_starting(state, inner, &snapshot), now).is_ok() {
+            go(inner, state, task);
+            behind_nobody.push(task.clone());
+            snapshot = snapshot_locked(domain, state, inner, queued.clone(), now);
+        }
+    }
+    for task in &behind_nobody {
+        let with = if carries_its_slot(state, task) { "with its own slot" } else { "without a slot: the user wrote to it after its merge" };
+        log!("the admission gate lets {task} go on {with}");
+    }
+    let due = turns_due(domain, state, inner, &snapshot, now);
+    for task in &due {
+        log!("the admission gate gives {task} a slot for its turn: {} of {} working", snapshot.working, snapshot.limit);
+    }
+    for task in due.iter().chain(&behind_nobody).filter(|task| needs_a_host(state, task)) {
         let project = state.tasks.get(task).and_then(|task| task.project.clone());
         domain.machine_watch().reserve_admission(Key::Task(task.clone()), project);
     }
-    for task in &granted {
-        log!("the admission gate gives {task} a slot for its turn: {} of {} working", snapshot.working, snapshot.limit);
-        grant(inner, task, now);
-    }
-    granted
+    inner.granting.extend(due.iter().cloned());
+    given.extend(due);
+    let unstamped = waiting.into_iter()
+        .filter(|task| !inner.going.contains_key(task))
+        .filter(|task| state.tasks.get(task).is_some_and(|own| own.slot.waits_since().is_none()))
+        .collect();
+    Grants { given, behind_nobody, unstamped }
 }
 
 /// The turns that take the free slots now.
 fn turns_due(domain: &dyn Runtime, state: &DomainState, inner: &Inner, snapshot: &Snapshot, now: Millis) -> Vec<TaskId> {
     let free = usize::try_from(snapshot.limit).unwrap_or(usize::MAX).saturating_sub(snapshot.working);
-    let start_reserves = snapshot.next_start().is_some() && matches!(snapshot.hold, None | Some(Hold::Spacing { .. }));
+    let start_reserves = snapshot.next_start().is_some_and(|start| !snapshot.own_slot.contains(&start.key)) && matches!(snapshot.hold, None | Some(Hold::Spacing { .. }));
     let mut starting = hosts_starting(state, inner, snapshot);
     let mut given = vec![];
     turns_with_room(&snapshot.queue, free, start_reserves, |task| {
@@ -1080,20 +1335,20 @@ fn turns_due(domain: &dyn Runtime, state: &DomainState, inner: &Inner, snapshot:
 }
 
 /// A task whose host rested goes on in a new process, which needs the room on the disk and in
-/// memory a start needs.
+/// memory a start needs. A command that waits needs none: Alondra runs it, not the node.
 fn needs_a_host(state: &DomainState, task: &TaskId) -> bool {
-    state.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.host_released())
+    state.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.host_released() && lifecycle.waits_for_slot()) || tries_to_start_again(state, task)
 }
 
 /// The starts the gate let through and the turns it gave that still have no process.
 fn hosts_starting(state: &DomainState, inner: &Inner, snapshot: &Snapshot) -> usize {
-    snapshot.in_flight + inner.turns.iter().filter(|task| needs_a_host(state, task)).count()
+    snapshot.in_flight + on_their_way(inner).filter(|task| needs_a_host(state, task)).count()
 }
 
 /// `given` are the turns this pass already gave: each takes the room its host needs.
 #[allow(clippy::too_many_arguments)]
 fn room_for_a_host(domain: &dyn Runtime, state: &DomainState, inner: &Inner, snapshot: &Snapshot, task: &TaskId, given: &[TaskId], starting: usize, now: Millis) -> Result<(), TurnHold> {
-    let starts = inner.turns.iter().filter(|turn| needs_a_host(state, turn)).chain(given);
+    let starts = on_their_way(inner).filter(|turn| needs_a_host(state, turn)).chain(given);
     let reserving = reserving_tasks(state, snapshot.working_tasks.iter().chain(starts).filter(|working| *working != task));
     let project = state.tasks.get(task).and_then(|task| task.project.as_deref());
     let disk = domain.machine_watch().disk_decision(&reserving, project, Some(&Key::Task(task.clone())), &|task| releases_disk(state, task), now);
@@ -1106,12 +1361,6 @@ fn room_for_a_host(domain: &dyn Runtime, state: &DomainState, inner: &Inner, sna
     Ok(())
 }
 
-fn grant(inner: &mut Inner, task: &TaskId, now: Millis) {
-    let since = inner.saved.turn_waits.remove(task).unwrap_or(now);
-    inner.saved.granted.insert(task.clone(), since);
-    inner.turns.insert(task.clone());
-}
-
 /// The turns given a slot go on: their owners are woken, and a task with no owner in this daemon
 /// is taken over by a host that resumes its session and is handed what it goes on with.
 fn go_on(domain: &dyn Runtime, state: &DomainState, granted: &[TaskId]) {
@@ -1119,36 +1368,46 @@ fn go_on(domain: &dyn Runtime, state: &DomainState, granted: &[TaskId]) {
         return;
     }
     domain.wake_seals();
-    for task in granted.iter().filter(|task| !has_host(domain, state, task)) {
+    domain.admission().turn.send_modify(|turn| *turn += 1);
+    for task in granted.iter().filter(|task| !has_host(domain, state, task) && node_goes_on(state, task)) {
         domain.hosts().take_if_unowned(task);
     }
 }
 
-/// The tasks whose node has an input or an answer that waits for a slot, as the domain says,
-/// whoever asked. A node that fixes its accepted PR goes on without one.
+/// The tasks with a turn that waits for the gate's word, as the domain says, whoever asked. A node
+/// that fixes its accepted PR goes on without it.
 pub(crate) fn waiting_turns(state: &DomainState) -> BTreeSet<TaskId> {
     state.tasks_waiting_for_turn().into_iter().filter(|task| state.task_merge_failure(&task.id).is_none())
         .map(|task| task.id.clone()).collect()
 }
 
-/// Forgets the turns whose node no longer waits for one: it went to work, its task ended or its
-/// pause holds it. Every turn that still waits and has no slot keeps the time it began to wait.
-fn settle_turns(state: &DomainState, inner: &mut Inner, now: Millis) {
-    let waiting = waiting_turns(state);
-    inner.turns.retain(|task| waiting.contains(task));
-    inner.taken.retain(|task, held| waiting.contains(task) && slot_waiters(state, task).is_subset(held));
-    settle_waits(inner, &waiting, now);
+/// Executes a command of the gate on the tasks' slots as the system. False when the domain refused
+/// it, as a grant whose task no longer waits.
+fn slot_command(domain: &dyn Runtime, command: Command) -> bool {
+    let envelope = CommandEnvelope {
+        protocol_version: PROTOCOL_VERSION,
+        data_epoch: domain.state().data_epoch.clone(),
+        command_id: format!("gate-slot-{}", alondra_foundation::random_hex(8)).into(),
+        expected_revision: 0,
+        command,
+    };
+    match domain.execute_as_system(envelope) {
+        Ok(_) => true,
+        Err(alondra_engine_ports::journal::StoreError::Domain(error)) if error.code == "unchanged" => false,
+        Err(error) => {
+            log!("the admission gate's slot change was not recorded: {error:?}");
+            false
+        }
+    }
 }
 
-/// Every turn in `waiting` with no slot keeps the time it began to wait, a turn given a slot before
-/// a restart included.
-fn settle_waits(inner: &mut Inner, waiting: &BTreeSet<TaskId>, now: Millis) {
-    let queued: Vec<TaskId> = waiting.iter().filter(|task| !inner.turns.contains(*task) && !inner.taken.contains_key(*task)).cloned().collect();
-    inner.saved.turn_waits.retain(|task, _| queued.contains(task));
-    inner.saved.granted.retain(|task, _| waiting.contains(task));
-    for task in queued {
-        let since = inner.saved.granted.remove(&task).unwrap_or(now);
-        inner.saved.turn_waits.entry(task).or_insert(since);
+/// The wait times an older gate kept in its file go to the tasks still known, once.
+fn import_queue_times(domain: &dyn Runtime, mut since: BTreeMap<TaskId, Millis>) {
+    let state = domain.state();
+    since.retain(|task, _| state.tasks.contains_key(task));
+    drop(state);
+    if !since.is_empty() {
+        slot_command(domain, Command::ImportQueueTimes { since });
     }
 }
 
@@ -1165,9 +1424,9 @@ fn note_at_work(domain: &dyn Runtime, inner: &mut Inner, state: &DomainState) {
     inner.at_work.extend(seen);
 }
 
-fn live_hold(state: &DomainState, hold: &Hold) -> LiveHold {
+fn live_hold(state: &DomainState, hold: &Hold, back: Option<CameBack>) -> LiveHold {
     match hold {
-        Hold::Slots { working, limit } => LiveHold::Slots { working: *working, limit: *limit },
+        Hold::Slots { working, limit } => LiveHold::Slots { working: *working, limit: *limit, back },
         Hold::Memory { free, .. } => LiveHold::Memory { free: *free },
         Hold::Spacing { .. } => LiveHold::Next,
         Hold::BuildDisk { free, needed, name, via } => LiveHold::BuildDisk { free: *free, needed: *needed, name: name.clone(), via: via.clone() },
@@ -1193,14 +1452,29 @@ fn key_text(state: &DomainState, key: &Key) -> String {
     }
 }
 
+/// How many slots are taken, worded for the log: never more than there are, with the tasks that work
+/// beyond them told apart.
+fn slots_line(working: usize, limit: u32, back: Option<CameBack>) -> String {
+    let taken = working.min(limit as usize);
+    let more = match (working - taken, back) {
+        (0, _) => return format!("{taken} of {limit} working"),
+        (more, Some(CameBack::Answer)) => format!("{more} more back from the user's answer"),
+        (more, Some(CameBack::Pause)) => format!("{more} more back from a pause"),
+        (1, None) => "1 more until its next pause".into(),
+        (more, None) => format!("{more} more until their next pause"),
+    };
+    format!("{taken} of {limit} working, {more}")
+}
+
 /// Why the queue does not move, worded for the log; none for the minute between two starts.
-pub(crate) fn hold_line(state: &DomainState, queued: usize, head: &str, priority: TaskPriority, hold: &Hold, working: &[TaskId], on_user: &[TaskId], paused: usize) -> Option<String> {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn hold_line(state: &DomainState, queued: usize, head: &str, priority: TaskPriority, hold: &Hold, back: Option<CameBack>, working: &[TaskId], on_user: &[TaskId], paused: usize) -> Option<String> {
     let list = |tasks: &[TaskId]| tasks.iter().map(|task| task.0.as_str()).collect::<Vec<_>>().join(", ");
     let why = match hold {
         Hold::Spacing { .. } => return None,
         Hold::Slots { working: count, limit } => {
             let starting = count.saturating_sub(working.len());
-            let mut why = format!("{count} of {limit} working ({}{})", list(working),
+            let mut why = format!("{} ({}{})", slots_line(*count, *limit, back), list(working),
                 if starting > 0 { format!(", {starting} starting") } else { String::new() });
             if !on_user.is_empty() {
                 why.push_str(&format!("; waiting on the user, not counted: {}", list(on_user)));
@@ -1243,11 +1517,10 @@ fn still_waits(state: &DomainState, key: &Key) -> bool {
     }
 }
 
-/// The tasks whose node takes a slot, as the node machine says: the one count the gate, the
-/// Tasks list and the header share. A paused node, one that waits on the user and one whose session
-/// was lost and waits for the gate hold none, whatever their session still reports, and so does one
-/// the disk's floor held while the turn it runs ends; one the gate let back and Alondra is
-/// restarting holds one.
+/// The tasks that use a slot, as `DomainState::takes_slot` says: the one count the gate, the Tasks
+/// list and the header share. A task that owns a slot uses it while it or Alondra does something for
+/// it, and lends it while it waits for the user or its node is paused, one the disk's floor held
+/// while the turn it runs ends included.
 pub fn working_tasks(domain: &dyn Runtime, state: &DomainState) -> BTreeSet<TaskId> {
     let read = domain.read();
     if read.index().describes(state) {
@@ -1288,7 +1561,7 @@ pub fn working_projects(domain: &dyn Runtime, state: &DomainState) -> BTreeMap<T
 /// still runs, so the nodes the disk stopped never keep each other from coming back.
 pub fn reserving_tasks<'a>(state: &DomainState, tasks: impl Iterator<Item = &'a TaskId>) -> BTreeMap<TaskId, Option<String>> {
     let held: BTreeSet<TaskId> = turns_held_for_disk(state).collect();
-    projects_of(state, tasks.filter(|task| !held.contains(*task)))
+    projects_of(state, tasks.filter(|task| !held.contains(*task) && !releases_disk(state, task)))
 }
 
 fn projects_of<'a>(state: &DomainState, tasks: impl Iterator<Item = &'a TaskId>) -> BTreeMap<TaskId, Option<String>> {
@@ -1302,7 +1575,8 @@ pub fn hold_for_disk(domain: &dyn Runtime, now: Millis) {
     let state = domain.state();
     let gate = &domain.admission();
     let pauses = gate.pauses(domain);
-    let at_work: Vec<crate::disk_peaks::AtWork> = working_tasks(domain, &state).into_iter().filter_map(|task| {
+    let working = working_tasks(domain, &state).into_iter().filter(|task| state.tasks.get(task).is_some_and(|task| !task.closing()));
+    let at_work: Vec<crate::disk_peaks::AtWork> = working.filter_map(|task| {
         let session = crate::pauses::session_of(&state, &task)?;
         Some(crate::disk_peaks::AtWork {
             used: domain.machine_watch().disk_used(&task),
@@ -1386,10 +1660,8 @@ pub fn set_node_limit(home: &Path, limit: NodeLimit) -> Result<(), &'static str>
 
 fn snapshot_locked(domain: &dyn Runtime, state: &DomainState, inner: &Inner, queued: Vec<Waiting>, now: Millis) -> Snapshot {
     let waiting = waiting_turns(state);
-    let turn_waits: BTreeMap<&TaskId, Millis> = waiting.iter().filter(|task| !inner.turns.contains(*task) && !covered(inner, state, task))
-        .map(|task| (task, inner.saved.turn_waits.get(task).copied().unwrap_or(now))).collect();
-    let mut busy = working_tasks(domain, state);
-    busy.retain(|task| !turn_waits.contains_key(task));
+    let turn_waits = queued_turns(state, inner, &waiting, now);
+    let busy = working_tasks(domain, state);
     let paused = |task: &TaskId| crate::pauses::session_of(state, task).is_some_and(|session| inner.saved.pauses.paused.contains_key(&session));
     let waiting_again: BTreeSet<&Key> = queued.iter()
         .filter(|waiting| !matches!(&waiting.key, Key::Task(task) if domain.engine().is_launching(task)))
@@ -1413,8 +1685,7 @@ fn snapshot_locked(domain: &dyn Runtime, state: &DomainState, inner: &Inner, que
     // A start counts until its task has a node, and a resume until its node is seen at work; from
     // then on the node's own phase says whether it takes a slot, as a node of the Agent SDK that
     // ends its first turn on a card within seconds.
-    let turning: Vec<&TaskId> = inner.turns.iter().chain(inner.taken.keys().filter(|task| covered(inner, state, task)))
-        .filter(|task| waiting.contains(*task) && !busy.contains(*task)).collect();
+    let turning: Vec<&TaskId> = on_their_way(inner).filter(|task| waiting.contains(*task) && !busy.contains(*task) && !state.goes_on_without_a_slot(task)).collect();
     let working = busy.len() + in_flight.len() + turning.len();
     let admitted = inner.admitted.iter().filter(|(_, at)| now - at < IN_FLIGHT).count();
     let working_tasks: BTreeSet<TaskId> = busy.iter().cloned().chain(in_flight.into_iter().flatten()).chain(turning.into_iter().cloned()).collect();
@@ -1453,7 +1724,10 @@ fn snapshot_locked(domain: &dyn Runtime, state: &DomainState, inner: &Inner, que
         let key = Key::Turn(task.clone());
         all.insert(key.clone(), Waiting { key, priority: priority_of(state, Some(task)), resuming: true, since });
     }
+    let own_slot: BTreeSet<Key> = all.keys().filter(|key| !matches!(key, Key::Turn(_)) && task_of(state, key).is_some_and(|task| carries_its_slot(state, &task))).cloned().collect();
     let queue = disk_returns_first(ordered(all.into_values().collect()), &inner.saved.pauses);
+    let (mut queue, others): (Vec<Waiting>, Vec<Waiting>) = queue.into_iter().partition(|waiting| own_slot.contains(&waiting.key));
+    queue.extend(others);
     let (queue, volume_holds) = volume_held_last(domain, state, queue);
     let mut mac = domain.machine_watch().mac();
     let mut observed = BTreeSet::new();
@@ -1474,10 +1748,17 @@ fn snapshot_locked(domain: &dyn Runtime, state: &DomainState, inner: &Inner, que
     let project = head.and_then(|task| state.tasks.get(&task)).and_then(|task| task.project.as_deref());
     let reservation_head = queue.first().map(|head| task_of(state, &head.key).map(Key::Task).unwrap_or_else(|| head.key.clone()));
     let disk = domain.machine_watch().disk_decision(&reserving, project, reservation_head.as_ref(), &|task| releases_disk(state, task), now);
-    let mut snapshot = Snapshot { queue, working, working_tasks, limit, setting, limits, mac, in_flight: admitted, hold: None,
-        disk: disk.room, disk_needed: disk.needed, disk_holders: disk.holders, volume_holds, disk_detail: disk.detail };
+    let returns = inner.returns.seeing(state, &working_tasks, working, limit as usize);
+    let mut snapshot = Snapshot { places: places_of(state, &queue), queue, working, working_tasks, returns, limit, setting, limits, mac, in_flight: admitted, hold: None,
+        disk: disk.room, disk_needed: disk.needed, disk_holders: disk.holders, volume_holds, own_slot, disk_detail: disk.detail };
     snapshot.hold = snapshot.next_start().and_then(|head| hold_of(inner, head, &snapshot, now).err());
     snapshot
+}
+
+fn places_of(state: &DomainState, queue: &[Waiting]) -> Vec<(TaskId, Waiting)> {
+    let mut placed = BTreeSet::new();
+    queue.iter().filter_map(|waiting| Some((task_of(state, &waiting.key)?, waiting.clone())))
+        .filter(|(task, _)| placed.insert(task.clone())).collect()
 }
 
 /// The queue with the starts that write to a low volume behind the rest, each with what holds it:
@@ -1630,7 +1911,7 @@ pub(crate) fn queued_text(domain: &dyn Runtime, task: &TaskId, now: Millis) -> S
         return "It waits in the queue for a free slot.".into();
     };
     let why = match &place.hold {
-        LiveHold::Slots { working, limit } => format!("{working} of {limit} nodes are working"),
+        LiveHold::Slots { working, limit, back } => slots_line(*working, *limit, *back),
         LiveHold::Memory { free: Some(free) } => format!("the Mac is short of memory ({free}% free)"),
         LiveHold::Memory { free: None } => "the Mac is short of memory".into(),
         LiveHold::Cpu { load, cpus } => format!("the Mac is very busy (load {load} on {cpus} cores)"),
@@ -1683,8 +1964,10 @@ pub async fn pass_at(domain: &dyn Runtime, home: &Path, now: Millis) -> anyhow::
         domain.store().lock_or_exit("the domain store").dequeue_launch(&row.task_id)?;
     }
     let gate = &domain.admission();
+    gate.return_slots(domain, now);
     let to_halt;
-    let granted;
+    let grants;
+    let granted_in;
     let holds;
     let reading;
     let head = {
@@ -1694,21 +1977,18 @@ pub async fn pass_at(domain: &dyn Runtime, home: &Path, now: Millis) -> anyhow::
         inner.asking.retain(|key, _| still_waits(&state, key));
         crate::pauses::look(domain, &state, &mut inner.saved.pauses, now);
         note_at_work(domain, &mut inner, &state);
-        granted = grant_turns(domain, &state, &mut inner, queued.clone(), now);
+        grants = grant_turns(domain, &state, &mut inner, queued.clone(), now);
+        granted_in = state.clone();
         let snapshot = snapshot_locked(domain, &state, &inner, queued, now);
         holds = turn_holds(domain, &state, &inner, &snapshot, &[], now);
         reading = gate.next_hold_reading();
         gate.save_with(domain, &mut inner);
         let held = snapshot.next_held();
-        if inner.told.due(held.as_ref().and_then(|(_, hold)| Cause::of(hold)), now) && let Some((head, hold)) = &held {
-            let working: Vec<TaskId> = snapshot.working_tasks.iter().cloned().collect();
-            let on_user: Vec<TaskId> = state.agents_waiting_on_user().into_iter()
-                .filter_map(|agent| state.node_task(agent).map(|task| task.id.clone())).collect();
-            if let Some(line) = hold_line(&state, snapshot.queue.len(), &key_text(&state, &head.key), head.priority, hold, &working, &on_user, inner.saved.pauses.paused.len()) {
-                let detail = snapshot.disk_detail.as_deref()
-                    .map(|detail| format!("; {detail}")).unwrap_or_default();
-                log!("{line}{detail}; {}", snapshot.mac.memory_detail(snapshot.in_flight));
-            }
+        if inner.told.due(held.as_ref().and_then(|(_, hold)| Cause::of(hold)), now)
+            && let Some(line) = snapshot.held_line(&state, inner.saved.pauses.paused.len()) {
+            let detail = snapshot.disk_detail.as_deref()
+                .map(|detail| format!("; {detail}")).unwrap_or_default();
+            log!("{line}{detail}; {}", snapshot.mac.memory_detail(snapshot.in_flight));
         }
         let head = match (snapshot.next_start(), snapshot.hold.as_ref()) {
             (Some(head), None) if inner.asking.contains_key(&head.key) => {
@@ -1718,9 +1998,13 @@ pub async fn pass_at(domain: &dyn Runtime, home: &Path, now: Millis) -> anyhow::
             (Some(Waiting { key: Key::Resume(session), .. }), None) => {
                 log!("the admission gate admits a resume; {}; {}", snapshot.mac.memory_detail(snapshot.in_flight), snapshot.disk_detail.as_deref().unwrap_or("disk unavailable"));
                 let session = session.clone();
+                let own_slot = snapshot.own_slot.contains(&Key::Resume(session.clone()));
                 resume_locked(domain, &mut inner, &session, now);
                 admit(domain, &state, &mut inner, Key::Resume(session), now);
                 gate.save_with(domain, &mut inner);
+                if own_slot {
+                    gate.poke();
+                }
                 None
             }
             (Some(head), None) => {
@@ -1735,9 +2019,10 @@ pub async fn pass_at(domain: &dyn Runtime, home: &Path, now: Millis) -> anyhow::
         to_halt = crate::pauses::to_halt(domain, &state, &inner.saved.pauses);
         head
     };
+    let granted = gate.record_grants(domain, grants, now);
     gate.deliver_owed(domain);
     record_holds(domain, reading, holds);
-    go_on(domain, &state, &granted);
+    go_on(domain, &granted_in, &granted);
     for (session, paused) in to_halt {
         crate::pauses::hold_sdk_turn(domain, &session, &paused);
     }
@@ -1788,3 +2073,11 @@ mod build_volumes_tests;
 #[cfg(test)]
 #[path = "disk_gate_tests.rs"]
 mod disk_gate_tests;
+
+#[cfg(test)]
+#[path = "command_slot_tests.rs"]
+mod command_slot_tests;
+
+#[cfg(test)]
+#[path = "kept_slot_tests.rs"]
+mod kept_slot_tests;

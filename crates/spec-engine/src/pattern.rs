@@ -1,3 +1,4 @@
+// implements: spec-engine
 const ANY_SEGMENTS: &str = "**";
 
 pub(crate) fn matches(pattern: &str, path: &str) -> bool {

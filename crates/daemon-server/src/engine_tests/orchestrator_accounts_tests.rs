@@ -1,5 +1,6 @@
 //! The orchestrator over the whole daemon: the accounts it waits for and the usage it runs out of
 //! are the engine's, read and measured as the daemon does.
+// implements: usage-hold
 use alondra_daemon_engine::live::LiveOf as _;
 use alondra_daemon_engine::{accounts, usage_probe};
 use alondra_domain_model::orchestrator_batch::BATCH_PROBLEM_PREFIX;
@@ -149,7 +150,7 @@ async fn a_run_that_hits_the_limit_before_working_pauses_everything_and_is_retri
     assert!(until % 1000 == 0 && ((before + 3_600) * 1000..=(after + 3_600) * 1000).contains(&until),
         "until is the reset Claude reported, an hour after the run: {until}");
     let runtime = domain_orchestrator::load(&f.executor.home).unwrap();
-    assert!(runtime.active_run.is_none() && runtime.last_error.is_none() && runtime.failure.is_none() && runtime.consecutive_failures == 0 && runtime.retry_at.is_none(), "{runtime:?}");
+    assert!(runtime.active_run.is_none() && runtime.last_error.is_none() && runtime.failure.is_none() && runtime.consecutive_failures == 0, "{runtime:?}");
     assert_eq!(outbox(&**domain).iter().map(|(_, state)| state.as_str()).collect::<Vec<_>>(), ["retryable"]);
     assert!(!domain.state().interactions.keys().any(|id| id.0.starts_with(BATCH_PROBLEM_PREFIX)), "a limit is not a Problem for the user to decide");
 
@@ -160,7 +161,7 @@ async fn a_run_that_hits_the_limit_before_working_pauses_everything_and_is_retri
         "the orchestrator's account ran out until the reset: {usage:?}");
 
     usage_probe::record(&**domain, &alondra_core::accounts::AccountId::default_account(), alondra_core::usage::UsageReading {
-        windows: vec![alondra_core::usage::WindowReading { kind: alondra_core::usage::WindowKind::Session, used: alondra_core::usage::Share::of(0.1), resets_at: None, exhausted: false }],
+        windows: vec![alondra_core::usage::WindowReading { kind: alondra_core::usage::WindowKind::Session, used: alondra_core::usage::Share::of(0.1), resets_at: None, exhausted: false, models: vec![] }],
         plan: None, complete: true,
     }, alondra_core::now_millis());
     domain.live().usage_pause.resume(alondra_core::now_millis());

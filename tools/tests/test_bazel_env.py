@@ -52,7 +52,7 @@ class BazelEnv(unittest.TestCase):
         self.assertIn('install -m 755 "$root/bazel/env/launcher.py" "$target"', wrapper)
         self.assertLess(wrapper.index("continue\n\t\tcmp"), wrapper.index("install -m 755"))
 
-    # spec: legacy.pinned-tools/bazel-commands-prepare-first
+    # spec: pinned-tools/pinned-tools/bazel-commands-prepare-first [unit]
     def test_a_bazel_command_prepares_the_pinned_tools_before_it_runs(self):
         wrapper = (ROOT / "tools/bazel").read_text()
         stops = wrapper.index("clean | shutdown | version | help)")
@@ -175,7 +175,7 @@ class PinnedTools(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()):
             return launcher.prepare(root, self.environ)
 
-    # spec: legacy.pinned-tools/prepared-version-starts-without-bazel
+    # spec: pinned-tools/pinned-tools/prepared-version-starts-without-bazel [unit]
     def test_two_checkouts_with_a_prepared_version_start_the_tool_without_bazel(self):
         first, second = self.checkout("first"), self.checkout("second")
         self.assertEqual(self.prepare(first), 0)
@@ -188,7 +188,7 @@ class PinnedTools(unittest.TestCase):
         self.assertEqual(self.executed, [(prepared, [prepared, "status"])] * 2)
         self.assertEqual(self.bazel_runs, [])
 
-    # spec: legacy.pinned-tools/new-version-prepared-once
+    # spec: pinned-tools/pinned-tools/new-version-prepared-once [unit]
     def test_a_new_pinned_version_is_prepared_once_for_the_whole_mac(self):
         first, second = self.checkout("first"), self.checkout("second")
 
@@ -200,7 +200,7 @@ class PinnedTools(unittest.TestCase):
         self.assertTrue(prepared.stat().st_mode & 0o111)
         self.assertEqual(hashlib.sha256(prepared.read_bytes()).hexdigest(), PINNED)
 
-    # spec: legacy.pinned-tools/prepared-copy-matches-the-pin
+    # spec: pinned-tools/pinned-tools/prepared-copy-matches-the-pin [unit]
     def test_a_built_file_that_does_not_match_the_pin_is_not_kept(self):
         other = hashlib.sha256(b"another release\n").hexdigest()
         root = self.checkout("first", other)
@@ -214,7 +214,7 @@ class PinnedTools(unittest.TestCase):
         self.assertIn(PINNED, stderr.getvalue())
         self.assertFalse((self.cache / "simpool" / other).exists())
 
-    # spec: legacy.pinned-tools/unprepared-version-fails-fast
+    # spec: pinned-tools/pinned-tools/unprepared-version-fails-fast [unit]
     def test_a_version_that_is_not_prepared_fails_at_once_and_says_how_to_prepare_it(self):
         root = self.checkout("first")
         self.program(self.other, b"#!/bin/sh\n")
@@ -226,7 +226,7 @@ class PinnedTools(unittest.TestCase):
         self.assertEqual(self.bazel_runs, [])
         self.assertEqual(stderr, f'simpool: the pinned simpool (sha256 {PINNED[:12]}) is not prepared on this Mac; run "make tools" in {root.resolve()}\n')
 
-    # spec: legacy.pinned-tools/outside-a-pinning-repo-uses-path
+    # spec: pinned-tools/pinned-tools/outside-a-pinning-repo-uses-path [unit]
     def test_outside_a_repository_that_pins_it_the_launcher_runs_the_next_copy_on_path(self):
         launchers = self.tmp / "launchers"
         launchers.mkdir()

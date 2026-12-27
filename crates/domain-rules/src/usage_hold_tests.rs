@@ -23,14 +23,14 @@ fn held_in_order(refusals: [(&str, &str); 3]) -> DomainState {
 }
 
 fn probe(s: &mut DomainState) {
-    must(s, Actor::System, Command::ProbeClaudeAccess { provider: Provider::Claude, hold: ProviderHold::Usage, account: Some(AccountId::default_account()) });
+    must(s, Actor::System, Command::ProbeClaudeAccess { provider: Provider::Claude, hold: ProviderHold::Usage, account: Some(AccountId::default_account()), pool: None });
 }
 
 fn waiting(s: &DomainState) -> Vec<String> {
     s.claude_held().into_iter().map(|held| held.task.0).collect()
 }
 
-// spec: usage-hold.resume-on-margin/oldest-goes-first
+// spec: usage-hold/resume-on-margin/oldest-goes-first [unit]
 #[test]
 fn a_probe_sends_the_oldest_on_and_the_providers_answer_sends_the_rest() {
     let mut s = three_held();
@@ -42,7 +42,7 @@ fn a_probe_sends_the_oldest_on_and_the_providers_answer_sends_the_rest() {
     assert_aggregate_rules(&s);
 }
 
-// spec: usage-hold.resume-on-margin/oldest-goes-first
+// spec: usage-hold/resume-on-margin/oldest-goes-first [unit]
 #[test]
 fn the_oldest_refusal_goes_on_first_whatever_the_order_of_the_task_ids() {
     let mut s = held_in_order([("t3", "c"), ("t1", "a"), ("t2", "b")]);
@@ -53,7 +53,7 @@ fn the_oldest_refusal_goes_on_first_whatever_the_order_of_the_task_ids() {
     assert_aggregate_rules(&s);
 }
 
-// spec: usage-hold.resume-on-margin/oldest-refused-keeps-the-rest
+// spec: usage-hold/resume-on-margin/oldest-refused-keeps-the-rest [unit]
 #[test]
 fn a_new_refusal_of_the_first_keeps_the_three_waiting() {
     let mut s = three_held();
@@ -69,7 +69,7 @@ fn a_new_refusal_of_the_first_keeps_the_three_waiting() {
     assert_aggregate_rules(&s);
 }
 
-// spec: usage-hold.resume-on-margin/try-now-goes-on-at-once
+// spec: usage-hold/resume-on-margin/try-now-goes-on-at-once [unit]
 #[test]
 fn try_now_sends_the_task_on_whatever_the_readings_say() {
     let mut s = world();
@@ -77,7 +77,7 @@ fn try_now_sends_the_task_on_whatever_the_readings_say() {
     refused(&mut s, "t", "turn-1", None);
     must(&mut s, Actor::System, Command::RecordAccountUsage { provider: Provider::Claude, account: AccountId::default_account(), at: 1, day: "2026-11-30".into(),
         reading: alondra_core::usage::UsageReading { plan: None, complete: false, windows: vec![alondra_core::usage::WindowReading {
-            kind: alondra_core::usage::WindowKind::Session, used: alondra_core::usage::Share::FULL, resets_at: None, exhausted: true }] } });
+            kind: alondra_core::usage::WindowKind::Session, used: alondra_core::usage::Share::FULL, resets_at: None, exhausted: true, models: vec![] }] } });
     let card = s.claude_held()[0].card.clone();
     must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card, option_id: TRY_NOW.into(), inputs: BTreeMap::new() });
     assert_eq!(waiting(&s), Vec::<String>::new());
@@ -85,7 +85,7 @@ fn try_now_sends_the_task_on_whatever_the_readings_say() {
     assert_aggregate_rules(&s);
 }
 
-// spec: usage-hold.held-state/state-after-reset-passed
+// spec: usage-hold/held-state/state-after-reset-passed [unit]
 #[test]
 fn a_held_task_shows_only_a_reset_time_that_is_still_ahead() {
     let mut s = world();

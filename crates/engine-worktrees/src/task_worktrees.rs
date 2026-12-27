@@ -1,3 +1,4 @@
+// implements: task-close
 //! Every git worktree a task made or took, its node's and those of the subagents its node
 //! launched: recorded from what Claude Code says it made, and settled when the task closes.
 use std::path::Path;

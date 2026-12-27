@@ -1,0 +1,477 @@
+#!/usr/bin/env python3
+"""Group a method's checks into one bazel test, with results per target."""
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import xml.etree.ElementTree as ET
+
+PROTOCOL = "probata.methods/1"
+LABEL = re.compile(r"(?:@@?[\w.+~-]+)?//[^:\s]*:[^:\s*]+")
+# How long Bazel may take to exit after it reported its end, and to stop after an interrupt.
+FINISH_GRACE = 60
+STOP_GRACE = 10
+RECORDS = Path(".probata/runs/bazel-targets.json")
+GLOBAL_INPUTS = ("MODULE.bazel", "MODULE.bazel.lock", ".bazelrc", ".bazelversion")
+
+
+def texts(value, field):
+    if not isinstance(value, list) or not all(isinstance(s, str) and s.strip() for s in value):
+        raise ValueError(f"{field} must be a list of non-empty strings")
+    return value
+
+
+def routes(targets):
+    """Labels shared by all checks OR a table of [file or directory, label] rows."""
+    if not isinstance(targets, list) or not targets:
+        raise ValueError("targets must be a non-empty list")
+    shared = all(isinstance(t, str) for t in targets)
+    rows = []
+    for item in targets:
+        if shared:
+            path, label = "", item
+        else:
+            if len(texts(item, "target row")) != 2:
+                raise ValueError("each target row must be [path, label]")
+            path, label = item
+        if not LABEL.fullmatch(label) or "..." in label or label.endswith((":all", ":all-targets")):
+            raise ValueError(f"expected a concrete Bazel test label like //pkg:test, got {label!r}")
+        rows.append((path, label))
+    return rows
+
+
+def discover(command, files, data):
+    """Use only the attributes that bind a file to a test. Never infer from deps."""
+    query = command + ["query", "--output=xml", "--noxml:default_values",
+                       'kind("(_test|filegroup|rust_binary|rust_library) rule$", //...)']
+    result = subprocess.run(query, stdin=subprocess.DEVNULL, capture_output=True)
+    if result.returncode:
+        reason = result.stderr[-2048:].decode(errors="replace").strip()
+        raise ValueError(f"Bazel query exited {result.returncode}: {reason}")
+    try:
+        root = ET.fromstring(result.stdout)
+    except ET.ParseError as exc:
+        raise ValueError(f"invalid Bazel query XML: {exc}") from exc
+    if root.tag != "query":
+        raise ValueError("expected Bazel query XML")
+    groups, tests = {}, {}
+    crates = {}
+    data = set(data)
+    for rule in root.findall("rule"):
+        label = rule.attrib["name"]
+        kind = rule.attrib["class"]
+        if kind == "filegroup":
+            groups[label] = rule
+        elif kind in ("rust_binary", "rust_library"):
+            crates[label] = rule
+        elif kind.endswith("_test"):
+            if rule.find("list[@name='tags']/string[@value='probata-data-tests']") is not None:
+                data.add(label)
+            tests[label] = rule
+    unknown = set(data) - tests.keys()
+    if unknown:
+        raise ValueError(f"unknown data test targets: {', '.join(sorted(unknown))}")
+
+    def linked(rule, attr, stack):
+        for node in rule.findall(f"list[@name='{attr}']/label"):
+            label = node.attrib["value"]
+            if label in groups:
+                if label in stack:
+                    raise ValueError(f"cyclic Bazel filegroup {label}")
+                yield from linked(groups[label], "srcs", stack | {label})
+            elif label.startswith("//") and LABEL.fullmatch(label):
+                package, name = label[2:].split(":")
+                file = f"{package}/{name}" if package else name
+                if file in files:
+                    yield file
+
+    sources, wrappers = {}, {}
+    for label, rule in tests.items():
+        for file in linked(rule, "srcs", set()):
+            sources.setdefault(file, set()).add(label)
+        entry = rule.find("label[@name='entry_point']")
+        if entry is not None and LABEL.fullmatch(entry.get("value", "")):
+            package, name = entry.get("value").split("//", 1)[1].split(":")
+            file = f"{package}/{name}" if package else name
+            if file in files:
+                sources.setdefault(file, set()).add(label)
+        crate = rule.find("label[@name='crate']")
+        if crate is not None and crate.get("value") in crates:
+            for file in linked(crates[crate.get("value")], "srcs", set()):
+                sources.setdefault(file, set()).add(label)
+        if label in data:
+            for file in linked(rule, "data", set()):
+                wrappers.setdefault(file, set()).add(label)
+
+    # A manual test that another test runs, such as the optimized build an opt_test wraps, is proven
+    # through the test that runs it, never on its own.
+    runner_of = {}
+    for label, rule in tests.items():
+        inner = rule.find("label[@name='test']")
+        if inner is not None and inner.get("value") in tests:
+            runner_of.setdefault(inner.get("value"), set()).add(label)
+
+    def manual(label):
+        return tests[label].find("list[@name='tags']/string[@value='manual']") is not None
+
+    def runnable(labels):
+        out = set()
+        for label in labels:
+            if label in runner_of:
+                out |= runner_of[label]
+            elif not manual(label):
+                out.add(label)
+        return out
+
+    return {f: runnable(sources.get(f, set())) or runnable(wrappers.get(f, set())) for f in files}
+
+
+def resolve(req):
+    cfg = req.get("config")
+    if not isinstance(cfg, dict) or set(cfg) - {"command", "test", "targets", "data"}:
+        raise ValueError("config accepts targets, data, command and test")
+    command = texts(cfg.get("command", ["bazelisk"]), "command")
+    if not command:
+        raise ValueError("command must include a program")
+    flags = texts(cfg.get("test", []), "test")
+    if any(not f.startswith("--") or f == "--" or f.startswith("--build_event_json_file") for f in flags):
+        raise ValueError("test accepts --flags only; the extension sets --build_event_json_file")
+    if "targets" in cfg and "data" in cfg:
+        raise ValueError("data is for discovery only, omit targets")
+    rows = routes(cfg["targets"]) if "targets" in cfg else None
+    data = texts(cfg.get("data", []), "data")
+    if data:
+        routes(data)
+    method = req.get("method")
+    if not isinstance(method, str) or not method:
+        raise ValueError("missing method")
+    if not isinstance(req.get("checks"), list):
+        raise ValueError("checks must be a list")
+    requests = {}
+    for check in req["checks"]:
+        if not isinstance(check, dict) or not isinstance(check.get("id"), str) or not check["id"]:
+            raise ValueError("each check needs an id")
+        key = check["id"]
+        if not check.get("rule") or key != f'{check["rule"]}[{method}]':
+            raise ValueError(f"{key} does not match the rule and method")
+        files = texts(check.get("files"), f"{key} files")
+        if not files or key in requests:
+            raise ValueError(f"{key} needs a unique id and at least one file")
+        requests[key] = files
+        for file in files:
+            if Path(file).is_absolute() or ".." in Path(file).parts or not Path(file).is_file():
+                raise ValueError(f"{key}: expected an existing project file, got {file}")
+    if not requests:
+        return []
+    all_files = {file for files in requests.values() for file in files}
+    if rows is None:
+        mapping = discover(command, all_files, data)
+    else:
+        mapping = {f: {label for path, label in rows
+                       if not path or f == path or (path.endswith("/") and f.startswith(path))}
+                   for f in all_files}
+    by_check = {}
+    for key, files in requests.items():
+        for file in files:
+            if not mapping[file]:
+                if rows is None:
+                    raise ValueError(f"{key}: no Bazel test source for {file}, check data or set targets")
+                raise ValueError(f"{key}: no Bazel target configured for {file}")
+        by_check[key] = sorted({t for f in files for t in mapping[f]})
+    payload = {"command": command, "test": flags, "targets": by_check}
+    return [{"id": f"bazel-{method}", "satisfies": sorted(by_check), "inputs": [], "payload": payload}]
+
+
+def digest(*parts):
+    h = hashlib.sha256()
+    for part in parts:
+        data = part if isinstance(part, bytes) else part.encode()
+        h.update(len(data).to_bytes(8, "big") + data)
+    return h.hexdigest()
+
+
+def file_digest(label):
+    """Bytes of a source file of this workspace. Other repositories are pinned by the lock file."""
+    if not label.startswith("//"):
+        return digest(label)
+    package, name = label[2:].split(":", 1)
+    path = Path(f"{package}/{name}" if package else name)
+    try:
+        return digest(label, path.read_bytes())
+    except OSError:
+        return digest(label, "missing")
+
+
+def fingerprints(command, targets, flags):
+    """Per test target: its rule, its sources and the fingerprints of everything it depends on."""
+    query = command + ["query", "--output=xml", "--noimplicit_deps",
+                       "deps(set(" + " ".join(targets) + "))"]
+    result = subprocess.run(query, stdin=subprocess.DEVNULL, capture_output=True)
+    if result.returncode:
+        reason = result.stderr[-2048:].decode(errors="replace").strip()
+        raise ValueError(f"Bazel query exited {result.returncode}: {reason}")
+    try:
+        root = ET.fromstring(result.stdout)
+    except ET.ParseError as exc:
+        raise ValueError(f"invalid Bazel query XML: {exc}") from exc
+    if root.tag != "query":
+        raise ValueError("expected Bazel query XML")
+    rules = {rule.attrib["name"]: rule for rule in root.findall("rule")}
+    produced = {node.attrib["name"]: node.attrib.get("generating-rule")
+                for node in root.findall("generated-file")}
+    shared = digest(" ".join(flags), *(
+        digest(name, Path(name).read_bytes() if Path(name).is_file() else b"") for name in GLOBAL_INPUTS))
+    memo = {}
+
+    def of(label, stack=()):
+        label = produced.get(label) or label
+        if label not in rules:
+            return file_digest(label)
+        if label in memo:
+            return memo[label]
+        if label in stack:
+            raise ValueError(f"cyclic Bazel dependency {label}")
+        rule = rules[label]
+        for node in rule.iter():
+            node.attrib.pop("location", None)
+        inputs = sorted(node.attrib["name"] for node in rule.findall("rule-input"))
+        memo[label] = digest(shared, ET.tostring(rule), *(of(i, stack + (label,)) for i in inputs))
+        return memo[label]
+
+    missing = [t for t in targets if t not in rules]
+    if missing:
+        raise ValueError(f"Bazel does not know the test targets: {', '.join(missing)}")
+    return {t: of(t) for t in targets}
+
+
+def load_records():
+    try:
+        records = json.loads(RECORDS.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return records if isinstance(records, dict) else {}
+
+
+def save_records(records):
+    RECORDS.parent.mkdir(parents=True, exist_ok=True)
+    scratch = RECORDS.with_name(f"{RECORDS.name}.{os.getpid()}")
+    scratch.write_text(json.dumps(records, sort_keys=True), encoding="utf-8")
+    scratch.replace(RECORDS)
+
+
+def summaries(path, code):
+    """A missing summary cannot prove anything, even when Bazel returned 0. A target Bazel
+    skipped has no summary; its reason is kept as its status."""
+    statuses, skipped, cached = {}, {}, set()
+    finished = None
+    with path.open(encoding="utf-8") as events:
+        for line in events:
+            event = json.loads(line)
+            if not isinstance(event, dict) or not isinstance(event.get("id"), dict):
+                raise ValueError("invalid Bazel event id")
+            ids = event["id"]
+            if "testSummary" in ids:
+                label = ids["testSummary"]["label"]
+                status = event["testSummary"].get("overallStatus", "NO_STATUS")
+                statuses.setdefault(label, []).append(status)
+            if "testResult" in ids and event.get("testResult", {}).get("cachedLocally"):
+                cached.add(ids["testResult"]["label"])
+            if "targetCompleted" in ids and "aborted" in event:
+                skipped[ids["targetCompleted"]["label"]] = event["aborted"].get("reason", "ABORTED")
+            if "buildFinished" in ids:
+                # Protobuf JSON omits zero-valued fields on a successful run.
+                finished = event["finished"]["exitCode"].get("code", 0)
+    if finished != code:
+        raise ValueError(f"incomplete or inconsistent Bazel report (exit {code}, reported {finished})")
+    for label, reason in skipped.items():
+        statuses.setdefault(label, [reason])
+    return statuses, sorted(cached)
+
+
+def cut(proc, clock, sleep):
+    """Interrupt Bazel, which cancels its build, and kill its process group if it does not stop."""
+    for sig, grace in ((signal.SIGINT, STOP_GRACE), (signal.SIGKILL, STOP_GRACE)):
+        try:
+            # A stand-in process in the tests signals itself; Bazel leads its own session.
+            (getattr(proc, "killpg", None) or (lambda s: os.killpg(proc.pid, s)))(sig)
+        except (ProcessLookupError, PermissionError):
+            return
+        end = clock() + grace
+        while proc.poll() is None and clock() < end:
+            sleep(0.1)
+        if proc.poll() is not None:
+            return
+
+
+def ends_the_build(line):
+    """Whether this report line is the event that ends the build, not a mention of it: the first
+    event lists `buildFinished` among the events to come."""
+    try:
+        return "buildFinished" in json.loads(line).get("id", {})
+    except (ValueError, AttributeError):
+        return False
+
+
+def supervise(proc, report, limit, clock=time.monotonic, sleep=time.sleep):
+    """Waits for Bazel and returns its exit code. A queued invocation writes no event, so the
+    execution clock starts at the first event of the report; the queue wait never counts."""
+    started = finished = None
+    seen = 0
+    while True:
+        code = proc.poll()
+        now = clock()
+        if report.is_file():
+            size = report.stat().st_size
+            if size and started is None:
+                started = now
+            if size > seen:
+                with report.open("rb") as f:
+                    f.seek(seen)
+                    chunk = f.read()
+                complete = chunk[: chunk.rfind(b"\n") + 1]
+                seen += len(complete)
+                if finished is None and any(ends_the_build(line) for line in complete.splitlines()):
+                    finished = now
+        if code is not None:
+            return code
+        if finished is not None and now - finished > FINISH_GRACE:
+            cut(proc, clock, sleep)
+            raise ValueError(f"Bazel reported its end but did not exit within {FINISH_GRACE}s: cut, nothing recorded")
+        if started is not None and finished is None and limit is not None and now - started > limit:
+            cut(proc, clock, sleep)
+            raise ValueError(f"the tests ran more than {limit}s after Bazel started (queue wait not counted): cut, nothing recorded")
+        sleep(0.2)
+
+
+def known(task, pass_dir):
+    """Summaries this verification pass already has for the same command and flags."""
+    if not pass_dir:
+        return None, {}
+    payload = task["payload"]
+    key = hashlib.sha256(json.dumps([payload["command"], payload["test"]]).encode()).hexdigest()[:16]
+    path = Path(pass_dir) / f"bazel-{key}.json"
+    try:
+        return path, json.loads(path.read_text())
+    except FileNotFoundError:
+        return path, {}
+
+
+def run(task, raw=False, limit=None, pass_dir=None, popen=subprocess.Popen, clock=time.monotonic, sleep=time.sleep):
+    payload = task["payload"]
+    by_check = payload["targets"]
+    targets = sorted({target for labels in by_check.values() for target in labels})
+    current = fingerprints(payload["command"], targets, payload["test"])
+    records = load_records()
+    reused = [t for t in targets if records.get(t) == current[t]]
+    pending = [t for t in targets if t not in reused]
+    cache_path, cache = known(task, pass_dir)
+    done = cache.get("targets", {})
+    wanted = [t for t in pending if t not in done]
+    statuses, cached = {t: done[t] for t in pending if t in done}, []
+    code = 0
+    if wanted:
+        with tempfile.TemporaryDirectory(prefix="probata-bazel-") as tmp:
+            report = Path(tmp) / "events.jsonl"
+            argv = payload["command"] + ["test"] + payload["test"] + [f"--build_event_json_file={report}"] + wanted
+            # Keep stdout exclusively for the response. Bound diagnostics even for large builds.
+            with tempfile.TemporaryFile() as log:
+                proc = popen(argv, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+                stop = lambda *_: (cut(proc, clock, sleep), sys.exit(130))
+                previous = {sig: signal.signal(sig, stop) for sig in (signal.SIGTERM, signal.SIGINT)}
+                try:
+                    code = supervise(proc, report, limit, clock, sleep)
+                finally:
+                    for sig, handler in previous.items():
+                        signal.signal(sig, handler)
+                if code:
+                    log.seek(max(0, log.tell() - 4096))
+                    print(log.read().decode(errors="replace"), file=sys.stderr)
+            if code not in (0, 3) or not report.is_file():
+                raise ValueError(f"Bazel exited {code} without usable test results: a failure of the build or of Bazel, nothing recorded")
+            ran, cached = summaries(report, code)
+        statuses.update({t: v for t, v in ran.items() if t in targets})
+        if cache_path:
+            cache_path.parent.mkdir(parents=True, exist_ok=True)
+            cache_path.write_text(json.dumps({"targets": {**cache.get("targets", {}), **ran}}))
+    passed = [t for t in pending if statuses.get(t) and all(s == "PASSED" for s in statuses[t])]
+    statuses.update({t: ["PASSED"] for t in reused})
+    observed = {"exit": code, "summaries": {t: statuses[t] for t in targets if t in statuses}, "cached": cached,
+                "fingerprints": current, "reused": reused}
+    results = assess(task, observed)
+    if pending:
+        records = {t: f for t, f in records.items() if t not in pending}
+        records.update({t: current[t] for t in passed})
+        save_records(records)
+    return observed if raw else results
+
+
+def assess(task, observed):
+    by_check = task["payload"]["targets"]
+    targets = sorted({target for labels in by_check.values() for target in labels})
+    code, statuses = observed["exit"], observed["summaries"]
+    if not isinstance(observed.get("fingerprints"), dict) or any(
+            not isinstance(observed["fingerprints"].get(t), str) for t in targets):
+        raise ValueError("invalid test evidence: every target needs its fingerprint")
+    if code not in (0, 3) or not isinstance(statuses, dict) or any(
+        not isinstance(v, list) or not v or not all(isinstance(s, str) for s in v)
+        for v in statuses.values()):
+        raise ValueError("invalid test evidence")
+    # Exit 3 means test failures. Only allow partial success when the failure is accounted for.
+    if code == 3 and not any(s in ("FAILED", "TIMEOUT") for v in statuses.values() for s in v):
+        raise ValueError("Bazel failed without a failing requested target in the report")
+    cached = set(observed.get("cached", []))
+    results = []
+    for key in task["satisfies"]:
+        labels = by_check[key]
+        failed = [f"{t} ({', '.join(statuses.get(t, ['missing testSummary: filtered out or not run']))})"
+                  for t in labels if t not in statuses or any(s != "PASSED" for s in statuses[t])]
+        note = " (cached)" if any(t in cached for t in labels) else ""
+        results.append({"id": key, "passed": not failed, "artifacts": [],
+                        "detail": ", ".join(failed) if failed else f"Bazel passed{note}: {', '.join(labels)}"})
+    return results
+
+
+def main():
+    try:
+        req = json.load(sys.stdin)
+        if not isinstance(req, dict) or req.get("protocol") != PROTOCOL:
+            raise ValueError(f"expected {PROTOCOL}")
+        if req.get("request") == "evidence":
+            task = req["task"]
+            if sorted(task["satisfies"]) != sorted(c["id"] for c in req["checks"]):
+                raise ValueError("evidence does not belong to this task")
+            print(json.dumps({"protocol": PROTOCOL,"results":assess(task,req["evidence"])}))
+            return 0
+        tasks = resolve(req)
+        if req.get("request") == "resolve":
+            response = {"tasks": tasks}
+        elif req.get("request") == "run":
+            if len(tasks) != 1 or req.get("task") != tasks[0]:
+                raise ValueError("task differs from the current resolution")
+            limits = req.get("limits") or {}
+            limit = limits.get("execution")
+            if limit is not None and (not isinstance(limit, (int, float)) or limit <= 0):
+                raise ValueError("limits.execution must be a positive number of seconds")
+            pass_dir = req.get("pass")
+            if pass_dir is not None and not isinstance(pass_dir, str):
+                raise ValueError("pass must be a folder")
+            observed = run(tasks[0], raw=req.get("uses") == "bazel/test", limit=limit, pass_dir=pass_dir)
+            response = {"evidence": observed} if req.get("uses") == "bazel/test" else {"results": observed}
+        else:
+            raise ValueError("expected resolve or run")
+    except (ValueError, KeyError, TypeError, AttributeError, OSError) as exc:
+        print(json.dumps({"protocol": PROTOCOL, "error": str(exc)}))
+        return 1
+    print(json.dumps({"protocol": PROTOCOL, **response}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

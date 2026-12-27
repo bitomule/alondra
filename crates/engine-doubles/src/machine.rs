@@ -17,10 +17,23 @@ pub fn wire(registry: &Registry, claude_home: fn() -> PathBuf) {
     registry.provide::<dyn Worktrees>(Arc::new(crate::worktrees::Worktrees::new(claude_home)));
     registry.provide::<dyn Disk>(Arc::new(crate::disk::Disks::default()));
     registry.provide::<dyn MachineProbe>(Arc::new(CalmMac::default()));
+    registry.provide::<dyn alondra_engine_ports::api::ApiConnectivity>(Arc::new(Connected));
     crate::accounts::wire(registry);
     crate::processes::wire(registry);
     crate::plugins::wire(registry);
     crate::sign_in_returns::wire(registry);
+}
+
+struct Connected;
+
+impl alondra_engine_ports::api::ApiConnectivity for Connected {
+    fn reachable(&self, provider: alondra_core::accounts::Provider) -> Option<bool> {
+        use alondra_core::accounts::Provider;
+        match provider {
+            Provider::Claude | Provider::Codex => Some(true),
+            Provider::Antigravity => None,
+        }
+    }
 }
 
 /// A Mac always rested, with room for everything: 8 cores, 16 GiB of memory, 12 of them available,

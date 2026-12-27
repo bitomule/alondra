@@ -1,3 +1,4 @@
+// implements: sdd-record
 //! The lasting record of each ended task: what its specs, stages, models and cost were and how it
 //! ended. It lives outside `retention.rs`, so no pruning reaches it.
 use alondra_core::Millis;

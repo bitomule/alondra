@@ -1,4 +1,4 @@
-# spec: task-flow.validation-ways-out/merged-work-is-delivered
+# spec: task-flow/validation-ways-out/merged-work-is-delivered [unit]
 name = "a validator brings main into its branch with a clean merge after main changed the fingerprint of a suite: its round follows the merged commit, what it records carries that commit's fingerprints, and the pull request it presents there is delivered"
 max_virtual = "3h"
 
@@ -81,6 +81,10 @@ message = "Refund part of an order"
 path = "crates/billing/src/lib.rs"
 text = "pub fn refund(paid: u32, part: u32) -> u32 { part.min(paid) }\n"
 
+[[step.files]]
+path = "crates/billing/tests/refunds.rs"
+text = "// spec: billing.partial/part\n#[test]\nfn part() { assert_eq!(refund(30, 10), 10); assert_eq!(refund(5, 10), 5); }\n\n// spec: billing.partial/alone\n#[test]\nfn alone() { assert!(dependencies().is_empty()); }\n"
+
 [[step]]
 do = "github"
 event = "open_pr"
@@ -155,6 +159,13 @@ do = "record_validation"
 task = "t1"
 subject = "billing/unit"
 check = "suite"
+verdict = "met"
+
+[[step]]
+do = "record_validation"
+task = "t1"
+subject = "billing.partial/part"
+check = "adequate"
 verdict = "met"
 
 [[step]]

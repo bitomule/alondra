@@ -1,3 +1,4 @@
+// implements: phone-connection
 import AlondraContract
 import AlondraFeed
 import AlondraLiveActivity
@@ -20,6 +21,13 @@ public struct AppFeature: Sendable {
         public var tab = Tab.inbox
         /// Whether the Mac is answering: every connection indicator in the app derives from it.
         public var connection = ConnectionState.connecting
+        /// When the Mac last confirmed what is on screen, while that may be out of date; nil once
+        /// the queue on screen is the Mac's again.
+        public var savedSince: Date?
+        var confirmation: FeedConfirmation?
+        var disconnectedAt: Date?
+        /// The queue the root keeps current for every tab: the one Waiting for You shows.
+        var observedQueue: ViewKey?
         public var settingsPresented = false
         public var notice: WorkspaceNotice?
         public var triage = TriageFeature.State()
@@ -50,6 +58,7 @@ public struct AppFeature: Sendable {
         case tasksPath(StackActionOf<DetailRoute>)
         case newRequestPath(StackActionOf<DetailRoute>)
         case viewsFeed(FeedEvent)
+        case queueMissing(ViewKey)
         case connectionChanged(ConnectionState)
         case handOffAnswered(ActionRequest, ActionResponse)
         case handOffFailed(ActionRequest, SendFailure)
@@ -63,6 +72,7 @@ public struct AppFeature: Sendable {
     @Dependency(\.viewsClient) var viewsClient
     @Dependency(\.continuousClock) var clock
     @Dependency(\.mcpSignIn) var mcpSignIn
+    @Dependency(\.date.now) var now
     private enum CancelID { case feed, queue, notice, connection }
 
     public var body: some ReducerOf<Self> {
@@ -81,6 +91,13 @@ public struct AppFeature: Sendable {
         .forEach(\.inboxPath, action: \.inboxPath)
         .forEach(\.tasksPath, action: \.tasksPath)
         .forEach(\.newRequestPath, action: \.newRequestPath)
+        Reduce { state, action in
+            let effect = Self.passSpecs(action, state)
+            SpecMapStack.settle(&state.inboxPath)
+            SpecMapStack.settle(&state.tasksPath)
+            SpecMapStack.settle(&state.newRequestPath)
+            return effect
+        }
         .ifLet(\.$mcpSignIn, action: \.mcpSignIn) { McpSignInFeature() }
     }
 
@@ -94,15 +111,20 @@ public struct AppFeature: Sendable {
                 .run { [viewsClient] send in
                     for await connection in await viewsClient.connection() { await send(.connectionChanged(connection)) }
                 }.cancellable(id: CancelID.connection, cancelInFlight: true),
-                .run { [viewsClient] send in
-                    await viewsClient.keepObserving(.home) { await send(.triage(.screen(.loaded($0)))) }
-                }.cancellable(id: CancelID.queue, cancelInFlight: true)
+                observeQueue(&state)
             )
         case .disappeared:
+            state.observedQueue = nil
             return .merge(.send(.triage(.disappeared)), .cancel(id: CancelID.feed), .cancel(id: CancelID.queue),
                           .cancel(id: CancelID.connection))
         case .connectionChanged(let connection):
+            if state.connection.isConnected, !connection.isConnected {
+                let now = now
+                state.disconnectedAt = now
+                state.savedSince = state.savedSince ?? state.confirmation?.at ?? now
+            }
             state.connection = connection
+            Self.settleSavedData(&state)
             return .none
         case .tabSelected(let tab):
             state.tab = tab
@@ -148,6 +170,10 @@ public struct AppFeature: Sendable {
             return Self.refreshPaths(state, .stale(keys))
         case .viewsFeed(.reset):
             return Self.refreshPaths(state, .reset)
+        case .viewsFeed(.current(let confirmation)):
+            state.confirmation = confirmation
+            Self.settleSavedData(&state)
+            return .none
         case .viewsFeed(.snapshot(let snapshot)):
             return snapshot.reset ? .send(.viewsFeed(.reset)) : .none
         case .newRequest(.delegate(.open(let key))):
@@ -157,14 +183,17 @@ public struct AppFeature: Sendable {
             Self.push(key, onto: &state.tasksPath, owner: "ios.tasks")
             return .none
         case .inboxPath(.element(id: let id, action: let route)):
+            if let node = route.openedNode { SpecMapStack.open(node, from: id, in: &state.inboxPath) }
             if case .handOff(let request)? = route.delegate { return deliver(request, from: state.inboxPath[id: id]?.key) }
             if case .open(let key)? = route.delegate { Self.push(key, onto: &state.inboxPath, owner: "ios.detail") }
             return .none
         case .tasksPath(.element(id: let id, action: let route)):
+            if let node = route.openedNode { SpecMapStack.open(node, from: id, in: &state.tasksPath) }
             if case .handOff(let request)? = route.delegate { return deliver(request, from: state.tasksPath[id: id]?.key) }
             if case .open(let key)? = route.delegate { Self.push(key, onto: &state.tasksPath, owner: "ios.tasks") }
             return .none
         case .newRequestPath(.element(id: let id, action: let route)):
+            if let node = route.openedNode { SpecMapStack.open(node, from: id, in: &state.newRequestPath) }
             if case .handOff(let request)? = route.delegate { return deliver(request, from: state.newRequestPath[id: id]?.key) }
             if case .open(let key)? = route.delegate { Self.push(key, onto: &state.newRequestPath, owner: "ios.new_request") }
             return .none
@@ -182,9 +211,37 @@ public struct AppFeature: Sendable {
                     await send(.mcpReconnected(nil))
                 } catch { await send(.mcpReconnected(McpSignInFeature.failure(of: error, opening: true))) }
             }
-        case .triage, .tasks, .newRequest, .inboxPath, .tasksPath, .newRequestPath, .mcpReconnected, .mcpSignIn:
+        case .queueMissing(let key):
+            guard key != .home, state.triage.screen.key == key else { return .none }
+            return .send(.triage(.screen(.missing)))
+        case .triage:
+            Self.settleSavedData(&state)
+            guard let observed = state.observedQueue, observed != state.triage.screen.key else { return .none }
+            return observeQueue(&state)
+        case .tasks, .newRequest, .inboxPath, .tasksPath, .newRequestPath, .mcpReconnected, .mcpSignIn:
             return .none
         }
+    }
+
+    private func observeQueue(_ state: inout State) -> Effect<Action> {
+        let key = state.triage.screen.key
+        state.observedQueue = key
+        return .run { [viewsClient] send in
+            await viewsClient.keepObserving(key, onMissing: { await send(.queueMissing(key)) }) {
+                await send(.triage(.screen(.loaded($0))))
+            }
+        }.cancellable(id: CancelID.queue, cancelInFlight: true)
+    }
+
+    /// The Mac said everything was current after the connection came back, and the queue drawn is
+    /// the one it spoke of: until both hold, a card it already settled may still be on screen.
+    private static func settleSavedData(_ state: inout State) {
+        guard state.connection.isConnected, !state.triage.newerQueueWaiting, let confirmation = state.confirmation,
+              let disconnectedAt = state.disconnectedAt, confirmation.at > disconnectedAt else { return }
+        let drawn = state.triage.screen.document?.version
+        guard drawn == nil || drawn == confirmation.versions[state.triage.screen.key.rawValue] else { return }
+        state.disconnectedAt = nil
+        state.savedSince = nil
     }
 
     /// A screen that left once its action was saved on this device: the queue shows the result at
@@ -203,6 +260,27 @@ public struct AppFeature: Sendable {
                 catch { await send(.handOffFailed(prepared, SendFailure(error))) }
             }
         )
+    }
+
+    /// What the reader does on a node of a map goes to the screen that loads the map. Opening
+    /// another node is decided here, since it stands over the one that led to it.
+    private static func passSpecs(_ action: Action, _ state: State) -> Effect<Action> {
+        func host(_ id: StackElementID, _ path: StackState<DetailRoute.State>, _ specs: SpecMapFeature.Action) -> (StackElementID, DetailRoute.Action)? {
+            var passed = specs
+            if case .nodeOpened = specs { passed = .listClosed }
+            guard let host = SpecMapStack.host(of: id, in: path), let action = path[id: host]?.action(for: passed) else { return nil }
+            return (host, action)
+        }
+        switch action {
+        case .inboxPath(.element(id: let id, action: .specNode(.specs(let specs)))):
+            return host(id, state.inboxPath, specs).map { .send(.inboxPath(.element(id: $0.0, action: $0.1))) } ?? .none
+        case .tasksPath(.element(id: let id, action: .specNode(.specs(let specs)))):
+            return host(id, state.tasksPath, specs).map { .send(.tasksPath(.element(id: $0.0, action: $0.1))) } ?? .none
+        case .newRequestPath(.element(id: let id, action: .specNode(.specs(let specs)))):
+            return host(id, state.newRequestPath, specs).map { .send(.newRequestPath(.element(id: $0.0, action: $0.1))) } ?? .none
+        default:
+            return .none
+        }
     }
 
     /// A key outside the route table opens nothing, and a screen already on top is not pushed twice.

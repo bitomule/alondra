@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: state-machines/review
 """The state machine inventory, docs/architecture/state-machines.md, matches the code.
 
 Every `### M-…` section of the inventory carries one `toml state-machine` block, and the inventory

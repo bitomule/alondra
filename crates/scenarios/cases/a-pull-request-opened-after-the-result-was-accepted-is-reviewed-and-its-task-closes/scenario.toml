@@ -1,0 +1,105 @@
+# implements: task-close
+name = "a node that opens a pull request while it cleans up after the user accepted its result goes on with its task and presents it, and once merged the task closes"
+fixes = "#1131"
+max_virtual = "2h"
+
+[[step]]
+do = "request"
+text = "Explain why the sync stops"
+task = "t1"
+title = "Explain why the sync stops"
+
+[[step]]
+do = "node"
+task = "t1"
+
+[[step]]
+do = "present"
+task = "t1"
+id = "d1"
+text = "Why the sync stops"
+body = "The sync stops because its token expires after an hour."
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "press"
+presentation = "d1"
+action = "accept"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 7
+head = "renew-the-token"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t1"
+number = 7
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "goes-on-with-the-pull-request"
+screens = ["home", "task:t1"]
+
+[[step]]
+do = "present"
+task = "t1"
+id = "d2"
+prs = [7]
+body = "The sync renews its token before it expires."
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "press"
+presentation = "d2"
+action = "merge"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "closed"
+screens = ["tasks"]
+
+[[step.expect]]
+check = "task_state"
+task = "t1"
+state = "done"

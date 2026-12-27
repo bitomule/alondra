@@ -23,7 +23,6 @@ use alondra_view_model::Screens;
 use crate::worktrees::Worktrees;
 use alondra_provider_contract::SessionWorktrees;
 use std::any::{Any, TypeId};
-use crate::runtime::Runtime;
 use std::collections::HashMap;
 use std::sync::{Arc, PoisonError, RwLock};
 
@@ -57,14 +56,17 @@ impl Registry {
     }
 
     /// The spec files of task worktrees; absent where nothing reads them.
+    pub fn edit_notices(&self) -> Option<Arc<dyn crate::edit_notices::EditNotices>> {
+        self.port::<dyn crate::edit_notices::EditNotices>()
+    }
+
     pub fn spec_worktrees(&self) -> Option<Arc<dyn crate::spec_worktrees::SpecWorktrees>> {
         self.port::<dyn crate::spec_worktrees::SpecWorktrees>()
     }
 
-    /// Brings a task's branch up to date with its base when only derived files conflict; absent
-    /// where nothing does.
-    pub fn delivered_updates(&self) -> Option<Arc<dyn crate::branch_refresh::DeliveredUpdates>> {
-        self.port::<dyn crate::branch_refresh::DeliveredUpdates>()
+    /// Runs the suites a branch update expired; absent where nothing does.
+    pub fn suite_runs(&self) -> Option<Arc<dyn crate::suite_runs::SuiteRuns>> {
+        self.port::<dyn crate::suite_runs::SuiteRuns>()
     }
 
     pub fn branch_refresher(&self) -> Option<Arc<dyn crate::branch_refresh::BranchRefresher>> {

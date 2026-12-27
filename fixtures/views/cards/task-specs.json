@@ -4,11 +4,11 @@
   "view": "task_specs",
   "key": "task_specs:t-1",
   "client": "ios",
-  "version": "v259c2bfc9efa4dcb",
+  "version": "v46f6344e7886142b",
   "cursor": "cursor-1",
   "title": "Specs of “Build a feature”",
   "status": {
-    "version": "v01ecf70c671cfc74",
+    "version": "v373eae28b1bd0fe8",
     "summary": "2 questions · 2 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -49,17 +49,12 @@
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "in inbox",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "paused",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "waiting",
+        "id": "queued",
+        "label": "queued",
         "value": 0
       }
     ],
@@ -437,6 +432,23 @@
                   "enabled": true,
                   "key": "N",
                   "resolves_card": false
+                },
+                {
+                  "id": "requested_change:t-1@1~ask",
+                  "label": "Request a change",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "text",
+                    "placeholder": "What should change?",
+                    "required": true,
+                    "multiline": true
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "c",
+                  "resolves_card": false
                 }
               ]
             },
@@ -472,6 +484,23 @@
                   "attachments": false,
                   "enabled": true,
                   "key": "a",
+                  "resolves_card": false
+                },
+                {
+                  "id": "requested_change:t-1@1~ask",
+                  "label": "Request a change",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "text",
+                    "placeholder": "What should change?",
+                    "required": true,
+                    "multiline": true
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "c",
                   "resolves_card": false
                 }
               ]
@@ -534,6 +563,23 @@
                   "enabled": true,
                   "key": "a",
                   "resolves_card": false
+                },
+                {
+                  "id": "requested_change:t-1@1~ask",
+                  "label": "Request a change",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "text",
+                    "placeholder": "What should change?",
+                    "required": true,
+                    "multiline": true
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "c",
+                  "resolves_card": false
                 }
               ]
             },
@@ -548,7 +594,7 @@
                 "word": "new"
               },
               "note": "1 scenario",
-              "open": false,
+              "open": true,
               "blocks": [
                 {
                   "type": "facts",
@@ -669,8 +715,75 @@
                   "enabled": true,
                   "key": "x",
                   "resolves_card": false
+                },
+                {
+                  "id": "requested_change:t-1@1~ask",
+                  "label": "Request a change",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "text",
+                    "placeholder": "What should change?",
+                    "required": true,
+                    "multiline": true
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "c",
+                  "resolves_card": false
                 }
-              ]
+              ],
+              "diff": {
+                "label": "Diff",
+                "lines": [
+                  {
+                    "kind": "added",
+                    "symbol": "+",
+                    "text": "@spec:billing.partial"
+                  },
+                  {
+                    "kind": "added",
+                    "symbol": "+",
+                    "text": "Feature: Partial refunds"
+                  },
+                  {
+                    "kind": "added",
+                    "symbol": "+",
+                    "text": "  Any amount up to what is left of the order comes back."
+                  },
+                  {
+                    "kind": "added",
+                    "symbol": "+",
+                    "text": ""
+                  },
+                  {
+                    "kind": "added",
+                    "symbol": "+",
+                    "text": "  @id:part"
+                  },
+                  {
+                    "kind": "added",
+                    "symbol": "+",
+                    "text": "  Scenario: Part of an order"
+                  },
+                  {
+                    "kind": "added",
+                    "symbol": "+",
+                    "text": "    Given a paid order of 30 EUR"
+                  },
+                  {
+                    "kind": "added",
+                    "symbol": "+",
+                    "text": "    When 10 EUR are refunded"
+                  },
+                  {
+                    "kind": "added",
+                    "symbol": "+",
+                    "text": "    Then the customer receives 10 EUR"
+                  }
+                ]
+              }
             },
             {
               "id": "scenario:billing.partial/part",
@@ -808,11 +921,47 @@
                   "enabled": true,
                   "key": "x",
                   "resolves_card": false
+                },
+                {
+                  "id": "requested_change:t-1@1~ask",
+                  "label": "Request a change",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "text",
+                    "placeholder": "What should change?",
+                    "required": true,
+                    "multiline": true
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "c",
+                  "resolves_card": false
                 }
               ]
             }
           ],
-          "selected": "summary"
+          "selected": "scenario:billing.partial/part",
+          "actions": [
+            {
+              "id": "requested_change:t-1@1~ask",
+              "label": "Request a change",
+              "style": "secondary",
+              "role": "neutral",
+              "presentation": "button",
+              "input": {
+                "kind": "text",
+                "placeholder": "What should change?",
+                "required": true,
+                "multiline": true
+              },
+              "attachments": false,
+              "enabled": true,
+              "key": "c",
+              "resolves_card": false
+            }
+          ]
         }
       ],
       "only": "spec_map"

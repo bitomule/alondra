@@ -1,3 +1,4 @@
+// implements: task-flow
 //! The phone answers what a task's native Claude asks through the SDK host, over the encrypted
 //! direct connection: «Allow», «Allow always» and «Deny» reach exactly the request their card
 //! shows. An answer built for one request never decides the next one, and an answer to a request
@@ -5,7 +6,7 @@
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 
-use super::decisions::{choose, option_action, script_tool, tool_result};
+use super::decisions::{choose, interrupt, option_action, script_tool, tool_result};
 use super::hold_card;
 use crate::journey::{Report, User, steps::*};
 use crate::{fake::Fakes, sandbox::Sandbox};
@@ -120,10 +121,7 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
         let card = wait(report, "the permission card waits in Inbox", || hold_card(&user, "decision-t-r5-"))?;
         let view = user.view(&format!("card:{card}"))?;
         let allow = option_action(&view, "allow").with_context(|| format!("no «Allow»: {view}"))?;
-        let interrupt = wait(report, "the task offers «Interrupt» for its working node", || {
-            Ok((interrupt_of(&user, "t-r5")?, "no «Interrupt»".into()))
-        })?;
-        report.step("the user interrupts the node from its task", || user.press(interrupt["id"].as_str().unwrap_or_default(), None, None).map(drop))?;
+        interrupt(report, &user, "t-r5")?;
         wait(report, "the permission card leaves Inbox with the request", || {
             let inbox = user.inbox()?;
             Ok(((!inbox.contains(&card)).then_some(()), format!("{inbox:?}")))

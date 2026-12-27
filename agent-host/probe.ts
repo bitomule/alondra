@@ -3,17 +3,13 @@ import { readFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { z } from 'zod/v4';
 import type { McpServer } from './frame.js';
-import { listed } from './persistent.js';
+import { settled } from './persistent.js';
 
 /** Started with this flag the host owns no execution: it lists a project's MCP servers and ends. */
 export const PROBE_FLAG = '--mcp-probe';
 const absolute = z.string().refine((value) => isAbsolute(value) && !value.includes('\0'));
 const shape = z.strictObject({ executable: absolute, cwd: absolute, env: z.record(z.string(), z.string()) });
 export type ProbeConfig = z.infer<typeof shape>;
-/** How long servers that are still connecting may take before Claude's answer is taken as it is. */
-const SETTLE_MS = 15_000;
-const LOOK_MS = 500;
-
 /** No message ever reaches Claude: the input stays open and empty until the probe closes it. */
 async function* silent(): AsyncGenerator<never> {
   await new Promise<never>(() => {});
@@ -30,12 +26,7 @@ export async function probe(config: ProbeConfig): Promise<McpServer[]> {
     },
   });
   try {
-    const deadline = Date.now() + SETTLE_MS;
-    for (;;) {
-      const servers = listed(await session.mcpServerStatus());
-      if (!servers.some((server) => server.status === 'pending') || Date.now() >= deadline) return servers;
-      await new Promise((resolve) => setTimeout(resolve, LOOK_MS));
-    }
+    return await settled(session);
   } finally {
     session.close();
     controller.abort();

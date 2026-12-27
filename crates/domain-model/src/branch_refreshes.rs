@@ -1,3 +1,4 @@
+// implements: branch-update
 //! A pull request brought up to date with its base by Alondra itself (machine M-GH-14). The update
 //! is recorded before it is pushed so that the first reading of the provider that reports the new
 //! head recognizes it and carries the delivery and the authorization to merge to it.
@@ -54,18 +55,28 @@ impl DomainState {
     /// The heads of the pull requests below `pr` that merged into `default`: the merged head of each,
     /// and the one it had before Alondra moved it, which is the one a branch above was built on.
     pub fn merged_below(&self, pr: &PullRequest, default: &str) -> Vec<String> {
-        let stack = self.tasks.get(&pr.task_id).and_then(|task| task.stack.as_ref());
-        let upstream = stack.map(|stack| (self.surviving_pr(&stack.pr_id), &stack.head));
-        self.pull_requests.values()
-            .filter(|below| below.id != pr.id && below.is_tracked() && below.same_repository_as(pr) && below.state == PrState::Merged && below.base == default)
-            .filter(|below| match upstream {
-                Some((id, head)) if *id == below.id => below.merged_head.as_ref() == Some(head),
-                _ => below.task_id == pr.task_id,
-            })
+        self.below_merged_into(pr, default)
             .flat_map(|below| {
                 below.merged_head.clone().into_iter().chain(self.branch_refreshes.get(&below.id).map(|refresh| refresh.from_head.clone()))
             })
             .collect()
+    }
+
+    /// Whether moving `pr` from `from` onto `onto` only follows the merge of the pull request below
+    /// it, the one of branch `from`, into `onto`: what Alondra, or GitHub, does to a stack.
+    pub fn follows_the_merge_below(&self, pr: &PullRequest, from: &str, onto: &str) -> bool {
+        self.below_merged_into(pr, onto).any(|below| below.branch.as_deref() == Some(from))
+    }
+
+    fn below_merged_into<'a>(&'a self, pr: &'a PullRequest, onto: &'a str) -> impl Iterator<Item = &'a PullRequest> {
+        let stack = self.tasks.get(&pr.task_id).and_then(|task| task.stack.as_ref());
+        let upstream = stack.map(|stack| (self.surviving_pr(&stack.pr_id), &stack.head));
+        self.pull_requests.values()
+            .filter(move |below| below.id != pr.id && below.is_tracked() && below.same_repository_as(pr) && below.state == PrState::Merged && below.base == onto)
+            .filter(move |below| match upstream {
+                Some((id, head)) if *id == below.id => below.merged_head.as_ref() == Some(head),
+                _ => below.task_id == pr.task_id,
+            })
     }
 
     /// The reading of the provider that sees `pr` at `head` is the push of a planned update.
@@ -116,11 +127,25 @@ impl DomainState {
 
 /// What a node is told when Alondra brought its pull request up to date with `base` at `head` and
 /// `what` no longer holds there: no conflict is left, only what to validate again.
-pub fn refreshed_but_expired_text(number: u64, url: &str, base: &str, head: &str, what: &str) -> String {
+pub fn refreshed_but_expired_text(number: u64, url: &str, base: &str, head: &str, what: &str, shared_ledger: bool) -> String {
+    let validate = if shared_ledger {
+        "Run `alondra spec run` there and validate only that again with ready_for_validation: there is nothing to commit. Then"
+    } else {
+        "Validate only that again with ready_for_validation, commit the ledger, and"
+    };
     format!(
-        "Alondra brought pull request #{number} ({url}) up to date with {base} itself, taking {base}'s version of the derived files: its branch \
-         is now at {head}, and there is nothing to resolve. If your worktree is not there, run `git fetch origin` and check that commit out. {what} Validate only that again with ready_for_validation, commit the \
-         ledger, and present the result again with present_result and head {head}."
+        "Alondra brought pull request #{number} ({url}) up to date with {base} itself: its branch \
+         is now at {head}, and there is nothing to resolve. If your worktree is not there, run `git fetch origin` and check that commit out. {what} {validate} \
+         present the result again with present_result and head {head}."
+    )
+}
+
+/// What a node is told when Alondra brought its pull request up to date with `base` at `head`, ran the
+/// tests that update left without a result, and they did not pass: `what` says how they ended.
+pub fn refreshed_but_tests_failed_text(number: u64, url: &str, base: &str, head: &str, what: &str) -> String {
+    format!(
+        "Alondra brought pull request #{number} ({url}) up to date with {base} itself: its branch and your worktree are now at {head}, and there is \
+         nothing to resolve.\n{what}\nFix what the tests found, commit, run them with alondra spec run, and present the result again with present_result."
     )
 }
 

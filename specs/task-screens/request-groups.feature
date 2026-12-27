@@ -5,7 +5,7 @@ Feature: A group of several tasks is a heading, never a detail
   it opens its own. A group whose tasks are hidden shows them when opened. A group that ended counts
   its tasks by how they ended, never as one total that mixes done and cancelled.
 
-  @id:counts-by-ending
+  @id:counts-by-ending @unit
   Scenario Outline: A group that ended counts its tasks by how they ended
     Given a request with <done> done tasks and <cancelled> cancelled tasks
     When its row is shown in the TUI in <language>
@@ -19,7 +19,7 @@ Feature: A group of several tasks is a heading, never a detail
       | 0    | 4         | Spanish  | 4 canceladas             |
       | 2    | 6         | English  | 2 done · 6 cancelled     |
 
-  @id:group-opens-no-detail
+  @id:group-opens-no-detail @unit
   Scenario Outline: A group's row opens no detail on any client
     Given a request with two tasks at work
     When the task list is shown on <client>
@@ -32,14 +32,14 @@ Feature: A group of several tasks is a heading, never a detail
       | iPhone |
       | Mac    |
 
-  @id:selection-skips-the-group
+  @id:selection-skips-the-group @unit
   Scenario: In the TUI the selection goes from the row above the group to its first task
     Given a request with two tasks at work listed under one group
     And the selection is on the row above the group
     When the user moves the selection down
     Then the selection is on the group's first task
 
-  @id:folded-group-shows-its-tasks
+  @id:folded-group-shows-its-tasks @unit
   Scenario: Opening a group whose tasks are hidden shows them and stays on the list
     Given a request that ended with two tasks, whose row hides them
     And the selection is on that row in the TUI

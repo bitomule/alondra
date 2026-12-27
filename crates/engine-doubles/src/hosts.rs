@@ -9,7 +9,18 @@ use std::path::Path;
 
 const NO_HOST: &str = "no Agent SDK host runs in this test";
 
-pub struct NoHosts;
+/// Hosts that run nothing, except the groups a test says its nodes' hosts have.
+#[derive(Default)]
+pub struct NoHosts {
+    groups: std::sync::Mutex<BTreeMap<AgentId, i32>>,
+}
+
+impl NoHosts {
+    /// The process group of the host of each node, from now on.
+    pub fn set_node_groups(&self, groups: &[(&str, i32)]) {
+        *self.groups.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = groups.iter().map(|(agent, group)| (AgentId((*agent).to_owned()), *group)).collect();
+    }
+}
 
 impl SdkHosts for NoHosts {
     fn owns(&self, _: &dyn Runtime, _: &AgentId) -> bool {
@@ -17,6 +28,9 @@ impl SdkHosts for NoHosts {
     }
     fn node_footprints(&self, _: &dyn Runtime) -> std::io::Result<BTreeMap<AgentId, u64>> {
         Ok(BTreeMap::new())
+    }
+    fn node_groups(&self, _: &dyn Runtime) -> BTreeMap<AgentId, i32> {
+        self.groups.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
     }
     fn stop(&self, _: &dyn Runtime, _: &AgentId) -> Result<(), Failed> {
         Ok(())

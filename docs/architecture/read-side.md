@@ -1,6 +1,6 @@
 # Read side: how screens read the domain
 
-The rules at the end are also in `AGENTS.md`.
+The rules at the end are also in `docs/agents/code.md`.
 
 ## The shape in one paragraph
 
@@ -47,6 +47,10 @@ calls with the previous snapshot). The state keeps its tasks, cards, requests an
   PRs, its lifecycle and what holds it back are as they were (`Builder::kept`), and so is the
   reading of a node whose agent and tasks all are (`Builder::node_kept`). Open work is read again
   each time: it is what changes.
+- The rules, the slots and the counts do not walk the ended tasks. The state keeps which tasks are
+  open, or ended with something left to settle, and which requests are open (`OpenWork`), and a
+  command reads those and what it wrote. A state that cannot tell what changed since reads every
+  task. Every command run in a test checks that what it kept is what a look at every task finds.
 - What the schedule says of tasks and nodes is one shared value, replaced only when the schedule is.
 
 `assert_index_matches` also builds the index on the one it checked last and requires it to equal
@@ -61,7 +65,7 @@ Relations, by id:
 | `tasks_of_request` | the tasks of each request |
 | `task_of_node`, `node(..).tasks`, `node(..).all_tasks` | the task a node works for (its latest open one, else its latest), its non-archived tasks, every task it had |
 | `cards_of_task`, `cards_of_node`, `cards_of_pr`, `cards_of_document_revision` | the cards of each task, node, PR and document revision |
-| `blocked_by`, `blocks` | what holds each delivery back (open cards in front of it, then the upstream delivery of its stack), and which deliveries each open card holds back |
+| `blocked_by`, `blocks` | what holds each delivery back (the open cards in front of it), and which deliveries each open card holds back |
 | `task(..).open_blockers`, `task(..).open_dependencies` | the open tasks that hold a task back, and those it still waits for |
 | `reviewers`, `dependents`, `prs_of_task` | the tasks that review a task, those that depend on it, the PRs it registered |
 | `group_members`, `group_complete` | questions asked together |

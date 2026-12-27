@@ -1,3 +1,4 @@
+// implements: spec-cli
 //! The versions of a repository that git keeps, read from its objects without checking them out.
 use std::cell::RefCell;
 use std::collections::HashMap;

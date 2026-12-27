@@ -10,6 +10,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::allow_always::{self, Direction, Part, Word};
 
+/// The tools that run a terminal command: Claude Code's `Bash`, and agy's `run_command`, whose card
+/// carries the command where Claude's does.
+pub const COMMAND_TOOLS: &[&str] = &[allow_always::TOOL, "run_command"];
+
 /// The temporary folders the sandbox's scripts make for their sockets and binaries.
 const SANDBOX_TEMPORARY: &[&str] = &["asb.", "alondra-sbx-"];
 
@@ -117,7 +121,7 @@ pub fn assess(prompt: &Prompt, folders: &[PathBuf]) -> AllowForTask {
 
 fn assess_folders(prompt: &Prompt, folders: &[PathBuf]) -> AllowForTask {
     let refused = |why: NotForTask, part: &str| AllowForTask::Refused { why, part: part.to_owned(), cwd: String::new() };
-    if prompt.tool != Some(allow_always::TOOL) {
+    if !prompt.tool.is_some_and(|tool| COMMAND_TOOLS.contains(&tool)) {
         return refused(NotForTask::NotCommand, "");
     }
     if prompt.persistent_refused {

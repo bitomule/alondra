@@ -4,11 +4,11 @@
   "view": "task",
   "key": "task:t-651c38484cd2f34e74d5107ba05f7f15",
   "client": "mac",
-  "version": "veac2e865517d6dfa",
+  "version": "ve0d7230ae35a17b8",
   "cursor": "cursor-1",
   "title": "Restore the native review experience",
   "status": {
-    "version": "v959c14ee1b52c030",
+    "version": "vdf605cd37542c318",
     "summary": "2 preguntas · 3 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -49,17 +49,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 1
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],
@@ -485,6 +480,10 @@
             {
               "label": "Proyecto",
               "value": "Demo Garden"
+            },
+            {
+              "label": "Modelo",
+              "value": "Claude"
             },
             {
               "label": "Cuenta de Claude",

@@ -1,7 +1,7 @@
+// implements: antigravity
 //! Antigravity nodes as the tests here configure them: the daemon's own owner of the node on a
 //! runtime of doubles, with every Antigravity host played by the Antigravity host model of
-//! `provider-antigravity`, which sends what the real host sends (the host contract of
-//! `legacy.host-contract`).
+//! `provider-antigravity`, which sends what the real host sends, as the host contract checks.
 use alondra_antigravity_host_model::AntigravityModel;
 use alondra_claude_host_model::ClaudeModel;
 use alondra_core::accounts::{AccountChange, AccountId, AccountKey, AccountsConfig, AntigravityStatus, Provider};
@@ -42,6 +42,9 @@ pub struct Slice {
     restarted: Mutex<Vec<Arc<DomainRuntime>>>,
     _state: Directory,
     pub home: Directory,
+    /// The first start of agy whose Alondra tools tell the daemon they started: the first, unless
+    /// the test says the organization keeps them from starting.
+    pub tools_from: std::sync::atomic::AtomicUsize,
 }
 
 impl Drop for Slice {
@@ -78,6 +81,10 @@ pub fn lifecycle(domain: &dyn alondra_engine_ports::Runtime) -> alondra_domain::
 impl Slice {
     /// A daemon whose task is configured to run on `account`, signed in with `access`.
     pub fn new(account: &AccountId, access: Access) -> Self {
+        Self::with_request(account, access, "Write the release notes")
+    }
+
+    pub fn with_request(account: &AccountId, access: Access, request: &str) -> Self {
         let home = Directory::new();
         std::fs::DirBuilder::new().mode(0o700).create(&home).unwrap();
         let (worktree, plugin) = (home.join("worktree"), home.join("plugin"));
@@ -100,9 +107,9 @@ impl Slice {
         }
         std::fs::write(home.join("antigravity-backend.json"), serde_json::to_vec(&antigravity).unwrap()).unwrap();
         domain.enable_sdk(backend.clone());
-        let slice = Self { domain, backend, worktree, plugin, model, claude, hosts, restarted: Mutex::default(), _state: state, home };
+        let slice = Self { domain, backend, worktree, plugin, model, claude, hosts, restarted: Mutex::default(), _state: state, home, tools_from: 1.into() };
         let orchestrator = Actor::Orchestrator { generation: 0 };
-        slice.run(&orchestrator, "request", Command::CreateRequest { request_id: "antigravity-request".into(), body: "Write the release notes".into(), auto_merge: false, maintenance: false, message: false });
+        slice.run(&orchestrator, "request", Command::CreateRequest { request_id: "antigravity-request".into(), body: request.into(), auto_merge: false, maintenance: false, message: false });
         slice.run(&orchestrator, "title", Command::TitleRequest { request_id: "antigravity-request".into(), title: "Release notes".into() });
         slice.run(&orchestrator, "task", Command::CreateTask {
             priority: Default::default(), plan_items: None, continues: None, task_id: TASK.into(), request_id: "antigravity-request".into(),
@@ -172,7 +179,23 @@ impl Slice {
             prompt: INPUT.into(), plugin: self.plugin.clone(), options, model: None, account: account.clone(),
         }).unwrap();
         driver.replaced_with(self.plugin.clone());
+        self.hear_tools(&self.domain);
         driver
+    }
+
+    /// Gives the daemon the notice Alondra's MCP server gives as agy starts it, which no server
+    /// runs to give here.
+    pub fn hear_tools(&self, domain: &DomainRuntime) {
+        if self.model.starts().len() >= self.tools_from.load(std::sync::atomic::Ordering::SeqCst) && domain.state().unwrap().awaits_tools(&TASK.into()) {
+            self.tools_started(domain);
+        }
+    }
+
+    /// Alondra's MCP server of the task's agy tells the daemon it started.
+    pub fn tools_started(&self, domain: &DomainRuntime) {
+        let state = domain.state().unwrap();
+        let generation = state.tasks[&TaskId::from(TASK)].node_tools.expect("the task waits to hear of its tools").generation;
+        domain.execute_fixture(&system(), envelope(&state, &format!("tools-started-{}", state.revision), Command::RecordToolsStarted { task_id: TASK.into(), generation })).unwrap();
     }
 
     /// A second daemon on the same home, store and hosts, as one that started after the first.
@@ -191,6 +214,7 @@ impl Slice {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
         while !done(self, driver) {
             self.stuck_after(deadline);
+            self.hear_tools(&self.domain);
             if driver.pending_permits() > 0 { driver.step(&|| false).unwrap(); } else { driver.step(&|| true).unwrap(); }
         }
     }
@@ -201,6 +225,7 @@ impl Slice {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
         while driver.pending_permits() > 0 || driver.waits_for_host() {
             self.stuck_after(deadline);
+            self.hear_tools(&self.domain);
             if driver.pending_permits() > 0 { driver.step(&|| false).unwrap(); } else { driver.observe_written().unwrap(); }
         }
     }

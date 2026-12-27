@@ -1,3 +1,4 @@
+// implements: phone-connection
 /// Whether the paired Mac is answering this device right now: the one value every connection
 /// indicator in the apps derives from. Whether a screen has saved data to show is the screen's
 /// business; this only says whether that data is live.
@@ -42,6 +43,9 @@ public struct ConnectionMachine: Equatable, Sendable {
         case transportLost
         /// The transport is connected to the Mac again.
         case transportRecovered(ConnectionRoute)
+        /// The app let its connection go in the background: nothing failed, and nothing asked
+        /// before says whether the Mac answers now.
+        case released
         case networkLost
         case networkBack
         case retrying
@@ -82,6 +86,10 @@ public struct ConnectionMachine: Equatable, Sendable {
         case .transportLost:
             guard state.isConnected else { return }
             withheld = .macNotAnswering
+            state = .connecting
+        case .released:
+            guard !state.isUnreachable else { return }
+            startFresh()
             state = .connecting
         case .networkLost:
             startFresh()

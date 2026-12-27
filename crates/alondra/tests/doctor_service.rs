@@ -18,6 +18,14 @@ use serde_json::Value;
 
 const LABEL: &str = "dev.alondra.alondrad";
 
+/// A wait that ends as soon as what it waits for happens: a test whose daemon does start or leave
+/// gives the doctor time to spare, so a Mac busy with other tests cannot end it first.
+const PATIENT: &str = "120";
+/// A wait for a daemon that never comes: the test ends when it runs out, so it is short.
+const GIVEN_UP: &str = "6";
+/// A wait for a daemon that ignores the signal to leave: it never does, however long it is.
+const IGNORED: &str = "1";
+
 const LAUNCHCTL: &str = r#"
 echo "$*" >> "$STATE/launchctl.log"
 case "$1" in
@@ -62,6 +70,8 @@ struct Mac {
     root: test_support::Directory,
     port: u16,
     children: std::cell::RefCell<Vec<Child>>,
+    daemon_wait: std::cell::Cell<&'static str>,
+    leave_wait: std::cell::Cell<&'static str>,
 }
 
 impl Mac {
@@ -75,7 +85,7 @@ impl Mac {
         script(&root.join("tools/launchctl"), LAUNCHCTL);
         script(&root.join("tools/sfltool"), SFLTOOL);
         let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-        let mac = Self { root, port, children: Default::default() };
+        let mac = Self { root, port, children: Default::default(), daemon_wait: PATIENT.into(), leave_wait: PATIENT.into() };
         mac.set_installed("0.3.20");
         mac
     }
@@ -114,7 +124,8 @@ impl Mac {
             .env("ALONDRA_PORT", self.port.to_string())
             .env("ALONDRA_BIN", self.root.join("bin"))
             .env("ALONDRA_LANG", "en")
-            .env("ALONDRA_SERVICE_WAIT_SECS", "6")
+            .env("ALONDRA_SERVICE_WAIT_SECS", self.daemon_wait.get())
+            .env("ALONDRA_SERVICE_LEAVE_SECS", self.leave_wait.get())
             .env("FORCE_DEV_INSTALL", "1")
             .env("STATE", self.state())
             .env("LABEL", LABEL)
@@ -282,6 +293,7 @@ fn a_binary_that_fails_its_startup_check_is_not_run_and_the_reason_is_said() {
 #[test]
 fn fix_fails_when_the_restarted_service_answers_with_another_version() {
     let mac = Mac::new();
+    mac.daemon_wait.set(GIVEN_UP);
     mac.installed_service("0.3.19", &["--after-usr1", "0.3.19"]);
     mac.set_installed("0.3.20");
 
@@ -293,6 +305,7 @@ fn fix_fails_when_the_restarted_service_answers_with_another_version() {
 #[test]
 fn fix_fails_when_the_restarted_service_is_not_run_by_launchd() {
     let mac = Mac::new();
+    mac.daemon_wait.set(GIVEN_UP);
     mac.installed_service("0.3.19", &["--after-usr1", "0.3.20", "--successor-unsupervised"]);
     mac.set_installed("0.3.20");
 
@@ -353,6 +366,7 @@ fn a_holder_that_ignores_sigusr1_is_ended_so_the_service_takes_the_home() {
     with_a_service_file(&mac);
     mac.set_installed("0.3.20");
     mac.launches("0.3.20", &[]);
+    mac.leave_wait.set(IGNORED);
     let holder = mac.daemon("0.3.19", &["--silent", "--ignore-usr1"]);
 
     let (output, after) = mac.doctor(&["--fix", "--yes"]);

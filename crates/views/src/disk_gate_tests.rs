@@ -35,21 +35,21 @@ fn reads(state: &DomainState, live: &LiveSnapshot, lang: Lang, line: &str) {
     }
 }
 
-// spec: disk-gate.waiting-reason/line-names-three
+// spec: disk-gate/waiting-reason/line-names-three [unit]
 #[test]
 fn the_line_of_a_task_the_disk_holds_names_the_three_that_reserve_most() {
     let (state, live) = four_reserve();
     reads(&state, &live, Lang::En, "1st of 1 · Disk · 12.0 GB free of 18.0 GB needed · reserved by “Alpha” 4.0 GB, “Beta” 3.0 GB, “Gamma” 2.0 GB and 1 more");
 }
 
-// spec: disk-gate.waiting-reason/line-names-three-spanish
+// spec: disk-gate/waiting-reason/line-names-three-spanish [unit]
 #[test]
 fn the_line_of_a_task_the_disk_holds_names_the_three_that_reserve_most_in_spanish() {
     let (state, live) = four_reserve();
     reads(&state, &live, Lang::Es, "1.º de 1 · Disco · 12,0 GB libres de 18,0 GB necesarios · reservado por «Alpha» 4,0 GB, «Beta» 3,0 GB, «Gamma» 2,0 GB y 1 más");
 }
 
-// spec: disk-gate.waiting-reason/nothing-else-reserves
+// spec: disk-gate/waiting-reason/nothing-else-reserves [unit]
 #[test]
 fn with_nothing_else_reserving_the_line_names_no_task() {
     let (state, live) = echo_waits(4 * GB, 5 * GB, vec![]);
@@ -80,14 +80,14 @@ fn echo_waits_for_a_build_disk() -> (DomainState, LiveSnapshot) {
     (state, live)
 }
 
-// spec: disk-gate.build-volume-shown/line-names-volume-and-folder
+// spec: disk-gate/build-volume-shown/line-names-volume-and-folder [unit]
 #[test]
 fn the_line_of_a_task_a_build_disk_holds_names_the_disk_and_the_way_to_it() {
     let (state, live) = echo_waits_for_a_build_disk();
     reads(&state, &live, Lang::En, "1st of 1 · Disk “Build” · 32 MB free of 5.0 GB needed · reached through ~/code/app/bazel-out");
 }
 
-// spec: disk-gate.build-volume-shown/line-names-volume-and-folder-spanish
+// spec: disk-gate/build-volume-shown/line-names-volume-and-folder-spanish [unit]
 #[test]
 fn the_line_of_a_task_a_build_disk_holds_names_the_disk_and_the_way_to_it_in_spanish() {
     let (state, live) = echo_waits_for_a_build_disk();

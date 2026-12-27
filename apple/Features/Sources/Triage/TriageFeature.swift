@@ -1,3 +1,4 @@
+// implements: phone-connection
 import AlondraContract
 import AlondraFeed
 import ComposableArchitecture
@@ -201,7 +202,7 @@ public struct TriageFeature: Sendable {
                 })
             case .focus(let id):
                 state.focusedID = id
-                state.screen = ScreenFeature.State(key: .focusedHome(id))
+                let shown = Self.show(.focusedHome(id), in: &state)
                 state.orderedIDs = []
                 state.index = 0
                 state.arrivals = []
@@ -209,10 +210,9 @@ public struct TriageFeature: Sendable {
                 let optimistic = state.optimistic
                 discardCards(&state) { !optimistic.isSending($0) }
                 state.newerQueueWaiting = false
-                return .send(.screen(.task))
+                return shown
             case .screen(.missing) where state.screen.key != .home:
-                state.screen = ScreenFeature.State(key: .home)
-                return .send(.screen(.task))
+                return Self.show(.home, in: &state)
             case .screen(.loaded(let document)):
                 guard document.key == state.screen.key.rawValue else { return .none }
                 state.optimistic.reconcile(document.version, dataEpoch: document.dataEpoch)
@@ -463,7 +463,7 @@ public struct TriageFeature: Sendable {
     /// goes on being delivered without showing anything.
     private func confirmationTimer(_ id: String) -> Effect<Action> {
         .run { [viewsClient] send in
-            guard await viewsClient.waitUntilUnreachable(), !Task.isCancelled else { return }
+            guard await viewsClient.waitUntilOverdue(), !Task.isCancelled else { return }
             await send(.answerOverdue(id))
         }
         .cancellable(id: CancelID.confirmation(id), cancelInFlight: true)
@@ -475,6 +475,13 @@ public struct TriageFeature: Sendable {
             await send(.stampElapsed)
         }
         .cancellable(id: CancelID.stamp, cancelInFlight: true)
+    }
+
+    /// Shows another queue, and no longer follows the one it replaces.
+    private static func show(_ key: ViewKey, in state: inout State) -> Effect<Action> {
+        let replaced = state.screen.key
+        state.screen = ScreenFeature.State(key: key)
+        return .concatenate(ScreenFeature.stopObserving(replaced).map(Action.screen), .send(.screen(.task)))
     }
 
     private func settle() -> Effect<Action> {

@@ -6,7 +6,7 @@ Feature: The summary of a delivery comes before its specs
   of its pull request), then the section "Specs", then the points of the approved
   plan, then the rest as before.
 
-  @id:summary-before-specs
+  @id:summary-before-specs @unit
   Scenario Outline: Sections of a final delivery
     Given a task with approved specs whose final delivery "i-3" says "## Qué cambia para ti" <with>
     And whose validation shows 26 scenarios

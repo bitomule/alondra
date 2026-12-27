@@ -1,3 +1,4 @@
+// implements: task-flow
 //! A node of the Agent SDK is what its task's lifecycle says: every reader (the orchestrator's
 //! `node` and `tasks_in_progress`, the screens and the gate) counts its task the same, its phase
 //! never moves, and a pause the gate holds it in lives in its task's lifecycle.
@@ -82,18 +83,18 @@ fn a_task_reopened_with_its_sdk_node_kept_by_the_user_waits_for_a_new_execution_
     assert_aggregate_rules(&s);
 }
 
-/// A cancelled task has nothing left to go on with: the card that asked how it goes on after its
-/// host ended closes with the cancel, instead of asking the user about a task that no longer runs.
+/// A cancelled task has nothing left to go on with: the case its ended host left for the
+/// orchestrator closes with the cancel, instead of asking about a task that no longer runs.
 #[test]
-fn cancelling_a_task_closes_the_card_that_asks_how_it_goes_on_after_its_host_ended() {
+fn cancelling_a_task_closes_the_case_its_ended_host_left() {
     let mut s = three_tasks();
     for (n, act) in [Act::HostEnded, Act::Task(Step::TakeInput), Act::Task(Step::Cancel(2)), Act::Task(Step::NodeEnded(2))].iter().enumerate() {
         perform(&mut s, act, n);
     }
     assert_eq!(s.tasks[&TaskId::from(SDK)].state, TaskState::Cancelled);
-    let cards: Vec<(InteractionId, bool)> = s.interactions.values().filter(|i| i.id.0.starts_with(SESSION_ENDED_PREFIX)).map(|i| (i.id.clone(), i.withdrawn)).collect();
-    assert!(!cards.is_empty(), "the host's end asked how the task goes on");
-    assert!(cards.iter().all(|(_, withdrawn)| *withdrawn), "a card still asks about the cancelled task: {cards:?}");
+    let cards: Vec<(InteractionId, bool)> = s.interactions.values().filter(|i| i.id.0.starts_with(STALLED_PREFIX)).map(|i| (i.id.clone(), i.withdrawn)).collect();
+    assert!(!cards.is_empty(), "the host's end left a case");
+    assert!(cards.iter().all(|(_, withdrawn)| *withdrawn), "a case still asks about the cancelled task: {cards:?}");
 }
 
 #[derive(Clone, Debug)]
@@ -108,6 +109,10 @@ pub(super) enum Act {
     Interrupt,
     /// The user sends the delivery back.
     SendBack,
+    /// Codex cuts the turn by itself: unexplained, its reviewer, or a failure that passes.
+    Cut(u8),
+    /// The clock looks at the waits after failures that pass a minute later.
+    RetryDue,
 }
 
 pub(super) fn act() -> impl Strategy<Value = Act> {
@@ -120,6 +125,8 @@ pub(super) fn act() -> impl Strategy<Value = Act> {
         1 => Just(Act::HostEnded),
         1 => Just(Act::Interrupt),
         1 => Just(Act::SendBack),
+        2 => (0u8..3).prop_map(Act::Cut),
+        1 => Just(Act::RetryDue),
     ]
 }
 
@@ -151,9 +158,23 @@ pub(super) fn perform(s: &mut DomainState, act: &Act, n: usize) {
         }
         Act::HostEnded => {
             let Ok(generation) = s.lifecycle_of(&SDK.into()).map(|lifecycle| lifecycle.generation()) else { return };
-            exec(s, Actor::System, Command::RecordHostEnded { task_id: SDK.into(), generation, resumes: false, by_alondra: false, ended_work: vec![] }).map(drop)
+            exec(s, Actor::System, Command::RecordHostEnded { task_id: SDK.into(), generation, resumes: false, by_alondra: false, ended_work: vec![], end: None }).map(drop)
         }
         Act::Interrupt => exec(s, Actor::System, Command::InterruptTurn { agent_id: NODE.into() }).map(drop),
+        Act::Cut(kind) => {
+            let Ok(generation) = s.lifecycle_of(&SDK.into()).map(|lifecycle| lifecycle.generation()) else { return };
+            let turn = s.lifecycle_journal[&TaskId::from(SDK)].iter().rev().find_map(|record| match record {
+                LifecycleRecord::TurnStarted { turn, .. } => Some(turn.clone()),
+                _ => None,
+            }).unwrap_or_else(|| "turn-none".into());
+            let cut = match kind {
+                0 => NativeCut::Unexplained,
+                1 => NativeCut::Reviewer { denied: vec!["make deploy".into()] },
+                _ => NativeCut::Transient { code: "serverOverloaded".into() },
+            };
+            exec(s, Actor::System, Command::RecordNativeCut { task_id: SDK.into(), generation, turn, cut, at }).map(drop)
+        }
+        Act::RetryDue => exec(s, Actor::System, Command::RetryNativeTurns { now: at + 60_000 }).map(drop),
     };
 }
 
@@ -179,14 +200,14 @@ fn agree(s: &DomainState) -> Result<(), String> {
         return Err(format!("the orchestrator's node reads {node:?}, the task says {live:?}"));
     }
     let slot = s.slots().contains(&agent);
-    if slot != (task.agent_id.as_ref() == Some(&agent) && !task.state.terminal() && task_holds_slot(&s, &task.id)) {
+    if slot != (task.agent_id.as_ref() == Some(&agent) && !task.state.terminal() && task_holds_slot(s, &task.id)) {
         return Err(format!("the gate counts a slot ({slot}) its task does not ({live:?})"));
     }
     let delivered_turn = matches!(&live, Some(LiveState::WaitingUser(cards)) if cards.iter().all(|card| task.final_presentation.as_ref() == Some(card)));
-    if slot && !matches!(live, Some(LiveState::Working(_))) && !delivered_turn {
+    if slot && !matches!(live, Some(LiveState::Working(_) | LiveState::WaitingCapacity(Capacity::Gate))) && !delivered_turn && !s.delivers_an_answer(&task.id) {
         return Err(format!("a node with a slot is {live:?}"));
     }
-    if slot && s.node_waits_on_user(&agent) {
+    if slot && s.node_waits_on_user(&agent) && !s.delivers_an_answer(&task.id) {
         return Err(format!("a node that waits on the user holds a slot ({live:?})"));
     }
     let open_pause_cards: Vec<InteractionId> = s.interactions.values().filter(|i| s.node_pause_card(&i.id) && s.open(i)).map(|i| i.id.clone()).collect();
@@ -344,7 +365,7 @@ fn a_disk_pause_the_node_rested_through_ends_by_telling_it_to_carry_on_in_the_sa
                 }
                 if host_ended {
                     let generation = s.lifecycle_of(&SDK.into()).unwrap().generation();
-                    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: SDK.into(), generation, resumes: false, by_alondra: false, ended_work: vec![] });
+                    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: SDK.into(), generation, resumes: false, by_alondra: false, ended_work: vec![], end: None });
                 }
                 let lifecycle = s.lifecycle_of(&SDK.into()).unwrap();
                 let card = s.lifecycle_journal[&TaskId::from(SDK)].iter().rev().find_map(|record| match record {

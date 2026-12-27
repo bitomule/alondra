@@ -1,3 +1,4 @@
+// implements: account-usage
 //! The usage readout in the terminal: its mark in the header and the screen `u` opens
 //! (`specs/account-usage/`).
 

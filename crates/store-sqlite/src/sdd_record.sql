@@ -1,3 +1,4 @@
+-- implements: sdd-record
 -- Created on every open. The record of an ended task, which no pruning touches: it is written
 -- when the task ends, rewritten when it ends again, and read by `alondra metrics specs`. A figure
 -- Alondra did not have stays NULL.

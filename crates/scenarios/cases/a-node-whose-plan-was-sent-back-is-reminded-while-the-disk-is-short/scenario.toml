@@ -1,0 +1,97 @@
+# implements: task-flow/stall
+name = "the user sends a plan back with changes, the node ends its turn with no new plan and no question while the disk is short: Alondra tells it at once to present the plan again or ask, and the task never reads as waiting for the disk"
+max_virtual = "1h"
+
+[[step]]
+do = "request"
+text = "Write the release notes"
+task = "t1"
+title = "Write the release notes"
+
+[[step]]
+do = "disk"
+usable = 100.0
+free = 100.0
+project = "app"
+peaks = [2.0, 5.0, 5.0]
+
+[[step]]
+do = "node"
+task = "t1"
+
+[[step]]
+do = "plan"
+task = "t1"
+request = "plan"
+plan = "# Write the release notes\n\n- [ ] List what changed since the last release"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "disk"
+usable = 6.0
+free = 6.0
+project = "app"
+peaks = [2.0, 5.0, 5.0]
+
+[[step]]
+do = "press"
+presentation = "decision-t1-1-6"
+action = "changes"
+text = "Write the plan to a file so someone else can review it"
+screen = "home"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "told-to-present-it-again"
+screens = ["tasks", "task:t1"]
+
+[[step.expect]]
+check = "node_told"
+text = "The user sent your plan back with changes and has no new one in front of them"
+times = 1
+
+[[step.expect]]
+check = "node_told"
+text = "The disk has less room than one more build needs"
+times = 1
+
+[[step.expect]]
+check = "view_shows"
+screen = "tasks"
+text = "waits for room on the disk"
+present = false
+
+[[step]]
+do = "plan"
+task = "t1"
+request = "plan-again"
+plan = "# Write the release notes\n\n- [ ] List what changed since the last release\n- [ ] Write the plan to a file"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "the-new-plan-waits-for-the-user"
+
+[[step.expect]]
+check = "answered"
+task = "t1"
+request = "plan-again"
+answer = "none"

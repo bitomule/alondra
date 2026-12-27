@@ -1,3 +1,4 @@
+// implements: github-reads
 import Foundation
 
 /// Wire models for the server-rendered views protocol. Keep these DTOs independent
@@ -148,11 +149,14 @@ public struct ViewStatus: Codable, Equatable, Sendable {
     public let usageExhausted: UsageExhausted?
     /// New work waits because no Claude account has a session: the line to show, written by the daemon.
     public let sessionWait: Notice?
+    /// GitHub holds the daemon's reads until the time the line names: the line to show, written by the daemon.
+    public let githubLimit: Notice?
     enum CodingKeys: String, CodingKey {
         case version, summary, badge, counts, gauges, orchestrator, update
         case summaryParts = "summary_parts"
         case usageExhausted = "usage_exhausted"
         case sessionWait = "session_wait"
+        case githubLimit = "github_limit"
     }
 }
 /// Claude usage has run out. `scope` is "this_mac" while only the Mac that served the view is known,
@@ -250,7 +254,7 @@ public struct More: Codable, Equatable, Sendable { public let key: String; publi
 /// `Item` is internally tagged by the wire's `type` property.
 public enum ViewItem: Codable, Equatable, Sendable {
     case card(Card), row(Row), markdown(Markdown), contentRef(ContentRef), facts(Facts), checks(Checks), timeline(Timeline), form(Form), notice(Notice), actions(ActionBar)
-    case specSheet(SpecSheet), decisionSheet(DecisionSheet)
+    case specSheet(SpecSheet), decisionSheet(DecisionSheet), specMap(SpecMap)
     /// A kind of item a newer daemon sent: the app asks to be updated to see it.
     case unsupported
     private enum TagKeys: String, CodingKey { case type }
@@ -270,6 +274,7 @@ public enum ViewItem: Codable, Equatable, Sendable {
         case "actions": self = .actions(try ActionBar(from: decoder))
         case "spec_sheet": self = .specSheet(try SpecSheet(from: decoder))
         case "decision_sheet": self = .decisionSheet(try DecisionSheet(from: decoder))
+        case "spec_map": self = .specMap(try SpecMap(from: decoder))
         default: self = .unsupported
         }
     }
@@ -288,6 +293,7 @@ public enum ViewItem: Codable, Equatable, Sendable {
         case let .actions(value): try tag.encode("actions", forKey: .type); try value.encode(to: encoder)
         case let .specSheet(value): try tag.encode("spec_sheet", forKey: .type); try value.encode(to: encoder)
         case let .decisionSheet(value): try tag.encode("decision_sheet", forKey: .type); try value.encode(to: encoder)
+        case let .specMap(value): try tag.encode("spec_map", forKey: .type); try value.encode(to: encoder)
         case .unsupported: try tag.encode("unsupported", forKey: .type)
         }
     }
@@ -568,7 +574,12 @@ public struct Action: Codable, Equatable, Sendable {
 }
 public struct ActionOption: Codable, Equatable, Sendable { public let id: String; public let label: String; public let description: String?; public let style: Style; public let input: Input; public let key: String? }
 public struct CommentSpec: Codable, Equatable, Sendable { public let kind: CommentKind }
-public struct Confirm: Codable, Equatable, Sendable { public let title: String; public let message: String; public let button: String; public let cancel: String? }
+public struct Confirm: Codable, Equatable, Sendable {
+    public let title: String; public let message: String; public let button: String; public let cancel: String?
+    public init(title: String, message: String, button: String, cancel: String? = nil) {
+        self.title = title; self.message = message; self.button = button; self.cancel = cancel
+    }
+}
 public struct Condition: Codable, Equatable, Sendable {
     public let field: String
     public let equals: JSONValue?

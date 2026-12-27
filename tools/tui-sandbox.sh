@@ -1,4 +1,5 @@
 #!/bin/sh
+# implements: tui-images
 # Usage: tools/tui-sandbox.sh <alondrad> <alondra> <alondra-relay> <alondra-sandbox>
 #        tools/tui-sandbox.sh --stop
 # The TUI to review a change by hand: a fresh one-Mac sandbox with the fakes (tools/e2e-sandbox.sh),

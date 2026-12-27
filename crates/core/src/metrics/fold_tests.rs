@@ -103,7 +103,7 @@ fn validated(rounds: Vec<RoundFacts>) -> TaskFacts {
     TaskFacts { history: history(&[(0, "running"), (10, "done")]), validation: Some(rounds), ..TaskFacts::default() }
 }
 
-// spec: metrics-report.validation-rounds/sent-back-per-task
+// spec: metrics-report/validation-rounds/sent-back-per-task [unit]
 #[test]
 fn only_the_rounds_its_validator_failed_count_as_sent_back() {
     let tasks = [
@@ -120,7 +120,7 @@ fn only_the_rounds_its_validator_failed_count_as_sent_back() {
     assert_eq!(fold_task(&unread).unwrap().validation, None, "what could not be read stays unknown");
 }
 
-// spec: metrics-report.validation-rounds/share-with-a-failing-suite
+// spec: metrics-report/validation-rounds/share-with-a-failing-suite [unit]
 #[test]
 fn a_round_sent_back_with_a_failing_suite_counts_only_when_it_was_sent_back() {
     let rounds = [sent_back(true, &[]), sent_back(false, &["billing.refunds/full"]), not_sent_back(true, &[]), sent_back(true, &["billing.refunds/full"])];
@@ -128,7 +128,7 @@ fn a_round_sent_back_with_a_failing_suite_counts_only_when_it_was_sent_back() {
     assert_eq!((counts.sent_back, counts.sent_back_failing_suite), (3, 2));
 }
 
-// spec: metrics-report.validation-rounds/scenarios-failed-twice
+// spec: metrics-report/validation-rounds/scenarios-failed-twice [unit]
 #[test]
 fn a_scenario_unmet_in_two_rounds_sent_back_of_the_same_task_failed_twice() {
     let first = validation_counts(&[sent_back(false, &["billing.refunds/full", "billing.partial/part"]), sent_back(false, &["billing.refunds/full"])]);

@@ -1,9 +1,11 @@
+// implements: relay
 //! The operator API: how an account service beside the relay removes devices and accounts,
 //! reads which devices an account holds, and ends pushes of finished sign-in sessions. It is
 //! served on its own listener, never the public one, behind a bearer token. With an account
 //! source configured, the relay also reads the complete list of removals from it on start,
 //! after a gap in their numbers, and periodically. `docs/architecture/relay-operator-api.md`
 //! is the contract.
+// implements: relay
 
 use crate::auth::{Removal, RemovalsApplied};
 use crate::{Server, error};
@@ -28,12 +30,14 @@ const SOURCE_TIMEOUT: Duration = Duration::from_secs(10);
 const SOURCE_PERIOD: Duration = Duration::from_secs(10 * 60);
 const SOURCE_RETRY_MIN: Duration = Duration::from_secs(2);
 const SOURCE_RETRY_MAX: Duration = Duration::from_secs(60);
+const GENERATION_HEADER: &str = "Alondra-Registry-Generation";
 
 #[derive(Default)]
 pub struct Operator {
     token: Option<String>,
     source: Option<reqwest::Url>,
-    pub(crate) gap: Notify,
+    /// Wakes `follow_source` to read the list, and report the registry's generation, now.
+    pub(crate) reread: Notify,
 }
 
 impl Operator {
@@ -57,7 +61,7 @@ impl Operator {
             source.is_none() || token.is_some(),
             "ALONDRA_ACCOUNT_SOURCE_URL needs ALONDRA_OPERATOR_TOKEN_FILE"
         );
-        Ok(Self { token, source, gap: Notify::new() })
+        Ok(Self { token, source, reread: Notify::new() })
     }
 
     pub fn has_token(&self) -> bool {
@@ -89,6 +93,8 @@ pub fn router(server: Arc<Server>) -> Router {
     Router::new()
         .route("/v1/operator/push-counters", get(push_counters))
         .route("/v1/operator/removals", post(removals))
+        .route("/v1/operator/registry", get(registry_state))
+        .route("/v1/operator/registry/accept", post(accept_registry))
         .route("/v1/operator/owners/{owner}/devices", get(owner_devices))
         .route("/v1/operator/push-sessions", get(push_sessions))
         .route("/v1/operator/push-sessions/ended", post(ended_push_sessions))
@@ -135,6 +141,9 @@ struct NumberedRemoval {
 pub struct RemovalList {
     pub seq: u64,
     pub removals: Vec<Removal>,
+    /// The highest registry generation the source has been told.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub registry_generation: Option<u64>,
 }
 
 async fn removals(State(server): State<Arc<Server>>, Json(batch): Json<RemovalBatch>) -> Response {
@@ -142,19 +151,21 @@ async fn removals(State(server): State<Arc<Server>>, Json(batch): Json<RemovalBa
         return error(StatusCode::BAD_REQUEST, "invalid_removals").into_response();
     }
     let batch: Vec<_> = batch.removals.into_iter().map(|r| (r.seq, r.removal)).collect();
-    let _gate = server.device_gate.write().await;
+    let gate = server.device_gate.write().await;
     match server.auth.apply_removals(&batch) {
         Ok(RemovalsApplied::Through(applied)) => {
-            purge(&server, batch.iter().map(|(_, removal)| removal)).await;
+            let changed = purge(&server, batch.iter().map(|(_, removal)| removal));
+            drop(gate);
+            crate::activity::flush_changed(&server, changed).await;
             (StatusCode::OK, Json(json!({"applied": applied}))).into_response()
         }
         Ok(RemovalsApplied::Gap(applied)) => {
-            server.operator.gap.notify_one();
+            server.operator.reread.notify_one();
             (StatusCode::CONFLICT, Json(json!({"error": "removals_gap", "applied": applied})))
                 .into_response()
         }
         Ok(RemovalsApplied::Behind(applied)) => {
-            server.operator.gap.notify_one();
+            server.operator.reread.notify_one();
             (StatusCode::CONFLICT, Json(json!({"error": "removals_behind", "applied": applied})))
                 .into_response()
         }
@@ -172,8 +183,8 @@ fn valid_removal(removal: &Removal) -> bool {
 }
 
 /// Pairings in progress and Live Activity reports of what was removed go with it. Caller holds
-/// `device_gate` exclusively.
-async fn purge(server: &Server, removals: impl Iterator<Item = &Removal>) {
+/// `device_gate` exclusively, and flushes the returned phones after releasing it.
+fn purge<'a>(server: &Server, removals: impl Iterator<Item = &'a Removal>) -> Vec<String> {
     for removal in removals {
         match removal {
             Removal::Mac { owner, mac_id } => server.pairing.purge_device(owner, "mac", mac_id),
@@ -183,7 +194,7 @@ async fn purge(server: &Server, removals: impl Iterator<Item = &Removal>) {
             Removal::Owner { owner } => server.pairing.purge_owner(owner),
         }
     }
-    crate::activity::after_revocation(server).await;
+    crate::activity::prune_revoked(server)
 }
 
 async fn owner_devices(State(server): State<Arc<Server>>, Path(owner): Path<String>) -> Response {
@@ -255,9 +266,11 @@ pub async fn reconcile_from_source(server: &Server) -> Result<()> {
         .timeout(SOURCE_TIMEOUT)
         .redirect(reqwest::redirect::Policy::none())
         .build()?;
-    let mut response = client
-        .get(source.clone())
-        .bearer_auth(token)
+    let mut request = client.get(source.clone()).bearer_auth(token);
+    if let Some(generation) = server.auth.reported_generation() {
+        request = request.header(GENERATION_HEADER, generation);
+    }
+    let mut response = request
         .send()
         .await?
         .error_for_status()?;
@@ -274,11 +287,12 @@ pub async fn reconcile_from_source(server: &Server) -> Result<()> {
     if !invalid.is_empty() {
         eprintln!("alondra-relay: the account source lists {} removals with an invalid ID; skipped", invalid.len());
     }
-    let _gate = server.device_gate.write().await;
+    let gate = server.device_gate.write().await;
+    server.auth.witness_generation(list.registry_generation)?;
     let changed = server.auth.reconcile_removals(list.seq, &removals)?;
-    if !changed.is_empty() {
-        purge(server, changed.iter()).await;
-    }
+    let phones = if changed.is_empty() { Vec::new() } else { purge(server, changed.iter()) };
+    drop(gate);
+    crate::activity::flush_changed(server, phones).await;
     Ok(())
 }
 
@@ -291,7 +305,7 @@ pub async fn follow_source(server: Arc<Server>) {
                 retry = SOURCE_RETRY_MIN;
                 tokio::select! {
                     _ = tokio::time::sleep(SOURCE_PERIOD) => {}
-                    _ = server.operator.gap.notified() => {}
+                    _ = server.operator.reread.notified() => {}
                 }
             }
             Err(failure) => {
@@ -300,6 +314,22 @@ pub async fn follow_source(server: Arc<Server>) {
                 retry = (retry * 2).min(SOURCE_RETRY_MAX);
             }
         }
+    }
+}
+
+async fn registry_state(State(server): State<Arc<Server>>) -> Response {
+    let (generation, held_behind) = server.auth.registry_generation();
+    Json(json!({"generation": generation, "held_behind": held_behind})).into_response()
+}
+
+async fn accept_registry(State(server): State<Arc<Server>>) -> Response {
+    let _gate = server.device_gate.write().await;
+    match server.auth.accept_registry() {
+        Ok(()) => {
+            server.operator.reread.notify_one();
+            StatusCode::NO_CONTENT.into_response()
+        }
+        Err(_) => error(StatusCode::SERVICE_UNAVAILABLE, "registry_unavailable").into_response(),
     }
 }
 

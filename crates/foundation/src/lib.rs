@@ -9,6 +9,7 @@ pub mod daemon_log;
 pub mod durability;
 pub mod exit;
 pub mod locks;
+pub mod outside;
 pub mod runtime_mutex;
 pub mod save;
 mod execution;

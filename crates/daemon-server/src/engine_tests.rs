@@ -1,9 +1,12 @@
+// implements: delivery-captures/gate
+// implements: worktree-volume
 //! Tests of the engine that go through alondrad's routes, views or delivery. The engine crate
 //! cannot see those, so these run here, on the fixtures the engine's crates expose: on the doubled
 //! hosts the host models play.
 mod acceptance_catalog_tests;
 mod admission_tests;
 mod approval_revocation_tests;
+mod delivery_captures_arrival_tests;
 mod domain_github_tests;
 mod domain_orchestrator_tools_tests;
 mod domain_transport_tests;
@@ -14,6 +17,7 @@ mod orchestrator_inbox_tests;
 mod pauses_tests;
 mod retention_tests;
 mod sdk_owner_tests;
+mod subagent_worktrees_tests;
 mod task_list_tests;
 mod usage_pause_tests;
 

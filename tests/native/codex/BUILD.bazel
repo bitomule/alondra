@@ -1,0 +1,14 @@
+# implements: node-environment/codex-permissions
+load("@aspect_rules_js//js:defs.bzl", "js_test")
+load("//bazel/rules:tree.bzl", "repo_tree")
+
+js_test(
+    name = "permissions_test",
+    entry_point = "permissions.test.mjs",
+    data = ["//agent-host:host_lib", "//agent-host:fake-codex-mcp.py", "//agent-host:node_modules/zod"],
+    no_copy_to_bin = ["//agent-host:fake-codex-mcp.py"],
+    tags = ["manual", "native"],
+    timeout = "short",
+)
+
+repo_tree()

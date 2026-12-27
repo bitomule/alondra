@@ -1,3 +1,4 @@
+# implements: task-close
 # spec: task-close.broken-worktree/released-folder-made-again-by-a-program
 name = "a resting task whose released folder a build made again with only its links gets its worktree back and goes on in the same session with no card"
 max_virtual = "2h"

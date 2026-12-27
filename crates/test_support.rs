@@ -1,3 +1,4 @@
+// implements: task-flow
 #![allow(dead_code)]
 
 use std::ops::Deref;
@@ -169,6 +170,32 @@ pub fn fixture_environment(home: &Path) -> std::collections::BTreeMap<String, St
     ]);
     environment.extend(xcrun_cache());
     environment
+}
+
+/// Runs `git -C dir args` and returns what it printed. Its error names the command, how it ended
+/// and what git said on stderr: a bare exit status cannot tell a git that failed from the
+/// `/usr/bin/git` shim that could not find its developer directory.
+pub fn run_git(dir: &Path, args: &[&str]) -> Result<String, String> {
+    let output = std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .output()
+        .map_err(|error| format!("git {args:?} did not start: {error}"))?;
+    if output.status.success() {
+        return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
+    }
+    Err(format!(
+        "git {args:?} in {} ended with {}: {}",
+        dir.display(),
+        output.status,
+        String::from_utf8_lossy(&output.stderr).trim()
+    ))
+}
+
+/// [`run_git`] for a fixture that cannot go on without it.
+pub fn git(dir: &Path, args: &[&str]) -> String {
+    run_git(dir, args).unwrap_or_else(|error| panic!("{error}"))
 }
 
 /// The longest temporary folder that leaves room for a socket deep inside a fixture.

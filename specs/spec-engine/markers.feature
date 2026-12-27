@@ -6,7 +6,7 @@ Feature: A test declares the scenario it verifies
   lists its tests. The engine looks for markers only in the files a suite
   names as its tests.
 
-  @id:finds-markers-in-comments
+  @id:finds-markers-in-comments @unit
   Scenario Outline: A marker in a comment of the test language
     Given a suite test file with the line "<line>" above a test
     When the project is loaded
@@ -18,7 +18,7 @@ Feature: A test declares the scenario it verifies
       | # spec: billing.refunds/full      |
       |     /// spec: billing.refunds/full |
 
-  @id:names-the-test-under-the-marker
+  @id:names-the-test-under-the-marker @unit
   Scenario Outline: The marker belongs to the next test function
     Given a marker followed, after attribute lines, by "<declaration>"
     When the project is loaded
@@ -33,37 +33,37 @@ Feature: A test declares the scenario it verifies
       | test('refunds in full', async ({ page }) => { | refunds in full |
       | it("refunds in full", () => {   | refunds in full |
 
-  @id:one-test-declares-several-scenarios
+  @id:one-test-declares-several-scenarios @unit
   Scenario: Several markers above one test
     Given two marker lines, for "billing.refunds/full" and "billing.refunds/partial", above one test
     When the project is loaded
     Then both scenarios are declared by that test
 
-  @id:several-tests-declare-one-scenario
+  @id:several-tests-declare-one-scenario @unit
   Scenario: One scenario verified by tests in two files
     Given markers for "billing.refunds/full" in two suite test files
     When the project is loaded
     Then the scenario is declared by both files, in path order
 
-  @id:orphan-marker-is-a-problem
+  @id:orphan-marker-is-a-problem @unit
   Scenario: A marker for a scenario that does not exist
     Given a suite test file with a marker for "billing.refunds/gone" and no such scenario
     When the project is loaded
     Then loading fails with "orphan_marker" naming the test file and the line of the marker
 
-  @id:only-suite-tests-are-searched
+  @id:only-suite-tests-are-searched @unit
   Scenario: A marker outside the files of any suite
     Given a marker for a scenario that does not exist, in a file no suite names as its tests
     When the project is loaded
     Then the project loads and that file is never read
 
-  @id:malformed-marker-is-a-problem
+  @id:malformed-marker-is-a-problem @unit
   Scenario: A marker that does not name a spec and a scenario
     Given a suite test file with the comment "// spec: billing.refunds"
     When the project is loaded
     Then loading fails with "invalid_marker" naming the test file and that line
 
-  @id:test-of-another-component-is-a-problem
+  @id:test-of-another-component-is-a-problem @unit
   Scenario: A test declares a scenario of another component
     Given a marker for a scenario of "accounts" in a test file of a suite of "billing"
     When the project is loaded

@@ -69,6 +69,10 @@ pub enum Turns {
     Answered,
     /// A message, then the turn runs until it is cancelled.
     Held,
+    /// Google refuses the account's key unless it is this one, and agy ends the turn without usage.
+    KeyRefusedUnless(&'static str),
+    /// The quota of the session's model runs out, and agy ends the turn without usage.
+    QuotaSpent { resets_at: i64 },
 }
 
 /// The model itself, shared by whatever starts its hosts and the test that reads them.
@@ -78,6 +82,7 @@ pub struct AntigravityModel(Arc<Shared>);
 struct Shared {
     hosts: Mutex<Vec<Arc<Host>>>,
     turns: Mutex<Turns>,
+    answer: Mutex<Option<String>>,
     forgets_sessions: AtomicBool,
     lacks_system_prompt: AtomicBool,
     activity: AtomicU64,
@@ -93,6 +98,7 @@ impl Default for AntigravityModel {
         Self(Arc::new(Shared {
             hosts: Mutex::default(),
             turns: Mutex::default(),
+            answer: Mutex::default(),
             forgets_sessions: AtomicBool::new(false),
             lacks_system_prompt: AtomicBool::new(false),
             activity: AtomicU64::new(0),
@@ -123,6 +129,11 @@ impl AntigravityModel {
     /// How agy answers the prompts it gets from now on.
     pub fn set_turns(&self, turns: Turns) {
         *lock(&self.0.turns) = turns;
+    }
+
+    /// The text of the answers from now on, instead of the fake agy's own.
+    pub fn set_answer(&self, answer: &str) {
+        *lock(&self.0.answer) = Some(answer.to_owned());
     }
 
     /// agy refuses to resume any session from now on, as it does for one it no longer holds.
@@ -373,6 +384,10 @@ impl<'a> Out<'a> {
 
     fn lacks_system_prompt(&self) -> bool {
         self.model.0.lacks_system_prompt.load(Ordering::SeqCst)
+    }
+
+    fn answer(&self) -> String {
+        lock(&self.model.0.answer).clone().unwrap_or_else(|| ANSWER.to_owned())
     }
 
     fn turns(&self) -> Turns {
@@ -837,11 +852,32 @@ impl Session {
         Self::emit(out, "alondra/promptSent", params, "message", Some(&id));
         match out.turns() {
             Turns::Answered => {
-                self.update(out, json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": ANSWER}}));
+                let answer = out.answer();
+                self.update(out, json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": answer}}));
                 self.prompt_ended(out, "end_turn");
             }
             Turns::Held => self.update(out, json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": WORKING}})),
+            Turns::KeyRefusedUnless(key) => {
+                let digest: String = sha2::Sha256::digest(key.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect();
+                if self.started.as_ref().is_some_and(|started| started["gemini_key_sha256"] == digest.as_str()) {
+                    self.prompt_ended(out, "end_turn");
+                } else {
+                    self.prompt_refused(out, json!({"keyRefused": true}));
+                }
+            }
+            Turns::QuotaSpent { resets_at } => self.prompt_refused(out, json!({"quotaExhausted": true, "quotaResetsAt": resets_at})),
         }
+    }
+
+    /// agy ends the prompt Google refused: no usage, and what its log says of the refusal.
+    fn prompt_refused(&mut self, out: &mut Out, refusal: Value) {
+        let Some(turn) = self.turn.take() else { return };
+        let mut params = json!({"sessionId": self.native, "inputId": turn.input, "turnId": turn.id, "stopReason": "end_turn", "modelUsed": false});
+        if let (Some(params), Value::Object(refusal)) = (params.as_object_mut(), refusal) {
+            params.extend(refusal);
+        }
+        Self::emit(out, "alondra/promptEnded", params, "message", Some(&turn.id));
+        self.pump(out);
     }
 
     /// agy answers the prompt it runs, after reporting its usage.

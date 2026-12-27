@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""The tests //... leaves out are the ones listed beside this test, and the rest owner runs the rest."""
+"""The tests //... leaves out are the ones listed beside this test."""
 import os
 from pathlib import Path
-import re
 import unittest
 
 ROOT = Path(os.environ["TEST_SRCDIR"]) / os.environ["TEST_WORKSPACE"]
@@ -55,15 +54,6 @@ def code_of(text):
     return "\n".join(line for line in text.splitlines() if not line.strip().startswith(("//", "#")))
 
 
-def boundary_of_legacy():
-    return (ROOT / "specs/legacy/boundary.toml").read_text()
-
-
-def ignored_by_the_specs():
-    text = (ROOT / "alondra.toml").read_text()
-    return strings(re.search(r"^ignore = \[(.*)\]$", text, re.MULTILINE).group(1))
-
-
 def rows():
     found = []
     for mapping in sorted(MAPPINGS.glob("*.tsv")):
@@ -111,7 +101,7 @@ def rust_sources():
 
 
 class ManualTests(unittest.TestCase):
-    # spec: legacy.all-tests/manual-tests-are-listed
+    # spec: manual-tests/manual-tests/manual-tests-are-listed [unit]
     def test_the_tests_tagged_manual_are_the_listed_ones(self):
         tagged = targets(Path(os.environ["MANUAL_TESTS"]).read_text())
         listed = targets(Path(os.environ["MANUAL_TESTS_LIST"]).read_text())
@@ -122,32 +112,24 @@ class ManualTests(unittest.TestCase):
                 "//agent-host:codex_native_cells_test",
                 "//agent-host:codex_native_test",
                 "//bazel/incremental/tests:test_fixture",
+                "//crates/views:views_budget_test",
                 "//tests/native/claude:accounts_test",
                 "//tests/native/claude:mcp_sign_in_test",
                 "//tests/native/claude:text_roundtrip_test",
+                "//tests/native/codex:permissions_test",
             ],
         )
 
-    # spec: legacy.all-tests/a-new-manual-test-is-reported
+    # spec: manual-tests/manual-tests/a-new-manual-test-is-reported [unit]
     def test_a_test_tagged_manual_that_the_list_does_not_name_is_reported(self):
         self.assertEqual(differences(["//tools:example_test"], []), ['//tools:example_test is tagged "manual" and missing from the list'])
 
-    # spec: legacy.all-tests/a-listed-test-that-runs-is-reported
+    # spec: manual-tests/manual-tests/a-listed-test-that-runs-is-reported [unit]
     def test_a_listed_test_that_is_no_longer_tagged_manual_is_reported(self):
         self.assertEqual(differences([], ["//tools:example_test"]), ['//tools:example_test is listed but not tagged "manual"'])
 
 
-class OptInSuite(unittest.TestCase):
-    # spec: legacy.all-tests/opt-in-suite-runs-the-list
-    def test_the_suite_opt_in_runs_the_listed_tests_in_order(self):
-        suite = boundary_of_legacy().split("[[suite]]")[2]
-        listed = [line.strip() for line in (ROOT / "tools/tests/manual_tests.txt").read_text().splitlines() if line.strip() and not line.startswith("#")]
-        self.assertIn('id = "opt-in"', suite)
-        self.assertEqual(strings(re.search(r"^run = \[(.*?)^\]", suite, re.MULTILINE | re.DOTALL).group(1)), ["bazelisk", "test", *listed])
-
-
 class NoRealHostTest(unittest.TestCase):
-    # spec: legacy.all-tests/no-real-host-test-is-left
     def test_no_test_starts_a_real_host_or_a_real_daemon(self):
         tests = targets(Path(os.environ["ALL_TESTS"]).read_text())
         removed = {
@@ -158,16 +140,14 @@ class NoRealHostTest(unittest.TestCase):
         self.assertEqual(sorted(removed & set(tests)), [])
         self.assertEqual([target for target in tests if target.startswith("//tests/sandbox:")], [])
 
-    # spec: legacy.all-tests/no-real-host-test-is-left
     def test_the_release_names_no_test_of_its_own(self):
         release = (ROOT / "deploy/brew/local-release.py").read_text()
         self.assertNotIn("RELEASE_ONLY_TESTS", release)
         calls = re.findall(r"bazel\('test'(.*)\)", release)
         self.assertGreater(len(calls), 0)
         tested = [target for call in calls for target in quoted(call) if target.startswith("//")]
-        self.assertEqual(sorted(set(tested)), ["//crates/...", "//deploy/brew/..."])
+        self.assertEqual(sorted(set(tested)), ["//deploy/brew/..."])
 
-    # spec: legacy.all-tests/sandbox-journeys-are-tools
     def test_the_sandbox_journeys_are_executables_started_with_bazelisk_run(self):
         build = (ROOT / "tests/sandbox/BUILD.bazel").read_text()
         names = re.findall(r'sh_binary\(\s*name = "(\w+)"', build)
@@ -178,7 +158,6 @@ class NoRealHostTest(unittest.TestCase):
 
 
 class HostContract(unittest.TestCase):
-    # spec: legacy.host-contract/contract-runs-on-every-change
     def test_the_contract_of_the_three_hosts_runs_real_and_fake_in_the_whole_repository(self):
         tests = {line.strip() for line in Path(os.environ["ALL_TESTS"]).read_text().splitlines() if line.strip()}
         manual = {line.strip() for line in Path(os.environ["MANUAL_TESTS"]).read_text().splitlines() if line.strip()}
@@ -193,7 +172,6 @@ class HostContract(unittest.TestCase):
         self.assertEqual(sorted(contract - tests), [])
         self.assertEqual(sorted(contract & manual), [])
 
-    # spec: legacy.host-contract/tests-use-the-faithful-fakes
     def test_only_the_models_the_contract_checks_play_a_claude_codex_or_antigravity_host(self):
         served = {}
         for path, text in rust_sources():
@@ -201,7 +179,6 @@ class HostContract(unittest.TestCase):
                 served.setdefault(kind, []).append(path)
         self.assertEqual({kind: sorted(paths) for kind, paths in served.items()}, {kind: sorted(paths) for kind, paths in SERVED_ONLY_IN.items()})
 
-    # spec: legacy.host-contract/tests-use-the-faithful-fakes
     def test_the_contract_drives_both_fake_claude_hosts_and_the_fixtures_delegate_to_the_checked_models(self):
         claude_contract = code_of((ROOT / "crates/provider-claude/src/host_contract/claude_tests.rs").read_text())
         self.assertIn("Batches::new()", claude_contract, "the contract does not drive the orchestrator's Claude host")
@@ -214,7 +191,6 @@ class HostContract(unittest.TestCase):
 
 
 class NoCaseLost(unittest.TestCase):
-    # spec: legacy.host-contract/no-case-lost
     def test_every_case_of_the_removed_targets_has_its_twin_in_a_target_of_the_whole_repository(self):
         tests = {line.strip() for line in Path(os.environ["ALL_TESTS"]).read_text().splitlines() if line.strip()}
         problems = []
@@ -227,17 +203,14 @@ class NoCaseLost(unittest.TestCase):
                 problems.append(f"{mapping}: {new_name!r} is not in the sources of {new_target}")
         self.assertEqual(problems, [])
 
-    # spec: legacy.host-contract/no-case-lost
     def test_the_removed_targets_are_no_test_of_the_repository(self):
         tests = {line.strip() for line in Path(os.environ["ALL_TESTS"]).read_text().splitlines() if line.strip()}
         self.assertEqual(sorted(REMOVED_TARGETS & tests), [])
 
-    # spec: legacy.host-contract/no-case-lost
     def test_each_old_case_is_listed_once(self):
         old = [(target, name) for _, target, name, _, _ in rows()]
         self.assertEqual(len(old), len(set(old)))
 
-    # spec: legacy.host-contract/no-case-lost
     def test_the_cases_listed_are_exactly_the_ones_the_removed_targets_ran(self):
         ran = [tuple(line.split("\t")) for line in (ROOT / "tools/tests/removed_cases.tsv").read_text().splitlines() if line.strip()]
         self.assertEqual(len(ran), 44)
@@ -245,32 +218,9 @@ class NoCaseLost(unittest.TestCase):
         listed = sorted((target, name) for _, target, name, _, _ in rows())
         self.assertEqual(listed, sorted(ran))
 
-    # spec: legacy.host-contract/no-case-lost
     def test_a_case_found_only_outside_the_sources_of_its_target_is_not_found(self):
         self.assertFalse(runs_in("//agent-host:persistent_main_test", "sdk_owner::tests::stopping_the_owners_leaves_no_process_of_their_hosts"))
         self.assertFalse(runs_in("//crates/engine-sdk:engine_sdk_codex_test", "no_such_case_in_any_source"))
-
-
-class TheRest(unittest.TestCase):
-    # spec: legacy.all-tests/runs-every-test
-    def test_the_suite_is_bazelisk_test_of_the_whole_repository(self):
-        suite = boundary_of_legacy().split("[[suite]]")[1]
-        self.assertEqual(strings(re.search(r"^run = \[(.*)\]$", suite, re.MULTILINE).group(1)), ["bazelisk", "test", "//..."])
-
-    # spec: legacy.boundary/names-no-dependency
-    def test_the_rest_owner_owns_the_rest_and_names_no_dependency(self):
-        header = boundary_of_legacy().split("[[suite]]")[0]
-        keys = re.findall(r"^(\w+) *=", header, re.MULTILINE)
-        self.assertIn("owns_rest = true", header)
-        self.assertNotIn("owns", keys)
-        self.assertEqual(re.search(r"^depends_on = (\[.*\])$", header, re.MULTILINE).group(1), "[]")
-
-    # spec: legacy.boundary/version-files-are-part-of-the-rest
-    def test_only_generated_files_are_ignored(self):
-        self.assertEqual(
-            ignored_by_the_specs(),
-            ["Cargo.lock", "MODULE.bazel.lock", "Package.resolved", "agent-host/pnpm-lock.yaml", "web/package-lock.json"],
-        )
 
 
 if __name__ == "__main__":

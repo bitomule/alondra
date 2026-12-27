@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: spec-engine
 """The public surface of a Rust crate, read from its sources.
 
 `surface(source_dir)` lists every public item of the `.rs` files under a folder, one per line and

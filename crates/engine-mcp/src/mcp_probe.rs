@@ -6,7 +6,7 @@ use alondra_domain_model::{McpServerState, McpStatus};
 use alondra_view_model::LiveMcpProbe;
 use alondra_engine_ports::agent_host::{AgentHost, ProbeRun};
 use std::path::Path;
-use std::process::Command;
+use alondra_foundation::outside::Command;
 use std::time::Duration;
 
 /// The host's flag for a check (`agent-host/probe.ts`).

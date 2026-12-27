@@ -6,7 +6,7 @@ the interpreter of its script; TEST_EXECS lists, one entry per program, what els
 tests run. An entry is a system path (`/usr/bin/git`), a `$(rootpath <label>)` of an executable
 the target declares in `data`, `path:<name>` for the program of that name the test's PATH finds,
 `tmpdir` for programs the test writes under its own temporary folders, or alone `own-sandbox` (the test starts its own sandbox, which cannot run inside the
-guard's) or `e2e` (a `manual` target tagged `e2e`, which only the suite `opt-in` runs).
+guard's) or `e2e` (a `manual` target tagged `e2e`, which no wildcard runs).
 
 `//tools:test_execs_test` fails on a malformed entry, a program with no reason in
 `tools/test_execs.tsv`, a reason no target uses, a total above its ceiling, or a table in
@@ -31,7 +31,7 @@ TEMPORARY = "tmpdir"
 OWN_SANDBOX = "own-sandbox"
 E2E = "e2e"
 REASONS = "tools/test_execs.tsv"
-E2E_REASON = "End to end: runs without the guard, only in the suite `opt-in` of `legacy` or on request."
+E2E_REASON = "End to end: runs without the guard, only on request."
 RULES = "tools/layers/rules"
 DOC = "docs/running-tests.md"
 BEGIN = "<!-- test-execs:begin -->"
@@ -93,7 +93,7 @@ def problems_of(label, test):
         if entries != [E2E]:
             found.append(f"{label} is tagged {E2E}: its {VARIABLE} is `{E2E}` alone.")
         if "manual" not in test["tags"]:
-            found.append(f"{label} is tagged {E2E}: it is `manual` too, so only the suite `opt-in` runs it.")
+            found.append(f"{label} is tagged {E2E}: it is `manual` too, so no wildcard runs it.")
     elif E2E in entries:
         found.append(f"{label}: only a target tagged {E2E} turns the guard off with `{E2E}`.")
     if OWN_SANDBOX in entries and entries != [OWN_SANDBOX]:

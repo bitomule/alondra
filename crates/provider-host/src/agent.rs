@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! The worker of a provider's host as the engine's port `AgentWorker` sees it: the same for every
 //! provider, whose `AgentProvider` only adds what is its own.
 use crate::adapter::{Found as HostFound, HostWorker};
@@ -49,6 +50,7 @@ impl<P: NativeProvider> AgentWorker for HostWorker<P> {
     fn normalizer(&self) -> &dyn ObservationNormalizer { HostWorker::normalizer(self) }
     fn acknowledge(&mut self, observation: &CommittedObservation) -> Result<(), AdapterError> { HostWorker::acknowledge(self, observation) }
     fn continue_session(&mut self, session: &str) -> Result<(), AdapterError> { HostWorker::continue_session(self, session) }
+    fn hand_over(&mut self, context: String) { HostWorker::hand_over(self, context) }
     fn discard_prepared(&mut self) { HostWorker::discard_prepared(self) }
     fn supports_plan_supersession(&self) -> bool { HostWorker::supports_plan_supersession(self) }
     fn request_state(&mut self, request: &str) -> Result<bool, AdapterError> { HostWorker::request_state(self, request) }

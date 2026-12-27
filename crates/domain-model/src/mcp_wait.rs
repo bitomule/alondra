@@ -36,6 +36,18 @@ impl McpServerKey {
         serde_json::from_str(&card.body).ok()
     }
 
+    /// The body of the card that waits for this server, which also keeps how the user connects it:
+    /// what the daemon read of the server lives only in memory, and a card outlives a restart.
+    pub fn card_body(&self, connect: alondra_foundation::McpConnect) -> String {
+        serde_json::to_string(&McpWaitBody { key: self.clone(), connect }).expect("a server key serializes")
+    }
+
+    /// How the user connects the server an MCP wait's card waits for, as its node said when it
+    /// began to wait; `None` for a card from before cards kept it.
+    pub fn connect_of_card(card: &Interaction) -> alondra_foundation::McpConnect {
+        Self::of_card(card).and_then(|_| serde_json::from_str::<McpWaitBody>(&card.body).ok()).map(|body| body.connect).unwrap_or_default()
+    }
+
     /// The opaque id the MCP servers screen names it by: its name and address may hold anything.
     pub fn target(&self) -> String {
         use sha2::{Digest, Sha256};
@@ -48,6 +60,19 @@ impl McpServerKey {
     pub fn names(&self, server: &McpServerState) -> bool {
         self.name == server.name && (self.url.is_none() || server.url.is_none() || self.url == server.url)
     }
+}
+
+/// What an MCP wait's card holds: the server's key and how the user connects it.
+#[derive(Serialize, Deserialize)]
+struct McpWaitBody {
+    #[serde(flatten)]
+    key: McpServerKey,
+    #[serde(default, skip_serializing_if = "is_none")]
+    connect: alondra_foundation::McpConnect,
+}
+
+fn is_none(connect: &alondra_foundation::McpConnect) -> bool {
+    *connect == alondra_foundation::McpConnect::None
 }
 
 /// A task that waits for an MCP server, and the card it waits on.
@@ -99,6 +124,14 @@ impl DomainState {
         McpServerKey::of_card(i).is_some() && !self.shown_mcp_cards().contains(&i.id)
     }
 
+    /// How the user connects the server `card` waits for: as a node that waits for it reports it,
+    /// or else as the card kept it when its task began to wait.
+    pub fn mcp_card_connect(&self, card: &Interaction, server: &McpServerKey) -> alondra_foundation::McpConnect {
+        self.mcp_waiting_for(server).iter().find_map(|waiting| self.mcp_server_of(&waiting.task, server))
+            .map(|reported| reported.traits.connect)
+            .unwrap_or_else(|| McpServerKey::connect_of_card(card))
+    }
+
     /// What the node of the task reported of the server it waits for.
     pub fn mcp_server_of(&self, task: &TaskId, server: &McpServerKey) -> Option<&McpServerState> {
         let agent = self.tasks.get(task)?.agent_id.as_ref()?;
@@ -107,7 +140,7 @@ impl DomainState {
 
     /// The node waits for a server its Claude reported and that is not connected: on its own card,
     /// paused, as the user decides or the server connects.
-    pub fn mcp_wait_guard(&self, actor: &Actor, task_id: &TaskId, server: &str) -> Result<(McpServerKey, LifecycleRecord)> {
+    pub fn mcp_wait_guard(&self, actor: &Actor, task_id: &TaskId, server: &str) -> Result<(McpServerKey, alondra_foundation::McpConnect, LifecycleRecord)> {
         self.assigned(actor, task_id)?;
         let lifecycle = self.sdk_lifecycle(task_id)?;
         let reported = self.mcp_server(task_id, server)?;
@@ -119,7 +152,7 @@ impl DomainState {
         }
         let card = InteractionId(format!("{MCP_WAIT_PREFIX}{task_id}-{}", self.revision + 1));
         let record = self.judged(task_id, lifecycle, LifecycleRecord::Paused { card, owner: Some(PauseOwner::User) })?;
-        Ok((McpServerKey::of(reported), record))
+        Ok((McpServerKey::of(reported), reported.traits.connect, record))
     }
 
 

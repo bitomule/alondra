@@ -1,0 +1,59 @@
+# spec: antigravity/nodes/blocked-tools-hold-the-task-and-the-account [unit]
+# spec: antigravity/nodes/trying-again-gives-the-account-back [unit]
+name = "an antigravity account whose agy does not start Alondra's tools stops its task on a card and takes no more nodes; trying again gives it back once they start"
+max_virtual = "1h"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "antigravity_node"
+task = "t1"
+transcripts = ["ends-without-the-tools.ndjson", "goes-on-with-the-tools.ndjson"]
+without_tools = ["ends-without-the-tools.ndjson"]
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "tools-blocked"
+screens = ["home", "tasks", "task:t1"]
+pushes = true
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "This Antigravity account does not let nodes use Alondra's tools"
+
+[[step.expect]]
+check = "view_shows"
+screen = "accounts"
+text = "Takes no nodes"
+
+[[step]]
+do = "answer"
+card = "tools-blocked-t1"
+option = "try_tools_again"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "goes-on-with-the-tools"
+screens = ["home", "tasks", "task:t1"]
+
+[[step.expect]]
+check = "view_shows"
+screen = "accounts"
+text = "Takes no nodes"
+present = false
+
+[[step.expect]]
+check = "transcripts_played"

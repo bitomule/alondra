@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# On-demand local automation. Signing keys stay in this Mac's keychain.
+# implements: ci/release-from-ci
+# A whole release on this Mac, for a day GitHub Actions cannot make one. Signing keys stay in its keychain.
 set -euo pipefail
 if [ "${GITHUB_ACTIONS:-}" = true ]; then
-    echo 'Releases must run locally, never inside GitHub Actions' >&2
+    echo 'Inside GitHub Actions only deploy/brew/ci-release.py releases' >&2
     exit 1
 fi
 cd "$(dirname "$0")/../.."

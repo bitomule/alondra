@@ -44,6 +44,7 @@ fn running() -> ServiceView {
 /// A Mac where every check passes, which each test then breaks in one place. Repairs change
 /// it the way the real ones change the Mac, and every call that writes is recorded.
 struct Fake {
+    catalog: RefCell<String>,
     worktree_folder_denied: std::cell::Cell<bool>,
     worktree_calls: RefCell<Vec<worktrees::Command>>,
     worktree_replies: RefCell<std::collections::VecDeque<(worktrees::Command, worktrees::Output)>>,
@@ -88,6 +89,7 @@ impl Fake {
         ];
         Fake {
             worktree_folder_denied: Default::default(),
+            catalog: RefCell::new("format = 1\nrevision = 1\n[[model]]\nid = \"claude/opus\"\n".into()),
             worktree_calls: Default::default(),
             worktree_replies: Default::default(),
             worktree_dirs: Default::default(),
@@ -249,6 +251,9 @@ impl System for Fake {
     }
     fn fingerprint(&self, _dir: &Path) -> Option<String> {
         self.fingerprint.clone()
+    }
+    fn model_catalog(&self) -> alondra_core::model_catalog::Catalog {
+        alondra_core::model_catalog::parse(self.catalog.borrow().as_bytes()).unwrap()
     }
     fn codex_version(&self) -> Option<String> { self.tools.get("codex").cloned() }
     fn agy_version(&self) -> Option<String> { self.tools.get("agy").cloned() }
@@ -533,8 +538,6 @@ fn devices_identity_config_and_tools() {
     assert_eq!(config_check(p, None, install.clone()).fix, install);
     assert_eq!(config_check(p, Some("name = \"Ana\""), install.clone()).status, Status::Pass);
     assert!(matches!(config_check(p, Some("nmae = 1"), install).fix, Some(Fix::Manual(_))));
-    assert!(hooks_port_check(alondra_core::DEFAULT_PORT).is_none());
-    assert_eq!(hooks_port_check(47897).map(|c| c.status), Some(Status::Warn));
 }
 
 #[test]
@@ -1375,7 +1378,7 @@ fn codex_only_diagnostics_do_not_probe_claude_or_require_its_plugin() {
     sys.health.borrow_mut().as_mut().unwrap()["provider_accounts"] = json!([{"provider":"codex","enabled":true,"state":"signed_in"}]);
     let env = Env { sys: &sys, deep: false, first_run: false, yes: false, select: Selection::All };
     let outcomes = diagnose(&env);
-    assert!(outcomes.iter().all(|outcome| !outcome.id.starts_with("claude") && !["plugin", "validate", "hooks"].contains(&outcome.id)));
+    assert!(outcomes.iter().all(|outcome| !outcome.id.starts_with("claude") && !["plugin", "validate"].contains(&outcome.id)));
     assert!(sys.claude_calls.borrow().is_empty());
     assert_eq!(outcomes.iter().find(|outcome| outcome.id == "codex").unwrap().status, Status::Pass);
     assert_eq!(outcomes.iter().find(|outcome| outcome.id == "codex.signin").unwrap().status, Status::Pass);
@@ -1472,7 +1475,7 @@ fn only_a_login_item_turned_off_is_reported_and_only_a_person_fixes_it() {
     assert!(matches!(&c.fix, Some(Fix::Person(way)) if way.contains("Allow in the Background")), "{:?}", c.fix);
 }
 
-// spec: antigravity.account-check/doctor-checks-agy
+// spec: antigravity/account-check/doctor-checks-agy [unit]
 #[test]
 fn the_doctor_checks_that_agy_is_installed_and_recent_enough_once_antigravity_is_connected() {
     let check = |printed: Option<&str>| {
@@ -1493,8 +1496,109 @@ fn the_doctor_checks_that_agy_is_installed_and_recent_enough_once_antigravity_is
     crate::i18n::set_for_this_thread(Lang::Es);
     assert!(check(None).unwrap().detail.contains("Instala Antigravity CLI"));
     english();
-    let mut sys = Fake::healthy();
+    let sys = Fake::healthy();
     *sys.options.borrow_mut() = Some("[accounts]\nconnected = [\"claude\"]\n".into());
     let env = Env { sys: &sys, deep: false, first_run: false, yes: false, select: Selection::All };
     assert!(diagnose(&env).iter().all(|outcome| outcome.id != "antigravity"), "nothing is checked of a provider not connected");
+}
+
+// spec: task-close/orphan-worktrees/unrecorded-worktree-kept-and-listed [unit]
+#[test]
+fn doctor_lists_each_worktree_no_task_recorded_with_its_path() {
+    let home = crate::test_support::Directory::new();
+    std::fs::create_dir_all(&*home).unwrap();
+    let listed = || worktrees::unrecorded_check(&alondra_core::unrecorded_worktrees::read(&home));
+    assert!(listed().is_none(), "nothing listed before any sweep");
+    let found = [
+        std::path::PathBuf::from("/Users/ana/repo/.claude/worktrees/release-0-3-102"),
+        std::path::PathBuf::from("/Volumes/AlondraWorktrees/worktrees/repo/release-0-3-102"),
+    ];
+    alondra_core::unrecorded_worktrees::write(&home, &found).unwrap();
+    let listed = listed().unwrap();
+    assert_eq!((listed.id, listed.status), ("worktrees.unrecorded", Status::Warn));
+    for path in &found {
+        assert!(listed.detail.contains(&path.display().to_string()), "{}", listed.detail);
+    }
+    assert!(checks::CHECKS.iter().any(|check| check.id == "worktrees.unrecorded"), "alondra doctor runs it");
+}
+
+fn catalog_needing(models: &[(&str, &str, &str)]) -> String {
+    models.iter().fold("format = 1\nrevision = 1\n".to_owned(), |mut catalog, (id, name, requires)| {
+        catalog.push_str(&format!("[[model]]\nid = \"{id}\"\nname = \"{name}\"\nrequires = \"{requires}\"\n"));
+        catalog
+    })
+}
+
+fn two_models_of_claude_2_1_354() -> String {
+    catalog_needing(&[("claude/claude-opus-5-6", "Opus 5.6", "2.1.354"), ("claude/claude-sonnet-5-6", "Sonnet 5.6", "2.1.354")])
+}
+
+fn with_claude(version: &str, catalog: String) -> Fake {
+    let sys = Fake::healthy();
+    sys.claude.borrow_mut().insert("--version".into(), (true, format!("{version} (Claude Code)\n")));
+    *sys.catalog.borrow_mut() = catalog;
+    sys
+}
+
+// spec: model-catalog/program-versions/doctor-names-what-is-missing [unit]
+#[test]
+fn the_doctor_names_the_models_an_old_claude_code_does_not_offer() {
+    let sys = with_claude("2.1.352", two_models_of_claude_2_1_354());
+    english();
+    let outcomes = diagnose(&env(&sys));
+    let claude = find(&outcomes, "claude");
+    assert_eq!((claude.status, claude.detail.as_str()), (Status::Warn, "2.1.352 works, but Opus 5.6 and Sonnet 5.6 need 2.1.354 or later"));
+    crate::i18n::set_for_this_thread(Lang::Es);
+    let spanish = diagnose(&env(&sys));
+    assert_eq!(find(&spanish, "claude").detail, "2.1.352 funciona, pero Opus 5.6 y Sonnet 5.6 piden la 2.1.354 o posterior");
+    english();
+}
+
+// spec: model-catalog/program-versions/doctor-with-every-model [unit]
+#[test]
+fn a_claude_code_with_every_model_passes_naming_none() {
+    let sys = with_claude("2.1.354", two_models_of_claude_2_1_354());
+    english();
+    let outcomes = diagnose(&env(&sys));
+    let claude = find(&outcomes, "claude");
+    assert_eq!((claude.status, claude.detail.as_str()), (Status::Pass, "2.1.354 (Claude Code)"));
+}
+
+// spec: model-catalog/program-versions/below-the-minimum-first [unit]
+#[test]
+fn a_claude_code_alondra_cannot_use_says_only_that() {
+    let sys = with_claude("2.1.320", two_models_of_claude_2_1_354());
+    english();
+    let outcomes = diagnose(&env(&sys));
+    let claude = find(&outcomes, "claude");
+    assert_eq!(claude.status, Status::Fail);
+    assert!(claude.detail.contains("2.1.321"), "{}", claude.detail);
+    assert!(outcomes.iter().all(|outcome| !outcome.detail.contains("2.1.354")), "{outcomes:#?}");
+}
+
+// spec: model-catalog/program-versions/codex-waits-for-alondra [unit]
+#[test]
+fn a_model_of_a_codex_alondra_does_not_support_yet_offers_updating_alondra() {
+    let mut sys = Fake::healthy();
+    *sys.options.borrow_mut() = Some("[accounts]\nconnected = [\"codex\"]\n".into());
+    *sys.catalog.borrow_mut() = catalog_needing(&[("codex/gpt-9-nova", "GPT-9 Nova", "0.170.0")]);
+    sys.tools.insert("codex".into(), "codex-cli 0.163.0\n".into());
+    english();
+    let outcomes = diagnose(&env(&sys));
+    let codex = find(&outcomes, "codex");
+    assert_eq!((codex.status, codex.detail.as_str()),
+        (Status::Warn, "0.163.0 works, but GPT-9 Nova needs 0.170.0, which this version of Alondra does not support yet"));
+    assert_eq!(codex.fix, Some(Fix::Manual("alondra update".into())));
+}
+
+// spec: model-catalog/program-versions/only-connected-providers [unit]
+#[test]
+fn the_doctor_says_nothing_of_the_models_of_a_provider_not_connected() {
+    let mut sys = Fake::healthy();
+    *sys.options.borrow_mut() = Some("[accounts]\nconnected = [\"claude\"]\n".into());
+    *sys.catalog.borrow_mut() = catalog_needing(&[("antigravity/gemini-4-neon", "Gemini 4 Neon", "9.0.0")]);
+    sys.tools.insert("agy".into(), "1.5.14\n".into());
+    english();
+    let outcomes = diagnose(&env(&sys));
+    assert!(outcomes.iter().all(|outcome| !outcome.name.contains("Antigravity") && !outcome.detail.contains("Antigravity") && !outcome.detail.contains("Gemini")), "{outcomes:#?}");
 }

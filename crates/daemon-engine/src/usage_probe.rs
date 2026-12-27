@@ -12,13 +12,13 @@ use alondra_core::clock;
 use crate::locks::Poisonable as _;
 use std::collections::HashMap;
 use std::path::Path;
-use std::process::Command;
+use alondra_foundation::outside::Command;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use alondra_engine_ports::agent_host::{AgentHost, ProbeRun, VerifiedArtifact};
 use alondra_core::accounts::{AccountBilling, AccountId, AccountState, AccountStatus, Policy, Provider};
-use alondra_domain_model::{Actor, Command as DomainCommand, CommandEnvelope, DomainState, PROTOCOL_VERSION};
+use alondra_domain_model::{Command as DomainCommand, CommandEnvelope, DomainState, PROTOCOL_VERSION};
 use alondra_core::usage::{AccountUsage, Share, UsageReading, WindowKind, WindowReading};
 use alondra_core::{Millis, now_millis};
 use serde::Deserialize;
@@ -28,7 +28,6 @@ use crate::sdk_backend::SdkBackend;
 
 pub(crate) const EVERY: Millis = 15 * 60_000;
 const TIMEOUT: Duration = Duration::from_secs(60);
-pub(crate) use alondra_daemon_engine_model::account_of;
 
 /// The accounts' readings as the domain last committed them, kept where the live view, which has
 /// no domain, reads when a limit Claude reported without a time ends.
@@ -114,7 +113,7 @@ pub(crate) fn reading(report: ProbeReport) -> Result<UsageReading, String> {
             },
             used: Share::of(window.used),
             resets_at: window.resets_at.filter(|at| at.is_finite() && *at > 0.0).map(|at| at as Millis),
-            exhausted: false,
+            exhausted: false, models: vec![]
         })
         .collect();
     let reading = UsageReading { windows, plan: report.plan.map(|plan| plan.trim().to_owned()).filter(|plan| !plan.is_empty()), complete: true };
@@ -235,7 +234,7 @@ pub(crate) fn hold(domain: &dyn Runtime, now: Millis) {
 /// readings say it ran out, so no new work starts on it, and the next probe measures the rest.
 pub fn record_limit(domain: &dyn Runtime, account: &AccountId, until: Option<Millis>, now: Millis) {
     let until = until.or_else(|| domain.live().measured.reset_after_limit(account, now)).filter(|until| *until > now);
-    let window = WindowReading { kind: WindowKind::Session, used: Share::FULL, resets_at: until, exhausted: true };
+    let window = WindowReading { kind: WindowKind::Session, used: Share::FULL, resets_at: until, exhausted: true, models: vec![] };
     record(domain, account, UsageReading { windows: vec![window], plan: None, complete: false }, now);
     follow(domain, now);
 }

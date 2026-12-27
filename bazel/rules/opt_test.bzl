@@ -37,7 +37,7 @@ opt_test = rule(
     test = True,
 )
 
-def opt_test_of(test_rule, name, size = None, timeout = None, args = None, **kwargs):
-    """`test_rule(name = ..., **kwargs)` built at -c opt, run as `name` with its size, timeout and args."""
+def opt_test_of(test_rule, name, size = None, timeout = None, args = None, tags = None, **kwargs):
+    """`test_rule(name = ..., **kwargs)` built at -c opt, run as `name` with its size, timeout, args and tags."""
     test_rule(name = name + "_at_opt", tags = ["manual"], **kwargs)
-    opt_test(name = name, test = ":" + name + "_at_opt", size = size, timeout = timeout, args = args)
+    opt_test(name = name, test = ":" + name + "_at_opt", size = size, timeout = timeout, args = args, tags = tags)

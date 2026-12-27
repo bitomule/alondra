@@ -69,7 +69,7 @@ impl crate::DomainState {
 
     fn observations_for(&self, command: &crate::Command, presenting: bool) -> Vec<crate::Command> {
         use crate::{Command, DeliveryTarget, PrState};
-        let wanted: Vec<(crate::PrId, String)> = match command {
+        let wanted: Vec<(crate::PrId, String)> = match command.taken() {
             Command::AuthorizeMerge { pr_id, expected_head, .. } => vec![(pr_id.clone(), expected_head.clone())],
             Command::AcceptDelivery { targets, .. } => targets.iter().filter_map(|target| match target {
                 DeliveryTarget::PullRequest { pr_id, head } => Some((pr_id.clone(), head.clone())),
@@ -156,6 +156,19 @@ impl crate::DomainState {
 }
 
 impl MergeVerdict {
+    /// The checks the base requires that failed, when the provider said it: none while it has not
+    /// answered, or while a conflict hides it.
+    pub fn required_failures(&self) -> Option<std::collections::BTreeSet<&str>> {
+        match self {
+            Self::Unknown => None,
+            Self::Mergeable { .. } => Some(Default::default()),
+            Self::Blocked { blockers } if blockers.contains(&MergeBlocker::Conflicts) => None,
+            Self::Blocked { blockers } => Some(blockers.iter().filter_map(|blocker| match blocker {
+                MergeBlocker::RequiredCheckFailing { name } => Some(name.as_str()),
+                _ => None,
+            }).collect()),
+        }
+    }
     pub fn mergeable() -> Self {
         Self::Mergeable { notes: vec![] }
     }

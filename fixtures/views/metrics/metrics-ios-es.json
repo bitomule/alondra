@@ -4,11 +4,11 @@
   "view": "metrics",
   "key": "metrics?period=7d&compare=previous",
   "client": "ios",
-  "version": "v6e91fe18eed6ec8c",
+  "version": "v6aae1f781290e426",
   "cursor": "metrics-cursor",
   "title": "Métricas",
   "status": {
-    "version": "v624bb686ce9ed999",
+    "version": "v06a89b469331b7eb",
     "summary": "0 tareas trabajando",
     "summary_parts": [
       {
@@ -37,17 +37,12 @@
       },
       {
         "id": "needs_you",
-        "label": "esperando por ti",
+        "label": "en bandeja",
         "value": 0
       },
       {
-        "id": "paused",
-        "label": "en pausa",
-        "value": 0
-      },
-      {
-        "id": "other_waiting",
-        "label": "en espera",
+        "id": "queued",
+        "label": "en cola",
         "value": 0
       }
     ],
@@ -239,6 +234,18 @@
             {
               "label": "Sesiones de más de 300 turnos",
               "value": "—"
+            },
+            {
+              "label": "Respuestas",
+              "value": "0 · antes 0"
+            },
+            {
+              "label": "Espera tras una respuesta (mediana)",
+              "value": "—"
+            },
+            {
+              "label": "Reanudaciones en frío tras una respuesta",
+              "value": "—"
             }
           ]
         }
@@ -362,40 +369,40 @@
       "items": [
         {
           "type": "row",
-          "id": "model:codex:medium",
+          "id": "model:claude-opus-5-6:medium",
           "link": {
             "kind": "view",
-            "key": "metrics?period=7d&compare=previous&model=codex&effort=medium"
+            "key": "metrics?period=7d&compare=previous&model=claude-opus-5-6&effort=medium"
           },
           "icon": "node",
-          "title": "codex · Medio",
-          "subtitle": "1 tarea · 100 % sin retrabajo",
-          "depth": 0,
-          "struck": false
-        },
-        {
-          "type": "row",
-          "id": "model:opus:medium",
-          "link": {
-            "kind": "view",
-            "key": "metrics?period=7d&compare=previous&model=opus&effort=medium"
-          },
-          "icon": "node",
-          "title": "opus · Medio",
+          "title": "Opus 5.6 · Medio",
           "subtitle": "1 tarea · 0 % sin retrabajo · 6,00 $ de media por tarea",
           "depth": 0,
           "struck": false
         },
         {
           "type": "row",
-          "id": "model:sonnet:medium",
+          "id": "model:claude-sonnet-5-6:medium",
           "link": {
             "kind": "view",
-            "key": "metrics?period=7d&compare=previous&model=sonnet&effort=medium"
+            "key": "metrics?period=7d&compare=previous&model=claude-sonnet-5-6&effort=medium"
           },
           "icon": "node",
-          "title": "sonnet · Medio",
+          "title": "Sonnet 5.6 · Medio",
           "subtitle": "1 tarea · 100 % sin retrabajo · 1,50 $ de media por tarea",
+          "depth": 0,
+          "struck": false
+        },
+        {
+          "type": "row",
+          "id": "model:codex/gpt-6.1-sol:medium",
+          "link": {
+            "kind": "view",
+            "key": "metrics?period=7d&compare=previous&model=codex%2Fgpt-6.1-sol&effort=medium"
+          },
+          "icon": "node",
+          "title": "GPT-6.1 Sol · Medio",
+          "subtitle": "1 tarea · 100 % sin retrabajo",
           "depth": 0,
           "struck": false
         }

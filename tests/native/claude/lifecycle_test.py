@@ -1,3 +1,4 @@
+# implements: outside-world
 """Owned Python stand-ins test fixture teardown and scripts, never SDK/native behavior."""
 import fcntl
 import importlib.util
@@ -55,6 +56,44 @@ class ModelToolScripts(unittest.TestCase):
             body['messages'].append({'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': 'draft', 'content': 'written'}]})
             self.assertEqual(model.task_calls(log, body, 'Draft again'), [('draft', 'Write', {'content': 'draft'})])
 
+    def test_deferred_tool_is_loaded_with_tool_search_before_its_call(self):
+        with tempfile.TemporaryDirectory(dir=os.environ['TEST_TMPDIR']) as directory:
+            folder = Path(directory) / 'model-tools'
+            folder.mkdir()
+            call = {'when': 'Draft', 'id': 'draft', 'name': 'mcp__plugin_alondra_alondra__ask', 'input': {'q': 1}}
+            (folder / 'draft.json').write_text(json.dumps(call))
+            log = str(Path(directory) / 'requests.jsonl')
+            body = {'tools': [{'name': 'Read'}, {'name': 'ToolSearch'}], 'messages': []}
+            self.assertEqual(model.task_calls(log, body, 'Draft'), [('toolu_search_draft', 'ToolSearch', {'query': 'select:mcp__plugin_alondra_alondra__ask', 'max_results': 1})])
+            body['tools'].append({'name': 'mcp__plugin_alondra_alondra__ask'})
+            self.assertEqual(model.task_calls(log, body, 'Draft'), [('draft', 'mcp__plugin_alondra_alondra__ask', {'q': 1})])
+            self.assertEqual(model.task_calls(log, {'tools': [{'name': 'Read'}], 'messages': []}, 'Draft'), [])
+
+
+class OrchestratorScripts(unittest.TestCase):
+    def test_every_scripted_task_is_created_with_a_mission_the_daemon_accepts(self):
+        with tempfile.TemporaryDirectory(dir=os.environ['TEST_TMPDIR']) as directory:
+            script = {'request_id': 'req-1', 'tasks': [{'task_id': 't-1', 'title': 'Write the changelog'}]}
+            (Path(directory) / 'req-1.json').write_text(json.dumps(script))
+            calls = model.orchestrator_calls(directory, 'request req-1 (opened now) (no task of its own): Plan the changelog first\n\nThe user created Request req-1: turn it into Tasks')
+            created = [arguments for _, tool, arguments in calls if tool == 'create_task']
+            self.assertEqual(len(created), 1)
+            mission = created[0]['launch'].get('mission', '')
+            self.assertGreaterEqual(len([line for line in mission.splitlines() if line.strip()]), 2, mission)
+            self.assertIn('Write the changelog', mission)
+            self.assertIn('Plan the changelog first', mission)
+
+    def test_create_task_carries_a_two_line_mission(self):
+        with tempfile.TemporaryDirectory(dir=os.environ['TEST_TMPDIR']) as directory:
+            scripts = Path(directory) / 'fakes' / 'scripts'
+            scripts.mkdir(parents=True)
+            (scripts / 'a.json').write_text(json.dumps({'request_id': 'r1', 'tasks': [{'task_id': 't1', 'title': 'Do it'}]}))
+            calls = model.orchestrator_calls(str(scripts), 'The user created Request r1 now')
+            create = next(arguments for _, tool, arguments in calls if tool == 'create_task')
+            mission = create['launch']['mission']
+            self.assertGreaterEqual(len([line for line in mission.splitlines() if line.strip()]), 2)
+
+
 # Stands in for the Node SDK client: its Claude leaves a descendant in the leader's group, then the
 # leader ends without running its finally (crash) or exits cleanly without stopping it (exit).
 LEADER = r'''
@@ -78,6 +117,20 @@ try:
     os._exit(0)
 finally:
     claude.kill()
+'''
+
+# A client that is still alive when the leader ends: it exits only when its group is signalled.
+LINGERING_CLIENT = r'''
+import os, runpy, sys
+client = os.getpid()
+real_exit = os._exit
+def linger_then_exit(code):
+    if os.getpid() == client:
+        os.read(os.pipe()[0], 1)
+    real_exit(code)
+os._exit = linger_then_exit
+sys.argv = [os.environ['LINGERING_TARGET']] + sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name='__main__')
 '''
 
 
@@ -122,10 +175,15 @@ class OwnedClientTeardown(unittest.TestCase):
                     child.stdout.close()
                     child.stderr.close()
 
-    def abandoned_descendant(self, ending):
+    def abandoned_descendant(self, ending, lingering_client=False):
         state = Path(tempfile.mkdtemp(prefix='nc-', dir='/tmp')).resolve()
         self.addCleanup(shutil.rmtree, state)
         config = {'work': str(state), 'env': {'HOME': str(state), 'PATH': '/usr/bin:/bin', 'FIXTURE_STATE': str(state)}}
+        client = DESCENDANT_FAKE_CLAUDE
+        if lingering_client:
+            client = state / 'lingering_client.py'
+            client.write_text(LINGERING_CLIENT)
+            config['env']['LINGERING_TARGET'] = str(DESCENDANT_FAKE_CLAUDE)
         children, descendant, observed, failure = [], {}, {}, None
         def ready(child):
             children.append(child)
@@ -136,13 +194,17 @@ class OwnedClientTeardown(unittest.TestCase):
         self.addCleanup(self.release, children, state, descendant)
         with harness.Interruptions() as interruptions:
             try:
-                harness._owned_client([sys.executable, '-I', '-u', '-c', LEADER, str(DESCENDANT_FAKE_CLAUDE), ending], config, subprocess.PIPE, subprocess.PIPE, interruptions, observed, ready)
+                harness._owned_client([sys.executable, '-I', '-u', '-c', LEADER, str(client), ending], config, subprocess.PIPE, subprocess.PIPE, interruptions, observed, ready)
             except RuntimeError as error:
                 failure = error
         self.assertTrue(descendant, 'The leader must report its live descendant first')
         self.assertNotEqual(harness.process_identity(descendant['pid']), descendant, 'descendant-fake-claude descendant ' + harness.describe(descendant) + ' survived the leader')
         await_completion(state)
-        self.assertEqual(observed['group_survivors'], [descendant])
+        own_client = json.loads((state / 'capture.json').read_text())['root_pid']
+        survivors = [member for member in observed['group_survivors'] if member['pid'] != own_client]
+        self.assertEqual(survivors, [descendant], 'Only the leader group members other than its still-exiting client count')
+        if lingering_client:
+            self.assertIn(own_client, [member['pid'] for member in observed['group_survivors']])
         self.assertIn('Owned client left live process group members: ' + harness.describe(descendant), str(failure))
         self.assertTrue(observed['client_exit_waited'])
         return observed
@@ -167,6 +229,10 @@ class OwnedClientTeardown(unittest.TestCase):
     def test_clean_leader_exit_that_abandons_a_descendant_fails_and_kills_it(self):
         observed = self.abandoned_descendant('exit')
         self.assertEqual(observed['client_exit_code'], 0)
+
+    def test_client_still_alive_when_the_leader_ends_is_swept_without_counting_as_the_descendant(self):
+        observed = self.abandoned_descendant('crash', lingering_client=True)
+        self.assertEqual(observed['client_exit_code'], -signal.SIGKILL)
 
     def test_group_is_never_signalled_after_its_leader_is_reaped(self):
         child = subprocess.Popen(['/usr/bin/true'], start_new_session=True)

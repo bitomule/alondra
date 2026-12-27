@@ -18,4 +18,5 @@ pub mod domain_authority;
 pub mod domain_content;
 pub mod hook_text;
 pub mod node_cost;
+pub mod silent_work;
 pub mod schedules;

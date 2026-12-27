@@ -42,7 +42,7 @@ mod retention;
 pub use retention::{EvidenceRetention, ReleasedTexts};
 mod task_context;
 mod context_handoff;
-pub use context_handoff::{HANDOFF_RESERVED_TOKENS, HANDOFF_TOKEN_CAP, HandoffBudget, HandoffError, PreparedHandoff, RefreshParts, estimated_tokens, handoff_capacity, prepare_context_handoff, prepare_refresh_handoff};
+pub use context_handoff::{HANDOFF_RESERVED_TOKENS, HANDOFF_TOKEN_CAP, HandoffBudget, HandoffError, PreparedHandoff, RefreshParts, estimated_tokens, handoff_capacity, prepare_context_handoff, prepare_packet_handoff, prepare_refresh_handoff};
 pub use task_context::{delete_context_items, native_context_id, ContextEntry, ContextPage, ContextRef, ContextSource, HistoryCoverage, TaskContextItem, CONTEXT_ITEM_BYTES, TASK_CONTEXT_BYTES, TASK_CONTEXT_ITEMS, TOOL_EXCERPT_BYTES};
 
 use alondra_domain::{
@@ -580,7 +580,7 @@ impl<'connection> LifecycleTransaction<'connection> {
     fn aggregate(&self, task: &TaskId) -> Result<Arc<TaskLifecycle>> {
         if let Some(entry) = self.aggregates.get(task) {
             let checked = self.aggregates.inputs(task, |known| {
-                persistence::revalidate(&self.transaction, &self.scope, &entry.aggregate, &entry.initial, known)
+                persistence::revalidate(&self.transaction, &self.scope, &entry.aggregate, &entry.initial, known, self.aggregates.events_to_count(task))
             });
             if !self.aggregates.first_read_of_inherited(task) {
                 return checked.map(|()| entry.aggregate);
@@ -773,6 +773,7 @@ impl<'connection> LifecycleTransaction<'connection> {
                 .into_iter()
                 .map(|(card, _)| card.clone())
                 .collect();
+            let named: Vec<InputId> = event.inputs().into_iter().cloned().collect();
             aggregate.apply(expected_revision, event)?;
             if old_execution.as_ref() != aggregate.execution() && (dispatch_holds_execution(&self.transaction, &aggregate)? || self.claimed_control(task)?) {
                 return Err(Error::UnresolvedDispatch);
@@ -788,7 +789,7 @@ impl<'connection> LifecycleTransaction<'connection> {
                 .collect();
             let savepoint = self.transaction.savepoint()?;
             self.aggregates
-                .inputs(task, |known| known.require(&savepoint, &aggregate))?;
+                .inputs(task, |known| known.require_after(&savepoint, &aggregate, &named))?;
             persistence::save_relations(&savepoint, &aggregate)?;
             savepoint.execute(
                 "INSERT INTO lifecycle_events(task_id,revision,command_id,event) VALUES(?1,?2,?3,?4)",
@@ -1575,9 +1576,9 @@ impl<'connection> LifecycleTransaction<'connection> {
                     });
                 }
             }
-            let version = self.aggregates.version(&self.transaction)?;
+            let committing = self.aggregates.committing(&self.transaction)?;
             self.transaction.commit()?;
-            self.aggregates.give(version);
+            self.aggregates.give(committing);
             Ok(Committed {
                 permits,
                 attempts: self.claimed,

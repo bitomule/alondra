@@ -10,7 +10,7 @@ Feature: A delivery the user sent back for changes no longer waits for the user
   what older versions stored reads as before. A reply on the result is not a request for changes
   and is outside this spec.
 
-  @id:leaves-review
+  @id:leaves-review @unit
   Scenario: Requesting changes takes the task out of review
     Given a task whose node presented a pull request as its result and whose delivery waits for the user's review
     When the user requests changes on that delivery
@@ -18,7 +18,7 @@ Feature: A delivery the user sent back for changes no longer waits for the user
     And the orchestrator's overview gives the task the activity "working"
     And the delivery is not counted as waiting for the user's review
 
-  @id:works-behind-its-own-command
+  @id:works-behind-its-own-command @unit
   Scenario: Changes the node works on in a command it left running keep the task working
     Given a task whose user requested changes on its delivery
     And its node took the request in a turn, started a command in the background and ended the turn
@@ -29,7 +29,7 @@ Feature: A delivery the user sent back for changes no longer waits for the user
     And the detail of the task says "Making changes"
     And no screen says the result waits for the user's review
 
-  @id:presents-again-returns-to-review
+  @id:presents-again-returns-to-review @unit
   Scenario: A new result puts the task back in review
     Given a task whose user requested changes on its delivery and whose node works on them
     When the node presents its result again

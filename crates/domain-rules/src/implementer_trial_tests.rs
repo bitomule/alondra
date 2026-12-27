@@ -85,7 +85,7 @@ fn arm_of(s: &DomainState, id: &str) -> Option<String> {
     s.tasks[&TaskId::from(id)].stages.trial_arm.as_ref().map(|arm| arm.model.clone())
 }
 
-// spec: sdd-record.implementer-trial/alternates
+// spec: sdd-record/implementer-trial/alternates [unit]
 #[test]
 fn tasks_with_approved_specs_take_the_arms_in_turn_in_their_order() {
     let mut s = trial_world(0);
@@ -102,7 +102,7 @@ fn tasks_with_approved_specs_take_the_arms_in_turn_in_their_order() {
     assert_aggregate_rules(&s);
 }
 
-// spec: sdd-record.implementer-trial/only-light-and-full
+// spec: sdd-record/implementer-trial/only-light-and-full [unit]
 #[test]
 fn only_tasks_in_stages_with_light_or_full_specs_enter_the_trial() {
     let kinds = [
@@ -122,7 +122,7 @@ fn only_tasks_in_stages_with_light_or_full_specs_enter_the_trial() {
     }
 }
 
-// spec: sdd-record.implementer-trial/stops-at-its-size
+// spec: sdd-record/implementer-trial/stops-at-its-size [unit]
 #[test]
 fn the_trial_takes_no_task_once_it_has_taken_its_number() {
     let mut s = trial_world(40);
@@ -134,7 +134,7 @@ fn the_trial_takes_no_task_once_it_has_taken_its_number() {
     assert!(refused.is_err(), "a full trial takes no task");
 }
 
-// spec: sdd-record.implementer-trial/out-of-trial-keeps-turn
+// spec: sdd-record/implementer-trial/out-of-trial-keeps-turn [unit]
 #[test]
 fn a_task_the_due_arm_cannot_run_goes_on_without_it_and_keeps_the_turn() {
     for kind in [Kind { provider: Provider::Codex, ..FULL }, Kind { by_hand: true, ..FULL }] {
@@ -156,7 +156,7 @@ fn a_task_the_due_arm_cannot_run_goes_on_without_it_and_keeps_the_turn() {
     assert_eq!(taken(&s), 3);
 }
 
-// spec: sdd-record.implementer-trial/returns-keep-the-model
+// spec: sdd-record/implementer-trial/returns-keep-the-model [unit]
 #[test]
 fn a_task_sent_back_to_its_implementer_keeps_its_arm_without_counting_again() {
     let mut s = trial_world(4);
@@ -171,7 +171,7 @@ fn a_task_sent_back_to_its_implementer_keeps_its_arm_without_counting_again() {
     assert_eq!((pending.model.model.as_str(), pending.reasoning_effort.as_deref()), ("model-a", Some("high")));
 }
 
-// spec: sdd-record.implementer-trial/kept-across-restarts
+// spec: sdd-record/implementer-trial/kept-across-restarts [unit]
 #[test]
 fn the_count_of_the_trial_reads_back_whole_and_picks_the_next_arm() {
     let s = trial_world(7);
@@ -181,7 +181,7 @@ fn the_count_of_the_trial_reads_back_whole_and_picks_the_next_arm() {
     assert_eq!(taken(&s), 8);
 }
 
-// spec: sdd-record.implementer-trial/two-at-once
+// spec: sdd-record/implementer-trial/two-at-once [unit]
 #[test]
 fn two_tasks_picked_at_the_same_count_get_different_arms() {
     let mut s = trial_world(10);
@@ -217,7 +217,7 @@ fn an_arm_the_pending_model_does_not_run_is_refused() {
     assert_eq!(taken(&s), 0);
 }
 
-// spec: sdd-record.implementer-trial/options-change
+// spec: sdd-record/implementer-trial/options-change [unit]
 #[test]
 fn changing_the_trial_in_the_options_keeps_restarts_or_ends_its_count() {
     let mut s = trial_world(6);
@@ -241,7 +241,7 @@ fn changing_the_trial_in_the_options_keeps_restarts_or_ends_its_count() {
     assert_eq!(arm_of(&s, "t3"), None);
 }
 
-// spec: sdd-record.implementer-trial/invalid-trial
+// spec: sdd-record/implementer-trial/invalid-trial [unit]
 #[test]
 fn an_invalid_trial_is_refused_and_the_trial_in_force_stays() {
     assert_eq!(alondra_core::options::OptionsFile::parse(TRIAL).unwrap().implementer_trial, Some(trial(40, &["model-a", "model-b"])));
@@ -264,7 +264,7 @@ fn an_invalid_trial_is_refused_and_the_trial_in_force_stays() {
     assert_eq!(taken(&s), 6);
 }
 
-// spec: sdd-record.implementer-trial/no-trial
+// spec: sdd-record/implementer-trial/no-trial [unit]
 #[test]
 fn without_a_trial_in_the_options_no_task_takes_an_arm() {
     let mut s = world();

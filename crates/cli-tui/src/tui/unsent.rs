@@ -14,8 +14,6 @@ use crate::ops;
 
 /// How long a message that never left is sent again on its own before the user sees it.
 pub const SILENT_MS: i64 = super::optimistic::CONFIRMATION_MS;
-/// The waits between attempts; the last one repeats.
-const RETRY_MS: [i64; 4] = [1_000, 2_000, 4_000, 8_000];
 
 /// Why a message came back to the user, kept with it across a restart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -42,12 +40,14 @@ pub struct Draft {
     #[serde(skip)]
     retry_at: Option<i64>,
     #[serde(skip)]
+    parked: bool,
+    #[serde(skip)]
     shown: bool,
 }
 
 impl Draft {
     pub fn new(key: Option<Key>, message: ops::Message, name: String, title: String, chips: Vec<Chip>, ok: String, now: i64) -> Self {
-        Draft { id: outbox::new_id(), key, message, name, title, chips, ok, began: now, failed: None, failures: 0, retry_at: None, shown: false }
+        Draft { id: outbox::new_id(), key, message, name, title, chips, ok, began: now, failed: None, failures: 0, retry_at: None, parked: false, shown: false }
     }
 }
 
@@ -120,9 +120,17 @@ impl Unsent {
         if now - draft.began >= SILENT_MS {
             return false;
         }
-        draft.retry_at = Some(now + RETRY_MS[draft.failures.min(RETRY_MS.len() - 1)]);
+        draft.parked = true;
         draft.failures += 1;
         true
+    }
+
+    /// The Mac answered: every message that waited for it goes out again now.
+    pub fn wake(&mut self, now: i64) {
+        for draft in self.drafts.values_mut().filter(|draft| draft.parked) {
+            draft.parked = false;
+            draft.retry_at = Some(now);
+        }
     }
 
     /// The messages whose wait to go out again is over.

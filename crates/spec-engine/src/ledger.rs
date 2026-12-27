@@ -1,3 +1,4 @@
+// implements: spec-engine
 use serde::Deserialize;
 
 use crate::fingerprint::{self, is_fingerprint, of_bytes};
@@ -161,6 +162,18 @@ fn checked_kind(path: &str, name: &str, records: &[Recorded]) -> Result<(), Prob
     Ok(())
 }
 
+/// The problem of a file that TOML refused at a table it had already written, as releases 0.3.86 to
+/// 0.3.92 left it.
+fn repeated_table(path: &str, source: &str, line: usize) -> Option<Problem> {
+    let mut lines = source.lines().map(str::trim);
+    let earlier: Vec<&str> = lines.by_ref().take(line.checked_sub(1)?).collect();
+    let header = lines.next()?;
+    let name = ["adequate", "judged", REFERENCE].into_iter().find(|name| header == format!("[{name}]"))?;
+    earlier.contains(&header).then(|| {
+        invalid(path, line, format!("the table [{name}] is repeated: write each [{name}] header of this file as [[{name}]], which keeps every record"))
+    })
+}
+
 /// Reads a ledger file of either format, and what it holds from its keys: `None` when it holds no
 /// record at all.
 fn parse(path: &str, bytes: &[u8]) -> Result<(Option<Shape>, LedgerFile), Problem> {
@@ -168,8 +181,10 @@ fn parse(path: &str, bytes: &[u8]) -> Result<(Option<Shape>, LedgerFile), Proble
         return Err(found);
     }
     let source = std::str::from_utf8(bytes).map_err(|_| invalid(path, 0, "the ledger file is not valid UTF-8"))?;
-    let parsed: AnyFile =
-        toml::from_str(source).map_err(|failure| invalid(path, toml_line(source, &failure), failure.message().to_string()))?;
+    let parsed: AnyFile = toml::from_str(source).map_err(|failure| {
+        let line = toml_line(source, &failure);
+        repeated_table(path, source, line).unwrap_or_else(|| invalid(path, line, failure.message().to_string()))
+    })?;
     let suite = listed(path, "inputs", parsed.inputs)?;
     for inputs in &suite {
         checked_fingerprint(path, inputs)?;
@@ -223,8 +238,9 @@ fn rank(verdict: Option<Verdict>) -> u8 {
 }
 
 /// The newest record of each side in turn, ours first, each fingerprint once, keeping the newest.
-/// A fingerprint both sides recorded keeps the record whose verdict objects.
-fn joined_kind(format: Format, ours: &[Recorded], theirs: &[Recorded]) -> Vec<Recorded> {
+/// A fingerprint both sides recorded keeps the record whose verdict objects. Every format keeps as
+/// many as format 2 does, so that a join drops nothing to fit the older one.
+fn joined_kind(ours: &[Recorded], theirs: &[Recorded]) -> Vec<Recorded> {
     let mut joined: Vec<Recorded> = Vec::new();
     for index in 0..ours.len().max(theirs.len()) {
         for side in [ours, theirs] {
@@ -236,11 +252,12 @@ fn joined_kind(format: Format, ours: &[Recorded], theirs: &[Recorded]) -> Vec<Re
             }
         }
     }
-    joined.truncate(kept(format));
+    joined.truncate(KEPT);
     joined
 }
 
-/// The bytes of one version of an entry joined with another in `format`, `path` naming the entry.
+/// The bytes of one version of an entry joined with another, `path` naming the entry. A kind that
+/// holds one record is written in `format`, and one that holds several as a list.
 pub(crate) fn join(path: &str, format: Format, ours: &[u8], theirs: &[u8]) -> Result<Vec<u8>, Problem> {
     let side = |name: &str, bytes: &[u8]| {
         parse(path, bytes).map_err(|found| Problem { message: format!("{name}: {}", found.message), ..found })
@@ -254,10 +271,10 @@ pub(crate) fn join(path: &str, format: Format, ours: &[u8], theirs: &[u8]) -> Re
         (one, other) => one.or(other),
     };
     let file = LedgerFile {
-        suite: joined_kind(format, &ours.suite, &theirs.suite),
-        adequate: joined_kind(format, &ours.adequate, &theirs.adequate),
-        judged: joined_kind(format, &ours.judged, &theirs.judged),
-        reference: joined_kind(format, &ours.reference, &theirs.reference),
+        suite: joined_kind(&ours.suite, &theirs.suite),
+        adequate: joined_kind(&ours.adequate, &theirs.adequate),
+        judged: joined_kind(&ours.judged, &theirs.judged),
+        reference: joined_kind(&ours.reference, &theirs.reference),
     };
     Ok(match shape {
         Some(Shape::Suite) => suite_bytes(format, &file.suite),
@@ -381,9 +398,9 @@ pub(crate) fn suite_passed(project: &Project, component: &str, suite: &str) -> R
 
 fn suite_bytes(format: Format, records: &[Recorded]) -> String {
     let quoted: Vec<String> = records.iter().map(|record| format!("\"{}\"", record.inputs)).collect();
-    match format {
-        Format::One => format!("inputs = {}\n", quoted.join(", ")),
-        Format::Two => format!("inputs = [{}]\n", quoted.join(", ")),
+    match (format, quoted.as_slice()) {
+        (Format::One, [only]) => format!("inputs = {only}\n"),
+        _ => format!("inputs = [{}]\n", quoted.join(", ")),
     }
 }
 
@@ -402,10 +419,16 @@ fn table(format: Format, name: &str, entry: &Recorded) -> String {
     out
 }
 
-/// Every record of each kind, a blank line between records.
+/// Every record of each kind, a blank line between records. A kind with several records is written
+/// as a list whatever the format, because one table cannot be written twice.
 fn tables(format: Format, kinds: &[(&str, &Vec<Recorded>)]) -> String {
-    let blocks: Vec<String> =
-        kinds.iter().flat_map(|(name, records)| records.iter().map(|record| table(format, name, record))).collect();
+    let blocks: Vec<String> = kinds
+        .iter()
+        .flat_map(|(name, records)| {
+            let format = if records.len() > 1 { Format::Two } else { format };
+            records.iter().map(move |record| table(format, name, record))
+        })
+        .collect();
     blocks.join("\n")
 }
 

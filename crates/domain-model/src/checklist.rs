@@ -60,7 +60,7 @@ pub enum EvidenceKind {
     Pr,
     File,
     Link,
-    /// A scenario of the task's specs, `<spec>/<scenario>`: its delivery shows how it was validated.
+    /// A scenario of the task's specs, `<spec>/<scenario>` or Probata's `<component>/<rule>`: its delivery shows how it was validated.
     Scenario,
 }
 

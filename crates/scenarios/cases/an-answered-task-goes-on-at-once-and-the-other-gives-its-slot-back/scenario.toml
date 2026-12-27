@@ -1,0 +1,227 @@
+# spec: task-flow/kept-slot/user-wait-lends-the-slot [unit]
+# spec: task-flow/kept-slot/answered-task-goes-on-at-once [unit]
+# spec: task-flow/kept-slot/borrower-gives-the-slot-back [unit]
+# spec: task-flow/slot/over-the-limit-reads-apart [unit]
+name = "with a limit of 1, a task that asks the user lends its slot to another; the user's written answer takes it on at once, over the limit, and the other gives the slot back when its turn ends; a third task that waits in the queue reads its place, the slots taken and, apart, the task that came back from the user's answer"
+max_virtual = "1h"
+
+[[step]]
+do = "node_limit"
+count = 1
+
+[[step]]
+do = "request"
+text = "Keep the validated checks without conflicts"
+task = "t1"
+title = "Store the validated checks"
+
+[[step]]
+do = "task"
+id = "t2"
+title = "Update the release notes"
+
+[[step]]
+do = "task"
+id = "t3"
+title = "Check the links of the guide"
+
+[[step]]
+do = "node"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "ask"
+task = "t1"
+id = "where"
+title = "Say where the validated checks live"
+body = "Where should the validated checks live?"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "node"
+task = "t2"
+
+[[step]]
+do = "node_limit"
+count = 2
+
+[[step]]
+do = "node"
+task = "t3"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "node_limit"
+count = 1
+
+[[step]]
+do = "turn_end"
+task = "t3"
+
+[[step]]
+do = "tell"
+task = "t3"
+text = "Check the images too"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "another-works-in-the-lent-slot"
+screens = ["home", "tasks", "task:t1"]
+
+[[step.expect]]
+check = "view_shows"
+screen = "tasks"
+text = "1st of 1 · 1 of 1 slots taken"
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "Say where the validated checks live"
+
+[[step.expect]]
+check = "view_shows"
+screen = "tasks"
+text = "1 task working"
+
+[[step]]
+do = "reply"
+card = "where"
+text = "One file per check"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "the-answered-task-goes-on-at-once"
+screens = ["home", "tasks", "task:t1", "task:t3"]
+
+[[step.expect]]
+check = "view_shows"
+screen = "tasks"
+text = "1st of 1 · 1 of 1 slots taken · 1 more back from your answer"
+
+[[step.expect]]
+check = "view_shows"
+screen = "task:t3"
+text = "1st of 1 · 1 of 1 slots taken · 1 more back from your answer"
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "Say where the validated checks live"
+present = false
+
+[[step.expect]]
+check = "view_shows"
+screen = "task:t1"
+text = "waits for a slot"
+present = false
+
+[[step.expect]]
+check = "node_told"
+text = "One file per check"
+times = 1
+
+[[step.expect]]
+check = "view_shows"
+screen = "tasks"
+text = "2 tasks working"
+
+[[step]]
+do = "turn_end"
+task = "t2"
+
+[[step]]
+do = "tell"
+task = "t2"
+text = "Also mention the new build cache"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "the-other-gives-its-slot-back"
+screens = ["home", "tasks", "task:t2"]
+
+[[step.expect]]
+check = "view_shows"
+screen = "tasks"
+text = "2nd of 2 · 1 of 1 slots taken"
+
+[[step.expect]]
+check = "view_shows"
+screen = "tasks"
+text = "1 task working"
+
+[[step.expect]]
+check = "view_shows"
+screen = "tasks"
+text = "Queued · waits for its turn"
+
+[[step]]
+do = "ask"
+task = "t1"
+id = "format"
+title = "Pick the format of each file"
+body = "Which format should each file have?"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "ask"
+task = "t3"
+id = "images"
+title = "Say what to do with the broken images"
+body = "Should the broken images be removed?"
+
+[[step]]
+do = "turn_end"
+task = "t3"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "the-other-goes-on-when-the-slot-is-lent-again"
+screens = ["home", "tasks", "task:t2"]
+
+[[step.expect]]
+check = "view_shows"
+screen = "tasks"
+text = "Queued · waits for its turn"
+present = false
+
+[[step.expect]]
+check = "node_told"
+text = "Also mention the new build cache"
+times = 1

@@ -29,6 +29,10 @@ __pycache__/
 # make e2e-tui-optimistic screens
 /.e2e-captures/
 
+# implements: ci
+# What Probata writes about its own runs on this Mac
+/.probata/runs/
+
 # Sandboxes and other local scratch (make e2e-sandbox)
 /.scratch/
 /.bazel-output/
@@ -38,3 +42,7 @@ __pycache__/
 /.bazel-links/
 /bazel/env/.bazel_env
 /bazel/env/.bazel_env.stamp
+
+# What `--config=diagnose` records of a build
+/bazel-remote-grpc.log
+/execution_log.binpb.zst

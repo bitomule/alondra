@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
+# implements: mac-inventory/inventory
 """The Mac inventory, docs/on-your-mac.md, matches what a program can compare with the code:
 
 (a) every file of the repository it links exists, and no link or text cites a line of one;
-(b) every program production Rust code launches with `Command::new("…")`, in a source the inputs of
-    `mac-inventory` match, is named in the document in backticks;
-(c) every production Rust source that runs `Command::new` matches one of those inputs.
+(b) every program production Rust code launches with `Command::new("…")`, in a source listed in
+    tools/mac_inventory_inputs.txt, is named in the document in backticks;
+(c) every production Rust source that runs `Command::new` matches one of the globs of tools/mac_inventory_inputs.txt.
 
 A program or a source that is not part of the inventory is in tools/mac_inventory_exempt.tsv with its
 reason; an entry that no longer fails is a failure too."""
@@ -15,7 +16,7 @@ import sys
 from pathlib import Path
 
 INVENTORY = "docs/on-your-mac.md"
-BOUNDARY = "specs/mac-inventory/boundary.toml"
+INPUTS = "tools/mac_inventory_inputs.txt"
 EXEMPT = "tools/mac_inventory_exempt.tsv"
 
 LINK = re.compile(r"\]\(([^)\s]+)\)")
@@ -28,11 +29,11 @@ state = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(state)
 
 
-def inputs(boundary):
-    listed = re.search(r"^inputs\s*=\s*\[(.*?)^\]", boundary, re.M | re.S)
-    if not listed:
-        raise SystemExit(f"{BOUNDARY}: no inputs list")
-    return re.findall(r'"([^"]+)"', listed.group(1))
+def inputs(listing):
+    globs = [line.strip() for line in listing.splitlines() if line.strip() and not line.startswith("#")]
+    if not globs:
+        raise SystemExit(f"{INPUTS}: no inputs")
+    return globs
 
 
 def pattern(glob):
@@ -53,7 +54,7 @@ def named_programs(text):
 def check(root):
     root = state.guard.absolute(root)
     text = (root / INVENTORY).read_text()
-    patterns = [pattern(glob) for glob in inputs((root / BOUNDARY).read_text())]
+    patterns = [pattern(glob) for glob in inputs((root / INPUTS).read_text())]
     exempt = {(kind, name): reason for kind, name, reason in state.read_tsv(root / EXEMPT, 3)}
     found, used = [], set()
 

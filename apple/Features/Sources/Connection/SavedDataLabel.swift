@@ -1,4 +1,6 @@
+// implements: phone-connection
 import AlondraContract
+import Foundation
 import SwiftUI
 
 /// The way out a screen showing saved data offers: try again now, or open Local Network settings.
@@ -55,6 +57,30 @@ public struct SavedDataLabel: View {
     }
 }
 
+/// «Saved 8:44 · connecting…» over data the Mac has not confirmed since then.
+struct SavedSinceLabel: View {
+    let since: Date
+    let progress: ConnectionIndicators.Progress
+    @Environment(\.calendar) private var calendar
+
+    var body: some View {
+        Label {
+            switch progress {
+            case .connecting: Text("Saved \(since, format: format) · connecting…")
+            case .updating: Text("Saved \(since, format: format) · updating…")
+            }
+        } icon: {
+            Image(systemName: "arrow.trianglehead.2.clockwise")
+        }
+    }
+
+    private var format: Date.FormatStyle {
+        calendar.isDateInToday(since)
+            ? Date.FormatStyle(date: .omitted, time: .shortened)
+            : .dateTime.day().month(.abbreviated).hour().minute()
+    }
+}
+
 /// The line under a screen's title: its own summary while the Mac answers, otherwise what the
 /// connection state says about the saved data on screen.
 public struct ConnectionLine<Summary: View>: View {
@@ -76,6 +102,10 @@ public struct ConnectionLine<Summary: View>: View {
             Label("Connecting…", systemImage: "arrow.trianglehead.2.clockwise")
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("connection.connecting")
+        case let .saved(since, progress):
+            SavedSinceLabel(since: since, progress: progress)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier(progress == .connecting ? "connection.connecting" : "connection.updating")
         case .savedData(let problem):
             SavedDataLabel(problem: problem).foregroundStyle(alert)
         }

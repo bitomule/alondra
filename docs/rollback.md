@@ -1,3 +1,4 @@
+<!-- implements: rollback -->
 # Going back to the previous version
 
 Use `alondra rollback` when an update broke the service or the tasks and you cannot trust

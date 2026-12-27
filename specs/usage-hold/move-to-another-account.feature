@@ -18,7 +18,7 @@ Feature: A held task goes on in the same conversation on another account when wa
   adapter resumes a session under another of its accounts, unless the scenario says otherwise, and
   a cache lasts one hour after the last request.
 
-  @id:moves-when-the-cache-expires-before-the-reset
+  @id:moves-when-the-cache-expires-before-the-reset @unit
   Scenario: A cache that expires long before the reset lets the task go on on the other account
     Given a task on the Claude account "Personal" whose conversation's last request was at 09:58
     And Claude refused it at 10:00 for the weekly limit of "Personal", which resets in 3 days
@@ -30,7 +30,7 @@ Feature: A held task goes on in the same conversation on another account when wa
     And the task's account reads "Work"
     And no card about the task is open for the user
 
-  @id:waits-when-the-cache-outlives-the-wait
+  @id:waits-when-the-cache-outlives-the-wait @unit
   Scenario: A cache that would still be alive at the reset keeps the task on its account
     Given a task on the Claude account "Personal" whose conversation's last request was at 09:59
     And Claude refused it at 10:00 for the 5-hour limit of "Personal", which resets at 10:30
@@ -40,7 +40,7 @@ Feature: A held task goes on in the same conversation on another account when wa
     And the task still waits on the usage limit of "Personal"
     And when the clock reaches 10:30 exactly one host starts for the task, on "Personal"
 
-  @id:expired-cache-moves-even-before-a-near-reset
+  @id:expired-cache-moves-even-before-a-near-reset @unit
   Scenario: A cache that already expired lets the task move even when the reset is near
     Given a task on the Claude account "Personal" whose conversation's last request was at 08:00
     And Claude refused it at 10:00 for the 5-hour limit of "Personal", which resets at 10:30
@@ -48,7 +48,7 @@ Feature: A held task goes on in the same conversation on another account when wa
     When the refusal is recorded
     Then exactly one host starts for the task, at 10:00, on "Work", resuming the same native session
 
-  @id:unknown-reset-moves
+  @id:unknown-reset-moves @unit
   Scenario: A limit with no reset time lets the task move
     Given a task on the Claude account "Personal" whose conversation's last request was at 09:59
     And Claude refused it at 10:00 for the usage limit of "Personal" with no reset time
@@ -56,7 +56,7 @@ Feature: A held task goes on in the same conversation on another account when wa
     When the refusal is recorded
     Then exactly one host starts for the task, at 10:00, on "Work", resuming the same native session
 
-  @id:resumed-task-moves
+  @id:resumed-task-moves @unit
   Scenario: A task the user resumes while its account is out of usage goes on on the other account
     Given a paused task on the Claude account "Personal" whose conversation's last request was 2 days ago
     And a usage reading of "Personal" measured at 10:00 shows its weekly limit 100 % used, resetting in 3 days
@@ -65,7 +65,7 @@ Feature: A held task goes on in the same conversation on another account when wa
     Then exactly one host starts for the task, at 10:05, on "Work", resuming the same native session
     And the task never reads "Límite de Claude (Personal)" after 10:05
 
-  @id:room-later-moves-on-the-reading
+  @id:room-later-moves-on-the-reading @unit
   Scenario: With no other account with room the task waits until a reading shows one
     Given a task on the Claude account "Personal" whose conversation's last request was at 09:58
     And Claude refused it at 10:00 for the weekly limit of "Personal", which resets in 3 days
@@ -74,7 +74,7 @@ Feature: A held task goes on in the same conversation on another account when wa
     Then no host starts for the task between 10:00 and 13:00
     And exactly one host starts for the task, at 13:00, on "Work", resuming the same native session
 
-  @id:distribution-chooses-the-account
+  @id:distribution-chooses-the-account @unit
   Scenario: Among several accounts with room the distribution between accounts chooses
     Given the distribution between accounts gives work to the account with the most room left
     And a task on the Claude account "Personal" that Claude refused at 10:00 for its weekly limit, which resets in 3 days, with its last request at 09:58
@@ -82,7 +82,7 @@ Feature: A held task goes on in the same conversation on another account when wa
     When the refusal is recorded
     Then exactly one host starts for the task, on "Spare"
 
-  @id:pinned-account-waits
+  @id:pinned-account-waits @unit
   Scenario: A task whose account the user pinned waits on that account
     Given a task the user pinned to the Claude account "Personal", whose conversation's last request was at 09:58
     And Claude refused it at 10:00 for the weekly limit of "Personal", which resets in 3 days
@@ -91,7 +91,7 @@ Feature: A held task goes on in the same conversation on another account when wa
     Then no host starts for the task in those 6 hours
     And the task still waits on the usage limit of "Personal"
 
-  @id:pinned-model-not-offered-waits
+  @id:pinned-model-not-offered-waits @unit
   Scenario: A task whose pinned model the other account does not offer waits
     Given a task on the Claude account "Personal" with the model "opus" pinned by the user, whose conversation's last request was at 09:58
     And Claude refused it at 10:00 for the weekly limit of "Personal", which resets in 3 days
@@ -100,7 +100,7 @@ Feature: A held task goes on in the same conversation on another account when wa
     Then no host starts for the task in those 6 hours
     And the task still waits on the usage limit of "Personal"
 
-  @id:separate-conversations-wait
+  @id:separate-conversations-wait @unit
   Scenario: Accounts that do not read the same conversations leave the task waiting
     Given a task on the Claude account "Personal" whose conversation's last request was at 09:58
     And Claude refused it at 10:00 for the weekly limit of "Personal", which resets in 3 days
@@ -109,14 +109,14 @@ Feature: A held task goes on in the same conversation on another account when wa
     Then no host starts for the task in those 6 hours
     And no new conversation is started for it from a summary
 
-  @id:restart-in-the-middle-starts-once
+  @id:restart-in-the-middle-starts-once @unit
   Scenario: A daemon that stops in the middle of the move starts the task once on the other account
     Given a held task whose move to the Claude account "Work" stopped its host on "Personal"
     When the daemon restarts before a host started on "Work"
     Then exactly one host starts for the task after the restart, on "Work", resuming the same native session
     And no host starts for it on "Personal"
 
-  @id:moving-off-waits
+  @id:moving-off-waits @unit
   Scenario: With the option to move a node off the held task waits on its own account
     Given the user has not turned on "Move a node when its account runs out"
     And a task on the Claude account "Personal" whose conversation's last request was at 09:58
@@ -126,7 +126,7 @@ Feature: A held task goes on in the same conversation on another account when wa
     Then no host starts for the task in those 6 hours
     And the task still waits on the usage limit of "Personal"
 
-  @id:moving-off-resumed-waits
+  @id:moving-off-resumed-waits @unit
   Scenario: With the option to move a node off a task the user resumes while its account is out of usage waits
     Given the user has not turned on "Move a node when its account runs out"
     And a paused task on the Claude account "Personal" whose conversation's last request was 2 days ago

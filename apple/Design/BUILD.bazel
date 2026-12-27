@@ -1,3 +1,4 @@
+# implements: ci/build-files
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library", "swift_test")
 load("//apple:swift.bzl", "STRICT_SWIFT_CONCURRENCY_COPTS")
@@ -44,11 +45,10 @@ filegroup(
     visibility = ["//apple:__pkg__"],
 )
 
-# What the component delivery-card owns here, for the test that validates the repository's specs.
 filegroup(
-    name = "delivery_card_files",
-    srcs = ["Sources/Specs/SheetScenarioView.swift"],
-    visibility = ["//:__pkg__"],
+    name = "spec_map_sources",
+    srcs = glob(["Sources/SpecMap/*.swift"]),
+    visibility = ["//apple/Features:__pkg__"],
 )
 
 repo_tree()

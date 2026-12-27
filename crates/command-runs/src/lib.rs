@@ -1,3 +1,4 @@
+// implements: command-runs
 //! The commands a node hands Alondra with `run_command`: Alondra runs them in the task's worktree
 //! while the node spends no turn, and the task flow wakes the node once, when the last one ends.
 //! It reads the task flow's state and records in it; it knows nothing of nodes or providers.
@@ -13,30 +14,44 @@ pub mod runner;
 pub mod runs;
 
 use alondra_domain_model::{Command, CommandEnvelope, DomainState, PROTOCOL_VERSION};
+use alondra_domain_model::TaskId;
 use alondra_engine_ports::Runtime;
+use alondra_engine_ports::gate::GateOf as _;
 use alondra_engine_ports::journal::StoreError;
 use alondra_foundation::clock;
-use runs::{Ended, Runs};
+use runs::{Ended, Runs, Slots};
 use std::sync::{Arc, Mutex, mpsc};
 
 /// Keeps the commands of every task in line with the domain for as long as the daemon runs.
 pub async fn run(domain: Arc<dyn Runtime>) {
     let changes = domain.subscribe();
+    let granted = domain.gate().subscribe();
     let reader = domain.clone();
-    serve(changes, Arc::new(move || reader.state()), Arc::new(move |command| record(&*domain, command))).await;
+    let slots = Arc::new(Gate(domain.clone()));
+    serve(changes, Some(granted), slots, Arc::new(move || reader.state()), Arc::new(move |command| record(&*domain, command))).await;
+}
+
+/// The admission gate of the daemon's runtime.
+struct Gate(Arc<dyn Runtime>);
+
+impl Slots for Gate {
+    fn may_start(&self, task: &TaskId) -> bool {
+        self.0.gate().may_run_commands(task, clock::now_millis())
+    }
 }
 
 type ReadState = Arc<dyn Fn() -> Arc<DomainState> + Send + Sync>;
 type Record = Arc<dyn Fn(Command) + Send + Sync>;
 
-/// One pass each time the state changes, a command ends or the earliest time limit comes; it ends
-/// when the state stops changing.
-async fn serve<T: Send + Sync>(mut changes: tokio::sync::watch::Receiver<T>, state: ReadState, recorder: Record) {
+/// One pass each time the state changes, the gate gives a slot, a command ends or the earliest
+/// time limit comes; it ends when the state stops changing.
+async fn serve<T: Send + Sync>(mut changes: tokio::sync::watch::Receiver<T>, mut granted: Option<tokio::sync::watch::Receiver<u64>>,
+    slots: Arc<dyn Slots>, state: ReadState, recorder: Record) {
     let boot = alondra_foundation::random_hex(16);
     let (sender, ended) = mpsc::channel::<Ended>();
     let (wake, mut woken) = tokio::sync::mpsc::unbounded_channel::<()>();
     let ended = Arc::new(Mutex::new(ended));
-    let runs = Arc::new(Mutex::new(Runs::new(boot, forwarding(sender, wake))));
+    let runs = Arc::new(Mutex::new(Runs::new(boot, forwarding(sender, wake)).gated(slots)));
     loop {
         let (state_now, recorder_now, runs_now, ended_now) = (state.clone(), recorder.clone(), runs.clone(), ended.clone());
         let pass = clock::spawn_blocking(move || {
@@ -62,10 +77,21 @@ async fn serve<T: Send + Sync>(mut changes: tokio::sync::watch::Receiver<T>, sta
                 None => std::future::pending().await,
             }
         };
+        let slot_given = async {
+            match granted.as_mut() {
+                Some(granted) => granted.changed().await.is_ok(),
+                None => std::future::pending().await,
+            }
+        };
+        let mut gate_gone = false;
         tokio::select! {
             changed = changes.changed() => if changed.is_err() { return },
             _ = woken.recv() => {}
             () = time_limit => {}
+            open = slot_given => gate_gone = !open,
+        }
+        if gate_gone {
+            granted = None;
         }
     }
 }

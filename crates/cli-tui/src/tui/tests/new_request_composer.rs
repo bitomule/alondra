@@ -26,7 +26,7 @@ fn value_of(rows: &[(String, String)], label: &str) -> String {
     rows.iter().find(|(name, _)| name == label).unwrap_or_else(|| panic!("{label} in {rows:?}")).1.clone()
 }
 
-// spec: new-request-composer.labels/pr-handling
+// spec: new-request-composer/labels/pr-handling [unit]
 #[test]
 fn the_field_for_pull_requests_is_in_the_users_language() {
     for (lang, choice, shown) in [
@@ -40,7 +40,7 @@ fn the_field_for_pull_requests_is_in_the_users_language() {
     }
 }
 
-// spec: new-request-composer.labels/empty-field-agrees
+// spec: new-request-composer/labels/empty-field-agrees [unit]
 #[test]
 fn an_empty_field_agrees_with_its_name() {
     for (lang, field, shown) in [
@@ -69,11 +69,3 @@ fn the_composers_footer_calls_an_issue_by_its_spanish_name() {
     assert!(labels.contains(&"incidencia".to_owned()) && labels.contains(&"quita la incidencia".to_owned()), "{labels:?}");
 }
 
-const BOUNDARY: &str = include_str!("../../../../../specs/new-request-composer/boundary.toml");
-
-// spec: new-request-composer.boundary/depends-on-no-component
-#[test]
-fn the_composer_depends_on_no_other_component() {
-    let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-    assert_eq!(listed, ["[]"]);
-}

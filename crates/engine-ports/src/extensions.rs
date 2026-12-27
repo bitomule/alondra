@@ -7,7 +7,7 @@ use std::any::Any;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-const SLOTS: usize = 16;
+const SLOTS: usize = 24;
 static TAKEN: AtomicUsize = AtomicUsize::new(0);
 
 pub trait Extension: Any + Send + Sync + Sized {
@@ -182,6 +182,9 @@ mod tests {
         }
         fn metrics_inputs(&self, _: alondra_core::Millis) -> anyhow::Result<alondra_core::metrics::report::MetricsInputs> {
             unreachable!("no extension here reads metrics")
+        }
+        fn fix_estimates(&self) -> anyhow::Result<usize> {
+            unreachable!("no extension here prices tasks")
         }
         fn execute_bearer_answered(
             &self,

@@ -1,3 +1,4 @@
+// implements: worktree-volume
 //! What proves that a new Codex process can resume a thread a host that ended left: the account
 //! it ran on was one Codex manages, the private mapping from Alondra's session to Codex's thread,
 //! and, when asked, that Codex still keeps that thread.
@@ -12,7 +13,8 @@ pub(crate) fn recovery_evidence(request: &RecoveryRequest<'_>) -> Result<(), Str
     let thread = thread_mapping(request.state_root, request.native_environment, request.session.native(), request.account)?;
     if request.require_history {
         let executable = (request.native_executable)().map_err(|error| format!("Locating the original Codex executable: {error}"))?;
-        if !request.accounts.retained_codex_thread(&executable, request.native_environment, &thread, request.directory).unwrap_or(false) {
+        let kept_in = |folder: &Path| request.accounts.retained_codex_thread(&executable, request.native_environment, &thread, folder).unwrap_or(false);
+        if !std::iter::once(request.directory).chain(request.earlier_directories.iter().map(|folder| folder.as_path())).any(kept_in) {
             return Err("The original Codex thread is unavailable in its native profile".into());
         }
     }

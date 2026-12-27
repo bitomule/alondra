@@ -65,7 +65,7 @@ fn a_turn_that_ends_on_its_own_twice_says_nothing_to_the_user() {
 }
 
 #[test]
-fn a_card_naming_a_task_with_a_long_title_shortens_the_title_and_says_all_it_asks_in_each_language() {
+fn a_card_naming_a_task_with_a_long_title_stores_it_short_and_shows_it_whole_in_each_language() {
     use alondra_core::text::Lang;
     const TITLE: &str = "Parcel: quitar la barrera del login y los permisos de GitHub en el onboarding";
     let mut s = world();
@@ -76,9 +76,10 @@ fn a_card_naming_a_task_with_a_long_title_shortens_the_title_and_says_all_it_ask
     assert!(stored.contains("Parcel:") && stored.contains("…"), "{stored}");
     assert!(stored.ends_with("the Claude account has a billing problem"), "{stored}");
     assert!(stored.chars().count() <= CardSpec::TITLED_NEED_MAX, "{stored}");
-    assert!(turn_end_shown(&s, "t", Lang::En).contains(stored));
+    let en = turn_end_shown(&s, "t", Lang::En);
+    assert!(en.contains("Stopped: the Claude account has a billing problem") && en.contains(TITLE), "{en}");
     let es = turn_end_shown(&s, "t", Lang::Es);
-    assert!(es.contains("problema de facturación") && es.contains("Parcel:"), "{es}");
+    assert!(es.contains("problema de facturación") && es.contains(TITLE), "{es}");
 }
 
 #[test]
@@ -161,7 +162,7 @@ fn a_turn_that_stays_open_after_claude_accepted_its_interrupt_can_be_forced_to_s
     assert_eq!(exec(&mut s.clone(), user(), force()).unwrap_err().refusal, Some(Refusal::AlreadyStopping), "once");
     assert_aggregate_rules(&s);
 
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false, end: None });
     assert!(!s.interactions.keys().any(|id| id.0.starts_with(SESSION_ENDED_PREFIX) || id.0.starts_with(TURN_ENDED_PREFIX)));
     assert_eq!(s.live_state(&"t".into()), Some(alondra_domain::LiveState::Paused));
     assert!(turn_end_shown(&s, "t", Lang::En).contains("Paused"));
@@ -172,22 +173,15 @@ fn a_turn_that_stays_open_after_claude_accepted_its_interrupt_can_be_forced_to_s
 }
 
 #[test]
-fn a_turn_claude_ended_as_failed_asks_how_to_go_on_and_names_its_error() {
-    use alondra_core::text::Lang;
+fn a_turn_claude_ended_as_failed_wakes_the_node_and_asks_the_user_nothing() {
     let mut s = world();
     let card = sdk_turn(&mut s, "t", "a");
     let ended = must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: Some("error_max_turns".into()) });
-    let failed = &s.interactions[&InteractionId::from(card.as_str())];
-    assert_eq!(failed.card.effective_title(), "Claude's turn ended with an error (`error_max_turns`): tell it how to go on");
-    assert_eq!(options(&s, &card.as_str().into()), [CARRY_ON, CANCEL_TASK]);
-    assert!(ended.effects.iter().any(|e| matches!(e, DomainEffect::NotifyUser { interaction_id, .. } if interaction_id.0 == card)));
+    assert!(!s.interactions.contains_key(&InteractionId::from(card.as_str())), "no card asks how it goes on");
+    assert_eq!(notices(&ended), 0);
+    assert!(matches!(last(&s, "t"), LifecycleRecord::TurnEnded { wake: Some(_), text: Some(text), .. }
+        if text.starts_with("Your turn ended with an error (`error_max_turns`)")));
     assert!(held(&s).is_empty(), "nothing waits for the API");
-    assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::NeedsYou);
-    let en = turn_end_shown(&s, "t", Lang::En);
-    assert!(en.contains("Claude's turn ended with an error (`error_max_turns`): tell it how to go on"), "{en}");
-    let es = turn_end_shown(&s, "t", Lang::Es);
-    assert!(es.contains("El turno de Claude terminó con un error (`error_max_turns`): dile cómo seguir"), "{es}");
-    assert!(es.contains("Dile cómo seguir, escríbele qué hacer o cancela la tarea."), "{es}");
     assert_aggregate_rules(&s);
 
     let mut s = world();
@@ -283,7 +277,6 @@ fn native_request_rejection_keeps_its_selection_and_catalog_and_waits_for_explic
     use alondra_core::model_selection::{AccountModelCatalog, CatalogModel, ModelKey, ModelProfile, ModelSelection, TaskSelection};
     use alondra_core::text::Lang;
     for (code, why, english, spanish) in [
-        ("codex_turn_failed", NATIVE_FAILED_WHY, "Codex's turn ended with an error", "El turno de Codex terminó con un error"),
         ("codex_request_rejected", NATIVE_REQUEST_REJECTED_WHY, "Codex rejected this task's request", "Codex rechazó la solicitud de esta tarea"),
         ("codex_context_exceeded", NATIVE_CONTEXT_EXCEEDED_WHY, "exceeds the Codex model's context window", "supera la ventana de contexto del modelo de Codex"),
     ] {
@@ -540,7 +533,7 @@ pub(super) fn refused_unchanged(s: &mut DomainState, actor: Actor, command: Comm
 /// A task whose node rests on its turn card, told `text` and waiting for Claude to read it.
 fn told(s: &mut DomainState, text: &str) -> String {
     let card = failed_turn(s, "t", "a");
-    must(s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: Some("fixture_error".into()) });
+    must(s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: Some(SdkApiFailure { error: "billing_error".into(), ..Default::default() }), failed: None });
     must(s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card.as_str().into(), option_id: CARRY_ON.into(),
         inputs: BTreeMap::from([(ANSWER_TEXT.to_owned(), InputValue::Text(text.into()))]) });
     let Some(LifecycleRecord::Answered { input, .. }) = s.lifecycle_journal[&TaskId::from("t")].last().cloned() else { panic!("answered") };
@@ -561,7 +554,7 @@ fn working_after_the_merge(s: &mut DomainState) {
     sdk_turn(s, "t", "a");
     must(s, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1,
-        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
     });
     must(s, node("a"), Command::DeclarePostMergeWork { task_id: "t".into(), reason: Some("release.sh publishes 0.3.0".into()), waits_for: vec![] });
     let targets = vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: "head1".into() }];
@@ -581,11 +574,50 @@ fn force_stopped(s: &mut DomainState) -> CommandOutcome {
     must(s, user(), Command::InterruptTurn { agent_id: "a".into() });
     must(s, Actor::System, Command::RecordInterruptAccepted { task_id: "t".into(), generation: 1, turn: "turn-1".into() });
     must(s, user(), Command::ForceStopTurn { agent_id: "a".into() });
-    must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: false })
+    must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: false, end: None })
 }
 
 fn mixed_default_accounts(s: &mut DomainState, codex_state: alondra_core::accounts::AccountState) {
     use alondra_core::accounts::*;
     let accounts=[Provider::Claude,Provider::Codex].into_iter().map(|provider|AccountStatus { antigravity: None,provider,id:AccountId::default_account(),name:format!("{provider:?} personal"),state:if provider==Provider::Codex {codex_state} else {AccountState::SignedIn},native_identity: None, email:None,plan:None,billing:AccountBilling::default(),sign_ins: 0, profile: None}).collect();
     must(s,Actor::System,Command::RecordAccounts {accounts,reserve:alondra_core::usage::default_reserve()});
+}
+
+// spec: task-flow/codex-cut/unexplained-cut-goes-on-twice [unit]
+// spec: task-flow/codex-cut/passing-failure-waits-and-goes-on [unit]
+#[test]
+fn a_task_codex_keeps_cutting_shows_why_with_carry_on_and_move_to_claude_in_each_language() {
+    use alondra_core::accounts::{AccountState, Provider};
+    use alondra_core::text::Lang;
+    let started = |state: &mut DomainState, turn: &str| {
+        let LifecycleRecord::Told { input, .. } = state.lifecycle_journal[&TaskId::from("t")].last().unwrap().clone() else { panic!("told") };
+        must(state, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts: vec![RuntimeObservation::TurnStarted { turn: turn.into(), input }] });
+    };
+    for (cut, english, spanish) in [
+        (NativeCut::Unexplained, ["Codex cut the turn 3 times", "3 times in 10 minutes"], ["Codex ha cortado el turno 3 veces", "3 veces en 10 minutos"]),
+        (NativeCut::Transient { code: "serverOverloaded".into() }, ["Codex keeps failing", "5 times"], ["Codex sigue fallando", "5 veces"]),
+    ] {
+        let mut state = world(); mixed_default_accounts(&mut state, AccountState::SignedIn);
+        sdk_turn_on_provider(&mut state, Provider::Codex, "t", "a", "turn-0", None);
+        let tries = if matches!(cut, NativeCut::Unexplained) { CUT_RETRIES } else { usize::from(TRANSIENT_RETRIES) };
+        for n in 0..tries {
+            must(&mut state, Actor::System, Command::RecordNativeCut { task_id: "t".into(), generation: 1, turn: format!("turn-{n}"), cut: cut.clone(), at: 0 });
+            if matches!(cut, NativeCut::Transient { .. }) {
+                assert!(turn_end_shown(&state, "t", Lang::En).contains("Codex API · retries by itself"));
+                assert!(turn_end_shown(&state, "t", Lang::Es).contains("API de Codex · reintenta sola"));
+                must(&mut state, Actor::System, Command::RetryNativeTurns { now: 60_000 });
+            }
+            started(&mut state, &format!("turn-{}", n + 1));
+        }
+        must(&mut state, Actor::System, Command::RecordNativeCut { task_id: "t".into(), generation: 1, turn: format!("turn-{tries}"), cut, at: 0 });
+        let card = turn_ended_card_id(&"t".into(), 1, &format!("turn-{tries}"));
+        for (lang, words, labels) in [(Lang::En, english, ["Carry on", "Move to Claude"]), (Lang::Es, spanish, ["Seguir", "Pasar a Claude"])] {
+            let shown = card_shown(&state, &card, lang);
+            for text in words.into_iter().chain(labels) {
+                assert!(shown.contains(text), "{lang:?} lacks {text}: {shown}");
+            }
+            assert!(!shown.contains("Cancel") && !shown.contains("Cancelar"), "two buttons only: {shown}");
+        }
+        assert_aggregate_rules(&state);
+    }
 }

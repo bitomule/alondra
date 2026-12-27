@@ -56,7 +56,7 @@ fn turns_started(s: &DomainState) -> usize {
         .count()
 }
 
-// spec: command-runs.run-and-wake/command-passes
+// spec: command-runs/run-and-wake/command-passes [unit]
 #[test]
 fn a_command_that_ends_well_wakes_the_node_once_with_exit_0_its_time_its_last_lines_and_its_output() {
     let mut s = handed_over(&[TEST]);
@@ -74,7 +74,7 @@ fn a_command_that_ends_well_wakes_the_node_once_with_exit_0_its_time_its_last_li
     assert_eq!(turns_started(&s), turns, "the node ran no turn between the call and the message");
 }
 
-// spec: command-runs.run-and-wake/command-fails
+// spec: command-runs/run-and-wake/command-fails [unit]
 #[test]
 fn a_command_that_fails_wakes_the_node_with_its_code_and_the_end_of_its_output() {
     let mut s = handed_over(&[TEST]);
@@ -89,7 +89,7 @@ fn a_command_that_fails_wakes_the_node_with_its_code_and_the_end_of_its_output()
     assert!(message.contains(".scratch/runs/t-1-run-1/1.log"), "{message}");
 }
 
-// spec: command-runs.run-and-wake/several-wake-once
+// spec: command-runs/run-and-wake/several-wake-once [unit]
 #[test]
 fn several_commands_wake_the_node_once_when_the_last_one_ends_in_the_order_given() {
     let mut s = handed_over(&["make lint", TEST, "bazelisk build //crates/alondrad:alondrad"]);
@@ -107,7 +107,7 @@ fn several_commands_wake_the_node_once_when_the_last_one_ends_in_the_order_given
     assert!(told(&ended(&mut s, "t-1-run-1", 2, exited(0, 20, "built"))).is_empty(), "the same end recorded again tells nothing");
 }
 
-// spec: command-runs.run-and-wake/waiting-is-not-an-empty-turn
+// spec: command-runs/run-and-wake/waiting-is-not-an-empty-turn [unit]
 #[test]
 fn a_turn_that_ends_with_commands_running_waits_for_them_and_is_not_empty() {
     let mut s = world();
@@ -129,7 +129,8 @@ fn a_turn_that_ends_with_commands_running_waits_for_them_and_is_not_empty() {
     assert!(told(&review).is_empty(), "the wait holds while the command runs");
 }
 
-// spec: command-runs.run-and-wake/node-paused-meanwhile
+// spec: command-runs/run-and-wake/node-paused-meanwhile [unit]
+// spec: command-runs/run-and-wake/node-paused-meanwhile-2 [unit]
 #[test]
 fn a_command_that_ends_while_its_node_is_paused_waits_for_the_node_and_comes_first_when_it_resumes() {
     let mut s = world();
@@ -157,7 +158,7 @@ fn a_command_that_ends_while_its_node_is_paused_waits_for_the_node_and_comes_fir
     assert_eq!(told.first().copied(), Some(message.as_str()), "its first message once resumed holds the outcome: {told:?}");
 }
 
-// spec: command-runs.run-and-wake/task-closed-stops-commands
+// spec: command-runs/run-and-wake/task-closed-stops-commands [unit]
 #[test]
 fn the_node_of_a_task_that_ended_hears_nothing_of_its_commands() {
     let mut s = handed_over(&[TEST, "make lint"]);
@@ -168,7 +169,7 @@ fn the_node_of_a_task_that_ended_hears_nothing_of_its_commands() {
     assert!(outcomes.iter().all(|outcome| told(outcome).is_empty()), "the node gets no message about them");
 }
 
-// spec: command-runs.run-and-wake/time-limit
+// spec: command-runs/run-and-wake/time-limit [unit]
 #[test]
 fn a_command_stopped_at_its_time_limit_says_so() {
     let mut s = world();
@@ -181,7 +182,7 @@ fn a_command_stopped_at_its_time_limit_says_so() {
     assert!(message.contains(TEST) && message.contains("stopped at its time limit of 30 min"), "{message}");
 }
 
-// spec: command-runs.run-and-wake/cannot-start
+// spec: command-runs/run-and-wake/cannot-start [unit]
 #[test]
 fn a_command_that_cannot_start_is_reported_with_the_reason() {
     let mut s = world();
@@ -194,7 +195,7 @@ fn a_command_that_cannot_start_is_reported_with_the_reason() {
     assert!(message.contains("no-such-program --version") && message.contains("could not start: No such file or directory"), "{message}");
 }
 
-// spec: command-runs.run-and-wake/alondra-restarts
+// spec: command-runs/run-and-wake/alondra-restarts [unit]
 #[test]
 fn a_command_cut_short_by_a_restart_asks_the_node_to_run_it_again() {
     let mut s = handed_over(&[TEST]);
@@ -205,7 +206,7 @@ fn a_command_cut_short_by_a_restart_asks_the_node_to_run_it_again() {
     assert!(message.contains(TEST) && message.contains("cut short by a restart of Alondra; run it again"), "{message}");
 }
 
-// spec: command-runs.run-and-wake/limits
+// spec: command-runs/run-and-wake/limits [unit]
 #[test]
 fn a_call_outside_the_limits_is_refused_and_starts_nothing() {
     let cases: [(usize, Vec<CommandToRun>, &str); 4] = [
@@ -230,7 +231,7 @@ fn a_call_outside_the_limits_is_refused_and_starts_nothing() {
     }
 }
 
-// spec: command-runs.run-and-wake/sent-twice-runs-once
+// spec: command-runs/run-and-wake/sent-twice-runs-once [unit]
 #[test]
 fn the_same_call_sent_twice_runs_its_commands_once() {
     let mut s = world();
@@ -283,4 +284,40 @@ fn only_the_node_of_the_task_hands_it_commands() {
     let error = exec(&mut s, node("b"), Command::RunCommands { task_id: "t".into(), interaction_id: "t-1-run-1".into(), commands: vec![command(TEST)] }).unwrap_err();
 
     assert_eq!(error.code, "not_assigned");
+}
+
+// spec: command-runs/slot/command-after-the-merge-wakes [unit]
+#[test]
+fn a_command_handed_over_after_the_merge_wakes_the_node_once_for_a_turn_that_waits_for_no_slot() {
+    let mut s = world();
+    sdk_turn(&mut s, "t", "a");
+    let targets = || vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: "head1".into() }];
+    must(&mut s, node("a"), Command::RegisterPr {
+        task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1,
+        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None,
+    });
+    must(&mut s, node("a"), Command::DeclarePostMergeWork { task_id: "t".into(), reason: Some("Watch the release".into()), waits_for: vec![] });
+    must(&mut s, node("a"), Command::PresentResult {
+        checklist: vec![], attachments: vec![], task_id: "t".into(), interaction_id: "final".into(), body: "Done".into(),
+        targets: targets(), is_final: true, nothing_to_review: false, card: CardSpec::delivery("Review the result", &[], true),
+    });
+    end_turn(&mut s);
+    must(&mut s, user(), Command::AcceptDelivery { presentation_id: "final".into(), targets: targets() });
+    must(&mut s, Actor::System, Command::ObservePrState {
+        pr_id: "pr".into(), head: "head1".into(), base: "main".into(), state: PrState::Merged, merged_head: Some("head1".into()),
+    });
+    must(&mut s, Actor::System, Command::ReturnSlots { task_ids: ["t".into()].into() });
+    run(&mut s, "after-merge", vec![command("gh run watch 42")]).unwrap();
+    assert!(s.waits_for_turn(&"t".into()), "the command waits for a slot");
+    started(&mut s, "after-merge", 0);
+    assert!(s.tasks[&TaskId::from("t")].owns_slot(), "the command that runs holds one");
+
+    let outcome = ended(&mut s, "after-merge", 0, exited(0, 14, "completed"));
+
+    let told = told(&outcome);
+    assert_eq!(told.len(), 1, "{told:?}");
+    for part in ["gh run watch 42", "exit 0"] {
+        assert!(told[0].contains(part), "the message names {part}: {}", told[0]);
+    }
+    assert!(!s.turn_passes_gate(&"t".into()) && !s.waits_for_turn(&"t".into()), "the turn that reads it waits for no slot");
 }

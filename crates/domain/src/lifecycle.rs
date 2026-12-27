@@ -1,3 +1,4 @@
+// implements: task-close
 mod commands;
 mod contradiction;
 mod obligation;
@@ -228,8 +229,8 @@ impl Owner {
 }
 
 /// What Alondra holds a task back for until there is room: a place in the gate, room on the Mac
-/// its node said it waits for, room on the disk for one more build, the subscription's usage, or
-/// Claude's API answering again.
+/// its node said it waits for, room on the disk for one more build, the subscription's usage,
+/// Claude's API answering again, or GitHub answering again after its rate limit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Capacity {
     Gate,
@@ -237,6 +238,7 @@ pub enum Capacity {
     Disk,
     Usage,
     ClaudeApi,
+    Github,
 }
 
 /// Who does the work of a task that is working.
@@ -296,6 +298,8 @@ pub enum Await {
     Tasks(Several<TaskId>),
     /// The commands it handed Alondra with `run_command` end.
     Commands,
+    /// GitHub answers again after its rate limit held back the delivery its node presented.
+    Github,
 }
 
 /// What a live task is doing, and who it waits on when it waits. Every live task is in exactly
@@ -910,10 +914,14 @@ pub enum RuntimeFact {
     /// The execution's host ended (no process holds its lock any more), and its native Claude
     /// with it: the turn, the work and the questions it had open ended too. When that leaves
     /// nothing to explain the task's next step, a host that resumes the same session goes on with
-    /// `resume` when there is one, and the task waits on `unheard_card` otherwise.
+    /// `resume` when there is one, and the task waits on `unheard_card` otherwise: the
+    /// orchestrator's when the end `stalled`, with nothing for the user to decide.
     HostEnded {
         unheard_card: InteractionId,
         resume: Option<InputId>,
+        stalled: bool,
+        /// Alondra ended the host (a restart of the daemon, an error of its own), not the session.
+        by_alondra: bool,
     },
     /// The execution had no host of its own and Alondra took it over with a new one. Until that
     /// host shows a fact, another takeover is refused: it would change nothing.
@@ -1053,6 +1061,8 @@ struct Execution {
     takeover: Takeover,
     /// No host runs this execution: its session waits to be resumed.
     host_released: bool,
+    /// The turn the last host was running when it ended with no host to resume it.
+    cut_turn: Option<TurnId>,
 }
 impl Execution {
     /// A node whose turn ended on work of its own keeps its process and its memory while that
@@ -1091,6 +1101,7 @@ impl Execution {
             Activity::Awaiting(Await::Machine) => Some(LiveState::WaitingCapacity(Capacity::Machine)),
             Activity::Awaiting(Await::Tasks(tasks)) => Some(LiveState::WaitingTask(tasks.clone())),
             Activity::Awaiting(Await::Commands) => Some(LiveState::RunningCommands),
+            Activity::Awaiting(Await::Github) => Some(LiveState::WaitingCapacity(Capacity::Github)),
             _ => self.worker().map(LiveState::Working),
         }
     }
@@ -1428,12 +1439,16 @@ impl TaskLifecycle {
     /// back its turn: the task runs, the turn leaves no work and no notification behind, nothing
     /// already waits to reach the node, and its empty turns in a row are under `EMPTY_TURN_WAKES`.
     pub fn hands_back_an_empty_turn(&self) -> bool {
+        self.may_wake() && self.turn_leaves_nothing()
+    }
+    /// Whether nothing follows the running turn by itself: the task runs, the turn leaves no work
+    /// and no notification behind, and nothing already waits to reach the node.
+    pub fn turn_leaves_nothing(&self) -> bool {
         let State::InProgress(Progress::Executing { execution, .. }) = &self.state else {
             return false;
         };
         let execution = &execution.0;
-        self.may_wake()
-            && execution.inbox.is_empty()
+        execution.inbox.is_empty()
             && match &execution.activity {
                 Activity::Turn { work, continuations, taken, .. } => work.is_empty() && continuations.is_subset(taken),
                 Activity::Awaiting(_) | Activity::Resting => true,

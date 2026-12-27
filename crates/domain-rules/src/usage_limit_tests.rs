@@ -148,7 +148,7 @@ impl World {
             },
             Act::RegisterPr(at) => drop(exec(&mut self.s, super::lifecycle_tests::node(node(at)), Command::RegisterPr {
                 task_id: TASKS[at].0.into(), pr_id: format!("pr-{at}").into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1000 + at as u64,
-                head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+                head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
             })),
             Act::EndTurn(at) => self.end_turn(at)?,
             Act::Pause(at, by_user) => {
@@ -181,7 +181,7 @@ impl World {
     /// What the daemon does once usage is back: it probes Claude with a task the limit holds, whose
     /// Claude answers, which lets every other task the limit held go on.
     fn usage_back(&mut self, n: usize) -> Result<(), String> {
-        let Ok(_) = exec(&mut self.s, Actor::System, Command::ProbeClaudeAccess { provider: alondra_core::accounts::Provider::Claude, hold: ProviderHold::Usage, account: None }) else { return Ok(()) };
+        let Ok(_) = exec(&mut self.s, Actor::System, Command::ProbeClaudeAccess { provider: alondra_core::accounts::Provider::Claude, hold: ProviderHold::Usage, account: None, pool: None }) else { return Ok(()) };
         let probed = (0..TASKS.len()).find(|at| matches!(self.s.lifecycle_journal[&TaskId::from(TASKS[*at].0)].last(), Some(LifecycleRecord::Resumed { .. })))
             .ok_or("the probe resumed no task")?;
         if self.claude[probed].turn.is_none() && !self.take_input(probed, n) {

@@ -1,4 +1,5 @@
-name = "in a project with specs, the implementer of a task in stages does not deliver what the spec engine still lists: a new validator records each check, sends the work back once, and its delivery passes only after a hand-written ledger, a weakened test and an unapproved spec change are refused; the card shows the specs it validated"
+# implements: task-flow
+name = "in a project with specs, the implementer of a task in stages does not deliver what the spec engine still lists: a new validator records each check, sends the work back once, and its delivery passes only after a weakened test and an unapproved spec change are refused; the card shows the specs it validated"
 max_virtual = "3h"
 
 # A model whose window holds the short packet a new stage starts from, not the plan and specs inline.
@@ -185,15 +186,7 @@ max = "10m"
 [[step]]
 do = "spec_ledger"
 task = "t1"
-message = "Write the ledger by hand"
-
-[[step]]
-do = "present"
-task = "t1"
-id = "result-ledger"
-text = "Partial refunds"
-body = "Partial refunds work."
-refused = "ledger_unrecorded"
+message = "Record the ledger before the validator does"
 
 [[step]]
 do = "record_validation"

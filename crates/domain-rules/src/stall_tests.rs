@@ -20,7 +20,7 @@ fn end_empty(s: &mut DomainState, turn: &str) -> CommandOutcome {
 fn start(s: &mut DomainState, turn: &str) {
     let input = lifecycle(s).pending_inputs().first().map(|input| input.as_str().to_owned()).expect("something to start the turn with");
     must(s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts: vec![
-        RuntimeObservation::TurnStarted { turn: turn.into(), input: input.into() },
+        RuntimeObservation::TurnStarted { turn: turn.into(), input },
     ] });
 }
 fn open_case(s: &DomainState) -> Option<InteractionId> {
@@ -115,7 +115,7 @@ fn a_turn_end_is_recorded_once_whatever_the_state() {
     }
 }
 
-// spec: task-flow.stall/orchestrator-instructs
+// spec: task-flow/stall/orchestrator-instructs [unit]
 #[test]
 fn the_instruction_reaches_the_node_and_its_next_stops_go_back_to_it_before_the_next_case() {
     let mut s = first_case();
@@ -195,7 +195,7 @@ fn after_three_instructions_the_next_stop_waits_for_the_user_and_cancels_nothing
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow.stall/stored-close-option
+// spec: task-flow/stall/stored-close-option [unit]
 #[test]
 fn a_case_stored_with_the_option_to_close_still_reads_and_closing_it_is_refused() {
     let mut s = first_case();
@@ -342,7 +342,7 @@ fn run(s: &mut DomainState, step: &Step, turns: &mut u32) {
             let input = lifecycle(s).pending_inputs()[0].as_str().to_owned();
             let generation = lifecycle(s).execution().unwrap().generation();
             let _ = exec(s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation, facts: vec![
-                RuntimeObservation::TurnStarted { turn: format!("turn-{turns}"), input: input.into() },
+                RuntimeObservation::TurnStarted { turn: format!("turn-{turns}"), input },
             ] });
         }
         Step::Instruct if open_case(s).is_some() => { let _ = settle(s, orchestrator(), instruct("Present what you have")); }
@@ -350,7 +350,7 @@ fn run(s: &mut DomainState, step: &Step, turns: &mut u32) {
         Step::Unsettled if open_case(s).is_some() => { let _ = settle(s, Actor::System, StallOutcome::Unsettled); }
         Step::HostEnded { resumes } if lifecycle(s).execution().is_some() => {
             let generation = lifecycle(s).execution().unwrap().generation();
-            let _ = exec(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation, resumes: *resumes, ended_work: vec![], by_alondra: false });
+            let _ = exec(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation, resumes: *resumes, ended_work: vec![], by_alondra: false, end: None });
         }
         Step::SetModel => { let _ = exec(s, user(), Command::SetModel { task_id: "t".into(), model: "claude-sonnet".into() }); }
         Step::Restart => *s = serde_json::from_str(&serde_json::to_string(s).unwrap()).unwrap(),

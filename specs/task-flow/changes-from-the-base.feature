@@ -12,19 +12,19 @@ Feature: Files that came only from the base do not count as changed after valida
     Given a task in stages whose round 1 validated commit "c1", which forked from "main" at "b1" and changed "crates/billing/src/lib.rs"
     And "main" moved to "b2", which changed only "crates/catalog/src/lib.rs"
 
-  @id:base-files-do-not-count
+  @id:base-files-do-not-count @unit
   Scenario: A file brought in from the base does not count
     Given commit "c2" brings "b2" into "c1" and changes nothing else
     When Alondra reads "c2" against "main" at "b2"
     Then no file counts as changed after validation
 
-  @id:own-changes-still-count
+  @id:own-changes-still-count @unit
   Scenario: A base file the task then changes still counts
     Given commit "c2" brings "b2" into "c1" and changes "crates/catalog/src/lib.rs" to a text "b2" does not have
     When Alondra reads "c2" against "main" at "b2"
     Then the files changed after validation are exactly "crates/catalog/src/lib.rs"
 
-  @id:reverting-to-the-base-still-counts
+  @id:reverting-to-the-base-still-counts @unit
   Scenario: A task file set back to the base's text still counts
     Given commit "c2" brings "b2" into "c1" and sets "crates/billing/src/lib.rs" back to its text on "main"
     When Alondra reads "c2" against "main" at "b2"

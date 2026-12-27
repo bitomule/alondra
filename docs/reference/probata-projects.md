@@ -1,0 +1,67 @@
+# Projects whose specs Probata reads
+
+How Alondra proposes, validates and delivers the work of a project with `engine = 'probata'`.
+
+## Reading a commit
+<!-- section: spec-reading.probata-commits-overview explains: spec-reading.probata-commits, decision:probata-results-count-once-shared -->
+
+Probata validates a folder and keeps its results in git outside the branches. To know what a commit
+still owes, Alondra asks the Probata library in the worktree the task already has, after bringing the
+results GitHub holds. It makes no other copy of the project, runs no test and moves no branch. The
+worktree has to be at that exact commit with nothing left to commit: otherwise Alondra reads nothing
+and says which file or commit differs. When two clones disagree about the same check, the failure
+wins. The reading also says which results GitHub does not hold yet. It never compares the results
+with the base: a valid result counts whichever branch or task recorded it.
+
+## Validating and delivering
+<!-- section: task-flow.probata-delivery-overview explains: task-flow.probata-delivery, decision:a-delivery-answers-for-the-ledger-of-its-commit -->
+
+The gate is the one of any project with specs: tests passed before asking for validation, every
+check holding a valid result at the fingerprint Alondra reads, and nothing but that commit
+delivered. A round lists only what the ledger does not hold valid, so a branch is never asked to
+validate what another task already recorded. Each check is named by its rule and its method, such as
+`billing/refund-what-is-left [unit]`. Nothing of the ledger is committed, so the commit that was
+validated is the one delivered. Whether a test really checks its rule is not listed: the validator
+rejects one that does not, as the next section says. A delivery is refused when GitHub does not hold
+the results yet: continuous integration reads them there. Running `alondra spec run` again repeats
+the push.
+
+## Rejecting a test
+<!-- section: task-flow.rejected-test-overview explains: task-flow.rejected-test, decision:a-validator-only-rejects-a-test -->
+
+Nobody records in Alondra that a test passed: Probata's ledger says it. A test can pass and still not
+prove its rule, so whoever validates reads the tests the work adds or changes. A good one needs no
+record. A bad one is rejected with its reason and the work goes back. The rejection stays in the task
+and not in Probata's ledger, so it affects no other branch. From then on that the test passes is not
+enough there: it is listed again, and the work is not delivered until a validator judges it good and
+says why. When the work leaves nothing to judge, no validation opens and its tests are not read.
+
+## Rules a person judges
+<!-- section: task-flow.person-judgment-overview explains: task-flow.person-judgment, decision:a-person-judgment-is-the-users-answer -->
+
+A rule can ask for a person's judgment, such as how a screen looks. The agent that validates sends
+you a card with the rule and its evidence and two options, it holds or it does not. What you press
+is the verdict and what you write its reason. An agent cannot give that verdict, the delivery waits
+for it, and if the evidence changes later you are asked again.
+
+## Proposing specs
+<!-- section: task-flow.probata-proposals-overview explains: task-flow.probata-proposals -->
+
+Specs are proposed with the plan and approved with it. Alondra reads the proposal with Probata over
+the task's commit and refuses it with every error by file and line. The specs opened from the plan's
+card show each new file whole and each changed one by the lines that change; to change one, request
+changes.
+
+A lasting decision is always kept as a Probata ADR (architecture decision record). Probata has no
+ADR of the whole project: each belongs to one component, the part of the project it decides about, and
+lives in the `adr` folder beside that component's specs. One that replaces another names it and
+leaves its file as it was.
+
+## Proposing many files at once
+<!-- section: task-flow.specs-from-the-worktree-overview explains: task-flow.specs-from-the-worktree -->
+
+A change can touch up to 256 spec files, 2 MB of text in all. Instead of writing every text in the
+call, the agent names the file of its worktree that holds each one. Alondra reads them once, when
+they are proposed, and keeps that text: it is what the user approves, even if the worktree changes
+later. It reads only regular files inside the task's own worktree, never through a link, and one
+file it cannot read refuses the whole call.

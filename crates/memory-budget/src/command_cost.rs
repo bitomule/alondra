@@ -32,7 +32,7 @@ fn bytes_to_answer(home: Home) -> u64 {
     allocated_by(|| run(&runtime, &user(), "answer", answer).unwrap()).1
 }
 
-// spec: daemon-memory.command-cost/command-cost-independent-of-domain-size
+// spec: daemon-memory/command-cost/command-cost-independent-of-domain-size [unit]
 #[test]
 fn the_same_command_allocates_the_same_on_a_small_and_on_a_realistic_home() {
     let inbox = REALISTIC.waiting_notices;
@@ -42,7 +42,7 @@ fn the_same_command_allocates_the_same_on_a_small_and_on_a_realistic_home() {
     assert!(realistic <= small + 1_000_000, "answering allocated {small} bytes on 100 tasks and {realistic} on 2,300");
 }
 
-// spec: daemon-memory.command-cost/no-copy-outlives-commands
+// spec: daemon-memory/command-cost/no-copy-outlives-commands [unit]
 #[test]
 fn a_thousand_commands_on_running_tasks_leave_no_copy_of_the_domain_behind() {
     let home = Home::realistic();

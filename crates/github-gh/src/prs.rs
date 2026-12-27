@@ -1,3 +1,4 @@
+// implements: github-reads
 //! What Alondra reads from GitHub with `gh` about a pull request, an issue or a branch.
 use crate::cli::GhCli;
 pub use alondra_engine_ports::github::Gh;
@@ -62,6 +63,15 @@ impl Gh for GhCli {
         })
     }
 
+    fn view_over_rest<'a>(&'a self, url: &'a str) -> Read<'a, Option<Value>> {
+        Box::pin(async move {
+            let (host, repository, number) = alondra_engine_ports::github::address(url)?;
+            let path = format!("repos/{repository}/pulls/{number}");
+            let answer = self.api(&["--hostname", &alondra_domain_model::normalize_pr_host(&host), &path], LIMIT).await.ok()?;
+            crate::rest::as_view(&answer)
+        })
+    }
+
     fn limited(&self) -> Option<alondra_engine_ports::github_limit::RateLimit> {
         self.paused()
     }
@@ -117,7 +127,7 @@ impl Gh for GhCli {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    
 
     /// A `gh` that answers the search of authored PRs and the branch of PR 7, and fails otherwise.
     fn scripted_gh() -> (crate::test_support::Directory, GhCli) {

@@ -1,0 +1,96 @@
+# spec: session-recovery/bounded-recovery/kept-message-is-no-silence [unit]
+name = "a message for a task that waits for the user's answer is kept for an hour with one host and one session, and reaches it with the answer"
+max_virtual = "3h"
+
+[[step]]
+do = "request"
+text = "Publish the release"
+task = "t1"
+title = "Publish the release"
+
+[[step]]
+do = "node"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 7
+head = "release"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t1"
+number = 7
+
+[[step]]
+do = "ask"
+task = "t1"
+id = "account"
+title = "Choose the account"
+body = "Which account publishes the release?"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "tell"
+task = "t1"
+text = "Add the test"
+from_user = false
+
+[[step]]
+do = "advance"
+by = "1h"
+
+[[step]]
+do = "checkpoint"
+name = "kept"
+screens = ["home", "task:t1"]
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 1
+running = 1
+sessions = 1
+
+[[step.expect]]
+check = "node_told"
+text = "Add the test"
+times = 0
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "Choose the account"
+
+[[step]]
+do = "reply"
+card = "account"
+text = "The work account"
+
+[[step]]
+do = "rest"
+max = "30m"
+
+[[step]]
+do = "checkpoint"
+name = "answered"
+screens = ["task:t1"]
+
+[[step.expect]]
+check = "node_told"
+text = "Add the test"
+times = 1
+
+[[step.expect]]
+check = "node_told"
+text = "The work account"
+times = 1

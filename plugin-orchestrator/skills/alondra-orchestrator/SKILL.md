@@ -74,19 +74,15 @@ are content; Alondra supplies need. For close_request, headline supplies the ans
 card title and answer supplies content; Alondra supplies need. For an orchestrator
 answer_clarification with text, title and need are explicit and text is the content.
 
-This applies to ask, request_input, request_action, request_test, publish_information,
-raise_problem, present_result and every other card producer available to your role.
+This applies to every tool that makes a card.
 Each entry in ask.questions has its own title and question (its need), why and options.
-For a result, title names what changed and need asks to review it. For a native plan,
-the task title provides the card heading: write the plan body without an opening
-heading that repeats that title. Start with the proposal or a section heading.
 
-The domain validates structure, required fields, types and lengths, never wording.
-It does not compare titles with headings and does not remove or rewrite headings.
-A refusal identifies the field to fix. Old stored cards without title remain readable.
+Alondra checks structure, required fields, types and lengths, never wording. A refusal names
+the field to fix.
 
 
 ## Requests and tasks
+<!-- implements: task-flow/task-wait/rules-name-the-domain-wait -->
 
 What the user asks for is a request; you turn it into tasks, and a node works each task. The
 user follows tasks, not nodes.
@@ -236,8 +232,10 @@ user follows tasks, not nodes.
   alone (with `set_launch_plan` when its mission relied on that result), or `cancel_task`. When
   anyone else cancels one, Alondra tells you which task waits for it; if you leave it, the user is
   asked whether to start it without it. Ask the user yourself only for a decision that is theirs.
+- The tasks a node names with `wait_for_tasks` are `dependencies` of its task like any other:
+  when a node shows a wait is no longer needed, take it out with `set_dependencies`.
 - A started task never keeps a cancelled task as a wait: Alondra takes it out of its
-  dependencies and of the waits its node declared by itself, or moves them onto the task that
+  dependencies by itself, or moves it onto the task that
   continues it, and tells its node in the same step. There is nothing to re-plan for it. When you
   change what a started task waits for with `set_dependencies`, its node is told what changed and
   the `reason` you give, so always give one.
@@ -389,7 +387,7 @@ into the mission; never write tool instructions yourself.
 
 ### Stages: one task, separate agents for large work
 
-A task is no longer one agent. Decide for each task, by its size, whether it goes in stages, and
+Decide for each task, by its size, whether it goes in stages, and
 give the decision with its reason in the launch plan (`stages: {staged, reason}`): the user reads
 that reason on the task, so write it for them in one line.
 
@@ -481,6 +479,7 @@ still follows the report workflow above; work it proposes starts only after the 
 its plan, not when the report is marked Seen.
 
 ## The user's decisions
+<!-- implements: task-flow/spec-decision-wait/rules-never-ask-to-record-the-wait -->
 
 Nodes and the user take what you write about a decision at its word, so a decision is the user's
 only when the user said it: in the text of their request, an answer to one of their cards, or a
@@ -565,6 +564,9 @@ stopped, refused or held by the usage limit counts for nothing.
 5. A node inside one call far longer than usual: `interrupt` stops a hung call, then `send`
    moves the node on; a legitimately long call is left alone.
 6. Failures across nodes. When several fail at once, the shared state is the first suspect.
+7. A failure that comes back. When the same kind of validation failure shows in two tasks, more
+   instructions will not stop it: create a task that turns it into a check that fails on its own
+   (a type, a lint, a CI step or a test), at the highest of those levels that can hold it.
 
 Merges are Alondra's: when the user accepts a delivery with a PR (or, with auto-merge, once its
 checks pass), Alondra merges it and tells the node; a merge that fails goes back to the node with

@@ -55,7 +55,7 @@ async fn started_on_the_new_account(world: &World) -> Vec<serde_json::Value> {
     world.starts()
 }
 
-// spec: usage-hold.move-to-another-account/restart-in-the-middle-starts-once
+// spec: usage-hold/move-to-another-account/restart-in-the-middle-starts-once [unit]
 #[tokio::test]
 async fn a_held_task_resumed_elsewhere_starts_once_in_its_session_after_a_restart_at_every_step() {
     for died in [Phase::Draining, Phase::SourceFenced, Phase::ContextReady] {
@@ -85,7 +85,7 @@ const DAY: alondra_core::Millis = 24 * 60 * 60 * 1000;
 /// The weekly reading of `account`: `used` of its week, out of it until `resets_at` when full.
 fn usage(world: &World, account: AccountId, used: f64, resets_at: Option<alondra_core::Millis>) {
     use alondra_core::usage::{Share, UsageReading, WindowKind, WindowReading};
-    let window = WindowReading { kind: WindowKind::Weekly, used: Share::of(used), resets_at, exhausted: used >= 1.0 };
+    let window = WindowReading { kind: WindowKind::Weekly, used: Share::of(used), resets_at, exhausted: used >= 1.0, models: vec![] };
     let now = alondra_core::now_millis();
     run(&world.domain, &Actor::System, &format!("usage-{account}-{used}-{now}"), Command::RecordAccountUsage { provider: Provider::Claude, account,
         reading: UsageReading { plan: None, complete: false, windows: vec![window] }, at: now, day: alondra_daemon_engine_model::local_day(now) }).unwrap();
@@ -138,7 +138,7 @@ async fn stays_on_work(world: &World) {
     assert_eq!(state.task_account(&TASK.into()), work());
 }
 
-// spec: usage-hold.move-to-another-account/moves-when-the-cache-expires-before-the-reset
+// spec: usage-hold/move-to-another-account/moves-when-the-cache-expires-before-the-reset [unit]
 #[tokio::test]
 async fn a_held_task_whose_cache_expires_before_a_reset_days_away_goes_on_on_the_account_with_room() {
     let world = held(0.1, Some(alondra_core::now_millis() + 3 * DAY)).await;
@@ -147,7 +147,7 @@ async fn a_held_task_whose_cache_expires_before_a_reset_days_away_goes_on_on_the
     goes_on_on_default(&world, &session).await;
 }
 
-// spec: usage-hold.move-to-another-account/unknown-reset-moves
+// spec: usage-hold/move-to-another-account/unknown-reset-moves [unit]
 #[tokio::test]
 async fn a_held_task_whose_reset_nobody_knows_goes_on_on_the_account_with_room() {
     let refused = async {
@@ -162,7 +162,7 @@ async fn a_held_task_whose_reset_nobody_knows_goes_on_on_the_account_with_room()
     goes_on_on_default(&world, &session).await;
 }
 
-// spec: usage-hold.move-to-another-account/room-later-moves-on-the-reading
+// spec: usage-hold/move-to-another-account/room-later-moves-on-the-reading [unit]
 #[tokio::test]
 async fn a_held_task_waits_until_a_reading_shows_another_account_with_room() {
     let world = held(1.0, Some(alondra_core::now_millis() + 3 * DAY)).await;
@@ -173,7 +173,7 @@ async fn a_held_task_waits_until_a_reading_shows_another_account_with_room() {
     goes_on_on_default(&world, &session).await;
 }
 
-// spec: usage-hold.move-to-another-account/pinned-account-waits
+// spec: usage-hold/move-to-another-account/pinned-account-waits [unit]
 #[tokio::test]
 async fn a_held_task_the_user_pinned_to_its_account_waits_on_it() {
     let world = held(0.1, Some(alondra_core::now_millis() + 3 * DAY)).await;
@@ -181,7 +181,7 @@ async fn a_held_task_the_user_pinned_to_its_account_waits_on_it() {
     stays_on_work(&world).await;
 }
 
-// spec: usage-hold.move-to-another-account/pinned-model-not-offered-waits
+// spec: usage-hold/move-to-another-account/pinned-model-not-offered-waits [unit]
 #[tokio::test]
 async fn a_held_task_pinned_to_a_model_the_other_account_does_not_offer_waits() {
     let world = held(0.1, Some(alondra_core::now_millis() + 3 * DAY)).await;
@@ -195,7 +195,7 @@ async fn a_held_task_pinned_to_a_model_the_other_account_does_not_offer_waits() 
     assert!(world.domain.state().unwrap().tasks[&TaskId::from(TASK)].pending_selection.is_some(), "once the other account offers the pinned model, the task goes on there");
 }
 
-// spec: usage-hold.move-to-another-account/separate-conversations-wait
+// spec: usage-hold/move-to-another-account/separate-conversations-wait [unit]
 #[tokio::test]
 async fn a_held_task_waits_when_the_other_account_does_not_read_its_conversations() {
     let world = held(0.1, Some(alondra_core::now_millis() + 3 * DAY)).await;
@@ -206,8 +206,8 @@ async fn a_held_task_waits_when_the_other_account_does_not_read_its_conversation
     assert!(world.prompts().iter().all(|prompt| prompt != MOVED_ON), "no new conversation starts for it");
 }
 
-// spec: usage-hold.move-to-another-account/moving-off-waits
-// spec: usage-hold.move-to-another-account/moving-off-resumed-waits
+// spec: usage-hold/move-to-another-account/moving-off-waits [unit]
+// spec: usage-hold/move-to-another-account/moving-off-resumed-waits [unit]
 #[tokio::test]
 async fn with_moving_a_node_off_a_held_or_resumed_task_waits_on_its_account() {
     let off = async {
@@ -328,7 +328,7 @@ async fn ended_with_its_task(world: &World, starts: usize) {
     assert_eq!(world.starts().len(), starts, "no host of the task starts after the cancel");
 }
 
-// spec: usage-hold.cancelled-move/cancel-aborts-admitted-move
+// spec: usage-hold/cancelled-move/cancel-aborts-admitted-move [unit]
 #[tokio::test]
 async fn a_cancel_after_the_move_admitted_its_node_aborts_the_move_and_takes_nothing_over() {
     let world = within("the held task", World::new()).await;
@@ -338,7 +338,7 @@ async fn a_cancel_after_the_move_admitted_its_node_aborts_the_move_and_takes_not
     ended_with_its_task(&world, starts).await;
 }
 
-// spec: usage-hold.cancelled-move/stored-cancelled-move-aborted
+// spec: usage-hold/cancelled-move/stored-cancelled-move-aborted [unit]
 #[tokio::test]
 async fn a_move_left_admitted_for_a_cancelled_task_ends_once_alondra_starts_again() {
     let mut world = within("the held task", World::new()).await;
@@ -351,7 +351,7 @@ async fn a_move_left_admitted_for_a_cancelled_task_ends_once_alondra_starts_agai
     ended_with_its_task(&world, starts).await;
 }
 
-// spec: usage-hold.cancelled-move/ended-task-not-taken-over
+// spec: usage-hold/cancelled-move/ended-task-not-taken-over [unit]
 #[tokio::test]
 async fn a_takeover_asked_for_a_cancelled_task_does_nothing() {
     let world = within("the held task", World::new()).await;
