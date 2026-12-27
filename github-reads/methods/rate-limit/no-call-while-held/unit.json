@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "2a0035ce2d78f22cd6125713b39e86f5",
+      "fingerprint": "3f6a9c67b86feaf7d8134724fa5cef21",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -239,7 +239,7 @@
         {
           "role": "implementation",
           "id": "tools/sandbox/src/fake/gh.rs",
-          "digest": "9b22757c531165593ea5fb1d5f2fa2fb"
+          "digest": "00985cc4556530dcc693eab8d2dd7d6c"
         },
         {
           "role": "meaning",
@@ -267,6 +267,11 @@
           "digest": "c344820b56341f75db4cca31cefd2704"
         }
       ]
+    },
+    {
+      "fingerprint": "2a0035ce2d78f22cd6125713b39e86f5",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f3a930354cc772d6112886d891a52d5b",
@@ -575,11 +580,6 @@
     },
     {
       "fingerprint": "56717228f1976ee86801ee6552ebed35",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "7eef5d56e4f29b8110be5dc2441572bb",
       "verdict": "met",
       "evidence": []
     }
