@@ -82,7 +82,7 @@ pub struct AntigravityModel(Arc<Shared>);
 struct Shared {
     hosts: Mutex<Vec<Arc<Host>>>,
     turns: Mutex<Turns>,
-    answer: Mutex<Option<String>>,
+    answer: Mutex<Option<Vec<String>>>,
     forgets_sessions: AtomicBool,
     lacks_system_prompt: AtomicBool,
     activity: AtomicU64,
@@ -131,9 +131,9 @@ impl AntigravityModel {
         *lock(&self.0.turns) = turns;
     }
 
-    /// The text of the answers from now on, instead of the fake agy's own.
-    pub fn set_answer(&self, answer: &str) {
-        *lock(&self.0.answer) = Some(answer.to_owned());
+    /// The text of the answers from now on, one message chunk per part, instead of the fake agy's own.
+    pub fn set_answer(&self, parts: &[&str]) {
+        *lock(&self.0.answer) = Some(parts.iter().map(|part| (*part).to_owned()).collect());
     }
 
     /// agy refuses to resume any session from now on, as it does for one it no longer holds.
@@ -386,8 +386,8 @@ impl<'a> Out<'a> {
         self.model.0.lacks_system_prompt.load(Ordering::SeqCst)
     }
 
-    fn answer(&self) -> String {
-        lock(&self.model.0.answer).clone().unwrap_or_else(|| ANSWER.to_owned())
+    fn answer(&self) -> Vec<String> {
+        lock(&self.model.0.answer).clone().unwrap_or_else(|| vec![ANSWER.to_owned()])
     }
 
     fn turns(&self) -> Turns {
@@ -852,8 +852,9 @@ impl Session {
         Self::emit(out, "alondra/promptSent", params, "message", Some(&id));
         match out.turns() {
             Turns::Answered => {
-                let answer = out.answer();
-                self.update(out, json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": answer}}));
+                for part in out.answer() {
+                    self.update(out, json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": part}}));
+                }
                 self.prompt_ended(out, "end_turn");
             }
             Turns::Held => self.update(out, json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": WORKING}})),

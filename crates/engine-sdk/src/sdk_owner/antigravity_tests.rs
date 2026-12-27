@@ -284,8 +284,8 @@ fn task_folder(slice: &Slice) -> PathBuf {
 }
 
 /// The first prompt of the session agy opens after it forgot the one of a node that answered
-/// `answer`, and the slice whose task's folder holds the files it names.
-fn forgotten_session_first_prompt(request: &str, answer: &str) -> (Slice, String) {
+/// `answer`, one message chunk per part, and the slice whose task's folder holds the files it names.
+fn forgotten_session_first_prompt(request: &str, answer: &[&str]) -> (Slice, String) {
     let slice = Slice::with_request(&default_account(), Access::Google, request);
     slice.model.lack_system_prompt();
     slice.model.forget_sessions();
@@ -307,8 +307,8 @@ fn a_task_with_a_long_history_starts_its_host_after_agy_forgot_its_session() {
     let line = "Every change of the year, one by one. ";
     let request = format!("Write the release notes. {}", line.repeat(600_000 / line.len() + 1));
     let draft = "The notes so far list each change in detail. ";
-    let answer = format!("{}END OF THE FIRST DRAFT", draft.repeat(600_000 / draft.len() + 1));
-    let (slice, first) = forgotten_session_first_prompt(&request, &answer);
+    let notes = draft.repeat(600_000 / draft.len() + 1);
+    let (slice, first) = forgotten_session_first_prompt(&request, &[&notes, "END OF THE FIRST DRAFT"]);
     let handoff = &first[first.find("Alondra task context").unwrap()..first.find("Your turn ended without a result").unwrap()];
     assert!(handoff.len() < STARTUP_DATA_LIMIT, "the handoff fits the host's startup data: {} bytes", handoff.len());
     let records = std::fs::read_to_string(task_folder(&slice).join("task-records.md")).unwrap();
@@ -320,7 +320,7 @@ fn a_task_with_a_long_history_starts_its_host_after_agy_forgot_its_session() {
 #[test]
 fn the_files_the_handoff_names_are_readable_only_by_the_macs_user() {
     use std::os::unix::fs::PermissionsExt;
-    let (slice, first) = forgotten_session_first_prompt("Write the release notes", "First draft of the notes written");
+    let (slice, first) = forgotten_session_first_prompt("Write the release notes", &["First draft of the notes written"]);
     let folder = task_folder(&slice);
     assert!(first.contains(&folder.join("task-records.md").display().to_string()), "{first}");
     assert!(folder.join("task-records.md").is_file(), "the records file is written before the host starts");
