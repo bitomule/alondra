@@ -6,7 +6,7 @@ use crate::spec_worktree::{Commit, GitSpecWorktrees};
 use alondra_domain_model::specs::{self, engine, Files, SpecContent, SpecFiles};
 use alondra_domain_model::ProbataFile;
 use alondra_engine_ports::probata_reading::{ProbataChanges, ProbataCheck, ProbataKind, ProbataMapAsk, ProbataMapRead, ProbataOver, ProbataProblem, ProbataReading, ProbataRule, ProbataState, ProbataUnread};
-use alondra_engine_ports::spec_worktrees::SpecWorktrees;
+use alondra_engine_ports::spec_worktrees::{PersonJudgment, SpecWorktrees};
 use alondra_spec_cli::changed_files::{files_of, marks, uncovered};
 use alondra_domain_model::specs::{KeptSpec, RestComponent};
 use probata::{ledger, model::Model, rules, verify, Source, Workspace};
@@ -44,6 +44,40 @@ pub(crate) fn read_then(root: &Path, commit: &str, base: Option<&str>, listed: &
         reading = read_with(root, commit, base, now, listed)?;
     }
     Ok(ProbataReading { ledger_unread, ..reading })
+}
+
+pub(crate) fn judge_person(root: &Path, judgment: &PersonJudgment) -> Result<(), String> {
+    let _ledger = OpenLedger::of(root);
+    let fetched = ledger::fetch(root);
+    let settings_text = std::fs::read(root.join(specs::SETTINGS_PATH)).map_err(|error| format!("{} cannot be read: {error}", specs::SETTINGS_PATH))?;
+    let settings = engine::read_settings(Some(&settings_text)).map_err(|_| format!("{} cannot be read", specs::SETTINGS_PATH))?;
+    let workspace = probata::read(&Source::Folder, &[root.join(&settings.specs.dir)], root)?;
+    if let Some(found) = workspace.errors().next() {
+        return Err(format!("Probata cannot read the specs of the worktree: {}", found.message));
+    }
+    let (rule, method) = judgment.subject.split_once(" [").map(|(rule, method)| (rule, method.trim_end_matches(']')))
+        .ok_or_else(|| format!("{} names no method", judgment.subject))?;
+    let recorded_at = |checks: Vec<verify::Check>| checks.into_iter().find(|check| check.subject == rule && check.method.as_deref() == Some(method));
+    let shown = recorded_at(workspace.checks(root)?).and_then(|check| check.fingerprint);
+    if shown.as_deref() != Some(judgment.inputs.as_str()) {
+        return Err("the files it reads in the worktree are not the ones the card showed".into());
+    }
+    workspace.judge(root, &verify::JudgeArgs {
+        reference: rule.to_owned(),
+        kind: "judgment".into(),
+        verdict: if judgment.met { "met" } else { "unmet" }.into(),
+        reasoning: judgment.reasoning.clone(),
+        method: Some(method.to_owned()),
+        by: Some("person".into()),
+        ..Default::default()
+    })?;
+    match recorded_at(workspace.checks(root)?).and_then(|check| check.shared) {
+        Some(false) => Err(match fetched {
+            Err(error) => format!("origin could not be reached: {error}"),
+            Ok(_) => "it did not reach origin".into(),
+        }),
+        _ => Ok(()),
+    }
 }
 
 /// Reads `commit` with the results of `ledger`, the refs of the clone as they are now.

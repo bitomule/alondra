@@ -5,7 +5,7 @@ use alondra_domain_model::spec_summary::SpecSummary;
 use alondra_domain_model::specs::{self, Files, SpecContent, SpecFile};
 use alondra_domain_model::{CardKind, CardSpec, ContentKind, Hold, ProbataFile, SpecLevel, TaskId};
 use alondra_engine_ports::probata_reading::{ProbataMapAsk, ProbataMapRead, ProbataProblem};
-use alondra_engine_ports::spec_worktrees::{FileBytes, SpecSource, SpecWorktrees};
+use alondra_engine_ports::spec_worktrees::{FileBytes, PersonJudgment, SpecSource, SpecWorktrees};
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -32,9 +32,24 @@ impl Files for Tree {
 struct Worktree {
     root: PathBuf,
     views: Value,
+    ledger: Arc<Ledger>,
+}
+
+/// Probata's ledger as the daemon reaches it: what it wrote, or why it cannot write.
+#[derive(Default)]
+struct Ledger {
+    written: std::sync::Mutex<Vec<PersonJudgment>>,
+    refusal: std::sync::Mutex<Option<&'static str>>,
 }
 
 impl SpecWorktrees for Worktree {
+    fn probata_judge_person(&self, _: &Path, judgment: &PersonJudgment) -> Result<(), String> {
+        if let Some(why) = *self.ledger.refusal.lock().unwrap() {
+            return Err(why.into());
+        }
+        self.ledger.written.lock().unwrap().push(judgment.clone());
+        Ok(())
+    }
     fn own(&self, _: &alondra_domain_model::DomainState, _: &TaskId) -> Option<PathBuf> { Some(self.root.clone()) }
     fn repository(&self, _: &alondra_domain_model::DomainState, _: &TaskId) -> Option<PathBuf> { Some(self.root.clone()) }
     fn all(&self, _: &alondra_domain_model::DomainState, _: &TaskId) -> Vec<PathBuf> { vec![self.root.clone()] }
@@ -76,10 +91,14 @@ fn sourced(path: &str, source: &str) -> SpecFile {
 
 /// Task `sources` without stages at work on agent-a, in a worktree with a draft of `SPEC`.
 async fn working(views: Value) -> (Fixture, PathBuf) {
+    working_judging(views, Default::default()).await
+}
+
+async fn working_judging(views: Value, ledger: Arc<Ledger>) -> (Fixture, PathBuf) {
     let mut fixture = Fixture::start().await;
     let root = fixture.home.join("worktree");
     write(&root, DRAFT, CHANGED.as_bytes());
-    fixture.domain.ports().provide::<dyn SpecWorktrees>(Arc::new(Worktree { root: root.clone(), views }));
+    fixture.domain.ports().provide::<dyn SpecWorktrees>(Arc::new(Worktree { root: root.clone(), views, ledger }));
     fixture.producer(true, json!({"kind":"create_request", "request_id":"request-sources", "body":"Refund what is left"})).await;
     let cwd = root.to_str().unwrap().to_owned();
     fixture.producer(true, json!({"kind":"create_task", "task_id":TASK, "request_id":"request-sources", "title":"Refund what is left",
@@ -249,4 +268,146 @@ async fn a_draft_of_many_files_is_read_from_the_worktree() {
     let mut missing: Vec<SpecFile> = (0..3).map(|n| sourced(&path(n), &format!(".scratch/{n}.feature"))).collect();
     missing[2].source = Some(".scratch/none.feature".into());
     assert_eq!(view(missing).unwrap_err().subject.as_deref(), Some("files[2].source"));
+}
+
+async fn spec_worktree(fixture: &Fixture, worktree: Option<&str>) -> (StatusCode, Value) {
+    let response = fixture.client.post(format!("{}/agents/spec-worktree", fixture.base)).bearer_auth(&fixture.agent)
+        .json(&json!({"task_id": TASK, "worktree": worktree})).send().await.unwrap();
+    (response.status(), response.json().await.unwrap())
+}
+
+// spec: node-calls/spec-tools/the-spec-tools-work-in-another-worktree-of-the-task [unit]
+// spec: node-calls/spec-tools/the-spec-tools-refuse-a-folder-that-is-not-of-the-task [unit]
+#[tokio::test]
+async fn spec_validate_reads_only_the_worktrees_of_the_task() {
+    let (fixture, root) = working(json!({})).await;
+    let (site, stranger) = (fixture.home.join("site"), fixture.home.join("other"));
+    std::fs::create_dir_all(site.join(".git")).unwrap();
+    std::fs::create_dir_all(&stranger).unwrap();
+    let (site, stranger) = (site.to_str().unwrap(), stranger.to_str().unwrap());
+    execute(&fixture, Actor::System, Command::RecordTaskWorktree { task_id: TASK.into(), path: site.into(),
+        origin: alondra_domain_model::WorktreeOrigin::Task, branch: None });
+
+    let (_, own) = spec_worktree(&fixture, None).await;
+    assert!(own.to_string().contains(root.to_str().unwrap()), "{own}");
+    let (status, other) = spec_worktree(&fixture, Some(site)).await;
+    assert!(status == StatusCode::OK && other.to_string().contains(site), "{other}");
+
+    let (status, refused) = spec_worktree(&fixture, Some(stranger)).await;
+    assert!(status != StatusCode::OK && refused.to_string().contains("unknown_worktree"), "{refused}");
+}
+
+/// The task's agent asked for a judgment and its card is open.
+async fn asking_a_judgment() -> (Fixture, Arc<Ledger>) {
+    let ledger: Arc<Ledger> = Default::default();
+    let (fixture, _) = working_judging(json!({}), ledger.clone()).await;
+    let asked = alondra_domain_model::person_judgment::JudgedRule { subject: "billing/refund-screen [look]".into(), inputs: "shown".into(),
+        title: "The refund screen shows what is left".into(), steps: vec!["Then it shows 12 EUR".into()], criteria: None, evidence: vec![] };
+    execute(&fixture, Actor::Agent { agent_id: "agent-a".into() }, Command::ReadyForValidation { task_id: TASK.into(), head: "0123456789abcdef0123456789abcdef01234567".into(),
+        items: vec![alondra_domain_model::ValidationItem { subject: asked.subject.clone(), kind: alondra_domain_model::ValidationKind::Person, inputs: asked.inputs.clone() }],
+        scope: vec![], unpassed: vec![] });
+    execute(&fixture, Actor::Agent { agent_id: "agent-a".into() }, Command::AskJudgment { interaction_id: "judge-1".into(), scope: alondra_domain_model::Scope::Task { task_id: TASK.into() },
+        judges: asked.subject.clone(), blocking: true, why: String::new(), language: None, replaces: None, asked: Some(asked), head: None });
+    (fixture, ledger)
+}
+
+fn press(fixture: &Fixture, option: &str) {
+    execute(fixture, Actor::User { user_id: "fixture-user".into() }, Command::AnswerQuestion { attachments: vec![], interaction_id: "judge-1".into(), option_id: option.into(),
+        inputs: [("words".to_owned(), alondra_domain_model::InputValue::Text("The total is cut".into()))].into() });
+}
+
+/// Alondra's writer of judgments, running as it does from the daemon's start.
+async fn writer(fixture: &Fixture) -> tokio::task::JoinHandle<()> {
+    let domain: Arc<dyn alondra_engine_ports::Runtime> = fixture.domain.clone();
+    let writing = tokio::spawn(crate::person_ledger::write_answered(domain));
+    tokio::task::yield_now().await;
+    writing
+}
+
+async fn until(fixture: &Fixture, happened: impl Fn() -> bool) {
+    let mut changed = fixture.domain.subscribe();
+    tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        while !happened() {
+            changed.changed().await.unwrap();
+        }
+    }).await.expect("it happens on an event of the domain");
+}
+
+fn owed(fixture: &Fixture) -> usize {
+    task(fixture).validation.owed_judgments().count()
+}
+
+fn told(fixture: &Fixture) -> String {
+    use alondra_engine_ports::Runtime as _;
+    use crate::locks::Poisonable as _;
+    let pending = fixture.domain.store().lock_or_recover("a test's fixture").pending_messages().unwrap();
+    pending.iter().map(|message| message.message.as_str()).collect()
+}
+
+fn questions(fixture: &Fixture) -> usize {
+    fixture.domain.state().unwrap().interactions.values().filter(|one| matches!(one.payload, alondra_domain_model::InteractionPayload::Question { .. })).count()
+}
+
+// spec: task-flow/person-judgment/alondra-writes-the-answer-to-the-ledger [unit]
+#[tokio::test]
+async fn the_answer_of_the_user_is_written_to_the_ledger_with_no_call_of_the_agent() {
+    for (option, met) in [("holds", true), ("does_not_hold", false)] {
+        let (fixture, ledger) = asking_a_judgment().await;
+        let writing = writer(&fixture).await;
+
+        press(&fixture, option);
+        until(&fixture, || owed(&fixture) == 0).await;
+
+        assert_eq!(*ledger.written.lock().unwrap(), [PersonJudgment { subject: "billing/refund-screen [look]".into(), inputs: "shown".into(), met, reasoning: "The total is cut".into() }], "{option}");
+        writing.abort();
+    }
+}
+
+// spec: task-flow/person-judgment/a-judgment-that-could-not-be-written-is-written-the-next-time-it-is-needed [unit]
+#[tokio::test]
+async fn an_owed_judgment_is_written_when_the_agent_asks_for_validation_or_delivers() {
+    let calls = [json!({"kind":"ready_for_validation", "task_id":TASK}),
+        json!({"kind":"present_result", "task_id":TASK, "interaction_id":"result-1", "body":"Refunds give back what is left", "targets":[], "is_final":true})];
+    for (call, restarted) in calls.iter().flat_map(|call| [(call, false), (call, true)]) {
+        let (mut fixture, ledger) = asking_a_judgment().await;
+        if restarted {
+            press(&fixture, "holds");
+            let writing = writer(&fixture).await;
+            assert!(ledger.written.lock().unwrap().is_empty(), "what was owed at the start waits for its node");
+            writing.abort();
+        } else {
+            *ledger.refusal.lock().unwrap() = Some("origin could not be reached");
+            let writing = writer(&fixture).await;
+            press(&fixture, "holds");
+            until(&fixture, || told(&fixture).contains("origin could not be reached")).await;
+            writing.abort();
+            *ledger.refusal.lock().unwrap() = None;
+        }
+        assert_eq!(owed(&fixture), 1, "{call}, restarted: {restarted}");
+        let asked = questions(&fixture);
+
+        let mut envelope = fixture.envelope(call.clone());
+        envelope["expected_revision"] = json!(0);
+        let answered = fixture.post(&fixture.agent, &envelope).await;
+
+        assert_eq!(ledger.written.lock().unwrap().len(), 1, "{call}, restarted: {restarted}: {answered:?}");
+        assert_eq!((owed(&fixture), questions(&fixture)), (0, asked), "{call}, restarted: {restarted}");
+    }
+}
+
+// spec: task-flow/person-judgment/a-judgment-is-not-written-over-files-the-user-did-not-see [unit]
+#[tokio::test]
+async fn the_agent_is_told_that_the_judgment_is_kept_and_why_it_is_not_in_the_ledger() {
+    let (fixture, ledger) = asking_a_judgment().await;
+    *ledger.refusal.lock().unwrap() = Some("the files it reads in the worktree are not the ones the card showed");
+    let writing = writer(&fixture).await;
+
+    press(&fixture, "holds");
+    until(&fixture, || told(&fixture).contains("not in the ledger yet")).await;
+
+    let said = told(&fixture);
+    assert!(said.contains("billing/refund-screen [look] is kept for commit 0123456789 and is not in the ledger yet: the files it reads in the worktree are not the ones the card showed"), "{said}");
+    assert!(ledger.written.lock().unwrap().is_empty());
+    assert_eq!(owed(&fixture), 1);
+    writing.abort();
 }

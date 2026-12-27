@@ -187,6 +187,24 @@ fn a_command_past_its_time_limit_is_stopped_and_reported_timed_out() {
     assert!(!is_running(pids[0]));
 }
 
+// spec: node-calls/spec-tools/the-spec-tools-work-in-another-worktree-of-the-task [unit]
+#[test]
+fn a_command_that_names_a_folder_runs_there_and_not_in_the_tasks_worktree() {
+    let (dir, other) = (fixture(), fixture());
+    let (sender, ended) = mpsc::channel();
+    let mut runs = Runs::new("boot-1", sender);
+    let mut state = state_with(&dir, &[helper("prints_where_it_runs")], None);
+    state.tasks.get_mut(&TaskId::from("t-1")).unwrap().command_runs[0].commands[0].folder = Some(other.display().to_string());
+
+    runs.reconcile(&state, 1_000);
+
+    let end = ended.recv().unwrap();
+    let CommandEnd::Exited { tail, output, .. } = &end.end else { panic!("{end:?}") };
+    assert!(tail.contains(&format!("runs in {}\n", other.canonicalize().unwrap().display())) || tail.contains(&format!("runs in {}\n", other.display())), "{tail}");
+    assert!(std::path::Path::new(&output.to_string()).starts_with(&*other), "{output}");
+    assert!(!dir.join(".scratch").exists(), "nothing is written in the task's own worktree");
+}
+
 #[test]
 fn a_task_without_a_worktree_cannot_start_its_command() {
     let dir = fixture();

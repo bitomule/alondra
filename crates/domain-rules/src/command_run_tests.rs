@@ -321,3 +321,85 @@ fn a_command_handed_over_after_the_merge_wakes_the_node_once_for_a_turn_that_wai
     }
     assert!(!s.turn_passes_gate(&"t".into()) && !s.waits_for_turn(&"t".into()), "the turn that reads it waits for no slot");
 }
+
+fn run_specs(s: &mut DomainState, component: Option<&str>, worktree: Option<&str>) -> Result<CommandOutcome, DomainError> {
+    exec(s, node("a"), Command::RunSpecs { task_id: "t".into(), interaction_id: "t-1-specs-1".into(), component: component.map(str::to_owned), worktree: worktree.map(str::to_owned) })
+}
+
+fn spec_commands(s: &DomainState) -> Vec<(Vec<String>, Option<String>)> {
+    s.tasks[&TaskId::from("t")].command_runs.iter().flat_map(|run| &run.commands).map(|command| (command.arguments.clone(), command.folder.clone())).collect()
+}
+
+fn working() -> DomainState {
+    let mut s = world();
+    sdk_turn(&mut s, "t", "a");
+    s
+}
+
+// spec: node-calls/spec-tools/spec-run-records-what-the-command-line-records [unit]
+#[test]
+fn spec_run_runs_the_command_that_records_and_wakes_the_node_once() {
+    let mut s = working();
+    run_specs(&mut s, None, None).unwrap();
+    assert_eq!(spec_commands(&s), [(["alondra", "spec", "run"].map(str::to_owned).to_vec(), None)]);
+    started(&mut s, "t-1-specs-1", 0);
+    end_turn(&mut s);
+
+    let woken = told(&ended(&mut s, "t-1-specs-1", 0, exited(0, 3, "")));
+
+    assert_eq!(woken.len(), 1);
+    assert!(woken[0].contains("alondra spec run") && woken[0].contains("exit 0"), "{woken:?}");
+}
+
+// spec: node-calls/spec-tools/spec-run-narrowed-to-a-component [unit]
+#[test]
+fn spec_run_of_a_component_runs_only_that_component() {
+    let mut s = working();
+    run_specs(&mut s, Some("billing"), None).unwrap();
+    assert_eq!(spec_commands(&s)[0].0, ["alondra", "spec", "run", "billing"].map(str::to_owned).to_vec());
+
+    let refused = run_specs(&mut working(), Some("--all"), None).unwrap_err();
+    assert_eq!((refused.code.as_str(), refused.subject.as_deref()), ("invalid_input", Some("component")));
+}
+
+// spec: node-calls/spec-tools/spec-run-tells-the-agent-what-failed [unit]
+#[test]
+fn a_failed_spec_run_wakes_the_node_with_the_end_of_its_output() {
+    let mut s = working();
+    run_specs(&mut s, None, None).unwrap();
+    started(&mut s, "t-1-specs-1", 0);
+    end_turn(&mut s);
+    let end = CommandEnd::Exited { code: 1, millis: 60_000, tail: "billing/refund-what-is-left failed".into(), output: ".scratch/runs/t-1-specs-1/1.log".into() };
+
+    let woken = told(&ended(&mut s, "t-1-specs-1", 0, end));
+
+    assert!(woken[0].contains("exit 1") && woken[0].contains("billing/refund-what-is-left failed") && woken[0].contains(".scratch/runs/t-1-specs-1/1.log"), "{woken:?}");
+}
+
+// spec: node-calls/spec-tools/spec-run-counts-among-the-commands-of-its-task [unit]
+#[test]
+fn spec_run_is_refused_while_four_commands_run() {
+    let mut s = working();
+    run(&mut s, "t-1-run-1", (0..4).map(|_| command(TEST)).collect()).unwrap();
+
+    let refused = run_specs(&mut s, None, None).unwrap_err();
+
+    assert_eq!(refused.code, "invalid_input");
+    assert!(refused.message.contains("a task runs at most 4 commands at once"), "{}", refused.message);
+    assert_eq!(spec_commands(&s).len(), 4);
+}
+
+// spec: node-calls/spec-tools/the-spec-tools-work-in-another-worktree-of-the-task [unit]
+// spec: node-calls/spec-tools/the-spec-tools-refuse-a-folder-that-is-not-of-the-task [unit]
+#[test]
+fn spec_run_works_only_in_the_worktrees_of_the_task() {
+    let mut s = working();
+    must(&mut s, Actor::System, Command::RecordTaskWorktree { task_id: "t".into(), path: "/Users/ana/work/site".into(), origin: WorktreeOrigin::Task, branch: None });
+
+    let refused = run_specs(&mut s, None, Some("/Users/ana/work/other")).unwrap_err();
+    assert_eq!((refused.code.as_str(), refused.subject.as_deref()), ("unknown_worktree", Some("worktree")));
+    assert!(spec_commands(&s).is_empty());
+
+    run_specs(&mut s, None, Some("/Users/ana/work/site")).unwrap();
+    assert_eq!(spec_commands(&s)[0].1.as_deref(), Some("/Users/ana/work/site"));
+}

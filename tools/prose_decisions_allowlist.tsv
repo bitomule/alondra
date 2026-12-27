@@ -295,3 +295,5 @@ crates/views/src/permission_card.rs	let title = full.strip_prefix("⚠️ destru
 crates/daemon-server/src/edit_notices.rs	headers.get("authorization").and_then(|value| value.to_str().ok()).and_then(|value| value.strip_prefix("Bearer "))	security-parse	reads the token of the Bearer scheme of the Authorization header
 agent-host/antigravity-session.ts	catch (error) { process.stderr.write(`edit notice: session ${this.config.sessionId}: the hook was not written: ${error instanceof Error ? error.message : String(error)}\n`); }	log	the error goes to the log line of the hook that was not written; nothing is decided from it
 agent-host/edit-notice.ts	const reason = error instanceof Error ? error.message : String(error);	log	the error is the reason of the log line; nothing is decided from it
+crates/cli-tui/src/tui/md/marks.rs	if text.ends_with([']', ')', '}']) {	format	finds the box before a ::: in the Mermaid source the terminal draws
+crates/cli-tui/src/tui/md/marks.rs	if text.starts_with(symbol) {	format	a Mermaid label that already carries its mark symbol gets no second one

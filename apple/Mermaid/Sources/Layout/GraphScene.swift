@@ -1,3 +1,4 @@
+// implements: diagram-marks
 import CoreGraphics
 
 /// Turns a flowchart, state or class diagram into a `LayeredGraph`, places it and lists what to draw.
@@ -17,6 +18,7 @@ enum GraphScene {
         var stroke: MermaidLayout.Paint
         var dash: MermaidLayout.Dash = .solid
         var content: Content
+        var mark: ChangeMark? = nil
         var leadingNote: Measure.Block? = nil
         var trailingNote: Measure.Block? = nil
     }
@@ -32,6 +34,7 @@ enum GraphScene {
         var end: MermaidLayout.Marker
         var startText: Measure.Block? = nil
         var endText: Measure.Block? = nil
+        var mark: ChangeMark? = nil
     }
 
     struct ClusterSpec {
@@ -53,7 +56,8 @@ enum GraphScene {
             let text = measure.text(node.label, .label)
             return NodeSpec(
                 id: node.id, size: size(of: node.shape, text: text.size), outline: outline(node.shape),
-                cluster: node.subgraph.flatMap { clusterIndex[$0] }, fill: .nodeFill, stroke: .nodeStroke, content: .label(text)
+                cluster: node.subgraph.flatMap { clusterIndex[$0] }, fill: .nodeFill, stroke: .nodeStroke, content: .label(text),
+                mark: node.mark
             )
         }
         let nodeIndex = Dictionary(uniqueKeysWithValues: nodes.enumerated().map { ($1.id, $0) })
@@ -79,7 +83,7 @@ enum GraphScene {
             return EdgeSpec(
                 from: from, to: to, fromID: edge.from, toID: edge.to,
                 label: edge.label.map { measure.text($0, .edgeLabel) },
-                dash: dash(edge.stroke), start: marker(edge.tail), end: marker(edge.head)
+                dash: dash(edge.stroke), start: marker(edge.tail), end: marker(edge.head), mark: edge.mark
             )
         }
         return assemble(direction: chart.direction, nodes: nodes, edges: edges, clusters: clusters)
@@ -159,7 +163,8 @@ enum GraphScene {
             case .normal:
                 let text = measure.text(state.label, .label)
                 return NodeSpec(id: state.id, size: CGSize(width: max(text.size.width + 28, 56), height: text.size.height + 16),
-                                outline: .rounded, cluster: cluster, fill: .nodeFill, stroke: .nodeStroke, content: .label(text))
+                                outline: .rounded, cluster: cluster, fill: .nodeFill, stroke: .nodeStroke, content: .label(text),
+                                mark: state.mark)
             }
         }
         let nodeIndex = Dictionary(uniqueKeysWithValues: nodes.enumerated().map { ($1.id, $0) })
@@ -183,7 +188,7 @@ enum GraphScene {
                 return nil
             }
             return EdgeSpec(from: from, to: to, fromID: transition.from, toID: transition.to,
-                            label: transition.label.map { measure.text($0, .edgeLabel) }, dash: .solid, start: .none, end: .arrow)
+                            label: transition.label.map { measure.text($0, .edgeLabel) }, dash: .solid, start: .none, end: .arrow, mark: transition.mark)
         }
         for note in diagram.notes {
             guard let state = nodeIndex[note.state] else { continue }
@@ -212,7 +217,8 @@ enum GraphScene {
             return NodeSpec(
                 id: item.id, size: size, outline: .rectangle, cluster: item.namespace.flatMap { clusterIndex[$0] },
                 fill: .nodeFill, stroke: .nodeStroke,
-                content: .members(header: header, sections: sections, headerHeight: headerHeight, sectionHeights: sectionHeights)
+                content: .members(header: header, sections: sections, headerHeight: headerHeight, sectionHeights: sectionHeights),
+                mark: item.mark
             )
         }
         let nodeIndex = Dictionary(uniqueKeysWithValues: nodes.enumerated().map { ($1.id, $0) })
@@ -224,7 +230,8 @@ enum GraphScene {
                 dash: relation.stroke == .dashed ? .dashed : .solid,
                 start: marker(relation.fromEnd), end: marker(relation.toEnd),
                 startText: relation.fromCardinality.map { measure.text($0, .edgeLabel) },
-                endText: relation.toCardinality.map { measure.text($0, .edgeLabel) }
+                endText: relation.toCardinality.map { measure.text($0, .edgeLabel) },
+                mark: relation.mark
             )
         }
         return assemble(direction: diagram.direction, nodes: nodes, edges: edges, clusters: clusters)
@@ -309,14 +316,14 @@ enum GraphScene {
                 let last = points.count - 1
                 points[last] = Boundary.clip(from: points[last], toward: points[last - 1], frame: toFrame, outline: nodes[edge.to].outline)
             }
-            items.append(.line(.init(points: points, curved: true, paint: .edge, dash: edge.dash, start: edge.start, end: edge.end)))
+            items.append(.line(.init(points: points, curved: true, paint: edge.mark.map(MermaidLayout.Paint.init) ?? .edge, dash: edge.dash, start: edge.start, end: edge.end)))
             var labelFrame: CGRect?
             if let label = edge.label, let center = route.labelCenter {
                 let box = labelBox(label.size)
                 let frame = CGRect(x: center.x - box.width / 2, y: center.y - box.height / 2, width: box.width, height: box.height)
                 labelFrame = frame
                 labels.append(.text(.init(
-                    lines: label.lines, position: center, alignment: .center, role: .edgeLabel, paint: .text,
+                    lines: label.lines, position: center, alignment: .center, role: .edgeLabel, paint: edge.mark.map(MermaidLayout.Paint.init) ?? .text,
                     lineHeight: label.lineHeight, background: frame
                 )))
             }
@@ -347,21 +354,22 @@ enum GraphScene {
                     paint: .text, lineHeight: text.lineHeight, background: nil
                 )))
             }
-            items.append(.shape(.init(outline: node.outline, frame: frame, fill: node.fill, stroke: node.stroke, dash: node.dash)))
+            let marked = node.mark.map(MermaidLayout.Paint.init)
+            items.append(.shape(.init(outline: node.outline, frame: frame, fill: node.fill, stroke: marked ?? node.stroke, dash: node.dash)))
             switch node.content {
             case .empty:
                 break
             case .label(let text):
                 items.append(.text(.init(
                     lines: text.lines, position: CGPoint(x: frame.midX, y: frame.midY), alignment: .center, role: .label,
-                    paint: .text, lineHeight: text.lineHeight, background: nil
+                    paint: marked ?? .text, lineHeight: text.lineHeight, background: nil
                 )))
             case .members(let header, let sections, let headerHeight, let sectionHeights):
                 var y = frame.minY + 7
                 for (offset, block) in header.enumerated() {
                     items.append(.text(.init(
                         lines: block.lines, position: CGPoint(x: frame.midX, y: y + block.size.height / 2), alignment: .center,
-                        role: offset == header.count - 1 ? .strong : .edgeLabel, paint: offset == header.count - 1 ? .text : .mutedText,
+                        role: offset == header.count - 1 ? .strong : .edgeLabel, paint: marked ?? (offset == header.count - 1 ? .text : .mutedText),
                         lineHeight: block.lineHeight, background: nil
                     )))
                     y += block.size.height
@@ -369,14 +377,14 @@ enum GraphScene {
                 y = frame.minY + headerHeight
                 for (section, height) in zip(sections, sectionHeights) {
                     items.append(.line(.init(
-                        points: [CGPoint(x: frame.minX, y: y), CGPoint(x: frame.maxX, y: y)], curved: false, paint: .nodeStroke,
+                        points: [CGPoint(x: frame.minX, y: y), CGPoint(x: frame.maxX, y: y)], curved: false, paint: marked ?? .nodeStroke,
                         dash: .solid, start: .none, end: .none
                     )))
                     var lineY = y + 5
                     for block in section {
                         items.append(.text(.init(
                             lines: block.lines, position: CGPoint(x: frame.minX + 12, y: lineY + block.size.height / 2),
-                            alignment: .leading, role: .label, paint: .text, lineHeight: block.lineHeight, background: nil
+                            alignment: .leading, role: .label, paint: marked ?? .text, lineHeight: block.lineHeight, background: nil
                         )))
                         lineY += block.size.height
                     }
