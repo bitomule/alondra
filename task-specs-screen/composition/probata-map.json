@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "3657642b7a4396dbc598f855dca27d9b",
+      "fingerprint": "87caf1b7e047271ca7366a2fb2ec5289",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -45,6 +45,21 @@
           "role": "child",
           "id": "task-specs-screen/probata-map/delivery-states",
           "digest": "7703bb6e8fd6de074f6cd073ee97f64f30cac88bd137084f948a70a151967748"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/probata-map/dependency-diagram-only-on-change",
+          "digest": "d35c473a6183e9013cfc738bf75b30caa19df1af44b7f858c43de8777291bc87"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/probata-map/dependency-marks",
+          "digest": "3b2d22174090febb4b088c6c2b87ee3990648ed916557a4770e631d624af6dae"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/probata-map/dependency-marks-new-component",
+          "digest": "82c2f2616435410841153dc6a1549c37eecf879e1b684ea66a4f9c5bc187166c"
         },
         {
           "role": "child",
@@ -127,6 +142,11 @@
           "digest": "bba43c927148ede99bb976d883c6dc29e688297397acd05e716ae13f72e2ac4c"
         }
       ]
+    },
+    {
+      "fingerprint": "3657642b7a4396dbc598f855dca27d9b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a2adb2947eb5786dafe0307e0a9f01b8",
