@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "fffd45d2ab7be1e634a0e1e178c3f7d5",
+      "fingerprint": "9cb26d526fb76f3038414cf8f451889d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -15,6 +15,11 @@
           "role": "contract",
           "id": "specs/spec-engine/surface.txt",
           "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
+        {
+          "role": "implementation",
+          "id": ".bazelignore",
+          "digest": "49275260538825c42d606c6de166def6"
         },
         {
           "role": "implementation",
@@ -74,7 +79,7 @@
         {
           "role": "implementation",
           "id": "crates/BUILD.bazel",
-          "digest": "6297e60e32ec55b31286cb5674d2a03b"
+          "digest": "3d9777345bcc32872dc7ea437fae5786"
         },
         {
           "role": "implementation",
@@ -89,7 +94,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/BUILD.bazel",
-          "digest": "6d6e36ff09e08d642f883afddcb16175"
+          "digest": "457e3408b83974cdda5640e31eeeb659"
         },
         {
           "role": "implementation",
@@ -129,7 +134,7 @@
         {
           "role": "implementation",
           "id": "crates/store-sqlite/BUILD.bazel",
-          "digest": "b6635bd5c4067eb71e6e83d910a935d9"
+          "digest": "5094ac299b383b935db500eebe087caa"
         },
         {
           "role": "implementation",
@@ -159,7 +164,7 @@
         {
           "role": "implementation",
           "id": "tools/tests/test_repo_tree_exclusions.py",
-          "digest": "a021f99ce4c1dcd2b2074349081315ce"
+          "digest": "76bdcaed75054bc38ef65b58245e11aa"
         },
         {
           "role": "meaning",
@@ -182,6 +187,11 @@
           "digest": "47622ada51e140b55733128aaf53ae01"
         }
       ]
+    },
+    {
+      "fingerprint": "fffd45d2ab7be1e634a0e1e178c3f7d5",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "3b398e6b583690c085bcd058d269cd36",
