@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "4a13cd2859371e1d8229ed5401b3aaf8",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "settings-screen/programs/each-state-of-a-program",
+          "digest": "9d9c1d4656f72d4b7979c04f40a1bd16d6f22acfdeb652abfea475a77f78a334"
+        },
+        {
+          "role": "child",
+          "id": "settings-screen/programs/from-an-iphone",
+          "digest": "4f10ccaeaece31df501efc762d9862b26aa20ac5e9938ef810a90536e204bef0"
+        },
+        {
+          "role": "child",
+          "id": "settings-screen/programs/instant-answer",
+          "digest": "3c43c23cbcc336905c6691fabb50a71764a4fdf797cd30dc1cfe35fe40da13cc"
+        },
+        {
+          "role": "child",
+          "id": "settings-screen/programs/looks-right-everywhere",
+          "digest": "1bbe277dee89711666458578f3b7f1b466f83f6fcace3f0ed01ecb70f993ceb1"
+        },
+        {
+          "role": "child",
+          "id": "settings-screen/programs/switch",
+          "digest": "c7fc6124ba411b67fb519fb4e9e4dadd07bec1b888059bed705c4512673f836b"
+        },
+        {
+          "role": "child",
+          "id": "settings-screen/programs/when-it-was-checked",
+          "digest": "fb0dc62829d0152b9d609df67b12afed379a97513c3d4ad1e180fe5eb76a87cb"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
