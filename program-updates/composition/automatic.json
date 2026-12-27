@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "95d9a88ea8e5f445ba7b00dbb05afc89",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "program-updates/automatic/a-day-after-it-is-seen",
+          "digest": "0f5822c4a5647e9bc9a739748df387f468256bdc04e54cb017c51a355e252213"
+        },
+        {
+          "role": "child",
+          "id": "program-updates/automatic/a-moment-without-turns",
+          "digest": "2097f96e0c78722268c8a2d7fa9e8a6d8fbdb9f96f8b09efb033337cf39998e2"
+        },
+        {
+          "role": "child",
+          "id": "program-updates/automatic/another-window-waits",
+          "digest": "da3eed9f5840ea0edfa40577f8145d4504f8fef78675e4ca8bb76228b8b285c3"
+        },
+        {
+          "role": "child",
+          "id": "program-updates/automatic/apart-from-alondras-own",
+          "digest": "1e6abb90eacaa91d341a231f8346a5ecdc85745d005aab264eb91a77ba3ba1fd"
+        },
+        {
+          "role": "child",
+          "id": "program-updates/automatic/beside-needs-no-moment",
+          "digest": "4ef4ba593c5c6ec0a3b1c2377c40640f1f10995277ccc4855ade0c7a59c4a9c9"
+        },
+        {
+          "role": "child",
+          "id": "program-updates/automatic/never-a-failing-version",
+          "digest": "ad407cf8deafcab3b9f4b3433db9a5862c99fe78e5a1baa6830c379f201e4dbe"
+        },
+        {
+          "role": "child",
+          "id": "program-updates/automatic/off-by-default",
+          "digest": "49095ce83fdbf35cb5b679f2a18fa68c0dbeb3d7702c3055d75517650a071e3f"
+        },
+        {
+          "role": "child",
+          "id": "program-updates/automatic/switched-off-while-it-waits",
+          "digest": "91345e0a005680742f2bd0141383534cee9ae57393a3b9bd334827d7a277ea4d"
+        },
+        {
+          "role": "child",
+          "id": "program-updates/automatic/tried-once",
+          "digest": "28b011fa39a36386d7fa0b057ef602406b3b48585b3bccf13ea2ba474ba3e6b7"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
