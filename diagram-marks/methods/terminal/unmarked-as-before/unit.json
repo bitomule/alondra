@@ -1,0 +1,112 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "ffe5b2a7184f217ab048e1d8ac168389",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "apple/Design/Sources/Markdown/MermaidRendering.swift",
+          "digest": "b86d3827b86c93c99367998010bfe616"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Design/Sources/Markdown/MermaidSpeech.swift",
+          "digest": "d8f95dabf202fb6f10948411477e8fb4"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Mermaid/Sources/Diagram.swift",
+          "digest": "6653323f145b5780879201f8504970ab"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Mermaid/Sources/Draw/MermaidCanvas.swift",
+          "digest": "2c0e07f2812a08322fe2cd7a96332c7c"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Mermaid/Sources/Draw/MermaidTheme.swift",
+          "digest": "6ce00bfda499e9305f772f4c7ce91558"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Mermaid/Sources/Draw/Summary.swift",
+          "digest": "70ee4ebd13271d2b7225f46d6d82b943"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Mermaid/Sources/Layout/GraphScene.swift",
+          "digest": "12ebd8fdfe5097a5a2d2e366de19f30b"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Mermaid/Sources/Layout/MermaidLayout.swift",
+          "digest": "5fc724db8aa63940792c80e042574256"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Mermaid/Sources/Parse/ClassDiagram.swift",
+          "digest": "47967ab86a979b69830cb794b31e7721"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Mermaid/Sources/Parse/Flowchart.swift",
+          "digest": "95c7dddc8b7dcc58aadfb8c56e601dea"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Mermaid/Sources/Parse/Scanner.swift",
+          "digest": "62494336216d438a76c15a179be2d8e3"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Mermaid/Sources/Parse/State.swift",
+          "digest": "9f2234500cbb9d549f30683288a6ace5"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/md/marks.rs",
+          "digest": "3b20d21e89fae6b14faeb0a5ac2edaf9"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/md/mermaid.rs",
+          "digest": "42f243e19b537bb7ea02aac1d61fbdbb"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/probata_map.rs",
+          "digest": "4e0d6c08a154d95eaf5c60a1cad051a9"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/spec_map.rs",
+          "digest": "18adf0d93e97c40c7049fc151a6bdc51"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "830b5c277da038e231d662b2092c2e18"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/cli-tui/src/tui/md/mermaid.rs",
+          "digest": "42f243e19b537bb7ea02aac1d61fbdbb"
+        }
+      ]
+    }
+  ]
+}
