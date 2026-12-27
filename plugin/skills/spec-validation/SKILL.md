@@ -153,6 +153,12 @@ verdicts by it.
   resolves it. A delivery refused with `pr_conflicts`, or with `changed_after_validation` for
   changes you cannot take out, is this case.
 
+If the user answers your delivery with changes, end your turn: an implementer does that work. If
+the pull request receives a commit after your delivery, Alondra tells you: bring it into your
+worktree and validate again only what `alondra spec validate` lists. If that commit changed code,
+tests or specs, do not deliver it: `end_validation` naming those files, and the implementer takes
+them. Never commit code, tests or specs yourself, before or after a delivery.
+
 ### When the merged work lacks something
 <!-- implements: task-flow/merged-delivery -->
 
@@ -165,12 +171,6 @@ which is validated and delivered like the first. Never write the missing test yo
 for another task, and never send the user a card to pass it on: the user is not a messenger between
 agents. With nothing missing, present what you proved as a text result: the merged commits are not
 validated again, and `ready_for_validation` on one is refused with `nothing_to_validate`.
-
-If the user answers your delivery with changes, end your turn: an implementer does that work. If
-the pull request receives a commit after your delivery, Alondra tells you: bring it into your
-worktree and validate again only what `alondra spec validate` lists. If that commit changed code,
-tests or specs, do not deliver it: `end_validation` naming those files, and the implementer takes
-them. Never commit code, tests or specs yourself, before or after a delivery.
 
 ## Projects on Alondra's own engine
 
