@@ -24,6 +24,22 @@ use std::time::{Duration, Instant};
 const FIRST_PROCESS: u32 = 1_000_000_000;
 static NEXT_PROCESS: AtomicU32 = AtomicU32::new(FIRST_PROCESS);
 const BOOTSTRAP_LIMIT: usize = 65_536;
+/// What a connection holds before the host's write waits for the daemon to read. A real host
+/// queues its events in memory, so it never waits; one that did would deadlock with a test that
+/// looks at its model before it reads a long answer.
+const HOST_BUFFER: libc::c_int = 4 << 20;
+
+fn buffered(host: &UnixStream, daemon: &UnixStream) -> io::Result<()> {
+    for (stream, option) in [(host, libc::SO_SNDBUF), (daemon, libc::SO_RCVBUF)] {
+        let size = std::mem::size_of::<libc::c_int>() as libc::socklen_t;
+        // SAFETY: the descriptor is the open socket of `stream`, and the value is a c_int of `size` bytes.
+        let set = unsafe { libc::setsockopt(std::os::fd::AsRawFd::as_raw_fd(stream), libc::SOL_SOCKET, option, std::ptr::from_ref(&HOST_BUFFER).cast(), size) };
+        if set != 0 {
+            return Err(io::Error::last_os_error());
+        }
+    }
+    Ok(())
+}
 const FORCED_STOP_GRACE: Duration = Duration::from_secs(5);
 
 /// What a host does, as a test plays it.
@@ -389,6 +405,7 @@ impl Shared {
             return Err(io::Error::new(io::ErrorKind::NotFound, "the doubled host's socket is gone"));
         }
         let (ours, theirs) = UnixStream::pair()?;
+        buffered(&theirs, &ours)?;
         if let Some(folder) = self.folders().get_mut(host.folder.state_dir()) {
             folder.connections += 1;
         }

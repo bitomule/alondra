@@ -255,9 +255,12 @@ fn a_session_agy_forgot_starts_with_the_handoff(event: Forgotten) {
     assert_eq!(sessions[1]["resumed"], false, "and opened a new one when agy refused it");
     let first = slice.model.prompts()[1].clone();
     let at = |part: &str| first.find(part).unwrap_or_else(|| panic!("the new session's first prompt lacks {part:?}: {first}"));
-    let (instructions, handoff, input) = (at("You are an Alondra task node"), at("Alondra task context (public records)"), at("Your turn ended without a result"));
+    let (instructions, handoff, input) = (at("You are an Alondra task node"), at("Alondra task context"), at("Your turn ended without a result"));
     assert!(instructions < handoff && handoff < input, "instructions, handoff and input go in that order: {first}");
     assert!(first[handoff..input].contains(ANSWER), "the handoff carries what the node answered before: {first}");
+    let records = task_folder(&slice).join("task-records.md");
+    assert!(first[handoff..input].contains(&records.display().to_string()), "the handoff names the file of the task's records: {first}");
+    assert!(std::fs::read_to_string(&records).unwrap().contains("Write the release notes"), "that file holds the task's records");
     next.stop().unwrap();
 }
 
