@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "24f60dd37d354ac03780ee1fa8d62ca7",
+      "fingerprint": "590f030699fad06ee897a86f42885713",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -70,6 +70,11 @@
           "role": "implementation",
           "id": "crates/daemon-server/src/program_updates.rs",
           "digest": "81d404977ff48fcae80189f752ba74bc"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-live/BUILD.bazel",
+          "digest": "061e0c87e78b3ef62477dd322e676732"
         },
         {
           "role": "implementation",
@@ -152,6 +157,11 @@
           "digest": "e1264f24483e41a6d58fa2353519cdfa"
         }
       ]
+    },
+    {
+      "fingerprint": "24f60dd37d354ac03780ee1fa8d62ca7",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "1740b7d7e0fc153f7cc1020d1684fb62",
