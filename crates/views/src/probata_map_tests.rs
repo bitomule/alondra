@@ -835,6 +835,7 @@ fn a_change_of_dependencies_is_drawn_and_marked() {
         for line in ["billing --> ledger", "billing -- \"+\" --> payments", "billing -- \"−\" --> orders", "orders[\"orders\"]"] {
             assert!(code.contains(line), "{id}: {line} in {code}");
         }
+        assert!(!code.contains(":::") && !code.lines().any(|line| line.trim_start().starts_with("class ")), "{code}");
     }
 }
 

@@ -75,7 +75,9 @@ import Testing
     ])
     func aDiagramWithoutMarksIsAsBefore(source: String, unstyled: String) throws {
         #expect(try Mermaid.parse(source) == Mermaid.parse(unstyled))
-        let paints = Self.borders(try Self.layout(source))
-        #expect(paints.allSatisfy { $0 == .nodeStroke })
+        let layout = try Self.layout(source)
+        let marks: [MermaidLayout.Paint] = [.added, .changed, .removed]
+        let paints = Self.borders(layout) + Self.lines(layout) + Self.texts(layout).map(\.paint)
+        #expect(!paints.contains(where: marks.contains))
     }
 }
