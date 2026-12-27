@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b0b99918d969eec262c2c06f0435ae92",
+      "fingerprint": "7739aadc4d1fa951dec3edd7e2c7857c",
       "verdict": "unmet",
       "evidence": [],
       "inputs": [
@@ -34,12 +34,12 @@
         {
           "role": "child",
           "id": "merge-queue/queue/not-updatable-merges-as-pushed",
-          "digest": "e76e0f6a2f56842629bf17ffeaaa007319dde6daf7c92879983a856bcbf17c7e"
+          "digest": "c54a9a7bffba13e122674aa67cdf9c0372e669cecb84822470b4b75873646146"
         },
         {
           "role": "child",
           "id": "merge-queue/queue/not-updatable-with-conflict-goes-back",
-          "digest": "a7b3b1e4ede491758abf189a8d57813c547abb67dd423638840c0f0eb233632e"
+          "digest": "b92b758b2e9900758456dfab30db8f60a920ca4531535ae475d19fa0303007ec"
         },
         {
           "role": "child",
@@ -48,8 +48,18 @@
         },
         {
           "role": "child",
+          "id": "merge-queue/queue/other-branch-merges-as-pushed",
+          "digest": "6dfc23f98c850a047dc8d27e7166198dd98000fcd9caabebd9a579bbe1031e40"
+        },
+        {
+          "role": "child",
           "id": "merge-queue/queue/other-engine-merges-as-before",
           "digest": "b82dd7b7b0a2bb7549aa6955f8f9d1d8533e2fc2b83a53a692d371b32984a0e4"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/queue/released-worktree-is-made-again-for-a-conflict",
+          "digest": "1282fe90b0ce04a6f5d708ca8089dd4b5f46186a179d4f910044566d69f791ac"
         },
         {
           "role": "child",
@@ -67,6 +77,11 @@
           "digest": "24519a57a10f7fee44aec018df3a8865a3410f9347fa4d1aa3ba8619fdcfcea7"
         }
       ]
+    },
+    {
+      "fingerprint": "b0b99918d969eec262c2c06f0435ae92",
+      "verdict": "unmet",
+      "evidence": []
     },
     {
       "fingerprint": "d9810ddef7f6da131b028b018c5207b0",
