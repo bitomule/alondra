@@ -590,8 +590,8 @@ fn node_domain_tools(user: &str) -> Vec<Value> {
         (
             "ready_for_validation",
             "ready_for_validation",
-            "Implementer of a task in stages, in a project with specs: say your work is ready instead of delivering it. Commit everything first, after running alondra spec run without a component, which runs every suite not validated and a command several suites share only once, and committing the ledger entries it writes: refused with suites_not_passed while a suite holds no pass on your commit, and with repeated_failure after a validator found one scenario unmet in two rounds, until you ask for a change of specs or ask the user. Alondra reads your commit with the spec engine and hands the task to a new agent, the validator, that runs and judges every check the engine lists; it delivers once they all pass, or sends the work back with its findings. Refused with nothing_to_validate when the engine lists nothing, or when a pull request of the task already merged your commit: then deliver with present_result as usual. End your turn after it.",
-            json!({"task_id":{"type":"string"}}),
+            "Implementer of a task in stages, in a project with specs: say your work is ready instead of delivering it. Commit everything first, after running alondra spec run without a component and committing the ledger entries it writes: refused with suites_not_passed while a suite holds no pass on your commit, and with repeated_failure after a validator found one scenario unmet in two rounds, until you ask for a change of specs or ask the user. Alondra reads your commit with the spec engine and hands the task to a new agent, the validator, that runs and judges every check the engine lists; it delivers once they all pass, or sends the work back with its findings. Refused with nothing_to_validate when the engine lists nothing, or when a pull request of the task already merged your commit: then deliver. End your turn after it.",
+            json!({"task_id":{"type":"string"},"pull_request":{"type":"string","description":"Which open pull request to validate when your task has several, as owner/repo#number: each in its own worktree and round"}}),
             vec!["task_id"],
         ),
         (
@@ -1009,14 +1009,15 @@ fn left_incomplete(args: &Value) -> Option<String> {
     (!subjects.is_empty()).then(|| format!("No ledger entry was written for {}, because it is incomplete.", subjects.join(", ")))
 }
 
-/// Writes one judgment's ledger entry; false when it was not written, with why in what it prints.
-type LedgerEntry<'a> = &'a mut dyn FnMut(&LedgerJudgment, &mut dyn std::io::Write) -> Result<bool>;
+/// Writes one judgment's ledger entry from the worktree given, or from the node's own folder; false
+/// when it was not written, with why in what it prints.
+type LedgerEntry<'a> = &'a mut dyn FnMut(Option<&std::path::Path>, &LedgerJudgment, &mut dyn std::io::Write) -> Result<bool>;
 
-fn write_judgments_to_ledger(args: &Value, write_entry: LedgerEntry) -> Result<()> {
+fn write_judgments_to_ledger(args: &Value, worktree: Option<&std::path::Path>, write_entry: LedgerEntry) -> Result<()> {
     let mut refused = vec![];
     for judgment in judgments(args) {
         let mut said = Vec::new();
-        let why = match write_entry(&judgment, &mut said) {
+        let why = match write_entry(worktree, &judgment, &mut said) {
             Ok(true) => continue,
             Ok(false) => String::from_utf8_lossy(&said).trim().to_owned(),
             Err(error) => format!("{error:#}"),
@@ -1044,9 +1045,13 @@ fn validation_answer(name: &str, args: &Value, answer: String) -> String {
 }
 
 fn record_validation(client: &Client, bearer: &str, args: &Value, write_entry: LedgerEntry) -> Result<String> {
-    let answer = submit(client, bearer, "record_validation", args)?;
-    write_judgments_to_ledger(args, write_entry)?;
-    let mut answer = validation_answer("record_validation", args, answer);
+    let response = submitted(client, bearer, "record_validation", args)?;
+    let worktree = response.get("worktree").and_then(Value::as_str).map(std::path::Path::new);
+    write_judgments_to_ledger(args, worktree, write_entry)?;
+    let mut answer = validation_answer("record_validation", args, confirmation(&response));
+    if let Some(worktree) = worktree {
+        answer.push_str(&format!(" Your checkout for this round is {}.", worktree.display()));
+    }
     if results_of(args).iter().any(|item| item.get("check").and_then(Value::as_str) == Some("check")) {
         answer.push_str(" The verdict on a test stays in this task, and Probata's ledger keeps its pass.");
     }
@@ -1137,7 +1142,7 @@ fn execute_tool(client: &Client, name: &str, args: &Value) -> Result<String> {
         "ready_for_validation" => validation_answer(name, args, submit(client, &domain_bearer()?, name, args)?),
         "record_validation" => {
             let folder = std::env::current_dir()?;
-            record_validation(client, &domain_bearer()?, args, &mut |judgment, said| alondra_spec_cli::record_at(&folder, judgment, said))?
+            record_validation(client, &domain_bearer()?, args, &mut |worktree, judgment, said| alondra_spec_cli::record_at(worktree.unwrap_or(&folder), judgment, said))?
         }
         "wait_for_mcp" => {
             submit(client, &domain_bearer()?, name, args)?;
@@ -1251,10 +1256,14 @@ fn machine_text(mut answer: Value) -> Result<String> {
 /// waits and the same command goes again once it matches: the node's turn stays open, so nothing
 /// reads as a node that stopped.
 fn submit(client: &Client, bearer: &str, name: &str, args: &Value) -> Result<String> {
+    submitted(client, bearer, name, args).map(|response| confirmation(&response))
+}
+
+fn submitted(client: &Client, bearer: &str, name: &str, args: &Value) -> Result<Value> {
     let held_until = std::time::Instant::now() + hold_limit();
     loop {
         let error = match send_command(client, bearer, name, args) {
-            Ok(notice) => return Ok(notice),
+            Ok(response) => return Ok(response),
             Err(error) => error,
         };
         let Some(behind) = error.downcast_ref::<crate::client::DaemonBehind>() else { return Err(error) };
@@ -1359,7 +1368,7 @@ fn answer_lost(error: &anyhow::Error) -> bool {
         && crate::client::transport_failure(error)
 }
 
-fn send_command(client: &Client, bearer: &str, name: &str, args: &Value) -> Result<String> {
+fn send_command(client: &Client, bearer: &str, name: &str, args: &Value) -> Result<Value> {
     let card = stable_card(name, args);
     let validation = VALIDATION_CALLS.contains(&name);
     let sends = if card.is_some() || validation { CARD_SENDS } else { 1 };
@@ -1402,13 +1411,12 @@ fn stable_card<'a>(name: &str, args: &'a Value) -> Option<&'a str> {
         .filter(|id| (CARD_COMMANDS.contains(&name) || name == "run_command" || name == "spec_run") && id.len() <= 200 && !id.chars().any(char::is_control))
 }
 
-fn send_command_once(client: &Client, bearer: &str, name: &str, args: &Value) -> Result<String> {
+fn send_command_once(client: &Client, bearer: &str, name: &str, args: &Value) -> Result<Value> {
     let capabilities = client.domain_get("/capabilities", bearer)?;
     let data_epoch = capabilities.get("data_epoch").and_then(Value::as_str)
         .ok_or_else(|| anyhow::anyhow!("incompatible_protocol: daemon returned no data epoch"))?;
     let (method, path, body) = scoped_command_request(name, args, data_epoch,client.operation_id())?;
-    let response = client.domain_call(method, &path, bearer, Some(&body))?;
-    Ok(confirmation(&response))
+    client.domain_call(method, &path, bearer, Some(&body))
 }
 
 /// What a node reads when Alondra accepted its command: what the command changed, or, for the
@@ -3758,7 +3766,7 @@ mod card_tool_tests {
     #[test]
     fn an_accepted_command_says_what_it_changed_never_a_bare_recorded() {
         let first = json!({"revision": 8, "changed": true, "effect": ["Task t went from running to for your review.", "Card d-1 created."]});
-        let text = send_command(&daemon_answering(first), &"a".repeat(64), "withdraw", &json!({"interaction_id": "d-0"})).unwrap();
+        let text = submit(&daemon_answering(first), &"a".repeat(64), "withdraw", &json!({"interaction_id": "d-0"})).unwrap();
         assert_eq!(text, "Task t went from running to for your review. Card d-1 created.");
         let again = confirmation(&json!({"revision": 8, "changed": true, "replayed": true, "effect": ["Card d-1 created."]}));
         assert!(again.starts_with("Already recorded") && again.contains("Card d-1 created."), "{again}");
@@ -3993,7 +4001,7 @@ mod card_tool_tests {
         call["results"][2]["evidence"] = json!(["captures/screen.png"]);
         let mut written = vec![];
 
-        let answer = record_validation(&crate::test_client(base), &"a".repeat(64), &call, &mut |judgment, _| {
+        let answer = record_validation(&crate::test_client(base), &"a".repeat(64), &call, &mut |_, judgment, _| {
             written.push((judgment.subject.clone(), judgment.kind, judgment.verdict, judgment.evidence.clone(), judgment.reasoning.clone(), judgment.nearest_wrong.clone()));
             Ok(true)
         }).unwrap();
@@ -4009,13 +4017,32 @@ mod card_tool_tests {
         assert_eq!(written[1].4.as_deref(), Some("The screen shows the wrong amount"));
     }
 
+    // spec: task-flow/round-of-a-pull-request/a-result-is-read-and-written-from-the-worktree-of-its-round [unit]
+    #[test]
+    fn a_judgment_is_written_to_the_ledger_from_the_worktree_alondra_validates_the_round_in() {
+        let call = json!({"task_id":"t-1","subject":"billing/refund-what-is-left [review]","check":"judged","verdict":"met","reasoning":"It gives back 12 EUR"});
+        for (answered, worktree) in [(r#"{"effect":["Validation recorded."],"worktree":"/second"}"#, Some("/second")), (r#"{"effect":["Validation recorded."]}"#, None)] {
+            let (base, daemon) = scripted_daemon(vec![Daemon::Answers(EPOCH), Daemon::Answers(answered)]);
+            let mut written_from = vec![];
+
+            let answer = record_validation(&crate::test_client(base), &"a".repeat(64), &call, &mut |from, _, _| {
+                written_from.push(from.map(std::path::Path::to_path_buf));
+                Ok(true)
+            }).unwrap();
+
+            daemon.join().unwrap();
+            assert_eq!(written_from, [worktree.map(PathBuf::from)]);
+            assert_eq!(answer.contains("/second"), worktree.is_some(), "{answer}");
+        }
+    }
+
     // spec: task-flow/rejected-test/a-rejection-stays-out-of-the-ledger [unit]
     #[test]
     fn rejecting_a_test_writes_no_ledger_entry_and_says_so() {
         let (base, daemon) = scripted_daemon(vec![Daemon::Answers(EPOCH), Daemon::Answers(r#"{"effect":["Validation recorded."]}"#)]);
         let call = json!({"task_id":"t-1","subject":"billing/refund-what-is-left [unit]","check":"check","verdict":"unmet","reasoning":"It only refunds the whole order"});
 
-        let answer = record_validation(&crate::test_client(base), &"a".repeat(64), &call, &mut |judgment, _| panic!("{} is written to the ledger", judgment.subject)).unwrap();
+        let answer = record_validation(&crate::test_client(base), &"a".repeat(64), &call, &mut |_, judgment, _| panic!("{} is written to the ledger", judgment.subject)).unwrap();
 
         daemon.join().unwrap();
         assert!(answer.contains("The verdict on a test stays in this task, and Probata's ledger keeps its pass"), "{answer}");
@@ -4032,7 +4059,7 @@ mod card_tool_tests {
     #[test]
     fn a_refused_ledger_entry_tells_the_node_to_send_the_same_call_again() {
         let call = json!({"task_id":"t-1","subject":"billing.partial/part","check":"adequate","verdict":"met"});
-        let error = write_judgments_to_ledger(&call, &mut |_, said| { said.write_all(b"unknown scenario").unwrap(); Ok(false) }).unwrap_err().to_string();
+        let error = write_judgments_to_ledger(&call, None, &mut |_, _, said| { said.write_all(b"unknown scenario").unwrap(); Ok(false) }).unwrap_err().to_string();
         assert!(error.contains("billing.partial/part: unknown scenario") && error.contains("never records it twice"), "{error}");
     }
 
@@ -4046,7 +4073,7 @@ mod card_tool_tests {
             {"subject":"billing/receipt [review]","check":"judged","verdict":"incomplete","reasoning":"No capture"}]});
         let mut written = vec![];
 
-        let error = write_judgments_to_ledger(&call, &mut |judgment, said| match judgment.subject.as_str() {
+        let error = write_judgments_to_ledger(&call, None, &mut |_, judgment, said| match judgment.subject.as_str() {
             "billing/refunds" => { said.write_all(b"name the nearest wrong behaviour").unwrap(); Ok(false) }
             "billing/totals" => anyhow::bail!("git could not list the files"),
             subject => { written.push(subject.to_owned()); Ok(true) }
@@ -4064,7 +4091,7 @@ mod card_tool_tests {
         let (base, daemon) = scripted_daemon(vec![Daemon::Answers(EPOCH), Daemon::Answers(r#"{"effect":["Validation recorded."]}"#)]);
         let call = json!({"task_id":"t-1","subject":"billing.partial/screen","check":"judged","verdict":"incomplete","reasoning":"No capture"});
 
-        let answer = record_validation(&crate::test_client(base), &"a".repeat(64), &call, &mut |_, _| panic!("an incomplete judgment holds no verdict")).unwrap();
+        let answer = record_validation(&crate::test_client(base), &"a".repeat(64), &call, &mut |_, _, _| panic!("an incomplete judgment holds no verdict")).unwrap();
 
         daemon.join().unwrap();
         assert!(answer.starts_with("Recorded at the fingerprint"), "{answer}");

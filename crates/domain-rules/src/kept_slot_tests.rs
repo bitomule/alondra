@@ -33,7 +33,7 @@ fn question(s: &mut DomainState, id: &str, agent: &str) {
 fn a_task_whose_validation_waits_for_a_new_agent_keeps_its_slot() {
     let mut s = implementing();
     let item = ValidationItem { subject: "billing/unit".into(), kind: ValidationKind::Suite, inputs: "sha256:1".into() };
-    must(&mut s, node("b"), Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![item], scope: vec![], unpassed: vec![] });
+    must(&mut s, node("b"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: HEAD.into(), items: vec![item], scope: vec![], unpassed: vec![] });
     assert_eq!(counted(&s, "t"), (1, Some(Tally::Working)));
 
     begin(&mut s, "stage-2").unwrap();
