@@ -15,7 +15,7 @@ use super::{
 use alondra_view_model::MAP_BYTES;
 use alondra_domain_model::{ProbataFile, ProbataMap, SpecContent};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 pub(super) struct Origin<'a> {
     pub map: &'a ProbataMap,
@@ -53,19 +53,23 @@ fn draw(origin: &Origin<'_>, short: bool, lang: Lang) -> SpecMap {
     }
     let decisions: Vec<&Value> = map.decisions().collect();
     if !decisions.is_empty() {
-        nodes.push(open(node("decisions", None, MapKind::Group, t!(lang, "Decisions", "Decisiones"))));
-        nodes.extend(decisions.into_iter().map(|decision| builder.decision(decision)));
+        let mut group = open(node("decisions", None, MapKind::Group, t!(lang, "Decisions", "Decisiones")));
+        if decisions.iter().any(|decision| builder.stays(decision)) {
+            group.blocks.push(MapBlock::Notice { text: t!(lang, "The text of the decisions that are unchanged or only moved is the same and is not shown", "El texto de las decisiones que no cambian o solo se mueven es el mismo y no se muestra").into(), tone: Tone::Info, link: None });
+        }
+        nodes.push(group);
+        nodes.extend(decisions.iter().map(|decision| builder.decision(decision)));
     }
     if !map.files.is_empty() {
         nodes.push(node("files", None, MapKind::Group, t!(lang, "Files", "Archivos")));
         nodes.extend(map.files.iter().map(|file| builder.file(file)));
     }
     let listed = components.iter().cloned().collect();
-    nodes.extend(spec_map::rest_nodes(&map.rest, &listed, lang));
+    nodes.extend(spec_map::rest_nodes(&map.rest, &listed, lang).into_iter().filter(|node| !short || node.kind != MapKind::Spec));
     let mut summary = builder.counts();
     let mut actions = vec![];
     if let Some(requests) = &requests {
-        let same = builder.rules.iter().filter(|rule| builder.shortened(rule)).map(|rule| format!("scenario:{}", text(&rule["ref"]))).collect();
+        let same = builder.nodes_without_their_own_action();
         requests.decorate(&mut summary, &mut nodes, &mut actions, &same, lang);
     }
     let stage = match &map.commit {
@@ -154,6 +158,7 @@ struct Builder<'a> {
     rules: Vec<&'a Value>,
     children: HashMap<&'a str, Vec<&'a Value>>,
     reads: HashMap<&'a str, &'a Value>,
+    named: HashMap<&'a str, &'a Value>,
 }
 
 impl<'a> Builder<'a> {
@@ -169,7 +174,8 @@ impl<'a> Builder<'a> {
         for read in map.graph.iter().filter(|read| read["change"] != "removed") {
             reads.entry(text(&read["ref"])).or_insert(read);
         }
-        Self { map, lang, short, rules, children, reads }
+        let named = rules.iter().filter(|rule| rule["change"] != "removed").map(|&rule| (text(&rule["ref"]), rule)).collect();
+        Self { map, lang, short, rules, children, reads, named }
     }
 
     fn children_of(&self, reference: &str) -> &[&'a Value] {
@@ -258,6 +264,7 @@ impl<'a> Builder<'a> {
         let decisions = counted("decisions", &[
             ("new", "new", ["nueva", "nuevas"]),
             ("changed", "changed", ["cambiada", "cambiadas"]),
+            ("moved", "moved", ["movida", "movidas"]),
             ("removed", "removed", ["eliminada", "eliminadas"]),
         ]);
         let mut parts = vec![];
@@ -300,7 +307,7 @@ impl<'a> Builder<'a> {
             component.blocks.push(MapBlock::Facts { items: vec![MapFact { label: t!(lang, "Depends on", "Depende de").into(), value: depends.join(", "), mark: None, node: None }] });
         }
         let specs: Vec<&Value> = self.rules.iter().copied().filter(|rule| rule["component"] == id && rule["parent"].is_null()).collect();
-        if !specs.is_empty() {
+        if !specs.is_empty() && !self.short {
             let lines = specs.iter().map(|spec| self.line(spec)).collect();
             component.blocks.push(MapBlock::Lines { label: Some("Specs".into()), lines });
         }
@@ -346,9 +353,34 @@ impl<'a> Builder<'a> {
         Some(SheetLine { icon, tone, text: word.into(), detail: None })
     }
 
+    /// Whether a shortened map holds `item`, a rule or a decision that says nothing new.
+    fn stays(&self, item: &Value) -> bool {
+        self.short && (item["change"] == "unchanged" || item["change"] == "moved")
+    }
+
     /// A scenario that says nothing new, which a shortened map gives without its steps.
     fn shortened(&self, rule: &Value) -> bool {
-        self.short && !rule["parent"].is_null() && (rule["change"] == "unchanged" || rule["change"] == "moved")
+        self.stays(rule) && !rule["parent"].is_null()
+    }
+
+    /// The nodes of a shortened map that say nothing new, and the files, whose lines the specs already
+    /// say: the map's own action asks for a change on them.
+    fn nodes_without_their_own_action(&self) -> BTreeSet<String> {
+        if !self.short {
+            return BTreeSet::new();
+        }
+        let rules = self.rules.iter().filter(|rule| self.stays(rule)).map(|rule| Self::node_of(rule));
+        let decisions = self.map.decisions().filter(|decision| self.stays(decision)).map(|decision| format!("decision:{}", text(&decision["ref"])));
+        let rest = self.map.rest.iter().map(|component| format!("component:{}", component.id));
+        let files = self.map.files.iter().map(|file| format!("file:{}", file.path));
+        rules.chain(decisions).chain(rest).chain(files).collect()
+    }
+
+    /// Whether `rule` only moved because the spec or rule it is in did, whose node says where it was.
+    fn moved_with_its_parent(&self, rule: &Value) -> bool {
+        let parent = text(&rule["parent"]);
+        let Some(was) = self.named.get(parent).and_then(|parent| parent["was"]["ref"].as_str()) else { return false };
+        text(&rule["was"]["ref"]).strip_prefix(was).is_some_and(|name| text(&rule["ref"]).strip_prefix(parent) == Some(name))
     }
 
     fn rule(&self, rule: &Value, parent: &str, nodes: &mut Vec<MapNode>) {
@@ -360,8 +392,10 @@ impl<'a> Builder<'a> {
         found.mark = Some(self.rule_mark(rule));
         found.state = self.state(rule);
         found.open = found.state.as_ref().is_some_and(|state| state.icon != Icon::Check);
-        found.blocks.extend(self.moved_from(rule));
         let same = self.shortened(rule);
+        if !(same && self.moved_with_its_parent(rule)) {
+            found.blocks.extend(self.moved_from(rule));
+        }
         if spec && self.descendants(reference).into_iter().any(|under| self.shortened(under)) {
             found.blocks.push(MapBlock::Notice { text: t!(lang, "The steps of the scenarios that are unchanged or only moved are the same and are not shown", "Los pasos de los escenarios que no cambian o solo se mueven son los mismos y no se muestran").into(), tone: Tone::Info, link: None });
         }
@@ -381,7 +415,7 @@ impl<'a> Builder<'a> {
             let decision = self.map.decisions().find(|decision| decision["ref"] == on)?;
             Some(MapLine { text: text(&decision["title"]).to_owned(), detail: None, mark: None, state: None, node: Some(format!("decision:{on}")) })
         }).collect();
-        if !rests.is_empty() && !same {
+        if !rests.is_empty() && !self.stays(rule) {
             found.blocks.push(MapBlock::Lines { label: Some(t!(lang, "Rests on", "Se apoya en").into()), lines: rests });
         }
         if !same {
@@ -516,7 +550,11 @@ impl<'a> Builder<'a> {
         let reference = text(&decision["ref"]);
         let mut found = node(format!("decision:{reference}"), Some("decisions"), MapKind::Decision, text(&decision["title"]));
         found.mark = Some(self.change(&decision["change"], true));
+        found.blocks.extend(self.moved_from(decision));
         found.blocks.push(MapBlock::Facts { items: vec![MapFact { label: t!(lang, "Status", "Estado").into(), value: self.status(text(&decision["status"])), mark: None, node: None }] });
+        if self.stays(decision) {
+            return found;
+        }
         found.blocks.push(MapBlock::Text { text: text(&decision["body"]).to_owned(), mark: None });
         let resting: Vec<MapLine> = texts(&decision["rested_on_by"]).into_iter()
             .filter_map(|on| self.map.rules().find(|rule| rule["ref"] == on).map(|rule| self.line(rule))).collect();
