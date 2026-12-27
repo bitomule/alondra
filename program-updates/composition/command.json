@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "1d8d8294fcbd299792b33f62548da706",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "program-updates/command/alondra-first",
+          "digest": "46337f03655d21365e53fb1808ef20d86e16f32b49d88f4c73f2ed776ba7f295"
+        },
+        {
+          "role": "child",
+          "id": "program-updates/command/alondra-from-source",
+          "digest": "ee37c729b4ed8f16992a77e95c10e90d44918a608d226ae0e21661de645ffd88"
+        },
+        {
+          "role": "child",
+          "id": "program-updates/command/check-installs-nothing",
+          "digest": "522f544484d0e476491efd1e074cf3f363dc00291045ec1b2b1e1c4b4e8dad82"
+        },
+        {
+          "role": "child",
+          "id": "program-updates/command/does-not-wait-for-turns",
+          "digest": "196a6376a6fece49e064ca0b513d3dd2e0a3f0219b82530eee0a494e4ccb4349"
+        },
+        {
+          "role": "child",
+          "id": "program-updates/command/one-fails-the-others-go-on",
+          "digest": "9eb75b4fe557557a8d9d68830cfd72c178813e45a3073f0d554a2623ef734401"
+        },
+        {
+          "role": "child",
+          "id": "program-updates/command/one-line-each",
+          "digest": "4ae95c3824893f8f26a0f4ec56bd678b7f6cebb4455284be2073040dbf367332"
+        },
+        {
+          "role": "child",
+          "id": "program-updates/command/service-does-not-answer",
+          "digest": "46903ab61ea29e1a862f21b7ca7f8a4e2b7d761faef52d63cd4e929a5a0b29df"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
