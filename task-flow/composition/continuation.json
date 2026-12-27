@@ -2,10 +2,15 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a1d78235420eb95301ce6785b3fb33ab",
+      "fingerprint": "2437e83140084ff8ab21cc004820c315",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/continuation/a-merged-delivery-with-work-left-says-who-takes-what-it-lacks",
+          "digest": "a074bb2a1d0633ebed59c0217f6fd48ed4354786bf896366ae65d6eb7cecfbaf"
+        },
         {
           "role": "child",
           "id": "task-flow/continuation/cancel-by-orchestrator",
@@ -92,6 +97,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "a1d78235420eb95301ce6785b3fb33ab",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "bf88831a6335a3175b24a61d6fb9dda4",
