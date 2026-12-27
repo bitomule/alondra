@@ -2,10 +2,15 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d3fcad66aa8374b3777360d8059fa016",
+      "fingerprint": "6ea9b5078f59f40cf39db0d53b23f390",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/contradiction/a-claude-turn-opened-by-several-finished-works-ends-with-a-result-that-names-any-of-them",
+          "digest": "7a0b8eba0d133f5403905bd55bc0101d30374383aa0b2143e09c8880463fcb91"
+        },
         {
           "role": "child",
           "id": "task-flow/contradiction/claude-result-of-another-input",
@@ -73,6 +78,11 @@
         },
         {
           "role": "child",
+          "id": "task-flow/contradiction/the-turn-claude-opens-when-a-subagent-ends-is-read-to-its-end",
+          "digest": "305fd0d815c00f604b6800fcacfdb911810a8e9da11429ed40b186ecd27ed89d"
+        },
+        {
+          "role": "child",
           "id": "task-flow/contradiction/third-opens-the-orchestrator-case",
           "digest": "f760b0e9bcdb43881607754068f8f90f3c3d4dd5bfd33ec0a29b591173b32aaf"
         },
@@ -87,6 +97,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "d3fcad66aa8374b3777360d8059fa016",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "0a6c8218ec5d8b85c05f455cc22f4f72",
