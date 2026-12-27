@@ -2,44 +2,44 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "128f312d71a4fa387ed3994091d6cc37",
+      "fingerprint": "855767ad979348f3578bd0414e4cc4f3",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "task-specs-screen/from-cards/change-card",
-          "digest": "6e4718554045613f5056003ab93b0cf633a272841cc8110b32b0549c0253b86c"
+          "digest": "c525448c74b91c5120fc80026ba90f452f753b926787ff29e885e18d9aebe054"
         },
         {
           "role": "child",
           "id": "task-specs-screen/from-cards/delivery-card",
-          "digest": "f5542b6e25e21455d3df7003c9b415333bd288f21b36f954d0ece9893f01696c"
+          "digest": "f87ccc1f5c8ca174f43c76ea7b2f35fef86ddf25a7d7779f5ec4511e3a178e4f"
         },
         {
           "role": "child",
           "id": "task-specs-screen/from-cards/opened-from-a-card",
-          "digest": "abcddd776314d09b9e65f3c2164530de0df8c43dd0c8a7fcc732aeab1f63b541"
+          "digest": "afe250b9583f69b0de52d2708e2b369957d23f88874124bc82874bd1fe6a4b3c"
         },
         {
           "role": "child",
           "id": "task-specs-screen/from-cards/plan-card",
-          "digest": "6f3e207da953730cfc800130836ef75e454afe539ceff60f3241e324e22eb263"
+          "digest": "2266a75541c278c279c5d0de35d91d210e3ca7254e535eb763595833ca3cfa7f"
         },
         {
           "role": "child",
           "id": "task-specs-screen/from-cards/plan-stored-before",
-          "digest": "e1bb7e1c3cf76813bdc3e956e6dbe66a94b378001083011edf40dd8564a682d8"
+          "digest": "36db304b4c23366dab106f62c2137a37dca319c8461e8aa1946eb6cca73d57b5"
         },
         {
           "role": "child",
           "id": "task-specs-screen/from-cards/plan-without-spec-changes",
-          "digest": "b2b9fd4c3aa7d48252cb4ab580a5a433fe7b068c26e0cef2b21ab0c26750cefb"
+          "digest": "07f9d6ce671143868c3378ff40b800c19a2aa4d74d64f43d1893e02aecaa8b01"
         },
         {
           "role": "child",
           "id": "task-specs-screen/from-cards/project-without-specs",
-          "digest": "fb8830aee759cb2504aa724128754c4295551ebb73c332affb48efaadb057d3b"
+          "digest": "ecfbd63713c72ea6e0d8f86f6754903862172950735d2b4eda121bc6d99787bd"
         },
         {
           "role": "parent",
@@ -47,6 +47,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "128f312d71a4fa387ed3994091d6cc37",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "bf806f368ac5b8f011193b9d1d2833ad",
