@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "98b9eda97e22d82ed5f26f4daf04b70f",
+      "fingerprint": "42d1ab3e4a131ba2bcd1d663438a2acd",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "code",
           "id": "crates/daemon-engine/src/domain_transport.rs",
-          "digest": "b0417a396e6f8d448c67e9df69f3746d"
+          "digest": "6cce413d28864e0801db7befc5911054"
         },
         {
           "role": "code",
@@ -69,7 +69,7 @@
         {
           "role": "code",
           "id": "crates/daemon-server/src/spec_checks.rs",
-          "digest": "85770b555b5d3572db2689ca8c2bc686"
+          "digest": "0b0bb6d6b2ac587f77736a958663b09c"
         },
         {
           "role": "code",
@@ -99,7 +99,7 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/command.rs",
-          "digest": "79b21f2b5fc435add2a04f8b00e43077"
+          "digest": "629cbb7b9ab2014e4278298da67218f7"
         },
         {
           "role": "code",
@@ -109,7 +109,7 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/lib.rs",
-          "digest": "c257d86a7f4f342dd4554e932d99c6bf"
+          "digest": "3c954a0cfe2b5193b6d808d4207688d6"
         },
         {
           "role": "code",
@@ -144,12 +144,12 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/specs.rs",
-          "digest": "55ed5a17b143f085b5b4f2395d3bb1fe"
+          "digest": "81425b843333ea25e371829465e420ce"
         },
         {
           "role": "code",
           "id": "crates/domain-model/src/stages.rs",
-          "digest": "0408de1a30663735c4c17a4b8b802d7d"
+          "digest": "f4ea0489c51b86fc394fe15cd8377e81"
         },
         {
           "role": "code",
@@ -189,7 +189,7 @@
         {
           "role": "code",
           "id": "crates/domain-rules/src/rules/spec_rules.rs",
-          "digest": "85459665de03a0a8d3391e77fd7f2359"
+          "digest": "cf64d821bb1cc35cf75370a77f10b47f"
         },
         {
           "role": "code",
@@ -199,7 +199,7 @@
         {
           "role": "code",
           "id": "crates/domain-rules/src/rules/validation_rules.rs",
-          "digest": "eaacafe168912db739762da61802ac7f"
+          "digest": "3a3b1629603f23241febfbccaa73ea26"
         },
         {
           "role": "code",
@@ -264,7 +264,7 @@
         {
           "role": "code",
           "id": "crates/engine-kernel/src/domain_runtime.rs",
-          "digest": "313ab167b44e9cc45f406ed83eb78257"
+          "digest": "6c218c6781f2f2ad9403e8cf0eaecd70"
         },
         {
           "role": "code",
@@ -334,7 +334,7 @@
         {
           "role": "code",
           "id": "crates/engine-sdk/src/sdk_owner/codex_tests.rs",
-          "digest": "c86f07b009c7e3383f50dc863797e9c7"
+          "digest": "86ed7730247df7583982b5b7efd1492c"
         },
         {
           "role": "code",
@@ -379,7 +379,7 @@
         {
           "role": "code",
           "id": "crates/scenarios/cases/an-implementer-whose-ledger-holds-every-result-delivers-without-a-round/scenario.toml",
-          "digest": "d6f7540feb71ce0c9823db06efb05c00"
+          "digest": "f6efe990ee31c56865103b9a119206c0"
         },
         {
           "role": "code",
@@ -394,7 +394,7 @@
         {
           "role": "code",
           "id": "crates/scenarios/cases/spec-validation-by-a-new-agent-and-a-gate-no-cheat-passes/scenario.toml",
-          "digest": "f3ef04ed3ac548fa5d67d094af251120"
+          "digest": "b49a7ceebb898fea4424650980fbc0ea"
         },
         {
           "role": "code",
@@ -424,7 +424,7 @@
         {
           "role": "code",
           "id": "crates/system/src/probata_reading.rs",
-          "digest": "69a322d6d51a89e2ff7cdee97227dc13"
+          "digest": "e4ab1246c3d2932d15acbd0173e33572"
         },
         {
           "role": "code",
@@ -444,7 +444,7 @@
         {
           "role": "code",
           "id": "plugin/skills/alondra/SKILL.md#Alondra > The tools",
-          "digest": "d0b855f5575ca75f74fad3832e0029fa"
+          "digest": "6a227966ef616e358811ee6080bf0b5d"
         },
         {
           "role": "code",
@@ -464,7 +464,7 @@
         {
           "role": "code",
           "id": "tools/sandbox/src/fake/native.rs",
-          "digest": "5ff76201c6368a1672549f276e7b5423"
+          "digest": "5cbdf689700dbe337bba5d74fd8d331a"
         },
         {
           "role": "code",
@@ -474,7 +474,7 @@
         {
           "role": "code",
           "id": "tools/sandbox/src/fake/work.rs",
-          "digest": "b457d771e70fabd75bd31303bcd73e0f"
+          "digest": "bd33d86083fffea94168f2f9e410f180"
         },
         {
           "role": "code",
@@ -489,7 +489,7 @@
         {
           "role": "code",
           "id": "tools/sandbox/src/journey/sdk/decisions.rs",
-          "digest": "595a9d51d0f6846a75a902b9b8ead2c5"
+          "digest": "500100aca0881a423c9802911957848b"
         },
         {
           "role": "code",
@@ -504,7 +504,7 @@
         {
           "role": "code",
           "id": "tools/sandbox/src/journey/validation.rs",
-          "digest": "69b54b7078d69b4d0c12efc708b04831"
+          "digest": "c4c771dd14dcfdd35f9d1c15eedca9d0"
         },
         {
           "role": "code",
@@ -527,6 +527,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "98b9eda97e22d82ed5f26f4daf04b70f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "bf26d54880f60e08000de233d356ff75",
@@ -835,11 +840,6 @@
     },
     {
       "fingerprint": "f6ddfdf30dbcb33c96d469286ed67426",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "70db540463ca8e008e2e045e5b674d44",
       "verdict": "met",
       "evidence": []
     }
