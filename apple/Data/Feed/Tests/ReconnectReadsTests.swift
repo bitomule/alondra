@@ -116,6 +116,8 @@ private actor CountingMac: ViewTransport {
     private(set) var reads: [String] = []
     /// What the last request the Mac did not refuse announced.
     private(set) var announced: [String] = []
+    /// Refused questions that wanted an answer at once, as every one does until the Mac answers a
+    /// reconnection: one that opening a view had already sent wants to be held, and is left out.
     private(set) var refusals = 0
     private var older: Older?
     private var refusesPolls = false
@@ -186,7 +188,7 @@ private actor CountingMac: ViewTransport {
 
     func fetchChanges(client: ViewClient, lang: String, wait: UInt, cursor: String?, views: [OpenViewVersion],
                       capabilities: [String]) async throws -> ViewFeed {
-        if refusesPolls { try refuse() }
+        if refusesPolls { try refuse(answeredAtOnce: wait == 0) }
         try hear(capabilities)
         if wait == 0 { questionsAnsweredAtOnce += 1 }
         if wait > 0, stale(views).isEmpty { try await hold() }
@@ -202,12 +204,12 @@ private actor CountingMac: ViewTransport {
     }
 
     private func hear(_ capabilities: [String]) throws {
-        if older == .refusesAnnouncements, !capabilities.isEmpty { try refuse() }
+        if older == .refusesAnnouncements, !capabilities.isEmpty { try refuse(answeredAtOnce: true) }
         announced = capabilities
     }
 
-    private func refuse() throws {
-        refusals += 1
+    private func refuse(answeredAtOnce: Bool) throws {
+        if answeredAtOnce { refusals += 1 }
         if let waiting = waitingForRefusals, refusals >= waiting.count {
             waitingForRefusals = nil
             waiting.continuation.resume()
