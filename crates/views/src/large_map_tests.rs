@@ -72,10 +72,14 @@ fn rules() -> Vec<Value> {
     rules
 }
 
+fn reason() -> String {
+    format!("{}It ends here.", "Why it was decided so. ".repeat(240))
+}
+
 /// A decision of 5.5 KB, as long as the ones of this repository are.
 fn decision(reference: &str, title: &str, change: &str) -> Value {
     let (component, id) = reference.split_once('/').unwrap();
-    json!({ "view": "decision", "ref": reference, "component": component, "id": id, "status": "accepted", "title": title, "body": "Why it was decided so. ".repeat(240), "rested_on_by": [CHANGED], "change": change })
+    json!({ "view": "decision", "ref": reference, "component": component, "id": id, "status": "accepted", "title": title, "body": reason(), "rested_on_by": [CHANGED], "change": change })
 }
 
 fn decisions() -> Vec<Value> {
@@ -208,7 +212,7 @@ fn a_decision_that_stays_the_same_keeps_its_title_and_where_it_was() {
         assert!(found.blocks.iter().all(|block| matches!(block, MapBlock::Facts { .. })), "{found:?}");
     }
     let new = node(&map, "decision:quiet/a-new-decision");
-    assert!(new.blocks.iter().any(|block| matches!(block, MapBlock::Text { text, .. } if text.starts_with("Why it was decided so."))), "{new:?}");
+    assert!(new.blocks.iter().any(|block| matches!(block, MapBlock::Text { text, .. } if *text == reason())), "{new:?}");
     for (lang, notice) in [(Lang::En, DECISIONS_NOTICE), (Lang::Es, "El texto de las decisiones que no cambian o solo se mueven es el mismo y no se muestra")] {
         let map = drawn(&of_the_plan(), lang);
         let said = map.nodes.iter().flat_map(|node| node.blocks.iter().map(move |block| (node.id.as_str(), block))).filter(|(_, block)| matches!(block, MapBlock::Notice { text, .. } if text == notice)).map(|(id, _)| id).collect::<Vec<_>>();
@@ -219,20 +223,26 @@ fn a_decision_that_stays_the_same_keeps_its_title_and_where_it_was() {
 // spec: task-specs-screen/large-maps/one-action-for-what-stays-the-same [unit]
 #[test]
 fn what_stays_the_same_does_not_repeat_the_action_that_asks_for_a_change() {
-    let mut map = large(rules(), files());
+    let own = [("quiet/a-new-subject", "new"), ("quiet/a-changed-subject", "changed")];
+    let mut rules = rules();
+    rules.extend(own.map(|(reference, change)| rule(reference, None, "A subject", change)));
+    let mut map = large(rules, files());
     map.rest = vec![specs::RestComponent { id: "untouched".into(), specs: vec![] }];
     let map = drawn(&waiting(map), Lang::En);
     let asks = |actions: &[Action]| actions.iter().filter(|action| action.label == "Request a change" && action.key.as_deref() == Some("c")).count();
     assert_eq!(asks(&map.actions), 1);
     for node in &map.nodes {
         let stays = match node.kind {
-            MapKind::File | MapKind::Spec => true,
+            MapKind::File => true,
+            MapKind::Spec => !own.iter().any(|(reference, _)| node.id == format!("spec:{reference}")),
             MapKind::Scenario | MapKind::Decision => matches!(word(node), Some("moved" | "unchanged")),
             _ => node.id == "component:untouched",
         };
         assert_eq!(asks(&node.actions), usize::from(!stays), "{}", node.id);
     }
-    assert!(map.nodes.iter().any(|node| node.id == "component:untouched"));
+    for id in ["component:untouched", "spec:quiet/a-new-subject", "spec:quiet/a-changed-subject"] {
+        assert!(map.nodes.iter().any(|node| node.id == id), "{id}");
+    }
 }
 
 // spec: task-specs-screen/large-maps/spanish-words [unit]
@@ -264,7 +274,9 @@ fn what_changes_is_never_shortened() {
 fn only_a_map_over_the_limit_is_shortened() {
     let padded = |padding: usize| {
         let added = scenario(ADDED, "A new one", "new", &"a".repeat(padding));
-        let rules = vec![rule("part-00/subject-00", None, "A subject", "unchanged"), moved(0), rule("quiet/pull-requests", None, "Quiet", "unchanged"), added];
+        let mut same = moved(0);
+        same["change"] = json!("unchanged");
+        let rules = vec![rule("part-00/subject-00", None, "A subject", "unchanged"), same, rule("quiet/pull-requests", None, "Quiet", "unchanged"), added];
         drawn(&waiting(large(rules, vec![])), Lang::En)
     };
     let base = 1000;
