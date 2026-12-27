@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "4f760fa094ec5f4d2b212414fc9c7116",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "finished-work/guides/an-agent-searches-before-it-asks-the-user",
+          "digest": "a759791804ac21f0b74651de2f8f611c9e58769708c6b2a30131f3831ade7621"
+        },
+        {
+          "role": "child",
+          "id": "finished-work/guides/both-have-the-two-tools",
+          "digest": "532fb8ec20212f962fa6fb40fcfd9d60d5485b64f38f2972ac572c4bc921fc54"
+        },
+        {
+          "role": "child",
+          "id": "finished-work/guides/the-orchestrator-searches-before-it-creates-a-task",
+          "digest": "f473b53a3da369c0f3547a4a087c93097e698afe2e351066b99b5fb36d02ac34"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
