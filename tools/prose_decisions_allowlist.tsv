@@ -299,3 +299,5 @@ agent-host/antigravity-session.ts	catch (error) { process.stderr.write(`edit not
 agent-host/edit-notice.ts	const reason = error instanceof Error ? error.message : String(error);	log	the error is the reason of the log line; nothing is decided from it
 crates/cli-tui/src/tui/md/marks.rs	if text.ends_with([']', ')', '}']) {	format	finds the box before a ::: in the Mermaid source the terminal draws
 crates/cli-tui/src/tui/md/marks.rs	if text.starts_with(symbol) {	format	a Mermaid label that already carries its mark symbol gets no second one
+crates/cli-tui/src/tui/md/mermaid.rs	let (says, to) = match rest.strip_prefix('|').and_then(|rest| rest.split_once("| ")) {	format	the label Mermaid writes between bars on an arrow of the diagram the terminal draws
+crates/cli-tui/src/tui/md/mermaid.rs	None => match rest.trim().split_once(" : ") {	format	the label Mermaid writes after a colon on an arrow of a state diagram the terminal draws
