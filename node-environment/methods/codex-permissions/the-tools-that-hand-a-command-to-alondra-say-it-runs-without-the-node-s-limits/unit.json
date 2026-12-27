@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "c8d777b17639f51a973ba091cb4ac79e",
+      "verdict": "unmet",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "agent-host/codex-session.ts",
+          "digest": "ba06d30fb629d790d75925801246d315"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-codex/model/fake_codex_host.rs",
+          "digest": "a9a56b185480e2651cc19b4a66384ced"
+        },
+        {
+          "role": "implementation",
+          "id": "tests/native/codex/BUILD.bazel",
+          "digest": "83672229cd06ddb18b3b5cc524c64007"
+        },
+        {
+          "role": "implementation",
+          "id": "tests/native/codex/README.md#Opt-in Codex checks",
+          "digest": "11878f26489dad36c19ea0c01b6dcb8c"
+        },
+        {
+          "role": "implementation",
+          "id": "tests/native/codex/permissions.test.mjs",
+          "digest": "cf8cc0382fe07bb49e7d2e4e15310c3e"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "77a8d4bfefebfb0673da9e86e0acc87b"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/cli-mcp/src/mcp.rs",
+          "digest": "021b8edc5883ccf65e812b6e3af7a1c1"
+        }
+      ]
+    }
+  ]
+}

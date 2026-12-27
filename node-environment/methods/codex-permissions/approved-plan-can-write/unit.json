@@ -2,34 +2,34 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "802908b9d3ef831484bd4d37553a5174",
+      "fingerprint": "9a42cad810f0820eff02a61d8b42effc",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "agent-host/codex-session.ts",
-          "digest": "8314a4672c4496c7d1a5b8063b753f00"
+          "digest": "ba06d30fb629d790d75925801246d315"
         },
         {
           "role": "implementation",
           "id": "crates/provider-codex/model/fake_codex_host.rs",
-          "digest": "f54b9811fcadcfaf6f97a8a598215d6a"
+          "digest": "a9a56b185480e2651cc19b4a66384ced"
         },
         {
           "role": "implementation",
           "id": "tests/native/codex/BUILD.bazel",
-          "digest": "269c9054393f91d82291d4114acf20f6"
+          "digest": "83672229cd06ddb18b3b5cc524c64007"
         },
         {
           "role": "implementation",
           "id": "tests/native/codex/README.md#Opt-in Codex checks",
-          "digest": "4feeb732c679c8e5134a2f850f03460b"
+          "digest": "11878f26489dad36c19ea0c01b6dcb8c"
         },
         {
           "role": "implementation",
           "id": "tests/native/codex/permissions.test.mjs",
-          "digest": "08c0b707837705ab62d334ec8b298288"
+          "digest": "cf8cc0382fe07bb49e7d2e4e15310c3e"
         },
         {
           "role": "meaning",
@@ -49,9 +49,14 @@
         {
           "role": "test",
           "id": "agent-host/codex-session.test.mjs",
-          "digest": "c0547493737bdfa9b9f91e1c9be99cfc"
+          "digest": "5f80dc130d12047d91cd42c613bd6bf5"
         }
       ]
+    },
+    {
+      "fingerprint": "802908b9d3ef831484bd4d37553a5174",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ed261311cb004429656bfff8caf8ceda",
