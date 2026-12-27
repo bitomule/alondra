@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "59b39809521167518f7af049730df25b",
+      "fingerprint": "b5caf65a6bedb2cad74b7b0266ed9469",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,17 +14,17 @@
         {
           "role": "code",
           "id": "crates/daemon-server/Cargo.toml",
-          "digest": "eb523ebcf2b3f23187303dfb054025a4"
+          "digest": "3ff06c3dea76bb25748a2b8456ea896e"
         },
         {
           "role": "code",
           "id": "crates/daemon-server/src/card_language.rs",
-          "digest": "88d784fc10a1dddfc2e1e448523365dd"
+          "digest": "34a38b3567377174498871d2a12086d1"
         },
         {
           "role": "code",
           "id": "crates/daemon-server/src/spec_views.rs",
-          "digest": "ffe0cfdbf039ee793092b883e69adb0a"
+          "digest": "4c25b87b3ac41476b7aee752715511d4"
         },
         {
           "role": "code",
@@ -39,7 +39,7 @@
         {
           "role": "code",
           "id": "crates/system/src/probata_reading.rs",
-          "digest": "69a322d6d51a89e2ff7cdee97227dc13"
+          "digest": "36c22c89567f7358baf0559d5e5010fc"
         },
         {
           "role": "code",
@@ -82,6 +82,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "59b39809521167518f7af049730df25b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "06ca5f87a19301366f94dff149138818",
@@ -397,11 +402,6 @@
       "verdict": "met",
       "evidence": [],
       "model": "claude-sonnet-5-5"
-    },
-    {
-      "fingerprint": "a885a45c7777fb6b5e27685c682224dd",
-      "verdict": "met",
-      "evidence": []
     }
   ]
 }
