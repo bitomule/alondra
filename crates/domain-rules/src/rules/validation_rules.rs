@@ -47,8 +47,14 @@ fn bounded(field: &'static str, text: Option<&str>) -> Result<Option<String>> {
     bounded_text(field, text).or_else(Problem::refused)
 }
 
+/// The round the validator of `task_id` records in and ends: the one open for it, or the one of the
+/// merged work it says something is lacking in.
 fn open_validation_round<'a>(domain: &'a DomainState, task_id: &TaskId) -> Result<&'a ValidationRound> {
-    match domain.tasks.get(task_id).and_then(|task| task.validation.current()) {
+    let task = domain.tasks.get(task_id);
+    if let Some(round) = task.and_then(|task| domain.merged_work_round(task)) {
+        return Ok(round);
+    }
+    match task.and_then(|task| task.validation.current()) {
         Some(round) if round.state == RoundState::Validating && round.generation.is_some() => Ok(round),
         _ => refuse("no_validation", "task_id",
             "No round of validation is open for you: call ready_for_validation first. It opens the round on your commit: in a task in stages its implementer calls it and a validator records inside that round; \
@@ -241,7 +247,8 @@ fn check_result(record: &Recorded<'_>, rejected: &[String]) -> std::result::Resu
     })
 }
 
-/// Stores what passed its checks in the round that is open, and moves the round's item.
+/// Stores what passed its checks in the round that is open, and moves the round's item. What is
+/// found not met in a round already delivered opens it again, so the task is not delivered over it.
 fn store_result(domain: &mut DomainState, task_id: &TaskId, checked: Checked, number: u32, generation: u64, revision: alondra_domain_model::Revision) {
     let task = domain.tasks.get_mut(task_id).expect("assigned");
     let test = checked.kind == ValidationKind::Check;
@@ -253,6 +260,12 @@ fn store_result(domain: &mut DomainState, task_id: &TaskId, checked: Checked, nu
         reasoning: checked.reasoning.clone(), nearest_wrong: checked.nearest_wrong, output: checked.output, evidence: checked.evidence, revision,
     });
     let round = task.validation.current_mut().expect("open above");
+    if round.state == RoundState::Delivered && checked.verdict == ValidationVerdict::Unmet {
+        round.state = RoundState::Validating;
+        if round.item_mut(&checked.subject, checked.kind).is_none() {
+            round.items.push(RoundItem::pending(&ValidationItem { subject: checked.subject.clone(), kind: checked.kind, inputs: checked.inputs.clone() }, false));
+        }
+    }
     if let Some(item) = round.item_mut(&checked.subject, checked.kind).filter(|item| item.inputs == checked.inputs) {
         item.state = match checked.verdict {
             ValidationVerdict::Met => ValidationState::Met,
@@ -458,6 +471,9 @@ pub(crate) fn end_validation(domain: &mut DomainState, actor: &Actor, task_id: &
     let Some(findings) = bounded("findings", Some(findings))? else {
         return refuse("invalid_input", "findings", "Say what failed and why, so the implementer can fix it");
     };
+    if domain.merged_work_round(&domain.tasks[task_id]).is_some() {
+        return return_merged_work(domain, task_id, findings, lifecycles);
+    }
     let unmet = round.items.iter().any(|item| item.state == ValidationState::Unmet);
     let owed = round.owed().count() > 0;
     let moved = round.head != round.implemented;
@@ -547,6 +563,43 @@ pub(crate) fn end_validation(domain: &mut DomainState, actor: &Actor, task_id: &
     let to = domain.tasks[task_id].stages.handover.as_ref().expect("set above").to;
     let input = domain.next_input(task_id);
     domain.decide(lifecycles, task_id, LifecycleRecord::Told { input, text: Some(stage_input(to)), answers: None })
+}
+
+/// The validator says what the merged work of `task_id` lacks: the task goes back to work and an
+/// implementer takes the findings to a new pull request. The user is asked nothing, however many
+/// rounds failed before.
+fn return_merged_work(domain: &mut DomainState, task_id: &TaskId, findings: String, lifecycles: &mut Lifecycles) -> Result<()> {
+    let lifecycle = domain.lifecycle(lifecycles, task_id)?;
+    let delivery = lifecycle.delivery().filter(|_| lifecycle.in_review()).cloned();
+    let task = domain.tasks.get_mut(task_id).expect("assigned");
+    let after_merge = task.wrap_up.post_merge_work.as_ref().map(|work| work.reason.clone());
+    let round = task.validation.current_mut().expect("open above");
+    let number = round.number;
+    let unmet = round.items.iter().any(|item| item.state == ValidationState::Unmet);
+    for item in round.items.iter_mut().filter(|item| item.state == ValidationState::Running) {
+        item.state = ValidationState::Incomplete;
+        item.reason = Some(findings.clone());
+    }
+    round.findings = Some(findings);
+    let cause = if unmet {
+        round.state = RoundState::Failed;
+        HandoverCause::ValidationFailed { round: number }
+    } else {
+        round.state = RoundState::Blocked;
+        HandoverCause::ValidationBlocked { round: number }
+    };
+    task.stages.handover = Some(handover(ExecutionRole::Implementer, cause));
+    let mut text = stage_input(ExecutionRole::Implementer);
+    let Some(delivery) = delivery else {
+        let input = domain.next_input(task_id);
+        return domain.decide(lifecycles, task_id, LifecycleRecord::Told { input, text: Some(text), answers: None });
+    };
+    if let Some(reason) = after_merge {
+        text.push_str(&format!("\n\nWhat this task had left for after the merge is still to be done: «{reason}». Declare it again with post_merge_work before you hand over the new pull request."));
+    }
+    domain.invalidate(task_id);
+    domain.tasks.get_mut(task_id).expect("assigned").wrap_up = WrapUp::default();
+    domain.hand_back(task_id, &delivery, text, lifecycles).map(drop)
 }
 
 /// What Alondra read of a validator's delivery once it passed the gate, for its card.

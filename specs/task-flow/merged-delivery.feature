@@ -1,5 +1,6 @@
 @spec:task-flow.merged-delivery
 @decision:a-merged-delivery-is-never-left-unseen
+@decision:merged-work-is-not-asked-for-again
 Feature: A task whose delivered work is merged is never left in review unseen
   Once every pull request a delivery names is merged, the task either ends as
   task-close.merged-work says or has one concrete wait the user can see: the work its node
@@ -13,6 +14,11 @@ Feature: A task whose delivered work is merged is never left in review unseen
   A task in review always has a delivery card the inbox shows. A task an older version left in
   review with nothing the inbox shows is set right when the daemon starts, and its node is woken
   once with what it lacks. The start is the event; there is no timer.
+  A commit that is in the history a pull request of the task merged has nothing left to deliver: its
+  spec files are not compared again, no check is asked of it and no round opens on it. A commit on
+  top of it is the task's work like any other. When the validator of merged work finds that a test
+  is missing or a check fails, it ends its validation with its findings and an implementer of the
+  same task takes them to a new pull request, with no card for the user.
 
   @id:new-pr-after-merge-goes-back-to-work @unit
   Scenario: A pull request registered after the delivery was merged takes the task back to work
@@ -98,3 +104,55 @@ Feature: A task whose delivered work is merged is never left in review unseen
     When the daemon starts
     Then "t-a" is in review
     And its node gets no wake
+
+  @unit
+  Scenario: A result on work already merged is not asked for its specs again
+    Given a task in stages whose approved specs change "specs/billing/billing.feature" and whose only pull request "owner/app#5" is merged
+    And its worktree is at an earlier commit of the history "owner/app#5" merged, which holds that file otherwise than the approved change over the commit it leaves "main" at
+    And the spec engine lists the suite "billing/unit" as not validated on that commit
+    When its agent presents a text as its final result
+    Then the result is presented
+
+  @unit
+  Scenario: No round opens on a commit already merged
+    Given a task whose only pull request "owner/app#5" is merged and whose worktree is at a commit of the history it merged
+    When its agent calls "ready_for_validation"
+    Then it is refused with "nothing_to_validate" naming "owner/app#5"
+    And the task has the same rounds as before
+
+  @unit
+  Scenario: A spec change nobody approved on top of merged work is refused
+    Given a task in stages whose only pull request "owner/app#5" is merged
+    And its worktree is at a commit on top of the one "owner/app#5" merged that changes "specs/billing/partial.feature", which the user never approved
+    When its agent presents a text as its final result
+    Then the result is refused with "specs_differ" naming "specs/billing/partial.feature"
+
+  @unit
+  Scenario Outline: A round left open on merged work holds the result only for what it found not met
+    Given a task in stages whose only pull request "owner/app#5" is merged
+    And the open round of its validator lists "billing/unit" on a commit of the history "owner/app#5" merged, <recorded>
+    When the validator presents a text as its final result
+    Then the result is <outcome>
+
+    Examples:
+      | recorded                 | outcome                           |
+      | with no result recorded  | presented                         |
+      | recorded as unmet        | refused with "validation_unmet"   |
+
+  @unit
+  Scenario: What merged work lacks goes to an implementer without a card
+    Given a task in stages whose validator delivered "owner/app#5", which the user accepted and Alondra merged
+    And the validator still proves the points of the approved plan left for after the merge
+    When the validator calls "end_validation" with findings "Nothing tests a refund after midnight"
+    Then the call is accepted and the task is running
+    And the task hands over to a new implementer
+    And the context of that implementer holds "Nothing tests a refund after midnight", names "owner/app#5" as merged and asks for a new pull request
+    And no card for the user is opened
+
+  @unit
+  Scenario: A check that fails after the merge is recorded and goes with the findings
+    Given a task in stages whose validator delivered "owner/app#5", which the user accepted and Alondra merged
+    And the worktree of the validator is at the commit "main" is at after that merge
+    When the validator records "billing/unit" as unmet with "record_validation" and calls "end_validation"
+    Then the record holds the fingerprint of "billing/unit" on that commit
+    And the context of the new implementer names "billing/unit"
