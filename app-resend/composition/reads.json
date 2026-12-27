@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "26b8996c0635135ba9e8c632c2cd53e4",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "app-resend/reads/a-changed-view-is-read-once-however-many-screens-show-it",
+          "digest": "dae27831c71327e3de6e66665ef6e4773f01a3eb2a08ad822182774263aabe72"
+        },
+        {
+          "role": "child",
+          "id": "app-resend/reads/a-mac-that-went-back-to-an-older-version-is-read-again-as-that-version-writes",
+          "digest": "72e6a5dc65aba62558594a3bef3e766df1964ed837742c43d5d79387c4a0cc6c"
+        },
+        {
+          "role": "child",
+          "id": "app-resend/reads/reconnecting-reads-no-view-that-stayed-the-same",
+          "digest": "990728c29e69fd596d462ac95e1043f7f2ad4818a4fb14bf8172c3580fd82315"
+        },
+        {
+          "role": "child",
+          "id": "app-resend/reads/the-line-of-a-request-in-the-mac-s-log-says-which-kind-of-app-made-it",
+          "digest": "e585a73464f72c17417b401b59913db9df5eaa020e1c56d0a4c2b2ebdeb070e0"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
