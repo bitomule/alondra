@@ -2,10 +2,20 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a53bc31798a8afd60996c07503a70e74",
+      "fingerprint": "6d93a1c19c9a8d147dae9e24c2c8741b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "child",
+          "id": "delivery-captures/gate/a-capture-attached-from-the-task-s-worktree",
+          "digest": "54716fdac5a1049e95bfa0bb13b6d54c781b0745d86196a5bbce9cb07da0ea10"
+        },
+        {
+          "role": "child",
+          "id": "delivery-captures/gate/an-attached-capture-that-cannot-be-read",
+          "digest": "9d0cec0bb2835f132baefa8021fb6e5cd5fc27739541d8f5f04d29c42f5ae6bf"
+        },
         {
           "role": "child",
           "id": "delivery-captures/gate/at-most-100",
@@ -77,6 +87,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "a53bc31798a8afd60996c07503a70e74",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d09dadacc78a73076a7d3f00d8feceeb",
