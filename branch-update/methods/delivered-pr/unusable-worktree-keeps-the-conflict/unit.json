@@ -1,0 +1,77 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "37d38d5a772fe1afb7c429c49cfafd27",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/push_gate.rs",
+          "digest": "2b5d67e014c6bf99063ec271e2fda3c2"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/branch_refreshes.rs",
+          "digest": "882a82b2760951f80004c295372d8723"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-rules/src/rules/branch_refresh_rules.rs",
+          "digest": "af680ea479990ac2a188ef73ffc21e80"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-doubles/src/branch_refresh.rs",
+          "digest": "989f4cbfec73cc3d3940f717e5a5092f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/src/api.rs",
+          "digest": "c48d964c4eb48477d789209b1800dc26"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/src/branch_refresh_flow.rs",
+          "digest": "ae37944a38d93d6287f3a5fd4486809d"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-ports/src/branch_refresh.rs",
+          "digest": "e32bde0c2bbed9a5e9d568ebe2c2f2c0"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/src/branch_refresh.rs",
+          "digest": "d2fc34cca4c21dec50388b929fcb8d03"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/src/ledger_driver.rs",
+          "digest": "69480a83af7183ed5c3c843bc4602cc2"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "e50a9a86e17ec13004e5fd9fcfd44f65"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/engine-github/src/branch_refresh_flow_tests.rs",
+          "digest": "71df017366162796eb2f6daba65bbd4f"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "9c487f00806f0e9bc10ca24a97cc3a12",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "boundary",
+          "id": "spec-engine/surface",
+          "digest": "700f694eb2391fc02a9eedb6a8d7a67b"
+        },
+        {
+          "role": "contract",
+          "id": "specs/spec-engine/surface.txt",
+          "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/src/domain_merges.rs",
+          "digest": "526dc09ee118497a191047f4e59fa402"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/src/merge_queue.rs",
+          "digest": "8e9e1435ee729ea23ab501c01abea1f3"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/src/merge_queue_tests.rs",
+          "digest": "7b4ef1ffe753d132d001bc48d97d6e68"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-ports/src/suite_runs.rs",
+          "digest": "cc09083366a1242be46ed03cd8d03b04"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/src/suite_runs.rs",
+          "digest": "6cc94e1930f2e88d4556883c649ecd9c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/src/suite_runs_tests.rs",
+          "digest": "bf75706092911e4a4b27d61c0edcefda"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "a0501cf0163f725a099e0442fd3165af"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/engine-github/src/merge_queue_tests.rs",
+          "digest": "7b4ef1ffe753d132d001bc48d97d6e68"
+        }
+      ]
+    }
+  ]
+}
