@@ -1,0 +1,160 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "a82166c8f9c0e3f7a8751c0f782c95d1",
+      "verdict": "unmet",
+      "evidence": [
+        "docs/captures/programs/ios-en-dark.png 5cdef891536f7c77544576882feca34a",
+        "docs/captures/programs/ios-en-light.png d5f6b8d9d1fb98b94565f68b8c6074ae",
+        "docs/captures/programs/ios-es-dark.png d297c7a1a1303224f7236d8e82704869",
+        "docs/captures/programs/ios-es-light.png ce167ae12a71fe1ba5811ea3f08ad61d",
+        "docs/captures/programs/ios-line-en-dark.png 2b27837ee2c7be5c90c9fe591719fa6d",
+        "docs/captures/programs/ios-line-en-light.png 0ed663d516bfdac23a6227139996e58f",
+        "docs/captures/programs/ios-line-es-dark.png 99bd2e3cf88e140acc8c2cd184a063b5",
+        "docs/captures/programs/ios-line-es-light.png ef8a106ee7218187f3d76dbd799adf49",
+        "docs/captures/programs/mac-en-dark.png d23c1204b83d768558114488172ca2bc",
+        "docs/captures/programs/mac-en-light.png a910560bc88212efa38bc1c3f6c6201b",
+        "docs/captures/programs/mac-es-dark.png 090efcdd19f422d0672e79f86ddfe82b",
+        "docs/captures/programs/mac-es-light.png 52172670f4863df368226a78b6282eb4",
+        "docs/captures/programs/mac-line-en-dark.png 62d2e8ae4bc2f6b7ec64a0ea0b2faa57",
+        "docs/captures/programs/mac-line-en-light.png ed60420e4f2b1149893bcf6038e7bece",
+        "docs/captures/programs/mac-line-es-dark.png 33b06917fce8b757cc62167fe82cf0bd",
+        "docs/captures/programs/mac-line-es-light.png b5e0d99d61a924d95349b36988daca35",
+        "docs/captures/programs/tui-header-en.png 2a26fdb29958df2f84e50f29f612a17f",
+        "docs/captures/programs/tui-header-es.png cd8a65eb583d1f8c56e0e6d8ddb9eb56",
+        "docs/captures/programs/tui-updated-en.png 34e5c7179e30548fe1b499c50097ab4d",
+        "docs/captures/programs/tui-updated-es.png f162f8e45f0fea6cd98031c159eed654",
+        "docs/captures/programs/tui-waiting-and-failed-en.png 480c4c6cd4c609c77e1047f29d6cdfd7",
+        "docs/captures/programs/tui-waiting-and-failed-es.png 261ee0d568bc95f777a1f0b0533ba796"
+      ],
+      "inputs": [
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "3498e2c3d7a3d08dcd4026847fffff6c"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/programs/ios-en-dark.png",
+          "digest": "5cdef891536f7c77544576882feca34a"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/programs/ios-en-light.png",
+          "digest": "d5f6b8d9d1fb98b94565f68b8c6074ae"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/programs/ios-es-dark.png",
+          "digest": "d297c7a1a1303224f7236d8e82704869"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/programs/ios-es-light.png",
+          "digest": "ce167ae12a71fe1ba5811ea3f08ad61d"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/programs/ios-line-en-dark.png",
+          "digest": "2b27837ee2c7be5c90c9fe591719fa6d"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/programs/ios-line-en-light.png",
+          "digest": "0ed663d516bfdac23a6227139996e58f"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/programs/ios-line-es-dark.png",
+          "digest": "99bd2e3cf88e140acc8c2cd184a063b5"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/programs/ios-line-es-light.png",
+          "digest": "ef8a106ee7218187f3d76dbd799adf49"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/programs/mac-en-dark.png",
+          "digest": "d23c1204b83d768558114488172ca2bc"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/programs/mac-en-light.png",
+          "digest": "a910560bc88212efa38bc1c3f6c6201b"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/programs/mac-es-dark.png",
+          "digest": "090efcdd19f422d0672e79f86ddfe82b"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/programs/mac-es-light.png",
+          "digest": "52172670f4863df368226a78b6282eb4"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/programs/mac-line-en-dark.png",
+          "digest": "62d2e8ae4bc2f6b7ec64a0ea0b2faa57"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/programs/mac-line-en-light.png",
+          "digest": "ed60420e4f2b1149893bcf6038e7bece"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/programs/mac-line-es-dark.png",
+          "digest": "33b06917fce8b757cc62167fe82cf0bd"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/programs/mac-line-es-light.png",
+          "digest": "b5e0d99d61a924d95349b36988daca35"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/programs/tui-header-en.png",
+          "digest": "2a26fdb29958df2f84e50f29f612a17f"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/programs/tui-header-es.png",
+          "digest": "cd8a65eb583d1f8c56e0e6d8ddb9eb56"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/programs/tui-updated-en.png",
+          "digest": "34e5c7179e30548fe1b499c50097ab4d"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/programs/tui-updated-es.png",
+          "digest": "f162f8e45f0fea6cd98031c159eed654"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/programs/tui-waiting-and-failed-en.png",
+          "digest": "480c4c6cd4c609c77e1047f29d6cdfd7"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/programs/tui-waiting-and-failed-es.png",
+          "digest": "261ee0d568bc95f777a1f0b0533ba796"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "ece1aeb9ceba9a0f5f7002d607a4e9e6"
+        },
+        {
+          "role": "method",
+          "id": "look",
+          "digest": "86b979895a4a9d2a26788ffb069ff845"
+        }
+      ]
+    }
+  ]
+}
