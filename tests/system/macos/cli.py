@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: local-api
 """Public package/local-runtime gate. No login, pairing or Claude substitute."""
 import fcntl
 import hashlib
