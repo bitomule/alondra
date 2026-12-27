@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9eadc66b0e1ae8774a853ba6b1993356",
+      "fingerprint": "9ebfa0e0189a645f3ff3bc0c2de534db",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,12 +24,12 @@
         {
           "role": "child",
           "id": "session-recovery/refused-launch/refused-card-without-other-account",
-          "digest": "ebffac19c1bbe6a07d6a12ac103d8e418f8d829514f671e843312537c6d08bdb"
+          "digest": "a54faf3b4f1adadce04401a9449848572f4a727fb1adfc538e0581efdf4a2d95"
         },
         {
           "role": "child",
           "id": "session-recovery/refused-launch/refused-launch-goes-anew",
-          "digest": "13946bc09a80f53f3638c62103e395568c4874358106892b1b7143e1dc6496d3"
+          "digest": "820113267d2a7a5aee65f87b71afc04f5804ca83afa031f507cb29ec473c5220"
         },
         {
           "role": "child",
@@ -39,7 +39,7 @@
         {
           "role": "child",
           "id": "session-recovery/refused-launch/refused-new-session-card",
-          "digest": "06f938e44ac35c991f371afaa01a0f6c64fe46ade68d5af2d18f5cbe7fedf0ba"
+          "digest": "532ffb1bbc069472ed0caeff70220ec12f62b66f58f3dd4c3d18c0884e112dca"
         },
         {
           "role": "child",
@@ -48,8 +48,18 @@
         },
         {
           "role": "child",
+          "id": "session-recovery/refused-launch/the-host-reads-up-to-the-limit",
+          "digest": "88519287339d10ba2d015029ca64f543bd1539cf75fe085dfe9b8f668adad64a"
+        },
+        {
+          "role": "child",
+          "id": "session-recovery/refused-launch/the-node-guide-fits",
+          "digest": "d584428be3f07118edda938d27d0f8ed1338c9a45f8443b6adaeae4b55a3c60b"
+        },
+        {
+          "role": "child",
           "id": "session-recovery/refused-launch/two-launches-one-new-session",
-          "digest": "3f355e4e4476c246a746de15b9fbf4106e2faba3a0952a882022f46687ca77f3"
+          "digest": "2d211c2c6ea2a2b152dcd84700d4538ff0900e787db375cfbcb5b819f7da3780"
         },
         {
           "role": "child",
@@ -62,6 +72,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "9eadc66b0e1ae8774a853ba6b1993356",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "6a9a3657daa9bda83480323762c65afe",
