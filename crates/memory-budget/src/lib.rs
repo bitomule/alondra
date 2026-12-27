@@ -1,3 +1,5 @@
+// implements: daemon-memory
+// implements: finished-work/index
 //! The checks of the daemon's memory: a HOME of the size and shape of a real one, a counter of the
 //! bytes the process keeps allocated, and the scenarios of `specs/daemon-memory` run on them.
 #![cfg(test)]

@@ -81,6 +81,77 @@ fn refused<T: std::fmt::Debug>(answer: Result<T, DomainError>) -> (String, Strin
     (error.code.to_string(), error.message.to_string())
 }
 
+// spec: finished-work/search/what-is-searched [unit]
+#[test]
+fn results_come_from_ended_work_and_from_nothing_still_open() {
+    let world = World::new();
+    for (request, closed) in [("closed", true), ("open", false)] {
+        world.history.request(request, "The marmot", "Do it", Some("shop"));
+        if !closed {
+            world.sql(&format!("UPDATE requests SET closed=0 WHERE id='{request}'"));
+        }
+        for state in ["done", "cancelled", "running"].into_iter().filter(|state| !closed || *state != "running") {
+            let task = format!("{state}-of-{request}");
+            world.history.task(&task, request, "The marmot", state, Some("shop"), START);
+            world.history.card_of_task(&task, Card::question(&format!("asked-{task}"), "The marmot?").answered("both", None, "ana"));
+            world.history.card_of_task(&task, Card::delivery(&format!("gave-{task}"), "The marmot", "Done"));
+        }
+    }
+    let ended = ["done-of-closed", "cancelled-of-closed", "done-of-open", "cancelled-of-open"];
+    let expected: BTreeSet<String> = ended.iter().flat_map(|task| [format!("task:{task}"), format!("decision:asked-{task}"), format!("delivery:gave-{task}")]).chain(["request:closed".into()]).collect();
+    assert_eq!(world.all("marmot").into_iter().collect::<BTreeSet<_>>(), expected);
+}
+
+// spec: finished-work/search/how-words-match [unit]
+#[test]
+fn a_result_holds_every_word_whatever_its_case_accents_and_order() {
+    let world = World::with_task();
+    for (id, title) in [("whole", "Revisión rápida del Árbol"), ("plain", "ARBOL: revision RAPIDA"), ("part", "Revisión del árbol"), ("other", "Rápida")] {
+        world.history.task(id, "request", title, "done", Some("shop"), START);
+    }
+    for words in ["revision rapida arbol", "ÁRBOL RÁPIDA REVISIÓN", "Rapida Árbol revisión"] {
+        assert_eq!(world.references(words).into_iter().collect::<BTreeSet<_>>(), BTreeSet::from(["task:whole".to_owned(), "task:plain".to_owned()]), "{words}");
+    }
+}
+
+// spec: finished-work/search/what-a-result-says [unit]
+#[test]
+fn every_kind_of_result_says_where_when_how_and_who() {
+    let world = World::new();
+    world.history.request("asked", "Marmot request", "Do it", Some("shop"));
+    world.history.task("fed", "asked", "Marmot task", "cancelled", Some("shop"), START + 4 * HOUR);
+    world.history.card_of_task("fed", Card::delivery("result", "Marmot result", "").at(START + 2 * HOUR));
+    world.history.card_of_task("fed", Card::question("choice", "Marmot choice").answered("both", None, "ana").at(START + 3 * HOUR));
+    let said: Vec<_> = world.search("marmot").results.into_iter().map(|hit| {
+        assert_eq!(hit.source.request.id, "asked");
+        (hit.source.reference, hit.source.task.map(|task| task.id), hit.source.date, hit.source.ended, hit.source.answered_by)
+    }).collect();
+    let task = || Some("fed".to_owned());
+    let at = |hour: u8| format!("2026-11-01T0{hour}:00:00Z");
+    let mut expected = vec![
+        ("request:asked".to_owned(), None, at(4), "closed".to_owned(), None),
+        ("task:fed".to_owned(), task(), at(4), "cancelled".to_owned(), None),
+        ("decision:choice".to_owned(), task(), at(3), "cancelled".to_owned(), Some("user".to_owned())),
+        ("delivery:result".to_owned(), task(), at(2), "cancelled".to_owned(), None),
+    ];
+    let mut said = said;
+    said.sort();
+    expected.sort();
+    assert_eq!(said, expected);
+}
+
+// spec: finished-work/search/which-results-come-first [unit]
+#[test]
+fn titles_come_before_bodies_and_the_newest_before_the_oldest_in_each() {
+    let world = World::with_task();
+    for hour in [3, 9, 1, 7, 5] {
+        world.history.task(&format!("t{hour}"), "request", "marmot", "done", Some("shop"), START + hour * HOUR);
+        world.history.card_of_task("task", Card::delivery(&format!("d{hour}"), "Done", "marmot").at(START + (hour + 100) * HOUR));
+    }
+    let expected: Vec<String> = ["task:t", "delivery:d"].into_iter().flat_map(|kind| [9, 7, 5, 3, 1].map(|hour| format!("{kind}{hour}"))).collect();
+    assert_eq!(world.references("marmot"), expected);
+}
+
 // spec: finished-work/search/what-is-searched/each-part-of-finished-work-is-found-by-its-own-words [unit]
 #[test]
 fn each_part_of_finished_work_is_found_by_its_own_words() {

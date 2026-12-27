@@ -1,3 +1,5 @@
+// implements: daemon-memory
+// implements: finished-work/index
 //! The bytes the process keeps allocated and the bytes it has allocated in all, counted by its
 //! allocator. The checks run on one thread, so nothing else allocates while one measures.
 use std::alloc::{GlobalAlloc, Layout, System};

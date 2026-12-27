@@ -1,3 +1,4 @@
+// implements: daemon-memory
 //! The cards, validation, specs and stages an ended task let go of in memory, read back from the
 //! rows the store keeps. Each read opens its own connection: what it reads was committed before
 //! the task released them, and it never waits for the writer.
