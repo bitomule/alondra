@@ -2,114 +2,114 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d7ddd301f92e33993ca84683db50638c",
+      "fingerprint": "54a391db159a3dd3c4d2712c9f375548",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "task-specs-screen/navigation/announces-the-map",
-          "digest": "b5f3c5c42b253fb481593035542a4fb7f8d95cf32c7f6d439e6bb887b5b3da7e"
+          "digest": "f1adad99b72a4a1d092f42c87812b536cf55d48eccbd450b42836e3454adcc3d"
         },
         {
           "role": "child",
           "id": "task-specs-screen/navigation/before-and-now",
-          "digest": "96f4408a42d3e185fb6c43347f2b345df5db365adc8ef6c32f189537a46a5932"
+          "digest": "68d6e902ef1610e591437bfc8f09c20d5b05e88cbd64d046f0462c701b25ee31"
         },
         {
           "role": "child",
           "id": "task-specs-screen/navigation/captures",
-          "digest": "b901b413e7c61934e37022d575ec160cf941e98152e0276a0ee61672b35db7ee"
+          "digest": "17ef06b290854036ab9cc85d4aa6577a5d0254ad081ee9328d24aba0817a4cef"
         },
         {
           "role": "child",
           "id": "task-specs-screen/navigation/delivery-states",
-          "digest": "1f8787bbbb9305ffd458486f37b3f40d6562b9fe85c7175fc41e2cd04475f4f2"
+          "digest": "fe5620fb32953b130fae7400a33834abd98181ff431eef7c2219847e5a8cbcd6"
         },
         {
           "role": "child",
           "id": "task-specs-screen/navigation/diagrams-drawn",
-          "digest": "fd0a6ace5248f080053832524dcf48990aec4c38cb7d830235130f78394d1f64"
+          "digest": "7aa448fe734ac2168618935968a7d2ce3287ce20581ceb97efd48c476504e120"
         },
         {
           "role": "child",
           "id": "task-specs-screen/navigation/diff-tab",
-          "digest": "486d8c3d2e090d849abeb188c8c5c1b814cb75ee806563fbaedf5d83b5b2389f"
+          "digest": "b6d5892386a063a0ad4638b63bf272863274b2617f0b94af345578e7b6d9d3ba"
         },
         {
           "role": "child",
           "id": "task-specs-screen/navigation/every-node-reachable",
-          "digest": "87a76a1b34fdba41bc36445295a504e499f7311f0a8a02410b2b6b77996ee085"
+          "digest": "c8799ea2d327837c212ae8a83bd173c1a15cf815d4a57867072d15b51b79c08b"
         },
         {
           "role": "child",
           "id": "task-specs-screen/navigation/folded-in-the-card-pane",
-          "digest": "b3408029384c0194aef4dcee626ceced8dbbde8bebb7c02b8ed2e0d7fde4c533"
+          "digest": "02a80b4c7158d11d12c84c61f455d3c41ad9081c9f845d07c8cc3f558c040dbb"
         },
         {
           "role": "child",
           "id": "task-specs-screen/navigation/layout",
-          "digest": "cfe3ff7d92ed5f41863299583f547ac3a8211d3a8ab74d30c0c9cbad9d3168fd"
+          "digest": "00195e741b180985f330bf5a9b24cfe087e35811255d3b82e5ad688270d40026"
         },
         {
           "role": "child",
           "id": "task-specs-screen/navigation/marks-with-words",
-          "digest": "423c449e7478b85b663944ee373c102ceee77f74daad15286bf5eec2a914b98b"
+          "digest": "0fb207437f8027370ec6601e47b5b274e231f603cc78ba8d59e4e9f4726f9cf4"
         },
         {
           "role": "child",
           "id": "task-specs-screen/navigation/mockup-as-image",
-          "digest": "6fafe0abd8199a81b4b2f59a03bbea8a10ecff4991fcd8be56938d2ca31a5cbd"
+          "digest": "4757cda8514beff95cfac360dcb171eb2f89f844ea15394792148c1d7caeb6cb"
         },
         {
           "role": "child",
           "id": "task-specs-screen/navigation/mockup-as-line",
-          "digest": "560aceeb565d678e96af426ffa35652c9b8280972e2a619e2ad38be6450fa20b"
+          "digest": "eb6b8445f2294f94035c61914c1d980f312116a18b57ae816c7196455a4965d2"
         },
         {
           "role": "child",
           "id": "task-specs-screen/navigation/moving-asks-nothing",
-          "digest": "d5eca71d7bb7bc57858d94eb5f28dcf2bc801a54c7b9998b6ddbb636fb9b9dfe"
+          "digest": "3bdbb6e3b8362787933c3dc58335388c5b170c3194dc65cfb4bf5ffaa728be52"
         },
         {
           "role": "child",
           "id": "task-specs-screen/navigation/narrow",
-          "digest": "1f54ede1a6bd67a78002c43cec98e7941045590bbb656221b0f5c5c066aa9c05"
+          "digest": "6fcdf69605ef9e7d2f4b9088ee413e8a253dd8b7f43b64bccf4e6eacd0250ae0"
         },
         {
           "role": "child",
           "id": "task-specs-screen/navigation/no-blind-approval-in-terminal",
-          "digest": "1a4fedbc4b4288232fec3775efaa3cf29658b411e9f731a592f643b6655ddb26"
+          "digest": "283d77eb7451dc9a0ca9366973835dfec675c87a8257bd120ce5e2c1285bb95e"
         },
         {
           "role": "child",
           "id": "task-specs-screen/navigation/open-and-close",
-          "digest": "0e60dfd2aba18a5d4535b998a4ffc027cdcb7a2a2dc19ef777d9a70035387433"
+          "digest": "04c5bb3b922d9a4c5d311419eb6f07ec73a9386bfaa081e78c7eeee93bc567ae"
         },
         {
           "role": "child",
           "id": "task-specs-screen/navigation/plan-card-in-terminal",
-          "digest": "e1c8626a2270e51c932102103ece3a280d64d4a1935a0e824acce272a4401269"
+          "digest": "58c654640aa94095e95e770d1dae69615d08d2606555d3c2f1a578e62b1d8d41"
         },
         {
           "role": "child",
           "id": "task-specs-screen/navigation/search",
-          "digest": "fb6ee38f7207928cf9bd7ccba0dc1a304cd1ca72478fc570744211268cdec39e"
+          "digest": "c8cda713d427a63ee8d483be54cbc4457311aa5024e6d5cf0adb2ee69adf6cb5"
         },
         {
           "role": "child",
           "id": "task-specs-screen/navigation/search-without-results",
-          "digest": "7b3159bcd5dbdc04baa3cd90bf575c8ecdfe07c8dc86b9659f6bc89b1b84c5d6"
+          "digest": "f49304267a64ad35ac705af407061a37c86cfc32cf47d0f381925fd28ce967e9"
         },
         {
           "role": "child",
           "id": "task-specs-screen/navigation/selection-survives-a-new-map",
-          "digest": "a62d7c46e453adb9bf0bc6a37a3346389a1efcedffa25901efb6616306ead5aa"
+          "digest": "d2978051e88f080d0951929d84f35749192c3577f34b636ee413cb5b02cbbb47"
         },
         {
           "role": "child",
           "id": "task-specs-screen/navigation/walks-the-rest-of-the-project",
-          "digest": "a7451343d9077bbfa0e3bc0dc79e00c3f36d5cf7010a4e4b1e97a163bf1afa6a"
+          "digest": "f5d7c28858cc86b3a71cbc31d4d6de0b00b7b34c181d13865eacee400404e4a1"
         },
         {
           "role": "parent",
@@ -117,6 +117,11 @@
           "digest": "4fd50584413ccfced8c4368cdf1d318ed8e4e639f50aff698b45845806ebabaa"
         }
       ]
+    },
+    {
+      "fingerprint": "d7ddd301f92e33993ca84683db50638c",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "558225b92662083600dbf4484f0431a3",
