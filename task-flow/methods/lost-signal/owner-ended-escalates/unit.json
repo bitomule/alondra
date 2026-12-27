@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "cef8525ae920f10b9f13f3bcd72bb939",
+      "fingerprint": "69f8ef16943beb82e2d0cd5b51a15cdb",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -274,7 +274,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-kernel/src/domain_runtime.rs",
-          "digest": "6c218c6781f2f2ad9403e8cf0eaecd70"
+          "digest": "e03e9e2c8b6cd81f24e40b28032920c9"
         },
         {
           "role": "implementation",
@@ -532,6 +532,11 @@
           "digest": "787356820d5cddb923fb1d97d6166e42"
         }
       ]
+    },
+    {
+      "fingerprint": "cef8525ae920f10b9f13f3bcd72bb939",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "2d463474d9a6f2a07d20f092fbf01f38",
@@ -840,11 +845,6 @@
     },
     {
       "fingerprint": "e2796fb067f94161be4221e4a431fc47",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "e9d7f11eaf1a4124b1fbe365f8a7727a",
       "verdict": "met",
       "evidence": []
     }

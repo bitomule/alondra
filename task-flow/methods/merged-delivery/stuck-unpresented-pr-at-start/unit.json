@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "8dda9818d9bb8fd49fa74dccd60be3b8",
+      "fingerprint": "77c29fd36d271b74827f0bd74414f1da",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -274,7 +274,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-kernel/src/domain_runtime.rs",
-          "digest": "6c218c6781f2f2ad9403e8cf0eaecd70"
+          "digest": "e03e9e2c8b6cd81f24e40b28032920c9"
         },
         {
           "role": "implementation",
@@ -449,7 +449,7 @@
         {
           "role": "implementation",
           "id": "plugin/skills/spec-validation/SKILL.md#Validating a task against its specs > 5. Deliver, or send it back > When the merged work lacks something",
-          "digest": "e31881f9e5eb34eda3cbeebc4460e33f"
+          "digest": "26bd0b141b300264292ab9676fde0549"
         },
         {
           "role": "implementation",
@@ -537,6 +537,11 @@
           "digest": "7dfe36d12bb3bc04f1ea1b45c30baf33"
         }
       ]
+    },
+    {
+      "fingerprint": "8dda9818d9bb8fd49fa74dccd60be3b8",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "cae7b5d50c186a40b3bb29c8f38e96b3",
@@ -845,11 +850,6 @@
     },
     {
       "fingerprint": "89cb495d0c47c20ca57fed54bcee2487",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "f5c7f211d660aee24d0a90a487336f19",
       "verdict": "met",
       "evidence": []
     }
