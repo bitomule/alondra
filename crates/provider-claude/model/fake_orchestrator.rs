@@ -217,6 +217,11 @@ impl OrchestratorModel {
         }
     }
 
+    /// Serves one connection to `host` until it closes.
+    pub fn serve(&self, host: &Arc<OrchestratorHost>, stream: UnixStream) {
+        host_transport::serve(self, host, stream);
+    }
+
     fn troubled(&self, why: String) {
         lock(&self.0.trouble).get_or_insert(Trouble(why));
     }
@@ -228,8 +233,14 @@ impl OrchestratorModel {
     /// A host starts with `bootstrap`, as the doubled process `served`. The model plays only the
     /// orchestrator's hosts.
     fn start(&self, served: &Served) -> io::Result<Arc<OrchestratorHost>> {
-        let raw: Value = serde_json::from_slice(served.bootstrap()).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-        let (bootstrap, secret) = Bootstrap::read(served.bootstrap())?;
+        self.start_process(served.bootstrap(), served.process_id(), Box::new(Doubled(served.clone())))
+    }
+
+    /// The host that the process `process_id` runs with `bootstrap`, for an edge that gives each
+    /// host a process of its own.
+    pub fn start_process(&self, bootstrap: &[u8], process_id: u32, process: Box<dyn host_transport::Process>) -> io::Result<Arc<OrchestratorHost>> {
+        let raw: Value = serde_json::from_slice(bootstrap).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+        let (bootstrap, secret) = Bootstrap::read(bootstrap)?;
         if bootstrap.task().is_some() {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "the orchestrator model plays no task's host"));
         }
@@ -248,9 +259,9 @@ impl OrchestratorModel {
             capability: bootstrap.native.env.get("ALONDRA_DOMAIN_CAPABILITY").cloned().unwrap_or_default(),
             session,
             resumes: bootstrap.resumes(),
-            process_id: served.process_id(),
+            process_id,
         };
-        let host = Arc::new(OrchestratorHost::new(identity, (bootstrap, secret), CAPABILITIES, Box::new(Doubled(served.clone())), self.0.starting.clone(), batch));
+        let host = Arc::new(OrchestratorHost::new(identity, (bootstrap, secret), CAPABILITIES, process, self.0.starting.clone(), batch));
         let mut hosts = lock(&self.0.hosts);
         if self.0.closed.load(Ordering::SeqCst) {
             drop(hosts);
@@ -493,6 +504,6 @@ impl Serve for OrchestratorModel {
             return;
         }
         let model = self.clone();
-        std::thread::spawn(move || host_transport::serve(&model, &host, stream));
+        std::thread::spawn(move || model.serve(&host, stream));
     }
 }

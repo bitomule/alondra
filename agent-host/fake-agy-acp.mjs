@@ -165,12 +165,13 @@ async function runPrompt(id) {
   const finish = (stopReason) => {
     if (current === mine) current = undefined;
     // agy reports the turn's usage of the model just before it answers a prompt that ends with
-    // `end_turn`, and answers it with that usage, as measured.
+    // `end_turn`, and that answer carries `usage`, as measured. Its field names were not measured,
+    // so it names none unless a test scripts them.
     if (stopReason !== 'end_turn') assume("agy reports its usage with `usage_update` before it answers a prompt that does not end with `end_turn`.");
     update({ sessionUpdate: 'usage_update', used: USAGE.totalTokens, size: 1048576, _meta: { antigravity: { turnUsage: USAGE } } });
     const spent = turn.find((step) => step.usage)?.usage;
     if (spent) assume("agy answers a prompt with the tokens it spent in `usage`, as `inputTokens`, `outputTokens`, `cachedReadTokens` and `totalTokens`.");
-    reply(id, stopReason === 'end_turn' || spent ? { stopReason, usage: spent ?? USAGE } : { stopReason });
+    reply(id, stopReason === 'end_turn' || spent ? { stopReason, usage: spent ?? {} } : { stopReason });
   };
   for (const step of turn) {
     if (step.thought) {

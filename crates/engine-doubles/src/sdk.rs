@@ -7,7 +7,7 @@
 use alondra_core::Millis;
 use alondra_core::accounts::{AccountId, AccountKey, Provider};
 use alondra_core::model_selection::{SelectionDecision, TaskSelection};
-use alondra_domain_model::{AgentId, DomainError, DomainState, StartFacts, Task, TaskId};
+use alondra_domain_model::{AgentId, Command, CommandEnvelope, DomainError, DomainState, PROTOCOL_VERSION, StartFacts, Task, TaskId, WorktreeEnd};
 use alondra_engine_ports::hosts::Launched;
 use alondra_engine_ports::node_close::{Answer, CloseOutcome, Sessions};
 use alondra_engine_ports::sdk::{LastRequest, SdkEngine, SessionStart, StartKind, Work};
@@ -257,8 +257,20 @@ impl TaskWorktrees for Engine {
     fn finish_relocations<'a>(&'a self, _: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>> {
         whole_engine("finish_relocations")
     }
-    fn restore_idle<'a>(&'a self, _: &'a dyn Runtime, _: &'a TaskId) -> Work<'a, anyhow::Result<Option<String>>> {
-        Box::pin(async { Ok(None) })
+    fn restore_idle<'a>(&'a self, domain: &'a dyn Runtime, task: &'a TaskId) -> Work<'a, anyhow::Result<Option<String>>> {
+        Box::pin(async move {
+            let own = domain.state().tasks.get(task).cloned();
+            for (path, worktree) in own.into_iter().flat_map(|own| own.worktrees) {
+                if worktree.end == Some(WorktreeEnd::ReleasedWhileIdle) {
+                    let state = domain.state();
+                    domain.system_command(CommandEnvelope {
+                        protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: format!("restored-{path}").into(), expected_revision: state.revision,
+                        command: Command::RecordTaskWorktree { task_id: task.clone(), path, origin: worktree.origin, branch: worktree.branch },
+                    }).map_err(|error| anyhow::anyhow!("{error:?}"))?;
+                }
+            }
+            Ok(None)
+        })
     }
     fn sweep_ended<'a>(&'a self, _: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>> {
         whole_engine("sweep_ended")

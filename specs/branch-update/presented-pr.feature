@@ -10,6 +10,10 @@ Feature: A presented pull request is delivered without being brought up to date
   they go to the ledger, outside the branch, so the node presents at the very head the queue
   made: it is delivered when nothing else is left there, and is told what is left otherwise. A
   conflict in any other file is refused as before and the branch is left as the node pushed it.
+  So is any conflict that merging would not resolve, also when only derived files conflict,
+  because the merge queue does not bring that pull request up to date: one stacked on another
+  still open, or one that targets a branch other than the default and carries nothing that merged
+  into it. "branch-update.delivered-pr" says the same of a delivery the user has not decided on.
   Some scenario identifiers keep the names they had before this decision, because identifiers
   never change.
 
@@ -33,6 +37,19 @@ Feature: A presented pull request is delivered without being brought up to date
     When the node presents pull request 7 as its final result
     Then the task is for the user's review with pull request 7 at the head the node pushed
     And no branch update is recorded for pull request 7
+
+  @id:conflict-merging-would-not-resolve-refused @unit
+  Scenario Outline: A conflict that merging would not resolve is refused although only derived files conflict
+    Given pull request 7 <place>
+    And its base on the remote and "refunds" each changed ".checks/records/build" in a different way
+    When the node presents pull request 7 as its final result
+    Then the presentation is refused with "pr_conflicts"
+    And the remote "refunds" is at the head the node pushed and no branch update is recorded for pull request 7
+
+    Examples:
+      | place                                                                                   |
+      | is stacked on another task's pull request, which is still open                          |
+      | targets the branch "release" and carries nothing of a pull request merged into "main"   |
 
   @id:presenting-again-is-delivered @unit
   Scenario: Presenting again after recording the judgment the merge queue asked for is delivered

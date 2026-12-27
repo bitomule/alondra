@@ -313,20 +313,18 @@ fn ledger_remote(root: &Path, limit: Duration) -> Result<Option<String>, String>
     })
 }
 
-/// The proposed files Probata does not read, but for the diagrams and mockups a rule lists as
-/// assets: the map shows those.
-// implements: task-flow
-fn unread_files<'a>(root: &'a Path, workspace: &'a Workspace) -> impl Iterator<Item = &'a probata::diag::Diagnostic> {
-    let assets = listed_assets(&probata::view::views_against(&workspace.model, None, None, None));
-    workspace.diags.iter().filter(move |found| found.code == NOT_A_SPEC && !assets.contains(&relative(root, &found.file)))
-}
-
 /// Every error of the specs, and every proposed file Probata would not read when `proposed`.
 pub(crate) fn problems(root: &Path, workspace: &Workspace, proposed: bool) -> Vec<ProbataProblem> {
-    let unread = unread_files(root, workspace).filter(|_| proposed);
+    let unread = unread_files(workspace).filter(|_| proposed);
     workspace.errors().chain(unread)
         .map(|found| ProbataProblem { path: relative(root, &found.file), line: found.pos.line as usize, message: found.message.clone() })
         .collect()
+}
+
+/// The proposed files Probata does not read, but for the diagrams: a plan may bring any of them.
+// implements: task-flow
+fn unread_files(workspace: &Workspace) -> impl Iterator<Item = &probata::diag::Diagnostic> {
+    workspace.diags.iter().filter(|found| found.code == NOT_A_SPEC && !found.file.ends_with(".mmd"))
 }
 
 fn relative(root: &Path, file: &str) -> String {
@@ -512,7 +510,7 @@ pub(crate) fn views(root: &Path, rev: &str, draft: &[(String, Option<String>)], 
         .collect();
     let base = if folder[0].is_dir() { Source::Commit(rev) } else { Source::Folder };
     let workspace = probata::read(&Source::Proposed { base: &base, files: &files }, &folder, root)?;
-    let found: Vec<Value> = workspace.errors().chain(unread_files(root, &workspace))
+    let found: Vec<Value> = workspace.errors().chain(unread_files(&workspace))
         .map(|found| json!({ "file": found.file, "line": found.pos.line, "code": found.code, "message": found.message }))
         .collect();
     let mut answer = if found.is_empty() {

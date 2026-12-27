@@ -100,13 +100,21 @@ fn a_task_whose_session_could_not_be_resumed_reads_in_the_readers_language() {
 // spec: problem-cards/language/validator-does-not-start-card [unit]
 #[test]
 fn a_validator_that_does_not_start_reads_in_the_readers_language() {
-    let state = state_with(&StartProblem::StageStartRefused { role: ExecutionRole::Validator, error: String::new() });
-    let spanish = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::Es, "card:i-1", "");
-    let english = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "card:i-1", "");
-    assert_eq!(card_of(&spanish).title, "El validador no arranca");
-    assert_eq!(card_of(&english).title, "The validator does not start");
+    let state = state_with(&StartProblem::StageStartRefused { role: ExecutionRole::Validator, error: "connection refused".into() });
+    for client in [Client::Tui, Client::Ios, Client::Mac] {
+        for (lang, title, plain, heading) in [
+            (Lang::Es, "El validador no arranca", "El validador no pudo arrancar.", "Detalle técnico"),
+            (Lang::En, "The validator does not start", "The validator could not start.", "Technical detail"),
+        ] {
+            let view = render(&state, &LiveSnapshot::default(), client, lang, "card:i-1", "");
+            let card = card_of(&view);
+            assert_eq!((card.title.as_str(), card.need.as_deref()), (title, Some(title)), "{client:?}");
+            assert_eq!(card.content_row.as_ref().map(|row| row.summary.as_str()), Some(plain), "{client:?}");
+            let shown = serde_json::to_string(&view.sections).unwrap();
+            assert!(shown.contains(plain) && shown.contains(heading) && shown.contains("connection refused"), "{client:?}: {shown}");
+        }
+    }
 }
-
 
 // spec: problem-cards/language/title-never-names-its-task [unit]
 #[test]

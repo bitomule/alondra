@@ -55,8 +55,12 @@ fn worktree_of(task: &str) -> PathBuf {
 }
 
 impl SpecWorktrees for Worktrees {
-    fn own(&self, _: &DomainState, task: &TaskId) -> Option<PathBuf> { (!self.missing.load(Ordering::SeqCst)).then(|| worktree_of(&task.to_string())) }
-    fn repository(&self, _: &DomainState, _: &TaskId) -> Option<PathBuf> { unimplemented!() }
+    fn own(&self, state: &DomainState, task: &TaskId) -> Option<PathBuf> {
+        let path = worktree_of(&task.to_string());
+        let released = state.tasks[task].worktrees.values().any(|worktree| worktree.end.is_some());
+        (!released && !self.missing.load(Ordering::SeqCst)).then_some(path)
+    }
+    fn repository(&self, _: &DomainState, task: &TaskId) -> Option<PathBuf> { Some(worktree_of(&task.to_string())) }
     fn all(&self, _: &DomainState, _: &TaskId) -> Vec<PathBuf> { vec![] }
     fn head(&self, _: &Path) -> Result<SpecSource, String> { unimplemented!() }
     fn base(&self, _: &Path) -> Result<SpecSource, String> { unimplemented!() }
@@ -137,8 +141,15 @@ impl BranchRefresher for Git {
         lock(&self.events).push(format!("publish {}", task_of(&request.worktree)));
         if let Some(Ok(status)) = lock(&self.github.statuses).get_mut(&number) {
             status.head = refresh.new_head.clone();
+            if status.merge_state == MergeState::Conflicting {
+                status.merge_state = MergeState::Clean;
+            }
         }
         Ok(())
+    }
+
+    fn remote_head(&self, worktree: &Path, _: &str) -> Result<Option<String>, String> {
+        Ok(lock(&self.state).publications.iter().rfind(|(request, _)| request.worktree == worktree).map(|(_, refresh)| refresh.new_head.clone()))
     }
 
     fn expired(&self, worktree: &Path, commit: &str) -> Result<Owed, String> {
@@ -443,16 +454,40 @@ enum Obstacle {
     DirtyWorktree,
     WorktreeElsewhere,
     NoWorktree,
+    ReleasedWorktree,
     PushRefused,
+    OtherBase,
 }
 
 const ROUNDS: usize = 3;
+
+/// Alondra released the worktree of task "t" while it waited.
+fn release_worktree(world: &World) {
+    alondra_engine_doubles::sdk::Engine::wire(world.domain.ports());
+    let path = alondra_engine_doubles::worktrees::testing::task_worktree(&world._home.0, "refunds").display().to_string();
+    command(&world.domain, Actor::System, "worktree", Command::RecordTaskWorktree { task_id: "t".into(), path: path.clone(), origin: WorktreeOrigin::Task, branch: Some("refunds".into()) });
+    command(&world.domain, Actor::System, "released", Command::ReleaseTaskWorktree { task_id: "t".into(), path, end: WorktreeEnd::ReleasedWhileIdle });
+}
+
+/// Pull request 7 goes into "release", not into the default branch.
+fn targets_release(world: &World) {
+    command(&world.domain, Actor::System, "base", Command::ObservePrState { pr_id: "pr".into(), head: HEAD.into(), base: "release".into(), state: PrState::Open, merged_head: None });
+    if let Some(Ok(status)) = lock(&world.github.statuses).get_mut(&7) {
+        status.base = "release".into();
+    }
+}
 
 /// Pull request 7 accepted at the head the node pushed, which GitHub reports as `merge_state`,
 /// while `obstacle` keeps Alondra from bringing it up to date every time it looks.
 fn not_updatable(obstacle: Obstacle, merge_state: MergeState) -> World {
     let world = world(None, Duration::ZERO);
     world.first(&[BILLING]);
+    if matches!(obstacle, Obstacle::ReleasedWorktree) {
+        release_worktree(&world);
+    }
+    if matches!(obstacle, Obstacle::OtherBase) {
+        targets_release(&world);
+    }
     world.accept_first();
     if let Some(Ok(status)) = lock(&world.github.statuses).get_mut(&7) {
         status.merge_state = merge_state;
@@ -461,8 +496,9 @@ fn not_updatable(obstacle: Obstacle, merge_state: MergeState) -> World {
         match obstacle {
             Obstacle::DirtyWorktree => world.git.plans("t", Planned::Unavailable(DIRTY_WORKTREE.into())),
             Obstacle::WorktreeElsewhere => world.git.plans("t", Planned::Unavailable(WORKTREE_ELSEWHERE.into())),
-            Obstacle::PushRefused => world.update_to("t", UPDATED),
+            Obstacle::PushRefused | Obstacle::OtherBase => world.update_to("t", UPDATED),
             Obstacle::NoWorktree => world.worktrees.missing.store(true, Ordering::SeqCst),
+            Obstacle::ReleasedWorktree => {}
         }
     }
     if matches!(obstacle, Obstacle::PushRefused) {
@@ -480,7 +516,7 @@ fn assert_no_update_left(world: &World, obstacle: Obstacle) {
 // spec: merge-queue/queue/not-updatable-merges-as-pushed [unit]
 #[tokio::test]
 async fn a_pull_request_that_cannot_be_brought_up_to_date_and_conflicts_with_nothing_is_merged_as_the_node_pushed_it() {
-    for obstacle in [Obstacle::DirtyWorktree, Obstacle::WorktreeElsewhere, Obstacle::NoWorktree, Obstacle::PushRefused] {
+    for obstacle in [Obstacle::DirtyWorktree, Obstacle::WorktreeElsewhere, Obstacle::NoWorktree, Obstacle::ReleasedWorktree, Obstacle::PushRefused] {
         let world = not_updatable(obstacle, MergeState::Other);
         let mut merger = now();
 
@@ -493,18 +529,76 @@ async fn a_pull_request_that_cannot_be_brought_up_to_date_and_conflicts_with_not
     }
 }
 
+// spec: merge-queue/queue/not-updatable-merges-as-pushed [unit]
+#[tokio::test]
+async fn a_worktree_released_after_the_queue_first_looked_is_not_made_again_when_nothing_conflicts() {
+    let world = not_updatable(Obstacle::DirtyWorktree, MergeState::Computing);
+    lock(&world.git.state).planned.clear();
+    world.git.plans("t", Planned::Unavailable(DIRTY_WORKTREE.into()));
+    lock(&world.github.statuses).get_mut(&7).unwrap().as_mut().unwrap().checks = Checks::None;
+    let mut merger = now();
+    rounds(&world, &mut merger, 1).await;
+    assert!(world.merged().is_empty() && lock(&world.git.state).requests.len() == 1, "the queue looked and waits for GitHub");
+
+    release_worktree(&world);
+    world.update_to("t", UPDATED);
+    world.github.open(7, HEAD, Checks::Passed);
+    lock(&world.github.statuses).get_mut(&7).unwrap().as_mut().unwrap().merge_state = MergeState::Other;
+    rounds(&world, &mut merger, ROUNDS).await;
+
+    assert_eq!(world.merged(), [(7, HEAD.to_owned())]);
+    assert!(world.git.publications().is_empty());
+    let state = world.domain.state().unwrap();
+    assert_eq!(state.tasks[&TaskId::from("t")].worktrees.values().map(|worktree| worktree.end).collect::<Vec<_>>(), [Some(WorktreeEnd::ReleasedWhileIdle)]);
+}
+
+// spec: merge-queue/queue/other-branch-merges-as-pushed [unit]
+#[tokio::test]
+async fn a_pull_request_into_another_branch_that_conflicts_with_nothing_is_merged_as_the_node_pushed_it() {
+    let world = not_updatable(Obstacle::OtherBase, MergeState::Other);
+    let mut merger = now();
+
+    rounds(&world, &mut merger, ROUNDS).await;
+
+    assert_eq!(world.merged(), [(7, HEAD.to_owned())]);
+    assert!(world.git.publications().is_empty() && world.domain.state().unwrap().branch_refreshes.is_empty());
+    assert_only_told_to_clean_up(&world);
+    assert!(feedback(&world.domain).is_empty() && problems(&world.domain).is_empty());
+}
+
+// spec: merge-queue/queue/released-worktree-is-made-again-for-a-conflict [unit]
+#[tokio::test]
+async fn an_accepted_pull_request_that_conflicts_only_in_derived_files_is_merged_from_its_worktree_made_again() {
+    let world = not_updatable(Obstacle::ReleasedWorktree, MergeState::Conflicting);
+    world.update_to("t", UPDATED);
+    let mut merger = now();
+
+    rounds(&world, &mut merger, ROUNDS).await;
+
+    let state = world.domain.state().unwrap();
+    assert_eq!(state.tasks[&TaskId::from("t")].worktrees.values().map(|worktree| worktree.branch.as_deref()).collect::<Vec<_>>(), [Some("refunds")]);
+    assert_eq!(world.git.publications().iter().map(|(request, _)| request.worktree.clone()).collect::<Vec<_>>(), [worktree_of("t")]);
+    assert_eq!(world.merged(), [(7, UPDATED.to_owned())]);
+    assert_only_told_to_clean_up(&world);
+    assert!(feedback(&world.domain).is_empty() && problems(&world.domain).is_empty());
+}
+
 // spec: merge-queue/queue/not-updatable-with-conflict-goes-back [unit]
 #[tokio::test]
 async fn a_pull_request_that_cannot_be_brought_up_to_date_and_conflicts_goes_back_to_the_node() {
-    for obstacle in [Obstacle::DirtyWorktree, Obstacle::WorktreeElsewhere, Obstacle::NoWorktree] {
+    for obstacle in [Obstacle::DirtyWorktree, Obstacle::WorktreeElsewhere, Obstacle::NoWorktree, Obstacle::ReleasedWorktree, Obstacle::PushRefused, Obstacle::OtherBase] {
         let world = not_updatable(obstacle, MergeState::Conflicting);
+        if matches!(obstacle, Obstacle::ReleasedWorktree) {
+            world.git.plans("t", Planned::NotDerived { conflicted: vec!["crates/billing/src/lib.rs".into()] });
+        }
+        let base = if matches!(obstacle, Obstacle::OtherBase) { "release" } else { "main" };
         let mut merger = now();
 
         rounds(&world, &mut merger, 1).await;
 
         let handed_back = feedback(&world.domain);
         assert_eq!(handed_back.len(), 1, "{obstacle:?}: {handed_back:?}");
-        assert!(handed_back[0].contains(": it has conflicts with main: rebase its branch on main and resolve them."), "{}", handed_back[0]);
+        assert!(handed_back[0].contains(&format!(": it has conflicts with {base}: rebase its branch on {base} and resolve them.")), "{obstacle:?}: {}", handed_back[0]);
         assert!(world.merged().is_empty(), "{obstacle:?}");
         let status = lock(&world.github.statuses)[&7].clone().unwrap();
         assert_eq!((status.state, status.head.as_str()), (PrState::Open, HEAD), "{obstacle:?}");
@@ -825,6 +919,79 @@ async fn after_a_restart_in_the_middle_of_a_run_the_tests_run_again_and_the_merg
     assert_eq!(world.merged(), [(7, UPDATED.to_owned())]);
 }
 
+/// Pull request 7 at the head Alondra's update left it at, with a test to run there, after the daemon
+/// stopped in the middle of that test and released the folder of its task as it started.
+async fn stopped_during_a_run(gate: Arc<Gate>) -> World {
+    let world = world(Some(gate), Duration::ZERO);
+    world.first(&[BILLING]);
+    world.accept_first();
+    world.update_to("t", UPDATED);
+    world.git.owes("t", UPDATED, owes_test(UNIT));
+    world.suites.ends("t", passed(), Owed::default());
+    world.suites.ends("t", passed(), Owed::default());
+    let mut before = now();
+    until(&world, &mut before, |world| world.suites.requests().len() == 1).await;
+    release_worktree(&world);
+    world
+}
+
+// spec: merge-queue/expired-suites/released-worktree-is-made-again-to-run-them [unit]
+#[tokio::test]
+async fn a_folder_released_before_its_tests_ran_is_made_again_to_run_them() {
+    let gate = open_gate();
+    let world = stopped_during_a_run(gate.clone()).await;
+    let ends = |world: &World| world.domain.state().unwrap().tasks[&TaskId::from("t")].worktrees.values().map(|worktree| worktree.end).collect::<Vec<_>>();
+    assert_eq!(ends(&world), [Some(WorktreeEnd::ReleasedWhileIdle)]);
+    let mut after = now();
+
+    rounds(&world, &mut after, 1).await;
+    assert_eq!(ends(&world), [None], "the folder is back before the test runs");
+    assert!(world.merged().is_empty());
+    gate.open();
+    until(&world, &mut after, |world| !world.merged().is_empty()).await;
+
+    assert_eq!(world.suites.requests(), [request_of("t", UPDATED), request_of("t", UPDATED)]);
+    assert_eq!(world.merged(), [(7, UPDATED.to_owned())]);
+    assert_only_told_to_clean_up(&world);
+}
+
+// spec: merge-queue/expired-suites/no-worktree-goes-back [unit]
+#[tokio::test]
+async fn expired_tests_with_no_folder_to_run_in_go_back_to_the_node() {
+    let gate = open_gate();
+    let world = stopped_during_a_run(gate.clone()).await;
+    world.worktrees.missing.store(true, Ordering::SeqCst);
+
+    rounds(&world, &mut now(), 2).await;
+    gate.open();
+
+    let handed_back = feedback(&world.domain);
+    assert_eq!(handed_back.len(), 1, "{handed_back:?}");
+    assert!(handed_back[0].contains("could not run the tests") && handed_back[0].contains("the task has no worktree"), "{}", handed_back[0]);
+    assert!(world.merged().is_empty());
+    assert_eq!(world.suites.requests().len(), 1, "only the run the daemon stopped in");
+}
+
+// spec: task-close/idle-worktree-release/branch-update-keeps-folder [unit]
+#[tokio::test]
+async fn the_folder_is_kept_while_the_tests_an_update_left_expired_run() {
+    let gate = open_gate();
+    let world = world(Some(gate.clone()), Duration::ZERO);
+    world.first(&[BILLING]);
+    world.accept_first();
+    world.update_to("t", UPDATED);
+    world.git.owes("t", UPDATED, owes_test(UNIT));
+    world.suites.ends("t", passed(), Owed::default());
+    let kept = |world: &World| world.domain.ports().branch_update_claims().use_worktree(&world.domain.state().unwrap(), &"t".into());
+    let mut merger = now();
+    until(&world, &mut merger, |world| world.suites.requests().len() == 1).await;
+    assert!(world.domain.state().unwrap().live_refresh(&PrId::from("pr")).is_none(), "the update itself ended");
+    assert!(kept(&world));
+    gate.open();
+    until(&world, &mut merger, |world| !world.merged().is_empty()).await;
+    assert!(!kept(&world));
+}
+
 fn request_of(task: &str, head: &str) -> RunRequest {
     RunRequest { worktree: worktree_of(task), head: head.into() }
 }
@@ -836,16 +1003,17 @@ async fn a_run_still_waiting_for_the_machine_never_starts_once_its_pull_request_
     let git = Arc::new(Git { github: Arc::new(FakeGithub::new()), events: events.clone(), state: Mutex::default() });
     let suites = Arc::new(Suites::new(git, events, Some(gate.clone()), Duration::ZERO));
     let mut runs = crate::merge_queue::Runs::default();
+    let claims = alondra_engine_ports::branch_refresh::Claims::default();
     let (first, second, third) = (PrId::from("pr7"), PrId::from("pr8"), PrId::from("pr9"));
     let run: fn(&dyn SuiteRuns, &RunRequest) -> Ran = |runner, request| runner.run(request);
-    runs.start(&first, suites.clone(), request_of("t", UPDATED), run);
+    runs.start(&first, suites.clone(), request_of("t", UPDATED), claims.job(&first), run);
     while suites.requests().is_empty() {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
-    runs.start(&second, suites.clone(), request_of("t8", SECOND_UPDATED), run);
+    runs.start(&second, suites.clone(), request_of("t8", SECOND_UPDATED), claims.job(&second), run);
     runs.forget(&second);
     gate.open();
-    runs.start(&third, suites.clone(), request_of("t9", OTHER), run);
+    runs.start(&third, suites.clone(), request_of("t9", OTHER), claims.job(&third), run);
 
     for pr in [&first, &third] {
         while runs.ended(pr).await.is_none() {

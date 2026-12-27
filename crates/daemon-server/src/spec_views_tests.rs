@@ -90,6 +90,15 @@ fn a_draft_the_engine_cannot_read_comes_back_as_its_problems() {
     );
 }
 
+// spec: spec-summaries/spec-view/from-the-worktree [unit]
+#[test]
+fn a_draft_file_with_a_text_and_a_source_is_refused_instead_of_left_out() {
+    let mut files = draft(POLLING_PATH, POLLING);
+    files[0].source = Some("draft/polling.feature".into());
+    let refused = views(&Mem::project(), &files, Some("github-reads"), "0123456789abcdef", not_probata).unwrap_err();
+    assert_eq!((refused.code.as_str(), refused.subject.as_deref()), ("invalid_input", Some("files[0].source")));
+}
+
 // spec: spec-summaries/spec-view/changes-nothing [unit]
 #[test]
 fn reading_the_views_changes_nothing_it_is_given() {

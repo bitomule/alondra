@@ -22,8 +22,8 @@ adapter_out_crate(
     crate_name = "alondra_github_gh",
     version = VERSION,
     deps = all_crate_deps(normal = True) + WORKSPACE_DEPS,
-    # engine-github's tests drive its logic with a scripted `gh`.
-    test_visibility = ["//crates/engine-github:__pkg__"],
+    # The tests of engine-github and of the daemon's deliveries drive them with a scripted `gh`.
+    test_visibility = ["//crates/daemon-server:__pkg__", "//crates/engine-github:__pkg__"],
 )
 
 low_opt_rust_test(

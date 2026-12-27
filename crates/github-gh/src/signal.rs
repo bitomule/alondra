@@ -5,7 +5,7 @@
 use crate::cli::GhCli;
 use alondra_engine_ports::github::{GhFailure, HttpAnswer, Pending};
 use alondra_engine_ports::github_limit::{Origin, counted_as};
-use alondra_engine_ports::github_reads::{DEFAULT_POLL_INTERVAL, Polled, ReadChanges};
+use alondra_engine_ports::github_reads::{DEFAULT_POLL_INTERVAL, Polled, ReadChanges, Reuse};
 use serde_json::Value;
 use std::time::Duration;
 
@@ -103,7 +103,7 @@ impl ReadChanges for GhCli {
                     changed = before != now || self.base_moved(host, repository).await?;
                 }
             }
-            let running = self.reads.batches.recall(host, repository, &()).map(|read| read.running()).unwrap_or_default();
+            let running = self.reads.batches.recall(host, repository, &(), Reuse::Any).map(|read| read.running()).unwrap_or_default();
             for head in running {
                 let (runs, after) = {
                     let path = check_runs(repository, &head);

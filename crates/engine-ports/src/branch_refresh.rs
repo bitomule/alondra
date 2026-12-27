@@ -13,6 +13,9 @@ pub const DERIVED_ATTRIBUTE: &str = "alondra-derived";
 pub struct RefreshRequest {
     /// The task's own worktree. Unless the branch is restacked it is checked out at `head`.
     pub worktree: PathBuf,
+    /// `worktree` is the project's repository instead, because the task's folder is released: an
+    /// update can be planned from it, to tell what it would bring, and never published.
+    pub released: bool,
     /// The branch the pull request merges into, as named on the remote.
     pub base: String,
     /// The pull request's branch on the remote.
@@ -59,6 +62,8 @@ pub trait BranchRefresher: Send + Sync {
     /// Pushes `refresh` to the remote branch only while it is still at `request.head`, then moves
     /// the worktree to it. On an error the remote and the worktree are as they were.
     fn publish(&self, request: &RefreshRequest, refresh: &Refresh) -> Result<(), String>;
+    /// The commit `head_ref` is at on the remote of `worktree`, as git says, or `None` without it.
+    fn remote_head(&self, worktree: &Path, head_ref: &str) -> Result<Option<String>, String>;
     /// What the spec engine lists as not validated at `commit`, read in `worktree`: for a branch that
     /// was delivered with nothing owed, the entries the base's derived files made expire.
     fn expired(&self, worktree: &Path, commit: &str) -> Result<Owed, String>;
@@ -96,14 +101,53 @@ impl Owed {
 }
 
 /// A record of an update that one caller planned is another's to drop while it is being pushed,
-/// so each pull request is updated by whoever claimed it.
+/// so each pull request is updated by whoever claimed it. The jobs of the merge queue that run in the
+/// task's worktree are counted here too, as the worktree stays for both.
 #[derive(Default)]
-pub struct Claims(std::sync::Mutex<std::collections::BTreeSet<alondra_domain_model::PrId>>);
+pub struct Claims {
+    updating: std::sync::Mutex<std::collections::BTreeSet<alondra_domain_model::PrId>>,
+    jobs: std::sync::Arc<Jobs>,
+}
+
+type Jobs = std::sync::Mutex<std::collections::BTreeMap<alondra_domain_model::PrId, usize>>;
 
 impl Claims {
     pub fn claim(&self, pr: &alondra_domain_model::PrId) -> Option<Claim<'_>> {
-        let free = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(pr.clone());
+        let free = self.updating.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(pr.clone());
         free.then(|| Claim { claims: self, pr: pr.clone() })
+    }
+
+    /// Counts a job that runs for `pr` in its task's worktree until what it returns is dropped.
+    pub fn job(&self, pr: &alondra_domain_model::PrId) -> Job {
+        *self.jobs.lock().unwrap_or_else(std::sync::PoisonError::into_inner).entry(pr.clone()).or_default() += 1;
+        Job { jobs: self.jobs.clone(), pr: pr.clone() }
+    }
+
+    /// Whether Alondra works on a pull request of `task` in its worktree: it is building or pushing an
+    /// update, one is recorded that has not ended, also after a restart, or a job runs there.
+    pub fn use_worktree(&self, state: &alondra_domain_model::DomainState, task: &alondra_domain_model::TaskId) -> bool {
+        state.pull_requests.values().filter(|pr| pr.task_id == *task).any(|pr| {
+            state.live_refresh(&pr.id).is_some()
+                || self.updating.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains(&pr.id)
+                || self.jobs.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains_key(&pr.id)
+        })
+    }
+}
+
+pub struct Job {
+    jobs: std::sync::Arc<Jobs>,
+    pr: alondra_domain_model::PrId,
+}
+
+impl Drop for Job {
+    fn drop(&mut self) {
+        let mut jobs = self.jobs.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(count) = jobs.get_mut(&self.pr) {
+            *count -= 1;
+            if *count == 0 {
+                jobs.remove(&self.pr);
+            }
+        }
     }
 }
 
@@ -114,6 +158,6 @@ pub struct Claim<'a> {
 
 impl Drop for Claim<'_> {
     fn drop(&mut self) {
-        self.claims.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&self.pr);
+        self.claims.updating.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&self.pr);
     }
 }

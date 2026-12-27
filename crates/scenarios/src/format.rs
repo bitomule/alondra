@@ -42,6 +42,10 @@ pub struct World {
     /// session another one started. By default they all read the same conversations.
     #[serde(default)]
     pub separate_conversations: bool,
+    /// The daemon runs the orchestrator, whose batches run on the Claude of the scenario. Without
+    /// it, the scenario does by hand what the orchestrator would.
+    #[serde(default)]
+    pub orchestrator: bool,
     /// A merge leaves a squash commit on the base branch of the repository's `origin`.
     #[serde(default)]
     pub squash_merges: bool,
@@ -157,6 +161,7 @@ impl Default for World {
             langs: Self::default_langs(),
             repository: Self::default_repository(),
             accounts: Self::default_accounts(),
+            orchestrator: false,
             separate_conversations: false, squash_merges: false,
             moving: false,
             release: alondra_engine_sdk::sdk_owner::backend::this_release(),
@@ -192,6 +197,12 @@ pub enum Step {
     /// The user asks for something from the app's new request screen, and the orchestrator makes
     /// the first task of it.
     Request { text: String, task: String, title: String },
+    /// The user asks for something from the app's new request screen, and leaves it to the
+    /// orchestrator: `request:last` names its screen.
+    NewRequest { text: String },
+    /// Every batch the orchestrator starts from now on ends before Claude says anything, as long
+    /// as `broken`.
+    OrchestratorBroken { #[serde(default = "yes")] broken: bool },
     /// A further task of the request, optionally stacked on a pull request of an earlier one,
     /// waiting for the earlier tasks of `after`, or carrying on the task `continues` names.
     Task { id: String, title: String, #[serde(default)] stack_on: Option<StackOn>, #[serde(default)] after: Vec<String>, #[serde(default)] continues: Option<String> },
@@ -632,6 +643,8 @@ pub enum Expect {
     /// The worktree of `task` has the local branch `branch` checked out. With `at`, that branch is
     /// at the commit the ref `at` names in the worktree's repository.
     WorktreeBranch { task: String, branch: String, #[serde(default)] at: Option<String> },
+    /// The orchestrator started `count` batches since the case started.
+    OrchestratorStarts { count: usize },
     /// How many SDK hosts the daemon started for `task`, how many of them run now, and how many
     /// Claude sessions they held between them. Without `started`, any number of starts holds.
     /// With `last_account`, the last host started for `task` ran on that account.
