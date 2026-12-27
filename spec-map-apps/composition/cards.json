@@ -2,39 +2,39 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "8d9a1cfaf030ca7f3aadba4a61766ff3",
+      "fingerprint": "3a742205dfb2dd97eb74a0d3bfee5cb6",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "spec-map-apps/cards/announces-the-map",
-          "digest": "60eac5824b78a46b2cbbae7552f3000afd415967b963f7f121d192a0bc84debc"
+          "digest": "1558f822d0964a640d5f33bce5a6048cfd6bd9953ce2d5bd81b84708403de20d"
         },
         {
           "role": "child",
           "id": "spec-map-apps/cards/button-opens-the-first-change",
-          "digest": "9d314ee73ebd91a12640f72142b49ed152134247ba0e7e03cacd232880cf4e0c"
+          "digest": "d64ff4681cb34eeec52e06f1d868baac28062791f12e6d7c9155c9c9f6527508"
         },
         {
           "role": "child",
           "id": "spec-map-apps/cards/other-cards-open-their-map",
-          "digest": "6560544735dd65c76702d44df14d63c34d4e392984daba5d6f43bcd91c3d8724"
+          "digest": "c25cb4f5c3fab1ac1d5746adb304e2d82c6f458cfc1fd8135f4bcdc6a420c830"
         },
         {
           "role": "child",
           "id": "spec-map-apps/cards/other-projects-look-as-before",
-          "digest": "1a0f8d1fece23666f3ed17f11610683a92838dd8f55a2c63a27f962a3d2c8b98"
+          "digest": "35c1dd9ed6deeb97da1ea62c98e99fb702bc6a04c55b99a30801d667702f2dd5"
         },
         {
           "role": "child",
           "id": "spec-map-apps/cards/plan-shows-its-summary",
-          "digest": "c8f88ffce88e3bc497722444b68a47879b90aabab62d7827c420aef5efb5dd73"
+          "digest": "47fd8463fe0450cebe6f20a3f345593575040ef391f350a7d8336d9f9abc5e18"
         },
         {
           "role": "child",
           "id": "spec-map-apps/cards/task-detail-opens-the-map",
-          "digest": "5217f168041bad5790d9bc94aecf49e2bacea4b71776572fd67e54eb2d7cd634"
+          "digest": "fcd598fe06a161beac156fcba47024286184f8283c5662051e657a43a1806b62"
         },
         {
           "role": "parent",
@@ -42,6 +42,11 @@
           "digest": "d2cfd3a1b2fa08adaea934cb7ccbfce4b7c94a7214fb9930c48d404676c4f7e4"
         }
       ]
+    },
+    {
+      "fingerprint": "8d9a1cfaf030ca7f3aadba4a61766ff3",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f34e2178eed6bb08f67563ff44bee88a",
