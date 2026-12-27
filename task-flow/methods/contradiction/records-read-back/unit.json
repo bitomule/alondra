@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "465ae4dfdb0e4341960f08247ee2ba14",
+      "fingerprint": "bdf7c53a1ef7f6034eab946e5c9501ed",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -373,11 +373,6 @@
         },
         {
           "role": "implementation",
-          "id": "crates/provider-claude/src/normalizer.rs",
-          "digest": "0d99a37ff751274db5c8f376b9e141cd"
-        },
-        {
-          "role": "implementation",
           "id": "crates/scenarios/cases/a-node-waiting-on-a-cancelled-task-is-told-and-goes-on/scenario.toml",
           "digest": "6eae50e2272f93543abfd8bb237a873d"
         },
@@ -413,18 +408,13 @@
         },
         {
           "role": "implementation",
-          "id": "crates/scenarios/cases/the-end-of-a-subagent-that-ran-a-command-ends-its-turn/transcripts/synthetic.txt",
-          "digest": "bcb7f6ea5c56234c5650b6b98da93b10"
-        },
-        {
-          "role": "implementation",
           "id": "crates/store-sqlite/src/lib.rs",
-          "digest": "b87660ec496ef975a42cfd01855c08e6"
+          "digest": "31f277bae74869a22426961ce338f607"
         },
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/repository.rs",
-          "digest": "74bb681d1510a6e5884c17d811f5dd90"
+          "digest": "cdfedc44e7ca1032d8d3eaf33eaa5418"
         },
         {
           "role": "implementation",
@@ -547,6 +537,11 @@
           "digest": "865ff09e5c931902298205bc9339303c"
         }
       ]
+    },
+    {
+      "fingerprint": "465ae4dfdb0e4341960f08247ee2ba14",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "8f3fc1022a8c1ed77d34cd49d310b90a",
@@ -855,11 +850,6 @@
     },
     {
       "fingerprint": "c4bc0a5d4e6600098110ee473c0ef55f",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "d08aca6eb72afa8f0e9c98d391d75381",
       "verdict": "met",
       "evidence": []
     }
