@@ -1,0 +1,77 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "d0f258af69cf5fd116f5a13830884c6f",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "boundary",
+          "id": "spec-engine/surface",
+          "digest": "700f694eb2391fc02a9eedb6a8d7a67b"
+        },
+        {
+          "role": "contract",
+          "id": "specs/spec-engine/surface.txt",
+          "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/src/domain_merges.rs",
+          "digest": "0e190172b9465a53a12541a346ee79bc"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/src/merge_queue.rs",
+          "digest": "4f299f22494ca211206b49dedced21df"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/src/merge_queue_tests.rs",
+          "digest": "b18f65d34582c5cd59b747c13ef0269e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-ports/src/suite_runs.rs",
+          "digest": "cc09083366a1242be46ed03cd8d03b04"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/src/probata_reading.rs",
+          "digest": "e4ab1246c3d2932d15acbd0173e33572"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/src/suite_runs.rs",
+          "digest": "6cc94e1930f2e88d4556883c649ecd9c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/src/suite_runs_tests.rs",
+          "digest": "bf75706092911e4a4b27d61c0edcefda"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "feb55ad7f1e44d10c1d4706ab71b1220"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/engine-github/src/merge_queue_tests.rs",
+          "digest": "b18f65d34582c5cd59b747c13ef0269e"
+        }
+      ]
+    }
+  ]
+}

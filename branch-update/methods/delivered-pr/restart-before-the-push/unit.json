@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e9c1233ee50b63e9604473ec5ae12716",
+      "fingerprint": "b2afa759e8f0decaf6ee44ae088f9f1a",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -69,9 +69,14 @@
         {
           "role": "test",
           "id": "crates/engine-github/src/branch_refresh_flow_tests.rs",
-          "digest": "842f47847e12752c7457ffcf40c1cb89"
+          "digest": "d31d484fcdad245d34b5ce83d05f1f34"
         }
       ]
+    },
+    {
+      "fingerprint": "e9c1233ee50b63e9604473ec5ae12716",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "c87d5d181b115f8e976114135bfb182f",
