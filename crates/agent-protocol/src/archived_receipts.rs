@@ -1,4 +1,5 @@
 //! Definitive receipts from completed host archives, without attaching to a host or sending.
+// implements: session-recovery
 use crate::{Body, Error, Execution, Fence, FramedReader, ReceiptOutcome, ReceiptPhase, ReceivedFrame};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufReader, Cursor, Read};

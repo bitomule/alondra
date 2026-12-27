@@ -1,3 +1,4 @@
+// implements: session-recovery
 import { z } from 'zod/v4';
 import { createHash } from 'node:crypto';
 import { chmodSync, closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync, unlinkSync } from 'node:fs';

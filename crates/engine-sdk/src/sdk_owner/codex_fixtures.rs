@@ -1,4 +1,5 @@
 //! Codex hosts as the tests here and in the crates above configure them.
+// implements: session-recovery
 use alondra_daemon_engine_model::LaunchOptionsFile as _;
 use alondra_engine_sdk::sdk_owner::SdkOwners as _;
 use alondra_daemon_engine::live::LiveOf as _;
