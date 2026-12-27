@@ -1,5 +1,5 @@
 @spec:task-specs-screen.probata-map
-@decision:a-map-shows-what-changes-and-always-opens
+@decision:a-large-map-says-once-what-stays-the-same
 @decision:spec-cards-open-on-their-summary
 Feature: The map of a Probata project holds what Probata reads
   In a project whose specs Probata reads, the specs opened from the plan card, from the card of a
@@ -139,6 +139,18 @@ Feature: The map of a Probata project holds what Probata reads
       | change  | was                                        |
       | renamed | its previous title "Refund the whole order" |
       | moved   | its previous reference "orders/refund-all"  |
+
+  @id:moved-decision @unit
+  Scenario Outline: A decision that changes component says where it was
+    Given Probata marks the decision "A refund never exceeds what is left" as "moved" and gives its previous reference "orders/never-exceeds"
+    When the map is built in <language>
+    Then the node of that decision holds the mark "~" with "<word>", "<before>" with "orders/never-exceeds", and its text
+    And the summary ends with "<counted>"
+
+    Examples:
+      | language | word   | before | counted              |
+      | English  | moved  | Before | Decisions: 1 moved   |
+      | Spanish  | movida | Antes  | Decisiones: 1 movida |
 
   @id:removed-scenario @unit
   Scenario: A removed scenario still shows what it said
