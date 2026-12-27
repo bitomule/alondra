@@ -1,20 +1,24 @@
 @spec:task-specs-screen.large-maps
-@decision:a-map-shows-what-changes-and-always-opens
+@decision:a-large-map-says-once-what-stays-the-same
 Feature: The map of a very large change of specs opens on every client
   A screen of Alondra holds at most 744 KB, because an answer to the iPhone and the Mac travels
   whole. A change that moves a thousand scenarios to other components takes more than that with every
   step written out, though almost nothing of it says anything new.
 
   When the whole map takes more than 700 KB, what stays the same is shortened and what changes is
-  shown in full. A scenario that is unchanged or only moved keeps its title, its mark, where it was
-  and its state, and its spec says once that those steps are the same. Nor does it repeat the action
-  that asks for a change: the map holds that action once for all its elements, so a change can still
-  be asked for on any of them. A map of up to 700 KB is shown whole, as before. A change that would
-  not fit even so is refused when it is proposed, so a card never leads to a screen that cannot be
-  opened.
+  shown in full. A scenario or a decision that is unchanged or only moved keeps its title, its mark,
+  where it was and its state, and its spec, or the group of the decisions, says once that the rest is
+  the same. A scenario that moved together with its spec leaves where it was to the spec. The lists
+  that repeat the tree are left out too.
+
+  Nor does what stays the same, or a file, repeat the action that asks for a change. In the terminal
+  the map holds that action once for all its elements; the iPhone and the Mac offer it on the summary,
+  on the components and on what changes. A map of up to 700 KB is shown whole, as before. A change
+  that would not fit even so is refused when it is proposed, so a card never leads to a screen that
+  cannot be opened.
 
   Background:
-    Given a Probata project and a plan that moves 1000 scenarios of 3 components to 20 new ones in 158 files, changes the "Then" of the scenario "Quiet pull requests", adds the scenario "A new one" and removes "An old one"
+    Given a Probata project and a plan that moves 1000 scenarios and 40 decisions of 5 KB each of 3 components to 20 new ones in 158 files, adds the decision "Quiet pull requests are read less often", changes the "Then" of the scenario "Quiet pull requests", adds the scenario "A new one" and removes "An old one"
 
   @id:opens-on-every-client @unit
   Scenario Outline: The specs of 158 files open on every client
@@ -31,17 +35,32 @@ Feature: The map of a very large change of specs opens on every client
   @id:what-is-shortened @unit
   Scenario: What stays the same keeps its title and where it was
     When the map of that plan is built in English
-    Then the node of a moved scenario holds its title, the mark "~" with "moved" and "Before" with its previous reference, and holds no step, no example, no method and no diagram
+    Then the node of a moved scenario holds its title and the mark "~" with "moved", and holds no step, no example, no method and no diagram
+    And the node of its spec holds "Before" with its previous reference, and a scenario holds its own only when it was in another spec
     And the node of its spec says once "The steps of the scenarios that are unchanged or only moved are the same and are not shown"
-    And the scenarios of a spec are listed under it in the tree, and not again inside its node
+    And the specs of a component and the scenarios of a spec are listed under it in the tree, and not again inside its node
+    And the node of a spec that is unchanged or only moved does not list the decisions it rests on
     And the changed lines of a file are in the group "Files", and not again in the node of its spec
+
+  @id:decisions-that-stay-the-same @unit
+  Scenario Outline: A decision that stays the same keeps its title and where it was
+    When the map of that plan is built in <language>
+    Then the node of a moved decision holds its title, its mark, its status and its previous reference, and one that is unchanged holds its title, its mark and its status
+    And neither holds its text nor what rests on it, and the group of the decisions says once "<notice>"
+    And the node of the new decision holds its whole text
+
+    Examples:
+      | language | notice                                                                                  |
+      | English  | The text of the decisions that are unchanged or only moved is the same and is not shown |
+      | Spanish  | El texto de las decisiones que no cambian o solo se mueven es el mismo y no se muestra  |
 
   @id:one-action-for-what-stays-the-same @unit
   Scenario: What stays the same does not repeat the action that asks for a change
-    Given the card of that plan waits for the user
+    Given the card of that plan waits for the user, and the project has a component the plan does not touch
     When its map is built in English
     Then the map holds the action "Request a change" with the key "c" once for all its elements
-    And no node of a moved scenario holds that action, and every other node of the map holds it
+    And no spec, scenario or decision that is unchanged or only moved holds that action, nor does a file or the component the plan does not touch
+    And every other node of the map holds it
 
   @id:asked-on-a-moved-scenario @unit
   Scenario: A change can still be asked for on a scenario that only moved
