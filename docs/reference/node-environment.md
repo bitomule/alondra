@@ -30,6 +30,12 @@ commands write nothing.
 A command that needs more asks for it, and Codex's automatic reviewer decides. An approved command
 runs without those limits.
 
+The commands a node hands to Alondra with `run_command`, and the tests it has Alondra run with
+`spec_run`, run without those limits too: builds and `git push` need the network and folders outside
+the worktree. The same reviewer decides each of those calls before Alondra gets it, also while the
+node plans. A refused call starts nothing, and the node reads why. The reviewer judges the command,
+not all the code it runs: an approved build can write where the node cannot.
+
 When your organization manages Codex and lists the permission profiles it allows, and Alondra's is
 not among them, the node keeps Codex's sandbox settings instead: the same limits, except that
 `.claude/` and `.mcp.json` can be written.
