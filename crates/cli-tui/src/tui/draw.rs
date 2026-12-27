@@ -427,6 +427,9 @@ fn draw_head(f: &mut Frame, app: &App, area: Rect) {
     {
         left.push(Span::raw(" "));
         left.push(notice);
+    } else if let Some(programs) = app.view_status.as_ref().and_then(|s| s.programs.as_ref()) {
+        left.push(Span::raw(" "));
+        left.push(Span::styled(programs.text.clone(), Style::new().fg(DIM)));
     }
     let lw: usize = left.iter().map(Span::width).sum();
     f.render_widget(Paragraph::new(Line::from(left)), area);
@@ -1014,7 +1017,7 @@ fn draw_mcp_servers(f: &mut Frame, app: &mut App, area: Rect) {
                 vec![Span::styled((*text).to_owned(), Style::new().fg(DIM))], width.saturating_sub(2), vec![Span::raw("  ")], vec![Span::raw("  ")])),
             super::mcp_servers::Entry::Row(row) => {
                 let start = lines.len();
-                lines.extend(super::mcp_servers::row_lines(&screen.shown(row), width, index == screen.sel));
+                lines.extend(super::mcp_servers::row_lines(&screen.shown(row), width, index == screen.sel, screen.detail == Some(super::mcp_servers::Detail::Programs)));
                 if index == screen.sel {
                     selected = (start, lines.len());
                 }

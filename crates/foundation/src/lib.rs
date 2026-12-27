@@ -1,6 +1,7 @@
 #[macro_use]
 pub mod log;
 pub mod principal;
+pub mod program;
 pub mod artifact_digest;
 pub mod blocking_work;
 pub mod changes;

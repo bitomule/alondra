@@ -77,3 +77,4 @@ enum	crates/engine-ports/src/probata_reading.rs::ProbataState	read of what Proba
 file	extensions/all-tests/extension.json	descriptor of the Probata extension alondra spec migrate installs in a project it migrates, compiled in with include_str; not state of the Alondra home
 file	extensions/bazel/extension.json	descriptor of the Probata extension alondra spec migrate installs in a project it migrates, compiled in with include_str; not state of the Alondra home
 file	probata.toml	settings a repository commits for Probata, written by alondra spec migrate; not state of the Alondra home
+enum	crates/daemon-server/src/program_updates.rs::RowState	response projection of the record's offer and step for one row; holds no state of its own

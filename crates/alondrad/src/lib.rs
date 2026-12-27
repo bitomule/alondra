@@ -24,6 +24,7 @@ pub mod engine_opening;
 pub mod host_fixtures;
 
 pub mod assemble;
+mod program_machinery;
 pub mod measure_memory;
 pub mod preflight;
 mod sidecar;

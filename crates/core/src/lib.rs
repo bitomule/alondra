@@ -42,6 +42,7 @@ pub mod worktree_volume;
 pub mod projects_folder;
 pub mod orchestrator;
 pub mod pr;
+pub mod program_updates;
 pub mod requested_form;
 pub mod secret_destination;
 pub mod sessions;
