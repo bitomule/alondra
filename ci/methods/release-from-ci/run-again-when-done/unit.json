@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d1856f18a90d71d169961a5d78798702",
+      "fingerprint": "c067b25539bee98daf1506b3ae753b78",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "Makefile",
-          "digest": "c57ee8c4644725b859ad949321baaff2"
+          "digest": "879f6d4db09a66d9143107183b026f89"
         },
         {
           "role": "implementation",
@@ -49,7 +49,7 @@
         {
           "role": "implementation",
           "id": "deploy/brew/ci-release.py",
-          "digest": "9ba833bfc4cbf7796c2b4641e76b0b9d"
+          "digest": "ce45861b5d4afe39377dac0756d8ae46"
         },
         {
           "role": "implementation",
@@ -69,7 +69,7 @@
         {
           "role": "implementation",
           "id": "deploy/brew/tests/fakes/programs.py",
-          "digest": "12943be83852650ebea6dc2e3be00e9b"
+          "digest": "14e7d5ac0e5b755e8f0692afff063e48"
         },
         {
           "role": "implementation",
@@ -94,17 +94,17 @@
         {
           "role": "implementation",
           "id": "docs/on-your-mac.md#What Alondra does on your Mac > Programs installed and started",
-          "digest": "9b8b66a88a1161f964edf50dc1e2121f"
+          "digest": "252dc56e24598fa1a8ae5fce5f234d60"
         },
         {
           "role": "implementation",
           "id": "docs/releasing.md",
-          "digest": "de208d6b71d48c9d38b26d477afcf655"
+          "digest": "a7af014e82daad4cec32be22beaa3fcd"
         },
         {
           "role": "implementation",
           "id": "tools/BUILD.bazel",
-          "digest": "2a5c57152998ca234967aa84cc7bdcb1"
+          "digest": "5d46f8952c9417314ce2a6c31bd9bf25"
         },
         {
           "role": "implementation",
@@ -134,9 +134,14 @@
         {
           "role": "test",
           "id": "deploy/brew/tests/test_ci_release.py",
-          "digest": "38803e96d9dca266b0fc733fffdc1712"
+          "digest": "e27ce6b61a97f51c7a9f2f866d66a70d"
         }
       ]
+    },
+    {
+      "fingerprint": "d1856f18a90d71d169961a5d78798702",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "9c6b31345cd9dde322164d3391a1d7ae",
@@ -445,11 +450,6 @@
     },
     {
       "fingerprint": "d20dd4196e39f80371834409e6c37fde",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "c5cc5e97e563ea313825dff3a9451ae9",
       "verdict": "met",
       "evidence": []
     }

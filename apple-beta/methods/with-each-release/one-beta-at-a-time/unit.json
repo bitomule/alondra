@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "4cbfda7b037e0a715bf83d0714eada8d",
+      "fingerprint": "971d3f3ff721555492c600f3b8c0a730",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "deploy/brew/tests/fakes/programs.py",
-          "digest": "12943be83852650ebea6dc2e3be00e9b"
+          "digest": "14e7d5ac0e5b755e8f0692afff063e48"
         },
         {
           "role": "implementation",
@@ -57,6 +57,11 @@
           "digest": "8d77206917a2688a935ac9d050f22925"
         }
       ]
+    },
+    {
+      "fingerprint": "4cbfda7b037e0a715bf83d0714eada8d",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "74fdc9b87f7c04dc36838cca85aa912e",
