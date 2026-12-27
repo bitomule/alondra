@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6f7ebb5a681c331931435e6cd87180f3",
+      "fingerprint": "cfd80282163b997bb5023c160164ac8b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "apple/BUILD.bazel",
-          "digest": "64b6bd630c2b5232c8ad82ac1a43b509"
+          "digest": "fd1b0337c60c3e1e7ae280375692e7d5"
         },
         {
           "role": "implementation",
@@ -94,7 +94,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/BUILD.bazel",
-          "digest": "6d6e36ff09e08d642f883afddcb16175"
+          "digest": "a55acc34e738d5bf6d119ce8950b45e2"
         },
         {
           "role": "implementation",
@@ -187,6 +187,11 @@
           "digest": "47622ada51e140b55733128aaf53ae01"
         }
       ]
+    },
+    {
+      "fingerprint": "6f7ebb5a681c331931435e6cd87180f3",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "9966b3e56b0aedd1f05c78e15b893b89",
