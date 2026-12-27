@@ -121,6 +121,7 @@ pub mod notices;
 pub mod public_content;
 pub(crate) mod delivery_captures;
 pub mod push_gate;
+pub mod person_ledger;
 pub mod push_transport;
 pub mod activity_push;
 pub mod push_alerts;

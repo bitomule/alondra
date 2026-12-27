@@ -37,12 +37,13 @@ enough there: it is listed again, and the work is not delivered until a validato
 says why. When the work leaves nothing to judge, no validation opens and its tests are not read.
 
 ## Rules a person judges
-<!-- section: task-flow.person-judgment-overview explains: task-flow.person-judgment, decision:a-person-judgment-is-the-users-answer -->
+<!-- section: task-flow.person-judgment-overview explains: task-flow.person-judgment, decision:alondra-writes-the-users-judgment -->
 
 A rule can ask for a person's judgment, such as how a screen looks. The agent that validates sends
 you a card with the rule and its evidence and two options, it holds or it does not. What you press
-is the verdict and what you write its reason. An agent cannot give that verdict, the delivery waits
-for it, and if the evidence changes later you are asked again.
+is the verdict and what you write its reason. Alondra writes it to the ledger itself; when it cannot,
+it tries again when the agent next asks for validation or delivers. An agent cannot give that
+verdict, the delivery waits for it, and if the evidence changes later you are asked again.
 
 ## Proposing specs
 <!-- section: task-flow.probata-proposals-overview explains: task-flow.probata-proposals -->

@@ -3342,13 +3342,15 @@ fn variant_index(c: &Command) -> usize {
         Command::RecordGithubWait { .. } => 196,
         Command::EndGithubWait { .. } => 197,
         Command::RecordToolsStarted { .. } => 198,
-        Command::SaveSpecEdit { .. } => 199,
-        Command::ApplySpecEdit { .. } => 200,
-        Command::DiscardSpecEdit { .. } => 201,
-        Command::DiscardingSpecEdit { .. } => 202,
+        Command::RunSpecs { .. } => 199,
+        Command::RecordJudgmentLedger { .. } => 200,
+        Command::SaveSpecEdit { .. } => 201,
+        Command::ApplySpecEdit { .. } => 202,
+        Command::DiscardSpecEdit { .. } => 203,
+        Command::DiscardingSpecEdit { .. } => 204,
     }
 }
-const COMMAND_KINDS: usize = 203;
+const COMMAND_KINDS: usize = 205;
 /// Every command kind naming the given ids. The flag marks commands that only
 /// create a fresh entity and therefore may succeed with an unknown id.
 fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
@@ -3572,6 +3574,8 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::ClearMcpSignIn { task_id: ids.task.into(), server: "linear".into() }, false),
         (Command::RecordMcpServers { task_id: ids.task.into(), generation: 1, servers: vec![] }, false),
         (Command::RecordToolsStarted { task_id: ids.task.into(), generation: 1 }, false),
+        (Command::RunSpecs { task_id: ids.task.into(), interaction_id: "specs".into(), component: None, worktree: None }, false),
+        (Command::RecordJudgmentLedger { task_id: ids.task.into(), card: ids.interaction.into(), unwritten: None }, false),
         (Command::RecordMcpSignIn { task_id: ids.task.into(), generation: 1, server: "linear".into(), sign_in: McpSignIn::Connected }, false),
         (Command::CompleteMcpSignIn { task_id: ids.task.into(), server: "linear".into(), state: "s".into() }, false),
         (Command::WaitForMcp { task_id: ids.task.into(), server: "linear".into() }, false),

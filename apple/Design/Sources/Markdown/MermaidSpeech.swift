@@ -1,3 +1,4 @@
+// implements: diagram-marks
 import AlondraMermaid
 import Foundation
 
@@ -41,6 +42,14 @@ public struct MermaidPhrase: Sendable, Equatable {
     public static let copyCode = MermaidPhrase("Copy code")
     static let start = MermaidPhrase("Start")
     static let end = MermaidPhrase("End")
+
+    static func mark(_ mark: ChangeMark) -> MermaidPhrase {
+        switch mark {
+        case .added: MermaidPhrase("new")
+        case .changed: MermaidPhrase("changed")
+        case .removed: MermaidPhrase("removed")
+        }
+    }
 
     static func count(_ kind: MermaidSummary.Kind, _ count: Int) -> MermaidPhrase {
         switch kind {
@@ -89,16 +98,19 @@ public struct MermaidSpeech: Sendable, Equatable {
         func name(_ endpoint: MermaidSummary.Endpoint) -> String {
             switch endpoint {
             case .node(let name): name
+            case .marked(let name, let mark): "\(name), \(words(.mark(mark)))"
             case .start: words(.start)
             case .end: words(.end)
             }
         }
         let connections = summary.connections.map { connection in
             let arrow = "\(name(connection.from)) → \(name(connection.to))"
-            return connection.label.map { "\(arrow), \($0)" } ?? arrow
+            return [arrow, connection.label, connection.mark.map { words(.mark($0)) }]
+                .compactMap { $0 }
+                .joined(separator: ", ")
         }
-        .joined(separator: "; ")
-        value = [summary.description, connections.isEmpty ? nil : connections]
+        let spoken = (connections + summary.unconnected.map(name)).joined(separator: "; ")
+        value = [summary.description, spoken.isEmpty ? nil : spoken]
             .compactMap { $0 }
             .joined(separator: "\n")
     }

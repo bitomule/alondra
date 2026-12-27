@@ -1226,8 +1226,10 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::RecordHostReleased { task_id, .. }
         | Command::RecordCommandsStopped { task_id, .. }
         | Command::RunCommands { task_id, .. }
+        | Command::RunSpecs { task_id, .. }
         | Command::RecordCommandStarted { task_id, .. }
         | Command::RecordCommandEnded { task_id, .. }
+        | Command::RecordJudgmentLedger { task_id, .. }
         | Command::RecordGithubWait { task_id, .. }
         | Command::EndGithubWait { task_id }
         | Command::RecordHostRetaken { task_id, .. }

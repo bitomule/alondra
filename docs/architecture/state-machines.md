@@ -2886,6 +2886,12 @@ decides = "state"
 machine = "M-CARDS-11"
 triggers = "the longest time limit a node may give a command it hands over; a longer one is refused (M-CARDS-11)"
 [[timer]]
+name = "SPEC_RUN_MINUTES"
+where = "crates/domain-rules/src/rules/command_run_rules.rs"
+decides = "state"
+machine = "M-CARDS-11"
+triggers = "the time limit of the `alondra spec run` a node asks for: Alondra stops it then and reports it stopped at its limit (M-CARDS-11)"
+[[timer]]
 name = "DEFAULT_POLL_INTERVAL"
 where = "crates/engine-ports/src/github_reads.rs"
 decides = "pace"

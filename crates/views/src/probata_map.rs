@@ -6,7 +6,7 @@
 use super::{
     spec_diff,
     spec_edit,
-    spec_map,
+    spec_map::{self, dependency_edges, flowchart, Dependency},
     spec_requests::Requests,
     spec_sheet::picture,
     text::{t, tf},
@@ -16,7 +16,7 @@ use super::{
 use alondra_domain_model::{ProbataFile, ProbataMap, SpecContent, Task};
 use alondra_view_model::MAP_BYTES;
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 pub(super) struct Origin<'a> {
     pub map: &'a ProbataMap,
@@ -172,6 +172,24 @@ struct Builder<'a> {
     reads: HashMap<&'a str, &'a Value>,
 }
 
+/// The dependencies of a component Probata gives as changing them, none otherwise.
+// implements: diagram-marks
+fn changed_dependencies(component: &Value) -> Vec<Dependency> {
+    let owned = |value: &Value| texts(value).into_iter().map(str::to_owned).collect::<Vec<_>>();
+    let now = owned(&component["depends"]);
+    let (before, now) = match component["change"].as_str() {
+        Some("removed") => (now, vec![]),
+        Some("new") => (vec![], now),
+        _ if component["was"]["depends"].is_array() => (owned(&component["was"]["depends"]), now),
+        _ => return vec![],
+    };
+    let same = before.iter().all(|to| now.contains(to)) && now.iter().all(|to| before.contains(to));
+    if same {
+        return vec![];
+    }
+    dependency_edges(component["id"].as_str().unwrap_or_default(), Some(&before), &now)
+}
+
 impl<'a> Builder<'a> {
     fn new(map: &'a ProbataMap, lang: Lang, short: bool) -> Self {
         let rules: Vec<&Value> = map.rules().collect();
@@ -297,8 +315,15 @@ impl<'a> Builder<'a> {
             let lines = components.iter().map(|id| MapLine { text: id.clone(), detail: None, mark: Some(self.component_mark(id)), state: None, node: Some(format!("component:{id}")) }).collect();
             summary.blocks.push(MapBlock::Lines { label: Some(t!(lang, "Components", "Componentes").into()), lines });
         }
+        let edges: Vec<Dependency> = self.map.views["components"].as_array().into_iter().flatten().flat_map(changed_dependencies).collect();
+        summary.blocks.extend(self.dependencies(&edges));
         summary.actions = actions;
         summary
+    }
+
+    fn dependencies(&self, edges: &[Dependency]) -> Option<MapBlock> {
+        let lang = self.lang;
+        (!edges.is_empty()).then(|| MapBlock::Diagram { title: t!(lang, "Dependencies", "Dependencias").into(), code: flowchart(edges, &BTreeSet::new()), mark: None })
     }
 
     fn component_view(&self, id: &str) -> &Value {
@@ -315,6 +340,7 @@ impl<'a> Builder<'a> {
         if !depends.is_empty() {
             component.blocks.push(MapBlock::Facts { items: vec![MapFact { label: t!(lang, "Depends on", "Depende de").into(), value: depends.join(", "), mark: None, node: None }] });
         }
+        component.blocks.extend(self.dependencies(&changed_dependencies(found)));
         let specs: Vec<&Value> = self.rules.iter().copied().filter(|rule| rule["component"] == id && rule["parent"].is_null()).collect();
         if !specs.is_empty() {
             let lines = specs.iter().map(|spec| self.line(spec)).collect();

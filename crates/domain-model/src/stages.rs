@@ -75,6 +75,7 @@ pub enum RoleTool {
     RecordValidation,
     EndValidation,
     TaskContext,
+    SpecRun,
 }
 
 impl RoleTool {
@@ -94,6 +95,7 @@ impl RoleTool {
             Self::RecordValidation => "record_validation",
             Self::EndValidation => "end_validation",
             Self::TaskContext => "task_context",
+            Self::SpecRun => "spec_run",
         }
     }
 }
