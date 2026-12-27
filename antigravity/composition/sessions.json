@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "98a83e49a1e16b368568b4e0f0698189",
+      "fingerprint": "b4b6c706e03840579d4120030a6ccbe6",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "antigravity/sessions/a-large-task-starts-after-agy-forgot",
-          "digest": "777d439a45601d1f1e536248b52884d63b0859ffdda9b5ae306df622083880c0"
+          "digest": "f8aa55aedb46d4878c546657968d5e042c9fe793a94966d0a082abead3223451"
         },
         {
           "role": "child",
@@ -97,6 +97,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "98a83e49a1e16b368568b4e0f0698189",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "47974b17fdb21cf5537f071f2de72c15",
