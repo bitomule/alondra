@@ -28,6 +28,7 @@ final class ReconnectReadsTests: XCTestCase {
         try await wait(for: "h1", in: &queue)
         try await wait(for: "h1", in: &badge)
         try await wait(for: "a1", in: &card)
+        await mac.holding()
         await mac.forgetReads()
 
         await session.reconnect()
@@ -35,6 +36,8 @@ final class ReconnectReadsTests: XCTestCase {
 
         let whenNothingChanged = await mac.reads
         XCTAssertEqual(whenNothingChanged, [], "nothing changed on the Mac while the phone was away")
+        let questions = await mac.questionsAnsweredAtOnce
+        XCTAssertEqual(questions, 1, "coming back is one question")
         await mac.change("home", to: "h2")
         try await wait(for: "h2", in: &queue)
         try await wait(for: "h2", in: &badge)
@@ -119,17 +122,21 @@ private actor CountingMac: ViewTransport {
     private var waitingForRefusals: (count: Int, continuation: CheckedContinuation<Void, Never>)?
     private var versions: [String: String]
     private var held: [UUID: AsyncStream<Void>.Continuation] = [:]
-    private var answeredAtOnce = false
+    private(set) var questionsAnsweredAtOnce = 0
+    private var answeredAtOnce: Bool { questionsAnsweredAtOnce > 0 }
     private var waitingForHold: CheckedContinuation<Void, Never>?
     private var waitingForAnyHold: CheckedContinuation<Void, Never>?
 
     init(_ versions: [String: String]) { self.versions = versions }
 
-    func forgetReads() { reads = [] }
+    func forgetReads() {
+        reads = []
+        questionsAnsweredAtOnce = 0
+    }
 
     func goBack(to version: Older) {
         older = version
-        answeredAtOnce = false
+        questionsAnsweredAtOnce = 0
         versions = versions.mapValues { "older-\($0)" }
     }
 
@@ -181,7 +188,7 @@ private actor CountingMac: ViewTransport {
                       capabilities: [String]) async throws -> ViewFeed {
         if refusesPolls { try refuse() }
         try hear(capabilities)
-        if wait == 0 { answeredAtOnce = true }
+        if wait == 0 { questionsAnsweredAtOnce += 1 }
         if wait > 0, stale(views).isEmpty { try await hold() }
         let names = stale(views).map { "\"\($0)\"" }.joined(separator: ",")
         let json = """
