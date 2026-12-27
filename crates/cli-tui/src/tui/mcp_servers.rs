@@ -488,8 +488,8 @@ fn badge(row: &Row) -> Option<Span<'static>> {
 }
 
 /// A server's name and how it is, what it says of it, its buttons when selected, and below it what
-/// a check found, indented.
-pub fn row_lines(row: &Row, width: usize, selected: bool) -> Vec<Line<'static>> {
+/// a check found, indented. With `always_buttons` a row not selected names its buttons too.
+pub fn row_lines(row: &Row, width: usize, selected: bool, always_buttons: bool) -> Vec<Line<'static>> {
     let bar = selection_bar(selected);
     let text_width = width.saturating_sub(2);
     let lead = vec![bar.clone(), Span::raw(" ")];
@@ -517,6 +517,9 @@ pub fn row_lines(row: &Row, width: usize, selected: bool) -> Vec<Line<'static>> 
         if !buttons.is_empty() {
             lines.extend(super::md::wrap(buttons, text_width, lead.clone(), lead));
         }
+    } else if always_buttons && !actions(row).is_empty() {
+        let labels: Vec<&str> = actions(row).into_iter().map(|action| button_label(row, action)).collect();
+        lines.extend(super::md::wrap(vec![Span::styled(labels.join("   "), Style::new().fg(crate::tui::palette::DIM))], text_width, lead.clone(), lead));
     }
     if selected {
         for action in row.actions.iter().filter(|action| !action.enabled) { if let Some(reason) = &action.disabled_reason {

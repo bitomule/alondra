@@ -19,6 +19,11 @@ pub struct ProgramRow {
     pub text: String,
     pub notes: Vec<String>,
     pub action: Option<ProgramAction>,
+    /// The versions `text` does not name.
+    #[serde(default)]
+    pub versions: Option<String>,
+    #[serde(default)]
+    pub finished_minutes_ago: Option<i64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

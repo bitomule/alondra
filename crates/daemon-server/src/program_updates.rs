@@ -147,6 +147,11 @@ pub struct ProgramStatus {
     /// How the last update ended.
     pub outcome: Option<Outcome>,
     pub finished_at: Option<Millis>,
+    #[serde(skip)]
+    pub versions: Option<String>,
+    /// When the end `text` tells of happened.
+    #[serde(skip)]
+    pub said_at: Option<Millis>,
 }
 
 #[derive(Debug, Serialize)]
@@ -525,6 +530,8 @@ impl Programs {
                 },
                 outcome: entry.and_then(|entry| entry.last.as_ref()).map(|last| last.outcome.clone()),
                 finished_at: entry.and_then(|entry| entry.last.as_ref()).map(|last| last.at),
+                versions: row.versions,
+                said_at: row.finished_at,
             }
         }).collect();
         let checked_at = record.programs.values().filter_map(|entry| entry.checked_at).max();
@@ -561,6 +568,8 @@ impl Programs {
                 program: row.program,
                 text: row.text,
                 notes: row.notes,
+                versions: row.versions,
+                finished_minutes_ago: row.said_at.map(|at| (now - at).max(0) / 60_000),
                 action: match row.action {
                     Some("update") => Some(ProgramAction::Update),
                     Some(_) => Some(ProgramAction::Cancel),

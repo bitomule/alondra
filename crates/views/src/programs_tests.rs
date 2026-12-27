@@ -17,7 +17,7 @@ fn rows(view: &View) -> Vec<&Row> {
 }
 
 fn codex(text: &str, action: Option<ProgramAction>) -> ProgramRow {
-    ProgramRow { program: Program::Codex, text: text.into(), notes: vec!["The last check failed: there is no network".into()], action }
+    ProgramRow { program: Program::Codex, text: text.into(), notes: vec!["The last check failed: there is no network".into()], action, versions: None, finished_minutes_ago: None }
 }
 
 #[test]

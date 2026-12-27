@@ -338,20 +338,25 @@ async fn an_install_alondra_does_not_know_is_left_to_the_user() {
     assert!(fixture.releases.asked.lock().unwrap().is_empty());
     let shown = row(&service, Program::Codex, Lang::En);
     assert_eq!((shown.state, shown.action), (RowState::UnknownInstall, None));
-    assert!(shown.text.contains("does not know how it was installed"), "{}", shown.text);
+    assert_eq!(shown.text, "Alondra does not know how it was installed: update it where you installed it");
     assert_eq!(service.press(Program::Codex, T0), Pressed::NothingToInstall);
 }
 
 // spec: program-updates/versions/cannot-know-the-newest [unit]
 #[tokio::test]
 async fn a_check_that_fails_keeps_the_last_version_known() {
-    for error in [CheckError::NoNetwork, CheckError::Server(500), CheckError::NoVersion, CheckError::TooLarge] {
+    for (error, reason) in [
+        (CheckError::NoNetwork, "there is no network"),
+        (CheckError::Server(500), "the server answered 500"),
+        (CheckError::NoVersion, "the answer holds no version"),
+        (CheckError::TooLarge, "the answer is over 1 MiB"),
+    ] {
         let (fixture, service) = codex_offered(CODEX_CASK).await;
         fixture.releases.says(Program::Codex, Err(error));
         service.check(T0 + MINUTE).await;
         let shown = row(&service, Program::Codex, Lang::En);
         assert_eq!((shown.available.as_deref(), shown.action), (Some("0.180.0"), Some("update")));
-        assert!(shown.notes.iter().any(|note| note.starts_with("The last check failed: ")), "{:?}", shown.notes);
+        assert_eq!(shown.notes, [format!("The last check failed: {reason}")]);
 
         let fixture = Fixture::with(Program::Codex, CODEX_CASK, "0.163.0");
         fixture.releases.says(Program::Codex, Err(error));
@@ -373,6 +378,9 @@ async fn a_program_updated_by_hand_stops_being_offered() {
             "task" => service.advance(T0 + MINUTE).await,
             "check" => service.check(T0 + MINUTE).await,
             _ => {}
+        }
+        if moment != "screen" {
+            assert_eq!(service.line(Lang::En), None, "{moment}");
         }
         let status = service.status(Lang::En, T0 + MINUTE);
         assert_eq!((status.programs[0].state, status.programs[0].version.as_str()), (RowState::UpToDate, "0.180.0"), "{moment}");
@@ -632,8 +640,12 @@ async fn an_update_ends_by_asking_the_program_and_reads_the_models_again() {
     fixture.engine.updated.notified().await;
     let shown = row(&service, Program::Codex, Lang::En);
     assert_eq!(shown.text, "Updated from 0.163.0 to 0.180.1");
-    assert!(shown.finished_at.is_some());
-    assert_eq!(row(&service, Program::Codex, Lang::Es).text, "Actualizado de la 0.163.0 a la 0.180.1");
+    let later = shown.finished_at.unwrap() + 12 * MINUTE;
+    for (lang, said, when) in [(Lang::En, "Updated from 0.163.0 to 0.180.1", "12 min ago"), (Lang::Es, "Actualizado de la 0.163.0 a la 0.180.1", "hace 12 min")] {
+        let built = screen_row(&screen(&service, lang, later), "codex");
+        assert_eq!(built.subtitle.as_deref(), Some(said));
+        assert_eq!(built.badges.iter().map(|badge| badge.text.as_str()).collect::<Vec<_>>(), [when]);
+    }
     assert!(!fixture.held());
     assert_eq!(*fixture.engine.read_again.lock().unwrap(), [Program::Codex]);
 }

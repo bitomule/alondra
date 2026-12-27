@@ -3,6 +3,7 @@
 use super::{known_problem, CheckError, Next, Offer, Outcome, Program, Record};
 use crate::model_catalog::Catalog;
 use crate::text::{t, tf, Lang};
+use crate::Millis;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -18,6 +19,10 @@ pub struct Row {
     /// The installed version's known problem and why the last check failed.
     pub notes: Vec<String>,
     pub action: Option<Action>,
+    /// The versions `text` does not name: the installed one and the one offered or being installed.
+    pub versions: Option<String>,
+    /// When the update `text` tells the end of ended.
+    pub finished_at: Option<Millis>,
 }
 
 /// The row of an installed program. `next` is what [`Record::next`] says of it right now.
@@ -27,7 +32,20 @@ pub fn row(record: &Record, program: Program, installed: &str, known_install: bo
     if known_install && let Some(error) = entry.and_then(|entry| entry.error) {
         notes.push(check_failed(error, lang));
     }
-    let row = |text: String, action| Row { program, version: installed.to_owned(), text, notes: notes.clone(), action };
+    let to = match record.under_way(program) {
+        Some(update) => update.to.clone(),
+        None => match record.offer(program, installed, catalog) {
+            Offer::Available { version, .. } if known_install => Some(version),
+            _ => None,
+        },
+    };
+    let row = |text: String, action| {
+        let versions = match &to {
+            Some(to) if !text.contains(to.as_str()) => Some(format!("{installed} → {to}")),
+            _ => (!installed.is_empty() && !text.contains(installed)).then(|| installed.to_owned()),
+        };
+        Row { program, version: installed.to_owned(), text, notes: notes.clone(), action, versions, finished_at: None }
+    };
     match next {
         Next::Turns(turns) => return row(updates_when_turns_end(turns, lang), Some(Action::Cancel)),
         Next::AfterProgram(other) => {
@@ -47,12 +65,13 @@ pub fn row(record: &Record, program: Program, installed: &str, known_install: bo
     {
         let newer_offer = matches!(&offered, Offer::Available { version, .. } if entry.failed.as_ref() != Some(version));
         let said = outcome_text(program, &last.outcome, lang);
+        let ended = |text, action| Row { finished_at: Some(last.at), ..row(text, action) };
         match &last.outcome {
-            Outcome::Updated { .. } if !matches!(offered, Offer::Available { .. } | Offer::Failing { .. }) => return row(said, update),
-            Outcome::AnotherWindow => return row(said, update),
-            Outcome::NoAnswer => return row(said, update),
+            Outcome::Updated { .. } if !matches!(offered, Offer::Available { .. } | Offer::Failing { .. }) => return ended(said, update),
+            Outcome::AnotherWindow => return ended(said, update),
+            Outcome::NoAnswer => return ended(said, update),
             Outcome::Unchanged { .. } | Outcome::UpdaterFailed { .. } | Outcome::TimedOut | Outcome::CutOff if !newer_offer => {
-                return row(format!("{installed} · {said}"), update);
+                return ended(format!("{installed} · {said}"), update);
             }
             _ => {}
         }

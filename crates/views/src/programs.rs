@@ -38,6 +38,11 @@ fn program_items(context: &RenderContext<'_>, shown: &ProgramRow) -> Vec<Item> {
         };
         row.actions.extend(common::action(verb, id, context.domain.revision, label, style));
     }
+    let ended = shown.finished_minutes_ago.map(|minutes| super::model_prices::ago(minutes, lang));
+    let aside: Vec<String> = shown.versions.iter().cloned().chain(ended).collect();
+    if !aside.is_empty() {
+        row.badges.push(Label { text: aside.join(" · "), tone: Tone::Neutral, elapsed: None });
+    }
     let mut items = vec![Item::Row(row)];
     items.extend(shown.notes.iter().map(|note| notice(note.clone(), Tone::Warning)));
     items

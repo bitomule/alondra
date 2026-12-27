@@ -280,6 +280,8 @@ fn programs_view() -> ViewDocument {
                 text: "0.163.0 · 0.180.0 available".into(),
                 notes: vec![],
                 action: Some(ProgramAction::Update),
+                versions: None,
+                finished_minutes_ago: None,
             }],
             ..Default::default()
         }),
@@ -290,6 +292,18 @@ fn programs_view() -> ViewDocument {
         transport: alondra_view_model::Transport::Loopback, cursor: "", rendered_at: "",
     }).unwrap();
     serde_json::from_value(serde_json::to_value(view).unwrap()).unwrap()
+}
+
+#[test]
+fn a_program_row_names_its_button_without_being_selected() {
+    let mut app = english();
+    let screen = app.mcp_servers.as_mut().unwrap();
+    screen.sel = screen.rows().iter().position(|row| row.id == "programs").expect("Settings leads to Programs");
+    press(&mut app, KeyCode::Enter);
+    arrives(&mut app, "programs", programs_view());
+    press(&mut app, KeyCode::Char('j'));
+    let shown = drawn(&mut app);
+    assert!(!shown.contains("1 Update") && shown.lines().any(|line| line.trim_matches(|c: char| !c.is_alphanumeric()) == "Update"), "{shown}");
 }
 
 // spec: settings-screen/programs/instant-answer [unit]

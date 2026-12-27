@@ -4,7 +4,7 @@
   "view": "programs",
   "key": "programs",
   "client": "mac",
-  "version": "vfce685b53d272baf",
+  "version": "v3d77f9278434c4e0",
   "cursor": "cursor-1",
   "title": "Programs",
   "summary": "Codex 0.180.0 available",
@@ -80,6 +80,12 @@
           "icon": "machine",
           "title": "Claude Code",
           "subtitle": "Updated from 2.1.350 to 2.1.358",
+          "badges": [
+            {
+              "text": "3 min ago",
+              "tone": "neutral"
+            }
+          ],
           "depth": 0,
           "struck": false
         },
@@ -118,6 +124,12 @@
           "icon": "machine",
           "title": "Antigravity",
           "subtitle": "Updates when 1 turn ends",
+          "badges": [
+            {
+              "text": "1.6.2 → 1.6.4",
+              "tone": "neutral"
+            }
+          ],
           "depth": 0,
           "struck": false,
           "actions": [

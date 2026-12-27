@@ -1017,7 +1017,7 @@ fn draw_mcp_servers(f: &mut Frame, app: &mut App, area: Rect) {
                 vec![Span::styled((*text).to_owned(), Style::new().fg(DIM))], width.saturating_sub(2), vec![Span::raw("  ")], vec![Span::raw("  ")])),
             super::mcp_servers::Entry::Row(row) => {
                 let start = lines.len();
-                lines.extend(super::mcp_servers::row_lines(&screen.shown(row), width, index == screen.sel));
+                lines.extend(super::mcp_servers::row_lines(&screen.shown(row), width, index == screen.sel, screen.detail == Some(super::mcp_servers::Detail::Programs)));
                 if index == screen.sel {
                     selected = (start, lines.len());
                 }
