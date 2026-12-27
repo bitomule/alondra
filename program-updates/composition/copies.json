@@ -1,0 +1,67 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "46acde3d91cf2755b4d80a5d7502fb49",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "program-updates/copies/doctor-says-which-copy",
+          "digest": "10903c4291800df4e164997d84affde37e1d954fb2e828a70c32f79cf401e08d"
+        },
+        {
+          "role": "child",
+          "id": "program-updates/copies/doctor-warns-of-another-version",
+          "digest": "d9fd369569757e3b6fa025754d84c35cc9f1826d842418661fa525e7893c6a56"
+        },
+        {
+          "role": "child",
+          "id": "program-updates/copies/minimum-is-not-up-to-date",
+          "digest": "1a9659b9f10ddc549757aacf17ff9f223f22d935b5563304d3602c253fa6f3c4"
+        },
+        {
+          "role": "child",
+          "id": "program-updates/copies/not-another-copy",
+          "digest": "b0533085b8699a309f4ba45d763ded4d1d7886428c6c4a2519dcd6abdcb10fde"
+        },
+        {
+          "role": "child",
+          "id": "program-updates/copies/only-the-terminal-has-it",
+          "digest": "5a1e8517b55415d7df1cb89c732f4f71bb33fbf07b888377d1f6768a8d8f2ca0"
+        },
+        {
+          "role": "child",
+          "id": "program-updates/copies/settings-says-nothing",
+          "digest": "a86e60b24d8736b082261522f099a6b78c3a608fe5381bb0d5f87e068224ca36"
+        },
+        {
+          "role": "child",
+          "id": "program-updates/copies/several-copies",
+          "digest": "d12de75a74dcc2d9c8ed21a43a443e1f35be38351cc67bbfabe16fcc92ab81c0"
+        },
+        {
+          "role": "child",
+          "id": "program-updates/copies/the-same-copy-everywhere",
+          "digest": "29d1fe1dbb1fa22125d9d811abc2721f283855762bdda8ef09e75262779458ef"
+        },
+        {
+          "role": "child",
+          "id": "program-updates/copies/unknown-newest-is-not-up-to-date",
+          "digest": "de4e742674a6a6635d17a0ca63d758c7b35d91d2a99de11aa8b628d185e8c4cd"
+        },
+        {
+          "role": "child",
+          "id": "program-updates/copies/where-copies-are-looked-for",
+          "digest": "01b4bc5324a714a0273da4b3097ada2c88e58464b5b17c5c2bca0725cc722f69"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
