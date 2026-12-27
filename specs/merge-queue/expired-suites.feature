@@ -9,8 +9,9 @@ Feature: Alondra runs the tests that bringing a pull request up to date expired
   holds the results. When the results do not reach "origin", Alondra shares them again without
   running the tests again, and after 6 tries the pull request goes back to the node. A test that
   fails, runs out of time or cannot be run goes back to the node saying why. The time limit is the
-  one "specs/probata.toml" gives the runner of the test; the queue adds none of its own. A
-  judgment or a composition that expired goes back to the node after the tests ran, because someone
+  one "specs/probata.toml" gives the runner of the test; the queue adds none of its own. The
+  worktree stays while they run, and one released while the task waited is made again to run them;
+  without a worktree the tests cannot be run. A judgment or a composition that expired goes back to the node after the tests ran, because someone
   has to judge it. Alondra runs the tests of one pull request at a time and never creates a task.
 
   Background:
@@ -55,6 +56,22 @@ Feature: Alondra runs the tests that bringing a pull request up to date expired
     When Alondra looks at pull request 7 to merge it
     Then pull request 7 is not merged
     And the node is told that the tests of the method "unit" could not be run, naming that program
+
+  @id:released-worktree-is-made-again-to-run-them @unit
+  Scenario: A worktree released before its expired tests ran is made again to run them
+    Given the worktree of "t1" was released while idle after pull request 7 was brought up to date
+    And the test of "billing/refund-in-part [unit]" passes at "H"
+    When Alondra looks at pull request 7 to merge it
+    Then the worktree of "t1" exists again at the same path before the test runs in it
+    And pull request 7 is merged at "H" only after "origin" holds that pass
+    And the node got no message
+
+  @id:no-worktree-goes-back @unit
+  Scenario: Expired tests with no worktree to run in go back to the node
+    Given the worktree of "t1" was released while idle after pull request 7 was brought up to date, and it cannot be made again
+    When Alondra looks at pull request 7 to merge it
+    Then pull request 7 is not merged
+    And the node is told that the tests could not be run because the task has no worktree
 
   @id:expired-judgment-goes-back @unit
   Scenario Outline: What someone has to judge goes back to the node after the tests ran

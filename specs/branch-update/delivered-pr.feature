@@ -17,7 +17,9 @@ Feature: An accepted pull request that conflicts only in derived files is brough
   the one below merges it is rebased onto the default branch, as `branch-update.stacked-pr` says.
   One that targets a branch other than the repository's default and stacks on nothing is left as
   before for now. Merging does not resolve a conflict of those two, so it is the node's even when
-  only derived files conflict, and the user cannot accept them while they have it. What cannot be
+  only derived files conflict, and the user cannot accept them while they have it. The same holds
+  while the task's worktree has uncommitted changes, is at another commit or is gone without Alondra
+  having released it, because Alondra does not update a branch from there. What cannot be
   read is never guessed: a conflict stays the node's while GitHub does not say which branch is the
   default, an update stays as it is while the remote does not say where the branch is, and what
   GitHub said about a base the pull request no longer has is left out. Some scenario
@@ -88,6 +90,21 @@ Feature: An accepted pull request that conflicts only in derived files is brough
     Then the presentation is refused with "pr_conflicts", and a delivery already presented goes back to the node with the conflict
     And until then its merge button is disabled because of the conflicts
     And no update is recorded and the remote branch is where the node pushed it
+
+  @id:unusable-worktree-keeps-the-conflict @unit
+  Scenario Outline: A conflict is the node's while the task's worktree cannot be used to update the branch
+    Given the user has not decided on the delivery
+    And GitHub says that pull request 7 conflicts with "main", and only derived files conflict
+    And <worktree>
+    When Alondra reads whether pull request 7 merges
+    Then it keeps the conflict, and the merge button is disabled because of it
+    And the remote branch and the files of the worktree stay as they were
+
+    Examples:
+      | worktree                                                                      |
+      | the worktree of "t1" has the uncommitted file "notes.md"                      |
+      | the worktree of "t1" is at a commit other than the head of pull request 7     |
+      | the folder of the worktree of "t1" is gone and Alondra did not release it     |
 
   @id:unknown-default-branch-keeps-the-conflict @unit
   Scenario: A conflict is the node's while GitHub does not say which branch is the default
