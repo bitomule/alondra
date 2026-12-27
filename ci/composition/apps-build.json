@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "325ef04031a3709fb335d2ab9d4fd2df",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "ci/apps-build/a-change-that-leaves-an-app-without-compiling-does-not-pass",
+          "digest": "0d5cce72a691b82667ecb18c71f5a9e8ddd221edde198e302fd0268f205cbf58"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
