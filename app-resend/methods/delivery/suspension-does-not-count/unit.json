@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "5d0ef2666684286a05462dbedb6fd3d5",
+      "fingerprint": "97c168f7681e7e055150a2416dc3301b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "apple/Data/Feed/Sources/FeedSession.swift",
-          "digest": "bb93816a81088736f66c619ce3402069"
+          "digest": "a940da243f9c0bf54278ce881a9a792b"
         },
         {
           "role": "implementation",
@@ -179,7 +179,7 @@
         {
           "role": "implementation",
           "id": "apple/Features/Sources/Shared/ScreenFeature.swift",
-          "digest": "1cf08e2730e04bace7662e2ef13fc254"
+          "digest": "1f69cf2ccf51b1f7e96820f06ccef8ae"
         },
         {
           "role": "implementation",
@@ -204,7 +204,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/ViewsShipping/AppScene.swift",
-          "digest": "f852081d240d87bd655024c05b45de67"
+          "digest": "c00902e0adbf9b8bc2d40dc3beaa1f4a"
         },
         {
           "role": "implementation",
@@ -220,6 +220,11 @@
           "role": "implementation",
           "id": "apple/macOS/ViewsShipping/MacServiceRoot.swift",
           "digest": "f34dcdc4886b58e9faf2e2db9273bec3"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/app_requests.rs",
+          "digest": "cd6790b62f15929f92f152e0389f6884"
         },
         {
           "role": "meaning",
@@ -242,6 +247,11 @@
           "digest": "852edbcd645599ff1444e6c815a5c969"
         }
       ]
+    },
+    {
+      "fingerprint": "5d0ef2666684286a05462dbedb6fd3d5",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "09923e5fac5c3dc9bd5e78b91043ee16",

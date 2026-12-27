@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "41b4602d1f53241fac6289f486239386",
+      "fingerprint": "555aacf34be8fc95fb7696d1784ad749",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,12 +24,12 @@
         {
           "role": "implementation",
           "id": "apple/Data/Feed/Sources/FeedSession.swift",
-          "digest": "bb93816a81088736f66c619ce3402069"
+          "digest": "a940da243f9c0bf54278ce881a9a792b"
         },
         {
           "role": "implementation",
           "id": "apple/Data/Feed/Sources/ViewObservation.swift",
-          "digest": "fb3b05868fe5dec5a8498008907cb4e1"
+          "digest": "05e4b30d133a873bd54d8eaf177317b3"
         },
         {
           "role": "implementation",
@@ -89,12 +89,12 @@
         {
           "role": "implementation",
           "id": "apple/Features/Sources/Triage/TriageFeature.swift",
-          "digest": "95b8f8cb1a577c997acd4b29ad418a73"
+          "digest": "2ca20e090c2a1325e9e3ff96d035ffdb"
         },
         {
           "role": "implementation",
           "id": "apple/Features/Sources/Workspace/AppFeature.swift",
-          "digest": "72fcb0404923dd1de54df3bdf20920f3"
+          "digest": "e7e62d602f7e70b750bc69f739fd1565"
         },
         {
           "role": "implementation",
@@ -169,7 +169,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/Tasks/TasksView.swift",
-          "digest": "0bf58af0dbcf8d9d2019526cc7ea6282"
+          "digest": "558c83d2edd94ae501f7412e77682eb6"
         },
         {
           "role": "implementation",
@@ -194,7 +194,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/ViewsShipping/AppScene.swift",
-          "digest": "f852081d240d87bd655024c05b45de67"
+          "digest": "c00902e0adbf9b8bc2d40dc3beaa1f4a"
         },
         {
           "role": "implementation",
@@ -227,6 +227,11 @@
           "digest": "9fef0bf4b7a8d0caaf008fd58f5c8010"
         }
       ]
+    },
+    {
+      "fingerprint": "41b4602d1f53241fac6289f486239386",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "72115f468f6ab46b015d2ef5e04bfc48",
