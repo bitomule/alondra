@@ -12,8 +12,10 @@ Feature: Nodes run on Antigravity accounts
   agy starts it. A turn that ends without that notice means agy does not run
   Alondra's tools there (an organization can block them), so the node could
   never deliver: its task stops on a card and the account takes no more nodes
-  until the user tries again. These scenarios run the release's
-  Antigravity host on the fake agy of the host's own tests.
+  until the user tries again. The daemon's side of these scenarios
+  runs on a fake Antigravity host inside the test. What agy receives is
+  checked in the host's own session code, on the fake agy of the host's
+  tests. The host contract keeps the fake host equal to the real one.
 
   @id:turn-through-host-and-agy @unit
   Scenario: A node on the default Google account runs its turn through the host and agy
