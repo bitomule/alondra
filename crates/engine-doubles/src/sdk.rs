@@ -180,9 +180,6 @@ impl SdkEngine for Engine {
         whole_engine("user_closed")
     }
 
-    fn session_ended(&self, _: &dyn Runtime, _: &AgentId) -> anyhow::Result<()> {
-        whole_engine("session_ended")
-    }
 
     fn feed(&self, _: &dyn Runtime, provider: Provider, agent: &AgentId, observation: &OrderedObservation) {
         self.asked("feed").fed.push((provider, agent.clone(), observation.clone()));

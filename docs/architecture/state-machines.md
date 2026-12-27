@@ -2861,6 +2861,12 @@ decides = "state"
 machine = "M-GH-15"
 triggers = "the longest hold after repeated GitHub rate limits that name no time (M-GH-15)"
 [[timer]]
+name = "SPEC_RUN_MINUTES"
+where = "crates/domain-rules/src/rules/command_run_rules.rs"
+decides = "state"
+machine = "M-CARDS-11"
+triggers = "the time limit of the spec run a validator or node asks Alondra for: Alondra stops it then and reports it stopped at its limit (M-CARDS-11)"
+[[timer]]
 name = "DEFAULT_MINUTES"
 where = "crates/domain-model/src/command_runs.rs"
 decides = "state"

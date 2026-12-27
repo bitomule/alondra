@@ -2,6 +2,7 @@
 """The tests //... leaves out are the ones listed beside this test."""
 import os
 from pathlib import Path
+import re
 import unittest
 
 ROOT = Path(os.environ["TEST_SRCDIR"]) / os.environ["TEST_WORKSPACE"]
