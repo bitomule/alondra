@@ -40,7 +40,8 @@ Feature: The user judges the rules that ask for a person
   Scenario Outline: Alondra writes the answer to the ledger
     Given the user's card that judges "billing/refund-screen [look]", and the task's worktree at "c1"
     When the user presses "<option>" and writes "The total is cut"
-    Then "billing/methods/refund-screen/look.json" in "refs/probata/ledger", here and in "origin", holds "<verdict>" at the fingerprint the card showed, judged by "person" with the reasoning "The total is cut"
+    Then "billing/methods/refund-screen/look.json" in "refs/probata/ledger", here and in "origin", holds "<verdict>" at the fingerprint the card showed
+    And ".probata/runs/judgements.jsonl" of that worktree holds the same verdict and fingerprint, judged by "person" with the reasoning "The total is cut"
     And the agent made no call for it
 
     Examples:
