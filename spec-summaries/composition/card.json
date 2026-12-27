@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "42eebceed7c752ed04368b2f254f244f",
+      "fingerprint": "a3a8f3b5f8640015e61f42335c4be6cc",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "child",
           "id": "spec-summaries/card/plan-card",
-          "digest": "4ebc479b12cdbebc76b0923d4bbec25f7b31941594b08fc5359db39416fc5901"
+          "digest": "3580ee83bfd7cddfcb7ff205625c4a846b18f48014899c66bf1a0da40bd0604a"
         },
         {
           "role": "child",
@@ -52,6 +52,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "42eebceed7c752ed04368b2f254f244f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f492a95a0b7a6a6560e4ac0e59343ce9",
