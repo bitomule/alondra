@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "42142d244e271157fe93142cf6c2e778",
+      "fingerprint": "4c388f530dc1341cdb4e339d1db4e850",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,12 +24,12 @@
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/mcp_servers.rs",
-          "digest": "2624e68a1dc193f4a478610ad7aa4e95"
+          "digest": "7e80a57eb314ec7aa6bf77f34d5ac071"
         },
         {
           "role": "implementation",
           "id": "crates/view-model/src/programs.rs",
-          "digest": "8ac0086ce834459a852aeefef6705b34"
+          "digest": "785a459b805358129ce31a30d4ab276d"
         },
         {
           "role": "implementation",
@@ -39,12 +39,12 @@
         {
           "role": "implementation",
           "id": "crates/views/src/programs.rs",
-          "digest": "a4f3c9a364c57a9cc8f031f360c9980d"
+          "digest": "9b79f2eb7575264de8c8334460ca35a1"
         },
         {
           "role": "implementation",
           "id": "crates/views/src/programs_tests.rs",
-          "digest": "adc486121be768bfc4180d44a9e62365"
+          "digest": "121e5e063b5c37454e1683b7e6c075b1"
         },
         {
           "role": "meaning",
@@ -64,9 +64,14 @@
         {
           "role": "test",
           "id": "crates/daemon-server/src/program_updates_tests.rs",
-          "digest": "2889090ff362dcad609620dd4582dfa3"
+          "digest": "e1264f24483e41a6d58fa2353519cdfa"
         }
       ]
+    },
+    {
+      "fingerprint": "42142d244e271157fe93142cf6c2e778",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }

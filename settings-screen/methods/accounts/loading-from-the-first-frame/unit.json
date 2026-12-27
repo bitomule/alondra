@@ -2,19 +2,49 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6bfa2999d23f671c629c6deb190c12d5",
+      "fingerprint": "2cb7dfcf3334deb2b88bace682058050",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
+          "id": "apple/Features/Sources/Settings/ProgramsScreen.swift",
+          "digest": "25d3c9695777e5a910da2541442de330"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/Settings/ServerSettingsFeature.swift",
+          "digest": "11163afd702509ee99405b5b0d94f946"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Testing/Snapshots/Tests/ProgramsSnapshotTests.swift",
+          "digest": "47f3d316831b60e014b654dd7f52dc14"
+        },
+        {
+          "role": "implementation",
           "id": "crates/cli-tui/src/tui/mcp_servers.rs",
-          "digest": "9587cc8e582cbc941f0fec4a32492898"
+          "digest": "7e80a57eb314ec7aa6bf77f34d5ac071"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/view-model/src/programs.rs",
+          "digest": "785a459b805358129ce31a30d4ab276d"
         },
         {
           "role": "implementation",
           "id": "crates/views/src/model_controls.rs",
-          "digest": "8ea809041992eb4ad91e7f0bbc62767d"
+          "digest": "fddf741412a9fd2befc73bb377da2f4c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/programs.rs",
+          "digest": "9b79f2eb7575264de8c8334460ca35a1"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/programs_tests.rs",
+          "digest": "121e5e063b5c37454e1683b7e6c075b1"
         },
         {
           "role": "meaning",
@@ -34,9 +64,14 @@
         {
           "role": "test",
           "id": "crates/cli-tui/src/tui/tests/settings_screen.rs",
-          "digest": "745357f019195b470df547133251a80d"
+          "digest": "1b677b38c5e0fdfe463ebdcd1bb79bf2"
         }
       ]
+    },
+    {
+      "fingerprint": "6bfa2999d23f671c629c6deb190c12d5",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "42b81f2d9fd0eaa55eda76fa9f04a594",
