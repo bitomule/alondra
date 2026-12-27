@@ -9,7 +9,7 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
-const FOLDER: &str = "domain-v2";
+use crate::stored_files::{MANAGED_FOLDER as FOLDER, open_source};
 
 pub struct Prepared {
     pub envelope: CommandEnvelope,
@@ -134,19 +134,6 @@ fn prepare_attachments(home: &Path, mut prepared: CommandEnvelope, source_roots:
 
 fn is_digest(digest: &str) -> bool {
     digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-}
-
-/// The file a stored reference names: inside Alondra's files folder, or inside one of `roots`.
-fn open_source(home: &Path, path: &Path, roots: &[PathBuf]) -> Result<File> {
-    if let Ok(file) = crate::stored_files::open_stored_file(home, path) {
-        return Ok(file);
-    }
-    let canonical = path.canonicalize()?;
-    ensure!(
-        roots.iter().filter_map(|root| root.canonicalize().ok()).any(|root| canonical.starts_with(root)),
-        "attachment source is outside Alondra's folders and the task's worktrees"
-    );
-    Ok(File::open(canonical)?)
 }
 
 fn document_lease(home: &Path) -> Result<File> {

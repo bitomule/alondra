@@ -11,8 +11,17 @@ pub const MOST_CAPTURES: usize = 100;
 pub struct AttachedFile {
     pub name: String,
     pub bytes: u64,
-    /// Whether its content is a PNG or JPEG.
-    pub image: bool,
+    pub content: Content,
+}
+
+/// What the file of an attachment turned out to be.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Content {
+    Image,
+    NotAnImage,
+    Missing,
+    OutOfReach,
+    Forbidden,
 }
 
 /// A pull request's description and where it lives.
@@ -60,15 +69,19 @@ pub fn read(description: Description<'_>, attached: &[AttachedFile], evidence: &
         }
     }
     if !uploads {
-        reading.captures = attached.iter().filter(|file| file.image).map(|file| file.name.clone()).collect();
+        reading.captures = attached.iter().filter(|file| file.content == Content::Image).map(|file| file.name.clone()).collect();
     }
     for name in &reading.captures {
         let Some(file) = attached.iter().find(|file| &file.name == name) else { continue };
-        if !file.image {
-            reading.problems.push(format!("{name} is not a PNG or JPEG image: upload and attach it as one of those."));
-        } else if file.bytes > IMAGE_MAX_BYTES {
-            reading.problems.push(format!("{name} is larger than 10 MB: upload and attach a smaller file."));
-        }
+        let problem = match file.content {
+            Content::Image if file.bytes > IMAGE_MAX_BYTES => "is larger than 10 MB: upload and attach a smaller file.",
+            Content::Image => continue,
+            Content::NotAnImage => "is not a PNG or JPEG image: upload and attach it as one of those.",
+            Content::Missing => "cannot be read: the attached file no longer exists. Attach a file that exists.",
+            Content::OutOfReach => "cannot be read: the attached file is outside Alondra's files folder and the task's worktrees. Copy it into your worktree and attach that copy.",
+            Content::Forbidden => "cannot be read: Alondra has no permission to open the attached file. Give it read permission and deliver again.",
+        };
+        reading.problems.push(format!("{name} {problem}"));
     }
     if reading.captures.len() > MOST_CAPTURES {
         reading.problems.push(format!("The delivery has {} captures; at most {MOST_CAPTURES}: remove some from the pull request and from the final result.", reading.captures.len()));

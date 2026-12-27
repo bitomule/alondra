@@ -876,7 +876,7 @@ impl Context<'_> {
                     allowed_methods: vec![MergeMethod::Squash, MergeMethod::Merge], branch, worktree,
                 }).await?;
             }
-            Step::Present { task, id, prs, text, body, refused, scenarios, links, says, omits, naming_head } => {
+            Step::Present { task, id, prs, text, body, refused, attachments, scenarios, links, says, omits, naming_head } => {
                 let mut targets = Vec::new();
                 for number in prs {
                     let records = self.later_records(index, task, *number)?;
@@ -891,9 +891,10 @@ impl Context<'_> {
                 let evidence: Vec<alondra_domain_model::Evidence> = scenarios.iter()
                     .map(|scenario| alondra_domain_model::Evidence { kind: alondra_domain_model::EvidenceKind::Scenario, value: scenario.clone(), detail: None })
                     .chain(links.iter().map(|link| alondra_domain_model::Evidence { kind: alondra_domain_model::EvidenceKind::Link, value: link.clone(), detail: None })).collect();
+                let attachments = attachments.iter().map(|path| self.attached(index, task, path)).collect::<Result<Vec<_>, _>>()?;
                 self.node_command(index, task, &format!("/tasks/{task}/results"), refused.as_deref(), Command::PresentResult {
                     checklist: if evidence.is_empty() { Vec::new() } else { vec![alondra_domain_model::ChecklistMark { item: "1".into(), evidence }] },
-                    attachments: Vec::new(),
+                    attachments,
                     task_id: task.clone().into(),
                     interaction_id: id.clone().into(),
                     body: body.clone(),
@@ -978,6 +979,7 @@ impl Context<'_> {
                     let dir = self.worktrees.get(task).ok_or_else(|| Self::failed(index, format!("task {task} has no worktree")))?;
                     self.github.check_out(dir, branch);
                 }
+                GithubChange::Describe { number, body } => self.github.set_body(*number, body),
                 GithubChange::MarkReady { number } => self.github.set_draft(*number, false),
                 GithubChange::MergeExternally { number } => self.github.merge_externally(*number),
                 GithubChange::CloseExternally { number } => self.github.close_externally(*number),
@@ -1877,6 +1879,18 @@ impl Context<'_> {
     }
 
     /// The node of `task` writes `files` in its worktree.
+    /// The file `path` of the task's worktree as a node attaches it: by its own path, which Alondra
+    /// has not copied yet.
+    fn attached(&self, index: usize, task: &str, path: &str) -> Result<alondra_domain_model::AttachmentRef, ScenarioError> {
+        let failed = |why: &dyn std::fmt::Display| Self::failed(index, why);
+        let file = self.worktrees.get(task).ok_or_else(|| failed(&format!("task {task} has no worktree")))?.join(path);
+        let folder = file.parent().and_then(Path::parent).ok_or_else(|| failed(&format!("{path} is in no folder named files")))?;
+        let name = file.file_name().ok_or_else(|| failed(&format!("{path} names no file")))?.to_string_lossy().into_owned();
+        let mut attachment = alondra_engine_ports::stored_files::attachment_ref(folder, name.clone(), name, &file).map_err(|e| failed(&e))?;
+        attachment.content_reference = file.to_string_lossy().into_owned();
+        Ok(attachment)
+    }
+
     fn write_files(&mut self, index: usize, task: &str, files: &[crate::format::ProposedFile]) -> Result<(), ScenarioError> {
         let failed = |why: &dyn std::fmt::Display| Self::failed(index, why);
         if files.is_empty() {
