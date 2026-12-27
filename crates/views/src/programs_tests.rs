@@ -33,6 +33,16 @@ fn a_row_has_the_button_of_its_state_and_its_notes_below_it() {
 }
 
 #[test]
+fn the_row_says_when_an_update_ended() {
+    for (minutes, lang, said) in [(0, Lang::En, "just now"), (0, Lang::Es, "ahora mismo"), (12, Lang::En, "12 min ago")] {
+        let row = ProgramRow { finished_minutes_ago: Some(minutes), ..codex("Updated from 0.163.0 to 0.180.0", None) };
+        let programs = ProgramsSnapshot { programs: vec![row], ..Default::default() };
+        let view = screen(LiveSnapshot { programs: Some(programs), ..Default::default() }, Client::Ios, lang);
+        assert_eq!(rows(&view)[0].badges[0].text, said);
+    }
+}
+
+#[test]
 fn check_now_cannot_be_pressed_while_a_check_runs() {
     for checking in [false, true] {
         let programs = ProgramsSnapshot { checking, ..Default::default() };
