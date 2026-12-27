@@ -1,0 +1,272 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "cafe91bed207f9dbdcd1bcc94bcd355c",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "code",
+          "id": "agent-host/codex-model-double.py",
+          "digest": "57d2849934c6d47fa68156fd662c23c9"
+        },
+        {
+          "role": "code",
+          "id": "apple/Testing/Fixtures/Fixtures.swift",
+          "digest": "9db685b4d6fec1c898c4b2cd53fca455"
+        },
+        {
+          "role": "code",
+          "id": "crates/alondrad/tests/binary_smoke/cli_journeys.rs",
+          "digest": "026ad5bb67f9e1b1d523efbcd29ab2ef"
+        },
+        {
+          "role": "code",
+          "id": "crates/daemon-server/Cargo.toml",
+          "digest": "37d4be5b5907d366f2f36550937af13d"
+        },
+        {
+          "role": "code",
+          "id": "crates/daemon-server/src/card_language.rs",
+          "digest": "0ab40e382278099abc5d1ab84e43150f"
+        },
+        {
+          "role": "code",
+          "id": "crates/daemon-server/src/engine_tests/domain_orchestrator_tools_tests.rs",
+          "digest": "2f72907eaf0e6235b48fd53538003e7e"
+        },
+        {
+          "role": "code",
+          "id": "crates/daemon-server/src/spec_views.rs",
+          "digest": "9d3e8631f9f9453233241e99e9d80483"
+        },
+        {
+          "role": "code",
+          "id": "crates/domain-model/src/spec_card.rs",
+          "digest": "258dc97b06321fbacc87024f63301674"
+        },
+        {
+          "role": "code",
+          "id": "crates/domain-model/src/spec_summary.rs",
+          "digest": "72ca5674f5301c38cb5a80bff4c4e4fd"
+        },
+        {
+          "role": "code",
+          "id": "crates/provider-claude/src/host_cases/decisions_tests.rs",
+          "digest": "de9781355f79830adc41d17ec3915e1a"
+        },
+        {
+          "role": "code",
+          "id": "crates/provider-codex/model/fake_codex_native.rs",
+          "digest": "cb5441e4b498b76614fef5dd21fbc0b3"
+        },
+        {
+          "role": "code",
+          "id": "crates/scenarios/cases/a-branch-that-turns-specs-off-is-not-delivered/scenario.toml",
+          "digest": "99fa10d2108846ded7f3304006b13664"
+        },
+        {
+          "role": "code",
+          "id": "crates/scenarios/cases/a-continuation-delivers-what-its-original-validated/scenario.toml",
+          "digest": "43bc687d1975ec3d1322126454bcb531"
+        },
+        {
+          "role": "code",
+          "id": "crates/scenarios/cases/a-delivery-is-checked-on-its-pull-requests-commit-not-the-worktree/scenario.toml",
+          "digest": "7564a5f70d50130ec07dbfefa57d3e70"
+        },
+        {
+          "role": "code",
+          "id": "crates/scenarios/cases/a-pull-request-a-task-in-stages-opens-in-another-repository-reaches-the-user/scenario.toml",
+          "digest": "71b83eb918b5e2201117fec8f1714fdb"
+        },
+        {
+          "role": "code",
+          "id": "crates/scenarios/cases/a-pull-request-of-another-repository-whose-worktree-the-node-made-is-delivered/scenario.toml",
+          "digest": "ca6d0be5323e9a498d13ecc2e7d287b9"
+        },
+        {
+          "role": "code",
+          "id": "crates/scenarios/cases/a-validator-hands-a-conflicting-pull-request-to-the-implementer/scenario.toml",
+          "digest": "07c72dfac22e5b42926dae0a3a1edba2"
+        },
+        {
+          "role": "code",
+          "id": "crates/scenarios/cases/an-implementer-whose-suite-has-no-pass-cannot-ask-for-validation/scenario.toml",
+          "digest": "7e48a594b3c27da7f1145d10760dfa91"
+        },
+        {
+          "role": "code",
+          "id": "crates/scenarios/cases/cancelling-a-staged-task-in-validation-ends-it/scenario.toml",
+          "digest": "2ef1bf7186da82a73dcec94a02a7ee3e"
+        },
+        {
+          "role": "code",
+          "id": "crates/scenarios/cases/staged-task-hands-the-approved-plan-to-a-new-implementer/scenario.toml",
+          "digest": "4306bfea3950df9b49bde7597664f9cf"
+        },
+        {
+          "role": "code",
+          "id": "crates/scenarios/cases/staged-task-restarted-after-the-approval-starts-one-implementer/scenario.toml",
+          "digest": "65fe95006114e8a0f6d9af237cf9bcdc"
+        },
+        {
+          "role": "code",
+          "id": "crates/system/src/probata_reading.rs",
+          "digest": "e4ab1246c3d2932d15acbd0173e33572"
+        },
+        {
+          "role": "code",
+          "id": "crates/views/src/card.rs",
+          "digest": "29297fba5d027180c44971d75e00899a"
+        },
+        {
+          "role": "code",
+          "id": "crates/views/src/spec_summary.rs",
+          "digest": "d28a3d169d2034eb7eeb5da29ba79c96"
+        },
+        {
+          "role": "code",
+          "id": "plugin/evals/pull-request-that-connects-parts/graders/shape.md#implements: spec-summaries/guidance/example-cases",
+          "digest": "9a535b50356e1aeb119f4e153cb23d6f"
+        },
+        {
+          "role": "code",
+          "id": "plugin/evals/pull-request-that-connects-parts/graders/skill.md#implements: spec-summaries/guidance/example-cases",
+          "digest": "e02a68dce69a47ef3e0225f49e19341a"
+        },
+        {
+          "role": "code",
+          "id": "plugin/evals/pull-request-that-connects-parts/prompt.md#implements: spec-summaries/guidance/example-cases",
+          "digest": "d95ecc27c4a4b689d13b72361065be34"
+        },
+        {
+          "role": "code",
+          "id": "plugin/evals/shows-a-process/graders/shape.md#implements: spec-summaries/guidance/example-cases",
+          "digest": "91bec479d1db9e32d0a7a253c41318bc"
+        },
+        {
+          "role": "code",
+          "id": "plugin/evals/shows-a-process/graders/skill.md#implements: spec-summaries/guidance/example-cases",
+          "digest": "e02a68dce69a47ef3e0225f49e19341a"
+        },
+        {
+          "role": "code",
+          "id": "plugin/evals/shows-a-process/prompt.md#implements: spec-summaries/guidance/example-cases",
+          "digest": "5880e3fe6d691c496f8db5e939f2dd6d"
+        },
+        {
+          "role": "code",
+          "id": "plugin/evals/shows-an-exchange/graders/shape.md#implements: spec-summaries/guidance/example-cases",
+          "digest": "c5cd8ec17d49055fe7eeada1e9677a9c"
+        },
+        {
+          "role": "code",
+          "id": "plugin/evals/shows-an-exchange/graders/skill.md#implements: spec-summaries/guidance/example-cases",
+          "digest": "e02a68dce69a47ef3e0225f49e19341a"
+        },
+        {
+          "role": "code",
+          "id": "plugin/evals/shows-an-exchange/prompt.md#implements: spec-summaries/guidance/example-cases",
+          "digest": "e5cdb6fa64b6d07f94091781b32a59d5"
+        },
+        {
+          "role": "code",
+          "id": "plugin/evals/shows-before-and-after/graders/shape.md#implements: spec-summaries/guidance/example-cases",
+          "digest": "a2110750c1a7d31fed25c240c1624273"
+        },
+        {
+          "role": "code",
+          "id": "plugin/evals/shows-before-and-after/graders/skill.md#implements: spec-summaries/guidance/example-cases",
+          "digest": "e02a68dce69a47ef3e0225f49e19341a"
+        },
+        {
+          "role": "code",
+          "id": "plugin/evals/shows-before-and-after/prompt.md#implements: spec-summaries/guidance/example-cases",
+          "digest": "57cd55058e5d0fded8de84f326776be4"
+        },
+        {
+          "role": "code",
+          "id": "plugin/evals/shows-the-states/graders/shape.md#implements: spec-summaries/guidance/example-cases",
+          "digest": "1cf58d16a9ea9c13483784a45ee6e9a9"
+        },
+        {
+          "role": "code",
+          "id": "plugin/evals/shows-the-states/graders/skill.md#implements: spec-summaries/guidance/example-cases",
+          "digest": "e02a68dce69a47ef3e0225f49e19341a"
+        },
+        {
+          "role": "code",
+          "id": "plugin/evals/shows-the-states/prompt.md#implements: spec-summaries/guidance/example-cases",
+          "digest": "bcaa9213ccd5bd70d827e62809f333b3"
+        },
+        {
+          "role": "code",
+          "id": "plugin/evals/small-pull-request/graders/shape.md#implements: spec-summaries/guidance/example-cases",
+          "digest": "12a05d9b57e705ecc400c068faf47deb"
+        },
+        {
+          "role": "code",
+          "id": "plugin/evals/small-pull-request/graders/skill.md#implements: spec-summaries/guidance/example-cases",
+          "digest": "e02a68dce69a47ef3e0225f49e19341a"
+        },
+        {
+          "role": "code",
+          "id": "plugin/evals/small-pull-request/prompt.md#implements: spec-summaries/guidance/example-cases",
+          "digest": "a842fc9a4009e3a4e00dbe9af97704b2"
+        },
+        {
+          "role": "code",
+          "id": "tools/e2e_cards.py",
+          "digest": "c6ee62a319bc4b8d76d00bfe30057ba4"
+        },
+        {
+          "role": "code",
+          "id": "tools/e2e_plan_card.py",
+          "digest": "efb200ac4418734ef84baca0942bb927"
+        },
+        {
+          "role": "code",
+          "id": "tools/e2e_plan_result.py",
+          "digest": "cbec37eac7694f879a8e1a1ab0ed8b5c"
+        },
+        {
+          "role": "code",
+          "id": "tools/e2e_tui_optimistic.py",
+          "digest": "7ee93a7c9eb196205fcaad2c023d133c"
+        },
+        {
+          "role": "code",
+          "id": "tools/sandbox/src/journey/demo.rs",
+          "digest": "57e1cdc6ca1684e30dd7b68d1c860e36"
+        },
+        {
+          "role": "code",
+          "id": "tools/sandbox/src/journey/spec_change.rs",
+          "digest": "c427cb04fc3ba9c357d531ab6f69498d"
+        },
+        {
+          "role": "code",
+          "id": "tools/sandbox/src/sandbox.rs",
+          "digest": "ebb5896a364ec827962431ca1cc159d9"
+        },
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "e9818e6ba947818da31bd5ff84f995ca"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "11bc6f715a47f9da2a07ff5e2e8d03a2"
+        },
+        {
+          "role": "method",
+          "id": "review",
+          "digest": "acac82d068cfb51b3e6329a315acdc1d"
+        }
+      ]
+    }
+  ]
+}
