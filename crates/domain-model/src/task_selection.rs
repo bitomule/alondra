@@ -72,11 +72,19 @@ pub const MOVE_REASON: &str = "Moved to another account";
 impl DomainState {
     /// The model and effort of `selection` as the catalog of `account` offers them now. A selection
     /// names the reading of the catalog it was made from, which any later reading leaves behind.
+    /// A model or effort the catalog no longer offers is refused naming the model and the ones the
+    /// account offers, so the orchestrator can choose another.
     pub fn current_model(&self, account: &AccountKey, selection: &ModelSelection) -> Result<ModelSelection> {
         let catalog = self.model_catalogs.iter().find(|catalog| catalog.account == *account)
             .ok_or_else(|| DomainError::new("model_catalog_unavailable", format!("Refresh the models of {}", account.wire_id())))?;
         catalog.resolve(&alondra_core::model_selection::ModelCandidate { model: selection.model.model.clone(), reasoning_effort: selection.reasoning_effort.clone() })
-            .map_err(|reason| DomainError::new("model_unavailable", format!("{}: {reason}", account.wire_id())))
+            .map_err(|reason| {
+                let offered = catalog.models.iter().filter(|entry| !entry.hidden)
+                    .map(|entry| alondra_core::model_selection::ModelKey { provider: account.provider, model: entry.model.clone() }.wire_id())
+                    .collect::<Vec<_>>().join(", ");
+                DomainError::new("model_unavailable", format!("The task's model {} can no longer run: {reason}. {} offers {offered}: choose one of them for the task with update_launch_plan",
+                    selection.model.wire_id(), account.wire_id()))
+            })
     }
 
     /// The account a task is moving to: its pending selection names another account than the

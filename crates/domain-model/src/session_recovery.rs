@@ -26,6 +26,8 @@ pub enum FreshSessionCause {
     ResumedSessionNeverStarted,
     /// Alondra refused to launch a host that resumed the session, for `cause`.
     HostLaunchRefused { cause: RefusedLaunchCause },
+    /// The account no longer offers the model the session ran, and another was chosen for the task.
+    ModelReplaced,
 }
 
 /// Why Alondra refused to start a host before its process ran: the startup data it would hand
@@ -69,6 +71,7 @@ impl FreshSessionCause {
             Self::WorktreeRecreatedFromBase { .. } => "worktree_recreated_from_base",
             Self::ResumedSessionNeverStarted => "resumed_session_never_started",
             Self::HostLaunchRefused { .. } => "host_launch_refused",
+            Self::ModelReplaced => "model_replaced",
         }
     }
 

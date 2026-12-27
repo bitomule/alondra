@@ -206,6 +206,7 @@ fn a_task_that_went_on_in_a_new_session_after_a_refused_launch_says_why_in_each_
 // spec: session-recovery/launch-check/folder-missing-recreated-from-branch [unit]
 // spec: session-recovery/launch-check/folder-missing-no-branch-uses-base [unit]
 // spec: session-recovery/never-starts/resumed-never-starts-goes-anew [unit]
+// spec: session-recovery/catalog-change/orchestrator-chooses-another-model [unit]
 #[test]
 fn a_task_that_went_on_in_a_new_session_says_why_in_each_language_for_every_new_cause() {
     for (cause, english, spanish) in [
@@ -215,6 +216,7 @@ fn a_task_that_went_on_in_a_new_session_says_why_in_each_language_for_every_new_
             "Sesión nueva: su carpeta de trabajo y su rama se borraron; Alondra la recreó desde main"),
         (FreshSessionCause::ResumedSessionNeverStarted, "New session: Claude did not start in the earlier one", "Sesión nueva: Claude no arrancaba en la anterior"),
         (FreshSessionCause::TranscriptDeleted, "New session: the history of the earlier one was deleted", "Sesión nueva: el historial de la anterior se borró"),
+        (FreshSessionCause::ModelReplaced, "New session: the model of the earlier one is no longer offered", "Sesión nueva: el modelo de la anterior ya no se ofrece"),
     ] {
         let mut state = presented_pr();
         state.tasks.get_mut(&"t".into()).unwrap().fresh_session = Some(cause);

@@ -298,6 +298,9 @@ pub enum Step {
     LoginExpired { #[serde(default = "Step::default_account")] account: String },
     /// The user signed in to `account` again.
     LoginRestored { #[serde(default = "Step::default_account")] account: String },
+    /// Alondra reads the models of the Claude account `account` again, as after an update: the
+    /// same models, in a catalog of a new revision.
+    ModelsReadAgain { #[serde(default = "Step::default_account")] account: String },
     /// The weekly limit of `account` refuses every turn on it, and resets `resets_in` from now; its
     /// usage reading says its week is used up.
     WeeklyLimit { account: String, resets_in: String },

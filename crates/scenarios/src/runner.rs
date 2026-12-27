@@ -1182,6 +1182,7 @@ impl Context<'_> {
             Step::ProviderUp => self.edge(index)?.set_outage(None),
             Step::LoginExpired { account } => self.edge(index)?.set_signed_in(account, false),
             Step::LoginRestored { account } => self.edge(index)?.set_signed_in(account, true),
+            Step::ModelsReadAgain { account } => self.models_read_again(index, account)?,
             Step::WeeklyLimit { account, resets_in } => {
                 let resets_at = alondra_core::now_millis() + i64::try_from(parse_duration(resets_in)?.as_millis()).unwrap_or(i64::MAX);
                 self.edge(index)?.set_weekly_limit(account, Some(resets_at));
@@ -1447,6 +1448,19 @@ impl Context<'_> {
                 Err(ScenarioError::Unsettled(format!("{}, after {} s", moving.join(", "), patience.as_secs())))
             }
         }
+    }
+
+    /// The catalog of the Claude account `account` read again: the models it holds, with a new
+    /// revision measured now.
+    fn models_read_again(&mut self, index: usize, account: &str) -> Result<(), ScenarioError> {
+        use alondra_core::accounts::{AccountId, AccountKey, Provider};
+        let key = AccountKey::new(Provider::Claude, AccountId::parse(account).map_err(|why| Self::failed(index, why))?);
+        let state = self.daemon().domain.state().map_err(|e| Self::failed(index, e))?;
+        let mut catalog = state.model_catalogs.iter().find(|catalog| catalog.account == key).cloned()
+            .ok_or_else(|| Self::failed(index, format!("{account} has no model catalog")))?;
+        catalog.measured_at = alondra_core::now_millis().max(catalog.measured_at + 1);
+        catalog.revision = format!("{}-read-again-{}", catalog.revision, catalog.measured_at);
+        self.command(index, Actor::System, Command::RecordModelCatalog { catalog })
     }
 
     /// The task's node starts on Codex or Antigravity as a launch in production starts it: the daemon
