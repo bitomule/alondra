@@ -121,7 +121,12 @@ impl ValidationRound {
     /// Whether the round lists `subject` at `inputs` and an answer about it still counts.
     pub fn takes_judgment(&self, subject: &str, inputs: &str) -> bool {
         matches!(self.state, RoundState::Requested | RoundState::Validating | RoundState::Interrupted)
-            && self.items.iter().any(|item| item.kind == ValidationKind::Person && item.subject == subject && item.inputs == inputs)
+            && self.lists_judgment(subject, inputs)
+    }
+
+    /// Whether the round lists `subject` for a person at `inputs`.
+    pub fn lists_judgment(&self, subject: &str, inputs: &str) -> bool {
+        self.items.iter().any(|item| item.kind == ValidationKind::Person && item.subject == subject && item.inputs == inputs)
     }
 }
 

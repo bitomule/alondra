@@ -121,7 +121,20 @@ call `ready_for_validation` again. If you have to change your work after the com
 validates, for a reason outside your specs (a build the base branch broke, a conflict with it),
 end the round with `end_validation` saying what changed and why, commit the change, and call
 `ready_for_validation` on the new commit: a new round opens there with what that commit still
-needs. Your delivery passes the same gate, and its card says that the agent that did the work
+needs.
+
+With several open pull requests of the task's repository, validate each in a round of its own and
+never switch the branch of the main worktree. Make a worktree for each other pull request
+(`git worktree add <path> <its branch>`), register it with `register_pr` (that path in `worktree`,
+its branch in `branch`) and call `ready_for_validation` with `pull_request` as
+`owner/repo#number`. Its answer names the worktree of the round: read the code and judge there, and
+run its tests there with `run_command` (`["sh", "-c", "cd <path> && alondra spec run"]`).
+`record_validation` writes each judgment from that worktree by itself. Once every check of the
+round is met, call `ready_for_validation` with the next pull request: the round ends and keeps its
+results. While something is left in it the call is refused with `validation_open`, which names
+it. Then deliver them together with one `present_result`.
+
+Your delivery passes the same gate, and its card says that the agent that did the work
 validated it. Be as strict as a separate validator: the user reads that mark and weighs your
 verdicts by it.
 

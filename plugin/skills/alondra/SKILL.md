@@ -734,7 +734,8 @@ same worktree and PR. Your mission says your role when it has one:
   pull requests of the repository each approved file goes in the one that needs it; the refusal
   also names one that none of them carries. When the spec engine lists something to validate on your
   work, you do not deliver it: commit everything, push, open and register its pull request, then
-  call `ready_for_validation` (`task_id`) and end your turn; a delivery is refused with `validation_required` while something is listed. When
+  call `ready_for_validation` (`task_id`, and `pull_request` as `owner/repo#number` when the task has
+  several open in its repository: each has its own worktree and round) and end your turn; a delivery is refused with `validation_required` while something is listed. When
   the validator sends the work back, your context says what failed: fix it and call
   `ready_for_validation` again.
   Before every `ready_for_validation`, run `alondra spec run` without a component on the commit you

@@ -544,7 +544,25 @@ fn task_wait_notice(domain: &dyn Runtime, command: &Command) -> Option<String> {
 fn ready_for_validation_notice(domain: &dyn Runtime, command: &Command) -> Option<String> {
     let Command::ReadyForValidation { task_id, .. } = command else { return None };
     let state = domain.state();
-    own_round_notice(state.tasks.get(task_id)?)
+    let task = state.tasks.get(task_id)?;
+    let notice = own_round_notice(task)?;
+    let worktree = crate::validation_checks::elsewhere(domain, task_id).filter(|_| !task.stages.staged);
+    Some(match worktree {
+        Some(worktree) => format!("{notice}\n\n{}", in_worktree_of_its_pr(&worktree.display().to_string())),
+        None => notice,
+    })
+}
+
+/// Where the agent works on a round of a pull request the task's main worktree is not on.
+fn in_worktree_of_its_pr(worktree: &str) -> String {
+    format!("Alondra reads this round's commit in {worktree}: run and judge its checks there, and leave the main worktree on its branch.")
+}
+
+/// The worktree a validation call was read in when it is not the task's main one: the node's MCP
+/// server writes the ledger entry of each judgment from it.
+fn validated_elsewhere(domain: &dyn Runtime, command: &Command) -> Option<String> {
+    let (Command::RecordValidation { task_id, .. } | Command::RecordValidations { task_id, .. }) = command else { return None };
+    Some(crate::validation_checks::elsewhere(domain, task_id)?.display().to_string())
 }
 
 fn own_round_notice(task: &alondra_domain_model::Task) -> Option<String> {
@@ -1257,6 +1275,9 @@ async fn checked_producer_command<H: DomainHost>(
                     .or_else(|| auto_merge_notice(host.domain(), &envelope.command))
                     .or_else(|| ready_for_validation_notice(host.domain(), &envelope.command)) {
                     answer["notice"] = json!(notice);
+                }
+                if let Some(worktree) = validated_elsewhere(host.domain(), &envelope.command) {
+                    answer["worktree"] = json!(worktree);
                 }
                 Ok(answer)
             }

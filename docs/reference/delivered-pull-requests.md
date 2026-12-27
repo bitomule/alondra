@@ -36,6 +36,24 @@ When the ones above are closed without merging, the ones below are delivered wit
 specs only those carried. Each notice about a pull request that merged or closed counts the ones
 of the task still open.
 
+## Validating each pull request without switching branches
+<!-- section: task-flow.round-of-a-pull-request-overview explains: task-flow.round-of-a-pull-request -->
+
+A task without stages that has several open pull requests of its own repository keeps a worktree for
+each. Its agent says which one it validates by passing it to "ready_for_validation" as
+"owner/repo#number". Alondra reads the commit of the worktree that has that pull request's branch
+checked out, and the round remembers the pull request: every result is read there and its ledger
+entry is written from there, while the main worktree stays on its branch. Without a pull request,
+the call reads the main worktree.
+
+One round is open at a time. Once every check of it is met, asking for the round of another pull
+request ends it and keeps its results. While something is left, the call is refused and names it.
+The delivery compares each commit with the one handed over in the last round of its own pull
+request, so it does not matter which was validated last.
+
+A pull request that is not open in the task, is of another repository or whose branch no worktree of
+the task has checked out is refused, and no round opens.
+
 ## A round whose pull request is closed
 <!-- section: task-flow.round-of-a-closed-pr-overview explains: task-flow.round-of-a-closed-pr -->
 
