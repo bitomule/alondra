@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "eb69e9748b18904684b8b730654c3f06",
+      "fingerprint": "929949c77bdcd427b244c3e9e1ca78a9",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "crates/spec-cli/Cargo.toml",
-          "digest": "c46a8141cfa8c8a2d4978ef32d5f37ff"
+          "digest": "72f8b352e1ccc1395ad312121206949d"
         },
         {
           "role": "implementation",
@@ -69,7 +69,7 @@
         {
           "role": "implementation",
           "id": "crates/spec-cli/src/probata_project.rs",
-          "digest": "1ba1c6472dc932debf6bb916d8376756"
+          "digest": "38840ddd1e01b4d5b4395821acc56418"
         },
         {
           "role": "implementation",
@@ -84,7 +84,7 @@
         {
           "role": "implementation",
           "id": "docs/on-your-mac.md#What Alondra does on your Mac > Programs installed and started",
-          "digest": "9b8b66a88a1161f964edf50dc1e2121f"
+          "digest": "252dc56e24598fa1a8ae5fce5f234d60"
         },
         {
           "role": "meaning",
@@ -107,6 +107,11 @@
           "digest": "5d3898f9acd5599828b8e5944af714f9"
         }
       ]
+    },
+    {
+      "fingerprint": "eb69e9748b18904684b8b730654c3f06",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "b2a143966d51860efc84e6c2c2b2c491",

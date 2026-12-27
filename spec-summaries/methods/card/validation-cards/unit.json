@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "fec8449375583b8fecd0ab32ead5fca8",
+      "fingerprint": "36c21dcb8ef1a17e1d76756599b6a0fc",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/daemon-server/Cargo.toml",
-          "digest": "11a43f0601f04b59dfc4c16cb901fe16"
+          "digest": "887d7189269cd2067caeb40016a2eb3d"
         },
         {
           "role": "implementation",
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "crates/system/src/probata_reading.rs",
-          "digest": "69a322d6d51a89e2ff7cdee97227dc13"
+          "digest": "f823392dda48d13d782120e63d6eb6f3"
         },
         {
           "role": "implementation",
@@ -67,6 +67,11 @@
           "digest": "84a1f12dc5bc202cd6052f8aa8c0c409"
         }
       ]
+    },
+    {
+      "fingerprint": "fec8449375583b8fecd0ab32ead5fca8",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "6fa5d899aa16b790819d124f7dc3a4c9",
@@ -375,11 +380,6 @@
     },
     {
       "fingerprint": "0f5f13923eba75a6f3088e5647e47a03",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "d77691b98d3347a792be39c61bd0e887",
       "verdict": "met",
       "evidence": []
     }

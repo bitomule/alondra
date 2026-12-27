@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d8f2c797309d40786e0ef8bb25588f92",
+      "fingerprint": "37e1d1b26fc7dde067a6cdf45c6aa853",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/md.rs",
-          "digest": "657cff0583f72e91ea2d5be5bc2c0c03"
+          "digest": "e7fd69a803f2a9c21b59f6cd6beb7297"
         },
         {
           "role": "implementation",
@@ -64,7 +64,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/spec_commands.rs",
-          "digest": "f062e9092bea3494c6c1e991918c4ed2"
+          "digest": "7be2c03ef117bb7c79a75e0ba27b82a8"
         },
         {
           "role": "implementation",
@@ -94,7 +94,7 @@
         {
           "role": "implementation",
           "id": "crates/views/src/probata_map.rs",
-          "digest": "544f89682f993baa18974032a05b218e"
+          "digest": "270c7aee56bc7cbacac23acfe69f455f"
         },
         {
           "role": "implementation",
@@ -109,7 +109,7 @@
         {
           "role": "implementation",
           "id": "crates/views/src/spec_map.rs",
-          "digest": "8727616d093fd81d44d154775a8c76ec"
+          "digest": "396fe1c4a654e1db16d209c7a45a260f"
         },
         {
           "role": "implementation",
@@ -159,14 +159,19 @@
         {
           "role": "test",
           "id": "crates/daemon-server/src/validation_checks.rs",
-          "digest": "b3efb059c6ca577db4f1e8b675728afe"
+          "digest": "27edb08068562efc989ee27b06b37ba2"
         },
         {
           "role": "test",
           "id": "crates/views/src/spec_edit_tests.rs",
-          "digest": "f45d712266debc220376179849bb6893"
+          "digest": "c9cc5b4e07e724fdaa6447d6cdb3e999"
         }
       ]
+    },
+    {
+      "fingerprint": "d8f2c797309d40786e0ef8bb25588f92",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "9eef5a9051a23604c19b06507cfc24b9",

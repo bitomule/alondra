@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "1024621819ecf9741c16fe57d54fe37e",
+      "fingerprint": "285cf32f59394ceb49286b00209f5e90",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/draw.rs",
-          "digest": "8e32ab5f715747ebc88f12328584c82a"
+          "digest": "888ea089eb336e1699bc54c0237947f3"
         },
         {
           "role": "implementation",
@@ -239,7 +239,7 @@
         {
           "role": "implementation",
           "id": "tools/sandbox/src/fake/gh.rs",
-          "digest": "00985cc4556530dcc693eab8d2dd7d6c"
+          "digest": "9b22757c531165593ea5fb1d5f2fa2fb"
         },
         {
           "role": "meaning",
@@ -262,6 +262,11 @@
           "digest": "ea3d3be88d721869c4cd87ce448c1a5e"
         }
       ]
+    },
+    {
+      "fingerprint": "1024621819ecf9741c16fe57d54fe37e",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ff202ca261cc22e228c9f73ff2269c2c",
@@ -570,11 +575,6 @@
     },
     {
       "fingerprint": "bf97c7a2361dba15de07e351413a06e1",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "10e0d384892bd7cadd2578234b0671d0",
       "verdict": "met",
       "evidence": []
     }
