@@ -4407,7 +4407,7 @@
                 "icon": "warning",
                 "kind": "diagnosis",
                 "label": "Diagnóstico",
-                "summary": "The task was in a state that did not allow this change. Not…"
+                "summary": "La tarea estaba en un estado que no permitía este cambio. N…"
               },
               "context": [
                 {
@@ -4513,7 +4513,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "El validador no arranca",
-      "version": "v8e75b8e0d7b99a3e",
+      "version": "v27e0b512cc6eec2d",
       "view": "card"
     }
   },
@@ -4575,7 +4575,7 @@
                 "icon": "warning",
                 "kind": "diagnosis",
                 "label": "Diagnóstico",
-                "summary": "The implementer could not start."
+                "summary": "El implementador no pudo arrancar."
               },
               "context": [
                 {
@@ -4694,7 +4694,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "El implementador no arranca",
-      "version": "v58cd4578b01a02b0",
+      "version": "v705a5b40143525dd",
       "view": "card"
     }
   },
