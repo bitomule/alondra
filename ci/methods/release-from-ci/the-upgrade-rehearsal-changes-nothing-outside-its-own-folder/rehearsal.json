@@ -1,0 +1,147 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "ffab746e7466cec6d48e17c4a9d55212",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "boundary",
+          "id": "spec-engine/surface",
+          "digest": "700f694eb2391fc02a9eedb6a8d7a67b"
+        },
+        {
+          "role": "contract",
+          "id": "specs/spec-engine/surface.txt",
+          "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
+        {
+          "role": "implementation",
+          "id": ".bazelignore",
+          "digest": "49275260538825c42d606c6de166def6"
+        },
+        {
+          "role": "implementation",
+          "id": ".github/workflows/warm-remote-cache.yml",
+          "digest": "7e5ffd287ce038b57eec5ea027528242"
+        },
+        {
+          "role": "implementation",
+          "id": ".gitignore",
+          "digest": "9d46057152eefe6a87f2895c6911b417"
+        },
+        {
+          "role": "implementation",
+          "id": "Makefile",
+          "digest": "c57ee8c4644725b859ad949321baaff2"
+        },
+        {
+          "role": "implementation",
+          "id": "bazel/rules/tree.bzl",
+          "digest": "d9036c3a84dd4ca454eceeceb31803e1"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/BUILD.bazel",
+          "digest": "6297e60e32ec55b31286cb5674d2a03b"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/brew/BUILD.bazel",
+          "digest": "0c57c7f7a346164a18719d829a5d6767"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/brew/ci-release.py",
+          "digest": "ce45861b5d4afe39377dac0756d8ae46"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/brew/local-release.py",
+          "digest": "4c622f1cb604d33e17e8ffa7bcc5a818"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/brew/release.py",
+          "digest": "bc710755d55128f9004ce9b98a07dcca"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/brew/release.sh",
+          "digest": "fa24d0c8a4f1feb3d90793a3c30f4a88"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/brew/tests/fakes/programs.py",
+          "digest": "14e7d5ac0e5b755e8f0692afff063e48"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/brew/tests/test_release.py",
+          "digest": "4583386113baa0ffed5ba4f525a36c3a"
+        },
+        {
+          "role": "implementation",
+          "id": "deploy/brew/upgrade-rehearsal.py",
+          "digest": "65d7b3dfb87666e132e38703509a9ec2"
+        },
+        {
+          "role": "implementation",
+          "id": "docs/building-from-source.md#Building Alondra from source",
+          "digest": "c29fa2ae4ec8e90065ea9e7fd1e9af55"
+        },
+        {
+          "role": "implementation",
+          "id": "docs/ci.md#Pull request checks > Credentials and releases",
+          "digest": "aafb09a8f20d93bd633bcfdba94b30bc"
+        },
+        {
+          "role": "implementation",
+          "id": "docs/on-your-mac.md#What Alondra does on your Mac > Programs installed and started",
+          "digest": "9b8b66a88a1161f964edf50dc1e2121f"
+        },
+        {
+          "role": "implementation",
+          "id": "docs/releasing.md",
+          "digest": "a7af014e82daad4cec32be22beaa3fcd"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/BUILD.bazel",
+          "digest": "2a5c57152998ca234967aa84cc7bdcb1"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/tests/test_release_config.py",
+          "digest": "f9e403a60499d9e39b1ccb3af814a9a7"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/tests/test_repo_tree_exclusions.py",
+          "digest": "76bdcaed75054bc38ef65b58245e11aa"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "987dbfb77b1926d47201a7a3a61bb49d"
+        },
+        {
+          "role": "method",
+          "id": "rehearsal",
+          "digest": "c9162350ac472163b4841ee70fb38701"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "deploy/brew/tests/test_upgrade_rehearsal.py",
+          "digest": "b0c40d29634d983bff366f263fecc2b9"
+        }
+      ]
+    }
+  ]
+}
