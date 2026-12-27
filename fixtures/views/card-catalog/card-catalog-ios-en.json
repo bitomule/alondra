@@ -1881,7 +1881,7 @@
                 "icon": "warning",
                 "kind": "diagnosis",
                 "label": "Diagnosis",
-                "summary": "Alondra did not launch its host: its startup data exceeds 6…"
+                "summary": "Alondra did not launch its host: its startup data exceeds 2…"
               },
               "context": [
                 {
@@ -2005,7 +2005,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "It does not start even in a new session",
-      "version": "v92629461081eb316",
+      "version": "v38c87788d2564c4e",
       "view": "card"
     }
   },
