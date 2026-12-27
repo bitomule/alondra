@@ -123,8 +123,9 @@ All of these belong to the `release` environment, never to the repository.
 
 The tag is created with the job's own `github.token`, which has `contents: write` only in that job.
 `ci-release.py` takes the secrets out of its environment as it starts, so no program it runs inherits one it
-was not given, and none is ever an argument. The job signs only when the imported identity's SHA-1 is the
-approved one fixed in `deploy/brew/local-release.py`.
+was not given. Only the `security` commands take a password as an argument, so a failed one reports its name
+and exit code and never its arguments. The job signs only when the imported identity's SHA-1 is the approved
+one fixed in `deploy/brew/local-release.py`; a `.p12` exported without its private key stops the job by name.
 
 Two more environments hold a `BUILDBUDDY_API_KEY` of their own: `cache-warm`, the key that writes to the
 remote cache, which only `main` reaches, and `pull-request`, a read-only key for the check of the pull
