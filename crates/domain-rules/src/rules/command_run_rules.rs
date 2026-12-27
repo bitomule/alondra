@@ -1,17 +1,41 @@
 //! The commands a node hands Alondra with `run_command`: the limits a call keeps, and the one
 //! notice that tells the node how all of them ended.
 use super::*;
+use super::stage_rules::role_allows;
+use alondra_domain_model::RoleTool;
 use alondra_domain_model::command_runs::{self, CommandEnd, CommandRun, CommandStart, CommandToRun, RunCommand};
 
 /// How many runs whose end the node already heard a task keeps, for a call sent again.
 const TOLD_RUNS_KEPT: usize = 16;
 
 pub(crate) fn run_commands(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, run: &str, commands: &[CommandToRun]) -> Result<()> {
+    start(domain, actor, task_id, run, commands, None)
+}
+
+/// How long a run of the suites may take: it waits for the build queue.
+const SPEC_RUN_MINUTES: u32 = 240;
+
+pub(crate) fn run_specs(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, run: &str, component: Option<&str>, worktree: Option<&str>) -> Result<()> {
+    domain.assigned(actor, task_id)?;
+    role_allows(domain, actor, task_id, RoleTool::SpecRun)?;
+    let folder = match worktree {
+        Some(named) => Some(domain.task(task_id)?.held_worktree(named).map_or_else(|| refuse("unknown_worktree", "worktree", &format!(
+            "{named} is not a worktree of this task: leave worktree out for the task's own, or name one registered for it with register_pr. Nothing was started")), Ok)?),
+        None => None,
+    };
+    if component.is_some_and(|component| component.starts_with('-') || component.trim().is_empty()) {
+        return refuse("invalid_input", "component", "component is the id of a component of the specs");
+    }
+    let arguments = ["alondra", "spec", "run"].into_iter().chain(component).map(str::to_owned).collect();
+    start(domain, actor, task_id, run, &[CommandToRun { arguments, time_limit_minutes: Some(SPEC_RUN_MINUTES) }], folder.as_deref())
+}
+
+fn start(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, run: &str, commands: &[CommandToRun], folder: Option<&str>) -> Result<()> {
     let task = domain.assigned(actor, task_id)?;
     domain.not_ending(task_id)?;
     id(run)?;
     if let Some(kept) = task.command_runs.iter().find(|kept| kept.id == run) {
-        return reused_run(kept, commands);
+        return reused_run(kept, commands, folder);
     }
     let running = task.command_runs.iter().map(CommandRun::running).sum();
     if let Some((field, fix)) = command_runs::refusal(commands, running) {
@@ -28,6 +52,7 @@ pub(crate) fn run_commands(domain: &mut DomainState, actor: &Actor, task_id: &Ta
     task.command_runs.push(CommandRun {
         id: run.into(),
         commands: commands.iter().map(|command| RunCommand {
+            folder: folder.map(str::to_owned),
             arguments: command.arguments.clone(),
             time_limit_minutes: command.minutes(),
             started: None,
@@ -40,9 +65,9 @@ pub(crate) fn run_commands(domain: &mut DomainState, actor: &Actor, task_id: &Ta
 
 /// A call sent again with an id the task already used: the same commands still waiting for their
 /// end are a retry of the call in flight; anything else starts nothing, and says so.
-fn reused_run(kept: &CommandRun, commands: &[CommandToRun]) -> Result<()> {
+fn reused_run(kept: &CommandRun, commands: &[CommandToRun], folder: Option<&str>) -> Result<()> {
     let same = kept.commands.len() == commands.len()
-        && kept.commands.iter().zip(commands).all(|(old, new)| old.arguments == new.arguments && old.time_limit_minutes == new.minutes());
+        && kept.commands.iter().zip(commands).all(|(old, new)| old.arguments == new.arguments && old.folder.as_deref() == folder && old.time_limit_minutes == new.minutes());
     if same && !kept.told {
         return Ok(());
     }

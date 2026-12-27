@@ -1,3 +1,4 @@
+// implements: diagram-marks
 import SwiftUI
 
 /// Draws a laid-out diagram at its natural size with the theme's colours.

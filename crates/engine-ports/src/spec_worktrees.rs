@@ -10,6 +10,17 @@ use std::path::{Path, PathBuf};
 /// A worktree's files as the spec engine reads them.
 pub type SpecSource = Box<dyn Files + Send + Sync>;
 
+/// A judgment the user gave on a card.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PersonJudgment {
+    /// `<component>/<rule> [<method>]`.
+    pub subject: String,
+    /// The fingerprint of what the card showed.
+    pub inputs: String,
+    pub met: bool,
+    pub reasoning: String,
+}
+
 /// The files a write puts in a worktree, by path: their bytes, or `None` to remove them.
 pub type FileBytes = BTreeMap<String, Option<Vec<u8>>>;
 
@@ -97,6 +108,12 @@ pub trait SpecWorktrees: Send + Sync {
     }
     /// What Probata reads of the components a change of `root` touches, to keep with its task.
     fn probata_map(&self, _root: &Path, _ask: &ProbataMapAsk) -> Result<ProbataMapRead, String> {
+        Err("nothing here reads Probata specs".into())
+    }
+    /// Writes a person's judgment to Probata's ledger in the repository at `root` and shares it
+    /// with `origin`, only when the files the judgment reads are those it was given of. `Err` says
+    /// why it is not there for everyone.
+    fn probata_judge_person(&self, _root: &Path, _judgment: &PersonJudgment) -> Result<(), String> {
         Err("nothing here reads Probata specs".into())
     }
     /// The bytes of the settings file at `root`, `None` when it has none.

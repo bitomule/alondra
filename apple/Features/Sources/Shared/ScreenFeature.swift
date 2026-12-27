@@ -79,7 +79,7 @@ public struct ScreenFeature: Sendable {
                 state.phase = .failed(State.failure)
                 return .none
             case .stop:
-                return .merge(.cancel(id: CancelID.observe(state.key.rawValue)), .cancel(id: CancelID.retry(state.key.rawValue)))
+                return Self.stopObserving(state.key)
             case .loaded(let document):
                 guard document.key == state.key.rawValue else { return .none }
                 state.document = document
@@ -102,6 +102,11 @@ public struct ScreenFeature: Sendable {
                 return retryLater(state)
             }
         }
+    }
+
+    /// Ends what observes `key`, for a screen that goes on to show another key.
+    static func stopObserving(_ key: ViewKey) -> Effect<Action> {
+        .merge(.cancel(id: CancelID.observe(key.rawValue)), .cancel(id: CancelID.retry(key.rawValue)))
     }
 
     /// Waits for the Mac to answer or the app to retry the connection.

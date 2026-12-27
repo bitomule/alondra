@@ -232,3 +232,24 @@ Feature: The map of a Probata project holds what Probata reads
       | project                                         | specs                                                  |
       | a project whose specs the previous engine reads | its section "Specs" holds the summary and "Edit the specs" |
       | a project without specs                         | no section "Specs"                                     |
+
+  @id:dependency-marks @unit
+  Scenario: A change of dependencies is drawn and marked
+    Given Probata says "billing" depends on "ledger" and "payments" and before depended on "ledger" and "orders"
+    When the nodes "Summary" and "billing" of the map are built
+    Then each holds a Mermaid flowchart "Dependencies" with the boxes "billing", "ledger", "orders" and "payments"
+    And its arrow from "billing" to "payments" is labelled "+" and its arrow from "billing" to "orders" is labelled "−"
+    And its arrow from "billing" to "ledger" has no label and no box is marked
+
+  @id:dependency-marks-new-component @unit
+  Scenario: A new component's dependencies are all new
+    Given a plan that adds the component "shipping", which depends on "ledger"
+    When the node "shipping" of the map is built
+    Then it holds a Mermaid flowchart with one arrow from "shipping" to "ledger" labelled "+"
+
+  @id:dependency-diagram-only-on-change @unit
+  Scenario: Without a change of dependencies the map has no dependency diagram
+    Given a plan that changes a scenario of "billing" and no dependency
+    When its map is built
+    Then no node of it holds a Mermaid flowchart "Dependencies"
+    And the node "billing" holds "Depends on" with "ledger" as before

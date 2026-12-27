@@ -102,6 +102,14 @@ pub fn run(fakes: &Fakes, args: &[String]) -> Result<i32> {
     if let ["api", "--include", "--method", method, "-H", _, path, rest @ ..] = words.as_slice() {
         return super::github_api::api(fakes, method, path, rest == ["--input", "-"]);
     }
+    if let ["api", "graphql", "--hostname", _, "-f", query, "-f", _, "-f", _, "-F", number] = words.as_slice()
+        && query.ends_with("{body}}}")
+    {
+        let number = number.trim_start_matches("number=").parse().unwrap_or_default();
+        let body = fakes.pr(number)?.map(|pr| pr.body.unwrap_or_default());
+        println!("{}", json!({"data": {"repository": {"pullRequest": {"body": body}}}}));
+        return Ok(0);
+    }
     let answer = match words.as_slice() {
         ["auth", "token", "--hostname", host] => token(host),
         ["pr", "view", url, "--json", fields, rest @ ..] if url.starts_with("https://") => view(fakes, url, fields, rest),

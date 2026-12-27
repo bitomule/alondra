@@ -382,6 +382,15 @@ fn is_zero_stalls(stalls: &u32) -> bool {
 fn is_zero_uses(uses: &u32) -> bool {
     *uses == 0
 }
+impl Task {
+    /// The worktree of the task at `path`, one it still holds.
+    pub fn held_worktree(&self, path: &str) -> Option<String> {
+        self.worktrees.get_key_value(path)
+            .filter(|(_, worktree)| matches!(worktree.end, None | Some(WorktreeEnd::UsersOwn | WorktreeEnd::KeptByUser)))
+            .map(|(path, _)| path.clone())
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TaskWorktree {
     pub origin: WorktreeOrigin,

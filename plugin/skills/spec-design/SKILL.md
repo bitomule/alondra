@@ -265,6 +265,11 @@ seen the specs:
      `image` (a PNG or JPEG in your worktree) or, last, a short `text`.
    - `technical`: optional, one line, only for what is technical and the user can skip.
    - `language`: the language you wrote it in.
+   A diagram of a change is one diagram with the before and the after and only the neighbours
+   needed, marked "+", "~" and "−" as «A diagram that shows a change» of the `alondra` skill says:
+   the classes `added`, `changed` and `removed` with their `classDef` lines on a box, the symbol at
+   the start of an arrow's label, and in a sequence diagram at the start of the message text. What
+   does not change carries no mark.
 3. File paths, boundary lists, test names and Gherkin steps stay out of the headline, why and
    blocks. If one matters, it goes at most into the one-line technical note.
 

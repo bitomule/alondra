@@ -1775,6 +1775,7 @@ impl DomainState {
             | Command::SetDependencies { task_id, .. }
             | Command::WaitForTasks { task_id, .. }
             | Command::RunCommands { task_id, .. }
+            | Command::RunSpecs { task_id, .. }
             | Command::StartTask { task_id }
             | Command::CreateDocument { task_id, .. }
             | Command::ReviseDocument { task_id, .. }
@@ -1837,6 +1838,7 @@ impl DomainState {
             | Command::RecordCommandsStopped { task_id, .. }
             | Command::RecordCommandStarted { task_id, .. }
             | Command::RecordCommandEnded { task_id, .. }
+            | Command::RecordJudgmentLedger { task_id, .. }
             | Command::RecordGithubWait { task_id, .. }
             | Command::EndGithubWait { task_id }
             | Command::RecordHostRetaken { task_id, .. }

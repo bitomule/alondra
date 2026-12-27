@@ -4,7 +4,7 @@
 //! its cards waiting on purpose: `PRO1` the plan's, `PRO1,PRO2` the one that asks for the judgment,
 //! and `PRO1,CHG` a change to the approved specs, a case that runs only when it is named. `DEC`,
 //! which also runs only when named, has the author propose a lasting decision that replaces one.
-use std::{path::Path, process::Command, thread::JoinHandle};
+use std::thread::JoinHandle;
 
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
@@ -74,14 +74,16 @@ fn project(fakes: &Fakes) -> Result<()> {
     git(&repo, &["push", "-q", "origin", "HEAD"])
 }
 
-/// `command` in the session's worktree, with `alondra` the sandbox's own.
-fn shell(sandbox: &Sandbox, fakes: &Fakes, dir: &Path, command: &str) -> Result<String> {
-    let path = format!("{}:/usr/bin:/bin", fakes.alondra().parent().context("the CLI has a folder")?.display());
-    let output = Command::new("/bin/sh").arg("-c").arg(command).current_dir(dir).env("PATH", path)
-        .env("ALONDRA_HOME", sandbox.dir.join("mac-1")).env("ALONDRA_SANDBOX", "1").output()?;
-    let said = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
-    ensure!(output.status.success(), "{command} ended with {}: {said}", output.status);
-    Ok(said)
+/// What Alondra answers the session's call of `tool`.
+fn answered(fakes: &Fakes, session: &Session, tool: &str, arguments: Value) -> Result<String> {
+    let outcome = native::order(fakes, session, &Order { steps: vec![call(tool, arguments)], end_turn: false })?.pop().context("no outcome")?;
+    ensure!(outcome.ok, "{tool} was refused: {}", outcome.text);
+    Ok(outcome.text)
+}
+
+/// What `origin` holds of the ledger, outside every branch.
+fn ledger(fakes: &Fakes) -> Result<String> {
+    crate::fake::git(&fakes.remote(), &["ls-tree", "-r", "--name-only", "refs/probata/ledger"])
 }
 
 fn call(tool: &str, arguments: Value) -> Step {
@@ -175,10 +177,18 @@ fn asked(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User, (au
         Step::Push, Step::OpenPr { number: 62, draft: false, checks: Default::default() }, Step::RegisterPr { number: 62 },
     ])?;
     refused(report, fakes, &implementer, "it is not ready while its tests hold no pass", &call("ready_for_validation", json!({"task_id": TASK})), "suites_not_passed")?;
-    report.step("it runs the tests, whose results `origin` then holds outside every branch", || {
-        shell(sandbox, fakes, &implementer.cwd, "alondra spec run")?;
-        let held = crate::fake::git(&fakes.remote(), &["ls-tree", "-r", "--name-only", "refs/probata/ledger"])?;
-        ensure!(held.contains("part/unit.json"), "origin holds {held:?}");
+    report.step("it asks what is left to validate, which runs and records nothing", || {
+        let left = answered(fakes, &implementer, "spec_validate", json!({"task_id": TASK}))?;
+        ensure!(left.contains("refunds/in-full") && left.contains("total"), "{left}");
+        ensure!(ledger(fakes).is_err(), "something was recorded: {:?}", ledger(fakes));
+        Ok(())
+    })?;
+    turn(report, fakes, &implementer, "it has Alondra run the tests", vec![call("spec_run", json!({"task_id": TASK, "interaction_id": "probata-spec-run"}))])?;
+    wait(report, "their results are in `origin`, outside every branch", || {
+        let held = ledger(fakes).unwrap_or_default();
+        Ok((held.contains("part/unit.json").then_some(()), held))
+    })?;
+    report.step("the worktree has nothing to commit", || {
         let status = crate::fake::git(&implementer.cwd, &["status", "--porcelain"])?;
         ensure!(status.is_empty(), "the worktree has something to commit: {status}");
         Ok(())
@@ -186,15 +196,14 @@ fn asked(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User, (au
     turn(report, fakes, &implementer, "it says the work is ready", vec![call("ready_for_validation", json!({"task_id": TASK}))])?;
 
     let validator = next_node(report, fakes, TASK, &implementer.short, "a new validator takes the task")?;
-    let passed = |subject: &str| json!({"subject": subject, "check": "check", "verdict": "met", "output": "passed"});
     let added_up = |subject: &str| json!({"subject": subject, "check": "composition", "verdict": "met", "reasoning": "Its scenarios cover what the rule says", "nearest_wrong": "A refund larger than what was paid"});
-    act(report, fakes, &validator, "the validator records the tests in one call", &[call("record_validation", json!({"task_id": TASK, "results": [passed("billing/refunds/more-than-left [unit]"), passed("billing/refunds/in-full [unit]"), passed("billing/partial-refunds/part [unit]"), added_up("billing/refunds"), added_up("billing/partial-refunds")]}))])?;
+    act(report, fakes, &validator, "the validator records what the rules add up to in one call", &[call("record_validation", json!({"task_id": TASK, "results": [added_up("billing/refunds"), added_up("billing/partial-refunds")]}))])?;
     let head = head(&validator)?;
     wait(report, "its delivery is refused while a person has not judged the refund sheet", || {
         let outcome = native::order(fakes, &validator, &Order { steps: vec![deliver(&head)], end_turn: false })?.pop().context("no outcome")?;
         ensure!(!outcome.ok, "the delivery was taken: {}", outcome.text);
         let settled = outcome.text.contains("validation_pending") && outcome.text.contains("billing/partial-refunds/sheet [look]");
-        ensure!(settled || ["delivery_review_pending", "github_unreachable", "pr_mismatch"].iter().any(|code| outcome.text.contains(code)), "{}", outcome.text);
+        ensure!(settled || ["delivery_review_pending", "github_unreachable", "pr_mismatch", "pr_description_unreadable"].iter().any(|code| outcome.text.contains(code)), "{}", outcome.text);
         Ok((settled.then_some(()), outcome.text))
     })?;
     let ask = json!({"interaction_id": "judge-sheet", "scope": {"kind": "task", "task_id": TASK}, "recipient": {"kind": "user"}, "language": card_language(), "blocking": true, "judges": "billing/partial-refunds/sheet [look]",
@@ -215,20 +224,38 @@ fn asked(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User, (au
 fn delivered(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User, (validator, card): (Session, String)) -> Result<()> {
     let view = user.view(&format!("card:{card}"))?;
     let holds = ["It holds", "Se cumple"].iter().find_map(|label| user.action_labeled(&view, label)).with_context(|| format!("the card offers no «It holds»: {view}"))?;
+    let (remote, away) = (fakes.remote(), fakes.remote().with_extension("away"));
+    report.step("`origin` cannot be reached", || Ok(std::fs::rename(&remote, &away)?))?;
     report.step("the user says the rule holds", || user.press(holds["id"].as_str().unwrap_or_default(), holds["option_id"].as_str(), None))?;
-    let command = wait(report, "the validator is told it was recorded, with the command for the ledger", || {
+    wait(report, "the validator is told Alondra writes it to the ledger itself", || {
         let inputs = fakes.received(&validator.short)?;
-        let command = inputs.iter().find_map(|input| input.text.lines().find_map(|line| line.find("alondra spec record billing/partial-refunds/sheet").map(|at| line[at..].to_owned())));
-        Ok((command, format!("{:?}", inputs.last().map(|input| &input.text))))
+        let told = inputs.iter().any(|input| input.text.contains("writes it to the ledger itself"));
+        Ok((told.then_some(()), format!("{:?}", inputs.last().map(|input| &input.text))))
     })?;
-    report.step("it writes the judgment to the ledger with that command", || shell(sandbox, fakes, &validator.cwd, &command).map(drop))?;
+    wait(report, "Alondra could not write it", || {
+        let log = std::fs::read_to_string(sandbox.dir.join("mac-1/alondrad.log"))?;
+        Ok((log.contains("did not reach the ledger").then_some(()), String::new()))
+    })?;
+    report.step("`origin` is back, without the judgment", || {
+        std::fs::rename(&away, &remote)?;
+        let held = ledger(fakes)?;
+        ensure!(!held.contains("sheet/look.json"), "{held}");
+        Ok(())
+    })?;
     let head = head(&validator)?;
     wait(report, "the same commit is delivered", || {
         let outcome = native::order(fakes, &validator, &Order { steps: vec![deliver(&head)], end_turn: false })?.pop().context("no outcome")?;
-        if !outcome.ok && !["delivery_review_pending", "github_unreachable"].iter().any(|code| outcome.text.contains(code)) {
+        if !outcome.ok && !["delivery_review_pending", "github_unreachable", "pr_description_unreadable"].iter().any(|code| outcome.text.contains(code)) {
             bail!("the delivery was refused: {}", outcome.text);
         }
         Ok((outcome.ok.then_some(()), outcome.text))
+    })?;
+    report.step("the delivery wrote the judgment to the ledger, once", || {
+        let held = ledger(fakes)?;
+        let path = held.lines().find(|path| path.ends_with("sheet/look.json")).with_context(|| format!("origin holds {held:?}"))?;
+        let writes = crate::fake::git(&fakes.remote(), &["log", "--format=%h", "refs/probata/ledger", "--", path])?;
+        ensure!(writes.lines().count() == 1, "it was written {writes:?}");
+        Ok(())
     })?;
     let view = user.view("card:result-probata")?;
     report.snapshot("card-probata-delivery", &view)?;

@@ -1,3 +1,4 @@
+// implements: diagram-marks
 import SwiftUI
 
 /// A system font at a fixed point size. The caller scales the size for Dynamic Type before
@@ -79,6 +80,9 @@ public struct MermaidTheme: Sendable {
     public var noteFill: Color
     public var noteStroke: Color
     public var accent: Color
+    public var added: Color
+    public var changed: Color
+    public var removed: Color
     public var lineWidth: CGFloat
 
     public init(
@@ -94,6 +98,9 @@ public struct MermaidTheme: Sendable {
         noteFill: Color,
         noteStroke: Color,
         accent: Color,
+        added: Color,
+        changed: Color,
+        removed: Color,
         lineWidth: CGFloat = 1.25
     ) {
         self.typography = typography
@@ -108,6 +115,9 @@ public struct MermaidTheme: Sendable {
         self.noteFill = noteFill
         self.noteStroke = noteStroke
         self.accent = accent
+        self.added = added
+        self.changed = changed
+        self.removed = removed
         self.lineWidth = lineWidth
     }
 
@@ -125,6 +135,9 @@ public struct MermaidTheme: Sendable {
         case .noteStroke: noteStroke
         case .accent: accent
         case .clear: .clear
+        case .added: added
+        case .changed: changed
+        case .removed: removed
         }
     }
 }

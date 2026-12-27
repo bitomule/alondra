@@ -566,6 +566,10 @@ impl SpecWorktrees for GitSpecWorktrees {
         crate::probata_reading::map(root, ask)
     }
 
+    fn probata_judge_person(&self, root: &Path, judgment: &alondra_engine_ports::spec_worktrees::PersonJudgment) -> Result<(), String> {
+        crate::probata_reading::judge_person(root, judgment)
+    }
+
     fn settings(&self, root: &Path) -> Result<Option<Vec<u8>>, String> {
         let path = safe_target(root, specs::SETTINGS_PATH)?;
         match std::fs::read(&path) {

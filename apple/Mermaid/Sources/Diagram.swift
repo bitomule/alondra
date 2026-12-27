@@ -1,3 +1,4 @@
+// implements: diagram-marks
 import Foundation
 
 /// Reads the text of a Mermaid block into one of the four diagrams Alondra draws, and lays it out.
@@ -58,6 +59,43 @@ public enum Direction: String, Sendable, Equatable {
     var isVertical: Bool { self == .topToBottom || self == .bottomToTop }
 }
 
+/// What a change does to an element of a diagram: its Mermaid class, and the symbol its text carries.
+public enum ChangeMark: String, Sendable, Equatable, CaseIterable {
+    case added, changed, removed
+
+    public var symbol: String {
+        switch self {
+        case .added: "+"
+        case .changed: "~"
+        case .removed: "−"
+        }
+    }
+
+    /// A leading "-" reads as the removed symbol.
+    private var spellings: [String] { self == .removed ? [symbol, "-"] : [symbol] }
+
+    /// The text of a marked box, with the symbol once before it.
+    func labelling(_ text: String) -> String {
+        "\(symbol) \(stripping(text))"
+    }
+
+    func stripping(_ text: String) -> String {
+        guard let spelling = spellings.first(where: text.hasPrefix) else { return text }
+        return String(text.dropFirst(spelling.count).drop(while: \.isWhitespace))
+    }
+
+    /// The mark an arrow's or a message's text starts with: the symbol alone or followed by a space.
+    static func prefix(of text: String) -> (mark: ChangeMark, rest: String)? {
+        for mark in allCases {
+            for spelling in mark.spellings {
+                if text == spelling { return (mark, "") }
+                if text.hasPrefix(spelling + " ") { return (mark, mark.stripping(text)) }
+            }
+        }
+        return nil
+    }
+}
+
 /// `accTitle`, `accDescr`, or the front matter `title`.
 public struct Accessibility: Sendable, Equatable {
     public var title: String?
@@ -112,6 +150,7 @@ public struct Flowchart: Sendable, Equatable {
         public var shape: Shape
         /// The innermost subgraph the node was first mentioned in.
         public var subgraph: String?
+        public var mark: ChangeMark?
     }
 
     public enum Stroke: String, Sendable, Equatable {
@@ -130,6 +169,7 @@ public struct Flowchart: Sendable, Equatable {
         public var stroke: Stroke
         public var head: Head
         public var tail: Head
+        public var mark: ChangeMark?
     }
 
     public struct Subgraph: Sendable, Equatable {
@@ -241,6 +281,7 @@ public struct StateDiagram: Sendable, Equatable {
         public var label: String
         public var kind: Kind
         public var parent: String?
+        public var mark: ChangeMark?
     }
 
     /// `from` or `to` may name a composite state: the transition enters its start or leaves its end.
@@ -248,6 +289,7 @@ public struct StateDiagram: Sendable, Equatable {
         public var from: String
         public var to: String
         public var label: String?
+        public var mark: ChangeMark?
     }
 
     public struct Composite: Sendable, Equatable {
@@ -281,6 +323,7 @@ public struct ClassDiagram: Sendable, Equatable {
         public var attributes: [String]
         public var methods: [String]
         public var namespace: String?
+        public var mark: ChangeMark?
     }
 
     public enum End: String, Sendable, Equatable {
@@ -300,5 +343,6 @@ public struct ClassDiagram: Sendable, Equatable {
         public var fromCardinality: String?
         public var toCardinality: String?
         public var label: String?
+        public var mark: ChangeMark?
     }
 }
