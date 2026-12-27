@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "bc5a388fa9119e6003e6444b28c67f1c",
+      "fingerprint": "d29965407fddd13ece5bde9883762a00",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/push_gate.rs",
-          "digest": "2b5d67e014c6bf99063ec271e2fda3c2"
+          "digest": "a2432171247d24b3b19667a8a50d0745"
         },
         {
           "role": "implementation",
@@ -24,27 +24,22 @@
         {
           "role": "implementation",
           "id": "crates/engine-doubles/src/branch_refresh.rs",
-          "digest": "c8338f33d3f94892295807010fa62965"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/engine-github/src/api.rs",
-          "digest": "c48d964c4eb48477d789209b1800dc26"
+          "digest": "05bb2c17c62fc0b2d5081baad1117744"
         },
         {
           "role": "implementation",
           "id": "crates/engine-github/src/branch_refresh_flow.rs",
-          "digest": "cd2e090a40c25c79d9c275c644039dbc"
+          "digest": "7f82fc4d7e8f7f2b36ed19fe604cb32a"
         },
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/branch_refresh.rs",
-          "digest": "5cb05dda7705cf526d49324abb798af2"
+          "digest": "3e1a0001bfeb0c7694640208b6b30f6d"
         },
         {
           "role": "implementation",
           "id": "crates/system/src/branch_refresh.rs",
-          "digest": "d2fc34cca4c21dec50388b929fcb8d03"
+          "digest": "1fd7970254f4061c4d6d274167e749ec"
         },
         {
           "role": "implementation",
@@ -54,7 +49,7 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "7db0b404af99b66c20827d33b6d842b6"
+          "digest": "f20552d4fb9a173f20431772366f3d71"
         },
         {
           "role": "method",
@@ -69,7 +64,7 @@
         {
           "role": "test",
           "id": "crates/engine-github/src/branch_refresh_flow_tests.rs",
-          "digest": "d31d484fcdad245d34b5ce83d05f1f34"
+          "digest": "760ca17258efef8f67f2632388355c17"
         },
         {
           "role": "test",
@@ -77,6 +72,11 @@
           "digest": "6aa63c74a36ebdc24db4f47043f2ee62"
         }
       ]
+    },
+    {
+      "fingerprint": "bc5a388fa9119e6003e6444b28c67f1c",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d49054a14137f19353193222079435c0",
