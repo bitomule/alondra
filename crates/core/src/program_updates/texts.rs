@@ -25,6 +25,14 @@ pub struct Row {
     pub finished_at: Option<Millis>,
 }
 
+/// The versions a row's text already names.
+#[derive(Clone, Copy)]
+enum Names {
+    Neither,
+    Installed,
+    InstalledAndNext,
+}
+
 /// The row of an installed program. `next` is what [`Record::next`] says of it right now.
 pub fn row(record: &Record, program: Program, installed: &str, known_install: bool, next: Next, catalog: &Catalog, lang: Lang) -> Row {
     let entry = record.program(program);
@@ -39,24 +47,26 @@ pub fn row(record: &Record, program: Program, installed: &str, known_install: bo
             _ => None,
         },
     };
-    let row = |text: String, action| {
-        let versions = match &to {
-            Some(to) if !text.contains(to.as_str()) => Some(format!("{installed} → {to}")),
-            _ => (!installed.is_empty() && !text.contains(installed)).then(|| installed.to_owned()),
+    let row = |text: String, action, names: Names| {
+        let versions = match (names, &to) {
+            (Names::InstalledAndNext, _) => None,
+            (_, Some(to)) => Some(format!("{installed} → {to}")),
+            (Names::Neither, None) => (!installed.is_empty()).then(|| installed.to_owned()),
+            (Names::Installed, None) => None,
         };
         Row { program, version: installed.to_owned(), text, notes: notes.clone(), action, versions, finished_at: None }
     };
     match next {
-        Next::Turns(turns) => return row(updates_when_turns_end(turns, lang), Some(Action::Cancel)),
+        Next::Turns(turns) => return row(updates_when_turns_end(turns, lang), Some(Action::Cancel), Names::Neither),
         Next::AfterProgram(other) => {
-            return row(tf!(lang, "Updates after {other}", "Se actualiza después de {other}", other = other.name()), Some(Action::Cancel));
+            return row(tf!(lang, "Updates after {other}", "Se actualiza después de {other}", other = other.name()), Some(Action::Cancel), Names::Neither);
         }
-        Next::Installing => return row(t!(lang, "Updating…", "Actualizando…").to_owned(), None),
-        Next::Start | Next::AnotherWindow => return row(t!(lang, "Updating…", "Actualizando…").to_owned(), Some(Action::Cancel)),
+        Next::Installing => return row(t!(lang, "Updating…", "Actualizando…").to_owned(), None, Names::Neither),
+        Next::Start | Next::AnotherWindow => return row(t!(lang, "Updating…", "Actualizando…").to_owned(), Some(Action::Cancel), Names::Neither),
         Next::Nothing => {}
     }
     if !known_install {
-        return row(unknown_install(lang), None);
+        return row(unknown_install(lang), None, Names::Neither);
     }
     let offered = record.offer(program, installed, catalog);
     let update = matches!(offered, Offer::Available { .. }).then_some(Action::Update);
@@ -65,31 +75,37 @@ pub fn row(record: &Record, program: Program, installed: &str, known_install: bo
     {
         let newer_offer = matches!(&offered, Offer::Available { version, .. } if entry.failed.as_ref() != Some(version));
         let said = outcome_text(program, &last.outcome, lang);
-        let ended = |text, action| Row { finished_at: Some(last.at), ..row(text, action) };
+        let ended = |text, action, names| Row { finished_at: Some(last.at), ..row(text, action, names) };
         match &last.outcome {
-            Outcome::Updated { .. } if !matches!(offered, Offer::Available { .. } | Offer::Failing { .. }) => return ended(said, update),
-            Outcome::AnotherWindow => return ended(said, update),
-            Outcome::NoAnswer => return ended(said, update),
+            Outcome::Updated { from, to } if !matches!(offered, Offer::Available { .. } | Offer::Failing { .. }) => {
+                let names = if from == installed || to == installed { Names::Installed } else { Names::Neither };
+                return ended(said, update, names);
+            }
+            Outcome::AnotherWindow | Outcome::NoAnswer => return ended(said, update, Names::Neither),
             Outcome::Unchanged { .. } | Outcome::UpdaterFailed { .. } | Outcome::TimedOut | Outcome::CutOff if !newer_offer => {
-                return ended(format!("{installed} · {said}"), update);
+                return ended(format!("{installed} · {said}"), update, Names::Installed);
             }
             _ => {}
         }
     }
-    let text = match offered {
+    let (text, names) = match offered {
         Offer::Unknown if entry.is_some_and(|entry| entry.checked_at.is_some()) => {
-            t!(lang, "Can't tell the newest version", "No se puede saber la última versión").to_owned()
+            (t!(lang, "Can't tell the newest version", "No se puede saber la última versión").to_owned(), Names::Neither)
         }
-        Offer::Unknown => installed.to_owned(),
-        Offer::UpToDate => tf!(lang, "{installed} · up to date", "{installed} · al día", installed = installed),
-        Offer::Available { version, models } if models.is_empty() => {
-            tf!(lang, "{installed} · {version} available", "{installed} · {version} disponible", installed = installed, version = version)
-        }
-        Offer::Available { version, models } => tf!(lang, "{installed} · {version} available, with {models}",
-            "{installed} · {version} disponible, con {models}", installed = installed, version = version, models = listed(&models, lang)),
-        Offer::Failing { version, reason } => not_offered(&version, &reason, lang),
+        Offer::Unknown => (installed.to_owned(), Names::Installed),
+        Offer::UpToDate => (tf!(lang, "{installed} · up to date", "{installed} · al día", installed = installed), Names::Installed),
+        Offer::Available { version, models } if models.is_empty() => (
+            tf!(lang, "{installed} · {version} available", "{installed} · {version} disponible", installed = installed, version = version),
+            Names::InstalledAndNext,
+        ),
+        Offer::Available { version, models } => (
+            tf!(lang, "{installed} · {version} available, with {models}",
+                "{installed} · {version} disponible, con {models}", installed = installed, version = version, models = listed(&models, lang)),
+            Names::InstalledAndNext,
+        ),
+        Offer::Failing { version, reason } => (not_offered(&version, &reason, lang), Names::Neither),
     };
-    row(text, update)
+    row(text, update, names)
 }
 
 fn listed(names: &[String], lang: Lang) -> String {
