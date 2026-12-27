@@ -162,7 +162,7 @@ fn a_new_session_whose_host_launch_is_refused_too_says_so_and_offers_another_acc
         let (spanish, english) = (card_of(&spanish_view), card_of(&english_view));
         assert_eq!(spanish.title, "No arranca ni en una sesión nueva", "{client:?}");
         assert_eq!(english.title, "It does not start even in a new session", "{client:?}");
-        assert!(spanish.why.as_deref().unwrap().starts_with("Los datos con los que arranca superan el límite de 64 KB, y empezar una sesión nueva no lo arregló."), "{client:?}: {:?}", spanish.why);
+        assert!(spanish.why.as_deref().unwrap().starts_with("Los datos con los que arranca superan el límite de 256 KB, y empezar una sesión nueva no lo arregló."), "{client:?}: {:?}", spanish.why);
         assert_eq!(content_headings(&spanish_view).last().map(String::as_str), Some("Detalle técnico"), "{client:?}");
         assert_eq!(content_headings(&english_view).last().map(String::as_str), Some("Technical detail"), "{client:?}");
         assert_eq!(labels(spanish), ["Pasar a «Personal»", "Cancelar la tarea"], "{client:?}");
