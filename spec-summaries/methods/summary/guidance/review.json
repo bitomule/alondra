@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b5caf65a6bedb2cad74b7b0266ed9469",
+      "fingerprint": "49cc0f529069fe5a5ffac57f3cc7d5f1",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "code",
           "id": "crates/cli-mcp/src/mcp.rs",
-          "digest": "bb4238d71661b60367d31d84c34fa1de"
+          "digest": "d40416972f951f061f5acbf02bccd07a"
         },
         {
           "role": "code",
@@ -82,6 +82,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "b5caf65a6bedb2cad74b7b0266ed9469",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "59b39809521167518f7af049730df25b",
@@ -396,12 +401,6 @@
       "fingerprint": "24d00bcfc4de58a32fd8691229915ae7",
       "verdict": "met",
       "evidence": []
-    },
-    {
-      "fingerprint": "c7d3f59cc91ea25187d01ce7792d3088",
-      "verdict": "met",
-      "evidence": [],
-      "model": "claude-sonnet-5-5"
     }
   ]
 }
