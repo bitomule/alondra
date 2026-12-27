@@ -21,7 +21,7 @@
             "icon": "warning",
             "kind": "diagnosis",
             "label": "Diagnosis",
-            "summary": "Alondra did not launch its host: its startup data exceeds 6…"
+            "summary": "Alondra did not launch its host: its startup data exceeds 2…"
           },
           "context": [
             {
@@ -55,7 +55,7 @@
             "text": "Blocks Write the release notes",
             "tone": "warning"
           },
-          "subtitle": "The data it starts with is over the 64 KB limit, and starting a new session did not fix it.",
+          "subtitle": "The data it starts with is over the 256 KB limit, and starting a new session did not fix it.",
           "timestamps": [
             {
               "at": "2026-11-15T09:02:16.000+00:00",
@@ -65,7 +65,7 @@
           ],
           "title": "It does not start even in a new session",
           "type": "card",
-          "why": "The data it starts with is over the 64 KB limit, and starting a new session did not fix it."
+          "why": "The data it starts with is over the 256 KB limit, and starting a new session did not fix it."
         },
         {
           "content_row": {
@@ -219,7 +219,7 @@
             "icon": "warning",
             "kind": "diagnosis",
             "label": "Diagnosis",
-            "summary": "Alondra did not launch its host: its startup data exceeds 6…"
+            "summary": "Alondra did not launch its host: its startup data exceeds 2…"
           },
           "context": [
             {
@@ -271,7 +271,7 @@
             "text": "Blocks Write the release notes",
             "tone": "warning"
           },
-          "subtitle": "The data it starts with is over the 64 KB limit, and starting a new session did not fix it.",
+          "subtitle": "The data it starts with is over the 256 KB limit, and starting a new session did not fix it.",
           "timestamps": [
             {
               "at": "2026-11-15T09:02:16.000+00:00",
@@ -281,7 +281,7 @@
           ],
           "title": "It does not start even in a new session",
           "type": "card",
-          "why": "The data it starts with is over the 64 KB limit, and starting a new session did not fix it."
+          "why": "The data it starts with is over the 256 KB limit, and starting a new session did not fix it."
         }
       ]
     }

@@ -884,7 +884,7 @@ async fn an_explanation_of_1633_checks_never_reaches_the_next_validator_and_reac
     assert!(state.open_start_problem(&task).is_none(), "no start problem is raised");
     assert_eq!(state.tasks[&task].stages.role(), Some(ExecutionRole::Implementer));
     let prompt = last_implementer_prompt(&slice);
-    assert!(prompt.len() > 64 * 1024, "the context is larger than what a host takes as startup data: {} bytes", prompt.len());
+    assert!(prompt.len() > 64 * 1024, "the context is whole: {} bytes", prompt.len());
     assert_eq!(prompt.matches(&nothing_ran("Second")).count(), 1, "the explanation is said once");
     for item in items.iter().skip(6) {
         assert!(prompt.contains(&format!("`{}`", item.subject)), "{} is named", item.subject);

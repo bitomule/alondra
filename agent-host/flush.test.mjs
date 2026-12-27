@@ -22,6 +22,9 @@ const config = {
   manifest: { mode: 'node_bundle', artifact_path: fixture, host_release: 'flush-fixture', host_sha256: hash(fixture), executable_sha256: hash(executable), sdk_version: SDK_VERSION },
   native: { session_id: '00000000-0000-4000-8000-000000000220', executable: '/fixture/native-must-not-start', cwd: root, env: { HOME: home, PATH: '/usr/bin:/bin' } },
 };
+// The host is started with as much startup data as the daemon may write: the guide of a node and its settings.
+config.worker = { plugins: [], settings: { guide: '' } };
+config.worker.settings.guide = 'x'.repeat(262144 - Buffer.byteLength(JSON.stringify(config)));
 let descriptor;
 let child;
 let exited;

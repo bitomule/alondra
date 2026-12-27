@@ -258,7 +258,7 @@ fn a_session_agy_forgot_after_a_new_daemon_took_over_starts_with_the_handoff() {
 }
 
 /// What the daemon and the host accept as a host's startup data.
-const STARTUP_DATA_LIMIT: usize = 64 * 1024;
+const STARTUP_DATA_LIMIT: usize = alondra_foundation::HOST_STARTUP_DATA_LIMIT;
 
 // spec: antigravity/sessions/a-large-task-starts-after-agy-forgot [unit]
 #[test]

@@ -22,7 +22,7 @@ pub fn configured(slice: &Slice, mode: &str) -> PathBuf {
     } });
     let skill = slice.plugin.join("skills/alondra");
     std::fs::create_dir_all(&skill).unwrap();
-    std::fs::write(skill.join("SKILL.md"), "You are an Alondra task node. Follow the task request and report the public result through Alondra.").unwrap();
+    std::fs::write(skill.join("SKILL.md"), include_str!("../../../../plugin/skills/alondra/SKILL.md")).unwrap();
     let (host, native) = slice.hosts.codex_executables(&slice._home);
     let trace = slice._home.join("codex-transcript");
     let mut backend = slice.backend.clone();

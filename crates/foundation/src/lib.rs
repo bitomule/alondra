@@ -1,4 +1,7 @@
 #[macro_use]
+/// The largest startup data a host is launched with: what the daemon writes and `agent-host/bootstrap.ts`
+/// reads. It holds a node's whole guide and its launch settings.
+pub const HOST_STARTUP_DATA_LIMIT: usize = 256 * 1024;
 pub mod log;
 pub mod principal;
 pub mod program;
