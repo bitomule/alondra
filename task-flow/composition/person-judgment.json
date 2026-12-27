@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ceee910f167096e03908fe987717b185",
+      "fingerprint": "4655a5a44d5c4c18e01023a3d85ada00",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "child",
           "id": "task-flow/person-judgment/alondra-writes-the-answer-to-the-ledger",
-          "digest": "2411d25a01a3c8e0360da8187f303e2de9e172cdb609919a2c6ef44f3d97bb58"
+          "digest": "f2cc43158991c21529cfa166f6f962f2201faf509da32431368c8e76e3223c4f"
         },
         {
           "role": "child",
@@ -67,6 +67,11 @@
           "digest": "088d8c9d1af5c02a0a1499ccdaf3513477850e069db58e87b01fa98c00b04247"
         }
       ]
+    },
+    {
+      "fingerprint": "ceee910f167096e03908fe987717b185",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "47f34a0c41a57289cba3b1c64c45bf57",
