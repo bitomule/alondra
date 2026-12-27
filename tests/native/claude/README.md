@@ -1,3 +1,4 @@
+<!-- implements: session-recovery -->
 # Official Claude native loopback test (opt-in)
 
 This target runs official Agent SDK **0.3.322** and the unmodified Darwin arm64

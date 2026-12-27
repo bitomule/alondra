@@ -1,3 +1,4 @@
+# implements: task-flow
 name = "a validator whose every check is met but whose pull request conflicts with main is told to end its round, hands the work back without it counting as failed, and the implementer resolves the conflict and delivers without a new validator"
 max_virtual = "3h"
 

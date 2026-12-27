@@ -1,4 +1,5 @@
 #!/bin/sh
+# implements: manual-tests
 # Usage: journeys.sh <alondrad> <alondra> <alondra-relay> <alondra-sandbox> <node> <persistent.cjs>
 # Starts a fresh two-Mac sandbox with the fake claude and gh, whose tasks and orchestrator batches
 # run through the Agent SDK host with the sandbox's scripted Claude, runs the pairing scenarios and

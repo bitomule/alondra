@@ -1,3 +1,4 @@
+// implements: task-screens
 //! Where a running workflow has got, read from the files Claude Code writes for it. While it runs,
 //! `<session>/subagents/workflows/<runId>/` holds `journal.jsonl` (one line as each agent starts
 //! and returns) and `agent-<id>.meta.json` per agent; once it ends, `<session>/workflows/<runId>.json`

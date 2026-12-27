@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! Launches through the SDK with no process behind them: the domain's hosts are the doubles of
 //! `engine-doubles`; the Claude host model of `provider-claude` plays each Claude host and every
 //! probe, and with the feature codex the Codex host model of `provider-codex` each Codex host. It

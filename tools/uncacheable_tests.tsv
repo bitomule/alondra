@@ -1,3 +1,4 @@
+# implements: ci
 # Tests Bazel cannot cache, each with why. tools/hermetic_tests.py refuses any test tagged external,
 # local, no-cache or no-remote that has no line here, and any line whose test became cacheable.
 //:plugin_validate_test	Runs the user's installed Claude Code (`claude plugin validate`) from PATH: that program is no declared input.

@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! The orchestrator's host and its native Claude, played in the test's own process as the
 //! repository's fake orchestrator Claude (`agent-host/orchestrator-fake-claude.py`) plays them behind
 //! the real host: each batch's host takes one prompt and answers it as its first marker says, and

@@ -1,3 +1,4 @@
+// implements: node-content
 //! Bounded, device-owned attachment transfers inside the encrypted service channel.
 use alondra_core::clock;
 use alondra_core::clock::Instant;

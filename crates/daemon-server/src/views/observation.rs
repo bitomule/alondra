@@ -1,3 +1,4 @@
+// implements: view-protocol
 //! Optional aggregate counts of the work views execute, scoped to one daemon client.
 use std::sync::{Arc, Mutex, Weak, atomic::{AtomicBool, AtomicU64, Ordering}};
 use std::time::Duration;

@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! A domain with nodes, tasks and cards, as the tests of the engine and of the crates above build
 //! it. No library carries it: each test crate compiles this file as a module, and gives it
 //! `crate::test_support` and `crate::engine_opening`.

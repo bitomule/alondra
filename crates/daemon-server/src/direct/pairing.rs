@@ -1,3 +1,4 @@
+// implements: direct-connection
 //! Pairing requests that arrive over the local network, held until someone on this Mac
 //! approves or denies them. The protocol (commitment, code, signed approval) lives in
 //! `alondra_e2e::pairing`; this module keeps the requests, their limits and the decisions.

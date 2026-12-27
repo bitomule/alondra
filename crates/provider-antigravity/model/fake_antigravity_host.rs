@@ -1,3 +1,4 @@
+// implements: antigravity
 //! A model of the Antigravity host: the persistent host with its ACP session (`agent-host/
 //! antigravity-session.ts`) and the fake agy of the host's own tests (`agent-host/fake-agy-acp.mjs`)
 //! behind it, played in the test's own process. It speaks the daemon's wire with the real codec and

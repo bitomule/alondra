@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! What the tests that open the whole engine build on: the nodes of the Agent SDK they drive, the
 //! orchestrator's tools they call and the automatic launches they set up. No library carries them:
 //! each test crate that uses them compiles this file as a module of its own, and gives it

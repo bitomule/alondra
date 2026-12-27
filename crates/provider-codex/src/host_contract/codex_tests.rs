@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! The host contract on the Codex host: `codex_host_test` runs it on the real Codex host with the
 //! fake app-server and `provider_codex_test` on the fake, and both must send the sequence the
 //! contract pins. The host is read below the batch: every journaled event, `host_state` included.

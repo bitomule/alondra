@@ -1,3 +1,4 @@
+// implements: view-protocol
 //! Byte attribution during the snapshot's single JSON serialization, for opt-in observation.
 use alondra_view_model::LiveSnapshot;
 use serde::Serialize;

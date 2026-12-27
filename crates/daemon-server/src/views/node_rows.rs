@@ -1,3 +1,4 @@
+// implements: view-protocol
 //! A per-language row cache. Every retained boundary is checked again after construction.
 use super::{live::node_row, node_components::Nodes, observation::{Metric, Observation}};
 use alondra_domain_model::{AgentId, DomainState, NodeChangeCursor, NodeChanges, ReadSnapshot, RequestId, TaskId};

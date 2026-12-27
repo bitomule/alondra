@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+// implements: session-recovery
 //! The durable transport between the daemon and a provider's host: launch, adoption, ownership,
 //! commands, receipts and the host's journal. It is the same for every provider; each provider's
 //! adapter gives it only what its host is and the translation of its native session

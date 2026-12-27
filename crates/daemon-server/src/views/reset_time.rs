@@ -1,3 +1,4 @@
+// implements: view-protocol
 use alondra_core::Millis;
 use alondra_view_model::Lang;
 

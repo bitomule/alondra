@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: ci
 """The test catalog tells a test that moved from one that was lost or stopped running."""
 import importlib.util
 import unittest

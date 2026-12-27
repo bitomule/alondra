@@ -1,3 +1,4 @@
+# implements: ci
 //crates/engine-sdk:engine_sdk_host_test	sdk_owner::tests::a_huge_tool_result_is_kept_shrunk_and_the_node_goes_on	//crates/engine-sdk:engine_sdk_engine_test	sdk_owner::tests::a_huge_tool_result_is_kept_shrunk_and_the_node_goes_on
 //crates/engine-sdk:engine_sdk_host_test	sdk_owner::tests::stopping_the_owners_leaves_no_process_of_their_hosts	//crates/engine-sdk:engine_sdk_engine_test	sdk_owner::tests::stopping_the_owners_leaves_no_process_of_their_hosts
 //crates/engine-sdk:engine_sdk_host_test	sdk_owner::tests::cancelling_an_sdk_task_mid_turn_interrupts_the_turn_stops_its_host_and_asks_nobody	//crates/engine-sdk:engine_sdk_engine_test	sdk_owner::tests::cancelling_an_sdk_task_mid_turn_interrupts_the_turn_stops_its_host_and_asks_nobody

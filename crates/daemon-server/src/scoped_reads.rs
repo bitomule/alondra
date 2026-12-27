@@ -1,3 +1,4 @@
+// implements: node-content
 //! The orchestrator's bounded, read-only project tools. Every component is opened relative to
 //! an already-open directory with O_NOFOLLOW, including during enumeration.
 use anyhow::{Context, Result, ensure};

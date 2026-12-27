@@ -1,3 +1,4 @@
+// implements: view-protocol
 use alondra_core::accounts::AccountKey;
 use alondra_core::model_selection::{ModelCandidate, ModelKey, RoleModelPolicy, TaskSelection};
 use serde_json::{Map, Value};

@@ -1,3 +1,4 @@
+// implements: phone-connection
 //! Unpairs on its own a device nobody uses: one unused for the configured days, or one whose push
 //! registration the relay keeps saying it no longer has. A device used in the last day, or one
 //! this Mac signs with itself, is never unpaired. Nothing asks the user: the device list says

@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! The host contract on the Claude host: `sdk_worker_test` runs it on the real Node host with the
 //! scripted native Claude and `claude_host_model_test` on both fakes (the orchestrator's batch host and the
 //! daemon's task host), and both must send the sequence

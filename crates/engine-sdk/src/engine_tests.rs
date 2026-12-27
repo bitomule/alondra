@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! The tests of the engine's and the gate's modules that start nodes through the SDK, so they run
 //! with this crate: each file is named after the module it tests.
 #[cfg(test)]

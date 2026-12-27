@@ -1,3 +1,4 @@
+// implements: program-updates
 //! The refusal to start on a HOME that still holds legacy data. Nothing from the legacy data is
 //! imported.
 use anyhow::{Result, bail};

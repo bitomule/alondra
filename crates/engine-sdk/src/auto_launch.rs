@@ -1,3 +1,4 @@
+// implements: task-flow
 //! Starting a task as soon as it is ready: every task not started yet is launched by Alondra itself
 //! with the launch plan it was created with, when the admission gate has room for it, by priority then
 //! by how long it has had its plan; the mission of a task that waited on others carries what they

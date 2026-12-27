@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! The engine reads what a host said through the adapter of its provider the root wired, and a
 //! provider no adapter was wired for is named instead of being read as silence.
 use alondra_engine_live::node_reports::ReportsOf as _;

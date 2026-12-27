@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! Launches through the SDK on doubled hosts the Claude host model plays, and with the feature codex
 //! the Codex host model too, and the backend whose files no process runs. This crate's tests compile it within `model_fixture`, and
 //! `daemon-server`'s, which open the whole daemon, as a module of their own: it names this crate's

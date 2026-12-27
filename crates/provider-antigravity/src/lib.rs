@@ -1,3 +1,4 @@
+// implements: antigravity
 //! Antigravity through the shared host transport: the daemon side of `alondra-antigravity-host`,
 //! which drives `agy acp`, and the translation of its ACP session.
 mod agent;

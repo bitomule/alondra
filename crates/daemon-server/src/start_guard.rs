@@ -1,3 +1,4 @@
+// implements: program-updates
 //! Under launchd, a daemon that cannot start is restarted every 10 seconds forever. Starts are
 //! counted in HOME until one serves; from the third failure in a row on, a failed start waits
 //! before exiting, and returns early once the binary is replaced so a fix is picked up at once.

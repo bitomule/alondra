@@ -1,3 +1,4 @@
+// implements: session-recovery
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';

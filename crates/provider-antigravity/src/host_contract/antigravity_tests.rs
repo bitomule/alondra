@@ -1,3 +1,4 @@
+// implements: antigravity
 //! The host contract on the Antigravity host: `antigravity_host_test` runs it on the real Antigravity
 //! host with the fake agy and `provider_antigravity_test` on the Antigravity host model, and both
 //! must send the sequence the contract pins. Antigravity runs no orchestrator, so its host is driven

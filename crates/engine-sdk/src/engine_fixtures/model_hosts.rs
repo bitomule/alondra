@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! The hosts of `owner::Slice` played by the Claude host model, and with the feature codex by the
 //! Codex host model too, which every test crate that compiles these fixtures names in
 //! `crate::engine_tests::SliceHosts`. It builds on the launches of `crate::model_fixture`.

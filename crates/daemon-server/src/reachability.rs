@@ -1,3 +1,4 @@
+// implements: direct-connection
 //! Whether a device away from home can reach this Mac directly, why not, and which facts the
 //! apps and `alondra doctor` show next to a router guide. A phone on a mobile network usually sits
 //! behind a symmetric NAT, which changes its public port for every destination; a direct path to

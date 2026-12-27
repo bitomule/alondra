@@ -1,3 +1,4 @@
+# implements: ci
 //crates/engine-sdk:engine_sdk_host_test	sdk_owner::tests::a_test_that_leaves_a_host_running_fails_and_the_host_ends_with_it	//crates/daemon-engine:daemon_engine_test	host_fixtures_tests::a_test_that_leaves_a_host_running_fails_and_the_host_ends_with_it
 //crates/engine-sdk:engine_sdk_host_test	sdk_owner::tests::a_reaper_whose_pipe_closes_while_its_parent_still_lives_ends_the_hosts_and_their_folder	//crates/daemon-engine:daemon_engine_test	host_fixtures_tests::a_reaper_whose_pipe_closes_while_its_parent_still_lives_ends_the_hosts_and_their_folder
 //crates/engine-sdk:engine_sdk_host_test	sdk_owner::tests::a_test_process_holding_a_host	//crates/daemon-engine:daemon_engine_test	host_fixtures_tests::a_test_process_holding_a_stand_in_host

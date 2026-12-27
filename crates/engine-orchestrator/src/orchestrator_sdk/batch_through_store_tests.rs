@@ -1,3 +1,4 @@
+// implements: task-flow
 //! A batch of the orchestrator on the fake Claude host, recorded by the SQLite store: the host
 //! journals `host_state` between the events the batch reads, so the store gets its reports at the
 //! cursors of their events, with gaps where the host reported its state.

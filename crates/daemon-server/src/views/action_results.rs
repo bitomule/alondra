@@ -1,3 +1,4 @@
+// implements: view-protocol
 use alondra_engine_ports::local_actions::LocalActionsOf as _;
 use super::actions::{ActionRequest, execute};
 use alondra_view_model::action_outcome::{UnknownReason, in_progress_body, unknown_body};

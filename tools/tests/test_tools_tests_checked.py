@@ -59,7 +59,7 @@ def rows():
     found = []
     for mapping in sorted(MAPPINGS.glob("*.tsv")):
         for line in mapping.read_text().splitlines():
-            if line.strip():
+            if line.strip() and not line.startswith("#"):
                 found.append((mapping.name, *line.split("\t")))
     return found
 
@@ -213,7 +213,7 @@ class NoCaseLost(unittest.TestCase):
         self.assertEqual(len(old), len(set(old)))
 
     def test_the_cases_listed_are_exactly_the_ones_the_removed_targets_ran(self):
-        ran = [tuple(line.split("\t")) for line in (ROOT / "tools/tests/removed_cases.tsv").read_text().splitlines() if line.strip()]
+        ran = [tuple(line.split("\t")) for line in (ROOT / "tools/tests/removed_cases.tsv").read_text().splitlines() if line.strip() and not line.startswith("#")]
         self.assertEqual(len(ran), 44)
         self.assertEqual({target for target, _ in ran}, REMOVED_TARGETS)
         listed = sorted((target, name) for _, target, name, _, _ in rows())

@@ -1,3 +1,4 @@
+// implements: view-protocol
 use crate::locks::Poisonable as _;
 use alondra_domain_model::{NodeChangeCursor, ReadSnapshot};
 use alondra_view_model::{

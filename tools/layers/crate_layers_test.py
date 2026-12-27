@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: ci
 """The layer rule over the whole Rust graph (docs/architecture/layers.md).
 
 Fails when a production rust_library or rust_binary is declared without a role macro, when a package

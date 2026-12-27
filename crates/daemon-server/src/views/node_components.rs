@@ -1,3 +1,4 @@
+// implements: view-protocol
 //! Immutable node rows. Key-derived priorities make the ordered tree independent of edits.
 use super::observation::{Metric, Observation, Serialization};
 use alondra_view_model::LiveNode;

@@ -1,3 +1,4 @@
+// implements: delivery-card
 //! A node names a PR's commit by its full sha. A branch name or a short sha stands for whatever
 //! the branch holds later, so the user would accept one commit and Alondra merge another; and a
 //! head that is not a commit never matches what GitHub reports, so the card loses its merge.

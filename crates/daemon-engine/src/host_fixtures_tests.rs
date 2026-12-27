@@ -1,3 +1,4 @@
+// implements: session-recovery
 use crate::host_fixtures::*;
 
 // 21 November: a test that ended while another test of its binary started a host took the child

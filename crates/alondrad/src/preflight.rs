@@ -1,3 +1,4 @@
+// implements: program-updates
 //! `alondrad --preflight`: the startup this binary would do, run against a private snapshot of
 //! HOME so a running daemon, its HOME lock and its data are never touched. An SDK backend
 //! configuration in HOME is checked as this binary would admit it.
