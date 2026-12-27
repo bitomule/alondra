@@ -2,24 +2,24 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "cda309cf7b68aec69273c75e3f8146a1",
+      "fingerprint": "49fcdb660d6bab951ca295088083c152",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/auth.rs",
-          "digest": "b7e5c510f4d11da443818990dccbd08a"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/daemon-server/src/auth/observation.rs",
-          "digest": "48135e3498122ba24a6ecf2f72ba234d"
+          "digest": "b43c3152cf0403e974ad3e42be163aa9"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/domain_bootstrap.rs",
-          "digest": "18c571cf6a76cb814a0fd70f822eed46"
+          "digest": "60b6c6f9fc8756e7f1ceb62d5076327a"
+        },
+        {
+          "role": "implementation",
+          "id": "tests/system/macos/cli.py",
+          "digest": "1c3e6f8274e4666926d6dd38f1f44a6d"
         },
         {
           "role": "meaning",
@@ -39,9 +39,14 @@
         {
           "role": "test",
           "id": "crates/daemon-server/src/auth.rs",
-          "digest": "b7e5c510f4d11da443818990dccbd08a"
+          "digest": "b43c3152cf0403e974ad3e42be163aa9"
         }
       ]
+    },
+    {
+      "fingerprint": "cda309cf7b68aec69273c75e3f8146a1",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "498d1c68ece3aed9562f11dade45c8df",
