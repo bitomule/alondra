@@ -52,11 +52,16 @@ says "Generated from the specs" under it.
 - **Summary**: the components the change touches, the ones linked to them and what each asks of
   the other. In a final delivery it also holds the coverage: how many scenarios of each component
   passed, are out of date, failed, are not verified or are checked by hand.
+  Last comes "What has to be validated again": the tests, the specs to review against their
+  scenarios and the judgments of an agent or a person whose record the change makes old. Only the
+  kinds with something to do have a box. A change that reopens nothing says so in a line, and a
+  warning takes its place when Probata could not read the project.
 - **Component**: the tree of its specs. A scenario that changes has its own box with its mark; the
   ones that do not change share one box with their number.
 - **State machine**: a node of its own under its component, with its states and events. Its new,
   changed and removed events are counted apart from the scenarios, in the component and in the
-  line at the top. In a delivery each event says its state.
+  line at the top. In a delivery each event says its state. A state machine the change removes is
+  still there whole, with every event removed.
 
 Probata does not say whether a boundary or a state changed, so they have no mark; that change is
 read in the files of the map.

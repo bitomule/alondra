@@ -85,7 +85,7 @@ impl SpecWorktrees for Worktree {
         Ok(json!({ "asked": draft }))
     }
     fn probata_map(&self, _: &Path, _: &ProbataMapAsk) -> Result<ProbataMapRead, String> {
-        Ok(ProbataMapRead { views: self.views.clone(), graph: vec![], assets: vec![], files: Vec::<ProbataFile>::new(), rest: vec![] })
+        Ok(ProbataMapRead { views: self.views.clone(), graph: vec![], events: vec![], links: vec![], impact: None, assets: vec![], files: Vec::<ProbataFile>::new(), rest: vec![] })
     }
 }
 
