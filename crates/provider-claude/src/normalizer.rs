@@ -1954,7 +1954,14 @@ mod tests {
             }
             fold(&event(json!({"type":"assistant","uuid":"10000000-0000-4000-8000-000000000031","parent_tool_use_id":null})), &session(), &mut state, input).unwrap();
             let result = event(json!({"type":"result","uuid":"10000000-0000-4000-8000-000000000032","subtype":"success","origin":{"kind":"task-notification","runId":named}}));
-            assert_eq!(fold(&result, &session(), &mut state, input).is_ok(), ends, "{named}");
+            let ended = fold(&result, &session(), &mut state, input);
+            if ends {
+                let turn = TurnId::new("claude-message:10000000-0000-4000-8000-000000000031").unwrap();
+                assert_eq!(ended.unwrap(), vec![Observation::TurnEnded { turn, outcome: TurnOutcome::Completed, disposition: TurnDisposition::Reusable }], "{named}");
+                assert!(state.turn.is_none(), "{named}");
+            } else {
+                assert!(matches!(ended, Err(AdapterError::Unsupported)), "{named}");
+            }
         }
     }
     #[test]
