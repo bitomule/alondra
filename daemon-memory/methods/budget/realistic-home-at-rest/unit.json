@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "79ee7470b1f0239d14e14be744a16a9a",
+      "fingerprint": "a6153e335e50c494f5032c8124d97def",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "crates/memory-budget/BUILD.bazel",
-          "digest": "1cfe61989db3b0d98f249a04f293f07a"
+          "digest": "682d55a39b3324cb799919719469cff5"
         },
         {
           "role": "implementation",
@@ -67,6 +67,11 @@
           "digest": "72c3681c953b40c00b2e6b9c913a135c"
         }
       ]
+    },
+    {
+      "fingerprint": "79ee7470b1f0239d14e14be744a16a9a",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "99a4ada86248f583bb0879b72fab1b62",

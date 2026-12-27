@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "af264afdc08bbb3260e599c43222e76d",
+      "fingerprint": "a9a289fceffa701e7b62abac186ee98d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "agent-host/BUILD.bazel",
-          "digest": "8da70e6ef2863063285e2ba216b47035"
+          "digest": "04ded0c67716a00e1ba84cadcaf89d0c"
         },
         {
           "role": "implementation",
@@ -134,7 +134,7 @@
         {
           "role": "test",
           "id": "crates/cli-mcp/src/mcp.rs",
-          "digest": "6a55d364c0215275896a2fbd75cc4e11"
+          "digest": "b49f2785bc9486713b3d402293c71807"
         },
         {
           "role": "test",
@@ -157,6 +157,11 @@
           "digest": "79646402a9137a8be59718a18a4e8083"
         }
       ]
+    },
+    {
+      "fingerprint": "af264afdc08bbb3260e599c43222e76d",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "9a505b17d852072230f32403372e72a4",

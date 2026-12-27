@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "bf9fa700d7a14a40067e6def65db7331",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/engine-ports/src/finished_work.rs",
+          "digest": "b941c72f38381e9c3979a66c4e0e01cd"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/finished_history.rs",
+          "digest": "c5afc83d559c19f59ee08347f02a8e09"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/store-sqlite/src/finished_work.rs",
+          "digest": "617c6de0c5d094dbf7b9139dff333d27"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "3c3b880247c2d9533c9350e0c09d4ca3"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/store-sqlite/src/finished_work/tests.rs",
+          "digest": "a419f8c75c05dae8729b889b97d96d0b"
+        }
+      ]
+    }
+  ]
+}

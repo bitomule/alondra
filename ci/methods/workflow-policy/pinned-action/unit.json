@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "bb8cfe36127c8719f42095ec3c4fbd86",
+      "fingerprint": "576d311b1c5e9a6e09dafc2f33d88179",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "Makefile",
-          "digest": "c57ee8c4644725b859ad949321baaff2"
+          "digest": "879f6d4db09a66d9143107183b026f89"
         },
         {
           "role": "implementation",
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "crates/BUILD.bazel",
-          "digest": "3d9777345bcc32872dc7ea437fae5786"
+          "digest": "6297e60e32ec55b31286cb5674d2a03b"
         },
         {
           "role": "implementation",
@@ -44,7 +44,7 @@
         {
           "role": "implementation",
           "id": "tools/BUILD.bazel",
-          "digest": "2a5c57152998ca234967aa84cc7bdcb1"
+          "digest": "5d46f8952c9417314ce2a6c31bd9bf25"
         },
         {
           "role": "implementation",
@@ -77,6 +77,11 @@
           "digest": "b3a65484d3b5eb5aa285a81449ebc078"
         }
       ]
+    },
+    {
+      "fingerprint": "bb8cfe36127c8719f42095ec3c4fbd86",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "0f466824c3ebded1b5807494c8a79f2d",
@@ -385,11 +390,6 @@
     },
     {
       "fingerprint": "d931d5a42133d2ef91aaf22094072244",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "ba85596e5c4a538fdbe12b5fef02e724",
       "verdict": "met",
       "evidence": []
     }
