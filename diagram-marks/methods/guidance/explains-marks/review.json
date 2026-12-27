@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "70c4b9a47f0f09a53e7023eda9f12347",
+      "fingerprint": "b6bb12f07c3ee42d5d7402ac768cf1d1",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -89,7 +89,7 @@
         {
           "role": "code",
           "id": "plugin/skills/alondra/SKILL.md#Alondra > A diagram that shows a change",
-          "digest": "f2ab8e86009882ce20ce099e9ce13094"
+          "digest": "b853617777b7542e8eabf74396b1208c"
         },
         {
           "role": "criteria",
@@ -107,6 +107,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "70c4b9a47f0f09a53e7023eda9f12347",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
