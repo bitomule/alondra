@@ -1471,7 +1471,7 @@ mod validation_calls {
             self.producer(true, json!({"kind":"create_task", "task_id":"pr-task", "request_id":"request-pr-task", "title":"Task pr-task",
                 "agent_id":null, "review_prs":true, "dependencies":[],
                 "stack":{"upstream_task":"other-task", "presentation_id":"other-delivery", "pr_id":"pr-2", "head":REGISTERED},
-                "launch":{"name":"app/pr-task", "cwd":cwd, "model":"sonnet", "reason":"clear change", "mission":"Implement the requested change."}})).await;
+                "launch":{"name":"app/pr-task", "cwd":cwd, "model":"sonnet", "reason":"clear change", "mission":"Implement the requested change.\nVerify its behavior with the relevant tests."}})).await;
             self.user(json!({"kind":"assign_task", "task_id":"pr-task", "agent_id":"agent-a"}));
             self.register("main").await;
         }

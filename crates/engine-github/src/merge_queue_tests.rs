@@ -141,6 +141,9 @@ impl BranchRefresher for Git {
         lock(&self.events).push(format!("publish {}", task_of(&request.worktree)));
         if let Some(Ok(status)) = lock(&self.github.statuses).get_mut(&number) {
             status.head = refresh.new_head.clone();
+            if status.merge_state == MergeState::Conflicting {
+                status.merge_state = MergeState::Clean;
+            }
         }
         Ok(())
     }
