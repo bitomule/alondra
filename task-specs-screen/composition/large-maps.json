@@ -2,54 +2,79 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "5cc39211afa218511e5a06c3f7c652bf",
+      "fingerprint": "3ae17183c04ad4e896c774a61f86f380",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "task-specs-screen/large-maps/asked-on-a-moved-scenario",
-          "digest": "0dfc9499a2624286297d502c6ed86f2f27d48d35ffde9659cd625d15a7ab3474"
+          "digest": "a8914bd2c341cdc70345cf5b3ff6cfc3c610c6ee8ae2a9291464599c3a493ca0"
         },
         {
           "role": "child",
           "id": "task-specs-screen/large-maps/changes-stay-whole",
-          "digest": "b4786142d538e709987f997e4d762e9da1a74eedfdcff475b8edbd2dc40fe4bc"
+          "digest": "4a884374ddd7028c77d26655b0f486e2d8a167adaa71e42bc169f2e9e3bfde61"
         },
         {
           "role": "child",
           "id": "task-specs-screen/large-maps/delivery",
-          "digest": "606612c21dad30463a2fc7948a0bad535046bbed57db736dbafaae265cf4ab8b"
+          "digest": "6f30607b082ed5b12df7b03cc4d84d9984798083fb25f412f22ad73dbc398f09"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/large-maps/edit-actions-once",
+          "digest": "4f49a83d6337e5db8f074fd2077cff8cb79401009d6fe13b6caa51757ffd59d7"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/large-maps/edit-only-what-was-shortened",
+          "digest": "fdc6d1db11df255adca23772f0d6144dcb35d452e0630f140ff590b7ccf6d453"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/large-maps/edit-too-large-to-show",
+          "digest": "7a91da52d6fdbdd3d93819140b6b8885dc7a2ddf54a1c9fdd6189d2f2462d9a7"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/large-maps/edited-on-a-moved-scenario",
+          "digest": "5c90cd26b2acfc172a9c1e2633194194cdf368857042d7c715cc2c5595baf6f7"
         },
         {
           "role": "child",
           "id": "task-specs-screen/large-maps/one-action-for-what-stays-the-same",
-          "digest": "0858198f20d7f3c7e86daf59c9636c1862548950c9c701f8d719a7eb2399c8e9"
+          "digest": "ccef41060ac320cb4a1535b73c8227612a67909283d8a3900ec42ddd06c78d3a"
         },
         {
           "role": "child",
           "id": "task-specs-screen/large-maps/opens-on-every-client",
-          "digest": "3c656421a1b7a41709887d4e87f26ac8d2bcf75866ee1a20adaaf08025d87dec"
+          "digest": "8a3edc9b6a2a375b7ace234e36b93fc1b10fb38596af77700301ea8d22114e94"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/large-maps/same-map-with-and-without-the-editor",
+          "digest": "e00d6b95f8cf7bd5f35e1efe210fda6fcefbef8c1fc34b8ae90e80c425af7cea"
         },
         {
           "role": "child",
           "id": "task-specs-screen/large-maps/small-maps-stay-whole",
-          "digest": "6defabec1ae91d616723461001bd4caabc781153f285eb4f4a04f9a7fa9effd9"
+          "digest": "a5e45404cb294df05364f7f2c9652a98f40ffd353d9bf527f8d762108baf8590"
         },
         {
           "role": "child",
           "id": "task-specs-screen/large-maps/spanish-words",
-          "digest": "bf691c3705955af1b6bdfcb49bfc1e8db36f083d8f6ddc4378a26483279b955b"
+          "digest": "db3f07bd7d4529dcc3a1c497b91f0da16d3636b07c750e13c0d2dd440f7d6a9e"
         },
         {
           "role": "child",
           "id": "task-specs-screen/large-maps/too-large-is-refused",
-          "digest": "017e7bd17afcfc021e2beab2ab2e1a09376c21720b4cfdfdcb787069ade91501"
+          "digest": "35f6c53b9edefdf09ce0fafae75b6c1d7b05daeede8a0d33bcd93a7e6d393512"
         },
         {
           "role": "child",
           "id": "task-specs-screen/large-maps/what-is-shortened",
-          "digest": "464efd9fcec5389629edc6522c0a8e2ab415d55c75534ead466a52b527e1d58f"
+          "digest": "bf4f8323b5386adf7a3aa73d267df0a9a3849368df9bf3ecb7d9945d03d250b2"
         },
         {
           "role": "parent",
@@ -57,6 +82,11 @@
           "digest": "3a0a8bf0f70cf48dada5979558d6e0f846a48bffc917acda04bfd92a983fee63"
         }
       ]
+    },
+    {
+      "fingerprint": "5cc39211afa218511e5a06c3f7c652bf",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
