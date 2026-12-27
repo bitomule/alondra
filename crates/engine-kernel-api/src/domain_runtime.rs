@@ -1,3 +1,4 @@
+// implements: delivery-captures
 //! What the engine's pieces ask of any runtime beyond `Runtime`: the journal's records, the
 //! observers of its commits and the seals of what it committed.
 use crate::locks::Poisonable as _;

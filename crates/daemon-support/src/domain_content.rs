@@ -1,3 +1,4 @@
+// implements: delivery-captures
 //! Managed, content-addressed copies of domain document revisions.
 use alondra_domain_model::{AttachmentRef, Command, CommandEnvelope, DomainError};
 use anyhow::{Context, Result, ensure};
