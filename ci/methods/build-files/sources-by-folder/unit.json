@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0d7b24780b95750e69ca7c82bee5e5e6",
+      "fingerprint": "9966b3e56b0aedd1f05c78e15b893b89",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -89,7 +89,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/BUILD.bazel",
-          "digest": "6d6e36ff09e08d642f883afddcb16175"
+          "digest": "a55acc34e738d5bf6d119ce8950b45e2"
         },
         {
           "role": "implementation",
@@ -182,6 +182,11 @@
           "digest": "47622ada51e140b55733128aaf53ae01"
         }
       ]
+    },
+    {
+      "fingerprint": "0d7b24780b95750e69ca7c82bee5e5e6",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "84b758e71b0ab6cedcb5b2cfd039a593",
