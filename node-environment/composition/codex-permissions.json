@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ff63d69cf04e0d05ccafb196fbf86723",
+      "fingerprint": "696cd8d75d2b467baece753fa2aef5a0",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -23,6 +23,16 @@
         },
         {
           "role": "child",
+          "id": "node-environment/codex-permissions/the-reviewer-decides-every-command-handed-to-alondra",
+          "digest": "a5e72157cdc783c1af38b47cf49ae89521bf882f4b53c90870a6d5cd432a02e9"
+        },
+        {
+          "role": "child",
+          "id": "node-environment/codex-permissions/the-tools-that-hand-a-command-to-alondra-say-it-runs-without-the-node-s-limits",
+          "digest": "0443bf50ceb786edae3c96d7f2b296ed3da3f6462b19bb7812954da22e3f3118"
+        },
+        {
+          "role": "child",
           "id": "node-environment/codex-permissions/worktree-profile",
           "digest": "cabe24734c9d339067b698c6682ce539a082a2ae6aa58e362c015a1d5dac7f9a"
         },
@@ -32,6 +42,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "ff63d69cf04e0d05ccafb196fbf86723",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
