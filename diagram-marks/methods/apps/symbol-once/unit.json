@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "77930f2c57a40d8796ce9c4262c2e1ff",
+      "fingerprint": "c4f08168261010a8f9b72bc1f4a0867f",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -104,9 +104,14 @@
         {
           "role": "test",
           "id": "apple/Mermaid/Tests/MarksTests.swift",
-          "digest": "da2bfce630641570ae6db56d85e67d13"
+          "digest": "8fa04aaa01c8b02cf0dc158bef04b450"
         }
       ]
+    },
+    {
+      "fingerprint": "77930f2c57a40d8796ce9c4262c2e1ff",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }

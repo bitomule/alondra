@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ee51e0a590e7a3c45b0f356265aec221",
+      "fingerprint": "0224cc7602cf00d592de1c32c3ef5311",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -264,7 +264,7 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "9ec6a0fc8056a83cb260ecd1754dab46"
+          "digest": "e64f899a1765941542d67629ea9e9411"
         },
         {
           "role": "method",
@@ -279,14 +279,19 @@
         {
           "role": "test",
           "id": "apple/Testing/Snapshots/Tests/SpecMapScreenTests.swift",
-          "digest": "926a4d7895fbdc7125b4df34b095212b"
+          "digest": "e4c4b58f51707022306991481864ccfb"
         },
         {
           "role": "test",
           "id": "crates/views/src/probata_map_tests.rs",
-          "digest": "77d3c42c089dafdbe5a8051a60c1d41e"
+          "digest": "0e955fc2e7b182e99ffe81a9a47375fe"
         }
       ]
+    },
+    {
+      "fingerprint": "ee51e0a590e7a3c45b0f356265aec221",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "acd7b728a8c13ea03bdadf46fc4292e8",

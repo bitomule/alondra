@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "df70829159a51267c14dc9ff69630ac4",
+      "fingerprint": "18d7f7e79281350be1682d817cde0d63",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/md.rs",
-          "digest": "714a72a5e2ff8a671b1408f3579ebfea"
+          "digest": "e7fd69a803f2a9c21b59f6cd6beb7297"
         },
         {
           "role": "implementation",
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/spec_map.rs",
-          "digest": "3708ecb67d3052eab6a01f8d3a82607e"
+          "digest": "ff3a9e5e0d5b985e1d0105889c16b7be"
         },
         {
           "role": "implementation",
@@ -49,7 +49,7 @@
         {
           "role": "implementation",
           "id": "crates/views/src/probata_map.rs",
-          "digest": "5440e30896befaf36cd28f5f7f85d9fb"
+          "digest": "4e0d6c08a154d95eaf5c60a1cad051a9"
         },
         {
           "role": "implementation",
@@ -59,12 +59,12 @@
         {
           "role": "implementation",
           "id": "crates/views/src/spec_map.rs",
-          "digest": "dc37d1a4a0d4f2a4215f3fce0d3bd313"
+          "digest": "18adf0d93e97c40c7049fc151a6bdc51"
         },
         {
           "role": "implementation",
           "id": "crates/views/src/specs.rs",
-          "digest": "144696c7ba4fada6e66c785e4987ce8f"
+          "digest": "8e706580e129b09265cc3add166c7d5f"
         },
         {
           "role": "implementation",
@@ -89,7 +89,7 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "a2bb07782ed5a0672fd197ca921747c1"
+          "digest": "adb37e94126fed8f699c27f03d8ad99a"
         },
         {
           "role": "method",
@@ -104,14 +104,19 @@
         {
           "role": "test",
           "id": "crates/cli-tui/src/tui/tests/spec_map.rs",
-          "digest": "3a00c046e44b5788563fb7ae0649296a"
+          "digest": "0df5cb2dcb83d9902466d128022ff6e8"
         },
         {
           "role": "test",
           "id": "crates/views/src/probata_map_tests.rs",
-          "digest": "77d3c42c089dafdbe5a8051a60c1d41e"
+          "digest": "0e955fc2e7b182e99ffe81a9a47375fe"
         }
       ]
+    },
+    {
+      "fingerprint": "df70829159a51267c14dc9ff69630ac4",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "9bf6f06d07735c97d5974614777572da",
