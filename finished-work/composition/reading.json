@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "b1f113e8c871153c88c1917169562ecd",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "finished-work/reading/a-decision-opens-with-what-was-asked-and-what-was-answered",
+          "digest": "1d17161a762f4f0bcd00a86a7e1114990997745e2dbef7bdf7921abfd14e4362"
+        },
+        {
+          "role": "child",
+          "id": "finished-work/reading/a-delivery-opens-with-its-body-its-plan-and-what-the-user-asked-to-change",
+          "digest": "f3fca8076c058b6f174a86ea4fe7b23eac42cede06509b16619dc3917d69d3ae"
+        },
+        {
+          "role": "child",
+          "id": "finished-work/reading/a-long-text-comes-in-pages-that-join-into-the-whole",
+          "digest": "ac2417f1c745797f3fc3be6cbcb4347fb4c88e941d29fe94505c146c4c69f45a"
+        },
+        {
+          "role": "child",
+          "id": "finished-work/reading/a-task-and-a-request-open-with-what-they-hold",
+          "digest": "b0fe35aab66f031c730f811b072b6bc9e61d232500ba85837810c825e4b87edc"
+        },
+        {
+          "role": "child",
+          "id": "finished-work/reading/a-text-alondra-shortened-long-ago-says-so",
+          "digest": "225ec98505ad17b0e4d299ff3da84f5675698153860d3ddff02d354d7eb1f0f4"
+        },
+        {
+          "role": "child",
+          "id": "finished-work/reading/searching-and-opening-change-nothing-of-the-work",
+          "digest": "c4caee14609fbae83da2c3f8aae2f3ea5959534662c9108dd0eba4d6e312ebd0"
+        },
+        {
+          "role": "child",
+          "id": "finished-work/reading/work-that-is-open-again-does-not-open",
+          "digest": "d5e3e6cc597f4c44487161dd6fbd8303c18df228bd14ca29829c89c7353224e5"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
