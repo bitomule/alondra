@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "dd94e99aee7e6f39f61b907113c9886b",
+      "fingerprint": "0342978c28a0fb461681d3654f349442",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "child",
           "id": "task-close/idle-worktree-release/branch-update-keeps-folder",
-          "digest": "9b9271ecb206cfc9262206132f88adbbbb3125f666f6f4d7453252679e605945"
+          "digest": "f0bbed073d7a9ba6095c677feb17c67c03475f24d354cfdd3525370748e3d43a"
         },
         {
           "role": "child",
@@ -127,6 +127,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "dd94e99aee7e6f39f61b907113c9886b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "1d9d4754ec0371ec870b95abdad9e165",
