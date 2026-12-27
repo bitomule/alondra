@@ -1,0 +1,30 @@
+# implements: task-flow/contradiction
+name = "the turn claude opens when a subagent ends is read to its end, although a command the subagent waited for ended first"
+max_virtual = "30m"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "claude_node"
+task = "t1"
+transcripts = ["a-subagent-that-ran-a-command.ndjson"]
+
+[[step]]
+do = "rest"
+max = "1m"
+
+[[step]]
+do = "checkpoint"
+name = "told-its-turn-ended"
+screens = ["home", "task:t1"]
+pushes = true
+
+[[step.expect]]
+check = "transcripts_played"
+
+[[step.expect]]
+check = "no_user_card"

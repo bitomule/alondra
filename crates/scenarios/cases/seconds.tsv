@@ -124,3 +124,4 @@ codex-turn-cut-by-codex	1.00
 message-kept-while-a-question-waits-starts-no-session	3.90
 a-result-on-work-already-merged-is-not-asked-for-its-specs-again	6.00
 what-merged-work-lacks-goes-to-a-new-implementer-without-a-card	8.00
+the-end-of-a-subagent-that-ran-a-command-ends-its-turn	1.00
