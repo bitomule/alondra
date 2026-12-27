@@ -85,13 +85,22 @@ impl Slice {
     }
 
     pub fn with_request(account: &AccountId, access: Access, request: &str) -> Self {
+        Self::opened(crate::model_fixture::open, account, access, request)
+    }
+
+    /// On the whole engine, whose side of a node's host messages the doubles only record.
+    pub fn on_the_whole_engine(account: &AccountId, access: Access) -> Self {
+        Self::opened(crate::engine_fixtures::open, account, access, "Write the release notes")
+    }
+
+    fn opened(open: fn(&Path) -> anyhow::Result<DomainRuntime>, account: &AccountId, access: Access, request: &str) -> Self {
         let home = Directory::new();
         std::fs::DirBuilder::new().mode(0o700).create(&home).unwrap();
         let (worktree, plugin) = (home.join("worktree"), home.join("plugin"));
         for folder in [&worktree, &plugin] {
             std::fs::DirBuilder::new().mode(0o700).create(folder).unwrap();
         }
-        let domain = Arc::new(crate::engine_fixtures::open(&home).unwrap());
+        let domain = Arc::new(open(&home).unwrap());
         let hosts = alondra_engine_doubles::agent_host::of(domain.ports());
         let (claude, model) = (ClaudeModel::new(&home, Arc::default()), AntigravityModel::default());
         hosts.set_serve(Models { claude: claude.clone(), #[cfg(feature = "codex")] codex: Default::default(), antigravity: model.clone() });
@@ -200,7 +209,7 @@ impl Slice {
 
     /// A second daemon on the same home, store and hosts, as one that started after the first.
     pub fn restart(&self) -> Arc<DomainRuntime> {
-        let domain = Arc::new(crate::engine_fixtures::open(&self.home).unwrap());
+        let domain = Arc::new(crate::model_fixture::open(&self.home).unwrap());
         self.hosts.provide(domain.ports());
         domain.enable_sdk(self.backend.clone());
         self.restarted.lock().unwrap().push(Arc::clone(&domain));

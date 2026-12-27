@@ -13,7 +13,7 @@ pub use launch_fixture::*;
 /// A runtime of this crate's own pieces with doubles of the rest of the engine: the Mac, the agent
 /// hosts, a gate that holds nothing back, what the gate and the orchestrator ask of the engine, and
 /// the part of `SdkEngine` a launch asks (`alondra_engine_doubles::sdk`).
-#[cfg(not(feature = "whole-engine"))]
+#[cfg(any(not(feature = "whole-engine"), feature = "antigravity"))]
 pub fn open(home: &std::path::Path) -> anyhow::Result<crate::domain_runtime::DomainRuntime> {
     use crate::domain_runtime::DomainRuntime;
     use alondra_engine_ports::admission::AdmissionGate;
@@ -28,6 +28,8 @@ pub fn open(home: &std::path::Path) -> anyhow::Result<crate::domain_runtime::Dom
     alondra_engine_doubles::machine::wire(ports, alondra_daemon_support::watcher::claude_home);
     alondra_engine_doubles::agent_host::wire(ports);
     alondra_provider_claude::wire(ports);
+    #[cfg(feature = "antigravity")]
+    alondra_provider_antigravity::wire(ports);
     ports.provide::<dyn AdmissionGate>(Arc::new(alondra_engine_doubles::gate::OpenGate::default()));
     alondra_engine_doubles::admission::Engine::wire(ports);
     ports.provide::<dyn OrchestratorEngine>(Arc::new(alondra_engine_doubles::orchestrator::Engine));

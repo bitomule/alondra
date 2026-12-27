@@ -105,7 +105,7 @@ fn key_digest(key: &str) -> serde_json::Value {
 // spec: antigravity/usage/usage-read-while-nodes-run [unit]
 #[test]
 fn a_turn_a_node_ends_marks_its_account_for_the_next_usage_poll() {
-    let slice = Slice::new(&default_account(), Access::Google);
+    let slice = Slice::on_the_whole_engine(&default_account(), Access::Google);
     let account = AccountKey::new(Provider::Antigravity, default_account());
     let last_turn = |slice: &Slice, account: &AccountKey| alondra_daemon_engine::antigravity_accounts::last_turn(&slice.home, account);
     let before = alondra_core::now_millis();
