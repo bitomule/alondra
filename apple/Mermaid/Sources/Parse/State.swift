@@ -1,3 +1,4 @@
+// implements: diagram-marks
 /// `stateDiagram`/`stateDiagram-v2`: states with descriptions, `[*]`, labelled transitions,
 /// composite states, `<<choice>>`/`<<fork>>`/`<<join>>` and notes.
 struct StateParser {
@@ -12,6 +13,7 @@ struct StateParser {
     private var composites: [StateDiagram.Composite] = []
     private var notes: [StateDiagram.Note] = []
     private var open: [(id: String, line: Int)] = []
+    private var marks = Marks()
 
     init(document: Document, header: Header) {
         self.document = document
@@ -43,6 +45,16 @@ struct StateParser {
         if let unclosed = open.last {
             throw .syntax(line: unclosed.line, column: 1, expected: "}")
         }
+        for index in states.indices where states[index].kind == .normal {
+            guard let mark = marks.box(states[index].id) else { continue }
+            states[index].mark = mark
+            states[index].label = mark.labelling(states[index].label)
+        }
+        for index in transitions.indices {
+            guard let found = marks.arrow(transitions[index].label) else { continue }
+            transitions[index].mark = found.mark
+            transitions[index].label = found.text
+        }
         return StateDiagram(
             direction: direction, states: states, transitions: transitions, composites: composites, notes: notes,
             accessibility: accessibilityReader.accessibility
@@ -67,7 +79,7 @@ struct StateParser {
             return
         }
         if Styling.matches(cursor, keywords: ["classDef", "class", "style"]) {
-            _ = cursor.rest()
+            marks.read(cursor.rest())
             return
         }
         if cursor.starts(withWord: "state") {
@@ -110,6 +122,9 @@ struct StateParser {
             cursor.skipSpaces()
         }
         guard let id = Identifier.read(&cursor) else { throw cursor.error("state") }
+        if cursor.consume(":::") {
+            marks.assign(cursor.read { Identifier.isBody($0) || $0 == "-" }, to: id)
+        }
         cursor.skipSpaces()
         if cursor.consume("<<") {
             let start = cursor.index
@@ -168,7 +183,7 @@ struct StateParser {
         }
         guard let id = Identifier.read(&cursor) else { throw cursor.error("state") }
         if cursor.consume(":::") {
-            _ = cursor.read { Identifier.isBody($0) || $0 == "-" }
+            marks.assign(cursor.read { Identifier.isBody($0) || $0 == "-" }, to: id)
         }
         register(id, kind: .normal)
         return id

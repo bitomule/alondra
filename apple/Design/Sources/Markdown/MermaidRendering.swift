@@ -1,3 +1,4 @@
+// implements: diagram-marks
 import AlondraMermaid
 import Foundation
 import Synchronization
@@ -97,7 +98,10 @@ extension MermaidTheme {
             clusterStroke: Palette.slate.opacity(0.35),
             noteFill: Palette.gold.opacity(0.14),
             noteStroke: Palette.gold.opacity(0.6),
-            accent: Palette.dawn
+            accent: Palette.dawn,
+            added: Palette.advance,
+            changed: Palette.gold,
+            removed: Palette.risk
         )
     }
 }

@@ -60,6 +60,35 @@ import Testing
         #expect(spanish(.diagram) == "Diagrama")
     }
 
+    // spec: diagram-marks/apps/spoken [unit]
+    @Test(arguments: [
+        ("flowchart LR\n O[Orders] --> R[Refunds]:::added", "en", "Orders → Refunds, new"),
+        ("flowchart LR\n O[Orders] --> R[Refunds]:::added", "es", "Orders → Refunds, nuevo"),
+        ("flowchart LR\n O[Orders]:::changed --> S[Stock]", "es", "Orders, cambiado → Stock"),
+        ("flowchart LR\n O[Orders] -->|− writes| L[Log]", "es", "Orders → Log, writes, quitado"),
+        ("flowchart LR\n L[Old log]:::removed", "en", "Old log, removed"),
+    ])
+    func voiceOverSaysAMarkAsAWord(source: String, language: String, spoken: String) throws {
+        let summary = try Self.summary("\(source)\n classDef added fill:#fff")
+        #expect(MermaidSpeech(summary, words: try Catalog.words(language)).value == spoken)
+    }
+
+    // spec: diagram-marks/apps/spoken-sequence [unit]
+    @Test func aMessageOfASequenceSaysItsMark() throws {
+        let source = "sequenceDiagram\n App->>Server: + Ask for a refund"
+        let summary = try Self.summary(source)
+        #expect(MermaidSpeech(summary, words: try Catalog.words("es")).value == "App → Server, Ask for a refund, nuevo")
+        guard case .diagram(let layout, _) = MermaidRendering.make(source, size: 14) else {
+            Issue.record("expected a diagram")
+            return
+        }
+        let drawn = layout.items.compactMap { item -> (String, MermaidLayout.Paint)? in
+            guard case .text(let text) = item, text.lines == ["+ Ask for a refund"] else { return nil }
+            return (text.lines[0], text.paint)
+        }
+        #expect(drawn.map(\.1) == [.text])
+    }
+
     @Test func voiceOverReadsAFlowchartInEnglishAndSpanish() throws {
         let summary = try Self.summary(Self.routing)
         let connections = "Card arrives → Needs user?; Needs user? → Ask Alice, yes; Needs user? → Run node, no; "

@@ -6,6 +6,7 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 
 pub(crate) use alondra_core::markdown::html;
+mod marks;
 mod mermaid;
 
 pub const QUOTE_MAX: usize = 200;
@@ -200,6 +201,10 @@ pub fn add_path_targets(blocks: &mut [Block]) {
             }
         }
     }
+}
+
+fn prefixed(prefix: &Span<'static>, spans: Vec<Span<'static>>) -> Line<'static> {
+    Line::from(std::iter::once(prefix.clone()).chain(spans).collect::<Vec<_>>())
 }
 
 fn web(url: &str) -> bool {
@@ -1730,9 +1735,7 @@ fn render_block(b: &Block, width: usize, table: &Table) -> Vec<Line<'static>> {
             if lang.as_deref().is_some_and(|l| l.eq_ignore_ascii_case("mermaid")) {
                 match mermaid::draw(&lines.join("\n"), width.saturating_sub(2)) {
                     Ok(diagram) => {
-                        out.extend(diagram.into_iter().map(|l| {
-                            Line::from(vec![prefix.clone(), Span::styled(l, Style::new().fg(CODE))])
-                        }));
+                        out.extend(diagram.spans(Style::new().fg(CODE)).map(|spans| prefixed(&prefix, spans)));
                         return out;
                     }
                     Err(refusal) => out.extend(wrap(
@@ -1843,7 +1846,7 @@ fn render_block(b: &Block, width: usize, table: &Table) -> Vec<Line<'static>> {
             let prefix = Span::styled("│ ", Style::new().fg(DIM));
             let mut out = vec![];
             match mermaid::draw(&source.join("\n"), width.saturating_sub(2)) {
-                Ok(diagram) => out.extend(diagram.into_iter().map(|l| Line::from(vec![prefix.clone(), Span::styled(l, Style::new().fg(CODE))]))),
+                Ok(diagram) => out.extend(diagram.spans(Style::new().fg(CODE)).map(|spans| prefixed(&prefix, spans))),
                 Err(refusal) => {
                     out.extend(wrap(vec![Span::styled(refusal.notice(), Style::new().fg(DIM).add_modifier(Modifier::ITALIC))], width, vec![], vec![]));
                     out.extend(source.iter().flat_map(|l| hard_wrap(l, width, prefix.clone(), Style::new().fg(CODE))));

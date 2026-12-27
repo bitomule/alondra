@@ -812,3 +812,50 @@ fn a_waiting_card_asks_for_changes_and_sends_them_without_its_map() {
         }
     }
 }
+
+fn with_components(components: Value) -> SpecMap {
+    let mut map = map();
+    map.views["components"] = components;
+    drawn(&planned_with(proposal(Some(map))), Lang::En, "card:i-1")
+}
+
+fn dependency_diagram(map: &SpecMap, id: &str) -> Option<String> {
+    node(map, id).blocks.iter().find_map(|block| match block {
+        MapBlock::Diagram { title, code, .. } if title == "Dependencies" => Some(code.clone()),
+        _ => None,
+    })
+}
+
+// spec: task-specs-screen/probata-map/dependency-marks [unit]
+#[test]
+fn a_change_of_dependencies_is_drawn_and_marked() {
+    let map = with_components(json!([{ "id": "billing", "depends": ["ledger", "payments"], "change": "changed", "was": { "depends": ["ledger", "orders"] } }]));
+    for id in ["summary", "component:billing"] {
+        let code = dependency_diagram(&map, id).unwrap();
+        for line in ["billing --> ledger", "billing -- \"+\" --> payments", "billing -- \"−\" --> orders", "orders[\"orders\"]"] {
+            assert!(code.contains(line), "{id}: {line} in {code}");
+        }
+    }
+}
+
+// spec: task-specs-screen/probata-map/dependency-marks-new-component [unit]
+#[test]
+fn a_new_components_dependencies_are_all_new() {
+    let map = with_components(json!([
+        { "id": "billing", "depends": ["ledger"], "change": "changed" },
+        { "id": "shipping", "depends": ["ledger"], "change": "new" },
+    ]));
+    let added = with_components(json!([{ "id": "billing", "depends": ["ledger"], "change": "new" }]));
+    let code = dependency_diagram(&added, "component:billing").unwrap();
+    assert!(code.contains("billing -- \"+\" --> ledger") && code.matches("-->").count() == 1, "{code}");
+    assert!(dependency_diagram(&map, "summary").unwrap().contains("shipping -- \"+\" --> ledger"));
+}
+
+// spec: task-specs-screen/probata-map/dependency-diagram-only-on-change [unit]
+#[test]
+fn without_a_change_of_dependencies_the_map_has_no_dependency_diagram() {
+    let map = drawn(&waiting(), Lang::En, "card:i-1");
+    assert!(map.nodes.iter().all(|node| dependency_diagram(&map, &node.id).is_none()));
+    let billing = node(&map, "component:billing");
+    assert!(billing.blocks.iter().any(|block| matches!(block, MapBlock::Facts { items } if items[0].value == "ledger")));
+}

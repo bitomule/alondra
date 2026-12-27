@@ -1,3 +1,4 @@
+// implements: diagram-marks
 /// `classDiagram`: `class X { … }` blocks, loose members (`X : +field`), relations with their
 /// cardinalities and label, `<<annotation>>`, generics (`~T~`) and namespaces.
 struct ClassParser {
@@ -11,6 +12,7 @@ struct ClassParser {
     private var namespaces: [String] = []
     private var namespace: (id: String, line: Int)?
     private var body: (id: String, line: Int)?
+    private var marks = Marks()
 
     init(document: Document, header: Header) {
         self.document = document
@@ -41,6 +43,16 @@ struct ClassParser {
         }
         if let unclosed = body ?? namespace {
             throw .syntax(line: unclosed.line, column: 1, expected: "}")
+        }
+        for index in classes.indices {
+            guard let mark = marks.box(classes[index].id) else { continue }
+            classes[index].mark = mark
+            classes[index].label = mark.labelling(classes[index].label)
+        }
+        for index in relations.indices {
+            guard let found = marks.arrow(relations[index].label) else { continue }
+            relations[index].mark = found.mark
+            relations[index].label = found.text
         }
         return ClassDiagram(
             direction: direction, classes: classes, relations: relations, namespaces: namespaces,
@@ -79,7 +91,7 @@ struct ClassParser {
             return
         }
         if Styling.matches(cursor, keywords: ["classDef", "cssClass", "style", "click", "callback", "link"]) {
-            _ = cursor.rest()
+            marks.read(cursor.rest())
             return
         }
         if cursor.starts(withWord: "class") {
@@ -116,7 +128,7 @@ struct ClassParser {
             classes[classIndex[id]!].label = Label.clean(text)
         }
         if cursor.consume(":::") {
-            _ = cursor.read { Identifier.isBody($0) || $0 == "-" }
+            marks.assign(cursor.read { Identifier.isBody($0) || $0 == "-" }, to: id)
         }
         cursor.skipSpaces()
         if cursor.consume("{") {
