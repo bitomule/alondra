@@ -47,7 +47,7 @@ pub fn clear_ended_waits(domain: &dyn alondra_engine_ports::Runtime, before: &al
     }
 }
 
-/// Why a turn of the SDK stopped: `TerminalReason` of `@anthropic-ai/claude-agent-sdk` 0.3.322.
+/// Why a turn of the SDK stopped: `TerminalReason` of `@anthropic-ai/claude-agent-sdk` 0.3.358.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum TerminalReason {

@@ -302,11 +302,12 @@ js_run_binary(
 
 js_test(
     name = "codex_session_test",
+    no_copy_to_bin = ["//crates/provider-codex:fixtures/native/current/asks-permission.jsonl"],
     tags = ["probata-data-tests"],
     env = {"TEST_EXECS": "$(rootpath :fake-codex.py)"},
     timeout = "long",
     entry_point = "codex-session.test.mjs",
-    data = ["edit-notice-codex-cases.mjs", "edit-notice-daemon.mjs", ":host_lib", ":codex_bundle", "fake-codex.py", "codex-exit-fixture.mjs", "codex-host-failure.mjs", "codex-failed-cleanup-fixture.mjs", "codex-ack-progress-fixture.mjs", "codex-veto-cases.mjs", "node-veto-cases.mjs", ":node_modules/zod"],
+    data = ["edit-notice-codex-cases.mjs", "edit-notice-daemon.mjs", ":host_lib", ":codex_bundle", "fake-codex.py", "codex-exit-fixture.mjs", "codex-host-failure.mjs", "codex-failed-cleanup-fixture.mjs", "codex-ack-progress-fixture.mjs", "codex-veto-cases.mjs", "node-veto-cases.mjs", ":node_modules/zod", "//crates/provider-codex:fixtures/native/current/asks-permission.jsonl"],
 )
 
 js_test(

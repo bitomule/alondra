@@ -634,6 +634,74 @@ mod tests {
     fn batch() -> OrderedObservation {
         OrderedObservation { owner_generation: 1, execution: ExecutionStamp::new(TaskId("task".into()), AgentId("agent".into()), ConversationId::new("conversation").unwrap(), InstanceId::new("instance").unwrap(), HostId::new("alondra-sdk").unwrap(), 1).unwrap(), cursor: 1, evidence: vec![1] }
     }
+    /// What one recording of a real `codex app-server` 0.180.0 leaves in Alondra. The host's
+    /// acceptance of each input is added where the host sends it, right after the answer to
+    /// turn/start.
+    struct Played { facts: Vec<Observation>, context: Vec<TaskContextItem>, thread: String }
+    fn play(recording: &str) -> Played {
+        const READ: [&str; 5] = ["thread/status/changed", "turn/started", "turn/completed", "item/started", "item/completed"];
+        const PROGRESS_ONLY: [&str; 10] = ["thread/started", "thread/settings/updated", "thread/readState/changed", "thread/tokenUsage/updated", "thread/goal/cleared",
+            "mcpServer/startupStatus/updated", "item/agentMessage/delta", "turn/diff/updated", "turn/moderationMetadata", "serverRequest/resolved"];
+        let batch = batch();
+        let lines: Vec<Value> = recording.lines().filter(|line| !line.starts_with('#')).map(|line| serde_json::from_str(line).unwrap()).collect();
+        let thread = lines.iter().find_map(|line| line.pointer("/params/threadId").and_then(Value::as_str)).unwrap().to_owned();
+        let mut state = Checkpoint { thread: Some(thread.clone()), process: "process".into(), initialized: true, ..Default::default() };
+        let (mut facts, mut context, mut inputs) = (vec![], vec![], 0);
+        for mut line in lines {
+            if line["response"] == "turn/start" {
+                inputs += 1;
+                let accepted = json!({"threadId": thread, "turnId": line["turn"]["id"], "inputId": format!("input-{inputs}")});
+                fold(&batch, &mut state, "alondra/inputAccepted", &accepted, &mut facts, |id| Ok(InputId::new(id).unwrap())).unwrap();
+                continue;
+            }
+            if let Some(request) = line.get("request") {
+                assert_eq!(request, "item/commandExecution/requestApproval", "a request the host does not expose");
+                continue;
+            }
+            let method = line["method"].as_str().unwrap().to_owned();
+            assert!(READ.contains(&method.as_str()) || PROGRESS_ONLY.contains(&method.as_str()), "{method} is left without a meaning");
+            if let Some(item) = line.pointer("/params/item/type").and_then(Value::as_str) {
+                assert!(["userMessage", "agentMessage", "commandExecution", "fileChange"].contains(&item), "{item} is left without a meaning");
+            }
+            if line["params"]["item"]["type"] == "userMessage" { line["params"]["item"]["clientId"] = json!(format!("input-{inputs}")); }
+            fold(&batch, &mut state, &method, &line["params"], &mut facts, |id| Ok(InputId::new(id).unwrap())).unwrap();
+            let observed = WireObservation::Sdk { kind: SdkEventKind::Message, native: Default::default(), payload: line, failures: vec![] };
+            context.extend(public_context(&batch, &observed, Some(&thread), "process").unwrap());
+        }
+        Played { facts, context, thread }
+    }
+    fn outcomes(played: &Played) -> Vec<&TurnOutcome> {
+        played.facts.iter().filter_map(|fact| match fact { Observation::TurnEnded { outcome, .. } => Some(outcome), _ => None }).collect()
+    }
+    fn works(played: &Played) -> (usize, usize) {
+        (played.facts.iter().filter(|fact| matches!(fact, Observation::WorkStarted { .. })).count(),
+            played.facts.iter().filter(|fact| matches!(fact, Observation::WorkEnded { .. })).count())
+    }
+
+    // spec: program-updates/codex-versions/recorded-with-a-current-codex [unit]
+    #[test]
+    fn what_a_current_codex_says_is_understood() {
+        let answers = play(include_str!("../fixtures/native/current/answers.jsonl"));
+        assert_eq!(outcomes(&answers), [&TurnOutcome::Completed]);
+        assert!(answers.context.iter().any(|item| item.source == ContextSource::Assistant && item.content == "ready"), "{:?}", answers.context);
+
+        let edits = play(include_str!("../fixtures/native/current/edits-and-runs.jsonl"));
+        assert_eq!(outcomes(&edits), [&TurnOutcome::Completed]);
+        assert!(edits.context.iter().any(|item| item.source == ContextSource::ToolResult && item.exit_code == Some(0) && item.content.contains("hello")), "{:?}", edits.context);
+        let (started, ended) = works(&edits);
+        assert!(started > 0 && started == ended, "{started} {ended}");
+
+        let asks = play(include_str!("../fixtures/native/current/asks-permission.jsonl"));
+        assert_eq!(outcomes(&asks), [&TurnOutcome::Completed], "a refused command does not stop the turn");
+
+        let paused = play(include_str!("../fixtures/native/current/paused.jsonl"));
+        assert_eq!(outcomes(&paused), [&TurnOutcome::Interrupted]);
+
+        let resumed = play(include_str!("../fixtures/native/current/resumed.jsonl"));
+        assert_eq!(resumed.thread, paused.thread, "the same conversation");
+        assert!(resumed.facts.iter().any(|fact| matches!(fact, Observation::TurnStarted { .. })));
+        assert_eq!(outcomes(&resumed), [&TurnOutcome::Completed]);
+    }
     #[test]
     fn input_acceptance_ignores_only_missing_metadata() {
         for missing in [true, false] {

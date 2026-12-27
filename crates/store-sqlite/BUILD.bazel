@@ -36,7 +36,7 @@ adapter_out_crate(
 incremental_rust_test(
     name = "store_sqlite_test",
     size = "medium",
-    srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
+    srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs", "//crates:finished_history.rs"],
     compile_data = TEST_DATA,
     crate_name = "alondra_store_sqlite",
     crate_root = "src/lib.rs",
@@ -57,7 +57,7 @@ rust_inputs_test(
     required_sources = ["crates/store-sqlite/src/lib.rs"],
     source_dir = "crates/store-sqlite/src/",
     target_under_test = ":store_sqlite",
-    test_only_sources = ["crates/test_support.rs"],
+    test_only_sources = ["crates/test_support.rs", "crates/finished_history.rs"],
     test_sources = False,
 )
 

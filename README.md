@@ -116,7 +116,9 @@ screens use, is in [`docs/architecture/overview.md`](docs/architecture/overview.
   their cost, tokens, steps, and the time spent working, waiting for you and queued. The
   orchestrator reads the same numbers when it picks a model.
   `alondra metrics specs` adds what work with approved specs cost and how it went, by specs level
-  and by the model that implemented it.
+  and by the model that implemented it. `alondra metrics search` counts how often the orchestrator
+  and the agents search the work already finished.
+  <!-- implements: finished-work/usage -->
 - **MCP servers in one place.** Settings on the Mac and the iPhone lists the MCP servers your agents
   use and what each offers, and lets you remove one you added to your own settings. Authorizing a
   server from a device other than the Mac is coming soon.

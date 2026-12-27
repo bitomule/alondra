@@ -220,6 +220,8 @@ components! {
     mcp_probes: BTreeMap<String, LiveMcpProbe> => entries, nonempty_map;
     mcp_removed: Vec<LiveMcpRemoval> => rows, nonempty_rows;
     model_prices: Option<alondra_view_model::models::ModelsSnapshot> => scalar, some;
+    programs: Option<alondra_view_model::programs::ProgramsSnapshot> => scalar, some;
+    programs_line: Option<Notice> => scalar, some;
     task_estimates: BTreeMap<String, alondra_core::model_prices::Estimate> => entries, nonempty_map;
     run_estimates: BTreeMap<String, BTreeMap<String, alondra_core::model_prices::Estimate>> => entries, nonempty_map;
     metrics: Option<alondra_core::metrics::report::MetricsInputs> => scalar, some;

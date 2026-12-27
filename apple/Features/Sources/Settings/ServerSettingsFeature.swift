@@ -1,3 +1,4 @@
+// implements: settings-screen
 import AlondraContract
 import AlondraFeed
 import ComposableArchitecture
@@ -41,6 +42,8 @@ import Foundation
 
         /// The row each action that takes it away (`resolves_card`) hides while it goes, by its command.
         public var hidden: [String: String] = [:]
+        /// The presses on a program not yet shown by the Mac's view, by row.
+        var pressed: [String: PressedProgram] = [:]
 
         public init(key: ViewKey, client: ViewClient = .ios, lang: String = MachineSettingsFeature.State.deviceLanguage) {
             self.key = key
@@ -48,6 +51,10 @@ import Foundation
         }
 
         public var hiddenRows: Set<String> { Set(hidden.values) }
+
+        public func shown(_ row: AlondraContract.Row) -> AlondraContract.Row {
+            pressed[row.id]?.applied(to: row) ?? row
+        }
     }
 
     public enum Action {
@@ -58,6 +65,7 @@ import Foundation
         case follow(AlondraContract.Link)
         case actions(ActionFeature.Action)
         case reconnected(McpSignInFeature.Failure?)
+        case confirmed(commandID: String, ViewDocument)
         case signIn(PresentationAction<McpSignInFeature.Action>)
         case accountOpened(String), accountDetailPresented(AlondraContract.Row?)
         case fromAccountDetail(AccountDetailCommand), accountDetailClosed
@@ -86,6 +94,7 @@ import Foundation
             case .stop:
                 return .cancel(id: CancelID.observe(state.key.rawValue))
             case .loaded(let document):
+                state.pressed = state.pressed.filter { !$0.value.accepted || $0.value.version == document.version }
                 state.document = document
                 state.actions.dataEpoch = document.dataEpoch
                 let rows = Set(document.sections.flatMap(\.items).compactMap { item in if case .row(let row) = item { row.id } else { nil } })
@@ -262,12 +271,33 @@ import Foundation
                 state.notice = String(localized: "Signed in to \(server): the waiting tasks go on.")
                 return .none
             case .actions(.sending(let request)):
-                guard state.actions.action?.resolvesCard == true, let row = state.row(with: request.actionId) else { return .none }
-                state.hidden[request.commandId] = row
+                guard let action = state.actions.action, let row = state.row(with: request.actionId) else { return .none }
+                if action.resolvesCard == true { state.hidden[request.commandId] = row }
+                if let press = PressedProgram(action, commandID: request.commandId, version: state.document?.version) {
+                    state.pressed[row] = press
+                    state.error = nil
+                }
                 return .none
             case .actions(.settled(let request, applied: false)), .actions(.undelivered(let request, _)):
                 state.hidden[request.commandId] = nil
+                state.pressed = state.pressed.filter { $0.value.commandID != request.commandId }
                 return .none
+            case .actions(.settled(let request, applied: true)):
+                guard let row = state.pressed.first(where: { $0.value.commandID == request.commandId })?.key else { return .none }
+                guard state.pressed[row]?.version == state.document?.version else {
+                    state.pressed[row] = nil
+                    return .none
+                }
+                state.pressed[row]?.accepted = true
+                // A check can end before any view says it ran, leaving the screen as it was.
+                return .run { [viewsClient, key = state.key] send in
+                    guard case .document(let document) = try await viewsClient.load(key, nil) else { return }
+                    await send(.confirmed(commandID: request.commandId, document))
+                } catch: { _, _ in }
+            case let .confirmed(commandID, document):
+                guard state.pressed.contains(where: { $0.value.commandID == commandID }) else { return .none }
+                state.pressed = state.pressed.filter { $0.value.commandID != commandID }
+                return .send(.loaded(document))
             case .actions, .signIn:
                 return .none
             }
@@ -322,6 +352,39 @@ public struct AccountOrderDraft: Equatable, Identifiable, Sendable {
     public init(rows: [AlondraContract.Row], configurationVersion: String, dataEpoch: String, action: WireAction) {
         self.rows = rows; initialIDs = rows.map(\.id); self.configurationVersion = configurationVersion
         self.dataEpoch = dataEpoch; self.action = action
+    }
+}
+
+/// Update, Cancel, Check now or the automatic switch of "Programs", from the press until the Mac's
+/// view shows what became of it.
+struct PressedProgram: Equatable, Sendable {
+    enum Command: String, Sendable {
+        case update = "program_update", cancel = "program_cancel"
+        case check = "programs_check", automatic = "programs_automatic"
+    }
+    let command: Command
+    let on: Bool
+    let commandID: String
+    let version: String?
+    var accepted = false
+
+    init?(_ action: WireAction, commandID: String, version: String?) {
+        guard let command = action.command.flatMap(Command.init(rawValue:)) else { return nil }
+        self.command = command
+        on = action.optionId == "on"
+        self.commandID = commandID
+        self.version = version
+    }
+
+    func applied(to row: AlondraContract.Row) -> AlondraContract.Row {
+        switch command {
+        case .update: row.pending(subtitle: String(localized: "Updating…"))
+        case .cancel: row.pending(subtitle: String(localized: "Cancelling…"))
+        case .check: row.pending(subtitle: String(localized: "Checking…"))
+        case .automatic:
+            row.pending(badges: [AlondraContract.Label(text: on ? String(localized: "On") : String(localized: "Off"),
+                                                       tone: on ? .success : .neutral)])
+        }
     }
 }
 

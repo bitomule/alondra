@@ -80,6 +80,7 @@ pub(crate) mod launch_profile;
 pub mod machine_hooks;
 #[cfg(test)]
 pub mod model_fixture;
+pub mod program_sessions;
 pub mod provider_transition;
 pub mod spec_writes;
 pub mod sdk_owner;

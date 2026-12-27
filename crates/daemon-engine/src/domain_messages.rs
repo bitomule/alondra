@@ -226,9 +226,11 @@ fn reaches(domain: &dyn Runtime, task: &TaskId) -> Result<&'static str, DomainEr
         Some(TurnHold::Disk) => Some("disk"),
         Some(TurnHold::Memory) => Some("memory"),
         Some(TurnHold::Slot) => Some("slot"),
+        Some(TurnHold::Update) => Some("update"),
         None => match state.running_reason(task) {
             RunningReason::Disk => Some("disk"),
             RunningReason::Memory => Some("memory"),
+            RunningReason::Update => Some("update"),
             RunningReason::Usage => Some("usage"),
             RunningReason::ProviderApi => Some("provider_api"),
             RunningReason::Paused => Some("pause"),

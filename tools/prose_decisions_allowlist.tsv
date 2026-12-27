@@ -75,6 +75,7 @@ crates/engine-ports/src/pr_images.rs	[_, _, "assets", _, uuid] if uuid_like(uuid
 crates/engine-ports/src/pr_images.rs	links.entry(uuid.to_ascii_lowercase()).or_insert(link);	format	URL host and attachment uuid normalised
 crates/engine-ports/src/uploads.rs	Path::new(name).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()	format	file extension or URL scheme
 crates/core/src/accounts.rs	if !names.insert(name.to_lowercase()) {	format	emails and account names compare without case
+crates/store-sqlite/src/finished_work.rs	project.trim().to_lowercase()	format	project names compare without case
 crates/core/src/artifact.rs	if kind == "claude.ai/artifact/" && text[..i].ends_with("claude.ai/code/") {	format	artifact URL
 crates/core/src/config.rs	let flag = |v: String| matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on");	format	flag or setting value
 crates/domain-model/src/command.rs	let host = host.trim().to_ascii_lowercase();	format	host and repository names are case-insensitive
@@ -163,6 +164,7 @@ crates/daemon-server/src/domain_api.rs	.and_then(|value| value.strip_prefix("Bea
 crates/daemon-server/src/domain_api.rs	let Some(token) = header.to_str().ok().and_then(|value| value.strip_prefix("Bearer ")) else {	security-parse	Authorization header scheme (RFC 6750)
 crates/daemon-server/src/node_tools.rs	let bearer = headers.get("authorization").and_then(|value| value.to_str().ok()).and_then(|value| value.strip_prefix("Bearer "));	security-parse	Authorization header scheme (RFC 6750)
 crates/daemon-server/src/subagent_worktrees.rs	let bearer = headers.get("authorization").and_then(|value| value.to_str().ok()).and_then(|value| value.strip_prefix("Bearer "));	security-parse	Authorization header scheme (RFC 6750)
+crates/daemon-server/src/finished_work.rs	let bearer = headers.get("authorization").and_then(|value| value.to_str().ok()).and_then(|value| value.strip_prefix("Bearer "))	security-parse	Authorization header scheme (RFC 6750)
 crates/daemon-server/src/domain_bootstrap.rs	.and_then(|value| value.strip_prefix("Bearer "));	security-parse	Authorization header scheme (RFC 6750)
 crates/daemon-server/src/domain_bootstrap.rs	let bearer=headers.get("authorization").and_then(|header|header.to_str().ok()).and_then(|header|header.strip_prefix("Bearer ")).unwrap_or_default();	security-parse	Authorization header scheme (RFC 6750)
 crates/daemon-server/src/domain_bootstrap.rs	let Some(bearer) = headers.get("authorization").and_then(|value| value.to_str().ok()).and_then(|value| value.strip_prefix("Bearer ")) else {	security-parse	Authorization header scheme (RFC 6750)
@@ -215,8 +217,12 @@ crates/system/src/suite_runs.rs	let why = if detail.starts_with("no answer withi
 crates/scenarios/src/runner.rs	if file.text.starts_with("#!") {	format	the shebang line that makes a file a script, to mark a scenario's file executable
 apple/Data/Transport/Sources/Errors/RegistrationFailure.swift	if status == 410, decoded?.kind == "outcome_unknown", decoded?.reason == "expired" {	own-grammar	HTTP 410 and documented JSON kind/reason tokens identify an expired registration outcome
 crates/system/src/worktree.rs	if !listed.lines().filter_map(|line| line.strip_prefix("worktree ")).any(|dir| Path::new(dir).canonicalize().ok().as_ref() == Some(&canonical)) {	format	git worktree list --porcelain
-crates/host/src/claude_update.rs	if text.contains("/.local/share/claude/versions/") {	format	installation pathname components select the existing updater; no provider prose is read
-crates/host/src/claude_update.rs	if text.contains("/node_modules/@anthropic-ai/claude-code") {	format	installation pathname components select the existing updater; no provider prose is read
+crates/host/src/program_update.rs	if npm_package(program).is_some_and(|package| text.contains(&format!("{package}/"))) {	format	installation pathname components pick which updater replaces the program; no provider prose is read
+crates/host/src/program_update.rs	Program::ClaudeCode => text.contains("/.local/share/claude/versions/"),	format	installation pathname components pick which updater replaces the program; no provider prose is read
+crates/host/src/program_update.rs	Program::Codex => text.contains("/packages/standalone/releases/"),	format	installation pathname components pick which updater replaces the program; no provider prose is read
+crates/host/src/program_update.rs	Program::Antigravity => text.ends_with("/.local/bin/agy") && !is_script(real),	format	installation pathname components pick which updater replaces the program; no provider prose is read
+crates/host/src/program_update.rs	let mut command = Command::new("/bin/ps");	format	ps pid, ppid and comm columns parsed by position to find which processes run the program
+crates/core/src/program_updates.rs	let text = text.strip_prefix("rust-v").or_else(|| text.strip_prefix('v')).unwrap_or(text);	format	documented release tag prefixes are removed before the version numbers are parsed
 crates/host/src/claude_update.rs	let mut command = Command::new("/bin/ps");	format	ps comm column compared as an exact executable path; failures conservatively keep the updater waiting
 crates/view-model/src/now_fact.rs	let label = label.strip_prefix("Bash: ").unwrap_or(label);	display	the label of a running tool only picks the words a node row shows
 crates/views/src/tasks.rs	.find_map(|provider| reason.strip_prefix(prefix(super::accounts::provider_name(*provider)).as_str()).map(|rest| (*provider, rest)))	own-grammar	parses the selection reason Alondra itself writes, to show it localized
