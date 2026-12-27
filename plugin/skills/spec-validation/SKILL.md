@@ -153,6 +153,19 @@ verdicts by it.
   resolves it. A delivery refused with `pr_conflicts`, or with `changed_after_validation` for
   changes you cannot take out, is this case.
 
+### When the merged work lacks something
+<!-- implements: task-flow/merged-delivery -->
+
+After your delivery is merged you may still find something missing, such as a test, while you prove
+the points of the plan left for after the merge. The way back is the same, although your round was
+delivered: record each check that does not hold as `unmet` with `record_validation`, at the commit
+your worktree is on, then call `end_validation` with `findings` (what is missing and where) and end
+your turn. A new implementer of the same task gets the findings and opens another pull request,
+which is validated and delivered like the first. Never write the missing test yourself, never ask
+for another task, and never send the user a card to pass it on: the user is not a messenger between
+agents. With nothing missing, present what you proved as a text result: the merged commits are not
+validated again, and `ready_for_validation` on one is refused with `nothing_to_validate`.
+
 If the user answers your delivery with changes, end your turn: an implementer does that work. If
 the pull request receives a commit after your delivery, Alondra tells you: bring it into your
 worktree and validate again only what `alondra spec validate` lists. If that commit changed code,

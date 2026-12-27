@@ -329,6 +329,48 @@ fn an_implementer_gets_why_a_validator_could_not_deliver_validated_work() {
     assert!(!packet.contains("sent your work back"), "a blocked round is not a failed one: {packet}");
 }
 
+/// A task in stages whose validator `c` delivered `owner/app#5`, merged since, and found then that
+/// the work lacks something: with `unmet`, after recording the suite as not met.
+fn lacking_after_the_merge(unmet: bool) -> DomainState {
+    let mut s = authoring("t-refund", "Let customers get part of an order refunded");
+    propose(&mut s, "t-refund", SpecMode::Uncommitted, &[(PARTIAL_PATH, PARTIAL)]);
+    approve(&mut s, "t-refund", PLAN);
+    hand_over(&mut s, "t-refund", "b", 2);
+    let implementer = assigned(&s, "t-refund");
+    must(&mut s, implementer.clone(), Command::RegisterPr { task_id: "t-refund".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/app".into(), number: 5,
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
+    let unit = ValidationItem { subject: "billing/unit".into(), kind: ValidationKind::Suite, inputs: "sha256:unit".into() };
+    must(&mut s, implementer, Command::ReadyForValidation { task_id: "t-refund".into(), head: HEAD.into(), items: vec![unit.clone()], scope: vec![], unpassed: vec![] });
+    hand_over(&mut s, "t-refund", "c", 3);
+    let record = |verdict| Command::RecordValidation { task_id: "t-refund".into(), subject: unit.subject.clone(), check: unit.kind, verdict, reasoning: None, nearest_wrong: None,
+        output: Some("12 ran".into()), evidence: vec![], inputs: unit.inputs.clone(), listed: None, head: None };
+    must(&mut s, node("c"), record(ValidationVerdict::Met));
+    s.tasks.get_mut(&task_id("t-refund")).unwrap().validation.current_mut().unwrap().state = RoundState::Delivered;
+    must(&mut s, Actor::System, Command::ObservePrState { pr_id: "pr".into(), head: HEAD.into(), base: "main".into(), state: PrState::Merged, merged_head: Some(HEAD.into()) });
+    if unmet {
+        must(&mut s, node("c"), record(ValidationVerdict::Unmet));
+    }
+    must(&mut s, node("c"), Command::EndValidation { task_id: "t-refund".into(), findings: "Nothing tests a refund after midnight".into() });
+    s
+}
+
+// spec: task-flow/merged-delivery/what-merged-work-lacks-goes-to-an-implementer-without-a-card [unit]
+#[test]
+fn an_implementer_of_merged_work_gets_the_findings_and_is_asked_for_a_new_pull_request() {
+    let packet = packet(&lacking_after_the_merge(false), "t-refund", ExecutionRole::Implementer);
+    for wanted in ["owner/app#5 is merged", "Nothing tests a refund after midnight", "in a new pull request", "start a new branch from it as it is now", "register_pr", "ready_for_validation"] {
+        assert!(packet.contains(wanted), "the packet says «{wanted}»: {packet}");
+    }
+    assert!(!packet.contains("Resolve what blocks the delivery"), "nothing of it is left to deliver: {packet}");
+}
+
+// spec: task-flow/merged-delivery/a-check-that-fails-after-the-merge-is-recorded-and-goes-with-the-findings [unit]
+#[test]
+fn an_implementer_of_merged_work_is_told_the_check_that_failed_after_the_merge() {
+    let packet = packet(&lacking_after_the_merge(true), "t-refund", ExecutionRole::Implementer);
+    assert!(packet.contains("`billing/unit`") && packet.contains("Nothing tests a refund after midnight"), "{packet}");
+}
+
 /// A task in stages whose validators failed `rounds` rounds in a row with `billing.partial/part`
 /// unmet, its implementer at work again.
 fn failed_rounds(rounds: u32) -> DomainState {
