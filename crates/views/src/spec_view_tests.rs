@@ -343,7 +343,7 @@ fn a_scenario_a_new_round_validates_says_it_is_being_validated() {
     use alondra_domain_model::{RoundItem, RoundState, ValidationKind, ValidationRound, ValidationState};
     let mut state = judged_on_a_capture(None);
     let commit = "0123456789abcdef0123456789abcdef01234567".to_owned();
-    state.tasks.get_mut(&"t-1".into()).unwrap().validation.rounds.push(ValidationRound { number: 2, head: commit.clone(), implemented: commit,
+    state.tasks.get_mut(&"t-1".into()).unwrap().validation.rounds.push(ValidationRound { number: 2, head: commit.clone(), implemented: commit, pr: None,
         items: vec![RoundItem { subject: "billing.partial/part".into(), kind: ValidationKind::Judged, inputs: "sha256:0".into(), state: ValidationState::Running, reason: None, rejected: false }],
         scope: vec![], state: RoundState::Validating, generation: Some(3), findings: None, retried: false, returned: false });
     for (lang, wanted) in [(Lang::En, "Validating now"), (Lang::Es, "Validando ahora")] {
@@ -357,7 +357,7 @@ fn a_scenario_a_new_round_validates_says_it_is_being_validated() {
 fn a_delivery_says_when_its_validation_runs_or_its_evidence_is_not_available() {
     use alondra_domain_model::{RoundState, ValidationRound};
     let mut state = fixture();
-    let round = |state| ValidationRound { number: 1, head: "0123456789abcdef0123456789abcdef01234567".into(), implemented: "0123456789abcdef0123456789abcdef01234567".into(), items: vec![], scope: vec![], state, generation: Some(2), findings: None, retried: false, returned: false };
+    let round = |state| ValidationRound { number: 1, head: "0123456789abcdef0123456789abcdef01234567".into(), implemented: "0123456789abcdef0123456789abcdef01234567".into(), pr: None, items: vec![], scope: vec![], state, generation: Some(2), findings: None, retried: false, returned: false };
     state.tasks.get_mut(&"t-1".into()).unwrap().validation.rounds.push(round(RoundState::Validating));
     let running = texts(&render(&state, &LiveSnapshot::default(), Client::Tui, Lang::Es, "card:i-3", ""), "specs");
     assert!(running.contains("Un validador está comprobando"), "{running}");

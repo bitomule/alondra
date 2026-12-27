@@ -243,12 +243,19 @@ macos_application(
     deps = [":AlondraMacViewsEntry"],
 )
 
-# Only the release builds the Mac app; this test brings it into `bazel test`, so a view that
-# breaks the app breaks the checks before it reaches main.
+# No other test compiles the apps' own sources; these bring both apps into `bazel test`, so a
+# change that stops one from compiling fails a suite before it reaches main.
+# spec: ci/apps-build/a-change-that-leaves-an-app-without-compiling-does-not-pass [apps]
 build_test(
     name = "mac_app_build_test",
     size = "small",
     targets = [":AlondraMac"],
+)
+
+build_test(
+    name = "ios_app_build_test",
+    size = "small",
+    targets = [":AlondraiOS"],
 )
 
 swift_library(

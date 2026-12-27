@@ -1,3 +1,4 @@
+// implements: task-flow
 //! The steps journeys share: waits on what other processes apply, and the milestones of a task. A
 //! task's node is the scripted native Claude of an Agent SDK host (`fake::native`).
 use std::time::{Duration, Instant};
@@ -16,7 +17,6 @@ pub const WORKING: &str = "Working";
 pub const IN_REVIEW: &str = "Delivered";
 pub const FINISHED: &str = "Finished";
 pub const CANCELLED: &str = "Cancelled";
-pub const STALL_CLOSED: &str = "Closed without a delivery";
 
 /// A step that waits until `probe` finds what it wants; on timeout it says what it saw last.
 pub fn wait<T>(report: &mut Report, what: &str, probe: impl FnMut() -> Result<(Option<T>, String)>) -> Result<T> {

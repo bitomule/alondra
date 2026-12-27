@@ -62,7 +62,7 @@ fn work_one_task(runtime: &alondra_engine_kernel::domain_runtime::DomainRuntime,
     })).unwrap();
     step(&Actor::System, "reading", Command::RecordCommitReading { task_id: task.clone(), reading });
     let item = ValidationItem { subject: "week/suite".into(), kind: ValidationKind::Suite, inputs: format!("sha256:{n:064x}") };
-    step(&node_actor, "ready", Command::ReadyForValidation { task_id: task.clone(), head: HEAD.into(), items: vec![item.clone()], scope: vec![], unpassed: vec![] });
+    step(&node_actor, "ready", Command::ReadyForValidation { pull_request: None, task_id: task.clone(), head: HEAD.into(), items: vec![item.clone()], scope: vec![], unpassed: vec![] });
     step(&node_actor, "validate", Command::RecordValidation {
         task_id: task.clone(), subject: item.subject, check: item.kind, verdict: ValidationVerdict::Met, reasoning: None, nearest_wrong: None,
         output: Some("ok".into()), evidence: vec![], inputs: item.inputs, listed: None, head: None,

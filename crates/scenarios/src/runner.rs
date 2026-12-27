@@ -1079,7 +1079,7 @@ impl Context<'_> {
             }
             Step::ReadyForValidation { task, refused } => {
                 self.node_command(index, task, &format!("/tasks/{task}/validation-ready"), refused.as_deref(), Command::ReadyForValidation {
-                    task_id: task.clone().into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec![],
+                    pull_request: None, task_id: task.clone().into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec![],
                 }).await?;
                 self.settle().await?;
             }
