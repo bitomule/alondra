@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "edab7c728805031b6c3c24063a6a6670",
+      "fingerprint": "9164d6987e18a216bf29e1d2d3beb660",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "tools/sandbox/src/journey/seed.rs",
-          "digest": "e2087b4f72ad78da1658caada2376b6e"
+          "digest": "57a9446d6ed6a75d84da89a9c8f10c2e"
         },
         {
           "role": "implementation",
@@ -29,12 +29,12 @@
         {
           "role": "method",
           "id": "unit",
-          "digest": "d9143459c80ba98c22c6cc7f461efe10"
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
         },
         {
           "role": "runner",
           "id": "extensions/bazel/probata-bazel",
-          "digest": "c48c6d157771b677b445fe83e78fbf34"
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
         },
         {
           "role": "test",
@@ -42,6 +42,11 @@
           "digest": "410e3633d36806f3fee6fab4f4c7f1d2"
         }
       ]
+    },
+    {
+      "fingerprint": "edab7c728805031b6c3c24063a6a6670",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "69318fea8b24f053a29266baa4819579",

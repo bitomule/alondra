@@ -2,19 +2,19 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "feeb2692d0b150a9747a08e165d2baaf",
+      "fingerprint": "fd290f4b02a98414e94199c20e1c95b2",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/engine-kernel-api/src/stage_packet.rs",
-          "digest": "aef9051b840950ff58b84c8c7554eff6"
+          "digest": "a2ee0c826e076f0b2af2b62210ba36d1"
         },
         {
           "role": "implementation",
           "id": "crates/scenarios/cases/a-validator-takes-what-it-could-not-run-to-the-implementer/scenario.toml",
-          "digest": "41a38b1e6cbadecbc4fca6801da9c6f1"
+          "digest": "59fa632d5a0e7315329368d9ba039bcb"
         },
         {
           "role": "meaning",
@@ -34,9 +34,14 @@
         {
           "role": "test",
           "id": "crates/engine-kernel-api/src/stage_packet_tests.rs",
-          "digest": "7cf65d5c37693d4268fa2dd8bbb8ed5f"
+          "digest": "d126e9b736d4910c6cf42e3daff462d5"
         }
       ]
+    },
+    {
+      "fingerprint": "feeb2692d0b150a9747a08e165d2baaf",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ec03ed241a96f965a248c41191eb9096",

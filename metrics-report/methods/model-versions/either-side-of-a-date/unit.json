@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "356af65494b3f29efebe5f64f45ea72e",
+      "fingerprint": "1177066783099b55a17bdf5c91f74813",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "apple/Testing/MacSnapshots/Tests/MacWorkspaceSnapshotTests.swift",
-          "digest": "28be4406936b01afc16f8cd78f88bf79"
+          "digest": "1754d5383a76f038a73721af28dfa45f"
         },
         {
           "role": "implementation",
@@ -72,6 +72,11 @@
           "digest": "370b18cc07a70e6a01033d791b6c0ad0"
         }
       ]
+    },
+    {
+      "fingerprint": "356af65494b3f29efebe5f64f45ea72e",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "7d43c05a18e186c595ee46b6e514aec0",

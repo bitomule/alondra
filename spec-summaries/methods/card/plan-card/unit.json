@@ -2,19 +2,19 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b1f19ba455b0e4f9eab2dfdbc1ac48e2",
+      "fingerprint": "82234bebf7971c2ca2302d03488dde31",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/daemon-server/Cargo.toml",
-          "digest": "3419339a2d460e683ec85be84c1c9ff9"
+          "digest": "37d4be5b5907d366f2f36550937af13d"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/card_language.rs",
-          "digest": "34a38b3567377174498871d2a12086d1"
+          "digest": "0ab40e382278099abc5d1ab84e43150f"
         },
         {
           "role": "implementation",
@@ -29,12 +29,17 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/spec_summary.rs",
-          "digest": "bf95b2da092a498d594f8064ad7960d9"
+          "digest": "72ca5674f5301c38cb5a80bff4c4e4fd"
         },
         {
           "role": "implementation",
           "id": "crates/system/src/probata_reading.rs",
           "digest": "e4ab1246c3d2932d15acbd0173e33572"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/card.rs",
+          "digest": "29297fba5d027180c44971d75e00899a"
         },
         {
           "role": "implementation",
@@ -49,7 +54,7 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "860995b56056652147d3bbeaa02e2a97"
+          "digest": "d52cbfb37c3aa756d32a806d41f8f157"
         },
         {
           "role": "method",
@@ -64,9 +69,14 @@
         {
           "role": "test",
           "id": "crates/views/src/spec_summary_tests.rs",
-          "digest": "61c6bc52d34a0eb33042f3bc75eb9e2a"
+          "digest": "78c5c20506a303d74e1efdaef9aed339"
         }
       ]
+    },
+    {
+      "fingerprint": "b1f19ba455b0e4f9eab2dfdbc1ac48e2",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "965df07747f0691b2af3e9b97bfdf430",
