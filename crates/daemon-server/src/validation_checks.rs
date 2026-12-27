@@ -362,6 +362,12 @@ pub(crate) fn stamp_with(port: &dyn SpecWorktrees, readings: &CommitReadings, st
                     "Commit your work first: a validator checks a commit, and these files are not in one: {}", left.iter().take(20).cloned().collect::<Vec<_>>().join(", "))));
             }
             let commit = port.head_commit(&root).map_err(unreadable)?;
+            if let Some(pr) = spec_reading::merged_in(port, state, task, &root, &commit) {
+                return Err(DomainError::new("nothing_to_validate", format!(
+                    "No round of validation opened: pull request {}#{} already merged {commit}, the commit your worktree is at, so nothing in it is left to validate. \
+                     If your work is done, deliver with present_result. If it still lacks something, start a branch from the updated default branch, commit it there, \
+                     open and register its pull request, and call ready_for_validation again.", pr.repository, pr.number)));
+            }
             let reading = readings.read(port, &root, &commit).map_err(unreadable)?;
             let (project, report) = match &*reading {
                 EngineReading::Probata => {
@@ -441,7 +447,8 @@ fn ready_with_probata(commit: &str, found: &ProbataReading) -> Result<(), Domain
     Ok(())
 }
 
-/// Reads the commit the open round validates once, and gives `fingerprints` those of that
+/// Reads the commit the open round validates once, or the one the worktree is at when the round
+/// says what merged work lacks, and gives `fingerprints` those of that
 /// reading so every result of a call takes its fingerprint from the same reading.
 #[allow(clippy::too_many_arguments)]
 fn stamp_reading(port: &dyn SpecWorktrees, readings: &CommitReadings, state: &DomainState, task_id: &TaskId, tips: &Tips,
@@ -449,9 +456,13 @@ fn stamp_reading(port: &dyn SpecWorktrees, readings: &CommitReadings, state: &Do
     *listed = None;
     *head = None;
     let Some(task) = state.tasks.get(task_id) else { return Ok(()) };
-    let Some(round) = task.validation.current().filter(|round| round.state == RoundState::Validating) else { return Ok(()) };
+    let merged = state.merged_work_round(task);
+    let Some(round) = merged.or_else(|| task.validation.current().filter(|round| round.state == RoundState::Validating)) else { return Ok(()) };
     let Some(root) = port.own(state, task_id) else { return Ok(()) };
-    let follows = followed(port, readings, &root, state, task, round, tips);
+    let follows = match merged {
+        Some(_) => Some(port.head_commit(&root).map_err(unreadable)?),
+        None => followed(port, readings, &root, state, task, round, tips),
+    };
     let at = follows.clone().unwrap_or_else(|| round.head.clone());
     let reading = readings.read(port, &root, &at).map_err(unreadable)?;
     if let EngineReading::Probata = &*reading {
@@ -556,9 +567,23 @@ pub(crate) fn delivered_with(port: &dyn SpecWorktrees, images: &dyn KeptImages, 
         Some(pr) => pr.head.clone(),
         None => port.head_commit(&root)?,
     };
+    let merged = merged_commit(port, state, task, &root, &head);
+    let head = merged.as_ref().map_or(head, |(merged, _)| merged.clone());
     let root = spec_reading::worktree_at(port, state, task_id, &root, &head);
-    let base = port.base_commit(&root, &head)?;
+    let base = match merged.and_then(|(_, base)| base) {
+        Some(base) => base,
+        None => port.base_commit(&root, &head)?,
+    };
     shown_at(port, images, state, task, delivery, &Commit { root, head, base })
+}
+
+/// The commit a pull request of `task` merged with `commit` in its history, and the base Alondra
+/// read for it when it was delivered: a worktree left at an earlier commit shows what was merged,
+/// never a draft of it.
+fn merged_commit(port: &dyn SpecWorktrees, state: &DomainState, task: &Task, root: &std::path::Path, commit: &str) -> Option<(String, Option<String>)> {
+    let merged = spec_reading::merged_in(port, state, task, root, commit)?.merged_head.clone()?;
+    let base = task.validation.reading_of(&merged, false).and_then(|reading| reading.base.clone());
+    Some((merged, base))
 }
 
 /// A delivered commit, where to read it and the commit it is compared with.
@@ -694,7 +719,12 @@ fn recovered(port: &dyn SpecWorktrees, images: &dyn KeptImages, state: &DomainSt
     }
     let base = reading.base.clone().ok_or("the reading of the delivered commit has no base")?;
     let root = port.repository(state, &task.id).ok_or("neither the task's worktree nor its repository is on this Mac")?;
-    shown_at(port, images, state, task, &delivery.id, &Commit { root, head: reading.commit.clone(), base })
+    let merged = reading.merged.as_ref().and_then(|_| merged_commit(port, state, task, &root, &reading.commit));
+    let (head, base) = match merged {
+        Some((head, delivered_base)) => (head, delivered_base.unwrap_or(base)),
+        None => (reading.commit.clone(), base),
+    };
+    shown_at(port, images, state, task, &delivery.id, &Commit { root, head, base })
 }
 
 /// The deliveries without their evidence a pass has to read: every one when Alondra starts,
@@ -2071,7 +2101,7 @@ mod tests {
         let tips: BTreeMap<_, _> = state.open_prs(&state.tasks[&task_id]).map(|pr| (pr.id.clone(), github_base(&pr.base, sha('0')))).collect();
         assert_eq!(spec_reading::read_delivery(&repo, &state, &task_id, &[], &tips).map(|readings| readings.len()), Ok(1), "its pull request's commit is read");
         let task = state.tasks.get_mut(&task_id).unwrap();
-        task.validation.push_reading(alondra_domain_model::CommitReading { commit: sha('1'), worktree: false, specs: true, owed: vec![], problems: vec![], since: None, changed: vec![], base: None, tip: None, pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, rejected: vec![], repository: None, shared_ledger: None });
+        task.validation.push_reading(alondra_domain_model::CommitReading { commit: sha('1'), worktree: false, specs: true, owed: vec![], problems: vec![], since: None, changed: vec![], base: None, tip: None, pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, rejected: vec![], repository: None, merged: None, shared_ledger: None });
         let pr = state.pull_requests.find_mut(|_, _| true).unwrap();
         pr.head = sha('9');
 
@@ -2588,6 +2618,150 @@ mod tests {
         let (repo, mut state, main) = merged_then_reverted_on_main();
         state.pull_requests.get_mut(&numbered(5)).unwrap().merged_head = Some(sha('9'));
         assert_eq!(refused_for_its_specs(&repo, state, (&main, &main), &[]), None, "nor when the merged commit can no longer be read");
+    }
+
+    /// Pull request #5, merged at commit 2 with the approved line of the billing boundary, and commit
+    /// 1 of its history, which holds another line there and is what the task's worktree is at. The
+    /// engine lists the suite of billing as not validated on both.
+    fn at_a_merged_commit() -> (Repo, DomainState, String, String) {
+        let repo = Repo::new(base());
+        let approved = boundary(Some(APPROVED_OWNS), None);
+        let earlier = repo.commit('1', repo.tree(&sha('0')).with(BOUNDARY_PATH, &boundary(Some("owns = [\"crates/billing/**\", \"crates/refunds/mod.rs\"]\n"), None)));
+        let merged = repo.commit('2', repo.tree(&earlier).with(BOUNDARY_PATH, &approved));
+        repo.forks.lock().unwrap().insert((earlier.clone(), merged.clone()), earlier.clone());
+        repo.check_out(&earlier);
+        let state = ended(with_pr(approving(&[(BOUNDARY_PATH, BOUNDARY, &approved)]), "ana/app", 5, &merged), 5, alondra_domain_model::PrState::Merged);
+        (repo, state, earlier, merged)
+    }
+
+    /// What the daemon answers a text presented as the final result with the worktree at `head`,
+    /// which leaves main at commit 0.
+    fn presenting_text(repo: &Repo, state: DomainState, head: &str) -> Result<(), DomainError> {
+        repo.origins.lock().unwrap().insert("/worktree".into(), "ana/app".into());
+        repo.checkouts.lock().unwrap().insert("/worktree".into(), (head.into(), sha('0')));
+        presenting(repo, state)
+    }
+
+    // spec: task-flow/merged-delivery/a-result-on-work-already-merged-is-not-asked-for-its-specs-again [unit]
+    #[test]
+    fn a_text_result_on_a_commit_its_pull_request_merged_is_presented_without_its_specs_or_its_checks() {
+        let (repo, state, earlier, _) = at_a_merged_commit();
+        let owed: Vec<String> = owed_items(&engine::load(&repo.tree(&earlier)).unwrap(), &engine::load(&repo.tree(&earlier)).unwrap().report(None)).into_iter().map(|item| item.subject).collect();
+        assert!(owed.contains(&"billing/unit".to_owned()), "the engine lists the suite there: {owed:?}");
+
+        assert_eq!(presenting_text(&repo, state, &earlier), Ok(()));
+    }
+
+    // spec: task-flow/merged-delivery/a-result-on-work-already-merged-is-not-asked-for-its-specs-again [unit]
+    #[test]
+    fn a_task_that_continues_another_is_not_asked_for_what_the_first_one_merged() {
+        let (repo, mut state, earlier, _) = at_a_merged_commit();
+        let mut first = state.tasks[&TaskId::from("t")].clone();
+        first.id = "first".into();
+        state.pull_requests.get_mut(&numbered(5)).unwrap().task_id = "first".into();
+        state.tasks.insert("first".into(), first);
+        let task = state.tasks.get_mut(&TaskId::from("t")).unwrap();
+        (task.pr_id, task.continues) = (None, Some("first".into()));
+
+        assert_eq!(presenting_text(&repo, state, &earlier), Ok(()));
+    }
+
+    #[test]
+    fn a_result_is_compared_when_git_cannot_read_the_merged_commit_or_nothing_merged() {
+        let (repo, state, earlier, merged) = at_a_merged_commit();
+        let closed = ended(state.clone(), 5, alondra_domain_model::PrState::Closed);
+        assert_eq!(presenting_text(&repo, closed, &earlier).unwrap_err().code, "specs_differ", "closed without merging");
+        repo.failing.lock().unwrap().insert(merged);
+        assert_eq!(presenting_text(&repo, state, &earlier).unwrap_err().code, "specs_differ", "the merged commit is unread");
+    }
+
+    // spec: task-flow/delivery-evidence/every-deliverer [unit]
+    #[test]
+    fn a_result_on_an_earlier_commit_of_the_merged_history_shows_what_was_merged() {
+        let repo = Repo::new(base());
+        let draft = repo.commit('4', repo.tree(&sha('0')).with(CODE, "pub fn refund_draft() {}\n"));
+        let head = implemented(&repo);
+        let merged = repo.commit('2', ledger_for(&repo, &head));
+        repo.forks.lock().unwrap().insert((draft.clone(), merged.clone()), draft.clone());
+        repo.check_out(&draft);
+        let state = ended(with_pr(validated(&repo, &head, true), "ana/app", 5, &merged), 5, alondra_domain_model::PrState::Merged);
+
+        let shown = shown_of(&repo, &state);
+
+        assert_eq!(shown.head, merged);
+        assert_shows_what_was_validated(&shown);
+    }
+
+    // spec: task-flow/merged-delivery/a-spec-change-nobody-approved-on-top-of-merged-work-is-refused [unit]
+    #[test]
+    fn a_spec_change_on_top_of_the_merged_commit_that_nobody_approved_is_refused() {
+        let (repo, state, _, merged) = at_a_merged_commit();
+        let on_top = repo.commit('3', repo.tree(&merged).with(PARTIAL, &FEATURE.replace("10 EUR are refunded", "12 EUR are refunded")));
+
+        let refused = presenting_text(&repo, state.clone(), &on_top).unwrap_err();
+
+        assert_eq!(refused.code, "specs_differ");
+        assert!(refused.message.contains(PARTIAL) && !refused.message.contains(BOUNDARY_PATH), "only the file nobody approved: {}", refused.message);
+        let task_id = TaskId::from("t");
+        let mut read = state;
+        for reading in spec_reading::read_delivery(&repo, &read, &task_id, &[], &BTreeMap::new()).expect("read") {
+            read.tasks.get_mut(&task_id).unwrap().validation.push_reading(reading);
+        }
+        let by_the_domain = read.delivery_check(&task_id, &[DeliveryTarget::Text { text: "Done".into() }]);
+        assert!(matches!(&by_the_domain, DeliveryCheck::SpecsDiffer { unapproved, .. } if *unapproved == [PARTIAL]), "{by_the_domain:?}");
+    }
+
+    // spec: task-flow/merged-delivery/no-round-opens-on-a-commit-already-merged [unit]
+    #[test]
+    fn asking_for_validation_of_a_commit_already_merged_names_its_pull_request_and_opens_no_round() {
+        let (repo, _, earlier, merged) = at_a_merged_commit();
+        let state = ended(with_pr(state_with(task(ExecutionRole::Implementer)), "ana/app", 5, &merged), 5, alondra_domain_model::PrState::Merged);
+        let mut command = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec![] };
+
+        let refused = stamp_with(&repo, &CommitReadings::default(), &state, &mut command, &Tips::new()).unwrap_err();
+
+        assert_eq!(refused.code, "nothing_to_validate");
+        assert!(refused.message.contains("ana/app#5") && refused.message.contains(&earlier), "{}", refused.message);
+        assert!(matches!(&command, Command::ReadyForValidation { head, items, .. } if head.is_empty() && items.is_empty()), "nothing opens a round");
+        let ahead = repo.commit('3', repo.tree(&merged).with(CODE, "pub fn refund_after_midnight() {}\n"));
+        stamp_with(&repo, &CommitReadings::default(), &state, &mut command, &Tips::new()).expect("work on top of the merged commit is validated");
+        assert!(matches!(&command, Command::ReadyForValidation { head, .. } if *head == ahead));
+    }
+
+    // spec: task-flow/merged-delivery/a-round-left-open-on-merged-work-holds-the-result-only-for-what-it-found-not-met [unit]
+    #[test]
+    fn an_open_round_on_a_merged_commit_holds_the_result_only_for_what_is_not_met() {
+        for (recorded, outcome) in [(ValidationState::Running, None), (ValidationState::Incomplete, None), (ValidationState::Unmet, Some("validation_unmet"))] {
+            let (repo, _, earlier, merged) = at_a_merged_commit();
+            let mut state = ended(with_pr(validated(&repo, &earlier, false), "ana/app", 5, &merged), 5, alondra_domain_model::PrState::Merged);
+            let round = state.tasks.get_mut(&TaskId::from("t")).unwrap().validation.current_mut().unwrap();
+            round.items.retain(|item| item.subject == "billing/unit");
+            assert_eq!(round.items.len(), 1);
+            round.items[0].state = recorded;
+
+            let refused = presenting_text(&repo, state, &earlier).err();
+
+            assert_eq!(refused.as_ref().map(|refused| refused.code.as_str()), outcome, "{recorded:?}: {refused:?}");
+        }
+    }
+
+    // spec: task-flow/merged-delivery/a-check-that-fails-after-the-merge-is-recorded-and-goes-with-the-findings [unit]
+    #[test]
+    fn a_result_recorded_after_the_merge_takes_the_fingerprint_of_the_commit_the_worktree_is_at() {
+        let repo = Repo::new(base());
+        let merged = implemented(&repo);
+        let mut state = ended(with_pr(validated(&repo, &merged, true), "ana/app", 5, &merged), 5, alondra_domain_model::PrState::Merged);
+        state.tasks.get_mut(&TaskId::from("t")).unwrap().validation.current_mut().unwrap().state = RoundState::Delivered;
+        let main = repo.commit('5', repo.tree(&merged).with(CODE, "pub fn refund_on_main() {}\n"));
+        let mut command = Command::RecordValidation { task_id: "t".into(), subject: "billing/unit".into(), check: ValidationKind::Suite, verdict: ValidationVerdict::Unmet,
+            reasoning: None, nearest_wrong: None, output: Some("1 failed".into()), evidence: vec![], inputs: "an agent's guess".into(), listed: None, head: None };
+
+        stamp_with(&repo, &CommitReadings::default(), &state, &mut command, &Tips::new()).unwrap();
+
+        let fingerprint = |commit: &str| engine::load(&repo.tree(commit)).unwrap().fingerprint("billing/unit", engine::Kind::Suite).unwrap();
+        assert_ne!(fingerprint(&main), fingerprint(&merged));
+        let Command::RecordValidation { inputs, head, .. } = command else { unreachable!() };
+        assert_eq!((inputs, head), (fingerprint(&main), Some(main)));
     }
 
     #[test]

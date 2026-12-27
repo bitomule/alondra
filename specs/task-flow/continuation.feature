@@ -31,6 +31,13 @@ Feature: A task that continues another takes over its work
     Then the creation is refused with "delivery_open"
     And "example/repo#7" belongs to "t-a"
 
+  @unit
+  Scenario: A merged delivery with work left says who takes what it lacks
+    Given task "t-a" whose delivery naming "example/repo#7" is merged and whose node still does the work left for after the merge
+    When the orchestrator creates task "t-b" with continues "t-a"
+    Then the creation is refused with "delivery_open"
+    And the refusal says that "example/repo#7" is merged, that nothing waits for the user and that "t-a" takes to a new pull request what its merged work lacks
+
   @id:cancel-by-orchestrator @unit
   Scenario: The orchestrator cancels the original
     Given task "t-b" continues task "t-a" and holds its pull request "example/repo#7"

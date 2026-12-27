@@ -229,7 +229,7 @@ fn work_sent_back_by_an_edit_is_delivered_only_once_what_it_left_stale_is_valid(
     let head = "3333333333333333333333333333333333333333";
     let read = |owed: Vec<ValidationItem>, since: Option<&str>| Command::RecordCommitReading { task_id: id(), reading: CommitReading {
         commit: head.into(), worktree: true, specs: true, owed, problems: vec![], since: since.map(str::to_owned), changed: vec![], base: Some("b".repeat(40)), tip: None, pr_base: None,
-        default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, rejected: vec![], repository: None, shared_ledger: None,
+        default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, rejected: vec![], repository: None, merged: None, shared_ledger: None,
     } };
     let delivery = |name: &str| Command::PresentResult {
         attachments: vec![], task_id: id(), interaction_id: name.into(), body: "Partial refunds work".into(),
@@ -355,6 +355,10 @@ fn applying_withdraws_a_delivery_and_its_merge_authorization() {
         save(&mut s, &[(REFUNDS, NEW)]).unwrap();
         apply(&mut s).unwrap();
         assert!(s.interactions[&InteractionId::from("d1")].withdrawn, "{numbers:?}");
+        assert_eq!(crate::specs_tests::text(&specs_of(&s).approved.as_ref().unwrap().files, REFUNDS), Some(NEW));
+        let record = written(&s);
+        must(&mut s, Actor::System, record);
+        assert_eq!(told(&s).iter().filter(|text| text.contains("The user edited the specs")).count(), 1, "{numbers:?}");
         assert_eq!(s.tasks[&id()].final_presentation, None);
         assert!(s.merge_authorizations.values().all(|authorization| !authorization.valid));
     }

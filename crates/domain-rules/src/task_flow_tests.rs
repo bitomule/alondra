@@ -84,7 +84,7 @@ pub(super) fn record(verdict: ValidationVerdict) -> Command {
 fn reading(owed: Vec<ValidationItem>) -> Command {
     Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
         commit: HEAD.into(), worktree: true, specs: true, owed, problems: vec![], since: None, changed: vec![],
-        base: Some(BASE.into()), tip: None, pr_base: None, default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, rejected: vec![], repository: None, shared_ledger: None,
+        base: Some(BASE.into()), tip: None, pr_base: None, default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, rejected: vec![], repository: None, merged: None, shared_ledger: None,
     } }
 }
 fn present(id: &str) -> Command {
@@ -232,7 +232,7 @@ fn unstaged_with_pr(specs: bool, owed: Vec<ValidationItem>) -> DomainState {
         number: 1, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
         commit: HEAD.into(), worktree: false, specs, owed, problems: vec![], since: None, changed: vec![],
-        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, rejected: vec![], repository: None, shared_ledger: None,
+        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, rejected: vec![], repository: None, merged: None, shared_ledger: None,
     } });
     s
 }
@@ -303,7 +303,7 @@ fn a_task_without_approved_specs_validates_what_its_change_left_stale_before_its
         number: 1, head: LEDGER.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
         commit: LEDGER.into(), worktree: false, specs: true, owed: vec![], problems: vec![], since: None, changed: vec![],
-        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, rejected: vec![], repository: None, shared_ledger: None,
+        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, rejected: vec![], repository: None, merged: None, shared_ledger: None,
     } });
     let presented = match present_pr("result-1", LEDGER) {
         Command::PresentResult { task_id, interaction_id, body, card, targets, is_final, nothing_to_review, attachments, .. } =>
@@ -684,6 +684,18 @@ fn a_continuation_waits_until_the_user_settles_the_delivery_of_its_original() {
     assert_eq!(owner(&s), TaskId::from("t"));
 }
 
+// spec: task-flow/continuation/a-merged-delivery-with-work-left-says-who-takes-what-it-lacks [unit]
+#[test]
+fn a_continuation_of_merged_work_is_told_the_task_itself_takes_what_it_lacks() {
+    let mut s = merged_delivery();
+    let refused = exec(&mut s, orchestrator(), continuation("r")).unwrap_err();
+    assert_eq!(refused.code, "delivery_open");
+    for wanted in ["example/repo#7 is merged", "nothing waits for the user", "t itself takes it to a new pull request"] {
+        assert!(refused.message.contains(wanted), "the refusal says «{wanted}»: {}", refused.message);
+    }
+    assert!(!refused.message.contains("waits for the user's review"), "{}", refused.message);
+}
+
 // spec: task-flow/continuation/cancel-by-orchestrator [unit]
 #[test]
 fn the_orchestrator_cancels_the_original_and_no_card_is_raised() {
@@ -906,7 +918,7 @@ fn block(s: &mut DomainState, validator: &str) {
 fn pr_reading(commit: &str, owed: Vec<ValidationItem>, changed: Vec<String>) -> Command {
     Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
         commit: commit.into(), worktree: false, specs: true, owed, problems: vec![], since: Some(C1.into()), changed,
-        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, rejected: vec![], repository: None, shared_ledger: None,
+        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, rejected: vec![], repository: None, merged: None, shared_ledger: None,
     } }
 }
 /// The pull request received `head`.
@@ -1268,7 +1280,7 @@ fn delivered_staged_mid_turn() -> DomainState {
     let mut s = validated();
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
         commit: PR_HEAD.into(), worktree: false, specs: true, owed: vec![], problems: vec![], since: Some(HEAD.into()), changed: vec![],
-        base: Some(HEAD.into()), tip: Some(HEAD.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, rejected: vec![], repository: None, shared_ledger: None } });
+        base: Some(HEAD.into()), tip: Some(HEAD.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, rejected: vec![], repository: None, merged: None, shared_ledger: None } });
     let targets = vec![DeliveryTarget::PullRequest { pr_id: PR.into(), head: PR_HEAD.into() }];
     must(&mut s, node("c"), Command::PresentResult {
         attachments: vec![], task_id: "t".into(), interaction_id: "validated".into(), body: "Partial refunds work".into(),
@@ -1756,7 +1768,7 @@ fn the_rules_of_the_task_flow_never_reach_the_disk_the_network_a_program_or_a_th
 fn covering(commit: &str, specs: bool, uncovered: Vec<String>, count: u32, spec_changes: Vec<SpecFileChange>) -> Command {
     Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
         commit: commit.into(), worktree: false, specs, owed: vec![], problems: vec![], since: None, changed: vec![],
-        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes, uncovered, uncovered_count: count, rejected: vec![], repository: None, shared_ledger: None,
+        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes, uncovered, uncovered_count: count, rejected: vec![], repository: None, merged: None, shared_ledger: None,
     } }
 }
 fn present_pull_request(id: &str, pr: &str, head: &str) -> Command {
@@ -3108,7 +3120,7 @@ fn train_reading(head: &str, repository: Option<&str>, specs: bool, owed: Vec<Va
     Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
         commit: head.into(), worktree: false, specs, owed, problems: vec![], since: None, changed: vec![],
         base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![],
-        uncovered_count: 0, rejected: vec![], repository: repository.map(Into::into), shared_ledger: None,
+        uncovered_count: 0, rejected: vec![], repository: repository.map(Into::into), merged: None, shared_ledger: None,
     } }
 }
 
@@ -4102,7 +4114,7 @@ fn the_pull_request_registered_after_the_merge_once_presented_reaches_the_user()
 fn legacy_reading(commit: &str, owed: Vec<ValidationItem>) -> Command {
     Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
         commit: commit.into(), worktree: false, specs: true, owed, problems: vec![], since: None, changed: vec![],
-        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, rejected: vec![], repository: None, shared_ledger: None,
+        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0, rejected: vec![], repository: None, merged: None, shared_ledger: None,
     } }
 }
 fn own_round(head: &str) -> Command {
@@ -4262,6 +4274,128 @@ fn a_task_in_review_whose_delivery_card_the_inbox_shows_is_not_touched_at_start(
     daemon_starts(&mut s);
     assert_eq!(the(&s, "t").state, TaskState::ForYourReview);
     assert_eq!(s.lifecycle_journal[&TaskId::from("t")].len(), journal, "its node gets no wake");
+}
+
+/// Task `t` in stages, whose validator `c` met every check of round 1 and delivered `owner/repo#1`
+/// with work declared for after the merge; the user accepted it and Alondra saw it merged.
+fn validated_and_merged() -> DomainState {
+    let mut s = staged_validating();
+    must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 3, facts: vec![RuntimeObservation::ResourceAvailable] });
+    start_turn_with_every_input(&mut s, 3, "turn-c");
+    meet_all(&mut s, "c");
+    must(&mut s, Actor::System, pr_reading(C1, vec![], vec![]));
+    must(&mut s, node("c"), Command::DeclarePostMergeWork { task_id: "t".into(), reason: Some("Prove the last point".into()), waits_for: vec![] });
+    let targets = vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: C1.into() }];
+    must(&mut s, node("c"), Command::PresentResult {
+        checklist: vec![], attachments: vec![], task_id: "t".into(), interaction_id: "result-1".into(), body: "Partial refunds work".into(),
+        card: CardSpec::delivery("Review the result", &targets, true), targets: targets.clone(), is_final: true, nothing_to_review: false,
+    });
+    must(&mut s, user(), Command::AcceptDelivery { presentation_id: "result-1".into(), targets });
+    merge_first(&mut s);
+    assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Delivered);
+    s
+}
+fn merge_first(s: &mut DomainState) {
+    must(s, Actor::System, Command::ObservePrState { pr_id: "pr".into(), head: C1.into(), base: "main".into(), state: PrState::Merged, merged_head: Some(C1.into()) });
+}
+const UNTESTED: &str = "Nothing tests a refund after midnight";
+fn end_with(findings: &str) -> Command {
+    Command::EndValidation { task_id: "t".into(), findings: findings.into() }
+}
+/// The cards of `s` that wait for the user.
+fn waiting_for_the_user(s: &DomainState) -> Vec<String> {
+    inbox_items(s).into_iter().filter(|item| item.pending).map(|item| item.id).collect()
+}
+
+// spec: task-flow/merged-delivery/what-merged-work-lacks-goes-to-an-implementer-without-a-card [unit]
+#[test]
+fn a_validator_that_finds_merged_work_lacks_something_sends_it_to_a_new_implementer_without_a_card() {
+    let mut s = validated_and_merged();
+    let cards = s.interactions.len();
+
+    must(&mut s, node("c"), end_with(UNTESTED));
+
+    let t = the(&s, "t");
+    assert_eq!((t.state, t.final_presentation.clone()), (TaskState::Running, None));
+    let round = t.validation.current().unwrap();
+    assert_eq!((round.state, round.findings.as_deref()), (RoundState::Blocked, Some(UNTESTED)));
+    let owed = t.stages.handover.clone().expect("a new implementer takes it");
+    assert_eq!((owed.to, owed.cause), (ExecutionRole::Implementer, HandoverCause::ValidationBlocked { round: 1 }));
+    assert_eq!((s.interactions.len(), waiting_for_the_user(&s), t.validation.exhausted.clone()), (cards, Vec::<String>::new(), None), "no card asks the user");
+    let said = handed_back(&s);
+    assert!(matches!(said.as_slice(), [Some(text)] if text.starts_with(&stage_input(ExecutionRole::Implementer)) && text.contains("«Prove the last point»")), "{said:?}");
+    assert_eq!(t.wrap_up.post_merge_work, None);
+    assert_aggregate_rules(&s);
+    assert_eq!(exec(&mut s, node("c"), end_with(UNTESTED)).unwrap_err().code, "no_validation", "it is handed over once");
+    next_stage(&mut s, "i", 4);
+    assert_eq!(the(&s, "t").stages.role(), Some(ExecutionRole::Implementer));
+}
+
+// spec: task-flow/merged-delivery/what-merged-work-lacks-goes-to-an-implementer-without-a-card [unit]
+#[test]
+fn the_new_implementer_takes_merged_work_to_another_pull_request_that_is_validated_again() {
+    let mut s = validated_and_merged();
+    must(&mut s, node("c"), end_with(UNTESTED));
+    next_stage(&mut s, "i", 4);
+    registers(&mut s, "i", 2, C2);
+
+    must(&mut s, node("i"), Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items: round_items(), scope: vec![], unpassed: vec![] });
+
+    let t = the(&s, "t");
+    assert_eq!(t.validation.current().map(|round| (round.number, round.state)), Some((2, RoundState::Requested)));
+    assert_eq!(t.stages.handover.map(|owed| owed.to), Some(ExecutionRole::Validator));
+}
+
+// spec: task-flow/merged-delivery/a-check-that-fails-after-the-merge-is-recorded-and-goes-with-the-findings [unit]
+#[test]
+fn a_check_found_not_met_after_the_merge_is_recorded_holds_a_new_result_and_goes_back() {
+    let mut s = validated_and_merged();
+    let mut failed = judged(UNIT, ValidationKind::Suite, ValidationVerdict::Unmet);
+    if let Command::RecordValidation { inputs, head, .. } = &mut failed { (*inputs, *head) = ("sha256:on-main".into(), Some(C2.into())); }
+
+    must(&mut s, node("c"), failed);
+
+    let t = the(&s, "t");
+    assert_eq!(t.validation.record(UNIT, ValidationKind::Suite, "sha256:on-main").map(|record| record.verdict), Some(ValidationVerdict::Unmet));
+    assert!(matches!(s.delivery_check(&"t".into(), &[DeliveryTarget::PullRequest { pr_id: "pr".into(), head: C1.into() }]), DeliveryCheck::Unmet(items) if items == [format!("{UNIT} (suite)")]));
+    must(&mut s, node("c"), end_with(UNTESTED));
+    let t = the(&s, "t");
+    assert_eq!(t.validation.current().unwrap().state, RoundState::Failed);
+    assert_eq!(t.stages.handover.map(|owed| (owed.to, owed.cause)), Some((ExecutionRole::Implementer, HandoverCause::ValidationFailed { round: 1 })));
+    assert_eq!((t.state, waiting_for_the_user(&s)), (TaskState::Running, vec![]));
+    assert_aggregate_rules(&s);
+}
+
+// spec: task-flow/merged-delivery/a-check-that-fails-after-the-merge-is-recorded-and-goes-with-the-findings [unit]
+#[test]
+fn a_check_the_delivered_round_never_listed_is_listed_once_found_not_met_after_the_merge() {
+    let mut s = validated_and_merged();
+    must(&mut s, node("c"), judged("billing/slow", ValidationKind::Suite, ValidationVerdict::Unmet));
+    let round = the(&s, "t").validation.current().unwrap().clone();
+    assert!(round.items.iter().any(|item| item.subject == "billing/slow" && item.state == ValidationState::Unmet), "{:?}", round.items);
+}
+
+// spec: task-flow/merged-delivery/what-merged-work-lacks-goes-to-an-implementer-without-a-card [unit]
+#[test]
+fn a_round_open_when_someone_merged_its_pull_request_ends_with_an_implementer_and_no_card() {
+    let mut s = staged_validating();
+    merge_first(&mut s);
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().validation.failed = crate::validation::MAX_VALIDATION_ROUNDS;
+    must(&mut s, node("c"), judged(UNIT, ValidationKind::Suite, ValidationVerdict::Unmet));
+    must(&mut s, node("c"), end_with(UNTESTED));
+    let t = the(&s, "t");
+    assert_eq!(t.stages.handover.map(|owed| owed.to), Some(ExecutionRole::Implementer));
+    assert_eq!((t.validation.exhausted, waiting_for_the_user(&s)), (None, vec![]));
+}
+
+// spec: task-flow/merged-delivery/what-merged-work-lacks-goes-to-an-implementer-without-a-card [unit]
+#[test]
+fn a_delivered_round_whose_pull_request_is_still_open_cannot_be_ended() {
+    let mut s = staged_validating();
+    meet_all(&mut s, "c");
+    must(&mut s, Actor::System, pr_reading(C1, vec![], vec![]));
+    must(&mut s, node("c"), present_pr("result-1", C1));
+    assert_eq!(exec(&mut s, node("c"), end_with(UNTESTED)).unwrap_err().code, "no_validation");
 }
 
 mod merged_delivery_sequences {

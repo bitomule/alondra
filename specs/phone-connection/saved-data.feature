@@ -39,6 +39,14 @@ Feature: What the phone shows before the Mac confirms it is marked as saved
     When the phone connects
     Then the mark goes with the Mac's first answer
 
+  @unit
+  Scenario: The mark goes over a queue opened from a notification
+    Given a queue opened by tapping the notification of a card, with that card first, marked as saved
+    When the phone connects and nothing changed on the Mac
+    Then the phone asks what changed in that queue and not in the one it replaced
+    And the mark goes with the Mac's first answer
+    And the next time the connection is lost, the saved time is the time of that answer
+
   @id:saved-cards-look-saved @look
   Scenario: Saved cards look different from current ones
     Evidence: docs/captures/phone-connection/*.png

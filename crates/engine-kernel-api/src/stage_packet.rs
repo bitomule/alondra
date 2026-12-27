@@ -320,7 +320,17 @@ pub fn validation_packet(state: &DomainState, task: &Task, role: ExecutionRole) 
     use alondra_core::text::Lang;
     let Some(round) = task.validation.current() else { return String::new() };
     let first = if by_probata(task) { TESTS_FIRST } else { SUITES_FIRST };
+    let merged = state.merged_pr_names(task);
     match role {
+        ExecutionRole::Implementer if matches!(round.state, RoundState::Failed | RoundState::Blocked) && !merged.is_empty() && state.open_prs(task).next().is_none() => {
+            let failing = alondra_domain_model::spec_card::failing(&task.validation, round.number, Lang::En);
+            format!("## The merged work lacks something (round {n})\n\n\
+                {merged} is merged, and after that its validator found that the work lacks something:\n\n{failing}\n\n\
+                Do that work and its tests in a new pull request: fetch the default branch, start a new branch from it as it is now, never from the merged one, commit there, \
+                open the pull request and register it with register_pr. Then call ready_for_validation: a new validator checks it before it reaches the user. \
+                Never change a spec to make a check pass. When nothing is missing after all, deliver a text with present_result that shows it.\n\n{RULE_CLASH}\n\n{first}",
+                n = round.number, merged = merged.join(", "))
+        }
         ExecutionRole::Implementer if round.state == RoundState::Failed => {
             let failing = alondra_domain_model::spec_card::failing(&task.validation, round.number, Lang::En);
             let mut out = format!("## The validator sent your work back (round {})\n\nFix what it found, commit, and call ready_for_validation again; a new validator checks it. Never change a spec to make a check pass.\n\n{failing}", round.number);
