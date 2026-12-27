@@ -91,6 +91,7 @@ fn rows(c: &Connection, table: &str, bools: &[&str], jsons: &[&str]) -> Result<V
     rows_where(c, table, bools, jsons, None, None)
 }
 const OF_TASK: &str = "interaction_id IN (SELECT id FROM interactions WHERE scope_kind='task' AND task_id=?1)";
+const OF_REQUEST: &str = "interaction_id IN (SELECT id FROM interactions WHERE scope_kind='orchestrator' AND request_id=?1)";
 fn rows_where(c: &Connection, table: &str, bools: &[&str], jsons: &[&str], condition: Option<&str>, parameter: Option<&str>) -> Result<Vec<Value>> {
     if condition.is_none() {
         SCANS.with(|scans| scans.set(scans.get() + 1));
@@ -1323,16 +1324,46 @@ pub(super) fn load(c: &Connection) -> Result<DomainState> {
 }
 /// The domain's rows as its tables keep them, without the journal: what a migration reads to
 /// write the journal of tasks that have none.
-/// The cards the store keeps: all of them, or those of one task.
-pub(super) fn load_cards(c: &Connection, task: Option<&str>) -> Result<PersistentMap<InteractionId, Interaction>> {
+/// Which cards to read: all of them, those of one task, or those the orchestrator sent about one
+/// request.
+#[derive(Clone, Copy)]
+pub(super) enum CardsOf<'a> {
+    All,
+    Task(&'a str),
+    Request(&'a str),
+}
+impl<'a> CardsOf<'a> {
+    fn cards(self) -> Option<&'static str> {
+        match self {
+            Self::All => None,
+            Self::Task(_) => Some("scope_kind='task' AND task_id=?1"),
+            Self::Request(_) => Some("scope_kind='orchestrator' AND request_id=?1"),
+        }
+    }
+    fn rows(self) -> Option<&'static str> {
+        match self {
+            Self::All => None,
+            Self::Task(_) => Some(OF_TASK),
+            Self::Request(_) => Some(OF_REQUEST),
+        }
+    }
+    fn id(self) -> Option<&'a str> {
+        match self {
+            Self::All => None,
+            Self::Task(id) | Self::Request(id) => Some(id),
+        }
+    }
+}
+/// The cards the store keeps, as `of` says.
+pub(super) fn load_cards(c: &Connection, of: CardsOf<'_>) -> Result<PersistentMap<InteractionId, Interaction>> {
     let mut cards = PersistentMap::new();
     for mut row in rows_where(
         c,
         "interactions",
         &["blocking", "is_final", "acceptance_valid", "withdrawn", "shortened"],
         &["options", "answer", "card", "clarification", "system_card"],
-        task.map(|_| "scope_kind='task' AND task_id=?1"),
-        task,
+        of.cards(),
+        of.id(),
     )? {
         let kind = take(&mut row, "scope_kind");
         let task = take(&mut row, "task_id");
@@ -1380,7 +1411,7 @@ pub(super) fn load_cards(c: &Connection, task: Option<&str>) -> Result<Persisten
         let x: Interaction = decode(row)?;
         cards.insert(x.id.clone(), x);
     }
-    for row in rows_where(c, "interaction_reads", &[], &[], task.map(|_| OF_TASK), task)? {
+    for row in rows_where(c, "interaction_reads", &[], &[], of.rows(), of.id())? {
         let i = cards
             .get_mut(&InteractionId::from(s(&row["interaction_id"])?))
             .context("read interaction missing")?;
@@ -1390,7 +1421,7 @@ pub(super) fn load_cards(c: &Connection, task: Option<&str>) -> Result<Persisten
             anyhow::bail!("read on non-information");
         }
     }
-    for row in rows_where(c, "interaction_subjects", &[], &[], task.map(|_| OF_TASK), task)? {
+    for row in rows_where(c, "interaction_subjects", &[], &[], of.rows(), of.id())? {
         let subject = if !row["pr_id"].is_null() {
             json!({"kind":"pull_request","pr_id":row["pr_id"]})
         } else {
@@ -1401,7 +1432,7 @@ pub(super) fn load_cards(c: &Connection, task: Option<&str>) -> Result<Persisten
             .context("subject interaction missing")?
             .subject = Some(decode(subject)?);
     }
-    for mut row in rows_where(c, "delivery_targets", &[], &[], task.map(|_| OF_TASK), task)? {
+    for mut row in rows_where(c, "delivery_targets", &[], &[], of.rows(), of.id())? {
         let id = take(&mut row, "interaction_id");
         let target: DeliveryTarget = decode(row)?;
         let i = cards
@@ -1413,7 +1444,7 @@ pub(super) fn load_cards(c: &Connection, task: Option<&str>) -> Result<Persisten
             anyhow::bail!("target on non-delivery");
         }
     }
-    for mut row in rows_where(c, "delivery_feedback", &[], &["merge_failure", "target"], task.map(|_| OF_TASK), task)? {
+    for mut row in rows_where(c, "delivery_feedback", &[], &["merge_failure", "target"], of.rows(), of.id())? {
         let id = take(&mut row, "interaction_id");
         if row.get("target").is_some_and(Value::is_null) {
             row.as_object_mut().context("feedback must be an object")?.remove("target");
@@ -1428,7 +1459,7 @@ pub(super) fn load_cards(c: &Connection, task: Option<&str>) -> Result<Persisten
             anyhow::bail!("feedback on non-delivery");
         }
     }
-    for row in rows_where(c, "interaction_attachments", &[], &[], task.map(|_| OF_TASK), task)? {
+    for row in rows_where(c, "interaction_attachments", &[], &[], of.rows(), of.id())? {
         let id = InteractionId::from(s(&row["interaction_id"])?);
         let attachment: AttachmentRef = decode(serde_json::json!({
             "id": row["id"], "name": row["name"], "content_digest": row["content_digest"],
@@ -1591,7 +1622,7 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
             .context("review PR missing")?
             .review = Some(PullRequestReview { decisions: vec![] });
     }
-    state.interactions = load_cards(c, None)?;
+    state.interactions = load_cards(c, CardsOf::All)?;
     for row in rows(c, "document_reviews", &[], &[])? {
         state.document_reviews.push(DocumentReview {
             task_id: decode(row["task_id"].clone())?,

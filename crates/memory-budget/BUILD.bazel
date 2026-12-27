@@ -7,7 +7,7 @@ load("//:version.bzl", "VERSION")
 
 # What the daemon's memory is checked with: a HOME of the size and shape of a real one, a counter of
 # the bytes the process keeps allocated, and the scenarios of `specs/daemon-memory`.
-SRCS = glob(["src/**/*.rs"]) + ["//crates:test_support.rs", "//crates/alondrad:src/measure_memory.rs"]
+SRCS = glob(["src/**/*.rs"]) + ["//crates:test_support.rs", "//crates:finished_history.rs", "//crates/alondrad:src/measure_memory.rs"]
 
 DEPS = all_crate_deps(normal = True) + [
     "//crates/daemon-engine:daemon_engine",

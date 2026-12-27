@@ -21,6 +21,7 @@ pub mod domain_api;
 pub mod domain_cutover;
 pub mod extensions;
 pub mod files_retention;
+pub mod finished_work;
 pub mod gate;
 pub mod github;
 pub mod github_limit;
