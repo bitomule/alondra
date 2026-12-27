@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9eef5a9051a23604c19b06507cfc24b9",
+      "fingerprint": "d8f2c797309d40786e0ef8bb25588f92",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -49,7 +49,7 @@
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/tests/spec_editor.rs",
-          "digest": "cf7a34783e846e1cb617255594c198c5"
+          "digest": "7f1bc54e557559896bf35814258ce061"
         },
         {
           "role": "implementation",
@@ -154,14 +154,24 @@
         {
           "role": "test",
           "id": "crates/cli-tui/src/tui/tests/spec_editor.rs",
-          "digest": "cf7a34783e846e1cb617255594c198c5"
+          "digest": "7f1bc54e557559896bf35814258ce061"
+        },
+        {
+          "role": "test",
+          "id": "crates/daemon-server/src/validation_checks.rs",
+          "digest": "b3efb059c6ca577db4f1e8b675728afe"
         },
         {
           "role": "test",
           "id": "crates/views/src/spec_edit_tests.rs",
-          "digest": "d032052566a36fad4cd98c73c327497f"
+          "digest": "f45d712266debc220376179849bb6893"
         }
       ]
+    },
+    {
+      "fingerprint": "9eef5a9051a23604c19b06507cfc24b9",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "6b4832c9fc664eacebd89841c7e3b44f",
