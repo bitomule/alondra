@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "8db694949fc2c8f4239d1265922ee289",
+      "fingerprint": "35e36a85903b1c295e44a5b18494aa01",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "crates/alondrad/tests/codex_adoption.rs",
-          "digest": "da3b911dace3684e1076b03b4751067d"
+          "digest": "3c565f19525639badc13b1ea2a42be1f"
         },
         {
           "role": "implementation",
@@ -549,6 +549,11 @@
       ]
     },
     {
+      "fingerprint": "8db694949fc2c8f4239d1265922ee289",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "b13356ec06b1890e268ff1da9d4bb107",
       "verdict": "met",
       "evidence": []
@@ -855,11 +860,6 @@
     },
     {
       "fingerprint": "25f115cdce730905b300d0d3f9f901c6",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "b26a7fe0706f9623ec39cd810d3315fe",
       "verdict": "met",
       "evidence": []
     }
