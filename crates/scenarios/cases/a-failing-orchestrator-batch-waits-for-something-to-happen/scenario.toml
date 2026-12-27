@@ -1,3 +1,4 @@
+# implements: session-recovery
 name = "a batch of the orchestrator that fails starts again only when something happens, and after five failures in a row the request says it is stopped and offers to try again, with no card"
 fixes = "#1252"
 max_virtual = "3h"
