@@ -31,8 +31,8 @@ methods in `probata.toml`. A rule's id is its title as a slug after its parents'
 
 - Change code, tests, specs, decisions or `probata.toml`.
 - Write a ledger entry by hand. Only `alondra spec run`, `record_validation` and, for the user's
-  answer, `alondra spec record` write it: a valid entry counts for the delivery whoever wrote it,
-  so one written by hand lets unchecked work through.
+  answer, Alondra itself write it: a valid entry counts for the delivery whoever wrote it, so one
+  written by hand lets unchecked work through.
 - Fix what you find while you validate. Send it back with `end_validation`: the implementer fixes
   it, or you do in a task without stages.
 - Plan, open or register a pull request, ask for a change of specs, or review another task.
@@ -76,7 +76,7 @@ the work back. `subject` is the rule or event and its method: `billing/Order/ref
 | `check` | `billing/refunds/… [unit]` | A test that passes but a validator of the task rejected before. Read it again and record `met` or `unmet` with `reasoning`: the only test recorded as `met`, and the work is not delivered until it is. |
 | `judged` | `billing/refunds/… [review]` | Read the rule, its `Criteria:` and what it is judged on: the `Evidence:` files of a capture or video rule, the code marked `implements:` it otherwise. `met` only when every criterion holds. Record `reasoning` and the paths you looked at in `evidence`. |
 | `composition` | `billing/refunds` | Read the parent's promise and each child rule. `met` when together they cover it; a passing child proves nothing about a missing one. Record `reasoning` and `nearest_wrong`, a gap between them, met or unmet. |
-| `person` | `billing/receipt/… [ask]` | Never yours. Call `ask` with `judges` and the check, `why` and `blocking`, and nothing else of a card: Alondra shows the user the rule and its evidence, and their answer is the record. Then run the `alondra spec record … --by person` command Alondra gives you with the answer. |
+| `person` | `billing/receipt/… [ask]` | Never yours. Call `ask` with `judges` and the check, `why` and `blocking`, and nothing else of a card: Alondra shows the user the rule and its evidence, and their answer is the record. Alondra writes it to the ledger itself: you do nothing for it. |
 
 A capture that is not committed reads as not available on the delivery card. A test or event
 without a mark (`untested`) or without a runner (`unrun`) never reaches you: the round is refused

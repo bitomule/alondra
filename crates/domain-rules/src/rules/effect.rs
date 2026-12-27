@@ -21,7 +21,7 @@ pub(crate) fn why_unchanged(domain: &DomainState, command: &Command) -> String {
         Command::Withdraw { interaction_id } => format!("card {interaction_id} is already withdrawn or settled."),
         Command::CloseRequest { request_id, .. } => format!("request {request_id} is already closed this way."),
         Command::WaitForTasks { task_id, .. } => format!("task {task_id} already has those tasks in its dependencies. If one is still open, end your turn: Alondra tells you when that wait is over."),
-        Command::RunCommands { task_id, interaction_id, .. } =>
+        Command::RunCommands { task_id, interaction_id, .. } | Command::RunSpecs { task_id, interaction_id, .. } =>
             format!("call {interaction_id} of task {task_id} already started its commands; Alondra tells you once, when they all end."),
         Command::RecordCommandStarted { run, index, .. } | Command::RecordCommandEnded { run, index, .. } =>
             format!("command {index} of call {run} already has that recorded."),

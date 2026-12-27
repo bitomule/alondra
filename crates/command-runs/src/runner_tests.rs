@@ -35,6 +35,12 @@ fn prints_and_passes() {
 
 #[test]
 #[ignore = "run by the tests below as a command"]
+fn prints_where_it_runs() {
+    println!("runs in {}", std::env::current_dir().unwrap().display());
+}
+
+#[test]
+#[ignore = "run by the tests below as a command"]
 fn prints_5000_lines_and_fails() {
     for line in 1..=5000 {
         println!("line {line} of what the suite printed");

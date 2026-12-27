@@ -88,7 +88,7 @@ impl Runs {
                         recorded.push(ended_command(&key, end.clone()));
                         continue;
                     }
-                    let dir = worktree(task);
+                    let dir = command.folder.as_ref().map(PathBuf::from).or_else(|| worktree(task));
                     let pid_file = dir.as_deref().map(|dir| record_path(dir, run, index));
                     if let Some(file) = &pid_file {
                         runner::stop_recorded(file);
@@ -142,9 +142,13 @@ impl Runs {
         };
         keep_out_of_git(&dir);
         let command = &run.commands[index];
-        let shown = run.output_path(index);
+        let mut shown = run.output_path(index);
+        let output = dir.join(&shown);
+        if command.folder.is_some() {
+            shown = output.to_string_lossy().into_owned().into();
+        }
         let spec = Spec {
-            output: dir.join(&shown),
+            output,
             dir: dir.clone(),
             arguments: command.arguments.clone(),
             limit: Duration::from_secs(u64::from(command.time_limit_minutes) * 60),

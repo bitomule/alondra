@@ -226,6 +226,16 @@ pub enum Command {
         interaction_id: String,
         commands: Vec<crate::command_runs::CommandToRun>,
     },
+    /// The assigned node has Alondra run the suites not validated, in its task's worktree or in
+    /// `worktree`, another one registered for the task: `alondra spec run`, run like `RunCommands`.
+    RunSpecs {
+        task_id: TaskId,
+        interaction_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        component: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        worktree: Option<String>,
+    },
     SetDependencies {
         task_id: TaskId,
         dependencies: BTreeSet<TaskId>,
@@ -1282,6 +1292,14 @@ pub enum Command {
         index: usize,
         boot: String,
         at_ms: i64,
+    },
+    /// Alondra tried to write the judgment the user gave on `card` to Probata's ledger.
+    /// `unwritten` says why it is not there, `None` once it is.
+    RecordJudgmentLedger {
+        task_id: TaskId,
+        card: InteractionId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        unwritten: Option<String>,
     },
     /// Command `index` of the node's call `run` ended.
     RecordCommandEnded {

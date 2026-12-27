@@ -199,6 +199,17 @@ fn trying_again_on_the_one_card_makes_the_next_agent_start_due_once_more() {
     assert_aggregate_rules(&s);
 }
 
+// spec: node-calls/spec-tools/the-author-of-a-task-in-stages-runs-no-tests [unit]
+#[test]
+fn the_author_of_a_staged_task_runs_no_tests() {
+    let mut s = running(Some(true));
+
+    let refused = exec(&mut s, node("a"), Command::RunSpecs { task_id: "t".into(), interaction_id: "t-specs".into(), component: None, worktree: None }).unwrap_err();
+
+    assert_eq!(refused.code, "role_forbids_tool");
+    assert!(s.tasks[&TaskId::from("t")].command_runs.is_empty());
+}
+
 #[test]
 fn each_role_uses_only_its_own_tools() {
     let mut s = running(Some(true));
