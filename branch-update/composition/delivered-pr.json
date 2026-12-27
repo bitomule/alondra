@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "01d11acd3a0c0f9f038a1c77fefb7cdf",
+      "fingerprint": "7f4aabff944107581c8419394fdc7ccf",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -77,11 +77,21 @@
           "digest": "0bbf9948520338f8f6dd68986e5d64b5876d410f704da2947170f8456d950ce2"
         },
         {
+          "role": "child",
+          "id": "branch-update/delivered-pr/unusable-worktree-keeps-the-conflict",
+          "digest": "f28d3c2fcb20e34e016b887632ee3063753a368d80f6f7f134982d6d94db987c"
+        },
+        {
           "role": "parent",
           "id": "rule",
           "digest": "be96a37c4022250d13d571d6240d543f9242c9312799b25c760dc6eee5b6955b"
         }
       ]
+    },
+    {
+      "fingerprint": "01d11acd3a0c0f9f038a1c77fefb7cdf",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "3918fc308507140bec0b5e76bd5e760d",
