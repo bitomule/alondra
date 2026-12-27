@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b5877df8f05d3508afc13d3fd50fdbdc",
+      "fingerprint": "2cdbadfddfdc0295f4e818ccb20c892c",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -98,6 +98,11 @@
         },
         {
           "role": "child",
+          "id": "task-flow/spec-edits/too-large-to-show",
+          "digest": "282349efc44422d09f36b1fe99fdd10da2e42c519e95a1705e3b0fa87ef56818"
+        },
+        {
+          "role": "child",
           "id": "task-flow/spec-edits/two-terminals",
           "digest": "8f0ec335dc5cf95809e1527ceb8a8975c75a0287de2a6ac07bd8b5b6f7ee8ff0"
         },
@@ -107,6 +112,11 @@
           "digest": "36e50d6b716eb58e90eb104d871939a111b65f2f2a69d1c009e7858e6f4e8b45"
         }
       ]
+    },
+    {
+      "fingerprint": "b5877df8f05d3508afc13d3fd50fdbdc",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
