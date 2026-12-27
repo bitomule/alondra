@@ -61,6 +61,8 @@ fn keys() -> Vec<(String, Client)> {
         ("machine".to_owned(), Client::Mac),
         ("mcp_servers".to_owned(), Client::Ios),
         ("mcp_servers".to_owned(), Client::Tui),
+        ("programs".to_owned(), Client::Ios),
+        ("programs".to_owned(), Client::Tui),
         ("model_prices".to_owned(), Client::Ios),
         ("model_prices".to_owned(), Client::Tui),
         ("accounts".to_owned(), Client::Tui),

@@ -174,6 +174,7 @@ public extension DependencyValues {
         public var accounts = ServerSettingsFeature.State(key: .accounts)
         public var mcpServers = ServerSettingsFeature.State(key: .mcpServers)
         public var modelPrices = ServerSettingsFeature.State(key: .modelPrices)
+        public var programs = ServerSettingsFeature.State(key: .programs)
         public var metrics = MetricsFeature.State()
         public var measurements = ConnectionMeasurementsFeature.State()
         public var crashReport = CrashReportFeature.State()
@@ -212,6 +213,7 @@ public extension DependencyValues {
         case accounts(ServerSettingsFeature.Action)
         case mcpServers(ServerSettingsFeature.Action)
         case modelPrices(ServerSettingsFeature.Action)
+        case programs(ServerSettingsFeature.Action)
         case metrics(MetricsFeature.Action)
         case measurements(ConnectionMeasurementsFeature.Action)
         case crashReport(CrashReportFeature.Action)
@@ -232,12 +234,13 @@ public extension DependencyValues {
         Scope(state: \.accounts, action: \.accounts) { ServerSettingsFeature() }
         Scope(state: \.mcpServers, action: \.mcpServers) { ServerSettingsFeature() }
         Scope(state: \.modelPrices, action: \.modelPrices) { ServerSettingsFeature() }
+        Scope(state: \.programs, action: \.programs) { ServerSettingsFeature() }
         Scope(state: \.metrics, action: \.metrics) { MetricsFeature() }
         Scope(state: \.measurements, action: \.measurements) { ConnectionMeasurementsFeature() }
         Scope(state: \.crashReport, action: \.crashReport) { CrashReportFeature() }
         Reduce { state, action in
             switch action {
-            case .machineSettings, .allowedRules, .accounts, .mcpServers, .modelPrices, .metrics, .measurements, .crashReport: return .none
+            case .machineSettings, .allowedRules, .accounts, .mcpServers, .modelPrices, .programs, .metrics, .measurements, .crashReport: return .none
             case .appeared:
                 guard state.supportsNotifications else { return .none }
                 return .run { send in

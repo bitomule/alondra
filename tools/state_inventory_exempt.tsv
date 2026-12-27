@@ -46,6 +46,9 @@ file	versions.json	section file of a report bundle; a snapshot, not daemon state
 table	antigravity_turns	which turns of Antigravity are already counted, so their tokens are not added twice; append-only, no lifecycle
 table	codex_usage_baselines	baseline token readings used only to compute usage deltas for the metrics report
 table	daemon_releases	first-seen date of each daemon version for the metrics report; append-only, no lifecycle
+table	entries	rows of the finished-work search index, a separate file made again from the domain database; derived, no lifecycle
+table	finished_work_uses	daily counts of searches of finished work for the metrics report; no lifecycle
+table	made_from	which revision of the domain database the finished-work search index was made from; derived, thrown away with the index
 table	metric_weeks	weekly totals of ended tasks for the metrics report; derived, no lifecycle
 table	model_decisions	log of model choices kept for the metrics report; nothing reads it to decide a state
 table	pr_adoption_copy	scratch copy made and dropped inside one migration transaction
@@ -58,6 +61,7 @@ table	task_metrics	per-task outcome and cost record for the metrics report; writ
 table	task_model_usage	token and cost totals per task and model for the metrics report; no lifecycle
 table	usage_days	daily token and cost totals for the metrics report; derived, no lifecycle
 table	usage_sessions	token and cost record per provider session for the metrics report; no lifecycle
+table	works	what the finished-work search index already holds of each task and request; derived, made again with the index
 timer	crates/core/src/activity.rs::FOCUS_DEFAULT_MINUTES	declared and used nowhere in the code
 timer	crates/core/src/activity.rs::FOCUS_MAX_MINUTES	declared and used nowhere in the code
 timer	crates/core/src/metrics/report.rs::DAY_MS	unit: milliseconds in a day, not a limit
@@ -71,9 +75,11 @@ timer	crates/engine-sdk/src/model_fixture/launch_fixture.rs::TURNS_DEADLINE	how 
 timer	crates/engine-sdk/src/sdk_owner/session_refresh.rs::AT_MS	fixed timestamp of a test fixture, not a limit
 timer	crates/engine-sdk/src/sdk_owner/session_refresh.rs::HOUR	test-only unit: one hour
 timer	crates/store-sqlite/src/metrics_fold.rs::DAY_MS	unit: milliseconds in a day, not a limit
+timer	crates/store-sqlite/src/finished_work/uses.rs::DAY_MS	unit: milliseconds in a day, not a limit
 timer	crates/store-sqlite/src/testing.rs::DAY_MS	test re-export of the metrics_fold unit, not a limit of its own
 timer	crates/store-sqlite/src/testing.rs::WINDOW_MS	test re-export of the retention window, not a limit of its own
 enum	crates/engine-ports/src/probata_reading.rs::ProbataState	read of what Probata recorded for a check at its fingerprint, rebuilt on every reading; Alondra never keeps or changes it
 file	extensions/all-tests/extension.json	descriptor of the Probata extension alondra spec migrate installs in a project it migrates, compiled in with include_str; not state of the Alondra home
 file	extensions/bazel/extension.json	descriptor of the Probata extension alondra spec migrate installs in a project it migrates, compiled in with include_str; not state of the Alondra home
 file	probata.toml	settings a repository commits for Probata, written by alondra spec migrate; not state of the Alondra home
+enum	crates/daemon-server/src/program_updates.rs::RowState	response projection of the record's offer and step for one row; holds no state of its own

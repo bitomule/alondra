@@ -1,6 +1,8 @@
+// implements: program-updates
 mod checks;
 pub use checks::ledger_driver_check;
 mod claude_update;
+mod copies;
 mod devices_wait;
 mod login_item;
 mod projects;

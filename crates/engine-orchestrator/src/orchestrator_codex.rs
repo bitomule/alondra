@@ -685,6 +685,30 @@ candidates=[{model="fixture-model",reasoning_effort="high"}]
         assert!(!f.executor.home.join("runtime/orchestrator/owner.json").exists());
     }
 
+    // spec: program-updates/installing/nothing-else-starts-it [unit]
+    #[tokio::test]
+    async fn a_message_for_the_orchestrator_on_codex_waits_while_codex_is_replaced_and_runs_once() {
+        use alondra_core::program_updates::{Program, Ran, Record};
+        let (f,trace)=on_codex(|_|BTreeMap::from([("ALONDRA_FAKE_MODE".into(),"complete".into())]));
+        let catalog=alondra_core::model_catalog::shipped();
+        let mut record=Record::default();
+        record.checked(Program::Codex,Ok("0.180.0".into()),0);
+        record.press(Program::Codex,"0.163.0",&catalog,true,0);
+        record.begin(Program::Codex,"0.163.0",&catalog,0);
+        record.save(&f.executor.home).unwrap();
+        f.tell("during-update-request","Run this once Codex is updated");
+        f.tick().await;
+        assert!(!trace.exists(),"codex is not started while brew replaces it");
+        assert_eq!(f.pending(),1);
+
+        record.finished(Program::Codex,&Ran::Succeeded,Some("0.180.0"),1);
+        record.save(&f.executor.home).unwrap();
+        f.tick().await;
+        f.tick().await;
+        let turns=std::fs::read_to_string(&trace).unwrap().lines().filter(|line|serde_json::from_str::<Value>(line).is_ok_and(|event|event["method"]=="turn/start")).count();
+        assert_eq!((turns,f.pending()),(1,0));
+    }
+
     /// A batch on Codex with no Codex batches wired starts no host, and its error names Codex.
     #[tokio::test]
     async fn a_batch_on_codex_nobody_wired_starts_nothing_and_names_it() {

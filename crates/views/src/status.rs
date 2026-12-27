@@ -91,6 +91,7 @@ pub(super) fn build(context: &RenderContext<'_>) -> Status {
             tone: Tone::Warning,
             action: None,
         }),
+        programs: context.live.programs_line.clone(),
         github_limit: context.live.github_limited_until.as_ref().map(|until| super::Notice {
             text: match context.lang {
                 super::Lang::Es => format!("GitHub limita las lecturas hasta las {until}"),

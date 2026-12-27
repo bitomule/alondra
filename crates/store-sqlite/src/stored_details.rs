@@ -1,3 +1,4 @@
+// implements: daemon-memory
 //! The cards, validation, specs and stages an ended task let go of in memory, read back from the
 //! rows the store keeps. Each read opens its own connection: what it reads was committed before
 //! the task released them, and it never waits for the writer.
@@ -37,7 +38,7 @@ impl DetailsSource for StoredDetails {
         let read = || -> anyhow::Result<TaskDetails> {
             let connection = self.open()?;
             Ok(TaskDetails {
-                cards: crate::repository::load_cards(&connection, Some(&task.0))?.into_iter().map(|(_, card)| card).collect(),
+                cards: crate::repository::load_cards(&connection, crate::repository::CardsOf::Task(&task.0))?.into_iter().map(|(_, card)| card).collect(),
                 stages: stored(&connection, "task_stages", "stages", task)?,
                 specs: stored(&connection, "task_specs", "specs", task)?,
                 validation: stored(&connection, "task_validations", "validation", task)?,

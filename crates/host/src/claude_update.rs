@@ -2,42 +2,15 @@
 //! by where the `claude` the nodes run really lives, updated by its own updater, and trusted only
 //! as far as `claude --version` says afterwards.
 use crate::claude_code;
-use std::io::Read;
+use crate::program_update::{detect, Install, Program};
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use alondra_foundation::outside::Command;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+pub use crate::program_update::{find_on_path, run};
 
 const UPDATE_TIMEOUT: Duration = Duration::from_secs(300);
 const VERSION_TIMEOUT: Duration = Duration::from_secs(20);
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum Install {
-    /// `~/.local/share/claude/versions/X`: the updater installs next to the running release.
-    Native,
-    /// The updater replaces the binary in place.
-    Npm,
-    Cask { name: String, brew: PathBuf },
-    /// A launcher of the user's own, or an install Alondra does not know.
-    Other,
-}
-
-/// What kind of install `real`, the file the launcher of `claude` ends up at, belongs to.
-pub fn detect(real: &Path) -> Install {
-    let text = real.to_string_lossy();
-    if text.contains("/.local/share/claude/versions/") {
-        return Install::Native;
-    }
-    if text.contains("/node_modules/@anthropic-ai/claude-code") {
-        return Install::Npm;
-    }
-    if let Some((prefix, rest)) = text.split_once("/Caskroom/")
-        && let Some(name) = rest.split('/').next().filter(|name| name.starts_with("claude-code"))
-    {
-        return Install::Cask { name: name.to_owned(), brew: Path::new(prefix).join("bin/brew") };
-    }
-    Install::Other
-}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Outcome {
@@ -106,14 +79,14 @@ pub fn update(host: &impl Host) -> Outcome {
     }
     let Some(launcher) = host.launcher() else { return Outcome::Failed(Failure::NoAnswer) };
     let real = std::fs::canonicalize(&launcher).unwrap_or_else(|_| launcher.clone());
-    let install = detect(&real);
-    if matches!(install, Install::Npm | Install::Cask { .. }) && host.in_use(&real) {
+    let install = detect(Program::ClaudeCode, &real);
+    if install.replaces_in_use(Program::ClaudeCode) && host.in_use(&real) {
         return Outcome::Waiting;
     }
     let ran = match &install {
-        Install::Native | Install::Npm => host.claude(&["update"], UPDATE_TIMEOUT),
+        Install::Own | Install::Npm => host.claude(&["update"], UPDATE_TIMEOUT),
         Install::Cask { name, brew } => host.brew(brew, &["upgrade", "--cask", name], UPDATE_TIMEOUT),
-        Install::Other => return Outcome::Failed(Failure::NotUpdatable(launcher)),
+        Install::Unknown => return Outcome::Failed(Failure::NotUpdatable(launcher)),
     };
     let output = match ran {
         None => return Outcome::Failed(Failure::TimedOut),
@@ -125,40 +98,6 @@ pub fn update(host: &impl Host) -> Outcome {
         Some((true, text)) => Outcome::Failed(Failure::StillBelow { version: release(&text), output }),
         _ => Outcome::Failed(Failure::NoAnswer),
     }
-}
-
-pub fn find_on_path(path: &str, name: &str) -> Option<PathBuf> {
-    use std::os::unix::fs::PermissionsExt;
-    path.split(':').filter(|folder| Path::new(folder).is_absolute())
-        .map(|folder| Path::new(folder).join(name))
-        .find(|candidate| std::fs::metadata(candidate).is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0))
-}
-
-/// The output of `command`, or `None` when it did not run or did not finish in `timeout`.
-pub fn run(mut command: Command, timeout: Duration) -> Option<(bool, String)> {
-    let mut child = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().ok()?;
-    let readers: Vec<_> = [child.stdout.take().map(|s| Box::new(s) as Box<dyn Read + Send>), child.stderr.take().map(|s| Box::new(s) as Box<dyn Read + Send>)]
-        .into_iter().flatten()
-        .map(|mut stream| std::thread::spawn(move || {
-            let mut bytes = Vec::new();
-            let _ = stream.read_to_end(&mut bytes);
-            String::from_utf8_lossy(&bytes).into_owned()
-        }))
-        .collect();
-    let deadline = Instant::now() + timeout;
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(20)),
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return None;
-            }
-        }
-    };
-    let text: String = readers.into_iter().filter_map(|reader| reader.join().ok()).collect();
-    Some((status.success(), text))
 }
 
 /// Whether `ps` lists `binary` as the program of a process.
@@ -278,7 +217,7 @@ mod tests {
 
     #[test]
     fn a_command_that_never_finishes_is_cut_at_its_timeout() {
-        let started = Instant::now();
+        let started = std::time::Instant::now();
         let mut sleep = Command::new("/bin/sleep");
         sleep.arg("30");
         assert_eq!(run(sleep, Duration::from_millis(300)), None);
@@ -356,16 +295,6 @@ mod tests {
         assert!(matches!(update(&host), Outcome::Updated { .. }));
         let prefix = std::fs::canonicalize(home.path()).unwrap().join("opt/homebrew");
         assert_eq!(host.calls.borrow()[1], format!("{}/bin/brew upgrade --cask claude-code@latest", prefix.display()));
-    }
-
-    #[test]
-    fn the_install_is_told_by_where_the_launcher_ends_up() {
-        assert_eq!(detect(Path::new("/Users/ana/.local/share/claude/versions/2.1.291")), Install::Native);
-        assert_eq!(detect(Path::new("/opt/homebrew/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe")), Install::Npm);
-        assert_eq!(detect(Path::new("/usr/local/Caskroom/claude-code/2.1.291/claude")),
-            Install::Cask { name: "claude-code".into(), brew: PathBuf::from("/usr/local/bin/brew") });
-        assert_eq!(detect(Path::new("/usr/local/Caskroom/other/1/claude")), Install::Other);
-        assert_eq!(detect(Path::new("/Users/ana/bin/claude")), Install::Other);
     }
 
     #[test]

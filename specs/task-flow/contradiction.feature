@@ -87,6 +87,21 @@ Feature: A node stuck on what Alondra could not apply recovers by facts, never b
     Then the node is woken with the line "Alondra could not read how your last turn ended"
     And the user's inbox has no card
 
+  @unit
+  Scenario: The turn Claude opens when a subagent ends is read to its end
+    Given a Claude node whose turn ended while a subagent it started was still working
+    And the subagent then ran a command and waited for it until it ended
+    When the subagent ends, Claude opens a turn for it, and the result of that turn names the subagent
+    Then that turn ends as completed and the node is woken with the line "Your turn ended without a result"
+    And the user's inbox has no card
+
+  @unit
+  Scenario: A Claude turn opened by several finished works ends with a result that names any of them
+    Given a Claude node with no turn open whose background works "run-1" and "run-2" both ended
+    When Claude opens one turn for them and its result names "run-1" or "run-2"
+    Then that turn ends as completed
+    And a result that names "run-3" is refused as one Alondra cannot read
+
   @id:refused-turn-end @unit
   Scenario: A turn end the domain refuses whole ends the turn, with no card
     Given a Claude node whose next turn end the domain refuses, boundary and runtime fact alike

@@ -1,3 +1,5 @@
+// implements: daemon-memory
+// implements: finished-work/index
 //! The bytes the process keeps allocated and the bytes it has allocated in all, counted by its
 //! allocator. The checks run on one thread, so nothing else allocates while one measures.
 use std::alloc::{GlobalAlloc, Layout, System};
@@ -5,6 +7,7 @@ use std::sync::atomic::{AtomicI64, AtomicU64, Ordering::Relaxed};
 
 static LIVE: AtomicI64 = AtomicI64::new(0);
 static ALLOCATED: AtomicU64 = AtomicU64::new(0);
+static PEAK: AtomicI64 = AtomicI64::new(0);
 
 struct Counting;
 
@@ -38,7 +41,8 @@ unsafe impl GlobalAlloc for Counting {
 }
 
 fn grew(bytes: usize) {
-    LIVE.fetch_add(bytes as i64, Relaxed);
+    let live = LIVE.fetch_add(bytes as i64, Relaxed) + bytes as i64;
+    PEAK.fetch_max(live, Relaxed);
     ALLOCATED.fetch_add(bytes as u64, Relaxed);
 }
 
@@ -67,4 +71,12 @@ pub fn kept_by<T>(work: impl FnOnce() -> T) -> (T, i64) {
     let before = live();
     let value = work();
     (value, live() - before)
+}
+
+/// The most bytes `work` has allocated at once above those kept before it, and what it returns.
+pub fn peak_of<T>(work: impl FnOnce() -> T) -> (T, i64) {
+    let before = live();
+    PEAK.store(before, Relaxed);
+    let value = work();
+    (value, PEAK.load(Relaxed) - before)
 }
