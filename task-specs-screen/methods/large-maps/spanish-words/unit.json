@@ -2,24 +2,24 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "28b3f9177a725292d3d66bcfa5fa5fc8",
+      "fingerprint": "9e02ee3bd720f7434493aeefb88c9460",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/md.rs",
-          "digest": "e7fd69a803f2a9c21b59f6cd6beb7297"
+          "digest": "7032f5fe8a18879c42d713f2dbcf60b9"
         },
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/md/corpus.rs",
-          "digest": "85948d7d07278c8ed1814c26baf631b5"
+          "digest": "c7fd36d2be4cb261c6060c8406c3eb49"
         },
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/spec_map.rs",
-          "digest": "ff3a9e5e0d5b985e1d0105889c16b7be"
+          "digest": "27ef07bb1d20a4794009f3455529f556"
         },
         {
           "role": "implementation",
@@ -34,22 +34,27 @@
         {
           "role": "implementation",
           "id": "crates/scenarios/cases/spec-diagrams-and-mockups-are-approved-written-and-validated/scenario.toml",
-          "digest": "2380360bfcd10adc3e11628b0499e91e"
+          "digest": "07da99ea31d20c4fea38a3b64446a45f"
         },
         {
           "role": "implementation",
           "id": "crates/scenarios/cases/spec-plan-approved-writes-the-specs-before-the-implementer/scenario.toml",
-          "digest": "4f3ecd4140dd24dec8983e8dccceffc7"
+          "digest": "120f8dc19bb2743c92699038ccc3533f"
         },
         {
           "role": "implementation",
           "id": "crates/view-model/src/spec_map.rs",
-          "digest": "e1f9ed0d9404b5ab138d40d99ad658fa"
+          "digest": "f30605144a770bf2bb4df2cbe6c374eb"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/probata_diagrams.rs",
+          "digest": "f9a99ca2d9b92f0ad29987d895f7121f"
         },
         {
           "role": "implementation",
           "id": "crates/views/src/probata_map.rs",
-          "digest": "4123045138e4f7248edf209db085f8ff"
+          "digest": "cd4d22efcb209188bd033d48ad31a0bf"
         },
         {
           "role": "implementation",
@@ -59,17 +64,17 @@
         {
           "role": "implementation",
           "id": "crates/views/src/spec_map.rs",
-          "digest": "18adf0d93e97c40c7049fc151a6bdc51"
+          "digest": "7bb56a8de8e4b939228c202de64ed4ac"
         },
         {
           "role": "implementation",
           "id": "crates/views/src/specs.rs",
-          "digest": "8e706580e129b09265cc3add166c7d5f"
+          "digest": "bcd0837d2f9da0dfaed5c97e0e67382c"
         },
         {
           "role": "implementation",
           "id": "tools/sandbox/src/journey/mod.rs",
-          "digest": "14344b9ade74cb512ac0ba779bfd159a"
+          "digest": "2ce90af0086e37ed8f9bb1e5860f85a2"
         },
         {
           "role": "implementation",
@@ -104,9 +109,14 @@
         {
           "role": "test",
           "id": "crates/views/src/large_map_tests.rs",
-          "digest": "a7cb6ac1e5ab53dd8664e7edde36516a"
+          "digest": "fc97f8ffe37d3737553af632b2d0299f"
         }
       ]
+    },
+    {
+      "fingerprint": "28b3f9177a725292d3d66bcfa5fa5fc8",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "38bb5eaaabd4f6dde8ac0612cca72c90",

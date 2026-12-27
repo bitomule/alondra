@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "df2fe0637d29c97575b797b45d021dba",
+      "fingerprint": "72150f8fb99b579b95a840083d84bc1b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "crates/alondrad/tests/codex_adoption.rs",
-          "digest": "3c565f19525639badc13b1ea2a42be1f"
+          "digest": "da3b911dace3684e1076b03b4751067d"
         },
         {
           "role": "implementation",
@@ -84,7 +84,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/spec_checks.rs",
-          "digest": "de5a7b118a3b894a2c9ebb360ff1bf23"
+          "digest": "c6ea0515ef4d59a0802bd84e4bd89cbe"
         },
         {
           "role": "implementation",
@@ -124,7 +124,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/lib.rs",
-          "digest": "c257d86a7f4f342dd4554e932d99c6bf"
+          "digest": "53f80b471d2dcb6a35abd026f94968bd"
         },
         {
           "role": "implementation",
@@ -134,7 +134,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/probata_map.rs",
-          "digest": "03b8bf5396b982788d8a60f486e68b28"
+          "digest": "0a7f0eb93c0539718af79ec497380024"
         },
         {
           "role": "implementation",
@@ -299,7 +299,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/probata_reading.rs",
-          "digest": "5976c3c7c65fae11e30fbb5ec742db65"
+          "digest": "ef61330e3887be0f83be78172ffe60ae"
         },
         {
           "role": "implementation",
@@ -439,7 +439,7 @@
         {
           "role": "implementation",
           "id": "crates/system/src/probata_reading.rs",
-          "digest": "69a322d6d51a89e2ff7cdee97227dc13"
+          "digest": "d0b6bd004b11714f2ffd01e5b5050e7d"
         },
         {
           "role": "implementation",
@@ -547,6 +547,11 @@
           "digest": "9a103706fcf722571c4510e46d6624ff"
         }
       ]
+    },
+    {
+      "fingerprint": "df2fe0637d29c97575b797b45d021dba",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "9b4c32d12b3c3390166bcb1c4431ed67",
@@ -855,11 +860,6 @@
     },
     {
       "fingerprint": "41460ff1641fe6f7f2b3be42f12a8b36",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "1af7ff254e9e3df2301cbb53f13decc5",
       "verdict": "met",
       "evidence": []
     }

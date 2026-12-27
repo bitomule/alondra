@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "40f7d342e2b328948bf92ca385ed2e37",
+      "fingerprint": "da7963b524eec4f366f73bdb0fc69f5c",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -194,12 +194,12 @@
         {
           "role": "implementation",
           "id": "apple/Testing/Fixtures/SpecMapGallery.swift",
-          "digest": "5e2f33c6435ea2ba38d5a5615510be02"
+          "digest": "25df2e3af90f77664724e7c401e80944"
         },
         {
           "role": "implementation",
           "id": "apple/Testing/Fixtures/SpecMapMac.swift",
-          "digest": "060b58d393a4285a60718dc9e56d8dd4"
+          "digest": "8c958273e0cd9305b85ee7803991c92c"
         },
         {
           "role": "implementation",
@@ -219,7 +219,7 @@
         {
           "role": "implementation",
           "id": "apple/Testing/Snapshots/Tests/SpecMapSnapshotTests.swift",
-          "digest": "a338bc19af2e46c0bf9cec405953f196"
+          "digest": "1887ae3ba358cc3c9b0c87afae2967ec"
         },
         {
           "role": "implementation",
@@ -264,7 +264,7 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "4af8f94d37e03c5e4adfca0b593d521f"
+          "digest": "0bba2dbc929278ef01bda44aa8d87af5"
         },
         {
           "role": "method",
@@ -279,19 +279,24 @@
         {
           "role": "test",
           "id": "apple/Features/Tests/SpecMap/SpecMapCardTests.swift",
-          "digest": "e7e6bd9a4fecb94bcd1baa521e3045bf"
+          "digest": "4bc19a3e7b52d178173d119f19754a7a"
         },
         {
           "role": "test",
           "id": "apple/Testing/MacSnapshots/Tests/MacSpecMapScreenTests.swift",
-          "digest": "465b482c326da39e0989df558f3cf6c9"
+          "digest": "5dcd75f64b7e8b5eaf6105ddebadef62"
         },
         {
           "role": "test",
           "id": "apple/Testing/Snapshots/Tests/SpecMapScreenTests.swift",
-          "digest": "926a4d7895fbdc7125b4df34b095212b"
+          "digest": "e4c4b58f51707022306991481864ccfb"
         }
       ]
+    },
+    {
+      "fingerprint": "40f7d342e2b328948bf92ca385ed2e37",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "664a95522767418a010e148d13f4bbde",

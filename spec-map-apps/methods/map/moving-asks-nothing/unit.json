@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "2a85258f84ae3be6a6d03fa0e97d06c2",
+      "fingerprint": "3e304ced602ae8c51e994c891b151185",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -194,12 +194,12 @@
         {
           "role": "implementation",
           "id": "apple/Testing/Fixtures/SpecMapGallery.swift",
-          "digest": "5e2f33c6435ea2ba38d5a5615510be02"
+          "digest": "25df2e3af90f77664724e7c401e80944"
         },
         {
           "role": "implementation",
           "id": "apple/Testing/Fixtures/SpecMapMac.swift",
-          "digest": "060b58d393a4285a60718dc9e56d8dd4"
+          "digest": "8c958273e0cd9305b85ee7803991c92c"
         },
         {
           "role": "implementation",
@@ -219,7 +219,7 @@
         {
           "role": "implementation",
           "id": "apple/Testing/Snapshots/Tests/SpecMapSnapshotTests.swift",
-          "digest": "a338bc19af2e46c0bf9cec405953f196"
+          "digest": "1887ae3ba358cc3c9b0c87afae2967ec"
         },
         {
           "role": "implementation",
@@ -264,7 +264,7 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "8a9f5eaff3b36e36107d220b4b6c2e1b"
+          "digest": "45fce52072717f6cb13b90b64f1aac80"
         },
         {
           "role": "method",
@@ -279,19 +279,24 @@
         {
           "role": "test",
           "id": "apple/Features/Tests/SpecMap/SpecMapMovingTests.swift",
-          "digest": "09a17ae1577b71ec2d4bc7c477e7bc6f"
+          "digest": "d93a24f74f4c1ff2e6aa9ac48bfd1588"
         },
         {
           "role": "test",
           "id": "apple/Testing/MacSnapshots/Tests/MacSpecMapScreenTests.swift",
-          "digest": "465b482c326da39e0989df558f3cf6c9"
+          "digest": "5dcd75f64b7e8b5eaf6105ddebadef62"
         },
         {
           "role": "test",
           "id": "apple/Testing/Snapshots/Tests/SpecMapScreenTests.swift",
-          "digest": "926a4d7895fbdc7125b4df34b095212b"
+          "digest": "e4c4b58f51707022306991481864ccfb"
         }
       ]
+    },
+    {
+      "fingerprint": "2a85258f84ae3be6a6d03fa0e97d06c2",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "30a813435c1bb5fdc82c04f7a611e37a",

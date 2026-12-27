@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "cad4973c80d6852c9f69d687fda8eb06",
+      "fingerprint": "ea11b34ba802b9f5335a0bfa4dcd31cb",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -64,7 +64,7 @@
         {
           "role": "implementation",
           "id": "apple/Mermaid/Sources/Parse/Scanner.swift",
-          "digest": "62494336216d438a76c15a179be2d8e3"
+          "digest": "bf262dcc4d26b1311acf2d6fb15f7c3d"
         },
         {
           "role": "implementation",
@@ -79,17 +79,17 @@
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/md/mermaid.rs",
-          "digest": "42f243e19b537bb7ea02aac1d61fbdbb"
+          "digest": "e2fabb291a4bb27dd22c5c4ac0daba82"
         },
         {
           "role": "implementation",
           "id": "crates/views/src/probata_map.rs",
-          "digest": "270c7aee56bc7cbacac23acfe69f455f"
+          "digest": "cd4d22efcb209188bd033d48ad31a0bf"
         },
         {
           "role": "implementation",
           "id": "crates/views/src/spec_map.rs",
-          "digest": "396fe1c4a654e1db16d209c7a45a260f"
+          "digest": "7bb56a8de8e4b939228c202de64ed4ac"
         },
         {
           "role": "meaning",
@@ -109,9 +109,14 @@
         {
           "role": "test",
           "id": "crates/cli-tui/src/tui/md/mermaid.rs",
-          "digest": "42f243e19b537bb7ea02aac1d61fbdbb"
+          "digest": "e2fabb291a4bb27dd22c5c4ac0daba82"
         }
       ]
+    },
+    {
+      "fingerprint": "cad4973c80d6852c9f69d687fda8eb06",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "0f251f35d711b4d20b4459bfe893d4e2",

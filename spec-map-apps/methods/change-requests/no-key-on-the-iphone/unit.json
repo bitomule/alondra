@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "427b10ecc60cb89a77d925d95b4cd542",
+      "fingerprint": "3112fbacaeb3840d5075a2de33b392e4",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -194,12 +194,12 @@
         {
           "role": "implementation",
           "id": "apple/Testing/Fixtures/SpecMapGallery.swift",
-          "digest": "5e2f33c6435ea2ba38d5a5615510be02"
+          "digest": "25df2e3af90f77664724e7c401e80944"
         },
         {
           "role": "implementation",
           "id": "apple/Testing/Fixtures/SpecMapMac.swift",
-          "digest": "060b58d393a4285a60718dc9e56d8dd4"
+          "digest": "8c958273e0cd9305b85ee7803991c92c"
         },
         {
           "role": "implementation",
@@ -219,7 +219,7 @@
         {
           "role": "implementation",
           "id": "apple/Testing/Snapshots/Tests/SpecMapSnapshotTests.swift",
-          "digest": "a338bc19af2e46c0bf9cec405953f196"
+          "digest": "1887ae3ba358cc3c9b0c87afae2967ec"
         },
         {
           "role": "implementation",
@@ -284,9 +284,14 @@
         {
           "role": "test",
           "id": "crates/views/src/probata_map_tests.rs",
-          "digest": "bd7f2b3ba11773fb643a1a19b2898d0c"
+          "digest": "2f94626e55539de22889e63227b94d1d"
         }
       ]
+    },
+    {
+      "fingerprint": "427b10ecc60cb89a77d925d95b4cd542",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "012abe62d50f452d9e5bdf208521a54f",
