@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a8c79411dbec35339b3c23e4863d2b33",
+      "fingerprint": "e170a238d987e41f3b4dc5004b477e61",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "crates/memory-budget/BUILD.bazel",
-          "digest": "682d55a39b3324cb799919719469cff5"
+          "digest": "1cfe61989db3b0d98f249a04f293f07a"
         },
         {
           "role": "implementation",
@@ -33,18 +33,8 @@
         },
         {
           "role": "implementation",
-          "id": "crates/memory-budget/src/allocation.rs",
-          "digest": "ebd4816936d2eb671e1953048cb53fd2"
-        },
-        {
-          "role": "implementation",
           "id": "crates/memory-budget/src/home.rs",
           "digest": "845bc97d53ace61a51dfdd806dc5c6a5"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/memory-budget/src/lib.rs",
-          "digest": "77441a3621b2c9fa9b4586a48a606168"
         },
         {
           "role": "implementation",
@@ -55,11 +45,6 @@
           "role": "implementation",
           "id": "crates/store-sqlite/src/provider_accounts.rs",
           "digest": "1de52f4b8a20adbf995e90c260b0f22e"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/store-sqlite/src/stored_details.rs",
-          "digest": "6aeeea1fb8329d2c4c5378eb340f5249"
         },
         {
           "role": "meaning",
@@ -79,9 +64,14 @@
         {
           "role": "test",
           "id": "crates/memory-budget/src/budget.rs",
-          "digest": "72c3681c953b40c00b2e6b9c913a135c"
+          "digest": "c6e9219670af4a52eb11aaf612172891"
         }
       ]
+    },
+    {
+      "fingerprint": "a8c79411dbec35339b3c23e4863d2b33",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "2376af4e838d705a245e79d2918dfa0d",

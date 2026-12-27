@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "4fa730ad62112d059fa38b2e10ae2e3d",
+      "fingerprint": "90d365368c5d3c7f36bfcf3421cbcdb9",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "apple/Testing/MacSnapshots/Tests/MacWorkspaceSnapshotTests.swift",
-          "digest": "1754d5383a76f038a73721af28dfa45f"
+          "digest": "dfb65768440d795fcf343bc10be5cc27"
         },
         {
           "role": "implementation",
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-kernel/src/domain_store/metrics_fold_tests.rs",
-          "digest": "3b398292f85c7a36f26d54161e4a43c8"
+          "digest": "ec12fb4f902016ba2917b44a76ef9645"
         },
         {
           "role": "implementation",
@@ -69,9 +69,14 @@
         {
           "role": "test",
           "id": "crates/views/src/metrics_report_tests.rs",
-          "digest": "a7d59c2c49c373d05388945c1bf6870a"
+          "digest": "7766277888e575d55eb4998bb87d95ac"
         }
       ]
+    },
+    {
+      "fingerprint": "4fa730ad62112d059fa38b2e10ae2e3d",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "7bbbdc8458622a39de65b7fe8bbb1b69",
@@ -380,11 +385,6 @@
     },
     {
       "fingerprint": "6ab417c387409b3b42cbee899cc4bce9",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "38afe667bfba38f0a5e4a5501ad1ab25",
       "verdict": "met",
       "evidence": []
     }
