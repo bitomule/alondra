@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "1a36ef9a68d02b55035570e7364fd74b",
+      "fingerprint": "c4dfaeee7a024c371ff8fa992d0b2202",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -49,7 +49,7 @@
         {
           "role": "code",
           "id": "plugin/skills/alondra/SKILL.md#Alondra > Every card is decided from the card alone",
-          "digest": "1105d6fb91f98647ef9931caa159d392"
+          "digest": "ff648cf841f7b72bd4fcdc0f4b18675b"
         },
         {
           "role": "code",
@@ -77,6 +77,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "1a36ef9a68d02b55035570e7364fd74b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "b0323bf6abdd72bbc5a17fd0c49144a2",
