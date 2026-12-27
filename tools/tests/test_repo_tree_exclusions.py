@@ -42,6 +42,9 @@ class RepoTreeExclusionsTest(unittest.TestCase):
         self.assertIn(directory, (self.root / ".bazelignore").read_text().splitlines())
         self.assertTrue(excluded(self.root, directory + "/bazel-out/x"))
 
+    def test_bazel_does_not_look_for_packages_in_scratch_files(self):
+        self.assertIn(".scratch", (self.root / ".bazelignore").read_text().splitlines())
+
     def test_the_last_test_invocation_is_excluded(self):
         self.assertTrue(excluded(self.root, ".bazel-bep.json"))
 
