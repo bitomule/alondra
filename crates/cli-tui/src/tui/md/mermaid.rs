@@ -535,11 +535,11 @@ mod tests {
     // spec: task-specs-screen/diagrams/signs-in-titles [unit]
     #[test]
     fn a_code_is_drawn_as_the_sign_it_stands_for() {
-        let drawn = draw_uncached("flowchart LR\n  n0[\"Refund #34;in full#34; #91;EUR#93; #124; 100 #37;#59; end\"] -->|a #58; b| n1[\"#1 of 2\"]", 200).unwrap().join("\n");
+        let drawn = draw_uncached("flowchart LR\n  n0[\"Refund #34;in full#34; #91;EUR#93; #124; 100 #37;#59; end\"] -->|a #58; b| n1[\"#1 of 2\"]", 200).unwrap().lines.join("\n");
         for said in ["Refund \"in full\" [EUR] | 100 %; end", "a : b", "#1 of 2"] {
             assert!(drawn.contains(said), "{said}:\n{drawn}");
         }
-        let states = draw_uncached("stateDiagram-v2\n  state \"on #34;hold#34;\" as n0\n  [*] --> n0\n  n0 --> n0 : retry #91;fails#93;", 200).unwrap().join("\n");
+        let states = draw_uncached("stateDiagram-v2\n  state \"on #34;hold#34;\" as n0\n  [*] --> n0\n  n0 --> n0 : retry #91;fails#93;", 200).unwrap().lines.join("\n");
         assert!(states.contains("on \"hold\"") && states.contains("retry [fails]"), "{states}");
     }
 
@@ -548,7 +548,7 @@ mod tests {
     fn what_an_arrow_says_is_on_it_and_not_beside_another() {
         let links = "flowchart LR\n  n0[\"billing\"]\n  n1[\"ledger\"]\n  n0 -->|depends on| n1\n  n0 -->|Entries#58; post, posted, entries| n1";
         for width in [200, 60] {
-            let drawn = draw_folded(links, width).unwrap().join("\n");
+            let drawn = draw_folded(links, width).unwrap().lines.join("\n");
             assert!(drawn.contains("─depends on─") && drawn.contains("─Entries: post,"), "{drawn}");
         }
     }
@@ -558,7 +558,7 @@ mod tests {
     fn an_arrow_that_goes_back_ends_at_the_name_of_its_state() {
         let machine = "stateDiagram-v2\n  state \"placed\" as n0\n  state \"paid\" as n1\n  state \"sent\" as n2\n  [*] --> n0\n  n0 --> n1 : pay\n  n1 --> n1 : refund-part #91;money is left#93;\n  n1 --> n2 : send\n  n2 --> n0 : return\n  n2 --> [*]";
         for width in [200, 90, 60] {
-            let drawn = draw_folded(machine, width).unwrap().join("\n");
+            let drawn = draw_folded(machine, width).unwrap().lines.join("\n");
             for said in ["↩ paid", "↩ placed", "●", "◉", "pay", "send", "return", "refund-part"] {
                 assert_eq!(drawn.matches(said).count(), 1, "{said} at {width}:\n{drawn}");
             }
@@ -571,15 +571,37 @@ mod tests {
         let tree = "flowchart LR\n  n0[\"billing\"]\n  n1[\"+ Partial refunds\"]\n  n2[\"+ The refund sheet #34;always#34; shows what is left of the order · new\"]\n  n0 --> n1\n  n1 --> n2";
         assert_eq!(draw_uncached(tree, 60), Err(Refusal::TooWide));
         let drawn = draw_folded(tree, 60).unwrap();
-        let shown = drawn.join("\n");
-        assert!(fits(&drawn, 60) && !shown.contains("<br>"), "{shown}");
+        let shown = drawn.lines.join("\n");
+        assert!(fits(&drawn.lines, 60) && !shown.contains("<br>"), "{shown}");
         for word in "+ The refund sheet \"always\" shows what is left of the order · new".split(' ') {
             assert!(shown.contains(word), "{word}:\n{shown}");
         }
-        assert!(draw_folded(tree, 200).unwrap().iter().any(|line| line.contains("always\" shows what is left of the order · new")), "what fits is not folded");
+        assert!(draw_folded(tree, 200).unwrap().lines.iter().any(|line| line.contains("always\" shows what is left of the order · new")), "what fits is not folded");
         assert_eq!(draw_folded(tree, 12), Err(Refusal::TooWide));
         let long = format!("flowchart LR\n{}", (1..60).map(|n| format!("  n0 --> n{n}\n")).collect::<String>());
         assert_eq!((draw_uncached(&long, 200).is_ok(), draw_folded(&long, 200)), (true, Err(Refusal::TooLarge)));
+    }
+
+    // spec: diagram-marks/terminal/colour-only-reinforces [unit]
+    #[test]
+    fn a_folded_diagram_paints_its_marked_boxes_and_arrows() {
+        let marks = "\n  classDef added fill:#fff\n  classDef changed fill:#fff\n  classDef removed fill:#fff";
+        let tree = format!("flowchart LR\n  n0[\"billing\"]\n  n1[\"+ Refund #34;a part#34;\"]\n  n0 --> n1\n  n0 -->|~ depends on · changed| n1{marks}\n  class n1 added");
+        let machine = format!("stateDiagram-v2\n  state \"placed\" as n0\n  state \"paid\" as n1\n  [*] --> n0\n  n0 --> n1 : − pay · removed{marks}");
+        let dependencies = format!("flowchart LR\n    billing[\"billing\"]\n    mail[\"mail\"]\n    billing -- \"+\" --> mail{marks}\n    linkStyle 0 stroke:#1a7f37");
+        for (source, painted) in [
+            (tree, vec![("+ Refund \"a part\"", Color::Green), ("~ depends on · changed", Color::Yellow)]),
+            (machine, vec![("− pay · removed", Color::Red)]),
+            (dependencies, vec![("+", Color::Green)]),
+        ] {
+            let drawn = draw_folded(&source, 200).unwrap();
+            let text = drawn.lines.join("\n");
+            assert!(!text.contains("classDef") && !text.contains("linkStyle") && !text.contains("--> "), "{text}");
+            let spans: Vec<_> = drawn.spans(Style::new()).flatten().filter_map(|span| Some((span.content.to_string(), span.style.fg?))).collect();
+            for (said, colour) in painted {
+                assert!(spans.contains(&(said.to_owned(), colour)), "{said} in {spans:?}\n{text}");
+            }
+        }
     }
 
     #[test]

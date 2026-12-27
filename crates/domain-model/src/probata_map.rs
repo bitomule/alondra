@@ -22,6 +22,9 @@ pub struct ProbataMap {
     /// that one depends on, or that share a boundary with one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub links: Vec<Value>,
+    /// What the change opens again in validation. None in a map kept before Alondra asked for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub impact: Option<ProbataImpact>,
     /// The diagrams and mockups the scenarios list as assets, by path, as they were.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub assets: Vec<ProbataAsset>,
@@ -34,6 +37,43 @@ pub struct ProbataMap {
     /// The delivered commit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub commit: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProbataImpact {
+    Reopens {
+        /// The test files that run again.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        tests: Vec<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        judgments: Vec<ReopenedJudgment>,
+    },
+    /// Probata could not read the files of the project.
+    Unread,
+}
+
+/// A judgment the change opens again, on the rule `title` names.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReopenedJudgment {
+    #[serde(rename = "ref")]
+    pub reference: String,
+    pub title: String,
+    pub asked: ReopenedCheck,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReopenedCheck {
+    /// Whether the scenarios of a spec add up to what it says.
+    Composition,
+    Method {
+        method: String,
+        by_person: bool,
+        /// The title of the rule a convention is judged on.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        on: Option<String>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

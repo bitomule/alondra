@@ -4,7 +4,7 @@
 use crate::git_run::{failure, run_git};
 use crate::spec_worktree::{Commit, GitSpecWorktrees};
 use alondra_domain_model::specs::{self, engine, Files, SpecContent, SpecFiles};
-use alondra_domain_model::ProbataFile;
+use alondra_domain_model::{ProbataFile, ProbataImpact, ReopenedCheck, ReopenedJudgment};
 use alondra_engine_ports::probata_reading::{ProbataChanges, ProbataCheck, ProbataKind, ProbataMapAsk, ProbataMapRead, ProbataOver, ProbataProblem, ProbataReading, ProbataRule, ProbataState, ProbataUnread};
 use alondra_engine_ports::spec_worktrees::{PersonJudgment, SpecWorktrees};
 use alondra_spec_cli::changed_files::{files_of, marks, uncovered};
@@ -564,7 +564,12 @@ pub(crate) fn map(root: &Path, ask: &ProbataMapAsk) -> Result<ProbataMapRead, St
     let base = Source::Commit(&ask.base);
     let (sources, unread) = probata::sources(&Source::Proposed { base: &base, files: &base_over }, &folder)?;
     let baseline = probata::changes::Baseline::from_read(&ask.base, &sources, &unread);
-    let mut views = probata::view::views_against(&workspace.model, None, Some(&baseline), None);
+    let context = match ask.states {
+        true => Some(verify::context_with_ledger(&workspace.model, root)?),
+        false => verify::context(&workspace.model, root).ok(),
+    };
+    let mut views = probata::view::views_against(&workspace.model, None, Some(&baseline), context.as_ref());
+    let impact = impact_of(&mut views, context.is_some());
     let files = changed_files(root, ask, &specs)?;
     let touched = touched_components(&views, &files, &specs);
     let of_touched = |value: &Value| value["component"].as_str().is_some_and(|component| touched.contains(component));
@@ -576,8 +581,7 @@ pub(crate) fn map(root: &Path, ask: &ProbataMapAsk) -> Result<ProbataMapRead, St
     if let Some(components) = views["components"].as_array_mut() {
         components.retain(|component| component["id"].as_str().is_some_and(|id| touched.contains(id)));
     }
-    let (graph, events) = if ask.states {
-        let context = verify::context_with_ledger(&workspace.model, root)?;
+    let (graph, events) = if let Some(context) = context.filter(|_| ask.states) {
         context.memoize_hashes();
         let mut graph = probata::graph::graph(&workspace.model, Some(&context), Some(&baseline))?;
         let mut of_graph = |key: &str| {
@@ -598,7 +602,29 @@ pub(crate) fn map(root: &Path, ask: &ProbataMapAsk) -> Result<ProbataMapRead, St
         found.iter_mut().for_each(|value| named_from(value, &folder));
         found
     };
-    Ok(ProbataMapRead { views, graph: named(graph), events: named(events), links: named(links), assets, files, rest })
+    Ok(ProbataMapRead { views, graph: named(graph), events: named(events), links: named(links), impact: Some(impact), assets, files, rest })
+}
+
+/// Takes out of `views` what Probata says the change opens again, each judgment with the title of
+/// its rule: the map keeps only the rules of the components it touches, and a decision or a method
+/// opens judgments in others.
+fn impact_of(views: &mut Value, read: bool) -> ProbataImpact {
+    let reopens = views["against"]["reopens"].take();
+    if !read {
+        return ProbataImpact::Unread;
+    }
+    let titles: BTreeMap<&str, &str> = views["views"].as_array().into_iter().flatten().filter(|view| view["view"] == "rule")
+        .filter_map(|rule| Some((rule["ref"].as_str()?, rule["title"].as_str()?))).collect();
+    let title = |reference: &str| titles.get(reference).copied().unwrap_or(reference).to_owned();
+    let judgments = reopens["judgements"].as_array().into_iter().flatten().filter_map(|judgment| {
+        let reference = judgment["ref"].as_str()?;
+        let asked = match judgment["method"].as_str() {
+            Some(method) => ReopenedCheck::Method { method: method.to_owned(), by_person: judgment["by"] == "person", on: judgment["on"].as_str().map(title) },
+            None => ReopenedCheck::Composition,
+        };
+        Some(ReopenedJudgment { reference: reference.to_owned(), title: title(reference), asked })
+    }).collect();
+    ProbataImpact::Reopens { tests: texts(&reopens["tests"]), judgments }
 }
 
 /// What `over` or else the commit `read` holds of `path`.

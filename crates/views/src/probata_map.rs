@@ -14,7 +14,7 @@ use super::{
     SheetChange, SheetLaneKind, SheetLine, SheetPart, SheetPartKind, SpecMap, Tone,
 };
 use alondra_view_model::MAP_BYTES;
-use alondra_domain_model::{ProbataFile, ProbataMap, SpecContent};
+use alondra_domain_model::{ProbataFile, ProbataImpact, ProbataMap, ReopenedCheck, ReopenedJudgment, SpecContent};
 use serde_json::Value;
 use std::collections::{BTreeSet, HashMap};
 
@@ -390,6 +390,7 @@ impl<'a> Builder<'a> {
         summary.blocks.extend(self.dependencies(&edges));
         summary.blocks.extend(self.coverage_table(components));
         summary.blocks.extend(self.links(components));
+        summary.blocks.extend(self.impact());
         summary.actions = actions;
         summary
     }
@@ -521,6 +522,41 @@ impl<'a> Builder<'a> {
             }
         }
         drawn.has_arrows().then(|| drawn.block(t!(lang, "Components and what they ask of each other", "Componentes y qué se piden entre ellos").into(), lang))
+    }
+
+    /// What the change opens again in validation, by kind.
+    fn impact(&self) -> Option<MapBlock> {
+        let lang = self.lang;
+        let (tests, judgments) = match self.map.impact.as_ref()? {
+            ProbataImpact::Unread => return Some(MapBlock::Notice { text: t!(lang, "Probata could not say what this change validates again", "Probata no ha podido decir qué obliga a validar otra vez este cambio").into(), tone: Tone::Warning, link: None }),
+            ProbataImpact::Reopens { tests, judgments } => (tests, judgments),
+        };
+        let judged = |by_a_person: bool| judgments.iter().filter_map(|judgment| match &judgment.asked {
+            ReopenedCheck::Method { method, by_person, on } if *by_person == by_a_person => Some(match on {
+                Some(on) => tf!(lang, "{title} · {method} · on “{on}”", "{title} · {method} · en «{on}»", title = judgment.title),
+                None => format!("{} · {method}", judgment.title),
+            }),
+            _ => None,
+        }).collect::<Vec<String>>();
+        let composed = |judgment: &&ReopenedJudgment| judgment.asked == ReopenedCheck::Composition;
+        let kinds = [
+            (t!(lang, "Tests", "Tests"), tests.clone()),
+            (t!(lang, "Specs to review against their scenarios", "Specs que revisar con sus escenarios"), judgments.iter().filter(composed).map(|judgment| judgment.title.clone()).collect()),
+            (t!(lang, "Judgments of an agent", "Juicios de un agente"), judged(false)),
+            (t!(lang, "Judgments of a person", "Juicios de una persona"), judged(true)),
+        ];
+        let mut drawn = Diagram::new(Shape::Tree);
+        let change = drawn.add(t!(lang, "This change", "Este cambio"));
+        for (kind, opened) in kinds.into_iter().filter(|(_, opened)| !opened.is_empty()) {
+            let kind = drawn.under(change, kind);
+            for one in opened {
+                drawn.under(kind, one);
+            }
+        }
+        Some(match drawn.has_arrows() {
+            true => drawn.block(t!(lang, "What has to be validated again", "Lo que hay que validar otra vez").into(), lang),
+            false => MapBlock::Text { text: t!(lang, "This change reopens no validation", "Este cambio no obliga a validar nada otra vez").into(), mark: None },
+        })
     }
 
     /// The scenarios of a component in each state Probata gives, in the order of `STATES`.

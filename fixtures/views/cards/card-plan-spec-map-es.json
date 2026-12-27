@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:i-1",
   "client": "ios",
-  "version": "vdc2a1893a558deb8",
+  "version": "ve20408e0378b5eb4",
   "cursor": "cursor-1",
   "title": "Partial refunds",
   "status": {
@@ -207,7 +207,7 @@
         },
         {
           "type": "markdown",
-          "text": "**Un cliente puede recuperar parte de un pedido**\n\n| Caso | Antes | Después |\n| --- | --- | --- |\n| Devolver 10 EUR de 30 | Se rechaza | El cliente recibe 10 EUR |\n\n**Por qué**\n\nSoporte devuelve esas partes a mano",
+          "text": "*Explicación del agente, no sale de las specs*\n\n**Un cliente puede recuperar parte de un pedido**\n\n| Caso | Antes | Después |\n| --- | --- | --- |\n| Devolver 10 EUR de 30 | Se rechaza | El cliente recibe 10 EUR |\n\n**Por qué**\n\nSoporte devuelve esas partes a mano",
           "truncated": false,
           "commentable": true
         },

@@ -89,6 +89,7 @@ fn map_of(rules: Vec<Value>) -> ProbataMap {
         graph: vec![],
         events: vec![],
         links: vec![],
+        impact: None,
         assets: vec![
             ProbataAsset { path: "specs/billing/refund-flow.mmd".into(), content: SpecContent::Text("flowchart LR\n  a --> b".into()) },
             ProbataAsset { path: "specs/billing/refund-sheet.png".into(), content: SpecContent::Mockup(image()) },
@@ -753,8 +754,12 @@ fn asking(state: &mut DomainState, card: SpecCard) {
 
 /// Task t-1 with a change to its approved specs waiting on card i-2.
 fn changing(lang: Lang) -> DomainState {
+    changing_to(whole(rules()), lang)
+}
+
+pub(super) fn changing_to(read: ProbataMap, lang: Lang) -> DomainState {
     let mut state = approved_with(Some(whole(rules())));
-    let (files, check) = proposal(Some(whole(rules())));
+    let (files, check) = proposal(Some(read));
     state.tasks.get_mut(&"t-1".into()).unwrap().specs.amended(SpecAmendment {
         id: "a1".into(), reason: "Refund in two steps".into(), state: AmendmentState::Proposed,
         files, before: check.before.clone(), check: Some(Box::new(check)), card: Some("i-2".into()), words: None, summary: Some(summary(lang)),

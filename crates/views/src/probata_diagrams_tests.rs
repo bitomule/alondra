@@ -1,13 +1,14 @@
 //! The diagrams of a Probata map, compared box by box and arrow by arrow with the reading they are
 //! drawn from.
-use super::probata_map_tests::{HEAD, approved_with, delivered_with, drawn, facts, map_of_views, proposal};
+use super::probata_map_tests::{HEAD, approved_with, changing_to, delivered_with, drawn, facts, map_of_views, proposal};
 use super::spec_map_tests::{node, planned_with};
 use super::*;
-use alondra_domain_model::{ProbataAsset, ProbataMap, SpecContent, TaskState};
+use alondra_domain_model::{ProbataAsset, ProbataImpact, ProbataMap, ReopenedCheck, ReopenedJudgment, SpecContent, TaskState};
 use serde_json::{json, Value};
 
 const TREE: &str = "Specs of “billing”";
 const MACHINE: &str = "State machine “Order”";
+const IMPACT: &str = "What has to be validated again";
 const LINKS: &str = "Components and what they ask of each other";
 
 fn rule(reference: &str, title: &str, change: &str) -> Value {
@@ -349,6 +350,101 @@ fn a_plan_does_not_say_its_coverage() {
     for (state, key) in [(planned_with(proposal(Some(covered()))), "card:i-1"), (approved_with(Some(covered())), "task_specs:t-1")] {
         let shown = serde_json::to_string(&drawn(&state, Lang::En, key)).unwrap();
         assert!(!shown.contains("Coverage"), "{shown}");
+    }
+}
+
+fn judgment(title: &str, asked: ReopenedCheck) -> ReopenedJudgment {
+    ReopenedJudgment { reference: String::new(), title: title.into(), asked }
+}
+
+fn with_impact(tests: &[&str], judgments: Vec<ReopenedJudgment>) -> ProbataMap {
+    ProbataMap { impact: Some(ProbataImpact::Reopens { tests: tests.iter().map(|test| (*test).to_owned()).collect(), judgments }), ..read() }
+}
+
+fn method(name: &str, by_person: bool, on: Option<&str>) -> ReopenedCheck {
+    ReopenedCheck::Method { method: name.into(), by_person, on: on.map(str::to_owned) }
+}
+
+// spec: task-specs-screen/diagrams/impact [unit]
+#[test]
+fn the_summary_says_what_the_change_validates_again() {
+    let opened = || with_impact(&["tests/refund_test.rs", "tests/order_test.rs"], vec![
+        judgment("Refunds", ReopenedCheck::Composition),
+        judgment("Refund in full", method("tone", false, None)),
+        judgment("Part of an order", method("look", true, None)),
+    ]);
+    for map in [
+        built(opened(), Lang::En),
+        drawn(&changing_to(opened(), Lang::En), Lang::En, "card:i-2"),
+        drawn(&delivered(opened()), Lang::En, "card:i-3"),
+    ] {
+        let impact = diagram(node(&map, "summary"), IMPACT);
+        assert_eq!(arrows(&impact), [
+            ("This change", "", "Tests"),
+            ("Tests", "", "tests/refund_test.rs"),
+            ("Tests", "", "tests/order_test.rs"),
+            ("This change", "", "Specs to review against their scenarios"),
+            ("Specs to review against their scenarios", "", "Refunds"),
+            ("This change", "", "Judgments of an agent"),
+            ("Judgments of an agent", "", "Refund in full · tone"),
+            ("This change", "", "Judgments of a person"),
+            ("Judgments of a person", "", "Part of an order · look"),
+        ]);
+        assert_eq!(impact.list.len(), impact.boxes.len());
+    }
+}
+
+#[test]
+fn a_convention_judged_again_on_a_rule_names_both() {
+    let map = built(with_impact(&[], vec![judgment("Logged", method("read", false, Some("Refund in full")))]), Lang::En);
+    assert_eq!(diagram(node(&map, "summary"), IMPACT).boxes, ["This change", "Judgments of an agent", "Logged · read · on “Refund in full”"]);
+}
+
+// spec: task-specs-screen/diagrams/impact-part [unit]
+#[test]
+fn the_impact_names_only_the_kinds_the_change_reopens() {
+    let map = built(with_impact(&["tests/refund_test.rs"], vec![]), Lang::En);
+    assert_eq!(diagram(node(&map, "summary"), IMPACT).boxes, ["This change", "Tests", "tests/refund_test.rs"]);
+}
+
+// spec: task-specs-screen/diagrams/impact-none [unit]
+#[test]
+fn a_change_that_reopens_nothing_says_so() {
+    for (lang, said, title) in [(Lang::En, "This change reopens no validation", IMPACT), (Lang::Es, "Este cambio no obliga a validar nada otra vez", "Lo que hay que validar otra vez")] {
+        let map = built(with_impact(&[], vec![]), lang);
+        assert!(node(&map, "summary").blocks.iter().any(|block| matches!(block, MapBlock::Text { text, .. } if text == said)));
+        assert!(diagrams(&map).iter().all(|(found, _)| *found != title));
+    }
+}
+
+// spec: task-specs-screen/diagrams/impact-unread [unit]
+#[test]
+fn an_impact_probata_could_not_read_is_never_shown_as_empty() {
+    let map = built(ProbataMap { impact: Some(ProbataImpact::Unread), ..read() }, Lang::En);
+    let warned = |block: &MapBlock| matches!(block, MapBlock::Notice { text, tone: Tone::Warning, .. } if text == "Probata could not say what this change validates again");
+    assert_eq!(node(&map, "summary").blocks.iter().filter(|block| warned(block)).count(), 1);
+    let whole = built(read(), Lang::En);
+    let rest = |map: &SpecMap| map.nodes.iter().map(|node| (node.id.clone(), node.blocks.iter().filter(|block| !warned(block)).cloned().collect::<Vec<_>>())).collect::<Vec<_>>();
+    assert_eq!(rest(&map), rest(&whole));
+}
+
+// spec: task-specs-screen/diagrams/removed-machine [unit]
+#[test]
+fn a_state_machine_the_plan_removes_is_still_drawn_whole() {
+    let gone = |mut event: Value| { event["change"] = json!("removed"); event };
+    let mut machine = order(vec![gone(pay()), gone(refund())]);
+    machine["change"] = json!("removed");
+    let mut views = rules();
+    views.push(machine);
+    let map = built(billing_with(views, json!({ "removed": 2 })), Lang::En);
+    let node = node(&map, "machine:billing/Order");
+    let mark = node.mark.as_ref().unwrap();
+    assert_eq!((mark.symbol.as_str(), mark.word.as_str()), ("−", "removed"));
+    let machine = diagram(node, MACHINE);
+    assert_eq!(machine.boxes, ["placed", "paid", "refunded"]);
+    assert_eq!(arrows(&machine)[1..3], [("placed", "− pay · removed", "paid"), ("paid", "− refund [money is left] · removed", "refunded")]);
+    for name in ["pay", "refund"] {
+        assert_eq!(event(&map, name).mark.as_ref().unwrap().word, "removed");
     }
 }
 
