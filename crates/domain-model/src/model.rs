@@ -1725,6 +1725,11 @@ pub struct DomainState {
     pub implementer_trial: Option<crate::TrialState>,
 }
 impl DomainState {
+    /// The folders, besides Alondra's files folder, an attachment may be read from: the worktrees of its tasks.
+    pub fn worktree_roots(&self) -> Vec<std::path::PathBuf> {
+        self.tasks.values().flat_map(|task| task.worktrees.keys()).map(std::path::PathBuf::from).collect()
+    }
+
     pub fn new(epoch: impl Into<DataEpoch>) -> Self {
         Self {
             data_epoch: epoch.into(),

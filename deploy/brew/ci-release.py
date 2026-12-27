@@ -185,6 +185,14 @@ def imported_identities(keychain):
     return {parts[1] for parts in (line.split() for line in listing.splitlines()) if len(parts) > 1 and parts[0].endswith(')')}
 
 
+def security(verb, *args):
+    """A failed command carries its arguments, and these hold passwords: only its verb may reach the public log."""
+    try:
+        local.run('security', verb, *args)
+    except subprocess.CalledProcessError as failure:
+        raise RuntimeError(f'security {verb} failed with exit code {failure.returncode}') from None
+
+
 @contextlib.contextmanager
 def temporary_keychain(held):
     """The Developer ID identity lives in a keychain made for this job, which goes away with its files
@@ -199,15 +207,17 @@ def temporary_keychain(held):
             descriptor = os.open(identity, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(descriptor, 'wb') as handle:
                 handle.write(base64.b64decode(held[SIGNING_P12]))
-            local.run('security', 'create-keychain', '-p', password, keychain)
-            local.run('security', 'set-keychain-settings', '-lut', KEYCHAIN_LIFETIME_SECONDS, keychain)
-            local.run('security', 'unlock-keychain', '-p', password, keychain)
-            local.run('security', 'import', identity, '-P', held[SIGNING_P12_PASSWORD], '-T', '/usr/bin/codesign',
-                      '-t', 'cert', '-f', 'pkcs12', '-k', keychain)
-            local.run('security', 'set-key-partition-list', '-S', 'apple-tool:,apple:,codesign:', '-s', '-k', password, keychain)
-            local.run('security', 'list-keychains', '-d', 'user', '-s', keychain, *previous)
-            if imported_identities(keychain) != {local.IDENTITY}:
-                raise RuntimeError('The imported identity is not the approved Developer ID identity')
+            security('create-keychain', '-p', password, keychain)
+            security('set-keychain-settings', '-lut', KEYCHAIN_LIFETIME_SECONDS, keychain)
+            security('unlock-keychain', '-p', password, keychain)
+            security('import', identity, '-P', held[SIGNING_P12_PASSWORD], '-T', '/usr/bin/codesign',
+                     '-t', 'cert', '-f', 'pkcs12', '-k', keychain)
+            security('list-keychains', '-d', 'user', '-s', keychain, *previous)
+            imported = imported_identities(keychain)
+            if imported != {local.IDENTITY}:
+                missing = '' if imported else f': {SIGNING_P12} holds no certificate with its private key'
+                raise RuntimeError(f'The imported identity is not the approved Developer ID identity{missing}')
+            security('set-key-partition-list', '-S', 'apple-tool:,apple:,codesign:', '-s', '-k', password, keychain)
             yield local.Signing(local.IDENTITY, str(keychain))
         finally:
             local.run('security', 'list-keychains', '-d', 'user', '-s', *previous, check=False)

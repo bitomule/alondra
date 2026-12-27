@@ -7,7 +7,7 @@ use alondra_engine_ports::Runtime;
 use alondra_view_model::MAP_BYTES;
 use alondra_domain_model::specs::{self, DecisionFields, Files, KeptImages, Overlay, SpecCheck, SpecContent, SpecDirs, SpecFile, SpecFiles, SpecLevel, SpecMode, SpecProblem, MAX_MOCKUP_BYTES};
 use alondra_engine_ports::kept_images::HomeImages;
-use alondra_engine_ports::spec_reading::{commits_of_prs, of_own_repository, ApprovedFiles};
+use alondra_engine_ports::spec_reading::{commits_of_prs, merged_in, of_own_repository, ApprovedFiles};
 use alondra_engine_ports::spec_sources::read_sources;
 use alondra_engine_ports::spec_worktrees::SpecWorktrees;
 use alondra_domain_model::spec_summary::{SpecSummary, SummaryBlock};
@@ -277,7 +277,8 @@ pub(crate) fn delivery_refusal(domain: &dyn Runtime, state: &DomainState, task_i
 /// approved, or holds an approved one otherwise than approved. A worktree git cannot read is
 /// refused too, unless what it committed shows a project without specs. Only the worktrees of the
 /// task's own repository are read: a worktree of another one holds that repository's specs, and
-/// one at a pull request the delivery of `targets` leaves out waits for its own.
+/// one at a pull request the delivery of `targets` leaves out waits for its own. One at a commit a
+/// pull request of the task already merged holds nothing left to deliver.
 pub(crate) fn delivery_refusal_with(port: &dyn SpecWorktrees, state: &DomainState, task_id: &TaskId, targets: &[DeliveryTarget]) -> Option<DomainError> {
     let task = state.tasks.get(task_id)?;
     if task.spec_change_open() {
@@ -289,6 +290,9 @@ pub(crate) fn delivery_refusal_with(port: &dyn SpecWorktrees, state: &DomainStat
     let trees = roots.into_iter().filter_map(|root| {
         let pull_request = pull_request_at(port, state, task, &root);
         if pull_request.is_some_and(|pr| left_out.contains(&pr.id)) {
+            return None;
+        }
+        if port.head_commit(&root).is_ok_and(|head| merged_in(port, state, task, &root, &head).is_some()) {
             return None;
         }
         let head = match port.head(&root) {

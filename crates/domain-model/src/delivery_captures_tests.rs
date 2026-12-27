@@ -1,4 +1,4 @@
-use crate::delivery_captures::{AttachedFile, Description, MOST_CAPTURES, evidence_patterns, read};
+use crate::delivery_captures::{AttachedFile, Content, Description, MOST_CAPTURES, evidence_patterns, read};
 
 const BYTES_10_MB: u64 = 10 * 1024 * 1024;
 
@@ -7,7 +7,7 @@ fn description(body: &str) -> Description<'_> {
 }
 
 fn png(name: &str) -> AttachedFile {
-    AttachedFile { name: name.into(), bytes: 1024, image: true }
+    AttachedFile { name: name.into(), bytes: 1024, content: Content::Image }
 }
 
 fn upload(name: &str, number: usize) -> String {
@@ -83,7 +83,7 @@ fn an_image_from_elsewhere_is_not_a_capture() {
 // spec: delivery-captures/gate/not-an-image [unit]
 #[test]
 fn an_attached_capture_that_is_not_an_image_is_refused() {
-    let text = AttachedFile { name: "home.png".into(), bytes: 20, image: false };
+    let text = AttachedFile { name: "home.png".into(), bytes: 20, content: Content::NotAnImage };
     let reading = read(description(&upload("home.png", 1)), &[text], &[]);
     assert_eq!(reading.problems, ["home.png is not a PNG or JPEG image: upload and attach it as one of those."]);
 }
@@ -91,10 +91,10 @@ fn an_attached_capture_that_is_not_an_image_is_refused() {
 // spec: delivery-captures/gate/too-large [unit]
 #[test]
 fn a_capture_over_ten_megabytes_is_refused_and_ten_megabytes_is_not() {
-    let big = AttachedFile { name: "home.png".into(), bytes: BYTES_10_MB + 1, image: true };
+    let big = AttachedFile { name: "home.png".into(), bytes: BYTES_10_MB + 1, content: Content::Image };
     let reading = read(description(&upload("home.png", 1)), &[big], &[]);
     assert_eq!(reading.problems, ["home.png is larger than 10 MB: upload and attach a smaller file."]);
-    let exact = AttachedFile { name: "home.png".into(), bytes: BYTES_10_MB, image: true };
+    let exact = AttachedFile { name: "home.png".into(), bytes: BYTES_10_MB, content: Content::Image };
     assert!(read(description(&upload("home.png", 1)), &[exact], &[]).problems.is_empty());
 }
 

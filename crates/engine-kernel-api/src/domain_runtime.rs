@@ -1,3 +1,4 @@
+// implements: delivery-captures
 //! What the engine's pieces ask of any runtime beyond `Runtime`: the journal's records, the
 //! observers of its commits and the seals of what it committed.
 use crate::locks::Poisonable as _;
@@ -14,11 +15,6 @@ pub mod observers;
 pub mod seals;
 
 pub use observers::{Carried, CommitObserver};
-
-/// Where a node's files may be read from besides Alondra's folder: the worktrees of the tasks.
-pub fn worktree_roots(state: &DomainState) -> Vec<std::path::PathBuf> {
-    state.tasks.values().flat_map(|task| task.worktrees.keys()).map(std::path::PathBuf::from).collect()
-}
 
 /// What the engine records through any runtime's journal, and the system commands it carries out
 /// against the state it reads now.
@@ -131,7 +127,7 @@ impl<R: alondra_engine_ports::Runtime + ?Sized> RuntimeRecords for R {
 
     fn keep_attachments(&self) -> Result<(usize, Vec<String>)> {
         let mut store = self.store().lock_or_exit("the domain store");
-        let roots = worktree_roots(&*store.load()?);
+        let roots = store.load()?.worktree_roots();
         let (mut kept, mut lost) = (0, vec![]);
         for (interaction, id, name, digest, reference) in store.attachments_kept_elsewhere()? {
             match crate::domain_content::keep_attachment(self.home(), &reference, &digest, &roots) {

@@ -72,6 +72,28 @@ Feature: A delivery attaches every capture its pull request shows
     When the delivery arrives
     Then it is refused with "home.png is not a PNG or JPEG image: upload and attach it as one of those."
 
+  @unit
+  Scenario: A capture attached from the task's worktree
+    Given an open pull request whose description shows an upload with the alt text "home.jpg"
+    And a final delivery that attaches the JPEG "home.jpg" from a worktree of the task, not yet copied into Alondra's files folder
+    When the delivery arrives
+    Then it is accepted
+    And its card holds the capture "home.jpg", kept as Alondra's own copy
+
+  @unit
+  Scenario Outline: An attached capture that cannot be read
+    Given an open pull request whose description shows an upload with the alt text "home.jpg"
+    And a final delivery that attaches "home.jpg", <file>
+    When the delivery arrives
+    Then it is refused with "<message>"
+    And no card is created
+
+    Examples:
+      | file                                                          | message                                                                                                                                                  |
+      | a file that no longer exists                                  | home.jpg cannot be read: the attached file no longer exists. Attach a file that exists.                                                                   |
+      | a JPEG outside Alondra's files folder and the task worktrees  | home.jpg cannot be read: the attached file is outside Alondra's files folder and the task's worktrees. Copy it into your worktree and attach that copy. |
+      | a JPEG in the worktree that Alondra has no permission to open | home.jpg cannot be read: Alondra has no permission to open the attached file. Give it read permission and deliver again.                                  |
+
   @id:too-large @unit
   Scenario: A capture over 10 MB
     Given an open pull request whose description shows an upload with the alt text "home.png"
