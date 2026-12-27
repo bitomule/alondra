@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d2322911c6003352d298271cb29e6ddf",
+      "fingerprint": "f7e9d669b010e5118c7727269370a251",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -84,7 +84,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-doubles/src/agent_host.rs",
-          "digest": "7909a4d3b799d8b8cefd4889e5c9e643"
+          "digest": "3b0f405efb0a3d6314de987e0129ad16"
         },
         {
           "role": "implementation",
@@ -372,6 +372,11 @@
           "digest": "972201691175be2a55f9d954dab83ccc"
         }
       ]
+    },
+    {
+      "fingerprint": "d2322911c6003352d298271cb29e6ddf",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "6b00d5af5d3602ed330b41ed78b48be4",
@@ -680,11 +685,6 @@
     },
     {
       "fingerprint": "947b64a76a87f00e851dc304a7fa7f50",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "c1d85f54e30e7e784ef30ffe40b245f8",
       "verdict": "met",
       "evidence": []
     }
