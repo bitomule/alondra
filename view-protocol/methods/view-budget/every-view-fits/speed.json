@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e0adcc771b2aae9e79466195798d6506",
+      "fingerprint": "a32b7964f2864f3efb3764ec4990a274",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -294,17 +294,12 @@
         {
           "role": "runner-input",
           "id": "crates/core/src/metrics.rs",
-          "digest": "51b980cc80b18ddc429844b04ef20257"
+          "digest": "f999779d24134338d63b4560487ded9a"
         },
         {
           "role": "runner-input",
           "id": "crates/core/src/metrics/answered_turns_tests.rs",
           "digest": "751cdfa49298bf7e81db8634e72e99ff"
-        },
-        {
-          "role": "runner-input",
-          "id": "crates/core/src/metrics/finished_work.rs",
-          "digest": "f0a30026ad1341eae04316790e16cca8"
         },
         {
           "role": "runner-input",
@@ -1843,11 +1838,6 @@
         },
         {
           "role": "runner-input",
-          "id": "crates/engine-ports/src/finished_work.rs",
-          "digest": "b941c72f38381e9c3979a66c4e0e01cd"
-        },
-        {
-          "role": "runner-input",
           "id": "crates/engine-ports/src/gate.rs",
           "digest": "d7d1bae864142b4892d55ccb5584a71a"
         },
@@ -1899,7 +1889,7 @@
         {
           "role": "runner-input",
           "id": "crates/engine-ports/src/journal.rs",
-          "digest": "d89eccb9323d1c5efb6fa115a5b57039"
+          "digest": "3f28aae9f91a30316a23b83a9e7fb53e"
         },
         {
           "role": "runner-input",
@@ -1959,7 +1949,7 @@
         {
           "role": "runner-input",
           "id": "crates/engine-ports/src/lib.rs",
-          "digest": "03f2254282c41074aae5a07d02a64af6"
+          "digest": "8a892be400e566745002c79386d874cd"
         },
         {
           "role": "runner-input",
@@ -3349,7 +3339,7 @@
       ]
     },
     {
-      "fingerprint": "a32b7964f2864f3efb3764ec4990a274",
+      "fingerprint": "e0adcc771b2aae9e79466195798d6506",
       "verdict": "met",
       "evidence": []
     },
