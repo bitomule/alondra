@@ -1046,7 +1046,10 @@ fn content_row(item: &InboxItem, interaction: Option<&Interaction>, context: &Re
     let attachments = interaction.attachments.len();
     let pr = card_pr(item, interaction, domain);
     let live = pr.and_then(|pr| context.live.pull_requests.iter().find(|detail| detail.id == pr.id.0));
-    let shown = front_content(interaction);
+    let shown = match start_problem_card(interaction, domain, lang).and_then(|card| card.content) {
+        Some(own) => Some(std::borrow::Cow::Owned(own)),
+        None => front_content(interaction),
+    };
     let (kind, summary_text, others) = match shown.as_deref() {
         Some(content) => {
             let worded = spec_change_card(interaction, domain, lang).and_then(|card| card.content).and_then(|own| own.summary).or_else(|| content.summary.clone());
