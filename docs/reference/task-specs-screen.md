@@ -31,12 +31,15 @@ project. A client that does not announce the capability `spec_map` keeps getting
 before.
 
 ## Very large changes
-<!-- section: task-specs-screen.large-maps-overview explains: task-specs-screen.large-maps, task-specs-screen.probata-map, decision:a-map-shows-what-changes-and-always-opens -->
+<!-- section: task-specs-screen.large-maps-overview explains: task-specs-screen.large-maps, task-specs-screen.probata-map, decision:a-large-map-says-once-what-stays-the-same -->
 
 In a project Probata reads, a changed file shows the lines that change with three lines around them,
 and a new or removed one is shown whole. A screen holds at most 744 KB. When the map of a change
-takes more than 700 KB, the scenarios that are unchanged or only moved show their title and where
-they were, without their steps; what changes is always shown in full. A change that does not fit
+takes more than 700 KB, the scenarios and decisions that are unchanged or only moved show their
+title and where they were, without their steps or their text, and a scenario that moved together
+with its spec leaves where it was to the spec. What changes is always shown in full. In such a map
+the iPhone and the Mac offer "Request a change" on the summary, on the components of the change and
+on what changes; in the terminal it can be asked for on any element. A change that does not fit
 even so is refused when the agent proposes it, and it proposes it in parts.
 
 ## Cards about specs
