@@ -1,0 +1,160 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "70e9ca31eaff2a50891d30696d1e80f4",
+      "verdict": "met",
+      "evidence": [
+        "docs/captures/tui-specs-diagrams/component-160-en.png 01d40fbda0f6465a13d682c77952dcf2",
+        "docs/captures/tui-specs-diagrams/component-160-es.png 2fd1404833d9b1275ed1c6fff5f2c34a",
+        "docs/captures/tui-specs-diagrams/component-80-en.png 07decc1827cb526889bdb0c3dbd404fb",
+        "docs/captures/tui-specs-diagrams/component-80-es.png a06e979678d23afde7c6cc17ed217af1",
+        "docs/captures/tui-specs-diagrams/delivery-summary-160-en.png c0c074666175c7ace6b312161858d246",
+        "docs/captures/tui-specs-diagrams/delivery-summary-160-es.png 646f5378751e5174080f9c8607a0811f",
+        "docs/captures/tui-specs-diagrams/delivery-summary-80-en.png 59874cc8599e911896af4538099980a0",
+        "docs/captures/tui-specs-diagrams/delivery-summary-80-es.png 50ede4f410fb26817841345a3ead17a3",
+        "docs/captures/tui-specs-diagrams/list-60-en.png 3203ffc5f6e51be5a1464d9da426b79b",
+        "docs/captures/tui-specs-diagrams/list-60-es.png 3e37e608c9fc02c5baa643fa506d742d",
+        "docs/captures/tui-specs-diagrams/plan-card-160-en.png 3f09350d5369d5443aab2abe8a17b165",
+        "docs/captures/tui-specs-diagrams/plan-card-160-es.png 9f1f654df41cb61e87992691200f6d0b",
+        "docs/captures/tui-specs-diagrams/plan-card-80-en.png daea89fbe0c69b7b3d8355f19554193f",
+        "docs/captures/tui-specs-diagrams/plan-card-80-es.png 81f0c3031ba1568ba35fddf240eebf2b",
+        "docs/captures/tui-specs-diagrams/plan-summary-160-en.png eebd38471bbea510906f5ba5fd50e0c1",
+        "docs/captures/tui-specs-diagrams/plan-summary-160-es.png 84ee0e92316d801101865ce18fd68b48",
+        "docs/captures/tui-specs-diagrams/plan-summary-80-en.png 2a75cbce835b4a8363e6b1e8ad9081aa",
+        "docs/captures/tui-specs-diagrams/plan-summary-80-es.png 6194724b7900384bbd319c62e168d11b",
+        "docs/captures/tui-specs-diagrams/state-machine-160-en.png b69b66b373238079cbb229bb8646dc2a",
+        "docs/captures/tui-specs-diagrams/state-machine-160-es.png c981f52a18de9f2bfc65922673aa6b3c",
+        "docs/captures/tui-specs-diagrams/state-machine-80-en.png 08d9fa0822bc76b4e78f94f14c0b4688",
+        "docs/captures/tui-specs-diagrams/state-machine-80-es.png f0078a03f1c5dff99e1960a4b1117361"
+      ],
+      "inputs": [
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "ae0d5f744f6c4b4a9be9e4d6b2f2c9c9"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-diagrams/component-160-en.png",
+          "digest": "01d40fbda0f6465a13d682c77952dcf2"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-diagrams/component-160-es.png",
+          "digest": "2fd1404833d9b1275ed1c6fff5f2c34a"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-diagrams/component-80-en.png",
+          "digest": "07decc1827cb526889bdb0c3dbd404fb"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-diagrams/component-80-es.png",
+          "digest": "a06e979678d23afde7c6cc17ed217af1"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-diagrams/delivery-summary-160-en.png",
+          "digest": "c0c074666175c7ace6b312161858d246"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-diagrams/delivery-summary-160-es.png",
+          "digest": "646f5378751e5174080f9c8607a0811f"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-diagrams/delivery-summary-80-en.png",
+          "digest": "59874cc8599e911896af4538099980a0"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-diagrams/delivery-summary-80-es.png",
+          "digest": "50ede4f410fb26817841345a3ead17a3"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-diagrams/list-60-en.png",
+          "digest": "3203ffc5f6e51be5a1464d9da426b79b"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-diagrams/list-60-es.png",
+          "digest": "3e37e608c9fc02c5baa643fa506d742d"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-diagrams/plan-card-160-en.png",
+          "digest": "3f09350d5369d5443aab2abe8a17b165"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-diagrams/plan-card-160-es.png",
+          "digest": "9f1f654df41cb61e87992691200f6d0b"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-diagrams/plan-card-80-en.png",
+          "digest": "daea89fbe0c69b7b3d8355f19554193f"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-diagrams/plan-card-80-es.png",
+          "digest": "81f0c3031ba1568ba35fddf240eebf2b"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-diagrams/plan-summary-160-en.png",
+          "digest": "eebd38471bbea510906f5ba5fd50e0c1"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-diagrams/plan-summary-160-es.png",
+          "digest": "84ee0e92316d801101865ce18fd68b48"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-diagrams/plan-summary-80-en.png",
+          "digest": "2a75cbce835b4a8363e6b1e8ad9081aa"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-diagrams/plan-summary-80-es.png",
+          "digest": "6194724b7900384bbd319c62e168d11b"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-diagrams/state-machine-160-en.png",
+          "digest": "b69b66b373238079cbb229bb8646dc2a"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-diagrams/state-machine-160-es.png",
+          "digest": "c981f52a18de9f2bfc65922673aa6b3c"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-diagrams/state-machine-80-en.png",
+          "digest": "08d9fa0822bc76b4e78f94f14c0b4688"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/tui-specs-diagrams/state-machine-80-es.png",
+          "digest": "f0078a03f1c5dff99e1960a4b1117361"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "26592633b0019b6e69f49137bf630682"
+        },
+        {
+          "role": "method",
+          "id": "look",
+          "digest": "86b979895a4a9d2a26788ffb069ff845"
+        }
+      ]
+    }
+  ]
+}
