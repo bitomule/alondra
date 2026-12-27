@@ -396,7 +396,9 @@ The slowest targets, measured in a full run on a busy machine:
 | `//apple/Testing/TriageTouch:TriageTouchUITests` | 159.6 | 600 |
 | `//apple/Testing/Snapshots:AlondraTriageSnapshotTests` | 140.3 | 300 |
 | `//apple/Testing/Snapshots:AlondraDetailSnapshotTests` | 110.1 | 300 |
+| `//apple/Testing/MacSnapshots:AlondraMacSpecMapTests` | 93.4 | 300 |
 | `//apple/Testing/Snapshots:AlondraScreenSnapshotTests` | 92.1 | 300 |
+| `//apple/Testing/MacSnapshots:AlondraMacSpecSheetSnapshotTests` | 88.6 | 300 |
 | `//agent-host:codex_session_test` | 63.3 | 300 |
 | `//apple/Mermaid:AlondraMermaidSnapshotTests` | 47.8 | 300 |
 | `//crates/core:alondra_core_test` | 44.5 | 300 |
@@ -417,6 +419,8 @@ crate, and the two Apple tests that start the daemon are `apple-daemon-process`.
 
 `AlondraSnapshotTests` is a suite of three targets that run side by side. To record its baselines,
 `make snapshots-record` runs all three.
+
+The Mac's suites are three targets too, and `make mac-snapshots-record` runs them all.
 
 ## Conversation scenarios
 

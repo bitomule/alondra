@@ -8,11 +8,12 @@ Feature: Changes asked for on the map wait together until they are sent
   changes. The card says how many wait and sends them too. Approving with changes still unsent asks
   first, and so does every button that takes a final delivery as good: marking it as done, merging
   any of its pull requests, or approving the plan a research delivers. It asks the same in a client
-  that does not draw the map.
+  that does not draw the map. In a map too large to be shown whole, the scenarios that stay the same
+  do not repeat the action, and the one the map holds for all its elements asks for the change on them.
 
   @id:action-on-every-node @unit
   Scenario Outline: Every node of a waiting card's map can carry a requested change
-    Given <card> of a Probata project that waits for the user, whose map has 12 nodes
+    Given <card> of a Probata project that waits for the user, whose map has 12 nodes and takes less than 700 KB
     When its specs are opened
     Then each of the 12 nodes holds the action "Request a change" in English and «Pedir un cambio» in Spanish with the key "c"
 

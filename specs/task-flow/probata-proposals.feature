@@ -3,8 +3,8 @@
 Feature: Specs of a Probata project are proposed and approved with the plan
   The specs of a Probata project change only with the user's approval, as in any project with specs.
   Alondra reads a proposal with Probata over the task's commit: the ".feature" files, "probata.toml",
-  the ".toml" beside a feature and the decisions in "adr". Until the cards draw Probata's rules, each
-  file is shown as its text, whole, and the user asks for changes instead of editing it there.
+  the ".toml" beside a feature and the decisions in "adr". Its specs show each new file whole and each
+  changed one by its changed lines, and the user asks for changes instead of editing it there.
 
   A project may stop keeping specs in a folder, as when it moves its decisions to "adr", while a task
   still holds an approved file there. That task may retire the file: propose it without text, which
@@ -66,11 +66,11 @@ Feature: Specs of a Probata project are proposed and approved with the plan
     And the call is accepted
 
   @id:the-card-shows-the-text @unit
-  Scenario: The plan's card shows each file whole
-    Given an accepted proposal of "specs/billing/billing.feature" and "specs/probata.toml"
-    When the card of the plan is shown
-    Then it shows the whole text of both files, and the text each had before when it existed
-    And it offers to approve the plan and to request changes, and no button to edit a spec
+  Scenario: The specs of the plan show what each file changes
+    Given an accepted proposal of "specs/billing/billing.feature", which is new, and "specs/probata.toml", which adds one method
+    When the user opens the specs from the card of the plan
+    Then they show the whole text of the new file, and of "specs/probata.toml" the lines it adds with up to three lines around them
+    And the card offers to approve the plan and to request changes, and no button to edit a spec
 
   @id:approved-files-are-delivered-as-approved @unit
   Scenario: The approved files are the ones delivered

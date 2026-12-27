@@ -44,6 +44,16 @@ pub struct ProbataFile {
     pub before: Option<String>,
 }
 
+/// A rule as Probata names it, from any form a citation takes: `<component>/<rule>`, the same with
+/// the dot of a spec's identifier (`<component>.<rule>/<scenario>`), or with a check's method after it.
+pub fn probata_name(cited: &str) -> String {
+    let named = cited.split_once(" [").map_or(cited, |(named, _)| named);
+    match named.split_once('/') {
+        Some((spec, rest)) => format!("{}/{rest}", spec.replacen('.', "/", 1)),
+        None => named.to_owned(),
+    }
+}
+
 impl ProbataMap {
     fn listed(&self, view: &str) -> impl Iterator<Item = &Value> {
         let wanted = view.to_owned();
@@ -56,6 +66,11 @@ impl ProbataMap {
 
     pub fn decisions(&self) -> impl Iterator<Item = &Value> {
         self.listed("decision")
+    }
+
+    /// The reference of each rule it reads, and whether the change removes it.
+    pub fn rule_names(&self) -> impl Iterator<Item = (&str, bool)> {
+        self.rules().filter_map(|rule| Some((rule["ref"].as_str()?, rule["change"] == "removed")))
     }
 
     /// Whether the map holds the element a requested change names: `spec:`, `scenario:` or

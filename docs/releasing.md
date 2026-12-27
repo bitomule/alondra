@@ -94,6 +94,19 @@ the job summary.
 - The dispatch with `dry_run` runs it in the `release` environment with the real identity, the notary
   service and the cache.
 
+## When GitHub has no machine
+
+GitHub sometimes finds no `xcode-27` machine and gives the job up after about 15 minutes. The dry run of
+a pull request and `warm-remote-cache.yml` are then tried again by themselves, up to three attempts in the
+same run. The job that makes the release is tried once: run it again by hand.
+
+- Each attempt marks its output `started` in its first step. The next one runs only when that mark is
+  missing, so a failure of an attempt that got a machine is not repeated.
+- An attempt that got no machine stays red, and so does the whole run, even when a later one passes.
+- A machine lost in the middle of a job may not report the mark, and the job is then tried again. Neither
+  job publishes anything.
+- A newer push still cancels the warming before it, with no further attempts.
+
 ## Secrets
 
 All of them belong to the `release` environment, never to the repository.

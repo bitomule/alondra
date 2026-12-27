@@ -25,5 +25,11 @@ filegroup(
     visibility = ["//apple:__pkg__"],
 )
 
+filegroup(
+    name = "spec_map_sources",
+    srcs = glob(["Sources/SpecMap/*.swift"]),
+    visibility = ["//apple/Features:__pkg__"],
+)
+
 repo_tree()
 

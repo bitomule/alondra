@@ -4,7 +4,7 @@
 use super::screens::rendered;
 use super::spec_colors::{line_styles, Kind, Open, COMMENT, KEY, KEYWORD, QUOTE, REFERENCE, TABLE, TAG};
 use super::spec_editor::EDITABLE_BYTES;
-use super::spec_map_tests::{action, opened, plan_map, plan_value, plan_view_of, press, type_text};
+use super::spec_map_tests::{action, go_to, opened, plan_map, plan_value, plan_view_of, press, type_text};
 use super::*;
 use crate::i18n::Lang;
 use alondra_view_model as views;
@@ -780,4 +780,66 @@ fn applying_or_discarding_leaves_the_preview() {
         app.on_msg(Msg::ViewAction { request, result: reply });
         assert_ne!(app.view_navigation.last(), Some(&preview_key("t-1")), "{action}");
     }
+}
+
+/// A shortened map in Spanish: its moved scenario holds no action, the map holds them once.
+fn shortened_map() -> App {
+    let mut map = plan_map(Lang::Es);
+    let moved = map["nodes"].as_array_mut().unwrap().iter_mut().find(|node| node["id"] == "scenario:billing.partial/two").unwrap();
+    moved["actions"] = json!([]);
+    moved["blocks"] = json!([]);
+    moved["shortened"] = json!([REFUNDS, 6]);
+    let mut edit = action("", "Editar", "e");
+    edit["link"] = json!({"kind": "local", "local": {"kind": "spec_editor", "task": "t-1", "path": "", "line": 0}});
+    let mut rename = action("spec_text:t-1@1~rename-shortened", "Renombrar", "R");
+    rename["input"] = json!({"kind": "text", "placeholder": "Título", "required": true, "multiline": false, "secret": false});
+    let mut out = action("spec_text:t-1@1~out-shortened", "Quitar", "x");
+    out["confirm"] = json!({"title": "¿Quitar «{title}» de las specs?", "message": "", "button": "Quitar"});
+    map["actions"].as_array_mut().unwrap().extend([edit, rename, out]);
+    let mut app = super::screens::card_screen(plan_view_of(plan_value(map, Lang::Es)), Lang::Es);
+    press(&mut app, KeyCode::Enter);
+    app
+}
+
+// spec: task-specs-screen/large-maps/edited-on-a-moved-scenario [unit]
+#[test]
+fn a_shortened_scenario_is_edited_renamed_and_taken_out_from_the_map() {
+    let mut app = shortened_map();
+    go_to(&mut app, "same time");
+    press(&mut app, KeyCode::Char('e'));
+    deliver(&mut app, part(0, 1, project()));
+    assert_eq!((path(&app).as_str(), cursor(&app).0), (REFUNDS, 5));
+
+    let mut app = shortened_map();
+    go_to(&mut app, "same time");
+    press(&mut app, KeyCode::Char('R'));
+    type_text(&mut app, "Two refunds at once");
+    press(&mut app, KeyCode::Enter);
+    let request = sent(&app).pop().expect("the name is sent");
+    assert_eq!(request["action_id"], "spec_text:t-1@1~rename-shortened");
+    assert_eq!(request["input"]["fields"]["element"], "scenario:billing.partial/two");
+    assert_eq!(request["input"]["text"], "Two refunds at once");
+
+    let mut app = shortened_map();
+    go_to(&mut app, "same time");
+    press(&mut app, KeyCode::Char('x'));
+    assert_eq!(app.modal.as_ref().map(|modal| modal.title.as_str()), Some("¿Quitar «Two refunds at the same time» de las specs?"));
+    assert!(sent(&app).is_empty(), "it asks first");
+    press(&mut app, KeyCode::Enter);
+    let request = sent(&app).pop().expect("it is taken out");
+    assert_eq!(request["action_id"], "spec_text:t-1@1~out-shortened");
+    assert_eq!(request["input"]["fields"]["element"], "scenario:billing.partial/two");
+}
+
+// spec: task-specs-screen/large-maps/edit-only-what-was-shortened [unit]
+#[test]
+fn the_actions_held_once_work_only_on_what_was_shortened() {
+    let mut app = shortened_map();
+    let screen = rendered(&mut app, 160, 45);
+    assert!(!screen.contains("Renombrar") && !screen.contains("Quitar"), "{screen}");
+    for key in ['e', 'R', 'x'] {
+        press(&mut app, KeyCode::Char(key));
+    }
+    assert!(app.spec.editor.is_none() && app.modal.is_none() && app.composer.is_none());
+    assert!(sent(&app).is_empty());
 }

@@ -30,6 +30,17 @@ task proposed before Alondra kept them says that the boundary was not kept, and 
 project. A client that does not announce the capability `spec_map` keeps getting the screens it got
 before.
 
+## Very large changes
+<!-- section: task-specs-screen.large-maps-overview explains: task-specs-screen.large-maps, task-specs-screen.probata-map, decision:a-probata-map-is-read-and-edited -->
+
+In a project Probata reads, a changed file shows the lines that change with three lines around them,
+and a new or removed one is shown whole. A screen holds at most 744 KB. When the map of a change
+takes more than 700 KB, the scenarios that are unchanged or only moved show their title and where
+they were, without their steps; what changes is always shown in full. The map then holds the actions
+to edit, rename and take out a scenario once, for whichever shortened one is selected. A change that
+does not fit even so is refused when the agent proposes it, and it proposes it in parts; an edit of
+yours that does not fit is refused when applied, and its preview lists its files instead of a map.
+
 ## Cards about specs
 <!-- section: task-specs-screen.from-cards-overview explains: task-specs-screen.from-cards -->
 

@@ -190,6 +190,10 @@ impl NodeEvent {
     }
 }
 
+/// The rank of a task of a node that is ended or archived: the last of them stands for the node
+/// only when it has no other.
+const ENDED: u8 = 2;
+
 /// The parts of every node's `TaskFacts` that need a scan, by node and by task.
 pub(crate) struct FactIndex<'a> {
     held: BTreeSet<&'a AgentId>,
@@ -313,6 +317,17 @@ impl DomainState {
     /// What `task_facts` reads, in one pass over tasks and cards: every command settles every
     /// node, so a pass per node made each command cost nodes × cards.
     pub(crate) fn fact_index(&self) -> FactIndex<'_> {
+        self.fact_index_among(self.tasks.values())
+    }
+
+    /// `fact_index` for the nodes of `tasks`, which are every unsettled one: the task of a node is
+    /// among them unless none of them is open, and only then is every task read.
+    pub(crate) fn fact_index_of<'a>(&'a self, tasks: &[&'a Task]) -> FactIndex<'a> {
+        let index = self.fact_index_among(tasks.iter().copied());
+        if index.tasks.values().any(|(rank, _)| *rank == ENDED) { self.fact_index() } else { index }
+    }
+
+    fn fact_index_among<'a>(&'a self, tasks: impl Iterator<Item = &'a Task>) -> FactIndex<'a> {
         let held = self.holds.keys().filter_map(|id| self.interactions.get(id))
             .filter(|i| !i.withdrawn && matches!(i.payload, InteractionPayload::Question { answer: None, .. }))
             .filter_map(|i| match &i.author { Author::Agent { agent_id } => Some(agent_id), _ => None })
@@ -337,22 +352,22 @@ impl DomainState {
                 }
             }
         }
-        let mut tasks: BTreeMap<&AgentId, (u8, &Task)> = BTreeMap::new();
+        let mut of_node: BTreeMap<&AgentId, (u8, &Task)> = BTreeMap::new();
         let mut nodes = super::slot::OpenNodeTasks::default();
-        for t in self.tasks.values() {
+        for t in tasks {
             super::measure::task_read();
             nodes.add(t);
             let Some(agent) = &t.agent_id else { continue };
             let rank = match (!t.state.terminal() && !t.archived, t.state == TaskState::Closing) {
                 (true, false) => 0,
                 (true, true) => 1,
-                (false, _) => 2,
+                (false, _) => ENDED,
             };
-            if tasks.get(agent).is_none_or(|(kept, _)| rank < *kept || (rank, *kept) == (2, 2)) {
-                tasks.insert(agent, (rank, t));
+            if of_node.get(agent).is_none_or(|(kept, _)| rank < *kept || (rank, *kept) == (ENDED, ENDED)) {
+                of_node.insert(agent, (rank, t));
             }
         }
-        FactIndex { held, asked, carded, blocked_on_user, asked_user, tasks, nodes }
+        FactIndex { held, asked, carded, blocked_on_user, asked_user, tasks: of_node, nodes }
     }
 
     /// Whether `event` would move the node, and where: what an adapter checks before it records one.

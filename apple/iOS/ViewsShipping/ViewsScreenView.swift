@@ -93,7 +93,9 @@ struct ViewsScreenView: View {
 
     private var screenContent: some View {
         Group {
-            if let document = store.document {
+            if let specs = store.scope(state: \.specs, action: \.specs) {
+                SpecMapScreen(store: specs, follow: follow)
+            } else if let document = store.document {
                 documentScreen(document)
             } else if store.loading {
                 if isSpecsScreen {

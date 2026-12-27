@@ -14,6 +14,7 @@ use alondra_domain_model::{Hold, Interaction, InteractionPayload, ProbataMap, Sc
 use alondra_view_model::spec_editor::preview_key;
 use serde_json::Value;
 use std::collections::BTreeSet;
+use alondra_view_model::{MapPlace, MAP_BYTES, SHORTENED_TARGET, SHORTENED_TITLE};
 
 fn edit_action(task: &Task, verb: Verb, extra: Option<String>, label: &str, key: Option<&str>, style: Style) -> Option<Action> {
     let revision = task.specs.edit.as_ref().map_or(0, |edit| edit.version);
@@ -124,7 +125,7 @@ struct Target {
 
 fn target(task: &Task, map: &ProbataMap, node: &MapNode, lang: Lang) -> Option<Target> {
     let mut found = Target { place: None, title: node.title.clone(), adds: vec![], rename: false, out: None, replace: false };
-    let question = |title: &str| tf!(lang, "Take “{title}” out of the specs?", "¿Quitar «{title}» de las specs?");
+    let question = |title: &str| take_out_question(title, lang);
     let id = node.id.split_once(':').map_or("", |(_, id)| id);
     match node.kind {
         MapKind::Group if node.id == "components" => found.adds = vec![("component", t!(lang, "A component", "Un componente"))],
@@ -179,17 +180,23 @@ fn title_input(lang: Lang) -> Input {
 }
 
 /// Puts on each node of a map what edits the file it comes from.
-pub(super) fn commands(task: &Task, map: &ProbataMap, nodes: &mut [MapNode], lang: Lang) {
+/// The nodes `shortened` by a large map keep only where they are: the map holds their commands
+/// once, for whichever of them is selected.
+pub(super) fn commands(task: &Task, map: &ProbataMap, nodes: &mut [MapNode], map_actions: &mut Vec<Action>, shortened: &BTreeSet<String>, lang: Lang) {
+    if !shortened.is_empty() {
+        map_actions.extend(shared_commands(task, lang));
+    }
     for node in nodes.iter_mut() {
         let Some(found) = target(task, map, node, lang) else { continue };
+        if shortened.contains(&node.id) {
+            node.shortened = found.place.map(|(path, line)| MapPlace { path, line });
+            continue;
+        }
         let at = handle(&node.id);
         let extra = |op: &str| Some(format!("{op}-{at}"));
         let mut actions = vec![];
         if let Some((path, line)) = found.place {
-            let mut open = common::view_link("", t!(lang, "Edit", "Editar"));
-            open.key = Some("e".into());
-            open.link = Some(Link::Local { local: LocalLink::SpecEditor { task: task.id.0.clone(), path, line } });
-            actions.push(open);
+            actions.push(open_editor(task, path, line, lang));
         }
         if !found.adds.is_empty()
             && let Some(mut add) = edit_action(task, Verb::SpecText, extra("add"), t!(lang, "Add", "Añadir"), Some("a"), Style::Secondary)
@@ -201,15 +208,13 @@ pub(super) fn commands(task: &Task, map: &ProbataMap, nodes: &mut [MapNode], lan
             actions.push(add);
         }
         if found.rename
-            && let Some(mut rename) = edit_action(task, Verb::SpecText, extra("rename"), t!(lang, "Rename", "Renombrar"), Some("R"), Style::Secondary)
+            && let Some(rename) = rename_command(task, extra("rename"), lang)
         {
-            rename.input = title_input(lang);
             actions.push(rename);
         }
         if let Some(question) = found.out
-            && let Some(mut out) = edit_action(task, Verb::SpecText, extra("out"), t!(lang, "Take out", "Quitar"), Some("x"), Style::Destructive)
+            && let Some(out) = take_out_command(task, extra("out"), question, lang)
         {
-            out.confirm = Some(Confirm { title: question, message: String::new(), button: t!(lang, "Take out", "Quitar").into(), cancel: None });
             actions.push(out);
         }
         if found.replace
@@ -221,6 +226,37 @@ pub(super) fn commands(task: &Task, map: &ProbataMap, nodes: &mut [MapNode], lan
         }
         node.actions.extend(actions);
     }
+}
+
+fn open_editor(task: &Task, path: String, line: u32, lang: Lang) -> Action {
+    let mut open = common::view_link("", t!(lang, "Edit", "Editar"));
+    open.key = Some("e".into());
+    open.link = Some(Link::Local { local: LocalLink::SpecEditor { task: task.id.0.clone(), path, line } });
+    open
+}
+
+fn rename_command(task: &Task, extra: Option<String>, lang: Lang) -> Option<Action> {
+    let mut rename = edit_action(task, Verb::SpecText, extra, t!(lang, "Rename", "Renombrar"), Some("R"), Style::Secondary)?;
+    rename.input = title_input(lang);
+    Some(rename)
+}
+
+fn take_out_command(task: &Task, extra: Option<String>, question: String, lang: Lang) -> Option<Action> {
+    let mut out = edit_action(task, Verb::SpecText, extra, t!(lang, "Take out", "Quitar"), Some("x"), Style::Destructive)?;
+    out.confirm = Some(Confirm { title: question, message: String::new(), button: t!(lang, "Take out", "Quitar").into(), cancel: None });
+    Some(out)
+}
+
+fn take_out_question(title: &str, lang: Lang) -> String {
+    tf!(lang, "Take “{title}” out of the specs?", "¿Quitar «{title}» de las specs?")
+}
+
+/// The commands of the shortened scenarios, where the client fills in the node selected.
+fn shared_commands(task: &Task, lang: Lang) -> impl Iterator<Item = Action> {
+    let shared = |op: &str| Some(format!("{op}-{SHORTENED_TARGET}"));
+    std::iter::once(open_editor(task, String::new(), 0, lang))
+        .chain(rename_command(task, shared("rename"), lang))
+        .chain(take_out_command(task, shared("out"), take_out_question(SHORTENED_TITLE, lang), lang))
 }
 
 /// The files of the edit that are no longer the ones it started from, as far as the task's state
@@ -245,6 +281,9 @@ fn blocked(task: &Task, edit: &UserSpecEdit, context: &RenderContext<'_>) -> Opt
             n => tf!(lang, "Correct the {n} errors first", "Corrige antes los {n} errores"),
         }, None));
     }
+    if too_large(task, edit, lang) {
+        return Some((t!(lang, "This edit is too large to be shown: undo part of it first", "Esta edición es demasiado grande para mostrarla: deshaz antes una parte").into(), None));
+    }
     if let Some(block) = context.domain.spec_edit_block(&task.id) {
         return Some(match block {
             SpecEditBlock::ProposedChange(card) => (t!(lang, "Answer first the change of the specs the agent proposed", "Responde antes al cambio de specs que propone el agente").into(), card.map(|card| card.0)),
@@ -258,6 +297,22 @@ fn blocked(task: &Task, edit: &UserSpecEdit, context: &RenderContext<'_>) -> Opt
         let files = changed.join(", ");
         (tf!(lang, "{files} changed since your edit began. Your text is still saved", "{files} ha cambiado desde que empezaste. Tu texto sigue guardado"), None)
     })
+}
+
+/// Whether a map of the edit, its own or the task's specs with it in, fits no screen.
+fn too_large(task: &Task, edit: &UserSpecEdit, lang: Lang) -> bool {
+    edit.check.as_ref().is_some_and(|check| [&check.probata, &check.probata_joined].into_iter().flatten()
+        .any(|map| super::specs::waiting_map_bytes(task, map, lang) > MAP_BYTES))
+}
+
+fn files_section(task: &Task, edit: &UserSpecEdit, lang: Lang) -> Section {
+    let key = preview_key(&task.id.0);
+    let items = edit.files.keys().enumerate().map(|(n, path)| {
+        let mut row = common::row(&format!("file-{n}"), &key, Icon::Notice, path.clone(), None);
+        row.link = Some(Link::Local { local: LocalLink::SpecEditor { task: task.id.0.clone(), path: path.clone(), line: 1 } });
+        Item::Row(row)
+    }).collect();
+    common::section("files", Some(t!(lang, "Files", "Archivos").into()), items)
 }
 
 /// What applying does, asked before it is done.
@@ -319,6 +374,10 @@ pub(super) fn preview(id: &str, context: &RenderContext<'_>) -> Result<View, Bui
         let open = common::view_link(&format!("card:{card}"), t!(lang, "Open the card", "Abrir la tarjeta"));
         top.push(Item::Notice(Notice { text: reason.clone(), tone: Tone::YourTurn, action: Some(open) }));
     }
+    if too_large(task, edit, lang) {
+        top.push(Item::Actions(ActionBar { actions }));
+        return Ok(view(vec![common::section("spec_edit", None, top), files_section(task, edit, lang)]));
+    }
     let read = edit.check.as_ref().filter(|check| check.problems.is_empty()).and_then(|check| check.probata.as_deref());
     let Some(read) = read else {
         top.push(Item::Actions(ActionBar { actions }));
@@ -334,6 +393,9 @@ pub(super) fn preview(id: &str, context: &RenderContext<'_>) -> Result<View, Bui
         node.diff = file.and_then(|file| spec_diff::diff(file.before.as_deref(), file.text.as_deref(), lang));
     }
     map.actions.extend(actions);
+    if probata_map::bytes(&map) > MAP_BYTES {
+        map.nodes.iter_mut().filter(|node| node.kind == MapKind::File).for_each(|node| node.diff = None);
+    }
     let mut sections = vec![];
     if !top.is_empty() {
         sections.push(common::section("spec_edit", None, top));

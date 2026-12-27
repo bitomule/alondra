@@ -417,3 +417,26 @@ fn a_plan_whose_specs_the_user_edited_says_so() {
     let view = shown(&state, Lang::Es, "card:i-1", EDITOR);
     assert!(notices(&view).iter().any(|notice| notice == "Has editado estas specs después de este resumen"), "{view:?}");
 }
+
+// spec: task-specs-screen/large-maps/edit-too-large-to-show [unit]
+#[test]
+fn the_preview_of_an_edit_whose_map_cannot_fit_says_so() {
+    let mut huge = read_map();
+    huge.views["views"].as_array_mut().unwrap().push(scenario("billing/refunds/huge", "Huge", "new", "it is paid", &"a".repeat(alondra_view_model::MAP_BYTES)));
+    for check in [read_check(huge.clone()), SpecCheck { probata_joined: Some(Box::new(huge)), ..read_check(read_map()) }] {
+        let mut state = with_map(read_map());
+        edit_of(&mut state, "t-1", check);
+        for (lang, reason) in [(Lang::En, "This edit is too large to be shown: undo part of it first"), (Lang::Es, "Esta edición es demasiado grande para mostrarla: deshaz antes una parte")] {
+            let view = preview(&state, lang, "t-1");
+            assert!(view.sections.iter().all(|section| section.id != "spec_map"));
+            assert!(serde_json::to_vec(&view).unwrap().len() <= 744 * 1024);
+            let actions = bar(&view);
+            assert_eq!((actions[0].enabled, actions[0].disabled_reason.as_deref()), (false, Some(reason)));
+            assert!(actions[1].enabled);
+            let rows: Vec<&Row> = view.sections.iter().filter(|section| section.id == "files").flat_map(|section| &section.items)
+                .filter_map(|item| match item { Item::Row(row) => Some(row), _ => None }).collect();
+            assert_eq!(rows.iter().map(|row| row.title.as_str()).collect::<Vec<_>>(), ["specs/billing/receipts.feature", REFUNDS]);
+            assert!(rows.iter().all(|row| matches!(row.link, Some(Link::Local { local: LocalLink::SpecEditor { .. } }))));
+        }
+    }
+}

@@ -59,6 +59,9 @@ pub enum MapKind {
     Other,
 }
 
+/// The most bytes of the map of a change of specs a screen is given whole.
+pub const MAP_BYTES: usize = 700 * 1024;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MapNode {
     pub id: String,
@@ -86,6 +89,34 @@ pub struct MapNode {
     /// The unified diff of a changed spec's file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diff: Option<MapDiff>,
+    /// Where the editor opens for a node a large map shortened, whose commands the map holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shortened: Option<MapPlace>,
+}
+
+/// What stands for the selected node in the commands a large map holds once: as the node a
+/// command is on, and as its title in a question.
+pub const SHORTENED_TARGET: &str = "shortened";
+pub const SHORTENED_TITLE: &str = "{title}";
+
+/// Travels as `[path, line]`: a large map holds more than a thousand.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "(String, u32)", into = "(String, u32)")]
+pub struct MapPlace {
+    pub path: String,
+    pub line: u32,
+}
+
+impl From<(String, u32)> for MapPlace {
+    fn from((path, line): (String, u32)) -> Self {
+        Self { path, line }
+    }
+}
+
+impl From<MapPlace> for (String, u32) {
+    fn from(place: MapPlace) -> Self {
+        (place.path, place.line)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -179,7 +210,7 @@ pub enum MapBlock {
     Table { label: String, rows: Vec<Vec<String>> },
     Result { result: SheetResult },
     /// A change the user asked of the agent on this node, waiting to be sent.
-    Requested { label: String, text: String, #[serde(default, skip_serializing_if = "std::ops::Not::not")] orphaned: bool, #[serde(default, skip_serializing_if = "Vec::is_empty")] actions: Vec<Action> },
+    Requested { label: String, text: String, #[serde(default, skip_serializing_if = "Option::is_none")] about: Option<String>, #[serde(default, skip_serializing_if = "std::ops::Not::not")] orphaned: bool, #[serde(default, skip_serializing_if = "Vec::is_empty")] actions: Vec<Action> },
     #[serde(other)]
     Unknown,
 }

@@ -493,3 +493,30 @@ fn the_summary_stays_with_the_specs_the_user_edits_on_the_card() {
     assert!(revised.edited && draft.summary.is_some());
     assert_eq!(revised.summary, draft.summary);
 }
+
+// spec: task-flow/specs-from-the-worktree/text-and-source [unit]
+#[test]
+fn a_file_with_both_a_text_and_a_source_is_refused() {
+    let mut s = running(true);
+    let mut both = proposal(&[(PARTIAL_PATH, Some(PARTIAL))]);
+    if let Command::ProposeSpecs { files, .. } = &mut both {
+        files[0].source = Some("draft/partial.feature".into());
+    }
+    let refused = exec(&mut s, node("a"), both).unwrap_err();
+    assert_eq!((refused.code.as_str(), refused.subject.as_deref()), ("invalid_input", Some("files[0].source")), "{}", refused.message);
+}
+
+// spec: task-flow/specs-from-the-worktree/how-many [unit]
+#[test]
+fn a_change_holds_up_to_256_files_and_2_mb_of_text() {
+    let of = |count: usize, total: usize| {
+        let files: Vec<(String, String)> = (0..count).map(|n| {
+            let length = total / count + if n < total % count { 1 } else { 0 };
+            (format!("specs/billing/file-{n:03}.md"), "a".repeat(length))
+        }).collect();
+        specs::proposal(SpecLevel::Light, &files.iter().map(|(path, text)| SpecFile::of(path.clone(), Some(text.as_str().into()))).collect::<Vec<_>>())
+    };
+    assert_eq!(of(256, 2_097_152).map(|files| files.len()), Ok(256));
+    assert_eq!(of(257, 1000).unwrap_err().0, "files");
+    assert_eq!(of(256, 2_097_153).unwrap_err().0, "files");
+}

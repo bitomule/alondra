@@ -365,7 +365,8 @@ fn delivered_items(delivered: &DeliveredValidation, card: &alondra_domain_model:
 pub(super) fn evidence_state(interaction: &Interaction, scenario: &str, context: &RenderContext<'_>) -> Option<String> {
     let task = delivery_task(interaction, context)?;
     let delivered = task.validation.delivered(&interaction.id)?;
-    let found = delivered.specs.iter().flat_map(|spec| &spec.scenarios).find(|s| s.id == scenario)?;
+    let named = alondra_domain_model::probata_name(scenario);
+    let found = delivered.specs.iter().flat_map(|spec| &spec.scenarios).find(|s| s.id == scenario || s.id == named)?;
     let states = found.states.iter().map(|(kind, state)| format!("{}: {}", check_word(kind, context), state_word(state, context))).collect::<Vec<_>>().join(" · ");
     let test = found.tests.first().map(|test| format!(" · {}:{}", test.path, test.line)).unwrap_or_default();
     Some(format!("{}{states}{test}", if all_valid(found) { "✓ " } else { "" }))

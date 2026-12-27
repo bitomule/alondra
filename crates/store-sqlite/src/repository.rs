@@ -19,7 +19,7 @@ pub fn statement_counts() -> (u64, u64) {
 }
 pub(super) fn exec(c: &Connection, sql: &str, params: impl rusqlite::Params) -> Result<usize> {
     WRITES.with(|writes| writes.set(writes.get() + 1));
-    Ok(c.execute(sql, params)?)
+    Ok(c.prepare_cached(sql)?.execute(params)?)
 }
 
 fn value(v: &impl Serialize) -> Result<Value> {

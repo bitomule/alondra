@@ -166,10 +166,10 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
         return Ok(settled_view(key, settled, context));
     }
     let scoped = match named {
-        Some(pr) => domain.card_for_pr(&whole, &pr.id),
+        Some(pr) => domain.card_for_pr(&whole, &pr.id).map(std::borrow::Cow::Owned),
         None => domain.pr_cards(&whole).into_iter().next(),
     };
-    let item = scoped.as_ref().unwrap_or(&whole);
+    let item: &InboxItem = scoped.as_deref().unwrap_or(&whole);
     let card = from_item(item, context, true)?;
     let title = card.title.clone();
     let mut sections = vec![super::common::section("card", None, vec![Item::Card(card)])];
@@ -2268,6 +2268,8 @@ fn unsent_changes_menu(action: &mut Action, take: Take, interaction: &Interactio
     };
     let asked = asked(unsent, lang);
     action.presentation = Presentation::Menu;
+    // Only one of the two choices takes the card: a client shows the stamp before the answer comes back.
+    action.stamp = None;
     action.description = Some(match action.description.take() {
         Some(said) => format!("{asked} · {said}"),
         None => asked,

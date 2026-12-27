@@ -929,7 +929,9 @@ async fn a_message_with_an_approach_is_recorded_and_a_plain_one_is_not() {
     super::wired();
     let f = world();
     let actor = the_orchestrator(&f.domain);
-    let node = sdk_node_on_the_task(&f, &f.project).await;
+    // Each turn, the ones the messages below open too, would announce Claude's own model over the reported one.
+    f.sdk().model.set_turns(alondra_claude_host_model::Turns::Ignored);
+    let node = agent_of(&launch(&*f.domain, &f.home, launch_body(&f, json!({"model": "sonnet", "name": "Instance B", "cwd": f.project.to_str().unwrap()})), |_| None).await.unwrap());
     f.domain.report(serde_json::from_value(json!({"session_id": node.0, "event": "model", "model": "claude-sonnet-5-5"})).unwrap(), 1);
     let body = |extra: Value| -> SendBody {
         let mut body = json!({"node": node.0, "text": "Go", "task": "t"});

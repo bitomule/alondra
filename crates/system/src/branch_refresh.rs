@@ -2,6 +2,7 @@
 //! Brings a task's branch up to date with its base with git's own merge machinery when every file
 //! in conflict is derived. The update is built in git's objects with a private index; no reference
 //! moves and no file of the worktree changes until it is pushed with a lease on the head read.
+use crate::git_run::{failure, git_within, run_git};
 use alondra_domain_model::specs::engine::Format;
 use alondra_domain_model::specs::{self, Files, SpecMode, SETTINGS_PATH};
 use alondra_domain_model::BranchUpdate;
@@ -11,11 +12,7 @@ use alondra_engine_ports::branch_refresh::{
     BranchRefresher, Owed, Planned, Refresh, RefreshRequest, BRANCH_MOVED, DERIVED_ATTRIBUTE, DIRTY_WORKTREE, WORKTREE_ELSEWHERE,
 };
 use std::collections::BTreeSet;
-use std::io::Read;
 use std::path::Path;
-use std::process::Stdio;
-use alondra_foundation::outside::Command;
-use std::sync::mpsc;
 use std::time::Duration;
 
 pub struct GitBranchRefresher;
@@ -436,56 +433,6 @@ pub(crate) fn git(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
 pub(crate) fn with_env(root: &Path, args: &[&str], env: &[(&str, &str)]) -> Result<Vec<u8>, String> {
     let run = run_git(root, args, env, LOCAL_LIMIT)?;
     if run.success { Ok(run.stdout) } else { Err(failure(args.first().unwrap_or(&""), &run)) }
-}
-
-fn git_within(root: &Path, args: &[&str], limit: Duration) -> Result<Vec<u8>, String> {
-    let run = run_git(root, args, &[], limit)?;
-    if run.success { Ok(run.stdout) } else { Err(failure(args.first().unwrap_or(&""), &run)) }
-}
-
-/// How a git command ended: whether it succeeded, its exit code, and what it printed.
-pub(crate) struct GitRun {
-    pub(crate) success: bool,
-    pub(crate) code: Option<i32>,
-    pub(crate) stdout: Vec<u8>,
-    pub(crate) stderr: Vec<u8>,
-}
-
-/// Runs git at `dir` with `envs` added and replacement objects, grafts and the cached commit graph
-/// ignored, killed when it has not finished within `limit`; a command that ran and failed is a
-/// `GitRun`, not an error.
-pub(crate) fn run_git(dir: &Path, args: &[&str], envs: &[(&str, &str)], limit: Duration) -> Result<GitRun, String> {
-    let mut child = Command::new("git").arg("-C").arg(dir).args(["-c", "core.commitGraph=false"]).args(args)
-        .env("GIT_NO_REPLACE_OBJECTS", "1").env("GIT_GRAFT_FILE", "/dev/null").envs(envs.iter().copied())
-        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
-        .map_err(|error| format!("git could not run: {error}"))?;
-    let drain = |pipe: Option<Box<dyn Read + Send>>| std::thread::spawn(move || {
-        let mut bytes = vec![];
-        if let Some(mut pipe) = pipe {
-            let _ = pipe.read_to_end(&mut bytes);
-        }
-        bytes
-    });
-    let stdout = drain(child.stdout.take().map(|pipe| Box::new(pipe) as Box<dyn Read + Send>));
-    let stderr = drain(child.stderr.take().map(|pipe| Box::new(pipe) as Box<dyn Read + Send>));
-    // The child stays unreaped until `wait` returns, so its pid cannot name another process when
-    // the deadline kills it.
-    let pid = child.id() as libc::pid_t;
-    let (exited, exit) = mpsc::channel();
-    std::thread::spawn(move || exited.send(child.wait()));
-    let status = match exit.recv_timeout(limit) {
-        Ok(status) => status.map_err(|error| format!("git could not run: {error}"))?,
-        Err(_) => {
-            unsafe { libc::kill(pid, libc::SIGKILL) };
-            let _ = exit.recv();
-            return Err(format!("git {} did not finish within {} seconds", args.first().unwrap_or(&""), limit.as_secs()));
-        }
-    };
-    Ok(GitRun { success: status.success(), code: status.code(), stdout: stdout.join().unwrap_or_default(), stderr: stderr.join().unwrap_or_default() })
-}
-
-pub(crate) fn failure(command: &str, run: &GitRun) -> String {
-    format!("git {command} failed: {}", String::from_utf8_lossy(&run.stderr).trim())
 }
 
 #[cfg(test)]

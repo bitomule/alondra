@@ -104,6 +104,17 @@ fn with_plan(state: &mut DomainState) {
         evidence: vec![alondra_domain_model::Evidence { kind: alondra_domain_model::EvidenceKind::Scenario, value: "billing.refunds/s0".into(), detail: None }] }]);
 }
 
+#[test]
+fn a_cited_rule_shows_its_state_in_any_form_of_its_name() {
+    let rule = DeliveredScenario { id: "billing/refunds/s0".into(), ..validated("s0") };
+    let mut state = delivered("Summary", vec![rule], 0, vec![]);
+    with_plan(&mut state);
+    let view = card(&state, Client::Ios, Lang::En);
+    let plan = view.sections.iter().find(|section| section.id == "plan").unwrap();
+    let said = serde_json::to_string(plan).unwrap();
+    assert!(said.contains("✓ "), "{said}");
+}
+
 // spec: delivery-card/order/summary-before-specs [unit]
 #[test]
 fn the_summary_of_a_delivery_comes_before_its_specs_and_its_specs_before_its_plan() {

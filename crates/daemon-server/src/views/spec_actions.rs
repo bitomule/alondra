@@ -2,6 +2,8 @@
 //! The user's edits of a task's proposed specs on its plan's card: each one is made on the
 //! proposal, read by the spec engine over the task's worktree, and kept only when the engine can
 //! read the result; a problem goes back next to the field it is about.
+const _: () = assert!(alondra_view_model::MAP_BYTES < super::VIEW_BUDGET_BYTES);
+
 use super::actions::ActionRequest;
 use alondra_core::text::Lang;
 use alondra_domain_model::specs::{self, engine, DecisionFields, KeptImages as _, SavedSpecFile, SpecEdit, SpecEditError, SpecFile, SpecLevel, StoredImage, MAX_MOCKUP_BYTES};
@@ -286,7 +288,8 @@ pub(crate) fn edit(
             };
             let texts = files.into_iter().filter(|file| !file.removed).map(|file| (file.path, file.text)).collect();
             let title = request.input.text.as_deref().unwrap_or_default();
-            let done = match crate::spec_commands::run(&dirs.specs, &texts, op, target, request.option_id.as_deref().unwrap_or_default(), title) {
+            let target = crate::spec_commands::target_of(target, field(request, "element"));
+            let done = match crate::spec_commands::run(&dirs.specs, &texts, op, &target, request.option_id.as_deref().unwrap_or_default(), title) {
                 Ok(done) => done,
                 Err(why) => return Ok(refused(lang, "invalid_input", why.message(lang))),
             };

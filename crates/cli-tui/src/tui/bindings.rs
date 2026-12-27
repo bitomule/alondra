@@ -523,7 +523,8 @@ impl App {
                 alondra_view_model::MapBlock::Requested { actions, .. } => actions.as_slice(),
                 _ => &[],
             });
-            for action in node.actions.iter().chain(from_blocks).chain(&map.actions).filter(|action| action.enabled && send.as_ref().is_none_or(|send| send.id != action.id)) {
+            let of_the_map: Vec<_> = map.actions.iter().filter_map(|action| super::spec_map::on_node(action, node)).collect();
+            for action in node.actions.iter().chain(from_blocks).chain(&of_the_map).filter(|action| action.enabled && send.as_ref().is_none_or(|send| send.id != action.id)) {
                 if let Some(key) = action.key.as_deref().and_then(hinted).or_else(|| discard_key(action)) {
                     let option = super::inbox::only_option(action).map(Box::new);
                     t.add(vec![key], "", super::md::inline_text(&action.label), Act::Server(Box::new(action.clone()), option));

@@ -113,3 +113,12 @@ fn a_command_changes_only_its_piece_of_the_text() {
     assert_eq!(written(&done, REFUNDS), FEATURE.replace("Scenario: Refund in full", "Scenario: Refund it all"));
     assert_eq!(done.changes.len(), 1);
 }
+
+// spec: task-specs-screen/large-maps/edited-on-a-moved-scenario [unit]
+#[test]
+fn a_command_the_map_holds_once_works_on_the_selected_scenario() {
+    let element = "scenario:billing/refunds/refund-in-part";
+    let target = crate::spec_commands::target_of("shortened", element);
+    assert_eq!(run("specs", &texts(), "rename", &target, "", "Refund a part").unwrap(), on("rename", element, "", "Refund a part").unwrap());
+    assert_eq!(run("specs", &texts(), "out", &target, "", "").unwrap(), on("out", element, "", "").unwrap());
+}

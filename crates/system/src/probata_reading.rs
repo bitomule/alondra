@@ -1,6 +1,7 @@
 // implements: spec-reading
 //! What the Probata library reads of a commit in the worktree the task has. Probata validates a
 //! folder, so the worktree has to be at that commit with nothing left to commit, before and after.
+use crate::git_run::{failure, run_git};
 use crate::spec_worktree::{Commit, GitSpecWorktrees};
 use alondra_domain_model::specs::{self, engine, Files, SpecContent, SpecFiles};
 use alondra_domain_model::ProbataFile;
@@ -13,7 +14,6 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
-use crate::branch_refresh::{failure, run_git};
 
 /// The diagnostic of a proposed file Probata would never read.
 const NOT_A_SPEC: &str = "W114";

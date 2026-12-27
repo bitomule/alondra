@@ -16,6 +16,9 @@ use p256::ecdsa::{Signature, SigningKey, signature::Signer};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+#[path = "spec_source_calls_tests.rs"]
+mod spec_source_calls;
+
 struct Cleanup(crate::test_support::Directory);
 impl Drop for Cleanup {
     fn drop(&mut self) {

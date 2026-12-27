@@ -315,7 +315,7 @@ impl DomainState {
     /// `hears` are the tasks this step already sends word to. A task that was already so `before` is
     /// only woken as Alondra starts, when nothing of an earlier run is on its way any more.
     pub fn wake_tasks_left_alone(&mut self, before: Option<&DomainState>, hears: &BTreeSet<TaskId>, lifecycles: &mut Lifecycles) -> Result<()> {
-        let ids: Vec<TaskId> = self.tasks.values().filter(|task| task.agent_id.is_some() && !task.over() && !hears.contains(&task.id)).map(|task| task.id.clone()).collect();
+        let ids: Vec<TaskId> = self.open_tasks().filter(|task| task.agent_id.is_some() && !hears.contains(&task.id)).map(|task| task.id.clone()).collect();
         for id in ids {
             let task = &self.tasks[&id];
             if !self.left_alone(task, self.lifecycle(lifecycles, &id)?) {

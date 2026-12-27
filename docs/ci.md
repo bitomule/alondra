@@ -72,6 +72,10 @@ that changes the release files runs its dry run with no secret at all. `deploy/b
 whole release on the maintainer's Mac in reserve, and it and the underlying publisher refuse execution
 when `GITHUB_ACTIONS=true`. See [releasing](releasing.md).
 
+The dry run of a pull request and `.github/workflows/warm-remote-cache.yml` have three attempts each, for
+the days GitHub has no `xcode-27` machine: an attempt that got none stays red even when a later one passes
+([why and how](releasing.md#when-github-has-no-machine)).
+
 ## Cost
 
 Standard GitHub-hosted runners are free for public repositories. The job needs no larger

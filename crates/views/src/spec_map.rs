@@ -53,7 +53,7 @@ pub(super) fn rest_nodes(rest: &[RestComponent], listed: &BTreeSet<String>, lang
         return vec![];
     }
     let unchanged = || Some(MapMark::of(SheetChange::Unchanged, t!(lang, "unchanged", "sin cambios")));
-    let node = |id: String, parent: Option<String>, kind, title: String, mark, note| MapNode { id, parent, kind, title, mark, note, state: None, open: false, blocks: vec![], actions: vec![], diff: None };
+    let node = |id: String, parent: Option<String>, kind, title: String, mark, note| MapNode { id, parent, kind, title, mark, note, state: None, open: false, blocks: vec![], actions: vec![], diff: None, shortened: None };
     let mut nodes = vec![node("rest".into(), None, MapKind::Group, t!(lang, "Rest of the project", "Resto del proyecto").into(), None, None)];
     for component in rest {
         let key = format!("component:{}", component.id);
@@ -320,7 +320,7 @@ impl Builder<'_, '_> {
     }
 
     fn node(&self, id: impl Into<String>, parent: Option<&str>, kind: MapKind, title: impl Into<String>) -> MapNode {
-        MapNode { id: id.into(), parent: parent.map(str::to_owned), kind, title: title.into(), mark: None, note: None, state: None, open: false, blocks: vec![], actions: vec![], diff: None }
+        MapNode { id: id.into(), parent: parent.map(str::to_owned), kind, title: title.into(), mark: None, note: None, state: None, open: false, blocks: vec![], actions: vec![], diff: None, shortened: None }
     }
 
     fn run(&mut self) -> SpecMap {
@@ -364,7 +364,7 @@ impl Builder<'_, '_> {
         let mut summary = summary;
         let mut actions = vec![];
         if let Some(requests) = self.origin.requests.take() {
-            requests.decorate(&mut summary, &mut self.nodes, &mut actions, lang);
+            requests.decorate(&mut summary, &mut self.nodes, &mut actions, &Default::default(), lang);
         }
         let selected = open_on_change(&mut self.nodes, |node| node.state.as_ref().is_some_and(|state| matches!(state.icon, Icon::Warning | Icon::Notice | Icon::History)));
         SpecMap { stage, summary, nodes: std::mem::take(&mut self.nodes), selected, actions }

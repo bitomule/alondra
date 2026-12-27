@@ -23,7 +23,8 @@ struct CardBody: View {
         VStack(alignment: .leading, spacing: fit.spacing) {
             Group {
                 CardHeader(card: card, showsState: fit.state, onSkip: onSkip)
-                CardSummary(card: card, why: fit.why, meta: fit.meta, large: typeSize.isAccessibilitySize) { store.openDetail(card) }
+                CardSummary(card: card, why: fit.why, planLines: fit.planLines, meta: fit.meta, large: typeSize.isAccessibilitySize) { store.openDetail(card) }
+                    .layoutPriority(card.contentRow?.kind == "plan" ? 1 : 0)
                 if fit.chips {
                     BlockChips(blocks: card.blocks, blockedBy: card.blockedBy) { store.open($0, openURL: openURL) }
                 }

@@ -3,69 +3,101 @@ load("//bazel/rules:tree.bzl", "repo_tree")
 load("@build_bazel_rules_swift//swift:swift.bzl", "swift_test")
 load("//apple:swift.bzl", "STRICT_SWIFT_CONCURRENCY_COPTS")
 
-# The strings the Mac app ships, as the `.lproj` folders the test bundle finds. `en` stays empty so
+SHARED = [
+    "Tests/SnapshotViewportTests.swift",
+    "Tests/SnapshotWindow.swift",
+]
+
+SPEC_SUITES = {
+    "AlondraMacSpecMapTests": "MacSpecMapScreenTests",
+    "AlondraMacSpecSheetSnapshotTests": "MacSpecSheetSnapshotTests",
+}
+
+# The suites take over 300 seconds one after another on a busy Mac, so three targets run them side by side.
+# `AlondraMacSnapshotTests` takes every file the others leave: a new suite always runs.
+SUITES = [
+    (name, ["Tests/%s.swift" % suite], glob(["Tests/__Snapshots__/%s/**" % suite], allow_empty = True))
+    for name, suite in SPEC_SUITES.items()
+] + [(
+    "AlondraMacSnapshotTests",
+    glob(["Tests/*.swift"], exclude = SHARED + ["Tests/%s.swift" % suite for suite in SPEC_SUITES.values()]),
+    glob(["Tests/__Snapshots__/**"], exclude = ["Tests/__Snapshots__/%s/**" % suite for suite in SPEC_SUITES.values()], allow_empty = True),
+)]
+
+# The strings the Mac app ships, as the `.lproj` folders each test bundle finds. `en` stays empty so
 # English remains the preferred language and a key renders as itself; `es` is what a Spanish capture reads. Plural
 # variations go to `.stringsdict`, as the app's compiled catalog has them, so a Spanish count reads in Spanish.
 # The design library's own table is there too, so its Spanish reads in Spanish.
-genrule(
-    name = "localizations",
-    srcs = ["//apple:macOS/Resources/Localizable.xcstrings", "//apple/Design:Resources/AlondraDesign.xcstrings"],
-    outs = [
-        "AlondraMacSnapshotTests.xctest/Contents/Resources/en.lproj/Localizable.strings",
-        "AlondraMacSnapshotTests.xctest/Contents/Resources/es.lproj/Localizable.strings",
-        "AlondraMacSnapshotTests.xctest/Contents/Resources/en.lproj/Localizable.stringsdict",
-        "AlondraMacSnapshotTests.xctest/Contents/Resources/es.lproj/Localizable.stringsdict",
-        "AlondraMacSnapshotTests.xctest/Contents/Resources/es.lproj/AlondraDesign.strings",
-        "AlondraMacSnapshotTests.xctest/Contents/Resources/es.lproj/AlondraDesign.stringsdict",
-    ],
-    cmd = "python3 $(location xcstrings_to_strings.py) en $(RULEDIR)/AlondraMacSnapshotTests.xctest/Contents/Resources/en.lproj/Localizable.strings $(SRCS) && " +
-          "python3 $(location xcstrings_to_strings.py) es $(RULEDIR)/AlondraMacSnapshotTests.xctest/Contents/Resources/es.lproj/Localizable.strings $(SRCS) && " +
-          "python3 $(location xcstrings_to_strings.py) es $(RULEDIR)/AlondraMacSnapshotTests.xctest/Contents/Resources/es.lproj/AlondraDesign.strings $(location //apple/Design:Resources/AlondraDesign.xcstrings)",
-    tools = ["xcstrings_to_strings.py"],
-)
+[
+    genrule(
+        name = name + "Localizations",
+        srcs = ["//apple:macOS/Resources/Localizable.xcstrings", "//apple/Design:Resources/AlondraDesign.xcstrings"],
+        outs = [
+            name + ".xctest/Contents/Resources/en.lproj/Localizable.strings",
+            name + ".xctest/Contents/Resources/es.lproj/Localizable.strings",
+            name + ".xctest/Contents/Resources/en.lproj/Localizable.stringsdict",
+            name + ".xctest/Contents/Resources/es.lproj/Localizable.stringsdict",
+            name + ".xctest/Contents/Resources/es.lproj/AlondraDesign.strings",
+            name + ".xctest/Contents/Resources/es.lproj/AlondraDesign.stringsdict",
+        ],
+        cmd = "python3 $(location xcstrings_to_strings.py) en $(RULEDIR)/" + name + ".xctest/Contents/Resources/en.lproj/Localizable.strings $(SRCS) && " +
+              "python3 $(location xcstrings_to_strings.py) es $(RULEDIR)/" + name + ".xctest/Contents/Resources/es.lproj/Localizable.strings $(SRCS) && " +
+              "python3 $(location xcstrings_to_strings.py) es $(RULEDIR)/" + name + ".xctest/Contents/Resources/es.lproj/AlondraDesign.strings $(location //apple/Design:Resources/AlondraDesign.xcstrings)",
+        tools = ["xcstrings_to_strings.py"],
+    )
+    for name, _, _ in SUITES
+]
 
 # The Mac window's own screens, in English and Spanish, drawn the way the daemon serves them to the Mac (`client: mac`) and
 # captured through an NSHostingView, so a change to what the Mac shows is seen without launching it.
-swift_test(
-    name = "AlondraMacSnapshotTests",
-    timeout = "moderate",
-    copts = STRICT_SWIFT_CONCURRENCY_COPTS,
-    args = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"],
-    srcs = glob(["Tests/*.swift"]) + [
-        "//apple/Testing/Snapshots:Support/AssertAppSnapshot.swift",
-        "//apple/Testing/Fixtures:RequestedFormCard.swift",
-        "//apple/Testing/Fixtures:SpanishTestData.swift",
-        "//apple/Testing/Fixtures:SpecSheetFixtures.swift",
-    ],
-    data = glob(["Tests/__Snapshots__/**"], allow_empty = True) + [
-        "//apple:macOS/Resources/Localizable.xcstrings",
-        "//apple/Design:Resources/AlondraDesign.xcstrings",
-        "//fixtures/views:card_catalog",
-        "//fixtures/views:cards",
-        "//fixtures/views:delivery_captures",
-        "//fixtures/views:metrics",
-        "//fixtures/views:newer_daemon",
-        "//fixtures/views:pr_images",
-        ":localizations",
-    ],
-    env = {
-        "SNAPSHOT_ROOT": "apple/Testing/MacSnapshots/Tests/__Snapshots__",
-        "TZ": "UTC",
-    },
-    # IssueReporting resolves its reporter with dlsym; retain it under -dead_strip.
-    linkopts = ["-Wl,-export_dynamic"],
-    deps = [
-        "//apple:AlondraMacWorkspace",
-        "//apple/Contract:AlondraContract",
-        "//apple/Data/Feed:AlondraFeed",
-        "//apple/Data/Transport:AlondraTransport",
-        "//apple/Design:AlondraDesign",
-        "//apple/Features:AlondraFeatures",
-        "@swiftpkg_swift_composable_architecture//:ComposableArchitecture",
-        "@swiftpkg_swift_snapshot_testing//:SnapshotTesting",
-        "@swiftpkg_swift_issue_reporting//:IssueReportingTestSupport",
-    ],
-)
+[
+    swift_test(
+        name = name,
+        timeout = "moderate",
+        copts = STRICT_SWIFT_CONCURRENCY_COPTS,
+        args = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"],
+        srcs = SHARED + sources + [
+            "//apple/Testing/Snapshots:Support/AssertAppSnapshot.swift",
+            "//apple/Testing/Fixtures:FixtureEdits.swift",
+            "//apple/Testing/Fixtures:Fixtures.swift",
+            "//apple/Testing/Fixtures:Gate.swift",
+            "//apple/Testing/Fixtures:RequestedFormCard.swift",
+            "//apple/Testing/Fixtures:Responses.swift",
+            "//apple/Testing/Fixtures:SpanishTestData.swift",
+            "//apple/Testing/Fixtures:SpecMapGallery.swift",
+            "//apple/Testing/Fixtures:SpecMapMac.swift",
+            "//apple/Testing/Fixtures:SpecSheetFixtures.swift",
+        ],
+        data = baselines + [
+            "//apple:macOS/Resources/Localizable.xcstrings",
+            "//apple/Design:Resources/AlondraDesign.xcstrings",
+            "//fixtures/views:card_catalog",
+            "//fixtures/views:cards",
+            "//fixtures/views:delivery_captures",
+            "//fixtures/views:metrics",
+            "//fixtures/views:newer_daemon",
+            "//fixtures/views:pr_images",
+            ":" + name + "Localizations",
+        ],
+        env = {
+            "SNAPSHOT_ROOT": "apple/Testing/MacSnapshots/Tests/__Snapshots__",
+            "TZ": "UTC",
+        },
+        # IssueReporting resolves its reporter with dlsym; retain it under -dead_strip.
+        linkopts = ["-Wl,-export_dynamic"],
+        deps = [
+            "//apple:AlondraMacWorkspace",
+            "//apple/Contract:AlondraContract",
+            "//apple/Data/Feed:AlondraFeed",
+            "//apple/Data/Transport:AlondraTransport",
+            "//apple/Design:AlondraDesign",
+            "//apple/Features:AlondraFeatures",
+            "@swiftpkg_swift_composable_architecture//:ComposableArchitecture",
+            "@swiftpkg_swift_snapshot_testing//:SnapshotTesting",
+            "@swiftpkg_swift_issue_reporting//:IssueReportingTestSupport",
+        ],
+    )
+    for name, sources, baselines in SUITES
+]
 
 repo_tree()
-

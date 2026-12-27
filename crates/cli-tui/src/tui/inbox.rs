@@ -443,18 +443,20 @@ impl App {
             }
             alondra_view_model::Input::Unsupported => self.fail(super::view_render::update_to_use()),
             alondra_view_model::Input::None => {
-                let request = crate::client::Client::action_body(&epoch, &action.id, option_id.as_deref(), serde_json::json!({}));
+                let fields = self.fields_of(action);
+                let input = if fields.is_empty() { serde_json::json!({}) } else { serde_json::json!({ "fields": fields }) };
+                let request = crate::client::Client::action_body(&epoch, &action.id, option_id.as_deref(), input);
                 self.submit_view_request(request, Some(acting));
             }
         }
         Flow::Go
     }
 
-    /// What a request for a change is about: the node selected on the map, by its id and its title.
+    /// What a request for a change, or a command the map holds once, is about: the node selected on the map, by its id and its title.
     fn fields_of(&self, action: &alondra_view_model::Action) -> std::collections::BTreeMap<String, String> {
         use alondra_view_model::action_id::{ActionId, Verb};
         let asks = ActionId::parse(&action.id).is_ok_and(|id| id.verb == Verb::RequestedChange && id.extra.as_deref() == Some("ask"));
-        let Some(shell) = self.shell.as_ref().filter(|_| asks) else { return Default::default() };
+        let Some(shell) = self.shell.as_ref().filter(|_| asks || super::spec_map::on_selected(action)) else { return Default::default() };
         let Some(view) = self.card_view.as_ref().filter(|view| view.key == shell.key) else { return Default::default() };
         let node = shell.map(view).and_then(|map| shell.map.node(map));
         node.map(|node| [("element".to_owned(), node.id.clone()), ("title".to_owned(), node.title.clone())].into()).unwrap_or_default()

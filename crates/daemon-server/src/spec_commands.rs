@@ -54,6 +54,12 @@ struct Project<'a> {
     model: Model,
 }
 
+/// The handle a command is on: the one its action names, or that of the selected `element` for a
+/// command a large map holds once.
+pub(crate) fn target_of(target: &str, element: &str) -> String {
+    if target == alondra_view_model::SHORTENED_TARGET { handle(element) } else { target.to_owned() }
+}
+
 /// `op` is `add`, `rename`, `out` or `replace`; `target` the handle of the node it is on.
 pub(crate) fn run(specs_dir: &str, texts: &Texts, op: &str, target: &str, option: &str, title: &str) -> Result<Done, Refused> {
     let sources: Vec<(String, String)> = texts.iter().map(|(path, text)| (path.clone(), text.clone())).collect();

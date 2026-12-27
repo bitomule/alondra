@@ -836,6 +836,33 @@ impl App {
     }
 }
 
+/// An action of the whole map as it works on `node`: a large map holds the commands of the
+/// scenarios it shortened once, and they are on none of the other nodes.
+pub fn on_node(action: &alondra_view_model::Action, node: &alondra_view_model::MapNode) -> Option<alondra_view_model::Action> {
+    use alondra_view_model::{Link, LocalLink};
+    let mut action = action.clone();
+    if let Some(Link::Local { local: LocalLink::SpecEditor { path, line, .. } }) = &mut action.link
+        && path.is_empty()
+    {
+        let place = node.shortened.as_ref()?;
+        path.clone_from(&place.path);
+        *line = place.line;
+    } else if on_selected(&action) {
+        node.shortened.as_ref()?;
+        if let Some(confirm) = &mut action.confirm {
+            confirm.title = confirm.title.replace(alondra_view_model::SHORTENED_TITLE, &node.title);
+        }
+    }
+    Some(action)
+}
+
+/// Whether an action goes to the daemon for whichever node is selected.
+pub fn on_selected(action: &alondra_view_model::Action) -> bool {
+    use alondra_view_model::action_id::{ActionId, Verb};
+    ActionId::parse(&action.id).is_ok_and(|id| id.verb == Verb::SpecText
+        && id.extra.as_deref().and_then(|extra| extra.split_once('-')).is_some_and(|(_, target)| target == alondra_view_model::SHORTENED_TARGET))
+}
+
 /// The action that asks for a change (`ask`) or sends the ones waiting (`send`): a map's own, or the
 /// one a card without a map holds.
 pub fn map_action(view: &View, extra: &str) -> Option<alondra_view_model::Action> {

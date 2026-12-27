@@ -533,7 +533,7 @@ fn making_a_notice_changes_nothing_of_the_checkout() {
     Project::append(&project.root, "src/refunds.rs");
     commit(&project.root, "Change refunds");
     Project::append(&project.root, "src/invoices.rs");
-    let ran = || crate::spec_worktree::RAN.lock().unwrap().iter().filter(|(dir, _)| *dir == project.root).map(|(_, args)| args.clone()).collect::<Vec<_>>();
+    let ran = || crate::git_run::RAN.lock().unwrap().iter().filter(|(dir, _)| *dir == project.root).map(|(_, args)| args.clone()).collect::<Vec<_>>();
     let earlier = ran().len();
     let before = everything(&project.root);
     assert!(project.ask(NoticeEvent::Ran, None).notice.is_some());
