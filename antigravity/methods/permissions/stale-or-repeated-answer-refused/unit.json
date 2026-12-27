@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "01dfc688944d0358f5c4c51c86769720",
+      "fingerprint": "f37eb0f4d80e6e7fdb6d6205cee87c6d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "agent-host/BUILD.bazel",
-          "digest": "8da70e6ef2863063285e2ba216b47035"
+          "digest": "8444fa4bbd0509c34cb457a0bebd9a58"
         },
         {
           "role": "implementation",
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "agent-host/fake-agy-acp.mjs",
-          "digest": "ec3c9dd919af9dd18c2c1fa702d4beef"
+          "digest": "2db9f15b7b4fc8b56f9623cb20a44397"
         },
         {
           "role": "implementation",
@@ -69,7 +69,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/antigravity_fixtures.rs",
-          "digest": "d0cc7836b86f82a01c90be20c216b7bb"
+          "digest": "64b644d46810c394a7001621bbdfd63d"
         },
         {
           "role": "implementation",
@@ -99,7 +99,7 @@
         {
           "role": "implementation",
           "id": "crates/scenarios/src/checkpoint.rs",
-          "digest": "a6074e6e742cc9366df50fbe8601ed63"
+          "digest": "941052bd5f9f2f9c0f70af2b7202cffd"
         },
         {
           "role": "implementation",
@@ -134,9 +134,14 @@
         {
           "role": "test",
           "id": "agent-host/antigravity-session.test.mjs",
-          "digest": "6e793bd73cbc43a965d77492dab5f50b"
+          "digest": "54208670cfc00a871089589b70962075"
         }
       ]
+    },
+    {
+      "fingerprint": "01dfc688944d0358f5c4c51c86769720",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "5da910b21d7c0dc4307f7120daeb39b0",
@@ -445,11 +450,6 @@
     },
     {
       "fingerprint": "bc9fd2ddc3acf8c1bc2d87c7ad25d466",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "b1ed9f3277e131577c9f64a8b2ac560b",
       "verdict": "met",
       "evidence": []
     }

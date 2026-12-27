@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "4b2ff818b79562a0ee5afbc43994ae27",
+      "fingerprint": "0ce33fa87cc1bd05a6c95176a4bf5e55",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -94,7 +94,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/BUILD.bazel",
-          "digest": "a55acc34e738d5bf6d119ce8950b45e2"
+          "digest": "6d6e36ff09e08d642f883afddcb16175"
         },
         {
           "role": "implementation",
@@ -119,7 +119,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/BUILD.bazel",
-          "digest": "fbe23418084ef73d198f16543123b915"
+          "digest": "6156c946bbeb64379480dd24e386425d"
         },
         {
           "role": "implementation",
@@ -187,6 +187,11 @@
           "digest": "47622ada51e140b55733128aaf53ae01"
         }
       ]
+    },
+    {
+      "fingerprint": "4b2ff818b79562a0ee5afbc43994ae27",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "cfd80282163b997bb5023c160164ac8b",
