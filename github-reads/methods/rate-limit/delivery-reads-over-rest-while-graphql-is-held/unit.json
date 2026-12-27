@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "c037ccf5768dff34e783ba8dbe217115",
+      "fingerprint": "9b7c8ea9d7227f2661e85671e7448711",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -214,12 +214,12 @@
         {
           "role": "implementation",
           "id": "crates/scenarios/src/format.rs",
-          "digest": "a1ee07cd6f5d37e5d72996eac5b21067"
+          "digest": "ee2037d891aee700e21617150be25eca"
         },
         {
           "role": "implementation",
           "id": "crates/scenarios/src/runner.rs",
-          "digest": "76749998690c8f7d48f6fdfae0eb2ce8"
+          "digest": "cdd2ebd57c105ba94e05eaf3d5da7f97"
         },
         {
           "role": "implementation",
@@ -264,9 +264,14 @@
         {
           "role": "test",
           "id": "crates/scenarios/cases/a-delivery-with-a-pull-request-is-accepted-while-github-holds-graphql/scenario.toml",
-          "digest": "7959d95b2ce36e3dc5c780e6cff2a1e0"
+          "digest": "ad325e947ef30018308f03359c4c5267"
         }
       ]
+    },
+    {
+      "fingerprint": "c037ccf5768dff34e783ba8dbe217115",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "4b413af4ba85ef354f61938095cbd36b",
@@ -575,11 +580,6 @@
     },
     {
       "fingerprint": "fcefe4bd4b7bd0b4c28ba76fe94db38e",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "6176b6dc91a277a2433bd7491ddc06ba",
       "verdict": "met",
       "evidence": []
     }

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "7af6fd68b4a268d36911ad400f9f5b03",
+      "fingerprint": "d6590d227976d75eae076266530a082b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -144,12 +144,12 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/situation.rs",
-          "digest": "e4c807691b4a7eb572a4bcfca283681a"
+          "digest": "08d5984533f180010847784abadcf31b"
         },
         {
           "role": "implementation",
           "id": "crates/domain-model/src/slot.rs",
-          "digest": "61e8ab2734a9e6301dd87f9e28322a4f"
+          "digest": "a173aeef23f1c955635c732a8e713f36"
         },
         {
           "role": "implementation",
@@ -409,12 +409,12 @@
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/lib.rs",
-          "digest": "b87660ec496ef975a42cfd01855c08e6"
+          "digest": "f0ee703146ae5c6aa206ee5c3a287084"
         },
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/repository.rs",
-          "digest": "74bb681d1510a6e5884c17d811f5dd90"
+          "digest": "709acd1e76ee0f52e8bdbd3549f7cde4"
         },
         {
           "role": "implementation",
@@ -532,6 +532,11 @@
           "digest": "3def9678fc900fffc003bc5f5f33f3b7"
         }
       ]
+    },
+    {
+      "fingerprint": "7af6fd68b4a268d36911ad400f9f5b03",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "aeca13b50482a6e600c059103d91a206",
@@ -840,11 +845,6 @@
     },
     {
       "fingerprint": "a8c30691a6d8e581bb6a467f2e7e6c96",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "1f535e8069e76f8f497fa2e507aba7a3",
       "verdict": "met",
       "evidence": []
     }
