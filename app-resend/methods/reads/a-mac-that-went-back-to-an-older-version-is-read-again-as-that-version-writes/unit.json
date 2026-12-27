@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "8e11962f10a6174fb758ec0ea7efb479",
+      "fingerprint": "4fbf274837d6fdb153fa6f41c0295f26",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -204,7 +204,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/ViewsShipping/AppScene.swift",
-          "digest": "c00902e0adbf9b8bc2d40dc3beaa1f4a"
+          "digest": "f852081d240d87bd655024c05b45de67"
         },
         {
           "role": "implementation",
@@ -247,6 +247,11 @@
           "digest": "c8be9f2c873cf84032e68c92cc2ea53d"
         }
       ]
+    },
+    {
+      "fingerprint": "8e11962f10a6174fb758ec0ea7efb479",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d328f0787cfed7e76acf83667679a8d9",

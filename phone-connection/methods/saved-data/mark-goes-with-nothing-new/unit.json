@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b252c36024fb8127523361930ea7d9ed",
+      "fingerprint": "04ec447264c794bfd96dde62add56e92",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -169,7 +169,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/Tasks/TasksView.swift",
-          "digest": "558c83d2edd94ae501f7412e77682eb6"
+          "digest": "0bf58af0dbcf8d9d2019526cc7ea6282"
         },
         {
           "role": "implementation",
@@ -194,7 +194,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/ViewsShipping/AppScene.swift",
-          "digest": "c00902e0adbf9b8bc2d40dc3beaa1f4a"
+          "digest": "f852081d240d87bd655024c05b45de67"
         },
         {
           "role": "implementation",
@@ -232,6 +232,11 @@
           "digest": "5b683ef11dd1d301cac89de5ac4892e5"
         }
       ]
+    },
+    {
+      "fingerprint": "b252c36024fb8127523361930ea7d9ed",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "995b84a5f2e6f014cf717677bbf98f7a",
