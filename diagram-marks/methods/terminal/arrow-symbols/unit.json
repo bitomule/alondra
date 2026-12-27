@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0b8dca2b2357ebe9f5ab55774aa6352b",
+      "fingerprint": "e02c843b3994b3ae8ee97df1253a270d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -15,6 +15,11 @@
           "role": "implementation",
           "id": "apple/Design/Sources/Markdown/MermaidSpeech.swift",
           "digest": "d8f95dabf202fb6f10948411477e8fb4"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Mermaid/Snapshots/MermaidSnapshotTests.swift",
+          "digest": "a4d1a7b6c12422d060e569bbcdd7bd3b"
         },
         {
           "role": "implementation",
@@ -107,6 +112,11 @@
           "digest": "42f243e19b537bb7ea02aac1d61fbdbb"
         }
       ]
+    },
+    {
+      "fingerprint": "0b8dca2b2357ebe9f5ab55774aa6352b",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
