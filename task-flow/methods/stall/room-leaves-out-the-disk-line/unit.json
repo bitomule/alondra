@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "cac2c2e2ecad970314cbc118515b9f46",
+      "fingerprint": "7333ee4d590cf1c425e8f1ed2db1f97c",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-engine/src/domain_transport.rs",
-          "digest": "6cce413d28864e0801db7befc5911054"
+          "digest": "b0417a396e6f8d448c67e9df69f3746d"
         },
         {
           "role": "implementation",
@@ -79,7 +79,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/spec_checks.rs",
-          "digest": "0b0bb6d6b2ac587f77736a958663b09c"
+          "digest": "85770b555b5d3572db2689ca8c2bc686"
         },
         {
           "role": "implementation",
@@ -109,7 +109,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/command.rs",
-          "digest": "629cbb7b9ab2014e4278298da67218f7"
+          "digest": "79b21f2b5fc435add2a04f8b00e43077"
         },
         {
           "role": "implementation",
@@ -119,12 +119,12 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/lib.rs",
-          "digest": "3c954a0cfe2b5193b6d808d4207688d6"
+          "digest": "c257d86a7f4f342dd4554e932d99c6bf"
         },
         {
           "role": "implementation",
           "id": "crates/domain-model/src/model.rs",
-          "digest": "45233e1c3cbe4a5c6b8b903139d8da3b"
+          "digest": "ed95f634eca38b5180e1bdc06b104e64"
         },
         {
           "role": "implementation",
@@ -159,12 +159,12 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/specs.rs",
-          "digest": "81425b843333ea25e371829465e420ce"
+          "digest": "55ed5a17b143f085b5b4f2395d3bb1fe"
         },
         {
           "role": "implementation",
           "id": "crates/domain-model/src/stages.rs",
-          "digest": "f4ea0489c51b86fc394fe15cd8377e81"
+          "digest": "0408de1a30663735c4c17a4b8b802d7d"
         },
         {
           "role": "implementation",
@@ -204,7 +204,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules/spec_rules.rs",
-          "digest": "cf64d821bb1cc35cf75370a77f10b47f"
+          "digest": "85459665de03a0a8d3391e77fd7f2359"
         },
         {
           "role": "implementation",
@@ -214,7 +214,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules/validation_rules.rs",
-          "digest": "3a3b1629603f23241febfbccaa73ea26"
+          "digest": "eaacafe168912db739762da61802ac7f"
         },
         {
           "role": "implementation",
@@ -279,7 +279,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-kernel/src/domain_runtime.rs",
-          "digest": "6c218c6781f2f2ad9403e8cf0eaecd70"
+          "digest": "313ab167b44e9cc45f406ed83eb78257"
         },
         {
           "role": "implementation",
@@ -349,7 +349,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/codex_tests.rs",
-          "digest": "86ed7730247df7583982b5b7efd1492c"
+          "digest": "c86f07b009c7e3383f50dc863797e9c7"
         },
         {
           "role": "implementation",
@@ -389,7 +389,7 @@
         {
           "role": "implementation",
           "id": "crates/scenarios/cases/a-node-whose-plan-was-sent-back-is-reminded-while-the-disk-is-short/scenario.toml",
-          "digest": "c451245a917b3c251668ee71835fd941"
+          "digest": "5a9a424394d0b8e7934a640f54168b98"
         },
         {
           "role": "implementation",
@@ -404,7 +404,7 @@
         {
           "role": "implementation",
           "id": "crates/scenarios/cases/an-implementer-whose-ledger-holds-every-result-delivers-without-a-round/scenario.toml",
-          "digest": "f6efe990ee31c56865103b9a119206c0"
+          "digest": "d6f7540feb71ce0c9823db06efb05c00"
         },
         {
           "role": "implementation",
@@ -419,7 +419,7 @@
         {
           "role": "implementation",
           "id": "crates/scenarios/cases/spec-validation-by-a-new-agent-and-a-gate-no-cheat-passes/scenario.toml",
-          "digest": "b49a7ceebb898fea4424650980fbc0ea"
+          "digest": "f3ef04ed3ac548fa5d67d094af251120"
         },
         {
           "role": "implementation",
@@ -449,7 +449,7 @@
         {
           "role": "implementation",
           "id": "crates/system/src/probata_reading.rs",
-          "digest": "e4ab1246c3d2932d15acbd0173e33572"
+          "digest": "69a322d6d51a89e2ff7cdee97227dc13"
         },
         {
           "role": "implementation",
@@ -479,7 +479,7 @@
         {
           "role": "implementation",
           "id": "tools/sandbox/src/fake/native.rs",
-          "digest": "5cbdf689700dbe337bba5d74fd8d331a"
+          "digest": "5ff76201c6368a1672549f276e7b5423"
         },
         {
           "role": "implementation",
@@ -489,7 +489,7 @@
         {
           "role": "implementation",
           "id": "tools/sandbox/src/fake/work.rs",
-          "digest": "bd33d86083fffea94168f2f9e410f180"
+          "digest": "b457d771e70fabd75bd31303bcd73e0f"
         },
         {
           "role": "implementation",
@@ -504,7 +504,7 @@
         {
           "role": "implementation",
           "id": "tools/sandbox/src/journey/sdk/decisions.rs",
-          "digest": "500100aca0881a423c9802911957848b"
+          "digest": "595a9d51d0f6846a75a902b9b8ead2c5"
         },
         {
           "role": "implementation",
@@ -519,7 +519,7 @@
         {
           "role": "implementation",
           "id": "tools/sandbox/src/journey/validation.rs",
-          "digest": "c4c771dd14dcfdd35f9d1c15eedca9d0"
+          "digest": "69b54b7078d69b4d0c12efc708b04831"
         },
         {
           "role": "implementation",
@@ -544,9 +544,14 @@
         {
           "role": "test",
           "id": "crates/domain-rules/src/task_flow_tests.rs",
-          "digest": "8e635a3751a3b5fe5c11ea7bbfab99e8"
+          "digest": "929261535d35072d3a57f0553a7a6bfb"
         }
       ]
+    },
+    {
+      "fingerprint": "cac2c2e2ecad970314cbc118515b9f46",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "1ad42a640d6167540fd3b1bf402b6ddc",
@@ -855,11 +860,6 @@
     },
     {
       "fingerprint": "8c01b7e7e6587d53dc1dc2e8c1a6a1ea",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "ee9eac81f48265682c489ba4324e0963",
       "verdict": "met",
       "evidence": []
     }
