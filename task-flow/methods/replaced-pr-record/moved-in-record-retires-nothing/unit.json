@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "dd9c11c3b054b263eef04fbebec4380f",
+      "fingerprint": "4595abd1452a9d95e1efe1a9b6a1a8a4",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -409,12 +409,12 @@
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/lib.rs",
-          "digest": "31f277bae74869a22426961ce338f607"
+          "digest": "b87660ec496ef975a42cfd01855c08e6"
         },
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/repository.rs",
-          "digest": "cdfedc44e7ca1032d8d3eaf33eaa5418"
+          "digest": "74bb681d1510a6e5884c17d811f5dd90"
         },
         {
           "role": "implementation",
@@ -469,7 +469,7 @@
         {
           "role": "implementation",
           "id": "tools/sandbox/src/fake/orchestrator.rs",
-          "digest": "3cc5654b1a47f8dcc694c16c8e1bffcf"
+          "digest": "7646e0c95fcaf5089a721f15af4803c1"
         },
         {
           "role": "implementation",
@@ -532,6 +532,11 @@
           "digest": "9aba966de7e316af1248793d6f57c965"
         }
       ]
+    },
+    {
+      "fingerprint": "dd9c11c3b054b263eef04fbebec4380f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "31d816d4d45221c75d8748d057805eb1",
@@ -840,11 +845,6 @@
     },
     {
       "fingerprint": "fa875e9130a5cc40a51d3ce8e15fcc5a",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "afac69b6dd701e915b0f636849f4a476",
       "verdict": "met",
       "evidence": []
     }
