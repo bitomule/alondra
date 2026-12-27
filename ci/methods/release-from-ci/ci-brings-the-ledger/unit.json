@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e635e958cc3dcb8aab65a97b7f22abb2",
+      "fingerprint": "badd080606084bf19039a9dc90807bbe",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -15,6 +15,11 @@
           "role": "contract",
           "id": "specs/spec-engine/surface.txt",
           "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
+        {
+          "role": "implementation",
+          "id": ".bazelignore",
+          "digest": "49275260538825c42d606c6de166def6"
         },
         {
           "role": "implementation",
@@ -114,7 +119,7 @@
         {
           "role": "implementation",
           "id": "tools/tests/test_repo_tree_exclusions.py",
-          "digest": "a021f99ce4c1dcd2b2074349081315ce"
+          "digest": "76bdcaed75054bc38ef65b58245e11aa"
         },
         {
           "role": "meaning",
@@ -137,6 +142,11 @@
           "digest": "e27ce6b61a97f51c7a9f2f866d66a70d"
         }
       ]
+    },
+    {
+      "fingerprint": "e635e958cc3dcb8aab65a97b7f22abb2",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "c3661310872a7ff3de7ac1987ff48b21",
@@ -445,11 +455,6 @@
     },
     {
       "fingerprint": "1c0e287be6a96e547e323c90d6e4a043",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "07a04c4a3982cb170d416f845d3edbdd",
       "verdict": "met",
       "evidence": []
     }
