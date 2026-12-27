@@ -1,0 +1,195 @@
+{
+  "client": "tui",
+  "cursor": "<cursor>",
+  "data_epoch": "<data_epoch>",
+  "key": "request:00000000-0000-4000-8000-000000000006",
+  "protocol": 1,
+  "sections": [
+    {
+      "collapsed": false,
+      "id": "facts",
+      "items": [
+        {
+          "items": [
+            {
+              "label": "Estado",
+              "value": "Preparando sus tareas"
+            }
+          ],
+          "type": "facts"
+        }
+      ]
+    },
+    {
+      "collapsed": false,
+      "id": "tasks",
+      "items": [],
+      "title": "Tareas"
+    },
+    {
+      "collapsed": false,
+      "id": "body",
+      "items": [
+        {
+          "commentable": false,
+          "text": "Say how many rows it has",
+          "truncated": false,
+          "type": "markdown"
+        }
+      ]
+    },
+    {
+      "collapsed": false,
+      "id": "actions",
+      "items": [
+        {
+          "actions": [
+            {
+              "attachments": false,
+              "confirm": {
+                "button": "Retirar solicitud",
+                "message": "¿Retirar esta solicitud?",
+                "title": "Retirar solicitud"
+              },
+              "enabled": true,
+              "id": "withdraw:00000000-0000-4000-8000-000000000006@<revision>",
+              "input": {
+                "kind": "none"
+              },
+              "key": "x",
+              "label": "Retirar solicitud",
+              "presentation": "button",
+              "resolves_card": false,
+              "role": "risk",
+              "style": "destructive"
+            }
+          ],
+          "type": "actions"
+        }
+      ]
+    }
+  ],
+  "service": {
+    "capabilities": [
+      "account_presentation",
+      "model_selection",
+      "probata_map",
+      "provider_accounts",
+      "spec_fields",
+      "spec_map"
+    ],
+    "version": "<version>",
+    "views_protocol": {
+      "max": 1,
+      "min": 1
+    }
+  },
+  "status": {
+    "badge": 6,
+    "counts": [
+      {
+        "id": "inbox",
+        "label": "Bandeja",
+        "value": 6
+      },
+      {
+        "id": "tasks",
+        "label": "Tareas",
+        "value": 0
+      },
+      {
+        "id": "working",
+        "label": "trabajando",
+        "value": 0
+      },
+      {
+        "id": "needs_you",
+        "label": "en bandeja",
+        "value": 0
+      },
+      {
+        "id": "queued",
+        "label": "en cola",
+        "value": 0
+      }
+    ],
+    "gauges": [
+      {
+        "detail": "Default en su límite semanal · el trabajo nuevo sigue en las demás cuentas de Claude",
+        "id": "usage",
+        "label": "Claude",
+        "level": "warm",
+        "parts": [
+          {
+            "detail": "En su límite semanal · vuelve el jueves a las 13:20",
+            "group": "Claude",
+            "label": "Default",
+            "level": "hot",
+            "lines": [
+              "En su límite semanal · vuelve el jueves a las 13:20"
+            ],
+            "text": "sin margen",
+            "value": 0.0
+          },
+          {
+            "detail": "Le queda el 90 % de la semana",
+            "group": "Claude",
+            "label": "Work",
+            "level": "calm",
+            "lines": [
+              "Le queda el 90 % de la semana"
+            ],
+            "text": "con margen",
+            "value": 0.9
+          }
+        ],
+        "text": "Default sin margen",
+        "value": 0.8
+      },
+      {
+        "id": "memory",
+        "label": "RAM",
+        "level": "calm",
+        "text": "25%",
+        "value": 0.25
+      },
+      {
+        "id": "cpu",
+        "label": "CPU",
+        "level": "calm",
+        "text": "5%",
+        "value": 0.05
+      },
+      {
+        "id": "disk",
+        "label": "Disco",
+        "level": "calm",
+        "text": "550 GB libres",
+        "value": 0.5
+      }
+    ],
+    "orchestrator": {
+      "text": "inactivo",
+      "tone": "neutral"
+    },
+    "summary": "6 preguntas · 0 tareas trabajando",
+    "summary_parts": [
+      {
+        "count": 6,
+        "id": "questions",
+        "one": "{count} pregunta",
+        "other": "{count} preguntas"
+      },
+      {
+        "count": 0,
+        "id": "working",
+        "one": "{count} tarea trabajando",
+        "other": "{count} tareas trabajando"
+      }
+    ],
+    "version": "<version>"
+  },
+  "title": "Say how many rows it has",
+  "version": "<version>",
+  "view": "request"
+}

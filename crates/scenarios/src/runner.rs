@@ -471,7 +471,8 @@ async fn execute(
     if scenario.world.squash_merges {
         github.squash_on_merge();
     }
-    let seams = seams_of(&github, &pushes, &mac, launcher, backend, &leaks, user_home, reserved.try_clone().map_err(|e| invalid(&e))?);
+    let orchestrator = scenario.world.orchestrator.then(|| orchestrator_home(&config.home));
+    let seams = seams_of(&github, &pushes, &mac, launcher, backend, &leaks, user_home, reserved.try_clone().map_err(|e| invalid(&e))?, orchestrator);
     alondrad::scenario_phone::prepare(&config.home).map_err(|e| invalid(&format!("{e:#}")))?;
     let domain = crate::engine::open(&config.home).map_err(|e| invalid(&format!("{e:#}")))?;
     let daemon = assemble::start_over(&config, domain, seams).await.map_err(|e| invalid(&format!("{e:#}")))?;
@@ -568,7 +569,7 @@ fn make_checkout(user_home: &Path, repository: &str) -> Result<(), String> {
     std::fs::write(git.join("config"), format!("[remote \"origin\"]\n\turl = https://github.com/{repository}.git\n")).map_err(|e| e.to_string())
 }
 
-fn seams_of(github: &Arc<GithubWorld>, pushes: &RecordedPushes, mac: &CalmMac, launcher: Launcher, backend: Backend, leaks: &Arc<Mutex<Vec<String>>>, user_home: std::path::PathBuf, listener: std::net::TcpListener) -> Seams {
+fn seams_of(github: &Arc<GithubWorld>, pushes: &RecordedPushes, mac: &CalmMac, launcher: Launcher, backend: Backend, leaks: &Arc<Mutex<Vec<String>>>, user_home: std::path::PathBuf, listener: std::net::TcpListener, orchestrator: Option<std::path::PathBuf>) -> Seams {
     Seams {
         github: GithubSeams::of(github.clone()),
         push: Pushes::new(pushes.clone()),
@@ -583,6 +584,7 @@ fn seams_of(github: &Arc<GithubWorld>, pushes: &RecordedPushes, mac: &CalmMac, l
         own_cli: Some(crate::reports_cli::SCENARIO_CLI.into()),
         user_home,
         listener: Some(listener),
+        orchestrator,
     }
 }
 
@@ -608,6 +610,11 @@ async fn carry_out(context: &mut Context<'_>, index: usize, step: &Step) -> Resu
         return Err(ScenarioError::Leak(what.clone()));
     }
     Ok(())
+}
+
+/// Claude's own folder of a daemon that runs the orchestrator, with Alondra's plugins registered.
+fn orchestrator_home(home: &Path) -> std::path::PathBuf {
+    alondra_engine_orchestrator::domain_orchestrator::testing::registered_plugins(home)
 }
 
 /// The key file of the Antigravity account `key`, as saving it in Accounts writes it.
@@ -815,6 +822,12 @@ impl Context<'_> {
                 self.command(index, orchestrator(), Command::TitleRequest { request_id: request.clone().into(), title: title.clone() })?;
                 self.request = Some(request);
                 self.create_task(index, task, title, None, &[], None)?;
+            }
+            Step::NewRequest { text } => {
+                self.request = Some(self.new_request(index, text).await?);
+            }
+            Step::OrchestratorBroken { broken } => {
+                self.edge(index)?.orchestrator().mark(broken.then_some("fixture:exit-before-init"));
             }
             Step::Task { id, title, stack_on, after, continues } => {
                 self.command(index, Actor::System, Command::RegisterAgent { agent_id: agent_of(id).into(), name: id.clone(), at: 0 })?;
@@ -2029,7 +2042,7 @@ impl Context<'_> {
             Some((launcher, backend)) => (launcher, Backend::Given(Some(backend))),
             None => (Launcher::new(RefusingLauncher(self.leaks.clone())), Backend::Given(None)),
         };
-        let seams = seams_of(&self.github, &self.pushes, &self.mac, launcher, backend, &self.leaks, user_home_of(&self.config.home), self.reserved.try_clone().map_err(|e| Self::failed(index, e))?);
+        let seams = seams_of(&self.github, &self.pushes, &self.mac, launcher, backend, &self.leaks, user_home_of(&self.config.home), self.reserved.try_clone().map_err(|e| Self::failed(index, e))?, self.scenario.world.orchestrator.then(|| orchestrator_home(&self.config.home)));
         let domain = crate::engine::open(&self.config.home).map_err(|e| Self::failed(index, format!("{e:#}")))?;
         let daemon = assemble::start_over(&self.config, domain, seams).await.map_err(|e| Self::failed(index, format!("{e:#}")))?;
         if self.scenario.world.start_watch {
@@ -2120,6 +2133,10 @@ impl Context<'_> {
     }
 
     async fn view(&self, screen: &str, client: &str, lang: &str) -> Result<Value, ScenarioError> {
+        let screen = match &self.request {
+            Some(request) if screen == "request:last" => format!("request:{request}"),
+            _ => screen.to_owned(),
+        };
         let key = screen.replace(':', "%3A");
         let path = format!("/views/{key}?protocol={}&client={client}&lang={lang}", alondra_views::VIEWS_PROTOCOL);
         let response = self.phone.get(&path).await.map_err(|e| ScenarioError::Invalid(e.to_string()))?;
@@ -2555,6 +2572,13 @@ impl Context<'_> {
                 if rendered.contains(wanted.as_str()) != *present {
                     let verb = if *present { "shows" } else { "does not show" };
                     return Err(failed(format!("{screen} {verb} {wanted:?}"), rendered));
+                }
+            }
+            Expect::OrchestratorStarts { count } => {
+                let edge = self.claude.as_ref().ok_or_else(|| ScenarioError::Invalid("a case with Codex or Antigravity nodes plays no orchestrator".into()))?;
+                let started = edge.orchestrator().starts().len();
+                if started != *count {
+                    return Err(failed(format!("{count} batches of the orchestrator started"), format!("{started}")));
                 }
             }
             Expect::Answered { task, request, answer } => {

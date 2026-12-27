@@ -603,6 +603,7 @@ impl Executor {
         if self.domain.engine().account_wait().end() {
             log!("orchestrator resumes with {}", selection.account.wire_id());
             self.forget_failures(&mut runtime);
+            self.save(&runtime)?;
         }
         // Its messages wait while its program is being updated.
         if alondra_core::program_updates::held_providers(&self.home).contains(&selection.account.provider) { return Ok(()); }
