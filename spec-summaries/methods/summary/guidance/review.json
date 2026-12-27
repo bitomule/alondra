@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "c4dfaeee7a024c371ff8fa992d0b2202",
+      "fingerprint": "df080105d9cde78ad17c42bf88b76609",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "code",
           "id": "crates/cli-mcp/src/mcp.rs",
-          "digest": "9265cd378ff2272d533a01a999204d82"
+          "digest": "6a55d364c0215275896a2fbd75cc4e11"
         },
         {
           "role": "code",
@@ -54,7 +54,7 @@
         {
           "role": "code",
           "id": "plugin/skills/spec-design/SKILL.md#Designing the specs of a plan > 5. Write the summary the user reads",
-          "digest": "9c365da3541d47cd2cbe1a9527dcbd4d"
+          "digest": "ffa4bcae34cba7c91cb3a41ef4564843"
         },
         {
           "role": "code",
@@ -77,6 +77,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "c4dfaeee7a024c371ff8fa992d0b2202",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "1a36ef9a68d02b55035570e7364fd74b",
