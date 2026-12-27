@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6292f6707d127e1dff599fa0619fbfa9",
+      "fingerprint": "dd049359180e0bef6328bb4e0022438c",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -99,7 +99,7 @@
         {
           "role": "code",
           "id": "crates/scenarios/src/checkpoint.rs",
-          "digest": "941052bd5f9f2f9c0f70af2b7202cffd"
+          "digest": "a6074e6e742cc9366df50fbe8601ed63"
         },
         {
           "role": "code",
@@ -132,6 +132,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "6292f6707d127e1dff599fa0619fbfa9",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "774a6b37ddd09de5713cfcb865eb123e",
