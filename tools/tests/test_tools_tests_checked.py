@@ -139,26 +139,34 @@ class NoRealHostTest(unittest.TestCase):
             "//apple/Mermaid:AlondraMermaidSignposts",
         }
         self.assertEqual(sorted(removed & set(tests)), [])
-        self.assertEqual([target for target in tests if target.startswith("//tests/sandbox:")], [])
 
+    # spec: fake-hosts/real-hosts/the-tests-on-real-hosts-do-not-come-back [unit]
     def test_the_release_names_no_test_of_its_own(self):
         release = (ROOT / "deploy/brew/local-release.py").read_text()
         self.assertNotIn("RELEASE_ONLY_TESTS", release)
         calls = re.findall(r"bazel\('test'(.*)\)", release)
         self.assertGreater(len(calls), 0)
-        tested = [target for call in calls for target in quoted(call) if target.startswith("//")]
-        self.assertEqual(sorted(set(tested)), ["//deploy/brew/..."])
+        constants = dict(re.findall(r"^(\w+) = '([^']*)'", release, re.M))
+        arguments = [argument.strip() for call in calls for argument in call.split(",") if argument.strip()]
+        values = [constants.get(argument, argument.strip("'\"")) for argument in arguments]
+        self.assertEqual(sorted({value for value in values if value.startswith("//")}), ["//deploy/brew/...", "//tools:test_wrapper_test"])
 
+    # spec: fake-hosts/real-hosts/the-sandbox-journeys-are-tools [unit]
     def test_the_sandbox_journeys_are_executables_started_with_bazelisk_run(self):
         build = (ROOT / "tests/sandbox/BUILD.bazel").read_text()
         names = re.findall(r'sh_binary\(\s*name = "(\w+)"', build)
         self.assertEqual(sorted(names), ["allow_always", "demo_world", "doc_review", "journeys", "scenarios", "sdk_journey", "seed"])
         self.assertNotIn("sh_test", build)
+        tests = targets(Path(os.environ["ALL_TESTS"]).read_text())
+        self.assertEqual([target for target in tests if target.startswith("//tests/sandbox:")], [])
+        started = {}
         for path in ["Makefile", "docs/running-tests.md", "tools/sandbox/README.md"]:
-            self.assertNotIn("bazelisk test //tests/sandbox", (ROOT / path).read_text(), path)
+            started[path] = set(re.findall(r"bazelisk (\w+) //tests/sandbox:", (ROOT / path).read_text()))
+        self.assertEqual(started, {"Makefile": set(), "docs/running-tests.md": {"run"}, "tools/sandbox/README.md": {"run"}})
 
 
 class HostContract(unittest.TestCase):
+    # spec: fake-hosts/contract/the-contract-runs-on-every-change [unit]
     def test_the_contract_of_the_three_hosts_runs_real_and_fake_in_the_whole_repository(self):
         tests = {line.strip() for line in Path(os.environ["ALL_TESTS"]).read_text().splitlines() if line.strip()}
         manual = {line.strip() for line in Path(os.environ["MANUAL_TESTS"]).read_text().splitlines() if line.strip()}
@@ -173,6 +181,7 @@ class HostContract(unittest.TestCase):
         self.assertEqual(sorted(contract - tests), [])
         self.assertEqual(sorted(contract & manual), [])
 
+    # spec: fake-hosts/contract/every-fake-host-the-tests-start-is-one-the-contract-checks [unit]
     def test_only_the_models_the_contract_checks_play_a_claude_codex_or_antigravity_host(self):
         served = {}
         for path, text in rust_sources():
@@ -180,6 +189,7 @@ class HostContract(unittest.TestCase):
                 served.setdefault(kind, []).append(path)
         self.assertEqual({kind: sorted(paths) for kind, paths in served.items()}, {kind: sorted(paths) for kind, paths in SERVED_ONLY_IN.items()})
 
+    # spec: fake-hosts/contract/every-fake-host-the-tests-start-is-one-the-contract-checks [unit]
     def test_the_contract_drives_both_fake_claude_hosts_and_the_fixtures_delegate_to_the_checked_models(self):
         claude_contract = code_of((ROOT / "crates/provider-claude/src/host_contract/claude_tests.rs").read_text())
         self.assertIn("Batches::new()", claude_contract, "the contract does not drive the orchestrator's Claude host")
@@ -192,6 +202,7 @@ class HostContract(unittest.TestCase):
 
 
 class NoCaseLost(unittest.TestCase):
+    # spec: fake-hosts/real-hosts/no-case-of-the-removed-tests-is-lost [unit]
     def test_every_case_of_the_removed_targets_has_its_twin_in_a_target_of_the_whole_repository(self):
         tests = {line.strip() for line in Path(os.environ["ALL_TESTS"]).read_text().splitlines() if line.strip()}
         problems = []
@@ -204,14 +215,17 @@ class NoCaseLost(unittest.TestCase):
                 problems.append(f"{mapping}: {new_name!r} is not in the sources of {new_target}")
         self.assertEqual(problems, [])
 
+    # spec: fake-hosts/real-hosts/the-tests-on-real-hosts-do-not-come-back [unit]
     def test_the_removed_targets_are_no_test_of_the_repository(self):
         tests = {line.strip() for line in Path(os.environ["ALL_TESTS"]).read_text().splitlines() if line.strip()}
         self.assertEqual(sorted(REMOVED_TARGETS & tests), [])
 
+    # spec: fake-hosts/real-hosts/no-case-of-the-removed-tests-is-lost [unit]
     def test_each_old_case_is_listed_once(self):
         old = [(target, name) for _, target, name, _, _ in rows()]
         self.assertEqual(len(old), len(set(old)))
 
+    # spec: fake-hosts/real-hosts/no-case-of-the-removed-tests-is-lost [unit]
     def test_the_cases_listed_are_exactly_the_ones_the_removed_targets_ran(self):
         ran = [tuple(line.split("\t")) for line in (ROOT / "tools/tests/removed_cases.tsv").read_text().splitlines() if line.strip() and not line.startswith("#")]
         self.assertEqual(len(ran), 44)
