@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e00404c9a907ee1886388f55d4d5d0f0",
+      "fingerprint": "54d11d1a3ef10988acdb37f88fa7cc12",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -25,6 +25,11 @@
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/mcp_servers.rs",
           "digest": "7e80a57eb314ec7aa6bf77f34d5ac071"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/settings.rs",
+          "digest": "030bf78c1dd00683e2085e758a2a5f7a"
         },
         {
           "role": "implementation",
@@ -67,6 +72,11 @@
           "digest": "1b677b38c5e0fdfe463ebdcd1bb79bf2"
         }
       ]
+    },
+    {
+      "fingerprint": "e00404c9a907ee1886388f55d4d5d0f0",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ca5e0c24de58d2476eda7a39b102ca09",

@@ -2,10 +2,20 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b25769a1ac71f32352dce472e7963397",
+      "fingerprint": "14034c40be8d7cfdcf5911a1807a07f1",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/direct.rs",
+          "digest": "6b8879dce9e1e6b097b121abae7659d7"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/direct/pairing.rs",
+          "digest": "fc2b8593ae0b004b3577f607f6b04b6f"
+        },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/iroh_admission.rs",
@@ -15,6 +25,16 @@
           "role": "implementation",
           "id": "crates/daemon-server/src/iroh_endpoint.rs",
           "digest": "6d45eaface584cb697ca0435c165c203"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/iroh_terminals.rs",
+          "digest": "1524b0a3ab802e3880e4e6db2420d77e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/reachability.rs",
+          "digest": "5baae70fa323b717e4707dea4a3faa47"
         },
         {
           "role": "meaning",
@@ -37,6 +57,11 @@
           "digest": "e98ecc18c1156cd7528f38a4a44a5822"
         }
       ]
+    },
+    {
+      "fingerprint": "b25769a1ac71f32352dce472e7963397",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }

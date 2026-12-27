@@ -2,14 +2,19 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "224ad4d40b1928b78f3632602cc043b5",
+      "fingerprint": "a9753939c27d34cbf11b1bf3f92d4b1a",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
+          "id": "tests/sandbox/journeys.sh",
+          "digest": "950af2039e626d3447c4c76992236b05"
+        },
+        {
+          "role": "implementation",
           "id": "tools/tests/manual_tests.txt",
-          "digest": "38d53e18bfee05157252d80971df2d31"
+          "digest": "bbaf74129dcacb98f79db58ffaffe726"
         },
         {
           "role": "meaning",
@@ -29,9 +34,14 @@
         {
           "role": "test",
           "id": "tools/tests/test_tools_tests_checked.py",
-          "digest": "f5df46159f362c4e67798b5641eafd35"
+          "digest": "3b81b2914e2e72fc7a7d4f80b7dcb956"
         }
       ]
+    },
+    {
+      "fingerprint": "224ad4d40b1928b78f3632602cc043b5",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "58f3210d33c0ed7f480371a2c2f6c347",

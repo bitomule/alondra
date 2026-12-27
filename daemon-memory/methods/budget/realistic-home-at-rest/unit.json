@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f111a6020b672396cbbf4c3a1754c991",
+      "fingerprint": "5047e65213f37393656408f0d7cbff1b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -10,6 +10,11 @@
           "role": "implementation",
           "id": "crates/alondrad/src/measure_memory.rs",
           "digest": "f21db5ab138e532d020eee5c1be07d3c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/open_files.rs",
+          "digest": "4ee0b763d3b3dfdef1d6bc8f73e97d1f"
         },
         {
           "role": "implementation",
@@ -82,6 +87,11 @@
           "digest": "c6e9219670af4a52eb11aaf612172891"
         }
       ]
+    },
+    {
+      "fingerprint": "f111a6020b672396cbbf4c3a1754c991",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "cde4a8bab17c6c2478ccb68b862b2253",

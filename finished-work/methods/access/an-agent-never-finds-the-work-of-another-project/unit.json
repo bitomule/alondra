@@ -2,10 +2,15 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "04654140b7ef2e643185f004837f5cd9",
+      "fingerprint": "6b05cd8d4f5dbce8cb1da1213a1acb21",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/classify.rs",
+          "digest": "2fd3866d454e75feee0604ec0b681244"
+        },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/finished_work.rs",
@@ -42,6 +47,11 @@
           "digest": "7324c5a52e2c17c09ddf5e0a054ef529"
         }
       ]
+    },
+    {
+      "fingerprint": "04654140b7ef2e643185f004837f5cd9",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }

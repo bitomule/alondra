@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "eb844e6b350ebe86bdfa5ea057fcd0f7",
+      "fingerprint": "a1340d17b973cc474ab88e3b1ba3a11b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -20,6 +20,11 @@
           "role": "implementation",
           "id": "crates/core/src/metrics/finished_work.rs",
           "digest": "f0a30026ad1341eae04316790e16cca8"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/classify.rs",
+          "digest": "2fd3866d454e75feee0604ec0b681244"
         },
         {
           "role": "implementation",
@@ -62,6 +67,11 @@
           "digest": "7324c5a52e2c17c09ddf5e0a054ef529"
         }
       ]
+    },
+    {
+      "fingerprint": "eb844e6b350ebe86bdfa5ea057fcd0f7",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a904a1c2717ae16b426befd353af0412",

@@ -2,10 +2,15 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "afca9ab0e2e1b742e91bb297510267f0",
+      "fingerprint": "f582d46a7b2da3da56dd7ab597639bb1",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/classify.rs",
+          "digest": "2fd3866d454e75feee0604ec0b681244"
+        },
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/finished_work.rs",
@@ -42,6 +47,11 @@
           "digest": "e28b503acf70112bb6379d97048c9c66"
         }
       ]
+    },
+    {
+      "fingerprint": "afca9ab0e2e1b742e91bb297510267f0",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "8b6ecfc2a55c6d772d0d3d7b563c0091",

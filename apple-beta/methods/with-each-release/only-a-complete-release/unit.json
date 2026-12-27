@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a9556afdd36446ca036c94f9db2fe68e",
+      "fingerprint": "8d100699c9579821b8d88e3f77c46003",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "deploy/brew/local-release.py",
-          "digest": "4c622f1cb604d33e17e8ffa7bcc5a818"
+          "digest": "af93f2172d4d1bf7c6a16fd7bfe42f33"
         },
         {
           "role": "implementation",
@@ -54,9 +54,14 @@
         {
           "role": "test",
           "id": "deploy/brew/tests/test_ci_release.py",
-          "digest": "e27ce6b61a97f51c7a9f2f866d66a70d"
+          "digest": "b3e004da838bde7328562553b5077d5b"
         }
       ]
+    },
+    {
+      "fingerprint": "a9556afdd36446ca036c94f9db2fe68e",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "8910c0fc387cb4c4757189419fd31fef",

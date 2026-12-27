@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e147e19d7811d54b410d67bc0096e4fd",
+      "fingerprint": "dff5bf0cfe46a2e88f936db09af2da15",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -15,6 +15,11 @@
           "role": "implementation",
           "id": "apple/Features/Sources/Settings/ProgramsSettingsLine.swift",
           "digest": "e4a344a5cfd80c69584dc50a17eeeceb"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/alondrad/src/preflight.rs",
+          "digest": "734d2cefabb26a5be2a6e824a558a54e"
         },
         {
           "role": "implementation",
@@ -68,8 +73,18 @@
         },
         {
           "role": "implementation",
+          "id": "crates/daemon-server/src/legacy_home.rs",
+          "digest": "ac3b172e50441499c1e94f5c43d79f82"
+        },
+        {
+          "role": "implementation",
           "id": "crates/daemon-server/src/program_updates.rs",
           "digest": "81d404977ff48fcae80189f752ba74bc"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/start_guard.rs",
+          "digest": "58a6f503276b11e2ba670a1851fd46ab"
         },
         {
           "role": "implementation",
@@ -79,7 +94,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-orchestrator/src/domain_orchestrator.rs",
-          "digest": "485af938601e6c83dcf92f5b680021a6"
+          "digest": "26fbb207d2d15a250ab5f02cae1200c7"
         },
         {
           "role": "implementation",
@@ -109,7 +124,7 @@
         {
           "role": "implementation",
           "id": "crates/provider-codex/BUILD.bazel",
-          "digest": "60f06f0969d9d32c9533cf4b0602f96d"
+          "digest": "3b8c683495ea9feb8d9429a4cb9b33ef"
         },
         {
           "role": "implementation",
@@ -157,6 +172,11 @@
           "digest": "e1264f24483e41a6d58fa2353519cdfa"
         }
       ]
+    },
+    {
+      "fingerprint": "e147e19d7811d54b410d67bc0096e4fd",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f7a411731db92fda49c2bdb33c69c6ab",

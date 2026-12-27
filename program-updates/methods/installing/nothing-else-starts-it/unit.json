@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "11c0725b0edeead1e5216bd5bb3b538d",
+      "fingerprint": "c7e8abe20ec00a6c47d412fe17d0b59b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -15,6 +15,11 @@
           "role": "implementation",
           "id": "apple/Features/Sources/Settings/ProgramsSettingsLine.swift",
           "digest": "e4a344a5cfd80c69584dc50a17eeeceb"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/alondrad/src/preflight.rs",
+          "digest": "734d2cefabb26a5be2a6e824a558a54e"
         },
         {
           "role": "implementation",
@@ -68,8 +73,18 @@
         },
         {
           "role": "implementation",
+          "id": "crates/daemon-server/src/legacy_home.rs",
+          "digest": "ac3b172e50441499c1e94f5c43d79f82"
+        },
+        {
+          "role": "implementation",
           "id": "crates/daemon-server/src/program_updates.rs",
           "digest": "81d404977ff48fcae80189f752ba74bc"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/start_guard.rs",
+          "digest": "58a6f503276b11e2ba670a1851fd46ab"
         },
         {
           "role": "implementation",
@@ -79,7 +94,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-orchestrator/src/domain_orchestrator.rs",
-          "digest": "485af938601e6c83dcf92f5b680021a6"
+          "digest": "26fbb207d2d15a250ab5f02cae1200c7"
         },
         {
           "role": "implementation",
@@ -109,7 +124,7 @@
         {
           "role": "implementation",
           "id": "crates/provider-codex/BUILD.bazel",
-          "digest": "60f06f0969d9d32c9533cf4b0602f96d"
+          "digest": "3b8c683495ea9feb8d9429a4cb9b33ef"
         },
         {
           "role": "implementation",
@@ -154,7 +169,7 @@
         {
           "role": "test",
           "id": "crates/daemon-engine/src/accounts_tests.rs",
-          "digest": "bb1561c7827b66cede4adcc4e8d21a41"
+          "digest": "2eaf4c34c746679a496b7fdd4549a21d"
         },
         {
           "role": "test",
@@ -169,9 +184,14 @@
         {
           "role": "test",
           "id": "crates/engine-orchestrator/src/orchestrator_codex.rs",
-          "digest": "83eced2d73a6f78e76337d1cff6a52b2"
+          "digest": "907429e25eb8522aecf511fd963df8a1"
         }
       ]
+    },
+    {
+      "fingerprint": "11c0725b0edeead1e5216bd5bb3b538d",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "4c0a63cd792e264cea179db13841bcea",

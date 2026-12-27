@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "68e0f29cfe96533c5a36412d6c3438cc",
+      "fingerprint": "a35894dcf1fdfdce2af6ffd19677b164",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,32 +14,32 @@
         {
           "role": "implementation",
           "id": "agent-host/persistent-fake-claude.py",
-          "digest": "49ec2ccf721eb45b8b499465509a1c20"
+          "digest": "72bb51fabe32d8b5da28bac2b48e0c6b"
         },
         {
           "role": "implementation",
           "id": "crates/alondrad/BUILD.bazel",
-          "digest": "f9f4395679da03e565d53ede851b6201"
+          "digest": "ae09f655c415016c98119c506e30da8e"
         },
         {
           "role": "implementation",
           "id": "crates/domain-model/src/decisions.rs",
-          "digest": "f3240d984dd4616eeea186486191f93b"
+          "digest": "f848a0d0096a3a233813aa42c0ce4966"
         },
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/decision_tests.rs",
-          "digest": "7bc809bb113c646c1c244c0cb91302b8"
+          "digest": "06596aa353bb4f197fefc9c0375ed387"
         },
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/decisions.rs",
-          "digest": "01a18601daf1471146c51215beb039e8"
+          "digest": "668ef5850b7847432c1724ea63e0722e"
         },
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/tests.rs",
-          "digest": "16d0ea82e9e99b20f4e7cf284783fbc8"
+          "digest": "d5edf856ecee051d888f994592cc57df"
         },
         {
           "role": "implementation",
@@ -49,12 +49,12 @@
         {
           "role": "implementation",
           "id": "crates/provider-codex/src/agent.rs",
-          "digest": "a3e605aa7db123958e042dbd3a611199"
+          "digest": "3d1518622fe5f809d0743e8dbe108bb6"
         },
         {
           "role": "implementation",
           "id": "crates/provider-host/BUILD.bazel",
-          "digest": "6142a54b7f9184d80e90cd0d220ebf51"
+          "digest": "e4f339f707fcb9b3e29d6f31a695dc28"
         },
         {
           "role": "meaning",
@@ -77,6 +77,11 @@
           "digest": "54384e24a69b98124b0c2d1d58d3407c"
         }
       ]
+    },
+    {
+      "fingerprint": "68e0f29cfe96533c5a36412d6c3438cc",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a1ce9838882e44ecf5d4dbbda424be24",
@@ -385,11 +390,6 @@
     },
     {
       "fingerprint": "1f6974a2b317922a138675fd599107fe",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "c75514540bba2dd8b667c3e8a3d55aa9",
       "verdict": "met",
       "evidence": []
     }

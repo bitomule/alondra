@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "26e928f3648fe167712fcdf8f9e0ae12",
+      "fingerprint": "89c6c864ffb230bce9923033e0bd535b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -30,6 +30,11 @@
           "role": "implementation",
           "id": "crates/daemon-server/src/views/node_rows_tests.rs",
           "digest": "b31c55acba62a3258a2be1f139590085"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/workflow_state.rs",
+          "digest": "4519181fa372f134b85143b557576154"
         },
         {
           "role": "implementation",
@@ -97,6 +102,11 @@
           "digest": "7bd679b87bdcf58faf15b0bce4dbed8a"
         }
       ]
+    },
+    {
+      "fingerprint": "26e928f3648fe167712fcdf8f9e0ae12",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "7a7afecb8056ddbafe394d774e671a2c",
@@ -405,11 +415,6 @@
     },
     {
       "fingerprint": "5cef7719b78735abbeaae0056acef1b3",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "b21fd1d58a7b938f1f1c12c8031b93a1",
       "verdict": "met",
       "evidence": []
     }

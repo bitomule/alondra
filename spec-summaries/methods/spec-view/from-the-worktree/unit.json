@@ -2,19 +2,19 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9a9002e930231b8928ccdfcebf92c69d",
+      "fingerprint": "387ab1f2ac05508c8b9e9ae946e09261",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/daemon-server/Cargo.toml",
-          "digest": "3ff06c3dea76bb25748a2b8456ea896e"
+          "digest": "eb523ebcf2b3f23187303dfb054025a4"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/card_language.rs",
-          "digest": "34a38b3567377174498871d2a12086d1"
+          "digest": "88d784fc10a1dddfc2e1e448523365dd"
         },
         {
           "role": "implementation",
@@ -67,6 +67,11 @@
           "digest": "187c0c15a43cde5f58f60fd319d1f26d"
         }
       ]
+    },
+    {
+      "fingerprint": "9a9002e930231b8928ccdfcebf92c69d",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "453abf0acf142e3f6497a2574dc4ff94",
