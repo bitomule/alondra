@@ -2,19 +2,19 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6955705d767e154e25c14e0aaa177d7d",
+      "fingerprint": "194a7c8849db92da6057901bde9a3fc1",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "code",
           "id": "crates/cli-mcp/src/mcp.rs",
-          "digest": "6a55d364c0215275896a2fbd75cc4e11"
+          "digest": "2ea1410f8740a80e31960a28dca9e2b0"
         },
         {
           "role": "code",
           "id": "crates/daemon-server/Cargo.toml",
-          "digest": "11a43f0601f04b59dfc4c16cb901fe16"
+          "digest": "37d4be5b5907d366f2f36550937af13d"
         },
         {
           "role": "code",
@@ -24,7 +24,7 @@
         {
           "role": "code",
           "id": "crates/daemon-server/src/spec_views.rs",
-          "digest": "9d3e8631f9f9453233241e99e9d80483"
+          "digest": "ffe0cfdbf039ee793092b883e69adb0a"
         },
         {
           "role": "code",
@@ -39,12 +39,17 @@
         {
           "role": "code",
           "id": "crates/system/src/probata_reading.rs",
-          "digest": "e4ab1246c3d2932d15acbd0173e33572"
+          "digest": "69a322d6d51a89e2ff7cdee97227dc13"
         },
         {
           "role": "code",
           "id": "crates/views/src/spec_summary.rs",
           "digest": "d28a3d169d2034eb7eeb5da29ba79c96"
+        },
+        {
+          "role": "code",
+          "id": "plugin/skills/alondra/SKILL.md#Alondra > Cards",
+          "digest": "2eef598bd08159f7ab37cb805adc9ca9"
         },
         {
           "role": "code",
@@ -54,7 +59,7 @@
         {
           "role": "code",
           "id": "plugin/skills/spec-design/SKILL.md#Designing the specs of a plan > 5. Write the summary the user reads",
-          "digest": "ffa4bcae34cba7c91cb3a41ef4564843"
+          "digest": "9c365da3541d47cd2cbe1a9527dcbd4d"
         },
         {
           "role": "code",
@@ -77,6 +82,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "6955705d767e154e25c14e0aaa177d7d",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "9f3fa269ba704b4fa881c81f79b3d206",
