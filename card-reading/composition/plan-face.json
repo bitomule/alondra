@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "47d98d2f184c12aa467533fb497ab69c",
+      "fingerprint": "787709a282f9024a900ef664aa787f2b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -10,6 +10,11 @@
           "role": "child",
           "id": "card-reading/plan-face/face-says-the-plan",
           "digest": "c568b2ddb2609e8e626617306b59a3fdc43fa313cdb18b284e1ddaed95b82f86"
+        },
+        {
+          "role": "child",
+          "id": "card-reading/plan-face/face-says-the-summary",
+          "digest": "bae7498c165832afd70963591af3ed7687d2ca7a5850ac161139f28e72c66f17"
         },
         {
           "role": "child",
@@ -42,6 +47,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "47d98d2f184c12aa467533fb497ab69c",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d1941a057024ed285b8657f8b113526d",
