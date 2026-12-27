@@ -1102,7 +1102,7 @@ pub(crate) fn stacked_open(default: &str) -> (Home, Arc<DomainRuntime>, FakeGith
         authorization_id: "auth-down".into(), presentation_id: "d-down".into(), pr_id: "pr-down".into(),
         expected_head: head.clone(), method: MergeMethod::Squash, despite_pending_message: false,
     });
-    *github.default_base.lock().unwrap() = default.into();
+    *github.default_base.lock().unwrap() = Ok(default.into());
     github.open(8, &head, Checks::Passed);
     if let Some(Ok(child)) = github.statuses.lock().unwrap().get_mut(&8) { child.base = "parent-feature".into(); }
     (home, domain, github)

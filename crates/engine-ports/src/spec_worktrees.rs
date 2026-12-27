@@ -24,6 +24,18 @@ pub struct PersonJudgment {
 /// The files a write puts in a worktree, by path: their bytes, or `None` to remove them.
 pub type FileBytes = BTreeMap<String, Option<Vec<u8>>>;
 
+/// The folder the task's commits are read from: the worktree Alondra made for it, else the
+/// repository recorded where a worktree of it was stored, else the one above where they were.
+pub fn repository(ports: &crate::Registry, state: &DomainState, task: &TaskId) -> Option<PathBuf> {
+    let port = ports.spec_worktrees()?;
+    port.own(state, task)
+        .or_else(|| {
+            let stored = ports.port::<dyn crate::worktrees::Worktrees>()?;
+            state.tasks.get(task)?.worktrees.keys().find_map(|path| stored.stored(Path::new(path))?.repository.canonicalize().ok())
+        })
+        .or_else(|| port.repository(state, task))
+}
+
 pub trait SpecWorktrees: Send + Sync {
     /// The worktree Alondra made for the task, where its specs are proposed and written.
     fn own(&self, state: &DomainState, task: &TaskId) -> Option<PathBuf>;

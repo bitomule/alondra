@@ -13,11 +13,12 @@ use std::sync::Arc;
 const PUSHED: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const UNIT: &str = "specs/ledger/billing/suites/unit.toml";
 
-/// A worktree that only says it exists: reading a commit of it fails, and any other reading would reach a method that panics.
-struct OwnWorktree;
+/// A worktree that only says it exists, or that it was released: reading a commit of it fails, and any other reading would reach a method that panics.
+#[derive(Default)]
+struct OwnWorktree { released: bool }
 impl SpecWorktrees for OwnWorktree {
-    fn own(&self, _: &DomainState, _: &TaskId) -> Option<std::path::PathBuf> { Some("/worktree".into()) }
-    fn repository(&self, _: &DomainState, _: &TaskId) -> Option<std::path::PathBuf> { unimplemented!() }
+    fn own(&self, _: &DomainState, _: &TaskId) -> Option<std::path::PathBuf> { (!self.released).then(|| "/worktree".into()) }
+    fn repository(&self, _: &DomainState, _: &TaskId) -> Option<std::path::PathBuf> { Some("/repository".into()) }
     fn all(&self, _: &DomainState, _: &TaskId) -> Vec<std::path::PathBuf> { unimplemented!() }
     fn head(&self, _: &std::path::Path) -> Result<alondra_engine_ports::spec_worktrees::SpecSource, String> { unimplemented!() }
     fn base(&self, _: &std::path::Path) -> Result<alondra_engine_ports::spec_worktrees::SpecSource, String> { unimplemented!() }
@@ -45,7 +46,7 @@ fn conflicting(tag: &str) -> World {
     let (home, domain, github) = presented(tag, false);
     let github = Arc::new(github);
     let git = Arc::new(ScriptedRefresher::default());
-    domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree));
+    domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree::default()));
     domain.ports().provide::<dyn BranchRefresher>(git.clone());
     let remote = github.clone();
     git.after_publishing(move |refresh| report(&remote, &refresh.new_head, MergeState::Clean));
@@ -154,7 +155,7 @@ async fn an_accepted_pull_request_with_a_conflict_outside_derived_files_goes_bac
 async fn a_delivered_pull_request_the_user_has_not_decided_on_is_left_alone_and_the_node_is_told_nothing() {
     let (_home, domain, github) = presented("undecided", false);
     let world = World { _home, domain, github: Arc::new(github), git: Arc::new(ScriptedRefresher::default()) };
-    world.domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree));
+    world.domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree::default()));
     world.domain.ports().provide::<dyn BranchRefresher>(world.git.clone());
     world.git.plans(builds_pushed());
     report(&world.github, HEAD, MergeState::Conflicting);
@@ -164,6 +165,223 @@ async fn a_delivered_pull_request_the_user_has_not_decided_on_is_left_alone_and_
     assert_eq!(refresh_state(&world), None, "no branch update is recorded");
     assert!(feedback(&world.domain).is_empty() && told(&world.domain).is_empty(), "{:?}", told(&world.domain));
     assert!(world.github.merged.lock().unwrap().is_empty());
+}
+
+// spec: branch-update/delivered-pr/derived-conflict-can-be-accepted [unit]
+#[tokio::test]
+async fn the_user_can_accept_a_pull_request_whose_only_conflicts_are_derived_and_no_other_conflict() {
+    let conflicts = MergeVerdict::Blocked { blockers: vec![MergeBlocker::Conflicts] };
+    let elsewhere = Planned::NotDerived { conflicted: vec!["crates/billing/src/lib.rs".into()] };
+    for (tag, plan, expected) in [("derived", builds_pushed(), MergeVerdict::mergeable()), ("code", elsewhere, conflicts.clone())] {
+        let (_home, domain, github) = presented(tag, false);
+        let git = Arc::new(ScriptedRefresher::default());
+        domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree::default()));
+        domain.ports().provide::<dyn BranchRefresher>(git.clone());
+        git.plans(plan);
+        report(&github, HEAD, MergeState::Conflicting);
+        github.verdicts.lock().unwrap().insert(7, Ok(conflicts.clone()));
+        crate::domain_verdicts::refresh(&*domain, &github, true, &mut Default::default()).await.unwrap();
+        assert_eq!(domain.state().unwrap().merge_verdicts[&PrId::from("pr")].verdict, expected, "{tag}");
+        assert!(git.publications().is_empty(), "nothing is pushed before the user accepts");
+    }
+}
+
+/// What the user can do with `pr`, which GitHub says conflicts, when git answers each of `plans`, and
+/// what was asked of git.
+async fn accepting(domain: &DomainRuntime, github: &FakeGithub, pr: &str, plans: Vec<Planned>) -> (MergeVerdict, Vec<RefreshRequest>) {
+    accepting_in(OwnWorktree::default(), domain, github, pr, plans).await
+}
+
+async fn accepting_in(worktree: OwnWorktree, domain: &DomainRuntime, github: &FakeGithub, pr: &str, plans: Vec<Planned>) -> (MergeVerdict, Vec<RefreshRequest>) {
+    let git = Arc::new(ScriptedRefresher::default());
+    domain.ports().provide::<dyn SpecWorktrees>(Arc::new(worktree));
+    domain.ports().provide::<dyn BranchRefresher>(git.clone());
+    plans.into_iter().for_each(|planned| git.plans(planned));
+    let pr = domain.state().unwrap().pull_requests[&PrId::from(pr)].clone();
+    if let Some(Ok(status)) = github.statuses.lock().unwrap().get_mut(&pr.number) {
+        status.head_ref = "task".into();
+    }
+    github.verdicts.lock().unwrap().insert(pr.number, Ok(conflicts()));
+    let verdict = crate::domain_verdicts::read(domain, github, &pr).await.unwrap();
+    assert!(git.publications().is_empty(), "nothing is pushed before the user accepts");
+    (verdict, git.planned_requests())
+}
+
+fn conflicts() -> MergeVerdict {
+    MergeVerdict::Blocked { blockers: vec![MergeBlocker::Conflicts] }
+}
+
+fn targets(domain: &DomainRuntime, pr: &str, base: &str) {
+    let pr = domain.state().unwrap().pull_requests[&PrId::from(pr)].clone();
+    command(domain, Actor::System, &format!("{}-targets-{base}", pr.id), Command::ObservePrState { pr_id: pr.id, head: pr.head, base: base.into(), state: PrState::Open, merged_head: None });
+}
+
+/// Another pull request of task `t`, from `branch`, merged into `main`: the head it merged at.
+fn merged_sibling(domain: &DomainRuntime, branch: &str) -> String {
+    let merged = "9".repeat(40);
+    command(domain, Actor::Agent { agent_id: "a".into() }, "register-sibling", Command::RegisterPr {
+        task_id: "t".into(), pr_id: "sibling".into(), host: "github.com".into(), repository: "owner/repo".into(),
+        number: 9, head: merged.clone(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: Some(branch.into()), worktree: None
+    });
+    command(domain, Actor::System, "sibling-merged", Command::ObservePrState {
+        pr_id: "sibling".into(), head: merged.clone(), base: "main".into(), state: PrState::Merged, merged_head: Some(merged.clone()),
+    });
+    merged
+}
+
+// spec: branch-update/delivered-pr/conflict-merging-would-not-resolve-is-the-nodes [unit]
+#[tokio::test]
+async fn a_pull_request_into_another_branch_cannot_be_accepted_while_it_conflicts() {
+    let (_home, domain, github) = presented("release-button", false);
+    targets(&domain, "pr", "release");
+    let (verdict, asked) = accepting(&domain, &github, "pr", vec![builds_pushed()]).await;
+    assert_eq!((verdict, asked.len()), (conflicts(), 0));
+
+    let merged = merged_sibling(&domain, "parser");
+    let (verdict, asked) = accepting(&domain, &github, "pr", vec![Planned::NotStacked, builds_pushed()]).await;
+    assert_eq!(verdict, conflicts(), "another pull request of the task merged into main, and this branch does not carry it");
+    assert_eq!(asked.iter().map(|request| request.merged_below.clone()).collect::<Vec<_>>(), [vec![merged]]);
+}
+
+// spec: branch-update/delivered-pr/conflict-merging-would-not-resolve-is-the-nodes [unit]
+#[tokio::test]
+async fn a_pull_request_stacked_on_one_still_open_cannot_be_accepted_while_it_conflicts() {
+    let (_home, domain, github) = crate::domain_merges::tests::stacked_open("main");
+    let (verdict, asked) = accepting(&domain, &github, "pr-down", vec![builds_pushed()]).await;
+    assert_eq!((verdict, asked.len()), (conflicts(), 0));
+    targets(&domain, "pr-down", "main");
+    let (verdict, asked) = accepting(&domain, &github, "pr-down", vec![builds_pushed()]).await;
+    assert_eq!((verdict, asked.len()), (conflicts(), 0), "whatever branch it targets");
+}
+
+// spec: branch-update/delivered-pr/derived-conflict-can-be-accepted [unit]
+#[tokio::test]
+async fn a_pull_request_whose_base_just_merged_is_judged_by_its_replay_onto_the_default_branch() {
+    let elsewhere = Planned::NotDerived { conflicted: vec!["crates/billing/src/lib.rs".into()] };
+    for (plan, expected) in [(builds_pushed(), MergeVerdict::mergeable()), (elsewhere, conflicts())] {
+        let (_home, domain, github) = crate::domain_merges::tests::stacked("main");
+        let (verdict, asked) = accepting(&domain, &github, "pr-down", vec![plan]).await;
+        assert_eq!(verdict, expected);
+        assert_eq!(asked.iter().map(|request| (request.base.as_str(), request.merged_below.clone())).collect::<Vec<_>>(), [("main", vec![HEAD.to_owned()])]);
+    }
+}
+
+// spec: branch-update/delivered-pr/derived-conflict-can-be-accepted [unit]
+#[tokio::test]
+async fn a_pull_request_that_merging_moves_onto_the_default_branch_is_judged_there_when_nothing_is_left_to_replay() {
+    let elsewhere = Planned::NotDerived { conflicted: vec!["crates/billing/src/lib.rs".into()] };
+    for (plan, expected) in [(builds_pushed(), MergeVerdict::mergeable()), (Planned::UpToDate, MergeVerdict::mergeable()), (elsewhere, conflicts())] {
+        let (_home, domain, github) = crate::domain_merges::tests::stacked("main");
+        let (verdict, _) = accepting(&domain, &github, "pr-down", vec![Planned::NotStacked, plan.clone()]).await;
+        assert_eq!(verdict, expected, "stacked on another task's: {plan:?}");
+
+        let (_home, domain, github) = presented("built-on-a-sibling", false);
+        targets(&domain, "pr", "parser");
+        merged_sibling(&domain, "parser");
+        let (verdict, _) = accepting(&domain, &github, "pr", vec![Planned::NotStacked, plan.clone()]).await;
+        assert_eq!(verdict, expected, "built on its own task's: {plan:?}");
+    }
+}
+
+// spec: branch-update/delivered-pr/unusable-worktree-keeps-the-conflict [unit]
+#[tokio::test]
+async fn a_conflict_stays_while_the_tasks_worktree_has_changes_or_is_at_another_commit() {
+    use alondra_engine_ports::branch_refresh::{DIRTY_WORKTREE, WORKTREE_ELSEWHERE};
+    for unusable in [DIRTY_WORKTREE, WORKTREE_ELSEWHERE] {
+        let (_home, domain, github) = presented("unusable", false);
+        let (verdict, asked) = accepting(&domain, &github, "pr", vec![Planned::Unavailable(unusable.into())]).await;
+        assert_eq!((verdict, asked.iter().map(|request| request.released).collect::<Vec<_>>()), (conflicts(), vec![false]), "{unusable}");
+    }
+}
+
+// spec: branch-update/delivered-pr/unusable-worktree-keeps-the-conflict [unit]
+#[tokio::test]
+async fn a_conflict_stays_when_the_tasks_folder_is_gone_and_alondra_did_not_release_it() {
+    let (_home, domain, github) = presented("folder-gone", false);
+    let (verdict, asked) = accepting_in(OwnWorktree { released: true }, &domain, &github, "pr", vec![builds_pushed()]).await;
+    assert_eq!((verdict, asked.len()), (conflicts(), 0));
+}
+
+// spec: branch-update/delivered-pr/derived-conflict-can-be-accepted [unit]
+#[tokio::test]
+async fn a_released_folder_kept_outside_its_repository_is_judged_from_the_repository_recorded_there() {
+    let (home, domain, github) = presented("released-elsewhere", false);
+    let home = home.0.canonicalize().unwrap();
+    let (repository, storage, folder) = (home.join("app"), home.join("volume"), home.join("volume/app/refunds"));
+    alondra_engine_doubles::worktrees::repository(&repository);
+    std::fs::create_dir_all(storage.join("app")).unwrap();
+    let record = serde_json::json!({ "repository": repository, "root": { "path": storage, "volume_id": "test-volume" } });
+    std::fs::write(storage.join("app/.alondra-repository.json"), record.to_string()).unwrap();
+    alondra_engine_doubles::worktrees::make_worktree(&repository, &folder).unwrap();
+    let path = folder.to_str().unwrap().to_owned();
+    command(&domain, Actor::System, "worktree", Command::RecordTaskWorktree { task_id: "t".into(), path: path.clone(), origin: WorktreeOrigin::Task, branch: Some("refunds".into()) });
+    std::fs::remove_dir_all(&folder).unwrap();
+    command(&domain, Actor::System, "released", Command::ReleaseTaskWorktree { task_id: "t".into(), path, end: WorktreeEnd::ReleasedWhileIdle });
+
+    let (verdict, asked) = accepting_in(OwnWorktree { released: true }, &domain, &github, "pr", vec![builds_pushed()]).await;
+
+    assert_eq!(verdict, MergeVerdict::mergeable());
+    assert_eq!(asked.iter().map(|request| (request.worktree.clone(), request.released)).collect::<Vec<_>>(), [(repository, true)]);
+}
+
+// spec: branch-update/delivered-pr/unknown-default-branch-keeps-the-conflict [unit]
+#[tokio::test]
+async fn a_conflict_stays_when_the_default_branch_cannot_be_read() {
+    let (_home, domain, github) = presented("no-default", false);
+    *github.default_base.lock().unwrap() = Err("GitHub does not answer".into());
+    let (verdict, asked) = accepting(&domain, &github, "pr", vec![builds_pushed()]).await;
+    assert_eq!((verdict, asked.len()), (conflicts(), 0));
+}
+
+/// Moves pull request `pr` to another base while git is still telling which files conflict.
+struct MovesTheBase(Arc<DomainRuntime>);
+
+impl BranchRefresher for MovesTheBase {
+    fn plan(&self, request: &RefreshRequest) -> Planned {
+        command(&self.0, Actor::System, "base-moved", Command::ObservePrState {
+            pr_id: "pr".into(), head: request.head.clone(), base: "next".into(), state: PrState::Open, merged_head: None,
+        });
+        Planned::Unavailable("the worktree is elsewhere".into())
+    }
+
+    fn publish(&self, _: &RefreshRequest, _: &Refresh) -> Result<(), String> { unimplemented!() }
+    fn remote_head(&self, _: &std::path::Path, _: &str) -> Result<Option<String>, String> { unimplemented!() }
+    fn expired(&self, _: &std::path::Path, _: &str) -> Result<Owed, String> { unimplemented!() }
+}
+
+// spec: branch-update/delivered-pr/merge-answer-about-another-base-is-left-out [unit]
+#[tokio::test]
+async fn a_verdict_about_a_base_the_pull_request_no_longer_has_is_left_out() {
+    let (_home, domain, github) = presented("base-moves", false);
+    domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree::default()));
+    domain.ports().provide::<dyn BranchRefresher>(Arc::new(MovesTheBase(domain.clone())));
+    report(&github, HEAD, MergeState::Conflicting);
+    let before = domain.state().unwrap().merge_verdicts[&PrId::from("pr")].verdict.clone();
+    github.verdicts.lock().unwrap().insert(7, Ok(MergeVerdict::Blocked { blockers: vec![MergeBlocker::Conflicts] }));
+    crate::domain_verdicts::refresh(&*domain, &github, true, &mut Default::default()).await.unwrap();
+    let state = domain.state().unwrap();
+    assert_eq!(state.pull_requests[&PrId::from("pr")].base, "next");
+    assert_eq!(state.merge_verdicts[&PrId::from("pr")].verdict, before);
+}
+
+// spec: branch-update/delivered-pr/merge-answer-about-another-base-is-left-out [unit]
+#[tokio::test]
+async fn a_pull_request_whose_base_moves_is_asked_about_again_without_waiting_for_the_next_full_round() {
+    let (_home, domain, github) = presented("base-asked-again", false);
+    let answers = |verdict: MergeVerdict| { github.verdicts.lock().unwrap().insert(7, Ok(verdict)); };
+    let recorded = || domain.state().unwrap().merge_verdicts[&PrId::from("pr")].verdict.clone();
+    let conflicts = MergeVerdict::Blocked { blockers: vec![MergeBlocker::Conflicts] };
+    let mut rounds = Default::default();
+    answers(conflicts.clone());
+    crate::domain_verdicts::refresh(&*domain, &github, true, &mut rounds).await.unwrap();
+    answers(MergeVerdict::mergeable());
+    crate::domain_verdicts::refresh(&*domain, &github, false, &mut rounds).await.unwrap();
+    assert_eq!(recorded(), conflicts, "nothing changed, so nothing is asked");
+    command(&domain, Actor::System, "base-moved", Command::ObservePrState {
+        pr_id: "pr".into(), head: HEAD.into(), base: "next".into(), state: PrState::Open, merged_head: None,
+    });
+    crate::domain_verdicts::refresh(&*domain, &github, false, &mut rounds).await.unwrap();
+    assert_eq!(recorded(), MergeVerdict::mergeable());
 }
 
 // spec: branch-update/delivered-pr/restart-after-the-push [unit]
@@ -197,6 +415,59 @@ async fn a_planned_update_whose_pushed_head_github_reports_is_carried_and_settle
     assert!(world.git.planned_requests().is_empty(), "nothing is pushed again");
 }
 
+// spec: branch-update/delivered-pr/accepted-merges-without-the-node [unit]
+#[tokio::test]
+async fn an_update_github_does_not_report_yet_is_waited_for_and_never_dropped_nor_handed_back() {
+    let world = conflicting("lagging");
+    world.git.after_publishing(|_| {});
+    world.git.plans(builds_pushed());
+    let mut merger = now();
+    rounds(&world, &mut merger, 3).await;
+    assert_eq!(refresh_state(&world), Some(BranchRefreshState::Planned));
+    assert_eq!(feedback(&world.domain), Vec::<String>::new());
+    assert_eq!(world.git.planned_requests().len(), 1, "the update already pushed is not planned again");
+    assert!(!world.github.pushed.lock().unwrap().is_empty(), "what was read of the repository before the push is out of date");
+    report(&world.github, PUSHED, MergeState::Clean);
+    rounds(&world, &mut merger, 3).await;
+    assert_eq!(*world.github.merged.lock().unwrap(), vec![(7, PUSHED.to_owned(), MergeMethod::Squash)]);
+    assert_eq!(world.git.publications().len(), 1);
+    assert_eq!(feedback(&world.domain), Vec::<String>::new());
+}
+
+// spec: branch-update/delivered-pr/unanswered-remote-keeps-the-update [unit]
+#[tokio::test]
+async fn an_update_is_kept_while_the_remote_does_not_say_where_the_branch_is() {
+    let world = conflicting("silent-remote");
+    world.git.after_publishing(|_| {});
+    world.git.silences_the_remote();
+    world.git.plans(builds_pushed());
+    let mut merger = now();
+    rounds(&world, &mut merger, 3).await;
+    assert_eq!(refresh_state(&world), Some(BranchRefreshState::Planned));
+    assert_eq!(world.git.publications().len(), 1, "nothing is pushed again");
+    assert!(world.github.merged.lock().unwrap().is_empty() && feedback(&world.domain).is_empty());
+    report(&world.github, PUSHED, MergeState::Clean);
+    rounds(&world, &mut merger, 3).await;
+    assert_eq!(*world.github.merged.lock().unwrap(), vec![(7, PUSHED.to_owned(), MergeMethod::Squash)]);
+    assert_eq!(world.git.publications().len(), 1);
+}
+
+// spec: branch-update/delivered-pr/accepted-with-expired-goes-back-listing-them [unit]
+#[tokio::test]
+async fn an_update_settled_once_the_tasks_folder_is_released_still_says_what_expired() {
+    use alondra_engine_ports::github::PrMerger as _;
+    let world = conflicting("released");
+    world.domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree { released: true }));
+    let expired = Owed { judgments: vec!["billing.refunds/receipt-capture".into()], ..Default::default() };
+    world.git.expires(Ok(expired.clone()));
+    command(&world.domain, Actor::System, "plan", Command::RecordBranchRefresh { pr_id: "pr".into(), from_head: HEAD.into(), to_head: PUSHED.into() });
+    report(&world.github, PUSHED, MergeState::Clean);
+    let pr = world.domain.state().unwrap().pull_requests[&PrId::from("pr")].clone();
+    let status = world.github.status(&pr).await.unwrap();
+    let outcome = crate::branch_refresh_flow::bring_up_to_date(&*world.domain, &*world.github, &pr, &status).await.unwrap();
+    assert_eq!(outcome, alondra_engine_ports::branch_refresh::Outcome::Settled { head: PUSHED.into(), updated: true, owed: expired });
+}
+
 // spec: branch-update/delivered-pr/restart-before-the-push [unit]
 #[tokio::test]
 async fn a_restart_before_the_push_drops_the_update_and_goes_on_as_before() {
@@ -219,7 +490,7 @@ async fn a_pull_request_stacked_on_one_still_open_is_not_brought_up_to_date() {
     let (_home, domain, github) = crate::domain_merges::tests::stacked_open("main");
     let github = Arc::new(github);
     let git = Arc::new(ScriptedRefresher::default());
-    domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree));
+    domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree::default()));
     domain.ports().provide::<dyn BranchRefresher>(git.clone());
     git.plans(builds_pushed());
     if let Some(Ok(child)) = github.statuses.lock().unwrap().get_mut(&8) {
@@ -252,6 +523,51 @@ async fn an_update_another_caller_is_pushing_is_neither_dropped_nor_started_agai
     assert!(world.domain.ports().branch_update_claims().claim(&pr.id).is_some());
 }
 
+/// Whether the worktree of task `t` is kept for its pull request.
+fn keeps_folder(domain: &DomainRuntime) -> bool {
+    domain.ports().branch_update_claims().use_worktree(&domain.state().unwrap(), &"t".into())
+}
+
+/// Builds the update and notes whether the folder was kept meanwhile.
+struct NotesTheFolder { domain: Arc<DomainRuntime>, kept: std::sync::Mutex<Vec<bool>> }
+
+impl BranchRefresher for NotesTheFolder {
+    fn plan(&self, _: &RefreshRequest) -> Planned {
+        self.kept.lock().unwrap().push(keeps_folder(&self.domain));
+        builds_pushed()
+    }
+    fn publish(&self, _: &RefreshRequest, _: &Refresh) -> Result<(), String> {
+        self.kept.lock().unwrap().push(keeps_folder(&self.domain));
+        Ok(())
+    }
+    fn remote_head(&self, _: &std::path::Path, _: &str) -> Result<Option<String>, String> { Ok(Some(PUSHED.into())) }
+    fn expired(&self, _: &std::path::Path, _: &str) -> Result<Owed, String> { Ok(Owed::default()) }
+}
+
+// spec: task-close/idle-worktree-release/branch-update-keeps-folder [unit]
+#[tokio::test]
+async fn the_folder_is_kept_from_the_plan_of_an_update_until_github_reports_its_head() {
+    let world = conflicting("keeps-folder");
+    let git = Arc::new(NotesTheFolder { domain: world.domain.clone(), kept: Default::default() });
+    world.domain.ports().provide::<dyn BranchRefresher>(git.clone());
+    assert!(!keeps_folder(&world.domain));
+    let mut merger = now();
+
+    rounds(&world, &mut merger, 1).await;
+    assert_eq!(*git.kept.lock().unwrap(), [true, true], "while it is built and pushed");
+    assert!(keeps_folder(&world.domain), "pushed, and GitHub still reports the head before it");
+    rounds(&world, &mut now(), 1).await;
+    assert!(keeps_folder(&world.domain), "a restart does not let it go");
+
+    report(&world.github, PUSHED, MergeState::Clean);
+    rounds(&world, &mut merger, 1).await;
+    assert_eq!(refresh_state(&world), Some(BranchRefreshState::Pushed));
+    assert!(keeps_folder(&world.domain), "reported, and what the ledger lacks there is not read yet");
+    rounds(&world, &mut merger, 1).await;
+    assert_eq!(refresh_state(&world), Some(BranchRefreshState::Settled));
+    assert!(!keeps_folder(&world.domain));
+}
+
 // spec: branch-update/delivered-pr/other-base-goes-back-as-before [unit]
 #[tokio::test]
 async fn a_pull_request_that_does_not_target_the_default_branch_goes_back_as_before() {
@@ -276,7 +592,7 @@ fn restackable(planned: Planned) -> (Home, Arc<DomainRuntime>, Arc<FakeGithub>, 
     let (home, domain, github) = crate::domain_merges::tests::stacked("main");
     let github = Arc::new(github);
     let git = Arc::new(ScriptedRefresher::default());
-    domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree));
+    domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree::default()));
     domain.ports().provide::<dyn BranchRefresher>(git.clone());
     git.plans(planned);
     git.plans(Planned::NotStacked);
@@ -379,6 +695,8 @@ impl BranchRefresher for Restacking {
         Ok(())
     }
 
+    fn remote_head(&self, _: &std::path::Path, _: &str) -> Result<Option<String>, String> { unimplemented!() }
+
     fn expired(&self, _: &std::path::Path, _: &str) -> Result<Owed, String> {
         Ok(Owed::default())
     }
@@ -389,7 +707,7 @@ fn train(tag: &str, top: u64) -> (Home, Arc<DomainRuntime>, Arc<FakeGithub>, Arc
     let (home, domain, github) = presented(tag, false);
     let github = Arc::new(github);
     let git = Arc::new(Restacking { github: github.clone(), pushed: Default::default() });
-    domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree));
+    domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree::default()));
     domain.ports().provide::<dyn BranchRefresher>(git.clone());
     let mut targets = vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: HEAD.into() }];
     for number in 7..=top {

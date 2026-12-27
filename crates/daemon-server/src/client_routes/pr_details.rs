@@ -10,8 +10,8 @@ use alondra_domain_model::{
 use alondra_core::pr::Check;
 use alondra_view_model::{LiveCheck, LivePullRequest};
 use alondra_view_model::pr_images::{PrImage, Shown};
-use alondra_engine_ports::branch_refresh::{Planned, RefreshRequest};
-use alondra_engine_ports::github::GitHubImages;
+use alondra_engine_ports::github::{GhFailure, GitHubImages, PrFacts};
+use alondra_engine_ports::github_reads::afresh;
 use crate::views::observation::{Observation as ViewObservation, Metric};
 use serde::Serialize;
 use serde_json::Value;
@@ -61,19 +61,38 @@ impl PrView for FakePrView {
 
 struct PrViewObserver(Arc<dyn PrView>);
 
+impl PrViewObserver {
+    /// The facts in `view`, what GitHub answered for the pull request at `url`; asked over REST when
+    /// it is nothing.
+    async fn facts(&self, url: &str, view: Option<Value>) -> Result<PrFacts, GhFailure> {
+        let answer = match view {
+            Some(answer) => Some(answer),
+            None => self.0.view_over_rest(url).await,
+        };
+        let answer = answer.ok_or_else(|| match self.0.limited() {
+            Some(limit) => GhFailure::RateLimited(limit),
+            None => GhFailure::Unreadable("GitHub did not report the pull request".to_owned()),
+        })?;
+        alondra_engine_ports::github::pr_facts(&answer).map_err(GhFailure::Unreadable)
+    }
+}
+
 impl alondra_engine_ports::github::PrObserver for PrViewObserver {
     fn observe<'a>(&'a self, host: &'a str, repository: &'a str, number: u64) -> alondra_engine_ports::github::Observed<'a> {
         Box::pin(async move {
             let url = alondra_engine_ports::github::pr_url(host, repository, number);
-            let answer = match self.0.view(&url).await {
-                Some(answer) => Some(answer),
-                None => self.0.view_over_rest(&url).await,
-            };
-            let answer = answer.ok_or_else(|| match self.0.limited() {
-                Some(limit) => alondra_engine_ports::github::GhFailure::RateLimited(limit),
-                None => alondra_engine_ports::github::GhFailure::Unreadable("GitHub did not report the pull request".to_owned()),
-            })?;
-            alondra_engine_ports::github::pr_facts(&answer).map_err(alondra_engine_ports::github::GhFailure::Unreadable)
+            let view = self.0.view(&url).await;
+            self.facts(&url, view).await
+        })
+    }
+    fn observe_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> alondra_engine_ports::github::ObservedMany<'a> {
+        Box::pin(async move {
+            let mut observed = Vec::with_capacity(numbers.len());
+            for (number, view) in self.0.view_many(host, repository, numbers).await {
+                let url = alondra_engine_ports::github::pr_url(host, repository, number);
+                observed.push((number, self.facts(&url, view).await));
+            }
+            Ok(observed)
         })
     }
 }
@@ -181,6 +200,8 @@ struct Observation {
     accepted: u64,
     details: Option<Details>,
     images: Option<Images>,
+    /// The head and base whose conflicts are only in derived files, which Alondra resolves itself.
+    only_derived: Option<(String, String)>,
 }
 
 impl Observation {
@@ -197,8 +218,13 @@ impl Observation {
         Some(details)
     }
 
+    /// The details as the user sees them: a conflict only in derived files is not one for them.
     fn live(&self) -> Option<LivePullRequest> {
-        self.effective().map(Details::into_live)
+        let mut details = self.effective()?;
+        if self.only_derived.as_ref().is_some_and(|(head, base)| details.matches_revision(head, base)) {
+            details.conflicts = false;
+        }
+        Some(details.into_live())
     }
 }
 
@@ -209,6 +235,10 @@ struct Images {
     brought: Vec<PrImage>,
     retry: bool,
     read: u64,
+}
+
+fn is_missing(image: &PrImage) -> bool {
+    matches!(&image.shown, Shown::Unavailable { problem, .. } if problem.missing())
 }
 
 impl PrDetails {
@@ -253,20 +283,23 @@ impl PrDetails {
             let Some(body) = details.body.clone() else { return vec![] };
             (body, details.head_sha.clone().unwrap_or_else(|| pr.head.clone()), entry.accepted)
         };
-        self.bring_for(pr, &body, &head, read, github, home).await
+        self.bring_for(pr, &body, &head, read, github, home, false).await
     }
 
     /// The images of `body`, a description of `pr` at `head` read by request `read`, kept for the
     /// clients: a description read after the details shows in their place until they read it too.
-    async fn bring_for(&self, pr: &PullRequest, body: &str, head: &str, read: u64, github: &dyn GitHubImages, home: &std::path::Path) -> Vec<PrImage> {
+    /// With `missing_again`, an image that did not exist is looked for again: its branch may have it now.
+    #[allow(clippy::too_many_arguments)]
+    async fn bring_for(&self, pr: &PullRequest, body: &str, head: &str, read: u64, github: &dyn GitHubImages, home: &std::path::Path, missing_again: bool) -> Vec<PrImage> {
         let target = alondra_engine_ports::pr_images::Target { host: &pr.host, repository: &pr.repository, number: pr.number, head };
         let known: BTreeMap<String, Shown> = {
             let cache = self.cache.lock_or_recover("the pull request details");
             let images = cache.entries.get(&pr.id.0).and_then(|entry| entry.images.as_ref());
-            if let Some(images) = images.filter(|images| images.body == body && images.head == head && !images.retry && images.read >= read) {
+            if let Some(images) = images.filter(|images| images.body == body && images.head == head && !images.retry && images.read >= read && !(missing_again && images.brought.iter().any(is_missing))) {
                 return images.brought.clone();
             }
-            images.map(|images| alondra_engine_ports::pr_images::lasting(&target, &images.brought, images.head == head)).unwrap_or_default()
+            let brought: Vec<PrImage> = images.iter().flat_map(|images| &images.brought).filter(|image| !(missing_again && is_missing(image))).cloned().collect();
+            alondra_engine_ports::pr_images::lasting(&target, &brought, images.is_some_and(|images| images.head == head))
         };
         let brought = alondra_engine_ports::pr_images::bring(github, home, &target, body, &known).await;
         let mut cache = self.cache.lock_or_recover("the pull request details");
@@ -306,6 +339,15 @@ impl PrDetails {
             self.observation.add(Metric::PrVisibleUnchanged, 1);
         }
         true
+    }
+
+    /// Notes whether the conflicts of `pr` with its base are only in derived files.
+    fn note_derived_conflicts(&self, pr: &PullRequest, only_derived: bool) {
+        let mut cache = self.cache.lock_or_recover("the pull request details");
+        let Some(entry) = cache.entries.get_mut(&pr.id.0) else { return };
+        let before = entry.live();
+        entry.only_derived = only_derived.then(|| (pr.head.clone(), pr.base.clone()));
+        if entry.live() != before { cache.changes += 1; }
     }
 
     #[cfg(test)]
@@ -380,9 +422,7 @@ impl super::Client {
         let Some(body) = fresh.body else { return vec![] };
         let head = fresh.head_sha.unwrap_or_else(|| pr.head.clone());
         let github = self.pr_images();
-        self.details.bring_for(pr, &body, &head, read, &*github, &self.home).await.into_iter()
-            .filter(|image| matches!(&image.shown, Shown::Unavailable { problem, .. } if problem.missing()))
-            .collect()
+        self.details.bring_for(pr, &body, &head, read, &*github, &self.home, true).await.into_iter().filter(is_missing).collect()
     }
 
     /// Whether `pr` merges at `head`, asked up to `attempts` times while GitHub is still computing.
@@ -394,6 +434,12 @@ impl super::Client {
         {
             return Merge::Clean;
         }
+        self.ask_merge_state(pr, head, attempts, pause).await
+    }
+
+    /// `merge_state` without trusting an answer read before this call: a presentation counts only
+    /// what is read for it.
+    async fn ask_merge_state(&self, pr: &PullRequest, head: &str, attempts: usize, pause: Duration) -> Merge {
         let view = self.pr_view();
         let url = alondra_engine_ports::github::pr_url(&pr.host, &pr.repository, pr.number);
         for attempt in 0..attempts {
@@ -401,11 +447,14 @@ impl super::Client {
                 alondra_core::clock::sleep(pause).await;
             }
             let request = self.details.begin(&pr.id.0);
-            let Some(answer) = view.view(&url).await else { return Merge::Unknown };
+            let read = view.view(&url);
+            let answer = if attempt > 0 { afresh(read).await } else { read.await };
+            let Some(answer) = answer else { return Merge::Unknown };
             let details = parse(&pr.id.0, pr.number, &answer);
             if !details.matches_revision(head, &pr.base) { continue; }
             let merge = details.merge();
             if !self.details.complete(&pr.id.0, request, details) {
+                if merge == Merge::Unknown { continue; }
                 let Some(latest) = self.details.get(&pr.id.0).filter(|details| details.matches_revision(head, &pr.base)) else {
                     return Merge::Unknown;
                 };
@@ -435,16 +484,20 @@ impl super::Client {
             if *head != pr.head {
                 continue;
             }
-            if self.merge_state(pr, head, PRESENT_ATTEMPTS, PRESENT_PAUSE).await == Merge::Conflicts
-                && !self.conflicts_only_in_derived_files(&state, &pr.task_id, pr).await
-            {
+            let conflicts = self.ask_merge_state(pr, head, PRESENT_ATTEMPTS, PRESENT_PAUSE).await == Merge::Conflicts;
+            let only_derived = conflicts && self.conflicts_only_in_derived_files(pr).await;
+            self.details.note_derived_conflicts(pr, only_derived);
+            if conflicts && !only_derived {
                 return Err(conflicts_refusal(&state, task_id, pr));
             }
             let missing = self.missing_images(pr).await;
             if !missing.is_empty() {
                 return Err(DomainError::new("pr_images_missing", missing_images_text(pr, &missing)));
             }
-            if let Ok(verdict) = self.pr_merger().verdict(pr).await {
+            if let Ok(mut verdict) = self.pr_merger().verdict(pr).await {
+                if verdict.conflicts() && (only_derived || self.conflicts_only_in_derived_files(pr).await) {
+                    verdict = alondra_domain_model::MergeVerdict::mergeable();
+                }
                 let refusal = verdict_refusal(&state, task_id, pr, &verdict);
                 let _ = self.api.pull_requests.record_verdict(&*self.domain, pr, verdict);
                 if let Some(refusal) = refusal {
@@ -455,44 +508,28 @@ impl super::Client {
         Ok(())
     }
 
-    /// Whether the only files `pr` conflicts with its base in are derived: it is then delivered as the
-    /// node pushed it, and the merge queue brings it up to date once the user accepts it. Nothing is
-    /// pushed and nothing in the worktree or on the remote changes.
-    pub(crate) async fn conflicts_only_in_derived_files(&self, state: &alondra_domain_model::DomainState, task_id: &alondra_domain_model::TaskId, pr: &PullRequest) -> bool {
-        let Some(refresher) = self.domain.ports().branch_refresher() else { return false };
-        let Some(worktree) = self.domain.ports().spec_worktrees().and_then(|port| port.own(state, task_id)) else { return false };
+    /// Each delivered pull request whose conflicts merging would not resolve goes back to its node.
+    pub(crate) async fn hand_back_what_merging_leaves(&self) {
+        let only_derived = self.derived_only_conflicts().await;
+        hand_back_conflicts(&*self.domain, &self.details, &alondra_core::config::user_name(), &only_derived);
+    }
+
+    /// Whether merging `pr` resolves its conflicts, all in derived files: it is then delivered as the
+    /// node pushed it, and the merge queue brings it up to date once the user accepts it.
+    pub(crate) async fn conflicts_only_in_derived_files(&self, pr: &PullRequest) -> bool {
+        let (view, merger) = (self.pr_view(), self.pr_merger());
         let url = alondra_engine_ports::github::pr_url(&pr.host, &pr.repository, pr.number);
-        let Some(facts) = self.pr_view().view(&url).await.and_then(|answer| alondra_engine_ports::github::pr_facts(&answer).ok()) else { return false };
-        let Some(head_ref) = facts.identity.map(|identity| identity.head_ref).filter(|head_ref| !head_ref.is_empty()) else { return false };
-        let request = RefreshRequest { worktree, base: pr.base.clone(), head_ref, head: pr.head.clone(), method: state.branch_update, merged_below: vec![] };
-        match alondra_core::clock::timeout(REFRESH_LIMIT, alondra_core::clock::spawn_blocking(move || refresher.plan(&request))).await {
-            Ok(Ok(Planned::Ready(_))) => true,
-            Ok(Ok(Planned::NotDerived { conflicted })) => {
-                log!("{} conflicts with {} in files that are not derived: {}", pr.id, pr.base, conflicted.join(", "));
-                false
-            }
-            Ok(Ok(Planned::Unavailable(reason))) => {
-                log!("could not tell which files {} conflicts with {} in: {reason}", pr.id, pr.base);
-                false
-            }
-            Ok(Ok(Planned::UpToDate)) => {
-                log!("{} conflicts with {}, yet its branch already holds it", pr.id, pr.base);
-                false
-            }
-            Ok(Ok(Planned::NotStacked)) => {
-                log!("{} conflicts with {}, yet its branch is not stacked on what merged", pr.id, pr.base);
-                false
-            }
-            Ok(Err(_)) | Err(_) => {
-                log!("which files {} conflicts with {} in could not be read in time", pr.id, pr.base);
-                false
-            }
-        }
+        let branches = Box::pin(async move {
+            let facts = alondra_engine_ports::github::pr_facts(&view.view(&url).await?).ok()?;
+            let default = merger.default_branch(pr).await.ok()?;
+            Some(alondra_engine_ports::domain_api::RemoteBranches { head: facts.identity?.head_ref, default })
+        });
+        self.api.pull_requests.conflicts_only_in_derived_files(&*self.domain, pr, branches).await
     }
 
     /// The delivered pull requests the user has not accepted whose conflicts with their base are only
     /// in derived files: their conflict is not the node's, and they stay as the node pushed them.
-    pub(crate) async fn derived_only_conflicts(&self) -> std::collections::BTreeSet<alondra_domain_model::PrId> {
+    async fn derived_only_conflicts(&self) -> std::collections::BTreeSet<alondra_domain_model::PrId> {
         let mut only_derived = std::collections::BTreeSet::new();
         let state = self.domain.state();
         for pr in state.pull_requests.values().filter(|pr| pr.state == PrState::Open) {
@@ -505,7 +542,9 @@ impl super::Client {
             if acceptance.as_ref().is_some_and(|acceptance| acceptance.valid) || state.handed_back(presentation).is_some() || conflicts_sent(&state, pr) {
                 continue;
             }
-            if self.conflicts_only_in_derived_files(&state, &pr.task_id, pr).await {
+            let derived = self.conflicts_only_in_derived_files(pr).await;
+            self.details.note_derived_conflicts(pr, derived);
+            if derived {
                 only_derived.insert(pr.id.clone());
             }
         }
@@ -609,7 +648,7 @@ impl super::Client {
                 if attempt > 0 {
                     alondra_core::clock::sleep(HEAD_PAUSE).await;
                 }
-                let Some(facts) = view.view(&url).await.and_then(|answer| alondra_engine_ports::github::pr_facts(&answer).ok()) else { continue };
+                let Some(facts) = afresh(view.view(&url)).await.and_then(|answer| alondra_engine_ports::github::pr_facts(&answer).ok()) else { continue };
                 if let Err(error) = self.api.pull_requests.observe(&*self.domain, pr_id, &facts) {
                     log!("could not record what GitHub reports of {}: {error}", pr.id);
                     return;
@@ -623,7 +662,6 @@ impl super::Client {
 }
 
 const PRESENT_ATTEMPTS: usize = 3;
-const REFRESH_LIMIT: Duration = Duration::from_secs(300);
 const PRESENT_PAUSE: Duration = Duration::from_secs(2);
 const HEAD_ATTEMPTS: usize = 3;
 const HEAD_PAUSE: Duration = if cfg!(test) { Duration::ZERO } else { Duration::from_secs(2) };
@@ -634,7 +672,7 @@ const HEAD_PAUSE: Duration = if cfg!(test) { Duration::ZERO } else { Duration::f
 fn verdict_refusal(state: &alondra_domain_model::DomainState, task_id: &alondra_domain_model::TaskId, pr: &PullRequest, verdict: &alondra_domain_model::MergeVerdict) -> Option<DomainError> {
     use alondra_domain_model::{MergeBlocker, MergeVerdict};
     let MergeVerdict::Blocked { blockers } = verdict else { return None };
-    if blockers.contains(&MergeBlocker::Conflicts) {
+    if verdict.conflicts() {
         return Some(conflicts_refusal(state, task_id, pr));
     }
     let failing: Vec<&str> = blockers.iter().filter_map(|blocker| match blocker {
@@ -666,14 +704,8 @@ fn missing_images_text(pr: &PullRequest, missing: &[PrImage]) -> String {
 
 /// A presented PR that GitHub says conflicts goes back to its Agent with the words of the user's
 /// Resolve conflicts, once per head and without a card: the user only hears of it if the Agent
-/// asks.
-pub(crate) fn hand_back_conflicts(domain: &dyn alondra_engine_ports::Runtime, details: &PrDetails, name: &str) {
-    hand_back_conflicts_except(domain, details, name, &std::collections::BTreeSet::new());
-}
-
-/// `hand_back_conflicts` for every conflicting pull request but `except`, which Alondra is bringing
-/// up to date itself.
-pub(crate) fn hand_back_conflicts_except(domain: &dyn alondra_engine_ports::Runtime, details: &PrDetails, name: &str, except: &std::collections::BTreeSet<alondra_domain_model::PrId>) {
+/// asks. Those of `except` stay as they are: merging them resolves their conflicts.
+fn hand_back_conflicts(domain: &dyn alondra_engine_ports::Runtime, details: &PrDetails, name: &str, except: &std::collections::BTreeSet<alondra_domain_model::PrId>) {
     let state = domain.state();
     for pr_id in state.pull_requests.keys().filter(|pr_id| !except.contains(*pr_id)) {
         let state = domain.state();
@@ -791,26 +823,26 @@ mod tests {
         present(&domain, "first", "head1");
         let details = PrDetails::default();
         details.record("pr", Details { conflicts: false, ..Default::default() });
-        hand_back_conflicts(&domain, &details, "Ana");
+        hand_back_conflicts(&domain, &details, "Ana", &Default::default());
         assert!(conflicts_told(&domain).is_empty(), "a PR that merges cleanly stays with the user");
 
         details.record("pr", Details { conflicts: true, head_sha: Some("head1".into()), base_ref: Some("main".into()), ..Default::default() });
-        hand_back_conflicts(&domain, &details, "Ana");
-        hand_back_conflicts(&domain, &details, "Ana");
+        hand_back_conflicts(&domain, &details, "Ana", &Default::default());
+        hand_back_conflicts(&domain, &details, "Ana", &Default::default());
         let told = conflicts_told(&domain);
         assert_eq!(told.len(), 1, "once per head: {told:?}");
         assert!(told[0].1.starts_with("Ana asks you to resolve the conflicts of https://github.com/me/app/pull/7 with main"), "{}", told[0].1);
         assert!(domain.read().index().waiting().is_empty(), "no card for the user");
 
         present(&domain, "again", "head1");
-        hand_back_conflicts(&domain, &details, "Ana");
+        hand_back_conflicts(&domain, &details, "Ana", &Default::default());
         assert_eq!(conflicts_told(&domain).len(), 1, "presenting the same head again is not a new head");
 
         run(&domain, Actor::System, "observed", Command::ObservePrState { pr_id: "pr".into(), head: "head2".into(),
             base: "main".into(), state: PrState::Open, merged_head: None });
         present(&domain, "pushed", "head2");
         details.record("pr", Details { conflicts: true, head_sha: Some("head2".into()), base_ref: Some("main".into()), ..Default::default() });
-        hand_back_conflicts(&domain, &details, "Ana");
+        hand_back_conflicts(&domain, &details, "Ana", &Default::default());
         assert_eq!(conflicts_told(&domain).iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["first", "pushed"]);
     }
 
@@ -838,7 +870,7 @@ mod tests {
         present(&domain, "again", "head1");
         let details = PrDetails::default();
         details.record("pr", Details { conflicts: true, head_sha: Some("head1".into()), base_ref: Some("main".into()), ..Default::default() });
-        hand_back_conflicts(&domain, &details, "Ana");
+        hand_back_conflicts(&domain, &details, "Ana", &Default::default());
         assert_eq!(conflicts_told(&domain).iter().filter(|(id, _)| id == "again").count(), 1,
             "a real conflict at the same head still goes back");
     }
@@ -995,6 +1027,24 @@ mod tests {
             is_final: true, nothing_to_review: false,
             card: alondra_domain_model::CardSpec::delivery("Review", &targets, true), targets,
         }
+    }
+
+    #[tokio::test]
+    async fn a_conflict_only_in_derived_files_is_not_shown_while_the_head_and_the_base_stay() {
+        let (_home, client, pr) = foreground_fixture();
+        let conflicting = |base: &str| Details { conflicts: true, head_sha: Some(pr.head.clone()), base_ref: Some(base.into()), ..Default::default() };
+        client.details.record("pr-1", conflicting("main"));
+        assert!(client.details.live("pr-1").conflicts);
+        let version = client.details.version();
+        client.details.note_derived_conflicts(&pr, true);
+        assert!(!client.details.live("pr-1").conflicts);
+        assert_eq!(client.details.version(), version + 1, "the clients read the card again");
+        assert!(client.details.get("pr-1").unwrap().conflicts, "what GitHub said is kept as it was");
+        client.details.record("pr-1", conflicting("next"));
+        assert!(client.details.live("pr-1").conflicts, "nobody has told which files conflict with the new base");
+        client.details.record("pr-1", conflicting("main"));
+        client.details.note_derived_conflicts(&pr, false);
+        assert!(client.details.live("pr-1").conflicts);
     }
 
     #[tokio::test]
@@ -1300,6 +1350,47 @@ mod tests {
         assert_eq!(client.domain.state(), state);
     }
 
+    // spec: github-reads/delivery-reads/earlier-merge-answer-never-counts [unit]
+    #[tokio::test]
+    async fn freshness_recent_clean_read_before_a_presentation_does_not_hide_a_conflict() {
+        let (_home, client, pr) = foreground_fixture();
+        let clock = cache_clock(&client.details);
+        let source = std::sync::Arc::new(CacheView::new(Some("CONFLICTING")));
+        client.use_pr_view(source.clone());
+        cached_clean(&client, &pr);
+        clock.store(21_000, std::sync::atomic::Ordering::SeqCst);
+        let result = client.verify_presentation(&foreground_presentation(&pr)).await;
+        assert_eq!(result.unwrap_err().code, "pr_conflicts");
+        assert_eq!(source.metrics().0, 1, "the presentation asked GitHub instead of trusting the read of 20 s before");
+    }
+
+    /// GitHub is computing whether the PR merges at the first read, held until released, and says it
+    /// conflicts from then on.
+    #[derive(Default)]
+    struct ComputingThenConflicting { reads: std::sync::atomic::AtomicUsize, release: tokio::sync::Notify }
+    impl super::PrView for ComputingThenConflicting {
+        fn view<'a>(&'a self, _: &'a str) -> super::Viewed<'a> {
+            Box::pin(async move {
+                let first = self.reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0;
+                if first { self.release.notified().await; }
+                Some(json!({"state":"OPEN", "headRefOid":"a".repeat(40), "baseRefName":"main", "mergeable":if first { "UNKNOWN" } else { "CONFLICTING" }}))
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn freshness_an_older_clean_kept_while_github_computes_does_not_end_a_presentation_s_question() {
+        let (_home, client, pr) = foreground_fixture();
+        let source = std::sync::Arc::new(ComputingThenConflicting::default());
+        client.use_pr_view(source.clone());
+        let mut asking = Box::pin(client.ask_merge_state(&pr, &pr.head, 2, std::time::Duration::ZERO));
+        poll_pending(asking.as_mut());
+        client.details.refresh(&client.domain.state(), &CacheView::new(Some("MERGEABLE"))).await;
+        source.release.notify_one();
+        assert_eq!(asking.await, super::Merge::Conflicts);
+        assert!(client.details.get(&pr.id.0).unwrap().conflicts, "what the presentation read last is what stays");
+    }
+
     #[tokio::test]
     async fn freshness_successful_revalidation_renews_clean_and_next_read_is_cached() {
         let (_home, client, pr) = foreground_fixture();
@@ -1410,6 +1501,21 @@ mod tests {
         assert_eq!(client.details.get(&pr.id.0).unwrap(), newest);
         assert_eq!(newest.observed_at, Some(61_000));
         assert_eq!(client.domain.state(), state);
+    }
+
+    // spec: github-reads/delivery-reads/missing-image-looked-for-again [unit]
+    #[tokio::test]
+    async fn an_image_missing_from_another_branch_is_looked_for_again_when_the_pr_is_presented_again() {
+        use alondra_engine_ports::pr_images::fake::{FakeGitHub, PNG};
+        let (_home, client, pr) = foreground_fixture();
+        let view = std::sync::Arc::new(super::FakePrView::default());
+        view.answer(Some(json!({"body":"![shot](https://github.com/fixture/repo/blob/captures/shot.png)",
+            "headRefOid":pr.head, "baseRefName":"main", "state":"OPEN", "mergeable":"MERGEABLE"})));
+        client.use_pr_view(view);
+        client.use_pr_images(std::sync::Arc::new(FakeGitHub::with(&[("fixture/repo", "main", "shot.png", PNG)])));
+        assert_eq!(client.verify_presentation(&foreground_presentation(&pr)).await.unwrap_err().code, "pr_images_missing");
+        client.use_pr_images(std::sync::Arc::new(FakeGitHub::with(&[("fixture/repo", "captures", "shot.png", PNG)])));
+        assert_eq!(client.verify_presentation(&foreground_presentation(&pr)).await, Ok(()), "the branch has it now, at the same commit of the PR");
     }
 
     #[tokio::test]
@@ -1543,11 +1649,11 @@ mod tests {
         let details = PrDetails::default();
         for (head, base) in [("old-head", "release"), ("new-head", "main")] {
             details.record("pr", Details { conflicts: true, head_sha: Some(head.into()), base_ref: Some(base.into()), ..Default::default() });
-            hand_back_conflicts(&domain, &details, "User");
+            hand_back_conflicts(&domain, &details, "User", &Default::default());
             assert!(conflicts_told(&domain).is_empty(), "conflicts from a different head or base are not authority for feedback");
         }
         details.record("pr", Details { conflicts: true, head_sha: Some("new-head".into()), base_ref: Some("release".into()), ..Default::default() });
-        hand_back_conflicts(&domain, &details, "User");
+        hand_back_conflicts(&domain, &details, "User", &Default::default());
         assert_eq!(conflicts_told(&domain).len(), 1, "matching provider facts still hand conflicts back once");
     }
 

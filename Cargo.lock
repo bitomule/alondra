@@ -395,6 +395,7 @@ dependencies = [
  "alondra-engine-sdk",
  "alondra-engine-worktrees",
  "alondra-foundation",
+ "alondra-github-gh",
  "alondra-host",
  "alondra-provider-claude",
  "alondra-provider-codex",

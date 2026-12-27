@@ -858,3 +858,53 @@ fn the_hourly_line_counts_the_answers_that_cost_nothing_apart() {
     assert_eq!(crate::github_calls::hourly_line(&calls, 40),
         "GitHub calls in the last hour: 5 (PR watcher 4, merger 1), 36 more answered 304 at no cost; 40 pull requests followed, 0.1 calls per pull request");
 }
+
+/// A GitHub that notes what it is asked and never answers.
+#[derive(Default)]
+struct Unanswered(Mutex<BTreeSet<String>>);
+
+impl PrObserver for Unanswered {
+    fn observe<'a>(&'a self, _: &'a str, repository: &'a str, number: u64) -> Observed<'a> {
+        self.0.lock().unwrap().insert(format!("{repository}#{number}"));
+        Box::pin(std::future::pending())
+    }
+}
+
+impl alondra_engine_ports::github::Gh for Unanswered {
+    fn view<'a>(&'a self, _: &'a str) -> alondra_engine_ports::github::Read<'a, Option<Value>> {
+        Box::pin(std::future::pending())
+    }
+    fn branch_pr<'a>(&'a self, dir: &'a Path) -> alondra_engine_ports::github::Read<'a, Option<(String, String, u64)>> {
+        self.0.lock().unwrap().insert(dir.display().to_string());
+        Box::pin(std::future::pending())
+    }
+}
+
+/// A final delivery of a task with two worktrees asks for the pull request of each branch while it
+/// reads the registered one, without waiting for any of the answers.
+#[tokio::test]
+async fn a_final_delivery_looks_for_the_pull_request_of_every_branch_while_it_reads_the_registered_one() {
+    let (_fixture, domain) = open("branches-alongside");
+    registered(&domain);
+    let checkouts = [crate::test_support::Directory::new(), crate::test_support::Directory::new()];
+    for (checkout, branch) in checkouts.iter().zip(["one", "two"]) {
+        let path = alondra_engine_doubles::worktrees::testing::task_worktree(checkout, branch).display().to_string();
+        command(&domain, Actor::System, branch, Command::RecordTaskWorktree {
+            task_id: "t".into(), path, origin: WorktreeOrigin::Task, branch: Some(branch.into()),
+        });
+    }
+    let github = Arc::new(Unanswered::default());
+    let world = Arc::new(crate::github_world::GithubWorld::new());
+    let ports = alondra_engine_ports::github::GitHub { reads: github.clone(), ..alondra_engine_ports::github::GitHub::of(world) };
+    let task = TaskId::from("t");
+
+    tokio::select! {
+        biased;
+        _ = crate::domain_github::catch_up_task_using(&domain, &ports, &*github, &task, true) => panic!("GitHub never answers"),
+        () = settle() => {}
+    }
+
+    let worktrees = domain.state().unwrap().tasks[&task].worktrees.keys().cloned().collect::<Vec<_>>();
+    assert_eq!(worktrees.len(), 2);
+    assert_eq!(*github.0.lock().unwrap(), worktrees.into_iter().chain(["owner/repo#7".to_owned()]).collect::<BTreeSet<_>>());
+}

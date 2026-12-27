@@ -11,9 +11,11 @@ Feature: A task with no node to work holds no worktree without work of its own
   another program has locked, with its record as it was, and one where specs the user approved are
   still to be written. Commands a node
   handed to Alondra run in its worktree with no agent process: the folder stays while one of them
-  runs and until the node was told how they ended, because their output is kept in it. Each start
-  of the daemon applies the same rule to every waiting task. The daemon's log names every worktree
-  released, its task and why.
+  runs and until the node was told how they ended, because their output is kept in it. It stays
+  too while Alondra works on the task's pull request in it: from the moment an update of its branch
+  is recorded until GitHub reports the updated head, also across a restart of the daemon, and while
+  the tests that update left expired run. Each start of the daemon applies the same rule to every
+  waiting task. The daemon's log names every worktree released, its task and why.
 
   @id:made-when-node-starts @unit
   Scenario: A launch with no free slot makes no worktree until the task is admitted
@@ -144,6 +146,21 @@ Feature: A task with no node to work holds no worktree without work of its own
     When the command ends, the node is told its outcome, and "t1" waits again with no agent process
     Then the folder "repo/.claude/worktrees/t1" does not exist
     And the record of that worktree in "t1" reads "released while idle"
+
+  @id:branch-update-keeps-folder @unit
+  Scenario Outline: A worktree where Alondra is bringing a pull request up to date stays until it ends
+    Given open task "t1" that waits with no agent process, whose worktree "repo/.claude/worktrees/t1" holds no work of its own
+    And <work>
+    When Alondra looks for the worktrees of waiting tasks to release
+    Then the folder "repo/.claude/worktrees/t1" exists
+    And once <end> and Alondra looks again, the folder does not exist
+
+    Examples:
+      | work                                                                                                      | end                             |
+      | Alondra is building the update of the pull request of "t1" in that worktree                               | the update ended                |
+      | Alondra pushed the update of the pull request of "t1" and GitHub still reports the head before it         | GitHub reports the updated head |
+      | the daemon started again after it stopped between recording the update of the pull request and settling it | the update ended                |
+      | Alondra runs in that worktree the tests that the update of the pull request left expired                  | those tests ended               |
 
   @id:release-is-logged @unit
   Scenario: The log names each worktree released, its task and why

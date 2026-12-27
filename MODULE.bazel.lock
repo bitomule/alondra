@@ -748,7 +748,7 @@
         "bzlTransitiveDigest": "ZTuTMGHXcKATrDSE7hB0CKevHjt7HCvOfBKUDlZAgoo=",
         "usagesDigest": "lGxGW4vqyn1XM9VSXuhvfOtbBX5iB5fiioRfiXxAj24=",
         "recordedFileInputs": {
-          "@@//Cargo.lock": "24c025ad35c834c844312ca2ca89769b92adbaf885937501c123ef71e8ed048f",
+          "@@//Cargo.lock": "0b01b8715318a05802495e1ce6836054d3c227e7337a233450c69f1e979ddbd4",
           "@@//Cargo.toml": "7edf71be0244d2f04c9b94fb2f50fbc8e51269872688b7cf02c0a143701d4f73",
           "@@//crates/agent-application/Cargo.toml": "f5d4d38abc0b845ebca7e35604e97bfd27c649f978cc15f471434084376391b6",
           "@@//crates/agent-protocol/Cargo.toml": "125620e279bdef7b2ce0d2b3c57edcfd5296897a2ea47d3d4331f290adc3408b",
@@ -765,7 +765,7 @@
           "@@//crates/core/Cargo.toml": "b9572a4521916758d16cc3edbcf8039253379bb966c26765285dc9c59a6ccb3e",
           "@@//crates/daemon-engine-model/Cargo.toml": "f24f6513ee7c97a1c4d0c84da2714a1a6394875ce36c69a140a00b4e718fda2e",
           "@@//crates/daemon-engine/Cargo.toml": "0c5534c77df0069dc76fb1740d0068973686bbdb34a7cbb2dc466d18371943b0",
-          "@@//crates/daemon-server/Cargo.toml": "6e994a1e3794c41028af78b5b1c4ef7b60a600063f1fafc056df0ea6cc279095",
+          "@@//crates/daemon-server/Cargo.toml": "f15850d771f084429ecac1d39ff426da99d6a568f933cabb7c9b4119ef8dfdf5",
           "@@//crates/daemon-support/Cargo.toml": "70de21c708701727882d3e0767be01b0ca4a5c421abeee467603e02c06e7ed9c",
           "@@//crates/domain-model/Cargo.toml": "3c6b5169d89bbb5e27a2260d2b9dec8fd2dba4a3eee9ddd73379bad086c06158",
           "@@//crates/domain-rules/Cargo.toml": "dc21e675ef17b597fe52c553e8a23f36357e67550d3aa1fae50cc923b31c1a41",
