@@ -5,8 +5,8 @@
 //! server Alondra configured, and ends with the stream Alondra expects from a successful run. A run
 //! that wrote `fakes/orchestrator/ask.json` has the next batch ask the user that card once, then
 //! moves it to `asked.json`. A run whose batch holds the case of a stopped node settles it with the
-//! outcome `fakes/orchestrator/stall.json` holds, then moves that file to
-//! `stall-settled-<case>.json`; without the file it leaves the case unsettled. A batch resumes the
+//! outcome `fakes/orchestrator/stall.json` holds, or each of its list in turn, then moves that file
+//! to `stall-settled-<case>.json`; without the file it leaves the case unsettled. A batch resumes the
 //! conversation `--resume` names, and reports the size `fakes/orchestrator/tokens` holds.
 use std::{
     io::{BufRead, Write},
@@ -54,11 +54,15 @@ fn handle(fakes: &Fakes, args: &[String], prompt: &str) -> Result<Vec<(&'static 
     }
     let outcome = dir.join("stall.json");
     if let Some((case, task)) = stall_case(prompt).filter(|_| outcome.exists()) {
-        let call = json!({"case_id": case, "task_id": task, "outcome": serde_json::from_slice::<Value>(&std::fs::read(&outcome)?)?});
-        let reply = mcp::call(&program, &server_args, &[], &[("settle_stall", call.clone())])?.remove(0);
-        append(&dir.join("actions.jsonl"), &json!({"at": now_ms(), "tool": "settle_stall", "arguments": call, "refused": reply.refused, "text": reply.text}))?;
+        let tried = match serde_json::from_slice::<Value>(&std::fs::read(&outcome)?)? {
+            Value::Array(tried) => tried,
+            one => vec![one],
+        };
+        for outcome in tried {
+            let call = json!({"case_id": case, "task_id": task, "outcome": outcome});
+            made.extend(call_all(&dir, &program, &server_args, vec![("settle_stall", call)])?);
+        }
         std::fs::rename(&outcome, dir.join(format!("stall-settled-{case}.json")))?;
-        made.push(("settle_stall", call, reply));
     }
     for script in fakes.request_scripts()? {
         let handled = dir.join(format!("{}.handled", script.request_id));

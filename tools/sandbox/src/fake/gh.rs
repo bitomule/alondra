@@ -2,6 +2,8 @@
 //! The `gh` calls Alondra makes, answered from `fakes/github/prs.json`. A PR's head is its branch's tip
 //! in the sandbox's bare remote, so a push changes it as it does on GitHub.
 use std::collections::BTreeMap;
+use std::hash::Hasher as _;
+use std::io::Write as _;
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -56,6 +58,11 @@ pub struct Pr {
 pub const REPOSITORY: &str = "sandbox/repo";
 
 type Prs = BTreeMap<u64, Pr>;
+/// The checks each base branch requires, by branch.
+type Required = BTreeMap<String, Vec<String>>;
+
+/// The one ruleset the sandbox repository has: nobody may bypass what it requires.
+const RULESET: u64 = 1;
 
 impl Fakes {
     fn prs_path(&self) -> std::path::PathBuf {
@@ -84,6 +91,39 @@ impl Fakes {
             prs.insert(number, pr);
         }
         write_json(&self.prs_path(), &prs)
+    }
+
+    fn required_path(&self) -> std::path::PathBuf {
+        self.dir.join("github/required_checks.json")
+    }
+
+    fn required(&self) -> Result<Required> {
+        match std::fs::read(self.required_path()) {
+            Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Required::new()),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    /// Makes `branch` require `checks` to pass before a merge, or none of them when empty. Alondra
+    /// reads the rules of a branch again only once something changed in the repository.
+    pub fn require_checks(&self, branch: &str, checks: &[&str]) -> Result<()> {
+        let _lock = self.lock("gh")?;
+        let mut required = self.required()?;
+        required.insert(branch.into(), checks.iter().map(|check| check.to_string()).collect());
+        std::fs::create_dir_all(self.dir.join("github"))?;
+        write_json(&self.required_path(), &required)
+    }
+
+    /// The checks the base of `pr` requires that have not passed at its head.
+    fn unmet_checks(&self, pr: &Pr) -> Result<Vec<String>> {
+        let mut required = self.required()?.remove(&pr.base).unwrap_or_default();
+        let rollup = rollup(pr.checks);
+        required.retain(|name| {
+            let latest = rollup.as_array().into_iter().flatten().filter(|check| check["name"] == name.as_str()).next_back();
+            latest.is_none_or(|check| check["conclusion"] != "SUCCESS")
+        });
+        Ok(required)
     }
 
     /// The commit the remote branch of `pr` points at.
@@ -123,9 +163,9 @@ pub fn run(fakes: &Fakes, args: &[String]) -> Result<i32> {
         ["repo", "view", _, "--json", "defaultBranchRef"] => Ok(json!({"defaultBranchRef": {"name": "main"}}).to_string()),
         ["repo", "view", _, "--json", _] => Ok(json!({"mergeCommitAllowed": false, "squashMergeAllowed": true, "rebaseMergeAllowed": false}).to_string()),
         ["auth", "token", "--hostname", _] => Ok("sandbox".into()),
+        ["api", "graphql", "--hostname", _, "-f", query, "-f", _, "-f", _, "-F", number] if query.contains("{body}") => description(fakes, number),
         ["api", "graphql", ..] => Ok("false".into()),
-        ["api", "--hostname", _, "-H", accept, endpoint] => return api(fakes, accept, endpoint),
-        ["api", "--include", "--hostname", _, endpoint] => return branch_rules(endpoint),
+        ["api", "--include", "--hostname", _, request @ ..] => return rest(fakes, request),
         _ => Err(format!("the sandbox's gh does not know `gh {}`", args.join(" "))),
     };
     match answer {
@@ -138,6 +178,17 @@ pub fn run(fakes: &Fakes, args: &[String]) -> Result<i32> {
             Ok(1)
         }
     }
+}
+
+/// The description of a pull request, as a delivery reads it on its own.
+fn description(fakes: &Fakes, number: &str) -> Result<String, String> {
+    let pr = number.trim_start_matches("number=").parse().ok().and_then(|number| fakes.pr(number).ok().flatten());
+    let pr = pr.ok_or_else(|| format!("GraphQL: Could not resolve to a PullRequest with the {number}."))?;
+    Ok(json!({"data": {"repository": {"pullRequest": {"body": body(&pr)}}}}).to_string())
+}
+
+fn body(pr: &Pr) -> &str {
+    pr.body.as_deref().unwrap_or("Made by a scripted sandbox node.")
 }
 
 /// What `gh auth token` prints: the daemon reads it before every GitHub call, and the fake `gh`
@@ -170,8 +221,7 @@ fn read_together(fakes: &Fakes, query: &str, owner: &str, name: &str) -> Result<
         let Ok(number) = alias[1..].parse::<u64>() else { continue };
         let pr = fakes.pr(number)?.filter(|pr| pr.repository == repository);
         let value = match &pr {
-            Some(pr) => facts(fakes, pr, "state,headRefOid,baseRefOid,baseRefName,headRefName,statusCheckRollup,isDraft,url,title,body,additions,deletions,changedFiles,mergeable,mergeStateStatus,reviewDecision,viewerCanMergeAsAdmin,fullDatabaseId,id")
-                .map_err(anyhow::Error::msg)?,
+            Some(pr) => grouped(fakes, pr)?,
             None => {
                 errors.push(json!({"type": "NOT_FOUND", "path": ["repository", alias], "message": format!("Could not resolve to a PullRequest with the number of {number}.")}));
                 Value::Null
@@ -187,60 +237,166 @@ fn read_together(fakes: &Fakes, query: &str, owner: &str, name: &str) -> Result<
     Ok(0)
 }
 
-/// The REST calls that bring a description's images: a file of the remote at a commit, the
-/// repository, and the rendered description, which has no uploads in the sandbox.
-/// What GitHub answers `gh api --include` about the rules of the sandbox repository's branches:
-/// none apply, and none of the classic branch protection is set.
-fn branch_rules(endpoint: &str) -> Result<i32> {
-    let path = endpoint.split_once('?').map_or(endpoint, |(path, _)| path);
-    match path.strip_prefix(&format!("repos/{REPOSITORY}/")) {
-        Some(rest) if rest.starts_with("rules/branches/") => {
-            print!("HTTP/2.0 200 OK\r\n\r\n[]");
-            Ok(0)
+/// A pull request as the grouped read gives it: the checks hang from its last commit, and a
+/// commit no check reported on has none at all.
+fn grouped(fakes: &Fakes, pr: &Pr) -> Result<Value> {
+    let fields = "state,headRefOid,baseRefOid,baseRefName,headRefName,statusCheckRollup,isDraft,url,title,body,additions,deletions,changedFiles,mergeable,mergeStateStatus,reviewDecision,viewerCanMergeAsAdmin,fullDatabaseId,id";
+    let mut value = facts(fakes, pr, fields).map_err(anyhow::Error::msg)?;
+    let checks = value.as_object_mut().and_then(|pr| pr.remove("statusCheckRollup")).unwrap_or_default();
+    let rollup = match checks.as_array() {
+        Some(list) if !list.is_empty() => json!({"contexts": {"nodes": list}}),
+        _ => Value::Null,
+    };
+    value["commits"] = json!({"nodes": [{"commit": {"statusCheckRollup": rollup}}]});
+    Ok(value)
+}
+
+/// What GitHub answers one `gh api --include` GET: the status, the ETag when the path has one,
+/// and the body.
+struct Answer {
+    status: u16,
+    etag: Option<String>,
+    body: Vec<u8>,
+}
+
+impl Answer {
+    fn ok(body: impl Into<Vec<u8>>) -> Self {
+        Self { status: 200, etag: None, body: body.into() }
+    }
+
+    fn json(value: Value) -> Self {
+        Self::ok(value.to_string())
+    }
+
+    fn not_found() -> Self {
+        Self { status: 404, etag: None, body: json!({"message": "Not Found"}).to_string().into_bytes() }
+    }
+
+    /// The same answer with the ETag of its body, or 304 to a request that carries it.
+    fn conditional(mut self, known: Option<&str>) -> Self {
+        let etag = format!("\"{:016x}\"", digest(&self.body));
+        if known == Some(etag.as_str()) {
+            self.status = 304;
+            self.body.clear();
         }
-        _ => {
-            print!("HTTP/2.0 404 Not Found\r\n\r\n{}", json!({"message": "Not Found"}));
-            eprintln!("gh: Not Found (HTTP 404)");
-            Ok(1)
+        self.etag = Some(etag);
+        self
+    }
+
+    /// Prints it as `gh api --include` does, and gives the status `gh` exits with.
+    fn print(self) -> Result<i32> {
+        let reason = match self.status {
+            200 => "OK",
+            304 => "Not Modified",
+            _ => "Not Found",
+        };
+        let mut out = std::io::stdout().lock();
+        write!(out, "HTTP/2.0 {} {reason}\r\n", self.status)?;
+        if let Some(etag) = &self.etag {
+            write!(out, "ETag: {etag}\r\n")?;
         }
+        write!(out, "\r\n")?;
+        out.write_all(&self.body)?;
+        out.flush()?;
+        if self.status == 200 {
+            return Ok(0);
+        }
+        eprintln!("gh: {reason} (HTTP {})", self.status);
+        Ok(1)
     }
 }
 
-fn api(fakes: &Fakes, accept: &str, endpoint: &str) -> Result<i32> {
-    let not_found = || {
-        eprintln!("gh: Not Found (HTTP 404)");
-        Ok(1)
+fn digest(bytes: &[u8]) -> u64 {
+    let mut hasher = std::hash::DefaultHasher::new();
+    hasher.write(bytes);
+    hasher.finish()
+}
+
+/// `gh api --include --hostname <host> [-H <header>]... <endpoint>`.
+fn rest(fakes: &Fakes, request: &[&str]) -> Result<i32> {
+    let Some((endpoint, mut options)) = request.split_last().map(|(endpoint, options)| (*endpoint, options)) else {
+        bail!("gh api names no endpoint");
     };
+    let (mut accept, mut known) = ("", None);
+    while let ["-H", header, after @ ..] = options {
+        match header.split_once(": ") {
+            Some(("Accept", value)) => accept = value,
+            Some(("If-None-Match", value)) => known = Some(value),
+            _ => bail!("the sandbox's gh does not know the header {header:?}"),
+        }
+        options = after;
+    }
+    get(fakes, endpoint, accept, known)?.print()
+}
+
+/// The REST reads Alondra makes of the sandbox repository: what changed in it, the rules of its
+/// branches, and what brings a description's images.
+fn get(fakes: &Fakes, endpoint: &str, accept: &str, known: Option<&str>) -> Result<Answer> {
     let (path, query) = endpoint.split_once('?').unwrap_or((endpoint, ""));
-    let Some(rest) = path.strip_prefix(&format!("repos/{REPOSITORY}")) else { return not_found() };
-    if rest.is_empty() {
-        println!("{}", json!({"full_name": REPOSITORY}));
-        return Ok(0);
+    let Some(rest) = path.strip_prefix(&format!("repos/{REPOSITORY}")) else { return Ok(Answer::not_found()) };
+    let parts: Vec<&str> = rest.split('/').skip(1).collect();
+    Ok(match parts.as_slice() {
+        [] => Answer::json(json!({"full_name": REPOSITORY})),
+        ["pulls"] if query.split('&').any(|param| param == "state=open") => Answer::json(open_listing(fakes)?).conditional(known),
+        ["pulls", number] => match fakes.pr(number.parse().unwrap_or_default())? {
+            Some(_) => Answer::json(json!({"body_html": ""})),
+            None => Answer::not_found(),
+        },
+        ["commits", head, "check-runs"] => {
+            let runs = fakes.prs()?.values().find(|pr| fakes.head(pr).is_ok_and(|at| at == *head)).map_or_else(|| json!([]), |pr| rollup(pr.checks));
+            Answer::json(json!({"total_count": runs.as_array().map_or(0, Vec::len), "check_runs": runs})).conditional(known)
+        }
+        ["git", "ref", "heads", branch @ ..] => match git(&fakes.remote(), &["rev-parse", "--verify", &format!("refs/heads/{}", branch.join("/"))]) {
+            Ok(sha) => Answer::json(json!({"object": {"sha": sha}})).conditional(known),
+            Err(_) => Answer::not_found(),
+        },
+        ["rules", "branches", branch @ ..] => {
+            let checks = fakes.required()?.remove(&decoded(&branch.join("/"))).unwrap_or_default();
+            let checks: Vec<Value> = checks.iter().map(|check| json!({"context": check})).collect();
+            Answer::json(match checks.is_empty() {
+                true => json!([]),
+                false => json!([{"type": "required_status_checks", "ruleset_id": RULESET, "parameters": {"required_status_checks": checks}}]),
+            })
+        }
+        ["rulesets", id] if *id == RULESET.to_string() => Answer::json(json!({"id": RULESET, "name": "Required checks", "current_user_can_bypass": "never"})),
+        ["contents", file @ ..] => contents(fakes, &file.join("/"), query, accept)?,
+        _ => Answer::not_found(),
+    })
+}
+
+/// The most recently updated open pull request, alone, as `per_page=1` asks for it. Any change to
+/// an open one changes it. As on GitHub, a check that ends changes nothing here, and a push to
+/// any branch moves only the date of the repository it embeds.
+fn open_listing(fakes: &Fakes) -> Result<Value> {
+    let mut seen = String::new();
+    let mut latest = None;
+    for pr in fakes.prs()?.into_values().filter(|pr| pr.state == "OPEN") {
+        let head = fakes.head(&pr).unwrap_or_default();
+        seen.push_str(&serde_json::to_string(&Pr { checks: Checks::None, ..pr.clone() })?);
+        seen.push_str(&head);
+        latest = Some((pr, head));
     }
-    if let Some(number) = rest.strip_prefix("/pulls/") {
-        return match fakes.pr(number.parse().unwrap_or_default())? {
-            Some(_) => {
-                println!("{}", json!({"body_html": ""}));
-                Ok(0)
-            }
-            None => not_found(),
-        };
-    }
-    let Some(file) = rest.strip_prefix("/contents/") else { return not_found() };
+    let Some((pr, head)) = latest else { return Ok(json!([])) };
+    let pushed = git(&fakes.remote(), &["for-each-ref", "--format=%(objectname)", "refs/heads"])?;
+    Ok(json!([{
+        "number": pr.number, "state": "open", "updated_at": format!("{:016x}", digest(seen.as_bytes())),
+        "head": {"ref": pr.branch, "sha": head},
+        "base": {"ref": pr.base, "repo": {"full_name": pr.repository, "pushed_at": format!("{:016x}", digest(pushed.as_bytes()))}},
+    }]))
+}
+
+fn contents(fakes: &Fakes, file: &str, query: &str, accept: &str) -> Result<Answer> {
     let reference = query.strip_prefix("ref=").unwrap_or("HEAD");
     let object = format!("{}:{}", decoded(reference), decoded(file));
-    let Ok(size) = git(&fakes.remote(), &["cat-file", "-s", &object]) else { return not_found() };
+    let Ok(size) = git(&fakes.remote(), &["cat-file", "-s", &object]) else { return Ok(Answer::not_found()) };
     if git(&fakes.remote(), &["cat-file", "-t", &object]).ok().as_deref() != Some("blob") {
-        println!("[]");
-        return Ok(0);
+        return Ok(Answer::json(json!([])));
     }
     if accept.contains("raw") {
         let out = std::process::Command::new("git").arg("-C").arg(fakes.remote()).args(["cat-file", "blob", &object]).output()?;
-        std::io::Write::write_all(&mut std::io::stdout(), &out.stdout)?;
-        return Ok(0);
+        return Ok(Answer::ok(out.stdout));
     }
-    println!("{}", json!({"type": "file", "size": size.parse::<u64>().unwrap_or_default(), "path": decoded(file)}));
-    Ok(0)
+    Ok(Answer::json(json!({"type": "file", "size": size.parse::<u64>().unwrap_or_default(), "path": decoded(file)})))
 }
 
 fn decoded(text: &str) -> String {
@@ -273,9 +429,9 @@ fn found(fakes: &Fakes, url: &str) -> Result<Pr, String> {
     fakes.pr(number).map_err(|error| error.to_string())?.ok_or_else(|| format!("GraphQL: Could not resolve to a PullRequest with the number of {number}."))
 }
 
-fn facts(fakes: &Fakes, pr: &Pr, fields: &str) -> Result<Value, String> {
-    let head = fakes.head(pr).map_err(|error| error.to_string())?;
-    let rollup = match pr.checks {
+/// The checks GitHub reports on a head in the state `checks`.
+fn rollup(checks: Checks) -> Value {
+    let mut runs = match checks {
         Checks::None => json!([]),
         Checks::Success => json!([{"name": "build", "status": "COMPLETED", "conclusion": "SUCCESS"}]),
         Checks::Failure => json!([{"name": "build", "status": "COMPLETED", "conclusion": "FAILURE"}]),
@@ -294,6 +450,15 @@ fn facts(fakes: &Fakes, pr: &Pr, fields: &str) -> Result<Value, String> {
             {"name": "unit tests", "status": "IN_PROGRESS", "conclusion": "", "startedAt": "2026-10-27T10:01:00Z"},
         ]),
     };
+    for run in runs.as_array_mut().into_iter().flatten() {
+        run["__typename"] = json!("CheckRun");
+    }
+    runs
+}
+
+fn facts(fakes: &Fakes, pr: &Pr, fields: &str) -> Result<Value, String> {
+    let head = fakes.head(pr).map_err(|error| error.to_string())?;
+    let rollup = rollup(pr.checks);
     let remote = fakes.remote();
     let title = git(&remote, &["log", "-1", "--format=%s", &head]).unwrap_or_default();
     let (mut additions, mut deletions, mut files) = (0u64, 0u64, 0u64);
@@ -303,8 +468,10 @@ fn facts(fakes: &Fakes, pr: &Pr, fields: &str) -> Result<Value, String> {
         deletions += columns.next().and_then(|n| n.parse().ok()).unwrap_or(0);
         files += 1;
     }
+    let held = !fakes.unmet_checks(pr).map_err(|error| error.to_string())?.is_empty();
     let (mergeable, merge_state) = match (pr.state.as_str(), pr.checks) {
         ("OPEN", _) if pr.conflicts => ("CONFLICTING", "DIRTY"),
+        ("OPEN", _) if held => ("MERGEABLE", "BLOCKED"),
         ("OPEN", Checks::Failure | Checks::Mixed) => ("MERGEABLE", "UNSTABLE"),
         ("OPEN", Checks::Pending | Checks::Running) => ("MERGEABLE", "BLOCKED"),
         ("OPEN", _) if pr.draft => ("MERGEABLE", "DRAFT"),
@@ -316,7 +483,7 @@ fn facts(fakes: &Fakes, pr: &Pr, fields: &str) -> Result<Value, String> {
     let all = json!({
         "state": pr.state, "headRefOid": head, "baseRefOid": base_head.trim(), "baseRefName": pr.base, "headRefName": pr.branch, "statusCheckRollup": rollup,
         "isDraft": pr.draft, "url": format!("https://github.com/{}/pull/{}", pr.repository, pr.number),
-        "title": title, "body": pr.body.as_deref().unwrap_or("Made by a scripted sandbox node."), "additions": additions, "deletions": deletions,
+        "title": title, "body": body(pr), "additions": additions, "deletions": deletions,
         "changedFiles": files, "mergeable": mergeable, "mergeStateStatus": merge_state,
         "reviewDecision": if pr.review_required { "REVIEW_REQUIRED" } else { "" }, "viewerCanMergeAsAdmin": pr.admin_may_merge, "fullDatabaseId":(1_000_000 + pr.number).to_string(), "id": format!("PR_sandbox_{}", pr.number),
     });
@@ -372,6 +539,9 @@ fn merge(fakes: &Fakes, url: &str, method: &str, head: &str) -> Result<String, S
                 let current = fakes.head(pr).map_err(|error| error.to_string())?;
                 if current != head {
                     return Err(format!("Head branch was modified. Review and try the merge again. ({current} is not {head})"));
+                }
+                if let Some(check) = fakes.unmet_checks(pr).map_err(|error| error.to_string())?.first() {
+                    return Err(format!("GraphQL: Required status check \"{check}\" has not passed. (mergePullRequest)"));
                 }
                 pr.state = "MERGED".into();
                 pr.merged = Some((method.trim_start_matches("--").into(), head.into()));
@@ -429,6 +599,57 @@ mod tests {
 
     fn gh(fakes: &Fakes, words: &[&str]) -> i32 {
         run(fakes, &words.iter().map(|word| word.to_string()).collect::<Vec<_>>()).unwrap()
+    }
+
+    /// A sandbox whose PR 1 merges branch `work` into `main`, with `build` in the state `checks`.
+    fn opened(checks: Checks) -> (tempfile::TempDir, Fakes) {
+        let sandbox = tempfile::tempdir().unwrap();
+        std::fs::create_dir(sandbox.path().join("fakes")).unwrap();
+        let fakes = Fakes::open(sandbox.path()).unwrap();
+        let work = sandbox.path().join("repo");
+        std::fs::create_dir(&work).unwrap();
+        let commit = ["-c", "user.name=Ana", "-c", "user.email=ana@example.com", "commit", "-q", "--allow-empty", "-m", "Work"];
+        git(&work, &["init", "-q", "-b", "main"]).unwrap();
+        git(&work, &commit).unwrap();
+        git(&work, &["checkout", "-q", "-b", "work"]).unwrap();
+        git(&work, &commit).unwrap();
+        git(sandbox.path(), &["clone", "-q", "--bare", "repo", "remote.git"]).unwrap();
+        open(&fakes, &work, 1, false, checks).unwrap();
+        (sandbox, fakes)
+    }
+
+    #[test]
+    fn the_grouped_read_hangs_the_checks_from_the_last_commit() {
+        let (_sandbox, fakes) = opened(Checks::Failure);
+        let pr = grouped(&fakes, &fakes.pr(1).unwrap().unwrap()).unwrap();
+        let run = &pr["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"]["nodes"][0];
+        assert_eq!((run["name"].as_str(), run["conclusion"].as_str()), (Some("build"), Some("FAILURE")), "{pr}");
+        assert!(pr.get("statusCheckRollup").is_none(), "{pr}");
+    }
+
+    #[test]
+    fn the_open_listing_is_not_modified_until_a_pull_request_changes() {
+        let (_sandbox, fakes) = opened(Checks::Success);
+        let endpoint = format!("repos/{REPOSITORY}/pulls?state=open&sort=updated&direction=desc&per_page=1");
+        let first = get(&fakes, &endpoint, "", None).unwrap();
+        assert_eq!(first.status, 200);
+        assert_eq!(get(&fakes, &endpoint, "", first.etag.as_deref()).unwrap().status, 304);
+        fakes.update_pr(1, |pr| pr.as_mut().unwrap().body = Some("Changed".into())).unwrap();
+        assert_eq!(get(&fakes, &endpoint, "", first.etag.as_deref()).unwrap().status, 200);
+    }
+
+    #[test]
+    fn a_red_required_check_blocks_the_merge() {
+        let (_sandbox, fakes) = opened(Checks::Failure);
+        fakes.require_checks("main", &["build"]).unwrap();
+        let rules = get(&fakes, &format!("repos/{REPOSITORY}/rules/branches/main?per_page=100"), "", None).unwrap();
+        assert!(String::from_utf8_lossy(&rules.body).contains(r#""context":"build""#));
+        let head = fakes.head(&fakes.pr(1).unwrap().unwrap()).unwrap();
+        let url = format!("https://github.com/{REPOSITORY}/pull/1");
+        let refused = merge(&fakes, &url, "--squash", &head).unwrap_err();
+        assert!(refused.contains("build"), "{refused}");
+        fakes.update_pr(1, |pr| pr.as_mut().unwrap().checks = Checks::Success).unwrap();
+        merge(&fakes, &url, "--squash", &head).unwrap();
     }
 
     #[test]
