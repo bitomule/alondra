@@ -1,0 +1,122 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "a3c7cb5052df99146d3aa84c551c6cad",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-specs-screen/diagrams/changed-dependency",
+          "digest": "8e45272d59c0229db701afb9115bbd5811c98118e8e57a37901ea24c44bd988e"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/diagrams/components",
+          "digest": "3fe9b7d2b525935e2f1cf1d41858c1aebb3dff381fdd1df65319826f9863df92"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/diagrams/coverage",
+          "digest": "a81dcdd6216c352f8362080317114fab6672c3e35fc00e632b4a97886981ad30"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/diagrams/coverage-only-delivered",
+          "digest": "ae81790c83e76451a1f5f40cfe95a716daec903a9418286b6f815fe65013e58a"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/diagrams/generated",
+          "digest": "d6005019004c46b391dc3fcd00250f5a5b903b21ecbcfc724c34d4fc62ae98e8"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/diagrams/impact",
+          "digest": "04b0a85f3581742356c3bfe9e828baddbd653f8801d233f9e7724c1de788bb8b"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/diagrams/impact-none",
+          "digest": "4ce6fc6e42af2f5e90a1865c60f7534d829f6ea86658236c1975929f6d550d05"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/diagrams/impact-part",
+          "digest": "ab63584933f7defb2b8b37e2f7e921407d9c6bf9f09cf6defdd6dea00d36eba3"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/diagrams/impact-unread",
+          "digest": "a9f22b2634a17ba57eb7f5685698da1f223986e650405f5faae20bee460956ed"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/diagrams/kept-with-the-task",
+          "digest": "6a5966e99e3e27db60aac11e2b73b3fa0ea35b8f1e25e7b689f7e533ab0cd1ca"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/diagrams/linked-components",
+          "digest": "940d82ea8b2b0850a9bac0bb4f0ba31caaa73193f14d48d2b5dcf0a188ae7239"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/diagrams/machine-changes",
+          "digest": "a41926baeb68fe5f74a99b4f0ca4e3979d401c62a6638e124ccf233874683738"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/diagrams/machine-node",
+          "digest": "5a1ce1726d555a67810995d3ec007991b528c02e011995f1ca8682a0e6d9aded"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/diagrams/machine-states",
+          "digest": "e00cb0d738f0123ea0125b77ab326f3edfb007f170f4e8b794ecad6ff2f1ee8a"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/diagrams/outside-consumer",
+          "digest": "c69fe0a3d53a04d06a083c72919c5379f2261f1949f14f20e9ec83f594f296e9"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/diagrams/reads-well",
+          "digest": "8cf8998e52c727c16d958f6f2e735ed92e2f72b9c36025d70db2ec9f12757028"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/diagrams/removed-machine",
+          "digest": "e1e735cf3a856305d38af58bbcef53b8cfee89fceb6e4c0e974480fdad04f6a3"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/diagrams/signs-in-titles",
+          "digest": "2156b92838d54d4ef34c2cf6deb8a2d31c5b09eb06f51c28ec008bf3b1799db0"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/diagrams/spec-tree",
+          "digest": "140f7b7738d3c4da68028a57e6066f19bcb18de4c12ab97c080918a935adc4b7"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/diagrams/stored-before",
+          "digest": "dd9d8b09cb5f04e198061445e7c3399423a6a7b058fcb71e29eb7a7fe19180a7"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/diagrams/too-large",
+          "digest": "2350bc7fbef50c298aef9c270534d598552141aa69353c820cdc60b5c8b7f116"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "c5f6236bb4908804155324186c1c013e5ae5201c9dd8212b4854f826219ecaf1"
+        }
+      ]
+    }
+  ]
+}
