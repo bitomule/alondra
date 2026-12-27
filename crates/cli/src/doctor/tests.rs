@@ -14,6 +14,7 @@ use super::system::{DaemonState, MacInfo, Memory, PluginPass, ServiceView, Start
 use super::ui::{Plain, Recorded};
 use super::*;
 
+mod copies_tests;
 mod worktrees_tests;
 
 fn english() {
@@ -70,6 +71,7 @@ struct Fake {
     node_plugin: Option<PathBuf>,
     fingerprint: Option<String>,
     tools: BTreeMap<String, String>,
+    copies: copies_tests::Installed,
     port_owner: Option<String>,
     log: Vec<String>,
     memory: RefCell<Memory>,
@@ -114,6 +116,7 @@ impl Fake {
             node_plugin: Some("/m/plugin".into()),
             fingerprint: Some("fp-1".into()),
             tools: BTreeMap::new(),
+            copies: Default::default(),
             port_owner: None,
             log: (1..=12).map(|n| format!("line {n}")).collect(),
             memory: RefCell::new(Memory {
@@ -254,6 +257,9 @@ impl System for Fake {
     }
     fn model_catalog(&self) -> alondra_core::model_catalog::Catalog {
         alondra_core::model_catalog::parse(self.catalog.borrow().as_bytes()).unwrap()
+    }
+    fn program_copies(&self, program: alondra_host::program_update::Program) -> alondra_host::program_copies::Copies {
+        self.copies.find(program)
     }
     fn codex_version(&self) -> Option<String> { self.tools.get("codex").cloned() }
     fn agy_version(&self) -> Option<String> { self.tools.get("agy").cloned() }
@@ -1576,18 +1582,31 @@ fn a_claude_code_alondra_cannot_use_says_only_that() {
     assert!(outcomes.iter().all(|outcome| !outcome.detail.contains("2.1.354")), "{outcomes:#?}");
 }
 
-// spec: model-catalog/program-versions/codex-waits-for-alondra [unit]
+// spec: model-catalog/program-versions/codex-is-updated-for-its-models [unit]
 #[test]
-fn a_model_of_a_codex_alondra_does_not_support_yet_offers_updating_alondra() {
+fn a_model_that_needs_a_later_codex_is_had_by_updating_it_with_alondra() {
     let mut sys = Fake::healthy();
     *sys.options.borrow_mut() = Some("[accounts]\nconnected = [\"codex\"]\n".into());
     *sys.catalog.borrow_mut() = catalog_needing(&[("codex/gpt-9-nova", "GPT-9 Nova", "0.170.0")]);
-    sys.tools.insert("codex".into(), "codex-cli 0.163.0\n".into());
+    english();
+    for installed in ["0.163.0", "0.169.0-alpha.2"] {
+        sys.tools.insert("codex".into(), format!("codex-cli {installed}\n"));
+        let outcomes = diagnose(&env(&sys));
+        let codex = find(&outcomes, "codex");
+        assert_eq!((codex.status, codex.detail.clone()), (Status::Warn, format!("{installed} works, but GPT-9 Nova needs 0.170.0 or later")));
+        assert_eq!(codex.fix, Some(Fix::Manual("alondra update".into())));
+    }
+}
+
+#[test]
+fn a_codex_below_the_minimum_fails_naming_both_releases() {
+    let mut sys = Fake::healthy();
+    *sys.options.borrow_mut() = Some("[accounts]\nconnected = [\"codex\"]\n".into());
+    sys.tools.insert("codex".into(), "codex-cli 0.162.0\n".into());
     english();
     let outcomes = diagnose(&env(&sys));
     let codex = find(&outcomes, "codex");
-    assert_eq!((codex.status, codex.detail.as_str()),
-        (Status::Warn, "0.163.0 works, but GPT-9 Nova needs 0.170.0, which this version of Alondra does not support yet"));
+    assert_eq!((codex.status, codex.detail.as_str()), (Status::Fail, "Codex CLI 0.162.0 is too old: Alondra needs 0.163.0 or later."));
     assert_eq!(codex.fix, Some(Fix::Manual("alondra update".into())));
 }
 

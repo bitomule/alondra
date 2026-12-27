@@ -93,3 +93,16 @@ fn the_line_of_a_task_a_build_disk_holds_names_the_disk_and_the_way_to_it_in_spa
     let (state, live) = echo_waits_for_a_build_disk();
     reads(&state, &live, Lang::Es, "1.º de 1 · Disco «Build» · 32 MB libres de 5,0 GB necesarios · se llega por ~/code/app/bazel-out");
 }
+
+// spec: program-updates/installing/held-turn-says-why [unit]
+#[test]
+fn a_task_held_by_an_update_says_which_program_it_waits_for() {
+    let (state, mut live) = echo_waits(0, 0, vec![]);
+    live.pacing.as_mut().unwrap().queued[0].hold = LiveHold::Update { program: "Codex".into() };
+    for (lang, said) in [(Lang::En, "waits for Codex to be updated"), (Lang::Es, "espera a que se actualice Codex")] {
+        for client in [Client::Ios, Client::Mac, Client::Tui] {
+            let line = detail_state_text(&state, &live, client, lang);
+            assert!(line.contains(said), "{client:?} {lang:?}: {line}");
+        }
+    }
+}

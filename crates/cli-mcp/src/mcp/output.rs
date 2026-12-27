@@ -1,3 +1,4 @@
+// implements: finished-work/reading
 use anyhow::{Result, ensure};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -86,6 +87,8 @@ pub(super) fn read_tool(name: &str) -> bool {
             | "daemon_log"
             | "get_launch_plan"
             | "read_skill"
+            | "search_finished_work"
+            | "read_finished_work"
             | "read_file"
             | "glob_files"
             | "search_files"

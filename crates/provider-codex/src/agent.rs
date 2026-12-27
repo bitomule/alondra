@@ -105,3 +105,14 @@ impl AgentProvider for Codex {
     fn account_refusal(&self, observation: &OrderedObservation) -> Option<&'static str> { crate::context::account_refusal(observation) }
     fn blocked_policy(&self, checkpoint: &[u8]) -> Option<String> { crate::normalizer::blocked_policy(checkpoint) }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // spec: program-updates/codex-versions/session-of-the-earlier-alondra [unit]
+    #[test]
+    fn a_host_launched_when_only_codex_0_163_0_was_accepted_is_adopted() {
+        assert_eq!(Codex::HOST.sdk.refuses_adoption("0.3.112", "codex-app-server-0.163.0"), None);
+    }
+}

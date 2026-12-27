@@ -173,6 +173,10 @@ pub trait Journal: Send {
     fn forget_edit_notices(&mut self, session: &str, agent: &str) -> Result<()>;
     fn edit_notice_checkout(&self, session: &str, root: &str) -> Result<Option<String>>;
     fn save_edit_notice_checkout(&mut self, session: &str, root: &str, state: &str, now: i64) -> Result<()>;
+    /// The search of finished work; none for a journal that lives only in memory.
+    fn finished_work(&self) -> Option<Arc<dyn crate::finished_work::FinishedWork>>;
+    fn count_finished_work_use(&mut self, reader: crate::finished_work::Reader, used: crate::finished_work::Use, now: i64) -> Result<()>;
+    fn finished_work_uses(&self, since: Option<i64>) -> Result<crate::finished_work::UseReport>;
     fn metrics_inputs(&self, now: Millis) -> Result<MetricsInputs>;
     fn orchestrator_delivery(&self, attempt_id: i64) -> Result<Option<String>>;
     fn orchestrator_notices_out(&self) -> Result<Vec<String>>;

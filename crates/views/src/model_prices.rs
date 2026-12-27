@@ -60,7 +60,7 @@ fn outcome(outcome: CheckOutcome, just_now: bool, lang: Lang) -> String {
     }
 }
 
-fn ago(minutes: i64, lang: Lang) -> String {
+pub(super) fn ago(minutes: i64, lang: Lang) -> String {
     match minutes {
         minutes if minutes < 60 => tf!(lang, "{minutes} min ago", "hace {minutes} min"),
         minutes if minutes < 48 * 60 => {

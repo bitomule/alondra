@@ -1,0 +1,5 @@
+# A recorded conversation of Claude, JSON lines that cannot carry a comment. The scenario that plays
+# it names its rule.
+exempt = [
+  "crates/scenarios/cases/the-end-of-a-subagent-that-ran-a-command-ends-its-turn/transcripts/a-subagent-that-ran-a-command.ndjson",
+]

@@ -14,6 +14,8 @@ pub enum RunningReason {
     Memory,
     /// A slot of the admission gate.
     Turn,
+    /// Its program is being updated.
+    Update,
     Usage,
     ProviderApi,
     /// GitHub answering again after its rate limit held back the task's delivery.
@@ -25,7 +27,7 @@ pub enum RunningReason {
 }
 
 impl RunningReason {
-    pub const ALL: [Self; 11] = [Self::Working, Self::Commands, Self::Disk, Self::Memory, Self::Turn,
+    pub const ALL: [Self; 12] = [Self::Working, Self::Commands, Self::Disk, Self::Memory, Self::Turn, Self::Update,
         Self::Usage, Self::ProviderApi, Self::Github, Self::Tasks, Self::AlondraStep, Self::Paused];
 }
 
@@ -36,6 +38,7 @@ pub enum TurnHold {
     Slot,
     Memory,
     Disk,
+    Update,
 }
 
 impl From<TurnHold> for RunningReason {
@@ -44,6 +47,7 @@ impl From<TurnHold> for RunningReason {
             TurnHold::Slot => Self::Turn,
             TurnHold::Memory => Self::Memory,
             TurnHold::Disk => Self::Disk,
+            TurnHold::Update => Self::Update,
         }
     }
 }
@@ -103,6 +107,7 @@ impl DomainState {
             Some(LiveState::WaitingCapacity(Capacity::Machine)) => match task.turn_held {
                 Some(TurnHold::Disk) => RunningReason::Disk,
                 Some(TurnHold::Memory) => RunningReason::Memory,
+                Some(TurnHold::Update) => RunningReason::Update,
                 _ => RunningReason::Memory,
             },
             Some(LiveState::WaitingCapacity(Capacity::Disk)) => RunningReason::Disk,

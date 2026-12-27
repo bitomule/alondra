@@ -1,6 +1,6 @@
 // implements: rollback/previous-version/explicit-version
 //! The command line: what `alondra` parses, and the commands this adapter runs.
-use crate::{account, cleanup, cli, client, commands, delivery, doctor, files, help, metrics, metrics_specs, ops, provider_accounts, report_wait, rollback, state, update};
+use crate::{account, cleanup, cli, client, commands, delivery, doctor, files, help, metrics, metrics_search, metrics_specs, ops, provider_accounts, report_wait, rollback, state, update};
 use std::time::Duration;
 
 use anyhow::Result;
@@ -426,6 +426,12 @@ pub enum MetricsCmd {
         #[arg(long, default_value = "30d", help = tr!("7d, 30d, 90d or all", "7d, 30d, 90d o all"))]
         period: String,
     },
+    #[command(about = tr!("How much the orchestrator and the agents search finished work", "Cuánto buscan el orquestador y los agentes en el trabajo terminado"),
+        after_help = examples(&["alondra metrics search", "alondra metrics search --period 90d --json"]))]
+    Search {
+        #[arg(long, default_value = "30d", help = tr!("7d, 30d, 90d or all", "7d, 30d, 90d o all"))]
+        period: String,
+    },
 }
 
 #[derive(Subcommand)]
@@ -611,6 +617,7 @@ pub fn run(command: Cmd, json: bool, no_input: bool) -> Result<()> {
         Cmd::Files { command: FilesCmd::Sweep } => files::sweep(json),
         Cmd::Spec { command } => alondra_spec_cli::run(command, json),
         Cmd::Metrics { command: Some(MetricsCmd::Specs { period }), .. } => metrics_specs::run(&period, json),
+        Cmd::Metrics { command: Some(MetricsCmd::Search { period }), .. } => metrics_search::run(&period, json),
         Cmd::Metrics { period, compare, project, model, command: None } => metrics::run(&metrics::Options {
             period: &period, compare: &compare, project: project.as_deref(), model: model.as_deref(),
         }, json),

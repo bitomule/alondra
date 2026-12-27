@@ -424,6 +424,25 @@ fn a_moved_or_renamed_probata_scenario_says_what_it_was() {
     }
 }
 
+// spec: task-specs-screen/probata-map/moved-decision [unit]
+#[test]
+fn a_moved_probata_decision_says_where_it_was() {
+    let mut map = map_of(rules());
+    let decision = map.views["views"].as_array_mut().unwrap().iter_mut().find(|view| view["view"] == "decision").unwrap();
+    decision["change"] = "moved".into();
+    decision["was"] = json!({ "ref": "orders/never-exceeds" });
+    map.views["against"]["counts"]["decisions"] = json!({ "new": 0, "changed": 0, "moved": 1, "removed": 0, "unchanged": 0 });
+    let state = planned_with(proposal(Some(map)));
+    for (lang, word, was, counted) in [(Lang::En, "moved", ("Before", "orders/never-exceeds"), "Decisions: 1 moved"), (Lang::Es, "movida", ("Antes", "orders/never-exceeds"), "Decisiones: 1 movida")] {
+        let map = drawn(&state, lang, "card:i-1");
+        let id = format!("decision:{DECISION}");
+        assert_eq!(mark(&map, &id), ("~".into(), word.into()));
+        assert!(facts(node(&map, &id)).contains(&was));
+        assert!(node(&map, &id).blocks.iter().any(|block| matches!(block, MapBlock::Text { .. })));
+        assert!(map.summary.ends_with(counted), "{}", map.summary);
+    }
+}
+
 // spec: task-specs-screen/probata-map/removed-scenario [unit]
 #[test]
 fn a_removed_probata_scenario_still_shows_what_it_said() {

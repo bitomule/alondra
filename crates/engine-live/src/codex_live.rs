@@ -167,6 +167,28 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    // spec: program-updates/codex-versions/recorded-with-a-current-codex [unit]
+    #[test]
+    fn a_current_codex_shows_the_edit_and_the_command_while_they_are_made() {
+        let recording = include_str!("../../provider-codex/fixtures/native/current/edits-and-runs.jsonl");
+        let mut session = Reported::default();
+        let mut shown = vec![];
+        for line in recording.lines().filter(|line| !line.starts_with('#')) {
+            let mut line: Value = serde_json::from_str(line).unwrap();
+            if line["response"] == "turn/start" {
+                line = json!({"method":"alondra/inputAccepted","params":{"threadId":session.codex.as_ref().and_then(|readings| readings.thread.clone()).unwrap_or_default(),"turnId":line["turn"]["id"]}});
+            } else if line["method"] == "thread/started" {
+                line = json!({"method":"alondra/threadReady","params":{"threadId":line["params"]["thread"]["id"]}});
+            }
+            observe(&mut session, &line, 1);
+            if line["method"] == "item/started" {
+                shown.extend(activity(&session).into_iter().flatten().filter_map(|activity| Some((activity.tool?, activity.summary))));
+            }
+        }
+        assert!(shown.iter().any(|(tool, _)| tool == "apply_patch"), "{shown:?}");
+        assert!(shown.iter().any(|(tool, summary)| tool == "exec_command" && summary.as_deref().is_some_and(|command| command.contains("cat notes.txt"))), "{shown:?}");
+    }
+
     #[test]
     fn child_results_and_failed_turns_cannot_reset_the_root_network_budget() {
         let mut session = Reported::default();
