@@ -108,8 +108,9 @@ no other host until the user signs in and tries again.
 <!-- section: antigravity.measured explains: antigravity.conformance -->
 
 The conformance transcripts and the fake `agy` the tests run are written by hand. These facts about
-a real `agy` were measured: upstream errors from Google, including a refused key, arrive as the text
-of a turn that ends with `end_turn`, not as an error; `authenticate` with `gemini-api-key` accepts
+a real `agy` were measured: the text of a turn arrives as `agent_message_chunk` updates; upstream
+errors from Google, including a refused key, arrive as that text, in a turn that ends with
+`end_turn`, not as an error; `authenticate` with `gemini-api-key` accepts
 any key, and refuses with -32602 when no key reaches it; `authenticate` with `agent-platform`
 refuses at once with -32602 when `GOOGLE_CLOUD_PROJECT` is missing, a quota project or a key not
 being enough, and with -32603 when no Application Default Credentials are found, even with a key;
@@ -148,7 +149,8 @@ exercise Alondra's own defences, whatever a real `agy` does: `agy` ignoring SIGT
 alive after its input closes; `agy` never answering `session/cancel`; `agy` never replying to a
 method; `agy` exiting in the middle of a method; a process `agy` started ignoring SIGTERM; a
 folder of `agy`'s TMPDIR the host cannot empty; and an `initialize` answer that does not advertise
-resuming, closing a session or appending to the system prompt, carries another protocol version, or
-comes from another agent. These are faults, neither measured facts nor assumptions about `agy`: the
+resuming, closing a session or appending to the system prompt, carries another protocol version,
+comes from another agent, or carries an agent version that cannot be read or is older than the
+lowest Alondra runs. These are faults, neither measured facts nor assumptions about `agy`: the
 fake makes each only when a test turns it on, and calls `inject` with it where it makes it, which
 records it apart from the assumptions.

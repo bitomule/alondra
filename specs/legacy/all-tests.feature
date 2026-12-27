@@ -46,7 +46,7 @@ Feature: The rest runs every test of the repository
     And it names no target ending in "_at_opt"
 
   @id:no-real-host-test-is-left
-  Scenario: No test starts a real agent host or a real daemon
+  Scenario: No test starts a real daemon or a host that reaches a real model
     Given the test targets of "//..." including those tagged "manual"
     When they are listed
     Then none is "//crates/engine-sdk:engine_sdk_host_test", "//crates/alondrad:codex_adoption_process_test" or "//apple/Mermaid:AlondraMermaidSignposts"

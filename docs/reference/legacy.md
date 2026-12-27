@@ -24,9 +24,10 @@ pull request that tags it. The optimized builds of a test, whose names end in `_
 the suffix already runs each one, optimized, so they are not on the list. The suite `opt-in` runs
 every test on that list, so a manual test still runs before each merge. Six tests are on it: the
 three native Claude tests, the two native Codex tests and the incremental build fixture. The list
-belongs to the repository: Alondra's configuration does not name it. No test starts a real
-orchestrator, daemon or agent host: the sandbox journeys are tools started with `bazelisk run`, and
-the release names no test of its own.
+belongs to the repository: Alondra's configuration does not name it. No test starts a real daemon
+or orchestrator, or an agent host that talks to a real model: the hosts the tests start run with a
+scripted stand-in for the native CLI, the sandbox journeys are tools started with `bazelisk run`,
+and the release names no test of its own.
 
 ## The fake hosts copy the real ones
 <!-- section: legacy.host-contract-overview explains: legacy.host-contract, decision:fake-hosts-pass-the-real-hosts-contract -->
