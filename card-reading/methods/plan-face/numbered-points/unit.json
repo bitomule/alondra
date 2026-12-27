@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "429656fa0ed295d516c37db1fcfb2828",
+      "fingerprint": "1eba7078d2e526e87ea6b09f45700324",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -59,12 +59,12 @@
         {
           "role": "implementation",
           "id": "apple/Testing/MacSnapshots/Tests/MacCardGalleryTests.swift",
-          "digest": "f08f363989c1b3846d71f78c6a4716df"
+          "digest": "5f567b1cef78f59f67409279e763c302"
         },
         {
           "role": "implementation",
           "id": "apple/Testing/Snapshots/Tests/CardGalleryTests.swift",
-          "digest": "0479c810568a2cb2e3a5e603b28726e1"
+          "digest": "c0cbdd347b3928d0d4e9ccf20848696f"
         },
         {
           "role": "implementation",
@@ -154,7 +154,7 @@
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/tests/card_gallery.rs",
-          "digest": "43f119531da3544b6c6e6575bba260c2"
+          "digest": "d9058d8ac85c0964a716f085d6dadfb1"
         },
         {
           "role": "implementation",
@@ -164,7 +164,7 @@
         {
           "role": "implementation",
           "id": "tools/card_gallery.py",
-          "digest": "845912a5e16bc710b915835a0f426c40"
+          "digest": "21978b38c171700a169ddd25956c4ac2"
         },
         {
           "role": "meaning",
@@ -184,9 +184,14 @@
         {
           "role": "test",
           "id": "crates/views/src/tests.rs",
-          "digest": "7fa2416d48c73bcb02f22ec6ec078b14"
+          "digest": "9242b67174de99538c507a00666b3965"
         }
       ]
+    },
+    {
+      "fingerprint": "429656fa0ed295d516c37db1fcfb2828",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "72bbd4d5554293e5668c2d80a2bd97df",
