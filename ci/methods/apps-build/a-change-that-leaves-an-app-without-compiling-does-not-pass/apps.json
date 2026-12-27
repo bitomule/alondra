@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "32a7061b0c85eab26f14bdc6de252645",
+      "fingerprint": "9f9e657448f1a6b895070e96f424df1a",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -12269,32 +12269,32 @@
         {
           "role": "runner-input",
           "id": "fixtures/views/card-catalog/card-catalog-ios-en.json",
-          "digest": "02263c0e806b97f8e6a2126a0ff4a8f7"
+          "digest": "bee0613638e4188ecf8a2732652f9bf1"
         },
         {
           "role": "runner-input",
           "id": "fixtures/views/card-catalog/card-catalog-ios-es.json",
-          "digest": "113cd701e57a84afe0ba2da4928a18ff"
+          "digest": "19934728bf64a35a7063c8f91f8710e3"
         },
         {
           "role": "runner-input",
           "id": "fixtures/views/card-catalog/card-catalog-mac-en.json",
-          "digest": "442c162833aa27751a903fd627aba470"
+          "digest": "a279f50eddb0d24eb0775c5ed7480a50"
         },
         {
           "role": "runner-input",
           "id": "fixtures/views/card-catalog/card-catalog-mac-es.json",
-          "digest": "0d88aa17091d1667313a027f30ebdb02"
+          "digest": "dc6c139d3a0bd33b3f107f92ae1e1b22"
         },
         {
           "role": "runner-input",
           "id": "fixtures/views/card-catalog/card-catalog-tui-en.json",
-          "digest": "267f12136c351f6841e96786a1a41225"
+          "digest": "c59f53882728be050e342ee421d2e7d7"
         },
         {
           "role": "runner-input",
           "id": "fixtures/views/card-catalog/card-catalog-tui-es.json",
-          "digest": "5cc1d07cb42a4914278e9e858e418744"
+          "digest": "abbe202082191f70113d94ab49507150"
         },
         {
           "role": "runner-input",
@@ -13682,6 +13682,11 @@
           "digest": "64b6bd630c2b5232c8ad82ac1a43b509"
         }
       ]
+    },
+    {
+      "fingerprint": "32a7061b0c85eab26f14bdc6de252645",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "e5c67813f6cfc5e4bc56fa2005bf14eb",
