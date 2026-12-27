@@ -128,6 +128,24 @@ fn every_node_with_a_file_opens_the_editor_at_its_line() {
     assert_eq!(action(&node(&spanish, "scenario:billing/refunds/full").actions, "Editar").key.as_deref(), Some("e"));
 }
 
+// spec: task-specs-screen/edits-on-the-map/add-inside [unit]
+#[test]
+fn adding_offers_what_fits_inside_each_node_and_asks_its_title() {
+    let map = plan_map(&with_map(read_map()), Lang::Es, EDITOR);
+    for (id, choices) in [
+        ("spec:billing/refunds", vec![("scenario", "Un escenario")]),
+        ("component:billing", vec![("spec", "Una spec"), ("decision", "Una decisión")]),
+        ("components", vec![("component", "Un componente")]),
+    ] {
+        let add = action(&node(&map, id).actions, "Añadir");
+        assert_eq!((add.key.as_deref(), labels(&add.options)), (Some("a"), choices), "{id}");
+        assert!(matches!(add.presentation, Presentation::Menu), "{id}");
+        for option in &add.options {
+            assert!(matches!(&option.input, Input::Text { placeholder, required: true, .. } if placeholder == "Título"), "{id}: {option:?}");
+        }
+    }
+}
+
 // spec: task-specs-screen/edits-on-the-map/take-out [unit]
 #[test]
 fn taking_out_asks_first() {
@@ -421,6 +439,10 @@ fn a_plan_whose_specs_the_user_edited_says_so() {
     assert!(notices(&view).iter().any(|notice| notice == "Has editado estas specs después de este resumen"), "{view:?}");
     let written: Vec<&str> = view.sections.iter().flat_map(|section| &section.items).filter_map(|item| match item { Item::Markdown(markdown) => Some(markdown.text.as_str()), _ => None }).collect();
     assert!(written.iter().any(|text| text.contains("7 nuevos")), "the count of the specs with the edit in: {written:?}");
+    let items: Vec<&Item> = view.sections.iter().flat_map(|section| &section.items).collect();
+    let edited = items.iter().position(|item| matches!(item, Item::Notice(notice) if notice.text == "Has editado estas specs después de este resumen"));
+    let summary = items.iter().position(|item| serde_json::to_string(item).unwrap().contains("Refunds can be partial"));
+    assert!(edited.is_some() && summary.is_some() && edited < summary, "{edited:?} is not over {summary:?}");
 }
 
 // spec: task-specs-screen/large-maps/edit-too-large-to-show [unit]

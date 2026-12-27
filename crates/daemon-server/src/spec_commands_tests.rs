@@ -13,7 +13,7 @@ fn texts() -> Texts {
     [
         (REFUNDS, FEATURE),
         (DECISION, "---\ntitle: A refund never exceeds what is left\ncomponent: billing\n---\n\nText.\n"),
-        ("specs/shipping/shipping.feature", "@spec:shipping.shipping\n@decision:billing/never-exceeds\nFeature: Shipping\n  See [[billing/refunds]] and [[billing/refunds/refund-in-part]].\n\n  Scenario: Ship\n    When it ships\n    Then it arrives\n"),
+        ("specs/shipping/shipping.feature", "@spec:shipping.shipping\n@decision:billing/never-exceeds\nFeature: Shipping\n  See [[billing/refunds]] and [[billing/refunds/refund-in-part]].\n\n  Scenario: Ship\n    Crosses: billing/api/charge, billing/label\n\n    When it ships\n    Then it arrives\n"),
         ("specs/shipping/shipping.toml", "depends = [\"billing\"]\n"),
     ].into_iter().map(|(path, text)| (path.to_owned(), text.to_owned())).collect()
 }
@@ -77,6 +77,7 @@ fn renaming_changes_the_name_and_every_reference_to_it() {
     assert!(written(&component, "specs/payments/refunds.feature").starts_with("@spec:payments.refunds\n"));
     let shipping = written(&component, "specs/shipping/shipping.feature");
     assert!(shipping.contains("@decision:payments/never-exceeds") && shipping.contains("[[payments/refunds]]"), "{shipping}");
+    assert!(shipping.contains("    Crosses: payments/api/charge, billing/label\n"), "{shipping}");
     assert_eq!(written(&component, "specs/shipping/shipping.toml"), "depends = [\"payments\"]\n");
     assert_eq!(component.open, preview("component:payments"));
 }

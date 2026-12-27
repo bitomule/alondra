@@ -402,6 +402,9 @@ impl<'a> Project<'a> {
                         rewrite_words(line, &|word| word.strip_prefix("@spec:").and_then(rewrite).map(|new| format!("@spec:{new}")))
                     } else if moved.contains(path) && path.ends_with(".md") && ["component:", "component ="].iter().any(|key| line.starts_with(key)) {
                         rewrite_words(line, &rewrite)
+                    } else if line.trim_start().starts_with("Crosses:") {
+                        // A crossing of two parts names a boundary of its own component.
+                        rewrite_words(line, &|name| name.split_once('/').filter(|(_, crossing)| crossing.contains('/')).and_then(|_| rewrite(name)))
                     } else {
                         line.to_owned()
                     }
