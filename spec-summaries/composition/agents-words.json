@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "edf1293ed94fefbf02d5dfbd6567201a",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-summaries/agents-words/marked",
+          "digest": "7ab616d0810930e477c3e708b755f2e4921dd5c8ccc1e62523219506636c8aaa"
+        },
+        {
+          "role": "child",
+          "id": "spec-summaries/agents-words/no-summary",
+          "digest": "67827895d3002169ddaf3eb6050cf0ec969c743a07d98983112af03b50c8e2b8"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
