@@ -101,7 +101,9 @@ login is needed. The extra `NEW_MAC=1` Mac stays unconfigured for the setup wiza
   ends as Claude Code ends one the API refused (429 with the 5-hour window's reset, or 401). The step
   `{"do": "rate_limit", "info": {…}}` sends a `rate_limit_event` with that `rate_limit_info`.
 - **GitHub** (`gh`): PRs whose head is their branch's tip in `remote.git`; checks, drafts and merge
-  failures are set per PR.
+  failures are set per PR. `fakes/github/required_checks.json` (`{"main": ["build"]}`) makes a
+  branch require checks: `gh pr merge` is refused until they pass. It answers the grouped read, and
+  the conditional reads that tell Alondra something changed (the open PRs, a commit's check runs).
 
 Move a node by hand: `alondra-sandbox fake nodes`, then
 `alondra-sandbox fake node <task> work|ask|deliver|cleanup|end|die` (or `--step '<json>'`, one step
@@ -126,10 +128,14 @@ that its working task has a native session and positive simulated tokens recorde
   - TC1: request → task → node → PR delivered → review card → merge → clean-up → the node's host
     ends and its worktree goes → finished.
   - TC2: a question answered on its card reaches the node.
-  - TC3: requested changes, a second delivery, the new head merged.
+  - TC3: requested changes reach the next round's session, which delivers again; the new head is merged.
   - TC4: cancelling ends the node and the task is no longer in progress.
-  - F1–F4: refusals Alondra owes. A final delivery with an uncommitted file (named), a draft PR,
-    failing checks handed back to the node, a second PR for one task.
+  - TC5: closing a delivered PR without merging closes it on GitHub.
+  - TC6: a node that stops is woken three times, then told what to do; it is never closed.
+  - TC7, TC8: an unsettled suggestion is discarded; the orchestrator's conversation and its limit.
+  - F1–F6: refusals Alondra owes. A final delivery with an uncommitted file (named), a draft PR,
+    a required check in red handed back to the node, a second PR for one task, a slow delivery, and
+    a required check failing on a PR not presented yet, which the node is told of.
 - `session`:
   - S1: a node whose native Claude crashed carries on by itself in the resumed session, with no card, and finishes.
   - S2: «Interrupt» on the task ends the turn with one card, and the node's Claude is not restarted.
