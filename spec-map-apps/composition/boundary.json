@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "461b3612c4c1aee6184d2451aaf460d2",
+      "fingerprint": "d2f9f2e8d9d1b4a3cc0751d7aff9f9c5",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "spec-map-apps/boundary/never-calls-the-daemon",
-          "digest": "80484058560ddcd1b3d784bca1c95e16b967aec291eca36494a8edf7bf67c3dd"
+          "digest": "3435f5662d3db1e1fa945ee94ab10a987dae91916e1cc42006aedbaf590d0dcd"
         },
         {
           "role": "parent",
@@ -17,6 +17,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "461b3612c4c1aee6184d2451aaf460d2",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
