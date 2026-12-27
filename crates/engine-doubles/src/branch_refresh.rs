@@ -15,6 +15,7 @@ struct State {
     planned: VecDeque<Planned>,
     published: VecDeque<Result<(), String>>,
     pushed: Option<String>,
+    remote_silent: bool,
     expired: Option<Result<Owed, String>>,
     after_publish: Option<std::sync::Arc<dyn Fn(&Refresh) + Send + Sync>>,
     plans: Vec<RefreshRequest>,
@@ -44,6 +45,11 @@ impl ScriptedRefresher {
     /// What every reading of a commit lists as expired; with nothing scripted, nothing expired.
     pub fn expires(&self, expired: Result<Owed, String>) {
         self.state().expired = Some(expired);
+    }
+
+    /// The remote answers no question about where a branch is.
+    pub fn silences_the_remote(&self) {
+        self.state().remote_silent = true;
     }
 
     pub fn planned_requests(&self) -> Vec<RefreshRequest> {
@@ -77,7 +83,8 @@ impl BranchRefresher for ScriptedRefresher {
 
     /// Where the last publication that succeeded left the branch.
     fn remote_head(&self, _: &std::path::Path, _: &str) -> Result<Option<String>, String> {
-        Ok(self.state().pushed.clone())
+        let state = self.state();
+        if state.remote_silent { Err("the remote does not answer".into()) } else { Ok(state.pushed.clone()) }
     }
 
     fn expired(&self, _: &std::path::Path, _: &str) -> Result<Owed, String> {

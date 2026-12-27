@@ -25,7 +25,7 @@ impl ScriptedGithub {
         let directory = crate::test_support::Directory::new();
         std::fs::create_dir_all(&*directory).unwrap();
         let program = directory.join("gh");
-        let (calls, graphql) = (directory.join("calls").display().to_string(), directory.join("graphql").display().to_string());
+        let [calls, graphql, protection] = ["calls", "graphql", "protection"].map(|name| directory.join(name).display().to_string());
         let ok = |body: &Value| format!("printf 'HTTP/2.0 200 OK\\r\\n\\r\\n%s' '{body}'");
         let rules = json!([
             {"type":"required_status_checks", "ruleset_id":99, "parameters":{"required_status_checks":[{"context":"build"}]}},
@@ -35,7 +35,7 @@ impl ScriptedGithub {
             *graphql*) /bin/cat {graphql};;\n\
             *rules/branches/main*) {};;\n\
             *rulesets/99*) {};;\n\
-            *protection*) printf 'HTTP/2.0 404 Not Found\\r\\n\\r\\n{{}}';;\n\
+            *protection*) /bin/cat {protection};;\n\
             *\"repo view\"*) printf '%s' '{{\"defaultBranchRef\":{{\"name\":\"main\"}}}}';;\n\
             *isDraft*) printf 'false';;\n\
             *) exit 1;;\nesac\n",
@@ -45,7 +45,20 @@ impl ScriptedGithub {
         fixture.domain.ports().provide(Arc::new(GitHub::of(gh.clone())));
         fixture.work.use_pr_view(Arc::new(ViaGh(gh.clone())));
         fixture.work.use_pr_merger(gh.clone());
-        Self { directory, gh }
+        let github = Self { directory, gh };
+        github.protection("404 Not Found");
+        github
+    }
+
+    /// GitHub now answers `status` for the classic protection of a branch.
+    fn protection(&self, status: &str) {
+        std::fs::write(self.directory.join("protection"), format!("HTTP/2.0 {status}\r\n\r\n{{}}")).unwrap();
+    }
+
+    /// Pull request 7 waits for a required check and a review.
+    fn blocks(&self) {
+        self.report(&[(7, REGISTERED)], json!({"mergeStateStatus":"BLOCKED", "reviewDecision":"REVIEW_REQUIRED", "viewerCanMergeAsAdmin":true,
+            "commits":{"nodes":[{"commit":{"statusCheckRollup":{"contexts":{"nodes":[{"__typename":"CheckRun", "name":"build", "status":"IN_PROGRESS"}]}}}}]}}));
     }
 
     /// GitHub now reports each `(number, commit)` of owner/site open, with `merge` over its fields.
@@ -118,14 +131,29 @@ async fn http_a_final_delivery_github_blocks_asks_for_each_rule_of_its_base_once
     let mut fixture = Fixture::start().await;
     fixture.registered_in_site(&[7]).await;
     let github = ScriptedGithub::new(&fixture);
-    github.report(&[(7, REGISTERED)], json!({"mergeStateStatus":"BLOCKED", "reviewDecision":"REVIEW_REQUIRED", "viewerCanMergeAsAdmin":true,
-        "commits":{"nodes":[{"commit":{"statusCheckRollup":{"contexts":{"nodes":[{"__typename":"CheckRun", "name":"build", "status":"IN_PROGRESS"}]}}}}]}}));
+    github.blocks();
 
     let (status, body) = fixture.present_as_mcp(json!({"kind":"pull_request", "pr_id":"pr-7"})).await;
 
     assert_eq!(status, StatusCode::OK, "{body}");
     let asked = ["rules/branches/main", "protection", "rulesets/99", "graphql"].map(|what| github.calls_to(what));
     assert_eq!((asked, github.calls().len()), ([1, 1, 1, 1], 4), "the whole delivery asked GitHub:\n{}", github.calls().join("\n"));
+    fixture.finish().await;
+}
+
+// spec: github-reads/delivery-reads/rule-the-plan-lacks-asked-once [unit]
+#[tokio::test]
+async fn http_a_final_delivery_asks_once_for_the_protection_the_plan_of_the_repository_lacks() {
+    let mut fixture = Fixture::start().await;
+    fixture.registered_in_site(&[7]).await;
+    let github = ScriptedGithub::new(&fixture);
+    github.protection("403 Forbidden");
+    github.blocks();
+
+    let (status, body) = fixture.present_as_mcp(json!({"kind":"pull_request", "pr_id":"pr-7"})).await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(github.calls_to("protection"), 1, "{}", github.calls().join("\n"));
     fixture.finish().await;
 }
 

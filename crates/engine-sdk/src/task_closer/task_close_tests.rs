@@ -1553,12 +1553,13 @@ async fn a_worktree_where_alondra_brings_a_pull_request_up_to_date_stays_until_t
     let dir = node.worktree();
     let updating = node.domain.ports().branch_update_claims().claim(&"pr".into()).unwrap();
     pause_for(&node, PauseReason::ByUser).await;
-    assert_eq!(node.domain.engine().release_idle_worktrees(&SDK_TASK.into()).await.unwrap(), (0, 0));
+    let mut seen = Default::default();
+    assert_eq!(node.domain.engine().release_waiting_worktrees(&mut seen, true).await, (0, 0));
     assert!(dir.join(".git").is_file());
     assert_eq!(idle_end(&node), Some(None));
 
     drop(updating);
-    node.domain.engine().release_idle_worktrees(&SDK_TASK.into()).await.unwrap();
+    assert_eq!(node.domain.engine().release_waiting_worktrees(&mut seen, true).await.0, 1, "the look during the update does not count as its look");
     assert!(!dir.exists());
     assert_eq!(idle_end(&node), Some(Some(WorktreeEnd::ReleasedWhileIdle)));
     node.domain.stop_sdk_owners();

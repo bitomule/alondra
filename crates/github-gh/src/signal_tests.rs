@@ -53,17 +53,18 @@ impl World {
              *git/ref/*) cat {base};;\n\
              *check-runs*) case \"$*\" in *\"If-None-Match: $(cat {runs_etag})\"*) cat {not_modified};; *) cat {runs};; esac;;\n\
              *rules/branches*) case \"$*\" in *If-None-Match*) cat {not_modified};; *) printf 'HTTP/2.0 200 OK\\r\\nETag: \"rules\"\\r\\n\\r\\n[]';; esac;;\n\
-             *protection*) printf 'HTTP/2.0 404 Not Found\\r\\n\\r\\n{{\"message\":\"Not Found\"}}';;\n\
+             *protection*) cat {protection};;\n\
              *pulls*) case \"$*\" in *\"If-None-Match: $(cat {etag})\"*) cat {not_modified};; *) cat {listing};; esac;;\n\
              *\"pr view\"*) cat {view};;\n\
              *) exit 1;;\nesac\n",
             log = file("calls"), graphql = file("graphql"), runs_etag = file("runs_etag"), not_modified = file("not_modified"), runs = file("runs"),
-            etag = file("etag"), listing = file("listing"), view = file("view"), base = file("base"))).unwrap();
+            etag = file("etag"), listing = file("listing"), view = file("view"), base = file("base"), protection = file("protection"))).unwrap();
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
         let calls: &'static GithubCalls = Box::leak(Box::default());
         let world = Self { gh: GhCli::at(program).without_limits().counted_in(calls), directory, calls };
         world.set("graphql", &repository(|_| (HEAD.into(), false)));
         world.set("not_modified", &http("304 Not Modified", &[("X-Poll-Interval", "90")], ""));
+        world.set("protection", &http("404 Not Found", &[], r#"{"message":"Not Found"}"#));
         world.listing("v1");
         world.base_at(HEAD);
         world.runs("r1");
@@ -390,6 +391,18 @@ async fn a_delivery_asks_github_again_when_its_first_answer_does_not_settle_whet
         }
         assert_eq!(delivering(presented, PrMerger::verdict(&world.gh, &followed(1, HEAD))).await.unwrap(), conflicts, "after {first}");
         assert_eq!(world.calls_to("graphql"), 2, "after {first}");
+    }
+}
+
+// spec: github-reads/delivery-reads/rule-the-plan-lacks-asked-once [unit]
+#[tokio::test]
+async fn a_delivery_never_takes_a_rate_limit_for_a_rule_the_plan_lacks() {
+    let world = World::new();
+    let presented = Moment::now();
+    world.set("protection", &http("403 Forbidden", &[("X-Ratelimit-Remaining", "4200")], r#"{"message":"You have exceeded a secondary rate limit"}"#));
+    for _ in 0..2 {
+        let refused = delivering(presented, PrMerger::required_checks(&world.gh, &followed(1, HEAD), "main")).await.unwrap_err();
+        assert!(refused.rate_limited(), "{refused:?}");
     }
 }
 

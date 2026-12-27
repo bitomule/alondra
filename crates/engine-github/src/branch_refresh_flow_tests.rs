@@ -312,6 +312,7 @@ async fn a_released_folder_kept_outside_its_repository_is_judged_from_the_reposi
     assert_eq!(asked.iter().map(|request| (request.worktree.clone(), request.released)).collect::<Vec<_>>(), [(repository, true)]);
 }
 
+// spec: branch-update/delivered-pr/unknown-default-branch-keeps-the-conflict [unit]
 #[tokio::test]
 async fn a_conflict_stays_when_the_default_branch_cannot_be_read() {
     let (_home, domain, github) = presented("no-default", false);
@@ -336,6 +337,7 @@ impl BranchRefresher for MovesTheBase {
     fn expired(&self, _: &std::path::Path, _: &str) -> Result<Owed, String> { unimplemented!() }
 }
 
+// spec: branch-update/delivered-pr/merge-answer-about-another-base-is-left-out [unit]
 #[tokio::test]
 async fn a_verdict_about_a_base_the_pull_request_no_longer_has_is_left_out() {
     let (_home, domain, github) = presented("base-moves", false);
@@ -350,6 +352,7 @@ async fn a_verdict_about_a_base_the_pull_request_no_longer_has_is_left_out() {
     assert_eq!(state.merge_verdicts[&PrId::from("pr")].verdict, before);
 }
 
+// spec: branch-update/delivered-pr/merge-answer-about-another-base-is-left-out [unit]
 #[tokio::test]
 async fn a_pull_request_whose_base_moves_is_asked_about_again_without_waiting_for_the_next_full_round() {
     let (_home, domain, github) = presented("base-asked-again", false);
@@ -417,6 +420,24 @@ async fn an_update_github_does_not_report_yet_is_waited_for_and_never_dropped_no
     assert_eq!(*world.github.merged.lock().unwrap(), vec![(7, PUSHED.to_owned(), MergeMethod::Squash)]);
     assert_eq!(world.git.publications().len(), 1);
     assert_eq!(feedback(&world.domain), Vec::<String>::new());
+}
+
+// spec: branch-update/delivered-pr/unanswered-remote-keeps-the-update [unit]
+#[tokio::test]
+async fn an_update_is_kept_while_the_remote_does_not_say_where_the_branch_is() {
+    let world = conflicting("silent-remote");
+    world.git.after_publishing(|_| {});
+    world.git.silences_the_remote();
+    world.git.plans(builds_pushed());
+    let mut merger = now();
+    rounds(&world, &mut merger, 3).await;
+    assert_eq!(refresh_state(&world), Some(BranchRefreshState::Planned));
+    assert_eq!(world.git.publications().len(), 1, "nothing is pushed again");
+    assert!(world.github.merged.lock().unwrap().is_empty() && feedback(&world.domain).is_empty());
+    report(&world.github, PUSHED, MergeState::Clean);
+    rounds(&world, &mut merger, 3).await;
+    assert_eq!(*world.github.merged.lock().unwrap(), vec![(7, PUSHED.to_owned(), MergeMethod::Squash)]);
+    assert_eq!(world.git.publications().len(), 1);
 }
 
 // spec: branch-update/delivered-pr/accepted-with-expired-goes-back-listing-them [unit]

@@ -33,9 +33,8 @@ fn commands_use_worktree(domain: &dyn Runtime, task: &TaskId) -> Result<bool> {
     Ok(state.commands_use_worktree(task) || (owed && state.tasks.get(task).is_some_and(|own| !own.command_runs.is_empty())))
 }
 
-/// Whether Alondra is bringing a pull request of `task` up to date, which it does in its worktree.
 fn being_updated(domain: &dyn Runtime, task: &TaskId) -> bool {
-    domain.state().pull_requests.values().any(|pr| pr.task_id == *task && domain.ports().branch_update_claims().claimed(&pr.id))
+    domain.ports().branch_update_claims().updating(&domain.state(), task)
 }
 
 /// Removes each worktree of `task` that Alondra made for it, in the folder named after it, that holds

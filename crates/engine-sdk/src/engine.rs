@@ -250,8 +250,11 @@ impl<'a> Engine<'a> {
             let Some(_launching) = self.runtime.engine().begin_launch(&task) else {
                 continue;
             };
-            seen.insert(task.clone());
-            match self.worktrees().release_idle(self.runtime, &task).await {
+            let released = self.worktrees().release_idle(self.runtime, &task).await;
+            if !self.runtime.ports().branch_update_claims().updating(&self.runtime.state(), &task) {
+                seen.insert(task.clone());
+            }
+            match released {
                 Ok((0, _)) => {}
                 Ok((_, freed)) => {
                     tasks += 1;

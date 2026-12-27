@@ -5980,7 +5980,7 @@ terminals = ["Merged"]
   `pull_request_tasks`; history in `pr_task_history`); `Task.pr_id`/`later_prs`; the server's in-memory PR details cache
   (`daemon-server/src/client_routes/pr_details.rs`); whether GitHub would let each open PR merge, as last read
   for the head it names (`DomainState.merge_verdicts`, `crates/domain-model/src/model.rs::DomainState`, table `merge_verdicts`, written only by
-  `ObserveMergeVerdict`, `crates/domain-rules/src/rules.rs::apply`, which refuses a verdict for a PR that is not Open or for another head), read by `domain_verdicts::refresh` with one `PrMerger::verdicts` call per repository (the watcher's batched GraphQL read, each base's rules once per round) every 60 s counted from the last full round, a deadline a change of the domain does not move (`domain_verdicts::verdicts`), while a PR waits to merge (with none the loop sets no timer and waits for a change of the domain, the full rounds starting again 60 s after it), and on a change of the domain only for a PR without a verdict for its head not yet asked about at that head (`Rounds.asked`, in memory, cleared by each full round and lost on restart, which costs one read); the reads of `Merger` and of the watcher. Three writers of
+  `ObserveMergeVerdict`, `crates/domain-rules/src/rules.rs::apply`, which refuses a verdict for a PR that is not Open or for another head), read by `domain_verdicts::refresh` with one `PrMerger::verdicts` call per repository (the watcher's batched GraphQL read, each base's rules once per round) every 60 s counted from the last full round, a deadline a change of the domain does not move (`domain_verdicts::verdicts`), while a PR waits to merge (with none the loop sets no timer and waits for a change of the domain, the full rounds starting again 60 s after it), and on a change of the domain only for a PR without a verdict for its head not yet asked about at that head, or whose base changed since it was asked about (`Rounds.asked`, the head and base of each, in memory, cleared by each full round and lost on restart, which costs one read), without the answers about a base the PR no longer has (`domain_verdicts::record`) and with a conflict that merging resolves kept as mergeable (`domain_verdicts::for_the_user`); the reads of `Merger` and of the watcher. Three writers of
   observations have no order between them: the watcher (`domain_github::reconcile`, every 60 s and whenever the watched
   set changes), the merger (`domain_merges::record_merged`/`observe_status`) and `catch_up_task` on delivery.
 - **Composite states that matter**: PR x the task's `OpenPrPending` (M-GH-4) x authorization (M-GH-2) x task state.
@@ -6319,13 +6319,15 @@ truth = ["sqlite:task_worktree_records", "sqlite:task_worktrees", "sqlite:task_u
   `command_runs`, its journal and the outbox, and asked again right before the deletion). It is refused as well
   while approved specs are owed to that folder, and while another program locks it with `git worktree lock`: its
   record stays open, and the next look (the task comes to wait again, or the daemon starts) releases it once the lock
-  is gone. The release stops if the
+  is gone. Nor does it go while Alondra brings the task's pull request up to date in it
+  (`crates/engine-ports/src/branch_refresh.rs::updating`): that look does not count, and the next pass of the closer releases it. The release stops if the
   task's execution changes while git is read. The branch it was on is recorded first,
   the folder goes, the branch stays, and the log names the folder, the task and the reason. What a deletion cut short
   left is deleted by the next one. `idle_worktrees::restore` makes the folder again at the same path on that branch,
   or from the default branch when the branch is gone (the new session is told), before a launch or an input
   (`crates/engine-sdk/src/sdk_owner/session_recovery.rs::before_launch`, `crates/engine-sdk/src/sdk_owner.rs::restore_released`,
   `crates/engine-sdk/src/spec_writes.rs::restore_folders` before the approved specs of a resting task are written,
+  `crates/engine-github/src/branch_refresh_flow.rs::update` before a pull request that conflicts is brought up to date,
   `crates/daemon-engine/src/domain_orchestrator_tools.rs::launch_guarded`), and records it again with
   `RecordTaskWorktree` (`end` back to None). The close moves it to `Removed`. A release and a restore never
   interleave: both hold `crates/engine-worktrees/src/idle_worktrees.rs::IDLE_WORKTREES`. The tasks already looked at are kept in memory only
@@ -6522,10 +6524,10 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
   (pushed before the stop) or it is not, and then git is asked where the branch is on the remote. At `to_head` the record waits
   for GitHub to report the push; at another head it is dropped, and a new attempt may follow; a remote that does not answer is
   asked again the next round. A `Pushed` one is settled. Nothing decides by time.
-- **Released folder**: the folder Alondra released while the task waited is made again (`restore_idle`) to update a pull request
-  that conflicts, and stays while the update runs (`branch_update_claims`).
   A replay writes `refs/remotes/alondra-replaced/<head>` before it pushes, so a stop in between never leaves the
   published commits counted as unpushed work.
+- **Released folder**: the folder Alondra released while the task waited is made again (`restore_idle`) to update a pull request
+  that conflicts, and stays while the update runs (`branch_update_claims`).
 
 ### Findings
 

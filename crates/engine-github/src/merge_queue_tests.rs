@@ -456,6 +456,7 @@ enum Obstacle {
     NoWorktree,
     ReleasedWorktree,
     PushRefused,
+    OtherBase,
 }
 
 const ROUNDS: usize = 3;
@@ -468,6 +469,14 @@ fn release_worktree(world: &World) {
     command(&world.domain, Actor::System, "released", Command::ReleaseTaskWorktree { task_id: "t".into(), path, end: WorktreeEnd::ReleasedWhileIdle });
 }
 
+/// Pull request 7 goes into "release", not into the default branch.
+fn targets_release(world: &World) {
+    command(&world.domain, Actor::System, "base", Command::ObservePrState { pr_id: "pr".into(), head: HEAD.into(), base: "release".into(), state: PrState::Open, merged_head: None });
+    if let Some(Ok(status)) = lock(&world.github.statuses).get_mut(&7) {
+        status.base = "release".into();
+    }
+}
+
 /// Pull request 7 accepted at the head the node pushed, which GitHub reports as `merge_state`,
 /// while `obstacle` keeps Alondra from bringing it up to date every time it looks.
 fn not_updatable(obstacle: Obstacle, merge_state: MergeState) -> World {
@@ -475,6 +484,9 @@ fn not_updatable(obstacle: Obstacle, merge_state: MergeState) -> World {
     world.first(&[BILLING]);
     if matches!(obstacle, Obstacle::ReleasedWorktree) {
         release_worktree(&world);
+    }
+    if matches!(obstacle, Obstacle::OtherBase) {
+        targets_release(&world);
     }
     world.accept_first();
     if let Some(Ok(status)) = lock(&world.github.statuses).get_mut(&7) {
@@ -484,7 +496,7 @@ fn not_updatable(obstacle: Obstacle, merge_state: MergeState) -> World {
         match obstacle {
             Obstacle::DirtyWorktree => world.git.plans("t", Planned::Unavailable(DIRTY_WORKTREE.into())),
             Obstacle::WorktreeElsewhere => world.git.plans("t", Planned::Unavailable(WORKTREE_ELSEWHERE.into())),
-            Obstacle::PushRefused => world.update_to("t", UPDATED),
+            Obstacle::PushRefused | Obstacle::OtherBase => world.update_to("t", UPDATED),
             Obstacle::NoWorktree => world.worktrees.missing.store(true, Ordering::SeqCst),
             Obstacle::ReleasedWorktree => {}
         }
@@ -517,17 +529,33 @@ async fn a_pull_request_that_cannot_be_brought_up_to_date_and_conflicts_with_not
     }
 }
 
+// spec: merge-queue/queue/not-updatable-merges-as-pushed [unit]
+#[tokio::test]
+async fn a_worktree_released_after_the_queue_first_looked_is_not_made_again_when_nothing_conflicts() {
+    let world = not_updatable(Obstacle::DirtyWorktree, MergeState::Computing);
+    lock(&world.git.state).planned.clear();
+    world.git.plans("t", Planned::Unavailable(DIRTY_WORKTREE.into()));
+    lock(&world.github.statuses).get_mut(&7).unwrap().as_mut().unwrap().checks = Checks::None;
+    let mut merger = now();
+    rounds(&world, &mut merger, 1).await;
+    assert!(world.merged().is_empty() && lock(&world.git.state).requests.len() == 1, "the queue looked and waits for GitHub");
+
+    release_worktree(&world);
+    world.update_to("t", UPDATED);
+    world.github.open(7, HEAD, Checks::Passed);
+    lock(&world.github.statuses).get_mut(&7).unwrap().as_mut().unwrap().merge_state = MergeState::Other;
+    rounds(&world, &mut merger, ROUNDS).await;
+
+    assert_eq!(world.merged(), [(7, HEAD.to_owned())]);
+    assert!(world.git.publications().is_empty());
+    let state = world.domain.state().unwrap();
+    assert_eq!(state.tasks[&TaskId::from("t")].worktrees.values().map(|worktree| worktree.end).collect::<Vec<_>>(), [Some(WorktreeEnd::ReleasedWhileIdle)]);
+}
+
 // spec: merge-queue/queue/other-branch-merges-as-pushed [unit]
 #[tokio::test]
 async fn a_pull_request_into_another_branch_that_conflicts_with_nothing_is_merged_as_the_node_pushed_it() {
-    let world = world(None, Duration::ZERO);
-    world.first(&[BILLING]);
-    command(&world.domain, Actor::System, "base", Command::ObservePrState { pr_id: "pr".into(), head: HEAD.into(), base: "release".into(), state: PrState::Open, merged_head: None });
-    if let Some(Ok(status)) = lock(&world.github.statuses).get_mut(&7) {
-        status.base = "release".into();
-    }
-    world.accept_first();
-    world.update_to("t", UPDATED);
+    let world = not_updatable(Obstacle::OtherBase, MergeState::Other);
     let mut merger = now();
 
     rounds(&world, &mut merger, ROUNDS).await;
@@ -558,15 +586,19 @@ async fn an_accepted_pull_request_that_conflicts_only_in_derived_files_is_merged
 // spec: merge-queue/queue/not-updatable-with-conflict-goes-back [unit]
 #[tokio::test]
 async fn a_pull_request_that_cannot_be_brought_up_to_date_and_conflicts_goes_back_to_the_node() {
-    for obstacle in [Obstacle::DirtyWorktree, Obstacle::WorktreeElsewhere, Obstacle::NoWorktree] {
+    for obstacle in [Obstacle::DirtyWorktree, Obstacle::WorktreeElsewhere, Obstacle::NoWorktree, Obstacle::ReleasedWorktree, Obstacle::PushRefused, Obstacle::OtherBase] {
         let world = not_updatable(obstacle, MergeState::Conflicting);
+        if matches!(obstacle, Obstacle::ReleasedWorktree) {
+            world.git.plans("t", Planned::NotDerived { conflicted: vec!["crates/billing/src/lib.rs".into()] });
+        }
+        let base = if matches!(obstacle, Obstacle::OtherBase) { "release" } else { "main" };
         let mut merger = now();
 
         rounds(&world, &mut merger, 1).await;
 
         let handed_back = feedback(&world.domain);
         assert_eq!(handed_back.len(), 1, "{obstacle:?}: {handed_back:?}");
-        assert!(handed_back[0].contains(": it has conflicts with main: rebase its branch on main and resolve them."), "{}", handed_back[0]);
+        assert!(handed_back[0].contains(&format!(": it has conflicts with {base}: rebase its branch on {base} and resolve them.")), "{obstacle:?}: {}", handed_back[0]);
         assert!(world.merged().is_empty(), "{obstacle:?}");
         let status = lock(&world.github.statuses)[&7].clone().unwrap();
         assert_eq!((status.state, status.head.as_str()), (PrState::Open, HEAD), "{obstacle:?}");

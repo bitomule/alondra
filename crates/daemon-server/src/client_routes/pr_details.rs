@@ -1503,6 +1503,7 @@ mod tests {
         assert_eq!(client.domain.state(), state);
     }
 
+    // spec: github-reads/delivery-reads/missing-image-looked-for-again [unit]
     #[tokio::test]
     async fn an_image_missing_from_another_branch_is_looked_for_again_when_the_pr_is_presented_again() {
         use alondra_engine_ports::pr_images::fake::{FakeGitHub, PNG};

@@ -114,6 +114,11 @@ impl Claims {
     pub fn claimed(&self, pr: &alondra_domain_model::PrId) -> bool {
         self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains(pr)
     }
+
+    /// Whether Alondra is bringing a pull request of `task` up to date, which it does in its worktree.
+    pub fn updating(&self, state: &alondra_domain_model::DomainState, task: &alondra_domain_model::TaskId) -> bool {
+        state.pull_requests.values().any(|pr| pr.task_id == *task && self.claimed(&pr.id))
+    }
 }
 
 pub struct Claim<'a> {
