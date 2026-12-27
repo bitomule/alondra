@@ -403,7 +403,7 @@ pub(crate) fn settle_judgment_card(domain: &mut DomainState, card: &InteractionI
         let reasoning = words.map(str::trim).filter(|words| !words.is_empty()).map(|words| clip(words, MAX_VALIDATION_TEXT));
         let met = verdict == ValidationVerdict::Met;
         let pressed = if met { "The user pressed It holds" } else { "The user pressed It does not hold" };
-        owed = Some(OwedJudgment { met, reasoning: reasoning.clone().unwrap_or_else(|| pressed.to_owned()) });
+        owed = Some(OwedJudgment { met, reasoning: reasoning.clone().unwrap_or_else(|| pressed.to_owned()), unwritten: None });
         let checked = Checked { subject, kind: ValidationKind::Person, verdict, reasoning, nearest_wrong: None, output: None, evidence: vec![], inputs };
         store_result(domain, &task_id, checked, number, generation, revision);
     }
@@ -424,16 +424,18 @@ pub(crate) fn record_judgment_ledger(domain: &mut DomainState, actor: &Actor, ta
     effects: &mut Vec<DomainEffect>) -> Result<()> {
     system(actor)?;
     let Some(asked) = domain.task(task_id)?.validation.judgment_card(card).filter(|asked| asked.owed.is_some()).cloned() else { return Ok(()) };
+    let cards = &mut domain.tasks.get_mut(task_id).expect("found above").validation.judgment_cards;
+    let Some(kept) = cards.iter_mut().find(|kept| kept.card == *card) else { return Ok(()) };
     if let Some(why) = unwritten {
+        if let Some(owed) = &mut kept.owed {
+            owed.unwritten = Some(clip(why, MAX_VALIDATION_TEXT));
+        }
         let commit = asked.commit.get(..10).unwrap_or(&asked.commit);
         return notify(domain, task_id, None, &format!(
             "The user's judgment of {} is kept for commit {commit} and is not in the ledger yet: {why}. Alondra tries again when you next ask for validation or deliver, and writes it only at the files the card showed.",
             asked.subject), effects);
     }
-    let cards = &mut domain.tasks.get_mut(task_id).expect("found above").validation.judgment_cards;
-    if let Some(asked) = cards.iter_mut().find(|asked| asked.card == *card) {
-        asked.owed = None;
-    }
+    kept.owed = None;
     Ok(())
 }
 

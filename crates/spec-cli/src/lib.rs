@@ -12,6 +12,7 @@ mod history;
 mod lint;
 mod migrate;
 mod probata_project;
+mod validate_answer;
 mod replay;
 
 #[cfg(test)]
@@ -219,9 +220,10 @@ pub fn record_at(folder: &Path, judgment: &LedgerJudgment, out: &mut dyn Write) 
     Ok(run_in(&root, paths, command, false, out)? == CLEAN)
 }
 
-/// What `alondra spec validate --json` says of the checkout that holds `folder`, with the findings
-/// of `alondra spec lint` under `lint` for a project of Alondra's own engine. Runs and writes nothing.
-pub fn validate_at(folder: &Path) -> Result<serde_json::Value> {
+/// The answer of `spec_validate`: what `alondra spec validate --json` says is not validated in the
+/// checkout that holds `folder`, narrowed to `component`, with the findings of `alondra spec lint`
+/// under `lint` for a project of Alondra's own engine. Runs and writes nothing.
+pub fn validate_at(folder: &Path, component: Option<&str>) -> Result<serde_json::Value> {
     let root = repository_root(folder)?;
     let json_of = |command: SpecCmd| -> Result<serde_json::Value> {
         let mut out = Vec::new();
@@ -235,7 +237,7 @@ pub fn validate_at(folder: &Path) -> Result<serde_json::Value> {
         let lint = SpecCmd::Lint { max_owned_files: limits.owned_files, max_document_lines: limits.document_lines, max_shared_inputs: limits.shared_inputs };
         report["lint"] = json_of(lint)?["findings"].take();
     }
-    Ok(report)
+    Ok(validate_answer::short(report, component))
 }
 
 pub fn run(command: SpecCmd, json: bool) -> Result<()> {

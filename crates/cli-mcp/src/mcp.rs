@@ -56,39 +56,9 @@ fn spec_view_files() -> Value {
     spec_files_schema("The whole new text of the file; leave it and source out to remove the file")
 }
 
-/// The files of a change of specs, whole.
 const SPEC_WORKTREE: &str = "Another worktree registered for the task; without it, the task's own";
-/// The most items one `spec_validate` answer lists.
-const MOST_SPEC_ITEMS: usize = 100;
 
-/// The answer of `spec_validate`: what is not validated of the engine's report, narrowed to
-/// `component` and cut at 100 items.
-fn spec_validation(mut report: Value, component: Option<&str>) -> Value {
-    let of_component = |item: &Value| component.is_none_or(|wanted| match item.get("component").and_then(Value::as_str) {
-        Some(found) => found == wanted,
-        None => item["kind"] != "file" && item["subject"].as_str().is_some_and(|subject| subject.split('/').next() == Some(wanted)),
-    });
-    let mut items: Vec<Value> = match report["items"].take() {
-        Value::Array(items) => items.into_iter().filter(|item| item["state"] != "valid" && of_component(item)).collect(),
-        _ => vec![],
-    };
-    let total = items.len();
-    items.truncate(MOST_SPEC_ITEMS);
-    let mut answer = json!({"status": report["status"].take(), "total": total, "items": items});
-    if total > MOST_SPEC_ITEMS {
-        answer["omitted"] = json!(format!("{} more items are left; narrow the list with \"component\"", total - MOST_SPEC_ITEMS));
-    }
-    for field in ["problems", "lint", "leftover"] {
-        if report[field].as_array().is_some_and(|found| !found.is_empty()) {
-            answer[field] = report[field].take();
-        }
-    }
-    if answer["status"] == "pending" && total == 0 && component.is_some() {
-        answer["status"] = json!("clean");
-    }
-    answer
-}
-
+/// The files of a change of specs, whole.
 fn spec_files_schema(text: &str) -> Value {
     json!({"type":"array","maxItems":MAX_SPEC_FILES,"items":{"type":"object","properties":{"path":{"type":"string","description":"Relative to the repository root, e.g. specs/billing/refunds.feature"},"text":{"type":"string","description":text},"source":{"type":"string","description":"Instead of text: a file of your worktree, relative to its root, that Alondra reads once, when you call. The new text of the file, or for a mockup (.png, .jpg or .jpeg) a PNG or JPEG of at most 2 MB. It need not be at the file's path nor committed"}},"required":["path"],"additionalProperties":false}})
 }
@@ -1119,8 +1089,8 @@ fn execute_tool(client: &Client, name: &str, args: &Value) -> Result<String> {
             let query = json!({"task_id": args["task_id"], "worktree": args.get("worktree")});
             let worktree = client.domain_post("/agents/spec-worktree", &domain_bearer()?, &query)?;
             let folder = worktree["path"].as_str().context("Alondra named no worktree")?;
-            let report = alondra_spec_cli::validate_at(std::path::Path::new(folder))?;
-            serde_json::to_string_pretty(&spec_validation(report, args.get("component").and_then(Value::as_str)))?
+            let answer = alondra_spec_cli::validate_at(std::path::Path::new(folder), args.get("component").and_then(Value::as_str))?;
+            serde_json::to_string_pretty(&answer)?
         }
         "propose_specs" => {
             submit(client, &domain_bearer()?, name, args)?;
@@ -2342,34 +2312,6 @@ fn skill_text(role: Role) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn left(component: &str, rules: usize) -> Vec<Value> {
-        (0..rules).map(|rule| json!({"subject": format!("{component}/rule-{rule}"), "component": component, "kind": "check", "state": "missing"})).collect()
-    }
-
-    // spec: node-calls/spec-tools/spec-validate-keeps-a-long-list-short [unit]
-    #[test]
-    fn spec_validate_lists_a_hundred_items_and_counts_the_rest() {
-        let mut items = left("billing", 250);
-        items.push(json!({"subject": "billing/done", "component": "billing", "kind": "check", "state": "valid"}));
-
-        let answer = spec_validation(json!({"status": "pending", "items": items.clone()}), None);
-
-        assert_eq!(answer["total"], 250);
-        assert_eq!(answer["items"].as_array().unwrap(), &items[..100]);
-        assert!(answer["omitted"].as_str().unwrap().starts_with("150 more") && answer["omitted"].as_str().unwrap().contains("component"), "{answer}");
-    }
-
-    // spec: node-calls/spec-tools/spec-validate-narrowed-to-a-component [unit]
-    #[test]
-    fn spec_validate_of_a_component_lists_and_counts_only_its_items() {
-        let items: Vec<Value> = left("billing", 2).into_iter().chain(left("shipping", 3)).collect();
-
-        let answer = spec_validation(json!({"status": "pending", "items": items}), Some("billing"));
-
-        assert_eq!(answer["total"], 2);
-        assert!(answer["items"].as_array().unwrap().iter().all(|item| item["component"] == "billing"), "{answer}");
-    }
 
     // spec: node-calls/spec-tools/the-tools-an-agent-loads-stay-within-their-size [unit]
     #[test]

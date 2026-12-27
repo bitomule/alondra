@@ -50,6 +50,9 @@ pub struct AskedJudgment {
 pub struct OwedJudgment {
     pub met: bool,
     pub reasoning: String,
+    /// Why the node was last told the ledger does not hold it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unwritten: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
