@@ -1,3 +1,4 @@
+// implements: diagram-marks
 import AlondraMermaid
 import SnapshotTesting
 import SwiftUI
@@ -110,7 +111,10 @@ private extension MermaidTheme {
             clusterStroke: color(0xB7C3D0, 0x46505F),
             noteFill: color(0xFFF4D6, 0x3A3424),
             noteStroke: color(0xD9B75F, 0x8C7640),
-            accent: color(0xD9774A, 0xE58A5E)
+            accent: color(0xD9774A, 0xE58A5E),
+            added: color(0x2F7A45, 0x5E9C70),
+            changed: color(0x9A7414, 0xD6B35A),
+            removed: color(0xB83A4B, 0xD9697A)
         )
     }
 }

@@ -1,3 +1,4 @@
+// implements: diagram-marks
 /// `flowchart`/`graph`: nodes with shapes, chains of links (`A-->B-->C`, `A & B --> C`), both
 /// label forms (`-->|x|`, `-- x -->`), `subgraph`/`end`, `;` between statements.
 struct FlowchartParser {
@@ -11,6 +12,7 @@ struct FlowchartParser {
     private var edges: [Flowchart.Edge] = []
     private var subgraphs: [Flowchart.Subgraph] = []
     private var open: [(id: String, line: Int)] = []
+    private var marks = Marks()
 
     init(document: Document, header: Header) {
         self.document = document
@@ -44,6 +46,16 @@ struct FlowchartParser {
             throw .syntax(line: unclosed.line, column: 1, expected: "end")
         }
         let subgraphIDs = Set(subgraphs.map(\.id))
+        for index in nodes.indices where !subgraphIDs.contains(nodes[index].id) {
+            guard let mark = marks.box(nodes[index].id) else { continue }
+            nodes[index].mark = mark
+            nodes[index].label = mark.labelling(nodes[index].label)
+        }
+        for index in edges.indices {
+            guard let found = marks.arrow(edges[index].label) else { continue }
+            edges[index].mark = found.mark
+            edges[index].label = found.text
+        }
         return Flowchart(
             direction: direction,
             nodes: nodes.filter { !subgraphIDs.contains($0.id) || labelled.contains($0.id) },
@@ -81,7 +93,7 @@ struct FlowchartParser {
             return
         }
         if Styling.matches(cursor, keywords: ["classDef", "class", "style", "linkStyle", "click"]) {
-            _ = cursor.rest()
+            marks.read(cursor.rest())
             return
         }
         try chain(&cursor)
@@ -163,7 +175,7 @@ struct FlowchartParser {
             cursor.index = save
         }
         if cursor.consume(":::") {
-            _ = cursor.read { Identifier.isBody($0) || $0 == "-" }
+            marks.assign(cursor.read { Identifier.isBody($0) || $0 == "-" }, to: id)
         }
         register(id, label: label, shape: shape)
         return id

@@ -1,3 +1,4 @@
+// implements: diagram-marks
 import CoreGraphics
 import Foundation
 import os
@@ -25,6 +26,15 @@ public struct MermaidLayout: Sendable, Equatable {
     public enum Paint: Sendable, Equatable {
         case text, mutedText, nodeFill, nodeStroke, edge, labelBackground, clusterFill, clusterStroke
         case noteFill, noteStroke, accent, clear
+        case added, changed, removed
+
+        init(_ mark: ChangeMark) {
+            switch mark {
+            case .added: self = .added
+            case .changed: self = .changed
+            case .removed: self = .removed
+            }
+        }
     }
 
     public enum TextRole: Sendable, Equatable {

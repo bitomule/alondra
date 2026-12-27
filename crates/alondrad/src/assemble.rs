@@ -365,6 +365,7 @@ pub(crate) async fn assemble_with(
     tasks.spawn(mcp_waits::run(domain.clone()));
     tasks.spawn(alondra_command_runs::run(domain.clone()));
     tasks.spawn(alondra_daemon_server::validation_checks::keep_missing_evidence(domain.clone()));
+    tasks.spawn(alondra_daemon_server::person_ledger::write_answered(domain.clone()));
     let machine_watch = tasks.spawn(machine_watch::run(
         domain.clone(),
         gauges.clone(),

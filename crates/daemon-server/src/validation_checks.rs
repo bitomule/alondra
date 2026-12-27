@@ -196,7 +196,7 @@ fn captures(evidence: &[String], files: &dyn Files, images: &dyn KeptImages, mos
 
 /// Whether `command` registers a pull request naming the task's worktree of its repository.
 pub(crate) fn names_a_worktree(command: &Command) -> bool {
-    matches!(command, Command::RegisterPr { worktree: Some(_), .. })
+    matches!(command, Command::RegisterPr { worktree: Some(_), .. } | Command::RunSpecs { worktree: Some(_), .. })
 }
 
 fn worktree_refused(path: &str, why: &str) -> DomainError {
@@ -212,6 +212,12 @@ fn worktree_refused(path: &str, why: &str) -> DomainError {
 /// request's repository and it has the pull request's branch checked out. Whether another task
 /// holds it is the domain's to say.
 pub(crate) fn stamp_named_worktree(port: &dyn SpecWorktrees, registrable: &dyn Fn(&std::path::Path) -> Result<(), String>, state: &DomainState, command: &mut Command) -> Result<(), DomainError> {
+    if let Command::RunSpecs { worktree: Some(path), .. } = command {
+        if let Ok(top) = port.top_of(std::path::Path::new(path.as_str())) {
+            *path = top.display().to_string();
+        }
+        return Ok(());
+    }
     let Command::RegisterPr { repository, branch, worktree: Some(path), task_id, .. } = command else { return Ok(()) };
     let given = path.clone();
     let refused = |why: &str| Err(worktree_refused(&given, why));

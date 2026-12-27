@@ -173,6 +173,7 @@ pub fn router(state: Arc<DomainDaemon>) -> Router {
         .route("/tools/read-skill", post(read_role_skill))
         .route("/agents/context", post(read_task_context))
         .route("/agents/spec-views", post(read_spec_views))
+        .route("/agents/spec-worktree", post(read_spec_worktree))
         .route("/agents/edit-notice", post(crate::edit_notices::notice))
         .route("/agents/spec-rules", post(crate::edit_notices::rules))
         .route("/agents/plan-mode",post(request_plan_mode))
@@ -1057,6 +1058,23 @@ async fn read_spec_views(
     let domain = state.domain();
     let result = state.api.runtime.work(&*state.domain, Lane::Read).run(move || crate::spec_views::read(&*domain, &bearer, query)).await;
     tool_answer(result.unwrap_or_else(|_| Err(DomainError::new("storage_unavailable", "The views of the specs could not be read"))))
+}
+
+async fn read_spec_worktree(
+    State(state): State<Arc<DomainDaemon>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    body: Result<Json<crate::spec_views::SpecWorktreeQuery>, JsonRejection>,
+) -> Response {
+    if let Some(refused) = local_only(&peer, &headers) { return refused; }
+    let Some(bearer) = headers.get("authorization").and_then(|value| value.to_str().ok()).and_then(|value| value.strip_prefix("Bearer ")) else {
+        return crate::domain_api::domain_error(DomainError::new("forbidden", "A current task capability is required"));
+    };
+    let bearer = bearer.to_owned();
+    let Ok(Json(query)) = body else { return crate::domain_api::domain_error(DomainError::new("invalid_input", "Invalid spec_validate request")); };
+    let domain = state.domain();
+    let result = state.api.runtime.work(&*state.domain, Lane::Read).run(move || crate::spec_views::worktree(&*domain, &bearer, query)).await;
+    tool_answer(result.unwrap_or_else(|_| Err(DomainError::new("storage_unavailable", "The worktrees of the task could not be read"))))
 }
 
 #[derive(Deserialize)]

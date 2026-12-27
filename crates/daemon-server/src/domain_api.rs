@@ -79,7 +79,7 @@ pub fn routes<H: DomainHost>() -> Router<Arc<H>> {
         ("/tasks/{id}/completion", "POST"), ("/tasks/{id}/cancellation", "POST"),
         ("/tasks/{id}/absorption", "POST"),
         ("/tasks/{id}/reopening", "POST"), ("/tasks/{id}/plan-review", "POST"), ("/tasks/{id}/stall-settlement", "POST"),
-        ("/tasks/{id}/cleanup", "POST"), ("/tasks/{id}/post-merge-work", "PUT"), ("/tasks/{id}/mcp-wait", "PUT"), ("/tasks/{id}/task-wait", "PUT"), ("/tasks/{id}/command-runs", "POST"),
+        ("/tasks/{id}/cleanup", "POST"), ("/tasks/{id}/post-merge-work", "PUT"), ("/tasks/{id}/mcp-wait", "PUT"), ("/tasks/{id}/task-wait", "PUT"), ("/tasks/{id}/command-runs", "POST"), ("/tasks/{id}/spec-runs", "POST"),
         ("/tasks/{id}/specs", "POST"), ("/tasks/{id}/spec-changes", "POST"), ("/tasks/{id}/spec-amendments", "POST"), ("/tasks/{id}/decisions", "POST"),
         ("/tasks/{id}/validation-ready", "POST"), ("/tasks/{id}/validations", "POST"), ("/tasks/{id}/validation-end", "POST"),
         ("/interactions/{id}/answers", "POST"), ("/interactions/{id}/settlement", "POST"),
@@ -728,6 +728,7 @@ pub(crate) fn resource_envelope(
         ("PUT", p) if p.starts_with("/tasks/") && p.ends_with("/post-merge-work") => ("declare_post_merge_work", Some(("task_id", task?))),
         ("PUT", p) if p.starts_with("/tasks/") && p.ends_with("/task-wait") => ("wait_for_tasks", Some(("task_id", task?))),
         ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/command-runs") => ("run_commands", Some(("task_id", task?))),
+        ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/spec-runs") => ("run_specs", Some(("task_id", task?))),
         ("PUT", p) if p.starts_with("/tasks/") && p.ends_with("/mcp-wait") => ("wait_for_mcp", Some(("task_id", task?))),
         ("POST", p) if p.starts_with("/interactions/") && p.ends_with("/answers") => ("answer_question", Some(("interaction_id", interaction?))),
         ("POST", p) if p.starts_with("/interactions/") && p.ends_with("/settlement") => ("settle_suggestion", Some(("interaction_id", interaction?))),
@@ -821,7 +822,7 @@ pub(crate) fn is_resource_mutation_path(method: &str, path: &str) -> bool {
         | ("POST", ["tasks", _, "verdict"] | ["tasks", _, "start"] | ["tasks", _, "documents"] | ["tasks", _, "document-links"]
             | ["tasks", _, "pull-requests"] | ["tasks", _, "results"] | ["tasks", _, "stack-readiness"]
             | ["tasks", _, "completion"] | ["tasks", _, "cancellation"] | ["tasks", _, "absorption"] | ["tasks", _, "reopening"] | ["tasks", _, "cleanup"]
-            | ["tasks", _, "command-runs"]
+            | ["tasks", _, "command-runs"] | ["tasks", _, "spec-runs"]
             | ["interactions", _, "answers"] | ["interactions", _, "withdrawal"] | ["interactions", _, "clarification"]
             | ["interactions", _, "feedback"] | ["interactions", _, "acceptance"] | ["interactions", _, "merge-authorizations"]) => true,
         ("PUT", ["tasks", _, "assignee"] | ["tasks", _, "post-merge-work"] | ["tasks", _, "mcp-wait"] | ["tasks", _, "task-wait"] | ["tasks", _, "dependencies"] | ["tasks", _, "relations"] | ["tasks", _, "priority"]
@@ -1075,6 +1076,15 @@ async fn checked_producer_command<H: DomainHost>(
 ) -> Result<Value, DomainError> {
     let storage = || DomainError::new("storage_unavailable", "domain transaction could not be completed");
     let stored = matches!(&envelope.command, Command::PresentResult { interaction_id, is_final: true, .. } if final_delivery_stored(host.domain(), interaction_id));
+    if let (Principal::Agent { .. }, Command::ReadyForValidation { task_id, .. } | Command::PresentResult { task_id, is_final: true, .. }) = (&principal, &envelope.command)
+        && !stored
+        && host.domain().state().tasks.get(task_id).is_some_and(|task| task.validation.owed_judgments().next().is_some())
+    {
+        let (writing, task) = (host.clone(), task_id.clone());
+        steps.step("writing the user's judgments to the ledger", alondra_core::clock::spawn_blocking(move || {
+            crate::person_ledger::write(writing.domain(), &task, false, |_| true)
+        })).await.map_err(|_| storage())?;
+    }
     if matches!(principal, Principal::Agent { .. }) && !stored && crate::card_language::declared(&envelope.command).is_some() {
         let user = alondra_core::clock::spawn_blocking(alondra_core::user_language::current).await.map_err(|_| storage())?;
         if let Some(refusal) = crate::card_language::refusal(&envelope.command, user) {
@@ -1794,6 +1804,21 @@ mod tests {
         let _ = routes::<crate::domain_bootstrap::DomainDaemon>();
     }
 
+    // spec: node-calls/spec-tools/spec-run-records-what-the-command-line-records [unit]
+    #[tokio::test]
+    async fn the_commands_a_node_hands_alondra_have_a_route() {
+        let app = routes::<crate::domain_bootstrap::DomainDaemon>();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let (_, host) = fixture();
+        let server = tokio::spawn(async move { axum::serve(listener, app.with_state(host.daemon.clone())).await.unwrap() });
+        for path in ["/tasks/t-1/command-runs", "/tasks/t-1/spec-runs"] {
+            let status = reqwest::Client::new().post(format!("{base}{path}")).send().await.unwrap().status();
+            assert_ne!(status, reqwest::StatusCode::NOT_FOUND, "{path}");
+        }
+        server.abort();
+    }
+
     #[test]
     fn attachment_download_paths_are_canonical_and_cannot_carry_filesystem_paths() {
         let root = "/interactions/i-1/attachments/clip.mp4/content";
@@ -1820,7 +1845,7 @@ mod tests {
             ("POST", "/questions"), ("POST", "/action-requests"), ("POST", "/messages"), ("POST", "/problems"),
             ("PATCH", "/tasks/t-1"), ("PUT", "/tasks/t-1/assignee"),
             ("POST", "/tasks/t-1/results"), ("PUT", "/interactions/i-1/subject"), ("POST", "/tasks/t-1/cleanup"), ("PUT", "/tasks/t-1/post-merge-work"),
-            ("POST", "/schedules"), ("PUT", "/tasks/t-1/task-wait"),
+            ("POST", "/schedules"), ("PUT", "/tasks/t-1/task-wait"), ("POST", "/tasks/t-1/spec-runs"),
         ] {
             let schedule = alondra_engine_ports::schedule_routes::approved_mutation_path(method, path, true);
             assert!(is_resource_mutation_path(method, path) || schedule, "{method} {path}");

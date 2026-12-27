@@ -222,11 +222,45 @@ fn dependencies(text: &str) -> Vec<String> {
     boundary_value(text).into_iter().find(|(key, _)| *key == "depends_on").map(|(_, values)| values).unwrap_or_default()
 }
 
-fn flowchart(edges: &[(String, String)], boxes: &BTreeSet<String>) -> String {
+/// A dependency of a component, and whether the change adds or removes it.
+pub(super) type Dependency = (String, String, Option<SheetChange>);
+
+/// The dependencies of `id` now and the ones the change removes; `before` is `None` when what it
+/// depended on is not known to change.
+pub(super) fn dependency_edges(id: &str, before: Option<&[String]>, now: &[String]) -> Vec<Dependency> {
+    let added = |to: &String| before.is_some_and(|before| !before.contains(to)).then_some(SheetChange::New);
+    let kept = now.iter().map(|to| (id.to_owned(), to.clone(), added(to)));
+    let removed = before.into_iter().flatten().filter(|to| !now.contains(to)).map(|to| (id.to_owned(), to.clone(), Some(SheetChange::Removed)));
+    kept.chain(removed).collect()
+}
+
+// implements: diagram-marks
+pub(super) fn flowchart(edges: &[Dependency], boxes: &BTreeSet<String>) -> String {
     let id = |name: &str| name.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect::<String>();
+    let mut boxes = boxes.clone();
+    boxes.extend(edges.iter().flat_map(|(from, to, _)| [from.clone(), to.clone()]));
     let mut lines = vec!["flowchart LR".to_owned()];
     lines.extend(boxes.iter().map(|name| format!("    {}[\"{name}\"]", id(name))));
-    lines.extend(edges.iter().map(|(from, to)| format!("    {} --> {}", id(from), id(to))));
+    let mut links = vec![];
+    for (index, (from, to, change)) in edges.iter().enumerate() {
+        let marked = match change {
+            Some(SheetChange::New) => Some(("+", "#1a7f37")),
+            Some(SheetChange::Removed) => Some(("−", "#cf222e")),
+            _ => None,
+        };
+        match marked {
+            Some((symbol, colour)) => {
+                lines.push(format!("    {} -- \"{symbol}\" --> {}", id(from), id(to)));
+                links.push(format!("    linkStyle {index} stroke:{colour}"));
+            }
+            None => lines.push(format!("    {} --> {}", id(from), id(to))),
+        }
+    }
+    if !links.is_empty() {
+        lines.push("    classDef added fill:#d7f5dd,stroke:#1a7f37,color:#0b3d1a".to_owned());
+        lines.push("    classDef removed fill:#ffdcd9,stroke:#cf222e,color:#67060c".to_owned());
+        lines.extend(links);
+    }
     lines.join("\n")
 }
 
@@ -435,16 +469,9 @@ impl Builder<'_, '_> {
         if !lines.is_empty() {
             node.blocks.push(MapBlock::Lines { label: Some(t!(lang, "Components it touches", "Componentes que toca").into()), lines });
         }
-        let mut edges = vec![];
-        let mut boxes: BTreeSet<String> = components.clone();
-        for id in components {
-            for target in self.origin.kept.get(id).map(|kept| dependencies(&kept.boundary)).unwrap_or_default() {
-                boxes.insert(target.clone());
-                edges.push((id.clone(), target));
-            }
-        }
+        let edges: Vec<Dependency> = components.iter().flat_map(|id| self.component_dependencies(id)).collect();
         if !edges.is_empty() {
-            node.blocks.push(MapBlock::Diagram { title: t!(lang, "Dependencies", "Dependencias").into(), code: flowchart(&edges, &boxes), mark: None });
+            node.blocks.push(MapBlock::Diagram { title: t!(lang, "Dependencies", "Dependencias").into(), code: flowchart(&edges, components), mark: None });
         }
         if let Some(edit) = self.editor() {
             if self.origin.level.is_some() {
@@ -452,6 +479,13 @@ impl Builder<'_, '_> {
             }
         }
         self.push(node);
+    }
+
+    fn component_dependencies(&self, id: &str) -> Vec<Dependency> {
+        let Some(kept) = self.origin.kept.get(id) else { return vec![] };
+        let changes = &self.origin.changes;
+        let before = changes.files.contains_key(&kept.path).then(|| changes.before.get(&kept.path)).flatten().map(|before| before.as_ref().and_then(SpecContent::text).map(dependencies).unwrap_or_default());
+        dependency_edges(id, before.as_deref(), &dependencies(&kept.boundary))
     }
 
     fn component_total(&self, id: &str, touched: &[Touched]) -> usize {
@@ -499,10 +533,9 @@ impl Builder<'_, '_> {
                     text: if boundary_changed { t!(lang, "boundary changed", "frontera cambiada").into() } else { t!(lang, "boundary unchanged", "frontera sin cambios").into() },
                     mark: Some(changed(if boundary_changed { SheetChange::Changed } else { SheetChange::Unchanged }, lang, true)),
                 });
-                let edges: Vec<(String, String)> = dependencies(&kept.boundary).into_iter().map(|to| (id.to_owned(), to)).collect();
+                let edges = self.component_dependencies(id);
                 if !edges.is_empty() {
-                    let boxes: BTreeSet<String> = edges.iter().flat_map(|(from, to)| [from.clone(), to.clone()]).collect();
-                    node.blocks.push(MapBlock::Diagram { title: t!(lang, "Dependencies", "Dependencias").into(), code: flowchart(&edges, &boxes), mark: None });
+                    node.blocks.push(MapBlock::Diagram { title: t!(lang, "Dependencies", "Dependencias").into(), code: flowchart(&edges, &BTreeSet::new()), mark: None });
                 }
             }
         }
