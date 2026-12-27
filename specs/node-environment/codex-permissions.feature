@@ -4,8 +4,9 @@ Feature: A Codex node's commands leave the agent settings of its worktree as the
   conversation. They write in the worktree and nowhere else, without network. The files that
   configure the agents of that worktree, ".claude" and ".mcp.json", are read-only for them, as
   ".git", ".codex" and ".agents" already are in Codex's ":workspace" profile. A command that needs
-  more asks for it, and Codex's automatic reviewer decides. The orchestrator is not covered here: it
-  keeps its own read-only session without commands.
+  more asks for it, and Codex's automatic reviewer decides. A command the node hands to Alondra runs
+  without the profile, as an approved one does, so the reviewer decides it before Alondra gets it. The
+  orchestrator is not covered here: it keeps its own read-only session without commands.
 
   @id:worktree-profile @unit
   Scenario Outline: A Codex node's conversation opens with Alondra's profile
@@ -45,3 +46,22 @@ Feature: A Codex node's commands leave the agent settings of its worktree as the
     When a Codex node's session opens and a turn starts
     Then "thread/start" carries the sandbox "workspace-write" and no permissions
     And "turn/start" carries a "workspaceWrite" sandbox policy limited to the worktree, without network, and no permissions
+
+  @unit
+  Scenario Outline: The reviewer decides every command handed to Alondra
+    Rests on: the-reviewer-decides-the-commands-handed-to-alondra
+    Given a Codex node whose commands are held by <limits>
+    When its session opens
+    Then its configuration of the MCP server "alondra" gives "run_command" and "spec_run" the approval mode "prompt"
+    And every other tool of that server keeps the approval mode "approve"
+
+    Examples:
+      | limits                                |
+      | the permission profile alondra-worker |
+      | the sandbox workspace-write           |
+
+  @unit
+  Scenario: The tools that hand a command to Alondra say it runs without the node's limits
+    Given the tools of Alondra's MCP server for a node
+    When their descriptions are read
+    Then the ones of "run_command" and "spec_run" say "runs outside your sandbox, with network and the user's access to files"

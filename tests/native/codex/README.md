@@ -26,7 +26,7 @@ Evidence levels:
 | --- | --- | --- | --- |
 | `agent-host:codex_session_test` and daemon Codex tests | Host, owner, store, normalization and receipts | Native app-server | Correlation, replay, controls, positive consumption and failure boundaries |
 | `agent-host:codex_native_test` | Codex0.163 app-server and host policy | Loopback model and fixture MCP | Effective offered tools, restrictive configuration and hostile overrides |
-| `tests/native/codex:permissions_test` | Codex0.163 app-server, its command sandbox and host policy | Loopback model and reviewer, fixture MCP | What a node's commands can write and reach while it works, plans and resumes, and after an approval |
+| `tests/native/codex:permissions_test` | Codex0.163 app-server, its command sandbox and host policy | Loopback model and reviewer, fixture MCP | What a node's commands can write and reach while it works, plans and resumes, and after an approval; that a command handed to Alondra starts only when the reviewer allows it |
 | `an_actual_codex_cli_*` in `sdk_owner/codex_tests.rs` | Codex0.163, host, real owner/store, Alondra MCP | Loopback model | Actual input/turn behavior and plan/question/result flow |
 | `process_adoption` in `sdk_owner/codex_process_tests.rs` | Production daemon, host and OS processes through two SIGKILL/restarts | Native app-server with a permission or barrier-held child | Durable adoption without replay, child/process survival and permission continuity |
 

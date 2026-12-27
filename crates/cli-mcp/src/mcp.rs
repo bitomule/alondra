@@ -127,7 +127,7 @@ fn tools(role: Role, user: &str) -> Value {
         list.push(domain_tool("task_context", "Read a page of your task's retained public conversation. When next is non-null, pass the last entry reference as after. Missing older content and omitted bytes are explicit; private reasoning is never returned.", json!({"task_id":{"type":"string"},"after":{"type":"object","properties":{"task":{"type":"string"},"sequence":{"type":"integer","minimum":1},"generation":{"type":"integer","minimum":1},"cursor":{"type":"integer","minimum":0}},"required":["task","sequence","generation","cursor"],"additionalProperties":false},"limit":{"type":"integer","minimum":1,"maximum":128}}), &["task_id"]));
         list.push(domain_tool("spec_view", SPEC_VIEW_DESCRIPTION, json!({"task_id":{"type":"string"},"files":spec_view_files(),"ref":{"type":"string","description":"A component, spec or scenario to narrow the views to, e.g. github-reads"}}), &["task_id"]));
         list.push(domain_tool("spec_validate", "What is left to validate in your task's worktree, as `alondra spec validate` says it, in this same call: runs and writes nothing. At most 100 items, with the total.", json!({"task_id":{"type":"string"},"component":{"type":"string","description":"Only the items of this component"},"worktree":{"type":"string","description":SPEC_WORKTREE}}), &["task_id"]));
-        list.push(domain_tool("spec_run", "Have Alondra run the tests not validated and record the passes, as `alondra spec run` does. End your turn right after the call: you are woken once, when it ends. It counts among the 4 commands a task runs at once.", json!({"task_id":{"type":"string"},"interaction_id":{"type":"string","description":"A new unique id for this call"},"component":{"type":"string","description":"Only the tests of this component"},"worktree":{"type":"string","description":SPEC_WORKTREE}}), &["task_id","interaction_id"]));
+        list.push(domain_tool("spec_run", "Have Alondra run the tests not validated and record the passes, as `alondra spec run` does. It runs outside your sandbox, with network and the user's access to files. End your turn right after the call: you are woken once, when it ends. It counts among the 4 commands a task runs at once.", json!({"task_id":{"type":"string"},"interaction_id":{"type":"string","description":"A new unique id for this call"},"component":{"type":"string","description":"Only the tests of this component"},"worktree":{"type":"string","description":SPEC_WORKTREE}}), &["task_id","interaction_id"]));
         list.push(domain_tool("spec_rules", SPEC_RULES_DESCRIPTION, json!({"file":{"type":"string"},"rule":{"type":"string"},"next":{"type":"string","description":"The next of the previous page"}}), &[]));
     } else {
         list.push(domain_tool("batch_outcomes","Read durable domain and physical tool outcome references from an earlier batch. Set list_runs=true to discover every retained batch when prompt references are omitted; follow next with after, then read each run_id. Without list_runs, omitted run_id means this batch. Uncertain is never proof of success; read current state before continuing goals.",json!({"list_runs":{"type":"boolean","default":false},"run_id":{"type":"string","description":"Omit for this batch; omit when list_runs is true"},"after":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":32}}),&[]));
@@ -477,8 +477,8 @@ fn node_domain_tools(user: &str) -> Vec<Value> {
         (
             "run_command",
             "run_command",
-            "Hand Alondra the builds, test suites and `alondra spec run` you would otherwise wait for: 1 to 4 commands, each a program and its arguments, run without a shell in your task's worktree (a task runs at most 4 at once). End your turn right after the call: Alondra wakes you once, when the last command ends, with each exit code, how long it ran, the end of its output and the path of its whole output under .scratch/runs/. Never wait for them with sleep, until, tail or repeated checks. A command stops at its time limit (120 minutes unless you give another, at most 240). Sent again with the same interaction_id, nothing runs twice.",
-            json!({"task_id":{"type":"string"},"interaction_id":{"type":"string","description":"A new unique id for this call, e.g. t-12-run-1"},"commands":{"type":"array","minItems":1,"maxItems":4,"items":{"type":"object","properties":{"arguments":{"type":"array","minItems":1,"items":{"type":"string"},"description":"The program first, then each argument, e.g. [\"bazelisk\", \"test\", \"//crates/core:alondra_core_test\"]"},"time_limit_minutes":{"type":"integer","minimum":1,"maximum":240}},"required":["arguments"],"additionalProperties":false}}}),
+            "Hand Alondra the builds, test suites and `alondra spec run` you would otherwise wait for: 1 to 4 programs with their arguments, run without a shell in your task's worktree (at most 4 at once per task). Each runs outside your sandbox, with network and the user's access to files. End your turn right after the call: Alondra wakes you once, when the last one ends, with each exit code, duration, end of output and the path of the whole output under .scratch/runs/. Never wait for them with sleep, until, tail or repeated checks. Each stops at its time limit: 120 minutes by default, at most 240. Sent again with the same interaction_id, nothing runs twice.",
+            json!({"task_id":{"type":"string"},"interaction_id":{"type":"string","description":"A new unique id for this call"},"commands":{"type":"array","minItems":1,"maxItems":4,"items":{"type":"object","properties":{"arguments":{"type":"array","minItems":1,"items":{"type":"string"},"description":"The program first, then each argument, e.g. [\"bazelisk\", \"test\", \"//crates/core:alondra_core_test\"]"},"time_limit_minutes":{"type":"integer","minimum":1,"maximum":240}},"required":["arguments"],"additionalProperties":false}}}),
             vec!["task_id", "interaction_id", "commands"],
         ),
         (
@@ -2556,6 +2556,17 @@ mod tests {
         assert!(matches!(command, alondra_domain_model::Command::WaitForTasks { .. }));
         assert!(instructions(Role::Node, "Ana").contains("wait_for_tasks"));
         assert!(skill_text(Role::Node).contains("never open a question, action request or review card"));
+    }
+
+    // spec: node-environment/codex-permissions/the-tools-that-hand-a-command-to-alondra-say-it-runs-without-the-node-s-limits [unit]
+    #[test]
+    fn the_tools_that_hand_alondra_a_command_say_it_runs_outside_the_sandbox() {
+        let node = tools(Role::Node, "Ana");
+        for name in ["run_command", "spec_run"] {
+            let tool = node.as_array().unwrap().iter().find(|tool| tool["name"] == name).unwrap();
+            let description = tool["description"].as_str().unwrap();
+            assert!(description.contains("runs outside your sandbox, with network and the user's access to files"), "{name}: {description}");
+        }
     }
 
     #[test]

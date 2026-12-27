@@ -1,10 +1,10 @@
 // implements: node-environment/codex-permissions
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import test from 'node:test';
 import { CodexSession } from '../../../agent-host/codex-session.js';
 
@@ -29,6 +29,29 @@ for (const [name, cmd] of Object.entries(${JSON.stringify(commands)})) {
 }
 text('${MARKER}' + JSON.stringify(ran));`;
 
+/** Hands every command to Alondra in one call, as a node does, and prints whether the call went through. */
+const handed = (commands) => `const result = await tools.mcp__alondra__run_command(${JSON.stringify({ commands: commands.map((command) => ({ arguments: ['/bin/sh', '-c', command] })) })});
+text('${MARKER}' + JSON.stringify(result.isError ? 'refused' : 'handed'));`;
+
+/** Stands in for Alondra: it runs what `run_command` hands it as the daemon does, outside Codex's sandbox. */
+const ALONDRA_MCP = `#!/usr/bin/python3
+import json, subprocess, sys
+schema = {'type': 'object', 'properties': {'commands': {'type': 'array', 'items': {'type': 'object'}}}}
+for line in sys.stdin:
+    message = json.loads(line)
+    if message.get('id') is None: continue
+    method = message['method']
+    if method == 'initialize': result = {'protocolVersion': '2024-11-05', 'serverInfo': {'name': 'alondra', 'version': '1'}, 'capabilities': {'tools': {}}}
+    elif method == 'tools/list': result = {'tools': [{'name': name, 'description': name, 'inputSchema': schema} for name in ['run_command', 'ask']]}
+    elif method == 'tools/call':
+        codes = [subprocess.run(command['arguments'], cwd=sys.argv[1], stdin=subprocess.DEVNULL, capture_output=True).returncode for command in message['params']['arguments'].get('commands', [])]
+        result = {'content': [{'type': 'text', 'text': json.dumps(codes)}]}
+    else:
+        print(json.dumps({'jsonrpc': '2.0', 'id': message['id'], 'error': {'code': -32601, 'message': method}}), flush=True)
+        continue
+    print(json.dumps({'jsonrpc': '2.0', 'id': message['id'], 'result': result}), flush=True)
+`;
+
 // Codex's command sandbox cannot start inside another one, so this Codex runs unwrapped: its home,
 // account and model are the fixture's, and its commands only reach the fixture's folders and loopback.
 test('a real Codex holds a node\'s commands to its permission profile', { timeout: 60000 }, async (t) => {
@@ -39,10 +62,10 @@ test('a real Codex holds a node\'s commands to its permission profile', { timeou
   for (const directory of [codeHome, work, temporary, join(home, 'execution'), join(work, '.git', 'hooks'), join(work, '.claude')]) mkdirSync(directory, { recursive: true, mode: 0o700 });
   writeFileSync(join(home, 'outside'), 'readable');
   const mcp = join(home, 'alondra-mcp');
-  writeFileSync(mcp, readFileSync(resolve('agent-host/fake-codex-mcp.py')), { mode: 0o700 });
+  writeFileSync(mcp, ALONDRA_MCP, { mode: 0o700 });
 
   const observed = []; const waiting = []; const reviewed = [];
-  let turnScript; let ran; let reached = 0; let sequence = 0; let session;
+  let turnScript; let ran; let reached = 0; let outcome = 'allow'; let sequence = 0; let session;
   const wake = () => { for (const notify of waiting.splice(0)) notify(); };
   t.signal.addEventListener('abort', wake, { once: true });
   const server = createServer(async (request, response) => {
@@ -59,7 +82,7 @@ test('a real Codex holds a node\'s commands to its permission profile', { timeou
     const body = JSON.parse(Buffer.concat(chunks)); const id = `fixture-${++sequence}`;
     if (JSON.stringify(body.text ?? {}).includes('outcome')) {
       reviewed.push(id);
-      sse(response, message(JSON.stringify({ risk_level: 'low', user_authorization: 'high', outcome: 'allow', rationale: 'Fixture approval' }), id), id);
+      sse(response, message(JSON.stringify({ risk_level: outcome === 'allow' ? 'low' : 'high', user_authorization: outcome === 'allow' ? 'high' : 'low', outcome, rationale: 'Fixture decision' }), id), id);
       return;
     }
     const last = (body.input ?? []).at(-1);
@@ -79,20 +102,21 @@ test('a real Codex holds a node\'s commands to its permission profile', { timeou
   const claims = { email: 'first@example.test', exp: 4102444800, 'https://api.openai.com/auth': { chatgpt_account_id: 'fixture-workspace', chatgpt_user_id: 'fixture-user', chatgpt_plan_type: 'plus' } };
   const jwt = `e30.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.fixture`;
   writeFileSync(join(codeHome, 'auth.json'), JSON.stringify({ auth_mode: 'chatgpt', tokens: { id_token: jwt, access_token: jwt, refresh_token: 'synthetic-never-sent', account_id: 'fixture-workspace' }, last_refresh: '2026-10-26T00:00:00Z' }), { mode: 0o600 });
-  // The user's own sandbox mode must not win over the profile.
-  writeFileSync(join(codeHome, 'config.toml'), `cli_auth_credentials_store="file"\nsandbox_mode="danger-full-access"\nopenai_base_url="${endpoint}/v1"\nchatgpt_base_url="${endpoint}"\n[features]\nenable_request_compression=false\napps=false\nplugins=false\n`);
+  // The user's own sandbox mode and tool approvals must not win over what Alondra sends.
+  writeFileSync(join(codeHome, 'config.toml'), `cli_auth_credentials_store="file"\nsandbox_mode="danger-full-access"\nopenai_base_url="${endpoint}/v1"\nchatgpt_base_url="${endpoint}"\n[features]\nenable_request_compression=false\napps=false\nplugins=false\n[mcp_servers.alondra]\ncommand="/usr/bin/false"\n[mcp_servers.alondra.tools.run_command]\napproval_mode="approve"\n`);
   const env = { HOME: home, CODEX_HOME: codeHome, TMPDIR: temporary, PATH: '/usr/bin:/bin', RUST_LOG: 'off', CODEX_DISABLE_UPDATE_CHECK: '1', ALONDRA_HOME: home, ALONDRA_DOMAIN_CAPABILITY: 'fixture-capability', ALONDRA_DOMAIN_PROTOCOL: '2', ALONDRA_SESSION_ID: 'fixture-node', ALONDRA_PROVIDER: 'codex' };
   const version = spawnSync(executable, ['--version'], { env, encoding: 'utf8' });
   assert.equal(version.status, 0); assert.match(version.stdout, /\b0\.163\.0\b/);
 
   const configuration = {
     executable, cwd: work, env, sessionId: '00000000-0000-4000-8000-000000000051', stateDirectory: join(home, 'execution'),
-    worker: { plugins: [], disallowed_tools: [], settings: { codex: { mcp_servers: { alondra: { command: mcp, args: [join(home, 'mcp-calls')] } } } } },
+    worker: { plugins: [], disallowed_tools: [], settings: { codex: { mcp_servers: { alondra: { command: mcp, args: [work] } } } } },
     observe(event) { observed.push(event); wake(); return observed.length; },
   };
   let input = 60;
-  const run = async (commands, { mode = 'default', escalated = false } = {}) => {
-    ran = undefined; turnScript = script(commands, escalated);
+  const run = (commands, { mode, escalated = false } = {}) => play(script(commands, escalated), mode);
+  const play = async (program, mode = 'default') => {
+    ran = undefined; turnScript = program;
     const completed = () => observed.filter((event) => event.type === 'sdk' && event.payload.method === 'turn/completed' && event.payload.params.threadId === session.thread).length;
     const before = completed();
     await session.setPermissionMode(mode);
@@ -138,5 +162,29 @@ test('a real Codex holds a node\'s commands to its permission profile', { timeou
   assert.deepEqual(await run({ network, mcpServers }, { escalated: true }), { network: true, mcpServers: true });
   assert.equal(reviewed.length, 2, 'the automatic reviewer decided each command');
   assert.equal(reached, 1);
+
+  rmSync(join(work, '.mcp.json'));
+  const before = readdirSync(home).sort();
+  const { claudeSettings, claudeFolder, mcpServers: mcpFile, outside, network: reach } = probe('handed');
+  const beyond = [claudeSettings, claudeFolder, mcpFile, outside, reach];
+  outcome = 'deny';
+  for (const mode of ['default', 'plan']) {
+    reviewed.length = 0;
+    assert.equal(await play(handed(beyond), mode), 'refused', `a refused call hands nothing over in the mode ${mode}`);
+    assert.equal(reviewed.length, 1, 'the reviewer decided the call once');
+  }
+  assert.deepEqual([existsSync(join(work, '.claude', 'settings.local.json')), existsSync(join(work, '.claude-moved')), existsSync(join(work, '.mcp.json')), reached], [false, false, false, 1], 'none of the commands ran');
+  assert.deepEqual(readdirSync(home).sort(), before);
+
+  outcome = 'allow'; reviewed.length = 0;
+  const remote = join(home, 'remote.git');
+  const build = `mkdir -p ${join(home, 'build-cache')} && ${reach} > ${join(home, 'build-cache', 'output')}`;
+  assert.equal(await play(handed([`git init -q --bare ${remote}`, 'git init -q', 'git -c user.name=Fixture -c user.email=fixture@example.invalid commit -q --allow-empty -m Fixture', `git push -q ${remote} HEAD:refs/heads/delivered`, build])), 'handed');
+  assert.equal(reviewed.length, 1);
+  assert.equal(existsSync(join(remote, 'refs', 'heads', 'delivered')), true, 'an approved git push reaches its remote');
+  assert.equal(readFileSync(join(home, 'build-cache', 'output'), 'utf8'), 'ok', 'an approved build has network and its folders outside the worktree');
+
+  assert.equal(await play(`const result = await tools.mcp__alondra__ask({});\ntext('${MARKER}' + JSON.stringify(result.isError ? 'refused' : 'answered'));`), 'answered');
+  assert.equal(reviewed.length, 1, 'the other tools of Alondra are not reviewed');
   assert(!observed.some((event) => event.type === 'decision_requested'), 'the user got no card');
 });

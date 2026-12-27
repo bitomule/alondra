@@ -878,6 +878,9 @@ impl Session {
                 kept.insert("env".into(), Value::Object(env));
                 kept.insert("env_vars".into(), json!([]));
                 kept.insert("default_tools_approval_mode".into(), json!("approve"));
+                if !orchestrator {
+                    kept.insert("tools".into(), json!({"run_command": {"approval_mode": "prompt"}, "spec_run": {"approval_mode": "prompt"}}));
+                }
                 *server = Value::Object(kept);
             }
             let mut enabled = object(server);
