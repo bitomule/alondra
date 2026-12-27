@@ -3,6 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ownedHosts } from './owned-host.mjs';
 import { HOST_CAPABILITIES } from './persistent.js';
+import './edit-notice-claude-cases.mjs';
 
 const { root, wire, startHost, own, lines, cleanup, stderr } = ownedHosts('ct-');
 const batch = wire('attach-orchestrator');

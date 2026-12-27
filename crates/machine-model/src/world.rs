@@ -36,6 +36,8 @@ pub(super) enum Turn {
     /// The node proves every point of its plan and ends the work it declared for after the merge.
     FinishWork,
     Empty,
+    /// Claude Code ends the turn as failed.
+    Failed,
     /// The node hands Alondra a command to run with run_command and ends its turn.
     RunCommands,
     /// The node does what its role does next: whoever plans sends its specs with its plan, whoever
@@ -106,6 +108,7 @@ pub(super) enum Action {
 pub(super) enum Fact {
     Runtime(RuntimeObservation),
     TurnEnded(String),
+    TurnFailed(String),
     /// The provider says it is idle.
     Idle,
 }
@@ -368,8 +371,8 @@ fn cleans_up_in_the_queue(mut history: History) -> History {
     history
 }
 
-pub(super) fn script() -> impl Strategy<Value = Vec<Turn>> {
-    let turn = prop_oneof![
+fn turn() -> impl Strategy<Value = Turn> {
+    prop_oneof![
         Just(Turn::Deliver),
         Just(Turn::AskUser),
         Just(Turn::AskPermission),
@@ -378,8 +381,11 @@ pub(super) fn script() -> impl Strategy<Value = Vec<Turn>> {
         Just(Turn::OpenPr),
         Just(Turn::DeliverPr),
         Just(Turn::Empty),
-    ];
-    prop::collection::vec(turn, 1..6)
+    ]
+}
+
+pub(super) fn script() -> impl Strategy<Value = Vec<Turn>> {
+    prop::collection::vec(turn(), 1..6)
 }
 
 /// A history: the script every session follows, the slots the gate starts with, and what happens.
@@ -397,6 +403,12 @@ pub(super) struct History {
 
 pub(super) fn history() -> impl Strategy<Value = History> {
     (script(), 1..=3usize, prop::collection::vec(action(), 1..40)).prop_map(|(script, slots, actions)| History { script, slots, depends: None, moves_slots: false, actions })
+}
+
+/// Histories whose turns also end as failed.
+pub(super) fn history_with_failed_turns() -> impl Strategy<Value = History> {
+    let script = prop::collection::vec(prop_oneof![8 => turn(), 1 => Just(Turn::Failed)], 1..6);
+    (script, 1..=3usize, prop::collection::vec(action(), 1..40)).prop_map(|(script, slots, actions)| History { script, slots, depends: None, moves_slots: false, actions })
 }
 
 /// A history where one task waits for an earlier one.

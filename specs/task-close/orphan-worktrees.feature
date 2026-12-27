@@ -5,7 +5,8 @@ Feature: Only a worktree an ended task owned is removed, and one no task recorde
   cancelled task recorded as its own when it is not locked, holds no uncommitted or untracked file
   and every commit of it is in the default branch or on a remote. Its branch stays. A worktree no
   task ever recorded is never removed, however clean: a release, a manual session or another tool
-  may be using it. "alondra doctor" lists it with its path so the user can decide.
+  may be using it. "alondra doctor" lists it with its path so the user can decide. The one
+  exception is a subagent folder nobody owns, which task-close.orphan-subagent-worktrees covers.
 
   A lock another program put on a task's worktree never keeps the task from ending: the folder
   stays as it is, its record ends as "left locked" and nobody is asked. No timer watches the lock.
@@ -34,7 +35,6 @@ Feature: Only a worktree an ended task owned is removed, and one no task recorde
     Examples:
       | path                                             |
       | "repo/.claude/worktrees/release-0-3-102"         |
-      | "repo/.claude/worktrees/agent-ab12"              |
       | the folder "release-0-3-102" on the worktrees volume |
 
   @id:unsafe-worktree-kept @unit

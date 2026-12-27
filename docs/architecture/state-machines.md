@@ -722,7 +722,7 @@ truth = ["derived", "sqlite:lifecycle_current_execution", "sqlite:lifecycle_exec
 | Turn / OwnWork | WorkEnded [it runs it] | removes work, adds a continuation; empty OwnWork → Continuation |
 | Turn | TurnEnded | OwnWork / Continuation / Awaiting(await) / Resting; Resting in Executing → wake (≤3 in a row), resume, or Unheard card |
 | ≠ Turn | TurnEnded | opens an "unseen" turn and closes it (never refused) |
-| Reserved/Available | HostEnded / HostStopped | cuts Turn/OwnWork/Continuation → Resting (or Awaiting(Instruction) if the user stopped it without a pause); callbacks drained |
+| Reserved/Available | HostEnded / HostStopped | cuts Turn/OwnWork/Continuation → Resting (or Awaiting(Instruction) if the user stopped it without a pause); callbacks drained. A `HostEnded` with `stalled` (no resume, not forced, the task below `STALL_ATTEMPTS`: `crates/domain-model/src/lifecycle.rs::record_host_ended`) makes its Unheard card the orchestrator's, a stall case, not the user's; a `WorkStarted` of the turn it cut, read late, starts no work (`crates/domain/src/lifecycle/observations.rs::runtime_fact`) |
 | Turn{stop:Running} | InterruptAccepted | stop = InterruptAccepted |
 | takeover None/Unanswered | TakenOver | Pending; **Pending → `RepeatedTakeover` (refusal)** |
 | takeover Pending | TakeoverUnanswered | Unanswered; otherwise `InvalidState` (refusal) |
@@ -761,7 +761,12 @@ truth = ["derived", "sqlite:task_stalls", "sqlite:disk_room"]
   (`UnrecordedValidation`), a node with a registered PR it never presented is told to present it (`UnpresentedPr`),
   and a node whose turn ended waiting for tasks nothing holds any more (cancelled, over, or no longer something its
   task waits for, `wait_end_told`, `crates/domain-model/src/lifecycle.rs::stranded`) is told that wait is over and why
-  (`WaitEnded`). Like `UnpresentedPr` and `UnrecordedValidation`, a `WaitEnded` stop counts toward `STALL_ATTEMPTS`
+  (`WaitEnded`). A turn Claude Code or Codex ends as failed is a stop like an empty turn (`failed_as_stop`): the node
+  is woken with its code (`Failed`) and, past the wakes, the orchestrator gets a case. A session whose host ended
+  with nothing to resume it, or whose resumed session closed again before it finished a turn, is not woken: its
+  end opens the orchestrator's case at once (`SessionEnded`, `again` for the second, `after_merge` quoting the work
+  it ran after the merge). Like `UnpresentedPr` and `UnrecordedValidation`, a `WaitEnded`, `Failed` or
+  `SessionEnded` without `after_merge` stop counts toward `STALL_ATTEMPTS`
   (`crates/domain-model/src/checks/stall.rs::open_stall_on`).
 - **Cases and the limit** (`Task.stalls`, table `task_stalls`): each stop after the wakes opens a case the
   orchestrator settles only with an instruction; `close` is refused with `stall_never_closes` (decision
@@ -889,7 +894,7 @@ transitions = ["ThroughSdk -> Closed"]
 
 - **Kind**: explicit. **Defined in**: `crates/domain-model/src/node_machine.rs::NodePhase`, `node_next` (`node_next`).
 - **States**: `NodePhase ∈ {ThroughSdk, Closed}` (any old value reads as `Closed`). `Pause{reason, since, cut, turn_since, cleanup ∈ {Pending, Terminated, Done}, released}` (`Terminated` is only read back from an older daemon's state).
-- **Events**: `SessionClosed`, `Paused`, `PauseCleanup`, `PauseReleased`, `Resumed`. The node's pause is mirrored as a `Pause` card in the aggregate (`hold_node_pause`, `hold_node_pause`); its end decides `PauseEnded` or, if the aggregate refuses or the task would be left stranded, `Resumed` with text (`end_of_pause`, `end_of_pause`). A disk pause of a task that rests with nothing pending and no wait but the machine's always ends as `Resumed` with the line that the disk has room again (`DISK_ROOM_AGAIN`), since nothing else would wake its host: `PauseEnded` alone would leave it resting.
+- **Events**: `SessionClosed`, `Paused`, `PauseCleanup`, `PauseReleased`, `Resumed`. The node's pause is mirrored as a `Pause` card in the aggregate (`hold_node_pause`, `hold_node_pause`); its end decides `PauseEnded` or, if the aggregate refuses, the task would be left stranded or its node would rest still owing its delivery a step, as work left for after the merge (`rests_owing`, `crates/domain-model/src/lifecycle.rs::rests_owing`), `Resumed` with text (`end_of_pause`, `end_of_pause`). A disk pause of a task that rests with nothing pending and no wait but the machine's always ends as `Resumed` with the line that the disk has room again (`DISK_ROOM_AGAIN`), since nothing else would wake its host: `PauseEnded` alone would leave it resting.
 - **Terminals**: `Closed` is terminal for the node; `node_next` rejects everything except a repeated `SessionClosed`.
 
 ### M-LIFE-10 · Node closing / wrap-up
@@ -1901,8 +1906,10 @@ truth = ["sqlite:requests", "sqlite:cleared_requests", "sqlite:maintenance_reque
     `3fc0370ea` the reset of `cleared` was **not** written (the side table only got inserts), so a later full reload
     read the request as cleared and open and refused the whole database → F-STORE-7, fixed since by G3 (#520): the
     save now deletes the `cleared_requests` row.
-  - **Done card**: the reset leaves the request's «Done» card where it was; when the request closes again a second
-    one is written next to it (H-CARDS-5).
+  - **Done card**: the reset leaves the request's «Done» card where it was; when the request closes again
+    `tell_it_is_done` retires every earlier `RequestDone` card of the request before writing the new one, and writes
+    nothing when the outcome is the same (`crates/domain-rules/src/rules.rs::tell_it_is_done`), so the request keeps a
+    single Done card (H-CARDS-5, fixed).
   - Refreshed refs at `3fc0370ea`: `CloseRequest` `crates/domain-rules/src/rules.rs::apply`; `close_request` `close_request`;
     `close_delivered_plans` `close_delivered_plans`; `close_finished_messages` `close_finished_messages`; `RequestTasksOver` `prepare_transition`;
     `withdraw_cancelled_requests` `withdraw_cancelled_requests`; `AdoptOpenPr` `apply`; `ClearCompleted` `apply`; `validate`
@@ -2144,6 +2151,7 @@ R8 only deduplicates notices (`repeated_notice`, `crates/domain-model/src/checks
 #### H-CARDS-5 · Second Done card after reopening a request
 `AdoptOpenPr` reopens the request and deletes its answer (`crates/domain-rules/src/rules.rs::apply`) but leaves its Done card; when it closes again, `write_system_card` appends `-` to the id and writes another (`crates/domain-rules/src/rules.rs::write_system_card`). Cosmetic; missing: how the apps display it.
 **Re-checked after #536** (at `3fc0370ea`): still a hypothesis, with a second writer of the same reset. `reopen_requests_with_open_tasks` (`crates/domain-rules/src/rules.rs::reopen_requests_with_open_tasks`, run after every command at `prepare_transition`) clears `closed` and `answer` of any closed request that holds an open task, and also leaves the Done card (nothing withdraws a `RequestDone` card when its request reopens; `tell_it_is_done` only skips when the orchestrator itself wrote an information card, `orchestrator_told` `orchestrator_told`). The paths that reach it in a database this release wrote are still only `AdoptOpenPr` (`apply`); `ReopenTask` needs an open request (M-CARDS-10). Refreshed refs: `write_system_card` `write_system_card`. Missing, as before: how the inbox and the apps show two Done cards of one request.
+**Fixed by #849**: the reopening still leaves the Done card, but when the request closes again `tell_it_is_done` retires every earlier unwithdrawn `RequestDone` card of the request before writing the replacement, and writes nothing when the outcome is identical (`crates/domain-rules/src/rules.rs::tell_it_is_done`); a request never shows two Done cards.
 
 ## Engine: admission, host ownership, machine watch and transports (`ENGINE`)
 
@@ -2219,6 +2227,7 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
 | Turn waiting | `grant_turns` [a slot is free and, if its host rested, `room_for_a_host` finds room on the disk and in memory] | Granted | the disk a resting task's host needs is reserved (`reserve_admission`); `turns_due`, `crates/engine-admission/src/admission.rs` |
 | Turn waiting | `record_turn_holds` / `pass_at` [no slot, or no room for its host] | Turn waiting, held | `RecordTurnHolds` stores `slot`, `memory` or `disk` as the task's `turn_held` (`turn_holds`, `record_holds`), which reads as the reason `turn`, `memory` or `disk` |
 | Turn waiting [owns its slot, its host rested (`needs_a_host`), no admitted return] | something is told to the task (`take_if_unowned`) | Turn waiting | no host starts: `waits_for_slot` says it waits, whether or not a look recorded a hold yet, and the next look decides on the Mac's room |
+| not in the queue [the task goes on with no word of the gate, as work after its merge: `crates/domain-model/src/node_machine.rs::goes_on_without_the_gate`] | its card or stall case is answered (`crates/engine-sdk/src/sdk_owner.rs::answered_without_the_gate`) | not in the queue | no look would bring it a host, so whoever answers has one take its session over (`take_if_unowned`) |
 | Granted | `GrantSlot` recorded | Told to go on | the task owns the slot and leaves the queue (M-LIFE-22) |
 | Turn waiting | `grant_turns` / `may_take_turn` [`carries_its_slot`: the task owns a slot, or a command of it runs; if its host rested, only when `room_for_a_host` finds room] | Told to go on | `go`, without the queue and without counting the task twice |
 | Turn waiting [owns no slot, its pull requests merged and the user wrote to it since: `goes_on_without_a_slot`] | `grant_turns` / `may_take_turn` [if its host rested, only when `room_for_a_host` finds room] | Told to go on | `go`, without the queue and without counting the task; a command of it waits until that turn ends, and then for a slot |

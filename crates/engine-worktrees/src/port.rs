@@ -1,13 +1,40 @@
 // implements: task-close
 //! The task worktrees as the rest of the engine asks for them, through `TaskWorktrees`.
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use alondra_domain_model::{AgentId, Task, TaskId};
 use alondra_engine_ports::Runtime;
 use alondra_engine_ports::sdk::Work;
 use alondra_engine_ports::task_worktrees::TaskWorktrees;
 
-pub struct Port;
+#[derive(Default)]
+pub struct Port {
+    turn_ended: AtomicBool,
+    /// Held over a sweep of orphan folders, so two never ask about the same one.
+    orphans: tokio::sync::Mutex<()>,
+}
 
 impl TaskWorktrees for Port {
+    fn sweep_orphans<'a>(&'a self, runtime: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>> {
+        Box::pin(async move {
+            let _one = self.orphans.lock().await;
+            crate::ended_worktrees::sweep_orphans(runtime).await
+        })
+    }
+
+    fn orchestrator_turn_ended(&self) {
+        self.turn_ended.store(true, Ordering::SeqCst);
+    }
+
+    fn sweep_orphans_after_turn<'a>(&'a self, runtime: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>> {
+        Box::pin(async move {
+            match self.turn_ended.swap(false, Ordering::SeqCst) {
+                true => self.sweep_orphans(runtime).await,
+                false => Ok(()),
+            }
+        })
+    }
+
     fn ready<'a>(&'a self, runtime: &'a dyn Runtime, path: &'a str) -> Work<'a, anyhow::Result<()>> {
         Box::pin(crate::task_worktrees::ready(runtime, path))
     }

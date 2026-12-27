@@ -148,6 +148,7 @@ class World:
         self.environments = []
         self.notary_status = 'Accepted'
         self.imported = [IDENTITY]
+        self.security_failure = None
         self.tap = Tap()
         self.calls = []
         self.notifications = []
@@ -276,7 +277,6 @@ class World:
         raise AssertionError(f'Unexpected git call: {args}')
 
     def bazel(self, args):
-        args = [arg for arg in args if not arg.startswith('--bazelrc=')]
         if args[0] == 'test' and self.failing_tests & set(args):
             return '', '', 3
         if args[0] == 'info':
@@ -334,6 +334,8 @@ class World:
 
     def security(self, args):
         command = args[0]
+        if command == self.security_failure or (command == 'set-key-partition-list' and not self.imported):
+            return '', '', 1
         if command == 'list-keychains':
             if '-s' in args:
                 self.search_list = args[args.index('-s') + 1:]
@@ -350,6 +352,8 @@ class World:
             lines = ''.join(f'  {number}) {hash} "Developer ID Application: Ana (TEAM)"\n' for number, hash in enumerate(self.imported, 1))
             return lines + f'     {len(self.imported)} valid identities found\n', '', 0
         if command == 'delete-keychain':
+            if args[1] not in self.keychains:
+                return '', '', 50
             self.keychains[args[1]]['alive'] = False
             self.deleted_keychains.append(args[1])
             return '', '', 0
