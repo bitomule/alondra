@@ -1,0 +1,67 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "c7bc444590c5e37e1fec33dbedfe5db6",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "finished-work/index/a-history-of-the-real-size-is-found-whole",
+          "digest": "1457e85ca14321b76db37ef76ffab2dadc4320d59da6acba1ada25d331c0e8fa"
+        },
+        {
+          "role": "child",
+          "id": "finished-work/index/a-missing-or-unusable-index-is-made-again-by-the-next-search",
+          "digest": "7ffc666c0423a82344b93cf91da4e08adea369e4ef8ac74b7c8e2c9350cd70d8"
+        },
+        {
+          "role": "child",
+          "id": "finished-work/index/a-search-sees-what-ended-just-before-it",
+          "digest": "580cab4bff87a3ad7659c504e78ec102dbdcf454f5b375ceedbbbc45ad9ae5e1"
+        },
+        {
+          "role": "child",
+          "id": "finished-work/index/an-index-that-cannot-be-written-stops-only-the-search",
+          "digest": "146e940967e6746a1ae4078d59a28b30dd72d094e1d27776a56cee7357fa2406"
+        },
+        {
+          "role": "child",
+          "id": "finished-work/index/making-the-index-takes-no-more-memory-for-a-longer-history",
+          "digest": "3a90eefc88604d21635ab0c59b735a082a36866f3d40448d0972254ad78fbed6"
+        },
+        {
+          "role": "child",
+          "id": "finished-work/index/nothing-is-indexed-until-someone-searches",
+          "digest": "c0f28efe64974c5c4d46a82c8e429e7579fb9d2917ec205a1e462efa3a0e4a81"
+        },
+        {
+          "role": "child",
+          "id": "finished-work/index/only-the-user-s-account-can-read-the-index-file",
+          "digest": "670001f2dba32e1c7247c332ae2f706ba567538361e99e3a7e9fec977464f3f4"
+        },
+        {
+          "role": "child",
+          "id": "finished-work/index/only-what-changed-is-indexed-again",
+          "digest": "7ceddeba25d362a71eeb69872ae790444cb92008ba8fce1b6f6064336d240c79"
+        },
+        {
+          "role": "child",
+          "id": "finished-work/index/searching-keeps-no-memory",
+          "digest": "ed3fd22989ed25921524b8b0f8e9aea30cae771edf3c26d6bfb132485ab6f6d7"
+        },
+        {
+          "role": "child",
+          "id": "finished-work/index/two-first-searches-at-once-give-the-same-results",
+          "digest": "657003954517d9260c7ea961ba52c33ae8c16e0fc594e0c2345db417c1ee1c65"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
