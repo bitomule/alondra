@@ -2,10 +2,15 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "4a49b145a461e482a8fba2cd84db00f9",
+      "fingerprint": "01810a6e2eef81d4abe2db3a7fb4a30d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "implementation",
+          "id": "README.md#Alondra > What is different",
+          "digest": "5bcd42eb397bbf2613ddc42fcd4c9275"
+        },
         {
           "role": "implementation",
           "id": "crates/cli/src/metrics_search.rs",
@@ -54,9 +59,14 @@
         {
           "role": "test",
           "id": "crates/store-sqlite/src/finished_work/tests.rs",
-          "digest": "a419f8c75c05dae8729b889b97d96d0b"
+          "digest": "e28b503acf70112bb6379d97048c9c66"
         }
       ]
+    },
+    {
+      "fingerprint": "4a49b145a461e482a8fba2cd84db00f9",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }

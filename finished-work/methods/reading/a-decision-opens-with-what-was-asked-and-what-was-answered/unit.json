@@ -2,10 +2,15 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "eb4f434f66db0423485d8009f05ddd9a",
+      "fingerprint": "3ff86deb78d4d15af0a70d95fc825f36",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/cli-mcp/src/mcp/output.rs",
+          "digest": "85cc3fa3dc49a10d91d644f5a9e5c87a"
+        },
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/finished_work.rs",
@@ -39,9 +44,14 @@
         {
           "role": "test",
           "id": "crates/store-sqlite/src/finished_work/tests.rs",
-          "digest": "a419f8c75c05dae8729b889b97d96d0b"
+          "digest": "e28b503acf70112bb6379d97048c9c66"
         }
       ]
+    },
+    {
+      "fingerprint": "eb4f434f66db0423485d8009f05ddd9a",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
