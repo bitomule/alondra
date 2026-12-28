@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "bc40b4d8badebfd4c5ae2e8849e57274",
+      "fingerprint": "854b0755dc6196e4437a4cc6214ee53a",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,17 +34,17 @@
         {
           "role": "implementation",
           "id": "crates/scenarios/cases/a-validator-takes-what-it-could-not-run-to-the-implementer/scenario.toml",
-          "digest": "59fa632d5a0e7315329368d9ba039bcb"
+          "digest": "69f0a0f5c17f634ce5c4315f2d0b56c6"
         },
         {
           "role": "implementation",
           "id": "crates/scenarios/cases/an-implementer-whose-ledger-holds-every-result-delivers-without-a-round/scenario.toml",
-          "digest": "f6efe990ee31c56865103b9a119206c0"
+          "digest": "e062d0dd72bb5020cd83f82caca29e8f"
         },
         {
           "role": "implementation",
           "id": "crates/scenarios/cases/spec-validation-by-a-new-agent-and-a-gate-no-cheat-passes/scenario.toml",
-          "digest": "b49a7ceebb898fea4424650980fbc0ea"
+          "digest": "40cad769eba249e64b0e02d49236410d"
         },
         {
           "role": "implementation",
@@ -72,6 +72,11 @@
           "digest": "4ba59423e24be7eee261be33f77ab66d"
         }
       ]
+    },
+    {
+      "fingerprint": "bc40b4d8badebfd4c5ae2e8849e57274",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "e7b6ae9c16b36d4d838849bcdb5dc8c9",

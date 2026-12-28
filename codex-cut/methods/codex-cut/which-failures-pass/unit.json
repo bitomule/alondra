@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "504a2f305efb6653d60dc5819bbdef6b",
+      "fingerprint": "3927e1bfc44e50413fd79b5a5007a254",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "agent-host/fake-codex.py",
-          "digest": "955c9aba99ff23356fddaf59f18757d1"
+          "digest": "71965968d1a1206118a066f3edc05925"
         },
         {
           "role": "implementation",
@@ -67,6 +67,11 @@
           "digest": "c6aee6896469a72f74a9ea969b798fa2"
         }
       ]
+    },
+    {
+      "fingerprint": "504a2f305efb6653d60dc5819bbdef6b",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }

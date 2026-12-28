@@ -2,15 +2,10 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0ba5f4f6417c83c77dba3b6795869854",
+      "fingerprint": "aedf297efa0cc9e9cdb5d4971a68995f",
       "verdict": "met",
       "evidence": [],
       "inputs": [
-        {
-          "role": "implementation",
-          "id": "crates/alondrad/tests/codex_adoption.rs",
-          "digest": "3c565f19525639badc13b1ea2a42be1f"
-        },
         {
           "role": "implementation",
           "id": "crates/daemon-engine/src/node_exit.rs",
@@ -24,17 +19,17 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/codex_tests.rs",
-          "digest": "86ed7730247df7583982b5b7efd1492c"
+          "digest": "acaaf8dac1881fbf3427f7281812ff1a"
         },
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/fixtures.rs",
-          "digest": "be3bcaba43b5b9c7c434ea601a73b4f6"
+          "digest": "b15c88549643af2bb0f93ca72af4a46a"
         },
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/release_tests.rs",
-          "digest": "a023167218e3ca822d805a1449e5a37e"
+          "digest": "23df16a7cbfd404825b74fc1a1168c84"
         },
         {
           "role": "meaning",
@@ -57,6 +52,11 @@
           "digest": "9a103706fcf722571c4510e46d6624ff"
         }
       ]
+    },
+    {
+      "fingerprint": "0ba5f4f6417c83c77dba3b6795869854",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }

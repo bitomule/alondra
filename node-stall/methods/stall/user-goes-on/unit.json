@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ac9c53a75c46119362063e33c2452459",
+      "fingerprint": "5a0797d496257c4126fbf2fc982674ce",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "crates/scenarios/cases/a-node-whose-plan-was-sent-back-is-reminded-while-the-disk-is-short/scenario.toml",
-          "digest": "c451245a917b3c251668ee71835fd941"
+          "digest": "8e7db651cc51774783793e61320e931f"
         },
         {
           "role": "meaning",
@@ -52,6 +52,11 @@
           "digest": "65903809af6b5459305718de249484b0"
         }
       ]
+    },
+    {
+      "fingerprint": "ac9c53a75c46119362063e33c2452459",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }

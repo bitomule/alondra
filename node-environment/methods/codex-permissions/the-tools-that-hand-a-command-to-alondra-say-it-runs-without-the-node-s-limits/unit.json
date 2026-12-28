@@ -2,10 +2,15 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "47a1602cb95509c3d588db3a09829a51",
+      "fingerprint": "0d99c3adc0bde471109a250713a5de2f",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "implementation",
+          "id": "agent-host/codex-session-fixture.mjs",
+          "digest": "6118e856a48c622f5dc57061c7f0f22d"
+        },
         {
           "role": "implementation",
           "id": "agent-host/codex-session.ts",
@@ -48,10 +53,15 @@
         },
         {
           "role": "test",
-          "id": "crates/cli-mcp/src/mcp.rs",
-          "digest": "e3741e31f85aca4eeadea00f88636299"
+          "id": "crates/cli-mcp/src/mcp/tests/node_environment_tests.rs",
+          "digest": "4c651a4c5d1d3ded84540f231b1b64fb"
         }
       ]
+    },
+    {
+      "fingerprint": "47a1602cb95509c3d588db3a09829a51",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "0bf705bd8ca966943724a261a8ef5a75",

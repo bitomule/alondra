@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "bcb2971e460c44d85b80394413bbfee1",
+      "fingerprint": "944c977dba5a9cbbe0e09bf1d2ee110c",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,12 +34,12 @@
         {
           "role": "implementation",
           "id": "crates/scenarios/cases/an-implementer-whose-ledger-holds-every-result-delivers-without-a-round/scenario.toml",
-          "digest": "f6efe990ee31c56865103b9a119206c0"
+          "digest": "e062d0dd72bb5020cd83f82caca29e8f"
         },
         {
           "role": "implementation",
           "id": "crates/scenarios/cases/spec-validation-by-a-new-agent-and-a-gate-no-cheat-passes/scenario.toml",
-          "digest": "b49a7ceebb898fea4424650980fbc0ea"
+          "digest": "40cad769eba249e64b0e02d49236410d"
         },
         {
           "role": "implementation",
@@ -64,9 +64,14 @@
         {
           "role": "test",
           "id": "crates/scenarios/cases/a-validator-that-merges-main-delivers-the-merged-commit/scenario.toml",
-          "digest": "a5061eea451bebe80b243e6ec51cab1a"
+          "digest": "d7f3b8952c3186aca0c757f9719c9879"
         }
       ]
+    },
+    {
+      "fingerprint": "bcb2971e460c44d85b80394413bbfee1",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "0760c4141d70f69444c922e600cac127",

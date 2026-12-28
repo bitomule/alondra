@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6673bb83edffb32587cf884bf9e21641",
+      "fingerprint": "27fd328b1d1880e57d04fb85eee8998d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -199,7 +199,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/stage_host_failure_tests.rs",
-          "digest": "52a6d75c40eda9b775749b475d51d650"
+          "digest": "a88fedd7fa5d5e95623ec9aed78e8ccb"
         },
         {
           "role": "implementation",
@@ -337,6 +337,11 @@
           "digest": "6dff761446fade45bd5f7e8401767884"
         }
       ]
+    },
+    {
+      "fingerprint": "6673bb83edffb32587cf884bf9e21641",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "6f6e43d217e65a57a2fa63b4027e032b",

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e2698cf51d6e253f004fd113e51fb4d7",
+      "fingerprint": "d9aac7076d122a52aabd95e5c6b37522",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,9 +34,14 @@
         {
           "role": "test",
           "id": "crates/scenarios/cases/a-result-on-work-already-merged-is-not-asked-for-its-specs-again/scenario.toml",
-          "digest": "81ff6211a7496ea091572adaba41e4ca"
+          "digest": "6be1e00774cae7c402970f86e973da0c"
         }
       ]
+    },
+    {
+      "fingerprint": "e2698cf51d6e253f004fd113e51fb4d7",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }

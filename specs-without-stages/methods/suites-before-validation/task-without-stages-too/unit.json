@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "c079130e0a460e7bc0e0490401ed98a0",
+      "fingerprint": "0050aa4fc5e51ca062687a622bfd064b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/scenarios/cases/a-task-without-stages-proposes-its-specs-on-its-plan-and-validates-them-itself/scenario.toml",
-          "digest": "825d60c820431765101e44c867b6d4d1"
+          "digest": "4da97c104abb5a813f839dd591159ce4"
         },
         {
           "role": "meaning",
@@ -42,6 +42,11 @@
           "digest": "bd3d0367694f134484512fa76210726c"
         }
       ]
+    },
+    {
+      "fingerprint": "c079130e0a460e7bc0e0490401ed98a0",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }

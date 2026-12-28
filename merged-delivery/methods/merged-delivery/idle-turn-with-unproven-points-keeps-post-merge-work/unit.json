@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "81b226c1c1384c91874a8fde30afb2a4",
+      "fingerprint": "52f3d1cbc554f9006ff39d8a35088413",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,9 +34,14 @@
         {
           "role": "test",
           "id": "crates/scenarios/cases/a-node-that-stops-after-the-merge-with-points-of-its-plan-unproven-is-woken-again/scenario.toml",
-          "digest": "1db2f6ceac5c0a05f641f85d36726659"
+          "digest": "087f987c9653a0bedd38ce5f117aab2d"
         }
       ]
+    },
+    {
+      "fingerprint": "81b226c1c1384c91874a8fde30afb2a4",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
