@@ -11,38 +11,19 @@ pub(crate) struct HostGuard {
     run: String,
 }
 impl HostGuard {
-    pub(crate) fn attach(
-        domain: Arc<dyn alondra_engine_ports::Runtime>,
-        run: &str,
-        stop: alondra_engine_ports::agent_host::HostStop,
-    ) -> Result<Self> {
-        {
-            let mut current = domain
-                .orchestrator()
-                .host
-                .lock_or_recover("the orchestrator host");
-            anyhow::ensure!(
-                current.is_none(),
-                "another orchestrator host is still registered"
-            );
-            *current = Some((run.to_owned(), stop));
-        }
-        Ok(Self {
-            domain,
-            run: run.to_owned(),
-        })
+    /// Taken before the host is started, so a daemon that stops meanwhile knows of it.
+    pub(crate) fn take(domain: Arc<dyn alondra_engine_ports::Runtime>, run: &str) -> Result<Self> {
+        domain.orchestrator().host.take(run)?;
+        Ok(Self { domain, run: run.to_owned() })
+    }
+
+    pub(crate) fn started(&self, stop: alondra_engine_ports::agent_host::HostStop) -> bool {
+        self.domain.orchestrator().host.started(&self.run, stop)
     }
 }
 impl Drop for HostGuard {
     fn drop(&mut self) {
-        let mut current = self
-            .domain
-            .orchestrator()
-            .host
-            .lock_or_recover("the orchestrator host");
-        if current.as_ref().is_some_and(|(run, _)| *run == self.run) {
-            *current = None;
-        }
+        self.domain.orchestrator().host.free(&self.run);
     }
 }
 
@@ -103,13 +84,7 @@ impl Watchdog {
 
 impl Executor {
     pub(super) fn interrupt_host(&self) -> Result<()> {
-        let current = self
-            .domain
-            .orchestrator()
-            .host
-            .lock_or_recover("the orchestrator host")
-            .clone();
-        if let Some((_, stop)) = current {
+        if let Some(stop) = self.domain.orchestrator().host.running() {
             stop.kill()?;
         }
         Ok(())

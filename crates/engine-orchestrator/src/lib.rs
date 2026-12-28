@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! The orchestrator: the process that runs the orchestrator agent over its inbox, its recovery and
 //! its watchdog. It knows the engine only through `engine-kernel`: what it asks of the rest of the
 //! engine goes through the ports of engine-ports, which `alondrad` connects when it puts the daemon
@@ -20,6 +21,7 @@ pub use alondra_engine_kernel::{domain_runtime, domain_store};
 
 pub mod domain_orchestrator;
 pub mod engine;
+pub mod host_lease;
 pub mod orchestrator_codex;
 pub mod orchestrator_conversation;
 pub mod orchestrator_inbox;

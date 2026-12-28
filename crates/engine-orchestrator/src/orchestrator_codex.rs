@@ -264,16 +264,16 @@ fn run(batch: Batch, spawned: impl FnOnce() -> anyhow::Result<()>, cancelled: &A
     let (configuration, _preparing) = match configuration(&batch) { Ok(value) => value, Err(error) => return failed(format!("{error:#}")) };
     let profile = match profile(&batch) { Ok(value) => value, Err(error) => { crate::orchestrator_sdk::remove_folder(&configuration.state_directory); return failed(format!("{error:#}")) } };
     let run = batch.owner.run().to_owned();
-    let mut host = match batches.start(batch.owner, &configuration, &batch.session, batch.resume, &profile, &batch.prompt) {
+    let lease = match crate::domain_orchestrator::HostGuard::take(Arc::clone(&batch.domain), &run) {
+        Ok(lease) => lease,
+        Err(error) => { crate::orchestrator_sdk::remove_folder(&configuration.state_directory); return failed(format!("Cannot own the orchestrator host: {error:#}")); }
+    };
+    let mut host = match batches.start(batch.owner, &configuration, &batch.session, batch.resume, &profile, &batch.prompt, &|stop| lease.started(stop)) {
         Ok(value) => value,
         Err(error) => {
             crate::orchestrator_sdk::remove_folder(&configuration.state_directory);
             return failed(format!("The Codex host did not confirm the batch offer: {error:?}"));
         }
-    };
-    let _host = match crate::domain_orchestrator::HostGuard::attach(Arc::clone(&batch.domain), &run, host.stopper()) {
-        Ok(guard) => guard,
-        Err(error) => { stop(host, &batch.directory, Some(&configuration.state_directory)); return failed(format!("Cannot own the orchestrator host: {error:#}")); }
     };
     let mut output = Output { stream: Stream::for_input(host.input()), diagnostic: String::new(), exit_ok: false };
     let mut native = NativeTurn { resumed: batch.resume, ..NativeTurn::default() };
@@ -686,6 +686,12 @@ candidates=[{model="fixture-model",reasoning_effort="high"}]
         assert_eq!(report["turn_completed"], true);
         assert!(report["failure"].is_null());
         assert!(!f.executor.home.join("runtime/orchestrator/owner.json").exists());
+    }
+
+    #[tokio::test]
+    async fn a_daemon_that_stops_leaves_no_codex_host_that_was_being_started() {
+        let (f,_)=on_codex(|_|BTreeMap::from([("ALONDRA_FAKE_MODE".into(),"complete".into())]));
+        crate::domain_orchestrator::shutdown_tests::stopped_while_its_host_starts(&f).await;
     }
 
     // spec: program-updates/installing/nothing-else-starts-it [unit]

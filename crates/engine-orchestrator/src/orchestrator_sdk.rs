@@ -52,16 +52,16 @@ fn run(batch: Batch, spawned: impl FnOnce() -> anyhow::Result<()>, cancelled: &A
     };
     let profile = profile(&batch);
     let run = batch.owner.run().to_owned();
-    let mut host = match batches.start(batch.owner, &configuration, &batch.session, batch.resume, &profile, &batch.prompt) {
+    let lease = match crate::domain_orchestrator::HostGuard::take(Arc::clone(&batch.domain), &run) {
+        Ok(lease) => lease,
+        Err(error) => { remove_folder(&configuration.state_directory); return failed(format!("Cannot own the orchestrator host: {error:#}")); }
+    };
+    let mut host = match batches.start(batch.owner, &configuration, &batch.session, batch.resume, &profile, &batch.prompt, &|stop| lease.started(stop)) {
         Ok(host) => host,
         Err(error) => {
             remove_folder(&configuration.state_directory);
             return failed(format!("the SDK host did not take the batch: {error:?}"));
         }
-    };
-    let _host = match crate::domain_orchestrator::HostGuard::attach(Arc::clone(&batch.domain), &run, host.stopper()) {
-        Ok(guard) => guard,
-        Err(error) => { stop(host, &batch.directory, Some(&configuration.state_directory)); return failed(format!("Cannot own the orchestrator host: {error:#}")); }
     };
     let mut output = Output { stream: Stream::for_input(host.input()), diagnostic: String::new(), exit_ok: false };
     if let Err(error) = process::record_owner(&batch.directory, host.process_id(), &run, &batch.domain.orchestrator().injected).and_then(|()| spawned()) {

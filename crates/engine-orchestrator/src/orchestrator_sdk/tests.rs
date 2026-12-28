@@ -246,7 +246,7 @@ fn the_host_of_a_batch_takes_one_prompt_and_refuses_another() {
         domain: Arc::clone(&f.executor.domain), selection: fixture_selection(),
     };
     let ((configuration, _preparing), profile) = (configuration(&batch).unwrap(), profile(&batch));
-    let mut host = alondra_provider_claude::BatchHost::start(batch.owner, &configuration, session, false, &profile, "fixture:hold the first batch").unwrap();
+    let mut host = alondra_provider_claude::BatchHost::start(batch.owner, &configuration, session, false, &profile, "fixture:hold the first batch", &|_| true).unwrap();
     f.wait_held();
     assert_eq!(host.offer("the second batch").unwrap(), Handoff::RefusedBeforeOffer, "one batch, one turn");
     f.release();

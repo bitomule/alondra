@@ -176,7 +176,7 @@ fn setup(mode: &str) -> Setup {
 impl Setup {
     fn start(&self) -> Result<BatchHost<BatchOwner>, AdapterError> {
         let owner = BatchOwner { epoch: DataEpoch("case-epoch".into()) };
-        BatchHost::start(owner, &self.configuration, SESSION, false, &self.profile, "Plan the pending requests")
+        BatchHost::start(owner, &self.configuration, SESSION, false, &self.profile, "Plan the pending requests", &|_| true)
     }
 }
 

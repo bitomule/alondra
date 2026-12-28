@@ -320,8 +320,8 @@ fn a_task_with_a_long_history_starts_its_host_after_agy_forgot_its_session() {
 #[test]
 fn an_answer_of_600_kb_in_one_chunk_is_kept_and_its_end_reaches_the_next_session() {
     let draft = "La versión \"final\" lista cada cambio:\n";
-    let answer = serde_json::json!([{"message": draft, "repeat": 600_000 / draft.len() + 1, "then": "END OF THE ONLY CHUNK"}]);
-    let (_slice, first) = forgotten_session_first_prompt(Forgotten::HostDied, "Write the release notes", answer);
+    let answer = format!("{}END OF THE ONLY CHUNK", draft.repeat(600_000 / draft.len() + 1));
+    let (_slice, first) = forgotten_session_first_prompt("Write the release notes", &[&answer]);
     assert!(first.contains("END OF THE ONLY CHUNK"), "the next session gets the end of the node's last answer: {first}");
 }
 
