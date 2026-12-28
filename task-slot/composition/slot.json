@@ -1,0 +1,97 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "1b78885e756a57878dd3fe27f80f470b",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-slot/slot/commands-are-working",
+          "digest": "acab65508e5c925654e097bde7393fc83242aa5b1ef5ab6f8219240daebe2ad4"
+        },
+        {
+          "role": "child",
+          "id": "task-slot/slot/commands-while-waiting-for-a-task",
+          "digest": "82e27f0270238ba92f868c381d49b423b79327c94e459b67784ecc52f1e7c360"
+        },
+        {
+          "role": "child",
+          "id": "task-slot/slot/every-queued-task-shows-its-position",
+          "digest": "13e77784fd36c67a9ad47c2f1df08852abf215e833bd4012b2f5d973ec9c6f3d"
+        },
+        {
+          "role": "child",
+          "id": "task-slot/slot/host-ends-before-its-turn",
+          "digest": "c7c848ed0d9c8ae897493cd72fdccd085fb302b739d691c5316128b6b7509c07"
+        },
+        {
+          "role": "child",
+          "id": "task-slot/slot/lapsed-task-wait-queues",
+          "digest": "775e932dfb53303d9001b7edb07120b2148fa341ee546f1377ca164b8be0dd9e"
+        },
+        {
+          "role": "child",
+          "id": "task-slot/slot/next-is-the-first-position",
+          "digest": "c51f50d1d639b19c273cc9d4c2556ad7df81ea6b3fd268b99e9f48e9b194502b"
+        },
+        {
+          "role": "child",
+          "id": "task-slot/slot/old-host-exit-frees-nothing",
+          "digest": "3aeb21ec2bd1ad1a28b0548d71f202b9609ae8cf14746dee119b8afce8617b22"
+        },
+        {
+          "role": "child",
+          "id": "task-slot/slot/one-group-in-the-log",
+          "digest": "6b80ea2dee5a97657314fb1f9291798986358d6a16af310f4ff5b7cfdb190c0c"
+        },
+        {
+          "role": "child",
+          "id": "task-slot/slot/one-state-everywhere",
+          "digest": "fcd6d0d93bba0fbfaacb2c924e59137f87fbaf695d349ede0ecdf6924f519f81"
+        },
+        {
+          "role": "child",
+          "id": "task-slot/slot/over-the-limit-in-english",
+          "digest": "16a7abb9c07dc06e2cf4d224e5155076aee6af1714af90f2c95cf2f783f971aa"
+        },
+        {
+          "role": "child",
+          "id": "task-slot/slot/over-the-limit-reads-apart",
+          "digest": "c2dff49d1ee5ce7432312d984434765647c2562afc289124ce2d597c20976225"
+        },
+        {
+          "role": "child",
+          "id": "task-slot/slot/queue-listed-in-its-order",
+          "digest": "5cc7966c5c21e1bbefc17d6cd4b7572c26ac2896fa5a8020300dac92f21c7f63"
+        },
+        {
+          "role": "child",
+          "id": "task-slot/slot/restart-reconciles",
+          "digest": "a39c9e90c8018902e18f675b81aa63a54bb38609d189f862edca768881997709"
+        },
+        {
+          "role": "child",
+          "id": "task-slot/slot/stored-grants-read",
+          "digest": "0c9a169f1f1e2ce66756580b7052a754596334809f9cc2a9c00535bb40f1af36"
+        },
+        {
+          "role": "child",
+          "id": "task-slot/slot/turn-means-queued",
+          "digest": "0b149e63f9db9de7a86241770e6867aae35a17eef2ca099d99b9eab55c23bd5e"
+        },
+        {
+          "role": "child",
+          "id": "task-slot/slot/user-wait-is-not-queued",
+          "digest": "722ed43ee30e1f6a0b312af774947241e5fe4861815f44e5e99fae3e9a559426"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
