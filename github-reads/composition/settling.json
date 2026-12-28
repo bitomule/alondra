@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "442a0e0685c2690eb793a6c520bac48b",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "github-reads/settling/a-change-starts-the-series-again",
+          "digest": "ac9837bc98ecc4a0033626e4611d9d3b7a7e657670ea6174f660787553edd9a9"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/settling/an-hour-with-merges",
+          "digest": "bfac4037a026858f3604bfc21c5793153c7842b52b6a44c5f334d4ac75e05880"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/settling/an-order-keeps-asking",
+          "digest": "dc4378a99add3b1c84d1b7f145eb53ba9208fe76e5a40550551395b607ec8da9"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/settling/asked-until-github-answers",
+          "digest": "15dbfc33ae119b0c9126c45920c4826089db46db93aa84b4c749d0e30791f08e"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/settling/gives-up-after-five",
+          "digest": "abc32446c380153986466bfbb840f28b068d0f8fec899a04c6e36187d96fd6d5"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/settling/nobody-waits-nobody-asks",
+          "digest": "6a5dc89a8e5caf3d169c7f12b3b0f17c7c122a1057faba1206fdbb30dbbe20f7"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
