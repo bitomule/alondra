@@ -1,4 +1,5 @@
 # implements: task-flow
+# implements: spec-summaries
 name = "a daemon that restarts between the approval of a staged task's plan and the end of the author's turn still starts exactly one implementer, in a new session, once the author rests"
 max_virtual = "2h"
 
@@ -22,7 +23,7 @@ max = "5m"
 do = "plan"
 task = "t1"
 request = "author-plan"
-plan = "# Stream the CSV export\n\n- [ ] Write rows to the response as they are read\n- [ ] Test an export larger than memory"
+plan = "# Stream the CSV export\n\nThe work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Write rows to the response as they are read\n- [ ] Test an export larger than memory"
 
 [[step]]
 do = "rest"

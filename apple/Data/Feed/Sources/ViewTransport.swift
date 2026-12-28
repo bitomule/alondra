@@ -414,8 +414,22 @@ public actor ViewActionSender {
         if journalEpoch == dataEpoch { return journalDescriptor }
         let descriptor = try await transport.actionJournal(dataEpoch: dataEpoch)
         try Task.checkCancellation()
+        if let descriptor { try await adopt(descriptor) }
         journalEpoch = dataEpoch; journalDescriptor = descriptor
         return descriptor
+    }
+
+    private func adopt(_ descriptor: ActionJournalState) async throws {
+        try await intents?.adopt(dataEpoch: descriptor.dataEpoch, generation: descriptor.generation)
+        pending = pending.filter { _, value in
+            ActionOperationID(rawValue: value.request.commandId) == nil || value.request.dataEpoch == descriptor.dataEpoch
+        }
+    }
+
+    private func refuseResetData(_ request: ActionRequest, in intents: ViewActionIntentStore) async throws {
+        guard ActionOperationID(rawValue: request.commandId) != nil else { return }
+        let held = try await intents.acknowledgmentRanges().dataEpoch
+        if !held.isEmpty, held != request.dataEpoch { throw ActionDeliveryError.dataReset }
     }
 
     /// The Mac's journal numbers every answer, so an answer cannot be numbered before it is known
@@ -465,6 +479,7 @@ public actor ViewActionSender {
         try Task.checkCancellation()
         let encoded = try ContractCodec.encode(request)
         if let intents {
+            try await refuseResetData(request, in: intents)
             var allowLegacy = false
             if ActionOperationID(rawValue: request.commandId) == nil {
                 let descriptor = try await journalState(dataEpoch: request.dataEpoch)
@@ -648,6 +663,7 @@ public actor ViewActionSender {
             try await applied(current, response: response)
             return response
         }
+        try await refuseResetData(request, in: intents)
         var allowLegacy = false
         if ActionOperationID(rawValue: request.commandId) == nil {
             let descriptor = try await journalState(dataEpoch: request.dataEpoch)

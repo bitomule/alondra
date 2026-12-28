@@ -303,3 +303,5 @@ crates/cli-tui/src/tui/md/marks.rs	if text.ends_with([']', ')', '}']) {	format	f
 crates/cli-tui/src/tui/md/marks.rs	if text.starts_with(symbol) {	format	a Mermaid label that already carries its mark symbol gets no second one
 crates/cli-tui/src/tui/md/mermaid.rs	let (says, to) = match rest.strip_prefix('|').and_then(|rest| rest.split_once("| ")) {	format	the label Mermaid writes between bars on an arrow of the diagram the terminal draws
 crates/cli-tui/src/tui/md/mermaid.rs	None => match rest.trim().split_once(" : ") {	format	the label Mermaid writes after a colon on an arrow of a state diagram the terminal draws
+crates/system/src/shared_files.rs	settings.insert(name.to_ascii_lowercase(), value.to_ascii_lowercase());	format	git config --list -z: names and booleans of git settings compare without case
+crates/system/src/shared_files.rs	let checked: Vec<&Vec<u8>> = plain.iter().filter(|path| every_text || text.contains(*path)).collect();	format	a file path looked up in the set of paths git check-attr -z marks as text

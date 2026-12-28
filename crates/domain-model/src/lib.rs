@@ -17,6 +17,7 @@ mod attention;
 mod card_contract;
 mod checklist;
 mod cited_files;
+mod plan_opening;
 mod cited_prs;
 mod command;
 pub mod command_runs;

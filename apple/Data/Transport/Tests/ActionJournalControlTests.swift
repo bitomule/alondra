@@ -24,8 +24,8 @@ private actor JournalControlPeer: OperationAPI {
 @Suite(.temporaryFiles) struct ActionJournalControlTests {
     private let scope = EnvelopeJournalScope(relay: URL(string: "https://relay.example.test")!,
         macID: "mac", deviceID: "phone", credentialRevision: "approval")
-    private func ticket(_ generation: UInt64, _ sequence: UInt64) throws -> String {
-        try #require(ActionOperationID(dataEpoch: "epoch", generation: generation, sequence: sequence,
+    private func ticket(_ generation: UInt64, _ sequence: UInt64, epoch: String = "epoch") throws -> String {
+        try #require(ActionOperationID(dataEpoch: epoch,generation: generation, sequence: sequence,
             nonce: "00000000-0000-4000-8000-000000000001")).rawValue
     }
     private func response(_ extra: String = "", generation: UInt64 = 7) -> APIResponse {
@@ -51,6 +51,18 @@ private actor JournalControlPeer: OperationAPI {
             try await reopened.reserve(.init(requestID: old, scope: scope, envelope: nil, phase: .reserved))
         }
         #expect(await peer.retirements.count == 1)
+    }
+
+    @Test(arguments: [UInt64(1), 7, 9])
+    func aMacWithRecreatedDataTakesItsNewTicketsAtAnyGeneration(generation: UInt64) async throws {
+        let journal = try EnvelopeJournal(scope: scope, directory: try TestFiles.directory())
+        let old = try ticket(7, 1)
+        try await journal.reserve(.init(requestID: old, scope: scope, envelope: nil, phase: .uncertain))
+        try await journal.retire(.init(dataEpoch: "epoch", generation: 7, ranges: []))
+        try await journal.retire(.init(dataEpoch: "new-epoch", generation: generation, ranges: []))
+        let current = try ticket(generation, 1, epoch: "new-epoch")
+        try await journal.reserve(.init(requestID: current, scope: scope, envelope: nil, phase: .reserved))
+        #expect(try await journal.entries().map(\.requestID) == [current])
     }
 
     @Test func anAcknowledgmentWithoutExactRangeCoverageCannotDeleteTransportProofs() async throws {

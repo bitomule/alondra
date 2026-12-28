@@ -15,9 +15,12 @@ and the host protocol every Alondra host speaks. The orchestrator never runs on 
 
 Alondra learns everything about an Antigravity account from `agy` itself: its version, its ACP
 server and its `/usage` report. It never calls Google's internal endpoints, because a client that
-does can get the account flagged. Today Alondra makes no network call of its own. The decision
-`antigravity-reaches-google-through-agy` allows one, not built yet: to Google's public Gemini API,
-to check a Gemini API key when it is saved and once a day.
+does can get the account flagged. Today Alondra makes no call to Google of its own. The only
+network call of the integration stays on the Mac: the Antigravity host of a node, and the hook `agy`
+runs for it in an account folder Alondra keeps, send what the node changed to the Alondra daemon at
+`/agents/edit-notice` on 127.0.0.1, for the change notice. The decision
+`antigravity-reaches-google-through-agy` allows a call to Google, not built yet: to its public Gemini
+API, to check a Gemini API key when it is saved and once a day.
 
 ## Accounts, access and the key
 <!-- section: antigravity.accounts-and-keys explains: antigravity.accounts, antigravity.key-file, antigravity.key, decision:antigravity-key-in-a-private-file, decision:antigravity-key-change-reaches-running-nodes -->

@@ -917,6 +917,7 @@ pub(crate) async fn execute_command<H: DomainHost>(
             return domain_error(DomainError::new("forbidden", "invalid domain capability"));
         };
         let token = token.to_owned();
+        let tools = Tools::of(&headers);
         let resolving = host.clone();
         let credential = token.clone();
         let principal = match host.api().runtime.work(host.domain(), Lane::Producer).run(move || resolving.domain().resolve_bearer(&credential)).await {
@@ -931,7 +932,7 @@ pub(crate) async fn execute_command<H: DomainHost>(
             let fingerprint = delivery_fingerprint(&token, &envelope);
             let reviews = host.clone();
             let started = clock::instant();
-            let delivered = reviews.delivery_reviews().deliver(&interaction, fingerprint, move || producer_command(host, principal, token, envelope)).await;
+            let delivered = reviews.delivery_reviews().deliver(&interaction, fingerprint, move || producer_command(host, principal, token, envelope, tools)).await;
             match &delivered {
                 Ok(_) => log!("present_result {interaction}: answered stored after {} ms", alondra_core::clock::since(started).as_millis()),
                 Err(error) => log!("present_result {interaction}: answered {} after {} ms", error.code, alondra_core::clock::since(started).as_millis()),
@@ -942,14 +943,14 @@ pub(crate) async fn execute_command<H: DomainHost>(
             let fingerprint = validation_fingerprint(&token, &envelope.command);
             let reviews = host.clone();
             let started = clock::instant();
-            let answer = reviews.delivery_reviews().validate(fingerprint, move || producer_command(host, principal, token, envelope)).await;
+            let answer = reviews.delivery_reviews().validate(fingerprint, move || producer_command(host, principal, token, envelope, tools)).await;
             match &answer {
                 Ok(_) => log!("{call}: answered stored after {} ms", alondra_core::clock::since(started).as_millis()),
                 Err(error) => log!("{call}: answered {} after {} ms", error.code, alondra_core::clock::since(started).as_millis()),
             }
             return answered(answer);
         }
-        return answered(producer_command(host, principal, token, envelope).await);
+        return answered(producer_command(host, principal, token, envelope, tools).await);
     }
     if headers.contains_key("x-alondra-session")
         || headers.contains_key("x-alondra-orchestrator-execution")
@@ -1167,19 +1168,49 @@ async fn read_delivery<H: DomainHost>(host: &Arc<H>, task_id: &TaskId, interacti
     }
 }
 
+/// The tools of the agent that sends a command, by the version they declare.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Tools {
+    Current,
+    /// Started before Alondra was updated: they lack the fields added since.
+    Older,
+}
+
+impl Tools {
+    fn of(headers: &HeaderMap) -> Self {
+        let declared = headers.get("x-alondra-client-version").and_then(|value| value.to_str().ok());
+        if declared.is_some_and(|tools| alondra_core::update::newer(env!("CARGO_PKG_VERSION"), tools)) { Self::Older } else { Self::Current }
+    }
+}
+
+// implements: spec-summaries/result
+/// Why a final result that the user would review goes back to its agent: it says nothing first.
+fn summary_refusal(command: &Command, tools: Tools) -> Option<DomainError> {
+    let Command::PresentResult { is_final: true, nothing_to_review: false, card, .. } = command else { return None };
+    (card.summary.is_none() && tools == Tools::Current).then(|| {
+        let mut refusal = DomainError::new("summary_required",
+            "Send with the result its summary, in the user's language: headline (one line of what changes for them), why, and one to six blocks that show it. The card opens with it and content follows");
+        refusal.subject = Some("summary".into());
+        refusal
+    })
+}
+
 /// A producer's command, from the reads and checks it needs before it is stored to the store's
 /// answer.
-async fn producer_command<H: DomainHost>(host: Arc<H>, principal: Principal, token: String, envelope: CommandEnvelope) -> Result<Value, DomainError> {
+async fn producer_command<H: DomainHost>(host: Arc<H>, principal: Principal, token: String, envelope: CommandEnvelope, tools: Tools) -> Result<Value, DomainError> {
     let steps = Steps::of(&principal, &envelope.command);
-    let outcome = checked_producer_command(host, principal, token, envelope, &steps).await;
+    let outcome = checked_producer_command(host, principal, token, envelope, tools, &steps).await;
     steps.ended(outcome)
 }
 
 async fn checked_producer_command<H: DomainHost>(
-    host: Arc<H>, principal: Principal, token: String, envelope: CommandEnvelope, steps: &Steps,
+    host: Arc<H>, principal: Principal, token: String, envelope: CommandEnvelope, tools: Tools, steps: &Steps,
 ) -> Result<Value, DomainError> {
     let storage = || DomainError::new("storage_unavailable", "domain transaction could not be completed");
     let stored = matches!(&envelope.command, Command::PresentResult { interaction_id, is_final: true, .. } if final_delivery_stored(host.domain(), interaction_id));
+    if matches!(principal, Principal::Agent { .. }) && !stored && let Some(refusal) = summary_refusal(&envelope.command, tools) {
+        return Err(refusal);
+    }
     if let (Principal::Agent { .. }, Command::ReadyForValidation { task_id, .. } | Command::PresentResult { task_id, is_final: true, .. }) = (&principal, &envelope.command)
         && !stored
         && host.domain().state().tasks.get(task_id).is_some_and(|task| task.validation.owed_judgments().next().is_some())
@@ -1189,7 +1220,7 @@ async fn checked_producer_command<H: DomainHost>(
             crate::person_ledger::write(writing.domain(), &task, false, |_| true)
         })).await.map_err(|_| storage())?;
     }
-    if matches!(principal, Principal::Agent { .. }) && !stored && crate::card_language::declared(&envelope.command).is_some() {
+    if matches!(principal, Principal::Agent { .. }) && !stored && crate::card_language::declares(&envelope.command) {
         let user = alondra_core::clock::spawn_blocking(alondra_core::user_language::current).await.map_err(|_| storage())?;
         if let Some(refusal) = crate::card_language::refusal(&envelope.command, user) {
             return Err(refusal);

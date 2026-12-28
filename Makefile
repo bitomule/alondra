@@ -9,6 +9,9 @@ OPTIMIZED_RUST := --@rules_rust//rust/settings:extra_rustc_flags=
 exe_path = $$(bazelisk cquery --output=files $(1) 2>/dev/null | grep -v '\.ok$$')
 # That path is relative to the execution root, which the symlink prefix in .bazelrc links as .bazel-links/bazel-out.
 exe = $$(path=$(call exe_path,$(1)); case "$$path" in (bazel-out/*) path="$(CURDIR)/.bazel-links/$$path" ;; esac; printf '%s\n' "$$path")
+# The same link for a cquery that names several files or a bundle.
+linked = sed 's|^bazel-out/|$(CURDIR)/.bazel-links/bazel-out/|'
+E2E_BINARIES = $$(bazelisk cquery --output=files '//crates/alondrad + //crates/alondra + //crates/relay:alondra-relay + //tools/sandbox:alondra-sandbox' 2>/dev/null | grep -v '\.ok$$' | $(linked))
 # External source artifacts may not have a link in the execution root until an action uses them.
 bazel_artifact = "$$(path=$(call exe_path,$(1)); root=$$(bazelisk info execution_root 2>/dev/null); \
 	case "$$path" in (external/*) \
@@ -211,7 +214,7 @@ mac:
 	-osascript -e 'if application "$(HOME)/Applications/Alondra.app" is running then tell application "$(HOME)/Applications/Alondra.app" to quit'
 	rm -rf $(HOME)/Applications/Alondra.app
 	mkdir -p $(HOME)/Applications
-	unzip -q -o $$(bazelisk cquery --output=files //apple:AlondraMac 2>/dev/null | grep '\.zip$$' | head -1) -d $(HOME)/Applications
+	unzip -q -o $$(bazelisk cquery --output=files //apple:AlondraMac 2>/dev/null | grep '\.zip$$' | head -1 | $(linked)) -d $(HOME)/Applications
 	open $(HOME)/Applications/Alondra.app
 
 
@@ -250,8 +253,8 @@ demo-captures:
 	$(if $(findstring mac,$(or $(ONLY),mac)),bazelisk build //apple:AlondraMac $(DEMO_APP_FLAGS))
 	bazelisk build //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox $(SDK_HOST_TARGETS)
 	$(SDK_HOST_ENV) python3 tools/demo_captures.py --out $(or $(DEMO_CAPTURES),$(CURDIR)/.demo-captures) --only $(or $(ONLY),$(DEMO_CLIENTS)) \
-		$(if $(findstring ios,$(or $(ONLY),ios)),--ios-ipa $$(bazelisk cquery --output=files //apple:AlondraiOS --ios_multi_cpus=sim_arm64 $(DEMO_APP_FLAGS) 2>/dev/null | grep '\.ipa$$')) \
-		$(if $(findstring mac,$(or $(ONLY),mac)),--mac-zip $$(bazelisk cquery --output=files //apple:AlondraMac $(DEMO_APP_FLAGS) 2>/dev/null | grep '\.zip$$' | head -1)) \
+		$(if $(findstring ios,$(or $(ONLY),ios)),--ios-ipa $$(bazelisk cquery --output=files //apple:AlondraiOS --ios_multi_cpus=sim_arm64 $(DEMO_APP_FLAGS) 2>/dev/null | grep '\.ipa$$' | $(linked))) \
+		$(if $(findstring mac,$(or $(ONLY),mac)),--mac-zip $$(bazelisk cquery --output=files //apple:AlondraMac $(DEMO_APP_FLAGS) 2>/dev/null | grep '\.zip$$' | head -1 | $(linked))) \
 		$(call exe,//crates/alondrad) $(call exe,//crates/alondra) $(call exe,//crates/relay:alondra-relay) $(call exe,//tools/sandbox:alondra-sandbox)
 
 # Mac 1's iroh endpoint in a fresh throwaway sandbox: the same envelope gets the same answer over
@@ -310,7 +313,7 @@ e2e-doc-mermaid:
 # e2e-ios-cards the iOS app in a pooled simulator. E2E_CAPTURES=<dir> keeps what each client showed.
 E2E_CARDS = bazelisk build //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox $(SDK_HOST_TARGETS) && \
 	$(SDK_HOST_ENV) python3 tools/e2e_cards.py $(if $(E2E_CAPTURES),--captures $(E2E_CAPTURES)) --client $(1) \
-		$$(bazelisk cquery --output=files '//crates/alondrad + //crates/alondra + //crates/relay:alondra-relay + //tools/sandbox:alondra-sandbox' 2>/dev/null | grep -v '\.ok$$')
+		$(E2E_BINARIES)
 
 e2e-direct-cards:
 	$(call E2E_CARDS,direct)
@@ -323,7 +326,7 @@ e2e-cards-tui:
 e2e-cancel:
 	bazelisk build //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox $(SDK_HOST_TARGETS)
 	$(SDK_HOST_ENV) python3 tools/e2e_cancel.py $(if $(E2E_CAPTURES),--captures $(E2E_CAPTURES)) \
-		$$(bazelisk cquery --output=files '//crates/alondrad + //crates/alondra + //crates/relay:alondra-relay + //tools/sandbox:alondra-sandbox' 2>/dev/null | grep -v '\.ok$$')
+		$(E2E_BINARIES)
 
 # Snoozed cards come back on their own at start and at their hour, with their notice, through a
 # sandbox daemon that restarts (tools/e2e_snooze_clock.py).
@@ -336,14 +339,14 @@ e2e-snooze-clock:
 e2e-plan-review:
 	bazelisk build //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox $(SDK_HOST_TARGETS)
 	$(SDK_HOST_ENV) python3 tools/e2e_plan_review.py $(if $(E2E_CAPTURES),--captures $(E2E_CAPTURES)) \
-		$$(bazelisk cquery --output=files '//crates/alondrad + //crates/alondra + //crates/relay:alondra-relay + //tools/sandbox:alondra-sandbox' 2>/dev/null | grep -v '\.ok$$')
+		$(E2E_BINARIES)
 
 # Pausing a task that waits for its automatic start takes it out of the queue, seen in the real TUI in
 # tmux (tools/e2e_pause_queued.py). E2E_CAPTURES=<dir> keeps each screen.
 e2e-pause-queued:
 	bazelisk build //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox $(SDK_HOST_TARGETS)
 	$(SDK_HOST_ENV) python3 tools/e2e_pause_queued.py $(if $(E2E_CAPTURES),--captures $(E2E_CAPTURES)) \
-		$$(bazelisk cquery --output=files '//crates/alondrad + //crates/alondra + //crates/relay:alondra-relay + //tools/sandbox:alondra-sandbox' 2>/dev/null | grep -v '\.ok$$')
+		$(E2E_BINARIES)
 
 # The TUI's optimistic answers in the real TUI inside tmux, against its own sandbox: a reply leaves and
 # its delivery comes back once its node stops (waits for the Mac), and an answer to a frozen alondrad comes back after
@@ -352,7 +355,7 @@ e2e-pause-queued:
 e2e-tui-optimistic:
 	bazelisk build //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox $(SDK_HOST_TARGETS)
 	$(SDK_HOST_ENV) python3 tools/e2e_tui_optimistic.py --captures $(or $(E2E_CAPTURES),$(CURDIR)/.e2e-captures) $(if $(PNG),--png) \
-		$$(bazelisk cquery --output=files '//crates/alondrad + //crates/alondra + //crates/relay:alondra-relay + //tools/sandbox:alondra-sandbox' 2>/dev/null | grep -v '\.ok$$')
+		$(E2E_BINARIES)
 
 E2E_IOS_APP = //apple:AlondraiOS --ios_multi_cpus=sim_arm64 --define=alondra_sandbox=1
 
@@ -360,28 +363,28 @@ E2E_IOS_APP = //apple:AlondraiOS --ios_multi_cpus=sim_arm64 --define=alondra_san
 # (tools/e2e_plan_card.py): CLIENT=tui|ios|mac, captures in E2E_CAPTURES (.e2e-captures by default).
 e2e-plan-card:
 	bazelisk build //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox $(SDK_HOST_TARGETS) $(if $(filter ios,$(CLIENT)),$(E2E_IOS_APP))
-	$(if $(filter ios,$(CLIENT)),export E2E_IOS_IPA=$$(bazelisk cquery --output=files $(E2E_IOS_APP) 2>/dev/null | grep '\.ipa$$');) \
+	$(if $(filter ios,$(CLIENT)),export E2E_IOS_IPA=$$(bazelisk cquery --output=files $(E2E_IOS_APP) 2>/dev/null | grep '\.ipa$$' | $(linked));) \
 	$(SDK_HOST_ENV) python3 tools/e2e_plan_card.py --client $(or $(CLIENT),tui) --captures $(or $(E2E_CAPTURES),$(CURDIR)/.e2e-captures) \
-		$$(bazelisk cquery --output=files '//crates/alondrad + //crates/alondra + //crates/relay:alondra-relay + //tools/sandbox:alondra-sandbox' 2>/dev/null | grep -v '\.ok$$')
+		$(E2E_BINARIES)
 
 # A card with an image, a video and a text file (tools/e2e_card_attachments.py): two synthetic phones download
 # them directly and over the relay; CLIENT=ios draws them in the iOS app, CLIENT=keep leaves the sandbox up for the Mac app.
 e2e-card-attachments:
 	bazelisk build //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox $(SDK_HOST_TARGETS) $(if $(filter ios,$(CLIENT)),$(E2E_IOS_APP))
-	$(if $(filter ios,$(CLIENT)),export E2E_IOS_IPA=$$(bazelisk cquery --output=files $(E2E_IOS_APP) 2>/dev/null | grep '\.ipa$$');) \
+	$(if $(filter ios,$(CLIENT)),export E2E_IOS_IPA=$$(bazelisk cquery --output=files $(E2E_IOS_APP) 2>/dev/null | grep '\.ipa$$' | $(linked));) \
 	$(SDK_HOST_ENV) python3 tools/e2e_card_attachments.py --client $(or $(CLIENT),phone) --captures $(or $(E2E_CAPTURES),$(CURDIR)/.e2e-captures) \
-		$$(bazelisk cquery --output=files '//crates/alondrad + //crates/alondra + //crates/relay:alondra-relay + //tools/sandbox:alondra-sandbox' 2>/dev/null | grep -v '\.ok$$')
+		$(E2E_BINARIES)
 
 # A research that ends in a plan card, and one that ends in a report alone (tools/e2e_plan_result.py):
 # the report outlives its temporary folder, only approving the plan hands it on, and a report is only seen. CLIENT=tui|phone, captures in E2E_CAPTURES.
 e2e-plan-result:
 	bazelisk build //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox $(SDK_HOST_TARGETS)
 	$(SDK_HOST_ENV) python3 tools/e2e_plan_result.py --client $(or $(CLIENT),tui) --captures $(or $(E2E_CAPTURES),$(CURDIR)/.e2e-captures) \
-		$$(bazelisk cquery --output=files '//crates/alondrad + //crates/alondra + //crates/relay:alondra-relay + //tools/sandbox:alondra-sandbox' 2>/dev/null | grep -v '\.ok$$')
+		$(E2E_BINARIES)
 
 e2e-ios-cards:
 	bazelisk build $(E2E_IOS_APP)
-	export E2E_IOS_IPA=$$(bazelisk cquery --output=files $(E2E_IOS_APP) 2>/dev/null | grep '\.ipa$$'); $(call E2E_CARDS,ios)
+	export E2E_IOS_IPA=$$(bazelisk cquery --output=files $(E2E_IOS_APP) 2>/dev/null | grep '\.ipa$$' | $(linked)); $(call E2E_CARDS,ios)
 
 # «Allow always» on the permission cards of the sandbox's scripted nodes, through the Agent SDK host,
 # against its own sandbox: the allow-always cases (tools/e2e_allow_always.py).
@@ -408,17 +411,17 @@ e2e-interrupt-unheard:
 # once back in the foreground (tools/e2e_ios_offline.py). E2E_CAPTURES=<dir> keeps what it showed.
 e2e-ios-offline:
 	bazelisk build $(E2E_IOS_APP) //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox $(SDK_HOST_TARGETS)
-	export E2E_IOS_IPA=$$(bazelisk cquery --output=files $(E2E_IOS_APP) 2>/dev/null | grep '\.ipa$$'); \
+	export E2E_IOS_IPA=$$(bazelisk cquery --output=files $(E2E_IOS_APP) 2>/dev/null | grep '\.ipa$$' | $(linked)); \
 	$(SDK_HOST_ENV) python3 tools/e2e_ios_offline.py $(if $(E2E_CAPTURES),--captures $(E2E_CAPTURES)) \
-		$$(bazelisk cquery --output=files '//crates/alondrad + //crates/alondra + //crates/relay:alondra-relay + //tools/sandbox:alondra-sandbox' 2>/dev/null | grep -v '\.ok$$')
+		$(E2E_BINARIES)
 
 # The real Live Activity in a pooled simulator (tools/e2e_ios_live_activity.py): the Lock Screen,
 # light and dark, English and Spanish, in E2E_CAPTURES (.e2e-captures by default).
 e2e-ios-live-activity:
 	bazelisk build $(E2E_IOS_APP) //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox $(SDK_HOST_TARGETS)
-	export E2E_IOS_IPA=$$(bazelisk cquery --output=files $(E2E_IOS_APP) 2>/dev/null | grep '\.ipa$$'); \
+	export E2E_IOS_IPA=$$(bazelisk cquery --output=files $(E2E_IOS_APP) 2>/dev/null | grep '\.ipa$$' | $(linked)); \
 	$(SDK_HOST_ENV) python3 tools/e2e_ios_live_activity.py --captures $(or $(E2E_CAPTURES),$(CURDIR)/.e2e-captures) \
-		$$(bazelisk cquery --output=files '//crates/alondrad + //crates/alondra + //crates/relay:alondra-relay + //tools/sandbox:alondra-sandbox' 2>/dev/null | grep -v '\.ok$$')
+		$(E2E_BINARIES)
 
 # Scripted journeys on a fresh sandbox with the fake claude and gh (tools/sandbox/src/journey);
 # JOURNEY=task-cycle|session|reopen|mcp|report|local|accounts runs one. Evidence: .scratch/journeys (JOURNEY_OUTPUTS names another folder).
@@ -432,8 +435,7 @@ skill-evals:
 # MODEL (opus), BUDGET (USD, 5), FOCUS (extra instructions). Prints where the report is.
 e2e-explore:
 	bazelisk build //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox $(SDK_HOST_TARGETS)
-	$(SDK_HOST_ENV) tools/e2e-explore.sh $$(bazelisk cquery --output=files //crates/alondrad 2>/dev/null) $$(bazelisk cquery --output=files //crates/alondra 2>/dev/null) \
-		$$(bazelisk cquery --output=files //crates/relay:alondra-relay 2>/dev/null) $$(bazelisk cquery --output=files //tools/sandbox:alondra-sandbox 2>/dev/null)
+	$(SDK_HOST_ENV) tools/e2e-explore.sh $(E2E_BINARIES)
 
 # Has a model write the inside of COMPONENT again from its specs, RUNS times, and measures each
 # result with the component's real suites (tools/regeneration_pilot.py). It costs tokens, and while

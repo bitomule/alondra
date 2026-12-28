@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:i-3",
   "client": "tui",
-  "version": "v2d2cdef090b2cb21",
+  "version": "v0d6e823cd10a4ff4",
   "cursor": "cursor-1",
   "title": "Devolver una parte de un pedido",
   "status": {
@@ -121,6 +121,18 @@
             }
           ],
           "detail": "included"
+        }
+      ]
+    },
+    {
+      "id": "summary",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "markdown",
+          "text": "**Puedes devolver una parte de un pedido**\n\n| Caso | Antes | Después |\n| --- | --- | --- |\n| Devolver 10 € de 30 € | No se puede | Devuelve 10 € |\n| Devolver más de lo que queda | No se puede | Se rechaza y dice cuánto queda |\n\n```mermaid\nflowchart LR\n  pide[Pide devolver] --> queda{¿Queda bastante?}\n  queda -->|Sí| devuelve[Devuelve el dinero]\n  queda -->|No| rechaza[Dice cuánto queda]\n```\n\n**Por qué**\n\nHasta ahora había que devolver el pedido entero y cobrarlo otra vez",
+          "truncated": false,
+          "commentable": true
         }
       ]
     },

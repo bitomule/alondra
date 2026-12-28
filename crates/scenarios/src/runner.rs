@@ -4,7 +4,7 @@
 
 use alondra_engine_sdk::sdk_owner::SdkOwners as _;
 use crate::checkpoint::{self, Files};
-use crate::claude_peer::{Activity, Hosts, Seen};
+use crate::claude_peer::{Activity, Calm, Hosts, Seen};
 use crate::error::ScenarioError;
 use crate::format::{Checkpoint, ChecksState, Expect, GithubChange, Scenario, Step, parse_duration};
 use crate::http::{PHONE_SECRET, Phone};
@@ -914,7 +914,7 @@ impl Context<'_> {
                     targets,
                     is_final: true,
                     nothing_to_review: false,
-                    card: CardSpec::delivery("Review the result", &[], true),
+                    card: CardSpec { summary: Some(Box::new(alondra_domain_model::spec_summary::SpecSummary::plain("The work is ready"))), ..CardSpec::delivery("Review the result", &[], true) },
                 }).await?;
                 let said = std::mem::take(&mut self.refusal).unwrap_or_default();
                 let named = naming_head.map(|number| self.github.head_of(number));
@@ -1181,8 +1181,8 @@ impl Context<'_> {
                 self.edge(index)?.leave_running(task, command).map_err(|why| Self::failed(index, why))?;
                 self.settle().await?;
             }
-            Step::LostResponse { task } => {
-                self.edge(index)?.lose_response(task).map_err(|why| Self::failed(index, why))?;
+            Step::LostResponse { task, marked_failed } => {
+                self.edge(index)?.lose_response(task, *marked_failed).map_err(|why| Self::failed(index, why))?;
                 self.settle().await?;
             }
             Step::ApiError { task, error, status } => {
@@ -1424,25 +1424,29 @@ impl Context<'_> {
     /// passing: once the first host started, the runner waits, on each exchange of frames, until
     /// every host of the scenario played its transcript, or each one started waits where its
     /// transcript says a later step acts first (`wait_for_step`), and the daemon committed what
-    /// each said, so the next step reads what the daemon did with them. The wait is in the runtime's blocking
-    /// pool, which keeps the clock where it is.
+    /// each said, with no thread of it working at that moment (`Activity::until_calm`), so the next
+    /// step reads what the daemon did with them. The wait is in the runtime's blocking pool, which
+    /// keeps the clock where it is.
     async fn settle_peer(&self) -> Result<(), ScenarioError> {
         let Some(peer) = &self.peer else { return Self::threads_rest().await };
-        let (activity, seen, hosts) = (peer.activity.clone(), peer.seen.clone(), peer.hosts);
-        let settled = alondra_core::clock::spawn_blocking_unwatched(move || {
+        let (activity, seen, hosts, patience) = (peer.activity.clone(), peer.seen.clone(), peer.hosts, patience());
+        let calm = alondra_core::clock::spawn_blocking_unwatched(move || {
             let reached = || {
                 let seen = seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                 seen.remaining.is_empty() || seen.failure.is_some() || seen.played(hosts) || seen.waiting_for_a_step()
             };
-            activity.wait_until(reached, WATCHDOG)
+            activity.until_calm(reached, WATCHDOG, patience)
         })
         .await
-        .unwrap_or(false);
-        if settled {
-            return Self::threads_rest().await;
+        .unwrap_or(Calm::HostsStalled);
+        match calm {
+            Calm::Reached => Ok(()),
+            Calm::StillWorking => Err(Self::still_working(patience)),
+            Calm::HostsStalled => {
+                let seen = peer.seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                Err(ScenarioError::HostsStalled { started: seen.remaining.len(), expected: hosts, remaining: seen.remaining.clone() })
+            }
         }
-        let seen = peer.seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        Err(ScenarioError::HostsStalled { started: seen.remaining.len(), expected: hosts, remaining: seen.remaining.clone() })
     }
 
     /// Waits, in the blocking pool, until no thread of the daemon works on what the clock woke it
@@ -1450,18 +1454,17 @@ impl Context<'_> {
     async fn threads_rest() -> Result<(), ScenarioError> {
         let patience = patience();
         let rested = alondra_core::clock::spawn_blocking_unwatched(move || alondra_core::clock::until_idle(patience, || true)).await.unwrap_or(false);
-        match rested {
-            true => Ok(()),
-            false => {
-                let (working, frames, jobs) = (alondra_core::clock::working(), alondra_core::clock::frames_in_transit(), alondra_core::clock::running_jobs());
-                let mut moving = vec![format!("{working} unit(s) of the daemon's work, still working")];
-                if frames > 0 {
-                    moving.push(format!("{frames} of them frames written to a host it has not handled"));
-                }
-                moving.extend(jobs.iter().map(|(at, running)| format!("{running} job(s) of the daemon's blocking pool submitted at {at}")));
-                Err(ScenarioError::Unsettled(format!("{}, after {} s", moving.join(", "), patience.as_secs())))
-            }
+        if rested { Ok(()) } else { Err(Self::still_working(patience)) }
+    }
+
+    fn still_working(patience: Duration) -> ScenarioError {
+        let (working, frames, jobs) = (alondra_core::clock::working(), alondra_core::clock::frames_in_transit(), alondra_core::clock::running_jobs());
+        let mut moving = vec![format!("{working} unit(s) of the daemon's work, still working")];
+        if frames > 0 {
+            moving.push(format!("{frames} of them frames written to a host it has not handled"));
         }
+        moving.extend(jobs.iter().map(|(at, running)| format!("{running} job(s) of the daemon's blocking pool submitted at {at}")));
+        ScenarioError::Unsettled(format!("{}, after {} s", moving.join(", "), patience.as_secs()))
     }
 
     /// The task's node starts on Codex or Antigravity as a launch in production starts it: the daemon

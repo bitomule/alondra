@@ -1,3 +1,4 @@
+// implements: spec-summaries
 //! The orchestrator's tools over the daemon's own routes.
 use crate::engine_tests::Kernel as _;
 use crate::domain_store::model_metrics::Decision;
@@ -61,7 +62,8 @@ async fn a_review_that_asks_for_changes_twice_shows_its_rounds_in_the_metrics() 
     };
     let delivery = |task: &str, id: &str| json!({"task_id": task, "interaction_id": id, "body": "Done", "is_final": true, "attachments": [],
         "targets": [{"kind": "text", "text": "The result"}],
-        "card": serde_json::to_value(alondra_domain_model::CardSpec::delivery("Review the result", &[], true)).unwrap()});
+        "card": alondra_domain_model::CardSpec { summary: Some(Box::new(crate::engine_tests::plain_summary("The work is ready"))),
+            ..alondra_domain_model::CardSpec::delivery("Review the result", &[], true) }});
 
     call(&worker, "/tasks/t/start".into(), json!({"task_id": "t"})).await;
     let verdicts = [

@@ -97,6 +97,22 @@ fn call(tool: &str, arguments: Value) -> Step {
     Step::Call { tool: tool.into(), arguments }
 }
 
+/// What the user reads first of the delivery, with a table and a diagram.
+fn result_summary() -> Value {
+    let (headline, why, case, before, after, diagram) = match card_language().as_str() {
+        "es" => ("Se puede devolver parte de un pedido", "Hoy solo se puede devolver entero, aunque el problema sea con un artículo",
+            "Pedido de 30 € con un artículo de 10 € mal", "Se devuelven 30 €", "Se devuelven 10 €",
+            "flowchart LR\n  A[Importe pedido] --> B{¿Queda bastante?}\n  B -->|sí| C[Se devuelve]\n  B -->|no| D[Dice cuánto queda]"),
+        _ => ("Part of an order can be refunded", "Today only the whole order can, even when one item is the problem",
+            "Order of 30 EUR with a wrong item of 10 EUR", "30 EUR go back", "10 EUR go back",
+            "flowchart LR\n  A[Amount asked] --> B{Enough left?}\n  B -->|yes| C[It is refunded]\n  B -->|no| D[It says what is left]"),
+    };
+    json!({"headline": headline, "why": why, "language": card_language(), "blocks": [
+        {"kind": "before_after", "rows": [{"case": case, "before": before, "after": after}]},
+        {"kind": "mermaid", "mermaid": diagram},
+    ]})
+}
+
 fn deliver(head: &str) -> Step {
     let (title, body) = match card_language().as_str() {
         "es" => ("Devolver parte de un pedido", "Un cliente recupera cualquier importe hasta lo que queda del pedido, y la hoja de devolución dice cuánto queda."),
@@ -104,6 +120,7 @@ fn deliver(head: &str) -> Step {
     };
     call("present_result", json!({
         "task_id": TASK, "interaction_id": "result-probata", "is_final": true, "language": card_language(), "title": title,
+        "summary": result_summary(),
         "content": {"kind": "report", "body": body},
         "targets": [{"kind": "pull_request", "head": head}],
         "checklist": [{"item": "1", "evidence": [{"kind": "scenario", "value": "billing/partial-refunds/sheet"}]}],

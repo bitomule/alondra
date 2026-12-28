@@ -106,3 +106,28 @@ base was `disk4` then, and is `disk6` now), so the disks are not compared row by
   exits with status 1: `//:plugin_mod_test` fails and seven Apple libraries do not build, so the run
   ends after the rest finished. The baseline ran the test targets the old check list named, and all
   passed. The 913.9 s is a measurement of a different set of targets, not of the volume.
+
+## Sharing files with another worktree
+<!-- implements: worktree-volume/shared-files -->
+
+Same Mac, on the worktree volume, 28 December 2026, commit `d03f77b39999`. Alondra's own code made and
+deleted each worktree. Five rounds of the three ways, one at a time and in a different order each round,
+with other builds at work on the Mac (load 7 to 14).
+
+- **In full**: git writes every file, as before.
+- **From the closest**: files shared with an open worktree 25 files away from the commit.
+- **From a far one**: files shared with one 3,897 files away, the farthest one open.
+
+| Way | Space only it uses | Space the volume grew | Time, median (min to max) |
+|---|---|---|---|
+| In full | 1,138 MB | 1,143 MB | 8.8 s (6.7 to 11.7) |
+| From the closest | 1 MB | 4 MB | 8.1 s (7.0 to 8.8) |
+| From a far one | 632 MB | 636 MB | 9.2 s (5.6 to 10.9) |
+
+The space is what counts: the sum of what macOS says no clone shares, and, in one more worktree of each
+way, how much the used space of the volume grew. The times are the same within the noise: sharing does not
+make a worktree faster, because git still reads all of it to check it.
+
+Cloning one file at a time, with nothing read ahead, was slower than writing in full: a median of 2.5 s
+more, round by round, over five rounds. Cloning and reading with four threads was 2.6 s faster in the same
+rounds.

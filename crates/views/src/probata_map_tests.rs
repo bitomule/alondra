@@ -207,12 +207,40 @@ fn holds_the_file_as_text(view: &View) {
     assert!(!specs.contains("far = 1"), "lines far from a change are left out: {specs}");
 }
 
+/// The specs of the plan of t-1 with the summary their author wrote.
+pub(super) fn summed_up(state: &mut DomainState) -> String {
+    let summary: alondra_domain_model::spec_summary::SpecSummary = serde_json::from_value(serde_json::json!({
+        "headline": "Refunds give back what is left", "why": "Orders come back in parts", "language": "en",
+        "blocks": [{ "kind": "before_after", "rows": [{ "case": "Two parts", "before": "Refused", "after": "Paid" }] }, { "kind": "mermaid", "mermaid": "flowchart LR\n  order --> refund" }],
+    })).unwrap();
+    state.tasks.get_mut(&"t-1".into()).unwrap().specs.draft.as_mut().unwrap().summary = Some(summary.clone());
+    summary.explained(Lang::En)
+}
+
+// spec: task-specs-screen/map/summary-first [unit]
+#[test]
+fn the_specs_of_a_plan_show_the_authors_summary_at_the_top() {
+    for (state, capabilities) in [(waiting(), "probata_map"), (planned(), "spec_map")] {
+        let before = node(&the_map(&view(&state, Lang::En, "card:i-1", capabilities)), "summary").clone();
+        let mut state = state;
+        let written = summed_up(&mut state);
+        let summary = node(&the_map(&view(&state, Lang::En, "card:i-1", capabilities)), "summary").clone();
+        assert!(matches!(&summary.blocks[0], MapBlock::Text { text, .. } if *text == written), "{capabilities}: {summary:?}");
+        assert_eq!(serde_json::to_string(&summary.blocks[1..]).unwrap(), serde_json::to_string(&before.blocks).unwrap(), "{capabilities}: the rest is as before");
+        let card = render(&state, &LiveSnapshot::default(), Client::Tui, Lang::En, "card:i-1", "");
+        let opening = card.sections.iter().find(|section| section.id == "summary").unwrap();
+        assert!(matches!(&opening.items[..], [Item::Markdown(markdown)] if markdown.text == written), "{opening:?}");
+    }
+}
+
 // spec: task-specs-screen/probata-map/tree [unit]
 #[test]
 fn a_probata_map_follows_the_tree_probata_gives() {
     let mut read = map();
     read.rest = vec![alondra_domain_model::specs::RestComponent { id: "ledger".into(), specs: vec![] }];
-    let map = drawn(&planned_with(proposal(Some(read))), Lang::En, "card:i-1");
+    let mut state = planned_with(proposal(Some(read)));
+    summed_up(&mut state);
+    let map = drawn(&state, Lang::En, "card:i-1");
     let tree: Vec<(&str, Option<&str>)> = map.nodes.iter().map(|node| (node.title.as_str(), node.parent.as_deref())).collect();
     assert_eq!(tree, [
         ("Summary", None),
@@ -235,8 +263,8 @@ fn a_probata_map_follows_the_tree_probata_gives() {
         ("Rest of the project", None),
         ("ledger", Some("rest")),
     ]);
-    assert_eq!(map.selected, "scenario:billing/refunds/full");
-    for (id, open) in [("components", true), ("component:billing", true), ("decisions", true), ("spec:billing/refunds", true), ("spec:billing/partial-refunds", false), ("files", false), ("rest", false)] {
+    assert_eq!(map.selected, "summary");
+    for (id, open) in [("components", true), ("component:billing", true), ("decisions", true), ("spec:billing/refunds", false), ("spec:billing/partial-refunds", false), ("files", false), ("rest", false)] {
         assert_eq!(node(&map, id).open, open, "{id}");
     }
 }

@@ -2,16 +2,17 @@
 @decision:spec-cards-open-on-their-summary
 Feature: A card about specs opens on its summary and leads to the specs
   A card about a task's specs holds no tab and no map: it says what changes and has one button to
-  the specs. The plan card holds, after the plan, the count line of the map and the author's summary;
-  the card of a change or of a lasting decision is that summary; a final delivery keeps its rows per
-  spec. The button opens the map, already on the first thing that changes. In a project without
-  specs nothing of this appears.
+  the specs. The plan card opens with the author's summary and holds, after the plan, the count line
+  of the map; the card of a change or of a lasting decision is that summary; a final delivery keeps
+  its rows per spec. The button opens the map: on its summary for a plan that waits with one, and on
+  the first thing that changes for every other card. In a project without specs nothing of this
+  appears.
 
   @id:plan-card @unit
   Scenario Outline: A plan card says the count, the summary and leads to the specs
     Given a plan card that waits for approval in <project>, whose task proposed specs with a summary
     When its view "card:{id}" is built in <language>
-    Then it holds no tab, the plan's text and points, then under "Specs" the count line of the map, the headline of the summary, its blocks and why
+    Then it holds no tab, the headline of the summary, its blocks and why, then the plan's text and points, then under "Specs" the count line of the map
     And it holds no spec sheet, no decision sheet and no file of the specs
     And it has one button <button> that links to "task_specs:{task}"
 

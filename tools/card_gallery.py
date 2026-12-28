@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # implements: card-reading
+# implements: spec-summaries/captures
 """Joins the card gallery's pictures into its sheets: one per client, appearance and language.
 
 The pictures come from three tests that run only when asked:
@@ -21,6 +22,13 @@ The screens of a task's specs are the gallery `spec-map-apps`, from two tests ru
 `--test_filter=MacSpecMapScreenTests/test_gallery` on `//apple/Testing/MacSnapshots:AlondraMacSpecMapTests`.
 
     python3 tools/card_gallery.py --gallery spec-map-apps ios mac
+
+A plan, its specs and a result that open with a summary are the gallery `visual-summaries`, in
+Spanish only: `--test_arg=summaries_gallery` in place of `--test_arg=card_gallery` on the TUI target,
+`--test_filter=CardGalleryTests/test_summariesGallery` on the iPhone one and
+`--test_filter=MacCardGalleryTests/test_summariesGallery` on the Mac one.
+
+    python3 tools/card_gallery.py --gallery visual-summaries tui ios mac
 """
 
 import argparse
@@ -41,9 +49,13 @@ MAC = TESTLOGS / "apple/Testing/MacSnapshots"
 PICTURES = {
     "card-gallery": {"tui": TESTLOGS / "crates/cli-tui/cli_tui_test/test.outputs", "ios": IOS / "card-gallery/ios", "mac": MAC / "AlondraMacSnapshotTests/test.outputs/card-gallery/mac"},
     "spec-map-apps": {"ios": IOS / "spec-map-apps/ios", "mac": MAC / "AlondraMacSpecMapTests/test.outputs/spec-map-apps/mac"},
+    "visual-summaries": {"tui": TESTLOGS / "crates/cli-tui/cli_tui_test/test.outputs/visual-summaries", "ios": IOS / "visual-summaries/ios", "mac": MAC / "AlondraMacSnapshotTests/test.outputs/visual-summaries/mac"},
 }
-WIDTH = {"card-gallery": {"tui": 830, "ios": 393, "mac": 900}, "spec-map-apps": {"ios": 590, "mac": 1100}}
-COLUMNS = {"card-gallery": {"tui": 4, "ios": 7, "mac": 4}, "spec-map-apps": {"ios": 6, "mac": 3}}
+LANGUAGES = {"card-gallery": ("en", "es"), "spec-map-apps": ("en", "es"), "visual-summaries": ("es",)}
+WIDTH = {"card-gallery": {"tui": 830, "ios": 393, "mac": 900}, "spec-map-apps": {"ios": 590, "mac": 1100},
+         "visual-summaries": {"tui": 1110, "ios": 590, "mac": 1100}}
+COLUMNS = {"card-gallery": {"tui": 4, "ios": 7, "mac": 4}, "spec-map-apps": {"ios": 6, "mac": 3},
+           "visual-summaries": {"tui": 2, "ios": 4, "mac": 2}}
 NAME = re.compile(r"(?:card\.)?(en|es)-(light|dark)-(\d+)-(.+)\.(?:html|png)$")
 BACKGROUND = {"light": (246, 246, 246), "dark": (24, 24, 27)}
 INK = {"light": (40, 40, 40), "dark": (225, 225, 225)}
@@ -113,8 +125,9 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as scratch:
         for client in arguments.clients:
             found = pictures(client, folders[client], pathlib.Path(scratch))
-            if len(found) != 4 or len({len(cards) for cards in found.values()}) != 1:
-                print(f"{client}: expected the same cards in light, dark, English and Spanish, found "
+            wanted = {(theme, lang) for theme in BACKGROUND for lang in LANGUAGES[arguments.gallery]}
+            if set(found) != wanted or len({len(cards) for cards in found.values()}) != 1:
+                print(f"{client}: expected the same cards in light and dark in {' and '.join(LANGUAGES[arguments.gallery])}, found "
                       f"{ {key: len(cards) for key, cards in found.items()} }", file=sys.stderr)
                 return 1
             for (theme, lang), cards in sorted(found.items()):

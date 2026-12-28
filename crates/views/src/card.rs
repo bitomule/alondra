@@ -12,6 +12,7 @@ use super::{
     summary,
     text::{t, tf},
 };
+use alondra_domain_model::spec_summary::SpecSummary;
 use alondra_domain_model::{CardType, InboxCard, Need, SystemCard,
     AvailableAction, Author, CardKind, CardSpec, ContentKind as DomainContent,
     DeliveryTarget, DocumentRevisionId, FeedbackTarget, DomainState, EvidenceKind, Hold, InboxItem, InboxSubject, Instruction, Interaction, InteractionId,
@@ -173,6 +174,9 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
     let card = from_item(item, context, true)?;
     let title = card.title.clone();
     let mut sections = vec![super::common::section("card", None, vec![Item::Card(card)])];
+    if let Some(opening) = opening(found, context) {
+        sections.push(super::common::section("summary", None, vec![super::specs::commentable(opening)]));
+    }
     let mut technical = None;
     match pr_sections(item, context) {
         Some(pr_sections) => sections.extend(pr_sections),
@@ -238,6 +242,16 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
         first_cards: vec![],
         summary: None,
     })
+}
+
+// implements: spec-summaries
+/// What the card says before anything else: the summary of a final result, or the one of the specs
+/// a plan that waits proposes.
+fn opening(interaction: &Interaction, context: &RenderContext<'_>) -> Option<String> {
+    match interaction.card.summary.as_deref() {
+        Some(summary) => Some(summary.opening(context.lang)),
+        None => super::specs::plan_summary(interaction, context).map(|summary| summary.explained(context.lang)),
+    }
 }
 
 /// How many cards of the queue travel inside it: the one in front and the two behind it.
@@ -481,9 +495,9 @@ const BRIEF_CONTEXT_MAX: usize = 280;
 const BRIEF_POINT_MAX: usize = 100;
 const BRIEF_POINTS: usize = 5;
 
-/// What the face of a plan card says of its plan: the first thing it tells in prose, then its
-/// points. `None` when there is nothing to read, so nothing to approve.
-fn plan_brief(interaction: &Interaction, lang: Lang) -> Option<String> {
+/// What the face of a plan card says of its plan: the headline of the summary of its specs or, without
+/// one, the first thing it tells in prose, then its points. `None` when there is nothing to read, so nothing to approve.
+fn plan_brief(interaction: &Interaction, summary: Option<&SpecSummary>, lang: Lang) -> Option<String> {
     let content = front_content(interaction)?;
     let body = without_included_files(&content.body);
     let mut fenced = false;
@@ -502,7 +516,9 @@ fn plan_brief(interaction: &Interaction, lang: Lang) -> Option<String> {
     if points.is_empty() {
         points = lines.iter().filter_map(|line| list_text(line)).map(str::to_owned).collect();
     }
-    let context = if !prose.is_empty() {
+    let context = if let Some(summary) = summary {
+        Some(summary.headline.trim().to_owned())
+    } else if !prose.is_empty() {
         Some(clip(&prose.join(" "), BRIEF_CONTEXT_MAX))
     } else if points.is_empty() {
         lines.iter().find(|line| !line.is_empty() && !line.starts_with('#')).map(|line| clip(line, BRIEF_CONTEXT_MAX))
@@ -823,7 +839,7 @@ pub(super) fn from_item(item: &InboxItem, context: &RenderContext<'_>, included:
         ),
     };
     let plan = interaction.filter(|interaction| is_plan(interaction, domain));
-    let brief = plan.and_then(|interaction| plan_brief(interaction, lang));
+    let brief = plan.and_then(|interaction| plan_brief(interaction, super::specs::plan_summary(interaction, context), lang));
     let why = match (why, brief) {
         (Some(why), Some(brief)) => Some(format!("{why}\n\n{brief}")),
         (why, brief) => why.or(brief),
@@ -1574,18 +1590,12 @@ fn turn_ended_text(interaction: &Interaction, domain: &DomainState, lang: Lang) 
             "Los servidores de Codex o la conexión con ellos han seguido fallando, después de que Alondra reintentara el turno de esta tarea 5 veces.").into()));
     }
     if interaction.card.why == alondra_domain_model::NATIVE_FAILED_WHY {
-        let code = interaction.card.effective_title().split('`').nth(1)?;
-        let need = tf!(lang, "Codex's turn ended with an error (`{code}`): tell it how to go on",
-            "El turno de Codex terminó con un error (`{code}`): dile cómo seguir");
-        return Some((clip(&need, CardSpec::NEED_MAX), t!(lang,
+        return Some((t!(lang, "Codex's turn ended with an error: tell it how to go on", "El turno de Codex terminó con un error: dile cómo seguir").into(), t!(lang,
             "The task does not move until you answer. Write what to do next, or cancel it.",
             "La tarea no avanza hasta que respondas. Escríbele qué hacer después o cancélala.").into()));
     }
     if interaction.card.why == alondra_domain_model::FAILED_WHY {
-        let code = interaction.card.effective_title().split('`').nth(1)?;
-        let need = tf!(lang, "Claude's turn ended with an error (`{code}`): tell it how to go on",
-            "El turno de Claude terminó con un error (`{code}`): dile cómo seguir");
-        return Some((clip(&need, CardSpec::NEED_MAX), t!(lang,
+        return Some((t!(lang, "Claude's turn ended with an error: tell it how to go on", "El turno de Claude terminó con un error: dile cómo seguir").into(), t!(lang,
             "The task does not move until you answer. Write what to do next, or cancel it.",
             "La tarea no avanza hasta que respondas. Escríbele qué hacer después o cancélala.").into()));
     }
@@ -2140,7 +2150,7 @@ fn plan_actions(interaction: &Interaction, available: Option<&AvailableAction>, 
     let lang = context.lang;
     let mut out = vec![];
     if let Some(id) = action_id(Verb::Accept, &interaction.id.0, interaction.revision, None)
-        && plan_brief(interaction, lang).is_some()
+        && plan_brief(interaction, None, lang).is_some()
     {
         let mut approve = button(id.to_string(), t!(lang, "Approve", "Aprobar"), Role::Advance);
         approve.stamp = Some(t!(lang, "Approved", "Aprobado").into());
@@ -2374,7 +2384,7 @@ fn delivery_actions(
     let mut more = vec![];
     if pr.is_none() && proposed_plan(interaction).is_some() && item.card.kind != CardKind::Know {
         if !accepted
-            && plan_brief(interaction, lang).is_some()
+            && plan_brief(interaction, None, lang).is_some()
             && let Some(id) = action_id(Verb::Accept, &interaction.id.0, interaction.revision, Some(super::action_id::APPROVE_PLAN.to_owned()))
         {
             let mut approve = button(id.to_string(), t!(lang, "Approve", "Aprobar"), Role::Advance);

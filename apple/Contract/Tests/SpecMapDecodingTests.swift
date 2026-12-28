@@ -21,7 +21,7 @@ final class SpecMapDecodingTests: XCTestCase {
     func testTheMapHoldsEveryNodeAndBlockTheDaemonSent() throws {
         let map = try XCTUnwrap(document("task-specs-spec-map-plan-es").specMap)
         XCTAssertEqual(map.stage, "Plan por aprobar")
-        XCTAssertEqual(map.selected, "scenario:billing/refunds/full")
+        XCTAssertEqual(map.selected, "summary")
         XCTAssertEqual(map.children(of: "component:billing").map(\.title), ["Refunds", "Receipts", "Partial refunds"])
         XCTAssertEqual(map.ancestors(of: "scenario:billing/refunds/full").map(\.kind), [.group, .component, .spec])
         XCTAssertFalse(map.nodes.contains { $0.kind == .other }, "a kind of node the app does not know")

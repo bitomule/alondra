@@ -33,7 +33,7 @@ fn approved_with_full_specs(slice: &Slice, efforts: &[(&str, &[&str])]) {
     let mut chosen = TaskSelection::automatic(ModelProfile::General);
     chosen.account = Some(AccountKey::native(Provider::Claude));
     slice.run(&system(), "stages", Command::RecordTaskStages { task_id: TASK.into(), staged: true, reason: "It changes refunds".into(), selections: TaskStages::role_selections(&chosen) });
-    let mut driver = slice.launch_with("decide:plan # Refunds\n\n- [ ] Refund part of an order\n");
+    let mut driver = slice.launch_with("decide:plan # Refunds\n\nThe work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Refund part of an order\n");
     slice.run(&Actor::Agent { agent_id: driver.agent().clone() }, "specs", Command::ProposeSpecs { task_id: TASK.into(), level: SpecLevel::Full,
         files: vec![alondra_domain_model::SpecFile::of("specs/billing/partial.feature".into(), Some(SPEC.into()))],
         check: alondra_domain_model::SpecCheck { mode: SpecMode::Uncommitted, ..Default::default() }, summary: Some(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds give back what is left")) });

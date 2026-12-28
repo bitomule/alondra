@@ -27,6 +27,8 @@ pub const TASK: &str = "antigravity-node";
 pub const MODEL: &str = "gemini-4-carbon";
 /// A key nothing but the account's file and its agy may hold.
 pub const KEY: &str = "AIza-fixture-key-never-written-elsewhere";
+/// The guide Alondra ships to its nodes, which each node here gets as its instructions.
+pub const NODE_GUIDE: &str = include_str!("../../../../plugin/skills/alondra/SKILL.md");
 pub const INPUT: &str = "Write the release notes through Antigravity";
 
 /// A daemon with one task, whose Antigravity hosts the model plays. Dropping it stops the owners of
@@ -169,7 +171,7 @@ impl Slice {
         std::fs::write(alondra_core::options::path_in(&self.home), config.to_toml()).unwrap();
         let skill = self.plugin.join("skills/alondra");
         std::fs::create_dir_all(&skill).unwrap();
-        std::fs::write(skill.join("SKILL.md"), include_str!("../../../../plugin/skills/alondra/SKILL.md")).unwrap();
+        std::fs::write(skill.join("SKILL.md"), NODE_GUIDE).unwrap();
     }
 
     pub fn account_folder(&self, account: &AccountId) -> PathBuf {

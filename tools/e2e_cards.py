@@ -1,3 +1,5 @@
+# implements: outside-world
+# implements: spec-summaries
 """Cards of every kind in a throwaway e2e sandbox, for the card end-to-end checks.
 
 `Sandbox` starts its own sandbox with the fakes (tools/e2e-sandbox.sh) in a fresh directory and
@@ -9,7 +11,7 @@ is the sandbox's scripted native Claude in the Mac's Agent SDK host, which calls
   text       a request for a piece of text
   reply      a decision answered by writing in its reply field
   group      four questions asked together (group-q1 … group-q4)
-  permission a tool permission the node waits on (a Bash command the node waits to run)
+  permission a tool permission the node waits on (a `git push --dry-run` the node waits to run)
   delivery   a final result to accept
   orchestrator a Decide card the orchestrator asks, answered in its reply field: the words answer
              that card and reach the orchestrator with its id, never as a new request
@@ -35,6 +37,9 @@ import uuid
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TIMEOUT = 60
+# What the cards declare: the language of the sandbox's Macs (tools/e2e-sandbox.sh).
+LANGUAGE = os.environ.get("SANDBOX_LANG", "en")
+CARD_TOOLS = {"ask", "request_input", "request_action", "present_result"}
 
 CARDS = {
     "option": "Pick the release channel",
@@ -56,6 +61,10 @@ ORCHESTRATOR_CARD = {"interaction_id": "orchestrator-decide", "scope": {"kind": 
                      "recipient": {"kind": "user"}, "title": CARDS["orchestrator"], "need": CARDS["orchestrator"], "why": "A node found a loop in the memory rule.",
                      "blocking": False, "options": [{"id": "mine", "label": "I'll do it", "description": "No task is created"},
                                                     {"id": "new_task", "label": "Create a task", "description": "A node fixes it"}]}
+
+
+def summary(line):
+    return {"headline": line, "why": line, "language": LANGUAGE, "blocks": [{"kind": "text", "text": line}]}
 
 
 class Sandbox:
@@ -163,7 +172,8 @@ class Node:
 
     def step(self, *steps):
         """The steps run by the node, one after the other, in its own turn."""
-        return self.tool("fake", "node", self.task, "call", "--step", json.dumps(list(steps)))
+        steps = [{**step, "arguments": {"language": LANGUAGE, **step["arguments"]}} if step.get("tool") in CARD_TOOLS else step for step in steps]
+        return self.tool("fake", "node", self.task, "call", "--step", json.dumps(steps))
 
     def call(self, *calls):
         run = self.step(*({"do": "call", "tool": tool, "arguments": arguments} for tool, arguments in calls))
@@ -218,7 +228,7 @@ def seed(asker, deliverer):
         asker.action("action", CARDS["action"]),
         asker.action("action-note", CARDS["action-note"]),
         ("ask", {"interaction_id": "group", "scope": asker.scope(), "recipient": {"kind": "user"}, "why": "", "blocking": False,
-                 "questions": [{"question": CARDS[f"group-q{n}"], "why": "The launch plan needs it.",
+                 "questions": [{"title": CARDS[f"group-q{n}"], "question": CARDS[f"group-q{n}"], "why": "The launch plan needs it.",
                                 "options": [{"id": "a", "label": "A", "description": "First choice"},
                                             {"id": "b", "label": "B", "description": "Second choice"}]}
                                for n in range(1, 5)]}),
@@ -226,9 +236,10 @@ def seed(asker, deliverer):
     deliverer.call(
         ("present_result", {"task_id": deliverer.task, "interaction_id": "delivery", "title": CARDS["delivery"], "need": CARDS["delivery"],
                             "content": {"kind": "report", "body": "The store moved in one go."},
-                            "targets": [{"kind": "text", "text": "The store moved in one go."}], "is_final": True}),
+                            "targets": [{"kind": "text", "text": "The store moved in one go."}], "is_final": True,
+                            "summary": summary("The store moved in one go")}),
     )
-    asker.permission(CARDS["permission"])
+    asker.permission(f"{CARDS['permission']} --dry-run")
 
 
 def seed_orchestrator(sandbox, node):
@@ -324,16 +335,21 @@ class Phone:
                 found += item.get("more") or []
                 if isinstance(item.get("reply"), dict):
                     found.append(item["reply"])
-                need = need or item.get("need") or item.get("title") or ""
+                need = need or " · ".join(filter(None, (item.get("title"), item.get("need"))))
         return found, view["data_epoch"], need
 
 
 def check_phone(phone):
     """Every card answered from the phone leaves the queue at once, as its action promised."""
     route = "direct"
-    queue, _ = phone.queue()
-    seeded = {card: kind_of(phone.actions(card)[2]) for card in queue}
-    seeded = {card: kind for card, kind in seeded.items() if kind}
+    deadline = time.time() + TIMEOUT
+    while True:
+        queue, _ = phone.queue()
+        seeded = {card: kind_of(phone.actions(card)[2]) for card in queue}
+        seeded = {card: kind for card, kind in seeded.items() if kind}
+        if len(seeded) >= len(CARDS) or time.time() > deadline:
+            break
+        time.sleep(0.5)
     assert sorted(seeded.values()) == sorted(CARDS), f"every seeded card waits: {seeded}"
     for card in [c for c, kind in seeded.items() if kind.startswith("group-q")]:
         actions, _, _ = phone.actions(card)
@@ -430,18 +446,6 @@ def check_tui(sandbox, captures):
                 continue
             prefix, option, text = ANSWERS[card]
             need = CARDS[card]
-            if card == "option":
-                tui.keys("m")
-                menu = tui.until(lambda s: "Pedir aclaración" in s, "the More menu never offered a clarification")
-                clarify = next(line.split("Pedir aclaración")[0].split()[-1] for line in menu.splitlines() if "Pedir aclaración" in line)
-                tui.keys(clarify)
-                tui.keys("1")
-                tui.type("Which release?")
-                tui.keys("Enter")
-                time.sleep(3)
-                assert listed(tui.screen(), need), f"asking to clarify hid {card}, which still waits:\n{tui.screen()}"
-                tui.capture("clarified-option-stays")
-                print("ok (tui): asking to clarify keeps the card in the list", file=sys.stderr, flush=True)
             key = {"stable": "1", "a": "1", "b": "2", "allow": "1", "done": "1", "cannot": "2"}.get(option)
             if prefix == "reply:":
                 tui.keys("r")

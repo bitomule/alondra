@@ -25,14 +25,14 @@ final class SpecMapCardTests: XCTestCase {
         for app in SpecMapReader.App.allCases {
             let reader = try await SpecMapReader.open(app, SpecMapMac())
             XCTAssertNil(reader.document?.specMap)
-            XCTAssertEqual(reader.document?.sections.map(\.id), ["card", "content", "specs", "requests", "context"])
+            XCTAssertEqual(reader.document?.sections.map(\.id), ["card", "summary", "content", "specs", "requests", "context"])
             XCTAssertEqual(reader.buttons.map(\.label), ["Approve", "See the specs", "Request changes"])
             XCTAssertEqual(app == .iPhone ? reader.screens : [reader.isOnMap ? "map" : "card"], ["card"])
         }
     }
 
     // spec: spec-map-apps/cards/button-opens-the-first-change [unit]
-    func testSeeTheSpecsOpensTheMapOnTheFirstChange() async throws {
+    func testSeeTheSpecsOpensTheMapOnTheNodeTheDaemonSelected() async throws {
         for hidden in [false, true] {
             let phoneMac = try SpecMapMac(), deskMac = try SpecMapMac()
             for mac in [phoneMac, deskMac] { mac.hideMap(hidden) }
@@ -40,27 +40,33 @@ final class SpecMapCardTests: XCTestCase {
             for mac in [phoneMac, deskMac] { mac.hideMap(false) }
 
             try await phone.seeTheSpecs()
-            XCTAssertEqual(phone.screens, ["card", "Summary", "billing", "Refunds", "Refund in full"], "map \(hidden ? "not read" : "read") by the card")
-            for left in [["card", "Summary", "billing", "Refunds"], ["card", "Summary", "billing"], ["card", "Summary"], ["card"]] {
-                phone.back()
-                XCTAssertEqual(phone.screens, left)
-            }
+            XCTAssertEqual(phone.screens, ["card", "Summary"], "map \(hidden ? "not read" : "read") by the card")
+            XCTAssertTrue(try opensOnTheSummary(phone))
+            phone.back()
+            XCTAssertEqual(phone.screens, ["card"])
 
             try await desk.seeTheSpecs()
             XCTAssertTrue(desk.isOnMap)
-            XCTAssertEqual(desk.selected, "Refund in full")
-            XCTAssertEqual(Array(desk.tree.prefix(5)), ["Summary", "Components", "  billing", "    Refunds", "      Refund in full"])
+            XCTAssertEqual(desk.selected, "Summary")
+            XCTAssertTrue(try opensOnTheSummary(desk))
         }
     }
 
-    func testSeeTheSpecsGoesBackToTheFirstChangeWhereverTheReaderWas() async throws {
+    /// The author's summary is the first block of the node the map opens on.
+    private func opensOnTheSummary(_ reader: SpecMapReader) throws -> Bool {
+        let map = try XCTUnwrap(reader.specs?.map)
+        guard case .text(let text, _)? = map.content(of: try XCTUnwrap(map.summaryNode)).blocks.first else { return false }
+        return text.hasPrefix("*The agent's explanation, not taken from the specs*\n\n**A customer can get part of an order back**")
+    }
+
+    func testSeeTheSpecsGoesBackToTheSelectedNodeWhereverTheReaderWas() async throws {
         for app in SpecMapReader.App.allCases {
             let reader = try await SpecMapReader.open(app, SpecMapMac())
             try await reader.seeTheSpecs()
             reader.open(SpecMapMac.decision)
             try await reader.backToTheCard()
             try await reader.seeTheSpecs()
-            XCTAssertEqual(app == .iPhone ? reader.screens.last : reader.selected, "Refund in full")
+            XCTAssertEqual(app == .iPhone ? reader.screens.last : reader.selected, "Summary")
         }
     }
 

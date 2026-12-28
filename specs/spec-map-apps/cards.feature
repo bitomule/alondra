@@ -3,11 +3,11 @@
 @decision:task-specs-screen/a-probata-map-holds-only-what-probata-reads
 Feature: In the apps a card about specs says what changes and leads to its map
   In a project whose specs Probata reads, a card about a task's specs holds no tab and no map on the
-  iPhone and the Mac. A plan card shows, after the plan, the count line and the author's summary, as
-  the daemon wrote them; a final delivery, the card of a change and the card of a lasting decision
-  show their own text. Each has the button "See the specs", which opens the map of that card on the
-  node the daemon selected: the first thing that changes or, in a delivery, the first scenario not
-  validated.
+  iPhone and the Mac. A plan card opens with the author's summary and shows the count line after the
+  plan, as the daemon wrote them; a final delivery, the card of a change and the card of a lasting
+  decision show their own text. Each has the button "See the specs", which opens the map of that card
+  on the node the daemon selected: the summary of a plan that waits, the first thing that changes or,
+  in a delivery, the first scenario not validated.
 
   The apps announce that they draw this map only to a daemon that offers it, and never announce the
   map of the previous engine: a project of that engine keeps the cards and the editor it had, and a
@@ -30,10 +30,10 @@ Feature: In the apps a card about specs says what changes and leads to its map
       | Mac app    | include "spec_map" and not "probata_map" | announces neither                                        |
 
   @id:plan-shows-its-summary @unit
-  Scenario Outline: A plan card shows the summary of its specs after the plan
+  Scenario Outline: A plan card opens with the summary of its specs
     Given the count line of its map is "Specs and scenarios: 3 new, 1 changed, 1 removed · Decisions: 1 new" and the headline of its summary is "A customer can get part of an order back"
     When it is opened in the <app>
-    Then it shows, in order, the plan's text and points, that count line, that headline with the blocks and the why of the summary, and the button "See the specs"
+    Then it shows, in order, that headline with the blocks and the why of the summary, the plan's text and points, that count line, and the button "See the specs"
     And it shows no selector and no row of the map
 
     Examples:
@@ -43,14 +43,14 @@ Feature: In the apps a card about specs says what changes and leads to its map
 
   @id:button-opens-the-first-change @unit
   Scenario Outline: "See the specs" opens the map on the node the daemon selected
-    Given that card open in the <app>
+    Given that card open in the <app>, whose specs have a summary, so its map has "Summary" as its selected node
     When "See the specs" is chosen
     Then <shown>
 
     Examples:
-      | app        | shown                                                                                                                      |
-      | iPhone app | the screen of "Refund in full" is shown, and going back shows, in order, "Refunds", "billing", "Summary" and the card      |
-      | Mac app    | "Refund in full" is selected in the sidebar, with "billing" and "Refunds" open above it, and its detail is shown beside it |
+      | app        | shown                                                                                                               |
+      | iPhone app | the screen "Summary" is shown, with the author's summary above the groups of the map, and going back shows the card |
+      | Mac app    | "Summary" is selected in the sidebar, and the author's summary is shown beside it                                   |
 
   @id:other-cards-open-their-map @unit
   Scenario Outline: A delivery, a change and a lasting decision lead to their own map

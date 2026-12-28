@@ -1,3 +1,4 @@
+// implements: spec-summaries
 import AlondraContract
 import Foundation
 import XCTest
@@ -22,6 +23,32 @@ enum Fixtures {
         let url = try directory().deletingLastPathComponent()
             .appendingPathComponent("newer-daemon/\(spanish ? "card-es" : "card").json")
         return try ContractCodec.decode(ViewDocument.self, from: Data(contentsOf: url))
+    }
+
+    /// A plan, its specs, a plan without specs and a result, each opening with its summary, as the daemon serves them to `client`.
+    static func summaries(_ client: String) throws -> [(name: String, document: ViewDocument)] {
+        let url = try directory().deletingLastPathComponent().appendingPathComponent("card-catalog/visual-summaries-\(client).json")
+        let entries = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [[String: Any]])
+        return try entries.map { entry in
+            let view = try JSONSerialization.data(withJSONObject: XCTUnwrap(entry["view"]))
+            return (try XCTUnwrap(entry["name"] as? String), try ContractCodec.decode(ViewDocument.self, from: view))
+        }
+    }
+
+    /// The Mermaid sources a card's texts and the summary of its map hold.
+    static func diagrams(of document: ViewDocument) -> [String] {
+        func fenced(_ text: String) -> [String] {
+            text.components(separatedBy: "```mermaid\n").dropFirst().compactMap { $0.components(separatedBy: "\n```").first }
+        }
+        return document.sections.flatMap(\.items).flatMap { item -> [String] in
+            switch item {
+            case .markdown(let markdown): fenced(markdown.text)
+            case .specMap(let map): map.nodes.flatMap(\.blocks).flatMap { block -> [String] in
+                if case .text(let text, mark: _) = block { fenced(text) } else { [] }
+            }
+            default: []
+            }
+        }
     }
 
     /// A fixture view, optionally pretending to be a later version of itself.

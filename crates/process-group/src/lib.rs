@@ -76,20 +76,7 @@ pub fn parent(pid: i32) -> io::Result<Option<Member>> {
 }
 
 fn parent_pid(pid: i32) -> io::Result<Option<i32>> {
-    let mut info = MaybeUninit::<libc::proc_bsdinfo>::zeroed();
-    let size = c_int::try_from(size_of::<libc::proc_bsdinfo>()).expect("proc_bsdinfo fits in c_int");
-    clear_errno();
-    // SAFETY: the buffer is a zeroed proc_bsdinfo of `size` bytes, the flavor's exact layout.
-    let written = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, info.as_mut_ptr().cast::<c_void>(), size) };
-    if written != size {
-        let error = io::Error::last_os_error();
-        return match error.raw_os_error() {
-            Some(libc::ESRCH) | Some(0) | None => Ok(None),
-            _ => Err(error),
-        };
-    }
-    // SAFETY: the kernel filled all `size` bytes.
-    let info = unsafe { info.assume_init() };
+    let Some(info) = bsd_info(pid)? else { return Ok(None) };
     Ok(Some(i32::try_from(info.pbi_ppid).map_err(|_| io::ErrorKind::InvalidData)?))
 }
 
@@ -390,6 +377,28 @@ pub fn holders(device: u64, inode: u64) -> io::Result<Vec<Member>> {
     Ok(found)
 }
 
+/// Whether `pid` is a child this process is still starting: forked, with a copy of every descriptor
+/// this process had open, and not yet the program it was started for. Its `exec` closes the copies.
+pub fn starting(pid: i32) -> io::Result<bool> {
+    let me = i32::try_from(std::process::id()).map_err(|_| io::ErrorKind::InvalidData)?;
+    Ok(bsd_info(pid)?.is_some_and(|info| i32::try_from(info.pbi_ppid) == Ok(me) && info.pbi_flags & PROC_FLAG_EXEC == 0))
+}
+
+/// Blocks until none of `children` is [`starting`] any more: each runs its program or exited.
+pub fn wait_started(children: &[Member]) -> io::Result<()> {
+    let mut starts = Exits::noting(libc::NOTE_EXEC | libc::NOTE_EXIT)?;
+    for child in children {
+        starts.watch(child)?;
+        if !starting(child.pid)? {
+            starts.pending.remove(&child.pid);
+        }
+    }
+    starts.wait()
+}
+
+/// `PROC_FLAG_EXEC` of `<sys/proc_info.h>`, which `libc` does not define.
+const PROC_FLAG_EXEC: u32 = 0x4000;
+
 fn all_pids() -> io::Result<Vec<i32>> {
     let mut capacity = 1024;
     loop {
@@ -456,6 +465,15 @@ fn opens(pid: i32, fd: i32, device: u64, inode: u64) -> bool {
 }
 
 fn inspect(pid: i32) -> io::Result<Option<(Member, i32)>> {
+    let Some(info) = bsd_info(pid)? else { return Ok(None) };
+    let pgid = i32::try_from(info.pbi_pgid).map_err(|_| io::ErrorKind::InvalidData)?;
+    Ok(Some((
+        Member { pid, started: (info.pbi_start_tvsec, info.pbi_start_tvusec), zombie: info.pbi_status == libc::SZOMB },
+        pgid,
+    )))
+}
+
+fn bsd_info(pid: i32) -> io::Result<Option<libc::proc_bsdinfo>> {
     let mut info = MaybeUninit::<libc::proc_bsdinfo>::zeroed();
     let size = c_int::try_from(size_of::<libc::proc_bsdinfo>()).expect("proc_bsdinfo fits in c_int");
     clear_errno();
@@ -469,12 +487,7 @@ fn inspect(pid: i32) -> io::Result<Option<(Member, i32)>> {
         };
     }
     // SAFETY: the kernel filled all `size` bytes.
-    let info = unsafe { info.assume_init() };
-    let pgid = i32::try_from(info.pbi_pgid).map_err(|_| io::ErrorKind::InvalidData)?;
-    Ok(Some((
-        Member { pid, started: (info.pbi_start_tvsec, info.pbi_start_tvusec), zombie: info.pbi_status == libc::SZOMB },
-        pgid,
-    )))
+    Ok(Some(unsafe { info.assume_init() }))
 }
 
 fn clear_errno() {
@@ -486,10 +499,15 @@ fn clear_errno() {
 pub struct Exits {
     queue: OwnedFd,
     pending: BTreeSet<i32>,
+    notes: u32,
 }
 
 impl Exits {
     pub fn new() -> io::Result<Self> {
+        Self::noting(libc::NOTE_EXIT)
+    }
+
+    fn noting(notes: u32) -> io::Result<Self> {
         // SAFETY: kqueue takes no arguments; a non-negative result is a new descriptor we own.
         let queue = unsafe { libc::kqueue() };
         if queue < 0 {
@@ -497,12 +515,12 @@ impl Exits {
         }
         // SAFETY: `queue` is a fresh descriptor owned by nothing else.
         let queue = unsafe { OwnedFd::from_raw_fd(queue) };
-        Ok(Self { queue, pending: BTreeSet::new() })
+        Ok(Self { queue, pending: BTreeSet::new(), notes })
     }
 
     /// Waits for `member`'s exit unless it is already gone or is no longer that process.
     pub fn watch(&mut self, member: &Member) -> io::Result<()> {
-        let change = event(member.pid, libc::EV_ADD | libc::EV_ONESHOT);
+        let change = event(member.pid, libc::EV_ADD | libc::EV_ONESHOT, self.notes);
         // SAFETY: one change from a valid kevent, no event list.
         let result = unsafe { libc::kevent(self.queue.as_raw_fd(), &change, 1, std::ptr::null_mut(), 0, std::ptr::null()) };
         if result < 0 {
@@ -528,7 +546,7 @@ impl Exits {
 
     fn wait_until(&mut self, deadline: Option<Instant>) -> io::Result<bool> {
         while !self.pending.is_empty() {
-            let mut fired = event(0, 0);
+            let mut fired = event(0, 0, 0);
             let timeout = deadline.map(|deadline| {
                 let left = deadline.saturating_duration_since(Instant::now());
                 libc::timespec { tv_sec: left.as_secs().try_into().unwrap_or(libc::time_t::MAX), tv_nsec: left.subsec_nanos().into() }
@@ -555,12 +573,12 @@ impl Exits {
     }
 }
 
-fn event(pid: i32, flags: u16) -> libc::kevent {
+fn event(pid: i32, flags: u16, notes: u32) -> libc::kevent {
     libc::kevent {
         ident: usize::try_from(pid).unwrap_or(0),
         filter: libc::EVFILT_PROC,
         flags,
-        fflags: libc::NOTE_EXIT,
+        fflags: notes,
         data: 0,
         udata: std::ptr::null_mut(),
     }

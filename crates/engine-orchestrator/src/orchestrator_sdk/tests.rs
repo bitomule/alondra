@@ -42,6 +42,24 @@ async fn a_batch_through_the_sdk_is_one_turn_and_is_handed_once() {
     assert!(prompts[1].contains("Where do I put change 3?") && !prompts[1].contains("Where do I put change 1?"), "{}", prompts[1]);
 }
 
+/// The thread that runs a batch counts as work of the daemon: on a virtual clock whoever moves the
+/// time waits for the batch, however long its host takes in real time.
+#[test]
+fn a_batch_in_progress_holds_virtual_time() {
+    let runtime = alondra_core::clock::VirtualRuntime::new(1_794_733_200_000).unwrap();
+    let jobs = Arc::new(std::sync::Mutex::new(None));
+    runtime.block_on(async {
+        let f = fixture();
+        let seen = Arc::clone(&jobs);
+        f.domain().orchestrator().injected.on_spawn(move |_| *seen.lock().unwrap() = Some(alondra_core::clock::running_jobs()));
+        f.tell("m-1", "Where do I put change 1?");
+        f.tick().await;
+        assert_eq!(f.attempts(), ["handed"]);
+    });
+    let jobs = jobs.lock().unwrap().take().expect("the batch started its host");
+    assert!(jobs.iter().any(|(at, _)| at.contains("orchestrator_sdk.rs")), "the batch is no work virtual time waits for: {jobs:?}");
+}
+
 /// The session a batch resumes, as the SDK passed it to Claude.
 fn resumed(arguments: &[String]) -> Option<String> {
     arguments.iter().enumerate().find_map(|(at, argument)| argument.strip_prefix("--resume=").map(str::to_owned)

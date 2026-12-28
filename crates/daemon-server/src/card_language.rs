@@ -33,21 +33,32 @@ pub fn declared(command: &Command) -> Option<Lang> {
     }
 }
 
+/// Every language a command declares: a result may declare one on its card and another on its summary.
+fn languages(command: &Command) -> impl Iterator<Item = Lang> {
+    let summary = match command {
+        Command::PresentResult { card, .. } => card.summary.as_ref().map(|summary| summary.language),
+        _ => None,
+    };
+    declared(command).into_iter().chain(summary)
+}
+
+pub fn declares(command: &Command) -> bool {
+    languages(command).next().is_some()
+}
+
 /// Why a card that declares another language than the user's is not sent. A card that declares
 /// none, from a session that started before the field existed, passes.
 pub fn refusal(command: &Command, user: Lang) -> Option<DomainError> {
-    let declared = declared(command)?;
-    (declared != user).then(|| {
-        let mut refusal = DomainError::new(
-            MISMATCH,
-            format!(
-                "language: this card declares {}, but the user reads {}. Rewrite the whole card (title, need, why, content and attachments' names) in {} and send it again with the same interaction_id and language \"{}\"",
-                name(declared), name(user), name(user), code(user),
-            ),
-        );
-        refusal.subject = Some("language".into());
-        refusal
-    })
+    let declared = languages(command).find(|declared| *declared != user)?;
+    let mut refusal = DomainError::new(
+        MISMATCH,
+        format!(
+            "language: this card declares {}, but the user reads {}. Rewrite the whole card (title, need, why, summary, content and attachments' names) in {} and send it again with the same interaction_id and language \"{}\"",
+            name(declared), name(user), name(user), code(user),
+        ),
+    );
+    refusal.subject = Some("language".into());
+    Some(refusal)
 }
 
 #[cfg(test)]
@@ -111,5 +122,17 @@ mod tests {
             *body = "This is entirely written in English".into();
         }
         assert_eq!(refusal(&command, Lang::Es), None);
+    }
+
+    // spec: spec-summaries/result/language [unit]
+    #[test]
+    fn the_summary_of_a_result_is_in_the_users_language() {
+        for card_language in [Some(Lang::Es), None] {
+            let mut command = result(card_language);
+            let Command::PresentResult { card, .. } = &mut command else { unreachable!() };
+            card.summary = Some(Box::new(alondra_domain_model::spec_summary::SpecSummary::plain("Done")));
+            let refused = refusal(&command, Lang::Es).expect("the summary declares English");
+            assert!(declares(&command) && refused.code == MISMATCH && refused.message.contains("language \"es\""), "{}", refused.message);
+        }
     }
 }

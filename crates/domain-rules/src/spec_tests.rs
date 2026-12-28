@@ -11,7 +11,7 @@ use serde_json::json;
 use std::collections::BTreeMap;
 
 pub(super) const PARTIAL_PATH: &str = "specs/billing/partial.feature";
-const PARTIAL: &str = "@spec:billing.partial\nFeature: Partial refunds\n  Part of an order comes back.\n\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n";
+pub(super) const PARTIAL: &str = "@spec:billing.partial\nFeature: Partial refunds\n  Part of an order comes back.\n\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n";
 
 fn staged(s: &mut DomainState, staged: bool) {
     let selections = if staged { TaskStages::role_selections(&TaskSelection::automatic(ModelProfile::Implementation)) } else { BTreeMap::new() };
@@ -39,7 +39,7 @@ pub(super) fn running(stages: bool) -> DomainState {
 pub(super) fn files(entries: &[(&str, Option<&str>)]) -> Vec<SpecFile> {
     entries.iter().map(|(path, text)| SpecFile::of((*path).into(), text.map(Into::into))).collect()
 }
-fn proposal(entries: &[(&str, Option<&str>)]) -> Command {
+pub(super) fn proposal(entries: &[(&str, Option<&str>)]) -> Command {
     let check = specs::check(&Mem::project(), &changes(entries), &specs::NoImages);
     Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::Light, files: files(entries), check, summary: Some(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds give back what is left")) }
 }
@@ -47,7 +47,7 @@ fn plan_card() -> Command {
     plan_card_of(1, 7)
 }
 fn plan_card_of(generation: u64, epoch: u64) -> Command {
-    let body = "# Plan\n\n- [ ] Add partial refunds\n";
+    let body = "Refunds can be partial.\n\nOrders come back in parts.\n\nFull refunds stay as they are.\n\n- [ ] Add partial refunds\n";
     let card = CardSpec::new(CardKind::Review, "Review the plan").content(ContentKind::Plan, body);
     Command::RecordDecisionRequest { task_id: "t".into(), generation, epoch, hold: Hold::Plan, tool: Some("plan".into()), input: json!({}), mcp_server: None,
         prompt: DecisionPrompt::Card { body: body.into(), options: Hold::Plan.options_offering(false), card: card.into() } }

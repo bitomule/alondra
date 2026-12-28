@@ -1,7 +1,7 @@
 // implements: spec-summaries
-//! The plain summary an author writes with a change to approved specs or a lasting decision: what
-//! changes for a person, why, and the blocks that show it. Alondra checks its shape and limits and
-//! never reads its words; the cards draw it.
+//! The plain summary an author writes with a change to approved specs, a lasting decision or a
+//! final result: what changes for a person, why, and the blocks that show it. Alondra checks its
+//! shape and limits and never reads its words; the cards draw it.
 use crate::specs::{path_problem, StoredImage};
 use alondra_core::text::{t, Lang};
 use serde::{Deserialize, Serialize};
@@ -110,6 +110,16 @@ impl SpecSummary {
     /// What tells the author's own reading of the specs from what Alondra reads in them.
     pub fn origin(lang: Lang) -> &'static str {
         t!(lang, "The agent's explanation, not taken from the specs", "Explicación del agente, no sale de las specs")
+    }
+
+    /// The whole summary as it opens a card: its headline, then its body.
+    pub fn opening(&self, lang: Lang) -> String {
+        format!("**{}**\n\n{}", self.headline.trim(), self.markdown(lang))
+    }
+
+    /// The opening of a card or a map about specs, under the line that says whose words it holds.
+    pub fn explained(&self, lang: Lang) -> String {
+        format!("*{}*\n\n{}", Self::origin(lang), self.opening(lang))
     }
 
     /// The summary as a card body: its blocks, then why, then the technical note in one line.

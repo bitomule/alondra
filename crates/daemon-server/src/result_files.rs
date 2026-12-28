@@ -24,7 +24,8 @@ pub fn keep(home: &Path, command: &mut Command) -> Result<Option<PathBuf>, Domai
         return Ok(None);
     }
     let report = card.content.as_ref().map(|content| content.body.trim()).filter(|text| !text.is_empty()).unwrap_or(body.trim());
-    let mut text = format!("{report}\n");
+    let opening = card.summary.as_ref().map(|summary| format!("{}\n\n", summary.opening(summary.language)));
+    let mut text = format!("{}{report}\n", opening.unwrap_or_default());
     if let Some(plan) = card.plan.as_deref().map(str::trim).filter(|plan| !plan.is_empty()) {
         text.push_str(&format!("\n---\n\n{plan}\n"));
     }
@@ -107,5 +108,21 @@ mod tests {
         let written = keep(home.as_ref(), &mut command).unwrap().unwrap();
         assert!(written.starts_with(home.join("files/results")), "{}", written.display());
         assert_eq!(kept_at(&command), Some(written.display().to_string()));
+    }
+
+    // spec: spec-summaries/result/kept-report [unit]
+    #[test]
+    fn the_kept_report_starts_with_the_summary() {
+        let home = crate::test_support::Directory::new();
+        let mut card = CardSpec::new(CardKind::Review, "Read it").content(ContentKind::Report, "Detail of the work");
+        card.summary = serde_json::from_value(serde_json::json!({
+            "headline": "A search answers in half the time", "why": "It read every file twice", "technical": "The index is kept", "language": "en",
+            "blocks": [{ "kind": "table", "columns": ["Files", "Time"], "rows": [["1,000", "2 s"]] }],
+        })).unwrap();
+        let mut command = delivery(vec![DeliveryTarget::Text { text: "report".into() }], card);
+        let kept = std::fs::read_to_string(keep(home.as_ref(), &mut command).unwrap().unwrap()).unwrap();
+        let at: Vec<usize> = ["A search answers in half the time", "| 1,000 | 2 s |", "It read every file twice", "The index is kept", "Detail of the work"]
+            .iter().map(|part| kept.find(part).unwrap_or_else(|| panic!("{part}: {kept}"))).collect();
+        assert!(at.is_sorted(), "{kept}");
     }
 }

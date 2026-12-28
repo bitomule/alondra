@@ -50,8 +50,6 @@ fn turns_started(slice: &Slice) -> usize {
     slice.domain.read().state().lifecycle_journal[&TaskId::from(TASK)].iter().filter(|record| matches!(record, LifecycleRecord::TurnStarted { .. })).count()
 }
 
-const NODE_GUIDE: &str = include_str!("../../../../plugin/skills/alondra/SKILL.md");
-
 // spec: antigravity/nodes/turn-through-host-and-agy [unit]
 #[test]
 fn a_node_on_the_default_google_account_runs_its_turn_through_the_host() {

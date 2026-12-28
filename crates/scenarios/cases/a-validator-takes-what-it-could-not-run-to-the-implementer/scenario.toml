@@ -52,7 +52,7 @@ text = "pub fn refund(_paid: u32, _part: u32) -> u32 { 0 }\n"
 do = "plan"
 task = "t1"
 request = "author-plan"
-plan = "# Refund part of an order\n\n- [ ] Refund any amount up to what is left (billing.partial/part)"
+plan = "# Refund part of an order\n\nThe work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Refund any amount up to what is left (billing.partial/part)"
 
 [[step]]
 do = "rest"

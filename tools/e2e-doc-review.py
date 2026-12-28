@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: outside-world
 """Reviews a document in the real TUI against the e2e sandbox and checks the comments arrive.
 
 Usage: tools/e2e-doc-review.py <alondrad> <alondra> <alondra-relay> <alondra-sandbox>
@@ -148,7 +149,7 @@ class Node:
 
     def ask(self, interaction, revision, need, replaces=None):
         question = {"interaction_id": interaction, "scope": {"kind": "task", "task_id": self.task}, "recipient": {"kind": "user"},
-                    "title": need, "need": need, "why": "The migration waits for this review.", "blocking": True,
+                    "language": os.environ.get("SANDBOX_LANG", "en"), "title": need, "need": need, "why": "The migration waits for this review.", "blocking": True,
                     "options": [{"id": "approve", "label": "Approve", "description": "The migration starts"},
                                 {"id": "drop", "label": "Drop it", "description": "Nothing is migrated"}]}
         if replaces:

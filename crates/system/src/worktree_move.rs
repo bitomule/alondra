@@ -68,8 +68,9 @@ async fn relocate_with(from: &Path, relocation: &Relocation<'_>, once_copied: im
         discard_logged(&to);
         return Err(why);
     }
-    let left = blocking({ let from = from.to_path_buf(); move || delete_original(&from, &real) }).await?.err().map(|why| why.to_string());
-    Ok(Relocated { path: to, freed: before.bytes, left })
+    let deleted = blocking({ let from = from.to_path_buf(); move || delete_original(&from, &real) }).await?;
+    let freed = *deleted.as_ref().unwrap_or(&0);
+    Ok(Relocated { path: to, freed, left: deleted.err().map(|why| why.to_string()) })
 }
 
 /// Deletes the original at `from` of a worktree that a daemon stopped short of deleting once it was
@@ -85,7 +86,7 @@ pub async fn finish(from: &Path, to: &Path) -> Result<(), String> {
             return if link { remove_link(&from).map_err(|why| why.to_string()) } else { Ok(()) };
         }
         match (admin_of(&real), admin_of(&to)) {
-            (Some(old), Some(new)) if old == new => delete_original(&from, &real).map_err(|why| format!("could not delete {}: {why}", from.display())),
+            (Some(old), Some(new)) if old == new => delete_original(&from, &real).map(drop).map_err(|why| format!("could not delete {}: {why}", from.display())),
             _ => Ok(()),
         }
     }).await?
@@ -411,7 +412,7 @@ fn beside(top: &Path, what: &str) -> Result<PathBuf, String> {
 }
 
 fn discard(path: &Path) -> Result<(), String> {
-    remove_tree(path).map_err(|why| format!("could not delete {}: {why}", path.display()))
+    remove_tree(path).map(drop).map_err(|why| format!("could not delete {}: {why}", path.display()))
 }
 
 fn discard_logged(path: &Path) {
@@ -428,7 +429,8 @@ fn remove_link(link: &Path) -> Io<()> {
 }
 
 /// The original goes in one rename, under a name nothing takes for a worktree, and then its files.
-fn delete_original(from: &Path, real: &Path) -> Io<()> {
+/// Returns the space they gave back to the disk.
+fn delete_original(from: &Path, real: &Path) -> Io<u64> {
     let aside = beside(real, "moved").map_err(std::io::Error::other)?;
     remove_tree(&aside)?;
     std::fs::rename(real, &aside)?;

@@ -1,3 +1,4 @@
+// implements: spec-summaries
 use std::{
     path::{Path, PathBuf},
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -121,6 +122,11 @@ pub fn wait_for<T>(what: &str, limit: Duration, mut attempt: impl FnMut() -> Res
         }
         std::thread::sleep(Duration::from_millis(250));
     }
+}
+
+/// The summary of a result that is not what a journey is about: one line, in the language cards are read in.
+pub fn plain_summary(line: &str) -> serde_json::Value {
+    serde_json::json!({ "headline": line, "why": line, "language": card_language(), "blocks": [{ "kind": "text", "text": line }] })
 }
 
 /// The language the sandbox daemon reads cards in. `SANDBOX_LANG` pins it for the journey itself;

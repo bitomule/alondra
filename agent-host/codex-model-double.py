@@ -1,4 +1,5 @@
 #!/usr/bin/python3
+# implements: spec-summaries
 """Loopback-only Responses model double for the opt-in native owner/store proof."""
 import gzip
 import json
@@ -87,8 +88,8 @@ def journey_item(request, number):
     if step == 3:
         return call_item(request,"request_plan_mode",{"task_id":task},number)
     if step == 6:
-        return call_item(request,"present_result",{"task_id":task,"interaction_id":"native-final-report","title":"Completed report","need":"Review the completed report","targets":[{"kind":"text","text":"The selected-language report is complete."}],"is_final":True,"content":{"kind":"report","body":"The report is written in English, following the language chosen on the decision card. Its approved plan was completed and the report reached this review card through the native Codex MCP integration."},"checklist":[{"item":str(item),"evidence":[{"kind":"test","value":"Native Codex MCP callback journey","detail":"The real native CLI, Alondra role CLI and authenticated daemon share one task owner and store."}]} for item in [1,2]]},number)
-    text = {2:"Waiting for your language decision.",4:"The next turn will prepare the plan.",5:"<proposed_plan>\n# Report plan\n- [ ] Write the report in the selected language.\n- [ ] Verify that the report reaches the Alondra review card.\n</proposed_plan>",7:"The report is available on its Alondra review card."}.get(step,"No additional work.")
+        return call_item(request,"present_result",{"task_id":task,"interaction_id":"native-final-report","title":"Completed report","need":"Review the completed report","targets":[{"kind":"text","text":"The selected-language report is complete."}],"is_final":True,"summary":{"headline":"The report is written in the chosen language","why":"The decision card asked which language to use.","language":"en","blocks":[{"kind":"text","text":"The report is in English."}]},"content":{"kind":"report","body":"The report is written in English, following the language chosen on the decision card. Its approved plan was completed and the report reached this review card through the native Codex MCP integration."},"checklist":[{"item":str(item),"evidence":[{"kind":"test","value":"Native Codex MCP callback journey","detail":"The real native CLI, Alondra role CLI and authenticated daemon share one task owner and store."}]} for item in [1,2]]},number)
+    text = {2:"Waiting for your language decision.",4:"The next turn will prepare the plan.",5:"<proposed_plan>\n# Report plan\nThe work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Write the report in the selected language.\n- [ ] Verify that the report reaches the Alondra review card.\n</proposed_plan>",7:"The report is available on its Alondra review card."}.get(step,"No additional work.")
     return {"type":"message","id":f"native-owner-item-{number}","role":"assistant","status":"completed","phase":"final_answer","content":[{"type":"output_text","text":text,"annotations":[]}]}
 
 

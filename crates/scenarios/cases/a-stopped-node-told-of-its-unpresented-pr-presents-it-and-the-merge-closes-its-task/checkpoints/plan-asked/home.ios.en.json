@@ -84,7 +84,7 @@
                 "stamp": "Changes requested",
                 "style": "secondary"
               },
-              "subtitle": "- Move the GitHub client behind a port, with its adapter",
+              "subtitle": "The work below changes what happens today.\n\n- Move the GitHub client behind a port, with its adapter",
               "timestamps": [
                 {
                   "at": "2026-11-15T09:00:10.000+00:00",
@@ -95,7 +95,7 @@
               "title": "Move the GitHub client behind a port",
               "title_is_separate": true,
               "type": "card",
-              "why": "- Move the GitHub client behind a port, with its adapter"
+              "why": "The work below changes what happens today.\n\n- Move the GitHub client behind a port, with its adapter"
             }
           ]
         },
@@ -105,7 +105,7 @@
           "items": [
             {
               "commentable": true,
-              "text": "# Move the GitHub client behind a port\n\n- [ ] Move the GitHub client behind a port, with its adapter",
+              "text": "# Move the GitHub client behind a port\n\nThe work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Move the GitHub client behind a port, with its adapter",
               "truncated": false,
               "type": "markdown"
             }

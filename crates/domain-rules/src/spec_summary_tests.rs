@@ -131,6 +131,33 @@ fn a_summary_out_of_its_limits_is_refused_naming_the_field() {
     must(&mut s, node("c"), amendment_of(&zero, Some(summary_from(with_block(json!({ "kind": "mermaid", "mermaid": mermaid_of(4000) }))))));
 }
 
+// spec: spec-summaries/result/limits [unit]
+#[test]
+fn the_summary_of_a_result_keeps_the_limits_of_any_summary() {
+    let result = |summary: Value| {
+        let mut card = CardSpec::delivery("Review the result", &[], true);
+        card.summary = Some(Box::new(summary_from(summary)));
+        Command::PresentResult { attachments: vec![], task_id: "t".into(), interaction_id: "r".into(), body: "Done".into(), is_final: true, nothing_to_review: false,
+            targets: vec![alondra_domain_model::DeliveryTarget::Text { text: "Done".into() }], checklist: vec![], card }
+    };
+    let seven: Vec<_> = (0..7).map(|_| json!({ "kind": "text", "text": "x" })).collect();
+    for (summary, field) in [
+        (with("headline", json!(text_of(121))), "summary.headline"),
+        (with("why", json!("")), "summary.why"),
+        (with("blocks", json!([])), "summary.blocks"),
+        (with("blocks", json!(seven)), "summary.blocks"),
+        (with_block(json!({ "kind": "mermaid", "mermaid": "pie\n  \"a\": 1" })), "summary.blocks[0].mermaid"),
+    ] {
+        let mut s = running(false);
+        let refused = exec(&mut s, node("a"), result(summary)).unwrap_err();
+        assert_eq!((refused.code.as_str(), refused.subject.as_deref()), ("summary_invalid", Some(field)), "{}", refused.message);
+        assert!(!s.interactions.contains_key(&"r".into()));
+    }
+    let mut s = running(false);
+    must(&mut s, node("a"), result(valid()));
+    assert!(s.interactions[&"r".into()].card.summary.is_some());
+}
+
 // spec: spec-summaries/card/change-card [unit]
 #[test]
 fn a_change_to_approved_specs_reads_as_its_summary() {

@@ -279,3 +279,19 @@ fn every_client_visible_system_card_is_worded_in_the_viewers_language() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+// A card stored with the turn's internal code in its title never shows it.
+#[test]
+fn a_failed_turn_card_shows_no_internal_code() {
+    for why in [alondra_domain_model::FAILED_WHY, alondra_domain_model::NATIVE_FAILED_WHY] {
+        for lang in [Lang::En, Lang::Es] {
+            let mut state = system_fixture(SystemCardKind::TurnEnded);
+            let interaction = state.interactions.get_mut(&"i-1".into()).unwrap();
+            interaction.card = CardSpec::new(CardKind::Decide, "The turn ended with an error (`success_is_error`): tell it how to go on").why(why);
+            let view = render(&state, &LiveSnapshot::default(), Client::Ios, lang, "card:i-1", "");
+            let card = card_of(&view);
+            let shown = format!("{} {}", card.title, card.why.clone().unwrap_or_default());
+            assert!(!shown.contains("success_is_error"), "{shown}");
+        }
+    }
+}

@@ -1,4 +1,5 @@
 // implements: card-reading
+// implements: spec-summaries/captures
 import AlondraContract
 import AlondraDesign
 import AlondraFeatures
@@ -61,4 +62,52 @@ final class MacCardGalleryTests: XCTestCase {
             }
         }
     }
+
+    /// A plan, its specs and a result that open with a summary, in Spanish.
+    func test_summariesGallery() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["CARD_GALLERY"] == "1" else { throw XCTSkip("writes the gallery: CARD_GALLERY=1") }
+        let outputs = try XCTUnwrap(environment["TEST_UNDECLARED_OUTPUTS_DIR"])
+        let size = CGSize(width: 1100, height: 1000)
+        for (index, (name, document)) in try Fixtures.summaries("mac").enumerated() {
+            await drawDiagrams(of: document)
+            var state = MacPresentationFeature.State()
+            state.selection = .viewKey(document.key)
+            state.selectedViewKey = document.key
+            let store = Store(initialState: state) { MacPresentationFeature() } withDependencies: {
+                $0.viewsClient.load = { _, _ in .document(document) }
+                $0.viewsClient.observe = { _ in AsyncThrowingStream { $0.yield(.document(document)) } }
+                $0.viewsClient.openScreen = { _, _ in }
+                $0.viewsClient.closeScreen = { _ in }
+                $0.defaultInMemoryStorage = InMemoryStorage()
+                $0.continuousClock = TestClock()
+            }
+            store.send(.viewLoaded(document.key, .document(document)))
+            for (theme, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+                let hosting = NSHostingView(rootView: MacServiceDetail(presentation: store)
+                    .environment(\.locale, Locale(identifier: "es_ES"))
+                    .background(Color(nsColor: .windowBackgroundColor)))
+                let window = snapshotWindow(size: size)
+                defer { window.close() }
+                window.appearance = NSAppearance(named: appearance)
+                window.contentView = hosting
+                hosting.frame = CGRect(origin: .zero, size: size)
+                XCTAssertTrue(settle(hosting), name)
+                _ = verifySnapshot(
+                    of: hosting as NSView,
+                    as: .image(size: size),
+                    named: String(format: "es-%@-%02d-%@", theme, index, name),
+                    record: .all,
+                    snapshotDirectory: "\(outputs)/visual-summaries/mac",
+                    testName: "card"
+                )
+            }
+        }
+    }
+}
+
+/// Lays out the diagrams of a card before it is captured: until then the app shows their code.
+@MainActor
+func drawDiagrams(of document: ViewDocument) async {
+    for source in Fixtures.diagrams(of: document) { _ = await MermaidRenderCache.shared.rendering(.init(source: source, size: 14)) }
 }

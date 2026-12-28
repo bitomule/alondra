@@ -32,7 +32,7 @@ fn a_plan_open_when_the_task_starts_to_wait_is_not_approved_until_the_orchestrat
     assert_aggregate_rules(&s);
 }
 
-const PLAN: &str = "# Offer Pause\n\n- [ ] Show Pause on a running task\n- [ ] Test it\n";
+const PLAN: &str = "# Offer Pause\n\nThe work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Show Pause on a running task\n- [ ] Test it\n";
 
 fn depend(s: &mut DomainState, on: &[&str]) {
     must(s, Actor::Orchestrator { generation: 0 }, Command::SetDependencies {

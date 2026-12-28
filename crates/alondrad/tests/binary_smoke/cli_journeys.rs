@@ -1,3 +1,4 @@
+// implements: spec-summaries
 //! One v2-only daemon on a temporary HOME. A fake Claude session speaks to it the
 //! way a real one does: through the real `alondra mcp-node` binary with the
 //! capability the daemon issued it.
@@ -116,6 +117,10 @@ fn user_language() -> &'static str {
         alondra_view_model::Lang::Es => "es",
         alondra_view_model::Lang::En => "en",
     }
+}
+
+fn plain_summary(line: &str) -> Value {
+    json!({"headline": line, "why": line, "language": user_language(), "blocks": [{"kind": "text", "text": line}]})
 }
 
 fn tool_args(epoch: &str, id: &str, expected_revision: u64, command: Value) -> Value {
@@ -372,7 +377,7 @@ async fn comments_sent_on_a_document_review_reach_the_node_even_when_it_moves_on
 
     // A result that delivers the document: the node presents revision 2 again while the user comments.
     node_calls(&home, &daemon, &capability, vec![("present_result", tool_args(&epoch, "result-1", 0, json!({"kind": "present_result",
-        "task_id": task.0, "interaction_id": "result-1", "need": "Review the migration design", "body": "The design",
+        "task_id": task.0, "interaction_id": "result-1", "need": "Review the migration design", "body": "The design", "summary": plain_summary("The store migrates in two steps"),
         "targets": [{"kind": "document_revision", "document_id": "design", "revision_id": "design-r2"}], "is_final": true})))]);
     let open_result = app.changes_action("result-1").await;
     let (digest, reference) = document(&home, "design-3.md", "# Design\n\nMigrate the store in three steps\n");
@@ -380,7 +385,7 @@ async fn comments_sent_on_a_document_review_reach_the_node_even_when_it_moves_on
         ("revise_document", tool_args(&epoch, "doc-3", 0, json!({"kind": "revise_document", "task_id": task.0,
             "document_id": "design", "revision_id": "design-r3", "content_digest": digest, "content_reference": reference}))),
         ("present_result", tool_args(&epoch, "result-2", 0, json!({"kind": "present_result",
-        "task_id": task.0, "interaction_id": "result-2", "need": "Review the migration design", "body": "The design",
+        "task_id": task.0, "interaction_id": "result-2", "need": "Review the migration design", "body": "The design", "summary": plain_summary("The store migrates in two steps"),
         "targets": [{"kind": "document_revision", "document_id": "design", "revision_id": "design-r3"}], "is_final": true})))]);
     let handed_back = told(&daemon, &home, &mut seen).await;
     assert!(handed_back.contains("The document “Migration design” has a newer revision than the one your final delivery carries"), "{handed_back}");
@@ -499,7 +504,7 @@ async fn every_card_kind_leaves_the_queue_when_its_action_says_so_and_never_retu
     }
 
     node_calls(&home, &daemon, &capability, vec![("present_result", tool_args(&epoch, "delivery", 0, json!({
-        "task_id": task.0, "interaction_id": "delivery", "need": "Review the migration report", "body": "The store moved in one go.",
+        "task_id": task.0, "interaction_id": "delivery", "need": "Review the migration report", "body": "The store moved in one go.", "summary": plain_summary("The store moved in one go"),
         "targets": [{"kind": "text", "text": "The store moved in one go."}], "is_final": true})))]);
     app.settle("delivery", "accept:", None, None, true).await;
     assert!(app.queue().await.is_empty(), "nothing is left waiting");

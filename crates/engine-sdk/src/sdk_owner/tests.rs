@@ -2764,7 +2764,7 @@ fn an_approved_plan_lets_claude_go_on_with_it() {
     slice.rest(&mut driver);
     let plan_file = format!("{}.plan.md", slice.hosts.capture.display());
     assert_eq!(only_response(&slice), serde_json::json!({"behavior": "allow", "toolUseID": "toolu_fixture_1",
-        "updatedInput": {"plan": "# Fixture plan\n\n- [ ] Change the fixture\n- [ ] Test the fixture", "planFilePath": plan_file},
+        "updatedInput": {"plan": "# Fixture plan\n\nThe work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Change the fixture\n- [ ] Test the fixture", "planFilePath": plan_file},
         "updatedPermissions": [{"type": "setMode", "mode": "auto", "destination": "session"}]}));
     driver.stop().unwrap();
 }

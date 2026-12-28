@@ -112,7 +112,7 @@ fn a_late_plan_observation_after_approval_commits_without_reopening_the_card() {
     let input = runtime.read().state().lifecycle_of(&task()).unwrap().pending_inputs()[0].clone();
     let request = Observation::Asked {
         request: "native-plan".into(), epoch: 1, kind: DecisionKind::Plan, tool_use: Some("plan-item".into()),
-        payload: serde_json::to_vec(&serde_json::json!({"tool":"plan","input":{"plan":"- [ ] Implement the change\n- [ ] Verify the change"}})).unwrap(),
+        payload: serde_json::to_vec(&serde_json::json!({"tool":"plan","input":{"plan":"The work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Implement the change\n- [ ] Verify the change"}})).unwrap(),
         response: alondra_provider_contract::DecisionResponse::Live,
     };
     let observe = |cursor, facts| {
@@ -147,7 +147,7 @@ fn a_late_plan_observation_after_approval_commits_without_reopening_the_card() {
     assert_eq!(runtime.read().state().lifecycle_journal, settled.lifecycle_journal, "duplicate or contradictory ends cannot change a settled decision");
     let mut changed_request = request;
     let Observation::Asked { payload, .. } = &mut changed_request else { unreachable!() };
-    *payload = serde_json::to_vec(&serde_json::json!({"tool":"plan","input":{"plan":"- [ ] A different plan cannot reuse this identity"}})).unwrap();
+    *payload = serde_json::to_vec(&serde_json::json!({"tool":"plan","input":{"plan":"The work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] A different plan cannot reuse this identity"}})).unwrap();
     let before = counts(&observer(&fixture));
     let state = runtime.state().unwrap();
     assert!(runtime.own(scope_of(&state), |owner| owner.stage_observation(&binding, 1, &batch(&execution, 6), &Normalizer::Facts(vec![changed_request]), no_home(), false)).is_err());
@@ -165,7 +165,7 @@ fn a_native_plan_repeated_at_a_new_epoch_reuses_its_exact_approved_decision() {
     let input = runtime.read().state().lifecycle_of(&task()).unwrap().pending_inputs()[0].clone();
     let requested = |epoch| Observation::Asked {
         request: "same-native-plan".into(), epoch, kind: DecisionKind::Plan, tool_use: Some("same-native-item".into()),
-        payload: serde_json::to_vec(&serde_json::json!({"tool":"plan","input":{"plan":"- [ ] Implement the change\n- [ ] Verify the change"}})).unwrap(),
+        payload: serde_json::to_vec(&serde_json::json!({"tool":"plan","input":{"plan":"The work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Implement the change\n- [ ] Verify the change"}})).unwrap(),
         response: alondra_provider_contract::DecisionResponse::Live,
     };
     let observe = |cursor, facts| {
@@ -206,7 +206,7 @@ fn a_native_plan_repeated_at_a_new_epoch_reuses_its_exact_approved_decision() {
         let mut changed = requested(5);
         let Observation::Asked { tool_use, kind, payload, .. } = &mut changed else { unreachable!() };
         match damage {
-            0 => *payload = serde_json::to_vec(&serde_json::json!({"tool":"plan","input":{"plan":"- [ ] This changed plan requires a new identity"}})).unwrap(),
+            0 => *payload = serde_json::to_vec(&serde_json::json!({"tool":"plan","input":{"plan":"The work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] This changed plan requires a new identity"}})).unwrap(),
             1 => *tool_use = Some("different-native-item".into()),
             _ => *kind = DecisionKind::Permission,
         }
@@ -696,6 +696,9 @@ fn written_anywhere(root: &std::path::Path, needle: &[u8]) -> Vec<PathBuf> {
 // How a node's MCP servers are and the sign-in its Claude opened are facts of its observations; a
 // report init repeats changes nothing, and a failed MCP call reads the status only where the
 // binding can. The browser's return reaches Claude's listener once, and its code is kept nowhere.
+// A Codex node's sign-in comes back to `/callback/<id>`, and its listener takes it at that path.
+// spec: mcp-sign-in/codex-listener/host-reports-listener [unit]
+// spec: mcp-sign-in/codex-listener/return-with-callback-id [unit]
 #[test]
 fn a_node_s_mcp_servers_and_sign_in_are_recorded_and_its_return_reaches_only_claude_s_listener() {
     use crate::mcp_sign_in::{SignInError, complete};
@@ -734,6 +737,17 @@ fn a_node_s_mcp_servers_and_sign_in_are_recorded_and_its_return_reaches_only_cla
     assert_eq!(listeners.handed().last(), Some(&(port, format!("/callback?code={CODE}&state=s1"))));
     assert!(runtime.read().state().mcp[&agent].sign_ins.is_empty(), "the sign-in is no longer open");
     assert!(matches!(complete(&runtime, &task(), "linear", &back("s1")), Err(SignInError::Refused(_))), "a return is taken once");
+
+    let codex = 49_300;
+    observe(5, vec![Observation::McpSignIn { server: "linear".into(), sign_in: McpSignInReport::Browser {
+        url: "https://auth.example.com/authorize?state=s1&redirect_uri=http%3A%2F%2F127.0.0.1%3A49300%2Fcallback%2FAbCdEfGhIjKl".into(), callback_port: Some(codex), state: Some("s1".into()),
+    } }]);
+    let open = runtime.read().state().mcp[&agent].sign_ins["linear"].clone();
+    assert_eq!((open.callback_port, open.state.as_deref()), (Some(codex), Some("s1")), "Alondra records where Codex's sign-in comes back to");
+    assert_eq!(complete(&runtime, &task(), "linear", &format!("http://127.0.0.1:{codex}/callback/a/b?code={CODE}&state=s1")), Err(SignInError::NotAReturn));
+    complete(&runtime, &task(), "linear", &format!("http://127.0.0.1:{codex}/callback/AbCdEfGhIjKl?code={CODE}&state=s1")).unwrap();
+    assert_eq!(listeners.handed().last(), Some(&(codex, format!("/callback/AbCdEfGhIjKl?code={CODE}&state=s1"))), "Codex's listener gets the return at its own path");
+    assert!(runtime.read().state().mcp[&agent].sign_ins.is_empty(), "Codex's sign-in is no longer open");
     drop(runtime);
     assert_eq!(written_anywhere(&fixture.0, CODE.as_bytes()), Vec::<PathBuf>::new(), "the one-time code is written nowhere");
 }

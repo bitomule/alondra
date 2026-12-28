@@ -42,7 +42,7 @@ final class SpecMapMovingTests: XCTestCase {
             ["shipping"],
         ])
         let besidesDiagrams = content.blocks.filter { if case .diagram = $0 { false } else { true } }
-        XCTAssertEqual(besidesDiagrams, [], "nothing is listed twice")
+        XCTAssertEqual(besidesDiagrams.count, 1, "the author's summary, and nothing listed twice")
         for node in content.groups.flatMap(\.nodes) {
             phone.send(.nodeOpened(node.id))
             XCTAssertEqual(phone.screens, ["Summary", node.title])
@@ -53,10 +53,10 @@ final class SpecMapMovingTests: XCTestCase {
     // spec: spec-map-apps/map/mac-sidebar [unit]
     func testOnTheMacTheTreeIsInTheSidebarAndItsNodeInTheDetail() async throws {
         let mac = try await SpecMapReader.open(.mac, SpecMapMac(), at: .map)
-        let tree = ["Summary", "Components", "  billing", "    Refunds", "      Refund in full", "      Refund in part", "    Receipts", "    Partial refunds", "Decisions", "  A refund never exceeds what is left", "Files", "Rest of the project"]
-        XCTAssertEqual(mac.tree, tree, "open and closed as the daemon sent it")
+        XCTAssertEqual(mac.tree, ["Summary", "Components", "  billing", "    Refunds", "    Receipts", "    Partial refunds", "Decisions", "  A refund never exceeds what is left", "Files", "Rest of the project"], "open and closed as the daemon sent it")
 
         mac.open(SpecMapMac.full)
+        let tree = ["Summary", "Components", "  billing", "    Refunds", "      Refund in full", "      Refund in part", "    Receipts", "    Partial refunds", "Decisions", "  A refund never exceeds what is left", "Files", "Rest of the project"]
         XCTAssertEqual(mac.selected, "Refund in full")
         XCTAssertEqual(mac.specs?.map.path(to: SpecMapMac.full).joined(separator: " › "), "billing › Refunds › Refund in full")
         XCTAssertEqual(mac.tree, tree)

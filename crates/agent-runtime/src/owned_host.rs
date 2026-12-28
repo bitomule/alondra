@@ -957,18 +957,51 @@ pub fn end_holders(state_dir: &Path) -> io::Result<Retained> {
     for group in groups {
         end_group(group)?;
     }
-    match claim(state_dir)? {
-        Retained::Held if other_holders(&lock)?.is_empty() => Err(alondra_engine_ports::agent_host::HeldByAlondra(state_dir.to_path_buf()).error()),
-        Retained::Held => Err(io::Error::other(format!(
-            "the host lock of {} is still held after {} holder(s) ended",
-            state_dir.display(),
-            holders.len()
-        ))),
-        claimed => Ok(claimed),
+    loop {
+        let starting = starting_holders(&lock)?;
+        return match claim(state_dir)? {
+            Retained::Held if !starting.is_empty() => {
+                alondra_process_group::wait_started(&starting)?;
+                continue;
+            }
+            Retained::Held if other_holders(&lock)?.is_empty() => Err(alondra_engine_ports::agent_host::HeldByAlondra(state_dir.to_path_buf()).error()),
+            Retained::Held => Err(io::Error::other(format!(
+                "the host lock of {} is still held after {} holder(s) ended",
+                state_dir.display(),
+                holders.len()
+            ))),
+            claimed => Ok(claimed),
+        };
     }
 }
-/// The live processes other than this one that hold the lock `lock` names.
+/// The live processes other than this one that hold the lock `lock` names. A child another thread
+/// is starting is not one: it only carries a copy of the descriptor until its `exec`, and it may be
+/// the host of another task. One that was past its `exec` when looked at, and holds the lock in a
+/// later look, holds it itself.
 fn other_holders(lock: &fs::Metadata) -> io::Result<Vec<alondra_process_group::Member>> {
+    let mut settled = Vec::new();
+    for holder in live_holders(lock)? {
+        if !alondra_process_group::starting(holder.pid)? {
+            settled.push(holder);
+        }
+    }
+    if !settled.is_empty() {
+        let still = live_holders(lock)?;
+        settled.retain(|holder| still.contains(holder));
+    }
+    Ok(settled)
+}
+/// The children this process is starting that carry a copy of the lock's descriptor.
+fn starting_holders(lock: &fs::Metadata) -> io::Result<Vec<alondra_process_group::Member>> {
+    let mut starting = Vec::new();
+    for holder in live_holders(lock)? {
+        if alondra_process_group::starting(holder.pid)? {
+            starting.push(holder);
+        }
+    }
+    Ok(starting)
+}
+fn live_holders(lock: &fs::Metadata) -> io::Result<Vec<alondra_process_group::Member>> {
     let me = i32::try_from(std::process::id()).map_err(|_| refused("this process has no PID"))?;
     Ok(alondra_process_group::holders(lock.dev(), lock.ino())?
         .into_iter()

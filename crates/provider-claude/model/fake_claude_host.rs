@@ -71,7 +71,7 @@ const SELF_WAKE_TOOLS: &[&str] = &["CronCreate", "ScheduleWakeup"];
 /// Claude's tool for Alondra's questions, served by the Alondra plugin.
 const ALONDRA_TOOL: &str = "mcp__plugin_alondra_alondra__ask";
 const ALONDRA_SERVER: &str = "plugin:alondra:alondra";
-const FIXTURE_PLAN: &str = "# Fixture plan\n\n- [ ] Change the fixture\n- [ ] Test the fixture";
+const FIXTURE_PLAN: &str = "# Fixture plan\n\nThe work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Change the fixture\n- [ ] Test the fixture";
 /// What Claude Code says when the usage limit refuses a turn.
 const LIMIT_TEXT: &str = "You've hit your limit";
 /// The longest text the host keeps of a field of an SDK message too large to frame, at its first
@@ -331,6 +331,8 @@ pub struct Conversation {
     prompts: BTreeMap<String, String>,
     /// Claude's session runs nothing.
     busy: bool,
+    /// The turn went on from a lost response and its result will still say it failed.
+    marked_failed: bool,
     /// What the first request of this host's session wrote to the prompt cache, once it answered.
     first_written: Option<u64>,
     /// What the daemon answered each permission Claude asked, by request: `allow` or `deny`.
@@ -1078,7 +1080,7 @@ impl ClaudeModel {
     /// Claude Code loses the response it was reading in `task`'s turn, as when the Mac sleeps
     /// mid-response: it writes the synthetic API error message it writes then, and goes on with the
     /// same turn, which a later `end_turn` ends.
-    pub fn lose_response(&self, task: &str) -> Result<(), String> {
+    pub fn lose_response(&self, task: &str, marked_failed: bool) -> Result<(), String> {
         let host = self.running(task).ok_or_else(|| format!("no host of {task} runs"))?;
         let mut state = lock(&host.state);
         if state.turn.is_none() {
@@ -1089,6 +1091,7 @@ impl ClaudeModel {
             "is_api_error_message": true, "session_id": host.session, "message": {"role": "assistant", "model": "<synthetic>",
             "content": [{"type": "text", "text": "API Error: Your computer went to sleep mid-response. The response above may be incomplete."}]}});
         self.emit(&host, &mut state, "message", message);
+        state.marked_failed = marked_failed;
         Ok(())
     }
 
@@ -1808,8 +1811,9 @@ impl ClaudeModel {
                     message["message"]["usage"] = usage;
                 }
                 self.emit(host, state, "message", message);
+                let is_error = std::mem::take(&mut state.marked_failed);
                 self.emit(host, state, "result", json!({"type": "result", "subtype": "success", "uuid": result, "user_message_uuid": last, "user_message_uuids": taken,
-                    "is_error": false, "stop_reason": "end_turn", "terminal_reason": "completed", "result": "Done", "session_id": host.session}));
+                    "is_error": is_error, "stop_reason": "end_turn", "terminal_reason": "completed", "result": "Done", "session_id": host.session}));
             }
             Some(error) => {
                 let limited = error.error == "rate_limit";

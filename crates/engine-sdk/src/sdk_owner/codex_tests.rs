@@ -2081,7 +2081,7 @@ async fn a_reopened_task_with_unproven_claude_history_starts_codex_from_the_queu
         version: alondra_core::accounts::config_version(&accounts),
     });
 
-    let approved = "# Publish the release notes\n\n- [ ] Preserve the approved release scope\n- [ ] Verify the published text\n";
+    let approved = "# Publish the release notes\n\nThe work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Preserve the approved release scope\n- [ ] Verify the published text\n";
     let targets = vec![DeliveryTarget::Text { text: "The release notes proposal".into() }];
     slice.run(&system(), "reporter", Command::RegisterAgent { agent_id: "reporter".into(), name: "Release notes report".into(), at: 0 });
     slice.run(&user(), "assign-reporter", Command::AssignTask { task_id: TASK.into(), agent_id: "reporter".into(), model: None });

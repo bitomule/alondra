@@ -3,7 +3,7 @@ use super::spec_view_tests::{amended_plan, texts};
 use super::*;
 use alondra_domain_model::spec_card::SpecCard;
 use alondra_domain_model::spec_summary::SpecSummary;
-use alondra_domain_model::{AmendmentState, Author, CardSpec, SpecAmendment, SystemCard};
+use alondra_domain_model::{AmendmentState, Author, CardSpec, DeliveryTarget, InteractionPayload, SpecAmendment, SystemCard};
 use alondra_view_model::ClientCapabilities;
 
 fn summary() -> SpecSummary {
@@ -75,22 +75,107 @@ fn a_plan_card_shows_the_whole_summary_of_its_specs_and_no_path() {
     proposed.blocks.push(serde_json::from_value(serde_json::json!({ "kind": "mermaid", "mermaid": "flowchart LR\n  push --> read" })).unwrap());
     state.tasks.get_mut(&"t-1".into()).unwrap().specs.draft.as_mut().unwrap().summary = Some(proposed);
     let view = render(&state, &LiveSnapshot::default(), Client::Tui, Lang::En, "card:i-1", "");
-    let shown = texts(&view, "specs");
+    let shown = texts(&view, "summary");
     let parts = ["*The agent's explanation, not taken from the specs*", "Alondra reads GitHub more often", "| 40 quiet pull requests | 4 calls an hour | 8 calls an hour |", "push --> read", "With 4 calls an hour", "It also adjusts which files the spec covers"];
     let found: Vec<_> = parts.iter().map(|part| shown.find(part).unwrap_or_else(|| panic!("{part}: {shown}"))).collect();
-    assert!(!shown.contains("specs/billing"), "{found:?} {shown}");
+    assert!(found.is_sorted() && !shown.contains("specs/billing"), "{found:?} {shown}");
+    let ids: Vec<&str> = view.sections.iter().map(|section| section.id.as_str()).collect();
+    assert_eq!(&ids[..3], ["card", "summary", "content"], "{ids:?}");
+    let detail = serde_json::to_string(&view.sections[1..]).unwrap();
+    assert_eq!(detail.matches("Alondra reads GitHub more often").count(), 1, "{detail}");
+}
+
+fn faster_search() -> SpecSummary {
+    serde_json::from_value(serde_json::json!({
+        "headline": "A search answers in half the time", "why": "It read every file twice", "technical": "The index is kept", "language": "en",
+        "blocks": [{ "kind": "before_after", "rows": [{ "case": "1,000 files", "before": "2 s", "after": "1 s" }] }, { "kind": "mermaid", "mermaid": "flowchart LR\n  ask --> index" }],
+    })).unwrap()
+}
+
+/// `state` with its final result i-3 saying "Detail of the work" under `summary`.
+pub(super) fn resulting(mut state: DomainState, summary: Option<SpecSummary>) -> DomainState {
+    state.revision = 10;
+    state.tasks.get_mut(&"t-1".into()).unwrap().state = alondra_domain_model::TaskState::ForYourReview;
+    let result = state.interactions.get_mut(&"i-3".into()).unwrap();
+    result.body = "Detail of the work".into();
+    result.author = Author::Agent { agent_id: "a-1".into() };
+    result.blocking = false;
+    if let InteractionPayload::Delivery { targets, .. } = &mut result.payload
+        && targets.is_empty()
+    {
+        targets.push(DeliveryTarget::Text { text: "Detail of the work".into() });
+    }
+    result.card = CardSpec::delivery("Detail of the work", &[], true);
+    result.card.need = "Review the result".into();
+    result.card.content = Some(alondra_domain_model::CardContent { kind: alondra_domain_model::ContentKind::Report, summary: None, body: "Detail of the work".into() });
+    result.card.summary = summary.map(Box::new);
+    state
+}
+
+fn section_holding(view: &View, text: &str) -> usize {
+    view.sections.iter().skip(1).position(|section| serde_json::to_string(section).unwrap().contains(text)).unwrap_or_else(|| panic!("no {text}: {view:?}"))
+}
+
+// spec: spec-summaries/result/opens-the-card [unit]
+#[test]
+fn the_card_of_a_result_opens_with_its_summary() {
+    let mut pr = pr_fixture();
+    for review in ["i-5", "i-6"] {
+        pr.interactions.remove(&review.into());
+    }
+    for (state, key) in [(fixture(), "card:i-3"), (pr, "card:pr-1")] {
+        let state = resulting(state, Some(faster_search()));
+        for client in [Client::Tui, Client::Ios, Client::Mac] {
+            let view = render(&state, &LiveSnapshot::default(), client, Lang::En, key, "");
+            assert_eq!(view.sections[1].id, "summary", "{key} {client:?}: {view:?}");
+            let shown = texts(&view, "summary");
+            let at: Vec<usize> = ["A search answers in half the time", "| 1,000 files | 2 s | 1 s |", "ask --> index", "**Why**", "It read every file twice", "Technical note: The index is kept"]
+                .iter().map(|part| shown.find(part).unwrap_or_else(|| panic!("{part}: {shown}"))).collect();
+            assert!(at.is_sorted(), "{shown}");
+            assert!(section_holding(&view, "Detail of the work") > 0, "{key} {client:?}");
+        }
+    }
+}
+
+// spec: spec-summaries/result/proposed-plan [unit]
+#[test]
+fn a_result_that_proposes_a_plan_shows_its_summary_and_then_the_plan() {
+    let mut state = resulting(fixture(), Some(faster_search()));
+    state.interactions.get_mut(&"i-3".into()).unwrap().card.plan = Some("- [ ] Keep the index\n".into());
+    let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "card:i-3", "");
+    assert_eq!(view.sections[1].id, "summary");
+    assert!(section_holding(&view, "Keep the index") > 0, "{view:?}");
+    assert!(!serde_json::to_string(&view.sections[2..]).unwrap().contains("A search answers in half the time"), "{view:?}");
+}
+
+// spec: spec-summaries/result/stored-before [unit]
+#[test]
+fn a_result_stored_before_summaries_reads_as_it_did() {
+    let mut state = resulting(fixture(), None);
+    state.interactions.retain(|id, _| id.0 == "i-3");
+    let stored = serde_json::to_value(&state.interactions[&"i-3".into()]).unwrap();
+    assert!(stored["card"].get("summary").is_none(), "it is stored as an older version did: {stored}");
+    let mut read = state.clone();
+    read.interactions.insert("i-3".into(), serde_json::from_value(stored).unwrap());
+    let view = render(&read, &LiveSnapshot::default(), Client::Ios, Lang::En, "card:i-3", "");
+    let ids: Vec<&str> = view.sections.iter().map(|section| section.id.as_str()).collect();
+    assert_eq!(&ids[..2], ["card", "content"], "{ids:?}");
+    assert!(texts(&view, "content").contains("Detail of the work"));
+    assert!(serde_json::to_string(&view).unwrap().contains("\"accept:"), "{view:?}");
 }
 
 // spec: spec-summaries/agents-words/marked [unit]
 #[test]
-fn a_plan_card_says_whose_words_its_summary_is_under_what_alondra_counts() {
+fn a_plan_card_opens_by_saying_whose_words_its_summary_is_and_counts_after_the_plan() {
     let mut state = amended_plan(0);
     state.tasks.get_mut(&"t-1".into()).unwrap().specs.draft.as_mut().unwrap().summary = Some(summary());
     for (lang, line) in [(Lang::En, "*The agent's explanation, not taken from the specs*"), (Lang::Es, "*Explicación del agente, no sale de las specs*")] {
-        let shown = texts(&render(&state, &LiveSnapshot::default(), Client::Tui, lang, "card:i-1", ""), "specs");
-        let at = shown.find(line).unwrap_or_else(|| panic!("{shown}"));
-        assert_eq!(shown.matches(line).count(), 1);
-        assert!(shown[..at].contains("spec"), "the count of the specs is above it: {shown}");
-        assert!(shown[at + line.len()..].trim_start().starts_with("**Alondra reads GitHub more often"), "{shown}");
+        let view = render(&state, &LiveSnapshot::default(), Client::Tui, lang, "card:i-1", "");
+        let shown = texts(&view, "summary");
+        assert!(shown.trim_start().starts_with(&format!("{line}\n\n**Alondra reads GitHub more often")), "{shown}");
+        assert_eq!(serde_json::to_string(&view.sections).unwrap().matches(line).count(), 1, "{view:?}");
+        let order: Vec<&str> = view.sections.iter().map(|section| section.id.as_str()).collect();
+        assert!(order.iter().position(|id| *id == "content") < order.iter().position(|id| *id == "specs"), "{order:?}");
+        assert!(texts(&view, "specs").contains("spec"), "the count of the specs is after the plan: {view:?}");
     }
 }

@@ -81,16 +81,17 @@ async fn an_implementer_whose_host_cannot_launch_is_taken_over_once_room_returns
     author_resting(&slice).await;
     gate(&slice.domain, 0);
     stopped_at(&slice, Phase::ContextReady).await;
-    slice.hosts.hosts.block_launches(true);
+    slice.hosts.hosts.block_next_launches(2);
     gate(&slice.domain, 6);
     let home = slice.domain.home().to_path_buf();
     for _ in 0..2 {
         crate::admission::pass(&*slice.domain, &home).await.unwrap();
         crate::provider_transition::pass(&runtime(&slice.domain)).await;
     }
+    slice.domain.join_retakes();
+    assert_eq!(slice.hosts.hosts.blocked_launches(), 2, "the change's start and one takeover found no room");
     assert_eq!(admissions(&slice.domain), 2, "the implementer's execution was admitted: {:?}", stage_steps(&slice));
     assert_ne!(stage_steps(&slice).last().map(String::as_str), Some("aborted"), "{:?}", stage_steps(&slice));
-    slice.hosts.hosts.block_launches(false);
     let mut changed = slice.domain.subscribe();
     let handed = async {
         while !stage_steps(&slice).iter().any(|step| step == "done") {

@@ -32,6 +32,7 @@ pub mod rehearsal;
 #[cfg(target_os = "macos")]
 pub mod schedule_clock;
 pub mod secret_files;
+mod shared_files;
 pub mod sign_in_returns;
 pub mod spec_worktree;
 pub mod volume_adoption;
