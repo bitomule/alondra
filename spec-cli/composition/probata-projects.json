@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d2e4c1307fced6fcfc84e195352ed691",
+      "fingerprint": "e11eb914cab8356ec31546cca8680812",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "spec-cli/probata-projects/adequacy-is-answered-not-recorded",
-          "digest": "b0ca21057dd7be16598ff4eecf6df9b96ebb3f96c347ee0185b65b1dccfd6489"
+          "digest": "74933413e2a46c33fb1b76eadf41c875b8aca24a56bd38a1080f179e2721bb26"
         },
         {
           "role": "child",
@@ -24,27 +24,17 @@
         {
           "role": "child",
           "id": "spec-cli/probata-projects/record-a-judged-method",
-          "digest": "d9fec867642734e9d4d2efb80a0afaf280e149e1af7379c16771aea0aaa86509"
+          "digest": "1ec41cc69a0ff21836fc76f326aed1f578a093aa6328c7038b0ae694d4a5c90e"
         },
         {
           "role": "child",
           "id": "spec-cli/probata-projects/record-composition-cleans-the-parent",
-          "digest": "bdf1138f4abe919d2fda58e7e5a50905d43084b3b3a7a138d08a069f912345ab"
-        },
-        {
-          "role": "child",
-          "id": "spec-cli/probata-projects/record-keeps-the-model",
-          "digest": "21c53596397739dfd7f8740117a655b3dcae7642c3db4a492552aee49861cc75"
-        },
-        {
-          "role": "child",
-          "id": "spec-cli/probata-projects/record-refuses-hand-written-evidence",
-          "digest": "087e744da12abe7e740cf7d98ea1d5ed278fd12475721881f5afda98b8cafc88"
+          "digest": "9a2484af60f1c90c793cfba0e49820a60bd295ee396af5fb0543a16273038ce7"
         },
         {
           "role": "child",
           "id": "spec-cli/probata-projects/record-refuses-the-wrong-judge",
-          "digest": "d4ea238ce3534cbaeeafc53856329021eb7e90a3df98a52f374d67f34845cd22"
+          "digest": "5d3bc6747bbda45ddc3d8e66f0c69186348b23f2655c22e4e97ea016f09059f9"
         },
         {
           "role": "child",
@@ -102,6 +92,11 @@
           "digest": "0b727472972e725403ba98d03e0ba3504e428441344cd760b864221bc659d173"
         }
       ]
+    },
+    {
+      "fingerprint": "d2e4c1307fced6fcfc84e195352ed691",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a0c39844ff9c7eab712a7f6e2716ddb1",
