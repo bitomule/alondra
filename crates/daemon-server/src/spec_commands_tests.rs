@@ -12,14 +12,17 @@ const FEATURE: &str = "@spec:billing.refunds\n@decision:never-exceeds\nFeature: 
 const SHIPPING: &str = "specs/shipping/shipping.feature";
 const SHIPPING_TOML: &str = "specs/shipping/shipping.toml";
 const SHIPPING_FEATURE: &str = "@spec:shipping.shipping\n@decision:billing/never-exceeds\nFeature: Shipping\n  See [[billing/refunds]] and [[billing/refunds/refund-in-part]].\n\n  Scenario: Ship\n    Crosses: billing/api/charge, billing/label\n\n    When it ships\n    Then it arrives\n";
-const SHIPPING_SETTINGS: &str = "depends = [\"billing\"] # billing's own\n\n[term.refund]\nsays = \"Money given back by billing, see [[billing/refunds]] and [[billing/refunds/refund-in-part]]\"\n\n[boundary.label]\nconsumers = ['billing', \"billing office\"]\n";
+const PROJECT: &str = "specs/probata.toml";
+const PROJECT_SETTINGS: &str = "[method.unit]\nuses = \"bazel/test\"\n\n[runner.unit]\npath = \"billing/run\"\ninputs = [\"billing/**\", \"billing\"]\n";
+const SHIPPING_SETTINGS: &str = "depends = [\n  \"billing\", # billing's own\n]\nexempt = [\"billing/README.md\", \"billing\", 'billing.lock']\n\n[term.refund]\nsays = \"Money given back by billing, see [[billing/refunds]] and [[billing/refunds/refund-in-part]]\"\n\n[boundary.label]\nconsumers = ['billing', { outside = \"billing\" }]\nwriters = [\"billing\"]\noperations = [\"billing\"]\ncontract = \"billing/label.json\"\n";
 
 fn texts() -> Texts {
     [
         (REFUNDS, FEATURE),
-        (DECISION, "---\ntitle: A refund never exceeds what is left\ncomponent: billing\n---\n\nText.\n"),
+        (DECISION, "---\ntitle: A refund never exceeds what is left\ncomponent: billing\n---\n\nText.\ncomponent: billing\nApplies to: billing/README.md\n"),
         (SHIPPING, SHIPPING_FEATURE),
         (SHIPPING_TOML, SHIPPING_SETTINGS),
+        (PROJECT, PROJECT_SETTINGS),
     ].into_iter().map(|(path, text)| (path.to_owned(), text.to_owned())).collect()
 }
 
@@ -79,7 +82,7 @@ fn renaming_changes_the_name_and_every_reference_to_it() {
     assert_eq!(decision.open, preview("decision:billing/refund-what-is-left"));
     assert_eq!(
         written(&decision, "specs/billing/adr/refund-what-is-left.md"),
-        "---\ntitle: Refund what is left\ncomponent: billing\n---\n\nText.\n"
+        "---\ntitle: Refund what is left\ncomponent: billing\n---\n\nText.\ncomponent: billing\nApplies to: billing/README.md\n"
     );
     assert_eq!(written(&decision, REFUNDS), FEATURE.replace("@decision:never-exceeds", "@decision:refund-what-is-left"));
     assert_eq!(written(&decision, SHIPPING), SHIPPING_FEATURE.replace("@decision:billing/never-exceeds", "@decision:billing/refund-what-is-left"));
@@ -89,7 +92,7 @@ fn renaming_changes_the_name_and_every_reference_to_it() {
     assert_eq!(component.changes.get(DECISION), Some(&None));
     assert_eq!(
         written(&component, "specs/payments/adr/never-exceeds.md"),
-        "---\ntitle: A refund never exceeds what is left\ncomponent: payments\n---\n\nText.\n"
+        "---\ntitle: A refund never exceeds what is left\ncomponent: payments\n---\n\nText.\ncomponent: billing\nApplies to: billing/README.md\n"
     );
     assert_eq!(
         written(&component, SHIPPING),
@@ -97,8 +100,9 @@ fn renaming_changes_the_name_and_every_reference_to_it() {
     );
     assert_eq!(
         written(&component, SHIPPING_TOML),
-        "depends = [\"payments\"] # billing's own\n\n[term.refund]\nsays = \"Money given back by billing, see [[payments/refunds]] and [[payments/refunds/refund-in-part]]\"\n\n[boundary.label]\nconsumers = ['payments', \"billing office\"]\n"
+        "depends = [\n  \"payments\", # billing's own\n]\nexempt = [\"billing/README.md\", \"billing\", 'billing.lock']\n\n[term.refund]\nsays = \"Money given back by billing, see [[payments/refunds]] and [[payments/refunds/refund-in-part]]\"\n\n[boundary.label]\nconsumers = ['payments', { outside = \"billing\" }]\nwriters = [\"payments\"]\noperations = [\"billing\"]\ncontract = \"billing/label.json\"\n"
     );
+    assert_eq!(component.changes.get(PROJECT), None, "the paths of the code keep the name of its folder");
     assert_eq!(component.open, preview("component:payments"));
 }
 

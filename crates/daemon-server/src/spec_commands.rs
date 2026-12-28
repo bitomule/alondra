@@ -7,6 +7,7 @@ use alondra_domain_model::specs::handle;
 use alondra_view_model::spec_editor::SpecOpen;
 use probata::model::{Model, Rule};
 use std::collections::{BTreeMap, BTreeSet};
+use toml::de::DeTable;
 
 /// The files of a project's specs, by path, as the edit leaves them.
 pub(crate) type Texts = BTreeMap<String, String>;
@@ -178,34 +179,47 @@ fn rewrite_words(line: &str, rewrite: &dyn Fn(&str) -> Option<String>) -> String
     out
 }
 
-/// Every whole string of a line of a settings file that `rewrite` renames, up to its comment.
-fn rewrite_strings(line: &str, rewrite: &dyn Fn(&str) -> Option<String>) -> String {
-    let mut out = String::with_capacity(line.len());
-    let mut rest = line;
-    while let Some(open) = rest.find(['"', '\'', '#']).filter(|at| !rest[*at..].starts_with('#')) {
-        let (quote, inside) = (&rest[open..=open], &rest[open + 1..]);
-        let Some(close) = inside.find(quote) else { break };
-        out.push_str(&rest[..=open]);
-        out.push_str(&rewrite(&inside[..close]).unwrap_or_else(|| inside[..close].to_owned()));
-        out.push_str(quote);
-        rest = &inside[close + 1..];
+/// A settings file with the component `from` named `to` where Probata reads a component: `depends`,
+/// and the `consumers` and `writers` of a boundary. A path that looks like it stays.
+fn rename_in_settings(text: &str, from: &str, to: &str) -> String {
+    let (table, _) = DeTable::parse_recoverable(text);
+    let table = table.get_ref();
+    let boundaries = table.get("boundary").and_then(|value| value.get_ref().as_table()).into_iter()
+        .flat_map(|entries| entries.values()).filter_map(|entry| entry.get_ref().as_table());
+    let lists = table.get("depends").into_iter()
+        .chain(boundaries.flat_map(|entry| ["consumers", "writers"].into_iter().filter_map(move |key| entry.get(key))));
+    let mut spans: Vec<_> = lists.filter_map(|list| list.get_ref().as_array()).flat_map(|items| items.iter())
+        .filter(|item| item.get_ref().as_str() == Some(from)).map(|item| item.span()).collect();
+    spans.sort_by_key(|span| span.start);
+    let mut out = text.to_owned();
+    for span in spans.into_iter().rev() {
+        let new = out[span.clone()].replacen(from, to, 1);
+        out.replace_range(span, &new);
     }
-    out.push_str(rest);
     out
 }
 
-/// The citations of decisions in a spec file, rewritten: `@decision:` tags, `Rests on:` and
-/// `Applies to:` lines, `supersedes` and `[[references]]`.
-fn rewrite_citations(text: &str, rewrite: &dyn Fn(&str) -> Option<String>) -> String {
-    let lines: String = text.split_inclusive('\n').map(|line| {
+/// How many lines of a decision's file are its front matter.
+fn front_matter_lines(text: &str) -> usize {
+    let mut lines = text.lines().map(str::trim_end);
+    let Some(fence) = lines.next().filter(|line| matches!(*line, "---" | "+++")) else { return 0 };
+    lines.position(|line| line == fence).map_or(0, |at| at + 1)
+}
+
+/// The citations of decisions in the spec file `path`, rewritten: the `@decision:` tags, `Rests on:`
+/// and `Applies to:` lines of a feature, the `supersedes` of a decision and every `[[reference]]`.
+fn rewrite_citations(path: &str, text: &str, rewrite: &dyn Fn(&str) -> Option<String>) -> String {
+    let front_matter = front_matter_lines(text);
+    let lines: String = text.split_inclusive('\n').enumerate().map(|(at, line)| {
         let start = line.trim_start();
-        if start.starts_with('@') {
-            return rewrite_words(line, &|word| word.strip_prefix("@decision:").and_then(rewrite).map(|new| format!("@decision:{new}")));
+        let starts = |keys: &[&str]| keys.iter().any(|key| start.starts_with(key));
+        if path.ends_with(".feature") && start.starts_with('@') {
+            rewrite_words(line, &|word| word.strip_prefix("@decision:").and_then(rewrite).map(|new| format!("@decision:{new}")))
+        } else if (path.ends_with(".feature") && starts(&["Rests on:", "Applies to:"])) || (at < front_matter && starts(&["supersedes:", "supersedes ="])) {
+            rewrite_words(line, rewrite)
+        } else {
+            line.to_owned()
         }
-        if ["Rests on:", "Applies to:", "supersedes:", "supersedes ="].iter().any(|key| start.starts_with(key)) {
-            return rewrite_words(line, rewrite);
-        }
-        line.to_owned()
     }).collect();
     rewrite_references(&lines, rewrite)
 }
@@ -375,7 +389,7 @@ impl<'a> Project<'a> {
             let mut new = if slug == id {
                 old.to_owned()
             } else {
-                rewrite_citations(old, &|name| renamed(name, &from_full, &to_full).or_else(|| (here && name == id).then(|| slug.to_owned())))
+                rewrite_citations(path, old, &|name| renamed(name, &from_full, &to_full).or_else(|| (here && name == id).then(|| slug.to_owned())))
             };
             if path == file {
                 new = front_matter_title(&new, title);
@@ -408,22 +422,22 @@ impl<'a> Project<'a> {
         let rewrite = |name: &str| renamed(name, from, to);
         let mut changes = Changes::new();
         for (path, old) in self.texts {
-            let lines: String = old.split_inclusive('\n').map(|line| {
-                if path.ends_with(".toml") {
-                    // In a settings file a component is named by a whole string or the start of one.
-                    rewrite_strings(line, &rewrite)
-                } else if line.trim_start().starts_with('@') {
+            let front_matter = if moved.contains(path) && path.ends_with(".md") { front_matter_lines(old) } else { 0 };
+            let settings = if path.ends_with(".toml") { rename_in_settings(old, from, to) } else { old.clone() };
+            let feature = path.ends_with(".feature");
+            let lines: String = settings.split_inclusive('\n').enumerate().map(|(at, line)| {
+                if feature && line.trim_start().starts_with('@') {
                     rewrite_words(line, &|word| word.strip_prefix("@spec:").and_then(rewrite).map(|new| format!("@spec:{new}")))
-                } else if moved.contains(path) && path.ends_with(".md") && ["component:", "component ="].iter().any(|key| line.starts_with(key)) {
+                } else if at < front_matter && ["component:", "component ="].iter().any(|key| line.starts_with(key)) {
                     rewrite_words(line, &rewrite)
-                } else if line.trim_start().starts_with("Crosses:") {
+                } else if feature && line.trim_start().starts_with("Crosses:") {
                     // A crossing of two parts names a boundary of its own component.
                     rewrite_words(line, &|name| name.split_once('/').filter(|(_, crossing)| crossing.contains('/')).and_then(|_| rewrite(name)))
                 } else {
                     line.to_owned()
                 }
             }).collect();
-            let new = rewrite_citations(&lines, &|name| name.strip_prefix(&format!("{from}/")).map(|rest| format!("{to}/{rest}")));
+            let new = rewrite_citations(path, &lines, &|name| name.strip_prefix(&format!("{from}/")).map(|rest| format!("{to}/{rest}")));
             let at = new_path(path);
             if at != *path {
                 changes.insert(path.clone(), None);
