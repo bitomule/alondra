@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0f65a99ce02cf7bdafb2c41b3e73863f",
+      "fingerprint": "2e80e8e88ac60f51076ef665c169cc5d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -139,7 +139,7 @@
         {
           "role": "implementation",
           "id": "tools/tests/real_host_cases/antigravity.tsv",
-          "digest": "5a2e3217414dba53bce8dba1fecf5b25"
+          "digest": "d91b7ab3d6c1374d5f9ac0f0c655c403"
         },
         {
           "role": "implementation",
@@ -207,6 +207,11 @@
           "digest": "cfbce9d03e285a9730dca70e5ee10983"
         }
       ]
+    },
+    {
+      "fingerprint": "0f65a99ce02cf7bdafb2c41b3e73863f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "da5d60bd3c59f6748ec47b6bbd879aa3",
@@ -515,11 +520,6 @@
     },
     {
       "fingerprint": "4b75fb83d4f394e4027244d290632ca4",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "f93e9823a16cba6438ee1c9634c661d1",
       "verdict": "met",
       "evidence": []
     }

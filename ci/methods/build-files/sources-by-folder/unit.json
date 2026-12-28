@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b5270164eea0825d0a82ab05cc326e11",
+      "fingerprint": "06c94d5f0e44ee11f142d07d7a8e6aaf",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -144,7 +144,7 @@
         {
           "role": "implementation",
           "id": "docs/architecture/build-graph.md#Build graph",
-          "digest": "15af1608880f627931f00d20bee89a1b"
+          "digest": "0cc8db2c7356d16b4d1aee815b09b5b8"
         },
         {
           "role": "implementation",
@@ -184,7 +184,7 @@
         {
           "role": "implementation",
           "id": "tools/tests/real_host_cases/antigravity.tsv",
-          "digest": "5a2e3217414dba53bce8dba1fecf5b25"
+          "digest": "d91b7ab3d6c1374d5f9ac0f0c655c403"
         },
         {
           "role": "implementation",
@@ -252,6 +252,11 @@
           "digest": "47622ada51e140b55733128aaf53ae01"
         }
       ]
+    },
+    {
+      "fingerprint": "b5270164eea0825d0a82ab05cc326e11",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a6bd13a6315a28e42f9257d8c72cf7f0",

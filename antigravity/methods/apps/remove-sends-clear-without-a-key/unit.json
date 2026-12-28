@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "7c456ca08f25dbe9c504811b3ef5b272",
+      "fingerprint": "68ab1b5ce5fad0d1b03eb64b7bbaa588",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -69,7 +69,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/antigravity_fixtures.rs",
-          "digest": "0ff6eeb7af0d790c071020103046a68f"
+          "digest": "76113cb0b4af1da3ee7d0a8591e36e90"
         },
         {
           "role": "implementation",
@@ -152,6 +152,11 @@
           "digest": "32a155e7bbf0500ac6b619b2ce786e74"
         }
       ]
+    },
+    {
+      "fingerprint": "7c456ca08f25dbe9c504811b3ef5b272",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f6fecd8fbfe1c8f7d4c2f24e283a9259",
@@ -460,11 +465,6 @@
     },
     {
       "fingerprint": "552a706d088b24f2ee4845bfbf992871",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "6e0a4b5b21dc593f2b4ab54a03b0a9eb",
       "verdict": "met",
       "evidence": []
     }
