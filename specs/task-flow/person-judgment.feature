@@ -1,4 +1,4 @@
-@spec:task-flow.person-judgment
+@spec:validation-verdicts.person-judgment
 @decision:alondra-writes-the-users-judgment
 Feature: The user judges the rules that ask for a person
   A rule of a Probata project can ask for the judgment of a person, such as how a screen looks. No

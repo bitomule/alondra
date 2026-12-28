@@ -1,6 +1,6 @@
 @spec:spec-map-apps.change-requests
 @decision:task-specs-screen/spec-cards-open-on-their-summary
-@decision:task-flow/requested-changes-wait-in-alondra
+@decision:requested-changes/requested-changes-wait-in-alondra
 Feature: In the apps changes for the agent are requested from any node and sent together
   While a plan or a final delivery waits, the reader asks the agent for a change on any node of the
   map, or on any passage of the card's own text, in their own words. The requests pile up in a bar

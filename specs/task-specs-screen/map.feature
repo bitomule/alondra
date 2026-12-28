@@ -1,6 +1,6 @@
 @spec:task-specs-screen.map
 @decision:spec-cards-open-on-their-summary
-@decision:task-flow/a-task-keeps-the-components-its-specs-touch
+@decision:kept-components/a-task-keeps-the-components-its-specs-touch
 Feature: A task's specs are one map, from its components to its scenarios
   The daemon builds the specs of a task as one map that every client draws: a summary, then the
   components the specs touch, each with its boundary and all its specs, each spec with its

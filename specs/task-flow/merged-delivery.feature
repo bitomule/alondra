@@ -1,4 +1,4 @@
-@spec:task-flow.merged-delivery
+@spec:merged-delivery.merged-delivery
 @decision:a-merged-delivery-is-never-left-unseen
 @decision:merged-work-is-not-asked-for-again
 Feature: A task whose delivered work is merged is never left in review unseen

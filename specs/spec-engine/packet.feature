@@ -1,6 +1,6 @@
-@spec:spec-engine.packet
-@decision:three-levels-only-specs-rule
-@decision:component-boundaries
+@spec:spec-engine-settings.packet
+@decision:spec-engine-documents/three-levels-only-specs-rule
+@decision:spec-engine/component-boundaries
 Feature: The packet is everything a fresh implementer receives
   The packet of a component is one text, built only from committed files,
   that a new agent can work from with no earlier conversation. The specs in

@@ -1,6 +1,6 @@
 +++
 title = "A node that stops is told what it lacks, waits for the disk only when it says so, and is never closed"
-component = "task-flow"
+component = "host-state"
 +++
 
 ## Context

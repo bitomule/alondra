@@ -1,5 +1,5 @@
-@spec:spec-engine.replay
-@decision:engine-reads-through-its-caller
+@spec:spec-engine-lint.replay
+@decision:spec-engine/engine-reads-through-its-caller
 Feature: Two versions of a project say which validations a change re-opened and why
   For two versions of a project, the engine lists every validation whose fingerprint differs
   and the inputs behind it that differ: a file, with the component it came through, a scenario,

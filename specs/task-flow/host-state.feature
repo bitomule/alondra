@@ -1,4 +1,4 @@
-@spec:task-flow.host-state
+@spec:host-state.host-state
 @decision:a-stopped-node-is-never-closed
 Feature: A host says its own state, and a state that contradicts the lifecycle recovers by facts
   A provider's host says, as a fact, what it holds: whether a turn runs, how far its native

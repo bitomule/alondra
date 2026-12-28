@@ -1,6 +1,6 @@
 +++
 title = "The account check and the Antigravity host accept the same agy"
-component = "antigravity"
+component = "antigravity-accounts"
 +++
 
 ## Context

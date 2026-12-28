@@ -1,6 +1,6 @@
 +++
 title = "Three levels of documentation, and only specs rule"
-component = "spec-engine"
+component = "spec-engine-documents"
 +++
 
 ## Context

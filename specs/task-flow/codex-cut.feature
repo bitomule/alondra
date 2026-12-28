@@ -1,4 +1,4 @@
-@spec:task-flow.codex-cut
+@spec:codex-cut.codex-cut
 @decision:a-cut-codex-turn-goes-on-by-its-cause
 Feature: A turn Codex cuts by itself goes on, or asks the user, by its cause
   Codex can end a task's turn without the user or Alondra asking for it. What happens next depends

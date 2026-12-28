@@ -1,4 +1,4 @@
-// implements: spec-engine
+// implements: spec-engine-features
 use std::collections::BTreeSet;
 
 use crate::ident::{is_identifier, is_scenario_id};

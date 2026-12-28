@@ -1,7 +1,7 @@
 # Whose a card is
 
 ## A node's card belongs to its task
-<!-- section: task-flow.card-owner-overview explains: task-flow.card-owner, decision:a-node-card-belongs-to-its-task -->
+<!-- section: task-ownership.card-owner-overview explains: task-ownership.card-owner, decision:a-node-card-belongs-to-its-task -->
 
 A task can go on in a new session: after a refused launch, a change of account or a stage handover.
 A card any of its sessions wrote for the user is the task's. The session that holds the task now

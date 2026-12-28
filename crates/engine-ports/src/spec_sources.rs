@@ -1,4 +1,4 @@
-// implements: task-flow
+// implements: spec-proposals
 //! What Alondra reads of the files an agent names by their `source` in a task's worktree, once, when
 //! the call arrives: a text into `text`, a mockup into the copy Alondra keeps.
 use crate::spec_worktrees::SpecWorktrees;

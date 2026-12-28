@@ -83,7 +83,7 @@ fn one_turn(early: &str, updates: &[Value]) -> String {
     lines.iter().map(Value::to_string).collect::<Vec<_>>().join("\n")
 }
 
-// spec: antigravity/turns/updates-of-another-session-ignored [unit]
+// spec: antigravity-turns/turns/updates-of-another-session-ignored [unit]
 #[test]
 fn updates_of_another_session_reach_no_fact_of_the_task() {
     let update = |text: &str| serde_json::json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text}});

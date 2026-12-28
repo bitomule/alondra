@@ -1,6 +1,6 @@
 +++
 title = "A task whose delivery is merged is done or has a wait the user can see"
-component = "task-flow"
+component = "merged-delivery"
 +++
 
 ## Context

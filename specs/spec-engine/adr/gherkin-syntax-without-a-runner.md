@@ -1,6 +1,6 @@
 +++
 title = "Specs use Gherkin syntax and tests declare their scenario"
-component = "spec-engine"
+component = "spec-engine-features"
 +++
 
 ## Context

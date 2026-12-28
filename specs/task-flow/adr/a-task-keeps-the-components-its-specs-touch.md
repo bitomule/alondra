@@ -1,6 +1,6 @@
 +++
 title = "A task keeps the boundary and the other specs of each component its specs touch"
-component = "task-flow"
+component = "kept-components"
 +++
 
 ## Context

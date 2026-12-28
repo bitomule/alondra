@@ -1,4 +1,4 @@
-@spec:task-flow.finished-checks
+@spec:finished-checks.finished-checks
 @decision:a-task-never-stands-still-with-nobody-on-it
 Feature: The node is told when the checks of its pull request finish
   When the checks of an open pull request a task registered and has not presented to the user finish,

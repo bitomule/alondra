@@ -1,6 +1,6 @@
 +++
 title = "A delivery answers for the ledger of its commit, whoever recorded each result"
-component = "task-flow"
+component = "probata-delivery"
 supersedes = "validations-carry-over-to-a-continuation"
 +++
 

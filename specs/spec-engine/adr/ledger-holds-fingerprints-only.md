@@ -1,6 +1,6 @@
 +++
 title = "The ledger holds fingerprints and verdicts, one small file each"
-component = "spec-engine"
+component = "spec-engine-ledger"
 +++
 
 ## Context

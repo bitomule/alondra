@@ -1,6 +1,6 @@
 +++
 title = "A project turns specs on in one committed TOML file"
-component = "spec-engine"
+component = "spec-engine-settings"
 +++
 
 ## Context

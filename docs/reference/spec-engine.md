@@ -4,7 +4,7 @@ What the spec engine is for and how its pieces fit, in plain words. The specs un
 `specs/spec-engine/` are the source of truth; where this page disagrees with one, the spec wins.
 
 ## Specs, and the tests that say which scenario they verify
-<!-- section: spec-engine.specs-and-tests explains: spec-engine.feature-format, spec-engine.parts, spec-engine.scenario-ids, spec-engine.markers, decision:gherkin-syntax-without-a-runner, decision:own-gherkin-reader -->
+<!-- section: spec-engine.specs-and-tests explains: spec-engine-features.feature-format, spec-engine-links.parts, spec-engine-links.scenario-ids, spec-engine-links.markers, decision:gherkin-syntax-without-a-runner, decision:own-gherkin-reader -->
 
 A spec is one `.feature` file that describes one behaviour as a list of scenarios. Each scenario
 has an identifier of its own, so you can reword its title as often as you like and nothing that
@@ -29,7 +29,7 @@ how its tests run. The boundary only draws the line. Everything a new implementa
 scenario with a test, like any other behaviour.
 
 ## Knowing what is validated
-<!-- section: spec-engine.validation explains: spec-engine.fingerprints, spec-engine.ledger, spec-engine.validation, spec-engine.run-plan, decision:engine-reads-through-its-caller, decision:ledger-holds-fingerprints-only, decision:engine-never-runs-anything, decision:suite-level-pass -->
+<!-- section: spec-engine-validation.validation explains: spec-engine-fingerprints.fingerprints, spec-engine-ledger.ledger, spec-engine-validation.validation, spec-engine-validation.run-plan, decision:engine-reads-through-its-caller, decision:ledger-holds-fingerprints-only, decision:engine-never-runs-anything, decision:suite-level-pass -->
 
 Every validation is stored with a fingerprint of what it looked at. When any of that changes, the
 validation is stale and has to be done again; when nothing it looked at changes, it stays valid.
@@ -55,7 +55,7 @@ A pattern or a segment with no star is compared as a whole, not letter by letter
 repository of thousands of files is matched against every pattern of every component.
 
 ## Entries that remember, and branches that join
-<!-- section: spec-engine.ledger-merge-overview explains: spec-engine.ledger, spec-engine.ledger-format, spec-engine.ledger-merge, spec-cli.merge-driver, decision:ledger-entries-keep-recent-fingerprints -->
+<!-- section: spec-engine-ledger-merge.ledger-merge-overview explains: spec-engine-ledger.ledger, spec-engine-ledger.ledger-format, spec-engine-ledger-merge.ledger-merge, spec-cli.merge-driver, decision:ledger-entries-keep-recent-fingerprints -->
 
 How much an entry remembers depends on the ledger format the project declares in
 `alondra.toml`. With format 2, a ledger entry remembers the last 8 states it was validated at,
@@ -88,7 +88,7 @@ error names the file and says how to repair it by hand: write each of those head
 brackets. Nothing was lost in such a file.
 
 ## Settings, decisions and this reference
-<!-- section: spec-engine.documents explains: spec-engine.settings, spec-engine.decisions, spec-engine.reference, spec-engine.packet, decision:settings-in-one-committed-file, decision:three-levels-only-specs-rule -->
+<!-- section: spec-engine.documents explains: spec-engine-settings.settings, spec-engine-documents.decisions, spec-engine-documents.reference, spec-engine-settings.packet, decision:settings-in-one-committed-file, decision:three-levels-only-specs-rule -->
 
 A project turns all of this on in `alondra.toml`. Without that file nothing changes.
 

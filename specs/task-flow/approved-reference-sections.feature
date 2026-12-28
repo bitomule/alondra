@@ -1,4 +1,4 @@
-@spec:task-flow.approved-reference-sections
+@spec:approved-specs.approved-reference-sections
 @decision:an-approved-spec-change-is-compared-by-its-lines
 Feature: An approved spec file is compared by the change the task makes to it
   A task that approves a change to a spec file approves that change, not the rest of the file

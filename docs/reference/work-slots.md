@@ -23,7 +23,7 @@ command waits.
 The gate, the task list header and the working section of the task list share this one count.
 
 ## A task keeps its slot
-<!-- section: task-flow.kept-slot-overview explains: task-flow.kept-slot, decision:a-task-keeps-its-slot-until-it-ends-or-waits-for-a-task -->
+<!-- section: kept-slot.kept-slot-overview explains: kept-slot.kept-slot, decision:a-task-keeps-its-slot-until-it-ends-or-waits-for-a-task -->
 
 A task that got a slot owns it until it ends or waits for another task.
 

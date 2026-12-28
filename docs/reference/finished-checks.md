@@ -5,7 +5,7 @@ taking ends. The specs under `specs/task-flow/` are the source of truth; where t
 with one, the spec wins.
 
 ## When the checks of a pull request finish
-<!-- section: task-flow.finished-checks-overview explains: task-flow.finished-checks, decision:a-task-never-stands-still-with-nobody-on-it -->
+<!-- section: finished-checks.finished-checks-overview explains: finished-checks.finished-checks, decision:a-task-never-stands-still-with-nobody-on-it -->
 
 Alondra follows the running checks of every open pull request until they finish. When those of a pull
 request the task has not presented yet finish, its node is told once: which ones failed, to fix them,
@@ -26,7 +26,7 @@ a new commit, checks that pass or the delivery. While a command of the task runs
 command, as always.
 
 ## A step of Alondra always has someone taking it
-<!-- section: task-flow.alondra-step-overview explains: task-flow.alondra-step, decision:a-task-never-stands-still-with-nobody-on-it -->
+<!-- section: finished-checks.alondra-step-overview explains: finished-checks.alondra-step, decision:a-task-never-stands-still-with-nobody-on-it -->
 
 Between turns Alondra takes short steps for a task: it starts a host, hands it an input, changes its
 agent, writes its approved specs, answers it or merges its work. A task reads that only while the step

@@ -253,7 +253,7 @@ to the point, with its labels in the user's language.
   shows it first, so the plan starts after it and does not repeat it.
 
 ## The tools
-<!-- implements: task-flow/spec-decision-wait/rules-never-ask-to-record-the-wait -->
+<!-- implements: spec-decisions/spec-decision-wait/rules-never-ask-to-record-the-wait -->
 
 - `ask`: a decision for the user (`recipient` kind `user`), or a real question for the
   orchestrator (kind `orchestrator`). One decision per card, 2 to 8 options whose `description`
@@ -697,7 +697,7 @@ never a background loop of measurements and never load the machine to move a num
 repository's own instructions may say more.
 
 ## Waiting for another task
-<!-- implements: task-flow/task-wait/rules-name-the-domain-wait -->
+<!-- implements: task-waits/task-wait/rules-name-the-domain-wait -->
 
 When you cannot go on until other tasks end, call `wait_for_tasks` with your `task_id`
 and `tasks`, the other tasks' ids. End your turn if the response says any remain open;
@@ -770,7 +770,7 @@ on with your plan.
 
 ## One task at a time
 <!-- implements: spec-cli/run-component/guides-run-pending-once -->
-<!-- implements: task-flow/suites-before-validation/rules-say-it -->
+<!-- implements: specs-without-stages/suites-before-validation/rules-say-it -->
 
 You work on one task for your whole life: Alondra closes this session with it.
 

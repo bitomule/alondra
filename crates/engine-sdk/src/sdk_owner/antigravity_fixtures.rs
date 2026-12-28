@@ -1,4 +1,4 @@
-// implements: antigravity
+// implements: antigravity-nodes
 //! Antigravity nodes as the tests here configure them: the release's Antigravity host, with the
 //! fake `agy` of the host's own tests run by the pinned Node in place of Antigravity CLI.
 use super::*;

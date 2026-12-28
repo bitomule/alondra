@@ -3,7 +3,7 @@
 What keeps a round of validation from being spent on something the implementer could see alone.
 
 ## Suites pass before a validator starts
-<!-- section: task-flow.suites-before-validation-overview explains: task-flow.suites-before-validation, decision:suites-pass-before-validation -->
+<!-- section: specs-without-stages.suites-before-validation-overview explains: specs-without-stages.suites-before-validation, decision:suites-pass-before-validation -->
 
 A validator is a new agent that runs every suite and judges every scenario, so a round costs
 more than running the suites. Before asking for validation, the implementer calls "spec_run"
@@ -16,7 +16,7 @@ them. Alondra never runs a suite itself. A suite whose pass holds at its fingerp
 is not listed again: the validator judges the judgments the spec engine still lists.
 
 ## The repository's own check of its specs
-<!-- section: spec-engine.repository-check-overview explains: spec-engine.repository-check -->
+<!-- section: spec-engine-ledger-merge.repository-check-overview explains: spec-engine-ledger-merge.repository-check -->
 
 One test of "bazelisk test //..." loads the repository's specs with the branch's engine. It used
 to fail while any judgment was missing, so the whole suite could never pass before a validator had
@@ -27,7 +27,7 @@ file. Judgments not recorded yet are left to the delivery,
 which refuses a commit without them.
 
 ## A scenario that fails twice
-<!-- section: task-flow.repeated-failure-overview explains: task-flow.repeated-failure, stage-handover.repeated-failure, decision:a-scenario-failing-twice-needs-a-spec-change-or-an-answer -->
+<!-- section: validation-verdicts.repeated-failure-overview explains: validation-verdicts.repeated-failure, stage-handover.repeated-failure, decision:a-scenario-failing-twice-needs-a-spec-change-or-an-answer -->
 
 When a validator finds the same scenario unmet in two rounds, the scenario usually asks for
 something a rule of the repository forbids, such as a test that may not start a program. A third
@@ -38,7 +38,7 @@ implementer whose work came back says this, and says to ask as soon as a scenari
 rule of the repository.
 
 ## The ledger follows the project's format
-<!-- section: spec-engine.ledger-format-overview explains: spec-engine.ledger-format, spec-cli.declared-format, decision:project-format-sets-the-ledger-format -->
+<!-- section: spec-engine-ledger.ledger-format-overview explains: spec-engine-ledger.ledger-format, spec-cli.declared-format, decision:project-format-sets-the-ledger-format -->
 
 The "format" number in "alondra.toml" says which ledger the branch's own engine reads, and the spec
 commands write that one: one fingerprint per entry for format 1, the last 8 for format 2. A newer

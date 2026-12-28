@@ -1,6 +1,6 @@
 +++
 title = "A task that continues another owns its open pull requests from its creation"
-component = "task-flow"
+component = "task-ownership"
 +++
 
 ## Context

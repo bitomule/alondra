@@ -1,4 +1,4 @@
-@spec:antigravity.usage
+@spec:antigravity-usage.usage
 @decision:antigravity-quota-holds-its-group
 Feature: The usage of an Antigravity account
   Alondra reads an account's usage by asking agy itself for its "/usage"

@@ -1,6 +1,6 @@
 +++
 title = "Removing an Antigravity key stops its running nodes; replacing it applies when their turn ends"
-component = "antigravity"
+component = "antigravity-keys"
 +++
 
 ## Context

@@ -1622,7 +1622,7 @@ pub mod tests {
         Some(ChecksRun::Finished { failed: names(failed), optional: names(optional) })
     }
 
-    // spec: task-flow/finished-checks/each-finish-told-once [unit]
+    // spec: finished-checks/finished-checks/each-finish-told-once [unit]
     #[tokio::test]
     async fn the_watcher_records_each_end_of_the_checks_once() {
         let (_fixture, domain) = open("checks-once");
@@ -1644,7 +1644,7 @@ pub mod tests {
         }
     }
 
-    // spec: task-flow/finished-checks/optional-failure-delivers [unit]
+    // spec: finished-checks/finished-checks/optional-failure-delivers [unit]
     #[tokio::test]
     async fn a_failed_check_the_base_does_not_require_is_recorded_as_optional() {
         let (_fixture, domain) = open("checks-optional");
@@ -1657,7 +1657,7 @@ pub mod tests {
         assert_eq!(recorded(&domain), ended(&["test"], &["coverage"]));
     }
 
-    // spec: task-flow/finished-checks/failed-checks-wake-the-node [unit]
+    // spec: finished-checks/finished-checks/failed-checks-wake-the-node [unit]
     #[tokio::test]
     async fn failed_checks_wait_for_github_to_say_which_are_required_only_while_it_limits_the_calls() {
         let (_fixture, domain) = open("checks-limited");
@@ -1673,7 +1673,7 @@ pub mod tests {
         assert_eq!(recorded(&domain), ended(&["lint"], &[]), "with no answer every failed check counts");
     }
 
-    // spec: task-flow/finished-checks/restart-neither-loses-nor-repeats [unit]
+    // spec: finished-checks/finished-checks/restart-neither-loses-nor-repeats [unit]
     #[tokio::test]
     async fn checks_that_finished_while_alondra_was_stopped_are_recorded_on_its_first_read() {
         let (fixture, domain) = open("checks-restart");

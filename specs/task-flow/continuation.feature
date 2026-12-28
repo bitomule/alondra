@@ -1,6 +1,6 @@
-@spec:task-flow.continuation
+@spec:task-ownership.continuation
 @decision:a-continuation-owns-the-open-pull-requests
-@decision:a-delivery-answers-for-the-ledger-of-its-commit
+@decision:probata-delivery/a-delivery-answers-for-the-ledger-of-its-commit
 Feature: A task that continues another takes over its work
   A task the orchestrator creates to continue another takes the original's open
   worktrees, its checklist and its open pull requests in the same step. From then on the

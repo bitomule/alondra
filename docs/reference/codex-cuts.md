@@ -3,7 +3,7 @@
 What Alondra does when Codex ends a task's turn and nobody asked it to.
 
 ## A turn Codex cut by itself
-<!-- section: task-flow.codex-cut-overview explains: task-flow.codex-cut, decision:a-cut-codex-turn-goes-on-by-its-cause -->
+<!-- section: codex-cut.codex-cut-overview explains: codex-cut.codex-cut, decision:a-cut-codex-turn-goes-on-by-its-cause -->
 
 Codex can end a turn that neither the user nor Alondra interrupted. Alondra looks at the events
 Codex sent to know why, and acts on the cause.

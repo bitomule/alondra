@@ -1,7 +1,7 @@
 # What a running task waits for
 
 ## Every running task says what it does
-<!-- section: task-flow.declared-wait-overview explains: task-flow.declared-wait, decision:a-running-task-always-says-what-it-waits-for -->
+<!-- section: running-reason.declared-wait-overview explains: running-reason.declared-wait, decision:a-running-task-always-says-what-it-waits-for -->
 
 A task in progress reads as running together with one reason. Either its node works, its own
 commands run (run_command), or the task waits for room on the disk, for free memory, for its turn in
@@ -21,7 +21,7 @@ The reason is stored with the task and reaches the command line, the TUI and the
 row of the read index. A row stored before the reason existed reads the reason its lifecycle gives.
 
 ## A message for a task that waits
-<!-- section: task-flow.held-input-overview explains: task-flow.held-input -->
+<!-- section: running-reason.held-input-overview explains: running-reason.held-input -->
 
 A message told to a waiting task is kept and handed exactly once, first, on its next turn. While the
 admission gate holds the turn for the disk, memory or a slot, no host starts for the task: the host

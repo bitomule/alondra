@@ -1,6 +1,6 @@
 +++
 title = "A running task always says what it is doing or what it waits for"
-component = "task-flow"
+component = "running-reason"
 +++
 
 ## Context

@@ -15,7 +15,7 @@ Feature: What the engine promises to the code around it
 
   @id:uses-no-other-crate-of-the-workspace @unit
   Scenario: The engine stands alone
-    Given "crates/spec-engine/Cargo.toml"
+    Given "crates/spec-engine/Cargo.toml", the manifest of "spec-engine" and of its parts: [[spec-engine-coverage/coverage]], [[spec-engine-documents/decisions]], [[spec-engine-features/feature-format]], [[spec-engine-fingerprints/fingerprints]], [[spec-engine-ledger/ledger]], [[spec-engine-ledger-merge/ledger-merge]], [[spec-engine-links/scenario-ids]], [[spec-engine-lint/lint]], [[spec-engine-settings/settings]], [[spec-engine-validation/validation]]
     When its dependencies are listed
     Then they are exactly "quick-xml", "serde", "serde_json", "sha2" and "toml", and none is a crate of this workspace
 

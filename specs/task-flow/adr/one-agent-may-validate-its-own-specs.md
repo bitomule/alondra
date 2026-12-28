@@ -1,6 +1,6 @@
 +++
 title = "A task without stages proposes and validates its own specs"
-component = "task-flow"
+component = "specs-without-stages"
 +++
 
 ## Context
