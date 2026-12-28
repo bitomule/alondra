@@ -83,13 +83,13 @@ const SPEC_WORKTREE: &str = "Another worktree registered for the task; without i
 
 /// The files of a change of specs, whole.
 fn spec_files_schema(text: &str) -> Value {
-    json!({"type":"array","maxItems":MAX_SPEC_FILES,"items":{"type":"object","properties":{"path":{"type":"string","description":"Relative to the repository root, e.g. specs/billing/refunds.feature"},"text":{"type":"string","description":text},"source":{"type":"string","description":"Instead of text: a file of your worktree, relative to its root, that Alondra reads once, when you call. The new text of the file, or for a mockup (.png, .jpg or .jpeg) a PNG or JPEG of at most 2 MB. It need not be at the file's path nor committed"}},"required":["path"],"additionalProperties":false}})
+    json!({"type":"array","maxItems":MAX_SPEC_FILES,"items":{"type":"object","properties":{"path":{"type":"string","description":"Relative to the repository root, e.g. specs/billing/refunds.feature"},"text":{"type":"string","description":text},"source":{"type":"string","description":"Instead of text: a file of your worktree, relative to its root, committed or not. The new text of the file, or for a mockup a PNG or JPEG of at most 2 MB"}},"required":["path"],"additionalProperties":false}})
 }
 
 /// The summary a final result opens with.
 fn result_summary_schema(user: &str) -> Value {
     let mut schema = summary_schema();
-    schema["description"] = json!(format!("What {user} reads first: what changes for them, why, and the most visual block that fits. content follows it without repeating it. A final result without it is refused with summary_required; a progress notice or one with nothing_to_review needs none"));
+    schema["description"] = json!(format!("What {user} reads first: what changes for them, why, and the most visual block that fits; content does not repeat it. Required in a final result, except with nothing_to_review"));
     schema
 }
 
@@ -98,23 +98,23 @@ fn result_summary_schema(user: &str) -> Value {
 fn summary_schema() -> Value {
     json!({
         "type":"object",
-        "description":"What the change means for a person, in the user's language and plain words. Alondra checks its shape and limits and never reads its words.",
+        "description":"What the change means for a person, in the user's language and plain words",
         "properties":{
-            "headline":{"type":"string","maxLength":120,"description":"One line of what changes, e.g. Alondra reads GitHub more often when many pull requests are open"},
+            "headline":{"type":"string","maxLength":120,"description":"One line of what changes"},
             "why":{"type":"string","maxLength":400,"description":"Why, in one or two sentences"},
             "technical":{"type":"string","maxLength":160,"description":"Optional, one line: only what is technical"},
-            "language":{"type":"string","enum":["en","es"],"description":"The language you wrote it in: the user's"},
-            "blocks":{"type":"array","minItems":1,"maxItems":6,"description":"What shows the change, in reading order. Choose by what it is: a process with decisions in a mermaid flowchart; who talks to whom, in order, in a mermaid sequenceDiagram; states in a mermaid stateDiagram; what changes case by case in before_after; options or criteria in table; a screen in image; text only when nothing else fits","items":{"type":"object","properties":{
+            "language":{"type":"string","enum":["en","es"],"description":"The user's"},
+            "blocks":{"type":"array","minItems":1,"maxItems":6,"description":"What shows the change, in reading order. Choose the kind by what you show; text only when nothing else fits","items":{"type":"object","properties":{
                 "kind":{"type":"string","enum":["before_after","table","mermaid","image","text"]},
-                "rows":{"type":"array","description":"before_after: 1 to 8 objects {case, before, after}; table: up to 12 arrays with one cell per column","anyOf":[
+                "rows":{"type":"array","description":"before_after, what changes case by case: 1 to 8 objects; table, options or criteria: up to 12 arrays, one cell per column","anyOf":[
                     {"type":"array","items":{"type":"object","properties":{"case":{"type":"string"},"before":{"type":"string"},"after":{"type":"string"}},"required":["case","before","after"],"additionalProperties":false}},
                     {"type":"array","items":{"type":"array","items":{"type":"string"}}}
                 ]},
                 "columns":{"type":"array","description":"table: 2 to 4 column names","items":{"type":"string"}},
-                "mermaid":{"type":"string","description":"mermaid: up to 4000 characters, a flowchart, graph, sequenceDiagram, stateDiagram, stateDiagram-v2 or classDiagram"},
-                "source":{"type":"string","description":"image: a PNG or JPEG of at most 2 MB in your worktree, relative to its root, that Alondra keeps"},
-                "alt":{"type":"string","description":"image: what it shows, in a few words"},
-                "text":{"type":"string","maxLength":600,"description":"text: a short paragraph"}
+                "mermaid":{"type":"string","description":"Up to 4000 characters: flowchart or graph, a process with decisions; sequenceDiagram, who talks to whom in order; stateDiagram or stateDiagram-v2, states; classDiagram"},
+                "source":{"type":"string","description":"image, a screen: a PNG or JPEG of at most 2 MB, its path from your worktree's root"},
+                "alt":{"type":"string","description":"What the image shows"},
+                "text":{"type":"string","maxLength":600,"description":"A short paragraph"}
             },"required":["kind"],"additionalProperties":false}}
         },
         "required":["headline","why","language","blocks"],
@@ -278,11 +278,11 @@ fn questions_schema(options: &Value) -> Value {
 }
 
 fn files_schema() -> Value {
-    json!({"type":"array","items":{"type":"string"},"description":"Markdown files of your worktree the user reads beside the card, each a path relative to your worktree ending in .md (like docs/design.md). Alondra reads each one and shows it as a document of the card; a listed file that cannot be read refuses the card. Only these files are shown: a path you mention in need, why, content or plan is never read"})
+    json!({"type":"array","items":{"type":"string"},"description":"Markdown files (.md) the user reads beside the card as its documents, each a path relative to your worktree. One that cannot be read refuses the card. Only these files are shown: a path you mention in need, why, content or plan is never read"})
 }
 
 fn content_schema() -> Value {
-    json!({"type":"object","description":"The long part of the card, shown only in its detail: the document, diff, command, report, steps, options, diagnosis or attachments. It holds the whole thing being decided, never a summary of it. Put anything longer than a sentence here, never in why. A separate document (a plan, a design, a spec) is never pasted here: list its Markdown path in files, which the card shows as a document of its own, or send it as an Alondra document. Use steps for an ordered list and report for prose; the plan kind belongs to a plan Claude Code holds for approval, never to a card you send","properties":{
+    json!({"type":"object","description":"The long part of the card, shown only in its detail. It holds the whole thing being decided, never a summary of it. Put anything longer than a sentence here, never in why. A separate document (a plan, a design, a spec) is never pasted here: list its Markdown path in files, or send it as an Alondra document. Use steps for an ordered list and report for prose; the plan kind belongs to a plan Claude Code holds for approval, never to a card you send","properties":{
         "kind":{"type":"string","enum":["document","diff","command","report","steps","options","diagnosis","attachments"]},
         "summary":{"type":"string","maxLength":alondra_domain_model::CardSpec::SUMMARY_MAX,"pattern":r"^[^\r\n]*$","description":"Optional one-line label such as \"6 files · +120 −40\"; Alondra computes one when you leave it out"},
         "body":{"type":"string","minLength":1,"description":"Complete content only; do not repeat title as the first heading"}
@@ -309,15 +309,15 @@ fn checklist_schema() -> Value {
 }
 
 fn need_schema() -> Value {
-    json!({"type":"string","minLength":1,"maxLength":alondra_domain_model::CardSpec::NEED_MAX,"pattern":r"^[^\r\n]+$","description":"What you need from the reader, in the imperative and on one line (at most 90 characters). Clear on its own: the work or the decision itself, never process steps Alondra takes (merging, authorizing, retrying) or internal ids"})
+    json!({"type":"string","minLength":1,"maxLength":alondra_domain_model::CardSpec::NEED_MAX,"pattern":r"^[^\r\n]+$","description":"What you need from the reader, in the imperative and on one line. Clear on its own: the work or the decision itself, never process steps Alondra takes (merging, authorizing, retrying) or internal ids"})
 }
 
 fn why_schema() -> Value {
-    json!({"type":"string","maxLength":alondra_domain_model::CardSpec::WHY_MAX,"description":"Why, and whom it holds back, in one or two sentences (at most 240 characters). Name tasks and PRs by their title or number, never by an internal id such as t-foo. Long text goes in content, never here"})
+    json!({"type":"string","maxLength":alondra_domain_model::CardSpec::WHY_MAX,"description":"Why, and whom it holds back, in one or two sentences. Name tasks and PRs by their title or number, never by an internal id such as t-foo. Long text goes in content, never here"})
 }
 
 fn language_schema() -> Value {
-    json!({"type":"string","enum":["en","es"],"description":"The language the text of this card is written in. It must be the user's language, the one the instructions name: Alondra refuses a card that declares another one, and you rewrite it in the user's language and send it again"})
+    json!({"type":"string","enum":["en","es"],"description":"The language this card is written in: the user's, which the instructions name. A card that declares another is refused: rewrite its text in the user's and send it again"})
 }
 
 fn replaces_schema() -> Value {
@@ -402,7 +402,7 @@ fn card_tools(user: &str, interaction: &Value, node: bool) -> Vec<Value> {
         tools.push(domain_tool(
             "present_result",
             &format!("Finishing is always present_result, never an ask. Use is_final true for final review, false for progress. A final pull_request target takes all open registered PRs, or none stacked above the commit in head; Alondra merges them. A final result needs summary and content: the report written out in its body, never a path or a pasted document: {user} cannot open files from the app. Say what the result means for {user} in plain words, never script names, task ids or internal steps. Commit and push first; answer or withdraw pending cards. Ask any open choices before delivering: acceptance does not answer them. Prove all approved checklist points with evidence. With an open PR and declared post_merge_work, omitted points remain pending; prove every point after merge before ending that work or cleanup_done. {rule}"),
-            json!({"task_id":{"type":"string"},"interaction_id":interaction["interaction_id"],"need":{"type":"string","description":"Leave it out: Alondra writes what the user does with a result from its kind (review the result, review the plan, read the update) and ignores what you send. A decision is an ask, never a result"},"why":why_schema(),"summary":result_summary_schema(user),"content":content_schema(),"targets":target,"is_final":{"type":"boolean"},"language":language_schema(),"nothing_to_review":{"type":"boolean","description":"With is_final true and only text targets: the work found nothing for the user to look at (a scheduled check with nothing open, nothing changed). The task closes in silence, without a card"},"checklist":checklist_schema(),"plan":{"type":"string","description":"Only on a final result without a pull request whose research concludes that something should be built: that plan, in Markdown, with one checklist line (- [ ] ...) per thing the implementation will deliver, and the report in content. title names the plan subject; plan holds only its content, never an opening heading repeating title. The result is then a plan card: the user reads the plan, opens the report as a document beside it, and presses Approve, which creates the tasks that build exactly this plan, or Request changes; its need asks to approve the plan, never to read the report or decide whether to build. Ask every decision the plan leaves open with ask before, never inside the plan. A research that proposes nothing to build leaves plan out: its report alone is marked Seen and creates nothing. Never put a plan only inside the report; a plan the user asked you for in your own task goes through ExitPlanMode instead"},"body":interaction["body"],"files":files_schema(),"attachments":attachments}),
+            json!({"task_id":{"type":"string"},"interaction_id":interaction["interaction_id"],"need":{"type":"string","description":"Leave it out: Alondra writes it and ignores yours. A decision is an ask, never a result"},"why":why_schema(),"summary":result_summary_schema(user),"content":content_schema(),"targets":target,"is_final":{"type":"boolean"},"language":language_schema(),"nothing_to_review":{"type":"boolean","description":"With is_final true and only text targets: the work found nothing for the user to look at (a scheduled check with nothing open, nothing changed). The task closes in silence, without a card"},"checklist":checklist_schema(),"plan":{"type":"string","description":"Only on a final result without a pull request whose research concludes that something should be built: that plan, in Markdown, with one checklist line (- [ ] ...) per thing the implementation will deliver, and the report in content. title names the plan subject; plan holds only its content, never an opening heading repeating title. The result is then a plan card: the user reads the plan, with the report beside it, and presses Approve, which creates the tasks that build exactly this plan, or Request changes. Ask every decision the plan leaves open with ask before, never inside the plan. A research that proposes nothing to build leaves plan out: its report alone is marked Seen and creates nothing. Never put a plan only inside the report; a plan the user asked you for in your own task goes through ExitPlanMode instead"},"body":interaction["body"],"files":files_schema(),"attachments":attachments}),
             &["task_id", "interaction_id", "targets", "is_final", "language"],
         ));
     }

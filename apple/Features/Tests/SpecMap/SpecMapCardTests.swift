@@ -56,7 +56,7 @@ final class SpecMapCardTests: XCTestCase {
     private func opensOnTheSummary(_ reader: SpecMapReader) throws -> Bool {
         let map = try XCTUnwrap(reader.specs?.map)
         guard case .text(let text, _)? = map.content(of: try XCTUnwrap(map.summaryNode)).blocks.first else { return false }
-        return text.hasPrefix("**A customer can get part of an order back**")
+        return text.hasPrefix("*The agent's explanation, not taken from the specs*\n\n**A customer can get part of an order back**")
     }
 
     func testSeeTheSpecsGoesBackToTheSelectedNodeWhereverTheReaderWas() async throws {
