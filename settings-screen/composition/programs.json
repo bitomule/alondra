@@ -2,14 +2,19 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "4a13cd2859371e1d8229ed5401b3aaf8",
+      "fingerprint": "4987f5a041dbb3dde53b8fc2685dd21b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "settings-screen/programs/each-state-of-a-program",
-          "digest": "9d9c1d4656f72d4b7979c04f40a1bd16d6f22acfdeb652abfea475a77f78a334"
+          "digest": "c83757f8470855806d9ca2a7b1954a6822e322485116bd5f306abe7a64567e4f"
+        },
+        {
+          "role": "child",
+          "id": "settings-screen/programs/each-step-arrives",
+          "digest": "b379ee56cc04c0f31727c03148b25182a0e0f6b944650775a39f6e5a1db436ef"
         },
         {
           "role": "child",
@@ -19,12 +24,22 @@
         {
           "role": "child",
           "id": "settings-screen/programs/instant-answer",
-          "digest": "3c43c23cbcc336905c6691fabb50a71764a4fdf797cd30dc1cfe35fe40da13cc"
+          "digest": "e01144871ad525b77896f9fe0380d5957993318cbd4a08c4e4f1a6e3bee737e8"
         },
         {
           "role": "child",
           "id": "settings-screen/programs/looks-right-everywhere",
-          "digest": "1bbe277dee89711666458578f3b7f1b466f83f6fcace3f0ed01ecb70f993ceb1"
+          "digest": "1d03273b094281f768d0f7a2c96842e2eed39d6c939031ee4ace5b5a2a142505"
+        },
+        {
+          "role": "child",
+          "id": "settings-screen/programs/only-the-row-tells-it",
+          "digest": "16dfba353d40301a92d07c6eb1c7ea757dfa8c2b50073078e645d1f420f33776"
+        },
+        {
+          "role": "child",
+          "id": "settings-screen/programs/reading-that-fails",
+          "digest": "78e6e926747590c99c3187f1c1fe0f0d1e085dbbcbecf3134d79b89bcfd75e17"
         },
         {
           "role": "child",
@@ -42,6 +57,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "4a13cd2859371e1d8229ed5401b3aaf8",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
