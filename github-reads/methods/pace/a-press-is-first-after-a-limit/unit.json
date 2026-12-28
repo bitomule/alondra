@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "1222c00f12cdc3fbff8ea534f8b97e1e",
+      "fingerprint": "23e5f132bff6201a87de710d9c046b03",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/draw.rs",
-          "digest": "782d58bc88fa2e70d43160691ac29314"
+          "digest": "228165c8afbee3dbb44ac667c63ab6b3"
         },
         {
           "role": "implementation",
@@ -74,12 +74,12 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/client_routes.rs",
-          "digest": "04f47ad6784501be367123adf6ff72d8"
+          "digest": "1f587a378eb2bebe0af6420ae62d9837"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/client_routes/pr_details.rs",
-          "digest": "d1d0649acd1943732b57df06f47e3587"
+          "digest": "2f04355be39cc78a6d521c8c81d4d73c"
         },
         {
           "role": "implementation",
@@ -89,17 +89,17 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/components.rs",
-          "digest": "34d53b8c8e54d01f92d19a01950a4e05"
+          "digest": "49fbfc74a03f4d8ff300bcdcb898da57"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/feed.rs",
-          "digest": "db30d7f05e4c0c131353d1f68c91be4e"
+          "digest": "d6bee7de88cba9e93881740159245fb5"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/live.rs",
-          "digest": "1933bf511cbdb12c0c6f030bb031b57c"
+          "digest": "67cdbd59f20ef2c820849b357e36c8bd"
         },
         {
           "role": "implementation",
@@ -272,6 +272,11 @@
           "digest": "f9bea4c0b32d2cfe4d07fcc7cec245f1"
         }
       ]
+    },
+    {
+      "fingerprint": "1222c00f12cdc3fbff8ea534f8b97e1e",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "937ff11cabe1ae9d19933523b80c1560",
