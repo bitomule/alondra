@@ -2,111 +2,116 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6ffae06728307bbfaacf860d7e2aac0f",
+      "fingerprint": "944995493fd96880cb79710dfae1ef4d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "task-specs-screen/edits-on-the-map/add-inside",
-          "digest": "f64ee2736bab897336c2afcc24f80f5081fef4f88a55a82b2d300ba600d9d182"
+          "digest": "932f34c7b88f16715d38367a38513d8ef5daa7fd5ccbb2b34b1b8032ccd0345e"
         },
         {
           "role": "child",
           "id": "task-specs-screen/edits-on-the-map/apply-asks-what-happens",
-          "digest": "e10dd71767ff9e4499ad2be97a12bba87ad194eed6952f49768c1407eccd32e6"
+          "digest": "60e1895a37ac7085133dd4817d077e27682cbd48f373f3562c239a15c9c5829c"
         },
         {
           "role": "child",
           "id": "task-specs-screen/edits-on-the-map/apply-disabled",
-          "digest": "38ffdf2134ee4287238b318c8b94eae056b23089b65d0f8d92948b478b3e138f"
+          "digest": "9d0aeb677c01a3857bb00c960068531b0b6b66d1913786542e0b09d567386dfe"
         },
         {
           "role": "child",
           "id": "task-specs-screen/edits-on-the-map/approve-disabled",
-          "digest": "a49b368e2ea143eee0ec3583722f62cf54de4a38584434833bb70055d194aa20"
+          "digest": "77b5d73fa87243eb7ad1f3415b09af8e44ef85ff47004f08d2b4f4a0c58c310b"
         },
         {
           "role": "child",
           "id": "task-specs-screen/edits-on-the-map/commands-keep-the-text",
-          "digest": "37f5d8b9551653105a3099f0dbff91d8c1976b208d2f10a99aa4e12f83c17b84"
+          "digest": "7cb7378ed5fa1faef78e597f9e4a39bed33833ed033a5512c3a1d67b7fa53e95"
         },
         {
           "role": "child",
           "id": "task-specs-screen/edits-on-the-map/decision-replaced",
-          "digest": "d4b856a249515d05fa315b84e8ff519305ac999d194b85401bb624a1ccf13d3b"
+          "digest": "966ee733956df6cabaa54afcd7064cdfd40a988f3dae583c81155c63735ad775"
         },
         {
           "role": "child",
           "id": "task-specs-screen/edits-on-the-map/delivery-asks-first",
-          "digest": "70ad3512b676e71e9272d4fdaf93ec56d6f113c05909c928a0e420e527ef68ef"
+          "digest": "23ed07486434148d39a616a98025a15bdbd2ab763779e580f5fa64c39f97916d"
         },
         {
           "role": "child",
           "id": "task-specs-screen/edits-on-the-map/delivery-with-requested-changes-too",
-          "digest": "3a106723c1dbef40f528f7713a1db427d3c6f9d947af6626619eed93c76d67be"
+          "digest": "d7a6c36bb7665ef19d3fabf5a3ac7398329da9342040bfbd140983e807de108c"
         },
         {
           "role": "child",
           "id": "task-specs-screen/edits-on-the-map/discard-asks",
-          "digest": "6475a17b41b5702b3525ceda47c28bb4fcc62178a8de01f3325ac54edc096329"
+          "digest": "2967ac135848cde13b14d4d292384b9b481675c6b7ee598f18e451e65a092509"
         },
         {
           "role": "child",
           "id": "task-specs-screen/edits-on-the-map/edit-a-node",
-          "digest": "4cf68995b42415133f1514eea4713221a5641e41bbbee38a78f77031a4d18832"
+          "digest": "b03a6b1356322c1a24ad9d2ce1afd33b705ad7e94c02e16f10cb242c2574d714"
         },
         {
           "role": "child",
           "id": "task-specs-screen/edits-on-the-map/edited-by-the-user",
-          "digest": "0b63ac101a0eec94bcc52d2fba6b37d3be6844bedc2c8247957a63a98f500a9d"
+          "digest": "cbbeda340b8c5244ef8c168b0849bdcff6fa3248cf9052253734c6831c0c3dcd"
         },
         {
           "role": "child",
           "id": "task-specs-screen/edits-on-the-map/only-with-the-editor",
-          "digest": "856b93a4a0e1d74c4015e2d4be166816a38846fb8e32dfcdca5dda417565bdd2"
+          "digest": "c0192f9cc023f1b83fda86d0f3a9e01ed7661915fa15e7dabb99539630215a3e"
         },
         {
           "role": "child",
           "id": "task-specs-screen/edits-on-the-map/preview",
-          "digest": "4694554ffc144e54f4b91b8fbb296f54d9510902085b6560e0bc9348af9e377a"
+          "digest": "c82a2ec0a389540e00dfa07d7efb4789d3d65734d519714b000fe8ef8e536d31"
         },
         {
           "role": "child",
           "id": "task-specs-screen/edits-on-the-map/preview-with-errors",
-          "digest": "edfea562027116b96f13cdcda3b5e8471599c77d9eabf521a8e520b3aab4be6b"
+          "digest": "2fd98d0ed6b15b9b3c96a0bdc72e2785669f93413a7dc572b142ae16231f6538"
         },
         {
           "role": "child",
           "id": "task-specs-screen/edits-on-the-map/rename",
-          "digest": "f078ca73dcdb607afd1174e579ba038e037249cc39e215a4367e69c3441428ca"
+          "digest": "5a9ff04ef161013e570fea8f9c6a34619886e4d0b6d3ebb23146c320f797df34"
         },
         {
           "role": "child",
           "id": "task-specs-screen/edits-on-the-map/rename-refused",
-          "digest": "40fe6385825afe76eae897729f3b26e66f7062ad5c5acb02b797388ed095466b"
+          "digest": "78209dbab3d57a128c30bc5c805f2e9d2443ce000d01bacb6e07dd933c04321c"
         },
         {
           "role": "child",
           "id": "task-specs-screen/edits-on-the-map/says-an-edit-waits",
-          "digest": "5b43b54f75f8c41d60a8d3c6ced0b5d7a69ec7d255b4b6e9955aa5bdfb882cb8"
+          "digest": "59691ff316ee10d7a447a6bfa5d93858f6c4d0be42cb37e359b8f888944521ff"
         },
         {
           "role": "child",
           "id": "task-specs-screen/edits-on-the-map/take-out",
-          "digest": "829d898b98cfd4d35c4a7f9872d1b266b90822d2f0e97691f20f4a9725df6108"
+          "digest": "ee942d1d09682bca19eda99ede58b1bbd8b8e71f4205114ddb24356539b9e59c"
         },
         {
           "role": "child",
           "id": "task-specs-screen/edits-on-the-map/where-it-can-be-edited",
-          "digest": "ec57e24c43fcad129007376194a5613dd05ade9db073553b9c9a61d93b277ace"
+          "digest": "d4341bf52ba0674ad8f3ea68877ee534019114b8b5d41dadd9fb2f43590c57c2"
         },
         {
           "role": "parent",
           "id": "rule",
-          "digest": "e9a410041a18c327ad8ba41794c8148d35a68a3b54d5d9968402155fbb1018ba"
+          "digest": "4e501028ee966155d0359aa022192432c39f6d6e133847c3f3e5dfb36f3e84b2"
         }
       ]
+    },
+    {
+      "fingerprint": "6ffae06728307bbfaacf860d7e2aac0f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ded5ad9098a1294ed528a51c0ced9f83",
