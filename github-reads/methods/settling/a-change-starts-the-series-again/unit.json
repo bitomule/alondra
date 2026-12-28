@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "cbf7777cf70052b75bd376ea3bb4c0dc",
+      "fingerprint": "a612132ac25850e29081c1dec33a6169",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -264,9 +264,14 @@
         {
           "role": "test",
           "id": "crates/engine-github/src/github_reads_tests.rs",
-          "digest": "d1f837a7c6873319cad1a5c3c09c1409"
+          "digest": "14c4f32fa2be70e5a0707b4f15ae648a"
         }
       ]
+    },
+    {
+      "fingerprint": "cbf7777cf70052b75bd376ea3bb4c0dc",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ba72213633b2de2d88f28df3044a85ff",

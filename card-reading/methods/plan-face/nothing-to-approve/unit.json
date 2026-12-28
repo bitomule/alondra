@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "83d2e7273d02a345d786796457107560",
+      "fingerprint": "039912d62945d49eedf77ef9c15ff99b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -184,9 +184,14 @@
         {
           "role": "test",
           "id": "crates/views/src/tests.rs",
-          "digest": "89cb871388ba1de03222baacd3aa47f3"
+          "digest": "1d54430eb38ab113137b514dfe4829fa"
         }
       ]
+    },
+    {
+      "fingerprint": "83d2e7273d02a345d786796457107560",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "16ada15c15d47964df1670f93933f1c9",

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9b1b0e24658371e13d9f69b1c5bf8b1e",
+      "fingerprint": "502ab9098973f29b93515d31434a39f7",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -264,9 +264,14 @@
         {
           "role": "test",
           "id": "crates/github-gh/src/pace_tests.rs",
-          "digest": "0a3aacfd4d45f050ac1a8e4f69ecf6bc"
+          "digest": "f9bea4c0b32d2cfe4d07fcc7cec245f1"
         }
       ]
+    },
+    {
+      "fingerprint": "9b1b0e24658371e13d9f69b1c5bf8b1e",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "25fbd75026450b4459d921d27b9c96a1",

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "77a6790fce9d3d90f4bf4bfa44d53718",
+      "fingerprint": "27d8947691d9c54076afe4434b985ad2",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -264,9 +264,19 @@
         {
           "role": "test",
           "id": "crates/engine-github/src/github_reads_tests.rs",
-          "digest": "d1f837a7c6873319cad1a5c3c09c1409"
+          "digest": "14c4f32fa2be70e5a0707b4f15ae648a"
+        },
+        {
+          "role": "test",
+          "id": "crates/scenarios/cases/a-merge-pressed-while-github-works-it-out-is-done-without-a-second-press/scenario.toml",
+          "digest": "cc092c4e0fcc71275b57674bb0eeeef4"
         }
       ]
+    },
+    {
+      "fingerprint": "77a6790fce9d3d90f4bf4bfa44d53718",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "68e746bf0e55dabf8d41867a08f0f233",
