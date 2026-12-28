@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "34f9240825282e1f0171299c92ae73f0",
+      "fingerprint": "4167f1e61323d70176db8e076cd20470",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "Makefile",
-          "digest": "5462ccca0d70d16e79b1ac313fc02276"
+          "digest": "8d5b86748b2c2561af230f66f41a928b"
         },
         {
           "role": "implementation",
@@ -48,18 +48,23 @@
         },
         {
           "role": "implementation",
+          "id": "crates/agent-runtime/BUILD.bazel",
+          "digest": "35cf6d9a555e76d96f43370f66d45d18"
+        },
+        {
+          "role": "implementation",
           "id": "deploy/brew/BUILD.bazel",
           "digest": "0c57c7f7a346164a18719d829a5d6767"
         },
         {
           "role": "implementation",
           "id": "deploy/brew/ci-release.py",
-          "digest": "ce45861b5d4afe39377dac0756d8ae46"
+          "digest": "982739a0f113d256e289edbec938719d"
         },
         {
           "role": "implementation",
           "id": "deploy/brew/local-release.py",
-          "digest": "4c622f1cb604d33e17e8ffa7bcc5a818"
+          "digest": "af93f2172d4d1bf7c6a16fd7bfe42f33"
         },
         {
           "role": "implementation",
@@ -104,12 +109,57 @@
         {
           "role": "implementation",
           "id": "docs/releasing.md",
-          "digest": "a7af014e82daad4cec32be22beaa3fcd"
+          "digest": "eff0c6be675a955a1ddd1dd121d6570f"
         },
         {
           "role": "implementation",
           "id": "tools/BUILD.bazel",
-          "digest": "d0d2e4c62d42a6dd15d72c0e140a0abf"
+          "digest": "35667c32ff0d3a2cb4b27df45c0570e4"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/layers/crate_layers.bzl",
+          "digest": "e602fb16b6fc86d2fddcbc7fc1b5fa90"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/layers/crate_layers_test.py",
+          "digest": "56b10c48ab95cbdfcfd346cdd8c42211"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/sandbox/BUILD.bazel",
+          "digest": "c94f02e6d60cbdaeff90954202efafad"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/tests/real_host_cases/adoption.tsv",
+          "digest": "c7413bd49991b08a7387204eaf88a39b"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/tests/real_host_cases/antigravity.tsv",
+          "digest": "5a2e3217414dba53bce8dba1fecf5b25"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/tests/real_host_cases/claude.tsv",
+          "digest": "73c4fd0c7db133f7cf5def8dc766d417"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/tests/real_host_cases/codex.tsv",
+          "digest": "c432a4af820bb04e99b6c30bb2b0af89"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/tests/real_host_cases/harness.tsv",
+          "digest": "a63c64f2dc900c0bdf5207546bec51e8"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/tests/removed_cases.tsv",
+          "digest": "df3f7ae64f57325b9e9d623d36f35e72"
         },
         {
           "role": "implementation",
@@ -120,6 +170,21 @@
           "role": "implementation",
           "id": "tools/tests/test_repo_tree_exclusions.py",
           "digest": "76bdcaed75054bc38ef65b58245e11aa"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/tests/test_test_catalog.py",
+          "digest": "67a4b1c4b17f2b21eb4f7eaf4f11ddf4"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/tests/test_test_execs.py",
+          "digest": "522887b428463c7ca95cd3ca7c5ee7b3"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/uncacheable_tests.tsv",
+          "digest": "77310ed64e7cc94214339e467e5bb796"
         },
         {
           "role": "meaning",
@@ -142,6 +207,11 @@
           "digest": "b0c40d29634d983bff366f263fecc2b9"
         }
       ]
+    },
+    {
+      "fingerprint": "34f9240825282e1f0171299c92ae73f0",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "2c86639cf6d184b973383adde747f673",
