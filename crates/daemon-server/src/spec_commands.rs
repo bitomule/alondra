@@ -178,6 +178,22 @@ fn rewrite_words(line: &str, rewrite: &dyn Fn(&str) -> Option<String>) -> String
     out
 }
 
+/// Every whole string of a line of a settings file that `rewrite` renames, up to its comment.
+fn rewrite_strings(line: &str, rewrite: &dyn Fn(&str) -> Option<String>) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(open) = rest.find(['"', '\'', '#']).filter(|at| !rest[*at..].starts_with('#')) {
+        let (quote, inside) = (&rest[open..=open], &rest[open + 1..]);
+        let Some(close) = inside.find(quote) else { break };
+        out.push_str(&rest[..=open]);
+        out.push_str(&rewrite(&inside[..close]).unwrap_or_else(|| inside[..close].to_owned()));
+        out.push_str(quote);
+        rest = &inside[close + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
 /// The citations of decisions in a spec file, rewritten: `@decision:` tags, `Rests on:` and
 /// `Applies to:` lines, `supersedes` and `[[references]]`.
 fn rewrite_citations(text: &str, rewrite: &dyn Fn(&str) -> Option<String>) -> String {
@@ -392,25 +408,22 @@ impl<'a> Project<'a> {
         let rewrite = |name: &str| renamed(name, from, to);
         let mut changes = Changes::new();
         for (path, old) in self.texts {
-            let new = if path.ends_with(".toml") {
-                // In a settings file a component is named by a whole string or the start of one.
-                old.split('"').enumerate().map(|(at, part)| (at % 2 == 1).then(|| rewrite(part)).flatten().unwrap_or_else(|| part.to_owned()))
-                    .collect::<Vec<_>>().join("\"")
-            } else {
-                let lines: String = old.split_inclusive('\n').map(|line| {
-                    if line.trim_start().starts_with('@') {
-                        rewrite_words(line, &|word| word.strip_prefix("@spec:").and_then(rewrite).map(|new| format!("@spec:{new}")))
-                    } else if moved.contains(path) && path.ends_with(".md") && ["component:", "component ="].iter().any(|key| line.starts_with(key)) {
-                        rewrite_words(line, &rewrite)
-                    } else if line.trim_start().starts_with("Crosses:") {
-                        // A crossing of two parts names a boundary of its own component.
-                        rewrite_words(line, &|name| name.split_once('/').filter(|(_, crossing)| crossing.contains('/')).and_then(|_| rewrite(name)))
-                    } else {
-                        line.to_owned()
-                    }
-                }).collect();
-                rewrite_citations(&lines, &|name| name.strip_prefix(&format!("{from}/")).map(|rest| format!("{to}/{rest}")))
-            };
+            let lines: String = old.split_inclusive('\n').map(|line| {
+                if path.ends_with(".toml") {
+                    // In a settings file a component is named by a whole string or the start of one.
+                    rewrite_strings(line, &rewrite)
+                } else if line.trim_start().starts_with('@') {
+                    rewrite_words(line, &|word| word.strip_prefix("@spec:").and_then(rewrite).map(|new| format!("@spec:{new}")))
+                } else if moved.contains(path) && path.ends_with(".md") && ["component:", "component ="].iter().any(|key| line.starts_with(key)) {
+                    rewrite_words(line, &rewrite)
+                } else if line.trim_start().starts_with("Crosses:") {
+                    // A crossing of two parts names a boundary of its own component.
+                    rewrite_words(line, &|name| name.split_once('/').filter(|(_, crossing)| crossing.contains('/')).and_then(|_| rewrite(name)))
+                } else {
+                    line.to_owned()
+                }
+            }).collect();
+            let new = rewrite_citations(&lines, &|name| name.strip_prefix(&format!("{from}/")).map(|rest| format!("{to}/{rest}")));
             let at = new_path(path);
             if at != *path {
                 changes.insert(path.clone(), None);

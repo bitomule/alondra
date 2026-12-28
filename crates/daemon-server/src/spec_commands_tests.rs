@@ -9,12 +9,17 @@ const DECISION: &str = "specs/billing/adr/never-exceeds.md";
 
 const FEATURE: &str = "@spec:billing.refunds\n@decision:never-exceeds\nFeature: Refunds\n  Money goes back.\n\n  # written by hand\n  Scenario: Refund in full\n    When the order is refunded\n    Then the customer is paid, unlike [[refunds/refund-in-part]]\n\n  Scenario: Refund in part\n    When a part is refunded\n    Then the customer is paid\n\n  @id:part\n  Scenario: Refund by hand\n    When a person refunds\n    Then the customer is paid\n";
 
+const SHIPPING: &str = "specs/shipping/shipping.feature";
+const SHIPPING_TOML: &str = "specs/shipping/shipping.toml";
+const SHIPPING_FEATURE: &str = "@spec:shipping.shipping\n@decision:billing/never-exceeds\nFeature: Shipping\n  See [[billing/refunds]] and [[billing/refunds/refund-in-part]].\n\n  Scenario: Ship\n    Crosses: billing/api/charge, billing/label\n\n    When it ships\n    Then it arrives\n";
+const SHIPPING_SETTINGS: &str = "depends = [\"billing\"] # billing's own\n\n[term.refund]\nsays = \"Money given back by billing, see [[billing/refunds]] and [[billing/refunds/refund-in-part]]\"\n\n[boundary.label]\nconsumers = ['billing', \"billing office\"]\n";
+
 fn texts() -> Texts {
     [
         (REFUNDS, FEATURE),
         (DECISION, "---\ntitle: A refund never exceeds what is left\ncomponent: billing\n---\n\nText.\n"),
-        ("specs/shipping/shipping.feature", "@spec:shipping.shipping\n@decision:billing/never-exceeds\nFeature: Shipping\n  See [[billing/refunds]] and [[billing/refunds/refund-in-part]].\n\n  Scenario: Ship\n    Crosses: billing/api/charge, billing/label\n\n    When it ships\n    Then it arrives\n"),
-        ("specs/shipping/shipping.toml", "depends = [\"billing\"]\n"),
+        (SHIPPING, SHIPPING_FEATURE),
+        (SHIPPING_TOML, SHIPPING_SETTINGS),
     ].into_iter().map(|(path, text)| (path.to_owned(), text.to_owned())).collect()
 }
 
@@ -59,31 +64,41 @@ fn adding_writes_the_smallest_piece_and_opens_the_editor_on_it() {
 #[test]
 fn renaming_changes_the_name_and_every_reference_to_it() {
     let scenario = on("rename", "scenario:billing/refunds/refund-in-part", "", "Refund a part").unwrap();
-    let text = written(&scenario, REFUNDS);
-    assert!(text.contains("Scenario: Refund a part\n") && text.contains("[[refunds/refund-a-part]]"), "{text}");
-    let elsewhere = written(&scenario, "specs/shipping/shipping.feature");
-    assert!(elsewhere.contains("[[billing/refunds/refund-a-part]]"), "{elsewhere}");
+    assert_eq!(
+        written(&scenario, REFUNDS),
+        FEATURE.replace("Scenario: Refund in part", "Scenario: Refund a part").replace("[[refunds/refund-in-part]]", "[[refunds/refund-a-part]]")
+    );
+    for (path, text) in [(SHIPPING, SHIPPING_FEATURE), (SHIPPING_TOML, SHIPPING_SETTINGS)] {
+        assert_eq!(written(&scenario, path), text.replace("[[billing/refunds/refund-in-part]]", "[[billing/refunds/refund-a-part]]"));
+    }
     assert_eq!(scenario.open, preview("scenario:billing/refunds/refund-a-part"));
     let tagged = on("rename", "scenario:billing/refunds/part", "", "Refund a part").unwrap();
     assert_eq!(written(&tagged, REFUNDS), FEATURE.replace("Scenario: Refund by hand", "Scenario: Refund a part"));
     let decision = on("rename", "decision:billing/never-exceeds", "", "Refund what is left").unwrap();
     assert_eq!(decision.changes.get(DECISION), Some(&None));
     assert_eq!(decision.open, preview("decision:billing/refund-what-is-left"));
-    assert!(written(&decision, "specs/billing/adr/refund-what-is-left.md").contains("title: Refund what is left\n"));
-    assert!(written(&decision, REFUNDS).contains("@decision:refund-what-is-left\n"));
-    assert!(written(&decision, "specs/shipping/shipping.feature").contains("@decision:billing/refund-what-is-left\n"));
+    assert_eq!(
+        written(&decision, "specs/billing/adr/refund-what-is-left.md"),
+        "---\ntitle: Refund what is left\ncomponent: billing\n---\n\nText.\n"
+    );
+    assert_eq!(written(&decision, REFUNDS), FEATURE.replace("@decision:never-exceeds", "@decision:refund-what-is-left"));
+    assert_eq!(written(&decision, SHIPPING), SHIPPING_FEATURE.replace("@decision:billing/never-exceeds", "@decision:billing/refund-what-is-left"));
     let component = on("rename", "component:billing", "", "payments").unwrap();
     assert_eq!(component.changes.get(REFUNDS), Some(&None));
-    assert!(written(&component, "specs/payments/refunds.feature").starts_with("@spec:payments.refunds\n"));
+    assert_eq!(written(&component, "specs/payments/refunds.feature"), FEATURE.replace("@spec:billing.refunds", "@spec:payments.refunds"));
     assert_eq!(component.changes.get(DECISION), Some(&None));
     assert_eq!(
         written(&component, "specs/payments/adr/never-exceeds.md"),
         "---\ntitle: A refund never exceeds what is left\ncomponent: payments\n---\n\nText.\n"
     );
-    let shipping = written(&component, "specs/shipping/shipping.feature");
-    assert!(shipping.contains("@decision:payments/never-exceeds") && shipping.contains("[[payments/refunds]]"), "{shipping}");
-    assert!(shipping.contains("    Crosses: payments/api/charge, billing/label\n"), "{shipping}");
-    assert_eq!(written(&component, "specs/shipping/shipping.toml"), "depends = [\"payments\"]\n");
+    assert_eq!(
+        written(&component, SHIPPING),
+        "@spec:shipping.shipping\n@decision:payments/never-exceeds\nFeature: Shipping\n  See [[payments/refunds]] and [[payments/refunds/refund-in-part]].\n\n  Scenario: Ship\n    Crosses: payments/api/charge, billing/label\n\n    When it ships\n    Then it arrives\n"
+    );
+    assert_eq!(
+        written(&component, SHIPPING_TOML),
+        "depends = [\"payments\"] # billing's own\n\n[term.refund]\nsays = \"Money given back by billing, see [[payments/refunds]] and [[payments/refunds/refund-in-part]]\"\n\n[boundary.label]\nconsumers = ['payments', \"billing office\"]\n"
+    );
     assert_eq!(component.open, preview("component:payments"));
 }
 
