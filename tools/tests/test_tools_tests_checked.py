@@ -30,6 +30,7 @@ SERVED_ONLY_IN = {
     "Silent": ["crates/engine-doubles/src/agent_host.rs"],
     "Answering": ["crates/engine-doubles/src/agent_host.rs"],
     "Stubborn": ["crates/engine-doubles/src/agent_host.rs"],
+    "Heard": ["crates/engine-doubles/src/agent_host.rs"],
 }
 
 

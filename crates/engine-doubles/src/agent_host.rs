@@ -1056,7 +1056,7 @@ mod tests {
     fn a_host_takes_the_first_stop_and_ignores_the_ones_that_follow() {
         #[derive(Default)]
         struct Heard(Mutex<Vec<Stop>>);
-        impl Serve for Arc<Heard> {
+        impl Serve for Heard {
             fn connect(&self, host: &Served, stream: UnixStream) {
                 host.hold(stream);
             }
