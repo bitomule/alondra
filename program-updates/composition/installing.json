@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "746ca001591d32ce0120b1d387a34ca5",
+      "fingerprint": "fde8f20b06f7656a2d923c8a1d30a706",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "program-updates/installing/another-window-uses-it",
-          "digest": "0b7b7175f020c2e41749c8888bae9143d10a4845a71472eed04feb100730e0dc"
+          "digest": "6441721b5a044229893749887e6b1dd8bebbc83d54979aef463fd1caec8cd267"
         },
         {
           "role": "child",
@@ -24,12 +24,17 @@
         {
           "role": "child",
           "id": "program-updates/installing/cancel-while-it-waits",
-          "digest": "95f0cf5564c2d5fe23d79ff78d362deff144ceec831cbe525def10d3858b38e7"
+          "digest": "c3d2731337978a08c592762f59210f378f23d5f957cad6804b533add21943b8e"
         },
         {
           "role": "child",
           "id": "program-updates/installing/checked-again-before-it-runs",
           "digest": "0b7c9434d485c1aac81951cfd7b3a7d3a8acd04087c3a151b100ea41c19927c5"
+        },
+        {
+          "role": "child",
+          "id": "program-updates/installing/fails-inside-alondra",
+          "digest": "0e9375c45244dc769052f4ba7e129c91dcc09d76d67669e0ad22d445368a270f"
         },
         {
           "role": "child",
@@ -54,12 +59,17 @@
         {
           "role": "child",
           "id": "program-updates/installing/restart-in-the-middle",
-          "digest": "0d9d80c54f63067d1d56bd825bd14544f360a633e42691d25f9af00d0a2c3b77"
+          "digest": "f07ffe4070097e640cbeef95300323b2b581740be51aac0323110a17e2b499e7"
         },
         {
           "role": "child",
           "id": "program-updates/installing/resting-session-does-not-wait",
           "digest": "a6fd95d55024ce541c7ad70af884ef32fca683c2d90cb68780ea420c520dedcf"
+        },
+        {
+          "role": "child",
+          "id": "program-updates/installing/retry",
+          "digest": "c9b33e8548ba2cf79380714457297c793661a635bbaac0f077a3ccc17e156d3e"
         },
         {
           "role": "child",
@@ -69,12 +79,17 @@
         {
           "role": "child",
           "id": "program-updates/installing/says-why-it-failed",
-          "digest": "32f02df39cac28019711ad86fe291ea78c1bac44999698caa38a6801d01c4288"
+          "digest": "4d9e873826fa9715e4ff81fa638723adf94e43bf7d98ea0df61571160d060eb5"
         },
         {
           "role": "child",
           "id": "program-updates/installing/unreadable-record",
           "digest": "b759a0e7476eee0033ac2bbffc5dfb735b2362c556bb9f9b71f7488cd75c6513"
+        },
+        {
+          "role": "child",
+          "id": "program-updates/installing/updating-only-while-it-runs",
+          "digest": "f2237749725fe941f1b98e430ae79bd5aa0fcdc41721b6863cba06560a8232ce"
         },
         {
           "role": "child",
@@ -97,6 +112,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "746ca001591d32ce0120b1d387a34ca5",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
