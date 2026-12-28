@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "3bb8a3ecea916be53f6d4462d4d35f0d",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "approved-specs/approved-specs-across-prs/approval-without-object",
+          "digest": "d3fc7cc6b705d3d62a4b262839e23ed6ac2a27d63ce9ab03585ba9bc813494f3"
+        },
+        {
+          "role": "child",
+          "id": "approved-specs/approved-specs-across-prs/merged-then-changed-on-main",
+          "digest": "4e18c6dd4dbaea878df8e2d0394cbc1563ce9ecb58cab6c3052dcdd631a86c73"
+        },
+        {
+          "role": "child",
+          "id": "approved-specs/approved-specs-across-prs/no-pull-request-carries-it",
+          "digest": "085f7e656ea1198515581a19181a20e3eb87c5a78a77cb760999ad7c9780e064"
+        },
+        {
+          "role": "child",
+          "id": "approved-specs/approved-specs-across-prs/only-one-needs-the-file",
+          "digest": "edbef3848804afc678f9c57e7c26fcd5a3c4802e5877e9152530a6e8e4b50696"
+        },
+        {
+          "role": "child",
+          "id": "approved-specs/approved-specs-across-prs/refusal-names-the-pull-request",
+          "digest": "d68a4b56184ad601e9eec8338488066caf23a77ae82d95180808d25b11329717"
+        },
+        {
+          "role": "child",
+          "id": "approved-specs/approved-specs-across-prs/result-without-pull-request",
+          "digest": "da0510f71a0b66b37059aa8c9358f90c9bbd94dba16954835ecd1833c1059b11"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "3f59f0fc7ba325ea9d3421eec7a6ff4dca4e7e5bc60b866404772938664796e6"
+        }
+      ]
+    }
+  ]
+}
