@@ -2,21 +2,26 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "74ebfe4fd23d659ed45136c8a9934b44",
+      "fingerprint": "df03edee1da62a324e954943e371bf81",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "task-flow/boundary/rules-reach-nothing-outside",
-          "digest": "d314e13c688bafa02ff91f2d147d6c33ffdb5e138a0df2e057104d5b0daaddef"
+          "digest": "0a364e47d983669d974979963892c5a0350e689677c52684aecef53a27ae24dd"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "74ebfe4fd23d659ed45136c8a9934b44",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
