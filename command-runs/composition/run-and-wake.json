@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "c53395381e2de4e170cdcd561e922c3b",
+      "fingerprint": "5efc5f0e05a9ec702bfd74afea046387",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "child",
           "id": "command-runs/run-and-wake/guide-hands-waits-to-alondra",
-          "digest": "96eb1ab83caad59fabab379ccf25fd3943fb25e58caa6852306976a8a23670d5"
+          "digest": "89580887e192d45d7be3ebc7ab6b4761690e078d409cfbde61d65836767a98cd"
         },
         {
           "role": "child",
@@ -76,7 +76,12 @@
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "c53395381e2de4e170cdcd561e922c3b",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
