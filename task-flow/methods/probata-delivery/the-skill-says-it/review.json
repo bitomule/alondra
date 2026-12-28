@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ef4723ab44446bfefa9356c609e2f7ea",
+      "fingerprint": "a4b72fb26a0ebe27438dae1c37f363a2",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "code",
           "id": "crates/alondrad/src/wiring.rs",
-          "digest": "765d324c1b613e546d91eaa3fa7c43b2"
+          "digest": "bb6cf4aea2c1b3295ad9e54f5e110a66"
         },
         {
           "role": "code",
@@ -39,12 +39,12 @@
         {
           "role": "code",
           "id": "crates/daemon-engine/src/server_api.rs",
-          "digest": "24a0b22b97f054cde26bba0ffc5de707"
+          "digest": "137b27ac26d843ee12b07ab8f2b83848"
         },
         {
           "role": "code",
           "id": "crates/daemon-engine/src/wiring.rs",
-          "digest": "d27ce65c0e03e47156d286ff5bceb77b"
+          "digest": "b7671cf3a160478875a14c79bcdf90e0"
         },
         {
           "role": "code",
@@ -64,12 +64,12 @@
         {
           "role": "code",
           "id": "crates/daemon-server/src/engine_tests/sdk_owner_tests.rs",
-          "digest": "660710580bc770eae0bed98d0f8642b6"
+          "digest": "48c581d4ab4fbe91583b8c7ee78b4a50"
         },
         {
           "role": "code",
           "id": "crates/daemon-server/src/spec_checks.rs",
-          "digest": "c6ea0515ef4d59a0802bd84e4bd89cbe"
+          "digest": "44acd5f64b673543a7086032a0c7b3cf"
         },
         {
           "role": "code",
@@ -104,12 +104,12 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/delivery_validation.rs",
-          "digest": "54e4c52b0dc9e3dcfeae906b78d67cd8"
+          "digest": "174701e7f43c950acc3da3251704b58f"
         },
         {
           "role": "code",
           "id": "crates/domain-model/src/lib.rs",
-          "digest": "53f80b471d2dcb6a35abd026f94968bd"
+          "digest": "56caa71cc9b4226ee3df623d6ef746fc"
         },
         {
           "role": "code",
@@ -129,7 +129,7 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/refusal.rs",
-          "digest": "a06be2b35db1a0c82471c0e4c9f56a29"
+          "digest": "6aeb26501cc5ad8b3bdb052f0e72b4a2"
         },
         {
           "role": "code",
@@ -144,12 +144,12 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/specs.rs",
-          "digest": "55ed5a17b143f085b5b4f2395d3bb1fe"
+          "digest": "81425b843333ea25e371829465e420ce"
         },
         {
           "role": "code",
           "id": "crates/domain-model/src/stages.rs",
-          "digest": "617566bb2672e8b279cf7d3052b6a8fa"
+          "digest": "0408de1a30663735c4c17a4b8b802d7d"
         },
         {
           "role": "code",
@@ -189,7 +189,7 @@
         {
           "role": "code",
           "id": "crates/domain-rules/src/rules/spec_rules.rs",
-          "digest": "85459665de03a0a8d3391e77fd7f2359"
+          "digest": "cf64d821bb1cc35cf75370a77f10b47f"
         },
         {
           "role": "code",
@@ -199,7 +199,7 @@
         {
           "role": "code",
           "id": "crates/domain-rules/src/rules/validation_rules.rs",
-          "digest": "cce31f16ca9db6f97c131eeccd265ba0"
+          "digest": "958f37237aa200ba3675be347040b8b6"
         },
         {
           "role": "code",
@@ -334,7 +334,7 @@
         {
           "role": "code",
           "id": "crates/engine-sdk/src/sdk_owner/codex_tests.rs",
-          "digest": "c86f07b009c7e3383f50dc863797e9c7"
+          "digest": "86ed7730247df7583982b5b7efd1492c"
         },
         {
           "role": "code",
@@ -379,7 +379,7 @@
         {
           "role": "code",
           "id": "crates/scenarios/cases/an-implementer-whose-ledger-holds-every-result-delivers-without-a-round/scenario.toml",
-          "digest": "d6f7540feb71ce0c9823db06efb05c00"
+          "digest": "f6efe990ee31c56865103b9a119206c0"
         },
         {
           "role": "code",
@@ -394,7 +394,7 @@
         {
           "role": "code",
           "id": "crates/scenarios/cases/spec-validation-by-a-new-agent-and-a-gate-no-cheat-passes/scenario.toml",
-          "digest": "f3ef04ed3ac548fa5d67d094af251120"
+          "digest": "b49a7ceebb898fea4424650980fbc0ea"
         },
         {
           "role": "code",
@@ -454,7 +454,7 @@
         {
           "role": "code",
           "id": "tools/sandbox/src/fake/native.rs",
-          "digest": "5ff76201c6368a1672549f276e7b5423"
+          "digest": "5cbdf689700dbe337bba5d74fd8d331a"
         },
         {
           "role": "code",
@@ -464,7 +464,7 @@
         {
           "role": "code",
           "id": "tools/sandbox/src/fake/work.rs",
-          "digest": "b457d771e70fabd75bd31303bcd73e0f"
+          "digest": "bd33d86083fffea94168f2f9e410f180"
         },
         {
           "role": "code",
@@ -479,7 +479,7 @@
         {
           "role": "code",
           "id": "tools/sandbox/src/journey/sdk/decisions.rs",
-          "digest": "595a9d51d0f6846a75a902b9b8ead2c5"
+          "digest": "500100aca0881a423c9802911957848b"
         },
         {
           "role": "code",
@@ -504,7 +504,7 @@
         {
           "role": "code",
           "id": "tools/sandbox/src/journey/validation.rs",
-          "digest": "c2fa78f3c75f3de8a117abe4ee134f7a"
+          "digest": "c4c771dd14dcfdd35f9d1c15eedca9d0"
         },
         {
           "role": "code",
@@ -514,12 +514,12 @@
         {
           "role": "criteria",
           "id": "rule",
-          "digest": "b788ab041689dbbd1842c564364c2183"
+          "digest": "01e10c740d646256aeb5a062205adf27"
         },
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "bf8503cbb9056560de6f802074efbf3f"
+          "digest": "ff368c1e79e82924c87355e1b98db74f"
         },
         {
           "role": "method",
@@ -527,6 +527,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "ef4723ab44446bfefa9356c609e2f7ea",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "e64ef0f26991a09366a3f0155046ab2e",
@@ -835,11 +840,6 @@
     },
     {
       "fingerprint": "8f6dd85e8606596f2d3a980e48b6f1a5",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "62db6e9ff3e0b18c33d1837b93100776",
       "verdict": "met",
       "evidence": []
     }
