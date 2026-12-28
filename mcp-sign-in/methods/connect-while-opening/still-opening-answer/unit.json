@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "5d62d442e918a1a3f81d41a322be27a4",
+      "fingerprint": "3c92d2e45670ef205b8a862effd262fd",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "apple/Features/Sources/McpSignIn/McpSignInClient.swift",
-          "digest": "9e26b855830cc621d82c603747a74edc"
+          "digest": "1427a01ab9ff8845a3a2a775edb991a2"
         },
         {
           "role": "implementation",
@@ -54,7 +54,7 @@
         {
           "role": "test",
           "id": "crates/daemon-engine/src/wiring/owner_tests.rs",
-          "digest": "930cecb18236d539c6c6608181255e3e"
+          "digest": "2959164ca298725f72e7da02ee213813"
         },
         {
           "role": "test",
@@ -67,6 +67,11 @@
           "digest": "251736ef2f852a319ad0893b14ba93ec"
         }
       ]
+    },
+    {
+      "fingerprint": "5d62d442e918a1a3f81d41a322be27a4",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d4848b8851a18030e7b2586bffedb94c",

@@ -2,19 +2,19 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "96991079b9d8602d2c593b02a79b6094",
+      "fingerprint": "1def1dda65033dd38fcff15fd31eddee",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "agent-host/codex-session.ts",
-          "digest": "ba06d30fb629d790d75925801246d315"
+          "digest": "8a0dfdb811c3e554e486916251de0a6b"
         },
         {
           "role": "implementation",
           "id": "crates/provider-codex/model/fake_codex_host.rs",
-          "digest": "e73e603ba54629e6876e43af299e52ea"
+          "digest": "a9a56b185480e2651cc19b4a66384ced"
         },
         {
           "role": "implementation",
@@ -49,9 +49,14 @@
         {
           "role": "test",
           "id": "agent-host/codex-session.test.mjs",
-          "digest": "5e55467af387ed644ffe558a4ae1fa5c"
+          "digest": "121e55f744545e4798506b61e2b1be71"
         }
       ]
+    },
+    {
+      "fingerprint": "96991079b9d8602d2c593b02a79b6094",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "60d0133c47af7d8dd43075680d6256cf",
