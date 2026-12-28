@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "bcc5d5a0718c9977e99715ea88d0359c",
+      "fingerprint": "79fae938aacc03c3b6fe40e9033956ed",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -214,9 +214,14 @@
         {
           "role": "test",
           "id": "apple/Testing/Snapshots/Tests/HugeContentTests.swift",
-          "digest": "eade39a4b00f5ad91d746d4396e02ba6"
+          "digest": "5935a70391f363fa0d3332fa66cf1631"
         }
       ]
+    },
+    {
+      "fingerprint": "bcc5d5a0718c9977e99715ea88d0359c",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
