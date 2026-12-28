@@ -3918,6 +3918,10 @@ for line in sys.stdin:
     }
 
     fn presented_pr(domain: &dyn alondra_engine_ports::Runtime) {
+        presented_pr_at(domain, "0123456789abcdef");
+    }
+
+    fn presented_pr_at(domain: &dyn alondra_engine_ports::Runtime, head: &str) {
         use alondra_domain_model::DeliveryTarget;
         let user = Actor::User { user_id: "user".into() };
         let agent = Actor::Agent { agent_id: "agent-a".into() };
@@ -3934,17 +3938,17 @@ for line in sys.stdin:
         });
         apply_seed_command(domain, agent.clone(), "register-pr", Command::RegisterPr {
             task_id: "task".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "me/app".into(),
-            number: 7, head: "0123456789abcdef".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
+            number: 7, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
         });
         apply_seed_command(domain, agent, "present", Command::PresentResult {
             checklist: Vec::new(),
             attachments: vec![], task_id: "task".into(), interaction_id: "result".into(), body: "Ready".into(),
-            targets: vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: "0123456789abcdef".into() }],
+            targets: vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: head.into() }],
             is_final: true, nothing_to_review: false, card: alondra_domain_model::CardSpec::delivery("Review the result", &[], true),
         });
         checked_on_github(domain);
         apply_seed_command(domain, Actor::System, "merge-verdict", Command::ObserveMergeVerdict {
-            pr_id: "pr".into(), head: "0123456789abcdef".into(), verdict: alondra_domain_model::MergeVerdict::mergeable(),
+            pr_id: "pr".into(), head: head.into(), verdict: alondra_domain_model::MergeVerdict::mergeable(),
         });
     }
 
@@ -4582,30 +4586,94 @@ for line in sys.stdin:
         assert_eq!(in_flight["message"], "Alondra ya está haciendo merge de la PR #7; espera a que GitHub lo confirme.");
     }
 
+    /// The daemon's own GitHub adapter over a `gh` that logs its calls: PR 7 of me/app as its test
+    /// last said, and a base whose rules require nothing.
+    struct ScriptedGh {
+        directory: crate::test_support::Directory,
+        gh: std::sync::Arc<alondra_github_gh::GhCli>,
+    }
+
+    impl ScriptedGh {
+        const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
+
+        fn new() -> Self {
+            use std::os::unix::fs::PermissionsExt as _;
+            let directory = crate::test_support::Directory::new();
+            std::fs::create_dir_all(&*directory).unwrap();
+            let program = directory.join("gh");
+            std::fs::write(&program, format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> {}\ncase \"$*\" in\n\
+                *graphql*) /bin/cat {};;\n\
+                *rules/branches/main*) printf 'HTTP/2.0 200 OK\\r\\n\\r\\n[]';;\n\
+                *protection*) printf 'HTTP/2.0 404 Not Found\\r\\n\\r\\n{{}}';;\n\
+                *) exit 1;;\nesac\n", directory.join("calls").display(), directory.join("graphql").display())).unwrap();
+            std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
+            let gh = std::sync::Arc::new(alondra_github_gh::GhCli::at(program).without_limits());
+            Self { directory, gh }
+        }
+
+        fn answers(&self, status: &str, body: &Value) {
+            std::fs::write(self.directory.join("graphql"), format!("HTTP/2.0 {status}\r\n\r\n{body}")).unwrap();
+        }
+
+        fn reports(&self, mergeable: &str, merge_state: &str, review: Value) {
+            self.answers("200 OK", &json!({"data":{"repository":{"squashMergeAllowed":true, "p7":{"state":"OPEN", "headRefOid":Self::HEAD,
+                "headRefName":"work", "baseRefName":"main", "fullDatabaseId":"7", "id":"PR_7", "url":"https://github.com/me/app/pull/7",
+                "mergeable":mergeable, "mergeStateStatus":merge_state, "reviewDecision":review}}}}));
+        }
+
+        fn waits_for_a_review(&self) {
+            self.reports("MERGEABLE", "BLOCKED", json!("REVIEW_REQUIRED"));
+        }
+
+        /// The calls so far: the grouped reads, and the ones that ask for the rules of the base.
+        fn calls(&self) -> (usize, usize) {
+            let calls = std::fs::read_to_string(self.directory.join("calls")).unwrap_or_default();
+            let to = |what: &str| calls.lines().filter(|call| call.contains(what)).count();
+            (to("graphql"), to("rules/branches/main"))
+        }
+    }
+
     // spec: github-reads/merge-order/block-is-asked-again-before-refusing [unit]
     #[tokio::test]
     async fn a_merge_pressed_on_a_blocked_pull_request_asks_github_once_before_it_is_answered() {
         use alondra_domain_model::{MergeBlocker, MergeVerdict};
-        let blocked = MergeVerdict::Blocked { blockers: vec![MergeBlocker::ReviewRequired] };
-        for (answer, accepted) in [(Ok(MergeVerdict::mergeable()), true), (Ok(blocked.clone()), false),
-            (Ok(MergeVerdict::Unknown), true), (Err("HTTP 502".into()), false)] {
+        use alondra_engine_ports::github::PrMerger as _;
+        use alondra_engine_ports::github_limit::{Origin, counted_as};
+        type Now = fn(&ScriptedGh);
+        let cases: [(&str, Now, usize, bool); 4] = [
+            ("can merge", |github| github.reports("MERGEABLE", "CLEAN", Value::Null), 0, true),
+            ("still waits for a review", ScriptedGh::waits_for_a_review, 1, false),
+            ("does not know yet", |github| github.reports("UNKNOWN", "UNKNOWN", Value::Null), 0, true),
+            ("HTTP 502", |github| github.answers("502 Bad Gateway", &json!({})), 0, false),
+        ];
+        for (answer, now, rules, accepted) in cases {
             let (home, domain, client) = action_home();
-            presented_pr(&*domain);
+            presented_pr_at(&*domain, ScriptedGh::HEAD);
+            let github = ScriptedGh::new();
+            github.waits_for_a_review();
+            let pr = domain.state().pull_requests[&"pr".into()].clone();
+            let read = counted_as(Origin::Verdicts, github.gh.verdict(&pr)).await.unwrap();
+            assert_eq!(read, MergeVerdict::Blocked { blockers: vec![MergeBlocker::ReviewRequired] });
             apply_seed_command(&*domain, Actor::System, "blocked", Command::ObserveMergeVerdict {
-                pr_id: "pr".into(), head: "0123456789abcdef".into(), verdict: blocked.clone(),
+                pr_id: "pr".into(), head: ScriptedGh::HEAD.into(), verdict: read.clone(),
             });
-            let github = std::sync::Arc::new(crate::domain_merges::FakeGithub::new());
-            github.verdicts.lock().unwrap().insert(7, answer.clone());
-            client.use_pr_merger(github.clone());
+            let before = github.calls();
+            assert_eq!(counted_as(Origin::Verdicts, github.gh.verdict(&pr)).await.unwrap(), read);
+            assert_eq!(github.calls(), before, "nothing announced a change: the background takes the read it kept");
+
+            now(&github);
+            client.use_pr_merger(github.gh.clone());
             let merge = ActionId::new(Verb::Merge, "result", domain.state().revision, Some("01234567-result".into())).unwrap();
             let pressed = act(&home, &*domain, &client, FIRST, merge, Some("squash"), None).await;
-            assert_eq!(*github.calls.lock().unwrap(), ["verdict 7"], "{answer:?}");
+            let after = github.calls();
+            assert_eq!(after.0 - before.0, 1, "{answer}: one grouped read, whatever was kept");
+            assert_eq!(after.1 - before.1, rules, "{answer}: the rules of the base are asked once at most");
             if accepted {
-                assert_eq!(pressed["outcome"], "applied", "{answer:?}: {pressed}");
+                assert_eq!(pressed["outcome"], "applied", "{answer}: {pressed}");
             } else {
-                assert_eq!(pressed["result"]["kind"], "refused", "{answer:?}: {pressed}");
-                assert!(pressed["message"].as_str().unwrap().contains("revisión"), "{answer:?}: {pressed}");
-                assert!(domain.state().merge_authorizations.is_empty(), "{answer:?}: the delivery stays as it was");
+                assert_eq!(pressed["result"]["kind"], "refused", "{answer}: {pressed}");
+                assert!(pressed["message"].as_str().unwrap().contains("revisión"), "{answer}: {pressed}");
+                assert!(domain.state().merge_authorizations.is_empty(), "{answer}: the delivery stays as it was");
             }
         }
     }

@@ -214,10 +214,12 @@ async fn a_commit_status_still_pending_is_asked_about_until_it_finishes() {
     };
     world.set("graphql", &pending("PENDING"));
     world.follow().await;
-    world.gh.poll("github.com", "owner/site").await.unwrap();
-    world.gh.poll("github.com", "owner/site").await.unwrap();
     let asked = format!("commits/{:040x}/status", 3);
-    assert_eq!(world.calls_to(&asked), 2, "asked with the ETag the second time");
+    let asked_with_etag = format!("If-None-Match: \"r1\" repos/owner/site/{asked}");
+    world.gh.poll("github.com", "owner/site").await.unwrap();
+    assert_eq!((world.calls_to(&asked), world.calls_to(&asked_with_etag)), (1, 0), "GitHub has given no ETag yet");
+    assert!(!world.gh.poll("github.com", "owner/site").await.unwrap().changed, "the status is still pending");
+    assert_eq!((world.calls_to(&asked), world.calls_to(&asked_with_etag)), (2, 1), "asked with the ETag of the last answer");
     assert_eq!(world.calls_to("check-runs"), 0);
     world.runs("r2");
     world.set("graphql", &pending("SUCCESS"));
