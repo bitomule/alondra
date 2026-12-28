@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 /// A `gh` that logs the repository of each grouped read, holds it while `hold-<name>` exists and
-/// answers 502 while `down-<name>` does.
+/// answers the HTTP status written in `down-<name>` while it exists.
 struct Scripted {
     directory: crate::test_support::Directory,
     gh: GhCli,
@@ -23,11 +23,15 @@ impl Scripted {
         std::fs::write(&program, format!(
             "#!/bin/sh\nfor arg in \"$@\"; do case \"$arg\" in name=*) name=${{arg#name=}};; esac; done\ncd {root}\necho \"start $name\" >> calls\n\
              while [ -e \"hold-$name\" ]; do sleep 0.01; done\nsleep 0.02\necho \"end $name\" >> calls\n\
-             if [ -e \"down-$name\" ]; then printf 'HTTP/2.0 502 Bad Gateway\\r\\n\\r\\n{{}}'; exit 1; fi\n\
+             if [ -e \"down-$name\" ]; then printf 'HTTP/2.0 %s\\r\\n\\r\\n{{}}' \"$(cat down-$name)\"; exit 1; fi\n\
              printf 'HTTP/2.0 200 OK\\r\\n\\r\\n{{\"data\":{{\"repository\":{{\"p7\":{{\"state\":\"OPEN\",\"headRefOid\":\"a\",\"mergeable\":\"MERGEABLE\"}}}}}}}}'\n",
             root = root.display())).unwrap();
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
         Self { gh: GhCli::at(program).without_limits(), directory }
+    }
+
+    fn fail(&self, name: &str, status: &str) {
+        std::fs::write(self.directory.join(format!("down-{name}")), status).unwrap();
     }
 
     fn mark(&self, name: &str) {
@@ -142,10 +146,12 @@ async fn minutes_read(world: &Scripted, name: &str, minutes: std::ops::RangeIncl
 #[test]
 fn a_read_github_answers_with_an_error_waits_longer_each_time() {
     VirtualRuntime::new(1_000_000).unwrap().block_on(async {
-        let world = Scripted::new();
-        world.mark("down-site");
-        assert_eq!(minutes_read(&world, "site", 0..=60).await, [0, 1, 3, 7, 15, 31, 47]);
-        assert_eq!(minutes_read(&world, "app", 0..=9).await, (0..=9).collect::<Vec<_>>());
+        for status in ["502 Bad Gateway", "404 Not Found"] {
+            let world = Scripted::new();
+            world.fail("site", status);
+            assert_eq!(minutes_read(&world, "site", 0..=60).await, [0, 1, 3, 7, 15, 31, 47], "{status}");
+            assert_eq!(minutes_read(&world, "app", 0..=9).await, (0..=9).collect::<Vec<_>>(), "{status}");
+        }
     });
 }
 
@@ -154,7 +160,7 @@ fn a_read_github_answers_with_an_error_waits_longer_each_time() {
 fn a_press_asks_at_once_and_the_background_goes_back_to_its_pace() {
     VirtualRuntime::new(1_000_000).unwrap().block_on(async {
         let world = Scripted::new();
-        world.mark("down-site");
+        world.fail("site", "502 Bad Gateway");
         minutes_read(&world, "site", 0..=20).await;
         world.unmark("down-site");
         world.gh.invalidate("github.com", "owner/site");

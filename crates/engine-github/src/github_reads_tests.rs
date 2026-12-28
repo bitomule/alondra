@@ -1213,50 +1213,190 @@ fn two_presses_while_github_works_it_out_make_one_merge() {
     });
 }
 
+/// The Mac's `gh` over a scripted GitHub that answers every command the daemon runs about
+/// `owner/site`: each pull request from its file, the listing and the rules with ETags, and a merge
+/// that moves the base and leaves GitHub working out again whether the rest can merge.
+struct HourOfGithub {
+    directory: crate::test_support::Directory,
+    gh: Arc<GhCli>,
+    calls: &'static GithubCalls,
+}
+
+impl HourOfGithub {
+    fn new(numbers: std::ops::RangeInclusive<u64>) -> Self {
+        let directory = crate::test_support::Directory::new();
+        std::fs::create_dir_all(&*directory).unwrap();
+        let program = directory.join("gh");
+        std::fs::write(&program, format!(r#"#!/bin/sh
+cd {root}
+echo "start $*" >> calls
+reply() {{ printf 'HTTP/2.0 %s\r\nETag: "%s"\r\n\r\n%s' "$1" "$2" "$3"; }}
+conditional() {{ case "$args" in *"If-None-Match: \"$1\""*) reply '304 Not Modified' "$1" '';; *) reply '200 OK' "$1" "$2";; esac; }}
+args="$*"
+case "$args" in
+*graphql*)
+  prs=""
+  for n in {numbers}; do case "$args" in *"p$n:pullRequest"*) prs="$prs,\"p$n\":$(cat batch-$n)";; esac; done
+  reply '200 OK' read "{{\"data\":{{\"repository\":{{\"squashMergeAllowed\":true,\"viewerPermission\":\"ADMIN\",\"defaultBranchRef\":{{\"name\":\"main\"}}$prs}}}}}}";;
+*"pr merge"*)
+  for arg in "$@"; do case "$arg" in https://*) n=${{arg##*/}};; esac; done
+  cat merged-batch-$n > batch-$n; cat merged-view-$n > view-$n; echo "$n" >> merged; : > done-$n
+  for m in {numbers}; do
+    if [ ! -e done-$m ]; then cat computing-$m > batch-$m; cat computing-view-$m > view-$m; fi
+  done;;
+*"pr view"*) for arg in "$@"; do case "$arg" in https://*) n=${{arg##*/}};; esac; done; cat view-$n;;
+*"repo view"*) echo '{{"defaultBranchRef":{{"name":"main"}},"viewerPermission":"ADMIN"}}';;
+*"search prs"*) echo '[]';;
+*git/ref/*) reply '200 OK' ref "{{\"object\":{{\"sha\":\"{HEAD}\"}}}}";;
+*check-runs*) conditional runs '{{"check_runs":[]}}';;
+*rules/branches*) conditional rules '[]';;
+*protection*) reply '404 Not Found' none '{{"message":"Not Found"}}';;
+*"pulls?"*) v=merge-$(($(wc -l < merged))); conditional $v "[{{\"number\":1,\"updated_at\":\"$v\"}}]";;
+*) echo "$args" >> unknown; exit 1;;
+esac
+status=$?
+echo "end $args" >> calls
+exit $status
+"#, root = directory.display(), numbers = numbers.clone().map(|number| number.to_string()).collect::<Vec<_>>().join(" "))).unwrap();
+        std::fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
+        std::fs::write(directory.join("merged"), "").unwrap();
+        let calls: &'static GithubCalls = Box::leak(Box::default());
+        let gh = Arc::new(GhCli::at(program).without_limits().counted_in(calls));
+        let world = Self { directory, gh, calls };
+        for number in numbers {
+            world.answers(number, "", "OPEN", "MERGEABLE", "CLEAN");
+            world.answers(number, "computing-", "OPEN", "UNKNOWN", "UNKNOWN");
+            world.answers(number, "merged-", "MERGED", "UNKNOWN", "UNKNOWN");
+        }
+        world
+    }
+
+    /// Writes what GitHub says of pull request `number`, in the shape of the grouped read and in
+    /// the shape of `gh pr view`, under `prefix`.
+    fn answers(&self, number: u64, prefix: &str, state: &str, mergeable: &str, merge_state: &str) {
+        let checks = json!([{"__typename": "CheckRun", "name": "build", "status": "COMPLETED", "conclusion": "SUCCESS"}]);
+        let mut view = json!({"state": state, "headRefOid": HEAD, "headRefName": format!("branch-{number}"), "baseRefName": "main", "baseRefOid": HEAD,
+            "mergeable": mergeable, "mergeStateStatus": merge_state, "fullDatabaseId": number.to_string(), "id": format!("PR_{number}"),
+            "url": format!("https://github.com/owner/site/pull/{number}"), "isDraft": false, "isInMergeQueue": false, "statusCheckRollup": checks});
+        let (batch, plain) = match prefix {
+            "" => ("batch-".to_owned(), "view-".to_owned()),
+            prefix => (format!("{prefix}{}", if prefix == "merged-" { "batch-" } else { "" }), format!("{prefix}view-")),
+        };
+        std::fs::write(self.directory.join(format!("{plain}{number}")), view.to_string()).unwrap();
+        view.as_object_mut().unwrap().remove("statusCheckRollup");
+        view["commits"] = json!({"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"nodes": checks}}}}]});
+        std::fs::write(self.directory.join(format!("{batch}{number}")), view.to_string()).unwrap();
+    }
+
+    fn file(&self, name: &str) -> String {
+        std::fs::read_to_string(self.directory.join(name)).unwrap_or_default()
+    }
+
+    /// Lets the daemon run until no `gh` runs and none starts any more.
+    async fn settle(&self) {
+        let (mut seen, mut quiet) = (0, 0);
+        while quiet < 5 {
+            settle().await;
+            clock::spawn_blocking(|| std::thread::sleep(Duration::from_millis(5))).await.unwrap();
+            let log = self.file("calls");
+            let started = log.lines().filter(|line| line.starts_with("start ")).count();
+            let ended = log.lines().filter(|line| line.starts_with("end ")).count();
+            quiet = if started == ended && log.len() == seen { quiet + 1 } else { 0 };
+            seen = log.len();
+        }
+    }
+
+    async fn pass(&self, seconds: u64) {
+        for _ in 0..seconds {
+            clock::advance(Duration::from_secs(1)).await;
+            settle().await;
+            let log = self.file("calls");
+            if log.lines().filter(|line| line.starts_with("start ")).count() != log.lines().filter(|line| line.starts_with("end ")).count() {
+                self.settle().await;
+            }
+        }
+        self.settle().await;
+    }
+}
+
 // spec: github-reads/settling/an-hour-with-merges [unit]
 #[test]
 fn an_hour_with_five_merges_stays_within_sixty_calls() {
     run_virtual(async {
-        let (_fixture, domain) = open("hour-with-merges");
-        let site: Vec<(&str, u64)> = (1..=12).map(|number| ("owner/site", number)).collect();
-        live_task(&domain, "t", "a");
-        more_prs(&domain, &site);
-        for (repository, number) in &site {
-            let read = crate::domain_github::fake_identity(repository, *number);
+        let (fixture, domain) = open("hour-with-merges");
+        let world = HourOfGithub::new(1..=12);
+        for number in 1..=12u64 {
+            let task = if number <= 6 { format!("t{number}") } else { "t7".to_owned() };
+            let agent = format!("a-{task}");
+            if number <= 7 {
+                live_task(&domain, &task, &agent);
+            }
+            prs_of(&domain, &task, &agent, &[("owner/site", number)]);
+            let read = crate::domain_github::fake_identity("owner/site", number);
             command(&domain, Actor::System, &format!("verify-{number}"), Command::ObservePrAddress {
-                pr_id: format!("pr-{number}").into(), read: PrRead::Address { repository: (*repository).into() }, read_started_at: crate::pr_identity::read_start(),
+                pr_id: format!("pr-{number}").into(), read: PrRead::Address { repository: "owner/site".into() }, read_started_at: crate::pr_identity::read_start(),
                 verdict: PrAddressVerdict::Confirmed { key: read.key, locator: read.locator, current_repository: read.repository, branch: None },
             });
-        }
-        present_at(&domain, "d", (1..=6).map(|number| (number, HEAD)).collect());
-        let github = Arc::new(Counting::new());
-        github.cached.store(true, Ordering::Relaxed);
-        for number in 1..=12 {
-            github.merger.open(number, HEAD, Checks::Passed);
+            if number <= 6 {
+                command(&domain, Actor::Agent { agent_id: agent.as_str().into() }, &format!("present-{number}"), Command::PresentResult {
+                    checklist: Vec::new(), attachments: vec![], task_id: task.as_str().into(), interaction_id: format!("d{number}").into(), body: "Ready".into(),
+                    targets: vec![DeliveryTarget::PullRequest { pr_id: format!("pr-{number}").into(), head: HEAD.into() }],
+                    is_final: true, nothing_to_review: false, card: CardSpec::delivery("Review the result", &[], true),
+                });
+            }
         }
         let domain = Arc::new(domain);
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let hold = clock::spawn_blocking(move || held.recv());
+        let gh = world.gh.clone();
         let loops = [
-            tokio::spawn(crate::domain_verdicts::run(domain.clone(), github.clone(), Duration::from_secs(60))),
-            tokio::spawn(crate::domain_merges::run(domain.clone(), github.clone(), Merger::default())),
+            tokio::spawn({
+                let watching = run(domain.clone(), gh.clone(), alondra_engine_ports::github::PR_POLL);
+                async move { watching.await.unwrap() }
+            }),
+            tokio::spawn(crate::pr_snapshots::run(domain.clone(), gh.clone(), gh.clone())),
+            tokio::spawn(crate::domain_verdicts::run(domain.clone(), gh.clone(), alondra_engine_ports::github::PR_POLL)),
+            tokio::spawn(crate::domain_merges::run(domain.clone(), gh.clone(), Merger::default())),
+            tokio::spawn(counted_as(Origin::Details, {
+                let (domain, source) = (domain.clone(), ViaGh(gh.clone()));
+                async move {
+                    loop {
+                        alondra_engine_ports::github::refresh_details(&domain.state().unwrap(), &source, |_| (), |_, (), _| ()).await;
+                        clock::sleep(alondra_engine_ports::github::DETAILS_INTERVAL).await;
+                    }
+                }
+            })),
         ];
-        settle().await;
-        for merged in 1..=5 {
-            github.merger.open(merged, HEAD, Checks::Passed);
-            github.changed("owner/site");
+        world.settle().await;
+        counted_as(Origin::Sweep, crate::open_pr_sweep::sweep(&*domain, &alondra_engine_ports::github::GitHub::of(gh.clone()), &Default::default(), &fixture.0)).await.unwrap();
+        for merged in 1..=5u64 {
+            world.pass(600).await;
+            let state = domain.state().unwrap();
+            domain.execute(&Actor::User { user_id: "u".into() }, &CommandEnvelope {
+                protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: format!("press-{merged}").into(), expected_revision: state.revision,
+                command: Command::AcceptDelivery { presentation_id: format!("d{merged}").into(), targets: vec![DeliveryTarget::PullRequest { pr_id: format!("pr-{merged}").into(), head: HEAD.into() }] },
+            }, None, || Ok(())).unwrap();
+            world.settle().await;
+            world.pass(3).await;
             for waiting in merged + 1..=6 {
-                github.computing(waiting);
+                world.answers(waiting, "", "OPEN", "MERGEABLE", "CLEAN");
             }
-            change(&domain, merged as u32);
-            settle().await;
-            pass(Duration::from_secs(3)).await;
-            for waiting in merged + 1..=6 {
-                github.can_now_merge(waiting);
-            }
-            pass(Duration::from_secs(717)).await;
+            world.pass(117).await;
         }
-        assert!(github.asked() <= 60, "{} calls: {:?}", github.asked(), github.gaps());
         for handle in loops {
             handle.abort();
         }
+        drop(release);
+        let _ = hold.await;
+
+        let merged = world.file("merged");
+        assert_eq!(merged.lines().collect::<Vec<_>>().len(), 5, "every merge the user pressed was done: {merged}");
+        assert_eq!(world.file("unknown"), "", "the scripted GitHub answered every call");
+        assert!(matches!(verdicts(&domain).iter().find(|(pr, _, _)| *pr == PrId::from("pr-6")), Some((_, _, MergeVerdict::Mergeable { .. }))));
+        let spent = world.calls.take();
+        let charged: u64 = spent.by_origin.values().sum();
+        eprintln!("an hour with five merges: {charged} calls {:?}", spent.by_origin);
+        assert!(charged <= 60, "{charged} calls in the hour: {:?}\n{}", spent.by_origin,
+            world.file("calls").lines().filter(|line| line.starts_with("start ")).collect::<Vec<_>>().join("\n"));
     });
 }
