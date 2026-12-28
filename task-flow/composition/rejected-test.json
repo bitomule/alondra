@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ee7a7e0be91110b00d1d2d2a9daab753",
+      "fingerprint": "5ae7ddfb4411f916ef14edbea27c55f8",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -39,7 +39,7 @@
         {
           "role": "child",
           "id": "task-flow/rejected-test/a-round-of-an-earlier-version",
-          "digest": "f1ec4bd106fe2bb7280a52621f263aa97e25f2be092b054f82efac4d498a7c84"
+          "digest": "7c3be4735e298865c6a6eac8627e3fc4260b5e564173235aa740ed767107d75c"
         },
         {
           "role": "child",
@@ -62,6 +62,11 @@
           "digest": "be4b58928457b24240a70dcea57a5517b2dd1cee8ade7339cf6fd7e60afb1307"
         }
       ]
+    },
+    {
+      "fingerprint": "ee7a7e0be91110b00d1d2d2a9daab753",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
