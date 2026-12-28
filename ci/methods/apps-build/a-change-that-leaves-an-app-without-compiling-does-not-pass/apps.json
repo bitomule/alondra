@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f889259a960e3cc5a6ab2e553ed36820",
+      "fingerprint": "7119a11d84af3666c446c2555f9446fc",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "Makefile",
-          "digest": "5462ccca0d70d16e79b1ac313fc02276"
+          "digest": "d0e217beb8a9a8ea19d8408e0cfc2c80"
         },
         {
           "role": "implementation",
@@ -129,7 +129,7 @@
         {
           "role": "runner-input",
           "id": "apple/Contract/Sources/FeedAndActions.swift",
-          "digest": "bf8eaba1a9108a7dd5b79a117f0609a5"
+          "digest": "0f37e0b392e368a7e4c5558451484970"
         },
         {
           "role": "runner-input",
@@ -468,11 +468,6 @@
         },
         {
           "role": "runner-input",
-          "id": "apple/Data/Feed/Sources/DeliveryFailure+Error.swift",
-          "digest": "902eb84b6baf9feb7ff55c100ebf61f4"
-        },
-        {
-          "role": "runner-input",
           "id": "apple/Data/Feed/Sources/FeedSession.swift",
           "digest": "a940da243f9c0bf54278ce881a9a792b"
         },
@@ -493,13 +488,8 @@
         },
         {
           "role": "runner-input",
-          "id": "apple/Data/Feed/Sources/ReturnedAnswers.swift",
-          "digest": "2621e85255cee60baee7bf54146f2822"
-        },
-        {
-          "role": "runner-input",
           "id": "apple/Data/Feed/Sources/UndeliveredCards.swift",
-          "digest": "fd07cc1080895b3c2f21d64750cfc606"
+          "digest": "3364c0315b7fb4a3c5650b3bcee57938"
         },
         {
           "role": "runner-input",
@@ -514,12 +504,12 @@
         {
           "role": "runner-input",
           "id": "apple/Data/Feed/Sources/ViewTransport.swift",
-          "digest": "328fada878d204841d1a0855400c7d26"
+          "digest": "b3eec0af7c42593870d00ef5ca8fef37"
         },
         {
           "role": "runner-input",
           "id": "apple/Data/Feed/Sources/ViewsClient.swift",
-          "digest": "c38e9d8b7ef7a3a2e23f4f344853da91"
+          "digest": "f832ef392db90a5382f319034c5c8b3a"
         },
         {
           "role": "runner-input",
@@ -539,12 +529,7 @@
         {
           "role": "runner-input",
           "id": "apple/Data/Feed/Tests/AnswerDeliveryTests.swift",
-          "digest": "bb304486d55a3f8168c3b8895240502a"
-        },
-        {
-          "role": "runner-input",
-          "id": "apple/Data/Feed/Tests/AnswerNeverReceivedTests.swift",
-          "digest": "26f29c55caf4e4d384c2af5a29eb5532"
+          "digest": "e65a1e8e3ea823117ef86f5f0dd301b3"
         },
         {
           "role": "runner-input",
@@ -1148,18 +1133,13 @@
         },
         {
           "role": "runner-input",
-          "id": "apple/Data/Transport/Sources/Client/DeliveryFailure.swift",
-          "digest": "e7cbfe3e8cf138fe5744e6d80e71c66e"
-        },
-        {
-          "role": "runner-input",
           "id": "apple/Data/Transport/Sources/Client/ViewsAttachments.swift",
           "digest": "be69f7c737160636d67c49722db5f7e0"
         },
         {
           "role": "runner-input",
           "id": "apple/Data/Transport/Sources/Crypto/EnvelopeCodec.swift",
-          "digest": "847845ccc6dccdcefd35949f020563c2"
+          "digest": "86ecbe21760308544b57c96c4f628c27"
         },
         {
           "role": "runner-input",
@@ -1319,7 +1299,7 @@
         {
           "role": "runner-input",
           "id": "apple/Data/Transport/Sources/Loopback/LoopbackSession.swift",
-          "digest": "04e8851096c0f8fc67e6baa12be7f350"
+          "digest": "4d547c3f4434475807130a2e8738ecd4"
         },
         {
           "role": "runner-input",
@@ -1329,7 +1309,7 @@
         {
           "role": "runner-input",
           "id": "apple/Data/Transport/Sources/OperationAPI.swift",
-          "digest": "1e903e0aa55a9271ef4b65aa707f18cb"
+          "digest": "4ce72cc9bdac186bf266e841433eebe6"
         },
         {
           "role": "runner-input",
@@ -1389,7 +1369,7 @@
         {
           "role": "runner-input",
           "id": "apple/Data/Transport/Tests/ActionJournalControlTests.swift",
-          "digest": "27dd339ca5164d9931a20d42c1a99f20"
+          "digest": "f2cf49749af9b4aa0ec1d9e25f119e84"
         },
         {
           "role": "runner-input",
@@ -1419,7 +1399,7 @@
         {
           "role": "runner-input",
           "id": "apple/Data/Transport/Tests/DurableActionRecoveryTests.swift",
-          "digest": "b049730f1ef6f2a5f9d70fe6713bd051"
+          "digest": "dc7195e2803ee2cf7ace5d64a3a5e741"
         },
         {
           "role": "runner-input",
@@ -1524,7 +1504,7 @@
         {
           "role": "runner-input",
           "id": "apple/Demo/Sources/DemoWorkspace.swift",
-          "digest": "60251e535f890c298e1ec7a08a74a707"
+          "digest": "fcff92a8b89b535ece2898c28ec89ace"
         },
         {
           "role": "runner-input",
@@ -2329,22 +2309,12 @@
         {
           "role": "runner-input",
           "id": "apple/Features/Sources/Shared/SetAsideAnswersBanner.swift",
-          "digest": "d2324c0c03c974267994f10b2ae7140f"
+          "digest": "26f95c00a058fd16588c8b9b27658e47"
         },
         {
           "role": "runner-input",
           "id": "apple/Features/Sources/Shared/SpecEdits.swift",
           "digest": "fdffebdb64aa85cd5e6c755794143b74"
-        },
-        {
-          "role": "runner-input",
-          "id": "apple/Features/Sources/Shared/UnsentTextBanner.swift",
-          "digest": "4a81fb8bfe9d22073ddb6de513471b04"
-        },
-        {
-          "role": "runner-input",
-          "id": "apple/Features/Sources/Shared/UnsentTexts.swift",
-          "digest": "37a65d548df173885d8aec625960c33c"
         },
         {
           "role": "runner-input",
@@ -2494,7 +2464,7 @@
         {
           "role": "runner-input",
           "id": "apple/Features/Sources/Triage/TriageFeature.swift",
-          "digest": "9e52db1a7bd8e2ec5441c81ffc21910e"
+          "digest": "2ca20e090c2a1325e9e3ff96d035ffdb"
         },
         {
           "role": "runner-input",
@@ -2549,7 +2519,7 @@
         {
           "role": "runner-input",
           "id": "apple/Features/Sources/ViewsUI/OutcomeStyle.swift",
-          "digest": "d25d47d01cd022667982b1b3b21cd81b"
+          "digest": "769cf87ea85ed00463a198e45b5014ec"
         },
         {
           "role": "runner-input",
@@ -2594,7 +2564,7 @@
         {
           "role": "runner-input",
           "id": "apple/Features/Sources/Workspace/AppFeature.swift",
-          "digest": "e509b806012f792573f7aa70be7b9f3c"
+          "digest": "e7e62d602f7e70b750bc69f739fd1565"
         },
         {
           "role": "runner-input",
@@ -2609,7 +2579,7 @@
         {
           "role": "runner-input",
           "id": "apple/Features/Sources/Workspace/MacPresentationFeature.swift",
-          "digest": "2f64832ac5a6a144be7c57113ea9409e"
+          "digest": "ad4b4b2017f516b64aab3fadb9080f09"
         },
         {
           "role": "runner-input",
@@ -2874,7 +2844,7 @@
         {
           "role": "runner-input",
           "id": "apple/Features/Tests/Triage/TriageFeatureTests.swift",
-          "digest": "66f7712ecd6e9cd2c896f84d07b87df7"
+          "digest": "e5cfe86bfa75b56b90fb010f565b8faa"
         },
         {
           "role": "runner-input",
@@ -2884,7 +2854,7 @@
         {
           "role": "runner-input",
           "id": "apple/Features/Tests/ViewsUI/ActionPreparationTests.swift",
-          "digest": "3d86e17cc08acecaa1a31410f0813d94"
+          "digest": "e59cef769b38cec1623db67638942a2d"
         },
         {
           "role": "runner-input",
@@ -2939,7 +2909,7 @@
         {
           "role": "runner-input",
           "id": "apple/Features/Tests/Workspace/AppFeatureTests.swift",
-          "digest": "b0d07bee0018d7b47441cf2b0e324e60"
+          "digest": "5b683ef11dd1d301cac89de5ac4892e5"
         },
         {
           "role": "runner-input",
@@ -4349,7 +4319,7 @@
         {
           "role": "runner-input",
           "id": "apple/Testing/Fixtures/Responses.swift",
-          "digest": "f25b3d3a4043d15de8548cfc1c8f877f"
+          "digest": "63eb47c85bb121d1827f9778f4f30aa1"
         },
         {
           "role": "runner-input",
@@ -4439,7 +4409,7 @@
         {
           "role": "runner-input",
           "id": "apple/Testing/MacSnapshots/Tests/MacWorkspaceSnapshotTests.swift",
-          "digest": "2e5f62c08025ffa0166621c4f973684a"
+          "digest": "217d8a7d4f70e387a2d37bbfb370b44f"
         },
         {
           "role": "runner-input",
@@ -5673,11 +5643,6 @@
         },
         {
           "role": "runner-input",
-          "id": "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_card_thatReplacedAnotherHoldsTheTextWrittenOnIt.light.png",
-          "digest": "436b4cc47b2d0eac02553e72b682a861"
-        },
-        {
-          "role": "runner-input",
           "id": "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_card_theFirstCardComesWithTheSidebar_spanish.light_es.png",
           "digest": "020219bc13efc7e04855a0b71169b7e4"
         },
@@ -6495,11 +6460,6 @@
           "role": "runner-input",
           "id": "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_theNoticeSaysWhatTheServerSaid.light_es.png",
           "digest": "4063a253d67af113cd0b5958b623eb2b"
-        },
-        {
-          "role": "runner-input",
-          "id": "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_theTextOfAWithdrawnCardCanBeCopied.light.png",
-          "digest": "b28f6396e38632d86eddfa350b7dbed7"
         },
         {
           "role": "runner-input",
@@ -11614,7 +11574,7 @@
         {
           "role": "runner-input",
           "id": "apple/Testing/TriageTouch/Host/TriageTouchHostApp.swift",
-          "digest": "7fa8e9d2e13fcdaed08199462f07b504"
+          "digest": "83c1f921d9252234bfc9d32964fa2d62"
         },
         {
           "role": "runner-input",
@@ -11649,7 +11609,7 @@
         {
           "role": "runner-input",
           "id": "apple/iOS/Resources/Localizable.xcstrings",
-          "digest": "af12db1ca4cc8f5a92912dcbfda519f0"
+          "digest": "38d8b42f01beb46eecf57ba4089369d6"
         },
         {
           "role": "runner-input",
@@ -11959,7 +11919,7 @@
         {
           "role": "runner-input",
           "id": "apple/iOS/UI/Sources/Triage/TriageView.swift",
-          "digest": "b784255c455a2429587311c7fc2e7cf7"
+          "digest": "7c81584c016cf9eedb6b82f6418067ae"
         },
         {
           "role": "runner-input",
@@ -12064,12 +12024,12 @@
         {
           "role": "runner-input",
           "id": "apple/macOS/Resources/Localizable.xcstrings",
-          "digest": "dd48613e1f806e6034929311dafcaa60"
+          "digest": "5aa408e30d879dae416fc47616edc67d"
         },
         {
           "role": "runner-input",
           "id": "apple/macOS/Tests/MacServiceNavigationTests.swift",
-          "digest": "ce5a887e88162dc4afc9c1f6f284165e"
+          "digest": "e1556506f836754b50589a1455401388"
         },
         {
           "role": "runner-input",
@@ -12164,7 +12124,7 @@
         {
           "role": "runner-input",
           "id": "apple/macOS/Workspace/MacCardView.swift",
-          "digest": "503926bcb1c59463b2805ad8566095e7"
+          "digest": "94569ac3e2175d2514b16f245c22a283"
         },
         {
           "role": "runner-input",
@@ -12219,12 +12179,12 @@
         {
           "role": "runner-input",
           "id": "apple/macOS/Workspace/MacSectionView.swift",
-          "digest": "ecfb33f5204bb12f163f6144b25b0d2e"
+          "digest": "3da0d9a56ea733d0ec3bee7b96ae7817"
         },
         {
           "role": "runner-input",
           "id": "apple/macOS/Workspace/MacServiceWorkspace.swift",
-          "digest": "fcb82fb14536e38abb2b013e89632139"
+          "digest": "37363fc24743addcd4e79ced837d8d0a"
         },
         {
           "role": "runner-input",
@@ -13742,6 +13702,11 @@
           "digest": "64b6bd630c2b5232c8ad82ac1a43b509"
         }
       ]
+    },
+    {
+      "fingerprint": "f889259a960e3cc5a6ab2e553ed36820",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "573f79af01da88e246e2ade8ad5bd58c",
