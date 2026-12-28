@@ -108,6 +108,7 @@ base was `disk4` then, and is `disk6` now), so the disks are not compared row by
   passed. The 913.9 s is a measurement of a different set of targets, not of the volume.
 
 ## Sharing files with another worktree
+<!-- implements: worktree-volume/shared-files -->
 
 Same Mac, on the worktree volume, 28 December 2026, commit `d03f77b39999`. Alondra's own code made and
 deleted each worktree. Five rounds of the three ways, one at a time and in a different order each round,
