@@ -323,7 +323,7 @@ fn applying_is_disabled_while_it_cannot_be_done_and_says_why() {
     merging.merge_authorizations.insert("auth".into(), alondra_domain_model::MergeAuthorization {
         id: "auth".into(), task_id: "t-1".into(), pr_id: "pr".into(), presentation_id: "i-3".into(), head: "head1".into(),
         method: alondra_domain_model::MergeMethod::Squash, user_id: "ana".into(), valid: true,
-        attempt: alondra_domain_model::MergeAttemptState::Claimed, claimed_by: None, at_revision: 1, despite_pending_message: false,
+        attempt: alondra_domain_model::MergeAttemptState::Claimed, claimed_by: None, at_revision: 1, despite_pending_message: false, lapse: None,
     });
     let mut pr = super::presented_pr().pull_requests[&"pr".into()].clone();
     pr.task_id = "t-1".into();
