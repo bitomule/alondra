@@ -1,0 +1,87 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "7dd2d3adaf3e1a2b45cad2376bc9ab75",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-engine-lint/replay/dependency-is-collateral",
+          "digest": "a808fdade280737f69b4aacee5839c75d85b09a3726799e1d09e9b3f6ff47789"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-lint/replay/evidence-is-direct",
+          "digest": "2491d2266c839e98c012c041ea03a0a86b423422a0516652c3027712374e2c2b"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-lint/replay/judgment-without-evidence-is-collateral",
+          "digest": "70b84c6aade4e56e18aae999f1dfdb849bd8efc1c55b23a50ce860026b92ec22"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-lint/replay/merge-against-each-side",
+          "digest": "e67e22fe3e0070782589143767552af1a1a7aec3e25e7437e477da78f50e7f5a"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-lint/replay/nothing-missed",
+          "digest": "983fbcd4971772fd7ee40ce964e277fb862b81bfd1af1b5fa296837e04fcb234"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-lint/replay/owned-file-is-collateral",
+          "digest": "93b17c2f61eb659106e9875ed48e532e0967a526e1f12079cbaca2ab0baac787"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-lint/replay/passes-follow-their-suites",
+          "digest": "feb65d6a5ae00864b567f9eb0d477e65e1877b820bdcbd855c4f963a6109153a"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-lint/replay/scenario-text-is-direct",
+          "digest": "b0de9525d265771824f3582fe23134f16762ecc7ff4576d639a30a439917ea44"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-lint/replay/section-is-direct",
+          "digest": "5d4a7e5cbac1b3b16d65b5af76e83712fc3b58818e1c563ed3c694a85b15f6ac"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-lint/replay/spec-title-is-collateral",
+          "digest": "9c9cefecd96acdb91d956ad044f5d3f8d6a5fffa3484df5a0326018008fe0bc9"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-lint/replay/suite-test-file-is-direct",
+          "digest": "6c304e7008e37440a9281c1130360619e92954460fc893819e40d16d05bc06e7"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-lint/replay/test-function-is-direct",
+          "digest": "58b7e8eaf6e422bf8241411206a282293d546ec36ad26793f20ef0640660cd9e"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-lint/replay/unnamed-test-file-is-direct",
+          "digest": "1b495f142a8991cc30e5179ce0451c3337f01e7daba69a0427e5dab280e7015a"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-lint/replay/why-names-the-input",
+          "digest": "8b53123bb6c54c6975b9d61c8a513601dd7706c71761b184baefd37cc5854ca1"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
