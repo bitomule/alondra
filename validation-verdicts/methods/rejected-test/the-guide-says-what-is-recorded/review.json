@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "29f990046e98b2274602f6d1a3c3280f",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "code",
+          "id": "crates/domain-model/src/validation.rs",
+          "digest": "0feb7bcf26e53d1ddb8ea5edfeae7715"
+        },
+        {
+          "role": "code",
+          "id": "plugin/skills/spec-validation/SKILL.md#Validating a task against its specs",
+          "digest": "b6b506297d576d5ce2107cc64f8888ec"
+        },
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "ab3770a648d59ff94205da0f357e852f"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "99c6e779fcbf328b3577ee3768f54ffd"
+        },
+        {
+          "role": "method",
+          "id": "review",
+          "digest": "acac82d068cfb51b3e6329a315acdc1d"
+        }
+      ]
+    }
+  ]
+}
