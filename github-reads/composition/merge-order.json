@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "821adc48afef0a5ff69aafa2fa353b25",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "github-reads/merge-order/block-is-asked-again-before-refusing",
+          "digest": "5c662aa6745a9a788bc484ec82c6d8d0c73fd73f1669324c6cea781220846cb9"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/merge-order/button-offered-while-unknown",
+          "digest": "f2e405b71960da2155f349b9bd57fedeee726b0806cb5106c168620bfd56c957"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/merge-order/conflict-found-after-the-press",
+          "digest": "d137ec50cb67efe65710e0aa511752e09bf3d389ce37e7070dddb1c9e5b8c83a"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/merge-order/never-merged-before-github-answers",
+          "digest": "9622f9f2d0bd662049c6902040573513ea4ca00abf361f228e55f3acdc6bf4ca"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/merge-order/order-survives-a-restart",
+          "digest": "29938d7dc070440848fae0335cea653268dd8c24377395384580659d21db272b"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/merge-order/out-of-date-answer-is-asked-at-once",
+          "digest": "6937f1d9750c7774d3f677e9cea9a3c32e7eeb1705ff3ed9eee2143fbf51ddb9"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/merge-order/pressed-while-github-works-it-out",
+          "digest": "1985947294c87156238d1d0e35dc91d0fc05fbb541fc77829207573b5d525f6f"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/merge-order/two-presses-one-merge",
+          "digest": "7598960e58af9313124959198fa727129e7d3c4eb51034e403ce9aa11b789fe1"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
