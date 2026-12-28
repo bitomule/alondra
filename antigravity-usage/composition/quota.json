@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "f3efab6a832d3e695f81e7852a54abc2",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "antigravity-usage/quota/billed-per-use-is-never-held",
+          "digest": "a85e9722ca273080e67d1403a5feeb66587ef210822722e5109eb6d1156faad5"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-usage/quota/billed-per-use-tries-again",
+          "digest": "c2f1cf2c0cac21e11e9d2f5a0390fbc45d021ff61065224ba56379cf2218767f"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-usage/quota/only-this-turns-steps-are-read",
+          "digest": "7b8e9ee51e54fa9ece41c4940da630500a4a4f062a9ae44376762ca656c11167"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-usage/quota/turn-with-usage-is-completed",
+          "digest": "906c67ced3771a79bef2eb14b3a32a14c2431adca99077be1833a422977acd00"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-usage/quota/turn-without-usage-and-no-quota-error-tries-again",
+          "digest": "427e7fa7a1a1fb753ad5364fb2a1ee2d4e7a788f1ec47d0caa88111bfc8db7c3"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-usage/quota/used-up-quota-ends-the-turn-rate-limited",
+          "digest": "93f4765ccf0944e44e45eded5d4eebc86dbb904e5c0425290d0bc5a06e79a3b0"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-usage/quota/used-up-quota-holds-the-task-and-the-account",
+          "digest": "3e6661a507839a1242d5beb9713df65834376cedf27cc34fb5bb5b3ca17a22b3"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
