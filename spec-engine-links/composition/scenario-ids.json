@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "7c04fda629f96dac77079da75576337f",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-engine-links/scenario-ids/duplicate-scenario-id-is-a-problem",
+          "digest": "17d128e4d918b1853947060ee088949e4b18b9e3d49fd1b0844d858423914c38"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-links/scenario-ids/duplicate-spec-id-is-a-problem",
+          "digest": "1b96f4cd9eb9c389f12898a94a9d617c1edd8ed4318f3002d253e3f93b462bfe"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-links/scenario-ids/title-change-keeps-id",
+          "digest": "d77f86745fb07c752fba0e145b5b86ebbc3a9af7ec3b6112219e2b647c43cc26"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
