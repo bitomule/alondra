@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "834f22b1534abea8814b6c4477569103",
+      "fingerprint": "750c37007ee71247642de611857c607a",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -89,7 +89,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/worktrees.rs",
-          "digest": "1344b5d71333b53a53ee7814fd8111d7"
+          "digest": "7a9ca7152435b7f1670656848010dc8f"
         },
         {
           "role": "implementation",
@@ -169,7 +169,7 @@
         {
           "role": "implementation",
           "id": "crates/system/src/worktree.rs",
-          "digest": "ee27725b77496b2a14004e20704f853d"
+          "digest": "cb08cd761b0e3c97122857c54f1e30fd"
         },
         {
           "role": "implementation",
@@ -179,7 +179,7 @@
         {
           "role": "implementation",
           "id": "docs/architecture/worktrees.md",
-          "digest": "0a59afd1ab3f9fc10df86dcb705274db"
+          "digest": "25a8af77d6ff9167dd422f7fa6bdc125"
         },
         {
           "role": "implementation",
@@ -204,7 +204,7 @@
         {
           "role": "test",
           "id": "crates/engine-github/src/branch_refresh_flow_tests.rs",
-          "digest": "71df017366162796eb2f6daba65bbd4f"
+          "digest": "3690318139c368deda6c37ab0ce63caf"
         },
         {
           "role": "test",
@@ -217,6 +217,11 @@
           "digest": "fe6775dcc91ea88765d6df0e5cca2713"
         }
       ]
+    },
+    {
+      "fingerprint": "834f22b1534abea8814b6c4477569103",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "e8ebaebba9c54246b32e3497e9b70024",
