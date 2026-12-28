@@ -1,3 +1,4 @@
+// implements: outside-world
 //! The peer is played against the daemon's side of the protocol written with the same codec and
 //! the same proofs: if it speaks the real wire, a real owner reads it.
 
