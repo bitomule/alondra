@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b34b3a2da51fc9b689d0c123fe2a13e5",
+      "fingerprint": "038ee9f80b89a2bb9fd1b5b111a1cfad",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "apple/Contract/Sources/ViewModels.swift",
-          "digest": "e42e54e18900b46091539fe2e16c3389"
+          "digest": "b7f8701ac00e94b172c891051ee37bcd"
         },
         {
           "role": "implementation",
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/draw.rs",
-          "digest": "9c7de73fe55acc3eb3882669ed4bfa1f"
+          "digest": "782d58bc88fa2e70d43160691ac29314"
         },
         {
           "role": "implementation",
@@ -74,7 +74,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/client_routes.rs",
-          "digest": "1f587a378eb2bebe0af6420ae62d9837"
+          "digest": "4a5ce4e333ac38a71aac01dd11fb70c8"
         },
         {
           "role": "implementation",
@@ -264,7 +264,7 @@
         {
           "role": "test",
           "id": "crates/daemon-server/src/domain_bootstrap/vertical_tests.rs",
-          "digest": "893c99f57f8f8de052603f65d5364c46"
+          "digest": "196d70a72aed13ce4ae2d23f5dbe5391"
         },
         {
           "role": "test",
@@ -288,10 +288,15 @@
         },
         {
           "role": "test",
-          "id": "crates/views/src/task_flow_tests.rs",
-          "digest": "e2ccad0ef9c1f44481c44b7213b1c4e8"
+          "id": "crates/views/src/task_flow_tests/github_reads_tests.rs",
+          "digest": "1c5566b8958ec5e36c904a7f522f0a24"
         }
       ]
+    },
+    {
+      "fingerprint": "b34b3a2da51fc9b689d0c123fe2a13e5",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "b625b400bfa963bca989c34244ef61de",
@@ -600,11 +605,6 @@
     },
     {
       "fingerprint": "b642ec60144e647b7be20704ce68482e",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "6f35b8836fa0b265bb7fc0310edb4f8c",
       "verdict": "met",
       "evidence": []
     }

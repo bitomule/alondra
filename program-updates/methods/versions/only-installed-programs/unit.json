@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "58b3926d600738fd0ab1f76783cb44a2",
+      "fingerprint": "96105913a6137aa679c0648b42534f94",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -15,11 +15,6 @@
           "role": "implementation",
           "id": "apple/Features/Sources/Settings/ProgramsSettingsLine.swift",
           "digest": "e4a344a5cfd80c69584dc50a17eeeceb"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/alondrad/src/preflight.rs",
-          "digest": "734d2cefabb26a5be2a6e824a558a54e"
         },
         {
           "role": "implementation",
@@ -64,27 +59,17 @@
         {
           "role": "implementation",
           "id": "crates/core/src/program_updates/record.rs",
-          "digest": "dcdcb8cbba2fbde2c4bceee507242e2c"
+          "digest": "ac1abd0e21bd9dcb01ece848fbdea42a"
         },
         {
           "role": "implementation",
           "id": "crates/core/src/program_updates/texts.rs",
-          "digest": "bbdb0b81c6e26b38ff9c902b7c8012b4"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/daemon-server/src/legacy_home.rs",
-          "digest": "ac3b172e50441499c1e94f5c43d79f82"
+          "digest": "18426d9c65c8575fa9b2fd7da76c9147"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/program_updates.rs",
-          "digest": "34b961d80c81a920327834fb0ce1eae5"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/daemon-server/src/start_guard.rs",
-          "digest": "58a6f503276b11e2ba670a1851fd46ab"
+          "digest": "69b65cd60e5ee7290f6f2c8838b9d93c"
         },
         {
           "role": "implementation",
@@ -114,17 +99,17 @@
         {
           "role": "implementation",
           "id": "crates/host/src/program_update.rs",
-          "digest": "58621967a6981c396da7c2e3b483506f"
+          "digest": "4a98c15aa240d73ef880e5cf6a615b36"
         },
         {
           "role": "implementation",
           "id": "crates/host/src/program_update_tests.rs",
-          "digest": "0efdf52ded71e4a28906545a33b14565"
+          "digest": "8ecb412f43f6a724da58a3029ee44f06"
         },
         {
           "role": "implementation",
           "id": "crates/provider-codex/BUILD.bazel",
-          "digest": "3b8c683495ea9feb8d9429a4cb9b33ef"
+          "digest": "60f06f0969d9d32c9533cf4b0602f96d"
         },
         {
           "role": "implementation",
@@ -169,9 +154,14 @@
         {
           "role": "test",
           "id": "crates/daemon-server/src/program_updates_tests.rs",
-          "digest": "e1264f24483e41a6d58fa2353519cdfa"
+          "digest": "94b4b6145d0a948c4ccf0c02fb683cad"
         }
       ]
+    },
+    {
+      "fingerprint": "58b3926d600738fd0ab1f76783cb44a2",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d29bd6adeb42a0559f02d8f92403bad3",
