@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "2e874d78389410216fd8a9caff7cf28f",
+      "fingerprint": "c891bbf02f71907bdefb081ce76d4041",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "agent-host/antigravity-session.ts",
-          "digest": "d6253b804789adcef71e5879d8a96ea9"
+          "digest": "fb7f25acc87f5aef65a8e849908e5bce"
         },
         {
           "role": "implementation",
@@ -29,12 +29,12 @@
         {
           "role": "implementation",
           "id": "agent-host/antigravity-veto.ts",
-          "digest": "0d65771bb6239a93bf2625cb24b1a44f"
+          "digest": "2649898384496da8f83acb382ad2d7c0"
         },
         {
           "role": "implementation",
           "id": "agent-host/fake-agy-acp.mjs",
-          "digest": "23048e72d2fe9e72d2f7cf9e552cf1c7"
+          "digest": "eb9d6bb33100ba4954c684be50cfacbf"
         },
         {
           "role": "implementation",
@@ -142,6 +142,11 @@
           "digest": "228022ddc9307ac3879005e9fdd006b4"
         }
       ]
+    },
+    {
+      "fingerprint": "2e874d78389410216fd8a9caff7cf28f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "6a082d76419b63c0f6d871f39a4e9741",
@@ -450,11 +455,6 @@
     },
     {
       "fingerprint": "e475bf66a1dad706a7fe46b87f4a88cb",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "8bf59a1f44e0b6b6e970ba99d58d5606",
       "verdict": "met",
       "evidence": []
     }

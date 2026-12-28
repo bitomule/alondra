@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "5c6d09791a72c3063f01a64d0a6caf3f",
+      "fingerprint": "dec3355f309b171801a4fff28bc6c2c7",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "agent-host/antigravity-session.ts",
-          "digest": "d6253b804789adcef71e5879d8a96ea9"
+          "digest": "fb7f25acc87f5aef65a8e849908e5bce"
         },
         {
           "role": "implementation",
@@ -29,12 +29,12 @@
         {
           "role": "implementation",
           "id": "agent-host/antigravity-veto.ts",
-          "digest": "0d65771bb6239a93bf2625cb24b1a44f"
+          "digest": "2649898384496da8f83acb382ad2d7c0"
         },
         {
           "role": "implementation",
           "id": "agent-host/fake-agy-acp.mjs",
-          "digest": "23048e72d2fe9e72d2f7cf9e552cf1c7"
+          "digest": "eb9d6bb33100ba4954c684be50cfacbf"
         },
         {
           "role": "implementation",
@@ -93,6 +93,11 @@
         },
         {
           "role": "implementation",
+          "id": "crates/provider-antigravity/src/normalizer.rs",
+          "digest": "122f451cde78488db28114844c4bf9ad"
+        },
+        {
+          "role": "implementation",
           "id": "crates/scenarios/cases/antigravity-blocked-tools/transcripts/synthetic.txt",
           "digest": "1554269cb44cbcd14ef66d675f0e9aec"
         },
@@ -144,9 +149,14 @@
         {
           "role": "test",
           "id": "crates/engine-sdk/src/sdk_owner/antigravity_tests.rs",
-          "digest": "ea1f4c8a8cbc13e9b7a975d0da369311"
+          "digest": "3ca439165c072c4b8636ba1fc6709d58"
         }
       ]
+    },
+    {
+      "fingerprint": "5c6d09791a72c3063f01a64d0a6caf3f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "dd66a2f95afa24af527cc74e0c0c219f",
@@ -455,11 +465,6 @@
     },
     {
       "fingerprint": "d154ff877d6427fcb18c66193ec8ad8b",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "e486af0fbca7a952454167fe52d74de9",
       "verdict": "met",
       "evidence": []
     }
