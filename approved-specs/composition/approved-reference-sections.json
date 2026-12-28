@@ -1,0 +1,97 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "7a8e5c945914f731d285b9c432d135c6",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "approved-specs/approved-reference-sections/approved-change-already-on-main",
+          "digest": "37412cd1021264d4f0073fa4cccdf77dccde9644b323ebfc080093d6b29bd20e"
+        },
+        {
+          "role": "child",
+          "id": "approved-specs/approved-reference-sections/approved-section-not-as-approved",
+          "digest": "682b49d7e406ba9b6ea4c06cedcf44aad7e5bedd6105592bec59a9db62458983"
+        },
+        {
+          "role": "child",
+          "id": "approved-specs/approved-reference-sections/bringing-main-in-twice",
+          "digest": "e4de48c912e862862197cd1a5773546650f46dab38e3c640ba0edeb2e074abb3"
+        },
+        {
+          "role": "child",
+          "id": "approved-specs/approved-reference-sections/other-lines-from-main",
+          "digest": "8156ed3fa5e4b49adc3aacf2c5c34ab0962275e26f40b6e6b2733ec9ced1ccdb"
+        },
+        {
+          "role": "child",
+          "id": "approved-specs/approved-reference-sections/other-section-from-main",
+          "digest": "18f65f6a9bbf9476f9f452eba41a2a0bd7faeb3a793ff2269ed03c9b40090b8c"
+        },
+        {
+          "role": "child",
+          "id": "approved-specs/approved-reference-sections/pull-request-edited-after-merge",
+          "digest": "4efa529e827596ae65480253ba7961c6fa81b1056068e5dae1438a7e64a49c66"
+        },
+        {
+          "role": "child",
+          "id": "approved-specs/approved-reference-sections/pull-request-merged-main-cleanly",
+          "digest": "8beba9263ffacd4d1d34f005f55f63fc10847e28f9a3deb25490e7da302b7c0c"
+        },
+        {
+          "role": "child",
+          "id": "approved-specs/approved-reference-sections/removed-and-added-sections",
+          "digest": "ef220a1a990f0cfbd03cf42392ac5d9eb3cb118e7910a9e10b5d280a641fcd4d"
+        },
+        {
+          "role": "child",
+          "id": "approved-specs/approved-reference-sections/removed-file-already-gone-on-main",
+          "digest": "3d6fe9f7217be8816233597c8abc8dc6560ca761e66c85f9ca0cd0ac692cc3dd"
+        },
+        {
+          "role": "child",
+          "id": "approved-specs/approved-reference-sections/removed-file-changed-on-main",
+          "digest": "415ab4b70619be290f018f389c9e1ddb547a87b0653732f6b4ff3815b4150513"
+        },
+        {
+          "role": "child",
+          "id": "approved-specs/approved-reference-sections/removed-section-already-gone-on-main",
+          "digest": "ed1b6598147027197988609687fe1c0bc059c8fe626808fe6ccef18fa74561fb"
+        },
+        {
+          "role": "child",
+          "id": "approved-specs/approved-reference-sections/same-lines-changed-on-main",
+          "digest": "f80c8e70496067b32b5a11a48982806e3edcf39be6af8aa977dfec620ae9037d"
+        },
+        {
+          "role": "child",
+          "id": "approved-specs/approved-reference-sections/same-section-already-as-approved-on-main",
+          "digest": "747fffdc4d540a5f964cd1a7bdfce96bd54c2169a5da22c9ab5791a47a8c3bdf"
+        },
+        {
+          "role": "child",
+          "id": "approved-specs/approved-reference-sections/same-section-changed-on-main",
+          "digest": "88a977b9a7624db96d22a941bfcf44f7da1be054d45ee97d5e80257a9cd74e6c"
+        },
+        {
+          "role": "child",
+          "id": "approved-specs/approved-reference-sections/unapproved-change-by-the-task",
+          "digest": "e5f61b8779b926049ec8c8a7964a16c4b7e143e801ecc9c7b0c85b56f77d30c8"
+        },
+        {
+          "role": "child",
+          "id": "approved-specs/approved-reference-sections/unapproved-change-elsewhere-on-the-page",
+          "digest": "b1e50460bdd884276fae09bb03e1d72c894b9b380f118b2b9aff06ae4eb2e239"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
