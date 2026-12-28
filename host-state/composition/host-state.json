@@ -1,0 +1,117 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "18faf58108750f7c875891d6f11763a3",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "host-state/host-state/adopted-host-has-no-turn",
+          "digest": "92873dbdadbb65a7bef3c89db9448fc855176bb0161835e49ea7c61deb93706e"
+        },
+        {
+          "role": "child",
+          "id": "host-state/host-state/agreeing-state-records-nothing",
+          "digest": "a91d9ed9ef194a56ac5325421ef9c9426778b34bebe9cd84ddd1ffc0e033036b"
+        },
+        {
+          "role": "child",
+          "id": "host-state/host-state/claude-host-reports-a-stream-that-ended",
+          "digest": "e685c485b7f4c6d4b71d51e6fd79786a026a7bcb4b3d3ceeb7c265e7f708b52a"
+        },
+        {
+          "role": "child",
+          "id": "host-state/host-state/claude-host-reports-its-state",
+          "digest": "1209f11060a23e11682200518ca3e6a0e64b42df74d0403086b19a8aed61d77f"
+        },
+        {
+          "role": "child",
+          "id": "host-state/host-state/claude-stream-ends-without-result",
+          "digest": "35267c639faf5f9f93f08f35f76f31d83d3f7730f6bfef234bf43da04420db56"
+        },
+        {
+          "role": "child",
+          "id": "host-state/host-state/codex-host-reports-its-state",
+          "digest": "548c1b3c8a8a972c4bbdbf26e6a03e7d13e80301edb5c0ea0bee8086ae8a0de1"
+        },
+        {
+          "role": "child",
+          "id": "host-state/host-state/escalation-without-a-turn",
+          "digest": "5760c90d737fa1cd7f1f8b4007b4d3ea8e3c54922a96b2d8519f62671f49de2c"
+        },
+        {
+          "role": "child",
+          "id": "host-state/host-state/held-input-vanished",
+          "digest": "a8b66780e66eb24b5ad740665c5caaea13dea4b6c0ca1aa85ab81919f2e6b413"
+        },
+        {
+          "role": "child",
+          "id": "host-state/host-state/host-being-replaced",
+          "digest": "960616d951b991d37178c09e82335af8d420d10634fc2e20f3035a76186e0e53"
+        },
+        {
+          "role": "child",
+          "id": "host-state/host-state/host-storage-uncertain",
+          "digest": "f0d9cd42816240715447aac55f893cae35394b469aa9e6e870bc62295ec0c1e9"
+        },
+        {
+          "role": "child",
+          "id": "host-state/host-state/host-unreliable",
+          "digest": "f67ebda0abf23bf1f2d69d5630e15f074f1be505e01727eff221dde7965e1293"
+        },
+        {
+          "role": "child",
+          "id": "host-state/host-state/input-vanished",
+          "digest": "ae7b9ea9cc1302b626ff9d96b75cdd63f4a3904aaec11f9ddf37653092ac7e02"
+        },
+        {
+          "role": "child",
+          "id": "host-state/host-state/never-opened",
+          "digest": "b5555d4649c1787290e7b1a3313d4f6eceb7f45379685017371347d7d89809e5"
+        },
+        {
+          "role": "child",
+          "id": "host-state/host-state/only-alondra-records",
+          "digest": "3f13394d0dbb16e08f9a243f188b6741e004943f4ef3ab69ab431be30176da12"
+        },
+        {
+          "role": "child",
+          "id": "host-state/host-state/records-read-back",
+          "digest": "ab7865d29f08fe2bb39592d2cc614f620d28e61e53df6be1cd2e472946130db7"
+        },
+        {
+          "role": "child",
+          "id": "host-state/host-state/reports-on-attach-and-when-asked",
+          "digest": "802d8be749b630236bac8cb11271e22f58685b0ef2ca762ef4a43d8f16c9dc31"
+        },
+        {
+          "role": "child",
+          "id": "host-state/host-state/stop-asked-for",
+          "digest": "427093ed70ec9d2783c3893cb3ea1d3d01fe1d4e25f5ac308acd85c32c2d4bac"
+        },
+        {
+          "role": "child",
+          "id": "host-state/host-state/stream-ended-mid-turn",
+          "digest": "aede6fae7a38d376498a413307b24f6f9dd24f22b290a6105de66f1d1d235c7b"
+        },
+        {
+          "role": "child",
+          "id": "host-state/host-state/turn-closed-by-host",
+          "digest": "7ff2f1b05c4c50304dad72c38424374db4f04a69b4eef709dc51224693dd53c6"
+        },
+        {
+          "role": "child",
+          "id": "host-state/host-state/unapplied-evidence-asks-the-host",
+          "digest": "b1e97092860d2d44febe1707a675b88133f1a6486680e1475429b47b8f09e65a"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
