@@ -102,6 +102,10 @@ public actor ViewActionIntentStore {
         let database = database
         return try await database.perform { try database.prepareNew($0, request: request, generation: generation) }
     }
+    func adopt(dataEpoch: String, generation: UInt64) async throws {
+        let database = database
+        try await database.perform { try database.adopt($0, dataEpoch: dataEpoch, generation: generation) }
+    }
     func reserve(_ request: ActionRequest, body: Data, allowLegacyDispatch override: Bool? = nil) async throws -> Reservation {
         let database = database; let legacy = override ?? allowLegacyDispatch
         return try await database.perform { try database.reserve($0, request: request, body: body, allowLegacy: legacy) }

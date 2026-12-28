@@ -225,13 +225,7 @@ final class ActionIntentDatabase: Sendable {
         var state = try metadata(db)
         guard generation >= state.generation else { throw ViewActionIntentError.invalidRecord }
         if generation > state.generation {
-            for record in entries where Ticket(rawValue: record.request.commandId) != nil {
-                try remove(db, table: "pending", id: record.request.commandId)
-            }
-            let recent: [ViewActionIntentStore.Completed] = try all(db, table: "recent")
-            for completed in recent where Ticket(rawValue: completed.commandID) != nil { try remove(db, table: "recent", id: completed.commandID) }
-            state = Metadata(generation: generation, activeEpoch: request.dataEpoch, floor: state.floor)
-            try writeMetadata(db, state)
+            state = try restart(db, after: state, dataEpoch: request.dataEpoch, generation: generation)
             entries = entries.filter { Ticket(rawValue: $0.request.commandId) == nil }
         }
         guard state.activeEpoch == request.dataEpoch else { throw ViewActionIntentError.invalidRecord }
@@ -253,6 +247,23 @@ final class ActionIntentDatabase: Sendable {
         try requirePendingBudget(db)
         try writeMetadata(db, state)
         return record
+    }
+    /// The Mac answered for other data than the store holds: its data was recreated and its
+    /// generations started over. Nothing numbered for the old data is ever sent again.
+    func adopt(_ db: OpaquePointer, dataEpoch: String, generation: UInt64) throws {
+        let state = try metadata(db)
+        guard !state.activeEpoch.isEmpty, state.activeEpoch != dataEpoch else { return }
+        _ = try restart(db, after: state, dataEpoch: dataEpoch, generation: generation)
+    }
+    private func restart(_ db: OpaquePointer, after state: Metadata, dataEpoch: String, generation: UInt64) throws -> Metadata {
+        for record in try pending(db) where Ticket(rawValue: record.request.commandId) != nil {
+            try remove(db, table: "pending", id: record.request.commandId)
+        }
+        let recent: [ViewActionIntentStore.Completed] = try all(db, table: "recent")
+        for completed in recent where Ticket(rawValue: completed.commandID) != nil { try remove(db, table: "recent", id: completed.commandID) }
+        let next = Metadata(generation: generation, activeEpoch: dataEpoch, floor: state.floor)
+        try writeMetadata(db, next)
+        return next
     }
     func reserve(_ db: OpaquePointer, request: ActionRequest, body: Data, allowLegacy: Bool) throws -> ViewActionIntentStore.Reservation {
         let supplied = ViewActionIntentStore.Record(request: request, body: body)
@@ -295,7 +306,7 @@ final class ActionIntentDatabase: Sendable {
             if previous != nil { return }
             if let ticket = Ticket(rawValue: record.request.commandId) {
                 let state = try metadata(db)
-                if ticket.generation < state.generation || (ticket.generation == state.generation && state.retired.contains(where: { $0.first <= ticket.sequence && ticket.sequence <= $0.last })) { return }
+                if state.activeEpoch != record.request.dataEpoch || ticket.generation < state.generation || (ticket.generation == state.generation && state.retired.contains(where: { $0.first <= ticket.sequence && ticket.sequence <= $0.last })) { return }
             }
             throw ViewActionIntentError.invalidRecord
         }
