@@ -10,6 +10,7 @@ a-delivery-moved-to-another-account-starts-its-work-after-the-merge-there	1.89
 a-delivery-with-a-pull-request-is-accepted-while-github-holds-graphql	1.50
 a-failing-orchestrator-batch-waits-for-something-to-happen	5.00
 a-full-build-disk-holds-its-project-and-says-which	2.50
+a-merge-pressed-while-github-works-it-out-is-done-without-a-second-press	0.67
 a-message-for-a-task-waiting-for-the-disk-reaches-it-once-there-is-room	3.60
 a-node-that-stops-after-the-merge-with-points-of-its-plan-unproven-is-woken-again	3.00
 a-node-waiting-on-a-cancelled-task-is-told-and-goes-on	3.28
@@ -127,3 +128,4 @@ message-kept-while-a-question-waits-starts-no-session	3.90
 a-result-on-work-already-merged-is-not-asked-for-its-specs-again	6.00
 what-merged-work-lacks-goes-to-a-new-implementer-without-a-card	8.00
 the-end-of-a-subagent-that-ran-a-command-ends-its-turn	1.00
+a-pull-request-delivered-again-at-the-commit-alondra-left-it-at-is-merged-with-its-folder-released	10.00

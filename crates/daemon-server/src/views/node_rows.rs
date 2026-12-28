@@ -1,4 +1,4 @@
-// implements: view-protocol
+// implements: task-screens
 //! A per-language row cache. Every retained boundary is checked again after construction.
 use super::{live::node_row, node_components::Nodes, observation::{Metric, Observation}};
 use alondra_domain_model::{AgentId, DomainState, NodeChangeCursor, NodeChanges, ReadSnapshot, RequestId, TaskId};
@@ -66,11 +66,9 @@ fn clock_key(now: i64) -> (i64, String, Option<String>) {
     (alondra_engine_ports::usage::local_midnight(now), stamp.chars().rev().take(6).collect(), std::env::var("TZ").ok())
 }
 
-fn has_external_source(client: &Client, read: &ReadSnapshot, id: &AgentId) -> bool {
-    read.index().live_node(id).is_some_and(|reading| reading.reported_wait.as_ref().is_some_and(|(provider, instance)|
-        client.api.live.wait_file(&*client.domain, *provider, instance).is_some()))
-        || client.api.live.session(&*client.domain, &id.0).is_some_and(|report|
-            report.workflows.iter().any(|workflow| workflow.transcript_dir.is_some()))
+fn has_external_source(client: &Client, id: &AgentId) -> bool {
+    client.api.live.session(&*client.domain, &id.0).is_some_and(|report|
+        report.workflows.iter().any(|workflow| workflow.transcript_dir.is_some()))
 }
 
 impl Cache {
@@ -119,7 +117,7 @@ impl Cache {
             observation.add(Metric::NodeFullBuilds, 1);
             let mut external = BTreeSet::new();
             let rows = read.state().agents.keys().filter_map(|id| {
-                if has_external_source(client, read, id) { external.insert(id.clone()); }
+                if has_external_source(client, id) { external.insert(id.clone()); }
                 let row = node_row(client, read, id, lang, launches, usage, now);
                 if row.is_some() { observation.add(Metric::NodeOutputRows, 1); }
                 row
@@ -134,7 +132,7 @@ impl Cache {
                 let row = node_row(client, read, &id, lang, launches, usage, now);
                 if row.is_some() { observation.add(Metric::NodeOutputRows, 1); }
                 assert!(nodes.update(&id.0, row, observation), "domain node rows have unique ordered identities");
-                if has_external_source(client, read, &id) { external.insert(id); } else { external.remove(&id); }
+                if has_external_source(client, &id) { external.insert(id); } else { external.remove(&id); }
             }
             (nodes, external)
         };

@@ -114,6 +114,8 @@ pub(crate) mod several_prs_tests;
 #[cfg(test)]
 mod branch_refresh_tests;
 #[cfg(test)]
+mod merge_lapse_tests;
+#[cfg(test)]
 mod situation_tests;
 #[cfg(test)]
 mod spec_tests;

@@ -56,7 +56,7 @@ fn implemented_files() -> Tree {
     Tree(files)
 }
 
-/// The ledger `alondra spec run` and `alondra spec record` write for everything the engine lists
+/// The ledger `spec_run` and `record_validation` write for everything the engine lists
 /// on the implementer's commit, each met.
 fn ledger() -> Result<Vec<(String, String)>> {
     let tree = implemented_files();

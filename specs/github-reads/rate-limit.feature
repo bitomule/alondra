@@ -1,5 +1,6 @@
 @spec:github-reads.rate-limit
 @decision:a-github-limit-holds-its-own-budget
+@decision:a-press-goes-first-and-github-sets-the-pace
 Feature: A GitHub rate limit pauses the calls of its budget until the time GitHub gives
   GitHub refuses calls for two kinds of limit: the account's hourly budgets (the primary limits)
   and bursts (the secondary limits). Both are passing: the same call works once GitHub lets it
@@ -7,12 +8,13 @@ Feature: A GitHub rate limit pauses the calls of its budget until the time GitHu
   for search, and names the one each answer counted against in "X-Ratelimit-Resource"; its
   secondary limits are shared by all of them. The daemon recognises a limit from the status and
   headers GitHub answers with. A primary limit holds the calls of its own budget until the time
-  GitHub gave, and the calls of the other budgets go on; a secondary limit holds every call. A
-  refusal that gives no time holds the calls too, for GitHub's minute, doubled while it repeats; a
-  call that works in between does not start it again, only a whole wait without a refusal does. A
-  delivery is confirmed over REST while the GraphQL calls are held, since REST has a budget of its own.
-  It never asks GitHub's rate limit endpoint, which can report another counter than the one that
-  refused.
+  GitHub gave, and the calls of the other budgets go on; a secondary limit holds every call. An
+  answer that worked but says no call is left in its budget holds that budget the same way, so the
+  daemon does not send a call GitHub would refuse. A refusal that gives no time holds the calls
+  too, for GitHub's minute, doubled while it repeats; a call that works in between does not start
+  it again, only a whole wait without a refusal does. A delivery is confirmed over REST while the
+  GraphQL calls are held, since REST has a budget of its own. It never asks GitHub's rate limit
+  endpoint, which can report another counter than the one that refused.
 
   @id:graphql-budget-spent @unit
   Scenario: A GraphQL answer with no points left is the primary limit until GitHub's reset
@@ -27,6 +29,13 @@ Feature: A GitHub rate limit pauses the calls of its budget until the time GitHu
     When the daemon reads that answer
     Then the call is refused for the primary limit
     And every REST call to GitHub is held for 300 seconds
+
+  @id:last-call-holds-its-budget @unit
+  Scenario: An answer that worked with the last call of its budget holds that budget until its reset
+    Given GitHub answers a grouped read with HTTP 200, the data of the pull requests, no error, "X-Ratelimit-Resource: graphql", "X-Ratelimit-Remaining: 0" and "X-Ratelimit-Reset" 300 seconds after its "Date"
+    When the daemon reads that answer
+    Then the pull requests are recorded as GitHub reported them
+    And every GraphQL call to GitHub is held for 300 seconds and REST calls go on
 
   @id:secondary-with-retry-after @unit
   Scenario: A secondary limit waits the seconds of its Retry-After
@@ -68,7 +77,6 @@ Feature: A GitHub rate limit pauses the calls of its budget until the time GitHu
     Examples:
       | answer                                                                                            |
       | HTTP 403, "X-Ratelimit-Remaining: 4999" and "Must have admin rights to the rate limit settings"    |
-      | HTTP 200, "X-Ratelimit-Remaining: 0" and the data of the pull request, with no error               |
       | HTTP 200, "X-Ratelimit-Remaining: 3000" and an error of type "NOT_FOUND"                          |
 
   @id:no-call-while-held @unit

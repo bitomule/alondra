@@ -3082,10 +3082,14 @@ fn a_merge_github_does_not_allow_yet_shows_the_merge_disabled_and_says_why_on_ev
         assert!(card(&state, client, Lang::En).contains("PR #12 can't merge yet: it needs a review on GitHub; check build is failing."), "{client:?}");
         assert!(card(&state, client, Lang::Es).contains("La PR #12 aún no se puede mergear: falta una revisión en GitHub; el check build falla."), "{client:?}");
     }
-    set(&mut state, None);
-    let unknown = merge_buttons_of(&state, Client::Ios, Lang::En);
-    assert_eq!((unknown.len(), &unknown[0]["enabled"]), (1, &serde_json::Value::Bool(false)));
-    assert!(card(&state, Client::Ios, Lang::En).contains("Checking with GitHub whether PR #12 can merge"));
+    // spec: github-reads/merge-order/button-offered-while-unknown [unit]
+    for unsaid in [None, Some(MergeVerdict::Unknown)] {
+        set(&mut state, unsaid);
+        for lang in [Lang::En, Lang::Es] {
+            let unknown = merge_buttons_of(&state, Client::Ios, lang);
+            assert_eq!((unknown.len(), &unknown[0]["enabled"]), (1, &serde_json::Value::Bool(true)), "{lang:?}");
+        }
+    }
     set(&mut state, Some(MergeVerdict::Mergeable { notes: vec![alondra_domain_model::MergeNote::CheckFailingNotRequired { name: "lint".into() }] }));
     let allowed = merge_buttons_of(&state, Client::Ios, Lang::En);
     assert_eq!(allowed.len(), 1);
@@ -3808,6 +3812,23 @@ fn a_request_not_split_yet_says_it_waits_for_the_users_decision() {
     let state_of = |live: &LiveSnapshot| pending_request(&state, live, Client::Ios, Lang::Es, "r-2").badges[0].text.clone();
     assert_eq!(state_of(&orchestrator_waiting(true)), "Esperando tu decisión");
     assert_eq!(state_of(&orchestrator_waiting(false)), "Preparando sus tareas");
+}
+
+#[test]
+fn a_request_with_an_open_question_about_it_says_it_waits_for_the_users_answer() {
+    let mut state = fixture();
+    state.requests.insert("r-2".into(), Request::new("r-2".into(), "Still splitting".into()));
+    let mut question = state.interactions[&"i-1".into()].clone();
+    question.id = "problem-unsplit-request-r-2-1".into();
+    question.scope = Scope::Orchestrator { request_id: Some("r-2".into()) };
+    question.author = Author::System;
+    question.recipient = Recipient::User;
+    state.interactions.insert(question.id.clone(), question);
+    for (lang, waits) in [(Lang::En, "Waiting for your answer"), (Lang::Es, "Espera tu respuesta")] {
+        assert_eq!(pending_request(&state, &LiveSnapshot::default(), Client::Ios, lang, "r-2").badges[0].text, waits);
+        let detail = render(&state, &LiveSnapshot::default(), Client::Ios, lang, "request:r-2", "");
+        assert!(serde_json::to_string(&detail).unwrap().contains(&format!("\"value\":\"{waits}\"")), "{lang:?}");
+    }
 }
 
 #[test]
@@ -10999,8 +11020,6 @@ fn working_rows_fixture() -> (DomainState, LiveSnapshot) {
             last_message: Some("The checks passed. I am reviewing the diff.".into()),
             last_message_at: Some("2026-09-30T09:31:00Z".into()), ..Default::default() };
         if id == "reported" {
-            node.reported_wait = Some(LiveReportedWait { what: "the deployment".into(), progress: Some("2 of 3".into()),
-                detail: Some("Waiting for acknowledgement".into()), since: "2026-09-30T09:42:00Z".into() });
             node.tool = Some("deploy".into());
         } else if id == "command" {
             node.tool = Some("bazel test //crates/...".into());
@@ -11028,16 +11047,6 @@ fn task_working_rows_match_goldens() {
         (Client::Tui, Lang::En, "task-working-rows-tui.json", include_str!("../../../fixtures/views/cards/task-working-rows-tui.json")),
         (Client::Tui, Lang::Es, "task-working-rows-tui-es.json", include_str!("../../../fixtures/views/cards/task-working-rows-tui-es.json")),
     ] {
-        let mut live = live.clone();
-        let wait = live.nodes.iter_mut().find_map(|node| node.reported_wait.as_mut()).unwrap();
-        if lang == Lang::Es {
-            wait.what = "la confirmación del despliegue".into();
-            wait.progress = Some("2 de 3".into());
-            wait.detail = Some("Esperando al servidor".into());
-        } else {
-            wait.what = "deployment confirmation".into();
-            wait.detail = Some("Waiting for the server".into());
-        }
         assert_golden(filename, &render(&state, &live, client, lang, "tasks", "2026-09-30T10:00:00Z"), expected);
     }
 }

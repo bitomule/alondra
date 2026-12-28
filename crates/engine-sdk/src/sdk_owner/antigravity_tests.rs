@@ -316,6 +316,15 @@ fn a_task_with_a_long_history_starts_its_host_after_agy_forgot_its_session() {
     assert!(handoff.contains("END OF THE FIRST DRAFT") && handoff.len() < 3_000 * 3 + 4_096, "the handoff keeps only the end of the last answer: {} bytes", handoff.len());
 }
 
+// spec: antigravity/sessions/a-large-task-starts-after-agy-forgot [unit]
+#[test]
+fn an_answer_of_600_kb_in_one_chunk_is_kept_and_its_end_reaches_the_next_session() {
+    let draft = "La versión \"final\" lista cada cambio:\n";
+    let answer = serde_json::json!([{"message": draft, "repeat": 600_000 / draft.len() + 1, "then": "END OF THE ONLY CHUNK"}]);
+    let (_slice, first) = forgotten_session_first_prompt(Forgotten::HostDied, "Write the release notes", answer);
+    assert!(first.contains("END OF THE ONLY CHUNK"), "the next session gets the end of the node's last answer: {first}");
+}
+
 // spec: antigravity/sessions/the-handoff-files-are-private [unit]
 #[test]
 fn the_files_the_handoff_names_are_readable_only_by_the_macs_user() {

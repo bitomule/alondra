@@ -72,6 +72,13 @@ impl RunCommand {
     pub fn text(&self) -> String {
         self.arguments.join(" ")
     }
+    /// What the agent called: the run of the specs by its tool, any other command by its text.
+    fn told_as(&self) -> String {
+        match self.arguments.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+            ["alondra", "spec", "run", component @ ..] => std::iter::once("spec_run").chain(component.iter().copied()).collect::<Vec<_>>().join(" "),
+            _ => self.text(),
+        }
+    }
     pub fn running(&self) -> bool {
         self.end.is_none()
     }
@@ -114,11 +121,11 @@ pub fn refusal(commands: &[CommandToRun], running: usize) -> Option<(&'static st
 
 /// What the node is told once every command it handed Alondra ended, in the order it gave them.
 pub fn outcome_message<'a>(runs: impl IntoIterator<Item = &'a CommandRun>) -> String {
-    let mut text = String::from("The commands you handed Alondra with run_command ended:\n");
+    let mut text = String::from("The commands you handed Alondra ended:\n");
     for run in runs {
         for (index, command) in run.commands.iter().enumerate() {
             text.push('\n');
-            text.push_str(&outcome_line(&command.text(), command.time_limit_minutes, command.end.as_ref(), &run.output_path(index)));
+            text.push_str(&outcome_line(&command.told_as(), command.time_limit_minutes, command.end.as_ref(), &run.output_path(index)));
         }
     }
     text

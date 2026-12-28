@@ -267,13 +267,6 @@ fn reference_node_row(client: &crate::client_routes::Client, state: &DomainState
     let context = mine.iter()
         .find_map(|task| client.domain.contexts().used(&task.id))
         .map(|used| (used.percent(), used.window));
-    let reported_wait = mine.first()
-        .and_then(|task| {
-            let lifecycle = state.lifecycle_of(&task.id).ok()?;
-            alondra_engine_live::sdk_live::wait_file(&*client.domain, task.account_key().provider, lifecycle.execution()?.instance().as_str())
-        })
-        .and_then(|path| alondra_engine_ports::live_view::read_wait_file(&path))
-        .map(|wait| alondra_view_model::LiveReportedWait { what: wait.what, progress: wait.progress, detail: wait.detail, since: timestamp(wait.since_ms) });
     Some(LiveNode {
         agent_id: node.session_id,
         short_id: Some(node.short_id),
@@ -326,7 +319,6 @@ fn reference_node_row(client: &crate::client_routes::Client, state: &DomainState
                 state: run_state(item.started_at, end),
             }).collect(),
         background_running,
-        reported_wait,
         working: matches!(&sdk, Some(Some(alondra_domain::LiveState::Working(alondra_domain::Worker::Turn)))),
         waiting: matches!(&sdk, Some(Some(alondra_domain::LiveState::WaitingUser(_)))),
         state_since: state_since.map(timestamp),

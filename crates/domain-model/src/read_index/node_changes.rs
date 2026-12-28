@@ -17,8 +17,6 @@ pub struct LiveNodeReading {
     pub current_task: Option<TaskId>,
     pub sdk: Option<alondra_domain::LiveState>,
     pub waiting_on_pause: bool,
-    /// Provider and execution instance of the first task, whose wait file the row reads.
-    pub reported_wait: Option<(alondra_core::accounts::Provider, String)>,
 }
 
 impl LiveNodeReading {
@@ -28,10 +26,6 @@ impl LiveNodeReading {
             .then(|| state.sdk_live_of(&agent.id, current)).flatten();
         let waiting_on_pause = matches!(&sdk, Some(alondra_domain::LiveState::WaitingUser(cards))
             if cards.iter().all(|card| state.node_pause_card(card)));
-        let reported_wait = tasks.first().and_then(|task| {
-            let lifecycle = state.lifecycle_of(&task.id).ok()?;
-            Some((task.account_key().provider, lifecycle.execution()?.instance().as_str().to_owned()))
-        });
         Self {
             name: agent.name.clone(),
             phase: agent.phase.clone(),
@@ -41,7 +35,6 @@ impl LiveNodeReading {
             current_task: current.map(|task| task.id.clone()),
             sdk,
             waiting_on_pause,
-            reported_wait,
         }
     }
 }

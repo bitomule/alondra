@@ -294,8 +294,6 @@ pub trait LiveReports: Send + Sync {
     fn restore_scope(&self, runtime: &dyn Runtime, agent: &AgentId, scope: alondra_provider_contract::LiveScope);
     /// What `session`'s host says it does, by thread; none for a node no host reports.
     fn threads(&self, runtime: &dyn Runtime, session: &str) -> Option<Vec<alondra_core::activity::Activity>>;
-    /// Where the Agent SDK node `instance` of `provider` reports what it waits for.
-    fn wait_file(&self, runtime: &dyn Runtime, provider: Provider, instance: &str) -> Option<PathBuf>;
     fn context_launched(&self, runtime: &dyn Runtime, task: &TaskId, kind: crate::sdk::StartKind);
     fn context_handed(&self, runtime: &dyn Runtime, task: &TaskId, at: Millis);
     /// What a host said of the size of `task`'s conversation; the first answer of a new host says

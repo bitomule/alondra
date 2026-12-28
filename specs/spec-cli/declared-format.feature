@@ -1,8 +1,8 @@
 @spec:spec-cli.declared-format
 @decision:project-format-sets-the-ledger-format
 Feature: The spec commands write the ledger the checkout reads
-  The commands "alondra spec run", "alondra spec record" and "alondra spec merge-ledger" write each
-  entry in the ledger format of the checkout they run in, so installing a newer alondra never
+  The commands "alondra spec run" and "alondra spec merge-ledger" and the tool record_validation write
+  each entry in the ledger format of the checkout they run in, so installing a newer alondra never
   breaks a branch made before a change of format. The one exception is a join of two versions
   that hold different fingerprints: "merge-ledger" keeps both, as a list, in either format.
 
@@ -16,7 +16,7 @@ Feature: The spec commands write the ledger the checkout reads
   @id:record-on-a-checkout-of-format-1 @unit
   Scenario: A judgment recorded on a branch made before format 2
     Given a git checkout whose "alondra.toml" has "format = 1" and the scenario "billing.refunds/full"
-    When "alondra spec record billing.refunds/full --kind adequate --verdict met" of this build runs there
+    When record_validation of this build writes "billing.refunds/full" as "adequate" with the verdict "met" there
     Then the entry holds one "[adequate]" table with the current fingerprint and verdict "met"
 
   @id:merge-driver-on-a-checkout-of-format-1 @unit

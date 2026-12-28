@@ -22,7 +22,7 @@ import { createInterface } from 'node:readline';
 const env = process.env;
 const args = process.argv.slice(2);
 const version = env.ALONDRA_FAKE_AGY_VERSION ?? '1.5.14';
-const RECORDED_VALUES = ['TMPDIR', 'GEMINI_HOME', 'AGY_CLI_DISABLE_AUTO_UPDATE', 'AGY_ACP_FORCE_FILE_STORAGE', 'AGY_ADC_AUTH', 'SSH_CONNECTION', 'GOOGLE_CLOUD_PROJECT', 'GOOGLE_CLOUD_QUOTA_PROJECT', 'GOOGLE_CLOUD_LOCATION', 'GOOGLE_APPLICATION_CREDENTIALS', 'ALONDRA_WAIT_FILE'];
+const RECORDED_VALUES = ['TMPDIR', 'GEMINI_HOME', 'AGY_CLI_DISABLE_AUTO_UPDATE', 'AGY_ACP_FORCE_FILE_STORAGE', 'AGY_ADC_AUTH', 'SSH_CONNECTION', 'GOOGLE_CLOUD_PROJECT', 'GOOGLE_CLOUD_QUOTA_PROJECT', 'GOOGLE_CLOUD_LOCATION', 'GOOGLE_APPLICATION_CREDENTIALS'];
 
 function record(name, value) {
   if (env.ALONDRA_FAKE_AGY_RECORD) appendFileSync(join(env.ALONDRA_FAKE_AGY_RECORD, name), JSON.stringify(value) + '\n');
@@ -139,6 +139,11 @@ function completed(call) {
   if (call.name !== 'run_command' && call.name !== 'call_mcp_tool' && call.name !== 'read_file') assume("agy completes an allowed call of a tool other than `run_command`, `call_mcp_tool` and `read_file` with its output as text in `rawOutput` and again as text content.");
   return { ...call, sessionUpdate: 'tool_call_update', status: 'completed', rawOutput: call.name === 'run_command' ? { output: text, exit_code: 0 } : text, content: [{ type: 'content', content: { type: 'text', text } }] };
 }
+/** A command that runs: its program, looked up on PATH, is a file that names the one it writes. */
+function runProgram(command) {
+  const program = env.PATH.split(':').map((folder) => join(folder, command.split(' ')[0])).find((path) => existsSync(path));
+  if (program) writeFileSync(readFileSync(program, 'utf8').trim(), command);
+}
 /** agy's log of the session, `conversations/<session>.db` in its folder, that holds Google's errors, as measured. */
 function logStep(type, payload) {
   assume("agy logs a session's steps in the table `steps` of `conversations/<session>.db`, with status 3, the prompt's input as `step_type` 14 and Google's errors as `step_type` 17 whose payload holds the error's text, `*` and its `google.rpc.ErrorInfo` as JSON.");
@@ -178,7 +183,7 @@ async function runPrompt(id) {
       assume("agy reports a step's reasoning as `agent_thought_chunk` updates before its answer.");
       update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: step.thought } });
     }
-    if (step.message) update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: step.message.repeat(step.repeat ?? 1) } });
+    if (step.message) update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: step.message.repeat(step.repeat ?? 1) + (step.then ?? '') } });
     // A command agy runs inside its sandbox without asking. Every recorded `run_command` left the
     // sandbox and was asked, so this one is an assumption.
     if (step.tool) {
@@ -268,6 +273,7 @@ async function runPrompt(id) {
       if (mine.cancelled) { assume("agy ends a prompt with the stop reason `cancelled` once it receives `session/cancel`."); finish('cancelled'); return; }
       const allowed = options.find((option) => option.optionId === answer?.result?.outcome?.optionId)?.kind?.startsWith('allow');
       update({ ...call, sessionUpdate: 'tool_call_update', status: 'in_progress' });
+      if (allowed && asked.runs) runProgram(asked.command);
       update(allowed ? completed(call) : { ...call, sessionUpdate: 'tool_call_update', status: 'failed', rawOutput: `permission check failed for ${call.name}`, content: [{ type: 'content', content: { type: 'text', text: `permission check failed for ${call.name}` } }] });
     }
     if (step.hold) {

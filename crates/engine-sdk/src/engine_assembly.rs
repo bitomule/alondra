@@ -1,3 +1,4 @@
+// implements: task-flow/task-wait
 //! The engine as `alondrad` puts it together, for the tests of the crates below the root, which
 //! cannot see it: the same decisions of held cards, observers and ports. Each test crate that opens
 //! the whole engine compiles this file; a test of `alondrad` fails when its observers differ. The
@@ -22,7 +23,6 @@ pub fn open_engine_at(home: &Path, database: &Path, files: &dyn alondra_engine_p
 pub fn observers() -> Vec<Box<dyn CommitObserver>> {
     vec![
         Box::new(alondra_daemon_engine::gate::PauseResume),
-        Box::new(alondra_engine_live::sdk_live::EndedWaits),
         Box::new(alondra_engine_sdk::task_closer::Unattended),
         Box::new(alondra_daemon_engine::allow_always::ChosenAlways),
         Box::new(alondra_engine_sdk::sdk_owner::Retakes),

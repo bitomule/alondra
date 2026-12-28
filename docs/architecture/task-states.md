@@ -307,19 +307,6 @@ A task at work says what happens now: the command its node runs and since when, 
 work it left in the background and since when, followed by the last sentence it wrote and its
 time. With nothing else to show, it says since when its turn runs.
 
-A node, or the command it runs, may say what it waits for. The node's processes get
-`ALONDRA_WAIT_FILE`; a file there holds one JSON object:
-
-```json
-{"what": "a build", "progress": "3 of 5", "detail": "behind two test runs", "since_ms": 1794324000000, "pid": 4242}
-```
-
-`what` is required; `progress`, `detail` and `pid` are optional. Alondra stores and shows the
-text with its time and never interprets it: no field or code path knows any tool. The report lasts
-until it is cleared or replaced, its `pid` exits, or the node's turn ends.
-`alondra report-wait <what> [--progress …] [--detail …] [--pid …]` writes it and
-`alondra report-wait --clear` removes it.
-
 ## A session Claude cannot resume
 
 Claude resumes a session only from its history file in the `projects/` folder of the profile its
@@ -354,7 +341,7 @@ request. Where a phase differs from the plan, it is listed below the table.
 | 10 | Seven state labels | `crates/views/src/task_state.rs` | #163 | Merged |
 | 11 | One count of work and of slots | `crates/core`, `admission` | #160 | Merged |
 | 12 | A present fact on every working row | `crates/views/src` (`NowFact`) | #169 | Merged |
-| 13 | The wait report | `agent-host`, `crates/alondra`, `docs/wait-report.md` | #171 | Merged |
+| 13 | The wait report | `agent-host`, `crates/alondra` | #171 | Merged; removed since: a node declares what it waits for with its tools, never with a text |
 | 14 | The model test | `crates/machine-model` | #170, #182 | Merged; `KNOWN_GAPS` is empty, and what it does not drive is listed under [Rules](#rules) |
 | 15 | The legacy node machine retired | `crates/core` `node_machine` | #173 | Merged |
 | 16 | An answer always reaches its turn | `admission`, `crates/domain` | #159 | Merged |

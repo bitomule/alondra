@@ -124,10 +124,6 @@ impl LiveApi for Api {
     fn context_used(&self, runtime: &dyn Runtime, task: &TaskId) -> Option<Used> {
         crate::reports(runtime).context_used(runtime, task)
     }
-
-    fn wait_file(&self, runtime: &dyn Runtime, provider: Provider, instance: &str) -> Option<PathBuf> {
-        crate::reports(runtime).wait_file(runtime, provider, instance)
-    }
 }
 
 impl AccountsApi for Api {

@@ -4,7 +4,7 @@ use alondra_core::clock;
 use alondra_domain_model::{MergeMethod, MergeVerdict, PullRequest, ProviderLocator, ProviderPrKey};
 use alondra_engine_ports::github::{Closed, GhFailure, HttpAnswer, Located, Observed, ObservedMany, PrObserver, ReadIdentity, address, identity, pr_facts, pr_url};
 use alondra_engine_ports::github_limit::{Budget, GithubCalls, GithubPause, Origin, RateLimit, current_origin};
-use alondra_engine_ports::github_reads::{Changes, Memo, Reuse};
+use alondra_engine_ports::github_reads::{Changes, Memo, Moment, Reuse};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -50,6 +50,10 @@ pub(crate) struct Reads {
     pub reviews: Memo<String, Vec<crate::verdict::ReviewRuleset>>,
     pub rules: Memo<String, HttpAnswer>,
     pub permissions: Memo<(), bool>,
+    /// The background reads GitHub answered with an error, each with when it may be asked again.
+    pub failed: std::sync::Mutex<std::collections::HashMap<(String, String, Asked), Failed>>,
+    /// The grouped read of each repository the background shares while it runs.
+    pub sharing: std::sync::Mutex<std::collections::HashMap<(String, String), Shared>>,
     /// The ETag GitHub gave each conditional request last, by the path it asked.
     pub etags: std::sync::Mutex<std::collections::HashMap<String, String>>,
     /// What each listing and base branch said last, by the path it was asked at.
@@ -61,8 +65,31 @@ impl Reads {
         Self { batches: Memo::new(changes.clone()), statuses: Memo::new(changes.clone()), drafts: Memo::new(changes.clone()),
             default_branches: Memo::new(changes.clone()), required: Memo::new(changes.clone()), bypassable: Memo::new(changes.clone()),
             reviews: Memo::new(changes.clone()), permissions: Memo::new(changes.clone()),
-            rules: Memo::new(changes.clone()), etags: Default::default(), seen: Default::default() }
+            rules: Memo::new(changes.clone()), etags: Default::default(), seen: Default::default(), failed: Default::default(), sharing: Default::default() }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Asked {
+    PullRequests,
+    Changes,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Failed {
+    times: u32,
+    until: clock::Instant,
+}
+
+const FIRST_FAILED_WAIT: Duration = Duration::from_secs(60);
+const LONGEST_FAILED_WAIT: Duration = Duration::from_secs(16 * 60);
+
+/// The last grouped read the background made of one repository: what starts after `ended` asks anew.
+pub(crate) type Shared = Arc<tokio::sync::Mutex<Option<(Moment, Moment, Result<crate::batch::Batch, GhFailure>)>>>;
+
+fn read_key(host: &str, repository: &str, asked: Asked) -> (String, String, Asked) {
+    let (host, repository) = alondra_engine_ports::github_reads::repository_key(host, repository);
+    (host, repository, asked)
 }
 
 /// What was already read that may answer the work running now: the loops that follow pull requests
@@ -101,6 +128,10 @@ impl GhCli {
         Self { program, branch_pr_limit: BRANCH_PR_LIMIT, unbounded: false, web: std::sync::OnceLock::new(), pause: Default::default(), calls: None,
             authenticated: false, tokens: Default::default(), reads: Arc::new(Reads::new(&changes)), changes }
     }
+    #[cfg(test)]
+    pub(crate) fn pause_for_test(&self, limit: RateLimit, budget: Budget) {
+        self.pause.refused(limit, budget);
+    }
     /// A `gh` no call gives up on: a test of what `gh` answers never races the time the Mac takes to
     /// start it. A test of the limits itself keeps the `gh` of [`GhCli::at`].
     pub fn without_limits(mut self) -> Self {
@@ -137,14 +168,47 @@ impl GhCli {
 
     /// The pull requests `numbers` of one repository and its merge settings, in one GraphQL call,
     /// unless every one of them was read already and nothing changed in the repository since. A
-    /// read in which GitHub had not yet said whether one of them can merge is asked again, and a
-    /// delivery asks again too when that read does not settle whether they merge.
+    /// delivery asks again when that read does not settle whether they merge. The parts of the
+    /// background that need it at the same moment share one call.
     pub async fn read_prs(&self, host: &str, repository: &str, numbers: &[u64]) -> Result<crate::batch::Batch, GhFailure> {
         let reuse = reuse();
-        let known = self.reads.batches.recall(host, repository, &(), reuse).and_then(|known| known.of(numbers));
-        if let Some(read) = known.filter(|read| if reuse == Reuse::Any { read.computed() } else { read.settled() }) {
+        if let Some(read) = self.known_prs(host, repository, numbers, reuse) {
             return Ok(read);
         }
+        if !current_origin().background() {
+            return self.ask_prs(host, repository, numbers).await;
+        }
+        let arrived = Moment::now();
+        let sharing = {
+            let key = alondra_engine_ports::github_reads::repository_key(host, repository);
+            self.reads.sharing.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).entry(key).or_default().clone()
+        };
+        let mut shared = sharing.lock().await;
+        if let Some((began, ended, read)) = &*shared
+            && *ended > arrived
+            && match reuse { Reuse::Any => true, Reuse::After(moment) => *began > moment, Reuse::Nothing => false }
+        {
+            match read {
+                Ok(read) => if let Some(read) = read.of(numbers) { return Ok(read) },
+                Err(failure) => return Err(failure.clone()),
+            }
+        }
+        if let Some(read) = self.known_prs(host, repository, numbers, reuse) {
+            return Ok(read);
+        }
+        self.waiting_out(host, repository, Asked::PullRequests)?;
+        let began = Moment::now();
+        let read = self.ask_prs(host, repository, numbers).await;
+        *shared = Some((began, Moment::now(), read.clone()));
+        read
+    }
+
+    fn known_prs(&self, host: &str, repository: &str, numbers: &[u64], reuse: Reuse) -> Option<crate::batch::Batch> {
+        let known = self.reads.batches.recall(host, repository, &(), reuse)?.of(numbers)?;
+        (reuse == Reuse::Any || known.settled()).then_some(known)
+    }
+
+    async fn ask_prs(&self, host: &str, repository: &str, numbers: &[u64]) -> Result<crate::batch::Batch, GhFailure> {
         let mut wanted = numbers.to_vec();
         if let Some(last) = self.reads.batches.latest(host, repository, &()) {
             for number in last.open() {
@@ -157,6 +221,35 @@ impl GhCli {
         let batch = self.read_prs_now(host, repository, &wanted).await?;
         self.reads.batches.keep(host, repository, began, (), batch.clone());
         batch.of(numbers).ok_or_else(|| GhFailure::Unreadable(format!("GitHub did not report every pull request of {repository}")))
+    }
+
+    /// A background read GitHub answered with an error waits 1, 2, 4, 8 and then 16 minutes before
+    /// it is asked again; until then it is not asked at all.
+    pub(crate) fn waiting_out(&self, host: &str, repository: &str, asked: Asked) -> Result<(), GhFailure> {
+        let failed = self.reads.failed.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        match failed.get(&read_key(host, repository, asked)) {
+            Some(failed) if current_origin().background() && clock::instant() < failed.until =>
+                Err(GhFailure::Postponed(format!("GitHub answered {repository} with an error: it is asked again later"))),
+            _ => Ok(()),
+        }
+    }
+
+    /// GitHub answered a read of `repository`, with an error or not.
+    pub(crate) fn answered(&self, host: &str, repository: &str, asked: Asked, error: bool) {
+        let mut failed = self.reads.failed.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if !error {
+            failed.remove(&read_key(host, repository, asked));
+            if asked == Asked::PullRequests {
+                failed.remove(&read_key(host, repository, Asked::Changes));
+            }
+            return;
+        }
+        if !current_origin().background() {
+            return;
+        }
+        let failed = failed.entry(read_key(host, repository, asked)).or_insert(Failed { times: 0, until: clock::instant() });
+        failed.times += 1;
+        failed.until = clock::instant() + FIRST_FAILED_WAIT.saturating_mul(2u32.saturating_pow(failed.times - 1)).min(LONGEST_FAILED_WAIT);
     }
 
     /// What the current grouped read of `repository` says of the repository, when the work running
@@ -206,7 +299,9 @@ impl GhCli {
         if let Some(calls) = self.calls {
             calls.about(repository, numbers);
         }
-        crate::batch::read(&answer?, numbers)
+        let answer = answer?;
+        self.answered(&host, repository, Asked::PullRequests, !answer.success());
+        crate::batch::read(&answer, numbers)
     }
 
     /// What `read` answers, kept while nothing changes in the repository, when the work running
@@ -346,7 +441,12 @@ impl GhCli {
         }
         match answer.rate_limit() {
             Some(limit) => Err(GhFailure::RateLimited(self.pause.refused(limit, budget))),
-            None => Ok(answer),
+            None => {
+                if let Some(spent) = RateLimit::spent(&answer) {
+                    self.pause.refused(spent, budget);
+                }
+                Ok(answer)
+            }
         }
     }
 
@@ -361,6 +461,7 @@ impl GhCli {
     /// counted for the hourly line when it may.
     pub(crate) fn starting(&self, args: &[&str]) -> Result<(), GhFailure> {
         let held = Budget::spent_by(args).into_iter().filter_map(|budget| self.pause.holding(budget)).max_by_key(|limit| limit.resumes);
+        self.pause.called(current_origin(), held.as_ref());
         if let Some(limit) = held {
             return Err(GhFailure::RateLimited(limit));
         }
@@ -374,6 +475,7 @@ impl GhCli {
     }
 
     async fn output(&self, args: &[&str], dir: Option<&std::path::Path>, limit: Duration) -> Result<std::process::Output, GhFailure> {
+        let _turn = self.pause.turn(current_origin(), &Budget::spent_by(args)).await;
         self.starting(args)?;
         let mut command = alondra_foundation::outside::AsyncCommand::new(&self.program);
         command.args(args).kill_on_drop(true);

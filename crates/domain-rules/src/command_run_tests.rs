@@ -348,7 +348,7 @@ fn spec_run_runs_the_command_that_records_and_wakes_the_node_once() {
     let woken = told(&ended(&mut s, "t-1-specs-1", 0, exited(0, 3, "")));
 
     assert_eq!(woken.len(), 1);
-    assert!(woken[0].contains("alondra spec run") && woken[0].contains("exit 0"), "{woken:?}");
+    assert!(woken[0].contains("`spec_run`") && !woken[0].contains("alondra spec") && woken[0].contains("exit 0"), "{woken:?}");
 }
 
 // spec: node-calls/spec-tools/spec-run-narrowed-to-a-component [unit]

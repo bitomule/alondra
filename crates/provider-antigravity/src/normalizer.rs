@@ -22,8 +22,9 @@ impl std::ops::Deref for Normalizer<'_> {
     }
 }
 
-/// The most of a turn's answer kept for the task's context.
-const MAX_ANSWER_BYTES: usize = 64 * 1024;
+/// The most of a turn's answer kept for the task's context, as the JSON of the checkpoint holds
+/// it: the checkpoint has its own limit, and the rest of its state needs room too.
+const MAX_ANSWER_BYTES: usize = 32 * 1024;
 /// The failure of a turn whose prompt agy answered without a stop reason it can be ended by.
 pub(crate) const STOP_REASON_UNREADABLE: &str = "stop_reason_unreadable";
 /// Session updates that describe the session, not the work of a turn: they arrive outside any
@@ -372,12 +373,8 @@ fn work(state: &mut Checkpoint, kind: &str, update: &Value, facts: &mut Vec<Obse
                     state.answered = true;
                     facts.push(Observation::ModelAnswered);
                 }
-                let room = MAX_ANSWER_BYTES.saturating_sub(state.answer.len());
-                let mut end = room.min(text.len());
-                while !text.is_char_boundary(end) {
-                    end -= 1;
-                }
-                state.answer.push_str(&text[..end]);
+                state.answer.push_str(text);
+                keep_end(&mut state.answer);
             }
         }
         "tool_call" | "tool_call_update" => {
@@ -403,6 +400,22 @@ fn work(state: &mut Checkpoint, kind: &str, update: &Value, facts: &mut Vec<Obse
         _ => {}
     }
     Ok(())
+}
+
+// implements: antigravity/sessions/a-large-task-starts-after-agy-forgot
+/// Drops the start of `answer` until what is left fits: the next session reads how it ended.
+fn keep_end(answer: &mut String) {
+    let mut bytes = 0;
+    let fitting = answer.char_indices().rev().take_while(|(_, character)| {
+        bytes += match character {
+            '"' | '\\' | '\n' | '\r' | '\t' | '\u{8}' | '\u{c}' => 2,
+            '\0'..='\u{1f}' => 6,
+            _ => character.len_utf8(),
+        };
+        bytes <= MAX_ANSWER_BYTES
+    });
+    let start = fitting.last().map_or(answer.len(), |(at, _)| at);
+    answer.drain(..start);
 }
 
 fn current_turn(state: &Checkpoint) -> &str {

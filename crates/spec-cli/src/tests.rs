@@ -4,7 +4,7 @@ use std::time::Duration;
 use alondra_spec_engine::Files;
 use serde_json::Value;
 
-use super::{CLEAN, Limits, Outcome, PENDING, RecordKind, RecordVerdict, SpecCmd, UNREADABLE, execute, run_in, standalone_command};
+use super::{CLEAN, LedgerJudgment, Limits, Outcome, PENDING, RecordKind, RecordVerdict, SpecCmd, UNREADABLE, execute, record_in, run_in, standalone_command};
 use crate::i18n::{Lang, set_for_this_thread};
 use crate::test_support::Directory;
 
@@ -65,6 +65,12 @@ fn run(root: &Path, paths: &[String], command: SpecCmd, json: bool) -> (i32, Str
     let mut out = vec![];
     let code = run_in(root, paths.to_vec(), command, json, &mut out).unwrap();
     (code, String::from_utf8(out).unwrap())
+}
+
+fn recorded(root: &Path, paths: &[String], judgment: &LedgerJudgment) -> (bool, String) {
+    let mut out = vec![];
+    let written = record_in(root, paths.to_vec(), judgment, &mut out).unwrap();
+    (written, String::from_utf8(out).unwrap())
 }
 
 fn state(report: &Value, subject: &str, kind: &str) -> String {
@@ -253,11 +259,11 @@ fn a_ledger_entry_that_is_a_link_is_not_written_through() {
     let folder = root.join("specs/ledger/billing/scenarios/billing.refunds");
     std::fs::create_dir_all(&folder).unwrap();
     std::os::unix::fs::symlink(outside.join("kept"), folder.join("full.toml")).unwrap();
-    let record = SpecCmd::Record { subject: "billing.refunds/full".into(), kind: RecordKind::Adequate, verdict: RecordVerdict::Met, evidence: vec![], reasoning: None, nearest_wrong: None, method: None, by: None, model: None };
+    let record = LedgerJudgment { subject: "billing.refunds/full".into(), kind: RecordKind::Adequate, verdict: RecordVerdict::Met, evidence: vec![], reasoning: None, nearest_wrong: None };
 
-    let (code, out) = run(&root, &paths, record, false);
+    let (written, out) = recorded(&root, &paths, &record);
 
-    assert_eq!(code, UNREADABLE);
+    assert!(!written);
     assert_eq!(out.split(':').next(), Some("path_outside_repository"));
     assert_eq!(std::fs::read_to_string(outside.join("kept")).unwrap(), "kept");
 }
@@ -265,13 +271,12 @@ fn a_ledger_entry_that_is_a_link_is_not_written_through() {
 #[test]
 fn a_verdict_is_written_to_the_ledger() {
     let (root, mut paths) = checkout(&passing());
-    let capture = root.join("receipt.png");
-    std::fs::write(&capture, b"capture").unwrap();
-    let record = || SpecCmd::Record { subject: "billing.refunds/looks-right".into(), kind: RecordKind::Judged, verdict: RecordVerdict::Met, evidence: vec![capture.clone()], reasoning: None, nearest_wrong: None, method: None, by: None, model: None };
+    std::fs::write(root.join("receipt.png"), b"capture").unwrap();
+    let record = LedgerJudgment { subject: "billing.refunds/looks-right".into(), kind: RecordKind::Judged, verdict: RecordVerdict::Met, evidence: vec!["receipt.png".into()], reasoning: None, nearest_wrong: None };
 
-    let (code, out) = run(&root, &paths, record(), false);
+    let (written, out) = recorded(&root, &paths, &record);
 
-    assert_eq!(code, CLEAN);
+    assert!(written, "{out}");
     let entry = "specs/ledger/billing/scenarios/billing.refunds/looks-right.toml";
     assert_eq!(out.trim_end(), entry);
     paths.push(entry.to_owned());
@@ -282,11 +287,11 @@ fn a_verdict_is_written_to_the_ledger() {
 #[test]
 fn a_judgment_without_its_evidence_is_refused() {
     let (root, paths) = checkout(&passing());
-    let record = SpecCmd::Record { subject: "billing.refunds/looks-right".into(), kind: RecordKind::Judged, verdict: RecordVerdict::Met, evidence: vec![], reasoning: None, nearest_wrong: None, method: None, by: None, model: None };
+    let record = LedgerJudgment { subject: "billing.refunds/looks-right".into(), kind: RecordKind::Judged, verdict: RecordVerdict::Met, evidence: vec![], reasoning: None, nearest_wrong: None };
 
-    let (code, out) = run(&root, &paths, record, false);
+    let (written, out) = recorded(&root, &paths, &record);
 
-    assert_eq!(code, UNREADABLE);
+    assert!(!written);
     assert_eq!(out.split(':').next(), Some("evidence_required"));
     assert!(!root.join("specs/ledger").exists());
 }

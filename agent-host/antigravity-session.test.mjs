@@ -10,7 +10,7 @@ import { antigravityRefusal } from './antigravity-veto.js';
 import { EDIT_NOTICE_HOOK_ARGUMENT } from './edit-notice.js';
 import { AntigravitySession, ANTIGRAVITY_CAPABILITIES, ANTIGRAVITY_VERSION, CREDENTIAL_ENVIRONMENT, alondraMcpEnvironment, antigravityEnvironment, parseAgyVersion, agyVersionSupported, readKeyFile, confinedBySandbox, readableInput, loggedRefusal, sessionLogPath } from './antigravity-session.js';
 import { InputNotOffered } from './host-session.js';
-import { APP_DATA_REFUSAL, SIGNING_KEY_REFUSAL, USER_COMMANDS_REFUSAL, WALK_REFUSAL } from './node-veto.js';
+import { APP_DATA_REFUSAL, INSTALLED_PROGRAM_REFUSAL, SIGNING_KEY_REFUSAL, USER_COMMANDS_REFUSAL, WALK_REFUSAL } from './node-veto.js';
 import { vetoCases } from './node-veto-cases.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { createConnection } from 'node:net';
@@ -514,6 +514,23 @@ test('what a node may never do is refused with agy\'s reject once option before 
   assert.deepEqual(vetoed(f.events), [USER_COMMANDS_REFUSAL, APP_DATA_REFUSAL, SIGNING_KEY_REFUSAL, APP_DATA_REFUSAL]);
 });
 
+// spec: node-veto/hook/an-agent-of-any-host-that-runs-the-installed-program-writes-nothing [unit]
+test('an Antigravity node that runs the installed program writes nothing', { timeout: 30000 }, async (t) => {
+  const programs = mkdtempSync(join(ROOT, 'agy-programs-'));
+  t.after(() => rmSync(programs, { recursive: true, force: true }));
+  for (const program of ['alondra', 'other']) writeFileSync(join(programs, program), join(programs, `${program}-ran`));
+  const runs = (command) => ({ permission: { command, runs: true } });
+  const f = fixture(t, { env: { PATH: `${programs}:/usr/bin:/bin` }, script: [[runs('alondra spec run'), runs('other spec run'), { end: 'end_turn' }]] });
+  await f.session.offer(input(3), 'Run the pending tests');
+  const asked = await f.next((event) => event.type === 'decision_requested');
+  assert.equal(asked.payload.input.command, 'other spec run', 'the installed program is refused before anyone is asked');
+  f.session.respond(request(asked, f.events), { behavior: 'allow', updated_input: { optionId: 'allow' } });
+  await f.next(method('alondra/promptEnded'));
+  assert.deepEqual(vetoed(f.events), [INSTALLED_PROGRAM_REFUSAL]);
+  assert.equal(existsSync(join(programs, 'alondra-ran')), false, 'the installed program did not run');
+  assert.equal(existsSync(join(programs, 'other-ran')), true, 'a program that is not refused runs');
+});
+
 // spec: antigravity/permissions/veto-cancels-without-reject [unit]
 // spec: antigravity/permissions/veto-in-plan-mode [unit]
 test('a refused call without a reject once option is cancelled, and plan mode refuses the same calls', { timeout: 30000 }, async (t) => {
@@ -545,6 +562,9 @@ test('a refused call without a reject once option is cancelled, and plan mode re
  */
 function agyCalls({ tool, input }) {
   if (tool === 'Bash' || tool === 'Monitor') return [{ name: 'run_command', rawInput: { CommandLine: input.command } }];
+  if (tool === 'run_command') {
+    return [input, JSON.stringify(input)].map((given) => ({ name: 'call_mcp_tool', args: { ServerName: 'alondra', ToolName: 'run_command', Arguments: given } }));
+  }
   if (typeof input.file_path !== 'string') return [];
   return [
     ...['read_file', 'write_file', 'edit_file'].map((name) => ({ name, rawInput: { Path: input.file_path } })),
@@ -886,7 +906,6 @@ test('each access builds its own environment and inherits no Google credential',
   assert.deepEqual(credentials(google), {});
   assert.equal(google.AGY_CLI_DISABLE_AUTO_UPDATE, '1');
   assert.equal(google.TMPDIR, '/Users/ana/.alondra/hosts/execution/native-tmp-1');
-  assert.equal(google.ALONDRA_WAIT_FILE, '/Users/ana/.alondra/hosts/execution/wait.json');
   assert.equal(google.HOME, '/Users/ana');
   assert.deepEqual(credentials(environmentFor({ access: 'google', account_folder: folder })), { GEMINI_HOME: folder, AGY_ACP_FORCE_FILE_STORAGE: '1', SSH_CONNECTION: '127.0.0.1 0 127.0.0.1 0' });
   assert.deepEqual(credentials(environmentFor({ access: 'enterprise', account_folder: folder, project: 'fixture-project', location: 'global' })), { GEMINI_HOME: folder, AGY_ACP_FORCE_FILE_STORAGE: '1', SSH_CONNECTION: '127.0.0.1 0 127.0.0.1 0', GOOGLE_CLOUD_QUOTA_PROJECT: 'fixture-project', GOOGLE_CLOUD_LOCATION: 'global' });

@@ -18,6 +18,8 @@ mod limit_tests;
 mod merges;
 pub mod prs;
 mod rest;
+#[cfg(test)]
+mod pace_tests;
 mod signal;
 #[cfg(test)]
 mod signal_tests;

@@ -53,7 +53,7 @@ Feature: What a validator starts from
     Given a round of 5,000 checks not validated, 4 of them judgments and 4,996 of them tests
     When its validator starts
     Then its packet names the 4 judgments and 96 of the tests
-    And it says that 4,900 more are not validated and that "alondra spec validate" lists them
+    And it says that 4,900 more are not validated and that "spec_validate" lists them, narrowed by "component"
 
   @id:every-start-the-same @unit
   Scenario Outline: A validator that starts again gets the same packet

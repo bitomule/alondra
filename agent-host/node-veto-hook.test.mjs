@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test, { after } from 'node:test';
 import { ownedHosts } from './owned-host.mjs';
-import { APP_DATA_REFUSAL, SIGNING_KEY_REFUSAL, USER_COMMANDS_REFUSAL } from './node-veto.js';
+import { APP_DATA_REFUSAL, INSTALLED_PROGRAM_REFUSAL, SIGNING_KEY_REFUSAL, USER_COMMANDS_REFUSAL } from './node-veto.js';
 
 const { wire, startHost, own, lines, cleanup } = ownedHosts('nv-');
 const batch = wire('attach-orchestrator');
@@ -30,7 +32,8 @@ function toolResult(owner) {
   return frame?.body.observation.payload.message.content[0];
 }
 
-after(cleanup);
+const folder = mkdtempSync(join(process.env.TEST_TMPDIR ?? tmpdir(), 'nv-programs-'));
+after(async () => { rmSync(folder, { recursive: true, force: true }); await cleanup(); });
 
 // spec: node-veto/hook/auto-approved-refused [unit]
 test('a call the auto mode approves is refused before it runs', async () => {
@@ -49,6 +52,26 @@ test("a subagent's call is refused the same way", async () => {
   assert.deepEqual(denials(host), [{ tool_name: 'Bash', tool_use_id: 'toolu_fixture_1', reason: USER_COMMANDS_REFUSAL, agent_id: 'fixture-agent-1', agent_type: 'general-purpose' }], host.stderr());
   assert.equal(toolResult(owner).content, USER_COMMANDS_REFUSAL);
   assert.deepEqual(requested(owner), []);
+});
+
+// spec: node-veto/hook/an-agent-of-any-host-that-runs-the-installed-program-writes-nothing [unit]
+test('an agent, a subagent or the orchestrator that runs the installed program writes nothing', async () => {
+  for (const [name, scenario, options] of [
+    ['agent-installed', 'approved-bash', {}],
+    ['subagent-installed', 'subagent-approved-bash', {}],
+    ['orchestrator-installed', 'approved-bash', { fence: batch.fence, execution: batch.execution, profile: orchestrator }],
+  ]) {
+    const programs = join(folder, name); mkdirSync(programs, { recursive: true });
+    const written = join(programs, 'written');
+    for (const program of ['alondra', 'other']) writeFileSync(join(programs, program), written);
+    const nativeEnv = { PATH: `${programs}:/usr/bin:/bin` };
+    const { host, owner } = await turn(name, `decide:${scenario} alondra spec run`, { ...options, nativeEnv });
+    assert.deepEqual(denials(host).map(({ reason }) => reason), [INSTALLED_PROGRAM_REFUSAL], host.stderr());
+    assert.equal(toolResult(owner).content, INSTALLED_PROGRAM_REFUSAL);
+    assert.equal(existsSync(written), false, `${name}: the program did not run`);
+    await turn(`${name}-other`, `decide:${scenario} other spec run`, { ...options, nativeEnv });
+    assert.equal(existsSync(written), true, `${name}: a program that is not refused runs`);
+  }
 });
 
 // spec: node-veto/hook/orchestrator-refused [unit]

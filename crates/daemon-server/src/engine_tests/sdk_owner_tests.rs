@@ -12,42 +12,36 @@ use crate::domain_runtime::DomainRuntime;
 use alondra_domain_model::*;
 use std::sync::Arc;
 
+// spec: task-flow/task-wait/a-wait-an-earlier-version-left-in-a-file-shows-nowhere [unit]
 #[test]
-fn a_reported_wait_reaches_every_client_task_screen_without_changing_slots_or_the_list() {
+fn a_wait_an_earlier_version_left_in_a_file_shows_nowhere() {
     super::wired();
-    use alondra_view_model::{Client, Lang, Transport, now_fact::NowDoing};
-    for background in [false, true] {
-        let slice = Slice::new();
-        slice.domain.enable_sdk(slice.backend.clone());
-        let mut driver = if background { slice.launch_with("background-shell") } else { slice.launch_working() };
-        if background { until_own_work(&slice, &mut driver); }
-        let lifecycle = Slice::lifecycle(&*slice.domain);
-        let path = slice.backend.state_root.join(lifecycle.execution().unwrap().instance().as_str()).join("wait.json");
-        std::fs::write(&path, br#"{"what":"the server","progress":"2 of 3","detail":"Acknowledgement","since_ms":1794324000000}"#).unwrap();
-        let before = slice.domain.read();
-        let slots = before.index().slots().clone();
-        let client = crate::client_routes::Client::open(slice.domain.clone(), &slice._home, Default::default());
-        let runtime = tokio::runtime::Runtime::new().unwrap();
-        let read = slice.domain.read();
-        for lang in [Lang::En, Lang::Es] {
-            let live = runtime.block_on(crate::views::live::gather(&client, &read, lang, &[], false, false));
-            let node = live.nodes.iter().find(|node| node.agent_id == driver.agent().0).unwrap();
-            let wait = node.reported_wait.as_ref().unwrap();
-            assert_eq!((&*wait.what, wait.progress.as_deref(), wait.detail.as_deref()), ("the server", Some("2 of 3"), Some("Acknowledgement")));
-            assert!(!wait.since.is_empty());
-            assert!(matches!(alondra_view_model::now_fact::now_fact(Some(node), &Doing::Turn, "15:00", lang).doing, NowDoing::Reported { .. }));
-            for target in [Client::Ios, Client::Mac, Client::Tui] {
-                let text = |key: &str| serde_json::to_string(&client.views.render(key, &read, &live, target, lang, Transport::Loopback).unwrap()).unwrap();
-                let screen = text(&format!("task:{TASK}"));
-                assert!(screen.contains(if lang == Lang::Es { "Espera a the server" } else { "Waiting for the server" }), "{screen}");
-                assert!(screen.contains("2 of 3") && screen.contains("Acknowledgement"));
-                let list = text("tasks");
-                assert!(!list.contains("the server") && !list.contains("Acknowledgement"), "{list}");
+    use alondra_engine_live::node_reports::ReportsOf as _;
+    use alondra_view_model::{Client, Lang, Transport, now_fact::{NowDoing, now_fact}};
+    let slice = Slice::new();
+    slice.domain.enable_sdk(slice.backend.clone());
+    let mut driver = slice.launch_working();
+    let lifecycle = Slice::lifecycle(&*slice.domain);
+    let left = slice.backend.state_root.join(lifecycle.execution().unwrap().instance().as_str()).join("wait.json");
+    std::fs::write(&left, br#"{"what":"the deployment","since_ms":1794324000000}"#).unwrap();
+    slice.domain.reports().apply_sdk(&driver.agent().0, &serde_json::json!({"type": "assistant", "parent_tool_use_id": null,
+        "message": {"content": [{"type": "tool_use", "id": "call", "name": "Bash", "input": {"command": "make test"}}]}}), 1_794_324_000_000);
+    let client = crate::client_routes::Client::open(slice.domain.clone(), &slice._home, Default::default());
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let read = slice.domain.read();
+    for lang in [Lang::En, Lang::Es] {
+        let live = runtime.block_on(crate::views::live::gather(&client, &read, lang, &[], false, false));
+        let node = live.nodes.iter().find(|node| node.agent_id == driver.agent().0).unwrap();
+        let NowDoing::Command { label, .. } = now_fact(Some(node), &Doing::Turn, "15:00", lang).doing else { panic!("the command it runs: {node:?}") };
+        assert_eq!(label, "Bash: make test");
+        for target in [Client::Ios, Client::Mac, Client::Tui] {
+            for key in ["tasks".to_owned(), format!("task:{TASK}")] {
+                let screen = serde_json::to_string(&client.views.render(&key, &read, &live, target, lang, Transport::Loopback).unwrap()).unwrap();
+                assert!(!screen.contains("the deployment"), "{screen}");
             }
         }
-        assert_eq!(*slice.domain.read().index().slots(), slots);
-        driver.stop().unwrap();
     }
+    driver.stop().unwrap();
 }
 
 // The node asks the user during its turn and the turn ends: the turn waits on that question and no

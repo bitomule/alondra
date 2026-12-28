@@ -70,6 +70,15 @@ thread_hooks = {}
 def hook_answer(hook, payload, cwd):
     ran = subprocess.run(shlex.split(hook['command']), input=json.dumps(payload), capture_output=True, text=True, cwd=cwd)
     return (json.loads(ran.stdout) if ran.returncode == 0 and ran.stdout.strip() else {}).get('hookSpecificOutput', {})
+def run_program(command, path):
+    """A command that runs: its program, looked up on PATH, is a file that names the one it writes."""
+    name = shlex.split(command)[0]
+    for folder in path.split(':'):
+        program = os.path.join(folder, name)
+        if os.path.isfile(program):
+            with open(program) as source, open(source.read().strip(), 'w') as target: target.write(command)
+            return
+
 def run_tool_calls(fixture, cwd):
     results = []
     for number, call in enumerate(fixture.get('toolCalls', [])):
@@ -89,6 +98,7 @@ def run_tool_calls(fixture, cwd):
                 break
         result = {'tool_name': call['tool_name'], 'tool_input': call['tool_input'], 'blocked': blocked}
         if blocked is None:
+            if call.get('runs'): run_program(call['tool_input']['command'], os.environ['PATH'])
             for hook in thread_hooks.get('PostToolUse', []):
                 added = hook_answer(hook, {**called, 'hook_event_name': 'PostToolUse', 'tool_response': ''}, cwd).get('additionalContext')
                 if added: result['context'] = added

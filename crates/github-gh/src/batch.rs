@@ -40,13 +40,6 @@ impl Batch {
         self.prs.iter().all(|(_, view)| view.as_ref().is_ok_and(|view| view["state"].as_str() != Some("OPEN") || worked_out(view)))
     }
 
-    /// Whether GitHub had worked out, for every open pull request here, if it can merge. It works
-    /// that out after the read that asks for it, and announces nothing when it has.
-    pub fn computed(&self) -> bool {
-        self.prs.iter().filter_map(|(_, view)| view.as_ref().ok())
-            .all(|view| view["state"].as_str() != Some("OPEN") || view["mergeable"].as_str() != Some("UNKNOWN"))
-    }
-
     /// The pull requests this read found open: the ones a later read of the repository brings too.
     pub fn open(&self) -> impl Iterator<Item = u64> + '_ {
         self.prs.iter().filter(|(_, view)| view.as_ref().is_ok_and(|view| view["state"].as_str() == Some("OPEN"))).map(|(number, _)| *number)
@@ -58,13 +51,19 @@ impl Batch {
             .filter_map(|view| Some((view["baseRefName"].as_str()?.to_owned(), view["baseRefOid"].as_str().unwrap_or_default().to_owned()))).collect()
     }
 
-    /// The commits whose checks are still running, of the open pull requests of this read.
+    /// The commits whose check runs are still running, of the open pull requests of this read.
     pub fn running(&self) -> Vec<String> {
+        self.heads_where(|check| check["status"].as_str().is_some_and(|status| status != "COMPLETED"))
+    }
+
+    /// The same of the commits with a commit status still pending.
+    pub fn pending(&self) -> Vec<String> {
+        self.heads_where(|check| check["state"].as_str().is_some_and(|state| matches!(state, "PENDING" | "EXPECTED")))
+    }
+
+    fn heads_where(&self, waits: impl Fn(&Value) -> bool) -> Vec<String> {
         self.prs.iter().filter_map(|(_, view)| view.as_ref().ok()).filter(|view| view["state"].as_str() == Some("OPEN"))
-            .filter(|view| view["statusCheckRollup"].as_array().into_iter().flatten().any(|check| {
-                check["status"].as_str().is_some_and(|status| status != "COMPLETED")
-                    || check["state"].as_str().is_some_and(|state| matches!(state, "PENDING" | "EXPECTED"))
-            }))
+            .filter(|view| view["statusCheckRollup"].as_array().into_iter().flatten().any(&waits))
             .filter_map(|view| view["headRefOid"].as_str().map(str::to_owned)).collect()
     }
 }

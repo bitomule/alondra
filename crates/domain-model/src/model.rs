@@ -1,5 +1,5 @@
 // implements: task-flow/stall
-use super::{obligation_policy::Millis, PrIdentity, PrMissing, PrTracking, SystemCard, Checklist, ChecklistMark, Journals, LifecycleCache, Landed, NodeMcp, ScheduleState, TaskEnding, TaskStages};
+use super::{obligation_policy::Millis, PrIdentity, PrMissing, PrTracking, SystemCard, Checklist, ChecklistMark, Journals, LifecycleCache, Landed, MergeLapse, NodeMcp, ScheduleState, TaskEnding, TaskStages};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -1604,6 +1604,8 @@ pub struct MergeAuthorization {
     /// The user merged knowing a message of theirs was still unanswered.
     #[serde(default)]
     pub despite_pending_message: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lapse: Option<MergeLapse>,
 }
 /// Whether the rules that sweep the whole domain have run on a state since it was read: a state an
 /// older daemon left can hold what they sweep anywhere, one they ran on only where a command
@@ -1813,7 +1815,7 @@ impl DomainState {
 pub const NODES_DO_NOT_NOTIFY: &str = "Nodes don't send notices. To ask/decide use ask; to need an action use request_action; for input use request_input; to have the user try something use request_test; report results in present_result.";
 /// What the orchestrator is told when it answers a maintenance message with a card.
 pub const ALONDRA_TELLS_THE_OUTCOME: &str = "Alondra tells the user how their request ended: answer a Request without Tasks with close_request (outcome answered, headline and answer), and close one whose Tasks are over with close_request (outcome tasks_ended, answer: what came of it). No card from you for it or its Tasks.";
-pub const MAINTENANCE_GETS_NO_CARD: &str = "this Request is a maintenance message sent with alondra send: act on it and close it with close_request, without a card for the user. It is answered only when sent with --reply.";
+pub const MAINTENANCE_GETS_NO_CARD: &str = "this Request is a maintenance message, sent to keep the work running: act on it and close it with close_request, without a card for the user. It gets an answer only when it asks for one.";
 
 /// The one name that always means the orchestrator, whatever session it runs in now.
 pub const ORCHESTRATOR: &str = "orchestrator";

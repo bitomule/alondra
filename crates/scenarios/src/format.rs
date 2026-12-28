@@ -465,7 +465,7 @@ pub enum Step {
     /// The validator of `task` ends its round without delivering, as `end_validation` does.
     EndValidation { task: String, findings: String },
     /// The node of `task` writes, for everything the spec engine lists as not validated in its
-    /// worktree, the ledger entry `alondra spec run` and `alondra spec record` would write with
+    /// worktree, the ledger entry `spec_run` and `record_validation` would write with
     /// verdict met, and commits it with `message`.
     SpecLedger { task: String, message: String },
     /// The node of `task` runs `alondra spec run` for every suite the spec engine lists as not
@@ -548,6 +548,10 @@ pub enum GithubChange {
     RequireReview { number: u64 },
     /// The review arrives: GitHub lets the PR merge.
     ApproveReview { number: u64 },
+    /// GitHub works out again whether the PR can merge: it answers that it does not know yet.
+    Computing { number: u64 },
+    /// GitHub has worked it out: the PR can merge. Nothing else tells anyone.
+    Computed { number: u64 },
     /// The PR conflicts with its base branch.
     Conflict { number: u64 },
     /// The PR's conflicts are resolved: nothing the base requires is missing.

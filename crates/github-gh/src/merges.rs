@@ -1,5 +1,6 @@
 // implements: github-reads
 //! Merging a pull request with `gh`, and what GitHub's rules and checks say about merging it.
+use alondra_engine_ports::github_reads::Reuse;
 use crate::cli::GhCli;
 use crate::verdict::{ReviewRule, ReviewRuleset, CheckKind, classify, derive, explains_with_rules, gate};
 use alondra_domain_model::{MergeMethod, MergeVerdict, PrState, ProviderPrKey, PullRequest};
@@ -11,6 +12,7 @@ use std::time::Duration;
 fn merge_state(value: &Value) -> MergeState {
     match (value["mergeable"].as_str(), value["mergeStateStatus"].as_str()) {
         (Some("CONFLICTING"), _) | (_, Some("DIRTY")) => MergeState::Conflicting,
+        (Some("UNKNOWN"), _) => MergeState::Computing,
         (_, Some("CLEAN")) => MergeState::Clean,
         (_, Some("UNKNOWN") | None) => MergeState::Computing,
         _ => MergeState::Other,
@@ -40,7 +42,7 @@ impl GhCli {
         reviews: &mut BTreeMap<String, Vec<ReviewRuleset>>) -> Result<MergeVerdict, GhFailure> {
         let facts = alondra_engine_ports::github::pr_facts(view).map_err(GhFailure::Unreadable)?;
         if facts.state != PrState::Open || facts.head != pr.head {
-            return Ok(MergeVerdict::Unknown);
+            return Err(GhFailure::Unreadable(format!("GitHub no longer has {}#{} open at the head asked about", pr.repository, pr.number)));
         }
         if !explains_with_rules(gate(view)) {
             return Ok(derive(view, &[], &[], &ReviewRule::Required));
@@ -102,6 +104,9 @@ impl PrMerger for GhCli {
                 .ok_or_else(|| GhFailure::Unreadable("GitHub did not provide the repository's default branch".into()))
         }))
     }
+    fn changes(&self, pr: &PullRequest) -> u64 {
+        self.changes.generation(&pr.host, &pr.repository)
+    }
     fn branch_pushed(&self, pr: &PullRequest) {
         self.changes.bump(&pr.host, &pr.repository);
     }
@@ -115,17 +120,25 @@ impl PrMerger for GhCli {
             edited
         })
     }
+    /// Work that wants GitHub's answer of this moment reads again the whole repository when it was
+    /// read before, so that the answer is every part's.
     fn status<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, Status> {
-        if let Some(view) = self.read_pull_request(&pr.host, &pr.repository, pr.number) {
-            return Box::pin(std::future::ready(status_of(&view)));
-        }
-        Box::pin(self.remembered(&self.reads.statuses, &pr.host, &pr.repository, pr.number, async move {
-            let url = pr_url(&pr.host, &pr.repository, pr.number);
-            let out = self.run(&["pr", "view", &url, "--json", "state,headRefOid,headRefName,baseRefName,statusCheckRollup,mergeStateStatus,mergeable,reviewDecision,fullDatabaseId,id,url"], None,
-                Duration::from_secs(30)).await?;
-            let value: Value = serde_json::from_slice(&out).map_err(GhFailure::unreadable)?;
-            status_of(&value)
-        }))
+        Box::pin(async move {
+            if Reuse::since().is_some() && self.reads.batches.latest(&pr.host, &pr.repository, &()).is_some() {
+                let read = self.read_prs(&pr.host, &pr.repository, &[pr.number]).await?.prs.pop();
+                return status_of(&read.ok_or_else(|| GhFailure::Unreadable(format!("GitHub did not report {}#{}", pr.repository, pr.number)))?.1?);
+            }
+            if let Some(view) = self.read_pull_request(&pr.host, &pr.repository, pr.number) {
+                return status_of(&view);
+            }
+            self.remembered(&self.reads.statuses, &pr.host, &pr.repository, pr.number, async move {
+                let url = pr_url(&pr.host, &pr.repository, pr.number);
+                let out = self.run(&["pr", "view", &url, "--json", "state,headRefOid,headRefName,baseRefName,statusCheckRollup,mergeStateStatus,mergeable,reviewDecision,fullDatabaseId,id,url"], None,
+                    Duration::from_secs(30)).await?;
+                let value: Value = serde_json::from_slice(&out).map_err(GhFailure::unreadable)?;
+                status_of(&value)
+            }).await
+        })
     }
     fn merge<'a>(&'a self, pr: &'a PullRequest, _expected: &'a ProviderPrKey, head: &'a str, method: MergeMethod) -> Pending<'a, ()> {
         Box::pin(self.gh_merge(pr, head, method, false))

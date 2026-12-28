@@ -570,7 +570,7 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
     let key = alondra_core::accounts::AccountKey::new(provider, account.clone());
     if !prior_native { crate::accounts::log_choice(domain, &format!("node for {}", task.id), &key, alondra_core::now_millis()); }
     let Some(plugin) = domain.ports().plugins().node(home) else {
-        return Err(DomainError::new("unavailable", "Alondra's plugin was not found: run `alondra doctor --fix`"));
+        return Err(DomainError::new("unavailable", "Alondra's plugin was not found on this Mac, so no node can start: only the user can repair the installation"));
     };
     let request = current.requests.get(&task.request_id);
     let chosen = task.selection.clone().or_else(|| requested.selection.clone())

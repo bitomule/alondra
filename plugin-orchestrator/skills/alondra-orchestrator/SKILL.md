@@ -256,9 +256,9 @@ user follows tasks, not nodes.
   the task.
 - New nodes are named with their hierarchy (`lumo/phase-c`) and start in the project's checkout
   unless you pass `cwd`.
-- A maintenance message (a request sent with `alondra send`, which Alondra marks as one) is acted
+- A maintenance message (a request sent to keep the work running, which Alondra marks as one) is acted
   on and closed with `close_request`, never answered with a card: Alondra refuses one. Only one
-  sent with `--reply` gets an answer. A message about one task in progress goes to that task:
+  that asks for a reply gets an answer. A message about one task in progress goes to that task:
   forward it with `send` and `task`, saying who wrote it, and close the request; if that task has
   not started, put it in its mission with `set_launch_plan`.
 - Later, anything about one task goes with `task` on `send` to the node working on it. A
@@ -322,7 +322,7 @@ Give every task `tags` on `launch` and in every launch plan (`create_task`, `set
 `kind` (feature, fix, refactor, tests, docs, migration, design, review, release, research),
 `areas` where it works (ui, daemon, data, build) and `risks` (concurrency, security,
 data_migration, unclear_spec, user_visible). Tag what the task really is, not what would justify
-a model. Alondra keeps the tags with each model decision, and `alondra metrics` reports results
+a model. Alondra keeps the tags with each model decision, and the user's metrics report results
 by provider and by kind.
 
 ### Read the Available models table
