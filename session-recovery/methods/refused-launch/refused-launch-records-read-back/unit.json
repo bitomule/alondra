@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "61e2bcecdf1bbfd660bc53dc4c988915",
+      "fingerprint": "835ed6f2609564cd409f4285fd33630b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -49,7 +49,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/read_index.rs",
-          "digest": "79681f1066191e0a31e7bf48cd15665b"
+          "digest": "5cf5fa7148b3bd17085624ba24ead763"
         },
         {
           "role": "implementation",
@@ -224,7 +224,7 @@
         {
           "role": "implementation",
           "id": "crates/scenarios/cases/a-failing-orchestrator-batch-waits-for-something-to-happen/scenario.toml",
-          "digest": "547fb5b681d8e8d3410e7c37ef1c8534"
+          "digest": "7d2e48908493cf277d51dc829fa482f9"
         },
         {
           "role": "implementation",
@@ -254,7 +254,7 @@
         {
           "role": "implementation",
           "id": "crates/views/src/tasks.rs",
-          "digest": "42759c1eef55571c7596082ae4cfb97b"
+          "digest": "e4de99693bf7d8d1e32c6cdc5d3fd176"
         },
         {
           "role": "implementation",
@@ -282,6 +282,11 @@
           "digest": "6dff761446fade45bd5f7e8401767884"
         }
       ]
+    },
+    {
+      "fingerprint": "61e2bcecdf1bbfd660bc53dc4c988915",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "8bf10b7bd2f212c48d66f34e0cc64030",
@@ -590,11 +595,6 @@
     },
     {
       "fingerprint": "cff5f55f86c9252137429a4863c97f9b",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "b7771ac326a67603d2113cbd6ab85e62",
       "verdict": "met",
       "evidence": []
     }
