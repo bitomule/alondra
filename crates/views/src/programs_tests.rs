@@ -22,7 +22,7 @@ fn codex(text: &str, action: Option<ProgramAction>) -> ProgramRow {
 
 #[test]
 fn a_row_has_the_button_of_its_state_and_its_notes_below_it() {
-    for (action, button) in [(Some(ProgramAction::Update), Some("Update")), (Some(ProgramAction::Cancel), Some("Cancel")), (None, None)] {
+    for (action, button) in [(Some(ProgramAction::Update), Some("Update")), (Some(ProgramAction::Cancel), Some("Cancel")), (Some(ProgramAction::Retry), Some("Retry")), (None, None)] {
         let programs = ProgramsSnapshot { programs: vec![codex("0.163.0", action)], ..Default::default() };
         let view = screen(LiveSnapshot { programs: Some(programs), ..Default::default() }, Client::Ios, Lang::En);
         let row = rows(&view)[0];

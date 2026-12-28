@@ -395,7 +395,7 @@ impl McpServers {
             return;
         }
         let line = match action.id.split(':').next() {
-            Some("program_update") => tr!("Updating…", "Actualizando…"),
+            Some("program_update") => tr!("Preparing the update…", "Preparando la actualización…"),
             Some("program_cancel") => tr!("Cancelling…", "Cancelando…"),
             Some("programs_check") => tr!("Checking…", "Comprobando…"),
             _ => tr!("Saving…", "Guardando…"),

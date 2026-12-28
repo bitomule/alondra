@@ -52,11 +52,15 @@ final class ServerSettingsFeatureTests: XCTestCase {
     }
 
     private func programs(reply: @escaping @Sendable () async throws -> ActionResponse,
-                          after: ViewDocument) throws -> (ViewDocument, TestStoreOf<ServerSettingsFeature>) {
+                          after: ViewDocument,
+                          unreadable: Bool = false) throws -> (ViewDocument, TestStoreOf<ServerSettingsFeature>) {
         let store = TestStore(initialState: ServerSettingsFeature.State(key: .programs)) { ServerSettingsFeature() } withDependencies: {
             $0.uuid = .incrementing
             $0.viewsClient.perform = { _ in try await reply() }
-            $0.viewsClient.load = { _, _ in .document(after) }
+            $0.viewsClient.load = { _, _ in
+                if unreadable { throw URLError(.timedOut) }
+                return .document(after)
+            }
         }
         store.exhaustivity = .off
         return (try Fixtures.document("programs-ios"), store)
@@ -75,7 +79,7 @@ final class ServerSettingsFeatureTests: XCTestCase {
         await store.receive(\.actions.sending)
         let pressed = store.state.shown(codex)
         XCTAssertNotEqual(pressed.subtitle, codex.subtitle)
-        XCTAssertEqual(pressed.actions.map(\.enabled), [false])
+        XCTAssertEqual(pressed.actions, [])
         await gate.open()
         await store.receive(\.confirmed)
         XCTAssertEqual(store.state.shown(codex), codex, "the Mac's view has the last word")
@@ -93,6 +97,30 @@ final class ServerSettingsFeatureTests: XCTestCase {
         await store.receive(\.actions.delegate.failed)
         XCTAssertEqual(store.state.shown(codex), codex)
         XCTAssertEqual(store.state.error, "This action is no longer available")
+    }
+
+    // spec: settings-screen/programs/reading-that-fails [unit]
+    func testAReadingAfterOneThatFailedHasTheLastWord() async throws {
+        let (document, store) = try programs(reply: { try Responses.applied() }, after: try Fixtures.document("programs-ios"),
+                                             unreadable: true)
+        await store.send(.loaded(document))
+        let codex = try row(document, "programs", "Codex")
+        await store.send(.perform(try XCTUnwrap(codex.actions.first)))
+        await store.receive(\.unread)
+        XCTAssertNotEqual(store.state.shown(codex), codex)
+        await store.send(.loaded(document))
+        XCTAssertEqual(store.state.shown(codex), codex)
+    }
+
+    // spec: settings-screen/programs/only-the-row-tells-it [unit]
+    func testAnAcceptedUpdateLeavesNoNoticeBehind() async throws {
+        let (document, store) = try programs(reply: { try Responses.applied() }, after: try Fixtures.document("programs-ios"))
+        await store.send(.loaded(document))
+        let codex = try row(document, "programs", "Codex")
+        await store.send(.perform(try XCTUnwrap(codex.actions.first)))
+        await store.receive(\.actions.delegate.completed)
+        await store.skipReceivedActions()
+        XCTAssertNil(store.state.notice)
     }
 
     private func deleteAction(_ document: ViewDocument) throws -> (AlondraContract.Row, WireAction) {

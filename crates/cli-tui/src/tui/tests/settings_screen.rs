@@ -306,6 +306,21 @@ fn a_program_row_names_its_button_without_being_selected() {
     assert!(!shown.contains("1 Update") && shown.lines().any(|line| line.trim_matches(|c: char| !c.is_alphanumeric()) == "Update"), "{shown}");
 }
 
+// spec: settings-screen/programs/only-the-row-tells-it [unit]
+#[test]
+fn an_accepted_update_leaves_no_notice_outside_the_row() {
+    let mut app = english();
+    let screen = app.mcp_servers.as_mut().unwrap();
+    screen.sel = screen.rows().iter().position(|row| row.id == "programs").expect("Settings leads to Programs");
+    press(&mut app, KeyCode::Enter);
+    arrives(&mut app, "programs", programs_view());
+    press(&mut app, KeyCode::Char('1'));
+    let request = app.posted.borrow().last().unwrap().1.clone();
+    let accepted = view_action_result(json!({"outcome": "applied", "message": "Updating"})).unwrap();
+    app.on_msg(Msg::ViewAction { request, result: Ok(accepted) });
+    assert!(app.flash.is_none(), "{}", drawn(&mut app));
+}
+
 // spec: settings-screen/programs/instant-answer [unit]
 #[test]
 fn pressing_update_changes_the_row_at_once_and_a_refusal_puts_it_back() {
@@ -316,7 +331,7 @@ fn pressing_update_changes_the_row_at_once_and_a_refusal_puts_it_back() {
     arrives(&mut app, "programs", programs_view());
     press(&mut app, KeyCode::Char('1'));
     let pressed = drawn(&mut app);
-    assert!(pressed.contains("Updating…") && !pressed.contains("0.180.0 available"), "{pressed}");
+    assert!(pressed.contains("Preparing the update…") && !pressed.contains("0.180.0 available"), "{pressed}");
     let sent = app.posted.borrow().len();
     press(&mut app, KeyCode::Char('1'));
     assert_eq!(app.posted.borrow().len(), sent, "it cannot be pressed again");
@@ -325,6 +340,6 @@ fn pressing_update_changes_the_row_at_once_and_a_refusal_puts_it_back() {
     let refused = view_action_result(json!({"outcome": "rejected", "message": "This action is no longer available"})).unwrap();
     app.on_msg(Msg::ViewAction { request, result: Ok(refused) });
     let back = drawn(&mut app);
-    assert!(back.contains("0.163.0 · 0.180.0 available") && !back.contains("Updating…"), "{back}");
+    assert!(back.contains("0.163.0 · 0.180.0 available") && !back.contains("Preparing the update…"), "{back}");
     assert_eq!(app.flash.as_ref().unwrap().text, "This action is no longer available");
 }

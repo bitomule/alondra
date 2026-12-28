@@ -63,10 +63,23 @@ pub struct UnderWay {
     /// The installed version is one Alondra cannot run, so no offer is needed to update it.
     #[serde(default)]
     pub required: bool,
+    /// Set just before the updater starts, from when there is no Cancel.
+    #[serde(default)]
+    pub launched: bool,
     #[serde(default)]
     pub updater: Option<u32>,
+    /// When the updater's process started, which tells it from a later one with the same number.
+    #[serde(default)]
+    pub updater_born: Option<u64>,
     #[serde(default)]
     pub asked_at: Millis,
+}
+
+impl UnderWay {
+    /// Whether the process that now has the updater's number, born when `born` says, is the updater.
+    pub fn updater_runs(&self, born: Option<u64>) -> bool {
+        born.is_some() && self.updater_born.is_none_or(|updater| born == Some(updater))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -220,7 +233,7 @@ impl Record {
         let Offer::Available { version, .. } = self.offer(program, installed, catalog) else { return Pressed::NothingToInstall };
         self.queue(program, UnderWay {
             step: Step::Waiting, from: installed.to_owned(), to: Some(version), replaces,
-            automatic: false, required: false, updater: None, asked_at: now,
+            automatic: false, required: false, launched: false, updater: None, updater_born: None, asked_at: now,
         });
         Pressed::Queued
     }
@@ -235,7 +248,7 @@ impl Record {
         let to = self.newest(program).filter(|newest| newer_release(newest, installed)).map(str::to_owned);
         self.queue(program, UnderWay {
             step: Step::Waiting, from: installed.to_owned(), to, replaces,
-            automatic: false, required: true, updater: None, asked_at: now,
+            automatic: false, required: true, launched: false, updater: None, updater_born: None, asked_at: now,
         });
         Pressed::Queued
     }
@@ -253,7 +266,7 @@ impl Record {
         }
         self.entry(program).under_way = Some(UnderWay {
             step: Step::Waiting, from: installed.to_owned(), to: Some(version), replaces,
-            automatic: true, required: false, updater: None, asked_at: now,
+            automatic: true, required: false, launched: false, updater: None, updater_born: None, asked_at: now,
         });
         true
     }
@@ -271,7 +284,7 @@ impl Record {
 
     /// Only an update that has not begun can be cancelled.
     pub fn cancel(&mut self, program: Program) -> bool {
-        if self.under_way(program).is_none_or(|update| update.step != Step::Waiting) {
+        if self.under_way(program).is_none_or(|update| update.launched || update.updater.is_some()) {
             return false;
         }
         self.entry(program).under_way = None;
@@ -368,9 +381,20 @@ impl Record {
         }
     }
 
-    pub fn updater_started(&mut self, program: Program, pid: u32) {
+    /// The updater is about to start; false when the update was cancelled meanwhile.
+    pub fn launch(&mut self, program: Program) -> bool {
+        let update = self.entry(program).under_way.as_mut().filter(|update| update.step == Step::Installing);
+        let going = update.is_some();
+        if let Some(update) = update {
+            update.launched = true;
+        }
+        going
+    }
+
+    pub fn updater_started(&mut self, program: Program, pid: u32, born: Option<u64>) {
         if let Some(update) = self.entry(program).under_way.as_mut() {
             update.updater = Some(pid);
+            update.updater_born = born;
         }
     }
 
@@ -399,12 +423,12 @@ impl Record {
     }
 
     /// What a daemon that starts does with an update the last one left.
-    pub fn after_restart(&self, program: Program, updater_runs: impl Fn(u32) -> bool) -> Restart {
+    pub fn after_restart(&self, program: Program, born: impl Fn(u32) -> Option<u64>) -> Restart {
         match self.under_way(program) {
             None => Restart::Nothing,
             Some(update) if update.step == Step::Waiting => Restart::StillWaiting,
             Some(update) => match update.updater {
-                Some(pid) if updater_runs(pid) => Restart::AwaitUpdater(pid),
+                Some(pid) if update.updater_runs(born(pid)) => Restart::AwaitUpdater(pid),
                 _ => Restart::AskVersion,
             },
         }

@@ -189,7 +189,7 @@ fn one_update_runs_at_a_time_and_the_one_behind_holds_nothing() {
 }
 
 #[test]
-fn a_failed_update_says_why_and_offers_update_again() {
+fn a_failed_update_says_why_and_offers_retry() {
     for (ran, installed, said) in [
         (Ran::Failed("==> Upgrading\nNo space\n\n".into()), Some("0.163.0"), "0.163.0 · Not updated: No space"),
         (Ran::Succeeded, Some("0.163.0"), "0.163.0 · Not updated: it is still 0.163.0"),
@@ -201,7 +201,7 @@ fn a_failed_update_says_why_and_offers_update_again() {
         record.begin(Program::Codex, "0.163.0", &empty(), 2);
         record.finished(Program::Codex, &ran, installed, 3);
         let row = codex_row(&record, "0.163.0", &empty(), Lang::En);
-        assert_eq!((row.text.as_str(), row.action), (said, Some(Action::Update)));
+        assert_eq!((row.text.as_str(), row.action), (said, Some(Action::Retry)));
         assert!(!record.holds_turns(Program::Codex));
     }
 }
@@ -268,15 +268,16 @@ fn a_required_update_runs_with_no_version_offered() {
 fn a_restart_never_runs_the_updater_again() {
     let mut record = knows("0.180.0", 0);
     record.press(Program::Codex, "0.163.0", &empty(), true, 1);
-    assert_eq!(record.after_restart(Program::Codex, |_| false), Restart::StillWaiting);
+    assert_eq!(record.after_restart(Program::Codex, |_| None), Restart::StillWaiting);
     record.begin(Program::Codex, "0.163.0", &empty(), 2);
-    assert_eq!(record.after_restart(Program::Codex, |_| true), Restart::AskVersion, "no process was recorded");
-    record.updater_started(Program::Codex, 41);
-    assert_eq!(record.after_restart(Program::Codex, |pid| pid == 41), Restart::AwaitUpdater(41));
-    assert_eq!(record.after_restart(Program::Codex, |_| false), Restart::AskVersion);
+    assert_eq!(record.after_restart(Program::Codex, |_| Some(7)), Restart::AskVersion, "no process was recorded");
+    record.updater_started(Program::Codex, 41, Some(7));
+    assert_eq!(record.after_restart(Program::Codex, |pid| (pid == 41).then_some(7)), Restart::AwaitUpdater(41));
+    assert_eq!(record.after_restart(Program::Codex, |_| Some(8)), Restart::AskVersion, "another process has its number");
+    assert_eq!(record.after_restart(Program::Codex, |_| None), Restart::AskVersion);
     let mut cut = record.clone();
     assert_eq!(cut.interrupted(Program::Codex, Some("0.163.0"), 3), Some(Outcome::CutOff));
-    assert_eq!(codex_row(&cut, "0.163.0", &empty(), Lang::En).action, Some(Action::Update));
+    assert_eq!(codex_row(&cut, "0.163.0", &empty(), Lang::En).action, Some(Action::Retry));
     assert_eq!(record.interrupted(Program::Codex, Some("0.180.0"), 3),
         Some(Outcome::Updated { from: "0.163.0".into(), to: "0.180.0".into() }));
 }

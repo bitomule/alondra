@@ -44,8 +44,8 @@ impl Host for Installed {
         Some(Vec::new())
     }
 
-    fn running(&self, _: u32) -> bool {
-        false
+    fn born(&self, _: u32) -> Option<u64> {
+        None
     }
 
     fn claude_settings(&self) -> Option<String> {
