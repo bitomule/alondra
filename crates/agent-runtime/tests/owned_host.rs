@@ -818,6 +818,83 @@ fn a_live_host_no_owner_can_adopt_is_ended_with_its_group_by_the_lock_it_holds()
         "nothing of its group is left"
     );
 }
+/// A child held between its fork and its `exec`, with a copy of every descriptor this process had
+/// open: what a host another thread launches is for an instant.
+struct Starting {
+    release: std::io::PipeWriter,
+    spawned: std::thread::JoinHandle<Child>,
+}
+impl Starting {
+    fn new() -> Self {
+        use std::os::fd::AsRawFd as _;
+        let (mut reached, forked) = std::io::pipe().unwrap();
+        let (gate, release) = std::io::pipe().unwrap();
+        let spawned = std::thread::spawn(move || {
+            let (forked, gate) = (forked, gate);
+            let (told, held) = (forked.as_raw_fd(), gate.as_raw_fd());
+            let mut command = Command::new("/usr/bin/true");
+            command.process_group(0);
+            // SAFETY: only write and read, which are async-signal-safe, run between fork and exec.
+            unsafe {
+                command.pre_exec(move || {
+                    let mut byte = 0_u8;
+                    if libc::write(told, (&raw const byte).cast(), 1) != 1 || libc::read(held, (&raw mut byte).cast(), 1) != 1 {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                    Ok(())
+                });
+            }
+            command.spawn().unwrap()
+        });
+        std::io::Read::read_exact(&mut reached, &mut [0]).unwrap();
+        Self { release, spawned }
+    }
+    fn finish(mut self) -> std::process::ExitStatus {
+        // A child something ended reads nothing: its status says so.
+        let _ = self.release.write_all(&[0]);
+        self.spawned.join().unwrap().wait().unwrap()
+    }
+}
+fn ended_host_lock(directory: &std::path::Path) -> fs::File {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    let mut lock = OpenOptions::new().read(true).write(true).create_new(true).mode(0o600).open(directory.join("host.lock")).unwrap();
+    lock.write_all(b"retained-bootstrap").unwrap();
+    lock
+}
+// 26 December: the host of one task was killed while it started, because Alondra was ending the
+// host of another whose lock it had open when the new one was forked.
+#[test]
+fn ending_a_host_spares_a_child_that_is_starting_with_a_copy_of_its_lock() {
+    use alondra_agent_runtime::owned_host::{Retained, end_holders};
+    let directory = support::directory();
+    let lock = ended_host_lock(&directory);
+    let starting = Starting::new();
+    drop(lock);
+    let ended = end_holders(&directory);
+    let status = starting.finish();
+    assert!(status.success(), "the child of another task was ended while it started: {status}");
+    assert!(matches!(ended.unwrap(), Retained::Ended(_)), "the folder of the ended host is claimed");
+}
+#[test]
+fn ending_a_host_waits_for_a_starting_child_that_keeps_its_lock_taken() {
+    use alondra_agent_runtime::owned_host::{Retained, end_holders};
+    let directory = support::directory();
+    let lock = ended_host_lock(&directory);
+    lock.try_lock().unwrap();
+    let starting = Starting::new();
+    drop(lock);
+    let (done, ended) = std::sync::mpsc::channel();
+    let folder = directory.to_path_buf();
+    let ending = std::thread::spawn(move || {
+        let _ = done.send(end_holders(&folder).map(|retained| matches!(retained, Retained::Ended(_))));
+    });
+    let early = ended.recv_timeout(Duration::from_millis(500));
+    let status = starting.finish();
+    assert!(early.is_err(), "it ended before the child left the lock: {early:?}");
+    assert!(status.success(), "the child of another task was ended while it started: {status}");
+    assert!(ended.recv().unwrap().unwrap(), "the folder is claimed once the child runs its program");
+    ending.join().unwrap();
+}
 /// A host that never opens its socket is given up once the daemon's clock passes the I/O
 /// timeout, and not before: that timeout is the net under a host that hangs. On a virtual clock it
 /// passes only when the clock is moved, however long the host takes in real time.
