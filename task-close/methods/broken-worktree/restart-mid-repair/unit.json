@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "685c128bc9532563218319d9d3a124ce",
+      "fingerprint": "08f62c5ac360c9c9ad564e0e08e90d93",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -44,7 +44,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/lifecycle.rs",
-          "digest": "5e030dcfd9592be2d7bbe65cd8b92e12"
+          "digest": "c1eaca2471e60030e9832a012d83d08d"
         },
         {
           "role": "implementation",
@@ -89,7 +89,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/worktrees.rs",
-          "digest": "1344b5d71333b53a53ee7814fd8111d7"
+          "digest": "7a9ca7152435b7f1670656848010dc8f"
         },
         {
           "role": "implementation",
@@ -169,7 +169,7 @@
         {
           "role": "implementation",
           "id": "crates/system/src/worktree.rs",
-          "digest": "ee27725b77496b2a14004e20704f853d"
+          "digest": "cb08cd761b0e3c97122857c54f1e30fd"
         },
         {
           "role": "implementation",
@@ -179,7 +179,7 @@
         {
           "role": "implementation",
           "id": "docs/architecture/worktrees.md",
-          "digest": "0a59afd1ab3f9fc10df86dcb705274db"
+          "digest": "25a8af77d6ff9167dd422f7fa6bdc125"
         },
         {
           "role": "implementation",
@@ -212,6 +212,11 @@
           "digest": "a8812b9d70d47ce91e7f93c37d47586d"
         }
       ]
+    },
+    {
+      "fingerprint": "685c128bc9532563218319d9d3a124ce",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "02dbdd5fdeb38b4bd3ec3622d2abb3c6",
@@ -520,11 +525,6 @@
     },
     {
       "fingerprint": "3ec40d1cf408cfa69c82dcda8dda4933",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "056ff43b49469a69814504c8ab04e69e",
       "verdict": "met",
       "evidence": []
     }
