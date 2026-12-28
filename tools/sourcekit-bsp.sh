@@ -12,7 +12,6 @@ if [ ! -x "$binary" ]; then
     bazelisk build "$target" >&2
     built=$(bazelisk cquery --output=files "$target" 2>/dev/null)
     mkdir -p "$(dirname "$binary")"
-    case "$built" in bazel-out/*) built=".bazel-links/$built" ;; esac
     cp "$built" "$binary.$$"
     chmod 755 "$binary.$$"
     mv -f "$binary.$$" "$binary"

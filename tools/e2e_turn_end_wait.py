@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: outside-world
 """A turn that ends on a message to the orchestrator, or on a question to the user, seen in the
 real TUI in tmux.
 

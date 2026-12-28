@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: outside-world
 """Snoozed cards come back on their own, through a sandbox daemon that restarts.
 
 A node puts three questions in front of the user. While the daemon is stopped, one of them is

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: outside-world
 """Reviews a document in the real TUI against the e2e sandbox and checks the comments arrive.
 
 Usage: tools/e2e-doc-review.py <alondrad> <alondra> <alondra-relay> <alondra-sandbox>

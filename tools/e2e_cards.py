@@ -1,3 +1,4 @@
+# implements: outside-world
 """Cards of every kind in a throwaway e2e sandbox, for the card end-to-end checks.
 
 `Sandbox` starts its own sandbox with the fakes (tools/e2e-sandbox.sh) in a fresh directory and
