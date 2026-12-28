@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b9424994e80c2e5effef4b0773647521",
+      "fingerprint": "8581de8ff52a4698a2b2e8d342875e63",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "child",
           "id": "manual-tests/manual-tests/manual-tests-are-listed",
-          "digest": "6a442e2bc0d62e77f2d5a2c64fdb65eaecdaae0ad1542b2d01b7d7c13b088269"
+          "digest": "6d7e3706b63e61149cef49010adad62a22d45a9ae1b9e6188d57df92df13f956"
         },
         {
           "role": "parent",
@@ -27,6 +27,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "b9424994e80c2e5effef4b0773647521",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "58137dd5dfb14c02d3b836f68b60274d",
