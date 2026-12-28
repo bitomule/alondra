@@ -538,8 +538,8 @@ async fn a_window_of_the_users_own_is_respected() {
         fixture.host.mac().processes = vec![Process { pid: 4_000_000, parent: 1, path }];
         service.advance(T0).await;
         assert!(fixture.runs().is_empty() && !fixture.held());
-        assert_eq!(row(&service, Program::Codex, Lang::En).text, "Another window is using Codex. Close it and press Update again");
-        assert_eq!(row(&service, Program::Codex, Lang::Es).text, "Otra ventana está usando Codex. Ciérrala y vuelve a pulsar Actualizar");
+        assert_eq!(row(&service, Program::Codex, Lang::En).text, "Another window is using Codex. Close it and press Retry");
+        assert_eq!(row(&service, Program::Codex, Lang::Es).text, "Otra ventana está usando Codex. Ciérrala y pulsa Reintentar");
     }
 }
 

@@ -155,6 +155,7 @@ fn a_replacing_update_holds_turns_until_it_ends_and_is_never_queued_twice() {
     assert_eq!((row.text.as_str(), row.action), ("Se actualiza cuando acaben 2 turnos", Some(Action::Cancel)));
     assert_eq!(record.next(Program::Codex, 0, false), Next::Start);
     assert_eq!(record.begin(Program::Codex, "0.163.0", &empty(), 3), Begin::Start);
+    assert!(record.launch(Program::Codex));
     assert!(!record.cancel(Program::Codex), "once it has begun there is no Cancel");
     assert_eq!(record.begin(Program::Codex, "0.163.0", &empty(), 4), Begin::NotNow);
     let ended = record.finished(Program::Codex, &Ran::Succeeded, Some("0.180.1"), 5).unwrap();
@@ -225,7 +226,7 @@ fn a_window_of_the_users_own_stops_the_update_and_an_automatic_one_says_nothing(
     record.another_window(Program::Codex, 2);
     assert!(!record.holds_turns(Program::Codex));
     assert_eq!(codex_row(&record, "0.163.0", &empty(), Lang::En).text,
-        "Another window is using Codex. Close it and press Update again");
+        "Another window is using Codex. Close it and press Retry");
     record.set_auto(true);
     record.press(Program::Codex, "0.163.0", &empty(), true, 3);
     record.cancel(Program::Codex);

@@ -384,22 +384,13 @@ struct PressedProgram: Equatable, Sendable {
 
     func applied(to row: AlondraContract.Row) -> AlondraContract.Row {
         switch command {
-        case .update: row.preparing()
+        case .update: row.pendingWithoutActions(subtitle: String(localized: "Preparing the update…"))
         case .cancel: row.pending(subtitle: String(localized: "Cancelling…"))
         case .check: row.pending(subtitle: String(localized: "Checking…"))
         case .automatic:
             row.pending(badges: [AlondraContract.Label(text: on ? String(localized: "On") : String(localized: "Off"),
                                                        tone: on ? .success : .neutral)])
         }
-    }
-}
-
-private extension AlondraContract.Row {
-    /// Update or Retry pressed: no button until the Mac answers.
-    func preparing() -> Self {
-        var row = pending(subtitle: String(localized: "Preparing the update…"))
-        row.actions = []
-        return row
     }
 }
 
