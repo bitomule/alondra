@@ -12,9 +12,9 @@ import XCTest
 @MainActor
 final class PRReviewSnapshotTests: XCTestCase {
     private static let merge = """
-    {"id":"merge:github.com/example/repo#12@3~abcdef12","label":"Merge","style":"primary","presentation":"menu",
-     "options":[{"id":"merge","label":"Merge commit","style":"secondary","input":{"kind":"none"}},
-                {"id":"squash","label":"squash","style":"secondary","input":{"kind":"none"}}],
+    {"id":"merge:github.com/example/repo#12@3~abcdef12","label":"Squash and merge","style":"primary","role":"advance",
+     "presentation":"button","option_id":"squash","stamp":"Merging…",
+     "description":"This repository does not allow a merge commit: it merges with squash",
      "input":{"kind":"none"},"attachments":false,"enabled":true}
     """
 
@@ -29,6 +29,9 @@ final class PRReviewSnapshotTests: XCTestCase {
         "Ask about the PR": "Preguntar por la PR",
         "Request changes": "Pedir cambios",
         "Merge": "Hacer merge",
+        "Squash and merge": "Squash y merge",
+        "This repository does not allow a merge commit: it merges with squash":
+            "Este repositorio no permite merge commit: se hará con squash",
         "Resolve conflicts": "Resolver conflictos",
         "Your question": "Tu pregunta",
         "Describe the changes": "Describe los cambios",
@@ -62,7 +65,10 @@ final class PRReviewSnapshotTests: XCTestCase {
                 var bar = sections[index]["items"] as? [[String: Any]] ?? []
                 var actions = bar[0]["actions"] as? [[String: Any]] ?? []
                 if !action.isEmpty {
-                    actions.append((try? JSONSerialization.jsonObject(with: Data(action.utf8)) as? [String: Any]) ?? [:])
+                    let added = (try? JSONSerialization.jsonObject(with: Data(action.utf8)) as? [String: Any]) ?? [:]
+                    let verb = { (action: [String: Any]) in (action["id"] as? String)?.split(separator: ":").first }
+                    actions.removeAll { verb($0) == verb(added) }
+                    actions.append(added)
                 }
                 for slot in actions.indices {
                     guard let verb = (actions[slot]["id"] as? String)?.split(separator: ":").first,
@@ -77,6 +83,9 @@ final class PRReviewSnapshotTests: XCTestCase {
                         }
                         if let reason = actions[slot]["disabled_reason"] as? String, let es = Self.spanishLabels[reason] {
                             actions[slot]["disabled_reason"] = es
+                        }
+                        if let description = actions[slot]["description"] as? String, let es = Self.spanishLabels[description] {
+                            actions[slot]["description"] = es
                         }
                         if var input = actions[slot]["input"] as? [String: Any],
                            let placeholder = input["placeholder"] as? String, let es = Self.spanishLabels[placeholder] {
@@ -151,11 +160,12 @@ final class PRReviewSnapshotTests: XCTestCase {
     /// The server's own view with Merge held back until a question is answered: the bar says why
     /// instead of offering a button that does nothing.
     func test_prReview_mergeHeldBackSaysWhy() throws {
-        let view = try screen(adding: "")
+        let held = ["merge": "Answer “Ship the compact schedule editor with this beta?” first"]
+        let view = try screen(adding: "", holding: held)
         for style in [UIUserInterfaceStyle.light, .dark] {
             assertAppSnapshot(of: AnyView(NavigationStack { view }), as: spanishImage(style), named: style == .light ? "light" : "dark")
         }
-        let spanish = try screen(adding: "", spanish: true)
+        let spanish = try screen(adding: "", holding: held, spanish: true)
         assertAppSnapshot(of: spanishScreen(spanish), as: spanishImage(.light), named: "light_es")
     }
 

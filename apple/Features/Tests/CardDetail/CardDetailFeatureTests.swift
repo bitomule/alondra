@@ -73,7 +73,16 @@ final class CardDetailFeatureTests: XCTestCase {
     @MainActor
     func testAnActionTheServerHoldsBackCannotBePressedAndSendsNothing() async throws {
         let feed = FeedStub()
-        let document = try Fixtures.document("pull-request-ios")
+        let document = try Fixtures.document("pull-request-ios", edit: { object in
+            var bar = items(of: "actions", in: object)
+            var actions = bar[0]["actions"] as? [[String: Any]] ?? []
+            for index in actions.indices where (actions[index]["id"] as? String)?.hasPrefix("merge:") == true {
+                actions[index]["enabled"] = false
+                actions[index]["disabled_reason"] = "Answer the open question first"
+            }
+            bar[0]["actions"] = actions
+            replaceItems(of: "actions", in: &object, with: bar)
+        })
         let store = store(document, feed: feed)
         let merge = try XCTUnwrap(store.state.subject?.allActions.first { $0.id?.hasPrefix("merge:") == true })
         XCTAssertFalse(merge.enabled)
