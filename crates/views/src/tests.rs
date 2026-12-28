@@ -3815,6 +3815,23 @@ fn a_request_not_split_yet_says_it_waits_for_the_users_decision() {
 }
 
 #[test]
+fn a_request_with_an_open_question_about_it_says_it_waits_for_the_users_answer() {
+    let mut state = fixture();
+    state.requests.insert("r-2".into(), Request::new("r-2".into(), "Still splitting".into()));
+    let mut question = state.interactions[&"i-1".into()].clone();
+    question.id = "problem-unsplit-request-r-2-1".into();
+    question.scope = Scope::Orchestrator { request_id: Some("r-2".into()) };
+    question.author = Author::System;
+    question.recipient = Recipient::User;
+    state.interactions.insert(question.id.clone(), question);
+    for (lang, waits) in [(Lang::En, "Waiting for your answer"), (Lang::Es, "Espera tu respuesta")] {
+        assert_eq!(pending_request(&state, &LiveSnapshot::default(), Client::Ios, lang, "r-2").badges[0].text, waits);
+        let detail = render(&state, &LiveSnapshot::default(), Client::Ios, lang, "request:r-2", "");
+        assert!(serde_json::to_string(&detail).unwrap().contains(&format!("\"value\":\"{waits}\"")), "{lang:?}");
+    }
+}
+
+#[test]
 fn a_request_not_split_yet_says_it_waits_for_a_claude_sign_in_while_no_account_has_one() {
     let mut state = fixture();
     state.requests.insert("r-2".into(), Request::new("r-2".into(), "Still splitting".into()));
