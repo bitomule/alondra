@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a5e6f09b281c9345f2d9d53066c3decf",
+      "fingerprint": "0f2600b532d926b8aac153cc6f3194fa",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "code",
           "id": "AGENTS.md#Alondra agent instructions > Build and test",
-          "digest": "5d87232bd8e9f989abc454be948b543b"
+          "digest": "4c8c309fae022531361ead78d205969c"
         },
         {
           "role": "code",
@@ -35,11 +35,6 @@
           "role": "code",
           "id": "crates/command-runs/src/runs.rs",
           "digest": "afed04a43afe9d50a187414bb0c59df6"
-        },
-        {
-          "role": "code",
-          "id": "crates/daemon-server/src/operation_journal.rs",
-          "digest": "6d8307717777a65e42a078cf46e87707"
         },
         {
           "role": "code",
@@ -74,27 +69,32 @@
         {
           "role": "code",
           "id": "docs/running-tests.md#Running the tests > Iterating without blocking the queue",
-          "digest": "f070a1ca1321269d1f0802b8bc5dbc1e"
+          "digest": "a2c37517a524dfdbf46fd24ea3885f13"
         },
         {
           "role": "code",
           "id": "plugin/skills/alondra/SKILL.md#Alondra > Fewer, fuller steps",
-          "digest": "0140b552269ccea2c35fed1f53e6177c"
+          "digest": "16eeaeb495e8fc2e88d05fdf7f878647"
         },
         {
           "role": "code",
           "id": "plugin/skills/spec-validation/SKILL.md#Validating a task against its specs > 1. Run the tests",
-          "digest": "4875a970eecc4af3481657e0622b4418"
+          "digest": "e34dafed07bfc6ed96ac1b29878a67ce"
+        },
+        {
+          "role": "code",
+          "id": "tools/sandbox/src/journey/probata.rs",
+          "digest": "694f1bf487c2d50cf7d68164af9d2f7f"
         },
         {
           "role": "criteria",
           "id": "rule",
-          "digest": "df4e398f43632a8510680aa7464bbd51"
+          "digest": "62dab131cbddf08777611c849b5277ba"
         },
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "c8b8a5ec95ed935fe75df269aef1d04c"
+          "digest": "9d1f15cf1b889c1d8c2812439eaf175e"
         },
         {
           "role": "method",
@@ -102,6 +102,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "a5e6f09b281c9345f2d9d53066c3decf",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a45ef8baa6529ab960f1cffb24bd983d",
