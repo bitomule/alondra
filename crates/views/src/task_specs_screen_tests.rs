@@ -399,8 +399,13 @@ mod from_the_map {
             let view = card_view(&summed_up(state), lang, "card:i-1");
             no_map_nor_tab(&view);
             let items = &section_of(&view).items;
-            let [Item::Markdown(count), Item::Markdown(summary), Item::Actions(_)] = &items[..] else { panic!("{items:?}") };
-            assert!(count.text.to_lowercase().contains("spec") && summary.text.starts_with(&format!("*{}*\n\n**Refunds give back what is left**", alondra_domain_model::spec_summary::SpecSummary::origin(lang))) && summary.commentable, "{items:?}");
+            let [Item::Markdown(count), Item::Actions(_)] = &items[..] else { panic!("{items:?}") };
+            assert!(count.text.to_lowercase().contains("spec"), "{items:?}");
+            let order: Vec<&str> = view.sections.iter().map(|section| section.id.as_str()).collect();
+            assert_eq!(&order[..2], ["card", "summary"], "{order:?}");
+            assert!(order.iter().position(|id| *id == "content") < order.iter().position(|id| *id == "specs"), "{order:?}");
+            let [Item::Markdown(summary)] = &view.sections[1].items[..] else { panic!("{:?}", view.sections[1]) };
+            assert!(summary.text.starts_with(&format!("*{}*\n\n**Refunds give back what is left**", alondra_domain_model::spec_summary::SpecSummary::origin(lang))) && summary.commentable, "{summary:?}");
             says_the_way(&view, button, "task_specs:t-1");
         }
     }

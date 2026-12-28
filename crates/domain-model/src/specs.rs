@@ -743,6 +743,11 @@ impl TaskSpecs {
         *self == Self::default()
     }
 
+    /// The summary of the specs proposed with a plan: how that plan opens.
+    pub fn opening(&self) -> Option<&crate::spec_summary::SpecSummary> {
+        self.draft.as_ref().filter(|draft| !draft.files.is_empty())?.summary.as_ref()
+    }
+
     pub fn amendment(&self, id: &str) -> Option<&SpecAmendment> {
         self.amendments.iter().find(|amendment| amendment.id == id)
     }

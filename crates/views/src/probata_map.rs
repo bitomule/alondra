@@ -25,6 +25,8 @@ pub(super) struct Origin<'a> {
     pub stage: String,
     /// What stops the plan from being approved, first in the summary.
     pub warning: Option<String>,
+    /// What the author says the specs of a plan that waits change: the map opens on it.
+    pub summary: Option<String>,
     /// What the summary allows besides asking for a change.
     pub summary_actions: Vec<Action>,
     /// The changes the user asks of the agent on the map, while its card waits.
@@ -50,11 +52,11 @@ pub(super) fn bytes(map: &SpecMap) -> usize {
 }
 
 fn draw(origin: &Origin<'_>, short: bool, lang: Lang) -> SpecMap {
-    let Origin { map, stage, warning, summary_actions, requests, edit } = origin;
+    let Origin { map, stage, warning, summary: written, summary_actions, requests, edit } = origin;
     let (map, stage, warning, summary_actions) = (*map, stage.clone(), warning.clone(), summary_actions.clone());
     let builder = Builder::new(map, lang, short);
     let components = builder.components();
-    let mut nodes = vec![builder.summary(&components, warning, summary_actions)];
+    let mut nodes = vec![builder.summary(&components, warning, written.clone(), summary_actions)];
     if !components.is_empty() {
         nodes.push(open(node("components", None, MapKind::Group, t!(lang, "Components", "Componentes"))));
         for component in &components {
@@ -86,7 +88,7 @@ fn draw(origin: &Origin<'_>, short: bool, lang: Lang) -> SpecMap {
         Some(commit) => format!("{stage} · commit {}", commit.get(..7).unwrap_or(commit)),
         None => stage,
     };
-    let selected = spec_map::open_on_change(&mut nodes, |node| map.commit.is_some() && node.state.as_ref().is_some_and(|state| state.icon != Icon::Check));
+    let selected = spec_map::open_on(&mut nodes, written.is_some(), |node| map.commit.is_some() && node.state.as_ref().is_some_and(|state| state.icon != Icon::Check));
     if let Some(edit) = edit {
         spec_edit::commands(edit.task, map, &mut nodes, &mut actions, &same, lang);
     }
@@ -394,10 +396,11 @@ impl<'a> Builder<'a> {
         parts.join(" · ")
     }
 
-    fn summary(&self, components: &[String], warning: Option<String>, actions: Vec<Action>) -> MapNode {
+    fn summary(&self, components: &[String], warning: Option<String>, written: Option<String>, actions: Vec<Action>) -> MapNode {
         let lang = self.lang;
         let mut summary = node("summary", None, MapKind::Summary, t!(lang, "Summary", "Resumen"));
         summary.blocks.extend(warning.map(|text| MapBlock::Notice { text, tone: Tone::Warning, link: None }));
+        summary.blocks.extend(written.map(|text| MapBlock::Text { text, mark: None }));
         if !components.is_empty() {
             let lines = components.iter().map(|id| MapLine { text: id.clone(), detail: None, mark: Some(self.component_mark(id)), state: None, node: Some(format!("component:{id}")) }).collect();
             summary.blocks.push(MapBlock::Lines { label: Some(t!(lang, "Components", "Componentes").into()), lines });

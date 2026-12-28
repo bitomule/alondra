@@ -99,6 +99,15 @@ pub fn plan_checklist_problem(plan: &str) -> Option<(&'static str, String)> {
     None
 }
 
+/// What `plan` lacks to reach the user, all of it at once; `None` when it lacks nothing. The
+/// summary of the specs proposed with it, when there is one, is its opening.
+pub fn plan_problem(plan: &str, opened_by_specs: bool) -> Option<String> {
+    let opening = (!opened_by_specs && !crate::plan_opening::opens(plan)).then(crate::plan_opening::fix);
+    let checklist = plan_checklist_problem(plan).map(|(_, fix)| fix);
+    let missing: Vec<String> = opening.into_iter().chain(checklist).collect();
+    (!missing.is_empty()).then(|| missing.join("\n\n"))
+}
+
 /// Whether `value` reads as a commit sha, abbreviated or full.
 pub fn is_commit_sha(value: &str) -> bool {
     (7..=40).contains(&value.len()) && value.chars().all(|c| c.is_ascii_hexdigit())

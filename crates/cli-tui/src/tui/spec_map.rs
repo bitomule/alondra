@@ -345,11 +345,7 @@ fn tree_line(map: &SpecMap, state: &MapState, node: &MapNode, depth: usize, sele
     let right_width = width_of(&right);
     let room = width.saturating_sub(used + right_width + 1).max(6);
     let title = truncate(&title, room);
-    let title_style = match (node.kind == MapKind::Group, selected) {
-        (true, _) => Style::new().fg(TEXT).add_modifier(Modifier::BOLD),
-        (false, true) => Style::new().add_modifier(Modifier::BOLD),
-        _ => Style::new(),
-    };
+    let title_style = if selected || node.kind == MapKind::Group { Style::new().add_modifier(Modifier::BOLD) } else { Style::new() };
     let gap = width.saturating_sub(used + str_width(&title) + right_width).max(1);
     let mut spans = vec![bar, Span::raw(" ".repeat(2 * depth)), Span::styled(fold, Style::new().fg(DIM)), Span::styled(title, title_style)];
     if !right.is_empty() {
@@ -528,7 +524,7 @@ fn draw_tree(f: &mut Frame, map: &SpecMap, state: &mut MapState, area: Rect, foc
     let lines: Vec<Line> = rows.iter().enumerate().skip(state.tree_top).take(height).map(|(index, (node, depth))| {
         let mut line = tree_line(map, state, node, *depth, index == at, width);
         if index == at && focused {
-            line = line.style(Style::new().bg(Color::Indexed(236)));
+            line = line.style(Style::new().fg(Color::Indexed(254)).bg(Color::Indexed(236)));
         }
         line
     }).collect();

@@ -155,6 +155,18 @@
         },
         {
           "collapsed": false,
+          "id": "summary",
+          "items": [
+            {
+              "commentable": true,
+              "text": "**The work is ready**\n\nThe work is ready\n\n**Por qué**\n\nThe work is ready",
+              "truncated": false,
+              "type": "markdown"
+            }
+          ]
+        },
+        {
+          "collapsed": false,
           "id": "description",
           "items": [
             {
@@ -369,6 +381,18 @@
               "title": "Review the result",
               "title_is_separate": true,
               "type": "card"
+            }
+          ]
+        },
+        {
+          "collapsed": false,
+          "id": "summary",
+          "items": [
+            {
+              "commentable": true,
+              "text": "**The work is ready**\n\nThe work is ready\n\n**Por qué**\n\nThe work is ready",
+              "truncated": false,
+              "type": "markdown"
             }
           ]
         },

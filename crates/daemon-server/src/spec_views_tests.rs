@@ -168,7 +168,7 @@ fn alondra_keeps_the_image_of_an_image_block_after_the_worktree_file_is_gone() {
     let mut kept = Some(summary("en", image_block()));
     let mut bytes = png(300, 200);
     bytes.resize(300 * 1024, 0);
-    keep_images(&mut kept, &images, &|source| match source {
+    keep_images(kept.as_mut(), &images, &|source| match source {
         "shots/after.png" => Ok(bytes.clone()),
         other => Err(format!("{other} is gone")),
     }).unwrap();
@@ -190,7 +190,7 @@ fn an_image_that_is_too_large_or_neither_png_nor_jpeg_is_refused_naming_its_sour
     large.resize(2_097_153, 0);
     for (name, bytes) in [("2097153 bytes", large), ("not an image", b"plain text".to_vec())] {
         let mut kept = Some(summary("en", image_block()));
-        let refused = keep_images(&mut kept, &images, &|_| Ok(bytes.clone())).unwrap_err();
+        let refused = keep_images(kept.as_mut(), &images, &|_| Ok(bytes.clone())).unwrap_err();
         assert_eq!((refused.code.as_str(), refused.subject.as_deref()), ("summary_invalid", Some("summary.blocks[0].source")), "{name}: {}", refused.message);
     }
 }

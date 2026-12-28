@@ -3463,7 +3463,7 @@ Go on with your task, or wait again with wait_for_tasks naming what you need.\n{
                     None => ended.to_owned(),
                 }
             }
-            Self::Failed { code } => format!("Its turn ended with an error (`{}`).", clip(code, FAILED_CODE_MAX)),
+            Self::Failed { .. } => "Its turn ended with an error.".to_owned(),
         }
     }
 }
@@ -3527,10 +3527,10 @@ fn turn_ended_card(id: InteractionId, task: &TaskId, title: &str, end: TurnEnd, 
             (fit_title(title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” stopped: {refusal}")), REFUSED_WHY)
         }
         TurnEnd::Interrupted => (fit_title(title, CardSpec::TITLED_NEED_MAX, |title| format!("You interrupted “{title}”: tell it how to go on")), INTERRUPTED_WHY),
-        TurnEnd::NativeFailed(code) => (format!("Codex's turn ended with an error (`{}`): tell it how to go on", clip(code, FAILED_CODE_MAX)), NATIVE_FAILED_WHY),
+        TurnEnd::NativeFailed(_) => ("Codex's turn ended with an error: tell it how to go on".into(), NATIVE_FAILED_WHY),
         TurnEnd::NativeRequestRejected => ("Codex rejected this task's request: check it before continuing".into(), NATIVE_REQUEST_REJECTED_WHY),
         TurnEnd::NativeContextExceeded => ("This request exceeds the Codex model's context window".into(), NATIVE_CONTEXT_EXCEEDED_WHY),
-        TurnEnd::Failed(code) => (format!("Claude's turn ended with an error (`{}`): tell it how to go on", clip(code, FAILED_CODE_MAX)), FAILED_WHY),
+        TurnEnd::Failed(_) => ("Claude's turn ended with an error: tell it how to go on".into(), FAILED_WHY),
         TurnEnd::NativeCutAgain { claude } => return asks_codex_or_claude(id, task, "Codex cut the turn 3 times".into(), NATIVE_CUT_AGAIN_WHY, claude, system, revision),
         TurnEnd::NativeKeepsFailing { claude } => return asks_codex_or_claude(id, task, "Codex keeps failing".into(), NATIVE_KEEPS_FAILING_WHY, claude, system, revision),
     };

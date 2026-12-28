@@ -356,7 +356,7 @@ fn the_limit_counts_the_client_whose_map_takes_the_most() {
         let stage = if lang == Lang::En { "Plan waiting for approval" } else { "Plan por aprobar" };
         for client in [Client::Ios, Client::Mac, Client::Tui] {
             let requests = Some(spec_requests::Requests { task, client });
-            let shown = probata_map::build(probata_map::Origin { map: &map, stage: stage.into(), warning: None, summary_actions: vec![], requests, edit: None }, lang);
+            let shown = probata_map::build(probata_map::Origin { map: &map, stage: stage.into(), warning: None, summary: None, summary_actions: vec![], requests, edit: None }, lang);
             assert!(counted >= size(&shown), "{client:?} {lang:?}: {counted} counted, {} shown", size(&shown));
         }
     }

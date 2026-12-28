@@ -447,8 +447,14 @@ fn the_map_opens_on_the_first_thing_that_changes() {
     let mut all_valid = delivery();
     let delivered = &mut all_valid.tasks.get_mut(&"t-1".into()).unwrap().validation.delivered[0];
     delivered.specs.iter_mut().flat_map(|spec| &mut spec.scenarios).flat_map(|scenario| &mut scenario.states).for_each(|state| state.1 = "valid".into());
+    let mut summed_up = planned();
+    super::probata_map_tests::summed_up(&mut summed_up);
+    let mut approved = delivery();
+    approved.tasks.get_mut(&"t-1".into()).unwrap().validation.delivered.clear();
     for (state, key, selected) in [
+        (summed_up, "task_specs:t-1", "summary"),
         (planned(), "task_specs:t-1", "scenario:billing.partial/part"),
+        (approved, "task_specs:t-1", "scenario:billing.partial/part"),
         (decision_only, "task_specs:t-1", "decision:refund-what-is-left"),
         (delivery(), "card:i-3", "scenario:billing.partial/at-once"),
         (all_valid, "card:i-3", "scenario:billing.partial/more-than-left"),

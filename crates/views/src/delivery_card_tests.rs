@@ -104,6 +104,14 @@ fn with_plan(state: &mut DomainState) {
         evidence: vec![alondra_domain_model::Evidence { kind: alondra_domain_model::EvidenceKind::Scenario, value: "billing.refunds/s0".into(), detail: None }] }]);
 }
 
+fn with_summary(state: &mut DomainState) {
+    let summary = alondra_domain_model::spec_summary::SpecSummary::plain("Refund part of an order");
+    let delivery = state.interactions.get_mut(&"i-3".into()).unwrap();
+    delivery.card = alondra_domain_model::CardSpec::delivery(&delivery.body, &[], true);
+    delivery.card.need = "Review the result".into();
+    delivery.card.summary = Some(Box::new(summary));
+}
+
 #[test]
 fn a_cited_rule_shows_its_state_in_any_form_of_its_name() {
     let rule = DeliveredScenario { id: "billing/refunds/s0".into(), ..validated("s0") };
@@ -121,9 +129,10 @@ fn the_summary_of_a_delivery_comes_before_its_specs_and_its_specs_before_its_pla
     let body = "## Qué cambia para ti\n\nPuedes reembolsar una parte de un pedido.";
     let mut plain = delivered(body, (0..26).map(|n| validated(&format!("s{n}"))).collect(), 0, vec![]);
     with_plan(&mut plain);
+    with_summary(&mut plain);
     let view = card(&plain, Client::Tui, Lang::Es);
     let sections = order(&view);
-    assert_eq!(&sections[..4], ["card", "content", "specs", "plan"], "{sections:?}");
+    assert_eq!(&sections[..5], ["card", "summary", "content", "specs", "plan"], "{sections:?}");
     let content = view.sections.iter().find(|section| section.id == "content").unwrap();
     assert!(matches!(&content.items[..], [Item::Markdown(markdown)] if markdown.text.contains("Qué cambia para ti")), "{content:?}");
 
@@ -134,6 +143,7 @@ fn the_summary_of_a_delivery_comes_before_its_specs_and_its_specs_before_its_pla
     }
     with_pr.tasks = open.tasks;
     with_plan(&mut with_pr);
+    with_summary(&mut with_pr);
     let delivery = with_pr.interactions.get_mut(&"i-3".into()).unwrap();
     delivery.body = body.into();
     delivery.card.need = "Review the delivery".into();
@@ -141,7 +151,8 @@ fn the_summary_of_a_delivery_comes_before_its_specs_and_its_specs_before_its_pla
     for client in [Client::Ios, Client::Mac] {
         let view = pull_request_card(&with_pr, body, client, Lang::Es);
         let sections = order(&view);
-        assert!(position(&sections, "card") < position(&sections, "description"), "{client:?}: {sections:?}");
+        assert_eq!(&sections[..2], ["card", "summary"], "{client:?}");
+        assert!(position(&sections, "summary") < position(&sections, "description"), "{client:?}: {sections:?}");
         assert!(position(&sections, "description") < position(&sections, "specs"), "{client:?}: {sections:?}");
         assert!(position(&sections, "specs") < position(&sections, "plan"), "{client:?}: {sections:?}");
     }
@@ -306,7 +317,31 @@ fn captured_delivery(spanish: bool) -> DomainState {
     delivery.card = alondra_domain_model::CardSpec::delivery(body, &[], true);
     delivery.card.title = Some(if spanish { "Devolver una parte de un pedido".into() } else { "Refund part of an order".into() });
     delivery.card.need = "Review the result".into();
+    delivery.card.summary = Some(Box::new(captured_summary(spanish)));
     state
+}
+
+/// What the captured result says first: the case it changes, before and after, and how it is decided.
+fn captured_summary(spanish: bool) -> alondra_domain_model::spec_summary::SpecSummary {
+    serde_json::from_value(if spanish {
+        serde_json::json!({
+            "headline": "Puedes devolver una parte de un pedido", "why": "Hasta ahora había que devolver el pedido entero y cobrarlo otra vez", "language": "es",
+            "blocks": [
+                { "kind": "before_after", "rows": [
+                    { "case": "Devolver 10 € de 30 €", "before": "No se puede", "after": "Devuelve 10 €" },
+                    { "case": "Devolver más de lo que queda", "before": "No se puede", "after": "Se rechaza y dice cuánto queda" }] },
+                { "kind": "mermaid", "mermaid": "flowchart LR\n  pide[Pide devolver] --> queda{¿Queda bastante?}\n  queda -->|Sí| devuelve[Devuelve el dinero]\n  queda -->|No| rechaza[Dice cuánto queda]" }],
+        })
+    } else {
+        serde_json::json!({
+            "headline": "You can refund part of an order", "why": "Until now the whole order had to be refunded and charged again", "language": "en",
+            "blocks": [
+                { "kind": "before_after", "rows": [
+                    { "case": "Refund 10 EUR of 30 EUR", "before": "Not possible", "after": "Refunds 10 EUR" },
+                    { "case": "Refund more than what is left", "before": "Not possible", "after": "Refused, saying how much is left" }] },
+                { "kind": "mermaid", "mermaid": "flowchart LR\n  ask[Ask for a refund] --> left{Enough left?}\n  left -->|Yes| refund[Refund the money]\n  left -->|No| refuse[Say how much is left]" }],
+        })
+    }).unwrap()
 }
 
 fn captured_view(key: &str, spanish: bool, client: Client) -> View {
@@ -337,7 +372,7 @@ fn the_delivery_card_the_captures_show_matches_its_golden() {
         (true, Client::Tui, golden!("card-delivery-specs-es-tui.json")),
     ] {
         let view = captured_view("card:i-3", spanish, client);
-        assert_eq!(&order(&view)[..3], ["card", "content", "specs"], "{filename}");
+        assert_eq!(&order(&view)[..4], ["card", "summary", "content", "specs"], "{filename}");
         assert_golden(filename, &view, expected);
     }
     for (spanish, (filename, expected)) in [(false, golden!("home-delivery-specs-tui.json")), (true, golden!("home-delivery-specs-es-tui.json"))] {

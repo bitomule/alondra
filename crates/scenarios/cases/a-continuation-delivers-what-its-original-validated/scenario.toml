@@ -1,3 +1,4 @@
+# implements: spec-summaries
 name = "a task in stages whose validator recorded every check and committed the ledger is continued by another task in stages: once the new task's plan is approved, its implementer delivers that commit without validating it again, because what the original's validator recorded counts for the task that continues it"
 max_virtual = "3h"
 
@@ -45,7 +46,7 @@ text = "pub fn refund(_paid: u32, _part: u32) -> u32 { 0 }\n"
 do = "plan"
 task = "t1"
 request = "author-plan"
-plan = "# Refund part of an order\n\n- [ ] Refund any amount up to what is left (billing.partial/part)"
+plan = "# Refund part of an order\n\nThe work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Refund any amount up to what is left (billing.partial/part)"
 
 [[step]]
 do = "rest"
@@ -153,7 +154,7 @@ max = "5m"
 do = "plan"
 task = "t2"
 request = "author-plan"
-plan = "# Carry on refunding part of an order\n\n- [ ] Deliver the validated partial refunds"
+plan = "# Carry on refunding part of an order\n\nThe work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Deliver the validated partial refunds"
 
 [[step]]
 do = "rest"

@@ -1738,8 +1738,7 @@ fn render_block(b: &Block, width: usize, table: &Table) -> Vec<Line<'static>> {
             if lang.as_deref().is_some_and(|l| l.eq_ignore_ascii_case("mermaid")) {
                 match mermaid::draw(&lines.join("\n"), width.saturating_sub(2)) {
                     Ok(diagram) => {
-                        out.extend(diagram.spans(Style::new().fg(CODE)).map(|spans| prefixed(&prefix, spans)));
-                        return out;
+                        return diagram.spans(Style::new().fg(CODE)).map(|spans| prefixed(&prefix, spans)).collect();
                     }
                     Err(refusal) => out.extend(wrap(
                         vec![Span::styled(
@@ -2492,9 +2491,7 @@ mod tests {
     }
 
     fn framed(diagram: &[&str]) -> Vec<String> {
-        std::iter::once("mermaid".to_string())
-            .chain(diagram.iter().map(|l| format!("│ {l}").trim_end().to_string()))
-            .collect()
+        diagram.iter().map(|l| format!("│ {l}").trim_end().to_string()).collect()
     }
 
     fn shown_as_code(source: &str, notice: &str, width: usize) -> Vec<String> {

@@ -95,7 +95,7 @@ pub(super) fn plan_block(interaction: &Interaction, context: &RenderContext<'_>)
     plan_task(interaction, context).and_then(|task| approval_block(task, context))
 }
 
-fn commentable(text: String) -> Item {
+pub(super) fn commentable(text: String) -> Item {
     Item::Markdown(Markdown { text, truncated: false, more: None, commentable: true })
 }
 
@@ -107,8 +107,20 @@ fn notice(text: String, tone: Tone) -> Item {
     Item::Notice(Notice { text, tone, action: None })
 }
 
-/// The section «Specs» of a plan's card: how much the specs change, the author's plain summary and
-/// the way to the specs themselves while the plan waits.
+/// The author's summary of the specs a plan proposes.
+pub(super) fn plan_summary<'a>(interaction: &Interaction, context: &'a RenderContext<'_>) -> Option<&'a SpecSummary> {
+    plan_task(interaction, context)?.specs.opening()
+}
+
+/// What stands over that summary once the user edited the specs it was written for.
+pub(super) fn edited_since_summary(interaction: &Interaction, context: &RenderContext<'_>) -> Option<Item> {
+    let draft = plan_task(interaction, context)?.specs.draft.as_ref().filter(|draft| draft.edited)?;
+    draft.summary.as_ref()?;
+    Some(notice(t!(context.lang, "You edited these specs after this summary", "Has editado estas specs después de este resumen").into(), Tone::Info))
+}
+
+/// The section «Specs» of a plan's card: how much the specs change and the way to the specs
+/// themselves while the plan waits.
 pub(super) fn plan_section(interaction: &Interaction, context: &RenderContext<'_>) -> Option<Section> {
     let task = plan_task(interaction, context)?;
     let open = matches!(interaction.payload, InteractionPayload::Question { answer: None, .. });
@@ -135,12 +147,6 @@ pub(super) fn plan_section(interaction: &Interaction, context: &RenderContext<'_
                 None => (!draft.check.dirs.probata).then(|| draft_map(task, draft, false, context).summary),
             };
             items.extend(count.map(plain));
-            if draft.edited && draft.summary.is_some() {
-                items.push(notice(t!(context.lang, "You edited these specs after this summary", "Has editado estas specs después de este resumen").into(), Tone::Info));
-            }
-            if let Some(summary) = &draft.summary {
-                items.push(commentable(format!("*{}*\n\n**{}**\n\n{}", SpecSummary::origin(context.lang), summary.headline, summary.markdown(context.lang))));
-            }
             if open {
                 items.push(Item::Actions(ActionBar { actions: vec![common::view_link(&format!("{EDITOR}:{}", task.id), open_words(task, context))] }));
             }
@@ -575,7 +581,7 @@ fn editable_on_map(task: &Task) -> Option<probata_map::EditOn<'_>> {
 /// A Probata map with no card waiting, whose files `edit` lets the user change.
 fn plain_probata_map(map: &ProbataMap, stage: String, edit: Option<&Task>, context: &RenderContext<'_>) -> crate::SpecMap {
     let edit = edit.and_then(editable_on_map);
-    probata_map::build(probata_map::Origin { map, stage, warning: None, summary_actions: vec![], requests: None, edit }, context.lang)
+    probata_map::build(probata_map::Origin { map, stage, warning: None, summary: None, summary_actions: vec![], requests: None, edit }, context.lang)
 }
 
 /// The Probata map of the proposal of a plan that waits, with its level to change while `editable`.
@@ -592,6 +598,7 @@ fn draft_probata_map(task: &Task, draft: &SpecDraft, map: &ProbataMap, editable:
         map,
         stage: waiting_stage(task, context),
         warning: blocked_warning(task, context),
+        summary: task.specs.opening().map(|summary| summary.explained(lang)),
         summary_actions,
         requests: editable.then_some(Requests { task, client: context.client }),
         edit: editable_on_map(task),
@@ -602,7 +609,7 @@ fn draft_probata_map(task: &Task, draft: &SpecDraft, map: &ProbataMap, editable:
 /// whose map takes the most.
 pub(crate) fn waiting_map_bytes(task: &Task, map: &ProbataMap, lang: Lang) -> usize {
     let stage = t!(lang, "Plan waiting for approval", "Plan por aprobar").to_owned();
-    probata_map::bytes(&probata_map::build(probata_map::Origin { map, stage, warning: None, summary_actions: vec![], requests: Some(Requests { task, client: Client::Tui }), edit: editable_on_map(task) }, lang))
+    probata_map::bytes(&probata_map::build(probata_map::Origin { map, stage, warning: None, summary: None, summary_actions: vec![], requests: Some(Requests { task, client: Client::Tui }), edit: editable_on_map(task) }, lang))
 }
 
 fn blocked_warning(task: &Task, context: &RenderContext<'_>) -> Option<String> {
@@ -626,6 +633,7 @@ pub(super) fn draft_map(task: &Task, draft: &SpecDraft, editable: bool, context:
         stage: waiting_stage(task, context),
         level: (!blocked).then_some(draft.level),
         warning: blocked_warning(task, context),
+        summary: task.specs.opening().map(|summary| summary.explained(context.lang)),
         changes,
         kept: &draft.check.kept,
         rest: &draft.check.rest,
@@ -640,7 +648,7 @@ fn approved_map(approved: &ApprovedSpecs, context: &RenderContext<'_>) -> crate:
     let mut changes = Changes::new(&approved.files, &approved.before, &approved.parts, &approved.dirs, &BTreeMap::new());
     changes.step_marks = true;
     let stage = t!(context.lang, "Plan approved", "Plan aprobado").into();
-    spec_map::build(Origin { stage, level: Some(approved.level), warning: None, changes, kept: &approved.kept, rest: &approved.rest, delivered: None, edit: None, requests: None }, context)
+    spec_map::build(Origin { stage, level: Some(approved.level), warning: None, summary: None, changes, kept: &approved.kept, rest: &approved.rest, delivered: None, edit: None, requests: None }, context)
 }
 
 /// The map of a final delivery: the approved specs with the state each scenario was validated in.
@@ -648,7 +656,7 @@ pub(super) fn delivery_map(task: &Task, approved: &ApprovedSpecs, delivered: &al
     let mut changes = Changes::new(&approved.files, &approved.before, &approved.parts, &approved.dirs, &BTreeMap::new());
     changes.step_marks = true;
     let stage = t!(context.lang, "Delivered", "Entregada").into();
-    spec_map::build(Origin { stage, level: None, warning: None, changes, kept: &approved.kept, rest: &approved.rest, delivered: Some((delivered, task)), edit: None, requests: waiting.then_some(Requests { task, client: context.client }) }, context)
+    spec_map::build(Origin { stage, level: None, warning: None, summary: None, changes, kept: &approved.kept, rest: &approved.rest, delivered: Some((delivered, task)), edit: None, requests: waiting.then_some(Requests { task, client: context.client }) }, context)
 }
 
 /// The map of a change to the approved specs, marked against what is approved.
@@ -669,7 +677,7 @@ fn change_map(task: &Task, id: &str, context: &RenderContext<'_>) -> Option<Draw
     let titles = amendment.check.as_deref().map(|check| check.decisions.clone()).unwrap_or_default();
     let mut changes = Changes::new(&amendment.files, &amendment.before, parts, dirs, &titles);
     changes.step_marks = true;
-    Some(Drawn::Previous(spec_map::build(Origin { stage, level: None, warning: None, changes, kept, rest, delivered: None, edit: None, requests: None }, context)))
+    Some(Drawn::Previous(spec_map::build(Origin { stage, level: None, warning: None, summary: None, changes, kept, rest, delivered: None, edit: None, requests: None }, context)))
 }
 
 static EMPTY_KEPT: BTreeMap<String, specs::KeptComponent> = BTreeMap::new();
@@ -759,7 +767,7 @@ fn decision_specs(task: &Task, id: &str, card: &Interaction, context: &RenderCon
         let drawn = match proposed.probata.as_deref() {
             Some(map) => Some(Drawn::Probata(plain_probata_map(map, stage, None, context))),
             None => (!proposed.dirs.probata).then(|| Drawn::Previous(spec_map::build(Origin {
-                stage, level: None, warning: None, changes, kept: &EMPTY_KEPT, rest: &[], delivered: None, edit: None, requests: None,
+                stage, level: None, warning: None, summary: None, changes, kept: &EMPTY_KEPT, rest: &[], delivered: None, edit: None, requests: None,
             }, context))),
         };
         return Ok((items, drawn));
@@ -785,7 +793,7 @@ fn delivery_card_map(interaction: &Interaction, context: &RenderContext<'_>) -> 
     let stage = t!(context.lang, "Delivered", "Entregada").into();
     let requests = waiting.then_some(Requests { task, client: context.client });
     let edit = under_way(task).map(|task| probata_map::EditOn { task, says_it_waits: false });
-    Some(Drawn::Probata(probata_map::build(probata_map::Origin { map, stage, warning: None, summary_actions: vec![], requests, edit }, context.lang)))
+    Some(Drawn::Probata(probata_map::build(probata_map::Origin { map, stage, warning: None, summary: None, summary_actions: vec![], requests, edit }, context.lang)))
 }
 
 /// The form of a diagram or a mockup: `<kind>:<target>:<part>`, where `new` adds one.

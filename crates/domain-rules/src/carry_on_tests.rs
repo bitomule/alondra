@@ -90,7 +90,7 @@ fn turns_that_keep_failing_past_the_wakes_go_to_the_orchestrator() {
         start_turn(&mut s, &turn, input);
         failed_turn(&mut s, &turn);
     }
-    assert!(stall_case(&s).body.contains("Its turn ended with an error (`error_during_execution`)."), "{}", stall_case(&s).body);
+    assert!(stall_case(&s).body.contains("Its turn ended with an error."), "{}", stall_case(&s).body);
     assert_eq!(user_cards(&s), Vec::<String>::new());
     assert_aggregate_rules(&s);
 }
@@ -168,7 +168,7 @@ fn a_turn_that_ends_without_a_result_wakes_the_node_and_then_goes_to_the_orchest
             start_turn(&mut s, &turn, input);
             fail(&mut s, &turn);
         }
-        assert!(stall_case(&s).body.contains(&format!("Its turn ended with an error (`{ended}`).")), "{provider:?}: {}", stall_case(&s).body);
+        assert!(stall_case(&s).body.contains("Its turn ended with an error."), "{provider:?}: {}", stall_case(&s).body);
         assert_aggregate_rules(&s);
     }
 }

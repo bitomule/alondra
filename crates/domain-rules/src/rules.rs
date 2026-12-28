@@ -3701,6 +3701,9 @@ pub(crate) fn apply(
                 domain.cited_pr_targets(task_id, body, targets, card)?;
             }
             domain.targets(task_id, targets)?;
+            if let Some(summary) = &card.summary {
+                check_summary(summary)?;
+            }
             let task = domain.task(task_id)?;
             if let Some(opened) = task.opened_prs.first() {
                 return refuse("pr_being_read", "targets", &opened_pr_unread(opened));

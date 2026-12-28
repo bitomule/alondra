@@ -9,7 +9,7 @@ use super::*;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 
-const PLAN: &str = "# Rename the queue\n\n- [ ] Phase 1: the task unit\n- [ ] Phases 2-7: one task each\n";
+const PLAN: &str = "# Rename the queue\n\nThe work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Phase 1: the task unit\n- [ ] Phases 2-7: one task each\n";
 
 fn orchestrator() -> Actor {
     Actor::Orchestrator { generation: 0 }

@@ -43,7 +43,7 @@ pub(super) fn proposal(text: &str) -> Command {
     Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::Light, files: vec![SpecFile::of(REFUNDS_PATH.into(), Some(text.into()))], check, summary: Some(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds give back what is left")) }
 }
 pub(super) fn plan_card() -> Command {
-    let body = "# Refunds pay 40 EUR\n\n- [ ] Pay 40 EUR on a full refund (billing.refunds/full)\n";
+    let body = "# Refunds pay 40 EUR\n\nA full refund pays 40 EUR.\n\nIt paid 30 EUR.\n\nPartial refunds stay as they are.\n\n- [ ] Pay 40 EUR on a full refund (billing.refunds/full)\n";
     let card = CardSpec::new(CardKind::Review, "Review the plan").content(ContentKind::Plan, body);
     Command::RecordDecisionRequest { task_id: "t".into(), generation: 1, epoch: 7, hold: Hold::Plan, tool: Some("plan".into()), input: serde_json::json!({}), mcp_server: None,
         prompt: DecisionPrompt::Card { body: body.into(), options: Hold::Plan.options_offering(false), card } }
@@ -639,7 +639,7 @@ fn continued_by_an_older_version() -> DomainState {
 #[test]
 fn a_continuation_takes_the_open_pull_requests_of_its_original_with_their_history() {
     let mut s = with_pr();
-    const PLAN: &str = "# Build it\n\n- [ ] Build it\n";
+    const PLAN: &str = "# Build it\n\nThe work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Build it\n";
     must(&mut s, Actor::System, Command::HoldHook {
         interaction_id: "plan".into(), task_id: "t".into(), agent_id: "a".into(), hold: Hold::Plan,
         body: PLAN.into(), options: Hold::Plan.options(),

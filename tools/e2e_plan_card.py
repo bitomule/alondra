@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: spec-summaries
 """A plan that cites a Markdown file reaches the user with the file inside, against its own sandbox.
 
 A node without a model asks to leave plan mode twice, as Claude Code does in the Agent SDK host: one plan that
@@ -47,6 +48,13 @@ PLAN = """# Paso 1: relay de iroh de producción
 ## Contexto
 
 Paso 1 del plan de conexión rápida, en docs/relay-plan.md.
+
+Cada petición pasa hoy por el buzón y tarda 375 ms.
+
+| Ruta | Tiempo |
+| --- | --- |
+| Buzón actual | 375 ms |
+| Relay propio | 63–94 ms |
 
 ## Checklist
 

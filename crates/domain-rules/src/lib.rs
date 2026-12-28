@@ -72,6 +72,8 @@ mod open_pr_close_tests;
 #[cfg(test)]
 mod ownership_tests;
 #[cfg(test)]
+mod plan_opening_tests;
+#[cfg(test)]
 mod plan_phases_tests;
 #[cfg(test)]
 mod plan_review_tests;

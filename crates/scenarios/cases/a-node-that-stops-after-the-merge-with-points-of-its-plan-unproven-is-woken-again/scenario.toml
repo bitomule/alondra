@@ -16,7 +16,7 @@ task = "t1"
 do = "plan"
 task = "t1"
 request = "plan"
-plan = "# Publish the release from CI\n\n- [ ] Build and sign the release in CI\n- [ ] Create the secrets of the release environment"
+plan = "# Publish the release from CI\n\nThe work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Build and sign the release in CI\n- [ ] Create the secrets of the release environment"
 
 [[step]]
 do = "rest"

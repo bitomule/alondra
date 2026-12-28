@@ -233,6 +233,27 @@ async fn one_call_mixes_sources_texts_removals_and_mockups() {
     assert!(matches!(drafted(&fixture, "specs/billing/sheet.png"), Some(SpecContent::Mockup(_))));
 }
 
+// spec: spec-summaries/result/image-kept [unit]
+#[tokio::test]
+async fn alondra_keeps_the_image_of_a_results_summary() {
+    let (fixture, root) = working(json!({})).await;
+    write(&root, "shots/after.png", &png());
+    let mut summary = SpecSummary::plain("A search answers in half the time");
+    summary.blocks = serde_json::from_value(json!([{"kind":"image", "source":"shots/after.png", "alt":"The search after"}])).unwrap();
+    let mut card = CardSpec::delivery("Detail of the work", &[], true);
+    card.summary = Some(Box::new(summary));
+    let command = serde_json::from_value(json!({"kind":"present_result", "task_id":TASK, "interaction_id":"sources-result",
+        "body":"Detail of the work", "is_final":true, "targets":[{"kind":"text", "text":"Done"}], "card":card})).unwrap();
+    call(&fixture, command).unwrap();
+    std::fs::remove_file(root.join("shots/after.png")).unwrap();
+
+    let summary = fixture.domain.state().unwrap().interactions[&"sources-result".into()].card.summary.clone().unwrap();
+    let alondra_domain_model::spec_summary::SummaryBlock::Image { image: Some(copy), .. } = &summary.blocks[0] else { panic!("{summary:?}") };
+    assert!(summary.opening(summary.language).contains(&format!("![The search after]({})", copy.route())));
+    use alondra_domain_model::specs::KeptImages as _;
+    assert!(alondra_engine_ports::kept_images::HomeImages::new(&fixture.home).read(copy).is_some(), "the copy outlives the file");
+}
+
 pub(super) fn png() -> Vec<u8> {
     let mut bytes = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
     bytes.extend(4u32.to_be_bytes());

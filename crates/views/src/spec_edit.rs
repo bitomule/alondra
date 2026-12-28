@@ -427,7 +427,7 @@ pub(super) fn preview(id: &str, context: &RenderContext<'_>) -> Result<View, Bui
         return Ok(view(sections));
     };
     let stage = t!(lang, "Your edit, not applied", "Tu edición, sin aplicar").into();
-    let origin = probata_map::Origin { map: read, stage, warning: None, summary_actions: actions.clone(), requests: None, edit: Some(probata_map::EditOn { task, says_it_waits: false }) };
+    let origin = probata_map::Origin { map: read, stage, warning: None, summary: None, summary_actions: actions.clone(), requests: None, edit: Some(probata_map::EditOn { task, says_it_waits: false }) };
     let mut map = probata_map::build(origin, lang);
     for node in map.nodes.iter_mut().filter(|node| node.kind == MapKind::File) {
         let file = read.files.iter().find(|file| node.id.strip_prefix("file:") == Some(file.path.as_str()));

@@ -675,12 +675,14 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         assertWindow(size: CGSize(width: 900, height: 700), spanish: true, alignTop: true, variants: [.light], testName: testName, line: line) { MacServiceDetail(presentation: store) }
     }
 
-    func test_card_deliveryWithItsSpecs() throws {
+    func test_card_deliveryWithItsSpecs() async throws {
+        await drawDiagrams(of: try Fixtures.document("card-delivery-specs-mac"))
         let store = try presentation(detail: "card-delivery-specs-mac")
         assertWindow(size: CGSize(width: 900, height: 4400), alignTop: true) { MacServiceDetail(presentation: store) }
     }
 
-    func test_card_deliveryWithItsSpecs_spanish() throws {
+    func test_card_deliveryWithItsSpecs_spanish() async throws {
+        await drawDiagrams(of: try Fixtures.document("card-delivery-specs-es-mac"))
         let store = try presentation(detail: "card-delivery-specs-es-mac")
         assertWindow(size: CGSize(width: 900, height: 4400), spanish: true, alignTop: true) { MacServiceDetail(presentation: store) }
     }

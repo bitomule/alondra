@@ -21,7 +21,8 @@ Every node says how it changed against what the project had, with a mark and a w
 changed spec also holds the unified diff of its file, with three lines of context, which the
 terminal shows in a Diff tab beside the spec's detail, switched with Tab. Once a delivery
 is validated, each scenario says its state as the delivery card does, and each spec and component
-counts them, the ones not validated first. The map opens on the first thing that changes, or on a
+counts them, the ones not validated first. The map of a waiting plan holds the author's summary at
+the top and opens on it; any other opens on the first thing that changes, or on a
 delivery on the first scenario not validated.
 
 The map is drawn from what Alondra kept with the task: the changed files, for each component they
@@ -81,8 +82,8 @@ or of a decision: "The agent's explanation, not taken from the specs".
 ## Cards about specs
 <!-- section: task-specs-screen.from-cards-overview explains: task-specs-screen.from-cards -->
 
-A card about a task's specs holds no map. A plan card shows, after the plan, one line with the
-counts of the map, the author's summary and a button to the specs: "Edit the specs" where they are
+A card about a task's specs holds no map. A plan card opens with the author's summary and shows,
+after the plan, one line with the counts of the map and a button to the specs: "Edit the specs" where they are
 edited by hand, "See the specs" in a project Probata reads. The card of a change to approved specs
 and of a lasting decision show their summary and "See the specs", and a final delivery offers it
 under its rows per spec; in the terminal, f lists it first, above each spec. A waiting card also says

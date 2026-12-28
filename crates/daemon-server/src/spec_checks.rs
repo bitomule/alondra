@@ -157,7 +157,7 @@ fn keep_sources(domain: &dyn Runtime, state: &DomainState, task: &TaskId, files:
 
 /// Keeps the copy of each image block of a summary from the worktree file its `source` names: what
 /// the author says of the copy itself is never taken as it is.
-fn keep_summary_images(domain: &dyn Runtime, state: &DomainState, task: &TaskId, summary: &mut Option<SpecSummary>) -> Result<(), DomainError> {
+fn keep_summary_images(domain: &dyn Runtime, state: &DomainState, task: &TaskId, summary: Option<&mut SpecSummary>) -> Result<(), DomainError> {
     let port = domain.ports().spec_worktrees();
     let root = port.as_ref().and_then(|port| port.own(state, task));
     let (Some(port), Some(root)) = (port, root) else { return Ok(()) };
@@ -165,7 +165,7 @@ fn keep_summary_images(domain: &dyn Runtime, state: &DomainState, task: &TaskId,
 }
 
 /// `keep_summary_images` over whatever reads a file of the worktree.
-pub(crate) fn keep_images(summary: &mut Option<SpecSummary>, images: &dyn specs::KeptImages, read: &dyn Fn(&str) -> Result<Vec<u8>, String>) -> Result<(), DomainError> {
+pub(crate) fn keep_images(summary: Option<&mut SpecSummary>, images: &dyn specs::KeptImages, read: &dyn Fn(&str) -> Result<Vec<u8>, String>) -> Result<(), DomainError> {
     let Some(summary) = summary else { return Ok(()) };
     for (index, block) in summary.blocks.iter_mut().enumerate() {
         let SummaryBlock::Image { source, image, .. } = block else { continue };
@@ -308,7 +308,8 @@ pub(crate) fn stamp(domain: &dyn Runtime, command: &mut Command) -> Result<(), D
     let state = domain.state();
     stamp_edit(domain, &state, command)?;
     match command {
-        Command::ProposeSpecs { task_id, summary, .. } | Command::ProposeAmendment { task_id, summary, .. } | Command::ProposeDecision { task_id, summary, .. } => keep_summary_images(domain, &state, task_id, summary)?,
+        Command::ProposeSpecs { task_id, summary, .. } | Command::ProposeAmendment { task_id, summary, .. } | Command::ProposeDecision { task_id, summary, .. } => keep_summary_images(domain, &state, task_id, summary.as_mut())?,
+        Command::PresentResult { task_id, card, .. } => keep_summary_images(domain, &state, task_id, card.summary.as_deref_mut())?,
         _ => {}
     }
     match command {
