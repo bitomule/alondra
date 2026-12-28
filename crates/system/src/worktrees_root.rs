@@ -230,6 +230,10 @@ impl Folder {
         self.handle.as_raw_fd()
     }
 
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+
     pub(crate) fn check(&self) -> Result<(), String> {
         use std::os::unix::fs::MetadataExt;
         let opened = self.handle.metadata().map_err(|why| why.to_string())?;
