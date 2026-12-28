@@ -157,6 +157,12 @@ fn something_merged_below(state: &DomainState, pr: &PullRequest) -> bool {
     state.pull_requests.values().any(|other| other.id != pr.id && other.state == PrState::Merged && (other.task_id == pr.task_id || upstream == Some(&other.id)))
 }
 
+/// Whether `base` is neither `default` nor the branch of a pull request below `pr` that merged into
+/// it: `pr` was opened into that branch and no merge moves it away.
+fn stays_on_its_base(state: &DomainState, pr: &PullRequest, base: &str, default: &str) -> bool {
+    base != default && !state.follows_the_merge_below(pr, base, default)
+}
+
 /// The open pull requests of final deliveries the user has not decided on nor sent back.
 fn undecided(state: &DomainState) -> Vec<(InteractionId, PullRequest, String)> {
     let mut undecided = vec![];
@@ -484,12 +490,13 @@ impl Merger {
                 continue;
             }
             let Ok(default) = github.default_branch(&pr).await else { continue };
-            if domain.state().merged_below(&pr, &default).is_empty() {
+            if domain.state().merged_below(&pr, &default).is_empty() || stays_on_its_base(&domain.state(), &pr, &pr.base, &default) {
                 continue;
             }
             let Ok(status) = github.status(&pr).await else { continue };
             let Some((_, key)) = identify(domain, &pr, &pr.repository, read_start(), Ok((status.identity.as_ref(), &status.head)))? else { continue };
-            if status.state != PrState::Open || (status.head != pr.head && domain.state().live_refresh(&pr.id).is_none()) {
+            if status.state != PrState::Open || (status.head != pr.head && domain.state().live_refresh(&pr.id).is_none())
+                || stays_on_its_base(&domain.state(), &pr, &status.base, &default) {
                 continue;
             }
             let item = Due { presentation, targets: vec![], head: head.clone(), method: MergeMethod::Squash, authorization: None, pr: pr.clone() };

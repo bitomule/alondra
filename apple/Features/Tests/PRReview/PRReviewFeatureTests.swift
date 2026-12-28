@@ -9,13 +9,6 @@ import XCTest
 final class PRReviewFeatureTests: XCTestCase {
     private let key = ViewKey.pullRequest("github.com/example/repo#12")
 
-    private static let mergeAction = """
-    {"id":"merge:github.com/example/repo#12@3~abcdef12","label":"Merge","style":"primary","presentation":"menu",
-     "options":[{"id":"merge","label":"Merge commit","style":"secondary","input":{"kind":"none"}},
-                {"id":"squash","label":"squash","style":"secondary","input":{"kind":"none"}}],
-     "input":{"kind":"none"},"attachments":false,"enabled":true}
-    """
-
     private static let conflictsAction = """
     {"id":"conflicts:github.com/example/repo#12@3","label":"Resolve conflicts","style":"primary","presentation":"button",
      "input":{"kind":"none"},"attachments":false,"enabled":true}
@@ -61,17 +54,17 @@ final class PRReviewFeatureTests: XCTestCase {
     }
 
     func testReadsTheViewIntoItsParts() throws {
-        let review = PRReview(document: try document(adding: [Self.mergeAction, Self.conflictsAction]))
+        let review = PRReview(document: try document(adding: [Self.conflictsAction]))
 
         XCTAssertEqual(review.title, "Add the compact schedule editor")
         XCTAssertEqual(review.facts.map(\.value),
                        ["example/repo", "main", "feature/compact-schedule-editor"])
-        XCTAssertEqual(review.checks.map(\.name), ["Build", "Unit tests", "Lint"])
-        XCTAssertEqual(review.checks.map(\.state), [.pass, .pass, .pending])
+        XCTAssertEqual(review.checks.map(\.name), ["Lint", "Build", "Unit tests"])
+        XCTAssertEqual(review.checks.map(\.state), [.pending, .pass, .pass])
         XCTAssertTrue(review.description?.text.hasPrefix("Replaces the long schedule form") == true)
         XCTAssertEqual(review.pageURL, URL(string: "https://github.com/example/repo/pull/12"))
         XCTAssertNotNil(review.requestChanges)
-        XCTAssertEqual(review.merge?.options.map(\.id), ["merge", "squash"])
+        XCTAssertEqual(review.merge?.label, "Squash and merge")
         XCTAssertNotNil(review.resolveConflicts)
     }
 
@@ -125,11 +118,21 @@ final class PRReviewFeatureTests: XCTestCase {
     func testAMergeTheServerHoldsBackOpensNothingAndSendsNothing() async throws {
         let requests = LockIsolated<[ActionRequest]>([])
         let store = store(requests: requests)
-        await store.send(.screen(.loaded(try document())))
+        let held = try Fixtures.document("pull-request-ios", edit: { object in
+            var bar = items(of: "actions", in: object)
+            var actions = bar[0]["actions"] as? [[String: Any]] ?? []
+            for index in actions.indices where (actions[index]["id"] as? String)?.hasPrefix("merge:") == true {
+                actions[index]["enabled"] = false
+                actions[index]["disabled_reason"] = "Answer the open question first"
+            }
+            bar[0]["actions"] = actions
+            replaceItems(of: "actions", in: &object, with: bar)
+        })
+        await store.send(.screen(.loaded(held)))
         let merge = try XCTUnwrap(store.state.review?.merge)
-        XCTAssertFalse(merge.enabled, "the server's own fixture holds it back until a question is answered")
+        XCTAssertFalse(merge.enabled)
 
-        await store.send(.perform(merge, optionID: "squash"))
+        await store.send(.perform(merge))
         await store.skipReceivedActions(strict: false)
         XCTAssertNil(store.state.actions.action)
         XCTAssertNil(store.state.actions.confirmation)
@@ -137,13 +140,16 @@ final class PRReviewFeatureTests: XCTestCase {
     }
 
     @MainActor
-    func testMergeSendsTheChosenMethodWithNoConfirmation() async throws {
+    func testMergeSendsTheServersMethodWithNoConfirmation() async throws {
         let requests = LockIsolated<[ActionRequest]>([])
         let store = store(requests: requests)
-        await store.send(.screen(.loaded(try document(adding: [Self.mergeAction]))))
+        await store.send(.screen(.loaded(try document())))
         let merge = try XCTUnwrap(store.state.review?.merge)
 
-        await store.send(.perform(merge, optionID: "squash"))
+        XCTAssertEqual(merge.presentation, .button)
+        XCTAssertTrue(merge.options.isEmpty)
+
+        await store.send(.perform(merge))
         await store.skipReceivedActions()
 
         XCTAssertNil(store.state.actions.confirmation)

@@ -1,4 +1,5 @@
 // implements: mcp-sign-in/connect-while-opening
+// implements: mcp-sign-in/codex-listener
 import ComposableArchitecture
 import Foundation
 
@@ -83,10 +84,19 @@ public enum McpReturnAddress {
     public static func parse(_ text: String, port: UInt16?) -> URL? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let components = URLComponents(string: trimmed), components.scheme?.lowercased() == "http",
-              ["localhost", "127.0.0.1"].contains(components.host?.lowercased()), components.path == "/callback",
+              ["localhost", "127.0.0.1"].contains(components.host?.lowercased()), isCallback(path: components.path),
               port.map({ components.port == Int($0) }) ?? (components.port != nil),
               let items = components.queryItems, items.contains(where: { $0.name == "state" }),
               items.contains(where: { $0.name == "code" || $0.name == "error" }) else { return nil }
         return components.url
+    }
+
+    /// `/callback`, or `/callback/<id>`, where Codex sends the browser back when the provider does
+    /// not name itself in its answer. The listener that takes the return checks the id.
+    public static func isCallback(path: String) -> Bool {
+        if path == "/callback" { return true }
+        guard path.hasPrefix("/callback/") else { return false }
+        let id = path.dropFirst("/callback/".count)
+        return !id.isEmpty && !id.contains("/")
     }
 }

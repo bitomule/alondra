@@ -1338,6 +1338,18 @@ pub(super) fn write_golden_if_changed(dir: &str, filename: &str, view: &View) ->
     true
 }
 
+#[test]
+fn pull_request_views_match_goldens() {
+    let (state, live) = (golden_fixture(), golden_live());
+    for (filename, client, expected) in [
+        ("pull-request-ios.json", Client::Ios, include_str!("../../../fixtures/views/cards/pull-request-ios.json")),
+        ("pull-request-mac.json", Client::Mac, include_str!("../../../fixtures/views/cards/pull-request-mac.json")),
+    ] {
+        let actual = render(&state, &live, client, Lang::En, "pull_request:github.com/example/repo#12", "2026-09-30T10:00:00Z");
+        assert_golden(filename, &actual, expected);
+    }
+}
+
 /// `ALONDRA_GOLDEN_OUT=<dir>` writes there what the views render now when it differs from the golden
 /// (and from the file already in `<dir>`), to review and copy over the goldens, and compares nothing.
 fn assert_golden(filename: &str, view: &View, expected: &str) {

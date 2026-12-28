@@ -1,4 +1,5 @@
-//! Hands the browser's return from an MCP server's sign-in to Claude's own listener on this Mac,
+// implements: mcp-sign-in/codex-listener
+//! Hands the browser's return from an MCP server's sign-in to Claude's or Codex's own listener on this Mac,
 //! exactly as a browser on this Mac would. The return carries a one-time code: it lives only in
 //! memory, for that one request, and is never written down or logged. Claude exchanges it and
 //! keeps the credential; Alondra records only that the sign-in is no longer open. The request
@@ -8,7 +9,8 @@ use alondra_domain_model::{Actor, Command, CommandEnvelope, PROTOCOL_VERSION, Ta
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum SignInError {
-    /// Not the address a sign-in comes back to: `http://localhost:<port>/callback?…`.
+    /// Not the address a sign-in comes back to: `http://localhost:<port>/callback?…`, or
+    /// `/callback/<id>?…` for Codex when the provider does not name itself in its answer.
     NotAReturn,
     /// The domain refuses it: no sign-in open to that server, or another sign-in's return.
     Refused(String),
@@ -27,14 +29,15 @@ struct Return {
 fn parse(address: &str) -> Result<Return, SignInError> {
     let url = url::Url::parse(address).map_err(|_| SignInError::NotAReturn)?;
     let loopback = matches!(url.host_str(), Some("localhost" | "127.0.0.1"));
-    let port = url.port().filter(|_| url.scheme() == "http" && loopback && url.path() == "/callback" && url.fragment().is_none());
+    let callback = url.path() == "/callback" || url.path().strip_prefix("/callback/").is_some_and(|id| !id.is_empty() && !id.contains('/'));
+    let port = url.port().filter(|_| url.scheme() == "http" && loopback && callback && url.fragment().is_none());
     let port = port.ok_or(SignInError::NotAReturn)?;
     let pairs: Vec<(String, String)> = url.query_pairs().map(|(key, value)| (key.into_owned(), value.into_owned())).collect();
     let state = pairs.iter().find(|(key, _)| key == "state").map(|(_, value)| value.clone()).ok_or(SignInError::NotAReturn)?;
     if !pairs.iter().any(|(key, _)| key == "code" || key == "error") {
         return Err(SignInError::NotAReturn);
     }
-    Ok(Return { port, state, target: format!("/callback?{}", url.query().unwrap_or_default()) })
+    Ok(Return { port, state, target: format!("{}?{}", url.path(), url.query().unwrap_or_default()) })
 }
 
 /// Hands `address`, where the browser came back to after the user signed in to `server` for the
@@ -84,6 +87,23 @@ mod tests {
             "http://localhost:49200/callback?code=c&state=s#fragment",
             "com.bitomule.alondra:/mcp-callback?code=c&state=s",
             "not a url",
+        ] {
+            assert_eq!(parse(refused), Err(SignInError::NotAReturn), "{refused}");
+        }
+    }
+
+    // spec: mcp-sign-in/codex-listener/return-with-callback-id [unit]
+    #[test]
+    fn a_return_to_codex_s_callback_with_its_id_keeps_that_path() {
+        assert_eq!(
+            parse("http://127.0.0.1:49300/callback/AbCdEfGhIjKl?code=c1&state=s1"),
+            Ok(Return { port: 49300, state: "s1".into(), target: "/callback/AbCdEfGhIjKl?code=c1&state=s1".into() })
+        );
+        for refused in [
+            "http://127.0.0.1:49300/callback/a/b?code=c1&state=s1",
+            "http://127.0.0.1:49300/callback/?code=c1&state=s1",
+            "http://127.0.0.1:49300/callbacks?code=c1&state=s1",
+            "http://127.0.0.1:49300/callback/AbCdEfGhIjKl?code=c1",
         ] {
             assert_eq!(parse(refused), Err(SignInError::NotAReturn), "{refused}");
         }

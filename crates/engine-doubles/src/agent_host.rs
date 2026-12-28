@@ -337,7 +337,8 @@ struct Shared {
     probe: Mutex<Option<Arc<Probe>>>,
     probed: Mutex<Vec<Probed>>,
     descendants: Arc<Descendants>,
-    launches_blocked: AtomicBool,
+    /// How many of the next launches fail before their host starts.
+    launches_to_block: AtomicUsize,
     /// The next host launched starts and never answers on its socket.
     next_mute: AtomicBool,
     /// How many launches were refused because the doubled launches are blocked.
@@ -416,7 +417,7 @@ pub struct InProcessHosts(Arc<Shared>);
 
 impl Default for InProcessHosts {
     fn default() -> Self {
-        Self(Arc::new(Shared { folders: Mutex::default(), serve: Mutex::new(Arc::new(Silent)), probe: Mutex::default(), probed: Mutex::default(), descendants: Arc::default(), launches_blocked: AtomicBool::new(false), next_mute: AtomicBool::new(false), blocked_launches: AtomicUsize::new(0), startup_data: Mutex::default() }))
+        Self(Arc::new(Shared { folders: Mutex::default(), serve: Mutex::new(Arc::new(Silent)), probe: Mutex::default(), probed: Mutex::default(), descendants: Arc::default(), launches_to_block: AtomicUsize::new(0), next_mute: AtomicBool::new(false), blocked_launches: AtomicUsize::new(0), startup_data: Mutex::default() }))
     }
 }
 
@@ -447,7 +448,13 @@ impl InProcessHosts {
     /// Whether every launch fails before its host starts, until it is allowed again, for a cause
     /// that can pass: nothing in the error says it would fail the same way again.
     pub fn block_launches(&self, blocked: bool) {
-        self.0.launches_blocked.store(blocked, Ordering::SeqCst);
+        self.block_next_launches(if blocked { usize::MAX } else { 0 });
+    }
+
+    /// The next `count` launches fail as `block_launches` makes them fail, and those after them
+    /// start: a test that wants the launches to work again never races who tries them meanwhile.
+    pub fn block_next_launches(&self, count: usize) {
+        self.0.launches_to_block.store(count, Ordering::SeqCst);
     }
 
     /// The next host launched starts and never answers on its socket; those after it answer.
@@ -537,7 +544,7 @@ impl InProcessHosts {
 impl AgentHost for InProcessHosts {
     fn launch(&self, launch: HostLaunch<'_>, build: &mut dyn FnMut(&LaunchIdentity) -> io::Result<Vec<u8>>) -> io::Result<Box<dyn LaunchedHost>> {
         private_directory(launch.state_dir)?;
-        if self.0.launches_blocked.load(Ordering::SeqCst) {
+        if self.0.launches_to_block.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |left| left.checked_sub(1)).is_ok() {
             self.0.blocked_launches.fetch_add(1, Ordering::SeqCst);
             return Err(refused("the doubled launches are blocked"));
         }

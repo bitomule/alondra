@@ -1,3 +1,4 @@
+// implements: outside-world
 //! The peer is played against the daemon's side of the protocol written with the same codec and
 //! the same proofs: if it speaks the real wire, a real owner reads it.
 
@@ -6,7 +7,7 @@ use alondra_agent_protocol::{
     verify_host_proof,
 };
 use alondra_agent_runtime::owned_host::{HostLauncher, HostSpawn};
-use alondra_scenarios::claude_peer::{Activity, PeerError, PeerLauncher, Seen, decode_secret, is_expected};
+use alondra_scenarios::claude_peer::{Activity, Calm, PeerError, PeerLauncher, Seen, decode_secret, is_expected};
 use alondra_scenarios_transcript::Transcript;
 use alondra_scenarios_transcript::frames::FrameComparator;
 use serde_json::{Value, json};
@@ -191,4 +192,52 @@ fn a_wait_on_the_hosts_ends_at_the_exchange_that_reaches_it_and_a_stall_ends_at_
     ticking.join().unwrap();
     assert!(waited);
     assert!(!activity.wait_until(|| false, std::time::Duration::from_millis(1)));
+}
+
+/// The daemon starts a host after the wait looked at the hosts, and its thread rests on that host's
+/// answer: no thread works, and the host has not played.
+#[test]
+fn a_host_started_after_the_wait_looked_at_the_hosts_is_waited_for_too() {
+    use alondra_core::clock::{self, VirtualRuntime};
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    let runtime = VirtualRuntime::new(1_794_733_200_000).unwrap();
+    let (activity, played) = (Activity::default(), Arc::new(AtomicBool::new(true)));
+    let (looked, first_look) = mpsc::channel();
+    let (answer, answered) = mpsc::channel();
+    let (calm, had_played) = runtime.block_on(async {
+        let daemon = {
+            let (activity, played) = (activity.clone(), played.clone());
+            clock::spawn_thread(move || {
+                first_look.recv().unwrap();
+                played.store(false, SeqCst);
+                activity.tick();
+                let resting = clock::stream_wait();
+                let _ = answered.recv();
+                drop(resting);
+                played.store(true, SeqCst);
+                activity.tick();
+            })
+        };
+        let ended = clock::spawn_blocking_unwatched(move || {
+            let reached = || {
+                let now = played.load(SeqCst);
+                let _ = looked.send(());
+                if !now {
+                    let _ = answer.send(());
+                }
+                now
+            };
+            let calm = activity.until_calm(reached, Duration::from_secs(60), Duration::from_secs(60));
+            (calm, played.load(SeqCst))
+        })
+        .await
+        .unwrap();
+        daemon.join().unwrap();
+        ended
+    });
+    assert_eq!(calm, Calm::Reached);
+    assert!(had_played, "the wait ended with a host started and not played");
 }
