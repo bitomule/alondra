@@ -168,26 +168,44 @@ pub(super) async fn respond(
     let rendered = client.read_work.run(move ||
         rendering.views.render_from(&render_key, &read, &live, &input, client_kind, language, transport)
     ).await.expect("view render worker failed");
+    answer(&client.views, &key, rendered, known.as_deref(), language)
+}
+
+/// The answer that carries what was rendered for `key`, or says why there is none.
+pub(super) fn answer(
+    views: &super::cache::Cache,
+    key: &str,
+    rendered: Result<alondra_view_model::View, BuildError>,
+    known: Option<&str>,
+    language: Lang,
+) -> Response {
+    let service = crate::views::this_service();
     let mut view = match rendered {
         Ok(view) => view,
         Err(BuildError::NotFound) => return error_lang(language, "not_found", "view not found"),
         Err(BuildError::InvalidActionId) => {
-            log!("view {key} could not be rendered because an action identifier was invalid");
+            log!("view {} could not be rendered because an action identifier was invalid", logged(key));
             return error_lang(language, "internal_error", "could not render an action");
         }
         Err(BuildError::InvalidKey | BuildError::UnsupportedClient) => {
             return error_lang(language, "invalid_input", "invalid view key");
         }
     };
-    if known.as_deref() == Some(view.version.as_str()) {
+    if known == Some(view.version.as_str()) {
         return unchanged(&view.cursor, &view.data_epoch, service);
     }
     view.service = Some(service);
-    let Ok(bytes) = within_budget(&mut view, super::VIEW_BUDGET_BYTES) else {
+    let Ok((bytes, left_out)) = within_budget(&mut view, super::VIEW_BUDGET_BYTES) else {
         return error_lang(language, "storage_unavailable", "view serialization failed");
     };
+    if !left_out.is_empty() {
+        let cards = left_out.join(",");
+        if views.first_time(format!("{key} without {cards}")) {
+            log!("view shortened: key={} without={cards} bytes={} budget={}", logged(key), bytes.len(), super::VIEW_BUDGET_BYTES);
+        }
+    }
     if bytes.len() > super::VIEW_BUDGET_BYTES {
-        log!("view rejected: view={} status=413 reason=payload_too_large bytes={} budget={}", key.split([':', '?']).next().unwrap_or(""), bytes.len(), super::VIEW_BUDGET_BYTES);
+        log!("view rejected: key={} status=413 reason=payload_too_large bytes={} budget={}", logged(key), bytes.len(), super::VIEW_BUDGET_BYTES);
         return error_lang(
             language,
             "payload_too_large",
@@ -202,14 +220,25 @@ pub(super) async fn respond(
         .into_response()
 }
 
-/// The view's bytes, leaving out the cards it carries from the last while it does not fit: the
-/// app asks for those on its own.
-fn within_budget(view: &mut alondra_view_model::View, budget: usize) -> serde_json::Result<Vec<u8>> {
+/// `key` as the log tells it: whole, without the words the user searched for.
+pub(super) fn logged(key: &str) -> std::borrow::Cow<'_, str> {
+    match key.find("?q=").or_else(|| key.find("&q=")) {
+        Some(at) => format!("{}…", &key[..at + 3]).into(),
+        None => key.into(),
+    }
+}
+
+/// The view's bytes, leaving out the cards it carries from the last while it does not fit, and the
+/// keys of those: the app asks for them on its own.
+fn within_budget(view: &mut alondra_view_model::View, budget: usize) -> serde_json::Result<(Vec<u8>, Vec<String>)> {
+    let mut left_out = vec![];
     loop {
         let bytes = serde_json::to_vec(view)?;
-        if bytes.len() <= budget || view.first_cards.pop().is_none() {
-            return Ok(bytes);
+        if bytes.len() <= budget {
+            return Ok((bytes, left_out));
         }
+        let Some(card) = view.first_cards.pop() else { return Ok((bytes, left_out)) };
+        left_out.push(card.key);
     }
 }
 
@@ -472,6 +501,9 @@ fn normalize_key(raw: &str) -> Option<String> {
     if PLAIN_VIEWS.contains(&raw) {
         return Some(raw.into());
     }
+    if let Some(part) = alondra_view_model::parts::PartKey::parse(raw) {
+        return normalize_key(&part.whole).map(|_| raw.to_owned());
+    }
     for prefix in NAMED_VIEWS {
         let id = raw
             .strip_prefix(&format!("{prefix}:"))
@@ -581,15 +613,15 @@ mod tests {
             serde_json::to_vec(&view).unwrap().len()
         };
         let mut view = golden.clone();
-        assert_eq!(within_budget(&mut view, size(3)).unwrap().len(), size(3));
+        assert_eq!(within_budget(&mut view, size(3)).unwrap().0.len(), size(3));
         assert_eq!(view.first_cards.len(), 3, "a view that fits keeps every card");
         let mut view = golden.clone();
-        let bytes = within_budget(&mut view, size(3) - 1).unwrap();
+        let (bytes, _) = within_budget(&mut view, size(3) - 1).unwrap();
         assert_eq!((view.first_cards.len(), bytes.len()), (2, size(2)));
         assert_eq!(view.first_cards.iter().map(|card| &card.key).collect::<Vec<_>>(),
             golden.first_cards[..2].iter().map(|card| &card.key).collect::<Vec<_>>(), "the front cards stay");
         let mut view = golden.clone();
-        let bytes = within_budget(&mut view, size(0) - 1).unwrap();
+        let (bytes, _) = within_budget(&mut view, size(0) - 1).unwrap();
         assert!(view.first_cards.is_empty());
         assert_eq!(bytes.len(), size(0), "what does not fit even without cards is the caller's to refuse");
     }

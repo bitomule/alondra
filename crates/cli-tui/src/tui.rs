@@ -1771,6 +1771,7 @@ impl App {
             self.settings_after_view = Some((settings, self.view_navigation.len()));
             self.focus = Pane::Detail;
         }
+        self.close_reading();
         self.view_navigation.push(key.to_owned());
         self.card_view = None;
         self.card_view_asked = None;

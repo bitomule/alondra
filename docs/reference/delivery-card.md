@@ -36,3 +36,8 @@ To stay small whatever the work, the section "Specs" holds one row per spec with
 validated and not validated scenarios. Opening a row asks the daemon for that spec alone
 (`delivery_spec:<card>:<spec>`), in the iPhone, the Mac and the terminal alike, and the whole
 sheet with its scenarios and tests arrives then.
+
+A card too heavy for one answer is not cut either: it goes on in further parts, each a screen the
+section "Documents" opens (`delivery_spec:<key of the screen>:part-<number>`). The first part keeps
+the title, the message, the buttons and as much as fits, and a section that goes on says in which
+part.
