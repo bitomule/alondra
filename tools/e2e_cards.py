@@ -64,7 +64,7 @@ ORCHESTRATOR_CARD = {"interaction_id": "orchestrator-decide", "scope": {"kind": 
 
 
 def summary(line):
-    return {"headline": line, "why": line, "language": "en", "blocks": [{"kind": "text", "text": line}]}
+    return {"headline": line, "why": line, "language": LANGUAGE, "blocks": [{"kind": "text", "text": line}]}
 
 
 class Sandbox:
