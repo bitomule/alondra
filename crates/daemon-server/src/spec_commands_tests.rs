@@ -75,6 +75,11 @@ fn renaming_changes_the_name_and_every_reference_to_it() {
     let component = on("rename", "component:billing", "", "payments").unwrap();
     assert_eq!(component.changes.get(REFUNDS), Some(&None));
     assert!(written(&component, "specs/payments/refunds.feature").starts_with("@spec:payments.refunds\n"));
+    assert_eq!(component.changes.get(DECISION), Some(&None));
+    assert_eq!(
+        written(&component, "specs/payments/adr/never-exceeds.md"),
+        "---\ntitle: A refund never exceeds what is left\ncomponent: payments\n---\n\nText.\n"
+    );
     let shipping = written(&component, "specs/shipping/shipping.feature");
     assert!(shipping.contains("@decision:payments/never-exceeds") && shipping.contains("[[payments/refunds]]"), "{shipping}");
     assert!(shipping.contains("    Crosses: payments/api/charge, billing/label\n"), "{shipping}");
@@ -102,6 +107,14 @@ fn taking_out_removes_only_that() {
     assert!(!text.contains("Refund by hand") && !text.contains("@id:part"), "{text}");
     assert!(FEATURE.starts_with(text), "{text}");
     assert_eq!(scenario.open, preview("scenario:billing/refunds/part"));
+    for (id, piece) in [
+        ("refund-in-full", "  # written by hand\n  Scenario: Refund in full\n    When the order is refunded\n    Then the customer is paid, unlike [[refunds/refund-in-part]]\n\n"),
+        ("refund-in-part", "  Scenario: Refund in part\n    When a part is refunded\n    Then the customer is paid\n\n"),
+    ] {
+        assert_eq!(FEATURE.matches(piece).count(), 1, "{id}");
+        let followed = on("out", &format!("scenario:billing/refunds/{id}"), "", "").unwrap();
+        assert_eq!(written(&followed, REFUNDS), FEATURE.replace(piece, ""), "{id}");
+    }
     let component = on("out", "component:billing", "", "").unwrap();
     assert_eq!(component.changes, [(DECISION.to_owned(), None), (REFUNDS.to_owned(), None)].into());
     assert_eq!(component.open, preview("component:billing"));
