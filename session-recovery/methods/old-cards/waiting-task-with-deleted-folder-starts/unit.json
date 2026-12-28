@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e3ca57528b8c55d377bba62b68921b7e",
+      "fingerprint": "fe85f422cb2a83591581e772063f0b63",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -39,7 +39,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-orchestrator/src/domain_orchestrator.rs",
-          "digest": "485af938601e6c83dcf92f5b680021a6"
+          "digest": "2a34845bc7925292cf5520274d6b67ee"
         },
         {
           "role": "implementation",
@@ -63,18 +63,28 @@
         },
         {
           "role": "implementation",
+          "id": "crates/engine-orchestrator/src/domain_orchestrator/tests/shutdown.rs",
+          "digest": "b7c9dd1699699acc50fa8371cac5763e"
+        },
+        {
+          "role": "implementation",
           "id": "crates/engine-orchestrator/src/domain_orchestrator/tests/watchdog.rs",
-          "digest": "286b97bb02a057fb19192f3132886f3f"
+          "digest": "bcccba0d3e5c234102c64e97c8afede9"
         },
         {
           "role": "implementation",
           "id": "crates/engine-orchestrator/src/domain_orchestrator/watchdog.rs",
-          "digest": "b2e8914c5ac199b0e268c7f5ed3918fd"
+          "digest": "e8f162134993653182f43ba6ff048ecb"
         },
         {
           "role": "implementation",
           "id": "crates/engine-orchestrator/src/engine.rs",
-          "digest": "0785e637976bba99952311e0792a31e3"
+          "digest": "4c152a445245ffa6a2b3b1a3e2b15897"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-orchestrator/src/host_lease.rs",
+          "digest": "f7c06955fc6f15fc832374d50e79bada"
         },
         {
           "role": "implementation",
@@ -84,7 +94,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-orchestrator/src/orchestrator_sdk/tests.rs",
-          "digest": "42ec763dd39759860b1d8309f9a2e7a9"
+          "digest": "20e30b7bd83a9cac686b9cdfe2f96a25"
         },
         {
           "role": "implementation",
@@ -134,7 +144,7 @@
         {
           "role": "implementation",
           "id": "crates/provider-claude/model/fake_claude_host.rs",
-          "digest": "eedd95ce08218f991cbc217cc5a0c071"
+          "digest": "3f2f6d8582b9ef02740bdffab64817b1"
         },
         {
           "role": "implementation",
@@ -212,6 +222,11 @@
           "digest": "ab8e37023b68a542eeae87886e687090"
         }
       ]
+    },
+    {
+      "fingerprint": "e3ca57528b8c55d377bba62b68921b7e",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "634c3944ede61d9294f5df13c2c0078d",
@@ -520,11 +535,6 @@
     },
     {
       "fingerprint": "f714b8cb0ced4a82a9814c960a07035c",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "73721109320c94b453ae229e0d846faa",
       "verdict": "met",
       "evidence": []
     }
