@@ -24,7 +24,7 @@ fn an_antigravity_node_runs_its_turn_through_the_real_host_and_agy() {
     let opened = received(&record, "session/new");
     assert_eq!(opened.len(), 1);
     assert_eq!(opened[0]["params"]["mcpServers"][0]["name"], "alondra", "the node reaches Alondra through its MCP server");
-    assert!(opened[0]["params"]["_meta"]["antigravity"]["systemPrompt"]["append"].as_str().is_some_and(|text| text.contains("Alondra task node")), "the node's instructions go in the session");
+    assert!(opened[0]["params"]["_meta"]["antigravity"]["systemPrompt"]["append"].as_str().is_some_and(|text| text.contains(NODE_GUIDE)), "the node's instructions go in the session");
     let prompts = received(&record, "session/prompt");
     assert_eq!(prompts[0]["params"]["prompt"][0]["text"], "Write the release notes through Antigravity");
     assert!(received(&record, "session/set_config_option").iter().any(|request| request["params"]["configId"] == "thought_level" && request["params"]["value"] == "high"), "the task's effort is the session's thinking level");
@@ -237,7 +237,7 @@ fn task_folder(slice: &Slice) -> std::path::PathBuf {
 fn a_session_agy_forgot_starts_with_the_handoff(event: Forgotten) {
     let (slice, first) = forgotten_session_first_prompt(event, "Write the release notes", "First draft of the notes written".into());
     let at = |part: &str| first.find(part).unwrap_or_else(|| panic!("the new session's first prompt lacks {part:?}: {first}"));
-    let (instructions, handoff, input) = (at("You are an Alondra task node"), at("Alondra task context"), at("Your turn ended without a result"));
+    let (instructions, handoff, input) = (at(NODE_GUIDE), at("Alondra task context"), at("Your turn ended without a result"));
     assert!(instructions < handoff && handoff < input, "instructions, handoff and input go in that order: {first}");
     assert!(first[handoff..input].contains("First draft of the notes written"), "the handoff carries what the node answered before: {first}");
     let records = task_folder(&slice).join("task-records.md");
