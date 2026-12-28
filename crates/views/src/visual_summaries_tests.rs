@@ -41,7 +41,7 @@ fn refunds_map() -> ProbataMap {
         ],
         "against": { "counts": { "rules": { "new": 3, "changed": 0, "moved": 0, "renamed": 0, "removed": 0, "unchanged": 0 }, "decisions": { "new": 0, "changed": 0, "removed": 0 } } },
     });
-    ProbataMap { views, graph: vec![], assets: vec![], files: vec![], commit: None, rest: vec![] }
+    ProbataMap { views, graph: vec![], assets: vec![], files: vec![], ..Default::default() }
 }
 
 fn plan(title: &str, body: &str, mut state: DomainState) -> DomainState {
