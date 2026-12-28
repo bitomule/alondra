@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "3f04ac2c84bf82a89a7e2276328eaff2",
+      "fingerprint": "84c9d5965d129f89e041bef34974a682",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "crates/agent-runtime/tests/owned_host.rs",
-          "digest": "746554c137790ebb053f4e4d600edb4c"
+          "digest": "37bb933a72f93b84c1dbe18b61d4e4e9"
         },
         {
           "role": "implementation",
@@ -69,7 +69,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-doubles/src/agent_host.rs",
-          "digest": "5af0f9f45f8ceefe747bd351d43731e1"
+          "digest": "ad082f54bc2db1b1e5a20bfb6c2fc46f"
         },
         {
           "role": "implementation",
@@ -282,6 +282,11 @@
           "digest": "03be2a78e834dd78b511bfd1b196ba05"
         }
       ]
+    },
+    {
+      "fingerprint": "3f04ac2c84bf82a89a7e2276328eaff2",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d6358dc626eecc8b361d7444e99383ec",
