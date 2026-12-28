@@ -17,8 +17,8 @@ Feature: The card of a pull request says why the last merge was not applied
       | Alondra handing it back: "its checks failed" | English | Your last merge of #7 was not applied: its checks failed                                   |
       | new commits                               | Spanish  | Tu último merge de la #7 no se aplicó: su rama recibió commits nuevos                       |
       | a new base                                | Spanish  | Tu último merge de la #7 no se aplicó: cambió la rama en la que entra                       |
-      | its node delivering it again              | Spanish  | Tu último merge de la #7 no se aplicó: su nodo la entregó de nuevo antes de fusionarla      |
-      | its task going back to work               | Spanish  | Tu último merge de la #7 no se aplicó: su tarea volvió al trabajo antes de fusionarla       |
+      | its node delivering it again              | Spanish  | Tu último merge de la #7 no se aplicó: su nodo la entregó de nuevo antes del merge          |
+      | its task going back to work               | Spanish  | Tu último merge de la #7 no se aplicó: su tarea volvió al trabajo antes del merge           |
 
   @unit
   Scenario: A card whose pull request had no merge taken away has no such line
