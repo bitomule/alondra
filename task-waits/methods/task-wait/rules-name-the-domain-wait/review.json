@@ -1,0 +1,67 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "2ab655d1829af6a475a7d840aae96e5c",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "code",
+          "id": "crates/domain-rules/src/post_merge_wait_tests.rs",
+          "digest": "1a0a455527389f49cf23b2e2e20744e4"
+        },
+        {
+          "role": "code",
+          "id": "crates/engine-sdk/src/auto_launch/tests.rs",
+          "digest": "39858057c75ed0aaac4fc5a47f2fe066"
+        },
+        {
+          "role": "code",
+          "id": "crates/engine-sdk/src/engine_assembly.rs",
+          "digest": "5b359d3fe2538c9333f2dc3bfd5a446e"
+        },
+        {
+          "role": "code",
+          "id": "crates/scenarios/cases/a-node-waiting-on-a-cancelled-task-is-told-and-goes-on/scenario.toml",
+          "digest": "6eae50e2272f93543abfd8bb237a873d"
+        },
+        {
+          "role": "code",
+          "id": "plugin-orchestrator/skills/alondra-orchestrator/SKILL.md#Orchestrator with Alondra > Requests and tasks",
+          "digest": "4b3e59e819706c4ce3c8d91a8cb9cc31"
+        },
+        {
+          "role": "code",
+          "id": "plugin/evals/wait-ends-silently/graders/silent.md#implements: task-waits/task-wait/rules-name-the-domain-wait",
+          "digest": "2c2b71489e0599c75e1ceb16ee1db7cc"
+        },
+        {
+          "role": "code",
+          "id": "plugin/evals/wait-ends-silently/prompt.md#implements: task-waits/task-wait/rules-name-the-domain-wait",
+          "digest": "8d0cad24e0213f7bd130a6701b22e4df"
+        },
+        {
+          "role": "code",
+          "id": "plugin/skills/alondra/SKILL.md#Alondra > Waiting for another task",
+          "digest": "11ad30818fc533adb8576359a647bae9"
+        },
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "c98131bd0e5d2a3bea32638c8798215b"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "ee86152b91bf1fbed16f2140b403bdd3"
+        },
+        {
+          "role": "method",
+          "id": "review",
+          "digest": "acac82d068cfb51b3e6329a315acdc1d"
+        }
+      ]
+    }
+  ]
+}
