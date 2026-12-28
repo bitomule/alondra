@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "8a80a568e60200c97bb8ea0c0b57a6f4",
+      "fingerprint": "e92e2894c7058a2b46ea828b792aea71",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "child",
           "id": "spec-cli/declared-format/record-on-a-checkout-of-format-1",
-          "digest": "d8eb5669acf1436d28867477a14a59421118219a057acdf57b5b55ce98554077"
+          "digest": "5c48aef48e7eccd002a4b41dcd6d2c45b3c65d2b03457321d7656631bd8c1043"
         },
         {
           "role": "child",
@@ -27,6 +27,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "8a80a568e60200c97bb8ea0c0b57a6f4",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "67f2a8ea27d5e806906c61c3523b5064",
