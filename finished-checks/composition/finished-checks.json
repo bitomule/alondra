@@ -1,0 +1,82 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "bcb60478b2ea21dfa19286e8318eaf77",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "finished-checks/finished-checks/each-finish-told-once",
+          "digest": "bb7d4ca0d9631fa3b4ef04f7caa2a6d9ab808ee8f6b62d8f79144ed9708bcfcc"
+        },
+        {
+          "role": "child",
+          "id": "finished-checks/finished-checks/failed-checks-wake-the-node",
+          "digest": "3c1205f32a6481600f671b3737bc94759211183c25e442f9241eed7a12b55ee3"
+        },
+        {
+          "role": "child",
+          "id": "finished-checks/finished-checks/kept-while-busy-or-waiting",
+          "digest": "57827efa0b2ff6f5affec686df32fef2590018c9e0e578d062bd709910a09fd1"
+        },
+        {
+          "role": "child",
+          "id": "finished-checks/finished-checks/old-news-is-dropped",
+          "digest": "295f9411bdba5ac8a2a0e379023464a205e14bb9e2b6a3dff0efadf00ced722a"
+        },
+        {
+          "role": "child",
+          "id": "finished-checks/finished-checks/optional-failure-delivers",
+          "digest": "e1f8f697780dea3eb8c23601f70d0bb7f6a1cb21b8fa3e39fdbd928d5666a86d"
+        },
+        {
+          "role": "child",
+          "id": "finished-checks/finished-checks/passed-checks-wake-the-node",
+          "digest": "4a792d54c4038f85e4308c0e519025f553aaa34cb36f011d9f1d847c859c8689"
+        },
+        {
+          "role": "child",
+          "id": "finished-checks/finished-checks/restart-neither-loses-nor-repeats",
+          "digest": "b10e5d089c887b667282088961e27eb20ab4fa151efcceff10511296960a3be6"
+        },
+        {
+          "role": "child",
+          "id": "finished-checks/finished-checks/row-says-the-failure",
+          "digest": "8b5ac23eaaa9fdbe13244632239005a95a091b20c642f7abf95a858ab28e9608"
+        },
+        {
+          "role": "child",
+          "id": "finished-checks/finished-checks/row-stops-saying-it",
+          "digest": "e1b74f90b3d4159fe0741507aaec14f220daf365c5d5af31add22111973ac5e6"
+        },
+        {
+          "role": "child",
+          "id": "finished-checks/finished-checks/sent-back-carries-the-failure",
+          "digest": "83395505c7fac38f60263ba708063ca2895bfcacc2bef4b1a11f2dd5fd9ee9f0"
+        },
+        {
+          "role": "child",
+          "id": "finished-checks/finished-checks/several-pull-requests-one-turn",
+          "digest": "b1b28fee17277c5b4e7b810d8d2938b0126e23168d949ba89f93e0294efab4b7"
+        },
+        {
+          "role": "child",
+          "id": "finished-checks/finished-checks/told-after-the-running-turn",
+          "digest": "9c9231d4dd697e9c8a570016666ed1f5ccc0d1598331e5b3d7f2f88d6e8b8da6"
+        },
+        {
+          "role": "child",
+          "id": "finished-checks/finished-checks/validation-wakes-nobody",
+          "digest": "a3955eda44054163df5b9cd9f98125a13d48b46799944210a311533b74e92565"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
