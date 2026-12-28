@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "d90446caa953928343d272eda6b4aeb3",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "code",
+          "id": "crates/domain-model/src/checks/spec_rules.rs",
+          "digest": "384d2c0e809e36a69bfe3166ca11ee82"
+        },
+        {
+          "role": "code",
+          "id": "crates/domain-rules/src/rules/spec_rules.rs",
+          "digest": "cf64d821bb1cc35cf75370a77f10b47f"
+        },
+        {
+          "role": "code",
+          "id": "plugin-orchestrator/skills/alondra-orchestrator/SKILL.md#Orchestrator with Alondra > The user's decisions",
+          "digest": "c65db151ba3a706dbabd32a49de40962"
+        },
+        {
+          "role": "code",
+          "id": "plugin/skills/alondra/SKILL.md#Alondra > The tools",
+          "digest": "6a227966ef616e358811ee6080bf0b5d"
+        },
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "ceecab0ff45461283e095253e924cc1c"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "09b365774062e799157f7a2203987449"
+        },
+        {
+          "role": "method",
+          "id": "review",
+          "digest": "acac82d068cfb51b3e6329a315acdc1d"
+        }
+      ]
+    }
+  ]
+}
