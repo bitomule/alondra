@@ -88,6 +88,8 @@ async fn a_new_worktree_shares_its_files_with_the_closest_open_one() {
         let far = fixture.open("far");
         std::fs::write(far.join("big.bin"), bytes(1, 4 * MB)).unwrap();
         publish(&far);
+        // Git lists them by name: one that is far comes before the closest and another after it.
+        fixture.open("other-far");
         let near = fixture.open("near");
         std::fs::write(near.join("big.bin"), bytes(2, 4 * MB)).unwrap();
         publish(&near);
