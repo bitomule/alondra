@@ -1,3 +1,4 @@
+// implements: command-runs/run-and-wake
 //! A task of a project whose specs Probata reads (`SANDBOX` opt-in `probata`): the author's plan
 //! carries its specs, the implementer runs the tests, the validator records them, is refused its
 //! delivery while a rule waits for a person, asks the user, and delivers. `JOURNEY_CASES` leaves
@@ -220,6 +221,11 @@ fn asked(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User, (au
     wait(report, "their results are in `origin`, outside every branch", || {
         let held = ledger(fakes).unwrap_or_default();
         Ok((held.contains("part/unit.json").then_some(()), held))
+    })?;
+    wait(report, "it is told they ended, by the name of the tool it called", || {
+        let inputs = fakes.received(&implementer.short)?;
+        let told = inputs.iter().any(|input| input.text.contains("`spec_run`: exit 0"));
+        Ok((told.then_some(()), format!("{:?}", inputs.last().map(|input| &input.text))))
     })?;
     report.step("the worktree has nothing to commit", || {
         let status = crate::fake::git(&implementer.cwd, &["status", "--porcelain"])?;

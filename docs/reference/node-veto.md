@@ -6,9 +6,14 @@ What Alondra refuses to the sessions it runs, whatever their permission mode say
 <!-- section: node-veto.refusals-overview explains: node-veto.refusals, decision:the-node-veto-runs-in-the-host -->
 
 A task's agent, its subagents and the orchestrator run as the user on the Mac, and the auto mode
-approves most of their tool calls without asking. Five kinds of call are refused anyway, each with
-a text that says what to do instead. The CLI commands `alondra answer`, `send`, `device` and
-`orchestrator` act as the user, so a node uses its Alondra tools instead. `sqlite3` on Alondra's
+approves most of their tool calls without asking. Six kinds of call are refused anyway, each with
+a text that says what to do instead. The installed `alondra` and `alondra-spec` are for people: an
+agent uses its Alondra tools, and the refusal names them. It is refused by name or by path, behind
+another program (`env`, `timeout`, `sh -c`), inside another command and in a command handed to Alondra
+with `run_command`. The program built in the worktree (`bazel-bin`, `bazel-out`) and the sandbox's
+(`.scratch`, `$SANDBOX_DIR`) run, since an agent that changes Alondra has to try it, and so does a
+command that only names Alondra, such as a commit message or a search. The commands `alondra answer`,
+`send`, `device` and `orchestrator` act as the user, so no build of the program runs them for an agent. `sqlite3` on Alondra's
 databases must be read-only, because writing to them skips the rules the daemon keeps its tasks and
 cards consistent with. The user's signing key is out of reach of every tool. Other apps' data in
 `~/Library/Containers` and `~/Library/Group Containers`, and walks of the whole disk or home folder,

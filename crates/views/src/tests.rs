@@ -10999,8 +10999,6 @@ fn working_rows_fixture() -> (DomainState, LiveSnapshot) {
             last_message: Some("The checks passed. I am reviewing the diff.".into()),
             last_message_at: Some("2026-09-30T09:31:00Z".into()), ..Default::default() };
         if id == "reported" {
-            node.reported_wait = Some(LiveReportedWait { what: "the deployment".into(), progress: Some("2 of 3".into()),
-                detail: Some("Waiting for acknowledgement".into()), since: "2026-09-30T09:42:00Z".into() });
             node.tool = Some("deploy".into());
         } else if id == "command" {
             node.tool = Some("bazel test //crates/...".into());
@@ -11028,16 +11026,6 @@ fn task_working_rows_match_goldens() {
         (Client::Tui, Lang::En, "task-working-rows-tui.json", include_str!("../../../fixtures/views/cards/task-working-rows-tui.json")),
         (Client::Tui, Lang::Es, "task-working-rows-tui-es.json", include_str!("../../../fixtures/views/cards/task-working-rows-tui-es.json")),
     ] {
-        let mut live = live.clone();
-        let wait = live.nodes.iter_mut().find_map(|node| node.reported_wait.as_mut()).unwrap();
-        if lang == Lang::Es {
-            wait.what = "la confirmación del despliegue".into();
-            wait.progress = Some("2 de 3".into());
-            wait.detail = Some("Esperando al servidor".into());
-        } else {
-            wait.what = "deployment confirmation".into();
-            wait.detail = Some("Waiting for the server".into());
-        }
         assert_golden(filename, &render(&state, &live, client, lang, "tasks", "2026-09-30T10:00:00Z"), expected);
     }
 }

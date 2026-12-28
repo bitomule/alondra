@@ -1,5 +1,5 @@
 //! What the server reads of the live view the engine keeps beside the domain: its nodes, what each
-//! node's host reported, the context each task used and the wait a node reported.
+//! node's host reported and the context each task used.
 use alondra_core::{BackgroundItem, Millis, Node};
 use alondra_view_model::RunOutcome;
 use serde::Deserialize;
@@ -108,40 +108,6 @@ impl Used {
     pub fn percent(&self) -> Option<f64> {
         self.window.map(|window| self.tokens as f64 * 100.0 / window as f64)
     }
-}
-
-#[derive(Debug, Deserialize)]
-pub struct WaitReport {
-    pub what: String,
-    pub detail: Option<String>,
-    pub progress: Option<String>,
-    pub since_ms: Millis,
-    pid: Option<i32>,
-}
-
-/// A report is display text, never an input to admission or lifecycle decisions.
-pub fn read_wait_file(path: &std::path::Path) -> Option<WaitReport> {
-    use std::io::Read;
-    use std::os::unix::fs::OpenOptionsExt;
-    let file = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW).open(path).ok()?;
-    let metadata = file.metadata().ok()?;
-    if !metadata.is_file() || metadata.len() > 4096 { return None; }
-    let mut bytes = Vec::new();
-    file.take(4097).read_to_end(&mut bytes).ok()?;
-    if bytes.len() > 4096 { return None; }
-    let mut report: WaitReport = serde_json::from_slice(&bytes).ok()?;
-    if let Some(pid) = report.pid {
-        if pid <= 0 { return None; }
-        if unsafe { libc::kill(pid, 0) } != 0 && std::io::Error::last_os_error().raw_os_error() != Some(libc::EPERM) { return None; }
-    }
-    fn single_line(text: &str, limit: usize) -> String {
-        text.chars().map(|c| if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') { ' ' } else { c }).take(limit).collect::<String>().trim().into()
-    }
-    report.what = single_line(&report.what, 60);
-    if report.what.is_empty() { return None; }
-    report.progress = report.progress.map(|text| single_line(&text, 40)).filter(|text| !text.is_empty());
-    report.detail = report.detail.map(|text| single_line(&text, 120)).filter(|text| !text.is_empty());
-    Some(report)
 }
 
 /// How many agents a workflow has started, by the transcripts it wrote; none when its folder

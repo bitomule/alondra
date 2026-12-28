@@ -155,7 +155,6 @@ export function antigravityEnvironment(config: HostConfiguration, temporary: str
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(config.env)) if (typeof value === 'string') env[key] = value;
   for (const key of CREDENTIAL_ENVIRONMENT) delete env[key];
-  if (config.stateDirectory) env.ALONDRA_WAIT_FILE = join(config.stateDirectory, 'wait.json');
   env.AGY_CLI_DISABLE_AUTO_UPDATE = '1';
   env.TMPDIR = temporary;
   const folder = absolutePath(settings.account_folder);

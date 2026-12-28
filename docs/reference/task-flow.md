@@ -59,7 +59,7 @@ so the two never disagree: what the spec engine finds not valid there, the same 
 alondra spec validate shows. The question is the same for any branch, does this commit pass every
 spec, so Alondra never compares the ledger with the base. A result the ledger holds valid counts
 whoever recorded it: a validator of this task, another task, or alondra spec run and
-alondra spec record outside any round. A ledger file no check explains blocks nothing.
+probata judge outside any round. A ledger file no check explains blocks nothing.
 
 In a task without stages the agent that validates is the one that did the work, so it is told
 to fix what blocks the delivery and go on, with no new agent. That includes work it had to change
@@ -215,8 +215,8 @@ stops while its delivery already waits for the user leaves that delivery card as
 <!-- section: task-flow.task-wait-overview explains: task-flow.task-wait, decision:a-wait-always-has-something-that-ends-it -->
 
 A task waits for another only through what the domain records: its dependencies, which the
-orchestrator sets and its node adds to with wait_for_tasks. What a node writes, in a message or with
-report-wait, never holds or ends a wait.
+orchestrator sets and its node adds to with wait_for_tasks. What a node writes in a message never holds
+or ends a wait.
 
 Whatever ends the wait, the node of a task that already started is told in the same step. When
 the other task is done, the node gets its final result and its merged pull request. When it is

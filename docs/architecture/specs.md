@@ -370,7 +370,6 @@ alondra spec validate [--json] [--junit <file>] [--why] [--base <commit>]   0 cl
 alondra spec replay <from>..<to> | --merge <ours> <theirs> [--json]
 alondra spec lint [--json] [--max-owned-files <n>] [--max-document-lines <n>] [--max-shared-inputs <n>]   0 read, 1 a line cited, 2 unreadable
 alondra spec run [<component> [--suite <id>]] [--commit]  0 recorded, 1 a suite failed, 2 not runnable
-alondra spec record <subject> --kind adequate|judged|reference --verdict met|unmet [--evidence <file>]...
 alondra spec list
 alondra spec packet <component>
 alondra spec merge-ledger <common> <ours> <theirs> <path>  0 joined into <ours>, 1 a side cannot be read
@@ -382,7 +381,9 @@ In a project Probata reads, `validate` also lists each file changed since the ch
 `uncovered`. The delivery reads a commit with the same function (`crates/spec-cli/src/changed_files.rs`),
 so the command, continuous integration and the delivery name the same files.
 
-`validate` never runs a command, starts an agent or writes a file.
+`validate` never runs a command, starts an agent or writes a file. No command records a judgment: an
+agent Alondra runs records it with `record_validation`, and in a project Probata reads anyone else does
+with `probata judge`.
 
 ### Why a validation is stale, and what each change re-opens
 
@@ -455,9 +456,9 @@ project can give each test target one suite.
 or changed as it was. When the branch's upstream is the branch of the same name on a remote, it
 pushes that commit there; with any other upstream, or none, the commit stays local.
 
-`run` and `record` write a ledger entry to a new file that then takes the place of the old one,
+`run` and `record_validation` write a ledger entry to a new file that then takes the place of the old one,
 and never through a link: when a folder on the way or the entry itself is a link, nothing is
-written and the command ends with 2 and `path_outside_repository`. A listed file that leaves the
+written: the command ends with 2 and the tool answers so, both with `path_outside_repository`. A listed file that leaves the
 checkout through a link is not read.
 
 The command asks git for the files it tracks and the new ones it does not ignore, which is what a
@@ -653,7 +654,7 @@ scenario has no test and is no judgment, and `spec_change_pending` while a chang
 ### The validator
 
 A new execution in the validator's role starts from what Alondra writes for it: the round's commit
-and items, and the `spec-validation` skill. It runs each suite (`alondra spec run`), judges each
+and items, and the `spec-validation` skill. It runs the suites (`spec_run`), judges each
 judgment and records each result with `record_validation`, which also writes the ledger entry of
 each judgment into the validator's checkout: subject, check
 (`suite`, `adequate`, `judged`, `reference`), verdict (`met`, `unmet`, `incomplete`), the end of a
@@ -696,13 +697,13 @@ specs is enough to open its own round, whatever a delivery read before:
 | `validation_required` | the implementer delivers while the engine lists something |
 | `specs_differ` | a spec, boundary or decision differs from what the user approved, or no pull request of the task carries an approved one |
 | `files_without_spec` | the pull request changes a file no component's boundary names and no `ignore` pattern of `alondra.toml` matches: any task of a project with specs, with or without stages |
-| `validation_pending` | `alondra spec validate` is not clean on the delivered commit |
+| `validation_pending` | `spec_validate` still lists something on the delivered commit |
 | `changed_after_validation` | anything but the specs' ledger and the done-check's ledger (`.musts/ledger/`) changed after the round's commit |
 | `worktree_unreadable` | git cannot read the worktree, or not in time |
 
 A delivery answers for the ledger of its commit: every check holds a valid result there, whoever
 recorded it (a validator of this task, another task, the original of a continuation, or
-`alondra spec run` and `alondra spec record` outside any round). The ledger is never compared with
+`alondra spec run` and `probata judge` outside any round). The ledger is never compared with
 the base, and a ledger file no check explains blocks nothing. So a spec changed without approval is
 caught (`specs_differ`), and a test weakened after its judgment too: its `adequate` fingerprint
 changes, so the delivery is `validation_pending` until a validator judges it again. A result written

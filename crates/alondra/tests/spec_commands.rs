@@ -9,7 +9,7 @@ use std::path::Path;
 use alondra_cli::args::{Cmd, parse};
 use alondra_cli::doctor::system::Real;
 use alondra_cli::doctor::{Env, Fix, Selection, Status, diagnose, ledger_driver_check};
-use alondra_spec_cli::{LedgerJudgment, RecordKind, RecordVerdict, record_at, run_in, standalone_in};
+use alondra_spec_cli::{LedgerJudgment, RecordKind, RecordVerdict, record_at, record_in, run_in, standalone_in};
 
 const SETTINGS: &str = "format = 1\n\n[specs]\nenabled = true\n";
 
@@ -102,6 +102,17 @@ fn inside(root: &Path, words: &[&str]) -> (i32, String) {
     (code, String::from_utf8(out).unwrap())
 }
 
+fn judgment(subject: &str, kind: RecordKind) -> LedgerJudgment {
+    LedgerJudgment { subject: subject.to_owned(), kind, verdict: RecordVerdict::Met, evidence: vec![], reasoning: None, nearest_wrong: None }
+}
+
+/// What `record_validation` writes of a judgment: whether the ledger got it, and what it says.
+fn recorded(root: &Path, judgment: &LedgerJudgment) -> (bool, String) {
+    let mut out = vec![];
+    let written = record_at(root, judgment, &mut out).unwrap();
+    (written, String::from_utf8(out).unwrap())
+}
+
 fn assert_same(root: &Path, code: i32) {
     let (alone, inside) = (alone(root, &["validate"]), inside(root, &["validate"]));
     assert_eq!(alone.0, code, "{}", alone.1);
@@ -115,7 +126,7 @@ fn both_commands_print_the_same_report_and_end_with_the_same_code_when_everythin
     let root = repository(&boundary(""));
     assert_eq!(alone(&root, &["run", "billing"]).0, 0);
     for scenario in ["billing.refunds/full", "billing.refunds/alone"] {
-        assert_eq!(alone(&root, &["record", scenario, "--kind", "adequate", "--verdict", "met"]).0, 0);
+        assert!(record_in(&root, paths(&root), &judgment(scenario, RecordKind::Adequate), &mut vec![]).unwrap());
     }
 
     assert_same(&root, 0);
@@ -394,6 +405,18 @@ fn read_by_format_1(root: &Path) -> Vec<(String, alondra_spec_format_1_reader::R
         .collect()
 }
 
+// spec: spec-cli/same-commands/neither-program-records-a-judgment [unit]
+#[test]
+fn the_standalone_program_records_no_judgment() {
+    let clone = clone_with_a_judgment();
+
+    let (code, out) = spec_binary(&clone, &["record", REVIEWED, "--kind", "judged", "--verdict", "met"], &inherited_path());
+
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("unrecognized subcommand 'record'"), "{out}");
+    assert!(!clone.join("specs/ledger").exists());
+}
+
 // spec: spec-cli/declared-format/run-on-a-checkout-of-format-1 [unit]
 #[test]
 fn a_suite_run_on_a_branch_made_before_format_2_writes_format_1() {
@@ -415,9 +438,9 @@ fn a_suite_run_on_a_branch_made_before_format_2_writes_format_1() {
 fn a_judgment_recorded_on_a_branch_made_before_format_2_writes_one_table() {
     let root = checkout_of_format_1();
 
-    let (code, out) = alone(&root, &["record", "billing.refunds/full", "--kind", "adequate", "--verdict", "met"]);
+    let (written, out) = recorded(&root, &judgment("billing.refunds/full", RecordKind::Adequate));
 
-    assert_eq!(code, 0, "{out}");
+    assert!(written, "{out}");
     let entry = std::fs::read_to_string(root.join("specs/ledger/billing/scenarios/billing.refunds/full.toml")).unwrap();
     assert_eq!(entry.matches("[adequate]").count(), 1, "{entry}");
     assert!(!entry.contains("[["), "{entry}");
@@ -429,7 +452,7 @@ fn a_judgment_recorded_on_a_branch_made_before_format_2_writes_one_table() {
 }
 
 #[test]
-fn a_judgment_recorded_as_record_validation_does_keeps_the_entry_that_holds_both_kinds_readable() {
+fn a_recorded_judgment_keeps_the_entry_that_holds_both_kinds_readable() {
     let held = |kind: &str| ['a', 'b', 'c'].map(|digit| format!("[[{kind}]]\ninputs = \"{}\"\nverdict = \"met\"\n", fingerprint(digit))).join("\n");
     let path = "specs/ledger/billing/scenarios/billing.refunds/full.toml";
     for (settings, adequate) in [(SETTINGS.to_owned(), 0), (SETTINGS.replace("format = 1", "format = 2"), 4)] {
@@ -437,12 +460,10 @@ fn a_judgment_recorded_as_record_validation_does_keeps_the_entry_that_holds_both
         std::fs::write(root.join("alondra.toml"), settings).unwrap();
         std::fs::create_dir_all(root.join(path).parent().unwrap()).unwrap();
         std::fs::write(root.join(path), format!("{}\n{}", held("adequate"), held("judged"))).unwrap();
-        let judgment = LedgerJudgment { subject: "billing.refunds/full".to_owned(), kind: RecordKind::Adequate, verdict: RecordVerdict::Met, evidence: Vec::new(), reasoning: None, nearest_wrong: None };
-        let mut out = Vec::new();
 
-        let written = record_at(&root, &judgment, &mut out).unwrap();
+        let (written, out) = recorded(&root, &judgment("billing.refunds/full", RecordKind::Adequate));
 
-        assert!(written, "{}", String::from_utf8_lossy(&out));
+        assert!(written, "{out}");
         let entry = std::fs::read_to_string(root.join(path)).unwrap();
         assert!(entry.ends_with(&held("judged")), "{entry}");
         assert_eq!(entry.matches("[[adequate]]").count(), adequate, "{entry}");
@@ -704,8 +725,8 @@ fn judged_state(folder: &Path) -> String {
     item["state"].as_str().unwrap().to_owned()
 }
 
-fn record_judgment(folder: &Path, path: &str) -> (i32, String) {
-    spec_binary(folder, &["record", REVIEWED, "--kind", "judged", "--verdict", "met"], path)
+fn record_judgment(folder: &Path) -> (bool, String) {
+    recorded(folder, &judgment(REVIEWED, RecordKind::Judged))
 }
 
 fn remembered(clone: &Path) -> std::path::PathBuf {
@@ -732,9 +753,9 @@ fn a_file_git_holds_unchanged_takes_the_remembered_digest_without_being_read() {
     git(&clone, &["worktree", "add", "--quiet", &linked.display().to_string()]);
     remember(&clone, &object_of(&linked, BIG), b"other bytes\n");
 
-    let (code, out) = record_judgment(&linked, &inherited_path());
+    let (written, out) = record_judgment(&linked);
 
-    assert_eq!(code, 0, "{out}");
+    assert!(written, "{out}");
     assert_eq!(judged_state(&linked), "valid");
     std::fs::remove_file(remembered(&clone)).unwrap();
     assert_eq!(judged_state(&linked), "stale");
@@ -747,9 +768,9 @@ fn a_file_changed_since_git_stored_it_is_read_from_the_disk() {
     remember(&clone, &object_of(&clone, BIG), b"other bytes\n");
     std::fs::write(clone.join(BIG), "changed bytes\n").unwrap();
 
-    let (code, out) = record_judgment(&clone, &inherited_path());
+    let (written, out) = record_judgment(&clone);
 
-    assert_eq!(code, 0, "{out}");
+    assert!(written, "{out}");
     std::fs::remove_file(remembered(&clone)).unwrap();
     let (code, out) = spec_binary(&clone, &["validate"], &inherited_path());
     assert_eq!(code, 0, "{out}");
@@ -772,11 +793,23 @@ fn a_command_remembers_the_digest_of_each_unchanged_file_it_hashed() {
 fn recording_a_verdict_needs_no_bazel_on_path() {
     let clone = clone_with_a_judgment();
 
-    let (code, out) = record_judgment(&clone, "/usr/bin:/bin");
+    let ended = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "records_the_judgment_of_the_clone_it_is_given", "--nocapture"])
+        .env("PATH", "/usr/bin:/bin").env(RECORD_IN, &*clone).output().unwrap();
 
-    assert_eq!(code, 0, "{out}");
-    let entry = out.lines().find(|line| line.starts_with("specs/ledger/")).unwrap_or_else(|| panic!("{out}"));
-    assert!(clone.join(entry).is_file(), "{out}");
+    assert!(ended.status.success(), "{ended:?}");
+    assert!(clone.join("specs/ledger/review/scenarios/review.code/read.toml").is_file(), "{ended:?}");
+    assert_eq!(judged_state(&clone), "valid");
+}
+
+const RECORD_IN: &str = "ALONDRA_SPEC_COMMANDS_TEST_RECORD_IN";
+
+/// The process `recording_a_verdict_needs_no_bazel_on_path` starts, whose PATH it chooses.
+#[test]
+fn records_the_judgment_of_the_clone_it_is_given() {
+    let Some(clone) = std::env::var_os(RECORD_IN) else { return };
+    let (written, out) = record_judgment(Path::new(&clone));
+    assert!(written, "{out}");
 }
 
 const PROBATA_SETTINGS: &str = "format = 1\n\n[specs]\nenabled = true\nengine = 'probata'\n";
@@ -1009,8 +1042,12 @@ fn a_failed_probata_run_is_recorded_unmet() {
     assert!(probata_items(&report).iter().any(|(kind, subject, state)| (kind.as_str(), subject.as_str(), state.as_str()) == ("test", "billing/refund-what-is-left", "unmet")), "{report}");
 }
 
-fn judge_adequacy(root: &Path, verdict: &str) -> (i32, String) {
-    inside(root, &["record", "billing/refund-what-is-left", "--kind", "adequate", "--verdict", verdict, "--reasoning", "The test refunds 12 of 12 EUR left", "--nearest-wrong", "Refunding 13 EUR"])
+fn reasoned(subject: &str, kind: RecordKind, reasoning: &str, nearest_wrong: Option<&str>) -> LedgerJudgment {
+    LedgerJudgment { reasoning: Some(reasoning.to_owned()), nearest_wrong: nearest_wrong.map(str::to_owned), ..judgment(subject, kind) }
+}
+
+fn adequacy() -> LedgerJudgment {
+    reasoned("billing/refund-what-is-left", RecordKind::Adequate, "The test refunds 12 of 12 EUR left", Some("Refunding 13 EUR"))
 }
 
 // spec: spec-cli/probata-projects/adequacy-is-answered-not-recorded [unit]
@@ -1018,15 +1055,15 @@ fn judge_adequacy(root: &Path, verdict: &str) -> (i32, String) {
 fn the_adequacy_of_a_probata_rule_is_answered_and_not_recorded() {
     let root = probata_repository("ok");
     inside(&root, &["run", "billing"]);
-    let recorded = git(&root, &["rev-parse", PROBATA_LEDGER]);
+    let ledger = git(&root, &["rev-parse", PROBATA_LEDGER]);
 
-    for (verdict, expected) in [("met", 0), ("unmet", 1)] {
-        let (code, out) = judge_adequacy(&root, verdict);
+    for (verdict, given) in [("met", RecordVerdict::Met), ("unmet", RecordVerdict::Unmet)] {
+        let (written, out) = recorded(&root, &LedgerJudgment { verdict: given, ..adequacy() });
 
-        assert_eq!(code, expected, "{out}");
+        assert!(!written, "{out}");
         assert!(out.contains(&format!("billing/refund-what-is-left {verdict}")) && out.contains("not recorded"), "{out}");
     }
-    assert_eq!(git(&root, &["rev-parse", PROBATA_LEDGER]), recorded);
+    assert_eq!(git(&root, &["rev-parse", PROBATA_LEDGER]), ledger);
     let (code, report) = probata_report(&root);
     assert_eq!((code, report["status"].as_str()), (0, Some("clean")), "{report}");
 }
@@ -1155,8 +1192,8 @@ fn repository_reviewed_by(by: &str) -> test_support::Directory {
 
 const PROBATA_REVIEW_ENTRY: &str = "billing/methods/refund-what-is-left/review.json";
 
-fn record_review(root: &Path, by: &str) -> (i32, String) {
-    inside(root, &["record", "billing/refund-what-is-left", "--kind", "judged", "--method", "review", "--by", by, "--verdict", "met", "--reasoning", "The refund screen shows what is left"])
+fn record_review(root: &Path) -> (bool, String) {
+    recorded(root, &reasoned("billing/refund-what-is-left [review]", RecordKind::Judged, "The refund screen shows what is left", None))
 }
 
 // spec: spec-cli/probata-projects/record-composition-cleans-the-parent [unit]
@@ -1168,9 +1205,9 @@ fn recording_the_composition_of_a_probata_parent_rule_cleans_it() {
     let (_, report) = probata_report(&root);
     assert_eq!(probata_items(&report), [("composition".to_owned(), "billing/refunds".to_owned(), "missing".to_owned())], "{report}");
 
-    let (code, out) = inside(&root, &["record", "billing/refunds", "--kind", "composition", "--verdict", "met", "--reasoning", "Both refunds together cover what was paid", "--nearest-wrong", "Refunding twice"]);
+    let (written, out) = recorded(&root, &reasoned("billing/refunds", RecordKind::Composition, "Both refunds together cover what was paid", Some("Refunding twice")));
 
-    assert_eq!(code, 0, "{out}");
+    assert!(written, "{out}");
     assert_eq!(verdict(&root, "billing/composition/refunds.json"), "met");
     let (code, report) = probata_report(&root);
     assert_eq!((code, report["status"].as_str()), (0, Some("clean")), "{report}");
@@ -1187,15 +1224,11 @@ fn a_validation_call_writes_a_probata_judgment_and_composition_that_validate_sto
     assert_eq!(code, 0, "{out}");
     let (_, report) = probata_report(&root);
     assert_eq!(probata_items(&report).len(), 2, "{report}");
-    let judged = |subject: &str, kind, nearest_wrong: Option<&str>| LedgerJudgment {
-        subject: subject.to_owned(), kind, verdict: RecordVerdict::Met, evidence: vec![],
-        reasoning: Some("Both refunds cover what was paid".to_owned()), nearest_wrong: nearest_wrong.map(str::to_owned),
-    };
+    let judged = |subject: &str, kind, nearest_wrong: Option<&str>| reasoned(subject, kind, "Both refunds cover what was paid", nearest_wrong);
 
     for judgment in [judged("billing/refund-what-is-left [review]", RecordKind::Judged, None), judged("billing/refunds", RecordKind::Composition, Some("Refunding twice"))] {
-        let mut out = vec![];
-        let written = record_at(&root, &judgment, &mut out).unwrap();
-        assert!(written, "{}: {}", judgment.subject, String::from_utf8_lossy(&out));
+        let (written, out) = recorded(&root, &judgment);
+        assert!(written, "{}: {out}", judgment.subject);
     }
 
     assert_eq!(verdict(&root, PROBATA_REVIEW_ENTRY), "met");
@@ -1206,69 +1239,30 @@ fn a_validation_call_writes_a_probata_judgment_and_composition_that_validate_sto
 
 // spec: spec-cli/probata-projects/record-a-judged-method [unit]
 #[test]
-fn recording_the_judgment_of_a_method_an_agent_or_a_person_judges() {
-    for by in ["agent", "person"] {
-        let root = repository_reviewed_by(by);
-        let (code, out) = inside(&root, &["run", "billing"]);
-        assert_eq!(code, 0, "{by}: {out}");
-        let (_, report) = probata_report(&root);
-        assert_eq!(probata_items(&report), [("judgment".to_owned(), "billing/refund-what-is-left".to_owned(), "missing".to_owned())], "{by}: {report}");
-
-        let (code, out) = record_review(&root, by);
-
-        assert_eq!(code, 0, "{by}: {out}");
-        assert_eq!(verdict(&root, PROBATA_REVIEW_ENTRY), "met", "{by}");
-        let (code, report) = probata_report(&root);
-        assert_eq!((code, report["status"].as_str()), (0, Some("clean")), "{by}: {report}");
-    }
-}
-
-// spec: spec-cli/probata-projects/record-keeps-the-model [unit]
-#[test]
-fn recording_a_judgment_keeps_the_model_and_another_model_reopens_nothing() {
+fn recording_the_judgment_of_a_method_an_agent_judges() {
     let root = repository_reviewed_by("agent");
     let (code, out) = inside(&root, &["run", "billing"]);
     assert_eq!(code, 0, "{out}");
-    let recorded_with = |model: &str| {
-        let mut command = vec!["record", "billing/refund-what-is-left", "--kind", "judged", "--method", "review", "--by", "agent", "--verdict", "met", "--reasoning", "The refund screen shows what is left"];
-        command.extend(["--model", model]);
-        inside(&root, &command)
-    };
+    let (_, report) = probata_report(&root);
+    assert_eq!(probata_items(&report), [("judgment".to_owned(), "billing/refund-what-is-left".to_owned(), "missing".to_owned())], "{report}");
 
-    let (code, out) = recorded_with("model-a");
+    let (written, out) = record_review(&root);
 
-    assert_eq!(code, 0, "{out}");
-    let entry: serde_json::Value = serde_json::from_str(&git(&root, &["show", &format!("{PROBATA_LEDGER}:{PROBATA_REVIEW_ENTRY}")])).unwrap();
-    assert_eq!(entry["entries"][0]["model"], "model-a");
-    let (code, out) = recorded_with("model-b");
-    assert_eq!(code, 0, "{out}");
-    let entry: serde_json::Value = serde_json::from_str(&git(&root, &["show", &format!("{PROBATA_LEDGER}:{PROBATA_REVIEW_ENTRY}")])).unwrap();
-    assert_eq!(entry["entries"].as_array().unwrap().len(), 1, "{entry}");
+    assert!(written, "{out}");
+    assert_eq!(verdict(&root, PROBATA_REVIEW_ENTRY), "met");
     let (code, report) = probata_report(&root);
     assert_eq!((code, report["status"].as_str()), (0, Some("clean")), "{report}");
 }
 
 // spec: spec-cli/probata-projects/record-refuses-the-wrong-judge [unit]
 #[test]
-fn recording_a_judged_method_with_another_judge_is_refused() {
-    let root = repository_reviewed_by("agent");
+fn an_agents_judgment_of_a_method_a_person_judges_is_not_written() {
+    let root = repository_reviewed_by("person");
 
-    let (code, out) = record_review(&root, "person");
+    let (written, out) = record_review(&root);
 
-    assert_eq!(code, 2, "{out}");
-    assert!(out.contains("judged by agent") && out.contains("--by agent"), "{out}");
-    assert!(probata_ledger(&root).is_empty(), "{out}");
-}
-
-// spec: spec-cli/probata-projects/record-refuses-hand-written-evidence [unit]
-#[test]
-fn recording_with_evidence_given_by_hand_is_refused_on_a_probata_project() {
-    let root = probata_repository("ok");
-
-    let (code, out) = inside(&root, &["record", "billing/refund-what-is-left", "--kind", "adequate", "--verdict", "met", "--reasoning", "The test refunds 12 of 12 EUR left", "--nearest-wrong", "Refunding 13 EUR", "--evidence", "tests/refund_test.rs"]);
-
-    assert_eq!(code, 2, "{out}");
-    assert!(out.contains("Probata takes the evidence") && out.contains("`Evidence:`"), "{out}");
+    assert!(!written, "{out}");
+    assert!(out.contains("judged by person"), "{out}");
     assert!(probata_ledger(&root).is_empty(), "{out}");
 }
 
@@ -1494,16 +1488,22 @@ fn an_exempt_file_that_carries_a_mark_is_refused() {
 
 // spec: spec-cli/exempt-marks/run-and-record-refuse-too [unit]
 #[test]
-fn a_command_that_writes_the_ledger_refuses_an_exempt_mark_too() {
-    let commands: [&[&str]; 2] = [&["run", "billing"], &["record", "billing/refund-what-is-left", "--kind", "adequate", "--verdict", "met", "--reasoning", "Read", "--nearest-wrong", "None"]];
-    for words in commands {
+fn what_writes_the_ledger_refuses_an_exempt_mark_too() {
+    let writers: [fn(&Path) -> (bool, String); 2] = [
+        |root| {
+            let (code, out) = inside(root, &["run", "billing"]);
+            (code != 2, out)
+        },
+        |root| recorded(root, &adequacy()),
+    ];
+    for writer in writers {
         let root = probata_repository_exempting("shipping", "src/billing/legacy.rs", LEGACY_IMPLEMENTS);
 
-        let (code, out) = inside(&root, words);
+        let (accepted, out) = writer(&root);
 
-        assert_eq!(code, 2, "{words:?}: {out}");
-        assert!(out.contains("exempt_mark") && out.contains("src/billing/legacy.rs"), "{words:?}: {out}");
-        assert!(probata_ledger(&root).is_empty(), "{words:?}");
+        assert!(!accepted, "{out}");
+        assert!(out.contains("exempt_mark") && out.contains("src/billing/legacy.rs"), "{out}");
+        assert!(probata_ledger(&root).is_empty(), "{out}");
     }
 }
 

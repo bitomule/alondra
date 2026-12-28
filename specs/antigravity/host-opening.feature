@@ -100,7 +100,7 @@ Feature: The Antigravity host opens agy for one node
   Scenario: agy never updates itself and works in the host's private folders
     Given a node on the default Google account
     When the host builds agy's environment
-    Then "AGY_CLI_DISABLE_AUTO_UPDATE" is "1", "TMPDIR" is the host's private temporary folder and "ALONDRA_WAIT_FILE" is "wait.json" in the host's state folder
+    Then "AGY_CLI_DISABLE_AUTO_UPDATE" is "1" and "TMPDIR" is the host's private temporary folder
     And "HOME" is the one the host inherited
     And an access the host does not know fails with "native_initialization_failed"
 

@@ -1,6 +1,6 @@
 ---
 name: spec-validation
-description: How the validator of a task in stages, or the agent of a task without stages, checks the work against its specs — run the tests, read whether each one proves its rule or state machine event, judge what the spec engine lists, record the results together in Alondra with record_validation, then deliver or send the work back with end_validation. Use it when Alondra starts you as the validator of a task, or before delivering a task without stages whose specs the user approved or whose commit `alondra spec validate` lists anything on.
+description: How the validator of a task in stages, or the agent of a task without stages, checks the work against its specs — run the tests, read whether each one proves its rule or state machine event, judge what the spec engine lists, record the results together in Alondra with record_validation, then deliver or send the work back with end_validation. Use it when Alondra starts you as the validator of a task, or before delivering a task without stages whose specs the user approved or whose commit `spec_validate` lists anything on.
 ---
 
 # Validating a task against its specs
@@ -15,8 +15,8 @@ plan, a comment or the code disagrees with a spec, the spec wins.
 this guide as written; without that key, read the last section first: it replaces sections 1 to 3.
 
 Your context names the commit you validate, the approved specs and the checks listed as not
-validated on it, at most 100 of them, and how many more there are (`alondra spec validate` lists
-them all). As the validator of a task in stages that is all you get: Alondra gives you nothing
+validated on it, at most 100 of them, and how many more there are (`spec_validate`
+lists them, one component at a time with `component`). As the validator of a task in stages that is all you get: Alondra gives you nothing
 the user, the implementer or an earlier validator said, nor the plan, and `task_context` is
 refused to you. Never go looking for it: judge from the commit and the specs.
 
@@ -30,7 +30,7 @@ methods in `probata.toml`. A rule's id is its title as a slug after its parents'
 ## What you never do
 
 - Change code, tests, specs, decisions or `probata.toml`.
-- Write a ledger entry by hand. Only `alondra spec run`, `record_validation` and, for the user's
+- Write a ledger entry by hand. Only `spec_run`, `record_validation` and, for the user's
   answer, Alondra itself write it: a valid entry counts for the delivery whoever wrote it, so one
   written by hand lets unchecked work through.
 - Fix what you find while you validate. Send it back with `end_validation`: the implementer fixes
@@ -41,9 +41,8 @@ methods in `probata.toml`. A rule's id is its title as a slug after its parents'
 <!-- implements: command-runs/run-and-wake/guide-hands-waits-to-alondra -->
 <!-- implements: spec-cli/run-component/guides-run-pending-once -->
 
-`alondra spec run`, once and with no component, handed to Alondra with `run_command`
-(`["alondra", "spec", "run"]`), and end your turn: Alondra wakes you with its output when it
-ends. Never wait for it with sleep, until, tail or repeated checks. It runs every test that holds
+Call `spec_run`, once and with no component, and end your turn: Alondra wakes you with its output
+when it ends. Never wait for it with sleep, until, tail or repeated checks. It runs every test that holds
 no pass, shares the results and prints a `✓` or `✗` line for each check; nothing to run prints
 nothing. Never loop over components yourself.
 
@@ -100,8 +99,8 @@ it is recorded: record every result, met or not, before you end your turn. `verd
 file you cannot open): incomplete is never a failure and never a pass.
 
 `record_validation` writes the ledger entry of each judgment and composition into your checkout,
-in a Probata project too: never run `alondra spec record` for what you record with it. Its answer names every entry it
-could not write and why: fix that and send the call again.
+in a Probata project too: you write none yourself. Its answer names every entry it could not write
+and why: fix that and send the call again.
 
 ## 4. Look at the scope
 
@@ -112,7 +111,7 @@ finding: the specs must say it, so send the work back.
 ## Validating your own work
 
 In a task without stages you did the work and you validate it: against the specs the user
-approved, and, approved specs or not, whatever `alondra spec validate` lists on your commit (a
+approved, and, approved specs or not, whatever `spec_validate` lists on your commit (a
 judgment or a test that reads a file you changed) before your first delivery. Call
 `ready_for_validation` once your work is committed and pushed; the round opens at once on that
 commit with you as its validator, and it lists what to validate. Then follow this guide as a
@@ -128,7 +127,7 @@ never switch the branch of the main worktree. Make a worktree for each other pul
 (`git worktree add <path> <its branch>`), register it with `register_pr` (that path in `worktree`,
 its branch in `branch`) and call `ready_for_validation` with `pull_request` as
 `owner/repo#number`. Its answer names the worktree of the round: read the code and judge there, and
-run its tests there with `run_command` (`["sh", "-c", "cd <path> && alondra spec run"]`).
+run its tests there with `spec_run` and that path in `worktree`.
 `record_validation` writes each judgment from that worktree by itself. Once every check of the
 round is met, call `ready_for_validation` with the next pull request: the round ends and keeps its
 results. While something is left in it the call is refused with `validation_open`, which names
@@ -143,13 +142,13 @@ verdicts by it.
 - **Everything met**: deliver the commit you validated with `present_result` (`is_final` true, the
   PR in `targets`). The ledger is in git outside every branch, so there is nothing of it to
   commit. Mark every point of the approved plan with its evidence, citing as `scenario` evidence
-  the rules it makes true by the name `alondra spec run` prints, without the method
+  the rules it makes true by the name `spec_run` prints, without the method
   (`billing/refunds/a-part-of-the-order-comes-back`), listed by the round or not, and as `test`
   evidence the rest. In a task in stages you did not get the plan: `present_result` names the
   points that need evidence when you call it without them. Alondra checks the delivered commit
   before the user sees it: the engine reads it clean, the specs are the approved ones, every
   changed file has a spec and every check holds a valid result that reached `origin`
-  (`ledger_not_shared`: run `alondra spec run`, which shares them again; ask the user when GitHub
+  (`ledger_not_shared`: call `spec_run`, which shares them again; ask the user when GitHub
   gives no permission).
 - **Keep your worktree at that commit with nothing left to commit**: Alondra reads it there when
   you record and when you deliver (`uncommitted_work`, `commit_not_checked_out`).
@@ -168,7 +167,7 @@ verdicts by it.
 
 If the user answers your delivery with changes, end your turn: an implementer does that work. If
 the pull request receives a commit after your delivery, Alondra tells you: bring it into your
-worktree and validate again only what `alondra spec validate` lists. If that commit changed code,
+worktree and validate again only what `spec_validate` lists. If that commit changed code,
 tests or specs, do not deliver it: `end_validation` naming those files, and the implementer takes
 them. Never commit code, tests or specs yourself, before or after a delivery.
 
@@ -190,7 +189,7 @@ validated again, and `ready_for_validation` on one is refused with `nothing_to_v
 Without `engine = 'probata'`, sections 1 to 3 read so. `docs/architecture/specs.md` of the
 repository, when it has one, has the formats.
 
-- **Suites.** The same single `alondra spec run`, which prints `met` or `unmet` per suite and
+- **Suites.** The same single `spec_run`, which prints `met` or `unmet` per suite and
   skips the validated ones. Record every suite it printed in one call: `subject`
   `<component>/<suite>`, `check` `suite`, `verdict` `met` or `unmet` (`incomplete` when it could
   not run), the end of what it printed in `output`.
@@ -200,7 +199,7 @@ repository, when it has one, has the formats.
   machines, compositions or person checks.
 - **The ledger is committed.** Between the commit you validate and the commit you deliver only
   ledgers may change: the specs' (`<specs dir>/ledger/`) and the done-check's (`.musts/ledger/`).
-  Once everything is met and `alondra spec validate` is clean, commit the specs' ledger. In a
+  Once everything is met and `spec_validate` lists nothing, commit the specs' ledger. In a
   repository with a done-check (named in its `AGENTS.md` or `docs/`; with `MUSTS.yml`,
   `musts validate`), that commit leaves the checks that read the ledger pending: run them with
   `run_command` following the repository's rules, commit only the check ledger they write, and

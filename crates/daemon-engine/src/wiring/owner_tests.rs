@@ -70,38 +70,6 @@ fn the_token_counters_a_normalizer_reads_from_codex_are_measured_whatever_drives
 }
 
 #[test]
-fn a_reported_wait_without_a_pid_lasts_until_the_turn_ends() {
-    use std::sync::Arc;
-    use crate::sdk_backend::SdkBackend;
-    let (fixture, mut store, execution) = running();
-    let input = pending_input(&mut store);
-    let runtime = Arc::new(runtime(&fixture, store));
-    let root = fixture.0.join("hosts");
-    runtime.enable_sdk(SdkBackend {
-        provider: alondra_core::accounts::Provider::Claude, origin: None,
-        node: "/fixture/node".into(), node_sha256: String::new(),
-        host: "/fixture/host".into(), host_sha256: String::new(),
-        native: "/fixture/claude".into(), native_sha256: String::new(),
-        host_environment: BTreeMap::new(), native_environment: BTreeMap::new(),
-        confinement: None, state_root: root.clone(), io_timeout_seconds: 30, installed_native: false, release: crate::sdk_backend::this_release(),
-    });
-    let observe = |cursor, facts| {
-        let state = runtime.state().unwrap();
-        runtime.own(scope_of(&state), |owner| owner.stage_observation(&binding(), 1, &batch(&execution, cursor), &Normalizer::Facts(facts), no_home(), false)).unwrap();
-    };
-    let turn = TurnId::new("reported-turn").unwrap();
-    observe(1, vec![Observation::Available, Observation::TurnStarted { input, turn: turn.clone() }]);
-    let path = root.join(execution.instance().as_str()).join("wait.json");
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(&path, br#"{"what":"the server","since_ms":1794324000000}"#).unwrap();
-    assert!(alondra_engine_ports::live_view::read_wait_file(&path).is_some());
-    observe(2, vec![Observation::ModelAnswered]);
-    assert!(alondra_engine_ports::live_view::read_wait_file(&path).is_some(), "another fact does not expire a report without a PID");
-    observe(3, vec![Observation::TurnEnded { turn, outcome: alondra_provider_contract::TurnOutcome::Completed, disposition: alondra_provider_contract::TurnDisposition::Reusable }]);
-    assert!(!path.exists(), "the committed TurnEnded deletes the report before publishing");
-}
-
-#[test]
 fn a_late_plan_observation_after_approval_commits_without_reopening_the_card() {
     use alondra_provider_contract::DecisionKind;
     let binding = binding_with(BTreeSet::from([Capability::OfferInput, Capability::Decisions]));

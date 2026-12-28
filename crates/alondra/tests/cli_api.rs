@@ -47,37 +47,34 @@ fn document(output: &Output) -> serde_json::Value {
     serde_json::from_slice(&output.stdout).unwrap_or_else(|e| panic!("stdout is not one JSON document ({e}): {output:?}"))
 }
 
+// spec: spec-cli/same-commands/neither-program-records-a-judgment [unit]
 #[test]
-fn report_wait_writes_and_clears_the_file() {
+fn alondra_spec_records_no_judgment() {
     let root = test_support::Directory::new();
     std::fs::create_dir_all(&root).unwrap();
-    let path = root.join("wait.json");
-    let run = |args: &[&str], configured: bool| {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_alondra"));
-        command.env_clear().env("HOME", &*root).env("ALONDRA_LANG", "en").args(args);
-        if configured { command.env("ALONDRA_WAIT_FILE", &path); }
-        let output = command.output().unwrap();
-        assert!(output.status.success(), "{output:?}");
-        assert!(output.stdout.is_empty() && output.stderr.is_empty(), "a local report is silent: {output:?}");
-    };
-    run(&["report-wait", "the deployment", "--progress", "2 of 3", "--detail", "Waiting for acknowledgement", "--pid", &std::process::id().to_string()], true);
-    let report: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-    assert_eq!(report["what"], "the deployment");
-    assert_eq!(report["progress"], "2 of 3");
-    assert_eq!(report["detail"], "Waiting for acknowledgement");
-    assert_eq!(report["pid"], std::process::id());
-    assert!(report["since_ms"].as_i64().is_some());
-    run(&["report-wait", "the server"], true);
-    let report: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-    assert_eq!(report["what"], "the server");
-    assert!(report.get("pid").is_none() && report.get("progress").is_none());
-    run(&["report-wait", "--clear"], true);
-    assert!(!path.exists());
-    run(&["report-wait", "--clear"], true);
-    run(&["report-wait", "the server"], false);
-    run(&["report-wait", "--clear"], false);
-    assert!(!path.exists());
-    assert_eq!(std::fs::read_dir(&*root).unwrap().count(), 0, "no temporary report remains");
+    let alondra = std::path::absolute(env!("CARGO_BIN_EXE_alondra")).unwrap();
+    let output = Command::new(alondra).env_clear().env("HOME", &*root).env("ALONDRA_LANG", "en").current_dir(&*root)
+        .args(["spec", "record", "billing.refunds/full", "--kind", "adequate", "--verdict", "met"]).output().unwrap();
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    let said = String::from_utf8(output.stderr).unwrap();
+    assert!(said.contains("unrecognized subcommand 'record'"), "{said}");
+    assert_eq!(std::fs::read_dir(&*root).unwrap().count(), 0, "nothing was written");
+}
+
+// spec: task-flow/task-wait/the-terminal-has-no-command-to-report-a-wait [unit]
+#[test]
+fn the_terminal_has_no_command_to_report_a_wait() {
+    let root = test_support::Directory::new();
+    std::fs::create_dir_all(&root).unwrap();
+    let run = |args: &[&str]| Command::new(env!("CARGO_BIN_EXE_alondra")).env_clear().env("HOME", &*root).env("ALONDRA_LANG", "en")
+        .env("ALONDRA_WAIT_FILE", root.join("wait.json")).args(args).output().unwrap();
+    let output = run(&["report-wait", "the deployment"]);
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    let said = String::from_utf8(output.stderr).unwrap();
+    assert!(said.contains("unrecognized subcommand 'report-wait'"), "{said}");
+    assert!(!root.join("wait.json").exists());
+    let help = String::from_utf8(run(&["help"]).stdout).unwrap();
+    assert!(help.lines().any(|line| line.ends_with("orchestrator · report · spec      (alondra help more)")), "{help}");
 }
 
 #[test]

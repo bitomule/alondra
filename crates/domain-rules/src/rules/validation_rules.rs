@@ -162,7 +162,7 @@ pub(crate) fn ready_for_validation(domain: &mut DomainState, actor: &Actor, task
 fn suites_not_passed(head: &str, unpassed: &[String]) -> String {
     let suites: Vec<String> = unpassed.iter().map(|suite| format!("- {suite}")).collect();
     format!(
-        "No round of validation opened: these suites hold no pass at their current fingerprint on {head}. Run `alondra spec run` on this commit: it runs every suite not validated, \
+        "No round of validation opened: these suites hold no pass at their current fingerprint on {head}. Call spec_run without a component on this commit: it runs every suite not validated, \
          and a command several suites share only once. Commit the ledger entries it writes and call ready_for_validation again. A suite that fails writes no entry, \
          and a file of a suite that changed after its run leaves its entry stale.\n{}",
         suites.join("\n"))
@@ -225,7 +225,7 @@ fn check_result(record: &Recorded<'_>, rejected: &[String]) -> std::result::Resu
     }
     if record.inputs.trim().is_empty() {
         return Err(Problem::new("unknown_subject", "subject", format!(
-            "The spec engine has no {} validation of {} on the commit this round validates: use a subject alondra spec validate lists",
+            "The spec engine has no {} validation of {} on the commit this round validates: use a subject spec_validate lists",
             record.kind.as_str(), record.subject)));
     }
     if record.kind == ValidationKind::Person {
@@ -237,7 +237,7 @@ fn check_result(record: &Recorded<'_>, rejected: &[String]) -> std::result::Resu
     let judged_again = record.verdict == ValidationVerdict::Met && rejected.iter().any(|subject| subject == record.subject.trim());
     if test && record.verdict != ValidationVerdict::Unmet && !judged_again {
         return Err(Problem::new("pass_from_the_ledger", "check", format!(
-            "Nobody records that {} passed: its pass comes from Probata's ledger, where alondra spec run writes it. Record only a test that does not prove its rule, as unmet with its reasoning",
+            "Nobody records that {} passed: its pass comes from Probata's ledger, where spec_run writes it. Record only a test that does not prove its rule, as unmet with its reasoning",
             record.subject.trim())));
     }
     let reasoning = bounded_text("reasoning", record.reasoning)?;
@@ -403,7 +403,7 @@ pub(crate) fn ask_judgment(domain: &mut DomainState, actor: &Actor, question: Ju
     let round = open_validation_round(domain, task_id)?;
     let Some(rule) = asked.filter(|rule| rule.subject == subject && round.awaits_person(subject)) else {
         return refuse("not_a_person_judgment", "judges", &format!(
-            "Your round waits for no judgment of a person on {subject}: judges names a check alondra spec validate lists as judged by a person that the user has not judged yet, as <component>/<rule> [<method>]. \
+            "Your round waits for no judgment of a person on {subject}: judges names a check spec_validate lists as judged by a person that the user has not judged yet, as <component>/<rule> [<method>]. \
              Every other check is yours: record it with record_validation"));
     };
     refuse_blocking_during_spec_decision(domain, actor, scope, &Recipient::User, blocking)?;
@@ -682,7 +682,7 @@ pub(crate) fn validated_head_moved(domain: &mut DomainState, task_id: &TaskId, h
     let number = round.number;
     task.stages.handover = Some(handover(ExecutionRole::Validator, HandoverCause::HeadMoved { round: number }));
     Some(format!(
-        "The validated pull request received commit {head} after its delivery, so the delivery was withdrawn. Bring that commit into your worktree, run alondra spec validate, \
+        "The validated pull request received commit {head} after its delivery, so the delivery was withdrawn. Bring that commit into your worktree, call spec_validate, \
          validate again only what it lists (record the results of each spec or suite together in one call of record_validation with `results`), commit only the ledger, push, and deliver again with present_result. \
          If that commit changed anything but the ledger, end the round with end_validation instead, naming those files: the implementer takes them."))
 }
