@@ -7,7 +7,9 @@ use crate::domain_runtime::DomainRuntime;
 use alondra_core::clock::{self, VirtualRuntime};
 use alondra_domain_model::*;
 use alondra_engine_ports::github::{Checks, Closed, GhFailure, ObservedMany, Pending, PrFacts, PrMerger, Status, ViaGh};
-use alondra_engine_ports::github_limit::{GithubCalls, Origin, RateLimit, counted_as};
+use alondra_engine_ports::github_limit::{Budget, GithubCalls, Origin, RateLimit, counted_as};
+use alondra_engine_ports::github::MergeState;
+use alondra_engine_ports::github_reads::{Changes, Memo, Reuse};
 use alondra_github_gh::GhCli;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -39,13 +41,20 @@ struct Counting {
     trip: Mutex<Option<(Trip, Duration)>>,
     verdict_reads: Mutex<Vec<Vec<u64>>>,
     origins: Mutex<BTreeMap<&'static str, BTreeSet<Origin>>>,
+    /// With `cached`, a repository is read once until it changes, as the Mac's `gh` reads it, and
+    /// `grouped` says when each read reached GitHub.
+    cached: std::sync::atomic::AtomicBool,
+    changes: Arc<Changes>,
+    memo: Memo<(), ()>,
+    grouped: Mutex<Vec<clock::Instant>>,
 }
 
 impl Counting {
     fn new() -> Self {
+        let changes = Arc::new(Changes::default());
         Self { github: FakeObserver::new(), merger: FakeGithub::new(), reads: AtomicU64::new(0), read: Mutex::default(),
             refused: Mutex::default(), limit: Mutex::default(), trip: Mutex::default(), verdict_reads: Mutex::default(),
-            origins: Mutex::default() }
+            origins: Mutex::default(), cached: Default::default(), changes: changes.clone(), memo: Memo::new(changes), grouped: Mutex::default() }
     }
 
     /// The next `call` GitHub gets is refused for its primary limit, which lasts `lasts` from then.
@@ -73,6 +82,47 @@ impl Counting {
             Some(refusal) => Box::pin(async move { Err(refusal) }),
             None => answer(),
         }
+    }
+
+    fn group(&self, repository: &str) {
+        if !self.cached.load(Ordering::Relaxed) {
+            return;
+        }
+        if self.memo.recall("github.com", repository, &(), Reuse::since().unwrap_or(Reuse::Any)).is_none() {
+            let began = self.memo.begin("github.com", repository);
+            self.memo.keep("github.com", repository, began, (), ());
+            self.grouped.lock().unwrap().push(clock::instant());
+        }
+    }
+
+    /// Something changed in `repository`, as a merge there does.
+    fn changed(&self, repository: &str) {
+        self.changes.bump("github.com", repository);
+    }
+
+    /// GitHub has not yet said whether PR `number` can merge.
+    fn computing(&self, number: u64) {
+        self.answers(number, MergeVerdict::Unknown, MergeState::Computing);
+    }
+
+    fn answers(&self, number: u64, verdict: MergeVerdict, state: MergeState) {
+        self.merger.verdicts.lock().unwrap().insert(number, Ok(verdict));
+        if let Some(Ok(status)) = self.merger.statuses.lock().unwrap().get_mut(&number) {
+            status.merge_state = state;
+        }
+    }
+
+    fn can_now_merge(&self, number: u64) {
+        self.answers(number, MergeVerdict::mergeable(), MergeState::Clean);
+    }
+
+    fn asked(&self) -> usize {
+        self.grouped.lock().unwrap().len()
+    }
+
+    /// The seconds between each grouped read and the one before it.
+    fn gaps(&self) -> Vec<u64> {
+        self.grouped.lock().unwrap().windows(2).map(|pair| pair[1].duration_since(pair[0]).as_secs()).collect()
     }
 
     fn reads(&self) -> u64 {
@@ -110,7 +160,14 @@ impl PrObserver for Counting {
 }
 
 impl PrMerger for Counting {
-    fn status<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, Status> { self.gate("status", || self.merger.status(pr)) }
+    fn status<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, Status> {
+        let answer = self.gate("status", || self.merger.status(pr));
+        Box::pin(async move {
+            self.group(&pr.repository);
+            answer.await
+        })
+    }
+    fn changes(&self, pr: &PullRequest) -> u64 { self.changes.generation("github.com", &pr.repository) }
     fn default_branch<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, String> { self.gate("default branch", || self.merger.default_branch(pr)) }
     fn retarget<'a>(&'a self, pr: &'a PullRequest, expected: &'a ProviderPrKey, base: &'a str) -> Pending<'a, ()> {
         self.gate("retarget", || self.merger.retarget(pr, expected, base))
@@ -140,6 +197,7 @@ impl PrMerger for Counting {
             if let Some(refusal) = refusal {
                 return Err(refusal);
             }
+            self.group(&prs[0].repository);
             let mut verdicts = Vec::new();
             for pr in prs {
                 verdicts.push(self.merger.verdict(pr).await);
@@ -695,7 +753,7 @@ fn a_verdict_github_cannot_give_is_not_asked_again_on_every_change_of_the_domain
         presenting(&domain, &[("owner/site", 7)]);
         let domain = Arc::new(domain);
         let github = Arc::new(Counting::new());
-        github.merger.verdicts.lock().unwrap().insert(7, Ok(MergeVerdict::Unknown));
+        github.merger.verdicts.lock().unwrap().insert(7, Err(GhFailure::Unreadable("GitHub has another head".into())));
         let verdicts_loop = tokio::spawn(crate::domain_verdicts::run(domain.clone(), github.clone(), Duration::from_secs(60)));
         settle().await;
         let asked = |github: &Counting| github.verdict_reads.lock().unwrap().iter().filter(|read| read.contains(&7)).count();
@@ -907,4 +965,491 @@ async fn a_final_delivery_looks_for_the_pull_request_of_every_branch_while_it_re
     let worktrees = domain.state().unwrap().tasks[&task].worktrees.keys().cloned().collect::<Vec<_>>();
     assert_eq!(worktrees.len(), 2);
     assert_eq!(*github.0.lock().unwrap(), worktrees.into_iter().chain(["owner/repo#7".to_owned()]).collect::<BTreeSet<_>>());
+}
+
+/// Task `t` presents `numbers` of owner/site, GitHub not yet saying whether they merge, and the
+/// verdicts' and the merger's loops run.
+struct Waiting {
+    fixture: crate::domain_github::tests::Fixture,
+    domain: Arc<DomainRuntime>,
+    github: Arc<Counting>,
+    loops: Vec<tokio::task::JoinHandle<()>>,
+}
+
+impl Waiting {
+    async fn on(numbers: &[u64]) -> Self {
+        let (fixture, domain) = open("waiting");
+        let prs: Vec<(&str, u64)> = numbers.iter().map(|number| ("owner/site", *number)).collect();
+        presenting(&domain, &prs);
+        let github = Arc::new(Counting::new());
+        github.cached.store(true, Ordering::Relaxed);
+        for &number in numbers {
+            github.merger.open(number, HEAD, Checks::Passed);
+            github.computing(number);
+        }
+        let mut waiting = Self { fixture, domain: Arc::new(domain), github, loops: vec![] };
+        waiting.start().await;
+        waiting
+    }
+
+    async fn start(&mut self) {
+        self.loops = vec![
+            tokio::spawn(crate::domain_verdicts::run(self.domain.clone(), self.github.clone(), Duration::from_secs(60))),
+            tokio::spawn(crate::domain_merges::run(self.domain.clone(), self.github.clone(), Merger::default())),
+        ];
+        settle().await;
+    }
+
+    async fn press(&self, id: &str) -> bool {
+        let state = self.domain.state().unwrap();
+        let pressed = self.domain.execute(&Actor::User { user_id: "u".into() }, &CommandEnvelope {
+            protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: id.into(), expected_revision: state.revision,
+            command: Command::AcceptDelivery { presentation_id: "d".into(), targets: vec![DeliveryTarget::PullRequest { pr_id: "pr-7".into(), head: HEAD.into() }] },
+        }, None, || Ok(())).is_ok();
+        settle().await;
+        pressed
+    }
+
+    fn merges(&self) -> Vec<(u64, String)> {
+        self.github.merger.merge_requests.lock().unwrap().clone()
+    }
+
+    fn stop(&mut self) {
+        for handle in self.loops.drain(..) {
+            handle.abort();
+        }
+    }
+}
+
+fn run_virtual<F: std::future::Future>(test: F) -> F::Output {
+    VirtualRuntime::new(EPOCH).unwrap().block_on(test)
+}
+
+// spec: github-reads/settling/asked-until-github-answers [unit]
+#[test]
+fn the_series_ends_with_githubs_answer() {
+    run_virtual(async {
+        let mut world = Waiting::on(&[7, 8, 9, 10, 11, 12]).await;
+        pass(Duration::from_secs(3)).await;
+        for number in 7..=12 {
+            world.github.can_now_merge(number);
+        }
+        pass(Duration::from_secs(600)).await;
+        assert_eq!(world.github.gaps(), [2, 4]);
+        assert!(verdicts(&world.domain).iter().all(|(_, _, verdict)| matches!(verdict, MergeVerdict::Mergeable { .. })));
+        world.stop();
+    });
+}
+
+// spec: github-reads/settling/gives-up-after-five [unit]
+#[test]
+fn the_series_ends_after_five_questions_without_an_answer() {
+    run_virtual(async {
+        let mut world = Waiting::on(&[7]).await;
+        pass(Duration::from_secs(3600)).await;
+        assert_eq!(world.github.gaps(), [2, 4, 8, 16, 30]);
+        world.stop();
+    });
+}
+
+// spec: github-reads/settling/nobody-waits-nobody-asks [unit]
+#[test]
+fn nothing_is_asked_when_no_delivered_pull_request_waits() {
+    run_virtual(async {
+        let (_fixture, domain) = open("nobody-waits");
+        live_task(&domain, "t", "a");
+        more_prs(&domain, &(1..=10).map(|number| ("owner/site", number)).collect::<Vec<_>>());
+        let github = Arc::new(Counting::new());
+        github.cached.store(true, Ordering::Relaxed);
+        let asking = tokio::spawn(crate::domain_verdicts::run(Arc::new(domain), github.clone(), Duration::from_secs(60)));
+        settle().await;
+        pass(Duration::from_secs(600)).await;
+        assert_eq!(github.asked(), 0);
+        asking.abort();
+    });
+}
+
+// spec: github-reads/settling/a-change-starts-the-series-again [unit]
+#[test]
+fn another_merge_during_the_series_starts_it_again() {
+    run_virtual(async {
+        let mut world = Waiting::on(&[7]).await;
+        pass(Duration::from_secs(7)).await;
+        assert_eq!(world.github.gaps(), [2, 4]);
+        world.github.changed("owner/site");
+        change(&world.domain, 1);
+        settle().await;
+        pass(Duration::from_secs(600)).await;
+        assert_eq!(world.github.gaps()[3..], [2, 4, 8, 16, 30]);
+        world.stop();
+    });
+}
+
+// spec: github-reads/settling/an-order-keeps-asking [unit]
+#[test]
+fn a_pressed_merge_is_asked_about_each_minute_after_the_series() {
+    run_virtual(async {
+        let mut world = Waiting::on(&[7]).await;
+        assert!(world.press("press").await);
+        pass(Duration::from_secs(70)).await;
+        let after_series = world.github.asked();
+        pass(Duration::from_secs(600)).await;
+        assert!(world.github.asked() - after_series <= 10, "at most once a minute: {:?}", world.github.gaps());
+        world.github.can_now_merge(7);
+        pass(Duration::from_secs(61)).await;
+        assert_eq!(world.merges(), [(7, HEAD.to_owned())]);
+        world.stop();
+    });
+}
+
+// spec: github-reads/merge-order/pressed-while-github-works-it-out [unit]
+#[test]
+fn a_merge_pressed_while_github_works_it_out_is_done_without_another_press() {
+    run_virtual(async {
+        let mut world = Waiting::on(&[7]).await;
+        assert!(world.press("press").await, "accepted without waiting for GitHub");
+        assert_eq!(world.merges(), vec![]);
+        world.github.can_now_merge(7);
+        pass(Duration::from_secs(3)).await;
+        assert_eq!(world.merges(), [(7, HEAD.to_owned())]);
+        assert_eq!(problems(&world.domain), vec![]);
+        world.stop();
+    });
+}
+
+// spec: github-reads/merge-order/out-of-date-answer-is-asked-at-once [unit]
+#[test]
+fn an_answer_that_went_out_of_date_is_asked_again_at_the_press() {
+    run_virtual(async {
+        let mut world = Waiting::on(&[7]).await;
+        pass(Duration::from_secs(2410)).await;
+        world.github.can_now_merge(7);
+        let asked = world.github.asked();
+        assert!(world.press("press").await);
+        assert!(world.github.asked() > asked, "read with no wait after the press");
+        assert_eq!(world.merges(), [(7, HEAD.to_owned())], "merged before any periodic round");
+        world.stop();
+    });
+}
+
+// spec: github-reads/merge-order/never-merged-before-github-answers [unit]
+#[test]
+fn github_is_asked_to_merge_only_after_it_says_the_pull_request_can_merge() {
+    for auto_merge in [false, true] {
+        run_virtual(async {
+            let (_home, domain, fake) = crate::domain_merges::tests::presented_unread("never-before", auto_merge);
+            let github = Arc::new(Counting { merger: fake, ..Counting::new() });
+            github.cached.store(true, Ordering::Relaxed);
+            github.computing(7);
+            let loops = [
+                tokio::spawn(crate::domain_verdicts::run(domain.clone(), github.clone(), Duration::from_secs(60))),
+                tokio::spawn(crate::domain_merges::run(domain.clone(), github.clone(), Merger::default())),
+            ];
+            settle().await;
+            if !auto_merge {
+                let state = domain.state().unwrap();
+                domain.execute(&Actor::User { user_id: "u".into() }, &CommandEnvelope {
+                    protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: "press".into(), expected_revision: state.revision,
+                    command: Command::AcceptDelivery { presentation_id: "d".into(), targets: crate::domain_merges::tests::targets() },
+                }, None, || Ok(())).unwrap();
+            }
+            pass(Duration::from_secs(5)).await;
+            assert_eq!(github.merger.merge_requests.lock().unwrap().len(), 0, "auto merge {auto_merge}");
+            github.can_now_merge(7);
+            pass(Duration::from_secs(70)).await;
+            assert_eq!(github.merger.merge_requests.lock().unwrap().len(), 1, "auto merge {auto_merge}");
+            for handle in loops {
+                handle.abort();
+            }
+        });
+    }
+}
+
+// spec: github-reads/merge-order/conflict-found-after-the-press [unit]
+#[test]
+fn a_conflict_github_finds_after_the_press_goes_back_to_the_node() {
+    run_virtual(async {
+        let mut world = Waiting::on(&[7]).await;
+        assert!(world.press("press").await);
+        world.github.answers(7, MergeVerdict::Blocked { blockers: vec![MergeBlocker::Conflicts] }, MergeState::Conflicting);
+        pass(Duration::from_secs(70)).await;
+        assert!(feedback(&world.domain).iter().any(|text| text.contains("conflicts with main")), "{:?}", feedback(&world.domain));
+        assert_eq!(world.merges(), vec![]);
+        world.stop();
+    });
+}
+
+// spec: github-reads/merge-order/order-survives-a-restart [unit]
+#[test]
+fn a_waiting_order_survives_a_restart() {
+    run_virtual(async {
+        let mut world = Waiting::on(&[7]).await;
+        assert!(world.press("press").await);
+        world.stop();
+        settle().await;
+        world.github.can_now_merge(7);
+        let home = world.fixture.0.to_path_buf();
+        let Waiting { domain, github, fixture, loops } = world;
+        drop(domain);
+        let mut restarted = Waiting { domain: Arc::new(crate::unwired(&home).unwrap()), github, fixture, loops };
+        restarted.start().await;
+        pass(Duration::from_secs(70)).await;
+        assert_eq!(restarted.merges(), [(7, HEAD.to_owned())]);
+        restarted.stop();
+    });
+}
+
+// spec: github-reads/merge-order/two-presses-one-merge [unit]
+#[test]
+fn two_presses_while_github_works_it_out_make_one_merge() {
+    run_virtual(async {
+        let mut world = Waiting::on(&[7]).await;
+        assert!(world.press("iphone").await);
+        world.press("mac").await;
+        world.github.can_now_merge(7);
+        pass(Duration::from_secs(130)).await;
+        assert_eq!(world.merges(), [(7, HEAD.to_owned())]);
+        world.stop();
+    });
+}
+
+/// The Mac's `gh` over a scripted GitHub that answers every command the daemon runs about
+/// `owner/site`: each pull request from its file, the listing and the rules with ETags, and a merge
+/// that moves the base and leaves GitHub working out again whether the rest can merge.
+struct HourOfGithub {
+    directory: crate::test_support::Directory,
+    gh: Arc<GhCli>,
+    calls: &'static GithubCalls,
+}
+
+impl HourOfGithub {
+    fn new(numbers: std::ops::RangeInclusive<u64>) -> Self {
+        let directory = crate::test_support::Directory::new();
+        std::fs::create_dir_all(&*directory).unwrap();
+        let program = directory.join("gh");
+        std::fs::write(&program, format!(r#"#!/bin/sh
+cd {root}
+echo "start $*" >> calls
+if [ -e limited ] && [ ! -e tripped ]; then
+  : > tripped; echo "end $*" >> calls
+  printf 'HTTP/2.0 403 Forbidden\r\nretry-after: 600\r\n\r\n{{"message":"You have exceeded a secondary rate limit."}}'; exit 1
+fi
+reply() {{ printf 'HTTP/2.0 %s\r\nETag: "%s"\r\n\r\n%s' "$1" "$2" "$3"; }}
+conditional() {{ case "$args" in *"If-None-Match: \"$1\""*) reply '304 Not Modified' "$1" '';; *) reply '200 OK' "$1" "$2";; esac; }}
+args="$*"
+case "$args" in
+*graphql*)
+  prs=""
+  for n in {numbers}; do case "$args" in *"p$n:pullRequest"*) prs="$prs,\"p$n\":$(cat batch-$n)";; esac; done
+  reply '200 OK' read "{{\"data\":{{\"repository\":{{\"squashMergeAllowed\":true,\"viewerPermission\":\"ADMIN\",\"defaultBranchRef\":{{\"name\":\"main\"}}$prs}}}}}}";;
+*"pr merge"*)
+  for arg in "$@"; do case "$arg" in https://*) n=${{arg##*/}};; esac; done
+  cat merged-batch-$n > batch-$n; cat merged-view-$n > view-$n; echo "$n" >> merged; : > done-$n
+  for m in {numbers}; do
+    if [ ! -e done-$m ]; then cat computing-$m > batch-$m; cat computing-view-$m > view-$m; fi
+  done;;
+*"--jq .isDraft"*) echo false;;
+*"pr view"*) for arg in "$@"; do case "$arg" in https://*) n=${{arg##*/}};; esac; done; cat view-$n;;
+*"repo view"*) echo '{{"defaultBranchRef":{{"name":"main"}},"viewerPermission":"ADMIN"}}';;
+*"search prs"*) echo '[]';;
+*git/ref/*) reply '200 OK' ref "{{\"object\":{{\"sha\":\"{HEAD}\"}}}}";;
+*check-runs*) conditional runs '{{"check_runs":[]}}';;
+*rules/branches*) conditional rules '[]';;
+*protection*) reply '404 Not Found' none '{{"message":"Not Found"}}';;
+*"pulls?"*) v=merge-$(($(wc -l < merged))); conditional $v "[{{\"number\":1,\"updated_at\":\"$v\"}}]";;
+*) echo "$args" >> unknown; false;;
+esac
+status=$?
+echo "end $args" >> calls
+exit $status
+"#, root = directory.display(), numbers = numbers.clone().map(|number| number.to_string()).collect::<Vec<_>>().join(" "))).unwrap();
+        std::fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
+        std::fs::write(directory.join("merged"), "").unwrap();
+        let calls: &'static GithubCalls = Box::leak(Box::default());
+        let gh = Arc::new(GhCli::at(program).without_limits().counted_in(calls));
+        let world = Self { directory, gh, calls };
+        for number in numbers {
+            world.answers(number, "", "OPEN", "MERGEABLE", "CLEAN");
+            world.answers(number, "computing-", "OPEN", "UNKNOWN", "UNKNOWN");
+            world.answers(number, "merged-", "MERGED", "UNKNOWN", "UNKNOWN");
+        }
+        world
+    }
+
+    /// Writes what GitHub says of pull request `number`, in the shape of the grouped read and in
+    /// the shape of `gh pr view`, under `prefix`.
+    fn answers(&self, number: u64, prefix: &str, state: &str, mergeable: &str, merge_state: &str) {
+        let checks = json!([{"__typename": "CheckRun", "name": "build", "status": "COMPLETED", "conclusion": "SUCCESS"}]);
+        let mut view = json!({"state": state, "headRefOid": HEAD, "headRefName": format!("branch-{number}"), "baseRefName": "main", "baseRefOid": HEAD,
+            "mergeable": mergeable, "mergeStateStatus": merge_state, "fullDatabaseId": number.to_string(), "id": format!("PR_{number}"),
+            "url": format!("https://github.com/owner/site/pull/{number}"), "isDraft": false, "isInMergeQueue": false, "statusCheckRollup": checks});
+        let (batch, plain) = match prefix {
+            "" => ("batch-".to_owned(), "view-".to_owned()),
+            prefix => (format!("{prefix}{}", if prefix == "merged-" { "batch-" } else { "" }), format!("{prefix}view-")),
+        };
+        std::fs::write(self.directory.join(format!("{plain}{number}")), view.to_string()).unwrap();
+        view.as_object_mut().unwrap().remove("statusCheckRollup");
+        view["commits"] = json!({"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"nodes": checks}}}}]});
+        std::fs::write(self.directory.join(format!("{batch}{number}")), view.to_string()).unwrap();
+    }
+
+    fn file(&self, name: &str) -> String {
+        std::fs::read_to_string(self.directory.join(name)).unwrap_or_default()
+    }
+
+    /// Lets the daemon run until no `gh` runs and none starts any more.
+    async fn settle(&self) {
+        let (mut seen, mut quiet) = (0, 0);
+        while quiet < 5 {
+            settle().await;
+            clock::spawn_blocking(|| std::thread::sleep(Duration::from_millis(5))).await.unwrap();
+            let log = self.file("calls");
+            let started = log.lines().filter(|line| line.starts_with("start ")).count();
+            let ended = log.lines().filter(|line| line.starts_with("end ")).count();
+            quiet = if started == ended && log.len() == seen { quiet + 1 } else { 0 };
+            seen = log.len();
+        }
+    }
+
+    async fn pass(&self, seconds: u64) {
+        for _ in 0..seconds {
+            clock::advance(Duration::from_secs(1)).await;
+            settle().await;
+            let log = self.file("calls");
+            if log.lines().filter(|line| line.starts_with("start ")).count() != log.lines().filter(|line| line.starts_with("end ")).count() {
+                self.settle().await;
+            }
+        }
+        self.settle().await;
+    }
+}
+
+// spec: github-reads/settling/an-hour-with-merges [unit]
+#[test]
+fn an_hour_with_five_merges_stays_within_sixty_calls() {
+    run_virtual(async {
+        let (fixture, domain) = open("hour-with-merges");
+        let world = HourOfGithub::new(1..=12);
+        for number in 1..=12u64 {
+            let task = if number <= 6 { format!("t{number}") } else { "t7".to_owned() };
+            let agent = format!("a-{task}");
+            if number <= 7 {
+                live_task(&domain, &task, &agent);
+            }
+            prs_of(&domain, &task, &agent, &[("owner/site", number)]);
+            let read = crate::domain_github::fake_identity("owner/site", number);
+            command(&domain, Actor::System, &format!("verify-{number}"), Command::ObservePrAddress {
+                pr_id: format!("pr-{number}").into(), read: PrRead::Address { repository: "owner/site".into() }, read_started_at: crate::pr_identity::read_start(),
+                verdict: PrAddressVerdict::Confirmed { key: read.key, locator: read.locator, current_repository: read.repository, branch: None },
+            });
+            if number <= 6 {
+                command(&domain, Actor::Agent { agent_id: agent.as_str().into() }, &format!("present-{number}"), Command::PresentResult {
+                    checklist: Vec::new(), attachments: vec![], task_id: task.as_str().into(), interaction_id: format!("d{number}").into(), body: "Ready".into(),
+                    targets: vec![DeliveryTarget::PullRequest { pr_id: format!("pr-{number}").into(), head: HEAD.into() }],
+                    is_final: true, nothing_to_review: false, card: CardSpec::delivery("Review the result", &[], true),
+                });
+            }
+        }
+        let domain = Arc::new(domain);
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let hold = clock::spawn_blocking(move || held.recv());
+        let gh = world.gh.clone();
+        let loops = [
+            tokio::spawn({
+                let watching = run(domain.clone(), gh.clone(), alondra_engine_ports::github::PR_POLL);
+                async move { watching.await.unwrap() }
+            }),
+            tokio::spawn(crate::pr_snapshots::run(domain.clone(), gh.clone(), gh.clone())),
+            tokio::spawn(crate::domain_verdicts::run(domain.clone(), gh.clone(), alondra_engine_ports::github::PR_POLL)),
+            tokio::spawn(crate::domain_merges::run(domain.clone(), gh.clone(), Merger::default())),
+            tokio::spawn(counted_as(Origin::Details, {
+                let (domain, source) = (domain.clone(), ViaGh(gh.clone()));
+                async move {
+                    loop {
+                        alondra_engine_ports::github::refresh_details(&domain.state().unwrap(), &source, |_| (), |_, (), _| ()).await;
+                        clock::sleep(alondra_engine_ports::github::DETAILS_INTERVAL).await;
+                    }
+                }
+            })),
+        ];
+        world.settle().await;
+        counted_as(Origin::Sweep, crate::open_pr_sweep::sweep(&*domain, &alondra_engine_ports::github::GitHub::of(gh.clone()), &Default::default(), &fixture.0)).await.unwrap();
+        for merged in 1..=5u64 {
+            world.pass(600).await;
+            let state = domain.state().unwrap();
+            domain.execute(&Actor::User { user_id: "u".into() }, &CommandEnvelope {
+                protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: format!("press-{merged}").into(), expected_revision: state.revision,
+                command: Command::AcceptDelivery { presentation_id: format!("d{merged}").into(), targets: vec![DeliveryTarget::PullRequest { pr_id: format!("pr-{merged}").into(), head: HEAD.into() }] },
+            }, None, || Ok(())).unwrap();
+            world.settle().await;
+            world.pass(3).await;
+            for waiting in merged + 1..=6 {
+                world.answers(waiting, "", "OPEN", "MERGEABLE", "CLEAN");
+            }
+            world.pass(117).await;
+        }
+        for handle in loops {
+            handle.abort();
+        }
+        drop(release);
+        let _ = hold.await;
+
+        let merged = world.file("merged");
+        assert_eq!(merged.lines().collect::<Vec<_>>().len(), 5, "every merge the user pressed was done: {merged}");
+        assert_eq!(world.file("unknown"), "", "the scripted GitHub answered every call");
+        assert!(matches!(verdicts(&domain).iter().find(|(pr, _, _)| *pr == PrId::from("pr-6")), Some((_, _, MergeVerdict::Mergeable { .. }))));
+        let spent = world.calls.take();
+        let charged: u64 = spent.by_origin.values().sum();
+        eprintln!("an hour with five merges: {charged} calls {:?}", spent.by_origin);
+        assert!(charged <= 60, "{charged} calls in the hour: {:?}\n{}", spent.by_origin,
+            world.file("calls").lines().filter(|line| line.starts_with("start ")).collect::<Vec<_>>().join("\n"));
+    });
+}
+
+// spec: github-reads/pace/a-press-is-first-after-a-limit [unit]
+#[test]
+fn the_merger_reads_a_pressed_pull_request_first_when_the_limit_ends() {
+    run_virtual(async {
+        let (_fixture, domain) = open("press-after-limit");
+        let world = HourOfGithub::new(1..=7);
+        presenting(&domain, &[("owner/site", 7)]);
+        let domain = Arc::new(domain);
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let hold = clock::spawn_blocking(move || held.recv());
+        let merger = tokio::spawn(crate::domain_merges::run(domain.clone(), world.gh.clone(), Merger::default()));
+        std::fs::write(world.directory.join("limited"), "").unwrap();
+        let tripped = counted_as(Origin::Watcher, world.gh.read_prs("github.com", "owner/a", &[1])).await;
+        assert!(tripped.is_err());
+        let background = [("a", 1), ("b", 2), ("c", 3), ("d", 4)].map(|(name, number)| {
+            let gh = world.gh.clone();
+            tokio::spawn(counted_as(Origin::Watcher, async move {
+                clock::sleep(gh.holding(Budget::Graphql).and_then(|limit| limit.left()).unwrap()).await;
+                gh.read_prs("github.com", &format!("owner/{name}"), &[number]).await.map(|_| ())
+            }))
+        });
+        world.pass(23).await;
+        let state = domain.state().unwrap();
+        domain.execute(&Actor::User { user_id: "u".into() }, &CommandEnvelope {
+            protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: "press".into(), expected_revision: state.revision,
+            command: Command::AcceptDelivery { presentation_id: "d".into(), targets: vec![DeliveryTarget::PullRequest { pr_id: "pr-7".into(), head: HEAD.into() }] },
+        }, None, || Ok(())).unwrap();
+        world.settle().await;
+        let started = || world.file("calls").lines().filter(|line| line.starts_with("start ")).map(str::to_owned).collect::<Vec<_>>();
+
+        world.pass(576).await;
+        assert_eq!(started().len(), 1, "no gh starts before GitHub's time: {:?}", started());
+        world.pass(30).await;
+        for read in background {
+            assert!(read.is_finished(), "every repository is read after GitHub's time: {:?}", started());
+            read.await.unwrap().unwrap();
+        }
+        merger.abort();
+        drop(release);
+        let _ = hold.await;
+
+        let first = &started()[1];
+        assert!(first.contains("https://github.com/owner/site/pull/7 "), "{first}");
+        assert_eq!(world.file("merged"), "7\n");
+        assert_eq!(world.file("unknown"), "");
+    });
 }

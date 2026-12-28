@@ -52,6 +52,7 @@ impl World {
              *graphql*) cat {graphql};;\n\
              *git/ref/*) cat {base};;\n\
              *check-runs*) case \"$*\" in *\"If-None-Match: $(cat {runs_etag})\"*) cat {not_modified};; *) cat {runs};; esac;;\n\
+             */status?*) case \"$*\" in *\"If-None-Match: $(cat {runs_etag})\"*) cat {not_modified};; *) cat {runs};; esac;;\n\
              *rules/branches*) case \"$*\" in *If-None-Match*) cat {not_modified};; *) printf 'HTTP/2.0 200 OK\\r\\nETag: \"rules\"\\r\\n\\r\\n[]';; esac;;\n\
              *protection*) cat {protection};;\n\
              *pulls*) case \"$*\" in *\"If-None-Match: $(cat {etag})\"*) cat {not_modified};; *) cat {listing};; esac;;\n\
@@ -199,6 +200,34 @@ async fn only_a_commit_whose_checks_are_running_has_its_check_runs_asked_about()
     let asked = world.calls_to("check-runs");
     world.gh.poll("github.com", "owner/site").await.unwrap();
     assert_eq!(world.calls_to("check-runs"), asked, "no commit is running any more");
+}
+
+// spec: github-reads/events/pending-commit-statuses-are-followed [unit]
+#[tokio::test]
+async fn a_commit_status_still_pending_is_asked_about_until_it_finishes() {
+    let world = World::new();
+    let pending = |state: &str| {
+        let mut read: serde_json::Value = serde_json::from_str(repository(|number| (format!("{number:040x}"), false)).split_once("\r\n\r\n").unwrap().1).unwrap();
+        read["data"]["repository"]["p3"]["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"]["nodes"] =
+            serde_json::json!([{"__typename": "StatusContext", "context": "ci", "state": state}]);
+        format!("HTTP/2.0 200 OK\r\n\r\n{read}")
+    };
+    world.set("graphql", &pending("PENDING"));
+    world.follow().await;
+    let asked = format!("commits/{:040x}/status", 3);
+    let asked_with_etag = format!("If-None-Match: \"r1\" repos/owner/site/{asked}");
+    world.gh.poll("github.com", "owner/site").await.unwrap();
+    assert_eq!((world.calls_to(&asked), world.calls_to(&asked_with_etag)), (1, 0), "GitHub has given no ETag yet");
+    assert!(!world.gh.poll("github.com", "owner/site").await.unwrap().changed, "the status is still pending");
+    assert_eq!((world.calls_to(&asked), world.calls_to(&asked_with_etag)), (2, 1), "asked with the ETag of the last answer");
+    assert_eq!(world.calls_to("check-runs"), 0);
+    world.runs("r2");
+    world.set("graphql", &pending("SUCCESS"));
+    assert!(world.gh.poll("github.com", "owner/site").await.unwrap().changed);
+    world.follow().await;
+    assert_eq!(world.calls_to("graphql"), 2, "the change reads the repository once");
+    world.gh.poll("github.com", "owner/site").await.unwrap();
+    assert_eq!(world.calls_to(&asked), 3, "no status is pending any more");
 }
 
 // spec: github-reads/events/github-sets-the-pace [unit]
@@ -452,7 +481,7 @@ async fn a_delivery_never_gets_what_a_loop_worked_out_after_it_from_a_read_made_
 }
 
 #[tokio::test]
-async fn a_read_github_had_not_judged_yet_is_asked_again() {
+async fn a_read_github_had_not_judged_yet_is_asked_again_only_by_who_wants_the_answer_of_this_moment() {
     let world = World::new();
     let read = |mergeable: &str| repository(|_| (HEAD.into(), false)).replace("\"state\":\"OPEN\"", &format!("\"state\":\"OPEN\",\"mergeable\":\"{mergeable}\""));
     let numbers = [1, 2];
@@ -461,8 +490,9 @@ async fn a_read_github_had_not_judged_yet_is_asked_again() {
     world.set("graphql", &read("UNKNOWN"));
     looked().await.unwrap();
     world.set("graphql", &read("MERGEABLE"));
-    let computed = looked().await.unwrap();
     looked().await.unwrap();
+    assert_eq!(world.calls_to("graphql"), 1, "the rounds take what was read");
+    let computed = afresh(looked()).await.unwrap();
 
     assert_eq!(computed.prs[0].1.as_ref().unwrap()["mergeable"], "MERGEABLE");
     assert_eq!(world.calls_to("graphql"), 2);

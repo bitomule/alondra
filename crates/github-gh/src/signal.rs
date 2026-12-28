@@ -2,7 +2,7 @@
 //! Asking GitHub whether a repository's pull requests changed, without reading them: conditional
 //! requests carry the ETag GitHub gave last time, and an answer 304 costs no rate limit
 //! (docs.github.com, "Best practices for using the REST API").
-use crate::cli::GhCli;
+use crate::cli::{Asked, GhCli};
 use alondra_engine_ports::github::{GhFailure, HttpAnswer, Pending};
 use alondra_engine_ports::github_limit::{Origin, counted_as};
 use alondra_engine_ports::github_reads::{DEFAULT_POLL_INTERVAL, Polled, ReadChanges, Reuse};
@@ -18,6 +18,10 @@ fn listing(repository: &str) -> String {
 
 fn check_runs(repository: &str, head: &str) -> String {
     format!("repos/{repository}/commits/{head}/check-runs?per_page=100")
+}
+
+fn statuses(repository: &str, head: &str) -> String {
+    format!("repos/{repository}/commits/{head}/status?per_page=100")
 }
 
 /// What the listing says of its pull request. GitHub embeds the whole repository in it, whose push
@@ -88,36 +92,43 @@ impl GhCli {
     }
 }
 
+impl GhCli {
+    async fn ask_changes(&self, host: &str, repository: &str) -> Result<Polled, GhFailure> {
+        let path = listing(repository);
+        let (answer, mut next_after) = self.conditional(host, &path).await?;
+        let mut changed = false;
+        if let Some(answer) = answer {
+            let now = listed(&answer.body);
+            if let Some(before) = self.seen(&path, now.clone()) {
+                changed = before != now || self.base_moved(host, repository).await?;
+            }
+        }
+        let read = self.reads.batches.recall(host, repository, &(), Reuse::Any);
+        let followed = read.map(|read| read.running().iter().map(|head| check_runs(repository, head))
+            .chain(read.pending().iter().map(|head| statuses(repository, head))).collect::<Vec<_>>()).unwrap_or_default();
+        for path in followed {
+            let known = self.reads.etags.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).contains_key(&path);
+            let (answer, after) = self.conditional(host, &path).await?;
+            changed |= known && answer.is_some();
+            next_after = next_after.max(after);
+        }
+        if changed {
+            self.changes.bump(host, repository);
+        }
+        Ok(Polled { changed, next_after })
+    }
+}
+
 impl ReadChanges for GhCli {
-    /// The repository's listing, and the check runs of every commit whose checks were last read
-    /// as running: a finished check changes nothing else GitHub lists. A change makes what was
-    /// read of the repository out of date.
+    /// The repository's listing, and the check runs and commit statuses of every commit whose checks
+    /// were last read as running: a finished check changes nothing else GitHub lists. A change makes
+    /// what was read of the repository out of date.
     fn poll<'a>(&'a self, host: &'a str, repository: &'a str) -> Pending<'a, Polled> {
         Box::pin(counted_as(Origin::Signal, async move {
-            let path = listing(repository);
-            let (answer, mut next_after) = self.conditional(host, &path).await?;
-            let mut changed = false;
-            if let Some(answer) = answer {
-                let now = listed(&answer.body);
-                if let Some(before) = self.seen(&path, now.clone()) {
-                    changed = before != now || self.base_moved(host, repository).await?;
-                }
-            }
-            let running = self.reads.batches.recall(host, repository, &(), Reuse::Any).map(|read| read.running()).unwrap_or_default();
-            for head in running {
-                let (runs, after) = {
-                    let path = check_runs(repository, &head);
-                    let known = self.reads.etags.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).contains_key(&path);
-                    let (answer, after) = self.conditional(host, &path).await?;
-                    (known && answer.is_some(), after)
-                };
-                changed |= runs;
-                next_after = next_after.max(after);
-            }
-            if changed {
-                self.changes.bump(host, repository);
-            }
-            Ok(Polled { changed, next_after })
+            self.waiting_out(host, repository, Asked::Changes)?;
+            let polled = self.ask_changes(host, repository).await;
+            self.answered(host, repository, Asked::Changes, matches!(polled, Err(GhFailure::Http(..) | GhFailure::NotFound(_))));
+            polled
         }))
     }
 

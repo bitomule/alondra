@@ -1007,6 +1007,14 @@ impl Context<'_> {
                 GithubChange::RequireReview { number } => self.github.set_verdict(*number,
                     alondra_domain_model::MergeVerdict::Blocked { blockers: vec![alondra_domain_model::MergeBlocker::ReviewRequired] }),
                 GithubChange::ApproveReview { number } => self.github.set_verdict(*number, alondra_domain_model::MergeVerdict::mergeable()),
+                GithubChange::Computing { number } => {
+                    self.github.set_merge_state(*number, alondra_engine_ports::github::MergeState::Computing);
+                    self.github.set_verdict(*number, alondra_domain_model::MergeVerdict::Unknown);
+                }
+                GithubChange::Computed { number } => {
+                    self.github.set_merge_state(*number, alondra_engine_ports::github::MergeState::Clean);
+                    self.github.set_verdict(*number, alondra_domain_model::MergeVerdict::mergeable());
+                }
                 GithubChange::Conflict { number } => self.github.set_merge_state(*number, alondra_engine_ports::github::MergeState::Conflicting),
                 GithubChange::Resolve { number } => self.github.set_merge_state(*number, alondra_engine_ports::github::MergeState::Clean),
                 GithubChange::Checks { number, run, failed, required } => {

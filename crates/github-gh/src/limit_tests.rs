@@ -365,3 +365,19 @@ fn a_held_graphql_budget_leaves_the_status_and_the_merge_of_a_clean_pull_request
         assert!(matches!(PrMerger::merge_over_rest(&cli, &pr, &pr.head, MergeMethod::Squash).await, Ok(Some(Err(GhFailure::Http(405, _))))));
     });
 }
+
+// spec: github-reads/rate-limit/last-call-holds-its-budget [unit]
+#[tokio::test]
+async fn an_answer_that_spent_the_last_call_holds_its_budget_until_the_reset() {
+    let directory = crate::test_support::Directory::new();
+    std::fs::create_dir_all(&*directory).unwrap();
+    let program = directory.join("gh");
+    std::fs::write(&program, "#!/bin/sh\nprintf 'HTTP/2.0 200 OK\\r\\nDate: Tue, 01 Dec 2026 15:18:11 GMT\\r\\nX-Ratelimit-Resource: graphql\\r\\nX-Ratelimit-Remaining: 0\\r\\nX-Ratelimit-Reset: 1796138591\\r\\n\\r\\n{\"data\":{\"repository\":{\"p7\":{\"state\":\"OPEN\"}}}}'\n").unwrap();
+    std::fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
+    let gh = crate::cli::GhCli::at(program).without_limits();
+    let read = gh.read_prs("github.com", "owner/site", &[7]).await.unwrap();
+    assert!(read.prs[0].1.is_ok(), "the pull requests are recorded as GitHub reported them");
+    let held = gh.holding(alondra_engine_ports::github_limit::Budget::Graphql).unwrap().left().unwrap();
+    assert!(held > std::time::Duration::from_secs(295) && held <= std::time::Duration::from_secs(300), "{held:?}");
+    assert!(gh.holding(alondra_engine_ports::github_limit::Budget::Rest).is_none(), "REST calls go on");
+}

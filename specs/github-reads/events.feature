@@ -8,10 +8,12 @@ Feature: A pull request is read when something about it changes, once for everyo
   registered, presented, authorized or reopened, the daemon starts, a rate limit ends) or
   something GitHub says changed. GitHub says it through conditional requests: the repository's
   open pull requests listed with the ETag of the last answer, and, only for a pull request whose
-  checks are still running, the check runs of its head with their ETag. An answer 304 costs no
-  rate limit, and the next such request waits at least the time GitHub asks for in
-  X-Poll-Interval. A pull request whose checks finished and that waits for a merge costs nothing
-  while nothing changes. Webhooks and a relay for them are not part of this behaviour.
+  checks are still running, the check runs or commit statuses of its head with their ETag. An
+  answer 304 costs no rate limit, and the next such request waits at least the time GitHub asks
+  for in X-Poll-Interval. A pull request whose checks finished and that waits for a merge costs
+  nothing while nothing changes. The one answer GitHub gives no notice of, whether a pull request
+  can merge, has its own short series in "github-reads.settling". Webhooks and a relay for them are
+  not part of this behaviour.
 
   @id:quiet-pull-requests-cost-nothing @unit
   Scenario: Forty quiet pull requests cost only their first read in an hour
@@ -49,6 +51,14 @@ Feature: A pull request is read when something about it changes, once for everyo
     Then the daemon asked about the check runs of the head of "owner/site#3" with the ETag of the last answer, and never about those of "owner/site#4"
     And the finish of the checks makes exactly 1 grouped read of "owner/site"
     And after it the daemon asks no more about the check runs of "owner/site#3"
+
+  @id:pending-commit-statuses-are-followed @unit
+  Scenario: A commit status that is still pending is asked about too
+    Given "owner/site#3" has no check runs and one commit status pending on its head
+    When that status becomes a success on GitHub and the listing of "owner/site" does not change
+    Then the daemon asked about the commit statuses of that head with the ETag of the last answer
+    And the change makes exactly 1 grouped read of "owner/site"
+    And after it the daemon asks no more about the commit statuses of "owner/site#3"
 
   @id:github-sets-the-pace @unit
   Scenario: The next conditional request waits the time GitHub asked for
