@@ -1,4 +1,6 @@
 // implements: mcp-sign-in/connect-while-opening
+// implements: mcp-sign-in/server-names
+// implements: mcp-sign-in/failing-calls
 //! The tasks that wait for an MCP server, from the daemon's side. A card stands for every task
 //! that waits for one server: Connect opens one sign-in, on the node of the oldest that can, and
 //! hands the user its page; where the browser came back to reaches that node's Claude in memory
@@ -26,6 +28,10 @@ const ANSWER: Duration = Duration::from_secs(12);
 const APPS_GIVE_UP: Duration = Duration::from_secs(20);
 /// Tests wait less for an answer that never comes.
 const ANSWER_UNDER_TEST: Duration = Duration::from_secs(2);
+/// How long a node that waits for a server the daemon has not heard of waits for its Claude to
+/// list its servers again: the claude.ai connectors connect a few seconds after the session
+/// starts. A node's call to Alondra's MCP server waits 30 s.
+pub const LEARN: Duration = Duration::from_secs(8);
 /// How often an open sign-in's listener is looked at.
 const LISTENER: Duration = Duration::from_secs(2);
 /// Claude keeps what it read of its stored sign-ins this long: a reconnect inside it may read the
@@ -109,9 +115,14 @@ fn browser(server: &str, open: &OpenSignIn) -> Opened {
 }
 
 /// Waits until `outcome` says something of the domain, for at most `ANSWER`.
-async fn answered<T>(domain: &dyn Runtime, mut outcome: impl FnMut(&DomainState) -> Option<T>) -> Option<T> {
+async fn answered<T>(domain: &dyn Runtime, outcome: impl FnMut(&DomainState) -> Option<T>) -> Option<T> {
+    answered_within(domain, ANSWER, outcome).await
+}
+
+/// Waits until `outcome` says something of the domain, for at most `within`.
+async fn answered_within<T>(domain: &dyn Runtime, within: Duration, mut outcome: impl FnMut(&DomainState) -> Option<T>) -> Option<T> {
     let mut changes = domain.subscribe();
-    let deadline = clock::instant() + if alondra_foundation::under_test() { ANSWER_UNDER_TEST } else { ANSWER };
+    let deadline = clock::instant() + if alondra_foundation::under_test() { within.min(ANSWER_UNDER_TEST) } else { within };
     loop {
         if let Some(answer) = outcome(domain.read().state()) {
             return Some(answer);
@@ -198,6 +209,9 @@ async fn settle(domain: &dyn Runtime, target: &Target, task: &TaskId, key: &McpS
 /// to it, and when none can at once the provider's page of connectors stands for it, so Connect
 /// never waits for a resting node to start or for the daemon to learn its servers again.
 pub async fn connect(domain: &dyn alondra_engine_ports::Runtime, target: &Target) -> Result<Opened, DomainError> {
+    if let Some(opening) = sign_out_failing(domain, target).await? {
+        return Ok(opening);
+    }
     let mut name = String::new();
     for asked in [false, true] {
         let snapshot = domain.read();
@@ -244,6 +258,61 @@ pub async fn connect(domain: &dyn alondra_engine_ports::Runtime, target: &Target
         Target::Card(_) => format!("No node that waits for {name} can open its sign-in now: go on without it, or try again once one runs"),
         Target::Server(_) => format!("No running task can open the sign-in to {name} now: try again once one runs"),
     }))
+}
+
+/// Connect on the card of a task that waits for a connected server whose calls fail: its node's
+/// Claude forgets the sign-in first, so the user can sign in with another account, and every other
+/// node that uses the server connects it again, so none keeps the revoked one. A connector keeps no
+/// sign-in Alondra can clear: it is changed on claude.ai. `Opening` while Claude has not reported
+/// the server signed out yet.
+async fn sign_out_failing(domain: &dyn Runtime, target: &Target) -> Result<Option<Opened>, DomainError> {
+    if !matches!(target, Target::Card(_)) {
+        return Ok(None);
+    }
+    let clear = |task: &TaskId, key: &McpServerKey| Command::ClearMcpSignIn { task_id: task.clone(), server: key.name.clone() };
+    let (task, key, others) = {
+        let snapshot = domain.read();
+        let state = snapshot.state();
+        let (key, waiting) = acting(state, target)?;
+        let failing = |task: &TaskId| state.mcp_waiting_for(&key).iter().find(|waiting| waiting.task == *task)
+            .and_then(|waiting| state.interactions.get(&waiting.card)).and_then(McpServerKey::failing_of_card).is_some();
+        let connected = |task: &TaskId| state.mcp_server_of(task, &key).is_some_and(|server| server.status == McpStatus::Connected);
+        let Some(task) = waiting.iter().find(|task| failing(task) && connected(task) && allowed(state, clear(task, &key))).cloned() else { return Ok(None) };
+        let others = others_using(state.mcp_nodes(), &key, &task);
+        (task, key, others)
+    };
+    system(domain, clear(&task, &key))?;
+    for other in &others {
+        if let Err(error) = system(domain, Command::ReconnectMcp { task_id: other.clone(), server: key.name.clone() }) {
+            log!("could not connect {} again for task {other} after signing out: {}", key.name, error.message);
+        }
+    }
+    let dropped = answered(domain, |state| state.mcp_server_of(&task, &key).filter(|server| server.status != McpStatus::Connected).map(|_| ())).await;
+    Ok(dropped.is_none().then(|| Opened::Opening { server: key.name.clone() }))
+}
+
+/// The open tasks other than `task` whose nodes use `key`: they connect it again once `task`'s
+/// node forgot the sign-in they share.
+fn others_using(nodes: Vec<alondra_domain_model::McpNodeReading>, key: &McpServerKey, task: &TaskId) -> Vec<TaskId> {
+    nodes.into_iter().filter(|node| node.task != *task && node.servers.iter().any(|server| key.names(server))).map(|node| node.task).collect()
+}
+
+/// A node waits for `server` and the daemon has not heard of it from its Claude: the claude.ai
+/// connectors connect a few seconds after the session starts, so its Claude is asked once how its
+/// servers are, and the wait is judged on that answer or after `LEARN`.
+pub async fn learn(domain: &dyn Runtime, task: &TaskId, server: &str) {
+    let read = Command::ReadMcpStatus { task_id: task.clone() };
+    {
+        let snapshot = domain.read();
+        let state = snapshot.state();
+        if state.mcp_server(task, server).is_ok() || !allowed(state, read.clone()) {
+            return;
+        }
+    }
+    if system(domain, read).is_err() {
+        return;
+    }
+    answered_within(domain, LEARN, |state| state.mcp_server(task, server).ok().map(|_| ())).await;
 }
 
 /// Where the browser came back to after the user signed in on another device: it reaches the

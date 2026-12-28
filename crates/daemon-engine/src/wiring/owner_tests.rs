@@ -817,7 +817,7 @@ fn a_returned_sign_in_has_the_node_connect_the_server_again(watcher_starts_after
     };
     observe(vec![Observation::Available, mcp_report("needs-auth")]);
     let state = runtime.read().state().clone();
-    let wait = CommandEnvelope { expected_revision: state.revision, ..envelope(&state, "wait-linear", Command::WaitForMcp { task_id: task(), server: "linear".into() }) };
+    let wait = CommandEnvelope { expected_revision: state.revision, ..envelope(&state, "wait-linear", Command::WaitForMcp { task_id: task(), server: "linear".into(), failing: None }) };
     runtime.execute(&agent(), &wait, None, || Ok(())).unwrap();
     let card = crate::mcp_waits::Target::Card(runtime.read().state().mcp_waiting()[0].card.clone());
     let tokio = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
@@ -892,7 +892,7 @@ fn connect_waits_for_the_sign_in_claude_is_still_opening_and_asks_for_no_other()
     };
     observe(vec![Observation::Available, mcp_report("needs-auth")]);
     let state = runtime.read().state().clone();
-    let wait = CommandEnvelope { expected_revision: state.revision, ..envelope(&state, "wait-linear", Command::WaitForMcp { task_id: task(), server: "linear".into() }) };
+    let wait = CommandEnvelope { expected_revision: state.revision, ..envelope(&state, "wait-linear", Command::WaitForMcp { task_id: task(), server: "linear".into(), failing: None }) };
     runtime.execute(&agent(), &wait, None, || Ok(())).unwrap();
     let card = crate::mcp_waits::Target::Card(runtime.read().state().mcp_waiting()[0].card.clone());
     let tokio = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
@@ -1001,7 +1001,7 @@ fn a_connector_s_card_signs_in_on_claude_ai_and_reconnects_after_a_restart() {
     let page = Opened::Browser { server: "claude.ai Gmail".into(), url: alondra_provider_claude::CONNECTORS_PAGE.into(), port: None };
     observe(&runtime, vec![Observation::Available, connector_report("needs-auth")]);
     let state = runtime.read().state().clone();
-    let wait = CommandEnvelope { expected_revision: state.revision, ..envelope(&state, "wait-gmail", Command::WaitForMcp { task_id: task(), server: "claude.ai Gmail".into() }) };
+    let wait = CommandEnvelope { expected_revision: state.revision, ..envelope(&state, "wait-gmail", Command::WaitForMcp { task_id: task(), server: "claude.ai Gmail".into(), failing: None }) };
     runtime.execute(&agent(), &wait, None, || Ok(())).unwrap();
     let card = Target::Card(runtime.read().state().mcp_waiting()[0].card.clone());
     let tokio = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
@@ -1031,6 +1031,163 @@ fn a_connector_s_card_signs_in_on_claude_ai_and_reconnects_after_a_restart() {
     assert!(runtime.read().state().mcp_waiting().is_empty(), "its own node reported it connected");
     assert!(matches!(runtime.read().state().lifecycle_journal[&task()].last(),
         Some(LifecycleRecord::Resumed { text: Some(text), .. }) if text.starts_with("claude.ai Gmail is connected")));
+}
+
+fn linear_and_connector(linear: &str, connector: &str) -> Observation {
+    let (Observation::McpServers { servers: mut first }, Observation::McpServers { servers: second }) = (mcp_report(linear), connector_report(connector)) else { unreachable!() };
+    first.extend(second);
+    Observation::McpServers { servers: first }
+}
+
+// 24 Dec: a node waited for "claude.ai Sentry" and was told its Claude had no such server. Claude
+// lists its servers as its session starts, a few seconds before the claude.ai connectors connect,
+// and the daemon had not heard of them since. Alondra now asks the node's Claude once before it
+// judges the wait.
+// spec: mcp-sign-in/server-names/connector-listed-late [unit]
+#[test]
+fn a_connector_claude_listed_after_the_node_started_is_found_by_asking_claude_again() {
+    use crate::mcp_waits::learn;
+    let mcp = binding_with(BTreeSet::from([Capability::OfferInput, Capability::McpStatus, Capability::McpReconnect, Capability::McpSignIn]));
+    let (fixture, store, execution) = running_with(&mcp);
+    let runtime = Arc::new(runtime(&fixture, store));
+    let cursor = std::sync::atomic::AtomicU64::new(0);
+    let observe = |facts: Vec<Observation>| {
+        let state = Arc::clone(runtime.read().state());
+        let at = cursor.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        runtime.own(scope_of(&state), |owner| owner.stage_observation(&mcp, 1, &batch(&execution, at), &Normalizer::Facts(facts), no_home(), false)).unwrap();
+    };
+    let controls = |kind: &str| -> usize {
+        runtime.read().state().lifecycle_journal[&task()].iter().filter(|record| matches!(record,
+            LifecycleRecord::ControlRequested { operation, .. } if format!("{operation:?}").starts_with(kind))).count()
+    };
+    observe(vec![Observation::Available, mcp_report("needs-auth")]);
+    let tokio = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+    let learning = tokio.spawn({
+        let runtime = runtime.clone();
+        async move { learn(&*runtime, &task(), "claude.ai Gmail").await }
+    });
+    while controls("ReadMcpStatus") == 0 {
+        assert!(!learning.is_finished(), "Alondra asked Claude for nothing");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    observe(vec![linear_and_connector("needs-auth", "needs-auth")]);
+    tokio.block_on(learning).unwrap();
+    assert_eq!(controls("ReadMcpStatus"), 1, "Claude was asked once");
+    let state = runtime.read().state().clone();
+    let wait = CommandEnvelope { expected_revision: state.revision, ..envelope(&state, "wait-gmail", Command::WaitForMcp { task_id: task(), server: "claude.ai Gmail".into(), failing: None }) };
+    runtime.execute(&agent(), &wait, None, || Ok(())).unwrap();
+    assert_eq!(runtime.read().state().mcp_waiting()[0].server.name, "claude.ai Gmail");
+    tokio.block_on(learn(&*runtime, &task(), "claude.ai Gmail"));
+    assert_eq!(controls("ReadMcpStatus"), 1, "a server Claude already reported needs no question");
+}
+
+// spec: mcp-sign-in/server-names/read-waits-bounded [unit]
+// spec: mcp-sign-in/server-names/unknown-server-lists-what-claude-has [unit]
+#[test]
+fn asking_claude_again_for_a_server_it_does_not_have_waits_a_bounded_time_and_asks_once() {
+    use crate::mcp_waits::{LEARN, learn};
+    let mcp = binding_with(BTreeSet::from([Capability::OfferInput, Capability::McpStatus, Capability::McpReconnect, Capability::McpSignIn]));
+    let (fixture, store, execution) = running_with(&mcp);
+    let runtime = Arc::new(runtime(&fixture, store));
+    let state = Arc::clone(runtime.read().state());
+    runtime.own(scope_of(&state), |owner| owner.stage_observation(&mcp, 1, &batch(&execution, 1),
+        &Normalizer::Facts(vec![Observation::Available, mcp_report("needs-auth")]), no_home(), false)).unwrap();
+    let tokio = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+    let started = std::time::Instant::now();
+    tokio.block_on(learn(&*runtime, &task(), "claude.ai Tracker"));
+    assert!(LEARN < std::time::Duration::from_secs(10), "{LEARN:?}");
+    assert!(started.elapsed() < std::time::Duration::from_secs(10), "{:?}", started.elapsed());
+    let asked = runtime.read().state().lifecycle_journal[&task()].iter().filter(|record| matches!(record,
+        LifecycleRecord::ControlRequested { operation: alondra_domain_model::ControlRecord::ReadMcpStatus, .. })).count();
+    assert_eq!(asked, 1);
+    let state = runtime.read().state().clone();
+    let wait = CommandEnvelope { expected_revision: state.revision, ..envelope(&state, "wait-tracker", Command::WaitForMcp { task_id: task(), server: "claude.ai Tracker".into(), failing: None }) };
+    let refused = runtime.execute(&agent(), &wait, None, || Ok(())).unwrap_err();
+    assert!(format!("{refused:?}").contains("Claude has no MCP server named claude.ai Tracker. Its servers: linear."), "{refused:?}");
+}
+
+// spec: mcp-sign-in/failing-calls/connect-signs-in-anew [unit]
+#[test]
+fn connect_on_a_server_whose_calls_fail_signs_out_of_it_and_opens_a_new_sign_in() {
+    use crate::mcp_waits::{Opened, Target, connect};
+    use alondra_provider_contract::McpSignInReport;
+    let mcp = binding_with(BTreeSet::from([Capability::OfferInput, Capability::McpStatus, Capability::McpReconnect, Capability::McpSignIn, Capability::McpClearAuth]));
+    let (fixture, store, execution) = running_with(&mcp);
+    let runtime = Arc::new(runtime(&fixture, store));
+    let cursor = std::sync::atomic::AtomicU64::new(0);
+    let observe = |facts: Vec<Observation>| {
+        let state = Arc::clone(runtime.read().state());
+        let at = cursor.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        runtime.own(scope_of(&state), |owner| owner.stage_observation(&mcp, 1, &batch(&execution, at), &Normalizer::Facts(facts), no_home(), false)).unwrap();
+    };
+    let controls = |kind: &str| -> usize {
+        runtime.read().state().lifecycle_journal[&task()].iter().filter(|record| matches!(record,
+            LifecycleRecord::ControlRequested { operation, .. } if format!("{operation:?}").starts_with(kind))).count()
+    };
+    observe(vec![Observation::Available, mcp_report("connected")]);
+    let state = runtime.read().state().clone();
+    let wait = CommandEnvelope { expected_revision: state.revision, ..envelope(&state, "wait-linear",
+        Command::WaitForMcp { task_id: task(), server: "linear".into(), failing: Some("403: this member is disabled".into()) }) };
+    runtime.execute(&agent(), &wait, None, || Ok(())).unwrap();
+    let card = Target::Card(runtime.read().state().mcp_waiting()[0].card.clone());
+    let tokio = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+    let opening = tokio.spawn({
+        let (runtime, card) = (runtime.clone(), card.clone());
+        async move { connect(&*runtime, &card).await }
+    });
+    while controls("ClearMcpSignIn") == 0 {
+        assert!(!opening.is_finished(), "Connect cleared no sign-in: {:?}", tokio.block_on(opening));
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(controls("StartMcpSignIn"), 0, "no sign-in while Claude keeps the old one");
+    observe(vec![mcp_report("needs-auth")]);
+    while controls("StartMcpSignIn") == 0 {
+        assert!(!opening.is_finished(), "Connect opened no sign-in: {:?}", tokio.block_on(opening));
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    observe(vec![Observation::McpSignIn { server: "linear".into(), sign_in: McpSignInReport::Browser {
+        url: "https://linear.app/oauth/authorize?state=s2".into(), callback_port: None, state: None,
+    } }]);
+    assert_eq!(tokio.block_on(opening).unwrap(), Ok(Opened::Browser { server: "linear".into(), url: "https://linear.app/oauth/authorize?state=s2".into(), port: None }));
+    assert_eq!(controls("ClearMcpSignIn"), 1);
+    observe(vec![mcp_report("connected")]);
+    assert!(runtime.read().state().mcp_waiting().is_empty(), "the new sign-in connected it");
+}
+
+// spec: mcp-sign-in/failing-calls/connect-connector-opens-claude-ai [unit]
+// spec: mcp-sign-in/failing-calls/reconnect-ends-failing-wait [unit]
+#[test]
+fn a_failing_connector_is_changed_on_claude_ai_and_reconnect_has_its_tasks_try_again() {
+    use crate::mcp_waits::{Opened, Target, connect, reconnect};
+    let mcp = binding_with(BTreeSet::from([Capability::OfferInput, Capability::McpStatus, Capability::McpReconnect, Capability::McpSignIn, Capability::McpClearAuth]));
+    let (fixture, store, execution) = running_with(&mcp);
+    let runtime = Arc::new(runtime(&fixture, store));
+    let cursor = std::sync::atomic::AtomicU64::new(0);
+    let observe = |facts: Vec<Observation>| {
+        let state = Arc::clone(runtime.read().state());
+        let at = cursor.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        runtime.own(scope_of(&state), |owner| owner.stage_observation(&mcp, 1, &batch(&execution, at), &Normalizer::Facts(facts), no_home(), false)).unwrap();
+    };
+    let controls = |kind: &str| -> usize {
+        runtime.read().state().lifecycle_journal[&task()].iter().filter(|record| matches!(record,
+            LifecycleRecord::ControlRequested { operation, .. } if format!("{operation:?}").starts_with(kind))).count()
+    };
+    observe(vec![Observation::Available, connector_report("connected")]);
+    let state = runtime.read().state().clone();
+    let wait = CommandEnvelope { expected_revision: state.revision, ..envelope(&state, "wait-gmail",
+        Command::WaitForMcp { task_id: task(), server: "claude.ai Gmail".into(), failing: Some("403: this member is disabled".into()) }) };
+    runtime.execute(&agent(), &wait, None, || Ok(())).unwrap();
+    let card = Target::Card(runtime.read().state().mcp_waiting()[0].card.clone());
+    let tokio = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+    let page = Opened::Browser { server: "claude.ai Gmail".into(), url: alondra_provider_claude::CONNECTORS_PAGE.into(), port: None };
+    assert_eq!(tokio.block_on(connect(&*runtime, &card)), Ok(page));
+    assert_eq!(controls("ClearMcpSignIn") + controls("StartMcpSignIn"), 0, "Claude keeps its connection");
+    assert_eq!(reconnect(&*runtime, &card), Ok(1));
+    assert_eq!(controls("ReconnectMcp"), 1);
+    observe(vec![connector_report("connected")]);
+    assert!(runtime.read().state().mcp_waiting().is_empty());
+    assert!(matches!(runtime.read().state().lifecycle_journal[&task()].last(),
+        Some(LifecycleRecord::Resumed { text: Some(text), .. }) if text == "claude.ai Gmail was connected again: try your call again. If it still fails, wait for it again with the error."));
 }
 
 // 21 Oct, in the sandbox: a node said it waits for Linear and was told its Claude had no such

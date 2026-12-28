@@ -1,3 +1,5 @@
+// implements: mcp-sign-in/server-names
+// implements: mcp-sign-in/failing-calls
 //! A task whose node needs an MCP server that is not connected waits for it on a card of its own,
 //! as every wait does. Waiting for You shows one card per server however many tasks wait for it:
 //! the oldest. Connect opens the sign-in on a node that waits; Go on without it sends every
@@ -13,6 +15,16 @@ pub const MCP_WAIT_PREFIX: &str = "mcp-sign-in-";
 pub const MCP_GO_ON_WITHOUT: &str = "go_on_without";
 /// What the MCP servers screen names a server by, for its actions and its sign-in.
 pub const MCP_SERVER_PREFIX: &str = "mcp-server-";
+/// The error a node says a connected server's calls answer is kept on one line of this many
+/// characters.
+pub const MAX_FAILING_CHARS: usize = 240;
+
+/// The error a node reported, as its card keeps it: one line of at most `MAX_FAILING_CHARS`
+/// characters; `None` when nothing is left.
+pub fn failing_line(error: &str) -> Option<String> {
+    let line: String = error.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(MAX_FAILING_CHARS).collect();
+    (!line.is_empty()).then_some(line)
+}
 
 /// A server as Alondra tells it apart: by its name and, for a remote one, its address. Two
 /// projects with a server of the same name at different addresses wait on two cards.
@@ -38,8 +50,14 @@ impl McpServerKey {
 
     /// The body of the card that waits for this server, which also keeps how the user connects it:
     /// what the daemon read of the server lives only in memory, and a card outlives a restart.
-    pub fn card_body(&self, connect: alondra_foundation::McpConnect) -> String {
-        serde_json::to_string(&McpWaitBody { key: self.clone(), connect }).expect("a server key serializes")
+    pub fn card_body(&self, connect: alondra_foundation::McpConnect, failing: Option<&str>) -> String {
+        serde_json::to_string(&McpWaitBody { key: self.clone(), connect, failing: failing.map(str::to_owned) }).expect("a server key serializes")
+    }
+
+    /// The error the node said the server's calls answer while it was connected, when it waited
+    /// for that; `None` for a wait for a sign-in, and for a card from before cards kept it.
+    pub fn failing_of_card(card: &Interaction) -> Option<String> {
+        Self::of_card(card).and_then(|_| serde_json::from_str::<McpWaitBody>(&card.body).ok()).and_then(|body| body.failing)
     }
 
     /// How the user connects the server an MCP wait's card waits for, as its node said when it
@@ -69,6 +87,18 @@ struct McpWaitBody {
     key: McpServerKey,
     #[serde(default, skip_serializing_if = "is_none")]
     connect: alondra_foundation::McpConnect,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    failing: Option<String>,
+}
+
+/// A wait the guard let a node begin: for which server, how the user connects it, and the error
+/// its calls answer when it waits for a connected server.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct McpWait {
+    pub key: McpServerKey,
+    pub connect: alondra_foundation::McpConnect,
+    pub failing: Option<String>,
+    pub record: LifecycleRecord,
 }
 
 fn is_none(connect: &alondra_foundation::McpConnect) -> bool {
@@ -138,21 +168,40 @@ impl DomainState {
         self.mcp.get(agent)?.servers.iter().find(|reported| server.names(reported))
     }
 
-    /// The node waits for a server its Claude reported and that is not connected: on its own card,
-    /// paused, as the user decides or the server connects.
-    pub fn mcp_wait_guard(&self, actor: &Actor, task_id: &TaskId, server: &str) -> Result<(McpServerKey, alondra_foundation::McpConnect, LifecycleRecord)> {
+    /// The node waits for a server its Claude reported and that is not connected, or that is
+    /// connected while its calls fail with `failing`: on its own card, paused, as the user decides
+    /// or the server connects.
+    pub fn mcp_wait_guard(&self, actor: &Actor, task_id: &TaskId, server: &str, failing: Option<&str>) -> Result<McpWait> {
         self.assigned(actor, task_id)?;
         let lifecycle = self.sdk_lifecycle(task_id)?;
-        let reported = self.mcp_server(task_id, server)?;
-        if reported.status == McpStatus::Connected {
-            return fail("conflict", &format!("{server} is connected: use its tools and go on"));
+        let failing = match failing {
+            Some(error) => Some(failing_line(error).map_or_else(|| refuse("invalid_input", "failing", "say the error the server's calls answer, or leave failing out"), Ok)?),
+            None => None,
+        };
+        let reported = self.mcp_server(task_id, server).or_else(|_| fail("not_found", &self.no_mcp_server_text(task_id, server)))?;
+        let name = reported.name.as_str();
+        if reported.status == McpStatus::Connected && failing.is_none() {
+            return fail("conflict", &format!("{name} is connected: use its tools and go on. If its calls fail, wait for it again with failing set to the error they answer."));
         }
         if self.mcp_waiting().iter().any(|waiting| waiting.task == *task_id) {
             return fail("conflict", "Your task already waits for an MCP server: end your turn");
         }
         let card = InteractionId(format!("{MCP_WAIT_PREFIX}{task_id}-{}", self.revision + 1));
         let record = self.judged(task_id, lifecycle, LifecycleRecord::Paused { card, owner: Some(PauseOwner::User) })?;
-        Ok((McpServerKey::of(reported), reported.traits.connect, record))
+        let failing = failing.filter(|_| reported.status == McpStatus::Connected);
+        Ok(McpWait { key: McpServerKey::of(reported), connect: reported.traits.connect, failing, record })
+    }
+
+    /// Why a node cannot wait for `server`: the servers its Claude has, and that Claude Code leaves
+    /// out a claude.ai connector a server of its own configuration stands for.
+    pub fn no_mcp_server_text(&self, task_id: &TaskId, server: &str) -> String {
+        let names: Vec<&str> = self.mcp_servers_of(task_id).iter().map(|reported| reported.name.as_str()).collect();
+        let listed = if names.is_empty() { "none".to_owned() } else { names.join(", ") };
+        let connector = server.starts_with("claude.ai ") || server.starts_with("claude_ai_");
+        let hidden = if connector {
+            " Claude Code leaves out a claude.ai connector when a server of its own configuration reaches the same address: wait for that one."
+        } else { "" };
+        format!("Claude has no MCP server named {server}. Its servers: {listed}.{hidden}")
     }
 
 
