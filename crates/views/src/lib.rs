@@ -284,5 +284,6 @@ mod spec_delivery;
 mod spec_summary;
 mod spec_map;
 mod spec_diff;
+mod probata_diagrams;
 mod probata_map;
 mod spec_requests;

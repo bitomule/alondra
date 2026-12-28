@@ -51,6 +51,8 @@ pub enum MapKind {
     Component,
     Spec,
     Scenario,
+    /// A state machine of a component Probata reads.
+    Machine,
     Decision,
     Reference,
     /// A changed spec file read whole.
@@ -174,7 +176,18 @@ pub enum MapBlock {
     /// Markdown a person reads as text.
     Text { text: String, #[serde(default, skip_serializing_if = "Option::is_none")] mark: Option<MapMark> },
     /// A Mermaid diagram as its text.
-    Diagram { title: String, code: String, #[serde(default, skip_serializing_if = "Option::is_none")] mark: Option<MapMark> },
+    Diagram {
+        title: String,
+        code: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mark: Option<MapMark>,
+        /// Where a diagram Alondra generates comes from: «Generated from the specs».
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        origin: Option<String>,
+        /// Every box and arrow of a generated diagram as lines, read where it cannot be drawn.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        list: Vec<String>,
+    },
     Mockup { part: SheetPart },
     Lines { #[serde(default, skip_serializing_if = "Option::is_none")] label: Option<String>, lines: Vec<MapLine> },
     Steps { lanes: Vec<MapLane> },

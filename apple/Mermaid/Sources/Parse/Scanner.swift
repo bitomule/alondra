@@ -156,8 +156,7 @@ enum Identifier {
 /// Text as Mermaid writes it in a label, turned into what is drawn.
 enum Label {
     private static let entities: [(String, String)] = [
-        ("#quot;", "\""), ("#amp;", "&"), ("#lt;", "<"), ("#gt;", ">"), ("#35;", "#"), ("#59;", ";"),
-        ("#nbsp;", "\u{00A0}"),
+        ("#quot;", "\""), ("#amp;", "&"), ("#lt;", "<"), ("#gt;", ">"), ("#nbsp;", "\u{00A0}"),
     ]
 
     static func clean(_ raw: String) -> String {
@@ -173,6 +172,9 @@ enum Label {
         }
         for (entity, value) in entities {
             text = text.replacingOccurrences(of: entity, with: value)
+        }
+        text = text.replacing(#/#([0-9]{1,7});/#) { code in
+            UInt32(code.output.1).flatMap(Unicode.Scalar.init).map(String.init) ?? String(code.output.0)
         }
         return text
             .split(separator: "\n", omittingEmptySubsequences: false)

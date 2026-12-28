@@ -4,7 +4,7 @@
   "view": "task_specs",
   "key": "task_specs:t-1:card:i-2",
   "client": "ios",
-  "version": "v2b7da48f57c81c67",
+  "version": "v769713f8a3686a68",
   "cursor": "cursor-1",
   "title": "Specs of “Partial refunds”",
   "status": {
@@ -94,6 +94,17 @@
                       "node": "component:billing"
                     }
                   ]
+                },
+                {
+                  "type": "diagram",
+                  "title": "Components and what they ask of each other",
+                  "code": "flowchart LR\n  n0[\"billing\"]\n  n1[\"ledger\"]\n  n0 -->|depends on| n1",
+                  "origin": "Generated from the specs",
+                  "list": [
+                    "billing",
+                    "ledger",
+                    "billing → ledger: depends on"
+                  ]
                 }
               ]
             },
@@ -155,6 +166,32 @@
                       },
                       "node": "spec:billing/partial-refunds"
                     }
+                  ]
+                },
+                {
+                  "type": "diagram",
+                  "title": "Specs of “billing”",
+                  "code": "flowchart LR\n  n0[\"billing\"]\n  n1[\"· Refunds\"]\n  n2[\"1 unchanged scenario\"]\n  n3[\"· Receipts\"]\n  n4[\"1 unchanged scenario\"]\n  n5[\"· Partial refunds\"]\n  n6[\"2 unchanged scenarios\"]\n  n0 --> n1\n  n1 --> n2\n  n0 --> n3\n  n3 --> n4\n  n0 --> n5\n  n5 --> n6",
+                  "origin": "Generated from the specs",
+                  "list": [
+                    "billing",
+                    "└ · Refunds",
+                    "  └ 1 unchanged scenario",
+                    "└ · Receipts",
+                    "  └ 1 unchanged scenario",
+                    "└ · Partial refunds",
+                    "  └ 2 unchanged scenarios"
+                  ]
+                },
+                {
+                  "type": "diagram",
+                  "title": "Components and what they ask of each other",
+                  "code": "flowchart LR\n  n0[\"billing\"]\n  n1[\"ledger\"]\n  n0 -->|depends on| n1",
+                  "origin": "Generated from the specs",
+                  "list": [
+                    "billing",
+                    "ledger",
+                    "billing → ledger: depends on"
                   ]
                 }
               ]

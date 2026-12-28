@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:i-1",
   "client": "ios",
-  "version": "v429269049bc5ab01",
+  "version": "v8be7cf22d4f9cc5e",
   "cursor": "cursor-1",
   "title": "Partial refunds",
   "status": {
@@ -207,7 +207,7 @@
         },
         {
           "type": "markdown",
-          "text": "**A customer can get part of an order back**\n\n| Case | Before | After |\n| --- | --- | --- |\n| Refund 10 EUR of 30 | It is refused | The customer receives 10 EUR |\n\n**Why**\n\nSupport refunds those parts by hand",
+          "text": "*The agent's explanation, not taken from the specs*\n\n**A customer can get part of an order back**\n\n| Case | Before | After |\n| --- | --- | --- |\n| Refund 10 EUR of 30 | It is refused | The customer receives 10 EUR |\n\n**Why**\n\nSupport refunds those parts by hand",
           "truncated": false,
           "commentable": true
         },
