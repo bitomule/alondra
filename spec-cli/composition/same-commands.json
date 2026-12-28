@@ -2,10 +2,15 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "8ff27fbadb8d04923bb77b8919524d62",
+      "fingerprint": "8c2df4a8ea8049b8ec2a8e630b5a677b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "child",
+          "id": "spec-cli/same-commands/neither-program-records-a-judgment",
+          "digest": "d0f2aa551ed8cd82c0e3aa18fbda4d120f27c8e084fb71ae6265bd1bb066676b"
+        },
         {
           "role": "child",
           "id": "spec-cli/same-commands/validate-gives-the-same-report",
@@ -16,7 +21,12 @@
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "8ff27fbadb8d04923bb77b8919524d62",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
