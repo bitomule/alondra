@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "eb695d303933e82163a21cc5fbfb87f1",
+      "fingerprint": "6ea49c76d4abc11145aac5378e1de525",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "Makefile",
-          "digest": "8d5b86748b2c2561af230f66f41a928b"
+          "digest": "d0e217beb8a9a8ea19d8408e0cfc2c80"
         },
         {
           "role": "implementation",
@@ -43,63 +43,13 @@
         },
         {
           "role": "implementation",
-          "id": "crates/agent-runtime/BUILD.bazel",
-          "digest": "35cf6d9a555e76d96f43370f66d45d18"
-        },
-        {
-          "role": "implementation",
           "id": "docs/building-from-source.md#Building Alondra from source",
           "digest": "c29fa2ae4ec8e90065ea9e7fd1e9af55"
         },
         {
           "role": "implementation",
           "id": "tools/BUILD.bazel",
-          "digest": "10764c19d7caf8a9078506da1f531630"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/layers/crate_layers.bzl",
-          "digest": "e602fb16b6fc86d2fddcbc7fc1b5fa90"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/layers/crate_layers_test.py",
-          "digest": "56b10c48ab95cbdfcfd346cdd8c42211"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/sandbox/BUILD.bazel",
-          "digest": "c94f02e6d60cbdaeff90954202efafad"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/tests/real_host_cases/adoption.tsv",
-          "digest": "c7413bd49991b08a7387204eaf88a39b"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/tests/real_host_cases/antigravity.tsv",
-          "digest": "d91b7ab3d6c1374d5f9ac0f0c655c403"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/tests/real_host_cases/claude.tsv",
-          "digest": "73c4fd0c7db133f7cf5def8dc766d417"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/tests/real_host_cases/codex.tsv",
-          "digest": "c432a4af820bb04e99b6c30bb2b0af89"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/tests/real_host_cases/harness.tsv",
-          "digest": "a63c64f2dc900c0bdf5207546bec51e8"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/tests/removed_cases.tsv",
-          "digest": "df3f7ae64f57325b9e9d623d36f35e72"
+          "digest": "d0d2e4c62d42a6dd15d72c0e140a0abf"
         },
         {
           "role": "implementation",
@@ -110,21 +60,6 @@
           "role": "implementation",
           "id": "tools/tests/test_repo_tree_exclusions.py",
           "digest": "76bdcaed75054bc38ef65b58245e11aa"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/tests/test_test_catalog.py",
-          "digest": "67a4b1c4b17f2b21eb4f7eaf4f11ddf4"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/tests/test_test_execs.py",
-          "digest": "522887b428463c7ca95cd3ca7c5ee7b3"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/uncacheable_tests.tsv",
-          "digest": "77310ed64e7cc94214339e467e5bb796"
         },
         {
           "role": "meaning",
@@ -147,6 +82,11 @@
           "digest": "b3a65484d3b5eb5aa285a81449ebc078"
         }
       ]
+    },
+    {
+      "fingerprint": "eb695d303933e82163a21cc5fbfb87f1",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f3dbd38f38a23d3dd1122579b467abc3",
@@ -455,11 +395,6 @@
     },
     {
       "fingerprint": "852a87c44b450dee37ab1cedb3b8a2a1",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "44304cf0af16da646ebe70b37e858ec2",
       "verdict": "met",
       "evidence": []
     }

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f8e172bf35cc26f03f4240b48414d8f3",
+      "fingerprint": "dd41479032e2fc5477c343d5e23a3b52",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -144,12 +144,12 @@
         {
           "role": "implementation",
           "id": "apple/macOS/Workspace/MacCardView.swift",
-          "digest": "503926bcb1c59463b2805ad8566095e7"
+          "digest": "94569ac3e2175d2514b16f245c22a283"
         },
         {
           "role": "implementation",
           "id": "apple/macOS/Workspace/MacSectionView.swift",
-          "digest": "ecfb33f5204bb12f163f6144b25b0d2e"
+          "digest": "3da0d9a56ea733d0ec3bee7b96ae7817"
         },
         {
           "role": "implementation",
@@ -184,9 +184,14 @@
         {
           "role": "test",
           "id": "crates/views/src/tests.rs",
-          "digest": "18e759682ff10da143186320c84e5691"
+          "digest": "0241838b922f03b503b9294fbef82643"
         }
       ]
+    },
+    {
+      "fingerprint": "f8e172bf35cc26f03f4240b48414d8f3",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "2b24e418d06e318bcbb472e858762ba6",

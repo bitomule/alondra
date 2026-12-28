@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "78d3ed6cbf879a7e286ee4e840967b22",
+      "fingerprint": "b6480650b3c24d6268698ea0ef280132",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -469,7 +469,7 @@
         {
           "role": "implementation",
           "id": "tools/sandbox/src/fake/orchestrator.rs",
-          "digest": "7646e0c95fcaf5089a721f15af4803c1"
+          "digest": "927f9e9939035a917bb3e26fd06b4144"
         },
         {
           "role": "implementation",
@@ -544,9 +544,14 @@
         {
           "role": "test",
           "id": "crates/daemon-server/src/views/actions.rs",
-          "digest": "b71913731db631bce416754a4b87cb03"
+          "digest": "aa6773741b7a740a4f7811f873f85d8c"
         }
       ]
+    },
+    {
+      "fingerprint": "78d3ed6cbf879a7e286ee4e840967b22",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d58dd8d1a7a7e55e9ba7555db6009da8",
@@ -855,11 +860,6 @@
     },
     {
       "fingerprint": "c723a0448d5f3b8d0c33eccfab813274",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "5d497e70ff022bcbf5816837a581c591",
       "verdict": "met",
       "evidence": []
     }
