@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "7fdfc7df3ba23f5057727ad97dce1084",
+      "fingerprint": "6184a3e72cbd89ebbff2e0791df790ba",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -64,7 +64,7 @@
         {
           "role": "implementation",
           "id": "tools/sandbox/src/journey/probata.rs",
-          "digest": "694f1bf487c2d50cf7d68164af9d2f7f"
+          "digest": "5075d6302d5f7fd820f43c5e69566ec2"
         },
         {
           "role": "meaning",
@@ -92,6 +92,11 @@
           "digest": "fa339c22e0d8bfb290ff83d7976e96aa"
         }
       ]
+    },
+    {
+      "fingerprint": "7fdfc7df3ba23f5057727ad97dce1084",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "4ba67ad36c20d5e8ed4948fcf87dd03c",
@@ -400,11 +405,6 @@
     },
     {
       "fingerprint": "f6e4c25ea785603b81a60c8ae6cb99f1",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "a544e8d70e12071240c4eb38a3fd8e2e",
       "verdict": "met",
       "evidence": []
     }
