@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "3540bda7aeb8c40c4462565d8eb6db86",
-      "verdict": "met",
+      "fingerprint": "d1abd1c6e64a3a0ae5535055640205db",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
@@ -79,7 +79,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/spec_checks.rs",
-          "digest": "de5a7b118a3b894a2c9ebb360ff1bf23"
+          "digest": "c6ea0515ef4d59a0802bd84e4bd89cbe"
         },
         {
           "role": "implementation",
@@ -119,7 +119,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/lib.rs",
-          "digest": "c257d86a7f4f342dd4554e932d99c6bf"
+          "digest": "53f80b471d2dcb6a35abd026f94968bd"
         },
         {
           "role": "implementation",
@@ -129,7 +129,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/probata_map.rs",
-          "digest": "03b8bf5396b982788d8a60f486e68b28"
+          "digest": "0a7f0eb93c0539718af79ec497380024"
         },
         {
           "role": "implementation",
@@ -304,7 +304,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/probata_reading.rs",
-          "digest": "5976c3c7c65fae11e30fbb5ec742db65"
+          "digest": "ef61330e3887be0f83be78172ffe60ae"
         },
         {
           "role": "implementation",
@@ -499,7 +499,7 @@
         {
           "role": "implementation",
           "id": "crates/system/src/probata_reading.rs",
-          "digest": "36c22c89567f7358baf0559d5e5010fc"
+          "digest": "13d5b0ed7fd9d1adbb4e54288dc803cb"
         },
         {
           "role": "implementation",
@@ -622,6 +622,11 @@
           "digest": "90b3da2d687faf0b9c7b235488732e7d"
         }
       ]
+    },
+    {
+      "fingerprint": "3540bda7aeb8c40c4462565d8eb6db86",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "4fa9e37840dac18bdd9dbeab4be3aa05",

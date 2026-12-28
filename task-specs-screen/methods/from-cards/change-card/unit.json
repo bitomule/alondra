@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6b07e798709e25ed42b569579aad6036",
+      "fingerprint": "55b9eb7c50d85fcf64ba93bc866048eb",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,12 +34,12 @@
         {
           "role": "implementation",
           "id": "crates/scenarios/cases/spec-diagrams-and-mockups-are-approved-written-and-validated/scenario.toml",
-          "digest": "07da99ea31d20c4fea38a3b64446a45f"
+          "digest": "2380360bfcd10adc3e11628b0499e91e"
         },
         {
           "role": "implementation",
           "id": "crates/scenarios/cases/spec-plan-approved-writes-the-specs-before-the-implementer/scenario.toml",
-          "digest": "120f8dc19bb2743c92699038ccc3533f"
+          "digest": "4f3ecd4140dd24dec8983e8dccceffc7"
         },
         {
           "role": "implementation",
@@ -74,7 +74,7 @@
         {
           "role": "implementation",
           "id": "tools/sandbox/src/journey/mod.rs",
-          "digest": "2ce90af0086e37ed8f9bb1e5860f85a2"
+          "digest": "14344b9ade74cb512ac0ba779bfd159a"
         },
         {
           "role": "implementation",
@@ -112,6 +112,11 @@
           "digest": "c626d12529de0e515d557fc2498b8ec8"
         }
       ]
+    },
+    {
+      "fingerprint": "6b07e798709e25ed42b569579aad6036",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "8b9c7e05e0b1282c7d437d8c0cfd6162",
@@ -420,11 +425,6 @@
     },
     {
       "fingerprint": "3465250514b809091043c2a4b053274f",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "36675994e55c10cceae901f212cf6826",
       "verdict": "met",
       "evidence": []
     }
