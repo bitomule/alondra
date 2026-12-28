@@ -80,14 +80,20 @@ pub trait BatchHost {
     fn stop(self: Box<Self>) -> Result<(), AdapterError>;
 }
 
+/// Told how to stop a host whose process was just started, before anything is asked of it. `false`
+/// when the host may not go on.
+pub type Started<'a> = &'a dyn Fn(HostStop) -> bool;
+
 /// One provider's orchestrator batches.
 pub trait BatchProvider: Send + Sync {
     fn provider(&self) -> Provider;
     /// Starts a host owned by the batch's claim and hands it the batch's one prompt, as a new turn
     /// of `session` when `resume`. Once this returns the prompt was offered to the SDK; any failure
-    /// before it means the native never saw it.
+    /// before it means the native never saw it, and leaves no host running. `started` hears of the
+    /// host as soon as its process exists; when it refuses, the host is ended and nothing is offered.
+    #[allow(clippy::too_many_arguments)]
     fn start(&self, owner: BatchOwner, configuration: &WorkerConfiguration, session: &str, resume: bool,
-        profile: &OrchestratorProfile, prompt: &str) -> Result<Box<dyn BatchHost>, AdapterError>;
+        profile: &OrchestratorProfile, prompt: &str, started: Started<'_>) -> Result<Box<dyn BatchHost>, AdapterError>;
 }
 
 /// Every provider the root wired orchestrator batches for, by the provider it is.
@@ -126,7 +132,7 @@ mod tests {
     struct Named(Provider);
     impl BatchProvider for Named {
         fn provider(&self) -> Provider { self.0 }
-        fn start(&self, _: BatchOwner, _: &WorkerConfiguration, _: &str, _: bool, _: &OrchestratorProfile, _: &str) -> Result<Box<dyn BatchHost>, AdapterError> {
+        fn start(&self, _: BatchOwner, _: &WorkerConfiguration, _: &str, _: bool, _: &OrchestratorProfile, _: &str, _: Started<'_>) -> Result<Box<dyn BatchHost>, AdapterError> {
             Err(AdapterError::Unsupported)
         }
     }

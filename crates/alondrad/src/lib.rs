@@ -403,16 +403,16 @@ async fn supervise(assembled: assemble::Assembled, upgrades: Option<relaunch::Wa
             }
         }, outbox, scheduler, github, orchestrator, connector, gates(machine_watch, gate)) => stopped,
         () = replaced(upgrades) => {
-            domain_orchestrator::note_shutdown(&*owners, owners.home());
+            stop_orchestrator(&owners).await;
             relaunch_now()
         },
         () = handed_over(handover) => {
-            domain_orchestrator::note_shutdown(&*owners, owners.home());
+            stop_orchestrator(&owners).await;
             exit::now(relaunch::RELAUNCH, || log!("leaving the SDK hosts to the daemon launchd started"))
         },
         signal = terminated(terminate, interrupt) => {
             log!("{signal} received: stopping the SDK hosts, then exiting");
-            domain_orchestrator::note_shutdown(&*owners, owners.home());
+            stop_orchestrator(&owners).await;
             stop_sdk_owners(owners).await;
             exit::now(0, || ())
         }
@@ -478,6 +478,16 @@ async fn handed_over(handover: Option<tokio::signal::unix::Signal>) {
     match handover {
         Some(mut handover) => { handover.recv().await; }
         None => std::future::pending().await,
+    }
+}
+
+/// Ends the orchestrator's batch host. Unlike a task's, no later daemon adopts it: one left behind,
+/// also by a daemon that relaunches, would run with nobody to read it.
+async fn stop_orchestrator(domain: &Arc<domain_runtime::DomainRuntime>) {
+    domain_orchestrator::note_shutdown(&**domain, domain.home());
+    let domain = Arc::clone(domain);
+    if let Err(error) = alondra_core::clock::spawn_blocking_unwatched(move || domain_orchestrator::stop_host(&*domain)).await {
+        log!("stopping the orchestrator's host failed: {error}");
     }
 }
 

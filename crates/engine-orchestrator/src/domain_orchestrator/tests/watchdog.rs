@@ -323,12 +323,8 @@ async fn a_watchdog_cancels_a_held_provider_and_the_next_request_runs_without_a_
         .domain()
         .orchestrator()
         .host
-        .lock()
-        .unwrap()
-        .as_ref()
-        .unwrap()
-        .1
-        .clone();
+        .running()
+        .unwrap();
     let start = Instant::now();
     clock.check(start).await;
     clock
@@ -351,7 +347,7 @@ async fn a_watchdog_cancels_a_held_provider_and_the_next_request_runs_without_a_
             .join("runtime/orchestrator/owner.json")
             .exists()
     );
-    assert!(f.domain().orchestrator().host.lock().unwrap().is_none());
+    assert!(f.domain().orchestrator().host.running().is_none());
     assert!(load(&f.executor.home).unwrap().active_run.is_none());
     assert!(f.cards(PROBLEM_PREFIX).is_empty());
     f.tell("fresh", "Process the next request");
@@ -411,12 +407,8 @@ async fn watchdog_keeps_monitoring_until_an_admitted_physical_writer_finishes() 
         .domain()
         .orchestrator()
         .host
-        .lock()
-        .unwrap()
-        .as_ref()
-        .unwrap()
-        .1
-        .clone();
+        .running()
+        .unwrap();
     let domain = Arc::clone(&f.executor.domain);
     let bearer = f.starts().into_iter().next().unwrap();
     let effects = Arc::new(AtomicUsize::new(0));
@@ -448,7 +440,7 @@ async fn watchdog_keeps_monitoring_until_an_admitted_physical_writer_finishes() 
         stop.process_group().is_none(),
         "the host is reaped before admitted operations drain"
     );
-    assert!(f.domain().orchestrator().host.lock().unwrap().is_none());
+    assert!(f.domain().orchestrator().host.running().is_none());
     f.tell("fresh", "Run after the old writer has finished");
     clock.check(start + STALLED_AFTER * 2).await;
     assert!(

@@ -6,6 +6,8 @@
 set -eu
 
 dir=$(mktemp -d "${ALONDRA_SHORT_TMPDIR:-/private/tmp}/alondra-sdk.XXXXXX")
+# The hosts it looks for below run by their real path.
+dir=$(cd "$dir" && pwd -P)
 rmdir "$dir"
 export ALONDRA_LANG=en SANDBOX_DIR="$dir" SANDBOX_PORT="${SANDBOX_PORT:-48130}" MACS=1 FAKES=1 SDK=1 SDK_NODE="$5" SDK_HOST="$6" SDK_ARCHIVE="$7"
 trap 'tools/e2e-sandbox-stop.sh "$dir" >/dev/null' EXIT

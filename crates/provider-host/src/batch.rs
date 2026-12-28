@@ -8,7 +8,7 @@ use crate::records::SessionRecord;
 use crate::wire::{Connection, ControlIdentity, HostOwner, ReceiptWait, execution, fence};
 use alondra_agent_protocol::{Action, Body, Command, FailureSurface, Observation, SdkEventKind, SdkFailure};
 use alondra_engine_ports::agent_host::{HostLaunch, HostStop, OwnedHost};
-use alondra_engine_ports::batch_hosts::{self as port, BatchProvider};
+use alondra_engine_ports::batch_hosts::{self as port, BatchProvider, Started};
 use alondra_engine_ports::journal::BatchOwner;
 use alondra_foundation::{CommandId, MessageUuid};
 use alondra_provider_contract::{AdapterError, Handoff};
@@ -68,7 +68,8 @@ impl<P: NativeProvider, O: HostOwner> BatchHost<P, O> {
     /// Starts the host under `owner` and hands it the batch's one prompt, as a new turn of
     /// `session` when `resume`, or as the first turn of a new conversation with that id. Once this
     /// returns the prompt was offered to the SDK; any failure before it means the native session
-    /// never saw it.
+    /// never saw it, and that the host was ended.
+    #[allow(clippy::too_many_arguments)]
     pub fn start(
         owner: O,
         configuration: &WorkerConfiguration,
@@ -76,7 +77,9 @@ impl<P: NativeProvider, O: HostOwner> BatchHost<P, O> {
         resume: bool,
         profile: &OrchestratorProfile,
         prompt: &str,
+        started: Started<'_>,
     ) -> Result<Self, AdapterError> {
+        let input = random_uuid()?;
         let control = crate::adapter::control_of(configuration)?;
         let session = SessionRecord {
             session_id: MessageUuid::new(session).map_err(|_| AdapterError::InvalidObservation)?,
@@ -89,9 +92,15 @@ impl<P: NativeProvider, O: HostOwner> BatchHost<P, O> {
             |owner, identity| bootstrap(owner, identity, &control, configuration, &P::HOST.sdk, &session, Some(profile), None),
         )
         .map_err(crate::adapter::launch_failed)?;
-        let deadline = deadline(configuration.io_timeout)?;
-        let stream = host.wait_for_socket(deadline).map_err(|error| AdapterError::Unreachable(format!("connecting to the host: {error}")))?;
-        let connection = Connection::attach(stream, host.owner(), &P::HOST, &crate::wire::LaunchedAs::this_release(host.identity().artifact(), &P::HOST.sdk), &control, 0, deadline)?;
+        let connected = if started(host.stopper()) {
+            Self::connect(&mut host, configuration, &control)
+        } else {
+            Err(AdapterError::Unreachable("the daemon is stopping".into()))
+        };
+        let connection = match connected {
+            Ok(connection) => connection,
+            Err(error) => { end(&mut host); return Err(error); }
+        };
         let mut batch = Self {
             provider: PhantomData,
             host,
@@ -99,16 +108,25 @@ impl<P: NativeProvider, O: HostOwner> BatchHost<P, O> {
             control,
             io_timeout: configuration.io_timeout,
             cwd: configuration.native_directory.to_string_lossy().into_owned(),
-            input: random_uuid()?,
+            input,
             commands: 0,
             pending: None,
         };
         let start = Action::Start { cwd: batch.cwd.clone(), input_id: batch.input.clone(), prompt: prompt.into() };
-        match batch.send(start)? {
-            Handoff::Offered => Ok(batch),
-            Handoff::RefusedBeforeOffer => Err(AdapterError::Unsupported),
-            Handoff::Uncertain => Err(AdapterError::Disconnected),
-        }
+        let refused = match batch.send(start) {
+            Ok(Handoff::Offered) => return Ok(batch),
+            Ok(Handoff::RefusedBeforeOffer) => AdapterError::Unsupported,
+            Ok(Handoff::Uncertain) => AdapterError::Disconnected,
+            Err(error) => error,
+        };
+        end(&mut batch.host);
+        Err(refused)
+    }
+
+    fn connect(host: &mut OwnedHost<O>, configuration: &WorkerConfiguration, control: &ControlIdentity) -> Result<Connection, AdapterError> {
+        let deadline = deadline(configuration.io_timeout)?;
+        let stream = host.wait_for_socket(deadline).map_err(|error| AdapterError::Unreachable(format!("connecting to the host: {error}")))?;
+        Connection::attach(stream, host.owner(), &P::HOST, &crate::wire::LaunchedAs::this_release(host.identity().artifact(), &P::HOST.sdk), control, 0, deadline)
     }
 
     /// The id the SDK reports back for the batch's prompt: a result that names another is not
@@ -203,6 +221,13 @@ impl<P: NativeProvider, O: HostOwner> BatchHost<P, O> {
     }
 }
 
+/// Ends a host whose start failed, and waits until it has exited.
+fn end<O>(host: &mut OwnedHost<O>) {
+    if host.stopper().kill().is_ok() {
+        let _ = host.wait();
+    }
+}
+
 fn deadline(timeout: Duration) -> Result<Instant, AdapterError> {
     alondra_foundation::clock::instant().into_std().checked_add(timeout).ok_or(AdapterError::Disconnected)
 }
@@ -219,8 +244,8 @@ impl<P> Default for Batches<P> {
 impl<P: NativeProvider> BatchProvider for Batches<P> {
     fn provider(&self) -> alondra_engine_ports::agent_workers::Provider { P::PROVIDER }
     fn start(&self, owner: BatchOwner, configuration: &WorkerConfiguration, session: &str, resume: bool,
-        profile: &OrchestratorProfile, prompt: &str) -> Result<Box<dyn port::BatchHost>, AdapterError> {
-        Ok(Box::new(BatchHost::<P, _>::start(owner, configuration, session, resume, profile, prompt)?))
+        profile: &OrchestratorProfile, prompt: &str, started: Started<'_>) -> Result<Box<dyn port::BatchHost>, AdapterError> {
+        Ok(Box::new(BatchHost::<P, _>::start(owner, configuration, session, resume, profile, prompt, started)?))
     }
 }
 
