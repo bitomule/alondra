@@ -200,6 +200,11 @@ impl OrchestratorModel {
         }
     }
 
+    /// Whether the daemon is attached to every host that runs and has acknowledged what each said.
+    pub fn committed(&self) -> bool {
+        self.0.starting.load(Ordering::SeqCst) == 0 && lock(&self.0.hosts).iter().all(|host| host.settled())
+    }
+
     pub fn trouble(&self) -> Option<Trouble> {
         lock(&self.0.trouble).clone()
     }
