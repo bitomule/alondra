@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "2ec8be655774c06eefe54b69b54ff936",
-      "verdict": "met",
+      "fingerprint": "1f61e9b32ded43f6e9c82c7386a45a13",
+      "verdict": "unmet",
       "evidence": [
         "docs/captures/programs/ios-en-dark.png 174bb8d0aa3e7d4211f8e87f978ce24e",
         "docs/captures/programs/ios-en-light.png 0dab7886aeb2dd887f858418b2857e81",
@@ -13,6 +13,10 @@
         "docs/captures/programs/ios-line-en-light.png 0ed663d516bfdac23a6227139996e58f",
         "docs/captures/programs/ios-line-es-dark.png 99bd2e3cf88e140acc8c2cd184a063b5",
         "docs/captures/programs/ios-line-es-light.png ef8a106ee7218187f3d76dbd799adf49",
+        "docs/captures/programs/ios-states-en-dark.png 879b29a1802e6b6e9331d752633146b6",
+        "docs/captures/programs/ios-states-en-light.png 4b3c2db75ed98bf4fc26b056b69473db",
+        "docs/captures/programs/ios-states-es-dark.png 6ffaa2f6242a226e092b93222f166fff",
+        "docs/captures/programs/ios-states-es-light.png 56af8d262a0cc70992334d3a8d3e94b5",
         "docs/captures/programs/mac-en-dark.png a0413ae33ea78bb0574cb35a59e67a8e",
         "docs/captures/programs/mac-en-light.png 0bae4b0c544cdf16e5c928eac66fc476",
         "docs/captures/programs/mac-es-dark.png 0f9becc02eb9a425de7041ea0bb42f70",
@@ -21,18 +25,22 @@
         "docs/captures/programs/mac-line-en-light.png ed60420e4f2b1149893bcf6038e7bece",
         "docs/captures/programs/mac-line-es-dark.png 33b06917fce8b757cc62167fe82cf0bd",
         "docs/captures/programs/mac-line-es-light.png b5e0d99d61a924d95349b36988daca35",
-        "docs/captures/programs/tui-header-en.png f8a6c157765cb15e11b88b1f71b8db80",
-        "docs/captures/programs/tui-header-es.png fbcd4e34ad9b871336a8aa813664d5ab",
-        "docs/captures/programs/tui-updated-en.png 4d38ef5f0b9523673bf272ad674b5735",
-        "docs/captures/programs/tui-updated-es.png 5f68a9ce0d90d93483006a1a106195af",
-        "docs/captures/programs/tui-waiting-and-failed-en.png 0730516a6e798015e11b0cf75563fc83",
-        "docs/captures/programs/tui-waiting-and-failed-es.png e479132e6f06dfc22e64bace482759e2"
+        "docs/captures/programs/mac-states-en-dark.png c1f051999915911084a7a27de1c5e5dc",
+        "docs/captures/programs/mac-states-en-light.png c0bc88e94779803d6ab0d1d240bdd8f4",
+        "docs/captures/programs/mac-states-es-dark.png 6ad104618669a8f4c79fd361d7e739e1",
+        "docs/captures/programs/mac-states-es-light.png 7ac53116941cedcb8446d6bd5c9fa048",
+        "docs/captures/programs/tui-header-en.png 33d1aa6543e97e88230c8007c4c9fe91",
+        "docs/captures/programs/tui-header-es.png 0213bba07bc59412b14b3feb2867be81",
+        "docs/captures/programs/tui-updated-en.png 3e63b9eb4d1cc3b09143e99db8918458",
+        "docs/captures/programs/tui-updated-es.png 8949723309090611e43827884fc23d6d",
+        "docs/captures/programs/tui-waiting-and-failed-en.png 1509a76e5c550773a6567a35e17808d6",
+        "docs/captures/programs/tui-waiting-and-failed-es.png 326244b348f452b22d7eec8fec7d5b19"
       ],
       "inputs": [
         {
           "role": "criteria",
           "id": "rule",
-          "digest": "3498e2c3d7a3d08dcd4026847fffff6c"
+          "digest": "289456d65ec1256323678d56ad6289dd"
         },
         {
           "role": "evidence",
@@ -76,6 +84,26 @@
         },
         {
           "role": "evidence",
+          "id": "docs/captures/programs/ios-states-en-dark.png",
+          "digest": "879b29a1802e6b6e9331d752633146b6"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/programs/ios-states-en-light.png",
+          "digest": "4b3c2db75ed98bf4fc26b056b69473db"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/programs/ios-states-es-dark.png",
+          "digest": "6ffaa2f6242a226e092b93222f166fff"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/programs/ios-states-es-light.png",
+          "digest": "56af8d262a0cc70992334d3a8d3e94b5"
+        },
+        {
+          "role": "evidence",
           "id": "docs/captures/programs/mac-en-dark.png",
           "digest": "a0413ae33ea78bb0574cb35a59e67a8e"
         },
@@ -116,44 +144,92 @@
         },
         {
           "role": "evidence",
+          "id": "docs/captures/programs/mac-states-en-dark.png",
+          "digest": "c1f051999915911084a7a27de1c5e5dc"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/programs/mac-states-en-light.png",
+          "digest": "c0bc88e94779803d6ab0d1d240bdd8f4"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/programs/mac-states-es-dark.png",
+          "digest": "6ad104618669a8f4c79fd361d7e739e1"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/programs/mac-states-es-light.png",
+          "digest": "7ac53116941cedcb8446d6bd5c9fa048"
+        },
+        {
+          "role": "evidence",
           "id": "docs/captures/programs/tui-header-en.png",
-          "digest": "f8a6c157765cb15e11b88b1f71b8db80"
+          "digest": "33d1aa6543e97e88230c8007c4c9fe91"
         },
         {
           "role": "evidence",
           "id": "docs/captures/programs/tui-header-es.png",
-          "digest": "fbcd4e34ad9b871336a8aa813664d5ab"
+          "digest": "0213bba07bc59412b14b3feb2867be81"
         },
         {
           "role": "evidence",
           "id": "docs/captures/programs/tui-updated-en.png",
-          "digest": "4d38ef5f0b9523673bf272ad674b5735"
+          "digest": "3e63b9eb4d1cc3b09143e99db8918458"
         },
         {
           "role": "evidence",
           "id": "docs/captures/programs/tui-updated-es.png",
-          "digest": "5f68a9ce0d90d93483006a1a106195af"
+          "digest": "8949723309090611e43827884fc23d6d"
         },
         {
           "role": "evidence",
           "id": "docs/captures/programs/tui-waiting-and-failed-en.png",
-          "digest": "0730516a6e798015e11b0cf75563fc83"
+          "digest": "1509a76e5c550773a6567a35e17808d6"
         },
         {
           "role": "evidence",
           "id": "docs/captures/programs/tui-waiting-and-failed-es.png",
-          "digest": "e479132e6f06dfc22e64bace482759e2"
+          "digest": "326244b348f452b22d7eec8fec7d5b19"
         },
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "ece1aeb9ceba9a0f5f7002d607a4e9e6"
+          "digest": "d1bce229ab961044afb88e6ebf3186bb"
         },
         {
           "role": "method",
           "id": "look",
           "digest": "86b979895a4a9d2a26788ffb069ff845"
         }
+      ]
+    },
+    {
+      "fingerprint": "2ec8be655774c06eefe54b69b54ff936",
+      "verdict": "met",
+      "evidence": [
+        "docs/captures/programs/ios-en-dark.png 174bb8d0aa3e7d4211f8e87f978ce24e",
+        "docs/captures/programs/ios-en-light.png 0dab7886aeb2dd887f858418b2857e81",
+        "docs/captures/programs/ios-es-dark.png 856d402aea756c3b79b93ade90a3d82c",
+        "docs/captures/programs/ios-es-light.png 60cc856ba5d370ce0d13427fa2751239",
+        "docs/captures/programs/ios-line-en-dark.png 2b27837ee2c7be5c90c9fe591719fa6d",
+        "docs/captures/programs/ios-line-en-light.png 0ed663d516bfdac23a6227139996e58f",
+        "docs/captures/programs/ios-line-es-dark.png 99bd2e3cf88e140acc8c2cd184a063b5",
+        "docs/captures/programs/ios-line-es-light.png ef8a106ee7218187f3d76dbd799adf49",
+        "docs/captures/programs/mac-en-dark.png a0413ae33ea78bb0574cb35a59e67a8e",
+        "docs/captures/programs/mac-en-light.png 0bae4b0c544cdf16e5c928eac66fc476",
+        "docs/captures/programs/mac-es-dark.png 0f9becc02eb9a425de7041ea0bb42f70",
+        "docs/captures/programs/mac-es-light.png 8b9f94f213336d3df7741c08c889c162",
+        "docs/captures/programs/mac-line-en-dark.png 62d2e8ae4bc2f6b7ec64a0ea0b2faa57",
+        "docs/captures/programs/mac-line-en-light.png ed60420e4f2b1149893bcf6038e7bece",
+        "docs/captures/programs/mac-line-es-dark.png 33b06917fce8b757cc62167fe82cf0bd",
+        "docs/captures/programs/mac-line-es-light.png b5e0d99d61a924d95349b36988daca35",
+        "docs/captures/programs/tui-header-en.png f8a6c157765cb15e11b88b1f71b8db80",
+        "docs/captures/programs/tui-header-es.png fbcd4e34ad9b871336a8aa813664d5ab",
+        "docs/captures/programs/tui-updated-en.png 4d38ef5f0b9523673bf272ad674b5735",
+        "docs/captures/programs/tui-updated-es.png 5f68a9ce0d90d93483006a1a106195af",
+        "docs/captures/programs/tui-waiting-and-failed-en.png 0730516a6e798015e11b0cf75563fc83",
+        "docs/captures/programs/tui-waiting-and-failed-es.png e479132e6f06dfc22e64bace482759e2"
       ]
     },
     {
