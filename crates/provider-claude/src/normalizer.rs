@@ -134,6 +134,9 @@ struct LogicalTurn {
     error_said: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     resets_at: Option<u64>,
+    /// The turn went on after an API error: Claude Code may still mark its result as failed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    recovered: bool,
     /// The run of the work whose notification opened this turn, when no input of Alondra's did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     woken_by: Option<String>,
@@ -502,6 +505,7 @@ fn fold(
                             error_detail: None,
                             error_said: None,
                             resets_at: None,
+                            recovered: false,
                             woken_by: None,
                             also_woken_by: vec![],
                             notified: false,
@@ -566,6 +570,7 @@ fn fold(
                     error_detail: None,
                     error_said: None,
                     resets_at: None,
+                    recovered: false,
                     woken_by: None,
                     also_woken_by: vec![],
                     notified: false,
@@ -790,6 +795,7 @@ fn fold(
             error_detail: None,
             error_said: None,
             resets_at: None,
+            recovered: false,
             woken_by: runs.next(),
             also_woken_by: runs.collect(),
             notified: true,
@@ -843,6 +849,7 @@ fn fold(
                 error_detail: None,
                 error_said: None,
                 resets_at: None,
+                recovered: false,
                 woken_by: None,
                 also_woken_by: vec![],
                 notified: false,
@@ -878,6 +885,7 @@ fn fold(
                         turn.error_detail = None;
                         turn.error_said = None;
                         turn.resets_at = None;
+                        turn.recovered = true;
                     }
                     if !turn.answered {
                         turn.answered = true;
@@ -908,7 +916,7 @@ fn fold(
             Some(failure) => TurnOutcome::ApiFailed(failure),
             // Claude Code ends the turn it was asked to interrupt by aborting its stream.
             None if payload.get("terminal_reason").and_then(Value::as_str) == Some("aborted_streaming") => TurnOutcome::Interrupted,
-            None => match failures.iter().find(|failure| ends_turn(failure)) {
+            None => match failures.iter().find(|failure| ends_turn(failure)).filter(|failure| !(turn.recovered && left_over(failure, payload, status))) {
                 Some(failure) => TurnOutcome::Failed { code: failure.code.clone() },
                 None => TurnOutcome::Completed,
             },
@@ -943,6 +951,13 @@ impl LogicalTurn {
 }
 fn live_work(state: &Checkpoint) -> Result<BTreeSet<WorkId>, AdapterError> {
     state.work.values().map(|work| WorkId::new(work.id.clone()).map_err(|_| AdapterError::InvalidObservation)).collect()
+}
+/// Whether a result marked as failed says nothing but what the turn already went on from: the mark
+/// alone, with no API status and no terminal reason of another failure.
+fn left_over(failure: &alondra_agent_protocol::SdkFailure, payload: &Value, status: Option<u16>) -> bool {
+    failure.code == "success_is_error"
+        && status.is_none()
+        && matches!(payload.get("terminal_reason").and_then(Value::as_str), None | Some("completed" | "api_error"))
 }
 /// Whether the host read `failure` off a result as the end of a failed turn: its startup, its
 /// subtype or its terminal reason.
@@ -1630,6 +1645,7 @@ mod tests {
             error_detail: None,
             error_said: None,
             resets_at: None,
+            recovered: false,
             woken_by: None,
             also_woken_by: vec![],
             notified: false,
@@ -2209,6 +2225,29 @@ mod tests {
         ]);
         assert!(facts.contains(&Observation::ModelAnswered), "the answer after the error proves Claude answers: {facts:?}");
         assert_eq!(failure(&facts), None);
+    }
+    #[test]
+    fn a_result_still_marked_failed_after_the_turn_went_on_from_a_lost_response_is_not_a_failure() {
+        let ended_after = |lost: bool, status: Value| {
+            let mut state = state();
+            let mut messages = vec![json!({"type":"assistant","uuid":REPLY,"parent_tool_use_id":null,"user_message_uuid":FIRST,"user_message_uuids":[FIRST]})];
+            if lost {
+                messages.push(json!({"type":"assistant","uuid":SECOND,"parent_tool_use_id":null,"error":"server_error","api_error":"connection_failed"}));
+                messages.push(json!({"type":"assistant","uuid":THIRD,"parent_tool_use_id":null}));
+            }
+            let result = event(json!({"type":"result","uuid":THIRD,"subtype":"success","is_error":true,"api_error_status":status,"user_message_uuid":FIRST}));
+            for message in messages {
+                fold(&event(message), &session(), &mut state, input).unwrap();
+            }
+            let facts = fold(&failing(result, &[(alondra_agent_protocol::FailureSurface::Result, "success_is_error")]), &session(), &mut state, input).unwrap();
+            facts.into_iter().find_map(|fact| match fact {
+                Observation::TurnEnded { outcome, .. } => Some(outcome),
+                _ => None,
+            }).unwrap()
+        };
+        assert_eq!(ended_after(true, Value::Null), TurnOutcome::Completed);
+        assert_eq!(ended_after(false, Value::Null), TurnOutcome::Failed { code: "success_is_error".into() });
+        assert_eq!(ended_after(true, json!(500)), TurnOutcome::Failed { code: "success_is_error".into() });
     }
     // The synthetic message Claude Code ends a turn with when the API refused its sign-in.
     #[test]
