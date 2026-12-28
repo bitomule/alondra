@@ -2819,6 +2819,16 @@ and port moves (#298, #300, #363, #366, #406, #434, #445, #447, #478, #496), wit
 
 ```toml timers
 [[timer]]
+name = "SERIES"
+where = "crates/engine-github/src/domain_verdicts.rs"
+decides = "pace"
+triggers = "how long after each answer GitHub is asked again while it works out whether pull requests merge; the state follows GitHub's answer, never the wait"
+[[timer]]
+name = "OWED_AFTER_LIMIT"
+where = "crates/engine-ports/src/github_limit.rs"
+decides = "pace"
+triggers = "how long after a GitHub limit ends the background reads wait for the call the limit refused the user; no state depends on it"
+[[timer]]
 name = "CHECK_EVERY"
 where = "crates/core/src/program_updates.rs"
 decides = "pace"
