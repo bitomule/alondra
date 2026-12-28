@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "8333baba112ba5f1eee0156709c5e75e",
+      "fingerprint": "dc8147d09310a93c4df958a1df025487",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/push_gate.rs",
-          "digest": "2b5d67e014c6bf99063ec271e2fda3c2"
+          "digest": "5fda783a30e71ca5bf9a4d25ab87d493"
         },
         {
           "role": "implementation",
@@ -69,9 +69,14 @@
         {
           "role": "test",
           "id": "crates/scenarios/cases/a-presented-pull-request-with-a-real-conflict-is-refused-as-before/scenario.toml",
-          "digest": "25485af0e2b731e9ddb1b043a3f37996"
+          "digest": "acce546c5db4924335a01a76b3dfae7f"
         }
       ]
+    },
+    {
+      "fingerprint": "8333baba112ba5f1eee0156709c5e75e",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "89b2211bc6cae57aebf7f81697b99037",

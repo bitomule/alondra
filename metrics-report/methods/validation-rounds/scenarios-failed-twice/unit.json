@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "854b5ae3b106e0940d5ed518b11cf72c",
+      "fingerprint": "92bc0cae5b1ae473bfaaa01c37d8b1d1",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-engine/src/wiring.rs",
-          "digest": "d27ce65c0e03e47156d286ff5bceb77b"
+          "digest": "e716fe86e8c81afeb642cb205ebb5750"
         },
         {
           "role": "implementation",
@@ -82,6 +82,11 @@
           "digest": "7766277888e575d55eb4998bb87d95ac"
         }
       ]
+    },
+    {
+      "fingerprint": "854b5ae3b106e0940d5ed518b11cf72c",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "217b1c1cd4e70cb3f1aafa7cf3368890",
@@ -390,11 +395,6 @@
     },
     {
       "fingerprint": "85eab091337e53450613f9516f487e63",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "0477d1a901bab894c10d8f73beb5a3dc",
       "verdict": "met",
       "evidence": []
     }

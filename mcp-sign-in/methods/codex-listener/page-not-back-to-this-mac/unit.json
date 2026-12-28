@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "04d897287a4b37102c69dea9434f4197",
+      "fingerprint": "1e5c6cef6faa404dd1590799f079066c",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "agent-host/fake-codex.py",
-          "digest": "955c9aba99ff23356fddaf59f18757d1"
+          "digest": "71965968d1a1206118a066f3edc05925"
         },
         {
           "role": "implementation",
@@ -53,10 +53,15 @@
         },
         {
           "role": "test",
-          "id": "agent-host/codex-mcp-sign-in-cases.mjs",
-          "digest": "bb25b057a8c14514282193faa0247402"
+          "id": "agent-host/codex-session.test.mjs",
+          "digest": "eee8a84bc6108becbcfb340be0fd0973"
         }
       ]
+    },
+    {
+      "fingerprint": "04d897287a4b37102c69dea9434f4197",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "223a2be2e7753a576899e84403c890de",

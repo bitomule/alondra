@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "68f7f12d8ce64779712e46214fa04981",
+      "fingerprint": "055a6ee6dcf32536f31690547901d5b3",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -64,7 +64,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/routes.rs",
-          "digest": "ec7ae280d58a9c9ab3318622d5e8ad39"
+          "digest": "5dd26ef211dd2a79ccfcf7dfecd02ef8"
         },
         {
           "role": "implementation",
@@ -97,6 +97,11 @@
           "digest": "fb960a7d37b9b15bf2b54672e1780b87"
         }
       ]
+    },
+    {
+      "fingerprint": "68f7f12d8ce64779712e46214fa04981",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "bcfe5a29f5d4e16c9ace642100fb0bf7",

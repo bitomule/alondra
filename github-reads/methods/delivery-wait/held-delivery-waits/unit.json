@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "89fff446f907a1da0c78397ea1c27917",
+      "fingerprint": "1ed58e00942fdeb83dc43692e0adbcf5",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "apple/Contract/Sources/ViewModels.swift",
-          "digest": "779902cad53c5b4f806e96e34c639cd2"
+          "digest": "e42e54e18900b46091539fe2e16c3389"
         },
         {
           "role": "implementation",
@@ -74,12 +74,12 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/client_routes.rs",
-          "digest": "1f587a378eb2bebe0af6420ae62d9837"
+          "digest": "04f47ad6784501be367123adf6ff72d8"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/client_routes/pr_details.rs",
-          "digest": "2f04355be39cc78a6d521c8c81d4d73c"
+          "digest": "d1d0649acd1943732b57df06f47e3587"
         },
         {
           "role": "implementation",
@@ -89,17 +89,17 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/components.rs",
-          "digest": "49fbfc74a03f4d8ff300bcdcb898da57"
+          "digest": "34d53b8c8e54d01f92d19a01950a4e05"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/feed.rs",
-          "digest": "d6bee7de88cba9e93881740159245fb5"
+          "digest": "db30d7f05e4c0c131353d1f68c91be4e"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/live.rs",
-          "digest": "67cdbd59f20ef2c820849b357e36c8bd"
+          "digest": "1933bf511cbdb12c0c6f030bb031b57c"
         },
         {
           "role": "implementation",
@@ -284,7 +284,7 @@
         {
           "role": "test",
           "id": "crates/scenarios/cases/a-delivery-whose-base-branch-githubs-limit-holds-back-waits-for-github/scenario.toml",
-          "digest": "609efccec1127b4ab418760654f85f12"
+          "digest": "b1640aab6bfe41472aa557e78c5442e8"
         },
         {
           "role": "test",
@@ -292,6 +292,11 @@
           "digest": "e2ccad0ef9c1f44481c44b7213b1c4e8"
         }
       ]
+    },
+    {
+      "fingerprint": "89fff446f907a1da0c78397ea1c27917",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "4a7185a1b3ea08a585770300af024e74",
@@ -600,11 +605,6 @@
     },
     {
       "fingerprint": "01f0930a8cdd776a03088e484828e32a",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "d4ee64815cbeaad69225ad72aacfa7f7",
       "verdict": "met",
       "evidence": []
     }

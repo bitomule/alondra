@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d72c64f02f382dcf637ca9dad9c41c2f",
+      "fingerprint": "3b2fc790f16d54d7ed2618688bddb94b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/push_gate.rs",
-          "digest": "2b5d67e014c6bf99063ec271e2fda3c2"
+          "digest": "5fda783a30e71ca5bf9a4d25ab87d493"
         },
         {
           "role": "implementation",
@@ -72,6 +72,11 @@
           "digest": "6329996083787e5522bc393ae5e35942"
         }
       ]
+    },
+    {
+      "fingerprint": "d72c64f02f382dcf637ca9dad9c41c2f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "baf9a4ba73b536c7faedf71c2611f1b9",

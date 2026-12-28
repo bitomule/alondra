@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b5fe3768f3d16aaa988528dc623eae9b",
+      "fingerprint": "e1320a5bd5450c934f5f63a7a4617ede",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/push_gate.rs",
-          "digest": "2b5d67e014c6bf99063ec271e2fda3c2"
+          "digest": "5fda783a30e71ca5bf9a4d25ab87d493"
         },
         {
           "role": "implementation",
@@ -69,9 +69,14 @@
         {
           "role": "test",
           "id": "crates/scenarios/cases/a-presented-pull-request-whose-only-conflicts-are-ledgers-is-delivered-as-is/scenario.toml",
-          "digest": "5c1806e3c3b6e3c0f463a85d50b7609d"
+          "digest": "6e0317886dd192279d87b1ea48e5ffcd"
         }
       ]
+    },
+    {
+      "fingerprint": "b5fe3768f3d16aaa988528dc623eae9b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ead9d26546f73052aaa8cc0c7f88bf1a",

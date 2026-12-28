@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0692e98ba84a30ac9cea78f6fbc67d2c",
+      "fingerprint": "8c7a72c7c5add869e2f2b5a71ed9ab5f",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/checks.rs",
-          "digest": "c2a530e741e33b4d7c287d2f200963aa"
+          "digest": "4a10b9679fc94b4480f910f4f90517b6"
         },
         {
           "role": "implementation",
@@ -54,7 +54,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules.rs",
-          "digest": "e231d42e5dd07d815813bb3c0e0d04f6"
+          "digest": "3bebb82d1210ae687ce4b57104bde73e"
         },
         {
           "role": "implementation",
@@ -94,12 +94,12 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/release_tests.rs",
-          "digest": "a023167218e3ca822d805a1449e5a37e"
+          "digest": "23df16a7cbfd404825b74fc1a1168c84"
         },
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/task_closer.rs",
-          "digest": "533a322ad14d2c9cdbcf5f8004debce5"
+          "digest": "acb7a1abeaf9f0597830aeec8da83898"
         },
         {
           "role": "implementation",
@@ -204,9 +204,14 @@
         {
           "role": "test",
           "id": "crates/engine-sdk/src/task_closer/task_close_tests.rs",
-          "digest": "fe6775dcc91ea88765d6df0e5cca2713"
+          "digest": "ca399d19fe993a7c6d325391b565f8af"
         }
       ]
+    },
+    {
+      "fingerprint": "0692e98ba84a30ac9cea78f6fbc67d2c",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "bab73c451b190cd7bbc1b40ae915bf17",
@@ -515,11 +520,6 @@
     },
     {
       "fingerprint": "088a5830b2e024a825608be6462c0a5e",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "1016f541cd4ce100fa9c543480fe11e1",
       "verdict": "met",
       "evidence": []
     }

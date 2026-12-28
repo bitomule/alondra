@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6e2b969a8e2156c6312bb965c37690df",
+      "fingerprint": "ebcd961fb592459a303367fb0db8f924",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/push_gate.rs",
-          "digest": "2b5d67e014c6bf99063ec271e2fda3c2"
+          "digest": "5fda783a30e71ca5bf9a4d25ab87d493"
         },
         {
           "role": "implementation",
@@ -79,9 +79,14 @@
         {
           "role": "test",
           "id": "crates/scenarios/cases/an-accepted-pull-request-whose-only-conflicts-are-ledgers-is-merged-without-the-node/scenario.toml",
-          "digest": "10ff8feb182547d12ae0f18db0cc09e8"
+          "digest": "0a020fb4ad6f720222e8f561c7be2a01"
         }
       ]
+    },
+    {
+      "fingerprint": "6e2b969a8e2156c6312bb965c37690df",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "01611621f6b139a2247b089500080de6",
@@ -390,11 +395,6 @@
     },
     {
       "fingerprint": "8bb80b6d18d289339bad4333a1c80a66",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "50ce9c703e02fc41cb18e4259e3fbcd6",
       "verdict": "met",
       "evidence": []
     }

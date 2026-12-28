@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ee03e4f70ff496866d83cbcc069a20ee",
+      "fingerprint": "6243d76d17b76aec16a233cad31fe9e0",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,12 +34,12 @@
         {
           "role": "implementation",
           "id": "crates/scenarios/cases/spec-diagrams-and-mockups-are-approved-written-and-validated/scenario.toml",
-          "digest": "07da99ea31d20c4fea38a3b64446a45f"
+          "digest": "2380360bfcd10adc3e11628b0499e91e"
         },
         {
           "role": "implementation",
           "id": "crates/scenarios/cases/spec-plan-approved-writes-the-specs-before-the-implementer/scenario.toml",
-          "digest": "120f8dc19bb2743c92699038ccc3533f"
+          "digest": "4f3ecd4140dd24dec8983e8dccceffc7"
         },
         {
           "role": "implementation",
@@ -74,7 +74,7 @@
         {
           "role": "implementation",
           "id": "tools/sandbox/src/journey/mod.rs",
-          "digest": "2ce90af0086e37ed8f9bb1e5860f85a2"
+          "digest": "14344b9ade74cb512ac0ba779bfd159a"
         },
         {
           "role": "implementation",
@@ -108,8 +108,8 @@
         },
         {
           "role": "test",
-          "id": "crates/system/src/probata_reading_tests/task_specs_screen_tests.rs",
-          "digest": "554482dfd03827ba0c8a540ecc2fede6"
+          "id": "crates/system/src/probata_reading_tests.rs",
+          "digest": "f5c5fd2e442ab60369e7fddc6e79ebce"
         },
         {
           "role": "test",
@@ -117,6 +117,11 @@
           "digest": "fbd4fc1def20ed160e31dcdbe0432c20"
         }
       ]
+    },
+    {
+      "fingerprint": "ee03e4f70ff496866d83cbcc069a20ee",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "8421c3272abefaaf75b76e223a63e5a5",

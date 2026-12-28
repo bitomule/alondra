@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "362d05005eb98f7f937da74046f4edab",
+      "fingerprint": "2814f5660acd470143f83ad8bbce146a",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/push_gate.rs",
-          "digest": "2b5d67e014c6bf99063ec271e2fda3c2"
+          "digest": "5fda783a30e71ca5bf9a4d25ab87d493"
         },
         {
           "role": "implementation",
@@ -74,9 +74,14 @@
         {
           "role": "test",
           "id": "crates/scenarios/cases/a-delivered-pull-request-awaiting-review-stays-as-is/scenario.toml",
-          "digest": "7655c29619147c15a4edf51ede514d1d"
+          "digest": "8c366270f54e38f58c5af56097d69393"
         }
       ]
+    },
+    {
+      "fingerprint": "362d05005eb98f7f937da74046f4edab",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "6a3569ec99586333a3595b814572dafb",
@@ -385,11 +390,6 @@
     },
     {
       "fingerprint": "103a20b7b0ad4513f198c5c27f85e0bb",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "a3e39ff818d22ddf9a14b3b7722f7d02",
       "verdict": "met",
       "evidence": []
     }
