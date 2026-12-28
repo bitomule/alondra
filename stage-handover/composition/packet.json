@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "2fe24f20fbb1ce7318a974b8cb3021a4",
+      "fingerprint": "57e678fd6a5336f387257804650b6bdd",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "stage-handover/packet/blocked-findings-whole",
-          "digest": "de6fac93ee74d4a9892ec8eb5fb89b0fa39fa535f262b8f9a731e0ae4f4a8c35"
+          "digest": "6852152a4ac78a069fa41b4d2d9eff020844b85406716b2fdb031ec83eff1892"
         },
         {
           "role": "child",
@@ -67,6 +67,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "2fe24f20fbb1ce7318a974b8cb3021a4",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "bd383c14bf948801c8052f3e05d768c7",
