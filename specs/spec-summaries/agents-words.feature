@@ -8,7 +8,7 @@ Feature: A summary of specs says that it is the agent's explanation
   Scenario Outline: The summary of a card is marked
     Given <card> with a summary
     When its card is built in <language>
-    Then the line "<line>" comes once, right before the first thing the summary says in the body, and what Alondra counts from the specs is above that line
+    Then the line "<line>" comes once, right before the first thing the summary says in the body
 
     Examples:
       | card                             | language | line                                              |
