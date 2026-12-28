@@ -87,6 +87,11 @@ fn renaming_changes_the_name_and_every_reference_to_it() {
     assert_eq!(written(&decision, REFUNDS), FEATURE.replace("@decision:never-exceeds", "@decision:refund-what-is-left"));
     assert_eq!(written(&decision, SHIPPING), SHIPPING_FEATURE.replace("@decision:billing/never-exceeds", "@decision:billing/refund-what-is-left"));
     let component = on("rename", "component:billing", "", "payments").unwrap();
+    assert_eq!(
+        (written(&component, SHIPPING_TOML), component.changes.get(PROJECT)),
+        ("depends = [\n  \"payments\", # billing's own\n]\nexempt = [\"billing/README.md\", \"billing\", 'billing.lock']\n\n[term.refund]\nsays = \"Money given back by billing, see [[payments/refunds]] and [[payments/refunds/refund-in-part]]\"\n\n[boundary.label]\nconsumers = ['payments', { outside = \"billing\" }]\nwriters = [\"payments\"]\noperations = [\"billing\"]\ncontract = \"billing/label.json\"\n", None),
+        "a path of the code keeps the name of its folder"
+    );
     assert_eq!(component.changes.get(REFUNDS), Some(&None));
     assert_eq!(written(&component, "specs/payments/refunds.feature"), FEATURE.replace("@spec:billing.refunds", "@spec:payments.refunds"));
     assert_eq!(component.changes.get(DECISION), Some(&None));
@@ -98,11 +103,6 @@ fn renaming_changes_the_name_and_every_reference_to_it() {
         written(&component, SHIPPING),
         "@spec:shipping.shipping\n@decision:payments/never-exceeds\nFeature: Shipping\n  See [[payments/refunds]] and [[payments/refunds/refund-in-part]].\n\n  Scenario: Ship\n    Crosses: payments/api/charge, billing/label\n\n    When it ships\n    Then it arrives\n"
     );
-    assert_eq!(
-        written(&component, SHIPPING_TOML),
-        "depends = [\n  \"payments\", # billing's own\n]\nexempt = [\"billing/README.md\", \"billing\", 'billing.lock']\n\n[term.refund]\nsays = \"Money given back by billing, see [[payments/refunds]] and [[payments/refunds/refund-in-part]]\"\n\n[boundary.label]\nconsumers = ['payments', { outside = \"billing\" }]\nwriters = [\"payments\"]\noperations = [\"billing\"]\ncontract = \"billing/label.json\"\n"
-    );
-    assert_eq!(component.changes.get(PROJECT), None, "the paths of the code keep the name of its folder");
     assert_eq!(component.open, preview("component:payments"));
 }
 
