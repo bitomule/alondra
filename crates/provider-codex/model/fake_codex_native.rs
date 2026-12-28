@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 
 const FIRST_THREAD: &str = "00000000-0000-4000-8000-000000000001";
+const PLAN_TEXT: &str = "The work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Implement the change\n- [ ] Verify the result";
 const UNPLAYED_MODES: &[&str] = &["close_stdout", "exit_with_descendant", "idle_with_descendant", "complete_then_exit"];
 const UNPLAYED_SIDECAR: &[&str] = &["turnResponseBarrier", "exitMcp", "exitMcpAfterFinal", "closeMcpStdout"];
 
@@ -359,7 +360,7 @@ impl Native {
         if number == 1 && let Some(release) = fixture.get("checkpointRelease").and_then(Value::as_str) {
             self.checkpoints.push((PathBuf::from(release), turn.clone()));
         }
-        let plan_text = "The work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Implement the change\n- [ ] Verify the result";
+        let plan_text = PLAN_TEXT;
         match turn_mode.as_str() {
             "permission" if number == 1 => printed.push(json!({"id": 88, "method": "item/commandExecution/requestApproval", "params": {"threadId": thread, "turnId": turn,
                 "itemId": "pending-permission", "command": "alondra-fixture-needs-consent", "cwd": self.cwd,
@@ -414,7 +415,7 @@ impl Native {
         let (thread, turn) = (self.thread.clone(), self.turn.clone());
         if number <= 2 {
             Self::note(printed, "item/completed", json!({"threadId": thread, "turnId": turn, "item": {"type": "plan", "id": format!("plan-work-{number}"),
-                "text": "- [ ] Implement the change\n- [ ] Verify the result"}}));
+                "text": PLAN_TEXT}}));
             if number == 1 {
                 self.own_command(fixture, "replace_plan_with_work", printed);
             } else {
