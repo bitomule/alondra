@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: outside-world
 """Snoozed cards come back on their own, through a sandbox daemon that restarts.
 
 A node puts three questions in front of the user. While the daemon is stopped, one of them is
@@ -97,8 +98,7 @@ def main():
     node = None
     try:
         node = Node(sandbox)
-        node.call(*((tool, {**arguments, "language": "en"})
-                     for tool, arguments in (node.ask(card, f"Choose for {card}", ["yes", "no"]) for card in (DUE, SOON, TOMORROW))))
+        node.call(*(node.ask(card, f"Choose for {card}", ["yes", "no"]) for card in (DUE, SOON, TOMORROW)))
         for card in (DUE, SOON, TOMORROW):
             until(f"{card} never reached the user", lambda card=card: notices(sandbox, card))
         node.stop()

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: outside-world
 """A turn that ends on a message to the orchestrator, or on a question to the user, seen in the
 real TUI in tmux.
 
@@ -64,8 +65,8 @@ def ask(sandbox, to_user):
     recipient, interaction = ({"kind": "user"}, QUESTION) if to_user else ({"kind": "orchestrator"}, "t-phases-1")
     step = {"do": "call", "tool": "ask", "arguments": {
         "interaction_id": interaction, "scope": {"kind": "task", "task_id": TASK}, "recipient": recipient,
-        "title": "Create one task per phase 2-7", "need": "Create one task per phase 2-7", "why": "The user approved a plan in phases", "blocking": to_user,
-        "body": "The plan is approved: create one task per phase 2-7.",
+        "language": os.environ.get("SANDBOX_LANG", "en"), "title": "Create one task per phase 2-7", "need": "Create one task per phase 2-7", "why": "The user approved a plan in phases", "blocking": to_user,
+        "content": {"kind": "document", "body": "The plan is approved: create one task per phase 2-7."},
         "options": [{"id": "create", "label": "Create them", "description": "One task per phase"},
                     {"id": "decline", "label": "Do not create them", "description": "This task does every phase"}]}}
     run = subprocess.run([sandbox.tool, "--sandbox", sandbox.dir, "fake", "node", TASK, "call", "--step", json.dumps(step)],
