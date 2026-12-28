@@ -2,15 +2,10 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a7b3375224d5042c7983f6b9cc598cbd",
+      "fingerprint": "f080aa87294c4c71051dc3dcb2a6042a",
       "verdict": "met",
       "evidence": [],
       "inputs": [
-        {
-          "role": "code",
-          "id": "agent-host/BUILD.bazel",
-          "digest": "e7bbe6ae8a22a4d68ef6ed3eb8c17267"
-        },
         {
           "role": "code",
           "id": "agent-host/PERSISTENCE.md#Private persistent worker host, implementation in progress",
@@ -18,78 +13,23 @@
         },
         {
           "role": "code",
-          "id": "agent-host/antigravity-main.ts",
-          "digest": "a944ec7114aaddfc42b1605b4d6356fe"
+          "id": "agent-host/antigravity-session-fixture.mjs",
+          "digest": "c9e697dfd780cc05e6599e6f579df4b9"
         },
         {
           "role": "code",
-          "id": "agent-host/antigravity-session.ts",
-          "digest": "8be69f44d8f733f9809b8aef9f17da23"
-        },
-        {
-          "role": "code",
-          "id": "agent-host/antigravity-veto.test.mjs",
-          "digest": "027134266792976a64d79e6ac8b2e7d7"
-        },
-        {
-          "role": "code",
-          "id": "agent-host/antigravity-veto.ts",
-          "digest": "0d65771bb6239a93bf2625cb24b1a44f"
+          "id": "agent-host/antigravity-session.test.mjs",
+          "digest": "61a55bf384454c8b90acbe7313d99729"
         },
         {
           "role": "code",
           "id": "agent-host/fake-agy-acp.mjs",
-          "digest": "ce33179eb7fdcf8c4d1fb44fabfba690"
+          "digest": "1fea2969bf8850f0d52472d591e0a428"
         },
         {
           "role": "code",
-          "id": "crates/core/src/antigravity_account.rs",
-          "digest": "c56ce854c4d361d13d1ec8552a162600"
-        },
-        {
-          "role": "code",
-          "id": "crates/daemon-engine-model/src/account_identity.rs",
-          "digest": "f59483cf39d5af6efda32ea834ef4deb"
-        },
-        {
-          "role": "code",
-          "id": "crates/daemon-engine/src/antigravity_accounts.rs",
-          "digest": "787f43f3c95639bbf833d46b42422b24"
-        },
-        {
-          "role": "code",
-          "id": "crates/daemon-server/src/node_tools.rs",
-          "digest": "3c42bcfb6ee263e2bd76d1e7e596c5b0"
-        },
-        {
-          "role": "code",
-          "id": "crates/domain-model/src/node_tools.rs",
-          "digest": "cd932678240262f8fe4c469747d03538"
-        },
-        {
-          "role": "code",
-          "id": "crates/engine-live/src/antigravity_live.rs",
-          "digest": "11fc347f1b958d6e5c7044803bd4d1b1"
-        },
-        {
-          "role": "code",
-          "id": "crates/engine-sdk/src/sdk_owner/antigravity_fixtures.rs",
-          "digest": "0ff6eeb7af0d790c071020103046a68f"
-        },
-        {
-          "role": "code",
-          "id": "crates/provider-antigravity/BUILD.bazel",
-          "digest": "77de8da0e3668adee21acde74b22c48e"
-        },
-        {
-          "role": "code",
-          "id": "crates/provider-antigravity/Cargo.toml",
-          "digest": "52da2e01490bb2ab5f80506aff864fbf"
-        },
-        {
-          "role": "code",
-          "id": "crates/provider-antigravity/model/fake_antigravity_host.rs",
-          "digest": "cc1cb24f48e45caa9f2d90b6cba7bc65"
+          "id": "crates/engine-sdk/src/sdk_owner/antigravity_tests.rs",
+          "digest": "9d7473fa8e1bfd0b1b844fffd1ac01db"
         },
         {
           "role": "code",
@@ -98,28 +38,8 @@
         },
         {
           "role": "code",
-          "id": "crates/provider-antigravity/src/host_contract/antigravity_tests.rs",
-          "digest": "76dfac2945c8efd7f225bc0d9539b4ad"
-        },
-        {
-          "role": "code",
-          "id": "crates/provider-antigravity/src/lib.rs",
-          "digest": "29ce73212c0769606c1375c7964b0ce9"
-        },
-        {
-          "role": "code",
           "id": "crates/provider-conformance/src/catalogue.rs",
           "digest": "a25a723d54e7eaaf5fdda1d61b96614c"
-        },
-        {
-          "role": "code",
-          "id": "crates/scenarios/cases/antigravity-blocked-tools/transcripts/synthetic.txt",
-          "digest": "1554269cb44cbcd14ef66d675f0e9aec"
-        },
-        {
-          "role": "code",
-          "id": "crates/scenarios/cases/antigravity-refused-key/transcripts/synthetic.txt",
-          "digest": "4104b0ff7b9184079cbf595a74458e9c"
         },
         {
           "role": "code",
@@ -143,8 +63,8 @@
         },
         {
           "role": "code",
-          "id": "crates/system/src/antigravity_account.rs",
-          "digest": "7adb66bc6905355a7a3a5e4995ceff8d"
+          "id": "crates/system/src/antigravity_account_tests.rs",
+          "digest": "aaa778a471f59514517dbd47de5dd502"
         },
         {
           "role": "criteria",
@@ -162,6 +82,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "a7b3375224d5042c7983f6b9cc598cbd",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "baf3f18cae5c207cdfd52d84f1a0adee",
