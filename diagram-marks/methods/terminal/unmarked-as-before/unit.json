@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "2073eb691f15b75405c3cbee2d728087",
+      "fingerprint": "1c7503e1b82bcbe461f59a32b9f10595",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -84,12 +84,12 @@
         {
           "role": "implementation",
           "id": "crates/views/src/probata_map.rs",
-          "digest": "44c2479f92a8b4b7929977c8e81d321b"
+          "digest": "1b4e5782eea58704eb31d82e23ac354d"
         },
         {
           "role": "implementation",
           "id": "crates/views/src/spec_map.rs",
-          "digest": "4d1cafecfcd48acaac5278a8801bc7eb"
+          "digest": "ce2f1ff4df01a99da5566c1f3995a542"
         },
         {
           "role": "meaning",
@@ -112,6 +112,11 @@
           "digest": "e2fabb291a4bb27dd22c5c4ac0daba82"
         }
       ]
+    },
+    {
+      "fingerprint": "2073eb691f15b75405c3cbee2d728087",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "797708b9b36550cca42a43e2660a7543",

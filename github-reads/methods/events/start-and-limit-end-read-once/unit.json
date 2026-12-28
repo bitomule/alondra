@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "3376be210ba3673ee87e078fc872a92d",
+      "fingerprint": "12b164281d0d1f415ca3059ace86f4a3",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "apple/Contract/Sources/ViewModels.swift",
-          "digest": "779902cad53c5b4f806e96e34c639cd2"
+          "digest": "e42e54e18900b46091539fe2e16c3389"
         },
         {
           "role": "implementation",
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/draw.rs",
-          "digest": "782d58bc88fa2e70d43160691ac29314"
+          "digest": "228165c8afbee3dbb44ac667c63ab6b3"
         },
         {
           "role": "implementation",
@@ -267,6 +267,11 @@
           "digest": "f31d5110540196a69b58bae32c20173a"
         }
       ]
+    },
+    {
+      "fingerprint": "3376be210ba3673ee87e078fc872a92d",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "c90e2e5fa87a51f3ff7c02f9a7a6caab",
@@ -575,11 +580,6 @@
     },
     {
       "fingerprint": "46e5fdd7450600690c9b70c4fd20b91b",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "84a7ffcbc631f0edf0fcd6ad03ed7b15",
       "verdict": "met",
       "evidence": []
     }
