@@ -2,81 +2,91 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "66c7221d4b4c95048ff9f499f13a0b36",
+      "fingerprint": "f59180b280ffe10c514b6fee88150a1e",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "github-reads/rate-limit/accepted-merge-goes-through-rest-while-graphql-is-held",
-          "digest": "b3dcbdc8d269f70e5a4492c8dd4c8724d7ad22d79fa2e671587850bcad84a378"
+          "digest": "f3042375ce92724d97cb2128f99253522931f37bde3ce908438f1b50f26104f3"
         },
         {
           "role": "child",
           "id": "github-reads/rate-limit/an-unrelated-answer-keeps-the-backoff",
-          "digest": "7b096cb9cafd714f73187e933dbee86ac93bbebc14b3b3e8d9f5cc0ea77bfced"
+          "digest": "588604744bf13c747365ff1371eb93280dc710cf7a5437c5aa8574c9f797f261"
         },
         {
           "role": "child",
           "id": "github-reads/rate-limit/budgets-held-apart",
-          "digest": "41208a0025024a96c6fa0e353641c21e21481e4274a617430e2daa8afd9fc4f5"
+          "digest": "9a06a59748ddb7f078f5ec2d08a710f989f5043948298e183975026ea1ed5059"
         },
         {
           "role": "child",
           "id": "github-reads/rate-limit/delivery-reads-over-rest-while-graphql-is-held",
-          "digest": "76dc59fc76e9faae7f6db8dc0c06a8fb9be35fc8377eb8db63bae0a6aa944c82"
+          "digest": "51adf870429e36a3d1c99bfc81a74a0a17a5d2253ad60f41e05508c43b0a820f"
         },
         {
           "role": "child",
           "id": "github-reads/rate-limit/graphql-budget-spent",
-          "digest": "309ae694d4769c141b4fce6dcfacec899e0503abc401070f5e2a614b4e41b686"
+          "digest": "52aa06a47b077bcd0e1025a9178951567edb49e2f5f5976bfcc710e4305fada4"
+        },
+        {
+          "role": "child",
+          "id": "github-reads/rate-limit/last-call-holds-its-budget",
+          "digest": "5d3bf36d4498cf50a1c06242c6af65a711d36e06a16ae67c9e8b88f5b6643627"
         },
         {
           "role": "child",
           "id": "github-reads/rate-limit/no-call-while-held",
-          "digest": "3bd758e1b1e5bf07c06e0f992818ae580ca3f1474d8971b40d0512b3e114c694"
+          "digest": "202979181b9ef8720049d522581120092541b67bea841f46899ac2c56f30b2ba"
         },
         {
           "role": "child",
           "id": "github-reads/rate-limit/one-pull-request-read-gives-the-reset",
-          "digest": "0319ff150a8bd2a30df9f10b35e3ac9143fe109f13ed5197da57d3e4039e3fef"
+          "digest": "91e6ec363f109968ebbee1d1552fe4e9bca452262d9a4ae22824fbeb5a15236f"
         },
         {
           "role": "child",
           "id": "github-reads/rate-limit/other-refusals-are-not-limits",
-          "digest": "f6c9ebcd1e167e196db27a333099d977a805ae4a86f427a4db3e749d5c8ae53d"
+          "digest": "a0d7782dcc905e7708d3e46b511b1402ed193d1cd4a6ecd2b99a562b72456bba"
         },
         {
           "role": "child",
           "id": "github-reads/rate-limit/refused-only-in-words",
-          "digest": "2bdc34940655f14d276f2d3684e56dab14f7c28bc6b7c8cbe370f63474d67265"
+          "digest": "444a5a864dcc924804666d56257d652e7af13580a4e38158a4962a30a9f2cd27"
         },
         {
           "role": "child",
           "id": "github-reads/rate-limit/rest-budget-spent",
-          "digest": "340531aa3c33f2aaaba4b0806519933050e95a5475424d4b889d36edc437ec67"
+          "digest": "35738425ebb5033d27ba312d63b4ea45fd47356ee1f9f36396620571357085b3"
         },
         {
           "role": "child",
           "id": "github-reads/rate-limit/secondary-with-retry-after",
-          "digest": "aa241548cf879c44a063e595760d077dd4c6be0731c2fefb3d1aca6637b76863"
+          "digest": "753328172e36175648cfda62e4b556c6ffc45717c365b0159eed54d6799c5615"
         },
         {
           "role": "child",
           "id": "github-reads/rate-limit/secondary-without-a-time",
-          "digest": "03a3ee2986cdd875139e5c03b024aab8fc995e779832be7ea778777ecedddadd"
+          "digest": "5a71a22bf6667fa445d943015f979abd830ba3994f9eb62746c2cbe3647f8dbe"
         },
         {
           "role": "child",
           "id": "github-reads/rate-limit/verdicts-wait-for-the-reset",
-          "digest": "f502a4f690f371d85e9071e0710add0411b0fd208952b19354ff1e783874cd5b"
+          "digest": "8b7bfccfabf03a4e957955298c15ff5be99006b05e685f60a9dba81523361c6a"
         },
         {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "66c7221d4b4c95048ff9f499f13a0b36",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
