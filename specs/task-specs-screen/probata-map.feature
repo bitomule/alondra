@@ -141,6 +141,18 @@ Feature: The map of a Probata project holds what Probata reads
       | renamed | its previous title "Refund the whole order" |
       | moved   | its previous reference "orders/refund-all"  |
 
+  @id:moved-decision @unit
+  Scenario Outline: A decision that changes component says where it was
+    Given Probata marks the decision "A refund never exceeds what is left" as "moved" and gives its previous reference "orders/never-exceeds"
+    When the map is built in <language>
+    Then the node of that decision holds the mark "~" with "<word>", "<before>" with "orders/never-exceeds", and its text
+    And the summary ends with "<counted>"
+
+    Examples:
+      | language | word   | before | counted              |
+      | English  | moved  | Before | Decisions: 1 moved   |
+      | Spanish  | movida | Antes  | Decisiones: 1 movida |
+
   @id:removed-scenario @unit
   Scenario: A removed scenario still shows what it said
     When the node of "Refund in part" is built

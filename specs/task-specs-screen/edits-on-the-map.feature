@@ -6,11 +6,11 @@ Feature: The specs of a Probata project are edited, previewed and applied from t
   it comes from, to add inside it, to rename it and to take it out, beside asking the agent for the
   change. All of them change the user's edit and nothing else. The edit is seen as a map of its own,
   before and now, and from there it is applied or discarded. While an edit waits, the map and the
-  cards say so in every client. In a map too large to be shown whole, the scenarios that stay the same
-  do not repeat these actions: the map holds them once, as "task-specs-screen.large-maps" says.
+  cards say so in every client. In a map too large to be shown whole, what stays the same and the
+  files do not repeat these actions: the map holds them once, as "task-specs-screen.large-maps" says.
 
   Background:
-    Given a Probata project with the component "billing", which has the spec "Refunds" with the scenario "Refund in full" at the line 12 of "specs/billing/refunds.feature", and the decision "Hold the payment", which the project already had
+    Given a Probata project with the component "billing", which has the spec "Refunds" with the scenario "Refund in full" at the line 12 of "specs/billing/refunds.feature", the state machine "Order" in "specs/billing/order.toml", and the decision "Hold the payment", which the project already had
     And a plan that waits, which adds to "billing" the decision "A refund never exceeds what is left"
     And a client that announces "probata_map" and "spec_editor"
 
@@ -25,6 +25,7 @@ Feature: The specs of a Probata project are edited, previewed and applied from t
       | of the scenario "Refund in full"                      | the line 12 of "specs/billing/refunds.feature" |
       | of the spec "Refunds"                                 | the line of its "Feature:"                     |
       | of the component "billing"                            | the first line of its first file               |
+      | of the state machine "Order"                          | the line of its table in its file              |
       | of the decision "A refund never exceeds what is left" | the first line of its file in "adr"            |
       | of "specs/probata.toml" in the group "Files"          | the first line of that file                    |
       | of "ledger" in the group "Rest of the project"        | the first line of its first file               |
