@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "cb89c72062a4b0cb528bd4617ed9e404",
+      "fingerprint": "17ca047e5d16fb72b058b8c1337352a1",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -79,7 +79,7 @@
         {
           "role": "child",
           "id": "ci/release-from-ci/nothing-leaves-before-the-rehearsal",
-          "digest": "a5ef5c3d42e6fcde6c0b0f3c5e115cd7812c9454ead9e15335c0f33cdc935780"
+          "digest": "293ca04f55ca1c07cb61d0a9ca38f77501ee9134e04240535f65a7f05b629319"
         },
         {
           "role": "child",
@@ -142,6 +142,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "cb89c72062a4b0cb528bd4617ed9e404",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a5e4eb16597849d30d487460ac9fdee5",
