@@ -136,9 +136,9 @@ Feature: What a node may never run
     Then it answers exactly the refusal text each case names, and lets every case without one go on
 
   @id:hosts-before-the-veto @unit
-  Scenario: A host of a release before the current refusals is not kept
-    Given a live Claude host, a Codex host and an Antigravity host of the release before the one that refuses the installed programs
-    And a live host of each of the three of the release that refuses them
+  Scenario: A host of a release before the veto is not kept
+    Given a live Claude host of release "0.3.89", a Codex host of release "0.3.90" and an Antigravity host of release "0.3.104"
+    And a live Claude host of release "0.3.90", a Codex host of release "0.3.91" and an Antigravity host of release "0.3.105"
     When the daemon decides whether to keep each
-    Then it refuses each of the first three, naming the release that refuses the installed programs as the oldest it keeps
+    Then it refuses each of the first three, naming "0.3.90", "0.3.91" and "0.3.105" as the oldest release it keeps
     And it keeps each of the last three
