@@ -550,8 +550,14 @@ async fn a_window_of_the_users_own_is_respected() {
         fixture.host.mac().processes = vec![Process { pid: 4_000_000, parent: 1, path }];
         service.advance(T0).await;
         assert!(fixture.runs().is_empty() && !fixture.held());
-        assert_eq!(row(&service, Program::Codex, Lang::En).text, "Another window is using Codex. Close it and press Retry");
-        assert_eq!(row(&service, Program::Codex, Lang::Es).text, "Otra ventana está usando Codex. Ciérrala y pulsa Reintentar");
+        for (lang, text, button) in [
+            (Lang::En, "Another window is using Codex. Close it and press Retry", "Retry"),
+            (Lang::Es, "Otra ventana está usando Codex. Ciérrala y pulsa Reintentar", "Reintentar"),
+        ] {
+            let row = screen_row(&screen(&service, lang, T0), "codex");
+            assert_eq!(row.subtitle.as_deref(), Some(text), "turns first: {turns_first}");
+            assert_eq!(row.actions.iter().map(|action| action.label.as_str()).collect::<Vec<_>>(), [button], "turns first: {turns_first}");
+        }
     }
 }
 
