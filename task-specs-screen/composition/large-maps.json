@@ -2,10 +2,15 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0bc54e5d884bcb51743c9634690c03db",
+      "fingerprint": "2574e0366b96e82bf61f92622e55792d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "child",
+          "id": "task-specs-screen/large-maps/a-large-map-draws-the-components-once-in-its-summary",
+          "digest": "237e03740d996001c1b1b826fe2bfa1121e48801e7189ca70e3b38c0b76dd8fe"
+        },
         {
           "role": "child",
           "id": "task-specs-screen/large-maps/asked-on-a-moved-scenario",
@@ -62,6 +67,11 @@
           "digest": "cf2a3fbb636e57c5ff2b880ff6238e75a50494b25bccacc81d8a1980519a190c"
         }
       ]
+    },
+    {
+      "fingerprint": "0bc54e5d884bcb51743c9634690c03db",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "3ae17183c04ad4e896c774a61f86f380",
