@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "008ae69c0ac189141dccf08ffff0c9b9",
+      "fingerprint": "856288a465f47515bdba9d6aa8047720",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -149,7 +149,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/PRReview/PRActionBar.swift",
-          "digest": "faf4e291b123758e13c3691337568b0a"
+          "digest": "308be172df8efda403e7aacf101287bc"
         },
         {
           "role": "implementation",
@@ -207,16 +207,6 @@
           "digest": "f918721846504fc8f818f767c8268f07"
         },
         {
-          "role": "implementation",
-          "id": "crates/daemon-server/src/device_expiry.rs",
-          "digest": "68da2ae43c73e7511527ff7c8dd410da"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/daemon-server/src/device_usage.rs",
-          "digest": "908f766d533af86b9f5b0bf3f600fd02"
-        },
-        {
           "role": "meaning",
           "id": "rule",
           "digest": "27683d24639eb8f7f8a0239274505b70"
@@ -242,6 +232,11 @@
           "digest": "554a1c3e0ca7d8962f64b8dc5456ff39"
         }
       ]
+    },
+    {
+      "fingerprint": "008ae69c0ac189141dccf08ffff0c9b9",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "da01c792a5f46db0ec5e9319f98a996b",
