@@ -1574,18 +1574,12 @@ fn turn_ended_text(interaction: &Interaction, domain: &DomainState, lang: Lang) 
             "Los servidores de Codex o la conexión con ellos han seguido fallando, después de que Alondra reintentara el turno de esta tarea 5 veces.").into()));
     }
     if interaction.card.why == alondra_domain_model::NATIVE_FAILED_WHY {
-        let code = interaction.card.effective_title().split('`').nth(1)?;
-        let need = tf!(lang, "Codex's turn ended with an error (`{code}`): tell it how to go on",
-            "El turno de Codex terminó con un error (`{code}`): dile cómo seguir");
-        return Some((clip(&need, CardSpec::NEED_MAX), t!(lang,
+        return Some((t!(lang, "Codex's turn ended with an error: tell it how to go on", "El turno de Codex terminó con un error: dile cómo seguir").into(), t!(lang,
             "The task does not move until you answer. Write what to do next, or cancel it.",
             "La tarea no avanza hasta que respondas. Escríbele qué hacer después o cancélala.").into()));
     }
     if interaction.card.why == alondra_domain_model::FAILED_WHY {
-        let code = interaction.card.effective_title().split('`').nth(1)?;
-        let need = tf!(lang, "Claude's turn ended with an error (`{code}`): tell it how to go on",
-            "El turno de Claude terminó con un error (`{code}`): dile cómo seguir");
-        return Some((clip(&need, CardSpec::NEED_MAX), t!(lang,
+        return Some((t!(lang, "Claude's turn ended with an error: tell it how to go on", "El turno de Claude terminó con un error: dile cómo seguir").into(), t!(lang,
             "The task does not move until you answer. Write what to do next, or cancel it.",
             "La tarea no avanza hasta que respondas. Escríbele qué hacer después o cancélala.").into()));
     }

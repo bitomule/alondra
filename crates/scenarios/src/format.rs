@@ -290,8 +290,9 @@ pub enum Step {
     /// command runs on until the case ends.
     Background { task: String, command: String },
     /// Claude Code loses the response it was reading in the turn of the node of `task`, as when the
-    /// Mac sleeps mid-response: it reports the API error and goes on with the same turn.
-    LostResponse { task: String },
+    /// Mac sleeps mid-response: it reports the API error and goes on with the same turn. With
+    /// `marked_failed`, the result of that turn still says it failed.
+    LostResponse { task: String, #[serde(default)] marked_failed: bool },
     /// The turn of the node of `task` ends on this error of the SDK's (`sdk-errors.json`), whatever
     /// the API does for others.
     ApiError { task: String, error: String, #[serde(default)] status: Option<u16> },

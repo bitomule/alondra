@@ -1,4 +1,4 @@
-name = "a response Claude Code loses mid-turn and goes on from raises no card; a Mac without network says so only once Alondra's retry fails too, in Claude Code's words, and the task goes on when it comes back"
+name = "a response Claude Code loses mid-turn and goes on from raises no card and is not told its turn failed, even when the result still says so; a Mac without network says so only once Alondra's retry fails too, in Claude Code's words, and the task goes on when it comes back"
 max_virtual = "2h"
 
 [[step]]
@@ -14,6 +14,7 @@ task = "t1"
 [[step]]
 do = "lost_response"
 task = "t1"
+marked_failed = true
 
 [[step]]
 do = "turn_end"
@@ -33,6 +34,11 @@ check = "view_shows"
 screen = "home"
 text = "not answering"
 present = false
+
+[[step.expect]]
+check = "node_told"
+text = "Your turn ended with an error"
+times = 0
 
 [[step]]
 do = "provider_down"
