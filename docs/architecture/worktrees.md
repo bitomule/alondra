@@ -172,6 +172,32 @@ use invented sandbox tasks, with ANSI colors, the sandbox banner and live machin
 
 ![Waiting for the worktree folder in Spanish](images/worktree-wait-es.png)
 
+## Files shared between worktrees
+
+A new worktree shares on disk the files it has in common with another open one
+(`system/src/shared_files.rs`), so it takes the space of what is different and not of the whole
+repository. Every worktree Alondra makes or makes again goes through `add_worktree`
+(`system/src/launch_worktree.rs`), which does this:
+
+- **Which one.** Among the open checkouts of the same repository on the same volume, the one whose
+  commit differs in the fewest files from the commit asked for.
+- **What.** `git worktree add --no-checkout` makes the worktree with no files. Alondra clones
+  (`clonefile`) each file that the index of both has in the same version. Nothing untracked or ignored
+  can pass, and a file git changes as it writes it (a filter, another encoding, CRLF line ends, `$Id$`)
+  is left for git. A clone is a file of its own: changing or deleting one never touches the other.
+- **Git has the last word.** `git update-index --refresh` reads every cloned file and compares it with
+  the commit, and `git reset --hard` writes what does not match or is missing, so an unsaved change of
+  the other worktree never stays. The `post-checkout` hook then runs once, as with a normal checkout.
+- **Why four at once.** Git reads the files one after another and waits for the disk on each. Four
+  threads clone and read them first, so they are in memory when git gets to them. Without that, making
+  a worktree took longer than writing it in full.
+- **When it cannot.** With no checkout to share with, another volume, a disk that cannot clone, or any
+  failure on the way, git writes the files as it always did. There is no card and no wait.
+
+The space Alondra says a deletion freed counts only what comes back to the disk: macOS says how much of
+each file no clone shares (`ATTR_CMNEXT_PRIVATESIZE`), read just before deleting it. What it saves is in
+[worktree-volume-measurements.md](worktree-volume-measurements.md#sharing-files-with-another-worktree).
+
 ## Locking while the task is open
 
 The worktree of an open task is locked in git with the reason «Alondra task <id> is open»

@@ -146,8 +146,7 @@ pub async fn reopen_in(cwd: &Path, slug: &str, original: &Path, pr_head: Option<
             };
             let destination = if held.is_some() { worktree.file_name().and_then(|name| name.to_str()) } else { worktree.to_str() };
             if let Some(path) = destination {
-                let reason = crate::worktree::lock_reason(slug);
-                match add_worktree(top, &["worktree", "add", "--quiet", "--lock", "--reason", &reason, path, branch], held.as_ref()).await {
+                match add_worktree(top, &NewWorktree { path, task: slug, branch: None, start: branch }, held.as_ref()).await {
                     Err(error @ (LaunchError::Storage(_) | LaunchError::Remote(_))) => return Err(error),
                     Err(LaunchError::Workspace(_)) => {},
                     Ok(()) => {
@@ -227,10 +226,9 @@ pub async fn replace(lost: &Path, slug: &str, on: Option<&str>, root: Option<&al
     forget_missing(&top, &worktree).await;
     let from = match check_out(&top, &dir, &branch, storage.as_ref(), slug).await {
         Err(LaunchError::Workspace(_)) => {
-            let reason = crate::worktree::lock_reason(slug);
             let held = held_folder(&dir, storage.as_ref()).await?;
             let path = if held.is_some() { Some(name.as_str()) } else { dir.to_str() }.ok_or_else(refused)?;
-            add_worktree(&top, &["worktree", "add", "--quiet", "--lock", "--reason", &reason, "--no-track", "-b", &format!("worktree-{name}"), path, &branch], held.as_ref()).await?;
+            add_worktree(&top, &NewWorktree { path, task: slug, branch: Some(&format!("worktree-{name}")), start: &branch }, held.as_ref()).await?;
             Recreated::FromBranch
         }
         made => made?,
@@ -263,9 +261,8 @@ async fn check_out(top: &Path, worktree: &Path, branch: &str, storage: Option<&c
     let held = held_folder(worktree, storage).await?;
     let path = if held.is_some() { worktree.file_name().and_then(|name| name.to_str()) } else { worktree.to_str() }
         .ok_or_else(|| LaunchError::Workspace("the worktree path is not valid UTF-8".into()))?;
-    let reason = crate::worktree::lock_reason(slug);
     if local {
-        add_worktree(top, &["worktree", "add", "--quiet", "--lock", "--reason", &reason, path, branch], held.as_ref()).await?;
+        add_worktree(top, &NewWorktree { path, task: slug, branch: None, start: branch }, held.as_ref()).await?;
         return Ok(Recreated::FromBranch);
     }
     let (from, start) = if has(remote).await {
@@ -274,7 +271,7 @@ async fn check_out(top: &Path, worktree: &Path, branch: &str, storage: Option<&c
         let base = fetched_default(top).await.unwrap_or_else(|| "HEAD".into());
         (Recreated::FromBase(base.strip_prefix("origin/").unwrap_or(&base).to_owned()), base)
     };
-    add_worktree(top, &["worktree", "add", "--quiet", "--lock", "--reason", &reason, "--no-track", "-b", branch, path, &start], held.as_ref()).await?;
+    add_worktree(top, &NewWorktree { path, task: slug, branch: Some(branch), start: &start }, held.as_ref()).await?;
     Ok(from)
 }
 
@@ -593,13 +590,11 @@ async fn make_at(top: &Path, branch: &str, task: &str, dir: PathBuf, storage: Op
     };
     let path = if held.is_some() { dir.file_name().and_then(|name| name.to_str()) } else { dir.to_str() }
         .ok_or_else(|| LaunchError::Workspace("the worktree path is not valid UTF-8".into()))?;
-    let reason = crate::worktree::lock_reason(task);
-    let added = if let Some(base) = base {
-        add_worktree(top, &["worktree", "add", "--quiet", "--lock", "--reason", &reason, "--no-track", "-b", branch, path, &base], held.as_ref()).await
-    } else {
-        add_worktree(top, &["worktree", "add", "--quiet", "--lock", "--reason", &reason, path, branch], held.as_ref()).await
+    let new = match &base {
+        Some(base) => NewWorktree { path, task, branch: Some(branch), start: base },
+        None => NewWorktree { path, task, branch: None, start: branch },
     };
-    match added {
+    match add_worktree(top, &new, held.as_ref()).await {
         Err(LaunchError::Workspace(why)) => return Err(LaunchError::Workspace(format!("Alondra could not make the worktree {}: {why}", dir.display()))),
         Err(error) => return Err(error),
         Ok(()) => {},
@@ -618,12 +613,67 @@ fn worktree_command(top: &Path, args: &[&str], folder: &crate::worktrees_root::F
     command
 }
 
-async fn add_worktree(top: &Path, args: &[&str], folder: Option<&crate::worktrees_root::Folder>) -> Result<(), LaunchError> {
-    let Some(folder) = folder else { return run(top, args).await.map_err(LaunchError::Workspace) };
-    folder.check().map_err(LaunchError::Storage)?;
-    let result = worktree_command(top, args, folder).output().await.map_err(|why| LaunchError::Storage(why.to_string()))?;
-    folder.check().map_err(LaunchError::Storage)?;
-    if result.status.success() { Ok(()) } else { Err(LaunchError::Workspace(String::from_utf8_lossy(&result.stderr).trim().to_string())) }
+/// A worktree git is asked to make, locked for the open task `task`.
+pub(crate) struct NewWorktree<'a> {
+    /// Its name in the held folder, or its whole path without one.
+    pub path: &'a str,
+    pub task: &'a str,
+    /// The branch to make for it from `start`; none when `start` is the branch it goes on.
+    pub branch: Option<&'a str>,
+    pub start: &'a str,
+}
+
+impl NewWorktree<'_> {
+    async fn made_by_git(&self, top: &Path, folder: Option<&crate::worktrees_root::Folder>, checkout: bool) -> Result<(), LaunchError> {
+        let reason = crate::worktree::lock_reason(self.task);
+        let mut args = vec!["worktree", "add", "--quiet", "--lock", "--reason", &reason];
+        if !checkout {
+            args.push("--no-checkout");
+        }
+        if let Some(branch) = self.branch {
+            args.extend(["--no-track", "-b", branch]);
+        }
+        args.extend([self.path, self.start]);
+        let Some(folder) = folder else { return run(top, &args).await.map_err(LaunchError::Workspace) };
+        folder.check().map_err(LaunchError::Storage)?;
+        let result = worktree_command(top, &args, folder).output().await.map_err(|why| LaunchError::Storage(why.to_string()))?;
+        folder.check().map_err(LaunchError::Storage)?;
+        if result.status.success() { Ok(()) } else { Err(LaunchError::Workspace(String::from_utf8_lossy(&result.stderr).trim().to_string())) }
+    }
+}
+
+async fn add_worktree(top: &Path, new: &NewWorktree<'_>, folder: Option<&crate::worktrees_root::Folder>) -> Result<(), LaunchError> {
+    add_worktree_on(top, new, folder, crate::shared_files::DISK).await
+}
+
+/// Makes the worktree, with the files it has in common with the closest open checkout cloned from it.
+pub(crate) async fn add_worktree_on(top: &Path, new: &NewWorktree<'_>, folder: Option<&crate::worktrees_root::Folder>, disk: crate::shared_files::Disk) -> Result<(), LaunchError> {
+    let dir = folder.map_or_else(|| PathBuf::from(new.path), |folder| folder.path().join(new.path));
+    let Some(source) = crate::shared_files::closest(top, &dir, new.start, disk).await else {
+        return new.made_by_git(top, folder, true).await;
+    };
+    new.made_by_git(top, folder, false).await?;
+    if let Some(cloned) = crate::shared_files::share(&source, &dir, disk).await {
+        log!("the worktree {} shares {cloned} files with {}", dir.display(), source.display());
+    }
+    let written = write_checkout(top, &dir).await;
+    if let Some(folder) = folder {
+        folder.check().map_err(LaunchError::Storage)?;
+    }
+    written.map_err(LaunchError::Workspace)
+}
+
+/// Does what `git worktree add` does after `--no-checkout` stops it: writes every file that is not
+/// as the commit has it, deletes the worktree when it cannot, and runs the `post-checkout` hook.
+async fn write_checkout(top: &Path, dir: &Path) -> Result<(), String> {
+    if let Err(why) = run(dir, &["reset", "--hard", "--quiet", "--no-recurse-submodules"]).await {
+        if let Some(path) = dir.to_str() && let Err(left) = run(top, &["worktree", "remove", "--force", "--force", path]).await {
+            log!("could not delete the unfinished worktree {path}: {left}");
+        }
+        return Err(why);
+    }
+    let head = git(dir, &["rev-parse", "HEAD"]).await.ok_or("git could not read the commit of the new worktree")?;
+    run(dir, &["hook", "run", "--ignore-missing", "post-checkout", "--", &"0".repeat(head.len()), &head, "1"]).await
 }
 
 /// Forgets git's record of a worktree that was at `dir` and is gone, so a new one can be made
@@ -676,12 +726,12 @@ fn same_dir(a: &Path, b: &Path) -> bool {
     }
 }
 
-async fn git(dir: &Path, args: &[&str]) -> Option<String> {
+pub(crate) async fn git(dir: &Path, args: &[&str]) -> Option<String> {
     let out = Command::new("git").arg("-C").arg(dir).args(args).kill_on_drop(true).output().await.ok()?;
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
-async fn git_bytes(dir: &Path, args: &[&str], input: Option<Vec<u8>>) -> Option<Vec<u8>> {
+pub(crate) async fn git_bytes(dir: &Path, args: &[&str], input: Option<Vec<u8>>) -> Option<Vec<u8>> {
     use tokio::io::AsyncWriteExt;
     let mut child = Command::new("git").arg("-C").arg(dir).args(args)
         .stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null())

@@ -276,7 +276,7 @@ pub struct Relocation<'a> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Relocated {
     pub path: PathBuf,
-    /// The space its original took.
+    /// The space deleting its original gave back to the disk.
     pub freed: u64,
     /// Why its original could not be deleted, if it could not: `finish_relocation` tries again.
     pub left: Option<String>,
