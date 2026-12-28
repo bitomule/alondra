@@ -199,6 +199,31 @@ fn what_stays_the_same_keeps_its_title_and_where_it_was() {
     assert!(text.contains("-@spec:task-flow.subject-7\n+@spec:part-07.subject-7\n Feature: Subject 7"), "{text}");
 }
 
+// spec: task-specs-screen/large-maps/a-large-map-draws-the-components-once-in-its-summary [unit]
+#[test]
+fn a_large_map_draws_the_components_once_in_its_summary() {
+    let mut plan = large(rules(), files());
+    let on = |n: usize| format!("part-{:02}", (n + 1) % 20);
+    for n in 0..20 {
+        plan.views["components"][n]["depends"] = json!([on(n)]);
+        plan.views["components"][n]["was"] = json!({ "depends": [] });
+    }
+    let map = drawn(&waiting(plan), Lang::En);
+    let diagrams = |id: &str| -> Vec<(String, Vec<String>)> {
+        node(&map, id).blocks.iter().filter_map(|block| match block { MapBlock::Diagram { title, list, .. } => Some((title.clone(), list.clone())), _ => None }).collect()
+    };
+    let summary = diagrams("summary");
+    assert_eq!(summary.iter().map(|(title, _)| title.as_str()).collect::<Vec<_>>(), ["Dependencies", "Components and what they ask of each other"]);
+    for n in 0..20 {
+        let id = format!("part-{n:02}");
+        for (title, list) in &summary {
+            assert!(list.iter().any(|line| line.contains(&format!("{id} → {}", on(n)))), "{title} lacks the arrow of {id}: {list:?}");
+        }
+        assert_eq!(diagrams(&format!("component:{id}")), []);
+        assert_eq!(facts(node(&map, &format!("component:{id}"))), [("Depends on", on(n).as_str())]);
+    }
+}
+
 // spec: task-specs-screen/large-maps/decisions-that-stay-the-same [unit]
 #[test]
 fn a_decision_that_stays_the_same_keeps_its_title_and_where_it_was() {
