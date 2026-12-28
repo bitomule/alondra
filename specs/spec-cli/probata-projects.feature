@@ -3,8 +3,9 @@
 Feature: The spec commands work on a Probata project
   A project whose "alondra.toml" sets "engine = 'probata'" in "[specs]" has its specs read by
   Probata: Gherkin ".feature" files, with its methods and runners in "probata.toml". "alondra spec"
-  and "alondra-spec" read, run and record them through the Probata library Alondra is built with,
-  and end with the exit codes of today: 0 when everything is valid, 1 when something is left to
+  and "alondra-spec" read and run them, and the tool record_validation records their judgments,
+  through the Probata library Alondra is built with. The commands end with the exit codes of today:
+  0 when everything is valid, 1 when something is left to
   validate, 2 when the specs cannot be read. Probata keeps the ledger in the git ref
   "refs/probata/ledger", outside every branch, and shares it with the remote by itself; "validate"
   brings the remote's copy first, so what it lists never depends on a fetch somebody forgot. A project
@@ -94,56 +95,37 @@ Feature: The spec commands work on a Probata project
   @id:adequacy-is-answered-not-recorded @unit
   Scenario Outline: The adequacy judgment is answered and not recorded
     Given "src/billing/refund.txt" holds "ok" and "alondra spec run billing" ended with 0
-    When "alondra spec record billing/refund-what-is-left --kind adequate --verdict <verdict> --reasoning 'The test refunds 12 of 12 EUR left' --nearest-wrong 'Refunding 13 EUR'" runs there
-    Then it ends with <code> and prints the verdict "<verdict>" and that it is not recorded
+    When record_validation writes "billing/refund-what-is-left" as "adequate" with the verdict "<verdict>", its reasoning and its nearest wrong there
+    Then it answers with the verdict "<verdict>" and that it is not recorded
     And "refs/probata/ledger" is as it was
     And "alondra spec validate --json" then ends with 0 with "status" "clean"
 
     Examples:
-      | verdict | code |
-      | met     | 0    |
-      | unmet   | 1    |
+      | verdict |
+      | met     |
+      | unmet   |
 
   @id:record-composition-cleans-the-parent @unit
   Scenario: Recording the composition judgment of a parent rule
     Given "specs/billing/billing.feature" also holds the rule "Refunds" with the scenarios "Refund what is left" and "Refund in full"
     And both scenarios are validated and only the composition of "billing/refunds" is left
-    When "alondra spec record billing/refunds --kind composition --verdict met --reasoning 'Both refunds together cover what was paid' --nearest-wrong 'Refunding twice'" runs there
-    Then it ends with 0 and "billing/composition/refunds.json" in "refs/probata/ledger" holds the current composition fingerprint with verdict "met"
+    When record_validation writes "billing/refunds" as "composition" with the verdict "met", its reasoning and its nearest wrong there
+    Then "billing/composition/refunds.json" in "refs/probata/ledger" holds the current composition fingerprint with verdict "met"
     And "alondra spec validate --json" then no longer lists "billing/refunds"
 
   @id:record-a-judged-method @unit
-  Scenario Outline: Recording the judgment a method asks of an agent or a person
-    Given "specs/probata.toml" declares the method "review" judged by "<by>" and the scenario "Refund what is left" is also tagged "@review"
+  Scenario: Recording the judgment a method asks of an agent
+    Given "specs/probata.toml" declares the method "review" judged by "agent" and the scenario "Refund what is left" is also tagged "@review"
     And everything else of "billing/refund-what-is-left" is validated
-    When "alondra spec record billing/refund-what-is-left --kind judged --method review --by <by> --verdict met --reasoning 'The refund screen shows what is left'" runs there
-    Then it ends with 0 and "billing/methods/refund-what-is-left/review.json" in "refs/probata/ledger" holds the current fingerprint of that check with verdict "met"
+    When record_validation writes "billing/refund-what-is-left [review]" as "judged" with the verdict "met" and its reasoning there
+    Then "billing/methods/refund-what-is-left/review.json" in "refs/probata/ledger" holds the current fingerprint of that check with verdict "met"
     And "alondra spec validate --json" then no longer lists the check "review" of "billing/refund-what-is-left"
 
-    Examples:
-      | by     |
-      | agent  |
-      | person |
-
-  @id:record-keeps-the-model @unit
-  Scenario: Recording a judgment keeps the model that judged it
-    Given "specs/probata.toml" declares the method "review" judged by "agent" and the scenario "Refund what is left" is also tagged "@review"
-    And everything else of "billing/refund-what-is-left" is validated
-    When "alondra spec record billing/refund-what-is-left --kind judged --method review --by agent --verdict met --reasoning 'The refund screen shows what is left' --model model-a" runs there
-    Then it ends with 0 and "billing/methods/refund-what-is-left/review.json" in "refs/probata/ledger" holds the verdict "met" with the model "model-a"
-    And recording it again with "--model model-b" leaves one entry and "alondra spec validate --json" ends with 0 with "status" "clean"
-
   @id:record-refuses-the-wrong-judge @unit
-  Scenario: Recording a judged method with a judge it does not ask for
-    Given "specs/probata.toml" declares the method "review" judged by "agent" and the scenario "Refund what is left" is also tagged "@review"
-    When "alondra spec record billing/refund-what-is-left --kind judged --method review --by person --verdict met --reasoning 'Looks right'" runs there
-    Then it ends with 2 and names "agent", the judge the method asks for
-    And nothing is recorded in "refs/probata/ledger"
-
-  @id:record-refuses-hand-written-evidence @unit
-  Scenario: Recording with evidence given by hand
-    When "alondra spec record billing/refund-what-is-left --kind adequate --verdict met --reasoning 'The test refunds 12 of 12 EUR left' --nearest-wrong 'Refunding 13 EUR' --evidence tests/refund_test.rs" runs there
-    Then it ends with 2 and says that Probata takes the evidence from the rule's "Evidence:" patterns
+  Scenario: An agent's judgment of a method a person judges is not written
+    Given "specs/probata.toml" declares the method "review" judged by "person" and the scenario "Refund what is left" is also tagged "@review"
+    When record_validation writes "billing/refund-what-is-left [review]" as "judged" with the verdict "met" and its reasoning there
+    Then it answers that nothing was written and names "person", the judge the method asks for
     And nothing is recorded in "refs/probata/ledger"
 
   @id:run-commit-has-nothing-to-commit @unit
