@@ -2,10 +2,15 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "290b8923018ea1d624baefab4d29b118",
+      "fingerprint": "6f85a8efcab1ba108bc15046900316f7",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "implementation",
+          "id": "agent-host/codex-session-fixture.mjs",
+          "digest": "6118e856a48c622f5dc57061c7f0f22d"
+        },
         {
           "role": "implementation",
           "id": "crates/engine-kernel-api/src/sdk_backend.rs",
@@ -37,6 +42,11 @@
           "digest": "af44544f107320a8f498b2ba5080d8bb"
         }
       ]
+    },
+    {
+      "fingerprint": "290b8923018ea1d624baefab4d29b118",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "79164282f14e2845ee199d8b6c6e894c",

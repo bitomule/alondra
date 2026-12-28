@@ -2,10 +2,25 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "206b9d76a47c252d7e370076de3f5f5b",
+      "fingerprint": "3af0d22e15f90b0d6f6fe17418f34f27",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "implementation",
+          "id": "agent-host/antigravity-session-fixture.mjs",
+          "digest": "c9e697dfd780cc05e6599e6f579df4b9"
+        },
+        {
+          "role": "implementation",
+          "id": "agent-host/antigravity-session.test.mjs",
+          "digest": "61a55bf384454c8b90acbe7313d99729"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/sdk_owner/antigravity_tests.rs",
+          "digest": "9d7473fa8e1bfd0b1b844fffd1ac01db"
+        },
         {
           "role": "implementation",
           "id": "crates/provider-antigravity/recordings/synthetic.txt",
@@ -37,6 +52,11 @@
           "digest": "1500fb39e569cad098621e54c1edd3ac"
         },
         {
+          "role": "implementation",
+          "id": "crates/system/src/antigravity_account_tests.rs",
+          "digest": "aaa778a471f59514517dbd47de5dd502"
+        },
+        {
           "role": "meaning",
           "id": "rule",
           "digest": "7b6cb6d451d37ef460e07c2f73de0b1b"
@@ -57,6 +77,11 @@
           "digest": "cfaa289c1759c17c2ab2d3bc289ee0f0"
         }
       ]
+    },
+    {
+      "fingerprint": "206b9d76a47c252d7e370076de3f5f5b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "1b1cdc14847593d5b60f7478e130505d",
@@ -365,11 +390,6 @@
     },
     {
       "fingerprint": "30364f41a200bcd2dcdaabdd347b0a27",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "5cf218b0e194605b2aea70acdda75857",
       "verdict": "met",
       "evidence": []
     }

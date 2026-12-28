@@ -2,10 +2,15 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "65ed42e01623f4f75001743d6901e084",
+      "fingerprint": "faa3a4a6d207d085ea20728342b806fe",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "implementation",
+          "id": "agent-host/codex-session-fixture.mjs",
+          "digest": "6118e856a48c622f5dc57061c7f0f22d"
+        },
         {
           "role": "implementation",
           "id": "agent-host/codex-session.ts",
@@ -52,6 +57,11 @@
           "digest": "ee142759c812d950d3ae59e62dd9f68d"
         }
       ]
+    },
+    {
+      "fingerprint": "65ed42e01623f4f75001743d6901e084",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "451196ca1b8b3bcc4e3bb38888c109f6",
