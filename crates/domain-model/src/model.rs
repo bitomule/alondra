@@ -1,5 +1,5 @@
 // implements: task-flow/stall
-use super::{obligation_policy::Millis, PrIdentity, PrMissing, PrTracking, SystemCard, Checklist, ChecklistMark, Journals, LifecycleCache, Landed, NodeMcp, ScheduleState, TaskEnding, TaskStages};
+use super::{obligation_policy::Millis, PrIdentity, PrMissing, PrTracking, SystemCard, Checklist, ChecklistMark, Journals, LifecycleCache, Landed, MergeLapse, NodeMcp, ScheduleState, TaskEnding, TaskStages};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -1604,6 +1604,8 @@ pub struct MergeAuthorization {
     /// The user merged knowing a message of theirs was still unanswered.
     #[serde(default)]
     pub despite_pending_message: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lapse: Option<MergeLapse>,
 }
 /// Whether the rules that sweep the whole domain have run on a state since it was read: a state an
 /// older daemon left can hold what they sweep anywhere, one they ran on only where a command

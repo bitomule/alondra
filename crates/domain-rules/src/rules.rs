@@ -25,6 +25,7 @@ use request_outcomes::*;
 mod mcp;
 #[path = "mcp_wait.rs"]
 mod mcp_wait;
+mod merge_lapse;
 mod merged_work;
 #[path = "node_machine.rs"]
 mod node_machine;
@@ -907,7 +908,7 @@ pub(crate) fn wait_targets(domain: &DomainState, task: &TaskId, targets: &[WaitT
                     &format!("No Alondra task is called {task_id}: name the task by its id, or its pull request by repository and number")),
             },
             WaitTarget::PullRequest { repository, number } => {
-                let pr = domain.pull_requests.values().find(|pr| pr.is_tracked() && pr.number == *number
+                let pr = domain.pull_requests.values().find(|pr| pr.is_tracked() && !pr.identity.is_unresolvable() && pr.number == *number
                     && (pr.repository.eq_ignore_ascii_case(repository) || pr.aliases.iter().any(|alias| alias.eq_ignore_ascii_case(repository))));
                 match pr.and_then(|pr| domain.tasks.get(&pr.task_id)) {
                     Some(t) => t,
@@ -1653,6 +1654,7 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
     next.wake_tasks_left_alone(before, &hears, &mut lifecycles)?;
     next.settle_slots(domain.revision + 1);
     next.record_running_reasons();
+    merge_lapse::keep_why_merges_lapsed(&mut next, domain, actor, &envelope.command);
     // Compacting an ended task changes nothing a screen shows of it, so the buttons it already
     // shows, which carry its revision, stay valid.
     let touched = if matches!(envelope.command, Command::CompactEndedTasks { .. }) { BTreeSet::new() } else { touched_tasks(domain, &next) };
@@ -4951,6 +4953,7 @@ pub(crate) fn authorize_merge(
             claimed_by: None,
             at_revision: domain.revision + 1,
             despite_pending_message,
+            lapse: None,
         },
     );
     if let Some(r) = domain.pull_requests.get_mut(pr_id).unwrap().review.as_mut().filter(|_| consent) {

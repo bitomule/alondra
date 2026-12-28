@@ -673,7 +673,7 @@ fn an_accepted_card_that_waits_for_the_one_below_says_so() {
     state.merge_authorizations.insert("auth".into(), alondra_domain_model::MergeAuthorization {
         id: "auth".into(), task_id: "t-1".into(), pr_id: "pr-2".into(), presentation_id: "i-3".into(), head: "head3".into(),
         method: alondra_domain_model::MergeMethod::Squash, user_id: "ana".into(), valid: true,
-        attempt: alondra_domain_model::MergeAttemptState::Unclaimed, claimed_by: None, at_revision: 1, despite_pending_message: false,
+        attempt: alondra_domain_model::MergeAttemptState::Unclaimed, claimed_by: None, at_revision: 1, despite_pending_message: false, lapse: None,
     });
     assert!(text_of(&render(&state, &live, Client::Tui, Lang::Es, "card:pr-2", "")).contains("En cola: se fusiona después de #2"));
     assert!(text_of(&render(&state, &live, Client::Tui, Lang::En, "card:pr-2", "")).contains("Queued: merges after #2"));
@@ -690,6 +690,72 @@ fn a_pull_request_with_no_checks_says_github_checked_nothing() {
     let english = text_of(&render(&state, &live, Client::Tui, Lang::En, "card:pr-1", ""));
     assert!(english.contains("This repository has no CI: GitHub checked nothing"), "{english}");
     assert!(!text_of(&render(&state, &live, Client::Tui, Lang::En, "card:pr-2", "")).contains("no CI"), "a pull request with checks says nothing");
+}
+
+/// The delivery of pull request 7, whose last merge the user accepted ended as `lapse`.
+fn delivered_after(lapse: Option<alondra_domain_model::MergeLapse>) -> (DomainState, LiveSnapshot) {
+    let (mut state, live) = stack();
+    let pr = state.pull_requests.get_mut(&"pr-1".into()).unwrap();
+    pr.number = 7;
+    if let Some(lapse) = lapse {
+        state.merge_authorizations.insert("auth".into(), alondra_domain_model::MergeAuthorization {
+            id: "auth".into(), task_id: "t-1".into(), pr_id: "pr-1".into(), presentation_id: "i-3".into(), head: "head-before".into(),
+            method: alondra_domain_model::MergeMethod::Squash, user_id: "ana".into(), valid: false,
+            attempt: alondra_domain_model::MergeAttemptState::Unclaimed, claimed_by: None, at_revision: 1, despite_pending_message: false, lapse: Some(lapse),
+        });
+    }
+    (state, live)
+}
+
+fn warnings(view: &View) -> Vec<String> {
+    fn within(value: &serde_json::Value, found: &mut Vec<String>) {
+        if value["type"] == "notice" && value["tone"] == "warning" {
+            found.push(value["text"].as_str().unwrap().to_owned());
+        }
+        match value {
+            serde_json::Value::Array(items) => items.iter().for_each(|item| within(item, found)),
+            serde_json::Value::Object(fields) => fields.values().for_each(|field| within(field, found)),
+            _ => {}
+        }
+    }
+    let mut found = vec![];
+    within(&serde_json::to_value(view).unwrap(), &mut found);
+    found
+}
+
+// spec: delivery-card/merge-not-applied/the-card-that-comes-back-names-the-reason-of-the-last-merge [unit]
+#[test]
+fn the_card_that_comes_back_warns_why_the_last_merge_was_not_applied() {
+    use alondra_domain_model::MergeLapse;
+    let handed_back = || MergeLapse::HandedBack { reason: "its checks failed".into() };
+    for (lapse, lang, line) in [
+        (handed_back(), Lang::Es, "Tu último merge de la #7 no se aplicó: its checks failed"),
+        (handed_back(), Lang::En, "Your last merge of #7 was not applied: its checks failed"),
+        (MergeLapse::NewCommits, Lang::Es, "Tu último merge de la #7 no se aplicó: su rama recibió commits nuevos"),
+        (MergeLapse::NewBase, Lang::Es, "Tu último merge de la #7 no se aplicó: cambió la rama en la que entra"),
+        (MergeLapse::DeliveredAgain, Lang::Es, "Tu último merge de la #7 no se aplicó: su nodo la entregó de nuevo antes del merge"),
+        (MergeLapse::BackToWork, Lang::Es, "Tu último merge de la #7 no se aplicó: su tarea volvió al trabajo antes del merge"),
+    ] {
+        let (state, live) = delivered_after(Some(lapse));
+        for client in [Client::Ios, Client::Mac, Client::Tui] {
+            assert_eq!(warnings(&render(&state, &live, client, lang, "card:pr-1", "")), [line], "{client:?}");
+        }
+        assert_eq!(warnings(&render(&state, &live, Client::Tui, lang, "card:pr-2", "")), [""; 0], "the card of another pull request says nothing");
+    }
+}
+
+// spec: delivery-card/merge-not-applied/a-card-whose-pull-request-had-no-merge-taken-away-has-no-such-line [unit]
+#[test]
+fn a_card_whose_last_merge_stands_or_never_was_says_nothing_of_it() {
+    let (never, live) = delivered_after(None);
+    let mut again = delivered_after(Some(alondra_domain_model::MergeLapse::NewCommits)).0;
+    let mut later = again.merge_authorizations[&"auth".into()].clone();
+    (later.id, later.valid, later.at_revision, later.lapse) = ("later".into(), true, 2, None);
+    again.merge_authorizations.insert("later".into(), later);
+    for state in [never, again] {
+        let view = render(&state, &live, Client::Tui, Lang::Es, "card:pr-1", "");
+        assert!(!text_of(&view).contains("no se aplicó"), "{}", text_of(&view));
+    }
 }
 
 fn merge_labels(state: &DomainState, live: &LiveSnapshot, lang: Lang, pr: &str) -> Vec<(String, bool)> {
@@ -726,7 +792,7 @@ fn captured_stack() -> (DomainState, LiveSnapshot) {
     state.merge_authorizations.insert("auth".into(), alondra_domain_model::MergeAuthorization {
         id: "auth".into(), task_id: "t-1".into(), pr_id: "pr-2".into(), presentation_id: "i-3".into(), head: "head3".into(),
         method: alondra_domain_model::MergeMethod::Squash, user_id: "ana".into(), valid: true,
-        attempt: alondra_domain_model::MergeAttemptState::Unclaimed, claimed_by: None, at_revision: 1, despite_pending_message: false,
+        attempt: alondra_domain_model::MergeAttemptState::Unclaimed, claimed_by: None, at_revision: 1, despite_pending_message: false, lapse: None,
     });
     live.pull_requests[0].checks.clear();
     (state, live)

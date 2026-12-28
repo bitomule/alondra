@@ -1,3 +1,4 @@
+// implements: task-flow/replaced-pr-record
 //! A pull request's identity, its aliases and the records it joined outlive a restart, a database
 //! from before identities were kept upgrades and joins its copies of one pull request, the tables
 //! refuse what the domain never leaves, and metrics count a renamed repository by its new name.
@@ -79,7 +80,7 @@ fn two_copies(store: &mut DomainStore) -> (PrId, PrId) {
     for (authorization, attempt) in [("same-head", MergeAttemptState::Unclaimed), ("in-flight", MergeAttemptState::Claimed)] {
         after.merge_authorizations.insert(authorization.into(), MergeAuthorization {
             id: authorization.into(), task_id: "task-1".into(), pr_id: copy.clone(), presentation_id: "delivery-1".into(), head: HEAD.into(),
-            method: MergeMethod::Squash, user_id: "user-1".into(), valid: true, attempt, claimed_by: None, at_revision: 7, despite_pending_message: false,
+            method: MergeMethod::Squash, user_id: "user-1".into(), valid: true, attempt, claimed_by: None, at_revision: 7, despite_pending_message: false, lapse: None,
         });
     }
     let delivery = after.interactions.get_mut(&"delivery-1".into()).unwrap();

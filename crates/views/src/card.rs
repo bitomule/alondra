@@ -16,7 +16,7 @@ use alondra_domain_model::spec_summary::SpecSummary;
 use alondra_domain_model::{CardType, InboxCard, Need, SystemCard,
     AvailableAction, Author, CardKind, CardSpec, ContentKind as DomainContent,
     DeliveryTarget, DocumentRevisionId, FeedbackTarget, DomainState, EvidenceKind, Hold, InboxItem, InboxSubject, Instruction, Interaction, InteractionId,
-    InteractionPayload, InteractionSubject, PrId, PrIdentity, PrState, PullRequest, UnresolvableReason, QuestionGroup, QuestionOption, Recipient, Scope, Task, clip,
+    InteractionPayload, InteractionSubject, MergeLapse, PrId, PrIdentity, PrState, PullRequest, UnresolvableReason, QuestionGroup, QuestionOption, Recipient, Scope, Task, clip,
     included_files, without_included_files,
 };
 
@@ -668,6 +668,21 @@ fn stack_notices(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item> {
         notices.push(notice(t!(lang, "This repository has no CI: GitHub checked nothing", "Este repositorio no tiene CI: GitHub no comprobó nada").into(), Tone::Neutral));
     }
     notices
+}
+
+fn merge_not_applied(item: &InboxItem, context: &RenderContext<'_>) -> Option<Item> {
+    let domain = context.domain;
+    let lang = context.lang;
+    let pr = card_pr(item, interaction_of(item, domain)?, domain).filter(|pr| pr.state == PrState::Open)?;
+    let reason = match domain.lapsed_merge(&pr.id)? {
+        MergeLapse::HandedBack { reason } => reason.as_str(),
+        MergeLapse::NewCommits => t!(lang, "its branch got new commits", "su rama recibió commits nuevos"),
+        MergeLapse::NewBase => t!(lang, "the branch it merges into changed", "cambió la rama en la que entra"),
+        MergeLapse::DeliveredAgain => t!(lang, "its node delivered it again before it was merged", "su nodo la entregó de nuevo antes del merge"),
+        MergeLapse::BackToWork => t!(lang, "its task went back to work before it was merged", "su tarea volvió al trabajo antes del merge"),
+    };
+    let text = tf!(lang, "Your last merge of #{number} was not applied: {reason}", "Tu último merge de la #{number} no se aplicó: {reason}", number = pr.number, reason = reason);
+    Some(Item::Notice(Notice { text, tone: Tone::Warning, action: None }))
 }
 
 /// Whether the user already asked to merge `pr` at the commit it is at.
@@ -2961,7 +2976,8 @@ fn context_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item> {
     let node = item.agent_id.as_ref().map(|_| node_name(item, context));
     let node = node.filter(|node| task.as_deref().is_none_or(|task| !task.trim().eq_ignore_ascii_case(node.trim())));
     let line = [task, node].into_iter().flatten().collect::<Vec<_>>().join(" · ");
-    let mut items = stack_notices(item, context);
+    let mut items: Vec<Item> = merge_not_applied(item, context).into_iter().collect();
+    items.extend(stack_notices(item, context));
     let under_title = interaction_of(item, context.domain).is_some_and(|interaction| reads_in_order(interaction, context.domain));
     if !line.is_empty() && !under_title {
         let link = item.task_id.as_ref().map(|id| Link::View { key: format!("task:{id}") });
