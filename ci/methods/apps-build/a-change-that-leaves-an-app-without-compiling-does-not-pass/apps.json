@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "afa2df54a097cb9c5f3058b48e74e2db",
+      "fingerprint": "13dd4b4a25ab24130ad42cde309b767d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "Makefile",
-          "digest": "cbd2799bc7ce72510ffbb371bfc47bf8"
+          "digest": "c57ee8c4644725b859ad949321baaff2"
         },
         {
           "role": "implementation",
@@ -43,63 +43,13 @@
         },
         {
           "role": "implementation",
-          "id": "crates/agent-runtime/BUILD.bazel",
-          "digest": "35cf6d9a555e76d96f43370f66d45d18"
-        },
-        {
-          "role": "implementation",
           "id": "docs/building-from-source.md#Building Alondra from source",
           "digest": "c29fa2ae4ec8e90065ea9e7fd1e9af55"
         },
         {
           "role": "implementation",
           "id": "tools/BUILD.bazel",
-          "digest": "35667c32ff0d3a2cb4b27df45c0570e4"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/layers/crate_layers.bzl",
-          "digest": "e602fb16b6fc86d2fddcbc7fc1b5fa90"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/layers/crate_layers_test.py",
-          "digest": "56b10c48ab95cbdfcfd346cdd8c42211"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/sandbox/BUILD.bazel",
-          "digest": "c94f02e6d60cbdaeff90954202efafad"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/tests/real_host_cases/adoption.tsv",
-          "digest": "c7413bd49991b08a7387204eaf88a39b"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/tests/real_host_cases/antigravity.tsv",
-          "digest": "5a2e3217414dba53bce8dba1fecf5b25"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/tests/real_host_cases/claude.tsv",
-          "digest": "73c4fd0c7db133f7cf5def8dc766d417"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/tests/real_host_cases/codex.tsv",
-          "digest": "c432a4af820bb04e99b6c30bb2b0af89"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/tests/real_host_cases/harness.tsv",
-          "digest": "a63c64f2dc900c0bdf5207546bec51e8"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/tests/removed_cases.tsv",
-          "digest": "df3f7ae64f57325b9e9d623d36f35e72"
+          "digest": "2a5c57152998ca234967aa84cc7bdcb1"
         },
         {
           "role": "implementation",
@@ -110,21 +60,6 @@
           "role": "implementation",
           "id": "tools/tests/test_repo_tree_exclusions.py",
           "digest": "76bdcaed75054bc38ef65b58245e11aa"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/tests/test_test_catalog.py",
-          "digest": "67a4b1c4b17f2b21eb4f7eaf4f11ddf4"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/tests/test_test_execs.py",
-          "digest": "522887b428463c7ca95cd3ca7c5ee7b3"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/uncacheable_tests.tsv",
-          "digest": "77310ed64e7cc94214339e467e5bb796"
         },
         {
           "role": "meaning",
@@ -354,7 +289,7 @@
         {
           "role": "runner-input",
           "id": "apple/Data/Account/Sources/Presentation/LoopbackReturnListener.swift",
-          "digest": "92e387dede3ae02af24e2e5409ca3600"
+          "digest": "e152f6009eeaad7d01b4e75e586ee0c7"
         },
         {
           "role": "runner-input",
@@ -404,7 +339,7 @@
         {
           "role": "runner-input",
           "id": "apple/Data/Account/Tests/LoopbackReturnListenerTests.swift",
-          "digest": "117ebaf5b307d1a23258d137a122a8a2"
+          "digest": "157ae49359e0d76c70b7a890d13ed9b4"
         },
         {
           "role": "runner-input",
@@ -2039,7 +1974,7 @@
         {
           "role": "runner-input",
           "id": "apple/Features/Sources/McpSignIn/McpSignInClient.swift",
-          "digest": "9e26b855830cc621d82c603747a74edc"
+          "digest": "1427a01ab9ff8845a3a2a775edb991a2"
         },
         {
           "role": "runner-input",
@@ -2659,7 +2594,7 @@
         {
           "role": "runner-input",
           "id": "apple/Features/Tests/McpSignIn/McpSignInFeatureTests.swift",
-          "digest": "fee08488848340849a5cad7bba92120a"
+          "digest": "f2283368ec82192ada651c2b10fb0777"
         },
         {
           "role": "runner-input",
@@ -3014,7 +2949,7 @@
         {
           "role": "runner-input",
           "id": "apple/Mermaid/BUILD.bazel",
-          "digest": "f1cec283dbdbeba90f92a5207df655ab"
+          "digest": "ed19087ecb26bd80e2796e7bb13b50bb"
         },
         {
           "role": "runner-input",
@@ -3750,6 +3685,11 @@
           "role": "runner-input",
           "id": "apple/Mermaid/Fixtures/valid/state_notes.tree",
           "digest": "6f8d55a9c395e1a3c7552a72480fc432"
+        },
+        {
+          "role": "runner-input",
+          "id": "apple/Mermaid/Measurements/LayoutSignpostTests.swift",
+          "digest": "ad02a1d689d34133a4f204bc417f5c20"
         },
         {
           "role": "runner-input",
@@ -12329,32 +12269,32 @@
         {
           "role": "runner-input",
           "id": "fixtures/views/card-catalog/card-catalog-ios-en.json",
-          "digest": "bd6cd920627e3c92a1e60700d4420c12"
+          "digest": "bee0613638e4188ecf8a2732652f9bf1"
         },
         {
           "role": "runner-input",
           "id": "fixtures/views/card-catalog/card-catalog-ios-es.json",
-          "digest": "1849cbde847eb7046a66290e589292ba"
+          "digest": "703c332abaebf7b0b7c1cc4d9da755aa"
         },
         {
           "role": "runner-input",
           "id": "fixtures/views/card-catalog/card-catalog-mac-en.json",
-          "digest": "a0f18c0a7b429a19a108f0755200c68d"
+          "digest": "a279f50eddb0d24eb0775c5ed7480a50"
         },
         {
           "role": "runner-input",
           "id": "fixtures/views/card-catalog/card-catalog-mac-es.json",
-          "digest": "a60b61077e1676b988f9780330f45a2e"
+          "digest": "6162405ea3e059123e92a7a9f82a6173"
         },
         {
           "role": "runner-input",
           "id": "fixtures/views/card-catalog/card-catalog-tui-en.json",
-          "digest": "6a1ce1df292167bd7f18e0e90b22897e"
+          "digest": "c59f53882728be050e342ee421d2e7d7"
         },
         {
           "role": "runner-input",
           "id": "fixtures/views/card-catalog/card-catalog-tui-es.json",
-          "digest": "0307e04ce123dadb9a62e192325f050c"
+          "digest": "d39ba79fc5aff0944716489963a26470"
         },
         {
           "role": "runner-input",
@@ -13742,6 +13682,11 @@
           "digest": "64b6bd630c2b5232c8ad82ac1a43b509"
         }
       ]
+    },
+    {
+      "fingerprint": "afa2df54a097cb9c5f3058b48e74e2db",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d9152df1e9110b9c4d0e2041fc1dc4e3",
