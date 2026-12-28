@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "acb676d58aeb660fac464fcbf216d919",
+      "fingerprint": "0fd9a20aa04ef84f28b3d26b605a4eed",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "apple/Contract/Sources/ViewModels.swift",
-          "digest": "e42e54e18900b46091539fe2e16c3389"
+          "digest": "779902cad53c5b4f806e96e34c639cd2"
         },
         {
           "role": "implementation",
@@ -267,6 +267,11 @@
           "digest": "a5c51fbcdc65665bff8a1252775d455e"
         }
       ]
+    },
+    {
+      "fingerprint": "acb676d58aeb660fac464fcbf216d919",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "2bb04d06810915cf076a54e5938025af",

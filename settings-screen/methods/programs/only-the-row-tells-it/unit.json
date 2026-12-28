@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "3bf8b86badf94d702bbc235f2cfd16d2",
+      "fingerprint": "80993c034d0c61c5dba9319336afd317",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -64,19 +64,24 @@
         {
           "role": "test",
           "id": "apple/Features/Tests/Settings/ServerSettingsFeatureTests.swift",
-          "digest": "b33203d4b0f1eee63f99f3170a43765e"
+          "digest": "41ef8d30ddcf3045e85bf3316c9836b3"
         },
         {
           "role": "test",
           "id": "crates/cli-tui/src/tui/tests/settings_screen.rs",
-          "digest": "04aab316b6b4feafc2aa448b8c1d964b"
+          "digest": "58da867ed19cef71edb94bc971a41071"
         },
         {
           "role": "test",
           "id": "crates/daemon-server/src/program_updates_tests.rs",
-          "digest": "2a34e0e80735e2d9f1e6fc6fd41a8d92"
+          "digest": "ac5d53c1a917b4dcd814d2fff337f91d"
         }
       ]
+    },
+    {
+      "fingerprint": "3bf8b86badf94d702bbc235f2cfd16d2",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }

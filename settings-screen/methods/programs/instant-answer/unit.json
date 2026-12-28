@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a016001f9ca8f3ff208c43809fa775e6",
+      "fingerprint": "4adeb109eabedc8d7f374b9caf69558a",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -64,14 +64,19 @@
         {
           "role": "test",
           "id": "apple/Features/Tests/Settings/ServerSettingsFeatureTests.swift",
-          "digest": "b33203d4b0f1eee63f99f3170a43765e"
+          "digest": "41ef8d30ddcf3045e85bf3316c9836b3"
         },
         {
           "role": "test",
           "id": "crates/cli-tui/src/tui/tests/settings_screen.rs",
-          "digest": "04aab316b6b4feafc2aa448b8c1d964b"
+          "digest": "58da867ed19cef71edb94bc971a41071"
         }
       ]
+    },
+    {
+      "fingerprint": "a016001f9ca8f3ff208c43809fa775e6",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "bcf1502d30837e15c9118fba569359ca",

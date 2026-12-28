@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "54c29f27e48a19b6c40157e1ac3a4986",
+      "fingerprint": "c71e4f8b6afba41d9f71f36336324544",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "apple/Contract/Sources/ViewModels.swift",
-          "digest": "e42e54e18900b46091539fe2e16c3389"
+          "digest": "779902cad53c5b4f806e96e34c639cd2"
         },
         {
           "role": "implementation",
@@ -264,9 +264,14 @@
         {
           "role": "test",
           "id": "crates/daemon-server/src/domain_bootstrap/vertical_tests.rs",
-          "digest": "196d70a72aed13ce4ae2d23f5dbe5391"
+          "digest": "893c99f57f8f8de052603f65d5364c46"
         }
       ]
+    },
+    {
+      "fingerprint": "54c29f27e48a19b6c40157e1ac3a4986",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "369137cd9209cc57545f2e477fa93c7f",
@@ -575,11 +580,6 @@
     },
     {
       "fingerprint": "f893b1bdca384d2a4c5e64f947905e7f",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "2ca1310fbc49fee88e12c327356ed5ae",
       "verdict": "met",
       "evidence": []
     }

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "4a7185a1b3ea08a585770300af024e74",
+      "fingerprint": "89fff446f907a1da0c78397ea1c27917",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "apple/Contract/Sources/ViewModels.swift",
-          "digest": "e42e54e18900b46091539fe2e16c3389"
+          "digest": "779902cad53c5b4f806e96e34c639cd2"
         },
         {
           "role": "implementation",
@@ -264,7 +264,7 @@
         {
           "role": "test",
           "id": "crates/daemon-server/src/domain_bootstrap/vertical_tests.rs",
-          "digest": "196d70a72aed13ce4ae2d23f5dbe5391"
+          "digest": "893c99f57f8f8de052603f65d5364c46"
         },
         {
           "role": "test",
@@ -288,10 +288,15 @@
         },
         {
           "role": "test",
-          "id": "crates/views/src/task_flow_tests/github_reads_tests.rs",
-          "digest": "1c5566b8958ec5e36c904a7f522f0a24"
+          "id": "crates/views/src/task_flow_tests.rs",
+          "digest": "e2ccad0ef9c1f44481c44b7213b1c4e8"
         }
       ]
+    },
+    {
+      "fingerprint": "4a7185a1b3ea08a585770300af024e74",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "923de108b58b1f132578cefa06625761",
@@ -600,11 +605,6 @@
     },
     {
       "fingerprint": "d4ee64815cbeaad69225ad72aacfa7f7",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "54434f97022a5b59ed5b7b76c40f5f8a",
       "verdict": "met",
       "evidence": []
     }

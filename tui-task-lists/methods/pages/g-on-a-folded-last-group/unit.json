@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "fd0cd9cf277212e042be1d3ccc623a4e",
+      "fingerprint": "5b292ce1537e27d60aac08c8c9dab1b0",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -69,7 +69,7 @@
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/views_tests.rs",
-          "digest": "100c911584f2e3416cb0e1a5b5500209"
+          "digest": "ebb1413504436f8ce4d8eb25bedaba0f"
         },
         {
           "role": "meaning",
@@ -92,6 +92,11 @@
           "digest": "72919066ac9d023719e55e41267fb3b3"
         }
       ]
+    },
+    {
+      "fingerprint": "fd0cd9cf277212e042be1d3ccc623a4e",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "447e125350eb1016b92244f42c5e640e",
