@@ -116,7 +116,7 @@
           "items": [
             {
               "commentable": true,
-              "text": "**Se puede devolver una parte de un pedido**\n\n| Caso | Antes | Después |\n| --- | --- | --- |\n| Devolver 10 € de 30 € | No se puede | Devuelve 10 € |\n| Pedir más de lo que queda | No se puede | Dice cuánto queda |\n\n```mermaid\nflowchart TD\n  pide[Pide devolver 10 €] --> queda{¿Queda bastante?}\n  queda -->|Sí| paga[Devuelve 10 €]\n  queda -->|No| avisa[Dice cuánto queda]\n```\n\n**Por qué**\n\nHoy hay que devolver el pedido entero y volver a cobrar el resto",
+              "text": "*Explicación del agente, no sale de las specs*\n\n**Se puede devolver una parte de un pedido**\n\n| Caso | Antes | Después |\n| --- | --- | --- |\n| Devolver 10 € de 30 € | No se puede | Devuelve 10 € |\n| Pedir más de lo que queda | No se puede | Dice cuánto queda |\n\n```mermaid\nflowchart TD\n  pide[Pide devolver 10 €] --> queda{¿Queda bastante?}\n  queda -->|Sí| paga[Devuelve 10 €]\n  queda -->|No| avisa[Dice cuánto queda]\n```\n\n**Por qué**\n\nHoy hay que devolver el pedido entero y volver a cobrar el resto",
               "truncated": false,
               "type": "markdown"
             }
@@ -270,7 +270,7 @@
         "version": "v919c1880729dd8b8"
       },
       "title": "Devolver una parte de un pedido",
-      "version": "v76cfc7e0e82d8509",
+      "version": "ve50194c38ffd018f",
       "view": "card"
     }
   },
@@ -373,7 +373,7 @@
                   ],
                   "blocks": [
                     {
-                      "text": "**Se puede devolver una parte de un pedido**\n\n| Caso | Antes | Después |\n| --- | --- | --- |\n| Devolver 10 € de 30 € | No se puede | Devuelve 10 € |\n| Pedir más de lo que queda | No se puede | Dice cuánto queda |\n\n```mermaid\nflowchart TD\n  pide[Pide devolver 10 €] --> queda{¿Queda bastante?}\n  queda -->|Sí| paga[Devuelve 10 €]\n  queda -->|No| avisa[Dice cuánto queda]\n```\n\n**Por qué**\n\nHoy hay que devolver el pedido entero y volver a cobrar el resto",
+                      "text": "*Explicación del agente, no sale de las specs*\n\n**Se puede devolver una parte de un pedido**\n\n| Caso | Antes | Después |\n| --- | --- | --- |\n| Devolver 10 € de 30 € | No se puede | Devuelve 10 € |\n| Pedir más de lo que queda | No se puede | Dice cuánto queda |\n\n```mermaid\nflowchart TD\n  pide[Pide devolver 10 €] --> queda{¿Queda bastante?}\n  queda -->|Sí| paga[Devuelve 10 €]\n  queda -->|No| avisa[Dice cuánto queda]\n```\n\n**Por qué**\n\nHoy hay que devolver el pedido entero y volver a cobrar el resto",
                       "type": "text"
                     },
                     {
@@ -457,6 +457,18 @@
                         }
                       ],
                       "type": "lines"
+                    },
+                    {
+                      "code": "flowchart LR\n  n0[\"devoluciones\"]\n  n1[\"+ Devolver una parte\"]\n  n2[\"+ Una parte del pedido · nuevo\"]\n  n3[\"+ Más de lo que queda · nuevo\"]\n  n0 --> n1\n  n1 --> n2\n  n1 --> n3\n  classDef added fill:#d7f5dd,stroke:#1a7f37,color:#0b3d1a\n  classDef changed fill:#fff0c2,stroke:#9a6700,color:#4d3300\n  classDef removed fill:#ffdcd9,stroke:#cf222e,color:#67060c\n  class n1,n2,n3 added",
+                      "list": [
+                        "devoluciones",
+                        "└ + Devolver una parte",
+                        "  └ + Una parte del pedido · nuevo",
+                        "  └ + Más de lo que queda · nuevo"
+                      ],
+                      "origin": "Generado de las specs",
+                      "title": "Specs de «devoluciones»",
+                      "type": "diagram"
                     }
                   ],
                   "id": "component:devoluciones",
@@ -659,7 +671,7 @@
         "version": "v919c1880729dd8b8"
       },
       "title": "Specs de «Devolver una parte de un pedido»",
-      "version": "v4354fb82abfde942",
+      "version": "vb5584e10480e30d9",
       "view": "task_specs"
     }
   },
