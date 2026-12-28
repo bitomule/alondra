@@ -1,0 +1,72 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "af95fbbfba4f9c5bef6e8d5234bfad16",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "validation-verdicts/person-judgment/a-changed-screen-is-judged-again",
+          "digest": "4403746a41077d4fcf21d3837af0a3d16d6b87b7a6824b4d59000536fc9af769"
+        },
+        {
+          "role": "child",
+          "id": "validation-verdicts/person-judgment/a-judgment-is-not-written-over-files-the-user-did-not-see",
+          "digest": "ed49004d389ca0cd3ddae192f81b241e92b2eae6f0bd366146f8b3a5e60f8c6f"
+        },
+        {
+          "role": "child",
+          "id": "validation-verdicts/person-judgment/a-judgment-that-could-not-be-written-is-written-the-next-time-it-is-needed",
+          "digest": "eef8d336c7600d8257e198e269af16b936d06ececc6fa873bff6210b3de25d37"
+        },
+        {
+          "role": "child",
+          "id": "validation-verdicts/person-judgment/alondra-writes-the-answer-to-the-ledger",
+          "digest": "14da04a67a24f7d706d7cbb9abcad590a75fa87ec48de2ffa9e7b7ee36d07616"
+        },
+        {
+          "role": "child",
+          "id": "validation-verdicts/person-judgment/an-agent-cannot-judge-it",
+          "digest": "e76a1ee132b431de1bb2775eb3d795e401e97dd6e9204e2b22f8bb21070f4f7b"
+        },
+        {
+          "role": "child",
+          "id": "validation-verdicts/person-judgment/an-answer-about-an-older-commit",
+          "digest": "4d9645dde6d90b87ae3c510f610eba84f90d65fa4bfd33289d9b3f00a75f0cd1"
+        },
+        {
+          "role": "child",
+          "id": "validation-verdicts/person-judgment/only-what-a-person-judges",
+          "digest": "1b43df30f32fc11fc316569d300140cf23a4c8b18f2b3d4b111a2d3fd79857a7"
+        },
+        {
+          "role": "child",
+          "id": "validation-verdicts/person-judgment/the-answer-is-the-record",
+          "digest": "fca09be5ced001d7190c0a51ff8e5081c5aa49ed4f5f95681e192359f01edebd"
+        },
+        {
+          "role": "child",
+          "id": "validation-verdicts/person-judgment/the-card-holds-the-rule-and-its-evidence",
+          "digest": "c496074d8d552ccdc79b72817219c12f4271654762a727c4f4ce5e91b153f490"
+        },
+        {
+          "role": "child",
+          "id": "validation-verdicts/person-judgment/the-delivery-waits",
+          "digest": "db6e29aa3a0ae2387c056bb8be6edb4258a2ab380ec027fe4c077bb7bc72bfcb"
+        },
+        {
+          "role": "child",
+          "id": "validation-verdicts/person-judgment/words-alone-record-nothing",
+          "digest": "df29e9df7f5a185e3751ca162d4f35de8b60111fffd76c032eb3c13b965a4ee6"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "088d8c9d1af5c02a0a1499ccdaf3513477850e069db58e87b01fa98c00b04247"
+        }
+      ]
+    }
+  ]
+}
