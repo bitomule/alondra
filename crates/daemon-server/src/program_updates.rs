@@ -133,7 +133,7 @@ pub struct ProgramStatus {
     pub state: RowState,
     pub text: String,
     pub notes: Vec<String>,
-    /// `update` or `cancel`.
+    /// `update`, `retry` or `cancel`.
     pub action: Option<&'static str>,
     /// The version offered or being installed.
     pub available: Option<String>,

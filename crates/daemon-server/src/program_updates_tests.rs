@@ -161,6 +161,7 @@ struct FakeEngine {
     closed: AtomicUsize,
     read_again: Mutex<Vec<Program>>,
     updated: Notify,
+    screens: std::sync::OnceLock<std::sync::Weak<crate::client_routes::Client>>,
 }
 
 impl FakeEngine {
@@ -180,7 +181,11 @@ impl Machinery for FakeEngine {
         open > 0
     }
 
-    fn changed(&self) {}
+    fn changed(&self) {
+        if let Some(client) = self.screens.get().and_then(std::sync::Weak::upgrade) {
+            client.programs_changed();
+        }
+    }
 
     fn updated(&self, program: Program) {
         self.read_again.lock().unwrap().push(program);
@@ -747,32 +752,49 @@ async fn retry_makes_the_same_update_again() {
 // spec: settings-screen/programs/only-the-row-tells-it [unit]
 #[tokio::test]
 async fn each_step_of_an_update_is_announced_and_told_only_in_its_row() {
-    let (mut fixture, service) = codex_offered(CODEX_CASK).await;
-    let outside = notices(&screen(&service, Lang::En, T0));
-    let mut changes = service.changes.subscribe();
-    let release = fixture.gate();
+    let mut mac = mac_of_an_iphone().await;
+    let outside = notices(&screen(&mac.service, Lang::En, T0));
+    let release = mac.fixture.gate();
     let step = |said: &str| {
-        let shown = screen(&service, Lang::En, T0);
+        let shown = screen(&mac.service, Lang::En, T0);
         assert_eq!(screen_row(&shown, "codex").subtitle.as_deref(), Some(said));
         assert_eq!(notices(&shown), outside, "{said}");
     };
     let (reached, at_start) = mpsc::channel();
     let (start, go) = mpsc::channel();
-    fixture.host.mac().before_start = Some((reached, go));
-    service.press(Program::Codex, T0);
+    mac.fixture.host.mac().before_start = Some((reached, go));
+    mac.service.press(Program::Codex, T0);
     step("Preparing the update…");
-    service.advance(T0).await;
+    mac.service.advance(T0).await;
     at_start.recv().unwrap();
-    changes.borrow_and_update();
+    let open = open_programs_screen(&mac.client).await;
     start.send(()).unwrap();
-    fixture.started.recv().await.unwrap();
-    assert!(changes.has_changed().unwrap(), "the start of the updater is announced");
-    changes.borrow_and_update();
+    mac.fixture.started.recv().await.unwrap();
+    assert_eq!(stale_screens(&mac.client, &open).await, ["programs"], "the start of the updater reaches the open screen");
     step("Updating…");
+    let open = open_programs_screen(&mac.client).await;
     release.send(()).unwrap();
-    settled(&service, Program::Codex).await;
-    assert!(changes.has_changed().unwrap());
+    mac.fixture.engine.updated.notified().await;
+    assert_eq!(stale_screens(&mac.client, &open).await, ["programs"], "its end reaches the open screen");
     step("Updated from 0.163.0 to 0.180.0");
+}
+
+/// What an iPhone with the Programs screen open asks the daemon, holding what it shows now.
+async fn open_programs_screen(client: &crate::client_routes::Client) -> String {
+    let read = client.domain.read();
+    let key = alondra_view_model::programs::PROGRAMS_KEY;
+    let live = crate::views::live::gather(client, &read, Lang::En, &[key.to_owned()], false, false).await;
+    let shown = client.views.render(key, read.as_ref(), &live, alondra_view_model::Client::Ios, Lang::En,
+        alondra_view_model::Transport::Loopback).unwrap();
+    let query = format!("protocol={}&client=ios&lang=en&wait=0&views={key}@{}", alondra_view_model::VIEWS_PROTOCOL, shown.version);
+    assert_eq!(stale_screens(client, &query).await, [""; 0]);
+    query
+}
+
+async fn stale_screens(client: &crate::client_routes::Client, query: &str) -> Vec<String> {
+    let response = crate::views::feed::handle(client, "open-iphone", query, alondra_view_model::Transport::Loopback).await;
+    let body = axum::body::to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    serde_json::from_value(serde_json::from_slice::<serde_json::Value>(&body).unwrap()["stale"].clone()).unwrap()
 }
 
 // spec: program-updates/installing/unreadable-record [unit]
@@ -1308,6 +1330,7 @@ async fn mac_of_an_iphone() -> Phone {
     let domain: Arc<dyn alondra_engine_ports::Runtime> = Arc::new(crate::engine_tests::open(&home).unwrap());
     let client = crate::client_routes::Client::open(domain.clone(), &home, Default::default());
     client.use_programs(service.clone());
+    assert!(fixture.engine.screens.set(Arc::downgrade(&client)).is_ok());
     Phone { fixture, service, domain, client, home, _directory: directory }
 }
 
