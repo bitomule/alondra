@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a781defc368a1082332d03718e0d5088",
+      "fingerprint": "e94fc2f982d6d66e522ffdbfcc4b2c0e",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "code",
           "id": "docs/architecture/state-machines.md",
-          "digest": "0725381ddc0f01944fa5449ff4181b89"
+          "digest": "1da71e5cc6a59e4754c56a12c3143ff8"
         },
         {
           "role": "code",
@@ -47,6 +47,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "a781defc368a1082332d03718e0d5088",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "17d646fa39ebb27fcf73902b5dfd6a70",
@@ -363,12 +368,6 @@
       "fingerprint": "43135f9d475e738827b22aa4636357e3",
       "verdict": "met",
       "evidence": []
-    },
-    {
-      "fingerprint": "0f8255e4a47fa8c6db21087936c9c140",
-      "verdict": "met",
-      "evidence": [],
-      "model": "claude-opus-5-6"
     }
   ]
 }
