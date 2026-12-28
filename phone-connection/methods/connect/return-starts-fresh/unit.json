@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "fcb4dab837fc97bfbcc31ae678b64586",
+      "fingerprint": "731055fd6362ae644b17526153f0879f",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -89,12 +89,12 @@
         {
           "role": "implementation",
           "id": "apple/Features/Sources/Triage/TriageFeature.swift",
-          "digest": "2ca20e090c2a1325e9e3ff96d035ffdb"
+          "digest": "9e52db1a7bd8e2ec5441c81ffc21910e"
         },
         {
           "role": "implementation",
           "id": "apple/Features/Sources/Workspace/AppFeature.swift",
-          "digest": "e7e62d602f7e70b750bc69f739fd1565"
+          "digest": "e509b806012f792573f7aa70be7b9f3c"
         },
         {
           "role": "implementation",
@@ -104,7 +104,7 @@
         {
           "role": "implementation",
           "id": "apple/Features/Sources/Workspace/MacPresentationFeature.swift",
-          "digest": "ad4b4b2017f516b64aab3fadb9080f09"
+          "digest": "2f64832ac5a6a144be7c57113ea9409e"
         },
         {
           "role": "implementation",
@@ -129,7 +129,7 @@
         {
           "role": "implementation",
           "id": "apple/Features/Tests/Triage/TriageFeatureTests.swift",
-          "digest": "e5cfe86bfa75b56b90fb010f565b8faa"
+          "digest": "66f7712ecd6e9cd2c896f84d07b87df7"
         },
         {
           "role": "implementation",
@@ -189,7 +189,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/Triage/TriageView.swift",
-          "digest": "7c81584c016cf9eedb6b82f6418067ae"
+          "digest": "b784255c455a2429587311c7fc2e7cf7"
         },
         {
           "role": "implementation",
@@ -199,22 +199,12 @@
         {
           "role": "implementation",
           "id": "apple/macOS/Tests/MacServiceNavigationTests.swift",
-          "digest": "e1556506f836754b50589a1455401388"
+          "digest": "ce5a887e88162dc4afc9c1f6f284165e"
         },
         {
           "role": "implementation",
           "id": "apple/macOS/ViewsShipping/MacLocalNotices.swift",
           "digest": "f918721846504fc8f818f767c8268f07"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/daemon-server/src/device_expiry.rs",
-          "digest": "68da2ae43c73e7511527ff7c8dd410da"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/daemon-server/src/device_usage.rs",
-          "digest": "908f766d533af86b9f5b0bf3f600fd02"
         },
         {
           "role": "meaning",
@@ -242,6 +232,11 @@
           "digest": "554a1c3e0ca7d8962f64b8dc5456ff39"
         }
       ]
+    },
+    {
+      "fingerprint": "fcb4dab837fc97bfbcc31ae678b64586",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "856288a465f47515bdba9d6aa8047720",

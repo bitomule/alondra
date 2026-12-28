@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "368487cf9ec311325610d0ad28f46b74",
+      "fingerprint": "b625b400bfa963bca989c34244ef61de",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/Triage/TriageView.swift",
-          "digest": "7c81584c016cf9eedb6b82f6418067ae"
+          "digest": "b784255c455a2429587311c7fc2e7cf7"
         },
         {
           "role": "implementation",
@@ -39,7 +39,7 @@
         {
           "role": "implementation",
           "id": "apple/macOS/Workspace/MacServiceWorkspace.swift",
-          "digest": "37363fc24743addcd4e79ced837d8d0a"
+          "digest": "fcb82fb14536e38abb2b013e89632139"
         },
         {
           "role": "implementation",
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/draw.rs",
-          "digest": "228165c8afbee3dbb44ac667c63ab6b3"
+          "digest": "782d58bc88fa2e70d43160691ac29314"
         },
         {
           "role": "implementation",
@@ -219,12 +219,12 @@
         {
           "role": "implementation",
           "id": "crates/scenarios/src/format.rs",
-          "digest": "a72ce085355486618322e259851b49a6"
+          "digest": "d8d2170191ec98087e80e5ddba697d1c"
         },
         {
           "role": "implementation",
           "id": "crates/scenarios/src/runner.rs",
-          "digest": "79872434f945f943701d11d4ebff0b83"
+          "digest": "20af6bc606601f283909d087b78128f5"
         },
         {
           "role": "implementation",
@@ -292,6 +292,11 @@
           "digest": "e2ccad0ef9c1f44481c44b7213b1c4e8"
         }
       ]
+    },
+    {
+      "fingerprint": "368487cf9ec311325610d0ad28f46b74",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "1ed58e00942fdeb83dc43692e0adbcf5",
@@ -600,11 +605,6 @@
     },
     {
       "fingerprint": "1c5f80c1ea4a2fb7b869f6d2bea2de29",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "f01e1492e1c0bd19d5f830c4600372c7",
       "verdict": "met",
       "evidence": []
     }
