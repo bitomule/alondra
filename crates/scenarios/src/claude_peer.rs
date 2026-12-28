@@ -230,6 +230,38 @@ impl Activity {
             count = next;
         }
     }
+
+    /// Blocks until one moment at which `reached` holds and no thread of the daemon works
+    /// (`clock::until_idle`). The two are looked at one after the other, so an exchange in between
+    /// starts both again: a host the daemon started after the first look, whose answer the daemon's
+    /// thread has not woken up to read, leaves every thread at rest with its events still to commit.
+    pub fn until_calm(&self, reached: impl Fn() -> bool, watchdog: std::time::Duration, patience: std::time::Duration) -> Calm {
+        loop {
+            let exchanges = self.count();
+            if !reached() {
+                if !self.wait_until(&reached, watchdog) {
+                    return Calm::HostsStalled;
+                }
+                continue;
+            }
+            if !alondra_core::clock::until_idle(patience, || true) {
+                return Calm::StillWorking;
+            }
+            if self.count() == exchanges {
+                return Calm::Reached;
+            }
+        }
+    }
+}
+
+/// How a wait for the hosts and the daemon's threads to be calm at once ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Calm {
+    Reached,
+    /// The hosts stopped short of what was awaited.
+    HostsStalled,
+    /// Threads of the daemon never came to rest.
+    StillWorking,
 }
 
 enum Step {
@@ -697,6 +729,7 @@ impl HostLauncher for PeerLauncher {
             seen.handoffs.push(bootstrap.worker.as_ref().and_then(|worker| worker.handoff_context.clone()));
             seen.remaining.len() - 1
         };
+        self.activity.tick();
         let notice = self.notices.lock().unwrap_or_else(std::sync::PoisonError::into_inner).pop_front().flatten()
             .and_then(|daemon| Some((daemon, bootstrap.native.env.get("ALONDRA_DOMAIN_CAPABILITY")?.clone())));
         let mut session = Session { acknowledged: bootstrap.journal_base, ends_after: None, app_server: self.app_server, capabilities, host, activity: self.activity.clone(), group: child.id() as i32, cursor: bootstrap.journal_base, attaches: 0, bootstrap, secret, last: None, ids: self.ids.clone(), clock: alondra_core::clock::Clock::current() };

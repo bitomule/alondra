@@ -9,7 +9,7 @@
 //! the host's folder, and a daemon that comes back attaches to the same socket and is sent again
 //! what it had not acknowledged.
 
-pub use alondra_claude_host_model::{ApiError, ClaudeModel, Host, MODEL, OrchestratorModel, Trouble, assistant_errors};
+pub use alondra_claude_host_model::{ApiError, ClaudeModel, Host, MODEL, OrchestratorModel, Process as HostProcess, Trouble, assistant_errors};
 use alondra_agent_runtime::owned_host::{HostLauncher, HostSpawn, ProbeOutput, ProbeRun};
 use serde::Deserialize;
 use std::io::Read;
@@ -148,6 +148,12 @@ impl ClaudeEdge {
 
     pub fn trouble(&self) -> Option<Trouble> {
         self.0.trouble().or_else(|| self.4.trouble())
+    }
+
+    /// Whether the daemon is attached to every host that runs, a task's or a batch's of the
+    /// orchestrator, and has acknowledged what each said.
+    pub fn committed(&self) -> bool {
+        self.0.committed() && self.4.committed()
     }
 
     /// The Claude of the orchestrator's batches, one host for each.

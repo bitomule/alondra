@@ -2,7 +2,7 @@
 //! nothing else.
 
 use alondra_agent_runtime::owned_host::{HostLauncher, ProbeRun};
-use alondra_scenarios::claude_host::{ClaudeEdge, assistant_errors};
+use alondra_scenarios::claude_host::{ClaudeEdge, HostProcess, assistant_errors};
 use serde_json::{Value, json};
 use std::os::unix::process::CommandExt;
 use std::path::Path;
@@ -245,4 +245,28 @@ fn the_patience_of_a_wait_for_calm_grows_with_the_load_of_the_mac() {
     assert_eq!(patience_under(base, 15.0), base * 6, "a load of fifteen per core stops at six times");
     assert_eq!(patience_under(base, f64::NAN), base, "a load that is not a number keeps the base patience");
     assert!(alondra_scenarios::cores::load_per_core() >= 0.0, "the load of this Mac reads as a number of threads per core");
+}
+
+/// A batch's host of the orchestrator is waited for as a task's is: until the daemon attached to it
+/// and acknowledged what it said, or it ended.
+#[test]
+fn a_host_of_the_orchestrator_the_daemon_did_not_attach_to_is_not_committed() {
+    struct Alive(Arc<std::sync::atomic::AtomicBool>);
+    impl HostProcess for Alive {
+        fn alive(&self) -> bool {
+            self.0.load(std::sync::atomic::Ordering::SeqCst)
+        }
+        fn end(&self, _closed: bool) {
+            self.0.store(false, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+    let (_home, edge, _) = edge();
+    let mut batch: Value = serde_json::from_slice(&bootstrap()).unwrap();
+    batch["execution"] = json!({"lane": "orchestrator", "run_id": "run", "conversation_id": "conversation", "generation": 1});
+    assert!(edge.committed());
+    let process = Alive(Arc::new(std::sync::atomic::AtomicBool::new(true)));
+    let host = edge.orchestrator().start_process(&serde_json::to_vec(&batch).unwrap(), 1, Box::new(process)).unwrap();
+    assert!(!edge.committed(), "the daemon has still to attach to the batch's host");
+    host.end(false);
+    assert!(edge.committed());
 }
