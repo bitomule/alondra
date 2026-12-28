@@ -37,18 +37,28 @@ pub fn user() -> Actor {
 }
 
 pub fn command(domain: &DomainRuntime, actor: Actor, command: Command) {
-    for (n, observation) in domain.state().unwrap().mergeable_observations(&command).into_iter().enumerate() {
-        let seen = domain.state().unwrap();
-        domain.execute(&Actor::System, &CommandEnvelope {
-            protocol_version: PROTOCOL_VERSION, data_epoch: seen.data_epoch.clone(), command_id: format!("{}-merge-verdict-{n}", alondra_foundation::random_hex(8)).into(),
-            expected_revision: seen.revision, command: observation,
-        }, None, || Ok(())).unwrap();
+    for observation in domain.state().unwrap().mergeable_observations(&command) {
+        apply(domain, &Actor::System, "merge-verdict", observation);
     }
-    let state = domain.state().unwrap();
-    domain.execute(&actor, &CommandEnvelope {
-        protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: format!("c-{}", alondra_foundation::random_hex(8)).into(),
-        expected_revision: state.revision, command,
-    }, None, || Ok(())).unwrap();
+    apply(domain, &actor, "c", command);
+}
+
+/// Sends `command` at the current revision, again while a host running beside the test commits in between.
+fn apply(domain: &DomainRuntime, actor: &Actor, prefix: &str, command: Command) {
+    loop {
+        let state = domain.state().unwrap();
+        let sent = domain.execute(actor, &CommandEnvelope {
+            protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: format!("{prefix}-{}", alondra_foundation::random_hex(8)).into(),
+            expected_revision: state.revision, command: command.clone(),
+        }, None, || Ok(()));
+        match sent {
+            Err(alondra_engine_kernel::domain_store::StoreError::Domain(error)) if error.code == "stale_revision" => continue,
+            outcome => {
+                outcome.unwrap();
+                return;
+            }
+        }
+    }
 }
 
 pub fn world() -> Fixture {
