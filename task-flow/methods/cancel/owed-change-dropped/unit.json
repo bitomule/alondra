@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "19617bcf31b5a079b3c39a19c9f09e96",
+      "fingerprint": "dd483a93b680e352d34657b35b952a93",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -139,7 +139,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/refusal.rs",
-          "digest": "a06be2b35db1a0c82471c0e4c9f56a29"
+          "digest": "6aeb26501cc5ad8b3bdb052f0e72b4a2"
         },
         {
           "role": "implementation",
@@ -544,6 +544,11 @@
       ]
     },
     {
+      "fingerprint": "19617bcf31b5a079b3c39a19c9f09e96",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "6a4c8986df3b2bd0bc294601ac5a0353",
       "verdict": "met",
       "evidence": []
@@ -850,11 +855,6 @@
     },
     {
       "fingerprint": "f5c570b4f958eeaed6e140f9a0171bda",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "4d1ab8a62c3c1c41164aec8efa175c22",
       "verdict": "met",
       "evidence": []
     }
