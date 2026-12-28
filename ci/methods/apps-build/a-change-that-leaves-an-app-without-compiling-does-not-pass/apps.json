@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "cef2f61209ea3b230aa6bdaaffb7d3a6",
+      "fingerprint": "0e2d84b60d995dbe8bbcf076b5ea3d32",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,12 +24,12 @@
         {
           "role": "implementation",
           "id": ".gitignore",
-          "digest": "233b6e465f3c58f1371ff7874a33bfa5"
+          "digest": "9d46057152eefe6a87f2895c6911b417"
         },
         {
           "role": "implementation",
           "id": "Makefile",
-          "digest": "5462ccca0d70d16e79b1ac313fc02276"
+          "digest": "c57ee8c4644725b859ad949321baaff2"
         },
         {
           "role": "implementation",
@@ -179,7 +179,7 @@
         {
           "role": "runner-input",
           "id": "apple/Contract/Tests/SpecMapDecodingTests.swift",
-          "digest": "57d9f4fd8d0623e3b3f1bddbbaea98d5"
+          "digest": "a1e0bf665350798bf69739805bff582b"
         },
         {
           "role": "runner-input",
@@ -2799,12 +2799,12 @@
         {
           "role": "runner-input",
           "id": "apple/Features/Tests/SpecMap/SpecMapCardTests.swift",
-          "digest": "4bc19a3e7b52d178173d119f19754a7a"
+          "digest": "e7e6bd9a4fecb94bcd1baa521e3045bf"
         },
         {
           "role": "runner-input",
           "id": "apple/Features/Tests/SpecMap/SpecMapMovingTests.swift",
-          "digest": "d93a24f74f4c1ff2e6aa9ac48bfd1588"
+          "digest": "891f2a3046de5ec85cb26eb080f8bede"
         },
         {
           "role": "runner-input",
@@ -4304,7 +4304,7 @@
         {
           "role": "runner-input",
           "id": "apple/Testing/Fixtures/Fixtures.swift",
-          "digest": "a50fb7143ee80090b1a2b0a1df3ed067"
+          "digest": "9db685b4d6fec1c898c4b2cd53fca455"
         },
         {
           "role": "runner-input",
@@ -4369,7 +4369,7 @@
         {
           "role": "runner-input",
           "id": "apple/Testing/MacSnapshots/Tests/MacCardGalleryTests.swift",
-          "digest": "5f567b1cef78f59f67409279e763c302"
+          "digest": "f08f363989c1b3846d71f78c6a4716df"
         },
         {
           "role": "runner-input",
@@ -4399,7 +4399,7 @@
         {
           "role": "runner-input",
           "id": "apple/Testing/MacSnapshots/Tests/MacSpecMapScreenTests.swift",
-          "digest": "5dcd75f64b7e8b5eaf6105ddebadef62"
+          "digest": "36b0257e0d8337ee3a9ffbcb05dfa3ee"
         },
         {
           "role": "runner-input",
@@ -4409,7 +4409,7 @@
         {
           "role": "runner-input",
           "id": "apple/Testing/MacSnapshots/Tests/MacWorkspaceSnapshotTests.swift",
-          "digest": "28be4406936b01afc16f8cd78f88bf79"
+          "digest": "217d8a7d4f70e387a2d37bbfb370b44f"
         },
         {
           "role": "runner-input",
@@ -4644,7 +4644,7 @@
         {
           "role": "runner-input",
           "id": "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacSpecMapScreenTests/test_barOverTheNodeWithARequest.light.png",
-          "digest": "b3ece2312ee8878fb6a58803f79b55ea"
+          "digest": "c21707be7598efdf85c50c1b4a5ef054"
         },
         {
           "role": "runner-input",
@@ -4654,12 +4654,12 @@
         {
           "role": "runner-input",
           "id": "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacSpecMapScreenTests/test_changedSpecWithItsDiff.light.png",
-          "digest": "26e1a51983a71d03bd9b7744c31fc028"
+          "digest": "a1f5bf9d3b19863833e658c253d11e76"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacSpecMapScreenTests/test_component.light.png",
-          "digest": "9b4821bf9012c98f2b359b93bace0044"
+          "digest": "ae3104c92630dd35a4fd86190fe6b356"
         },
         {
           "role": "runner-input",
@@ -4674,17 +4674,17 @@
         {
           "role": "runner-input",
           "id": "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacSpecMapScreenTests/test_newScenario.light.png",
-          "digest": "350533e1977197c6f20ef8bf382dd04d"
+          "digest": "728edc0b2739076dd7906fa97c6d556c"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacSpecMapScreenTests/test_planWhoseMapIsNotRead.light.png",
-          "digest": "42d31085c9c4fa67f38b81c166186881"
+          "digest": "1efe6fa2b52e6a19712cfb996ab42d5a"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacSpecMapScreenTests/test_planWithTheSummaryOfItsSpecs.light.png",
-          "digest": "08bb48041d9a059c4af2b6ddb8d6c644"
+          "digest": "a33625490547da1237724ef184036a26"
         },
         {
           "role": "runner-input",
@@ -4699,12 +4699,12 @@
         {
           "role": "runner-input",
           "id": "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacSpecMapScreenTests/test_spec.light.png",
-          "digest": "ce829c3d0392f4236a9a2adf8070321f"
+          "digest": "059326f048eb16bd4b0fcb1eb490402d"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacSpecMapScreenTests/test_summary.light.png",
-          "digest": "c993faf57efb1f52de0e61810e837b79"
+          "digest": "d2aab4bbad41e33186ebf536001fd612"
         },
         {
           "role": "runner-input",
@@ -5354,22 +5354,22 @@
         {
           "role": "runner-input",
           "id": "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_card_deliveryWithItsSpecs.dark.png",
-          "digest": "64895a1d43ee80bdda150eaeb7ae48f5"
+          "digest": "a13f3bfa653864f74fcf3b47567a0106"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_card_deliveryWithItsSpecs.light.png",
-          "digest": "d5f535263d5d93658e1b9cb4918be934"
+          "digest": "bacf5022a170a8a05667c34f637c80af"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_card_deliveryWithItsSpecs_spanish.dark_es.png",
-          "digest": "311e7308ae59c36afa80e8f69e915805"
+          "digest": "ce8f92c78cb93b4bbe8098e95104f9c6"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_card_deliveryWithItsSpecs_spanish.light_es.png",
-          "digest": "bd0eb9306fb53b3a9ce80bade1cff287"
+          "digest": "437c3f242bc6feb45bc63103276dff4b"
         },
         {
           "role": "runner-input",
@@ -6724,12 +6724,12 @@
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/CardDetailSnapshotTests.swift",
-          "digest": "0d74b69e14541d9f2025b6f39d6ad287"
+          "digest": "370ea3da8dbfb7d155597defa36878e7"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/CardGalleryTests.swift",
-          "digest": "c0cbdd347b3928d0d4e9ccf20848696f"
+          "digest": "0479c810568a2cb2e3a5e603b28726e1"
         },
         {
           "role": "runner-input",
@@ -6829,7 +6829,7 @@
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/SpecMapScreenTests.swift",
-          "digest": "e4c4b58f51707022306991481864ccfb"
+          "digest": "926a4d7895fbdc7125b4df34b095212b"
         },
         {
           "role": "runner-input",
@@ -7669,22 +7669,22 @@
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/CardDetailSnapshotTests/test_deliveryWithItsSpecs.dark.png",
-          "digest": "b640667bdb191a72eb5f57a72baf0403"
+          "digest": "14f35d1e90f7bce2f1fe19c414336e74"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/CardDetailSnapshotTests/test_deliveryWithItsSpecs.light.png",
-          "digest": "82605ffff2b653436bc26b4c1749c06b"
+          "digest": "6671293f70c3fc0690b39ce28b26d3f1"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/CardDetailSnapshotTests/test_deliveryWithItsSpecs_es.dark_es.png",
-          "digest": "3a33d311d2165d518d342d62278cfe18"
+          "digest": "8f89f35c2f47e5c1f6ad5c7fb846e950"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/CardDetailSnapshotTests/test_deliveryWithItsSpecs_es.light_es.png",
-          "digest": "c6d70306cc338d7dd1fe34c0f2a12dcc"
+          "digest": "8607a657fce650413dc594dc4cdf3816"
         },
         {
           "role": "runner-input",
@@ -9399,17 +9399,17 @@
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/SpecMapSnapshotTests/test_planWhoseMapIsNotRead.light.png",
-          "digest": "bc3e18fb23d9b056dea1abd744f1d9e0"
+          "digest": "f22ddb0ff0ea61454b88642afa8b32c8"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/SpecMapSnapshotTests/test_planWithRequestsNotSent.light.png",
-          "digest": "8e229e8407178f77928d59f015020db6"
+          "digest": "e37e7651e31411e2e176229ffe56d2ec"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/SpecMapSnapshotTests/test_planWithTheSummaryOfItsSpecs.light.png",
-          "digest": "dbd5f5d17145ba554b1de89a8b1d8056"
+          "digest": "7ad14f9f8bf9daa9551ae3644ef31475"
         },
         {
           "role": "runner-input",
@@ -9429,7 +9429,7 @@
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/SpecMapSnapshotTests/test_summary.light.png",
-          "digest": "4d84d175f6bb6904b6d116e6748c4e81"
+          "digest": "985bb6b48034879d6716e7a42212711c"
         },
         {
           "role": "runner-input",
@@ -12303,6 +12303,21 @@
         },
         {
           "role": "runner-input",
+          "id": "fixtures/views/card-catalog/visual-summaries-ios.json",
+          "digest": "22d7a6cb5a15c17f374f3d5e2c93c58c"
+        },
+        {
+          "role": "runner-input",
+          "id": "fixtures/views/card-catalog/visual-summaries-mac.json",
+          "digest": "9f5ad7dd24b078cf19865c53eb679a56"
+        },
+        {
+          "role": "runner-input",
+          "id": "fixtures/views/card-catalog/visual-summaries-tui.json",
+          "digest": "f6510c7e7f0ea587dda47e52827ab9dc"
+        },
+        {
+          "role": "runner-input",
           "id": "fixtures/views/cards/accounts-antigravity-ios-es.json",
           "digest": "5102f754989eb94f0cc7adec28a032c6"
         },
@@ -12479,32 +12494,32 @@
         {
           "role": "runner-input",
           "id": "fixtures/views/cards/card-delivery-specs-es-mac.json",
-          "digest": "8699ddb0b1ee69e7a29bbd6a77f5c0f8"
+          "digest": "ebd757244d90b21c164afba9799eb931"
         },
         {
           "role": "runner-input",
           "id": "fixtures/views/cards/card-delivery-specs-es-tui.json",
-          "digest": "a81081334a2cd285815bff266b846191"
+          "digest": "babb8bd10c98d9b12816f633334d79bc"
         },
         {
           "role": "runner-input",
           "id": "fixtures/views/cards/card-delivery-specs-es.json",
-          "digest": "c9696648caf05c221d9595cf9b5f2845"
+          "digest": "248256a4f622f538f896678cdb20b519"
         },
         {
           "role": "runner-input",
           "id": "fixtures/views/cards/card-delivery-specs-mac.json",
-          "digest": "b01d6f23d8318f3c3929871ce07d6679"
+          "digest": "580c44f6f9a625e16a63b5ac74a73a2e"
         },
         {
           "role": "runner-input",
           "id": "fixtures/views/cards/card-delivery-specs-tui.json",
-          "digest": "a8d5998f14d8005013c11bee2b4b05ab"
+          "digest": "edc6e390b3de15efea6da178532a95ad"
         },
         {
           "role": "runner-input",
           "id": "fixtures/views/cards/card-delivery-specs.json",
-          "digest": "3f93b7a724b58f6bc4f2bde400666b4f"
+          "digest": "3544841dde927027dfa27a1cc0282281"
         },
         {
           "role": "runner-input",
@@ -12789,12 +12804,12 @@
         {
           "role": "runner-input",
           "id": "fixtures/views/cards/card-plan-spec-map-es.json",
-          "digest": "35bcd21b8e9be6e30a098b05ea96c35f"
+          "digest": "4d5b32382e96ab921375bf02bf8e3f54"
         },
         {
           "role": "runner-input",
           "id": "fixtures/views/cards/card-plan-spec-map.json",
-          "digest": "dbf434ac9fc8f728094f11f1324572c8"
+          "digest": "6312dd588880900efbd2322f0ae6bf29"
         },
         {
           "role": "runner-input",
@@ -13424,12 +13439,12 @@
         {
           "role": "runner-input",
           "id": "fixtures/views/cards/task-specs-spec-map-plan-es.json",
-          "digest": "1695a9af77d83a5ddaa8a5a9e23b3e9a"
+          "digest": "d0a45689bcb82fbe90e4b3954ad04383"
         },
         {
           "role": "runner-input",
           "id": "fixtures/views/cards/task-specs-spec-map-plan.json",
-          "digest": "56620703f24ff87542a15950ec297f58"
+          "digest": "dbd0a55978a0354676bfcd8e16bd5782"
         },
         {
           "role": "runner-input",
@@ -13687,6 +13702,11 @@
           "digest": "64b6bd630c2b5232c8ad82ac1a43b509"
         }
       ]
+    },
+    {
+      "fingerprint": "cef2f61209ea3b230aa6bdaaffb7d3a6",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "9382b1d34f706e68231bb692c43b347d",
