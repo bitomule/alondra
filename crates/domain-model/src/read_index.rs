@@ -157,6 +157,7 @@ pub struct ReadIndex {
     snoozed: Vec<SnoozedCard>,
     snoozed_at: HashMap<InteractionId, usize>,
     asks_outside_tasks: bool,
+    requests_asking: BTreeSet<RequestId>,
     waiting_at: HashMap<InteractionId, usize>,
     counts: InboxCounts,
     activity: ActivityCounts,
@@ -375,6 +376,10 @@ impl ReadIndex {
     /// A card that waits for the user's answer belongs to no task: the orchestrator asks it.
     pub fn asks_outside_tasks(&self) -> bool {
         self.asks_outside_tasks
+    }
+    /// Whether a card about the request itself, snoozed or not, still waits for the user.
+    pub fn asks_about(&self, request: &RequestId) -> bool {
+        self.requests_asking.contains(request)
     }
     /// The tasks that review `task`, open or not, by id.
     pub fn reviewers(&self, task: &TaskId) -> &[TaskId] {
@@ -1221,6 +1226,10 @@ impl<'a> Builder<'a> {
             index.cards_at.insert(interaction_id.clone(), start..index.cards.len());
         }
         index.asks_outside_tasks = index.waiting.iter().any(|item| item.task_id.is_none() && item.kind != "information");
+        index.requests_asking = index.waiting.iter().chain(index.snoozed.iter().map(|snoozed| &snoozed.card))
+            .filter(|item| item.task_id.is_none() && item.kind != "information")
+            .filter_map(|item| item.request_id.clone())
+            .collect();
         index.counts = InboxCounts {
             roots: index.queue.len() as u64,
             pending: index.waiting.len() as u64,
@@ -1571,6 +1580,12 @@ pub fn assert_index_matches(state: &DomainState) {
     assert_eq!(queued, index.queue().len(), "every queued card has its place");
     assert_eq!(index.asks_outside_tasks(),
         waiting.iter().any(|item| item.task_id.is_none() && item.kind != "information"));
+    for request in state.requests.keys() {
+        let snoozed = index.snoozed().iter().map(|entry| &entry.card);
+        assert_eq!(index.asks_about(request), index.waiting().iter().chain(snoozed)
+            .any(|item| item.task_id.is_none() && item.kind != "information" && item.request_id.as_ref() == Some(request)),
+            "whether {request} waits for the user");
+    }
     for t in state.tasks.values() {
         let by = |keep: &dyn Fn(&Task) -> bool| -> Vec<TaskId> { state.tasks.values().filter(|o| keep(o)).map(|o| o.id.clone()).collect() };
         assert_eq!(index.reviewers(&t.id), by(&|o| o.blocks.contains(&t.id)).as_slice(), "who reviews {}", t.id);
