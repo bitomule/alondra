@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "4357cc5b275c023ee6a1da585ace5ae3",
+      "fingerprint": "c2c7467e5441450405257a266a9e44bb",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -89,9 +89,14 @@
         {
           "role": "test",
           "id": "crates/scenarios/cases/role-change-waits-for-the-account-limit-reset/scenario.toml",
-          "digest": "2c1a07988e330f61ec31f547e6628f90"
+          "digest": "88d13bb85846c7b7c8e281951799d8ef"
         }
       ]
+    },
+    {
+      "fingerprint": "4357cc5b275c023ee6a1da585ace5ae3",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "38a9855ac881e35040b302ae86f2f7c3",
@@ -400,11 +405,6 @@
     },
     {
       "fingerprint": "24973a8f1981342911912cb71a3c7d5d",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "6e36d046e48b68b52dd26aceea4558f2",
       "verdict": "met",
       "evidence": []
     }

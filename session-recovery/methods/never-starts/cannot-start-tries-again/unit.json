@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "71a1a6791748f6fef65567c3c38a375d",
+      "fingerprint": "8981ce5933829d951289db05442e6e2f",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -134,7 +134,7 @@
         {
           "role": "implementation",
           "id": "crates/provider-claude/model/fake_claude_host.rs",
-          "digest": "fc915be5f6c45221d4f7da74f4c5909a"
+          "digest": "eedd95ce08218f991cbc217cc5a0c071"
         },
         {
           "role": "implementation",
@@ -217,6 +217,11 @@
           "digest": "9bcf1d40992a8a288dea08edfad8badd"
         }
       ]
+    },
+    {
+      "fingerprint": "71a1a6791748f6fef65567c3c38a375d",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "9b0d3e6d4b3dc9654a916e93b1d07d17",
@@ -525,11 +530,6 @@
     },
     {
       "fingerprint": "7d003f10e37fa5f715f2b59ff473bb2c",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "e646e4c04befc0bc0fc798562c1bb099",
       "verdict": "met",
       "evidence": []
     }
