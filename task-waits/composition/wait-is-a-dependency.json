@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "4d77865581327cb559961ef7ccfc6ff6",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-waits/wait-is-a-dependency/no-unseen-or-finished-wait",
+          "digest": "93bb76ca860439dc96c32fb1dbf6bae7509441bac9c8d0d9af9936318ff7ff14"
+        },
+        {
+          "role": "child",
+          "id": "task-waits/wait-is-a-dependency/orchestrator-removes-it",
+          "digest": "e61f2848b3b3a92ec3ba321b1f51502f626f82d86b177fa3648dddfebc742a23"
+        },
+        {
+          "role": "child",
+          "id": "task-waits/wait-is-a-dependency/recorded-as-dependency",
+          "digest": "275980bec238eab013822eaad384f47700535a11dabf5dd9adecb7d84c285512"
+        },
+        {
+          "role": "child",
+          "id": "task-waits/wait-is-a-dependency/refusal-names-the-way-out",
+          "digest": "1b7972330ddba0352dd3e21dce2616861be4dacdacdde34ce64b442ba798c4a2"
+        },
+        {
+          "role": "child",
+          "id": "task-waits/wait-is-a-dependency/released-when-it-lands",
+          "digest": "f4fbee2998383712831d3c0e94e2936ee3e5bca2b06d071513e1d53d073159cb"
+        },
+        {
+          "role": "child",
+          "id": "task-waits/wait-is-a-dependency/second-wait-adds",
+          "digest": "58c315d7a08745448bf9de0ff212624592e92429192399dc8aff0c04ae1e9f23"
+        },
+        {
+          "role": "child",
+          "id": "task-waits/wait-is-a-dependency/stored-wait-becomes-dependency",
+          "digest": "443ce77664b7b55276258cdced9f417b296881d9d45b1931ee12e45e782d6801"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
