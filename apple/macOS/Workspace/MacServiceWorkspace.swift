@@ -69,6 +69,11 @@ public struct MacServiceWorkspace<AccountContent: View>: View {
                         .frame(maxWidth: 640)
                         .padding(.horizontal, 16).padding(.top, 10)
                     }
+                    ForEach(presentation.unsent.items) { item in
+                        UnsentTextBanner(text: item.text) { presentation.send(.unsentClosed(item.id), animation: .snappy) }
+                            .frame(maxWidth: 640)
+                            .padding(.horizontal, 16).padding(.top, 10)
+                    }
                     UsageExhaustedWindowBanner(
                         usage: presentation.sidebarDocument?.status.usageExhausted,
                         sessionWait: presentation.sidebarDocument?.status.sessionWait,
@@ -380,6 +385,7 @@ public struct MacServiceDetail: View {
                         } else {
                             MacSectionView(section: section,
                                            returnReasons: presentation.returnReasons,
+                                           returnedTexts: presentation.returnedTexts,
                                            onAction: perform,
                                            onReply: { presentation.send(.sendReply($0, text: $1)) },
                                            onLink: openLink,

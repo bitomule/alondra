@@ -1,3 +1,4 @@
+// implements: app-resend
 //! Stateless action identifiers and the daemon's domain action adapter.
 //!
 //! Action IDs deliberately carry the subject revision. The renderer keeps no action table;
@@ -377,8 +378,22 @@ pub(crate) async fn execute_action(
     let lang = if request.lang == "es" { Lang::Es } else { Lang::En };
     let action = ActionId::parse(&request.action_id).ok();
     let accepted = Some(domain.state()).zip(action.as_ref()).map_or(Accepted::Result, |(state, action)| Accepted::of(&state, action));
-    let reply = execute_inner(domain, client, home, device, request, identity, authorize).await?;
+    let mut reply = execute_inner(domain, client, home, device, request, identity, authorize).await?;
+    if reply["outcome"] == "no_longer_available"
+        && let Some(card) = action.as_ref().and_then(|action| replacing_card(&domain.state(), &InteractionId(action.subject.clone()))) {
+        reply["replaced_by"] = json!(card);
+    }
     Ok(with_result(reply, lang, action.as_ref(), accepted))
+}
+
+/// The card the user can answer instead of `answered`, where what they wrote may go: never from a
+/// card that asks for a secret to one that shows its answer.
+fn replacing_card(state: &alondra_domain_model::DomainState, answered: &InteractionId) -> Option<InteractionId> {
+    let secret = state.interactions.get(answered)?.card.secret_destination.is_some();
+    state.open_replacement(answered)
+        .filter(|card| card.recipient == alondra_domain_model::Recipient::User)
+        .filter(|card| !secret || card.card.secret_destination.is_some())
+        .map(|card| card.id.clone())
 }
 
 async fn execute_inner(
@@ -3862,6 +3877,7 @@ for line in sys.stdin:
         assert_eq!(domain.state().revision, revision_after_answer, "the second answer changes nothing");
     }
 
+    // spec: app-resend/delivery/the-text-of-an-answer-to-a-card-that-is-no-longer-open-is-not-lost [unit]
     #[tokio::test]
     async fn a_superseded_question_ends_repeated_answers_without_new_work_or_duplicate_cards() {
         use alondra_domain_model::{Recipient, Scope, QuestionOption, CardSpec, CardKind, ReadIndex};
@@ -3897,11 +3913,23 @@ for line in sys.stdin:
                 action.clone(), Some("atlas"), json!({}));
             let reply = execute_action(&*domain, &client, &home.0, "test-device", request, None, || Ok(())).await.unwrap();
             assert_eq!(reply["outcome"], "no_longer_available", "{reply}");
+            assert_eq!(reply["replaced_by"], "new", "the reply names the card that waits instead: {reply}");
             assert_eq!(domain.state().revision, before);
         }
+        apply_seed_command(&*domain, Actor::Agent { agent_id: "agent-a".into() }, "ask-newest", ask("newest", Some("new")));
+        let retried = |command: &'static str| {
+            let request = action_request(&*domain, command, "es", action.clone(), Some("atlas"), json!({}));
+            execute_action(&*domain, &client, &home.0, "test-device", request, None, || Ok(()))
+        };
+        assert_eq!(retried("20000000-0000-4000-8000-000000000001").await.unwrap()["replaced_by"], "newest", "it follows every replacement");
+        apply_seed_command(&*domain, Actor::Agent { agent_id: "agent-a".into() }, "withdraw", Command::Withdraw { interaction_id: "newest".into() });
+        let withdrawn = retried("20000000-0000-4000-8000-000000000002").await.unwrap();
+        assert_eq!(withdrawn["outcome"], "no_longer_available", "{withdrawn}");
+        assert!(withdrawn.get("replaced_by").is_none(), "nothing waits in its place: {withdrawn}");
+        apply_seed_command(&*domain, Actor::Agent { agent_id: "agent-a".into() }, "ask-again", ask("new-again", None));
         let state = domain.state();
         let index = ReadIndex::build(&state);
-        assert_eq!(index.waiting().iter().map(|item| item.id.as_str()).collect::<Vec<_>>(), ["interaction:new"]);
+        assert_eq!(index.waiting().iter().map(|item| item.id.as_str()).collect::<Vec<_>>(), ["interaction:new-again"]);
         assert!(state.interactions[&InteractionId::from("old")].withdrawn);
         assert!(!domain.store().lock().unwrap().pending_messages().unwrap().iter()
             .any(|message| message.recipient_kind == "agent" && message.interaction_id.as_deref() == Some("old")));

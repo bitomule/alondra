@@ -109,12 +109,15 @@ async fn historical_reads_require_the_exact_digest_epoch_and_current_approval_ge
     }
     let mut wrong = operation_results::lookup(&path).unwrap();
     wrong.digest[0] ^= 1;
-    assert_eq!(f.service.operation_result("phone-1", &wrong, Transport::Direct).await.unwrap()["status"], 404);
+    let mismatched = f.service.operation_result("phone-1", &wrong, Transport::Direct).await.unwrap();
+    assert_eq!((&mismatched["status"], &mismatched["body"]["reason"]), (&json!(404), &json!("changed")),
+        "a record of other content is never told as no record, which would let the app send it again");
     let mut approval: Value = serde_json::from_slice(&std::fs::read(f.home.join("devices.json")).unwrap()).unwrap();
     approval[0]["created_at"] = json!(1);
     std::fs::write(f.home.join("devices.json"), serde_json::to_vec(&approval).unwrap()).unwrap();
     let read = f.work("reapproved-read", "GET", &path, None);
-    assert_eq!(f.opened(&f.direct(read).await)["status"], 404);
+    let reapproved = f.opened(&f.direct(read).await);
+    assert_eq!((&reapproved["status"], &reapproved["body"]["reason"]), (&json!(404), &json!("changed")));
     Auth::open(&f.home).unwrap().revoke("phone-1").unwrap();
     assert!(f.service.handle_direct(f.work("revoked-read", "GET", &path, None)).await.is_err());
 }
@@ -184,7 +187,8 @@ async fn missing_legacy_and_incomplete_receipts_never_authorize_reexecution_or_r
     let request: LocalRequest = serde_json::from_slice(&original.open(&device.signing, &f.service.agreement,
         "phone-1","mac-1","mac-1",1_000).unwrap()).unwrap();
     let scope = f.service.operation_scope(&original, &request, &device, Transport::Direct).unwrap().unwrap();
-    assert_eq!(f.service.operation_result("phone-1", &lookup, Transport::Direct).await.unwrap()["status"], 404);
+    let missing = f.service.operation_result("phone-1", &lookup, Transport::Direct).await.unwrap();
+    assert_eq!((&missing["status"], &missing["body"]["reason"]), (&json!(404), &json!("not_found")));
     f.service.journal.accept_scoped("phone-1", &original.request_id, &[1;32], Some(&scope)).unwrap();
     assert_eq!(f.service.operation_result("phone-1", &lookup, Transport::Direct).await.unwrap()["status"], 404);
     f.service.journal.executing("phone-1", &original.request_id, &[1;32]).unwrap();
@@ -316,6 +320,24 @@ async fn authenticated_control_ack_removes_modern_receipts_without_reopening_a_r
     assert!(f.service.handle_direct(f.work(&id,"PUT",crate::settings::PATH,Some(json!({})))).await.is_err(),
         "a retired encrypted ID cannot be reclassified to another mutation path");
     assert_eq!(std::fs::read_to_string(&options).unwrap(),changed);
+}
+
+// spec: app-resend/delivery/the-mac-s-log-says-why-an-app-could-not-deliver-an-answer [unit]
+#[tokio::test]
+async fn an_approved_app_reports_why_an_answer_failed_without_leaving_a_receipt() {
+    let f = Fixture::new();
+    let good = json!({"client":"ios","stage":"prepare","cause":"AlondraFeed.ViewActionIntentError","code":2});
+    let mut wordy = good.clone();
+    wordy["text"] = json!("Try the second build");
+    for (id, body, status) in [("control-1", good.clone(), 200), ("control-2", wordy, 422)] {
+        let answer = f.opened(&f.direct(f.work(id, "POST", "/delivery-failures", Some(body))).await);
+        assert_eq!(answer["status"], status, "{answer}");
+    }
+    let c = f.service.journal.db().unwrap();
+    assert_eq!(c.query_row("SELECT count(*) FROM service_receipts", [], |row| row.get::<_, i64>(0)).unwrap(), 0);
+    drop(c);
+    Auth::open(&f.home).unwrap().revoke("phone-1").unwrap();
+    assert!(f.service.handle_direct(f.work("control-3", "POST", "/delivery-failures", Some(good))).await.is_err());
 }
 
 #[test]

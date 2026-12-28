@@ -36,6 +36,7 @@ an-accepted-pull-request-whose-ledger-expired-goes-back-naming-it	7.00
 an-accepted-pull-request-whose-only-conflicts-are-ledgers-is-merged-without-the-node	7.00
 an-accepted-pull-request-with-a-real-conflict-goes-back-as-before	7.00
 an-accepted-task-whose-folder-was-released-goes-on-when-told-what-it-owes	4.61
+an-answer-to-a-replaced-card-names-the-new-one-and-changes-nothing	2.00
 an-answered-task-goes-on-at-once-and-the-other-gives-its-slot-back	1.20
 an-implementer-whose-ledger-holds-every-result-delivers-without-a-round	6.34
 an-implementer-whose-suite-has-no-pass-cannot-ask-for-validation	2.28

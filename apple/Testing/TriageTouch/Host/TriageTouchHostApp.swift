@@ -1,3 +1,4 @@
+// implements: app-resend
 import AlondraContract
 import AlondraFeatures
 import AlondraFeed
@@ -73,6 +74,7 @@ final class Answers {
                 },
                 retryNow: {},
                 undeliveredCards: { AsyncStream { $0.finish() } },
+                returnedAnswers: { AsyncStream { $0.finish() } },
                 setAsideAnswers: { nil },
                 dismissSetAsideAnswers: {},
                 fetchContent: { _ in "" },

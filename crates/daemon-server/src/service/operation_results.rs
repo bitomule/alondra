@@ -1,3 +1,4 @@
+// implements: app-resend
 use super::*;
 use alondra_view_model::action_outcome::{UnknownReason, in_progress_body, unknown_body};
 use p256::elliptic_curve::sec1::ToSec1Point;
@@ -153,6 +154,13 @@ impl Service {
             .get(sender)
             .context("operation journal device is not approved")?;
         let approved = self.approved_device(sender, &device, transport)?;
+        if request.path == crate::app_requests::DELIVERY_FAILURES {
+            let recorded = crate::app_requests::record_delivery_failure(request.body.clone().unwrap_or_default());
+            return Ok(match recorded {
+                Ok(()) => json!({"status":200,"body":{}}),
+                Err(_) => json!({"status":422,"body":{"error":"invalid_input"}}),
+            });
+        }
         let epoch = self
             .domain
             .as_ref()
@@ -348,7 +356,8 @@ impl Service {
                     "retired" => UnknownReason::Expired,
                     _ => UnknownReason::Unrecorded,
                 }),
-                _ => Stored::Unknown(UnknownReason::NotFound),
+                Some(_) => Stored::Unknown(UnknownReason::Changed),
+                None => Stored::Unknown(UnknownReason::NotFound),
             })
         }).await?;
         approved.recheck()?;

@@ -767,6 +767,111 @@ final class TriageFeatureTests: XCTestCase {
         XCTAssertEqual(store.state.currentID, ids.information)
     }
 
+    private static let written = "Try the second build"
+
+    /// Answers the front card with a text and lets its stamp pass; the Mac's reply waits for the gate.
+    @MainActor
+    private func answerWithText(_ store: TestStoreOf<TriageFeature>, clock: TestClock<Duration>) async throws {
+        await store.send(.task)
+        await store.skipReceivedActions()
+        await store.send(.cards(.element(id: ids.question, action: .replyChanged(Self.written))))
+        _ = try await answer(store, id: ids.question)
+        await Task.megaYield()
+        await clock.advance(by: TriageFeature.stampDuration)
+        await store.receive(\.stampElapsed)
+    }
+
+    // spec: app-resend/delivery/the-text-of-an-answer-to-a-card-that-is-no-longer-open-is-not-lost [unit]
+    @MainActor
+    func testTheTextOfAnAnswerToAReplacedCardIsWrittenOnTheNewOneInFrontAndNotSent() async throws {
+        let clock = TestClock<Duration>()
+        let gate = Gate()
+        let feed = FeedStub([try Fixtures.home(queue: [ids.question, ids.information])] + (try queue.map(Fixtures.card)))
+        let card = ids.delivery
+        let store = gated(feed, clock: clock, gate: gate) { try Responses.noLongerAvailable(replacedBy: card) }
+        store.dependencies.viewsClient.load = feed.load
+        try await answerWithText(store, clock: clock)
+        await gate.open()
+        await store.receive(\.cards[id: ids.question].actions.answered)
+        await store.skipReceivedActions(strict: false)
+
+        await store.send(.screen(.loaded(try Fixtures.home(queue: [ids.information], version: "vq-between"))))
+        await store.skipReceivedActions(strict: false)
+        XCTAssertEqual(store.state.unsent.items, [], "the new card is still on its way")
+        await store.send(.screen(.loaded(try Fixtures.home(queue: [ids.information, ids.delivery], version: "vq-after"))))
+        await store.skipReceivedActions(strict: false)
+
+        XCTAssertEqual(store.state.currentID, ids.delivery)
+        XCTAssertEqual(store.state.cards[id: ids.delivery]?.reply, Self.written)
+        XCTAssertEqual(store.state.cards[id: ids.delivery]?.actions.error,
+                       "This card was replaced by a newer one. Your text is in it: read it and send it again.")
+        XCTAssertEqual(store.state.unsent.items, [])
+        XCTAssertEqual(feed.requests.count, 1, "nothing goes until the person sends it")
+    }
+
+    // spec: app-resend/delivery/the-text-of-an-answer-to-a-card-that-is-no-longer-open-is-not-lost [unit]
+    @MainActor
+    func testTheTextOfAnAnswerToAWithdrawnCardStaysInANoticeUntilItIsClosed() async throws {
+        let clock = TestClock<Duration>()
+        let gate = Gate()
+        let store = gated(try fullFeed(), clock: clock, gate: gate) { try Responses.noLongerAvailable() }
+        try await answerWithText(store, clock: clock)
+        await gate.open()
+        await store.receive(\.cards[id: ids.question].actions.delegate.failed,
+                            "Your answer wasn’t sent: this card is no longer on your Mac. You can copy your text.")
+        XCTAssertEqual(store.state.unsent.items.map(\.text), [Self.written])
+
+        await store.send(.screen(.loaded(try Fixtures.home(queue: [ids.information], version: "vq-after"))))
+        await clock.advance(by: .seconds(600))
+        await store.skipReceivedActions(strict: false)
+        let notice = try XCTUnwrap(store.state.unsent.items.first, "only the person takes it away")
+        await store.send(.unsentClosed(notice.id))
+        XCTAssertEqual(store.state.unsent.items, [])
+    }
+
+    @MainActor
+    func testTheTextStaysToCopyWhenTheNewCardIsGoneToo() async throws {
+        let clock = TestClock<Duration>()
+        let gate = Gate()
+        let store = gated(try fullFeed(), clock: clock, gate: gate) { try Responses.noLongerAvailable(replacedBy: "gone-too") }
+        store.dependencies.viewsClient.load = { _, _ in throw ViewsClientError.missingView }
+        try await answerWithText(store, clock: clock)
+        await gate.open()
+        await store.receive(\.replacementGone, "gone-too")
+        XCTAssertEqual(store.state.unsent.items.map(\.text), [Self.written])
+    }
+
+    @MainActor
+    func testAnAnswerSentFromItsOwnScreenKeepsItsTextWhenTheCardIsGone() async throws {
+        let store = store(try fullFeed())
+        await store.send(.task)
+        await store.skipReceivedActions()
+        let epoch = try XCTUnwrap(store.state.screen.document).dataEpoch
+        for (command, action, resolves) in [("c-1", "ans", true), ("c-2", "reply", false)] {
+            let request = ActionRequest(commandId: command, dataEpoch: epoch, client: .ios, lang: "en",
+                actionId: "\(action):\(ids.question)@1", input: ActionInput(text: Self.written), resolvesCard: resolves)
+            await store.send(.handedOff(request, cardID: ids.question))
+            await store.send(.handOffSettled(request, try Responses.noLongerAvailable()))
+            await store.receive(\.delegate.textKept, OutcomeStyle.cardGoneWithText)
+            XCTAssertEqual(store.state.unsent.items.map(\.text), [Self.written], action)
+            await store.send(.unsentClosed(command))
+        }
+    }
+
+    @MainActor
+    func testAnAnswerFromAnEarlierLaunchThatCouldNotGoIsOnItsCardAgainWithWhy() async throws {
+        let store = store(try fullFeed())
+        let request = ActionRequest(commandId: "c-1", dataEpoch: "epoch", client: .ios, lang: "en",
+            actionId: "ans:\(ids.pullRequest)@1", input: ActionInput(text: Self.written), resolvesCard: true)
+        await store.send(.answerReturned(ReturnedAnswer(request: request, ending: .undelivered(ActionDeliveryError.dataReset))))
+        await store.send(.task)
+        await store.skipReceivedActions()
+        XCTAssertEqual(store.state.currentID, ids.pullRequest)
+        XCTAssertEqual(store.state.cards[id: ids.pullRequest]?.reply, Self.written)
+        XCTAssertEqual(store.state.cards[id: ids.pullRequest]?.actions.error,
+                       "Your Mac’s data was reset, so this answer no longer applies.")
+    }
+
     @MainActor
     func testARefusalSaysTheServersSentenceNotItsRawText() async throws {
         let clock = TestClock<Duration>()

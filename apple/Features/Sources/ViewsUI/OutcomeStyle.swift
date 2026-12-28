@@ -1,3 +1,4 @@
+// implements: app-resend
 import AlondraContract
 import AlondraFeed
 import AlondraTransport
@@ -15,8 +16,25 @@ public enum OutcomeStyle: Equatable, Sendable {
 
     public static var cardGone: String { String(localized: "Your answer wasn’t sent: this card is no longer on your Mac.") }
 
+    public static var cardGoneWithText: String {
+        String(localized: "Your answer wasn’t sent: this card is no longer on your Mac. You can copy your text.")
+    }
+
+    public static var cardReplaced: String {
+        String(localized: "This card was replaced by a newer one. Your text is in it: read it and send it again.")
+    }
+
+    /// Whether what the person wrote has to be kept apart: its card is gone, so it cannot stay on it.
+    static func keepsText(_ request: ActionRequest, _ reply: ActionResponse) -> Bool {
+        reply.outcome == .noLongerAvailable && request.writtenCard != nil && request.writtenText != nil
+    }
+
     /// The reply to an answer that takes its card out of the queue: one the Mac no longer has says so.
     public init(_ reply: ActionResponse, answering request: ActionRequest) {
+        guard !Self.keepsText(request, reply) else {
+            self = .failure(reply.replacedBy == nil ? Self.cardGoneWithText : Self.cardReplaced)
+            return
+        }
         self = reply.outcome == .noLongerAvailable && request.resolvesItsCard ? .failure(Self.cardGone) : Self(reply)
     }
 
@@ -103,8 +121,14 @@ public enum SendFailure: Equatable, Sendable {
     }
 
     public init(preparation error: any Error) {
+        if let error = error as? ViewActionIntentError {
+            self = .answered(error == .capacityExceeded
+                ? String(localized: "Too many answers are still waiting for your Mac. Nothing was sent; your text is still here.")
+                : String(localized: "Alondra couldn’t save your answer on this device. Nothing was sent; your text is still here."))
+            return
+        }
         let failure = Self(error)
-        self = failure == .unsure || error is ViewActionIntentError || error is FeedError
+        self = failure == .unsure || error is FeedError
             ? .answered(String(localized: "Alondra couldn’t prepare this request."))
             : failure
     }

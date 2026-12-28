@@ -80,7 +80,7 @@ public struct AppFeature: Sendable {
         Scope(state: \.tasks, action: \.tasks) { TasksFeature() }
         Scope(state: \.newRequest, action: \.newRequest) { NewRequestFeature() }
         Reduce { state, action in
-            guard let toast = Self.toast(for: action) else { return reduce(&state, action) }
+            guard let toast = Self.toast(for: action), !Self.showsInInbox(action, state) else { return reduce(&state, action) }
             let notice = WorkspaceNotice(event: toast)
             state.notice = notice
             return .merge(reduce(&state, action), .run { send in
@@ -303,6 +303,20 @@ public struct AppFeature: Sendable {
         )
     }
 
+    /// A text kept from a card that is gone already says so in the inbox, where it is.
+    private static func showsInInbox(_ action: Action, _ state: State) -> Bool {
+        switch action {
+        case .triage(.cards(.element(id: let id, action: .actions(.delegate(.failed))))):
+            state.triage.unsent.keeps(textOf: id)
+        case .handOffAnswered(let request, let reply):
+            OutcomeStyle.keepsText(request, reply)
+        case .triage(.delegate(.textKept)):
+            state.tab == .inbox
+        default:
+            false
+        }
+    }
+
     private static func toast(for action: Action) -> WorkspaceNotice.Event? {
         let delegate: ActionFeature.Action.Delegate
         switch action {
@@ -312,7 +326,8 @@ public struct AppFeature: Sendable {
             return value.event
         case .triage(.delegate(.noLongerPending(let why))):
             return .actionCompleted(why ?? String(localized: "That’s no longer pending"))
-        case .triage(.delegate(.answerNotConfirmed(let message))), .triage(.delegate(.answerNotSent(let message))):
+        case .triage(.delegate(.answerNotConfirmed(let message))), .triage(.delegate(.answerNotSent(let message))),
+             .triage(.delegate(.textKept(let message))):
             return .failure(message)
         case .handOffAnswered(_, let reply):
             switch OutcomeStyle(reply) {
