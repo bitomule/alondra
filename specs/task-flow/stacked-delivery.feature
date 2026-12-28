@@ -1,4 +1,4 @@
-@spec:task-flow.stacked-delivery
+@spec:delivered-prs.stacked-delivery
 @decision:branch-update/a-merged-stack-is-rebased-onto-the-default-branch
 Feature: Every pull request of a stack reaches the user at once, in order
   A delivery may hold pull requests stacked one on another, or a task may stack on another

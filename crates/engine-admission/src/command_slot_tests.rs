@@ -581,7 +581,7 @@ fn asks_the_user(domain: &DomainRuntime, id: &str) {
     });
 }
 
-// spec: task-flow/slot/turn-means-queued [unit]
+// spec: task-slot/slot/turn-means-queued [unit]
 #[test]
 fn a_task_that_reads_waits_for_its_turn_is_queued_and_gets_a_free_slot() {
     let (_home, domain) = world();
@@ -606,7 +606,7 @@ fn a_task_that_reads_waits_for_its_turn_is_queued_and_gets_a_free_slot() {
     assert_eq!(working(&domain), 3);
 }
 
-// spec: task-flow/slot/lapsed-task-wait-queues [unit]
+// spec: task-slot/slot/lapsed-task-wait-queues [unit]
 #[test]
 fn a_task_whose_awaited_task_is_cancelled_is_queued_and_takes_its_turn_with_the_cancellation() {
     let (_home, domain) = world();
@@ -641,7 +641,7 @@ fn a_task_whose_awaited_task_is_cancelled_is_queued_and_takes_its_turn_with_the_
         "the input its turn takes is what Alondra told it when t-b was cancelled");
 }
 
-// spec: task-flow/slot/host-ends-before-its-turn [unit]
+// spec: task-slot/slot/host-ends-before-its-turn [unit]
 #[test]
 fn a_host_that_exits_before_taking_its_input_is_recorded_gone_and_its_task_goes_on_in_its_slot() {
     let (_home, domain) = world();
@@ -663,7 +663,7 @@ fn a_host_that_exits_before_taking_its_input_is_recorded_gone_and_its_task_goes_
     assert!(may_take_turn(&domain, "t-a", BASE + 2 * MIN), "its next host takes the input without waiting for its turn");
 }
 
-// spec: task-flow/slot/old-host-exit-frees-nothing [unit]
+// spec: task-slot/slot/old-host-exit-frees-nothing [unit]
 #[test]
 fn the_exit_of_a_replaced_host_frees_nothing() {
     let (_home, domain) = world();
@@ -681,7 +681,7 @@ fn the_exit_of_a_replaced_host_frees_nothing() {
     assert_eq!(header(&domain), 1);
 }
 
-// spec: task-flow/slot/user-wait-is-not-queued [unit]
+// spec: task-slot/slot/user-wait-is-not-queued [unit]
 #[test]
 fn a_message_for_a_task_that_waits_for_the_user_neither_queues_it_nor_counts_it() {
     let (_home, domain) = world();
@@ -704,7 +704,7 @@ fn a_message_for_a_task_that_waits_for_the_user_neither_queues_it_nor_counts_it(
 }
 
 /// The daemon's gate log of 23 December, 11:14, named two tasks both as working and as waiting on the user.
-// spec: task-flow/slot/one-group-in-the-log [unit]
+// spec: task-slot/slot/one-group-in-the-log [unit]
 #[test]
 fn the_log_names_a_task_whose_command_runs_with_its_card_open_only_as_working() {
     let (_home, domain) = world();
@@ -727,7 +727,7 @@ fn the_log_names_a_task_whose_command_runs_with_its_card_open_only_as_working() 
     assert_eq!(line, "the admission gate holds 1 waiting (next t-b waiting for its turn, Normal): 1 of 1 working (t-a); waiting on the user, not counted: t-c");
 }
 
-// spec: task-flow/slot/next-is-the-first-position [unit]
+// spec: task-slot/slot/next-is-the-first-position [unit]
 #[test]
 fn the_task_the_log_names_next_has_the_first_place_and_one_the_user_paused_has_none() {
     let (_home, domain) = world();
@@ -771,7 +771,7 @@ fn the_task_the_log_names_next_is_the_first_place_the_screens_show() {
         [("t-p", 1, 3), ("t-a", 2, 3), ("t-b", 3, 3)], "the task the user paused has no place");
 }
 
-// spec: task-flow/slot/stored-grants-read [unit]
+// spec: task-slot/slot/stored-grants-read [unit]
 #[test]
 fn the_admission_file_of_0_3_102_gives_no_slot_and_keeps_the_time_a_turn_waits_since() {
     let (home, domain) = world();

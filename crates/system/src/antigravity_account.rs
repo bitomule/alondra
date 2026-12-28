@@ -1,4 +1,4 @@
-// implements: antigravity
+// implements: antigravity-accounts
 // implements: antigravity/boundary/reaches-google-only-through-agy
 //! An Antigravity account on this Mac: the private folder Alondra makes for a named account, with
 //! links to what the user set up in `~/.gemini` and the file that keeps its key, and the `agy` it

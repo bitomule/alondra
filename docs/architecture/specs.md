@@ -39,7 +39,7 @@ refs/probata/ledger                   what was validated, outside every branch
   user.
 
 ## What is guaranteed
-<!-- implements: task-flow -->
+<!-- implements: spec-engine -->
 
 The guarantee reaches as far as a scenario with a test reaches, whatever the test measures:
 behaviour, a performance budget, a concurrency rule.

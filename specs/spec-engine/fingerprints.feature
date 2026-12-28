@@ -1,6 +1,6 @@
-@spec:spec-engine.fingerprints
-@decision:engine-reads-through-its-caller
-@decision:component-boundaries
+@spec:spec-engine-fingerprints.fingerprints
+@decision:spec-engine/engine-reads-through-its-caller
+@decision:spec-engine/component-boundaries
 Feature: A fingerprint says exactly what a validation looked at
   Every validation is recorded with the fingerprint of its inputs, written
   "sha256:" followed by 64 lowercase hexadecimal digits. When an input

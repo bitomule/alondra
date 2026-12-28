@@ -1,4 +1,4 @@
-// implements: antigravity
+// implements: antigravity-turns
 // implements: antigravity/boundary/reaches-google-only-through-agy
 //! What a node on Antigravity is doing, from the messages of its host: `agy acp`'s `session/update`
 //! notifications as agy sent them, and the host's own `alondra/*` notices of the session and of
@@ -215,7 +215,7 @@ mod tests {
         session.work.steps.iter().map(|step| (step.subject.clone(), step.status)).collect()
     }
 
-    // spec: antigravity/live/steps-become-the-task-list [unit]
+    // spec: antigravity-turns/live/steps-become-the-task-list [unit]
     #[test]
     fn the_steps_agy_keeps_with_update_steps_become_the_task_list() {
         use crate::node_work::StepStatus::{Completed, InProgress, Pending};
@@ -234,7 +234,7 @@ mod tests {
         assert_eq!(listed_steps(&session), [("One".into(), Pending)], "as a plan update does");
     }
 
-    // spec: antigravity/live/activity-names-the-tool-and-its-summary [unit]
+    // spec: antigravity-turns/live/activity-names-the-tool-and-its-summary [unit]
     #[test]
     fn the_activity_names_agy_s_tool_with_its_summary() {
         let mut session = Reported::default();

@@ -1,6 +1,6 @@
 +++
 title = "Changes asked for on a card's specs wait in Alondra until they are sent together"
-component = "task-flow"
+component = "requested-changes"
 +++
 
 ## Context

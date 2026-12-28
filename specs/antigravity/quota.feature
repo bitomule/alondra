@@ -1,6 +1,6 @@
-@spec:antigravity.quota
+@spec:antigravity-usage.quota
 @decision:antigravity-quota-holds-its-group
-@decision:antigravity-reaches-google-through-agy
+@decision:antigravity/antigravity-reaches-google-through-agy
 Feature: A turn a used-up quota ends waits for the reset
   agy reports a used-up quota during a turn as the turn's text and ends the
   prompt "end_turn", like any other turn, but such a turn carries no usage of

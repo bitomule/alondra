@@ -441,7 +441,7 @@ mod tests {
         }
     }
 
-    // spec: task-flow/schedule-merge/created-schedule-follows-the-setting [unit]
+    // spec: merged-delivery/schedule-merge/created-schedule-follows-the-setting [unit]
     #[test]
     fn a_schedule_the_orchestrator_creates_follows_the_users_merge_setting() {
         for (general, project) in [(options::REVIEW, options::AUTO_MERGE), (options::AUTO_MERGE, options::REVIEW)] {
@@ -458,7 +458,7 @@ mod tests {
         }
     }
 
-    // spec: task-flow/schedule-merge/edited-schedule-follows-the-setting [unit]
+    // spec: merged-delivery/schedule-merge/edited-schedule-follows-the-setting [unit]
     #[test]
     fn a_schedule_the_orchestrator_edits_follows_the_users_merge_setting() {
         for (project, before) in [(options::AUTO_MERGE, options::REVIEW), (options::REVIEW, options::AUTO_MERGE)] {
@@ -475,7 +475,7 @@ mod tests {
         }
     }
 
-    // spec: task-flow/schedule-merge/explicit-choice-is-refused [unit]
+    // spec: merged-delivery/schedule-merge/explicit-choice-is-refused [unit]
     #[test]
     fn a_merge_choice_the_orchestrator_names_for_a_schedule_is_refused() {
         let values = [options::AUTO_MERGE, options::REVIEW];

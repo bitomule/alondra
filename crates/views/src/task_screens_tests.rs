@@ -140,7 +140,7 @@ fn the_header_counts_every_open_task_once_in_one_of_three_counts() {
 
 /// 23 December, 11:17: the first row of the waiting tasks read the second place of 88, and the task in the
 /// first place, delivered and cleaning up, was listed some 90 rows below.
-// spec: task-flow/slot/queue-listed-in-its-order [unit]
+// spec: task-slot/slot/queue-listed-in-its-order [unit]
 #[test]
 fn the_tasks_in_the_queue_are_listed_by_their_place_whatever_their_state_ahead_of_the_other_waits() {
     let mut state = quiet();
@@ -182,7 +182,7 @@ fn two_not_started() -> DomainState {
     state
 }
 
-// spec: task-flow/slot/next-is-the-first-position [unit]
+// spec: task-slot/slot/next-is-the-first-position [unit]
 #[test]
 fn each_task_in_the_queue_reads_its_place_and_the_slots_taken_and_a_paused_one_no_place() {
     let mut state = two_not_started();
@@ -197,7 +197,7 @@ fn each_task_in_the_queue_reads_its_place_and_the_slots_taken_and_a_paused_one_n
     assert!(!paused.contains(".º de"), "{paused}");
 }
 
-// spec: task-flow/slot/every-queued-task-shows-its-position [unit]
+// spec: task-slot/slot/every-queued-task-shows-its-position [unit]
 #[test]
 fn a_delivered_task_that_cleans_up_before_closing_reads_its_place_beside_what_it_does() {
     let mut state = quiet();
@@ -209,7 +209,7 @@ fn a_delivered_task_that_cleans_up_before_closing_reads_its_place_beside_what_it
     assert!(said[1].contains("2.º de 2"), "{said:?}");
 }
 
-// spec: task-flow/slot/over-the-limit-reads-apart [unit]
+// spec: task-slot/slot/over-the-limit-reads-apart [unit]
 #[test]
 fn the_tasks_that_work_beyond_the_limit_are_read_apart_from_the_slots_taken() {
     let state = two_not_started();
@@ -226,7 +226,7 @@ fn the_tasks_that_work_beyond_the_limit_are_read_apart_from_the_slots_taken() {
     }
 }
 
-// spec: task-flow/slot/over-the-limit-in-english [unit]
+// spec: task-slot/slot/over-the-limit-in-english [unit]
 #[test]
 fn the_tasks_that_work_beyond_the_limit_are_read_apart_in_english_too() {
     let said = states_in_queue(&two_not_started(), ["t-1", "t-b"], &LiveHold::Slots { working: 6, limit: 5, back: Some(CameBack::Answer) }, Lang::En);

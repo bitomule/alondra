@@ -1,6 +1,6 @@
-@spec:spec-engine.run-plan
-@decision:engine-never-runs-anything
-@decision:suite-level-pass
+@spec:spec-engine-validation.run-plan
+@decision:spec-engine/engine-never-runs-anything
+@decision:spec-engine/suite-level-pass
 Feature: The engine plans what to run and records what passed
   Running a suite is the caller's job. The engine says which commands a
   component needs, as lists of arguments, and, once the caller reports that

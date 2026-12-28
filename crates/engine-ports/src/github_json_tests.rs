@@ -28,7 +28,7 @@ fn readiness_is_read_from_githubs_typed_fields() {
         (PrMergeable::Other, PrChecks::ActionRequired { names: vec!["deploy".into()] }));
 }
 
-// spec: task-flow/finished-checks/each-finish-told-once [unit]
+// spec: finished-checks/finished-checks/each-finish-told-once [unit]
 #[test]
 fn checks_finish_once_none_runs_and_only_the_failed_ones_failed() {
     let read = |rollup: Value| pr_facts(&json!({"state": "OPEN", "headRefOid": HEAD, "baseRefName": "main", "statusCheckRollup": rollup})).unwrap().checks_run;

@@ -332,8 +332,8 @@ mod held_turns {
         gate_look(slice).await;
     }
 
-    // spec: task-flow/held-input/no-host-while-held [unit]
-    // spec: task-flow/held-input/held-message-handed-on-turn [unit]
+    // spec: running-reason/held-input/no-host-while-held [unit]
+    // spec: running-reason/held-input/held-message-handed-on-turn [unit]
     #[tokio::test(flavor = "multi_thread")]
     async fn a_message_for_a_task_memory_holds_starts_no_host_and_is_handed_once_on_its_turn() {
         let slice = Slice::new();
@@ -362,7 +362,7 @@ mod held_turns {
         slice.domain.stop_sdk_owners();
     }
 
-    // spec: task-flow/held-input/unhanded-input-keeps-the-host [unit]
+    // spec: running-reason/held-input/unhanded-input-keeps-the-host [unit]
     #[test]
     fn a_host_holding_a_message_it_has_not_handed_is_not_closed() {
         let slice = Slice::new();
@@ -377,7 +377,7 @@ mod held_turns {
         driver.stop().unwrap();
     }
 
-    // spec: task-flow/held-input/message-during-release [unit]
+    // spec: running-reason/held-input/message-during-release [unit]
     #[tokio::test(flavor = "multi_thread")]
     async fn a_message_told_while_the_host_closes_is_handed_once_by_the_next_host() {
         let slice = Slice::new();
@@ -465,7 +465,7 @@ mod held_turns {
     }
 }
 
-// spec: task-flow/stall/node-says-the-disk-stopped-it [unit]
+// spec: node-stall/stall/node-says-the-disk-stopped-it [unit]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_node_that_says_the_disk_stopped_it_waits_for_the_disk_and_the_same_node_resumes() {
     use alondra_domain_model::RunningReason;

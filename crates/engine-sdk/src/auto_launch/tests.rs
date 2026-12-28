@@ -1,4 +1,4 @@
-// implements: task-flow
+// implements: task-waits
 use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use alondra_store_sqlite::AsSqlite as _;
 use crate::gate::GateOf as _;

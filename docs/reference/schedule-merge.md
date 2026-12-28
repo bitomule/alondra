@@ -5,7 +5,7 @@ spec `specs/task-flow/schedule-merge.feature` is the source of truth; where this
 it, the spec wins.
 
 ## The user's setting decides
-<!-- section: task-flow.schedule-merge-overview explains: task-flow.schedule-merge -->
+<!-- section: merged-delivery.schedule-merge-overview explains: merged-delivery.schedule-merge -->
 
 The user sets how pull requests merge, in general and for each project: after their review, or
 automatically once the checks pass. A schedule the orchestrator creates or edits follows the setting

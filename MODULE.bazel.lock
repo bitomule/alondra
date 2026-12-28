@@ -787,7 +787,7 @@
           "@@//crates/host/Cargo.toml": "a396454478414396efc634b869926b9de6dd72eb9596fa1090ec86b839db65fb",
           "@@//crates/memory-budget/Cargo.toml": "8c836e53665d14eb66493a98f457f8d7b0e2400c1b73f27928d95418cd77506a",
           "@@//crates/process-group/Cargo.toml": "cf1cab34b9df80a49789e6efa601e320c156fde214e90b86fd74551a9e8dcfe0",
-          "@@//crates/provider-antigravity/Cargo.toml": "e4462932f09272f6383c749578a2a3216660d4faf741a5d976bb224ff8e7ff40",
+          "@@//crates/provider-antigravity/Cargo.toml": "9f02c0febd6b32b53fee2a7602ce4e2a6fa145bafead949bbc67f95b99de9ca4",
           "@@//crates/provider-claude/Cargo.toml": "27a1234efbe4edd733f0f5d777b7c4f1c29996ce8eefdaf412b13b914346190c",
           "@@//crates/provider-codex/Cargo.toml": "404505deb33f9ebf3fd9bcc0e634679212a4eae149cc1026731719234c5e10d1",
           "@@//crates/provider-conformance/Cargo.toml": "3e529e492901256618a836beec66e70ac8ea683e80de2492ee397d998ceecf24",

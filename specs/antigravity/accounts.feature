@@ -1,4 +1,4 @@
-@spec:antigravity.accounts
+@spec:antigravity-accounts.accounts
 Feature: Antigravity accounts and how each reaches Google
   An Antigravity account says how its agy reaches Google with its access:
   "google" (agy's own Google sign-in), "enterprise" (a Gemini Enterprise

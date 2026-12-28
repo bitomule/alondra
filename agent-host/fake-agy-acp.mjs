@@ -1,4 +1,4 @@
-// implements: antigravity
+// implements: antigravity-host
 // implements: antigravity/conformance/unmeasured-behaviour-is-an-assumption
 // A fake `agy` for the Antigravity host's tests, run by the test's own Node. It speaks ACP over
 // stdio and records what it receives under ALONDRA_FAKE_AGY_RECORD. Each prompt follows the

@@ -1,5 +1,5 @@
-// implements: task-flow/finished-checks
-// implements: task-flow/alondra-step
+// implements: finished-checks/finished-checks
+// implements: finished-checks/alondra-step
 //! What a task's node still has to hear while nothing else moves it: that the checks of its open
 //! pull request finished, and that a step Alondra was taking for it ended without being done.
 use super::*;

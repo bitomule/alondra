@@ -1,4 +1,4 @@
-@spec:antigravity.permissions
+@spec:antigravity-permissions.permissions
 Feature: agy's permission requests become the node's decisions
   A permission agy asks for a tool call during a turn
   ("session/request_permission") becomes a decision of the

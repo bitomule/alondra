@@ -1,6 +1,6 @@
-@spec:spec-engine.ledger
+@spec:spec-engine-ledger.ledger
 @decision:ledger-holds-fingerprints-only
-@decision:ledger-entries-keep-recent-fingerprints
+@decision:spec-engine/ledger-entries-keep-recent-fingerprints
 Feature: The ledger records what was validated, and nothing else
   The ledger is the folder "ledger" inside the specs folder. It keeps one
   small TOML file per suite, per scenario and per reference section, so two branches only collide when they validate the same thing.

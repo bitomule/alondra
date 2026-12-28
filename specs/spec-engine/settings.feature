@@ -1,4 +1,4 @@
-@spec:spec-engine.settings
+@spec:spec-engine-settings.settings
 @decision:settings-in-one-committed-file
 @decision:spec-cli/probata-is-the-spec-engine
 Feature: A project turns specs on in one committed file

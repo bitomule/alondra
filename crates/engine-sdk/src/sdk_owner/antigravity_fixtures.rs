@@ -1,4 +1,4 @@
-// implements: antigravity
+// implements: antigravity-nodes
 //! Antigravity nodes as the tests here configure them: the daemon's own owner of the node on a
 //! runtime of doubles, with every Antigravity host played by the Antigravity host model of
 //! `provider-antigravity`, which sends what the real host sends, as the host contract checks.

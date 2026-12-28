@@ -1,4 +1,4 @@
-@spec:task-flow.alondra-step
+@spec:finished-checks.alondra-step
 @decision:a-task-never-stands-still-with-nobody-on-it
 Feature: A step of Alondra exists only while someone is taking it
   A task reads that Alondra takes a step for it only while that step is under way and something that

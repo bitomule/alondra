@@ -1,5 +1,5 @@
-@spec:spec-engine.coverage
-@decision:every-changed-file-has-a-spec
+@spec:spec-engine-coverage.coverage
+@decision:spec-engine/every-changed-file-has-a-spec
 Feature: Every changed file is covered by a spec or ignored
   The engine sorts each path a branch changed into one of three answers. A path is
   "covered" when a component's boundary names it (what it owns, its inputs, its data,

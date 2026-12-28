@@ -1,4 +1,4 @@
-@spec:spec-engine.decisions
+@spec:spec-engine-documents.decisions
 @decision:three-levels-only-specs-rule
 Feature: A lasting decision is a record the engine reads
   A decision lives in one Markdown file in the decisions folder. A header

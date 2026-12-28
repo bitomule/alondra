@@ -1,4 +1,4 @@
-@spec:task-flow.held-input
+@spec:running-reason.held-input
 @decision:a-running-task-always-says-what-it-waits-for
 Feature: A message for a waiting task reaches it, and no host starts before its turn
   A message told to a task that waits is kept and handed to its node exactly once, as the first

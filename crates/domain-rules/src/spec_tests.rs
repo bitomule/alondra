@@ -264,7 +264,7 @@ pub(super) fn drafted_with(summary: Option<alondra_domain_model::spec_summary::S
     (s, card, zero)
 }
 
-// spec: task-flow/orphaned-spec-change/a-live-card-still-blocks [unit]
+// spec: spec-decisions/orphaned-spec-change/a-live-card-still-blocks [unit]
 #[test]
 fn the_implementer_asks_for_a_change_the_author_drafts_it_and_the_user_approves_it() {
     let (mut s, card, zero) = drafted();
@@ -292,7 +292,7 @@ fn the_implementer_asks_for_a_change_the_author_drafts_it_and_the_user_approves_
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow/orphaned-spec-change/asking-again-drops-the-orphan [unit]
+// spec: spec-decisions/orphaned-spec-change/asking-again-drops-the-orphan [unit]
 #[test]
 fn a_change_whose_card_closed_unanswered_never_blocks_the_task_and_can_be_asked_again() {
     let (mut s, card, _) = drafted();
@@ -332,7 +332,7 @@ fn drafting() -> DomainState {
     s
 }
 
-// spec: task-flow/undrafted-spec-change/approved-plan-drops-the-request [unit]
+// spec: spec-decisions/undrafted-spec-change/approved-plan-drops-the-request [unit]
 #[test]
 fn approving_a_new_plan_of_the_author_drops_the_change_it_did_not_draft() {
     let mut s = drafting();
@@ -349,7 +349,7 @@ fn approving_a_new_plan_of_the_author_drops_the_change_it_did_not_draft() {
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow/undrafted-spec-change/stuck-request-freed-after-update [unit]
+// spec: spec-decisions/undrafted-spec-change/stuck-request-freed-after-update [unit]
 #[test]
 fn a_change_an_older_release_left_without_an_author_is_dropped_by_the_next_command() {
     let mut s = implementing();
@@ -368,7 +368,7 @@ fn a_change_an_older_release_left_without_an_author_is_dropped_by_the_next_comma
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow/undrafted-spec-change/request-with-its-author-waits [unit]
+// spec: spec-decisions/undrafted-spec-change/request-with-its-author-waits [unit]
 #[test]
 fn a_change_whose_author_is_owed_or_at_work_keeps_holding_the_delivery() {
     let mut s = implementing();
@@ -383,7 +383,7 @@ fn a_change_whose_author_is_owed_or_at_work_keeps_holding_the_delivery() {
     assert!(delivery_held(&s));
 }
 
-// spec: task-flow/undrafted-spec-change/own-request-without-stages-waits [unit]
+// spec: spec-decisions/undrafted-spec-change/own-request-without-stages-waits [unit]
 #[test]
 fn the_agent_of_a_task_without_stages_keeps_its_own_change_to_draft() {
     let mut s = running(false);
@@ -494,7 +494,7 @@ fn the_summary_stays_with_the_specs_the_user_edits_on_the_card() {
     assert_eq!(revised.summary, draft.summary);
 }
 
-// spec: task-flow/specs-from-the-worktree/text-and-source [unit]
+// spec: spec-proposals/specs-from-the-worktree/text-and-source [unit]
 #[test]
 fn a_file_with_both_a_text_and_a_source_is_refused() {
     let mut s = running(true);
@@ -506,7 +506,7 @@ fn a_file_with_both_a_text_and_a_source_is_refused() {
     assert_eq!((refused.code.as_str(), refused.subject.as_deref()), ("invalid_input", Some("files[0].source")), "{}", refused.message);
 }
 
-// spec: task-flow/specs-from-the-worktree/how-many [unit]
+// spec: spec-proposals/specs-from-the-worktree/how-many [unit]
 #[test]
 fn a_change_holds_up_to_256_files_and_2_mb_of_text() {
     let of = |count: usize, total: usize| {

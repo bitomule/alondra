@@ -5,7 +5,7 @@ already asked the user once. The specs under `specs/task-flow/` are the source o
 page disagrees with one, the spec wins.
 
 ## A round that always has a way out
-<!-- section: task-flow.validation-ways-out-overview explains: task-flow.validation-ways-out -->
+<!-- section: validation-rounds.validation-ways-out-overview explains: validation-rounds.validation-ways-out -->
 
 A validator may bring its base into its branch, with a merge that changes nothing else, to clear
 what keeps its pull request from merging. Its commit then differs from the one the implementer

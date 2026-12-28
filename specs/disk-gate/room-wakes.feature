@@ -1,5 +1,5 @@
 @spec:disk-gate.room-wakes
-@decision:task-flow/a-running-task-always-says-what-it-waits-for
+@decision:running-reason/a-running-task-always-says-what-it-waits-for
 Feature: Room on the disk wakes the tasks that wait for it
   A task whose turn the disk held and whose host rested waits with the reason "disk", with nothing
   pending. The reading of the disk that finds room again above its floor and

@@ -1,6 +1,6 @@
 +++
 title = "A node's wait for another task always has something in the domain that ends it and tells the node"
-component = "task-flow"
+component = "task-waits"
 +++
 
 ## Context

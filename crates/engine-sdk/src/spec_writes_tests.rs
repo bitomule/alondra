@@ -200,7 +200,7 @@ fn a_failed_write_lets_the_reminder_through() {
     driver.stop().unwrap();
 }
 
-// spec: task-flow/alondra-step/step-without-owner-wakes [unit]
+// spec: finished-checks/alondra-step/step-without-owner-wakes [unit]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_node_whose_specs_cannot_be_written_is_woken_once_with_the_reason() {
     let (slice, worktree, mut driver, card) = deciding_a_change();
@@ -272,7 +272,7 @@ async fn a_change_approved_after_the_folder_was_released_is_written_and_wakes_th
     driver.stop().unwrap();
 }
 
-// spec: task-flow/alondra-step/stored-stuck-tasks-go-on [unit]
+// spec: finished-checks/alondra-step/stored-stuck-tasks-go-on [unit]
 #[tokio::test(flavor = "multi_thread")]
 async fn specs_approved_and_never_written_are_written_and_told_once_when_alondra_starts() {
     let (slice, worktree, mut driver, card) = deciding_a_change();

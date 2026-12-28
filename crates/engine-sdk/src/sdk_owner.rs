@@ -1,5 +1,5 @@
 // implements: session-recovery
-// implements: antigravity/sessions
+// implements: antigravity-sessions/sessions
 // implements: task-close/cancelled-task
 //! The owner of an SDK execution, on the domain's writer lane: it admits the execution with
 //! `AdmitExecution`, launches the host, sends each dispatch the store issued for its task,

@@ -1,4 +1,4 @@
-@spec:task-flow.undrafted-spec-change
+@spec:spec-decisions.undrafted-spec-change
 Feature: A requested change of specs always has an author to draft it, or it is dropped
   In a task in stages, a change of the specs the implementer asks for waits for an author to
   draft it: the author working on the task now, or the one the task hands over to for that

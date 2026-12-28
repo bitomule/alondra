@@ -1,4 +1,4 @@
-# implements: antigravity
+# implements: antigravity-turns
 [package]
 name = "alondra-provider-antigravity"
 version.workspace = true

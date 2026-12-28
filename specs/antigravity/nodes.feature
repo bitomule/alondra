@@ -1,4 +1,4 @@
-@spec:antigravity.nodes
+@spec:antigravity-nodes.nodes
 @decision:antigravity-blocked-tools-hold-the-account
 Feature: Nodes run on Antigravity accounts
   A task node can run on an Antigravity account. Alondra starts the

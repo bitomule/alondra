@@ -1,4 +1,4 @@
-@spec:antigravity.live
+@spec:antigravity-turns.live
 Feature: What a node's agy is doing shows in the task while it works
   While a node's turn runs, the task's live view shows what agy is doing from
   the updates agy sends: the tool it runs, with the summary agy gives for it,

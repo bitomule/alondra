@@ -1,4 +1,4 @@
-// implements: task-flow/person-judgment
+// implements: validation-verdicts/person-judgment
 //! Alondra writes the judgments the user gave to Probata's ledger: when the answer arrives, and,
 //! for those that did not get there, when the task's node next asks for validation or delivers.
 use crate::locks::Poisonable as _;

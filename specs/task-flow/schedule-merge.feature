@@ -1,4 +1,4 @@
-@spec:task-flow.schedule-merge
+@spec:merged-delivery.schedule-merge
 Feature: Only the user chooses how the work of a schedule or a request merges
   How a pull request merges, after the user's review or automatically once its checks pass, is a
   setting of the user, with a general value and one for each project that needs another. A schedule

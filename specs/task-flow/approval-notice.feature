@@ -1,4 +1,4 @@
-@spec:task-flow.approval-notice
+@spec:spec-decisions.approval-notice
 Feature: The agent working on a task hears of each decision on its specs once
   Each time the user decides on a change of a task's approved specs (a change its agent asked for,
   or a lasting decision its author proposed) or approves a plan with specs, the agent working on

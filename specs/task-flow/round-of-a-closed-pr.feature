@@ -1,5 +1,5 @@
-@spec:task-flow.round-of-a-closed-pr
-@decision:a-validator-judges-only-the-code-against-its-specs
+@spec:pr-records.round-of-a-closed-pr
+@decision:validation-rounds/a-validator-judges-only-the-code-against-its-specs
 Feature: A round of validation ends with the pull request it validates
   A round validates one commit. When the pull request at that commit is closed without merging,
   nobody will deliver that commit, so the round has nothing left to validate: it ends as blocked,

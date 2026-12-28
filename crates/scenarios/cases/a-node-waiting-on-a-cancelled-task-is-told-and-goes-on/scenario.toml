@@ -1,4 +1,4 @@
-# implements: task-flow
+# implements: task-waits
 name = "a node that waits for a task, a dependency it also names with wait_for_tasks, while a command it handed Alondra runs, reads working until the command ends; it is told once that the task was cancelled and takes its turn by itself, with no message from the user, also when the daemon restarts before the message reaches it"
 max_virtual = "1h"
 

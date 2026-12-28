@@ -1,4 +1,4 @@
-@spec:antigravity.turns
+@spec:antigravity-turns.turns
 Feature: What a node's agy says becomes the task's turns
   The Antigravity host forwards what agy says over the Agent Client
   Protocol ("session/update" notifications) and adds notices of its own

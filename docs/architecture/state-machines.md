@@ -3486,6 +3486,16 @@ name = "LAST_BACKOFF"
 where = "crates/engine-github/src/domain_merges.rs"
 decides = "pace"
 [[timer]]
+name = "SERIES"
+where = "crates/engine-github/src/domain_verdicts.rs"
+decides = "pace"
+triggers = "how long after each answer GitHub is asked again while it works out whether pull requests merge; the verdict is GitHub's answer, so no state depends on the wait"
+[[timer]]
+name = "OWED_AFTER_LIMIT"
+where = "crates/engine-ports/src/github_limit.rs"
+decides = "pace"
+triggers = "how long after a GitHub limit ends the background calls let the call it refused the user go first; no state depends on it"
+[[timer]]
 name = "FIRST_SWEEP"
 where = "crates/engine-github/src/open_pr_sweep.rs"
 decides = "pace"

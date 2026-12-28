@@ -1,6 +1,6 @@
 //! What each answered Antigravity prompt says it spent, added once per input to the task's usage
 //! under the model the turn ran on.
-// implements: antigravity/token-spend
+// implements: antigravity-turns/token-spend
 use alondra_core::Millis;
 use rusqlite::{Connection, params};
 use serde_json::Value;

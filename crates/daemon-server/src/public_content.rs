@@ -1,4 +1,4 @@
-// implements: task-flow/own-stack
+// implements: delivered-prs/own-stack
 //! Checks configured private names before a node delivers a public pull request.
 use std::path::Path;
 use std::sync::Arc;

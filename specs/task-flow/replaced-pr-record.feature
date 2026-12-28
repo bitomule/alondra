@@ -1,4 +1,4 @@
-@spec:task-flow.replaced-pr-record
+@spec:pr-records.replaced-pr-record
 Feature: A pull request registered again replaces its unreadable record
   Alondra may be unable to tell which pull request an address names, because its branch moved to
   a new head and a read found another one there; the task's record of that address cannot then be

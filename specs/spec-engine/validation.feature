@@ -1,6 +1,6 @@
-@spec:spec-engine.validation
-@decision:engine-never-runs-anything
-@decision:suite-level-pass
+@spec:spec-engine-validation.validation
+@decision:spec-engine/engine-never-runs-anything
+@decision:spec-engine/suite-level-pass
 Feature: The report says what is validated and what is missing
   Validating compares what should be validated with the ledger and lists
   the difference. It reads; it never runs a command, starts an agent or

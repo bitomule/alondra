@@ -1,4 +1,4 @@
-// implements: spec-engine
+// implements: spec-engine-settings
 use std::collections::BTreeSet;
 
 use crate::feature::write;

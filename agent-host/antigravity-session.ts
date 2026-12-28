@@ -1,4 +1,4 @@
-// implements: antigravity
+// implements: antigravity-host
 // implements: antigravity/boundary/reaches-google-only-through-agy
 import { antigravityChange, askNotice, installAntigravityHook } from './edit-notice.js';
 import { createHash } from 'node:crypto';

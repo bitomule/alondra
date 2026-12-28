@@ -1,7 +1,7 @@
-@spec:task-flow.probata-delivery
+@spec:probata-delivery.probata-delivery
 @decision:spec-cli/probata-is-the-spec-engine
-@decision:task-flow/probata-results-count-once-shared
-@decision:task-flow/a-delivery-answers-for-the-ledger-of-its-commit
+@decision:probata-delivery/probata-results-count-once-shared
+@decision:probata-delivery/a-delivery-answers-for-the-ledger-of-its-commit
 Feature: A task of a Probata project is validated and delivered
   A project whose "alondra.toml" sets "engine = 'probata'" passes the same gate as any project with
   specs: the work reaches a validator with its tests passed, each check of the round is listed at the

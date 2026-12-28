@@ -1,4 +1,4 @@
-// implements: spec-engine
+// implements: spec-engine-links
 pub(crate) fn is_identifier(value: &str) -> bool {
     let mut chars = value.chars();
     match chars.next() {

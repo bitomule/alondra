@@ -1,4 +1,4 @@
-// implements: antigravity
+// implements: antigravity-host
 import { fstatSync, readFileSync } from 'node:fs';
 import { loadBootstrap } from './bootstrap.js';
 import { antigravityHost, ANTIGRAVITY_VERSION, endHostGroup } from './antigravity-session.js';

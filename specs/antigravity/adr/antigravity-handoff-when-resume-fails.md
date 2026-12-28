@@ -1,6 +1,6 @@
 +++
 title = "A node whose Antigravity session cannot be resumed starts again with the task's handoff"
-component = "antigravity"
+component = "antigravity-sessions"
 +++
 
 ## Context
