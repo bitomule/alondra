@@ -2,7 +2,7 @@
 @decision:a-refused-launch-goes-on-in-a-new-session
 Feature: A host launch Alondra refuses for a cause that repeats goes on in a new session, and then the user chooses
   Before it starts a host process, Alondra checks what it hands the host: its startup data must
-  not be empty and must not exceed 64 KiB. A launch refused by one of those checks fails the same
+  not be empty and must not exceed 256 KiB. A launch refused by one of those checks fails the same
   way every time it is tried with the same session, so it is recorded as a typed fact, the launch
   was refused with its cause, and never as a host that could not be reached. The task then goes
   on by itself in a new session that starts from the task's files, as after a reset, without a
@@ -15,7 +15,7 @@ Feature: A host launch Alondra refuses for a cause that repeats goes on in a new
   @id:refused-launch-goes-anew @unit
   Scenario: A launch refused for startup data over the limit goes on in a new session without a card
     Given task "t1" on the Antigravity account "Work" with session "s1"
-    And the startup data of a host that resumes "s1" holds more than 64 KiB
+    And the startup data of a host that resumes "s1" holds more than 256 KiB
     When a host launches for "t1"
     Then no host process is started with that startup data
     And the lifecycle records the fact "host_launch_refused" with the cause "startup_data_too_large" for "s1"
@@ -26,12 +26,12 @@ Feature: A host launch Alondra refuses for a cause that repeats goes on in a new
   @id:refused-new-session-card @unit
   Scenario: A new session whose launch is refused too gets a card with the cause and the other accounts
     Given task "t1" titled "Publicar la versión" on the Antigravity account "Work", with the Antigravity account "Personal" also signed in
-    And every launch of a host of "t1" is refused because its startup data holds more than 64 KiB
+    And every launch of a host of "t1" is refused because its startup data holds more than 256 KiB
     When a host launches for "t1" and then for its new session
     Then exactly one card about "t1" is open for the user
     And in Spanish its title is "No arranca ni en una sesión nueva"
     And in English its title is "It does not start even in a new session"
-    And its detail in Spanish starts "Los datos con los que arranca superan el límite de 64 KB, y empezar una sesión nueva no lo arregló."
+    And its detail in Spanish starts "Los datos con los que arranca superan el límite de 256 KB, y empezar una sesión nueva no lo arregló."
     And its last section is headed "Detalle técnico" in Spanish and "Technical detail" in English
     And its options are "Pasar a «Personal»" and "Cancelar la tarea" in Spanish, "Move to “Personal”" and "Cancel the task" in English
     And no option is "Reintentar" or "Try again"
@@ -47,10 +47,22 @@ Feature: A host launch Alondra refuses for a cause that repeats goes on in a new
   @id:refused-card-without-other-account @unit
   Scenario: With no other signed-in account of its provider the card offers only to cancel
     Given task "t1" on the Antigravity account "Work", the only signed-in Antigravity account
-    And every launch of a host of "t1" is refused because its startup data holds more than 64 KiB
+    And every launch of a host of "t1" is refused because its startup data holds more than 256 KiB
     When a host launches for "t1" and then for its new session
     Then its card offers only "Cancelar la tarea"
     And its detail in Spanish ends with "Inicia sesión en otra cuenta de Antigravity para poder pasarla a ella."
+
+  @id:the-node-guide-fits @unit
+  Scenario: The node guide Alondra ships fits the startup data with room to spare
+    Given the node guide Alondra ships
+    When a Codex node and an Antigravity node are configured with it
+    Then the settings of each, the whole guide included, hold at most 128 KiB
+
+  @id:the-host-reads-up-to-the-limit @unit
+  Scenario: The host reads as much startup data as Alondra accepts
+    Given startup data of 256 KiB
+    When a host starts with it
+    Then the host reads it whole
 
   @id:empty-startup-data-is-refused-too @unit
   Scenario: A launch refused for empty startup data goes on in a new session the same way
@@ -70,7 +82,7 @@ Feature: A host launch Alondra refuses for a cause that repeats goes on in a new
 
   @id:two-launches-one-new-session @unit
   Scenario: Two launches refused at once for the same task start one new session
-    Given task "t1" whose launches with session "s1" are refused because its startup data holds more than 64 KiB
+    Given task "t1" whose launches with session "s1" are refused because its startup data holds more than 256 KiB
     When the user answers "Try again" on a card of "t1" while its owner replaces its ended host
     Then exactly one new session starts for "t1"
     And exactly one host runs for "t1"

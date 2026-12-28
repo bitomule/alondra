@@ -130,7 +130,7 @@ fn refused_anew(accounts: Vec<AccountStatus>) -> (DomainState, String) {
     let mut state = presented_pr();
     state.tasks.get_mut(&"t".into()).unwrap().provider = Provider::Antigravity;
     state.accounts = accounts;
-    execute(&mut state, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "Alondra did not launch its host: its startup data exceeds 64 KiB".into(), quiet: false, signed_out: false, node: None,
+    execute(&mut state, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "Alondra did not launch its host: its startup data exceeds 256 KiB".into(), quiet: false, signed_out: false, node: None,
         cause: Some(HostLostCause::LaunchRefusedAnew { cause: RefusedLaunchCause::StartupDataTooLarge }), release: String::new() });
     state.tasks.get_mut(&"t".into()).unwrap().title = "Publicar la versión".into();
     let id = state.interactions.values().find(|card| card.id.0.starts_with(alondra_domain_model::HOST_LOST_PREFIX)).unwrap().id.0.clone();
@@ -162,7 +162,7 @@ fn a_new_session_whose_host_launch_is_refused_too_says_so_and_offers_another_acc
         let (spanish, english) = (card_of(&spanish_view), card_of(&english_view));
         assert_eq!(spanish.title, "No arranca ni en una sesión nueva", "{client:?}");
         assert_eq!(english.title, "It does not start even in a new session", "{client:?}");
-        assert!(spanish.why.as_deref().unwrap().starts_with("Los datos con los que arranca superan el límite de 64 KB, y empezar una sesión nueva no lo arregló."), "{client:?}: {:?}", spanish.why);
+        assert!(spanish.why.as_deref().unwrap().starts_with("Los datos con los que arranca superan el límite de 256 KB, y empezar una sesión nueva no lo arregló."), "{client:?}: {:?}", spanish.why);
         assert_eq!(content_headings(&spanish_view).last().map(String::as_str), Some("Detalle técnico"), "{client:?}");
         assert_eq!(content_headings(&english_view).last().map(String::as_str), Some("Technical detail"), "{client:?}");
         assert_eq!(labels(spanish), ["Pasar a «Personal»", "Cancelar la tarea"], "{client:?}");
@@ -171,7 +171,7 @@ fn a_new_session_whose_host_launch_is_refused_too_says_so_and_offers_another_acc
             assert!(!label.contains("Reintentar") && !label.contains("Try again"), "{client:?}: {label}");
         }
         let shown = serde_json::to_string(&spanish_view).unwrap();
-        assert!(shown.contains("startup data exceeds 64 KiB"), "{client:?}: the technical detail says what failed: {shown}");
+        assert!(shown.contains("startup data exceeds 256 KiB"), "{client:?}: the technical detail says what failed: {shown}");
     }
 }
 

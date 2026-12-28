@@ -1901,7 +1901,7 @@
                 "icon": "warning",
                 "kind": "diagnosis",
                 "label": "Diagnosis",
-                "summary": "Alondra did not launch its host: its startup data exceeds 6…"
+                "summary": "Alondra did not launch its host: its startup data exceeds 2…"
               },
               "context": [
                 {
@@ -1953,10 +1953,10 @@
                 "text": "Blocks Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
                 "tone": "warning"
               },
-              "subtitle": "The data it starts with is over the 64 KB limit, and starting a new session did not fix it. Sign in to another Claude account to be able to move it to it.",
+              "subtitle": "The data it starts with is over the 256 KB limit, and starting a new session did not fix it. Sign in to another Claude account to be able to move it to it.",
               "title": "It does not start even in a new session",
               "type": "card",
-              "why": "The data it starts with is over the 64 KB limit, and starting a new session did not fix it. Sign in to another Claude account to be able to move it to it."
+              "why": "The data it starts with is over the 256 KB limit, and starting a new session did not fix it. Sign in to another Claude account to be able to move it to it."
             }
           ]
         },
@@ -1966,7 +1966,7 @@
           "items": [
             {
               "commentable": false,
-              "text": "## Technical detail\n\nAlondra did not launch its host: its startup data exceeds 64 KiB",
+              "text": "## Technical detail\n\nAlondra did not launch its host: its startup data exceeds 256 KiB",
               "truncated": false,
               "type": "markdown"
             }
@@ -2025,7 +2025,7 @@
         "version": "vedb04f2783a8b40a"
       },
       "title": "It does not start even in a new session",
-      "version": "vf263a40bd05a79be",
+      "version": "v2722706cbd439327",
       "view": "card"
     }
   },

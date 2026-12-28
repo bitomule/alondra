@@ -526,7 +526,7 @@ fn refused_anew(accounts: Vec<AccountStatus>, cause: RefusedLaunchCause) -> (Dom
     sdk_turn(&mut s, "t", "a");
     s.tasks.get_mut(&TaskId::from("t")).unwrap().provider = Provider::Antigravity;
     s.accounts = accounts;
-    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "Alondra did not launch its host: its startup data exceeds 64 KiB".into(), quiet: false, signed_out: false, node: None,
+    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "Alondra did not launch its host: its startup data exceeds 256 KiB".into(), quiet: false, signed_out: false, node: None,
         cause: Some(HostLostCause::LaunchRefusedAnew { cause }), release: String::new() });
     let card = s.interactions.keys().find(|id| id.0.starts_with(HOST_LOST_PREFIX)).expect("the task holds on a card").clone();
     (s, card)
@@ -598,7 +598,7 @@ fn a_new_session_whose_launch_is_refused_too_stops_on_one_card_that_moves_it_to_
     assert_eq!(s.interactions.keys().filter(|id| id.0.starts_with(HOST_LOST_PREFIX)).count(), 1, "exactly one card");
     assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::NeedsYou);
     let shown = s.interactions[&card].card.content.as_ref().map(|content| content.body.clone()).unwrap_or_default();
-    assert!(shown.contains("startup data exceeds 64 KiB"), "the details say what failed: {shown}");
+    assert!(shown.contains("startup data exceeds 256 KiB"), "the details say what failed: {shown}");
     assert!(s.interactions[&card].card.effective_title().ends_with("stopped: its host does not start even in a new session"), "{}", s.interactions[&card].card.effective_title());
 }
 

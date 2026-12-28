@@ -169,7 +169,7 @@ impl Slice {
         std::fs::write(alondra_core::options::path_in(&self.home), config.to_toml()).unwrap();
         let skill = self.plugin.join("skills/alondra");
         std::fs::create_dir_all(&skill).unwrap();
-        std::fs::write(skill.join("SKILL.md"), "You are an Alondra task node. Follow the task request and report the public result through Alondra.").unwrap();
+        std::fs::write(skill.join("SKILL.md"), include_str!("../../../../plugin/skills/alondra/SKILL.md")).unwrap();
     }
 
     pub fn account_folder(&self, account: &AccountId) -> PathBuf {

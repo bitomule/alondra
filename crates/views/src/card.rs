@@ -1642,8 +1642,8 @@ fn unretryable_text(interaction: &Interaction, domain: &DomainState, lang: Lang)
             let need = t!(lang, "It does not start even in a new session", "No arranca ni en una sesión nueva").into();
             let mut why = match cause {
                 alondra_domain_model::RefusedLaunchCause::StartupDataTooLarge => t!(lang,
-                    "The data it starts with is over the 64 KB limit, and starting a new session did not fix it.",
-                    "Los datos con los que arranca superan el límite de 64 KB, y empezar una sesión nueva no lo arregló."),
+                    "The data it starts with is over the 256 KB limit, and starting a new session did not fix it.",
+                    "Los datos con los que arranca superan el límite de 256 KB, y empezar una sesión nueva no lo arregló."),
                 alondra_domain_model::RefusedLaunchCause::StartupDataEmpty => t!(lang,
                     "The data it starts with is empty, and starting a new session did not fix it.",
                     "Los datos con los que arranca están vacíos, y empezar una sesión nueva no lo arregló."),

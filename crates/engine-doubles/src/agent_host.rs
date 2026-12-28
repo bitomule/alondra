@@ -3,6 +3,7 @@
 //! The hosts of a test's agents, with no process behind them: each folder holds, in memory, the
 //! host that runs there, and a test says what a host does on its connections. They speak no
 //! provider's protocol and pass the contract the real hosts pass (`contract::agent_host`).
+use alondra_foundation::HOST_STARTUP_DATA_LIMIT;
 use alondra_engine_ports::Registry;
 use alondra_engine_ports::agent_host::{
     AdoptedEndpoint, AgentHost, DiagnosticCode, EndedHost, HostFolder, HostLaunch, HostStop, LaunchIdentity, LaunchRefusal, LaunchedHost, ProbeOutput, ProbeRun, Retained, StopHandle,
@@ -23,7 +24,6 @@ use std::time::{Duration, Instant};
 /// No kernel gives a process an id this high, so a number of these hosts never names a real one.
 const FIRST_PROCESS: u32 = 1_000_000_000;
 static NEXT_PROCESS: AtomicU32 = AtomicU32::new(FIRST_PROCESS);
-const BOOTSTRAP_LIMIT: usize = 65_536;
 /// What a connection holds before the host's write waits for the daemon to read. A real host
 /// queues its events in memory, so it never waits; one that did would deadlock with a test that
 /// looks at its model before it reads a long answer.
@@ -484,7 +484,7 @@ impl InProcessHosts {
 
     /// From now on, a launch whose startup data `which` picks is refused with `refusal` once that
     /// data is built, before any host starts, as the real launch refuses data that is empty or
-    /// over 64 KiB. `None` lets every launch start again.
+    /// over 256 KiB. `None` lets every launch start again.
     pub fn refuse_startup_data(&self, refused: Option<(LaunchRefusal, Box<dyn Fn(&[u8]) -> bool + Send + Sync>)>) {
         *self.0.startup_data.lock().unwrap_or_else(PoisonError::into_inner) = refused.map(|(refusal, which)| (refusal, Arc::from(which)));
     }
@@ -689,7 +689,7 @@ fn retain(folder: &HostFolder, bootstrap: Vec<u8>) -> io::Result<Vec<u8>> {
     if bootstrap.is_empty() {
         return Err(LaunchRefusal::StartupDataEmpty.error());
     }
-    if bootstrap.len() > BOOTSTRAP_LIMIT {
+    if bootstrap.len() > HOST_STARTUP_DATA_LIMIT {
         return Err(LaunchRefusal::StartupDataTooLarge.error());
     }
     let mut file = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(folder.ownership_path())?;

@@ -2628,7 +2628,7 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   one with the handover (`ResumedSessionNeverStarted`); the 3rd in the new one leaves the task in «Cannot start» with the
   orchestrator's case. The user gets no card.
 - **A host launch Alondra refuses** (`AdapterError::LaunchRefused`, from `LaunchRefusal` inside the
-  launch's `io::Error`, never its text): startup data empty or over 64 KiB fails the same way on every
+  launch's `io::Error`, never its text): startup data empty or over 256 KiB fails the same way on every
   launch with the same session. A refused relaunch (`take_host_into`) or first host of an admitted
   execution (`launch_admitted`) goes to `session_recovery::launch_refused`, under the task's recovery lock:
   while a change of session holds the execution it steps aside; in an execution that ran a turn it asks

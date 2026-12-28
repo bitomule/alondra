@@ -103,7 +103,7 @@ node resumes it, so the conversation goes on where it was. When `agy` no longer 
 after the node's host died or after a new daemon took the host over, the new session's first prompt
 holds the node's instructions, the task's handoff and the next input, in that order. As after a
 reset, the handoff names the file of the task's records (and of its approved plan) in the task's
-folder of Alondra's files instead of carrying them, so it fits the host's 64 KiB of startup data
+folder of Alondra's files instead of carrying them, so it fits the host's 256 KiB of startup data
 however long the task's history is (decision `antigravity-forgotten-session-goes-on-from-files`). The host sends one prompt at
 a time; an input offered during a turn waits for the turn to end. A prompt `agy` ends without a
 stop reason Alondra can read fails its turn and leaves the node idle; a `tool_call_update` `agy`

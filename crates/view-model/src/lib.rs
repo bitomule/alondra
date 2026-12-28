@@ -20,6 +20,7 @@ pub mod mcp;
 pub mod programs;
 pub mod models;
 pub mod now_fact;
+pub mod parts;
 pub mod pr_images;
 pub mod refusal;
 pub mod text;

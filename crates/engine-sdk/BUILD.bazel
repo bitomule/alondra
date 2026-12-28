@@ -91,6 +91,8 @@ WHOLE_ENGINE_DEPS = [
 ]
 
 SDK_TEST_COMPILE_DATA = [
+    "//:plugin/skills/alondra/SKILL.md",
+    "//agent-host:bootstrap.ts",
     "//fixtures/client-v2",
     "//fixtures/accounts:recorded-rows.json",
     "//fixtures/domain-v2:acceptance.json",

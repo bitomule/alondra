@@ -80,4 +80,6 @@ pub(crate) fn this_service() -> alondra_view_model::Service {
 #[cfg(test)]
 mod live_memory_tests;
 #[cfg(test)]
+mod large_cards_tests;
+#[cfg(test)]
 mod measure_tests;

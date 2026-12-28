@@ -4,7 +4,8 @@ Feature: The card of a delivery is whole and light
   the description of its pull request. Of each spec it carries only how many scenarios are
   validated and how many are not; the scenarios and their tests are fetched when the reader opens
   that spec, in the iPhone, the Mac and the terminal. So the card weighs the same whatever the
-  number of scenarios, and nothing the reader sees is cut or marked as shortened.
+  number of scenarios, and nothing the reader sees is cut. A card over the 744 KB an answer holds
+  goes on in parts, as every card does.
 
   @id:own-summary-not-pr-description @unit
   Scenario: The pull request description stays out of the card

@@ -739,7 +739,7 @@ fn options_of(card: &Interaction) -> Vec<String> {
 
 /// From now on every launch whose startup data resumes `session`, or every launch with none named,
 /// is refused for `refusal` before its host starts, as Alondra refuses startup data that is empty or
-/// over 64 KiB.
+/// over 256 KiB.
 fn refuse_launches(slice: &Slice, refusal: alondra_engine_ports::agent_host::LaunchRefusal, session: Option<&str>) {
     let session = session.map(str::to_owned);
     slice.hosts.hosts.refuse_startup_data(Some((refusal, Box::new(move |bootstrap: &[u8]| {

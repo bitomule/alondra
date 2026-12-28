@@ -263,6 +263,10 @@ pub(super) fn name(key: &KeyEvent) -> String {
     if key.modifiers.contains(KeyModifiers::CONTROL) { format!("^{base}") } else { base }
 }
 
+fn documents_label(menu: &view_render::Menu) -> String {
+    if menu.title.is_empty() { tr!("documents", "documentos").to_owned() } else { menu.title.to_lowercase() }
+}
+
 fn has_form(view: &View) -> Option<&Action> {
     view.sections.iter().flat_map(|section| &section.items).find_map(|item| match item {
         Item::Form(form) if form.submit.enabled => Some(&form.submit),
@@ -457,6 +461,9 @@ impl App {
         if let Some(view) = view {
             self.answer_bindings(t, view, true);
         }
+        if let Some(menu) = self.current_view().filter(|view| view.key == r.key.0).and_then(view_render::documents_menu) {
+            t.add(vec![char('f')], "f", documents_label(&menu), Act::Documents);
+        }
         if block.is_some_and(|block| block.fold.is_some()) {
             t.add(vec![char('z')], "z", tr!("fold or unfold", "plegar o desplegar"), Act::ReaderFold);
         }
@@ -507,6 +514,9 @@ impl App {
         }
         if !state.diff && state.node(map).is_some_and(|node| super::spec_map::detail_opens(node)) {
             t.add(vec![char('o')], "o", tr!("open the mockup", "abrir el mockup"), Act::MapOpen);
+        }
+        if let Some(menu) = view_render::documents_menu(view) {
+            t.add(vec![char('f')], "f", documents_label(&menu), Act::Documents);
         }
         if let Some(node) = state.node(map) {
             let from_blocks = node.blocks.iter().flat_map(|block| match block {
@@ -759,8 +769,7 @@ impl App {
                 t.add(vec![char('e'), plain(KeyCode::Enter)], "e", tr!("edit", "editar"), Act::Form);
             }
             if let Some(menu) = view_render::documents_menu(view) {
-                let label = if menu.title.is_empty() { tr!("documents", "documentos").to_owned() } else { menu.title.to_lowercase() };
-                t.add(vec![char('f')], "f", &label, Act::Documents);
+                t.add(vec![char('f')], "f", documents_label(&menu), Act::Documents);
             }
             if view_render::summarized_checks(view) {
                 t.add(vec![char('c')], "c",
@@ -886,7 +895,10 @@ impl App {
                 }
             }
             Act::Open => self.open_reader(),
-            Act::Documents => self.card_menu = self.current_view().and_then(view_render::documents_menu),
+            Act::Documents => {
+                self.card_menu = self.current_view().and_then(view_render::documents_menu);
+                if self.reader.is_some() { self.close_reading(); }
+            }
             Act::Form => {
                 if let Some(view) = self.current_view().map(|view| view.key.clone()) {
                     self.compose(Target::Form { view }, "");
