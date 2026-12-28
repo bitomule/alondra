@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "1d35c4db73a01d731f4bb76c8915e04b",
+      "fingerprint": "74f40df6e5ae0329b27d665ba408e77b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "child",
           "id": "spec-cli/run-component/guides-run-pending-once",
-          "digest": "8800472fcf0b0b256814de9bfcc1e08024608f7eaee7001b4e788af75f591b3c"
+          "digest": "6bbcce916b9f7b98f8d004c8e08c18269d2ce8b9dc0aee4560e994a2b2be4ffa"
         },
         {
           "role": "child",
@@ -36,7 +36,12 @@
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "1d35c4db73a01d731f4bb76c8915e04b",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
