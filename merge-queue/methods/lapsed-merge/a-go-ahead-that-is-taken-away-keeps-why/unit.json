@@ -1,0 +1,102 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "46808b9bf9dd4f809a22db1c2ca81ba1",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "boundary",
+          "id": "spec-engine/surface",
+          "digest": "700f694eb2391fc02a9eedb6a8d7a67b"
+        },
+        {
+          "role": "contract",
+          "id": "specs/spec-engine/surface.txt",
+          "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/merge_lapse.rs",
+          "digest": "612108a8e85f36704c279799dfef5b9c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-rules/src/rules/merge_lapse.rs",
+          "digest": "47754d8a98c7ffb5e8f8daf0907b19e2"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-store-schema/schema.sql",
+          "digest": "91c900035b9c665ac1b6118e2c899fd8"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/src/domain_merges.rs",
+          "digest": "ac563f503ec461cac3b723ee55bf1a55"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/src/merge_queue.rs",
+          "digest": "8e9e1435ee729ea23ab501c01abea1f3"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/src/merge_queue_tests.rs",
+          "digest": "ae6c9ff7e1a4c8033f33062895db61f8"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-kernel/src/domain_runtime.rs",
+          "digest": "c12f083476c3af019e4ceb156348e531"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-ports/src/suite_runs.rs",
+          "digest": "cc09083366a1242be46ed03cd8d03b04"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/store-sqlite/src/typed_cards.rs",
+          "digest": "09bf96898b5e0836a871f272cae0ec54"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/src/suite_runs.rs",
+          "digest": "6cc94e1930f2e88d4556883c649ecd9c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/src/suite_runs_tests.rs",
+          "digest": "bf75706092911e4a4b27d61c0edcefda"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "788e4f0322cb4eb9f7609ed55906a9cb"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/domain-rules/src/merge_lapse_tests.rs",
+          "digest": "444b7915b94c076e124f62c4fa0ea61d"
+        },
+        {
+          "role": "test",
+          "id": "crates/store-sqlite/src/tests.rs",
+          "digest": "10597bd7afc659c92668d96e76250845"
+        }
+      ]
+    }
+  ]
+}

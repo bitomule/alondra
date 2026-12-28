@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6b1c90cf8a25f552e4001bf8ce5d96bc",
+      "fingerprint": "eafe4447b36fc87817619cb35e117417",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -54,7 +54,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules.rs",
-          "digest": "6d5c06833bc85518bb81fb1870df36dc"
+          "digest": "edc272b6325a8ef2a0d3b56d6a4c26cc"
         },
         {
           "role": "implementation",
@@ -174,7 +174,7 @@
         {
           "role": "implementation",
           "id": "docs/architecture/task-states.md",
-          "digest": "ef62c4ff6434c3c736446b87b76d6fd3"
+          "digest": "bcdeafcdfe887a8cbc599eb507d2ef3f"
         },
         {
           "role": "implementation",
@@ -204,12 +204,12 @@
         {
           "role": "test",
           "id": "crates/engine-github/src/branch_refresh_flow_tests.rs",
-          "digest": "333e02d9084d30258169f040dd0b7bce"
+          "digest": "3690318139c368deda6c37ab0ce63caf"
         },
         {
           "role": "test",
           "id": "crates/engine-github/src/merge_queue_tests.rs",
-          "digest": "7b4ef1ffe753d132d001bc48d97d6e68"
+          "digest": "ae6c9ff7e1a4c8033f33062895db61f8"
         },
         {
           "role": "test",
@@ -217,6 +217,11 @@
           "digest": "fe6775dcc91ea88765d6df0e5cca2713"
         }
       ]
+    },
+    {
+      "fingerprint": "6b1c90cf8a25f552e4001bf8ce5d96bc",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "3bc35074af72e4013f73e009cc1176f0",

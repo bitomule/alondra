@@ -1,0 +1,82 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "a3c109f40bd5468c5ad754d4fd0800a3",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "boundary",
+          "id": "spec-engine/surface",
+          "digest": "700f694eb2391fc02a9eedb6a8d7a67b"
+        },
+        {
+          "role": "contract",
+          "id": "specs/spec-engine/surface.txt",
+          "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/src/domain_merges.rs",
+          "digest": "ac563f503ec461cac3b723ee55bf1a55"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/src/merge_queue.rs",
+          "digest": "8e9e1435ee729ea23ab501c01abea1f3"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/src/merge_queue_tests.rs",
+          "digest": "ae6c9ff7e1a4c8033f33062895db61f8"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-ports/src/suite_runs.rs",
+          "digest": "cc09083366a1242be46ed03cd8d03b04"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/src/probata_reading.rs",
+          "digest": "13d5b0ed7fd9d1adbb4e54288dc803cb"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/src/suite_runs.rs",
+          "digest": "6cc94e1930f2e88d4556883c649ecd9c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/src/suite_runs_tests.rs",
+          "digest": "bf75706092911e4a4b27d61c0edcefda"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "02d62de1057e0a1884e43d6c2ba5ea62"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/engine-github/src/merge_queue_tests.rs",
+          "digest": "ae6c9ff7e1a4c8033f33062895db61f8"
+        },
+        {
+          "role": "test",
+          "id": "crates/scenarios/cases/a-pull-request-delivered-again-at-the-commit-alondra-left-it-at-is-merged-with-its-folder-released/scenario.toml",
+          "digest": "fa581826e813e460236082f9463d61c9"
+        }
+      ]
+    }
+  ]
+}
