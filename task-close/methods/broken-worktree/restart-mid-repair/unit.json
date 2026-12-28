@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9334b696b57165e8fa49546b0d274cde",
+      "fingerprint": "e9a6f2c4db94dce72f0faabbba9b39f3",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -49,12 +49,12 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/open_pr_close_tests.rs",
-          "digest": "b6c1b3e3f4ea85744fc774b3b4ce21d7"
+          "digest": "8d193dca0f9aff9dd96b9d3c17773a41"
         },
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules.rs",
-          "digest": "27126bc914d115c5f97bcfc6d4de88cc"
+          "digest": "2f58cc7a3002d037fe41a337a3c490df"
         },
         {
           "role": "implementation",
@@ -174,7 +174,7 @@
         {
           "role": "implementation",
           "id": "docs/architecture/task-states.md",
-          "digest": "bcdeafcdfe887a8cbc599eb507d2ef3f"
+          "digest": "ef62c4ff6434c3c736446b87b76d6fd3"
         },
         {
           "role": "implementation",
@@ -184,7 +184,7 @@
         {
           "role": "implementation",
           "id": "tools/sandbox/src/journey/sdk/workers.rs",
-          "digest": "11ba2e90d712f774f01a19f1215fc406"
+          "digest": "bfbd5049d70e62f023903a083bd9abbf"
         },
         {
           "role": "meaning",
@@ -212,6 +212,11 @@
           "digest": "a8812b9d70d47ce91e7f93c37d47586d"
         }
       ]
+    },
+    {
+      "fingerprint": "9334b696b57165e8fa49546b0d274cde",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "77abb1d0479916f33d6f400af23eeccd",
@@ -520,11 +525,6 @@
     },
     {
       "fingerprint": "2d1371bd5d0ceaeb2a783d0cfb70a52c",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "ce3decfc2a240dcc493550df190d6299",
       "verdict": "met",
       "evidence": []
     }

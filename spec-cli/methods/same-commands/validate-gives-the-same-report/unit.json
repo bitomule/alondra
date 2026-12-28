@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ff1d662c200ab22edfeb5800a924dff8",
+      "fingerprint": "d3969924e94eef77679fba3fab8d639f",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -82,6 +82,11 @@
           "digest": "57e86486b828b7f7ecd4241a5d3b0bee"
         },
         {
+          "role": "implementation",
+          "id": "docs/enable-specs.md#Turn specs on in a project",
+          "digest": "a0679e917ad2dc75155a5d34ff5e5f4d"
+        },
+        {
           "role": "meaning",
           "id": "rule",
           "digest": "8f49dba1fe493a4fc35b25748095adc2"
@@ -102,6 +107,11 @@
           "digest": "fcc2f67a8ab3cc53ec5c35d4c64c3c32"
         }
       ]
+    },
+    {
+      "fingerprint": "ff1d662c200ab22edfeb5800a924dff8",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "15269c97432a72fabdc67a5b644a3597",
@@ -410,11 +420,6 @@
     },
     {
       "fingerprint": "4559193119905410896ce8ce610182bd",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "3137f98b70e0b3f03173ced4166acea3",
       "verdict": "met",
       "evidence": []
     }

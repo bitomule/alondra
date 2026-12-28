@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "1b7a8f2308a684e6322b0b106a016df7",
+      "fingerprint": "5d7c9d8c94b596e330f1f65d7543c74a",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -58,8 +58,13 @@
         },
         {
           "role": "implementation",
+          "id": "crates/daemon-server/src/engine_tests/task_list_tests.rs",
+          "digest": "1c7a713154cac9a5e6ad73d6f6191113"
+        },
+        {
+          "role": "implementation",
           "id": "crates/daemon-server/src/views/routes.rs",
-          "digest": "ec7ae280d58a9c9ab3318622d5e8ad39"
+          "digest": "4b9936e589040d7729587eac4f0f2cd6"
         },
         {
           "role": "implementation",
@@ -92,6 +97,11 @@
           "digest": "fb960a7d37b9b15bf2b54672e1780b87"
         }
       ]
+    },
+    {
+      "fingerprint": "1b7a8f2308a684e6322b0b106a016df7",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "32330ee5f7790823596d97dda17fc71e",
