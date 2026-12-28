@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "59a536e97afa43fb153d3cb1d2bcfd40",
+      "fingerprint": "535cf7cd6be545aa8d3fbff8526d7bdb",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -20,6 +20,36 @@
           "role": "implementation",
           "id": "crates/daemon-server/src/client_routes/tests.rs",
           "digest": "b593b81b2af214a65fb912ef19ec76ee"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/views/action_results.rs",
+          "digest": "30ee4fa2f39e186c163e044abc709deb"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/views/model_input.rs",
+          "digest": "e99e3e6e5f3f5c303f77b8444b5aec62"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/views/node_components.rs",
+          "digest": "c6e74534e96bb5f2341f418768a66df4"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/views/observation.rs",
+          "digest": "c0f3da8cf59082a51144379298bb708d"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/views/reset_time.rs",
+          "digest": "784648fa4475890c221a86615917dc4c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/views/serialization.rs",
+          "digest": "8fbb6cea55a1c7b8d06b0e959dd18f4c"
         },
         {
           "role": "implementation",
@@ -489,17 +519,17 @@
         {
           "role": "runner-input",
           "id": "crates/core/src/program_updates/record.rs",
-          "digest": "ac1abd0e21bd9dcb01ece848fbdea42a"
+          "digest": "dcdcb8cbba2fbde2c4bceee507242e2c"
         },
         {
           "role": "runner-input",
           "id": "crates/core/src/program_updates/texts.rs",
-          "digest": "18426d9c65c8575fa9b2fd7da76c9147"
+          "digest": "bbdb0b81c6e26b38ff9c902b7c8012b4"
         },
         {
           "role": "runner-input",
           "id": "crates/core/src/program_updates_tests.rs",
-          "digest": "7687012260dce852643320eadfea1e09"
+          "digest": "1a3891d14ef741d882e899f2310d489e"
         },
         {
           "role": "runner-input",
@@ -3039,7 +3069,7 @@
         {
           "role": "runner-input",
           "id": "crates/view-model/src/programs.rs",
-          "digest": "ed8ac9621e9ded49577c8c7d04520269"
+          "digest": "785a459b805358129ce31a30d4ab276d"
         },
         {
           "role": "runner-input",
@@ -3289,12 +3319,12 @@
         {
           "role": "runner-input",
           "id": "crates/views/src/programs.rs",
-          "digest": "b8ad1217e01f16a7c21b3fb71b289ab2"
+          "digest": "9b79f2eb7575264de8c8334460ca35a1"
         },
         {
           "role": "runner-input",
           "id": "crates/views/src/programs_tests.rs",
-          "digest": "f1437fdd733bc8b3c0127e951390ad2e"
+          "digest": "121e5e063b5c37454e1683b7e6c075b1"
         },
         {
           "role": "runner-input",
@@ -3592,6 +3622,11 @@
           "digest": "e51884a594b7eed7089871b6606654bb"
         }
       ]
+    },
+    {
+      "fingerprint": "59a536e97afa43fb153d3cb1d2bcfd40",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f2994b590afbb4387e4243464d9b43e3",
@@ -3900,11 +3935,6 @@
     },
     {
       "fingerprint": "c83b655883d6c5547c3f1329d8cba944",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "6b609f5023d8b6a2958b2cdf5335ddeb",
       "verdict": "met",
       "evidence": []
     }
