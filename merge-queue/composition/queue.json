@@ -2,10 +2,25 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "62ffc2a4047a876e07b3bd9eb1728048",
+      "fingerprint": "ef57116c3f177ed9d2c41ab929c46764",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "child",
+          "id": "merge-queue/queue/a-pull-request-delivered-again-with-nothing-left-to-validate-is-merged-although-its-worktree-was-released",
+          "digest": "002bc4c292fbac553ad02c4a12b3d79d465558d1e76b25aecf43020c346530a4"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/queue/a-worktree-released-before-the-updated-head-was-read-is-made-again-to-read-it",
+          "digest": "d02998a4520ed9e647caa732f0dfca4da017d26d7df3874fcbdf15ab45834ca1"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/queue/an-updated-head-with-no-worktree-to-read-it-in-goes-back-to-the-node-saying-so",
+          "digest": "c571a61dea1b12b9a7b3a8cebcb36ae069f7cf6fdec09b959d61de343f409946"
+        },
         {
           "role": "child",
           "id": "merge-queue/queue/behind-is-brought-up-to-date-before-merging",
@@ -77,6 +92,11 @@
           "digest": "24519a57a10f7fee44aec018df3a8865a3410f9347fa4d1aa3ba8619fdcfcea7"
         }
       ]
+    },
+    {
+      "fingerprint": "62ffc2a4047a876e07b3bd9eb1728048",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "7739aadc4d1fa951dec3edd7e2c7857c",
