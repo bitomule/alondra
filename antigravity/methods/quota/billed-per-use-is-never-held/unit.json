@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "522fbafcf11b51f85677b989faea42f8",
+      "fingerprint": "1e9a96802d9982e6d6f699d25e18bf77",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "agent-host/BUILD.bazel",
-          "digest": "8da70e6ef2863063285e2ba216b47035"
+          "digest": "8444fa4bbd0509c34cb457a0bebd9a58"
         },
         {
           "role": "implementation",
@@ -74,7 +74,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/antigravity_fixtures.rs",
-          "digest": "d0cc7836b86f82a01c90be20c216b7bb"
+          "digest": "64b644d46810c394a7001621bbdfd63d"
         },
         {
           "role": "implementation",
@@ -152,6 +152,11 @@
           "digest": "2959164ca298725f72e7da02ee213813"
         }
       ]
+    },
+    {
+      "fingerprint": "522fbafcf11b51f85677b989faea42f8",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a14ca58872e8111157f142f6c8ef1268",
