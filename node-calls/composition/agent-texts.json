@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "cf5273915edd42d1017e12f4db3a2928",
+      "fingerprint": "24aa38b5071df449cd01bb23612428b4",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -32,11 +32,26 @@
           "digest": "e40db9b02a4676a1f4a4917d2f276affe73c505ea0c4ed999d0f41db59e85f53"
         },
         {
+          "role": "child",
+          "id": "node-calls/agent-texts/the-repository-s-instructions-tell-an-agent-from-a-person",
+          "digest": "9619f2b939ec119940da9424bcbce713776b881b06f1407af16acb6e2bfec32f"
+        },
+        {
+          "role": "child",
+          "id": "node-calls/agent-texts/what-an-agent-reads-from-alondra-names-tools-and-no-command-of-alondra",
+          "digest": "3b16c419260908d219d3d9e39f61bfed9884490c90c84f9c37bb32326f1929fb"
+        },
+        {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "cf5273915edd42d1017e12f4db3a2928",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "82a4ca79bf2264d05afca4830f9270ce",
