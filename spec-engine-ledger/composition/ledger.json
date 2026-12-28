@@ -1,0 +1,127 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "23dafb0bc7d675ef01aa335c072b63c1",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-engine-ledger/ledger/entry-of-nothing-is-ignored",
+          "digest": "95ad62da41e849cebf9626e81982127e5629b83c6a43d0c3fa0d5dee0acb0807"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-ledger/ledger/evidence-kinds-by-extension",
+          "digest": "91f4aa06e00ae2fbcb8bcf79b99e5cc24becafbadd5d0d671df21d797e6cf02c"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-ledger/ledger/format-1-entry-recorded-again",
+          "digest": "0e02885515161b382c29fda95d61e5e69966ae11bb48b0ac51e7bb3b3687d29d"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-ledger/ledger/judged-entry-needs-its-evidence",
+          "digest": "b5599394b82f1c39fd97864d31af5118676897bbd96f62ef288d2f1034368c71"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-ledger/ledger/judgment-needs-its-evidence",
+          "digest": "c00282272457aa5c43bf7c2f07e52af14528703c0551765e01357cef49e7df69"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-ledger/ledger/judgment-of-plain-scenario-is-a-problem",
+          "digest": "892a97cb4454ee0d6c56ae72d6f4fb8bfc121037ab7d42141dc88d17a4d559b4"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-ledger/ledger/ninth-fingerprint-drops-the-oldest",
+          "digest": "e84847d3465336c48d68caf7c7da3a0efe70bd16b35fcbab5b17d2a66412acb5"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-ledger/ledger/oversized-entry-is-a-problem",
+          "digest": "f4ef3f10e8361ed81959ccefa240cc07f8e423c412ff80e66726e905721dec2b"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-ledger/ledger/reads-entries-written-by-format-1",
+          "digest": "0f1863738c10b536f2be6f03135963c6e95ea1155692d25ad16f137586207666"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-ledger/ledger/reads-entries-written-by-format-2",
+          "digest": "d4ab2b1927b5f626fda366a79b5c6927065755f7c174e881c0323730eb9933d4"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-ledger/ledger/recording-unknown-subject-is-a-problem",
+          "digest": "263a0caa2f0df1e5b21eddbf52a5e714466a89ce52690039788404ff89b6b20f"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-ledger/ledger/reference-entry",
+          "digest": "db6d3964053637c16cefe7ba65a9085dbfc279667e35f268f3c00dd11940b6b8"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-ledger/ledger/same-fingerprint-moves-first",
+          "digest": "2ba284f34e54be58d66ab347d481c94b1601eb8af9dd80630c5ee2dbc23116d3"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-ledger/ledger/scenario-entry",
+          "digest": "c8adf1ecb29f984bc35be3bc36d9338fb930163d6ca5027468e553640d1f95a4"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-ledger/ledger/second-verdict-keeps-the-first",
+          "digest": "6a037e74950d0b30a38e3a583ca86017112072d5b817f58635bbda1326f58496"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-ledger/ledger/suite-entry",
+          "digest": "8e85fc414b077455747b28aa562f3937e3a17b8119a63f2889b1baa899a240ee"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-ledger/ledger/suite-entry-keeps-earlier-fingerprints",
+          "digest": "dd67c413293ba7d5814b7764279a800d9186ca6c48bebb26a2222c379b81f719"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-ledger/ledger/unmet-verdict-is-recorded",
+          "digest": "527d5c812114ece2d27e56157d610fe3fc4ab0ca9d7bc04e735bf9d1085a6404"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-ledger/ledger/unreadable-entry-is-a-problem",
+          "digest": "7589d3fe3d3096e9036e3a8f20efeddb8ab825336db495b51c8c91d459e84e31"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-ledger/ledger/valid-when-current-fingerprint-is-held",
+          "digest": "e9ca5af1646eb69ccbe093096a488cbfb30f44152ee018d3850d12ee54c3850a"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-ledger/ledger/verdict-at-the-current-fingerprint-decides",
+          "digest": "570cd73b5a47988729063e6ce3dcf257943ab55e180db32c5eb7db3c9beae0a6"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-ledger/ledger/verdict-belongs-to-its-fingerprint",
+          "digest": "3816ccce3167a943e983bd162842061a424a819dfb4ef86ce25c10c0b977fac4"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
