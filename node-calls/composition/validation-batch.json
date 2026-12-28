@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b35ad282d1dbfa99992ad0cca6861169",
+      "fingerprint": "ffc9ce7f0849b79d0e4e5efd3973fe51",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,12 +24,12 @@
         {
           "role": "child",
           "id": "node-calls/validation-batch/guide-records-together",
-          "digest": "29fd6ae86a71b7e6acb2e4742e567ebcb55c1855b837d89b9dcd094130462984"
+          "digest": "385144ce0ac3f1b852687f8babc0286b574f437a844c4dce3f7921d049edd9a8"
         },
         {
           "role": "child",
           "id": "node-calls/validation-batch/judgments-are-written-to-the-ledger",
-          "digest": "b76ff0a61f27a5d16d990b72445038cfc073e5f6d0f7faece84e0bd7959c9102"
+          "digest": "2dd3133aedc8dba3e31a3ad4618dbe7aa0df71609b129589a571e2926a3d7570"
         },
         {
           "role": "child",
@@ -67,6 +67,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "b35ad282d1dbfa99992ad0cca6861169",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "397ca66428a60b51bba2f126a9bd8d15",
