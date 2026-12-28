@@ -995,7 +995,7 @@ impl Native<'_> {
             bail!("no turn of its own is open");
         }
         let plan = written.map_or_else(
-            || format!("# Sandbox plan\n\n{}", (1..=points).map(|point| format!("- [ ] Point {point}")).collect::<Vec<_>>().join("\n")),
+            || format!("# Sandbox plan\n\nThe sandbox changes.\n\nThe journey needs it.\n\nNothing else changes.\n\n{}", (1..=points).map(|point| format!("- [ ] Point {point}")).collect::<Vec<_>>().join("\n")),
             str::to_owned,
         );
         let file = self.dir.join("plan.md");

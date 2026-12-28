@@ -1,3 +1,4 @@
+// implements: spec-summaries
 //! The world the demo captures show: invented projects with one task in each state a reader meets
 //! (working, waiting for another, a question, a plan to approve, a PR to review), and no data of
 //! anyone's own. Everything is created by one request, so the inbox carries one notice, not one per task.
@@ -74,6 +75,11 @@ pub fn run(sandbox: &Sandbox) -> Result<()> {
         let plan = Step::Call { tool: "present_result".into(), arguments: serde_json::json!({
             "task_id": "t-offline", "interaction_id": "plan-offline", "language": crate::sandbox::card_language(), "is_final": true,
             "title": "Plan for offline mode", "need": "Approve the plan for offline mode",
+            "summary": {
+                "headline": "Lumen keeps working without a connection", "language": crate::sandbox::card_language(),
+                "why": "Writing an entry offline is lost today: only what the server confirms is kept.",
+                "blocks": [{"kind": "mermaid", "mermaid": "flowchart LR\n  Edit --> Queue\n  Queue -->|connection back| Server\n  Queue --> Banner"}],
+            },
             "body": "Three phases: entries kept on the device, a queue of offline edits, and a banner with tests.",
             "targets": [{"kind": "text", "text": "Plan for offline mode"}],
             "content": {"kind": "report", "body": PLAN_REPORT},

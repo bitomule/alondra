@@ -112,7 +112,7 @@ fn a_late_plan_observation_after_approval_commits_without_reopening_the_card() {
     let input = runtime.read().state().lifecycle_of(&task()).unwrap().pending_inputs()[0].clone();
     let request = Observation::Asked {
         request: "native-plan".into(), epoch: 1, kind: DecisionKind::Plan, tool_use: Some("plan-item".into()),
-        payload: serde_json::to_vec(&serde_json::json!({"tool":"plan","input":{"plan":"- [ ] Implement the change\n- [ ] Verify the change"}})).unwrap(),
+        payload: serde_json::to_vec(&serde_json::json!({"tool":"plan","input":{"plan":"The work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Implement the change\n- [ ] Verify the change"}})).unwrap(),
         response: alondra_provider_contract::DecisionResponse::Live,
     };
     let observe = |cursor, facts| {
@@ -147,7 +147,7 @@ fn a_late_plan_observation_after_approval_commits_without_reopening_the_card() {
     assert_eq!(runtime.read().state().lifecycle_journal, settled.lifecycle_journal, "duplicate or contradictory ends cannot change a settled decision");
     let mut changed_request = request;
     let Observation::Asked { payload, .. } = &mut changed_request else { unreachable!() };
-    *payload = serde_json::to_vec(&serde_json::json!({"tool":"plan","input":{"plan":"- [ ] A different plan cannot reuse this identity"}})).unwrap();
+    *payload = serde_json::to_vec(&serde_json::json!({"tool":"plan","input":{"plan":"The work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] A different plan cannot reuse this identity"}})).unwrap();
     let before = counts(&observer(&fixture));
     let state = runtime.state().unwrap();
     assert!(runtime.own(scope_of(&state), |owner| owner.stage_observation(&binding, 1, &batch(&execution, 6), &Normalizer::Facts(vec![changed_request]), no_home(), false)).is_err());
@@ -165,7 +165,7 @@ fn a_native_plan_repeated_at_a_new_epoch_reuses_its_exact_approved_decision() {
     let input = runtime.read().state().lifecycle_of(&task()).unwrap().pending_inputs()[0].clone();
     let requested = |epoch| Observation::Asked {
         request: "same-native-plan".into(), epoch, kind: DecisionKind::Plan, tool_use: Some("same-native-item".into()),
-        payload: serde_json::to_vec(&serde_json::json!({"tool":"plan","input":{"plan":"- [ ] Implement the change\n- [ ] Verify the change"}})).unwrap(),
+        payload: serde_json::to_vec(&serde_json::json!({"tool":"plan","input":{"plan":"The work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Implement the change\n- [ ] Verify the change"}})).unwrap(),
         response: alondra_provider_contract::DecisionResponse::Live,
     };
     let observe = |cursor, facts| {
@@ -206,7 +206,7 @@ fn a_native_plan_repeated_at_a_new_epoch_reuses_its_exact_approved_decision() {
         let mut changed = requested(5);
         let Observation::Asked { tool_use, kind, payload, .. } = &mut changed else { unreachable!() };
         match damage {
-            0 => *payload = serde_json::to_vec(&serde_json::json!({"tool":"plan","input":{"plan":"- [ ] This changed plan requires a new identity"}})).unwrap(),
+            0 => *payload = serde_json::to_vec(&serde_json::json!({"tool":"plan","input":{"plan":"The work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] This changed plan requires a new identity"}})).unwrap(),
             1 => *tool_use = Some("different-native-item".into()),
             _ => *kind = DecisionKind::Permission,
         }

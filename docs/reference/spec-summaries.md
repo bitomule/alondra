@@ -15,6 +15,17 @@ client draws), an image (a PNG or JPEG of at most 2 MB that Alondra keeps) or a 
 600 characters). The summary is written in the user's language and declares it. A change that
 alters no file needs none. Changes stored before summaries existed still read, without one.
 
+## How a result and a plan open
+<!-- section: spec-summaries.opening-overview explains: spec-summaries.result, spec-summaries.plan, spec-summaries.guidance, spec-summaries.captures, decision:what-the-user-decides-opens-with-a-summary -->
+
+A final result carries the same summary, and its card opens with it before the detail. Without it
+the result goes back to the agent, which hears what is missing. A progress notice and a result
+closed without a card need none, and an agent whose tools are older than Alondra still delivers. A
+plan opens with a paragraph of what changes, one of why (each of at most 400 characters) and at
+least one table, diagram, image or further paragraph, all before its first point; the summary of the
+specs that go with a plan opens it instead. Alondra checks that structure and never reads the words.
+What was stored before reads as it did.
+
 ## How the author sees the change
 <!-- section: spec-summaries.spec-view-overview explains: spec-summaries.spec-view -->
 

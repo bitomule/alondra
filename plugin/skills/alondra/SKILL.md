@@ -215,6 +215,43 @@ is answered in this session or with the work it asks for, never with a card for 
 
 Pick the tool by what you need:
 
+## The conclusion first, in the shape that shows it best
+<!-- implements: spec-summaries/guidance/which-shape -->
+
+A plan, a final result and proposed specs open with the conclusion: what changes for the user,
+then why, then at least one block that shows it. The detail comes after, without repeating it.
+Choose the block by what you have to show:
+
+| What you show | Shape |
+|---|---|
+| A process with decisions or branches | a `flowchart` |
+| Who talks to whom, and in what order | a `sequenceDiagram` |
+| The states something goes through | a `stateDiagram-v2` |
+| What changes, case by case | a before and after: `before_after` in a summary, a table with those columns in a plan |
+| Several options, or things judged by the same criteria | a table |
+| A screen | a capture, as an image |
+
+A short text is the last choice, for what none of these shows. A diagram holds only what matters
+to the point, with its labels in the user's language.
+
+- **A final result** carries that opening in `summary`: `headline` (one line, at most 120
+  characters), `why` (at most 400), `language`, an optional one-line `technical`, and one to six
+  `blocks`. Each block names its `kind` and carries what that kind shows:
+  `{"kind": "mermaid", "mermaid": "flowchart LR…"}`,
+  `{"kind": "before_after", "rows": [{"case": …, "before": …, "after": …}]}`,
+  `{"kind": "table", "columns": […], "rows": [[…]]}`,
+  `{"kind": "image", "source": "<a PNG or JPEG in a folder of your worktree git ignores>", "alt": …}` or
+  `{"kind": "text", "text": …}`. `content` holds the report without repeating it.
+  Without it the call is refused with `summary_required`. A progress notice, or a result with
+  `nothing_to_review`, needs none. A result that also carries a `plan` has this one summary for
+  both.
+- **A plan** opens with a paragraph that says what changes, another that says why (each of at most
+  400 characters) and one of those shapes, all before its first checklist line; headings may go
+  between them. A Mermaid diagram goes in a `mermaid` code block. A plan without that opening comes
+  back to you.
+- **A plan that goes with specs** is opened by the `summary` you sent with `propose_specs`: Alondra
+  shows it first, so the plan starts after it and does not repeat it.
+
 ## The tools
 <!-- implements: task-flow/spec-decision-wait/rules-never-ask-to-record-the-wait -->
 
@@ -393,7 +430,7 @@ Pick the tool by what you need:
   the user reads the whole plan, comments on any block, and approves or requests changes; the
   requested changes reach you as a message right after. Never write a plan as a document or ask
   about it with `ask`. Write its scope as Markdown checklist lines (`- [ ] …`), one per thing you
-  will deliver: a plan without them comes back to you, and once approved they are what your final
+  will deliver, after its opening (above): a plan without them comes back to you, and once approved they are what your final
   result must mark done. The plan goes whole in the card, never as a path: the user cannot open a
   file from the app, so a Markdown file of your worktree the plan links to with a Markdown link
   (`[the design](docs/design.md)`) is added at its end. A path only mentioned in the plan, such as
@@ -589,6 +626,12 @@ card) is a delivery guarantee Alondra handles; this section is about their conte
   When a PR is merged or closed without merging Alondra tells you how many are left, and once none
   is open, with at least one merged, it asks you to clean up; a PR someone merged or closed on
   GitHub counts the same, and Alondra sees it by itself. Never merge a PR yourself.
+- <!-- implements: spec-summaries/guidance/pull-request-diagram -->
+  Put a Mermaid diagram in a PR's description when the PR changes a flow, the states of something,
+  stored data or how components connect: it shows the reviewer the new shape, with the shapes
+  above (and an `erDiagram` or `classDiagram` for stored data). Put none when it changes only
+  texts, formatting, versions or tests, or is a small fix: a sentence says it better. The diagram
+  states facts of the change, never a verdict on its risk or on whether to merge it.
 - Captures of a PR never go in the repository, only the evidence of a spec does. Keep them in a
   folder git ignores (`.scratch/captures/`) and upload them as attachments of the PR, with GitHub's
   `gh pr create` or `gh pr edit` and `--attach`, or with the provider's own upload: a link to the

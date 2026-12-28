@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 const FOLDER: &str = "/Users/ana/.alondra/files/tasks/t-refund";
 const WORKTREE: &str = "/Users/ana/work/refunds";
-const PLAN: &str = "# Refund part of an order\n\n- [ ] Refund any amount up to what is left (billing.partial/part)";
+const PLAN: &str = "# Refund part of an order\n\nThe work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Refund any amount up to what is left (billing.partial/part)";
 const PARTIAL_PATH: &str = "specs/billing/partial.feature";
 const PARTIAL: &str = "@spec:billing.partial\nFeature: Partial refunds\n  Part of an order comes back.\n\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n";
 const DECISION_PATH: &str = "docs/decisions/refund-what-is-left.md";
@@ -121,7 +121,7 @@ fn the_approved_plan_goes_to_a_file_the_packet_names() {
 #[test]
 fn the_points_of_a_plan_in_phases_that_belong_to_the_task_stay_in_the_packet() {
     let mut s = authoring("t-phase", "Refunds in phases");
-    let plan = "# Refunds in phases\n\n## Phase 1\n- [ ] Store refunds\n\n## Phase 2\n- [ ] Refund part of an order\n- [ ] Refund the shipping";
+    let plan = "# Refunds in phases\n\n## Phase 1\nThe work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Store refunds\n\n## Phase 2\n- [ ] Refund part of an order\n- [ ] Refund the shipping";
     approve(&mut s, "t-phase", plan);
     s.checklists.get_mut(&task_id("t-phase")).unwrap().items.retain(|item| item.id != "1");
     let packet = packet(&s, "t-phase", ExecutionRole::Implementer);

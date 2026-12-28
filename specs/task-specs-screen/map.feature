@@ -18,19 +18,33 @@ Feature: A task's specs are one map, from its components to its scenarios
     And its summary reads "2 components · 3 specs · 5 scenarios: 4 new, 1 changed · 1 decision · 1 diagram · 1 mockup" in English and «2 componentes · 3 specs · 5 escenarios: 4 nuevos, 1 cambiado · 1 decisión · 1 diagrama · 1 mockup» in Spanish
     And its first node is "Summary" in English and «Resumen» in Spanish
 
+  @id:summary-first @unit
+  Scenario Outline: The specs of a plan show the author's summary at the top
+    Given a plan that waits for approval in a project of <engine>, whose specs have a summary with a headline, a before and after block, a Mermaid diagram and a why
+    When its map is built
+    Then the node "Summary" holds, before its components, the headline, the table, the diagram and the why, the same text the plan's card opens with
+    And the map of a plan stored with no summary has the node "Summary" it had before
+
+    Examples:
+      | engine              |
+      | Probata             |
+      | the previous engine |
+
   @id:opens-on-the-first-change @unit
-  Scenario Outline: The map opens on the first thing that changes
+  Scenario Outline: The map opens on the summary of a plan or on the first thing that changes
     Given the map of <map>
     When it is built
     Then the selected node is <selected>, and every node above it starts open
 
     Examples:
-      | map                                                             | selected                                        |
-      | a plan whose first change in tree order is a scenario           | that scenario                                   |
-      | a plan that only adds a decision                                | that decision                                   |
-      | a delivery with a scenario not validated after a validated one  | the first scenario not validated                |
-      | a delivery with every scenario validated                        | the first scenario that changes                 |
-      | a plan that changes nothing the map draws                       | "Summary"                                       |
+      | map                                                                                       | selected                         |
+      | a plan that waits, whose specs have a summary                                             | "Summary"                        |
+      | a plan that waits, stored with no summary, whose first change in tree order is a scenario | that scenario                    |
+      | a plan that waits, stored with no summary, that only adds a decision                      | that decision                    |
+      | the approved specs of a task, whose first change in tree order is a scenario              | that scenario                    |
+      | a delivery with a scenario not validated after a validated one                            | the first scenario not validated |
+      | a delivery with every scenario validated                                                  | the first scenario that changes  |
+      | a plan that changes nothing the map draws                                                 | "Summary"                        |
 
   @id:rest-of-the-project @unit
   Scenario Outline: The components the task does not touch are listed apart

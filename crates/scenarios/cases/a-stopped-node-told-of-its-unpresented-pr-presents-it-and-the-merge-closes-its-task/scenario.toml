@@ -23,7 +23,7 @@ task = "t1"
 do = "plan"
 task = "t1"
 request = "plan"
-plan = "# Move the GitHub client behind a port\n\n- [ ] Move the GitHub client behind a port, with its adapter"
+plan = "# Move the GitHub client behind a port\n\nThe work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Move the GitHub client behind a port, with its adapter"
 
 [[step]]
 do = "rest"

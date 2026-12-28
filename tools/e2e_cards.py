@@ -1,4 +1,5 @@
 # implements: outside-world
+# implements: spec-summaries
 """Cards of every kind in a throwaway e2e sandbox, for the card end-to-end checks.
 
 `Sandbox` starts its own sandbox with the fakes (tools/e2e-sandbox.sh) in a fresh directory and
@@ -60,6 +61,10 @@ ORCHESTRATOR_CARD = {"interaction_id": "orchestrator-decide", "scope": {"kind": 
                      "recipient": {"kind": "user"}, "title": CARDS["orchestrator"], "need": CARDS["orchestrator"], "why": "A node found a loop in the memory rule.",
                      "blocking": False, "options": [{"id": "mine", "label": "I'll do it", "description": "No task is created"},
                                                     {"id": "new_task", "label": "Create a task", "description": "A node fixes it"}]}
+
+
+def summary(line):
+    return {"headline": line, "why": line, "language": LANGUAGE, "blocks": [{"kind": "text", "text": line}]}
 
 
 class Sandbox:
@@ -231,7 +236,8 @@ def seed(asker, deliverer):
     deliverer.call(
         ("present_result", {"task_id": deliverer.task, "interaction_id": "delivery", "title": CARDS["delivery"], "need": CARDS["delivery"],
                             "content": {"kind": "report", "body": "The store moved in one go."},
-                            "targets": [{"kind": "text", "text": "The store moved in one go."}], "is_final": True}),
+                            "targets": [{"kind": "text", "text": "The store moved in one go."}], "is_final": True,
+                            "summary": summary("The store moved in one go")}),
     )
     asker.permission(f"{CARDS['permission']} --dry-run")
 

@@ -78,7 +78,7 @@ fn held(s: &DomainState) -> Vec<String> {
 }
 
 fn plan(checked: bool) -> String {
-    if checked { "# Plan\n\n- [ ] Add the parser\n- [ ] Test it\n".into() } else { "# Plan\n\nAdd the parser and test it.".into() }
+    if checked { "# Plan\n\nThe work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Add the parser\n- [ ] Test it\n".into() } else { "# Plan\n\nAdd the parser and test it.".into() }
 }
 
 pub(super) fn user() -> Actor {

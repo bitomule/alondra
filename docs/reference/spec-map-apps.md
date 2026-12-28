@@ -8,9 +8,10 @@ spec wins.
 <!-- section: spec-map-apps.cards-overview explains: spec-map-apps.cards, spec-map-apps.captures -->
 
 A card about a task's specs (a plan, a final delivery, a change to approved specs, a lasting
-decision) holds no tab and no map in the apps. A plan card shows, after the plan, the count line and
-the author's summary the daemon wrote, and the button "See the specs". The other cards have the same
-button. It opens the map of that card on the node the daemon selected, the first thing that changes,
+decision) holds no tab and no map in the apps. A plan card opens with the author's summary and shows,
+after the plan, the count line the daemon wrote and the button "See the specs". The other cards have
+the same button. It opens the map of that card on the node the daemon selected, the summary of a
+plan that waits or the first thing that changes,
 with the nodes above it one step back on the iPhone and open in the sidebar on the Mac. The detail
 of a task opens the map of its specs the same way.
 

@@ -41,7 +41,7 @@ fn held(s: &DomainState) -> Vec<String> {
     replay(&"t".into(), &s.lifecycle_journal[&TaskId::from("t")]).unwrap().cards().into_iter().map(|(card, _)| card.0.clone()).collect()
 }
 fn plan(checked: bool) -> String {
-    if checked { "# Plan\n\n- [ ] Add the parser\n- [ ] Test it\n".into() } else { "# Plan\n\nAdd the parser and test it.".into() }
+    if checked { "# Plan\n\nThe work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Add the parser\n- [ ] Test it\n".into() } else { "# Plan\n\nAdd the parser and test it.".into() }
 }
 
 #[test]
@@ -173,30 +173,30 @@ fn alondras_own_tools_pass_only_from_the_alondra_plugins_server() {
         (Some("Bash"), Some(alondra_server()), false),
         (None, Some(alondra_server()), false),
     ] {
-        let decided = decision_policy(Hold::Permission, tool, origin.as_ref(), None);
+        let decided = decision_policy(Hold::Permission, tool, origin.as_ref(), None, false);
         assert_eq!(decided, allowed.then_some(DecisionRecord::Allow), "{tool:?} from {origin:?}");
     }
     for hold in [Hold::Question, Hold::Elicitation] {
-        assert_eq!(decision_policy(hold, ask, Some(&alondra_server()), None), None, "{hold:?} is always asked");
+        assert_eq!(decision_policy(hold, ask, Some(&alondra_server()), None, false), None, "{hold:?} is always asked");
     }
 }
 
 #[test]
 fn a_plan_without_its_checklist_is_denied() {
-    assert!(matches!(decision_policy(Hold::Plan, Some("ExitPlanMode"), None, Some(&plan(false))), Some(DecisionRecord::Deny { .. })));
-    assert_eq!(decision_policy(Hold::Plan, Some("ExitPlanMode"), None, Some(&plan(true))), None);
+    assert!(matches!(decision_policy(Hold::Plan, Some("ExitPlanMode"), None, Some(&plan(false)), false), Some(DecisionRecord::Deny { .. })));
+    assert_eq!(decision_policy(Hold::Plan, Some("ExitPlanMode"), None, Some(&plan(true)), false), None);
 }
 
 #[test]
 fn a_plan_that_only_mentions_a_markdown_file_it_will_create_is_put_to_the_user() {
-    let plan = "- [ ] Ship\n\nCreate `docs/new.md` later";
-    assert_eq!(decision_policy(Hold::Plan, Some("ExitPlanMode"), None, Some(plan)), None);
+    let plan = "The work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Ship\n\nCreate `docs/new.md` later";
+    assert_eq!(decision_policy(Hold::Plan, Some("ExitPlanMode"), None, Some(plan), false), None);
 }
 
 #[test]
 fn a_plan_claude_never_wrote_is_sent_back_to_be_written() {
     for unwritten in [None, Some(""), Some(" \n")] {
-        assert_eq!(decision_policy(Hold::Plan, Some("ExitPlanMode"), None, unwritten),
+        assert_eq!(decision_policy(Hold::Plan, Some("ExitPlanMode"), None, unwritten, false),
             Some(DecisionRecord::Deny { message: crate::UNWRITTEN_PLAN.into() }), "{unwritten:?}");
     }
 }

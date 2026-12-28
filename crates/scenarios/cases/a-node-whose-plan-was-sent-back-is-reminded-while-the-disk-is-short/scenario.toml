@@ -23,7 +23,7 @@ task = "t1"
 do = "plan"
 task = "t1"
 request = "plan"
-plan = "# Write the release notes\n\n- [ ] List what changed since the last release"
+plan = "# Write the release notes\n\nThe work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] List what changed since the last release"
 
 [[step]]
 do = "rest"
@@ -80,7 +80,7 @@ present = false
 do = "plan"
 task = "t1"
 request = "plan-again"
-plan = "# Write the release notes\n\n- [ ] List what changed since the last release\n- [ ] Write the plan to a file"
+plan = "# Write the release notes\n\nThe work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] List what changed since the last release\n- [ ] Write the plan to a file"
 
 [[step]]
 do = "rest"

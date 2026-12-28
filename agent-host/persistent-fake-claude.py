@@ -266,7 +266,7 @@ def background_command(message, opens_turn=True):
 ALONDRA_TOOL = 'mcp__plugin_alondra_alondra__ask'
 # Claude Code names a plugin's MCP server `plugin:<plugin>:<server>`; its tools `mcp__plugin_<plugin>_<server>__<tool>`.
 ALONDRA_SERVER = 'plugin:alondra:alondra'
-FIXTURE_PLAN = '# Fixture plan\n\n- [ ] Change the fixture\n- [ ] Test the fixture'
+FIXTURE_PLAN = '# Fixture plan\n\nThe work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Change the fixture\n- [ ] Test the fixture'
 QUESTION = dict(question='Which fixture color?', header='Color', multiSelect=False,
                 options=[dict(label='Red', description='The red fixture'), dict(label='Blue', description='The blue fixture')])
 SECOND_QUESTION = dict(question='Which fixture sizes?', header='Sizes', multiSelect=True,

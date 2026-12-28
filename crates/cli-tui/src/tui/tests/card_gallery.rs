@@ -1,4 +1,5 @@
 // implements: card-reading
+// implements: spec-summaries/captures
 //! Every Done, Problem and Permission card of the catalog the daemon keeps in
 //! `fixtures/views/card-catalog`, opened in the reader and saved as an HTML page in a dark and a
 //! light terminal: `tools/card_gallery.py` turns the pages into the gallery's sheets.
@@ -10,9 +11,12 @@ use super::*;
 const HEIGHT: u16 = 40;
 
 fn catalog(lang: &str) -> Vec<(String, ViewDocument)> {
-    let path = views_fixtures("card-catalog").join(format!("card-catalog-tui-{lang}.json"));
+    entries(&views_fixtures("card-catalog").join(format!("card-catalog-tui-{lang}.json")))
+}
+
+fn entries(path: &std::path::Path) -> Vec<(String, ViewDocument)> {
     let entries: Vec<serde_json::Value> =
-        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     entries
         .into_iter()
         .map(|entry| {
@@ -44,6 +48,25 @@ fn card_gallery() {
                 let page = themed_page(&mut reader(view.clone()), colors, HEIGHT);
                 std::fs::write(out.join(format!("{name}-{theme}-{index:02}-{card}.html")), page).unwrap();
             }
+        }
+    }
+}
+
+/// The plan, its specs and the result that open with a summary, in Spanish.
+#[test]
+#[ignore = "writes the gallery's pages: python3 tools/card_gallery.py --gallery visual-summaries tui"]
+fn summaries_gallery() {
+    let out = std::path::PathBuf::from(std::env::var("TEST_UNDECLARED_OUTPUTS_DIR").expect("run through Bazel")).join("visual-summaries");
+    std::fs::create_dir_all(&out).unwrap();
+    for (index, (name, view)) in entries(&views_fixtures("card-catalog").join("visual-summaries-tui.json")).into_iter().enumerate() {
+        for (theme, colors) in [("dark", DARK), ("light", LIGHT)] {
+            let mut app = super::screens::card_screen(view.clone(), crate::i18n::Lang::Es);
+            if spec_map::map_of(&view, None).is_some() {
+                app.open_shell(view.clone());
+            } else {
+                app.on_key(KeyEvent::from(KeyCode::Enter));
+            }
+            std::fs::write(out.join(format!("es-{theme}-{index:02}-{name}.html")), themed_page(&mut app, colors, 48)).unwrap();
         }
     }
 }

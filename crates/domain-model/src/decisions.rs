@@ -18,9 +18,10 @@ pub const UNWRITTEN_PLAN: &str = "There is no plan to review: write your plan to
 /// What Alondra decides by itself for a request, before anyone is asked; `None` puts it to the
 /// user. Nothing is allowed by default: only Alondra's own tools, served by the Alondra plugin's
 /// server as the SDK reports it, pass without a card. A plan Claude has not written, or without the
+/// opening the user reads first (the summary of its specs is that opening, `opened_by_specs`) or the
 /// checklist its delivery is held to, is denied. What nodes may never do is refused before it gets
 /// here, by the host of each provider (`agent-host/node-veto.ts`).
-pub fn decision_policy(hold: Hold, tool: Option<&str>, mcp_server: Option<&McpServerOrigin>, plan: Option<&str>) -> Option<DecisionRecord> {
+pub fn decision_policy(hold: Hold, tool: Option<&str>, mcp_server: Option<&McpServerOrigin>, plan: Option<&str>, opened_by_specs: bool) -> Option<DecisionRecord> {
     match hold {
         Hold::Permission => {
             let alondra = tool.is_some_and(|tool| tool.starts_with(alondra_core::activity::ALONDRA_TOOLS))
@@ -29,7 +30,7 @@ pub fn decision_policy(hold: Hold, tool: Option<&str>, mcp_server: Option<&McpSe
         }
         Hold::Plan => match plan.filter(|plan| !plan.trim().is_empty()) {
             None => Some(DecisionRecord::Deny { message: UNWRITTEN_PLAN.into() }),
-            Some(plan) => plan_checklist_problem(plan).map(|(_, fix)| DecisionRecord::Deny { message: fix }),
+            Some(plan) => plan_problem(plan, opened_by_specs).map(|message| DecisionRecord::Deny { message }),
         },
         Hold::Question | Hold::Elicitation => None,
     }

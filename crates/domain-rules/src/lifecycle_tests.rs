@@ -687,7 +687,7 @@ fn nodes_of_the_sdk_waiting_on_the_user_inside_their_turn_hold_no_slot_until_ans
     for id in plans {
         must(&mut s, Actor::System, Command::RecordDecisionRequest {
             task_id: id.into(), generation: 1, epoch: 1, hold: Hold::Plan, tool: Some("ExitPlanMode".into()), input: serde_json::json!({}), mcp_server: None,
-            prompt: DecisionPrompt::Card { body: "- [ ] Fix it".into(), options: Hold::Plan.options(), card: CardSpec::new(CardKind::Review, "Fix it").content(ContentKind::Plan, "- [ ] Fix it") },
+            prompt: DecisionPrompt::Card { body: "The work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Fix it".into(), options: Hold::Plan.options(), card: CardSpec::new(CardKind::Review, "Fix it").content(ContentKind::Plan, "The work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Fix it") },
         });
     }
     for id in questions {

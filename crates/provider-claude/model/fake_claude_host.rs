@@ -51,7 +51,7 @@ const SELF_WAKE_TOOLS: &[&str] = &["CronCreate", "ScheduleWakeup"];
 /// Claude's tool for Alondra's questions, served by the Alondra plugin.
 const ALONDRA_TOOL: &str = "mcp__plugin_alondra_alondra__ask";
 const ALONDRA_SERVER: &str = "plugin:alondra:alondra";
-const FIXTURE_PLAN: &str = "# Fixture plan\n\n- [ ] Change the fixture\n- [ ] Test the fixture";
+const FIXTURE_PLAN: &str = "# Fixture plan\n\nThe work below changes what happens today.\n\nThe user asked for it.\n\nNothing else changes.\n\n- [ ] Change the fixture\n- [ ] Test the fixture";
 /// What Claude Code says when the usage limit refuses a turn.
 const LIMIT_TEXT: &str = "You've hit your limit";
 /// What a small request costs, as the fake native Claude reports it.

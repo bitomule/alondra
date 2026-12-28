@@ -198,6 +198,7 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
             Step::Call { tool: "present_result".into(), arguments: json!({
                 "task_id": TASK, "interaction_id": format!("result-validation-{language}"), "is_final": true, "language": language,
                 "title": title,
+                "summary": {"headline": title, "why": body, "language": language, "blocks": [{"kind": "text", "text": body}]},
                 "content": {"kind": "report", "body": body},
                 "targets": [{"kind": "pull_request", "head": head}],
                 "checklist": [{"item": "1", "evidence": [{"kind": "scenario", "value": "billing.partial/part"}, {"kind": "scenario", "value": "billing.partial/more-than-left"}]}],
