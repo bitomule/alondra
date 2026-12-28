@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "05fa2364088cd3dad974531c0e190888",
+      "fingerprint": "876e356d9dfd13237dd339080c48f832",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/provider-claude/model/fake_claude_host.rs",
-          "digest": "fc915be5f6c45221d4f7da74f4c5909a"
+          "digest": "86d3268ef02a3edf3795e04ab9a56cf4"
         },
         {
           "role": "implementation",
@@ -63,6 +63,11 @@
         },
         {
           "role": "implementation",
+          "id": "tools/e2e-doc-review.py",
+          "digest": "4b0b689be5832137c6585fccd8ebc470"
+        },
+        {
+          "role": "implementation",
           "id": "tools/e2e-sandbox-stop.sh",
           "digest": "5d907fc8efaf9e8b06802600b223714f"
         },
@@ -73,8 +78,23 @@
         },
         {
           "role": "implementation",
+          "id": "tools/e2e_cards.py",
+          "digest": "c8cf2f2e618b5919bc958b4cf1441faa"
+        },
+        {
+          "role": "implementation",
           "id": "tools/e2e_sdk_backend.py",
           "digest": "32834e749d70367f9b256b7c10446f61"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/e2e_snooze_clock.py",
+          "digest": "31c778a34464c1b8e781eb352f0c726f"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/e2e_turn_end_wait.py",
+          "digest": "dc4baa7d200015cee2a2638d5acae3e7"
         },
         {
           "role": "implementation",
@@ -142,6 +162,11 @@
           "digest": "6e17400895e7e16b10e5203acb22d1ac"
         }
       ]
+    },
+    {
+      "fingerprint": "05fa2364088cd3dad974531c0e190888",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "886074b6dd02fa7bf2349fb6011e56a7",
