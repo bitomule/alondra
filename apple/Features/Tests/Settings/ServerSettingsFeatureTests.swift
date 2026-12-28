@@ -66,50 +66,114 @@ final class ServerSettingsFeatureTests: XCTestCase {
         return (try Fixtures.document("programs-ios"), store)
     }
 
+    /// The "Programs" view with the Codex row saying `subtitle`, and offering `button` or nothing.
+    private func programsDocument(codex subtitle: String, button: String?, version: String) throws -> ViewDocument {
+        let data = try Data(contentsOf: Fixtures.directory().appendingPathComponent("programs-ios.json"))
+        var view = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var sections = try XCTUnwrap(view["sections"] as? [[String: Any]])
+        var items = try XCTUnwrap(sections[0]["items"] as? [[String: Any]])
+        let index = try XCTUnwrap(items.firstIndex { $0["id"] as? String == "codex" })
+        var actions = try XCTUnwrap(items[index]["actions"] as? [[String: Any]])
+        actions[0]["label"] = button
+        items[index]["actions"] = button == nil ? [] : actions
+        items[index]["subtitle"] = subtitle
+        sections[0]["items"] = items
+        view["sections"] = sections
+        view["version"] = version
+        return try ContractCodec.decode(ViewDocument.self, from: JSONSerialization.data(withJSONObject: view))
+    }
+
+    private let offers = [("Update", "0.163.0 · 0.180.0 available, with GPT-9 Nova"),
+                          ("Retry", "0.163.0 · Not updated: No space")]
+
     // spec: settings-screen/programs/instant-answer [unit]
-    func testUpdateChangesTheRowAndDisablesItsButtonBeforeTheMacAnswers() async throws {
-        let gate = Gate()
-        let (document, store) = try programs(reply: {
-            await gate.wait()
-            return try Responses.applied()
-        }, after: try Fixtures.document("programs-ios"))
-        await store.send(.loaded(document))
-        let codex = try row(document, "programs", "Codex")
-        await store.send(.perform(try XCTUnwrap(codex.actions.first)))
-        await store.receive(\.actions.sending)
-        let pressed = store.state.shown(codex)
-        XCTAssertNotEqual(pressed.subtitle, codex.subtitle)
-        XCTAssertEqual(pressed.actions, [])
-        await gate.open()
-        await store.receive(\.confirmed)
-        XCTAssertEqual(store.state.shown(codex), codex, "the Mac's view has the last word")
+    func testPressingChangesTheRowAndDisablesItsButtonBeforeTheMacAnswers() async throws {
+        for (button, said) in offers {
+            let gate = Gate()
+            let offered = try programsDocument(codex: said, button: button, version: "v-offered")
+            let (_, store) = try programs(reply: {
+                await gate.wait()
+                return try Responses.applied()
+            }, after: offered)
+            await store.send(.loaded(offered))
+            let codex = try row(offered, "programs", "Codex")
+            XCTAssertEqual(codex.actions.map(\.label), [button])
+            await store.send(.perform(try XCTUnwrap(codex.actions.first)))
+            await store.receive(\.actions.sending)
+            let pressed = store.state.shown(codex)
+            XCTAssertEqual(pressed.subtitle, "Preparing the update…", button)
+            XCTAssertEqual(pressed.actions, [], button)
+            await gate.open()
+            await store.receive(\.confirmed)
+            XCTAssertEqual(store.state.shown(codex), codex, "the Mac's view has the last word")
+        }
     }
 
     // spec: settings-screen/programs/instant-answer [unit]
-    func testARefusedUpdatePutsTheRowBackAndSaysWhy() async throws {
-        let (document, store) = try programs(reply: {
-            try Fixtures.response(#"{"protocol":1,"outcome":"rejected","message":"This action is no longer available"}"#)
-        }, after: try Fixtures.document("programs-ios"))
-        await store.send(.loaded(document))
-        let codex = try row(document, "programs", "Codex")
-        await store.send(.perform(try XCTUnwrap(codex.actions.first)))
-        await store.receive(\.actions.answered)
-        await store.receive(\.actions.delegate.failed)
-        XCTAssertEqual(store.state.shown(codex), codex)
-        XCTAssertEqual(store.state.error, "This action is no longer available")
+    func testARefusedPressPutsTheRowBackAndSaysWhy() async throws {
+        for (button, said) in offers {
+            let offered = try programsDocument(codex: said, button: button, version: "v-offered")
+            let (_, store) = try programs(reply: {
+                try Fixtures.response(#"{"protocol":1,"outcome":"rejected","message":"This action is no longer available"}"#)
+            }, after: offered)
+            await store.send(.loaded(offered))
+            let codex = try row(offered, "programs", "Codex")
+            await store.send(.perform(try XCTUnwrap(codex.actions.first)))
+            await store.receive(\.actions.answered)
+            await store.receive(\.actions.delegate.failed)
+            XCTAssertEqual(store.state.shown(codex), codex, button)
+            XCTAssertEqual(codex.actions.map(\.label), [button])
+            XCTAssertEqual(store.state.error, "This action is no longer available")
+        }
     }
+
+    private enum Happens: CaseIterable { case changeAnnounced, connectionBack, screenReopened }
 
     // spec: settings-screen/programs/reading-that-fails [unit]
-    func testAReadingAfterOneThatFailedHasTheLastWord() async throws {
-        let (document, store) = try programs(reply: { try Responses.applied() }, after: try Fixtures.document("programs-ios"),
-                                             unreadable: true)
-        await store.send(.loaded(document))
-        let codex = try row(document, "programs", "Codex")
-        await store.send(.perform(try XCTUnwrap(codex.actions.first)))
-        await store.receive(\.unread)
-        XCTAssertNotEqual(store.state.shown(codex), codex)
-        await store.send(.loaded(document))
-        XCTAssertEqual(store.state.shown(codex), codex)
+    func testAReadingThatFailedIsMadeAgainWithoutAPress() async throws {
+        let offered = try programsDocument(codex: "0.163.0 · 0.180.0 available", button: "Update", version: "v-offered")
+        let newest = try programsDocument(codex: "0.180.0 · up to date", button: nil, version: "v-newest")
+        for happens in Happens.allCases {
+            let served = LockIsolated(offered)
+            let observations = LockIsolated<[AsyncThrowingStream<ViewFetch, any Error>.Continuation]>([])
+            let (reconnections, reconnect) = AsyncStream<Void>.makeStream()
+            let store = TestStore(initialState: ServerSettingsFeature.State(key: .programs)) { ServerSettingsFeature() } withDependencies: {
+                $0.uuid = .incrementing
+                $0.viewsClient.perform = { _ in try Responses.applied() }
+                $0.viewsClient.load = { _, _ in throw URLError(.timedOut) }
+                $0.viewsClient.observe = { _ in
+                    AsyncThrowingStream { continuation in
+                        observations.withValue { $0.append(continuation) }
+                        continuation.yield(.document(served.value))
+                    }
+                }
+                $0.viewsClient.reconnections = { reconnections }
+            }
+            store.exhaustivity = .off
+            await store.send(.task)
+            await store.receive(\.loaded)
+            let codex = try row(offered, "programs", "Codex")
+            await store.send(.perform(try XCTUnwrap(codex.actions.first)))
+            await store.receive(\.unread)
+            XCTAssertEqual(store.state.shown(codex).subtitle, "Preparing the update…")
+
+            served.setValue(newest)
+            switch happens {
+            case .changeAnnounced:
+                observations.value.last?.yield(.document(newest))
+            case .connectionBack:
+                observations.value.last?.finish(throwing: URLError(.networkConnectionLost))
+                reconnect.yield()
+            case .screenReopened:
+                await store.send(.stop)
+                await store.send(.task)
+            }
+            await store.receive(\.loaded)
+            let shown = try row(try XCTUnwrap(store.state.document), "programs", "Codex")
+            XCTAssertEqual(store.state.shown(shown).subtitle, "0.180.0 · up to date", "\(happens)")
+            await store.send(.stop)
+            await store.finish()
+        }
     }
 
     // spec: settings-screen/programs/only-the-row-tells-it [unit]

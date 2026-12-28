@@ -28,6 +28,8 @@ struct Mac {
     writes: usize,
     born: u64,
     panics: Option<Breaks>,
+    /// Stops the updater before it starts: it says it got there and waits to be let go.
+    before_start: Option<(mpsc::Sender<()>, mpsc::Receiver<()>)>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -78,6 +80,11 @@ impl Host for FakeHost {
         };
         let panics = self.mac().panics;
         assert!(panics != Some(Breaks::BeforeTheUpdater), "the updater's machinery broke");
+        let before_start = self.mac().before_start.take();
+        if let Some((reached, go)) = before_start {
+            reached.send(()).unwrap();
+            let _ = go.recv();
+        }
         started(4242);
         let gate = {
             let mut mac = self.mac();
@@ -632,22 +639,25 @@ async fn a_restart_neither_repeats_an_update_nor_leaves_it_hanging() {
 // spec: program-updates/installing/restart-in-the-middle [unit]
 #[tokio::test]
 async fn another_process_with_the_updaters_number_is_not_waited_for() {
-    let (fixture, service) = codex_offered(CODEX_CASK).await;
-    service.press(Program::Codex, T0);
-    let catalog = model_catalog::shipped();
-    service.update_record(|record| {
-        record.begin(Program::Codex, "0.163.0", &catalog, T0);
-        record.updater_started(Program::Codex, 4242, Some(1));
-    });
-    {
-        let mut mac = fixture.host.mac();
-        mac.alive.insert(4242);
-        mac.born = 2;
+    for (answers, said) in [("0.163.0", "0.163.0 · The update was cut off"), ("0.180.0", "Updated from 0.163.0 to 0.180.0")] {
+        let (fixture, service) = codex_offered(CODEX_CASK).await;
+        service.press(Program::Codex, T0);
+        let catalog = model_catalog::shipped();
+        service.update_record(|record| {
+            record.begin(Program::Codex, "0.163.0", &catalog, T0);
+            record.updater_started(Program::Codex, 4242, Some(1));
+        });
+        {
+            let mut mac = fixture.host.mac();
+            mac.alive.insert(4242);
+            mac.born = 2;
+        }
+        fixture.host.set_version(Program::Codex, Some(answers));
+        let service = fixture.service();
+        service.recover();
+        settled(&service, Program::Codex).await;
+        assert_eq!(row(&service, Program::Codex, Lang::En).text, said);
     }
-    let service = fixture.service();
-    service.recover();
-    settled(&service, Program::Codex).await;
-    assert_eq!(row(&service, Program::Codex, Lang::En).text, "0.163.0 · The update was cut off");
 }
 
 // spec: program-updates/installing/fails-inside-alondra [unit]
@@ -746,11 +756,17 @@ async fn each_step_of_an_update_is_announced_and_told_only_in_its_row() {
         assert_eq!(screen_row(&shown, "codex").subtitle.as_deref(), Some(said));
         assert_eq!(notices(&shown), outside, "{said}");
     };
+    let (reached, at_start) = mpsc::channel();
+    let (start, go) = mpsc::channel();
+    fixture.host.mac().before_start = Some((reached, go));
     service.press(Program::Codex, T0);
     step("Preparing the update…");
     service.advance(T0).await;
+    at_start.recv().unwrap();
+    changes.borrow_and_update();
+    start.send(()).unwrap();
     fixture.started.recv().await.unwrap();
-    assert!(changes.has_changed().unwrap());
+    assert!(changes.has_changed().unwrap(), "the start of the updater is announced");
     changes.borrow_and_update();
     step("Updating…");
     release.send(()).unwrap();

@@ -172,6 +172,7 @@ fn a_replacing_update_holds_turns_until_it_ends_and_is_never_queued_twice() {
     assert_eq!(record.next(Program::Codex, 0, false), Next::Start);
     assert_eq!(record.begin(Program::Codex, "0.163.0", &empty(), 3), Begin::Start);
     assert!(record.launch(Program::Codex));
+    assert!(!record.launch(Program::Codex), "a second watcher of the same update runs nothing");
     assert!(!record.cancel(Program::Codex), "once it has begun there is no Cancel");
     assert_eq!(record.begin(Program::Codex, "0.163.0", &empty(), 4), Begin::NotNow);
     let ended = record.finished(Program::Codex, &Ran::Succeeded, Some("0.180.1"), 5).unwrap();

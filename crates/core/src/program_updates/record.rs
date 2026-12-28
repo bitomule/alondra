@@ -381,9 +381,10 @@ impl Record {
         }
     }
 
-    /// The updater is about to start; false when the update was cancelled meanwhile.
+    /// The updater is about to start; false when the update was cancelled meanwhile or another
+    /// watcher already launched it.
     pub fn launch(&mut self, program: Program) -> bool {
-        let update = self.entry(program).under_way.as_mut().filter(|update| update.step == Step::Installing);
+        let update = self.entry(program).under_way.as_mut().filter(|update| update.step == Step::Installing && !update.launched);
         let going = update.is_some();
         if let Some(update) = update {
             update.launched = true;
