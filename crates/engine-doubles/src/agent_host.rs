@@ -1054,8 +1054,8 @@ mod tests {
 
     #[test]
     fn a_host_takes_the_first_stop_and_ignores_the_ones_that_follow() {
-        #[derive(Default)]
-        struct Heard(Mutex<Vec<Stop>>);
+        #[derive(Clone, Default)]
+        struct Heard(Arc<Mutex<Vec<Stop>>>);
         impl Serve for Heard {
             fn connect(&self, host: &Served, stream: UnixStream) {
                 host.hold(stream);
@@ -1066,7 +1066,7 @@ mod tests {
         }
         let fixture = Fixture::new();
         let state = private(&fixture.0);
-        let heard = Arc::new(Heard::default());
+        let heard = Heard::default();
         let hosts = InProcessHosts::default();
         hosts.set_serve(heard.clone());
         let host = launch(&hosts, &fixture, &state);

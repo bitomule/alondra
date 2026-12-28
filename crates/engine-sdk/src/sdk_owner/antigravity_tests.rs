@@ -50,6 +50,8 @@ fn turns_started(slice: &Slice) -> usize {
     slice.domain.read().state().lifecycle_journal[&TaskId::from(TASK)].iter().filter(|record| matches!(record, LifecycleRecord::TurnStarted { .. })).count()
 }
 
+const NODE_GUIDE: &str = include_str!("../../../../plugin/skills/alondra/SKILL.md");
+
 // spec: antigravity/nodes/turn-through-host-and-agy [unit]
 #[test]
 fn a_node_on_the_default_google_account_runs_its_turn_through_the_host() {
@@ -64,7 +66,7 @@ fn a_node_on_the_default_google_account_runs_its_turn_through_the_host() {
     assert_eq!(started["access"], "google");
     assert!(started["gemini_home"].is_null(), "the default account is agy's own");
     let opened = &slice.model.sessions()[0];
-    assert!(opened["instructions"].as_str().is_some_and(|text| text.contains("Alondra task node")), "the node's instructions open the session: {opened}");
+    assert!(opened["instructions"].as_str().is_some_and(|text| text.contains(NODE_GUIDE.trim())), "the node's instructions open the session: {opened}");
     assert_eq!(opened["mcp_servers"][0]["name"], "alondra", "the node reaches Alondra through its MCP server");
     assert_eq!(opened["thinking_level"], "high", "the task's effort is the session's thinking level");
     let prompts = slice.model.prompts();
@@ -255,7 +257,7 @@ fn a_session_agy_forgot_starts_with_the_handoff(event: Forgotten) {
     assert_eq!(sessions[1]["resumed"], false, "and opened a new one when agy refused it");
     let first = slice.model.prompts()[1].clone();
     let at = |part: &str| first.find(part).unwrap_or_else(|| panic!("the new session's first prompt lacks {part:?}: {first}"));
-    let (instructions, handoff, input) = (at("You are an Alondra task node"), at("Alondra task context"), at("Your turn ended without a result"));
+    let (instructions, handoff, input) = (at(NODE_GUIDE.trim()), at("Alondra task context"), at("Your turn ended without a result"));
     assert!(instructions < handoff && handoff < input, "instructions, handoff and input go in that order: {first}");
     assert!(first[handoff..input].contains(ANSWER), "the handoff carries what the node answered before: {first}");
     let records = task_folder(&slice).join("task-records.md");
