@@ -6,9 +6,13 @@ public struct CodeColourKey: Hashable, Sendable {
     public let language: String
     public let dark: Bool
 
-    /// Nil when there is nothing to colour: no code, or a fence that names no language.
+    // implements: card-reading/huge-content/code-over-50-kb-is-drawn-in-one-colour
+    /// Colouring more than this holds the main thread for longer than a person overlooks.
+    public static let colouredBytes = 50_000
+
+    /// Nil when there is nothing to colour: no code, too much of it, or a fence that names no language.
     public init?(code: String, fence: String?, dark: Bool) {
-        guard !code.allSatisfy(\.isWhitespace), let language = Self.language(fence: fence) else { return nil }
+        guard code.utf8.count <= Self.colouredBytes, !code.allSatisfy(\.isWhitespace), let language = Self.language(fence: fence) else { return nil }
         self.code = code
         self.language = language
         self.dark = dark
