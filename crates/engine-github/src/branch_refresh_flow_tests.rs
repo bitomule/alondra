@@ -2,7 +2,7 @@
 //! by the merge loop: recorded before it is pushed, carried to the pushed head, merged without
 //! asking again when nothing expired, handed back as exactly that list when something did.
 use crate::domain_merges::tests::{HEAD, Home, accept, accepted, command, feedback, now, presented, problems, told, user};
-use crate::domain_merges::{Checks, FakeGithub, MergeState, Merger};
+use crate::domain_merges::{Checks, FakeGithub, MergeState, Merger, fake_key};
 use crate::domain_runtime::DomainRuntime;
 use alondra_domain_model::*;
 use alondra_engine_doubles::branch_refresh::ScriptedRefresher;
@@ -721,6 +721,7 @@ fn train(tag: &str, top: u64) -> (Home, Arc<DomainRuntime>, Arc<FakeGithub>, Arc
             targets.push(DeliveryTarget::PullRequest { pr_id, head: head.clone() });
         }
         github.open(number, &head, Checks::Passed);
+        read_branch(&domain, number, &format!("b{number}"));
         if let Some(Ok(status)) = github.statuses.lock().unwrap().get_mut(&number) {
             status.head_ref = format!("b{number}");
             status.base = if number == 7 { "main".into() } else { format!("b{}", number - 1) };
@@ -732,6 +733,15 @@ fn train(tag: &str, top: u64) -> (Home, Arc<DomainRuntime>, Arc<FakeGithub>, Arc
         card: CardSpec::delivery("Review the change", &[], true),
     });
     (home, domain, github, git, targets)
+}
+
+/// Alondra read pull request `number` of the train on GitHub, which tells the branch it comes from.
+fn read_branch(domain: &DomainRuntime, number: u64, branch: &str) {
+    let pr_id = if number == 7 { PrId::from("pr") } else { PrId(format!("pr{number}")) };
+    command(domain, Actor::System, &format!("branch-{number}"), Command::ObservePrAddress { pr_id,
+        read: alondra_domain_model::PrRead::Address { repository: "owner/repo".into() }, read_started_at: 2_000,
+        verdict: alondra_domain_model::PrAddressVerdict::Confirmed { key: fake_key(number), locator: alondra_domain_model::ProviderLocator(format!("PR_{number}")),
+            current_repository: "owner/repo".into(), branch: Some(branch.into()) } });
 }
 
 // spec: branch-update/stacked-pr/long-train-one-push-each [unit]
@@ -775,4 +785,37 @@ async fn a_stacked_pull_request_the_user_has_not_decided_on_is_replayed_and_stay
     assert!(targets.contains(&DeliveryTarget::PullRequest { pr_id: "pr8".into(), head: pr.head.clone() }), "{targets:?}");
     assert!(acceptance.is_none() && github.merged.lock().unwrap().is_empty());
     assert!(feedback_of(&domain, "d-train").is_empty());
+}
+
+#[tokio::test]
+async fn a_pull_request_into_another_branch_the_user_has_not_decided_on_keeps_its_base_when_a_sibling_merges() {
+    for plan in [Planned::NotStacked, builds_pushed()] {
+        let (_home, domain, github) = presented("undecided-release", false);
+        targets(&domain, "pr", "release");
+        if let Some(Ok(status)) = github.statuses.lock().unwrap().get_mut(&7) {
+            status.base = "release".into();
+        }
+        merged_sibling(&domain, "parser");
+        let git = Arc::new(ScriptedRefresher::default());
+        domain.ports().provide::<dyn SpecWorktrees>(Arc::new(OwnWorktree::default()));
+        domain.ports().provide::<dyn BranchRefresher>(git.clone());
+        git.plans(plan.clone());
+        now().merge_due(&*domain, &github).await.unwrap();
+        assert!(github.retargets.lock().unwrap().is_empty(), "{plan:?}");
+        assert!(git.publications().is_empty(), "{plan:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_pull_request_the_user_has_not_decided_on_waits_for_the_one_it_is_built_on_to_merge() {
+    let (_home, domain, github, git, _) = train("undecided-chain", 9);
+    command(&domain, Actor::System, "bottom-merged", Command::ObservePrState {
+        pr_id: "pr".into(), head: HEAD.into(), base: "main".into(), state: PrState::Merged, merged_head: Some(HEAD.into()),
+    });
+    if let Some(Ok(status)) = github.statuses.lock().unwrap().get_mut(&7) {
+        status.state = PrState::Merged;
+    }
+    now().merge_due(&*domain, &*github).await.unwrap();
+    assert_eq!(*git.pushed.lock().unwrap(), [8]);
+    assert_eq!(*github.retargets.lock().unwrap(), [(8, "main".to_owned())], "9 is built on 8, which is still open");
 }
