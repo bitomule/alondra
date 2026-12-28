@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "720e569c3da86430070039a64671a7ab",
+      "fingerprint": "cfd31b37ec3f0c1249ab5722295484ed",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -222,6 +222,11 @@
           "digest": "f7d8b47c3017281f87a271d676faab65"
         },
         {
+          "role": "implementation",
+          "id": "docs/architecture/worktree-volume-measurements.md#Worktree volume measurements > Sharing files with another worktree",
+          "digest": "50aa3e7db36a961029d2e288e15a6880"
+        },
+        {
           "role": "meaning",
           "id": "rule",
           "digest": "663ac81a4293a3d40a0c7c22636211a8"
@@ -242,6 +247,11 @@
           "digest": "206f36fa631f60239377e5331ac06255"
         }
       ]
+    },
+    {
+      "fingerprint": "720e569c3da86430070039a64671a7ab",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
