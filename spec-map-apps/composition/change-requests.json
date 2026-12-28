@@ -2,79 +2,79 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6996957061a7b3c5a0f7ea30b41c9381",
+      "fingerprint": "f57608ae676c2b9a4da424756b2e9063",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "spec-map-apps/change-requests/answered-card",
-          "digest": "ca282b13b259597a4c399431f759e915a9ba64d1c898e4bc0692be7d1ba972ff"
+          "digest": "60acd834a954a1e9cf77227891f2a5587daef9bf7473a305a4cdde07f2daac70"
         },
         {
           "role": "child",
           "id": "spec-map-apps/change-requests/bar-counts",
-          "digest": "2e2322ec2350252e614603e374590a40a6204623d715919a67928a7f026e649a"
+          "digest": "bd970613c0ad400c3a6090bb2135a7bd0fbe0243e5687592d31882ada24031c7"
         },
         {
           "role": "child",
           "id": "spec-map-apps/change-requests/card-and-map-agree",
-          "digest": "c563be73f41a6db1da7b58d10c8bd8afecb294239ca8166a0f50828a88488df2"
+          "digest": "b516d52af5fa20b019dce53ddddba258f96791154a78b366473ab8a385260762"
         },
         {
           "role": "child",
           "id": "spec-map-apps/change-requests/element-gone",
-          "digest": "0c1964dd64cd44d9701e3195ca501c4cea4a2bcb7a682592800cef0149713913"
+          "digest": "5cda6b34bba4b8bc40ffb04d2dc35b593c1a7f6ea5a7579e04ca51cd73ad8abd"
         },
         {
           "role": "child",
           "id": "spec-map-apps/change-requests/kept-by-alondra",
-          "digest": "0ad45033eefd113f9903ed983359c3d885cba2e02abd9d8338e5cb5e5ab9fefe"
+          "digest": "88cc72b921893ce4e90d2db14fc207b5f20b56708d6e738b3a31466ebef21f5d"
         },
         {
           "role": "child",
           "id": "spec-map-apps/change-requests/map-not-read",
-          "digest": "2234680a1dd3fa61f39936991aaaad9b4e5163b14e9a60d3d25b9eae39266bc0"
+          "digest": "b4af9f678dc9bfd307530bcabb20bd78e1dccfb895be7e57e084cc814adb45ed"
         },
         {
           "role": "child",
           "id": "spec-map-apps/change-requests/no-key-on-the-iphone",
-          "digest": "717c34907093668c17321edaafd1687fde0586056f9fbef0518ff313a3dac866"
+          "digest": "1b76f00a7e4ac6181d28878a2ef18fb1170347a3f533af6c95a0979704820609"
         },
         {
           "role": "child",
           "id": "spec-map-apps/change-requests/refused-request-stays",
-          "digest": "30beeac4904d21cf1110e8a92f57b3c51fec20dac9fd2017e5ea2b46ff706a67"
+          "digest": "725144f6ec665aa802458c48f86bc40be80b0b8b824e03129df0f1e4fe3f0754"
         },
         {
           "role": "child",
           "id": "spec-map-apps/change-requests/request-from-a-node",
-          "digest": "02c0ea22b969c1343b927526e12598c5a045581feaea6fcfa001e92983947c4f"
+          "digest": "02933e5df30f38240107db083befec6f75b59b95d00d8c825b470efa33f25d76"
         },
         {
           "role": "child",
           "id": "spec-map-apps/change-requests/request-from-a-passage",
-          "digest": "cc3d58a25baae054730ba9e1f779ba796c46c9192f051763bc7847adb6323897"
+          "digest": "5fc1762929bbf42ef15bcf7b1c4170849006ad15e5eea5bc1e37e556d4462153"
         },
         {
           "role": "child",
           "id": "spec-map-apps/change-requests/review-list",
-          "digest": "bfad9b3612644f237840e411c1fa649b964b16de1b6920291c0a7ec463baaea9"
+          "digest": "ad856f68ee655622d8120797c49b5c63840edfc8dfa93e174aefb1fa1864f1ba"
         },
         {
           "role": "child",
           "id": "spec-map-apps/change-requests/send-asks-first",
-          "digest": "5d7b5a0ca6600a66b6f0e3f685f390d3515385284bd8e2d1120553dd26e2a11a"
+          "digest": "0440d94b9fc5ce0c4163cc8c4f489e1f53cccbd6872f8780b4e824476e30ffa6"
         },
         {
           "role": "child",
           "id": "spec-map-apps/change-requests/taking-as-good-asks-first",
-          "digest": "d293e7d71c178ce4b1afd8280254b1a2d96ed914a4d014c96d6b207decdafcb1"
+          "digest": "26e6e28ff36acb419a440daa0de610fa0913a9ce920f65e85ec755b0fd976a06"
         },
         {
           "role": "child",
           "id": "spec-map-apps/change-requests/unconfirmed-request-goes-first",
-          "digest": "653efed1b25dd3c59706ab21e015bf0a59aa3a50b0f7ed3117ea2399c901630e"
+          "digest": "4ed3587472adc6b8d7c57122082b303ac1042abaa7462f006f3075589335fee4"
         },
         {
           "role": "parent",
@@ -82,6 +82,11 @@
           "digest": "253d68bc26ce40c3549f9b126fe1b256549cdccc84447e705296eff35b31ed8a"
         }
       ]
+    },
+    {
+      "fingerprint": "6996957061a7b3c5a0f7ea30b41c9381",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "cf12b40188a44eb9f93f06e08652097d",
