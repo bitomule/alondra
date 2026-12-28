@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "7bc5be4943f0cb803619cd2303b2cf95",
+      "fingerprint": "45f1819eb72960c63f1aefb95d12c287",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "apple/Contract/Sources/ViewModels.swift",
-          "digest": "e42e54e18900b46091539fe2e16c3389"
+          "digest": "779902cad53c5b4f806e96e34c639cd2"
         },
         {
           "role": "implementation",
@@ -99,7 +99,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/live.rs",
-          "digest": "67cdbd59f20ef2c820849b357e36c8bd"
+          "digest": "0ac9da9ecda036d0f2b93c603be88967"
         },
         {
           "role": "implementation",
@@ -219,12 +219,12 @@
         {
           "role": "implementation",
           "id": "crates/scenarios/src/format.rs",
-          "digest": "373ede83e2a5a8592ed0feb1904186a0"
+          "digest": "de53da9d1a771b16ae90bace118102d9"
         },
         {
           "role": "implementation",
           "id": "crates/scenarios/src/runner.rs",
-          "digest": "85eb3a216302005798887e4524ef147d"
+          "digest": "9c1a0a41ed9a4946193a0dd62f22eca2"
         },
         {
           "role": "implementation",
@@ -239,7 +239,7 @@
         {
           "role": "implementation",
           "id": "crates/view-model/src/live.rs",
-          "digest": "30cab98ba03ace9a347e12d038bf7e84"
+          "digest": "5522c6269b78ca98ae6843a6bc3f4973"
         },
         {
           "role": "implementation",
@@ -267,6 +267,11 @@
           "digest": "7569414821b1631d5c8d68191cbca0af"
         }
       ]
+    },
+    {
+      "fingerprint": "7bc5be4943f0cb803619cd2303b2cf95",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "543c49620911d6ebceaadd4732046800",
@@ -575,11 +580,6 @@
     },
     {
       "fingerprint": "614fee43080a63fefa847f2e11fc477b",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "d17d12881d7bf81c7b6460d1aa4bd115",
       "verdict": "met",
       "evidence": []
     }

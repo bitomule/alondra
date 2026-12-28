@@ -1,0 +1,82 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "3bf8b86badf94d702bbc235f2cfd16d2",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/Settings/ProgramsScreen.swift",
+          "digest": "25d3c9695777e5a910da2541442de330"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Sources/Settings/ServerSettingsFeature.swift",
+          "digest": "95eca31974fd70bc87725e8c0b091907"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Testing/Snapshots/Tests/ProgramsSnapshotTests.swift",
+          "digest": "47f3d316831b60e014b654dd7f52dc14"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/mcp_servers.rs",
+          "digest": "039d3b66a9fb8d7dcc428c92538ec06e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/view-model/src/programs.rs",
+          "digest": "ed8ac9621e9ded49577c8c7d04520269"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/model_controls.rs",
+          "digest": "fddf741412a9fd2befc73bb377da2f4c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/programs.rs",
+          "digest": "b8ad1217e01f16a7c21b3fb71b289ab2"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/programs_tests.rs",
+          "digest": "f1437fdd733bc8b3c0127e951390ad2e"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "d722622ad50e0c733f24579a626b17ad"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "apple/Features/Tests/Settings/ServerSettingsFeatureTests.swift",
+          "digest": "b33203d4b0f1eee63f99f3170a43765e"
+        },
+        {
+          "role": "test",
+          "id": "crates/cli-tui/src/tui/tests/settings_screen.rs",
+          "digest": "04aab316b6b4feafc2aa448b8c1d964b"
+        },
+        {
+          "role": "test",
+          "id": "crates/daemon-server/src/program_updates_tests.rs",
+          "digest": "2a34e0e80735e2d9f1e6fc6fd41a8d92"
+        }
+      ]
+    }
+  ]
+}
