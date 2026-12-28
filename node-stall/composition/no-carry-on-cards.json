@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "ec39a0546f2f8c50b73121c1eaaf4e77",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "node-stall/no-carry-on-cards/after-merge-session-goes-to-the-orchestrator",
+          "digest": "f7a6afc99e4fe9dfcab2477d1c206d6e0a9bc6570c506b14d14a1bc9829415d6"
+        },
+        {
+          "role": "child",
+          "id": "node-stall/no-carry-on-cards/cancelled-decision-goes-on",
+          "digest": "34eaacfc6590eaa86aff993eb9e06a3f62f6a32e291ad7deea4427cb421ac88f"
+        },
+        {
+          "role": "child",
+          "id": "node-stall/no-carry-on-cards/failed-turn-wakes-the-node",
+          "digest": "3a49f9b95139a6a2dfdad1e8cff82c67f587781a4b020445525cad50235232c9"
+        },
+        {
+          "role": "child",
+          "id": "node-stall/no-carry-on-cards/failed-turns-past-the-wakes-go-to-the-orchestrator",
+          "digest": "44081045e8430a2d77344304411ef1cf5e84abd40362e3415c5b5a348c6b5c88"
+        },
+        {
+          "role": "child",
+          "id": "node-stall/no-carry-on-cards/no-history-asks-only-to-go-on",
+          "digest": "9e8aadfa8036e3ec61a1084d16269ade090e2de57eaa74379eabab39fb2871f7"
+        },
+        {
+          "role": "child",
+          "id": "node-stall/no-carry-on-cards/service-restart-resumes",
+          "digest": "266cdc104f592e5d233e0be2f8240877b81fecdcd38621818948ea429647d1be"
+        },
+        {
+          "role": "child",
+          "id": "node-stall/no-carry-on-cards/session-keeps-closing-goes-to-the-orchestrator",
+          "digest": "3e4c24e2068611e134c997182e127ffe257f7ab9b72625c1358bca4e425ca89a"
+        },
+        {
+          "role": "child",
+          "id": "node-stall/no-carry-on-cards/stored-card-still-answers",
+          "digest": "f8b0cf7f05bc65eef5c59c7917ed6a60a03e51bfcb6f16bbed74bfff56dec404"
+        },
+        {
+          "role": "child",
+          "id": "node-stall/no-carry-on-cards/unresumable-session-goes-to-the-orchestrator",
+          "digest": "64f3c447b213398185d7c665ccaea056f2d31cff1a3137971fcaf782e813d345"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
