@@ -807,7 +807,7 @@ impl App {
             screen.press(&row, &action);
         }
         // A program's row already says what became of the press.
-        let told_in_row = action.id.as_deref().is_some_and(|id| id.starts_with("program"));
+        let told_in_row = action.id.starts_with("program");
         let flow = self.press_card_action(action, None, &Key(row), epoch);
         if !told_in_row && self.optimistic.unconfirmed_count() > sending && self.flash.as_ref().map(|flash| flash.at) == flashed {
             self.pending(format!("{label}…"));
