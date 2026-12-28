@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "49f9692de8ba3c0e9d3dcd17f1870896",
+      "fingerprint": "66c9f8383675cf310683b71623415773",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/alondrad/src/lib.rs",
-          "digest": "a0dd5f5dc99129ada5235d240e528319"
+          "digest": "b88471faf64c7ee814743fbfd6a8f0c7"
         },
         {
           "role": "implementation",
@@ -84,7 +84,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/lib.rs",
-          "digest": "af2489be968ba822647bcf7513f00032"
+          "digest": "f84545bd96b24351a59120730b3c24a5"
         },
         {
           "role": "implementation",
@@ -104,12 +104,12 @@
         {
           "role": "implementation",
           "id": "crates/engine-orchestrator/src/orchestrator_codex.rs",
-          "digest": "a00854d95fda14838f98a0ca14c5d41c"
+          "digest": "fa5f3ab558cd9ec31a9704d818a9f2ac"
         },
         {
           "role": "implementation",
           "id": "crates/engine-orchestrator/src/orchestrator_sdk.rs",
-          "digest": "4e9f5d6c26d756ee0a85e2583eded460"
+          "digest": "1138c7a8651124fdd826f8092bf31ce5"
         },
         {
           "role": "implementation",
@@ -139,7 +139,7 @@
         {
           "role": "implementation",
           "id": "crates/provider-claude/src/host_cases/orchestrator_tests.rs",
-          "digest": "dc3056f7aa0e6c9227c7e306be41a2a8"
+          "digest": "e2593fce1f3572fa4d754d27c930d412"
         },
         {
           "role": "implementation",
@@ -169,7 +169,7 @@
         {
           "role": "implementation",
           "id": "crates/provider-codex/src/host_cases_tests.rs",
-          "digest": "fef29a4233b820a89534e4e636ca7542"
+          "digest": "794aa08c2908859b7bda352195532f21"
         },
         {
           "role": "implementation",
@@ -237,6 +237,11 @@
           "digest": "5be0d13bf7d009fc7a46b08428742313"
         }
       ]
+    },
+    {
+      "fingerprint": "49f9692de8ba3c0e9d3dcd17f1870896",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "2fc0c11f06b0073eee96566ae35d7fff",
@@ -545,11 +550,6 @@
     },
     {
       "fingerprint": "9d5ddd454e7ef2f7aca51f1190026b03",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "219283f86aa3531d6b8989fd7a7680f9",
       "verdict": "met",
       "evidence": []
     }

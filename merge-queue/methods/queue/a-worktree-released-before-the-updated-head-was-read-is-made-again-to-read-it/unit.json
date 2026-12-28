@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f19e631647c8c9d6dffc063af501c644",
+      "fingerprint": "16d70afcd720b6dee1d4cebb682bc3a6",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-github/src/domain_merges.rs",
-          "digest": "796d0f4abfeb79d52f1098d5db6fe9e4"
+          "digest": "73a9b66ff469ead084022c5aa3d879f4"
         },
         {
           "role": "implementation",
@@ -39,7 +39,7 @@
         {
           "role": "implementation",
           "id": "crates/system/src/probata_reading.rs",
-          "digest": "13d5b0ed7fd9d1adbb4e54288dc803cb"
+          "digest": "3cb0513c35de46e082221b7ef04e8456"
         },
         {
           "role": "implementation",
@@ -77,6 +77,11 @@
           "digest": "075cf8517a7d69d44e7db5cdd2a7edaa"
         }
       ]
+    },
+    {
+      "fingerprint": "f19e631647c8c9d6dffc063af501c644",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "89eba85929e7b90af58c546a937a9d43",
