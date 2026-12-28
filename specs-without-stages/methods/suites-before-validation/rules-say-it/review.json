@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "b6ca71ba313dee4d696d5ef95884eead",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "code",
+          "id": "crates/scenarios/cases/a-task-without-stages-proposes-its-specs-on-its-plan-and-validates-them-itself/scenario.toml",
+          "digest": "825d60c820431765101e44c867b6d4d1"
+        },
+        {
+          "role": "code",
+          "id": "plugin/evals/spec-implementer-hands-over-ready-work/prompt.md#implements: specs-without-stages/suites-before-validation/rules-say-it",
+          "digest": "67a587fb36a2368d2ed6d66aa592a7de"
+        },
+        {
+          "role": "code",
+          "id": "plugin/skills/alondra/SKILL.md#Alondra > One task at a time",
+          "digest": "a19abf62bc41104308ad223b7424c5a0"
+        },
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "9bdcb5df4355c88ceff7a2beec9fff26"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "7613997fdacef768160701fd33f257cf"
+        },
+        {
+          "role": "method",
+          "id": "review",
+          "digest": "acac82d068cfb51b3e6329a315acdc1d"
+        }
+      ]
+    }
+  ]
+}
