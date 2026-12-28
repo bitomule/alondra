@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "cc362a13549572da5bc8bae28e139330",
+      "fingerprint": "6aa5f17cb5319ed6da448d3579e9aa3e",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "child",
           "id": "stage-handover/repeated-failure/suites-before-asking",
-          "digest": "0a0a3babab5ab5d101ce6dc6d84e9dab33183b1accd125d24807ce45d31e0c5d"
+          "digest": "2b343c24a1b59e491a97e1af9ee9ef9adaf6037b3da563776a4ee1764c866097"
         },
         {
           "role": "parent",
@@ -27,6 +27,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "cc362a13549572da5bc8bae28e139330",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "bfddd3e8ddc00b0a97e3630bb4b9255d",
