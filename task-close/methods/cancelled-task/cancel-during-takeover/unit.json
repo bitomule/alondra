@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "38f92621386ce6c0d7981b39721cec2d",
+      "fingerprint": "5877f7e069f97852841f2b49c1690347",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/checks.rs",
-          "digest": "4a10b9679fc94b4480f910f4f90517b6"
+          "digest": "c2a530e741e33b4d7c287d2f200963aa"
         },
         {
           "role": "implementation",
@@ -54,12 +54,12 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/open_pr_close_tests.rs",
-          "digest": "b6c1b3e3f4ea85744fc774b3b4ce21d7"
+          "digest": "8d193dca0f9aff9dd96b9d3c17773a41"
         },
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules.rs",
-          "digest": "27126bc914d115c5f97bcfc6d4de88cc"
+          "digest": "036cb44b437831be861824f5c4e83c40"
         },
         {
           "role": "implementation",
@@ -194,7 +194,7 @@
         {
           "role": "implementation",
           "id": "tools/sandbox/src/journey/sdk/workers.rs",
-          "digest": "11ba2e90d712f774f01a19f1215fc406"
+          "digest": "bfbd5049d70e62f023903a083bd9abbf"
         },
         {
           "role": "meaning",
@@ -217,6 +217,11 @@
           "digest": "564cc7bcd6965d7fb3af30aaaca88156"
         }
       ]
+    },
+    {
+      "fingerprint": "38f92621386ce6c0d7981b39721cec2d",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "22227ce0d151e83a7d7dc49133e8bdbc",
@@ -525,11 +530,6 @@
     },
     {
       "fingerprint": "fc2f13f5a47d10359a9d526ba959c529",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "99df174e41aab3c0eb976faccbc1fa68",
       "verdict": "met",
       "evidence": []
     }
