@@ -146,12 +146,6 @@ impl ClaudeEdge {
         self.1.lock().unwrap_or_else(std::sync::PoisonError::into_inner).io_timeout_seconds.unwrap_or(IO_TIMEOUT_SECONDS)
     }
 
-    /// Whether the daemon committed what every host said, the hosts of its tasks and those of the
-    /// orchestrator's batches.
-    pub fn committed(&self) -> bool {
-        self.0.committed() && self.4.committed()
-    }
-
     pub fn trouble(&self) -> Option<Trouble> {
         self.0.trouble().or_else(|| self.4.trouble())
     }
