@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a9fdd6fc30611ce2c5f4aa7d1de94e8a",
-      "verdict": "met",
+      "fingerprint": "88a9712bf532b5aff7bf2a72bed59fe0",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/push_gate.rs",
-          "digest": "5fda783a30e71ca5bf9a4d25ab87d493"
+          "digest": "2b5d67e014c6bf99063ec271e2fda3c2"
         },
         {
           "role": "implementation",
@@ -69,14 +69,19 @@
         {
           "role": "test",
           "id": "crates/engine-github/src/branch_refresh_flow_tests.rs",
-          "digest": "71df017366162796eb2f6daba65bbd4f"
+          "digest": "3690318139c368deda6c37ab0ce63caf"
         },
         {
           "role": "test",
           "id": "crates/scenarios/cases/a-delivered-pull-request-awaiting-review-stays-as-is/scenario.toml",
-          "digest": "8c366270f54e38f58c5af56097d69393"
+          "digest": "7655c29619147c15a4edf51ede514d1d"
         }
       ]
+    },
+    {
+      "fingerprint": "a9fdd6fc30611ce2c5f4aa7d1de94e8a",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "43e714f6f2e3a3ae6c6f5a54f7fdf863",
