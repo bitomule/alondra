@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "95d9a88ea8e5f445ba7b00dbb05afc89",
+      "fingerprint": "228f3d82620d92de1c8a5510c9993638",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -49,7 +49,7 @@
         {
           "role": "child",
           "id": "program-updates/automatic/tried-once",
-          "digest": "28b011fa39a36386d7fa0b057ef602406b3b48585b3bccf13ea2ba474ba3e6b7"
+          "digest": "32290c3b7f12853ab36b0ce92ec4a04ffc3ca6e28b2d518d73ee6a4faa2d21cc"
         },
         {
           "role": "parent",
@@ -57,6 +57,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "95d9a88ea8e5f445ba7b00dbb05afc89",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
