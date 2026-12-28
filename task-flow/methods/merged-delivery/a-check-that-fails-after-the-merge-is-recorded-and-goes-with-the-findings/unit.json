@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "2e099d882e7928bd0f5d86a977d8ee52",
-      "verdict": "unmet",
+      "fingerprint": "917479bc15dea6cb8ed424fb100d7e46",
+      "verdict": "met",
       "evidence": [],
       "inputs": [
         {
@@ -559,9 +559,14 @@
         {
           "role": "test",
           "id": "crates/scenarios/cases/what-merged-work-lacks-goes-to-a-new-implementer-without-a-card/scenario.toml",
-          "digest": "8f6cb44b3bed69058b61095a7f7a22a6"
+          "digest": "89c69f181f5b6bfe797f5bd2effeb4ea"
         }
       ]
+    },
+    {
+      "fingerprint": "2e099d882e7928bd0f5d86a977d8ee52",
+      "verdict": "unmet",
+      "evidence": []
     },
     {
       "fingerprint": "d1a7e792a50e10bbdddff7ddac752376",

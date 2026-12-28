@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "cc3c0312efd0a28a5b9e79e394b1102e",
-      "verdict": "unmet",
+      "fingerprint": "091173af3778d0d5d809449342ef55d5",
+      "verdict": "met",
       "evidence": [],
       "inputs": [
         {
@@ -149,7 +149,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/PRReview/PRActionBar.swift",
-          "digest": "faf4e291b123758e13c3691337568b0a"
+          "digest": "308be172df8efda403e7aacf101287bc"
         },
         {
           "role": "implementation",
@@ -242,6 +242,11 @@
           "digest": "8cd97b67bd3dcf1ffafc5ed8bf5c4f00"
         }
       ]
+    },
+    {
+      "fingerprint": "cc3c0312efd0a28a5b9e79e394b1102e",
+      "verdict": "unmet",
+      "evidence": []
     },
     {
       "fingerprint": "22dd0e368fe25b6d5479881443bdc675",
