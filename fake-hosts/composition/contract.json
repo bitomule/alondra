@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "8f2c1c9684c2f47e84f2cdb239239ec3",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "fake-hosts/contract/a-fake-that-drifts-from-its-real-host-fails-the-contract",
+          "digest": "7461e8133df8ab40d7ed59f4b4f6feb59fcd6091c6481daf14afdffaa7149359"
+        },
+        {
+          "role": "child",
+          "id": "fake-hosts/contract/a-host-that-reports-its-state-does-it-from-the-attach",
+          "digest": "e133938b426bdc18255b660e871970406b0efbcbcff41ef3b2d3074b5ceaac3f"
+        },
+        {
+          "role": "child",
+          "id": "fake-hosts/contract/a-whole-turn-on-the-antigravity-host",
+          "digest": "a92618920fc46ee11683adc71c4f306447f02205a06ee79648d03818b731ca31"
+        },
+        {
+          "role": "child",
+          "id": "fake-hosts/contract/a-whole-turn-on-the-claude-host",
+          "digest": "2a61e47760c3aa781ddba226845737e9908cb4c07757a26b572299cd5eac5e65"
+        },
+        {
+          "role": "child",
+          "id": "fake-hosts/contract/a-whole-turn-on-the-codex-host",
+          "digest": "be0b1455c1e7cbe51ffcd9f06e57faa3cf3a50dbc7bfaa3b5b48a85fdecf6271"
+        },
+        {
+          "role": "child",
+          "id": "fake-hosts/contract/an-orchestrator-batch-is-recorded-by-the-real-store",
+          "digest": "bcb8e652bd1e907899169a27c52554af56af3f4423e18270552bb140ec133b6b"
+        },
+        {
+          "role": "child",
+          "id": "fake-hosts/contract/every-fake-host-the-tests-start-is-one-the-contract-checks",
+          "digest": "8b4a00c924b23836e3380229f6d2e8df090d73eea46513fa68e213a9487a570f"
+        },
+        {
+          "role": "child",
+          "id": "fake-hosts/contract/the-antigravity-host-journals-nothing-before-its-session-opens",
+          "digest": "69256121fc4d31b7c375281ad605ed748bf6069f65c817b2d0a2781935ef6b52"
+        },
+        {
+          "role": "child",
+          "id": "fake-hosts/contract/the-contract-runs-on-every-change",
+          "digest": "b37c622adab54e6d24410076ec5fc04583aa0c35cd1d84a1c925df15b3eacbba"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
