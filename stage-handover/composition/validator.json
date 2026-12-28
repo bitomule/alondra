@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0498e19ba70c666e457bf3481cc48d08",
+      "fingerprint": "f0802072789290fdc96cf7cdda368931",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "child",
           "id": "stage-handover/validator/long-list-by-count",
-          "digest": "2bd1ebb87515c2516d386aaa66ebf8c875d15c87c95727f485c1497743173fa6"
+          "digest": "581996fb880952d10ac0b385b5e9e5fb970413db0145d225924ee1b547f34b09"
         },
         {
           "role": "child",
@@ -52,6 +52,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "0498e19ba70c666e457bf3481cc48d08",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
