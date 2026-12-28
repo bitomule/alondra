@@ -1,4 +1,4 @@
-// implements: task-flow
+// implements: spec-proposals
 //! What Alondra reads of a task's worktrees before it takes a command about its specs or a final
 //! delivery: the engine's reading of a proposal, and the spec files a branch changed without the
 //! user's approval. Both read what the branch committed, from git's objects, never a file put on
@@ -60,7 +60,7 @@ pub(crate) enum Compared {
 }
 
 /// `check` with what Probata reads of the components `changes` touch, in a project it reads.
-// implements: task-flow
+// implements: spec-proposals
 pub(crate) fn with_probata_map(port: &dyn SpecWorktrees, images: &dyn KeptImages, state: &DomainState, task: &TaskId, changes: &SpecFiles, compared: Compared, mut check: SpecCheck) -> Result<SpecCheck, DomainError> {
     if !check.dirs.probata || check.mode == SpecMode::Off || !check.problems.is_empty() {
         return Ok(check);

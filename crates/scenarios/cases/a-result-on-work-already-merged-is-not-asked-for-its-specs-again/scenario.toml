@@ -1,5 +1,5 @@
-# spec: task-flow/merged-delivery/a-result-on-work-already-merged-is-not-asked-for-its-specs-again [unit]
-# spec: task-flow/merged-delivery/no-round-opens-on-a-commit-already-merged [unit]
+# spec: merged-delivery/merged-delivery/a-result-on-work-already-merged-is-not-asked-for-its-specs-again [unit]
+# spec: merged-delivery/merged-delivery/no-round-opens-on-a-commit-already-merged [unit]
 name = "a task in stages whose pull request is merged presents what it did after the merge from a worktree left at an earlier commit of that pull request, which holds a draft of the approved spec: the result is presented without asking for its specs or its checks again, and no round of validation opens on that commit"
 max_virtual = "3h"
 

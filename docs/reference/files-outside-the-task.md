@@ -4,7 +4,7 @@ What the validator of a task is told about the files its branch changed. The spe
 `task-flow.files-outside-the-task` is the source of truth.
 
 ## Files outside the task
-<!-- section: task-flow.files-outside-the-task-overview explains: task-flow.files-outside-the-task -->
+<!-- section: delivery-coverage.files-outside-the-task-overview explains: delivery-coverage.files-outside-the-task -->
 
 Once a task's work is handed over for validation, the validator is told which files the branch
 changed outside the components of the task, and says in the delivery whether each belongs to the

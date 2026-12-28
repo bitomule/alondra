@@ -752,7 +752,7 @@ async fn trying_again_a_handover_refused_for_its_size_starts_the_implementer() {
     slice.domain.stop_sdk_owners();
 }
 
-// spec: task-flow/interrupt/sdk-agent [unit]
+// spec: node-stall/interrupt/sdk-agent [unit]
 #[cfg(feature = "whole-engine")]
 #[tokio::test]
 async fn the_validator_of_a_staged_task_is_interrupted_through_alondra() {
@@ -1052,7 +1052,7 @@ fn untouched_while_continued(slice: &Slice, steps: &[String]) {
     assert_eq!(stage_steps(slice), steps, "no step of a change of role ran");
 }
 
-// spec: task-flow/continuation/no-change-of-role-while-continued [unit]
+// spec: task-ownership/continuation/no-change-of-role-while-continued [unit]
 #[tokio::test]
 async fn the_look_for_owed_changes_of_role_skips_a_continued_original() {
     let slice = Slice::new();
@@ -1101,7 +1101,7 @@ async fn died_after(slice: &Slice, died: Phase) {
     *slice.domain.selection_changes().crash_at.lock().unwrap() = None;
 }
 
-// spec: task-flow/cancel/started-change-aborted [unit]
+// spec: task-cancel/cancel/started-change-aborted [unit]
 #[tokio::test]
 async fn a_cancel_aborts_a_change_of_role_in_any_phase_before_the_new_agent_is_admitted() {
     for reached in [Phase::Requested, Phase::Draining, Phase::SourceFenced, Phase::ContextReady] {
@@ -1139,7 +1139,7 @@ async fn a_cancel_aborts_a_change_of_role_in_any_phase_before_the_new_agent_is_a
     }
 }
 
-// spec: task-flow/cancel/admitted-agent-stopped [unit]
+// spec: task-cancel/cancel/admitted-agent-stopped [unit]
 #[tokio::test]
 async fn a_cancel_after_the_new_agent_was_admitted_closes_the_new_agent() {
     let slice = Slice::new();
@@ -1162,7 +1162,7 @@ async fn a_cancel_after_the_new_agent_was_admitted_closes_the_new_agent() {
     slice.domain.stop_sdk_owners();
 }
 
-// spec: task-flow/cancel/restart-keeps-cancel [unit]
+// spec: task-cancel/cancel/restart-keeps-cancel [unit]
 #[tokio::test]
 async fn a_cancel_before_a_restart_still_aborts_the_change_of_role_once_alondra_resumes_it() {
     let slice = Slice::new();

@@ -1285,7 +1285,7 @@ mod tests {
         state
     }
 
-    // spec: task-flow/delivery-evidence/every-deliverer [unit]
+    // spec: delivery-coverage/delivery-evidence/every-deliverer [unit]
     #[test]
     fn whoever_presents_a_validated_delivery_its_card_keeps_what_was_validated() {
         let repo = Repo::new(base());
@@ -1311,7 +1311,7 @@ mod tests {
         assert!(recover_pass(&repo, &NoImages, &by_alondra, false, &mut tried).is_empty(), "each is tried once while Alondra runs");
     }
 
-    // spec: task-flow/delivery-evidence/recovered-from-saved-validations [unit]
+    // spec: delivery-coverage/delivery-evidence/recovered-from-saved-validations [unit]
     #[test]
     fn a_delivery_stored_without_its_evidence_gets_it_back_once_its_worktree_is_gone() {
         let repo = Repo::new(base());
@@ -1378,7 +1378,7 @@ mod tests {
 
     const NOTES: &str = "@spec:billing.notes\nFeature: Refund notes\n\n  @id:noted\n  Scenario: A refund is noted\n    Then the note names the amount\n";
 
-    // spec: task-flow/delivery-evidence/kept-once [unit]
+    // spec: delivery-coverage/delivery-evidence/kept-once [unit]
     #[test]
     fn a_delivery_whose_evidence_is_kept_is_never_read_again() {
         let repo = Repo::new(base());
@@ -1395,7 +1395,7 @@ mod tests {
         assert!(recover_pass(&repo, &NoImages, &on_disk, true, &mut BTreeSet::new()).is_empty(), "the kept evidence of a task whose details are on disk only is not read again");
     }
 
-    // spec: task-flow/delivery-evidence/unreadable-delivery [unit]
+    // spec: delivery-coverage/delivery-evidence/unreadable-delivery [unit]
     #[test]
     fn a_commit_that_cannot_be_read_says_which_delivery_and_why_and_keeps_nothing() {
         let repo = Repo::new(base());
@@ -1421,7 +1421,7 @@ mod tests {
         assert!(said.starts_with("result-1 of t: ") && said.ends_with("the database cannot be read"), "{said}");
     }
 
-    // spec: task-flow/specs-without-stages/refusal-names-the-way-out [unit]
+    // spec: specs-without-stages/specs-without-stages/refusal-names-the-way-out [unit]
     #[test]
     fn the_delivery_of_a_task_without_stages_that_changed_a_spec_is_refused_with_the_way_out() {
         const REFUNDS: &str = "specs/billing/refunds.feature";
@@ -1565,7 +1565,7 @@ mod tests {
         paths.iter().map(|path| (*path, "# changed\n".to_owned())).collect()
     }
 
-    // spec: task-flow/files-outside-the-task/rest-file-inside-when-the-rest-is-the-tasks [unit]
+    // spec: delivery-coverage/files-outside-the-task/rest-file-inside-when-the-rest-is-the-tasks [unit]
     #[test]
     fn a_file_of_the_rest_is_inside_a_task_of_the_rest_owner() {
         let repo = with_a_rest_owner("");
@@ -1575,7 +1575,7 @@ mod tests {
         assert_eq!(told, ["crates/billing/src/lib.rs"]);
     }
 
-    // spec: task-flow/files-outside-the-task/rest-file-outside-for-another-component [unit]
+    // spec: delivery-coverage/files-outside-the-task/rest-file-outside-for-another-component [unit]
     #[test]
     fn a_file_of_the_rest_is_outside_a_task_of_another_component() {
         let repo = with_a_rest_owner("");
@@ -1589,7 +1589,7 @@ mod tests {
         assert_eq!(told, ["tools/report.py"]);
     }
 
-    // spec: task-flow/files-outside-the-task/input-of-the-task-is-inside [unit]
+    // spec: delivery-coverage/files-outside-the-task/input-of-the-task-is-inside [unit]
     #[test]
     fn a_file_a_component_of_the_task_names_as_an_input_is_inside() {
         let named = with_a_rest_owner("\"Cargo.toml\"");
@@ -1599,7 +1599,7 @@ mod tests {
         assert_eq!(told_outside(&unnamed, validating(&["billing/unit"]), &edited(&["Cargo.toml"])), ["Cargo.toml"], "only naming it puts it inside");
     }
 
-    // spec: task-flow/files-outside-the-task/spec-files-are-inside [unit]
+    // spec: delivery-coverage/files-outside-the-task/spec-files-are-inside [unit]
     #[test]
     fn the_files_of_the_specs_are_inside_every_task() {
         let repo = with_a_rest_owner("");
@@ -1653,7 +1653,7 @@ mod tests {
         repo.commit(name, tree.with_bytes(&entry.path, entry.bytes))
     }
 
-    // spec: task-flow/suites-before-validation/refused-while-a-suite-has-no-pass [unit]
+    // spec: specs-without-stages/suites-before-validation/refused-while-a-suite-has-no-pass [unit]
     #[test]
     fn a_commit_without_a_pass_of_a_suite_is_stamped_with_that_suite() {
         let repo = Repo::new(base());
@@ -1664,7 +1664,7 @@ mod tests {
         assert_eq!(unpassed, ["billing/unit"]);
     }
 
-    // spec: task-flow/suites-before-validation/every-suite-named-at-once [unit]
+    // spec: specs-without-stages/suites-before-validation/every-suite-named-at-once [unit]
     #[test]
     fn a_commit_is_stamped_with_every_suite_without_a_pass_at_once() {
         let two_suites = format!("{BOUNDARY}\n[[suite]]\nid = \"wide\"\nrun = [\"true\"]\ntests = [\"crates/billing/wide/*.rs\"]\n");
@@ -1676,7 +1676,7 @@ mod tests {
         assert_eq!(stamped(&repo).0, ["billing/wide"]);
     }
 
-    // spec: task-flow/suites-before-validation/stale-run-is-refused [unit]
+    // spec: specs-without-stages/suites-before-validation/stale-run-is-refused [unit]
     #[test]
     fn a_pass_recorded_before_a_file_of_the_suite_changed_does_not_count() {
         let repo = Repo::new(base());
@@ -1691,7 +1691,7 @@ mod tests {
         assert_eq!(unpassed, ["billing/unit"]);
     }
 
-    // spec: task-flow/suites-before-validation/accepted-with-every-suite-passed [unit]
+    // spec: specs-without-stages/suites-before-validation/accepted-with-every-suite-passed [unit]
     #[test]
     fn a_commit_with_every_suite_passed_opens_a_round_of_only_what_is_not_valid() {
         let repo = Repo::new(base());
@@ -1705,7 +1705,7 @@ mod tests {
             "the passed suite is valid and is not listed again");
     }
 
-    // spec: task-flow/approval-notice/refused-while-unwritten [unit]
+    // spec: spec-decisions/approval-notice/refused-while-unwritten [unit]
     #[test]
     fn ready_for_validation_waits_until_the_approved_files_are_written() {
         let repo = Repo::new(base());
@@ -1741,7 +1741,7 @@ mod tests {
             output: None, evidence: vec![], inputs: command_inputs.into(), listed: None, head: None }
     }
 
-    // spec: task-flow/blocked-delivery/a-valid-entry-needs-no-validation [unit]
+    // spec: validation-rounds/blocked-delivery/a-valid-entry-needs-no-validation [unit]
     #[test]
     fn a_valid_ledger_entry_no_validator_recorded_needs_no_validation() {
         let repo = Repo::new(base());
@@ -1757,7 +1757,7 @@ mod tests {
 
     const GONE: &str = "specs/ledger/billing/suites/gone.toml";
 
-    // spec: task-flow/blocked-delivery/a-stray-ledger-file-blocks-nothing [unit]
+    // spec: validation-rounds/blocked-delivery/a-stray-ledger-file-blocks-nothing [unit]
     #[test]
     fn a_ledger_file_no_check_explains_blocks_nothing() {
         let repo = Repo::new(base());
@@ -1809,7 +1809,7 @@ mod tests {
         assert_eq!(named(&listed(&repo, &targeting_upstream, &Tips::new())), Vec::<String>::new(), "with its pull request on the upstream's branch");
     }
 
-    // spec: task-flow/blocked-delivery/base-missing-is-refused [unit]
+    // spec: validation-rounds/blocked-delivery/base-missing-is-refused [unit]
     #[test]
     fn a_tip_of_the_base_the_worktree_lacks_is_refused_and_opens_no_round() {
         let repo = Repo::new(base());
@@ -1847,7 +1847,7 @@ mod tests {
         repo
     }
 
-    // spec: task-flow/other-repository/validation-ignores-another-repository [unit]
+    // spec: delivered-prs/other-repository/validation-ignores-another-repository [unit]
     #[test]
     fn a_pull_request_of_another_repository_never_gives_the_base() {
         let repo = in_app();
@@ -1858,7 +1858,7 @@ mod tests {
         assert_eq!(listed(&repo, &other, &Tips::from([(id, github_base("main", sha('9')))])), alone);
     }
 
-    // spec: task-flow/other-repository/own-pull-request-gives-the-base [unit]
+    // spec: delivered-prs/other-repository/own-pull-request-gives-the-base [unit]
     #[test]
     fn the_base_comes_from_the_pull_request_of_the_tasks_own_repository() {
         let repo = in_app();
@@ -1872,7 +1872,7 @@ mod tests {
         assert!(refused.message.contains(&sha('8')) && !refused.message.contains(&sha('9')), "{}", refused.message);
     }
 
-    // spec: task-flow/blocked-delivery/round-and-delivery-agree [unit]
+    // spec: validation-rounds/blocked-delivery/round-and-delivery-agree [unit]
     #[test]
     fn recording_what_the_round_lists_lets_its_delivery_through() {
         let repo = Repo::new(base());
@@ -1915,7 +1915,7 @@ mod tests {
         inputs
     }
 
-    // spec: task-flow/round-readings/one-reading-per-round [unit]
+    // spec: validation-rounds/round-readings/one-reading-per-round [unit]
     #[test]
     fn a_round_reads_each_of_its_commits_once_however_many_validations_it_records() {
         let repo = Repo::new(base());
@@ -1936,7 +1936,7 @@ mod tests {
         assert!(repo.reads(&sha('0')) <= 1, "its base is read at most once: {}", repo.reads(&sha('0')));
     }
 
-    // spec: task-flow/round-readings/simultaneous-calls-share-a-reading [unit]
+    // spec: validation-rounds/round-readings/simultaneous-calls-share-a-reading [unit]
     #[tokio::test(flavor = "multi_thread")]
     async fn two_records_that_need_the_rounds_commit_at_once_share_one_reading() {
         let repo = std::sync::Arc::new(Repo::new(base()));
@@ -1965,7 +1965,7 @@ mod tests {
         assert_eq!(repo.reads(&head), 1, "the second record waited for the first one's reading");
     }
 
-    // spec: task-flow/round-readings/failed-reading-is-tried-again [unit]
+    // spec: validation-rounds/round-readings/failed-reading-is-tried-again [unit]
     #[test]
     fn a_reading_git_could_not_finish_is_tried_again_by_the_next_call() {
         let repo = Repo::new(base());
@@ -1982,7 +1982,7 @@ mod tests {
         assert_eq!(repo.reads(&head), 2, "git read it again");
     }
 
-    // spec: task-flow/round-readings/kept-readings-are-bounded [unit]
+    // spec: validation-rounds/round-readings/kept-readings-are-bounded [unit]
     #[test]
     fn the_readings_of_the_last_eight_commits_are_kept() {
         let repo = Repo::new(base());
@@ -2035,8 +2035,8 @@ mod tests {
         (path.to_owned(), "x\n")
     }
 
-    // spec: task-flow/uncovered-files/uncovered-refused [unit]
-    // spec: task-flow/uncovered-files/every-task-of-the-project [unit]
+    // spec: delivery-coverage/uncovered-files/uncovered-refused [unit]
+    // spec: delivery-coverage/uncovered-files/every-task-of-the-project [unit]
     #[test]
     fn a_commit_that_changes_a_file_no_component_names_is_read_with_it_uncovered_in_every_kind_of_task() {
         for staged in [true, false] {
@@ -2073,7 +2073,7 @@ mod tests {
             .fold(tree, |tree, entry| tree.with_bytes(&entry.path, entry.bytes))
     }
 
-    // spec: task-flow/uncovered-files/covered-by-another-component [unit]
+    // spec: delivery-coverage/uncovered-files/covered-by-another-component [unit]
     #[test]
     fn a_file_another_component_owns_is_covered() {
         let accounts = |text: &str| text.replace("billing", "accounts");
@@ -2096,8 +2096,8 @@ mod tests {
         assert_eq!(refused.code, "files_without_spec", "a file no component owns still holds it: {}", refused.message);
     }
 
-    // spec: task-flow/spec-decision-wait/no-delivery-while-waiting [unit]
-    // spec: task-flow/spec-decision-wait/no-delivery-while-waiting-2 [unit]
+    // spec: spec-decisions/spec-decision-wait/no-delivery-while-waiting [unit]
+    // spec: spec-decisions/spec-decision-wait/no-delivery-while-waiting-2 [unit]
     #[test]
     fn a_delivery_whose_branch_holds_the_drafted_change_waits_for_the_users_decision() {
         let repo = Repo::new(base());
@@ -2118,7 +2118,7 @@ mod tests {
         assert_eq!(presenting(&repo, waiting(AmendmentState::Rejected)).unwrap_err().code, "specs_differ", "once rejected, its files are a change nobody approved");
     }
 
-    // spec: task-flow/uncovered-files/ignored-files-pass-and-count [unit]
+    // spec: delivery-coverage/uncovered-files/ignored-files-pass-and-count [unit]
     #[test]
     fn files_the_settings_ignore_pass_and_are_counted_without_being_named() {
         let ignoring = base().with("alondra.toml", &format!("{SETTINGS}ignore = [\".musts/**\"]\n"));
@@ -2136,8 +2136,8 @@ mod tests {
         assert_eq!((shown.ignored, shown.outside), (530, vec![]));
     }
 
-    // spec: task-flow/uncovered-files/project-without-specs [unit]
-    // spec: task-flow/specs-without-stages/project-without-specs-unchanged [unit]
+    // spec: delivery-coverage/uncovered-files/project-without-specs [unit]
+    // spec: specs-without-stages/specs-without-stages/project-without-specs-unchanged [unit]
     #[test]
     fn a_project_without_settings_has_no_file_without_a_spec() {
         let (repo, state) = changing(Tree(BTreeMap::new()).with("README.md", "x\n"), &[file("tools/report.py")], false);
@@ -2149,7 +2149,7 @@ mod tests {
         assert_eq!(check(&repo, state), Ok(DeliveryCheck::NotGated));
     }
 
-    // spec: task-flow/specs-without-stages/unvalidated-legacy-refused [unit]
+    // spec: specs-without-stages/specs-without-stages/unvalidated-legacy-refused [unit]
     #[test]
     fn a_pull_request_commit_alondra_cannot_read_refuses_a_task_that_already_reads_as_a_project_with_specs() {
         let (repo, mut state) = changing(base(), &[file("crates/billing/src/lib.rs")], false);
@@ -2165,7 +2165,7 @@ mod tests {
         assert!(refused.contains("cannot be read"), "{refused}");
     }
 
-    // spec: task-flow/uncovered-files/many-uncovered [unit]
+    // spec: delivery-coverage/uncovered-files/many-uncovered [unit]
     #[test]
     fn many_uncovered_files_are_kept_by_count_and_named_twenty_at_a_time() {
         let files: Vec<(String, &str)> = (0..45).map(|n| file(&format!("tools/file-{n:02}.py"))).collect();
@@ -2323,7 +2323,7 @@ mod tests {
         assert_eq!(owed.refusal(Some(ExecutionRole::Implementer)).unwrap().code, "suites_not_passed", "checking out main does not hide the pull request");
     }
 
-    // spec: task-flow/uncovered-files/ignoring-needs-approval [unit]
+    // spec: delivery-coverage/uncovered-files/ignoring-needs-approval [unit]
     #[test]
     fn a_branch_that_adds_an_ignore_pattern_is_refused_as_a_change_of_specs() {
         let repo = Repo::new(base());
@@ -2352,7 +2352,7 @@ mod tests {
         assert_eq!(refused.refusal(Some(ExecutionRole::Implementer)).unwrap().code, "specs_differ");
     }
 
-    // spec: task-flow/uncovered-files/ignoring-needs-approval [unit]
+    // spec: delivery-coverage/uncovered-files/ignoring-needs-approval [unit]
     #[test]
     fn a_branch_that_adds_an_ignore_pattern_the_user_never_approved_is_refused_as_a_change_of_specs() {
         let repo = Repo::new(base());
@@ -2414,7 +2414,7 @@ mod tests {
         spec_reading::read_delivery(repo, state, &"t".into(), &[], &tips).map_err(|unread| delivery_not_read(&unread))
     }
 
-    // spec: task-flow/other-repository-prs/blocked-train-is-delivered [unit]
+    // spec: delivered-prs/other-repository-prs/blocked-train-is-delivered [unit]
     #[test]
     fn a_task_in_stages_delivers_its_pull_request_of_another_repository_read_in_its_worktree_of_it() {
         let (repo, state) = other_repository(Tree(BTreeMap::new()).with("src/parser.rs", "pub fn parse() {}\n"), true);
@@ -2459,15 +2459,15 @@ mod tests {
             .unwrap().spec_changes
     }
 
-    // spec: task-flow/approved-reference-sections/pull-request-merged-main-cleanly [unit]
+    // spec: approved-specs/approved-reference-sections/pull-request-merged-main-cleanly [unit]
     #[test]
     fn a_pull_request_that_merged_main_cleanly_holds_the_approved_boundary_as_approved() {
         let changes = read_merged(|repo, moved| repo.tree(moved).with(BOUNDARY_PATH, &boundary(Some(APPROVED_OWNS), Some(MAIN_TESTS))));
         assert_eq!(changes, [], "main's line with the approved one over it is what the approval allows");
     }
 
-    // spec: task-flow/approved-reference-sections/pull-request-edited-after-merge [unit]
-    // spec: task-flow/approved-reference-sections/unapproved-change-by-the-task [unit]
+    // spec: approved-specs/approved-reference-sections/pull-request-edited-after-merge [unit]
+    // spec: approved-specs/approved-reference-sections/unapproved-change-by-the-task [unit]
     #[test]
     fn a_pull_request_that_edits_the_approved_boundary_after_merging_main_or_another_spec_is_read_with_them_changed() {
         let edited = "owns = [\"crates/billing/**\", \"crates/refunds/**\", \"crates/credits/**\"]\n";
@@ -2491,7 +2491,7 @@ mod tests {
         (repo, approving_boundary())
     }
 
-    // spec: task-flow/other-repository-prs/approved-specs-only-in-own-repository [unit]
+    // spec: delivered-prs/other-repository-prs/approved-specs-only-in-own-repository [unit]
     #[test]
     fn the_approved_specs_are_compared_only_with_the_worktrees_of_the_tasks_own_repository() {
         let (repo, state) = with_lib_worktree();
@@ -2587,7 +2587,7 @@ mod tests {
         refused_for_its_specs(&repo, state, (&five, &sha('0')), &[(5, &sha('0')), (6, &sha('0'))])
     }
 
-    // spec: task-flow/approved-specs-across-prs/only-one-needs-the-file [unit]
+    // spec: approved-specs/approved-specs-across-prs/only-one-needs-the-file [unit]
     #[test]
     fn an_approved_file_is_asked_only_of_the_pull_request_that_carries_it() {
         let approved = boundary(Some(APPROVED_OWNS), None);
@@ -2595,7 +2595,7 @@ mod tests {
         assert_eq!(two_pull_requests(None, Some(&approved)), None, "whichever carries it");
     }
 
-    // spec: task-flow/approved-specs-across-prs/no-pull-request-carries-it [unit]
+    // spec: approved-specs/approved-specs-across-prs/no-pull-request-carries-it [unit]
     #[test]
     fn an_approved_file_no_pull_request_carries_is_refused_while_it_still_applies() {
         let (code, message) = two_pull_requests(None, None).expect("refused");
@@ -2603,7 +2603,7 @@ mod tests {
         assert!(message.contains("no pull request of this task carries") && message.contains(BOUNDARY_PATH), "{message}");
     }
 
-    // spec: task-flow/approved-specs-across-prs/refusal-names-the-pull-request [unit]
+    // spec: approved-specs/approved-specs-across-prs/refusal-names-the-pull-request [unit]
     #[test]
     fn the_refusal_names_the_pull_request_whose_file_nobody_approved() {
         let approved = boundary(Some(APPROVED_OWNS), None);
@@ -2626,7 +2626,7 @@ mod tests {
         (repo, ended(state, 5, alondra_domain_model::PrState::Merged), main)
     }
 
-    // spec: task-flow/approved-specs-across-prs/merged-then-changed-on-main [unit]
+    // spec: approved-specs/approved-specs-across-prs/merged-then-changed-on-main [unit]
     #[test]
     fn an_approved_file_a_pull_request_of_the_task_merged_is_not_asked_again_once_main_changed_it() {
         let (repo, state, main) = merged_then_changed_on_main();
@@ -2642,7 +2642,7 @@ mod tests {
         (repo, state, main)
     }
 
-    // spec: task-flow/approved-specs-across-prs/merged-then-changed-on-main [unit]
+    // spec: approved-specs/approved-specs-across-prs/merged-then-changed-on-main [unit]
     #[test]
     fn an_approved_file_merged_and_then_reverted_on_main_is_not_asked_again() {
         let (repo, state, main) = merged_then_reverted_on_main();
@@ -2666,7 +2666,7 @@ mod tests {
         assert_eq!(refused_for_its_specs(&repo, state, (&head, &main), &[(6, &main)]), None);
     }
 
-    // spec: task-flow/approved-specs-across-prs/result-without-pull-request [unit]
+    // spec: approved-specs/approved-specs-across-prs/result-without-pull-request [unit]
     #[test]
     fn a_text_result_after_the_merge_owes_no_approved_file() {
         let (repo, state, main) = merged_then_changed_on_main();
@@ -2698,7 +2698,7 @@ mod tests {
         presenting(repo, state)
     }
 
-    // spec: task-flow/merged-delivery/a-result-on-work-already-merged-is-not-asked-for-its-specs-again [unit]
+    // spec: merged-delivery/merged-delivery/a-result-on-work-already-merged-is-not-asked-for-its-specs-again [unit]
     #[test]
     fn a_text_result_on_a_commit_its_pull_request_merged_is_presented_without_its_specs_or_its_checks() {
         let (repo, state, earlier, _) = at_a_merged_commit();
@@ -2708,7 +2708,7 @@ mod tests {
         assert_eq!(presenting_text(&repo, state, &earlier), Ok(()));
     }
 
-    // spec: task-flow/merged-delivery/a-result-on-work-already-merged-is-not-asked-for-its-specs-again [unit]
+    // spec: merged-delivery/merged-delivery/a-result-on-work-already-merged-is-not-asked-for-its-specs-again [unit]
     #[test]
     fn a_task_that_continues_another_is_not_asked_for_what_the_first_one_merged() {
         let (repo, mut state, earlier, _) = at_a_merged_commit();
@@ -2731,7 +2731,7 @@ mod tests {
         assert_eq!(presenting_text(&repo, state, &earlier).unwrap_err().code, "specs_differ", "the merged commit is unread");
     }
 
-    // spec: task-flow/delivery-evidence/every-deliverer [unit]
+    // spec: delivery-coverage/delivery-evidence/every-deliverer [unit]
     #[test]
     fn a_result_on_an_earlier_commit_of_the_merged_history_shows_what_was_merged() {
         let repo = Repo::new(base());
@@ -2748,7 +2748,7 @@ mod tests {
         assert_shows_what_was_validated(&shown);
     }
 
-    // spec: task-flow/merged-delivery/a-spec-change-nobody-approved-on-top-of-merged-work-is-refused [unit]
+    // spec: merged-delivery/merged-delivery/a-spec-change-nobody-approved-on-top-of-merged-work-is-refused [unit]
     #[test]
     fn a_spec_change_on_top_of_the_merged_commit_that_nobody_approved_is_refused() {
         let (repo, state, _, merged) = at_a_merged_commit();
@@ -2767,7 +2767,7 @@ mod tests {
         assert!(matches!(&by_the_domain, DeliveryCheck::SpecsDiffer { unapproved, .. } if *unapproved == [PARTIAL]), "{by_the_domain:?}");
     }
 
-    // spec: task-flow/merged-delivery/no-round-opens-on-a-commit-already-merged [unit]
+    // spec: merged-delivery/merged-delivery/no-round-opens-on-a-commit-already-merged [unit]
     #[test]
     fn asking_for_validation_of_a_commit_already_merged_names_its_pull_request_and_opens_no_round() {
         let (repo, _, earlier, merged) = at_a_merged_commit();
@@ -2784,7 +2784,7 @@ mod tests {
         assert!(matches!(&command, Command::ReadyForValidation { head, .. } if *head == ahead));
     }
 
-    // spec: task-flow/merged-delivery/a-round-left-open-on-merged-work-holds-the-result-only-for-what-it-found-not-met [unit]
+    // spec: merged-delivery/merged-delivery/a-round-left-open-on-merged-work-holds-the-result-only-for-what-it-found-not-met [unit]
     #[test]
     fn an_open_round_on_a_merged_commit_holds_the_result_only_for_what_is_not_met() {
         for (recorded, outcome) in [(ValidationState::Running, None), (ValidationState::Incomplete, None), (ValidationState::Unmet, Some("validation_unmet"))] {
@@ -2801,7 +2801,7 @@ mod tests {
         }
     }
 
-    // spec: task-flow/merged-delivery/a-check-that-fails-after-the-merge-is-recorded-and-goes-with-the-findings [unit]
+    // spec: merged-delivery/merged-delivery/a-check-that-fails-after-the-merge-is-recorded-and-goes-with-the-findings [unit]
     #[test]
     fn a_result_recorded_after_the_merge_takes_the_fingerprint_of_the_commit_the_worktree_is_at() {
         let repo = Repo::new(base());
@@ -2828,7 +2828,7 @@ mod tests {
         assert!(code == "specs_differ" && message.contains(BOUNDARY_PATH), "{message}");
     }
 
-    // spec: task-flow/approved-specs-across-prs/approval-without-object [unit]
+    // spec: approved-specs/approved-specs-across-prs/approval-without-object [unit]
     #[test]
     fn an_approval_whose_lines_main_removed_is_not_asked() {
         let listed = "[runner.speed]\ntimeout = \"30min\"\ntargets = [\n  \"//a:a\",\n]\n";
@@ -2861,14 +2861,14 @@ mod tests {
         DeliveryTarget::PullRequest { pr_id: numbered(number), head: sha(digit) }
     }
 
-    // spec: task-flow/own-stack/whole-stack [unit]
+    // spec: delivered-prs/own-stack/whole-stack [unit]
     #[test]
     fn a_whole_stack_of_the_tasks_own_pull_requests_is_compared_each_with_the_one_below() {
         let (repo, state) = stack();
         assert_eq!(refused_for_its_specs(&repo, state, (&sha('2'), &sha('0')), &[(1, &sha('0')), (2, &sha('1'))]), None);
     }
 
-    // spec: task-flow/own-stack/only-the-lowest [unit]
+    // spec: delivered-prs/own-stack/only-the-lowest [unit]
     #[test]
     fn the_lowest_of_a_stack_is_delivered_without_reading_the_one_above() {
         let (repo, state) = stack();
@@ -2877,7 +2877,7 @@ mod tests {
         assert_eq!(refused_presenting(&repo, state, &[at(1, '1')], (&sha('1'), &sha('0')), &[(1, &sha('0'))]), None);
     }
 
-    // spec: task-flow/own-stack/only-the-lowest [unit]
+    // spec: delivered-prs/own-stack/only-the-lowest [unit]
     #[test]
     fn a_worktree_on_the_pull_request_left_out_is_not_compared() {
         let (repo, mut state) = stack();
@@ -2890,7 +2890,7 @@ mod tests {
         assert!(code == "specs_differ" && message.contains("ana/app#2") && !message.contains("ana/app#1"), "{message}");
     }
 
-    // spec: task-flow/own-stack/the-one-above-closed [unit]
+    // spec: delivered-prs/own-stack/the-one-above-closed [unit]
     #[test]
     fn the_lowest_is_delivered_without_the_specs_of_the_one_above_closed_without_merging() {
         let (repo, state) = stack();
@@ -2898,7 +2898,7 @@ mod tests {
         assert_eq!(refused_for_its_specs(&repo, state, (&sha('1'), &sha('0')), &[(1, &sha('0'))]), None);
     }
 
-    // spec: task-flow/other-repository-prs/closed-pull-request-worktree-not-read [unit]
+    // spec: delivered-prs/other-repository-prs/closed-pull-request-worktree-not-read [unit]
     #[test]
     fn the_worktree_of_a_pull_request_of_another_repository_closed_without_merging_is_not_read() {
         let (repo, state) = with_lib_worktree();
@@ -2911,7 +2911,7 @@ mod tests {
         assert_eq!(repo.reads(&sha('l')), 0, "its commit is never read");
     }
 
-    // spec: task-flow/other-repository-prs/no-worktree-of-that-repository [unit]
+    // spec: delivered-prs/other-repository-prs/no-worktree-of-that-repository [unit]
     #[test]
     fn a_pull_request_of_a_repository_the_task_has_no_worktree_of_is_refused_naming_what_it_needs() {
         let (repo, state) = other_repository(Tree(BTreeMap::new()).with("src/parser.rs", "pub fn parse() {}\n"), false);
@@ -2947,8 +2947,8 @@ mod tests {
         refused.message
     }
 
-    // spec: task-flow/other-repository-prs/worktree-named-at-registration [unit]
-    // spec: task-flow/other-repository-prs/worktree-named-at-registration-2 [unit]
+    // spec: delivered-prs/other-repository-prs/worktree-named-at-registration [unit]
+    // spec: delivered-prs/other-repository-prs/worktree-named-at-registration-2 [unit]
     #[test]
     fn a_worktree_of_the_pull_requests_repository_on_its_branch_is_taken_with_its_canonical_path() {
         let (top, repo, mut command) = named_worktree();
@@ -2957,7 +2957,7 @@ mod tests {
         assert_eq!(worktree.as_deref(), Some(top.display().to_string().as_str()));
     }
 
-    // spec: task-flow/other-repository-prs/named-worktree-refused [unit]
+    // spec: delivered-prs/other-repository-prs/named-worktree-refused [unit]
     #[test]
     fn a_worktree_that_is_not_the_pull_requests_is_refused_saying_why() {
         let state = state_with(task(ExecutionRole::Implementer));
@@ -2991,7 +2991,7 @@ mod tests {
         assert!(named_refusal(&repo, &state, &git_lists, command).contains("the branch of the pull request is needed to check it"));
     }
 
-    // spec: task-flow/other-repository-prs/other-repository-with-specs-not-passed [unit]
+    // spec: delivered-prs/other-repository-prs/other-repository-with-specs-not-passed [unit]
     #[test]
     fn a_pull_request_of_another_repository_with_specs_is_refused_until_its_suites_passed() {
         let (repo, state) = other_repository(base(), true);
@@ -2999,7 +2999,7 @@ mod tests {
             "its suites are asked first");
     }
 
-    // spec: task-flow/other-repository-prs/other-repository-with-specs-passes [unit]
+    // spec: delivered-prs/other-repository-prs/other-repository-with-specs-passes [unit]
     #[test]
     fn a_pull_request_of_another_repository_with_specs_is_delivered_once_its_suites_passed() {
         let (repo, state) = other_repository(base(), true);
@@ -3039,7 +3039,7 @@ mod tests {
         reading.changed
     }
 
-    // spec: task-flow/changes-from-the-base/base-files-do-not-count [unit]
+    // spec: approved-specs/changes-from-the-base/base-files-do-not-count [unit]
     #[test]
     fn a_file_brought_in_from_the_base_does_not_count_as_changed_after_validation() {
         let repo = Repo::new(base());
@@ -3048,7 +3048,7 @@ mod tests {
         assert_eq!(changed_after_validation(&repo, &handed_over, &merged, &moved), Vec::<String>::new());
     }
 
-    // spec: task-flow/changes-from-the-base/own-changes-still-count [unit]
+    // spec: approved-specs/changes-from-the-base/own-changes-still-count [unit]
     #[test]
     fn a_base_file_the_task_then_changes_still_counts_as_changed_after_validation() {
         let repo = Repo::new(base());
@@ -3057,7 +3057,7 @@ mod tests {
         assert_eq!(changed_after_validation(&repo, &handed_over, &merged, &moved), [CATALOG]);
     }
 
-    // spec: task-flow/changes-from-the-base/reverting-to-the-base-still-counts [unit]
+    // spec: approved-specs/changes-from-the-base/reverting-to-the-base-still-counts [unit]
     #[test]
     fn a_task_file_set_back_to_the_bases_text_still_counts_as_changed_after_validation() {
         let repo = Repo::new(base());
@@ -3098,7 +3098,7 @@ mod tests {
         (inputs, head)
     }
 
-    // spec: task-flow/validation-ways-out/follows-a-merge-of-the-base [unit]
+    // spec: validation-rounds/validation-ways-out/follows-a-merge-of-the-base [unit]
     #[test]
     fn a_record_follows_the_worktree_to_a_commit_that_only_brings_in_its_base() {
         let repo = Repo::new(base());
@@ -3109,7 +3109,7 @@ mod tests {
         assert_eq!(recorded_at(&repo, &state, &tips), (suite_inputs(&repo, &merged), Some(merged)));
     }
 
-    // spec: task-flow/validation-ways-out/own-change-is-not-followed [unit]
+    // spec: validation-rounds/validation-ways-out/own-change-is-not-followed [unit]
     #[test]
     fn a_record_keeps_the_rounds_commit_when_the_worktree_changed_code_of_its_own() {
         let repo = Repo::new(base());
@@ -3307,7 +3307,7 @@ mod tests {
             }
         }
 
-        // spec: task-flow/probata-delivery/a-round-lists-its-checks [unit]
+        // spec: probata-delivery/probata-delivery/a-round-lists-its-checks [unit]
         #[test]
         fn a_round_lists_what_the_ledger_does_not_hold_valid_on_the_commit() {
             let shared_by_another_task = one(FULL, ProbataKind::Test, ProbataState::Valid);
@@ -3325,7 +3325,7 @@ mod tests {
             of((0..2100).map(|n| one(&format!("billing/rule-{n} [unit]"), ProbataKind::Test, ProbataState::Valid)).chain([review(ProbataState::Valid)]).collect())
         }
 
-        // spec: task-flow/probata-delivery/a-result-counts-whoever-recorded-it [unit]
+        // spec: probata-delivery/probata-delivery/a-result-counts-whoever-recorded-it [unit]
         #[test]
         fn a_valid_result_counts_whoever_recorded_it() {
             let (repo, c1) = at_c1(all_valid());
@@ -3342,7 +3342,7 @@ mod tests {
         const TWICE_SCENARIO: &str = "\n  @review\n  Scenario: Refund twice\n    Given a paid order of 30 EUR with 30 EUR refunded\n    When it is refunded again\n    Then nothing is refunded\n";
         const TWICE_CODE: &str = concat!("// ", "implements: billing/refund-twice\npub fn refund_twice() {}\n");
 
-        // spec: task-flow/probata-delivery/another-tasks-results-count [unit]
+        // spec: probata-delivery/probata-delivery/another-tasks-results-count [unit]
         #[test]
         fn results_other_tasks_recorded_count_for_a_branch_that_adds_a_rule_of_its_own() {
             let twice = |state: ProbataState| one(TWICE, ProbataKind::Judgment, state);
@@ -3374,7 +3374,7 @@ mod tests {
             task.specs.approved.as_mut().unwrap().unwritten.clear();
         }
 
-        // spec: task-flow/probata-delivery/the-composition-of-a-parent-is-listed [unit]
+        // spec: probata-delivery/probata-delivery/the-composition-of-a-parent-is-listed [unit]
         #[test]
         fn a_round_lists_the_composition_of_a_parent_rule() {
             let child = |subject: &str| one(subject, ProbataKind::Test, ProbataState::Valid);
@@ -3385,7 +3385,7 @@ mod tests {
             assert_eq!(named(&items), ["billing/refunds composition"]);
         }
 
-        // spec: task-flow/probata-delivery/tests-pass-first [unit]
+        // spec: probata-delivery/probata-delivery/tests-pass-first [unit]
         #[test]
         fn a_test_without_a_pass_holds_the_round_back() {
             let refused = refused_ready(of(vec![left(ProbataState::Pending), review(ProbataState::Pending)]));
@@ -3393,7 +3393,7 @@ mod tests {
             assert_refused(Err(refused), "suites_not_passed", &[LEFT, "spec_run", "shares the results", "nothing to commit"]);
         }
 
-        // spec: task-flow/probata-delivery/a-check-without-fingerprint [unit]
+        // spec: probata-delivery/probata-delivery/a-check-without-fingerprint [unit]
         #[test]
         fn a_judgment_that_reads_something_missing_holds_the_round_back_by_name() {
             let unfingerprinted = ProbataCheck { fingerprint: None, shared: None, ..review(ProbataState::Pending) };
@@ -3402,7 +3402,7 @@ mod tests {
             assert_refused(Err(refused), "check_unrecordable", &[REVIEW, "is missing or unreadable", "call ready_for_validation again"]);
         }
 
-        // spec: task-flow/probata-delivery/a-rule-without-its-test [unit]
+        // spec: probata-delivery/probata-delivery/a-rule-without-its-test [unit]
         #[test]
         fn a_rule_no_test_names_holds_the_round_back() {
             let refused = refused_ready(of(vec![ProbataCheck { fingerprint: None, ..one(LEFT, ProbataKind::Untested, ProbataState::Pending) }, review(ProbataState::Pending)]));
@@ -3410,7 +3410,7 @@ mod tests {
             assert_refused(Err(refused), "specs_uncovered", &[LEFT]);
         }
 
-        // spec: task-flow/probata-delivery/unreadable-is-never-without-specs [unit]
+        // spec: probata-delivery/probata-delivery/unreadable-is-never-without-specs [unit]
         #[test]
         fn specs_probata_cannot_read_are_never_a_project_without_specs() {
             let refused = refused_ready(ProbataReading { problems: vec![ProbataProblem { path: BILLING.into(), line: 5, message: "The scenario has a When and no Then".into() }], ..Default::default() });
@@ -3418,7 +3418,7 @@ mod tests {
             assert_refused(Err(refused), "specs_unreadable", &["specs/billing/billing.feature:5"]);
         }
 
-        // spec: task-flow/probata-delivery/a-manual-reminder-never-blocks [unit]
+        // spec: probata-delivery/probata-delivery/a-manual-reminder-never-blocks [unit]
         #[test]
         fn a_manual_reminder_holds_neither_the_round_nor_the_delivery() {
             let mut found = all_valid();
@@ -3429,7 +3429,7 @@ mod tests {
             assert_eq!(deliver(&repo, round_at(&c1, &found, &[]), &c1), Ok(()));
         }
 
-        // spec: task-flow/probata-delivery/delivered-with-everything-validated [unit]
+        // spec: probata-delivery/probata-delivery/delivered-with-everything-validated [unit]
         #[test]
         fn a_commit_with_everything_recorded_and_shared_is_delivered_as_it_is() {
             let (repo, c1) = at_c1(all_valid());
@@ -3452,7 +3452,7 @@ mod tests {
             state
         }
 
-        // spec: task-flow/rejected-test/a-rejected-test-is-listed-again [unit]
+        // spec: validation-verdicts/rejected-test/a-rejected-test-is-listed-again [unit]
         #[test]
         fn a_rejected_test_is_listed_again_although_the_ledger_holds_its_pass() {
             let (repo, c1) = at_c1(all_valid());
@@ -3468,7 +3468,7 @@ mod tests {
             assert_eq!((head, named(&items), items[0].inputs.as_str()), (c2, vec![format!("{LEFT} check")], "sha256:changed"));
         }
 
-        // spec: task-flow/rejected-test/a-rejected-test-holds-the-delivery [unit]
+        // spec: validation-verdicts/rejected-test/a-rejected-test-holds-the-delivery [unit]
         #[test]
         fn a_rejected_test_holds_the_delivery_of_its_implementer() {
             let (repo, c1) = at_c1(all_valid());
@@ -3476,7 +3476,7 @@ mod tests {
             assert_refused(deliver(&repo, after_rejecting(ExecutionRole::Implementer, &c1), &c1), "validation_required", &[LEFT, "ready_for_validation"]);
         }
 
-        // spec: task-flow/rejected-test/a-removed-test-is-not-asked [unit]
+        // spec: validation-verdicts/rejected-test/a-removed-test-is-not-asked [unit]
         #[test]
         fn a_rejected_test_whose_rule_is_gone_is_no_longer_asked() {
             let (repo, c1) = at_c1(all_valid());
@@ -3488,7 +3488,7 @@ mod tests {
             assert_eq!(deliver(&repo, state, &c2), Ok(()));
         }
 
-        // spec: task-flow/probata-delivery/the-card-shows-the-rules [unit]
+        // spec: probata-delivery/probata-delivery/the-card-shows-the-rules [unit]
         #[test]
         fn the_delivery_keeps_each_rule_with_its_steps_its_test_and_what_was_judged() {
             let mut found = all_valid();
@@ -3507,7 +3507,7 @@ mod tests {
             assert_eq!(rule.verdicts.iter().map(|verdict| (verdict.kind, verdict.reasoning.as_deref())).collect::<Vec<_>>(), [(ValidationKind::Judged, Some("The refund screen shows what is left"))]);
         }
 
-        // spec: task-flow/probata-delivery/blocked-deliveries [unit]
+        // spec: probata-delivery/probata-delivery/blocked-deliveries [unit]
         #[test]
         fn a_validators_delivery_is_refused_with_its_reason() {
             let elsewhere = of(vec![left(ProbataState::Unmet), review(ProbataState::Valid)]);
@@ -3532,7 +3532,7 @@ mod tests {
             }
         }
 
-        // spec: task-flow/probata-delivery/a-judgment-never-recorded [unit]
+        // spec: probata-delivery/probata-delivery/a-judgment-never-recorded [unit]
         #[test]
         fn a_judgment_never_recorded_holds_the_delivery_by_name() {
             let found = of(vec![left(ProbataState::Valid), review(ProbataState::Pending)]);
@@ -3551,7 +3551,7 @@ mod tests {
              (|repo| { repo.dirty.lock().unwrap().clear(); repo.check_out(&sha('0')) }, sha('0'))]
         }
 
-        // spec: task-flow/probata-delivery/recorded-at-the-commit-of-the-round [unit]
+        // spec: probata-delivery/probata-delivery/recorded-at-the-commit-of-the-round [unit]
         #[test]
         fn a_verdict_is_recorded_only_with_the_worktree_at_the_validated_commit() {
             let found = of(vec![left(ProbataState::Valid), review(ProbataState::Pending)]);
@@ -3571,7 +3571,7 @@ mod tests {
             assert!(state.tasks[&TaskId::from("t")].validation.current().unwrap().owed().any(|item| item.subject == REVIEW), "still pending");
         }
 
-        // spec: task-flow/probata-delivery/delivered-from-its-worktree [unit]
+        // spec: probata-delivery/probata-delivery/delivered-from-its-worktree [unit]
         #[test]
         fn a_pull_request_is_delivered_only_with_the_worktree_at_its_commit() {
             let (repo, c1) = at_c1(all_valid());
@@ -3598,7 +3598,7 @@ mod tests {
             (repo, state, c1, c2)
         }
 
-        // spec: task-flow/probata-delivery/each-pull-request-in-its-worktree [unit]
+        // spec: probata-delivery/probata-delivery/each-pull-request-in-its-worktree [unit]
         #[test]
         fn two_pull_requests_of_one_repository_are_each_read_in_the_worktree_at_their_commit() {
             let (repo, state, c1, c2) = two_pull_requests();
@@ -3613,7 +3613,7 @@ mod tests {
             }
         }
 
-        // spec: task-flow/probata-delivery/a-worktree-for-each-pull-request [unit]
+        // spec: probata-delivery/probata-delivery/a-worktree-for-each-pull-request [unit]
         #[test]
         fn a_pull_request_without_a_worktree_at_its_commit_asks_for_one_and_never_to_switch() {
             let (repo, state, c1, c2) = two_pull_requests();
@@ -3627,7 +3627,7 @@ mod tests {
             }
         }
 
-        // spec: task-flow/probata-delivery/results-not-in-origin [unit]
+        // spec: probata-delivery/probata-delivery/results-not-in-origin [unit]
         #[test]
         fn results_that_did_not_reach_origin_hold_the_delivery() {
             let mut found = all_valid();
@@ -3670,7 +3670,7 @@ mod tests {
             assert_refused(refused, "validation_pending", &[REVIEW]);
         }
 
-        // spec: task-flow/probata-delivery/origin-cannot-be-read [unit]
+        // spec: probata-delivery/probata-delivery/origin-cannot-be-read [unit]
         #[test]
         fn a_ledger_origin_does_not_give_holds_the_delivery_and_keeps_what_was_recorded() {
             let (repo, c1) = at_c1(ProbataReading { ledger_unread: Some("the connection timed out".into()), ..all_valid() });
@@ -3682,7 +3682,7 @@ mod tests {
             assert_eq!(deliver(&repo, state, &c1), Ok(()));
         }
 
-        // spec: task-flow/probata-delivery/a-new-engine-the-user-approved [unit]
+        // spec: probata-delivery/probata-delivery/a-new-engine-the-user-approved [unit]
         #[test]
         fn a_branch_that_moves_the_project_to_probata_is_read_by_probata() {
             let repo = Repo::new(base());
@@ -3723,7 +3723,7 @@ mod tests {
             (repo, c1, found)
         }
 
-        // spec: task-flow/person-judgment/the-card-holds-the-rule-and-its-evidence [unit]
+        // spec: validation-verdicts/person-judgment/the-card-holds-the-rule-and-its-evidence [unit]
         #[test]
         fn the_card_of_a_persons_judgment_holds_the_rule_and_the_capture_of_the_commit() {
             let home = crate::test_support::Directory::new();
@@ -3753,7 +3753,7 @@ mod tests {
             assert_eq!((asked_of(LEFT), asked_of("billing/no-such-rule [look]")), (None, None), "what an agent says of a check no person judges is never kept");
         }
 
-        // spec: task-flow/person-judgment/the-delivery-waits [unit]
+        // spec: validation-verdicts/person-judgment/the-delivery-waits [unit]
         #[test]
         fn the_delivery_waits_for_the_judgment_of_the_user() {
             let (repo, c1, found) = screen_at_c1();
@@ -3761,7 +3761,7 @@ mod tests {
             assert_refused(deliver(&repo, round_at(&c1, &found, &[LOOK]), &c1), "validation_pending", &[LOOK]);
         }
 
-        // spec: task-flow/person-judgment/a-changed-screen-is-judged-again [unit]
+        // spec: validation-verdicts/person-judgment/a-changed-screen-is-judged-again [unit]
         #[test]
         fn a_judgment_counts_only_for_the_capture_the_user_saw() {
             let (repo, c1, found) = screen_at_c1();
@@ -3791,7 +3791,7 @@ mod tests {
             state.execute(&node(agent), &envelope).map(|_| ())
         }
 
-        // spec: task-flow/probata-proposals/a-proposal-probata-reads [unit]
+        // spec: spec-proposals/probata-proposals/a-proposal-probata-reads [unit]
         #[test]
         fn a_proposal_probata_reads_is_kept_exactly_as_it_was_sent() {
             let repo = Repo::new(project());
@@ -3806,8 +3806,8 @@ mod tests {
             assert_eq!(s.tasks[&TaskId::from(TASK)].specs.amendments[0].files, SpecFiles::from([(BILLING.to_owned(), Some(REFUNDS.into()))]));
         }
 
-        // spec: task-flow/probata-map/kept-with-the-proposal [unit]
-        // spec: task-flow/probata-map/approved-change-joins [unit]
+        // spec: kept-components/probata-map/kept-with-the-proposal [unit]
+        // spec: kept-components/probata-map/approved-change-joins [unit]
         #[test]
         fn a_proposal_keeps_what_probata_reads_of_it_against_what_its_card_compares_with() {
             let repo = Repo::new(project());
@@ -3834,7 +3834,7 @@ mod tests {
             assert_eq!(kept["base"], sha('0'), "what the task keeps is compared against where the branch left its base: {kept}");
         }
 
-        // spec: task-flow/probata-map/kept-with-the-delivery [unit]
+        // spec: kept-components/probata-map/kept-with-the-delivery [unit]
         #[test]
         fn a_delivery_keeps_what_probata_reads_of_its_commit_with_the_states() {
             let (repo, c1) = at_c1(all_valid());
@@ -3847,7 +3847,7 @@ mod tests {
             assert_eq!((&kept.views["head"], &kept.views["base"], &kept.views["states"]), (&serde_json::json!(c1), &serde_json::json!(sha('0')), &serde_json::json!(true)));
         }
 
-        // spec: task-flow/probata-proposals/a-proposal-with-errors [unit]
+        // spec: spec-proposals/probata-proposals/a-proposal-with-errors [unit]
         #[test]
         fn a_proposal_with_errors_is_refused_with_every_one_of_them() {
             let repo = Repo::new(project());
@@ -3861,7 +3861,7 @@ mod tests {
             assert_eq!(s.tasks[&TaskId::from(TASK)].specs.draft, None);
         }
 
-        // spec: task-flow/probata-proposals/read-over-the-commit [unit]
+        // spec: spec-proposals/probata-proposals/read-over-the-commit [unit]
         #[test]
         fn a_proposal_is_read_together_with_what_the_commit_has() {
             const SHIPPING: &str = "specs/shipping/shipping.toml";
@@ -3901,7 +3901,7 @@ mod tests {
             s.tasks[&TaskId::from(TASK)].specs.approved.as_ref().unwrap().files[path].clone()
         }
 
-        // spec: task-flow/probata-proposals/an-approved-file-outside-the-folders-is-retired [unit]
+        // spec: spec-proposals/probata-proposals/an-approved-file-outside-the-folders-is-retired [unit]
         #[test]
         fn an_approved_file_outside_the_spec_folders_is_retired_once_the_user_approves_it() {
             let (repo, mut s) = approved_before_probata();
@@ -3916,7 +3916,7 @@ mod tests {
             assert_eq!(delivered(&repo, &s), Ok(()));
         }
 
-        // spec: task-flow/probata-proposals/a-refused-retirement-changes-nothing [unit]
+        // spec: spec-proposals/probata-proposals/a-refused-retirement-changes-nothing [unit]
         #[test]
         fn an_approved_file_the_user_does_not_retire_is_still_delivered_as_approved() {
             let (repo, mut s) = approved_before_probata();
@@ -3928,7 +3928,7 @@ mod tests {
             assert_refused(delivered(&repo, &s), "specs_differ", &[DECISION]);
         }
 
-        // spec: task-flow/probata-proposals/outside-the-folders-only-an-approved-file-is-retired [unit]
+        // spec: spec-proposals/probata-proposals/outside-the-folders-only-an-approved-file-is-retired [unit]
         #[test]
         fn a_file_never_approved_outside_the_spec_folders_is_not_retired() {
             const OTHER: &str = "docs/decisions/other.md";
@@ -3941,7 +3941,7 @@ mod tests {
             assert_eq!(s.interactions.len(), cards);
         }
 
-        // spec: task-flow/probata-proposals/outside-the-folders-an-approved-file-takes-no-text [unit]
+        // spec: spec-proposals/probata-proposals/outside-the-folders-an-approved-file-takes-no-text [unit]
         #[test]
         fn an_approved_file_outside_the_spec_folders_takes_no_new_text() {
             let (repo, mut s) = approved_before_probata();
@@ -3994,7 +3994,7 @@ mod tests {
             read
         }
 
-        // spec: task-flow/probata-proposals/approved-and-merged-is-read-from-main [unit]
+        // spec: spec-proposals/probata-proposals/approved-and-merged-is-read-from-main [unit]
         #[test]
         fn an_approved_file_already_merged_is_read_as_main_has_it_now() {
             for main in [format!("{METHODS}{SCREEN}{SPEED}"), format!("{METHODS}\n{SPEED}")] {
@@ -4005,7 +4005,7 @@ mod tests {
             }
         }
 
-        // spec: task-flow/probata-proposals/approved-and-not-merged-is-still-applied [unit]
+        // spec: spec-proposals/probata-proposals/approved-and-not-merged-is-still-applied [unit]
         #[test]
         fn an_approved_file_not_merged_yet_is_applied_over_what_main_added() {
             let (repo, mut s) = approved_a_method(&format!("{SPEED}{METHODS}"));
@@ -4043,7 +4043,7 @@ mod tests {
             s
         }
 
-        // spec: task-flow/probata-proposals/a-decision-is-an-adr [unit]
+        // spec: spec-proposals/probata-proposals/a-decision-is-an-adr [unit]
         #[test]
         fn an_accepted_decision_is_written_as_a_record_of_its_component() {
             let accepted = decided(deciding("billing/refund-what-is-left", &[]), alondra_domain_model::spec_card::APPROVE);
@@ -4073,7 +4073,7 @@ mod tests {
             assert_eq!((read.id.as_str(), read.probata), ("keep-refunds", None));
         }
 
-        // spec: task-flow/probata-proposals/a-superseded-decision-keeps-its-text [unit]
+        // spec: spec-proposals/probata-proposals/a-superseded-decision-keeps-its-text [unit]
         #[test]
         fn a_decision_that_replaces_another_leaves_the_old_one_as_it_was() {
             let accepted = decided(deciding("billing/refund-what-is-left", &["billing/refund-everything"]), alondra_domain_model::spec_card::APPROVE);
@@ -4082,7 +4082,7 @@ mod tests {
             assert!(due[RECORD].as_ref().and_then(specs::SpecContent::text).unwrap().contains("supersedes = \"refund-everything\""));
         }
 
-        // spec: task-flow/probata-proposals/a-decision-names-its-component [unit]
+        // spec: spec-proposals/probata-proposals/a-decision-names-its-component [unit]
         #[test]
         fn a_decision_that_cannot_be_a_record_is_refused_naming_its_field() {
             let head = with_an_old_decision();
@@ -4106,7 +4106,7 @@ mod tests {
             assert_eq!(files.keys().collect::<Vec<_>>(), ["specs/orders/adr/refund-what-is-left.md"]);
         }
 
-        // spec: task-flow/probata-proposals/approved-files-are-delivered-as-approved [unit]
+        // spec: spec-proposals/probata-proposals/approved-files-are-delivered-as-approved [unit]
         #[test]
         fn the_approved_files_are_the_ones_delivered() {
             let start = Tree(BTreeMap::new()).with("alondra.toml", BY_PROBATA).with("specs/probata.toml", METHODS);
@@ -4262,7 +4262,7 @@ mod tests {
                 task.assert_main_worktree_unmoved();
             }
 
-            // spec: task-flow/round-of-a-pull-request/the-round-of-the-named-pull-request-opens-on-the-commit-of-its-worktree [unit]
+            // spec: pr-records/round-of-a-pull-request/the-round-of-the-named-pull-request-opens-on-the-commit-of-its-worktree [unit]
             #[test]
             fn the_round_of_the_named_pull_request_opens_on_the_commit_of_its_worktree() {
                 let mut task = Stacked::new();
@@ -4277,7 +4277,7 @@ mod tests {
                 task.assert_main_worktree_unmoved();
             }
 
-            // spec: task-flow/round-of-a-pull-request/a-result-is-read-and-written-from-the-worktree-of-its-round [unit]
+            // spec: pr-records/round-of-a-pull-request/a-result-is-read-and-written-from-the-worktree-of-its-round [unit]
             #[test]
             fn a_result_is_read_and_written_from_the_worktree_of_its_round() {
                 let mut task = Stacked::new();
@@ -4297,7 +4297,7 @@ mod tests {
                 assert_eq!(task.elsewhere(), None);
             }
 
-            // spec: task-flow/round-of-a-pull-request/a-round-with-every-check-met-gives-way-to-the-round-of-another-pull-request [unit]
+            // spec: pr-records/round-of-a-pull-request/a-round-with-every-check-met-gives-way-to-the-round-of-another-pull-request [unit]
             #[test]
             fn a_round_with_every_check_met_gives_way_to_the_round_of_another_pull_request() {
                 let mut task = Stacked::new();
@@ -4311,7 +4311,7 @@ mod tests {
                 assert_eq!((second.number, second.state, second.pr.as_ref(), second.head.as_str()), (2, RoundState::Validating, Some(&id(PRINTER)), task.c2.as_str()));
             }
 
-            // spec: task-flow/round-of-a-pull-request/a-round-with-something-left-does-not-give-way [unit]
+            // spec: pr-records/round-of-a-pull-request/a-round-with-something-left-does-not-give-way [unit]
             #[test]
             fn a_round_with_something_left_does_not_give_way() {
                 for verdict in [None, Some(ValidationVerdict::Unmet)] {
@@ -4330,7 +4330,7 @@ mod tests {
                 }
             }
 
-            // spec: task-flow/round-of-a-pull-request/both-pull-requests-are-delivered-together-whichever-was-validated-last [unit]
+            // spec: pr-records/round-of-a-pull-request/both-pull-requests-are-delivered-together-whichever-was-validated-last [unit]
             #[test]
             fn both_pull_requests_are_delivered_together_whichever_was_validated_last() {
                 for order in [[PARSER, PRINTER], [PRINTER, PARSER]] {
@@ -4364,7 +4364,7 @@ mod tests {
                 }
             }
 
-            // spec: task-flow/round-of-a-pull-request/a-pull-request-the-task-cannot-validate-is-refused-and-opens-no-round [unit]
+            // spec: pr-records/round-of-a-pull-request/a-pull-request-the-task-cannot-validate-is-refused-and-opens-no-round [unit]
             #[test]
             fn a_pull_request_the_task_cannot_validate_is_refused_and_opens_no_round() {
                 let mut task = Stacked::new();
@@ -4378,7 +4378,7 @@ mod tests {
                 }
             }
 
-            // spec: task-flow/round-of-a-pull-request/a-round-stored-before-rounds-named-their-pull-request-still-reads [unit]
+            // spec: pr-records/round-of-a-pull-request/a-round-stored-before-rounds-named-their-pull-request-still-reads [unit]
             #[test]
             fn a_round_stored_before_rounds_named_their_pull_request_still_reads() {
                 let mut task = Stacked::new();
@@ -4512,7 +4512,7 @@ mod approval_packet {
         must(s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: InteractionId(format!("spec-amendment-{TASK}-a1")), option_id: option.into(), inputs: BTreeMap::new() });
     }
 
-    // spec: task-flow/approval-notice/approved-before-handover-started [unit]
+    // spec: spec-decisions/approval-notice/approved-before-handover-started [unit]
     #[test]
     fn a_change_approved_before_its_change_of_role_starts_is_told_by_the_new_implementers_packet() {
         let mut s = implementing();

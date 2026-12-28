@@ -1,4 +1,4 @@
-// implements: task-flow/host-state
+// implements: host-state/host-state
 //! A real alondrad, killed and started again, adopts the live Codex host of a task with what it
 //! held: a pending permission or a child process of its own. It starts the daemon three times
 //! under Seatbelt, so its target is `manual` and the release's tests name it.

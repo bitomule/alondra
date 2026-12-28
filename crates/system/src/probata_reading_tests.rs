@@ -385,7 +385,7 @@ fn the_views_of_a_draft_come_marked_against_the_commit_and_name_its_errors() {
     assert_eq!(tree(&project.dir), files);
 }
 
-// spec: task-flow/probata-proposals/a-proposal-probata-reads [unit]
+// spec: spec-proposals/probata-proposals/a-proposal-probata-reads [unit]
 #[test]
 fn a_diagram_no_rule_lists_is_part_of_a_proposal() {
     let project = Project::new();
@@ -414,7 +414,7 @@ fn a_narrowed_view_of_a_refused_draft_names_its_problems() {
 
 const OLD_DECISION: &str = "+++\ntitle = \"Refund everything\"\ncomponent = \"billing\"\n+++\n\n## Context\n\nOrders are small.\n\n## Decision\n\nA refund gives everything back.\n\n## Consequences\n\nNo partial refunds.\n\n## Confirmation\n\nA test.\n";
 
-// spec: task-flow/probata-proposals/a-decision-is-an-adr [unit]
+// spec: spec-proposals/probata-proposals/a-decision-is-an-adr [unit]
 #[test]
 fn the_record_of_a_decision_is_one_probata_reads() {
     let project = Project::new();
@@ -719,7 +719,7 @@ fn in_origin(project: &Project) -> String {
         .lines().next().map(|_| git(&project.dir.join("origin.git"), &["show", &format!("{LEDGER}:{SCREEN_ENTRY}")])).unwrap_or_default()
 }
 
-// spec: task-flow/person-judgment/alondra-writes-the-answer-to-the-ledger [unit]
+// spec: validation-verdicts/person-judgment/alondra-writes-the-answer-to-the-ledger [unit]
 #[test]
 fn the_judgment_of_the_user_reaches_the_ledger_of_origin_as_a_persons() {
     for (met, verdict) in [(true, "met"), (false, "unmet")] {
@@ -739,7 +739,7 @@ fn the_judgment_of_the_user_reaches_the_ledger_of_origin_as_a_persons() {
     }
 }
 
-// spec: task-flow/person-judgment/a-judgment-that-could-not-be-written-is-written-the-next-time-it-is-needed [unit]
+// spec: validation-verdicts/person-judgment/a-judgment-that-could-not-be-written-is-written-the-next-time-it-is-needed [unit]
 #[test]
 fn a_judgment_origin_did_not_take_is_shared_once_when_written_again() {
     let project = with_a_screen();
@@ -755,7 +755,7 @@ fn a_judgment_origin_did_not_take_is_shared_once_when_written_again() {
     assert_eq!(in_origin(&project).matches("\"verdict\": \"met\"").count(), 1);
 }
 
-// spec: task-flow/person-judgment/a-judgment-is-not-written-over-files-the-user-did-not-see [unit]
+// spec: validation-verdicts/person-judgment/a-judgment-is-not-written-over-files-the-user-did-not-see [unit]
 #[test]
 fn a_judgment_is_not_written_once_the_files_the_card_showed_changed() {
     let project = with_a_screen();

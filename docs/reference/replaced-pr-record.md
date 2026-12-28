@@ -1,7 +1,7 @@
 # A pull request registered again
 
 ## A pull request registered again
-<!-- section: task-flow.replaced-pr-record-overview explains: task-flow.replaced-pr-record -->
+<!-- section: pr-records.replaced-pr-record-overview explains: pr-records.replaced-pr-record -->
 
 A pull request Alondra only knew by its address can end up unreadable: its branch moved to a new
 head, a read found another branch there and called the address reused. When the task then

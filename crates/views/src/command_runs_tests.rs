@@ -58,7 +58,7 @@ fn listed(state: &DomainState, client: Client, lang: Lang, id: &str) -> (String,
     (block, line.unwrap_or_default())
 }
 
-// spec: task-flow/slot/commands-are-working [unit]
+// spec: task-slot/slot/commands-are-working [unit]
 #[test]
 fn a_task_whose_command_runs_while_its_node_rests_is_working_everywhere_and_counted_once() {
     let state = running_a_command();
@@ -77,7 +77,7 @@ fn a_task_whose_command_runs_while_its_node_rests_is_working_everywhere_and_coun
     assert!(header.ends_with("1 tarea trabajando"), "the header counts the same: {header}");
 }
 
-// spec: task-flow/slot/commands-are-working [unit]
+// spec: task-slot/slot/commands-are-working [unit]
 #[test]
 fn a_task_that_cannot_start_says_what_it_runs_while_its_command_runs() {
     let mut state = running_a_command();
@@ -97,7 +97,7 @@ fn a_task_that_cannot_start_says_what_it_runs_while_its_command_runs() {
     }
 }
 
-// spec: task-flow/slot/commands-while-waiting-for-a-task [unit]
+// spec: task-slot/slot/commands-while-waiting-for-a-task [unit]
 #[test]
 fn a_task_that_waits_for_another_while_its_command_runs_is_working_until_the_command_ends() {
     let mut state = DomainState::new("test-epoch");

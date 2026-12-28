@@ -151,7 +151,7 @@ fn woken_with(s: &DomainState, line: &str) {
     assert_aggregate_rules(s);
 }
 
-// spec: task-flow/finished-checks/failed-checks-wake-the-node [unit]
+// spec: finished-checks/finished-checks/failed-checks-wake-the-node [unit]
 #[test]
 fn the_node_is_told_which_checks_failed_and_counts_as_working() {
     let mut s = resting();
@@ -164,7 +164,7 @@ fn the_node_is_told_which_checks_failed_and_counts_as_working() {
     user_has_no_card(&s);
 }
 
-// spec: task-flow/finished-checks/passed-checks-wake-the-node [unit]
+// spec: finished-checks/finished-checks/passed-checks-wake-the-node [unit]
 #[test]
 fn the_node_is_told_that_the_checks_passed_and_what_to_do_next() {
     let mut without_stages = resting();
@@ -176,7 +176,7 @@ fn the_node_is_told_that_the_checks_passed_and_what_to_do_next() {
     woken_with(&in_stages, "The checks of your pull request example/repo#7 passed on 1a2b3c4: hand it over with ready_for_validation.");
 }
 
-// spec: task-flow/finished-checks/optional-failure-delivers [unit]
+// spec: finished-checks/finished-checks/optional-failure-delivers [unit]
 #[test]
 fn a_failed_check_the_base_does_not_require_does_not_hold_the_delivery() {
     let mut s = resting();
@@ -200,7 +200,7 @@ fn being_validated() -> DomainState {
     s
 }
 
-// spec: task-flow/finished-checks/validation-wakes-nobody [unit]
+// spec: finished-checks/finished-checks/validation-wakes-nobody [unit]
 #[test]
 fn checks_that_fail_while_the_task_is_validated_wake_nobody_and_are_dropped_with_the_delivery() {
     for (before, validating) in [(asked_for_validation(), false), (being_validated(), true)] {
@@ -227,7 +227,7 @@ fn checks_that_fail_while_the_task_is_validated_wake_nobody_and_are_dropped_with
 
 /// Its validator rests with results still to record, or a command it handed over ends: the failed
 /// checks stay with the round, and what wakes the validator never names them.
-// spec: task-flow/finished-checks/validation-wakes-nobody [unit]
+// spec: finished-checks/finished-checks/validation-wakes-nobody [unit]
 #[test]
 fn a_validator_whose_turn_or_command_ends_hears_nothing_of_the_failed_checks() {
     let silent = |s: &DomainState| {
@@ -274,7 +274,7 @@ fn present(s: &mut DomainState, agent: &str, checklist: Vec<ChecklistMark>) {
     });
 }
 
-// spec: task-flow/finished-checks/sent-back-carries-the-failure [unit]
+// spec: finished-checks/finished-checks/sent-back-carries-the-failure [unit]
 #[test]
 fn work_the_validator_sends_back_carries_the_checks_that_failed_in_the_packet_alone() {
     let line = "The checks of your pull request example/repo#7 failed on 1a2b3c4: CI. Fix them and push.";
@@ -314,7 +314,7 @@ fn told_beside(s: &DomainState, beside: &str) {
     assert_aggregate_rules(s);
 }
 
-// spec: task-flow/finished-checks/kept-while-busy-or-waiting [unit]
+// spec: finished-checks/finished-checks/kept-while-busy-or-waiting [unit]
 #[test]
 fn the_news_waits_for_a_command_that_runs_and_goes_with_its_end() {
     let mut s = in_a_turn();
@@ -330,7 +330,7 @@ fn the_news_waits_for_a_command_that_runs_and_goes_with_its_end() {
     told_beside(&s, "gh run watch 42");
 }
 
-// spec: task-flow/finished-checks/kept-while-busy-or-waiting [unit]
+// spec: finished-checks/finished-checks/kept-while-busy-or-waiting [unit]
 #[test]
 fn the_news_waits_for_the_users_answer_and_goes_with_it() {
     let mut s = in_a_turn();
@@ -346,7 +346,7 @@ fn the_news_waits_for_the_users_answer_and_goes_with_it() {
     told_beside(&s, "The user answered: Yes");
 }
 
-// spec: task-flow/finished-checks/kept-while-busy-or-waiting [unit]
+// spec: finished-checks/finished-checks/kept-while-busy-or-waiting [unit]
 #[test]
 fn the_news_waits_for_the_task_it_waits_for_and_goes_with_its_end() {
     let mut s = in_a_turn();
@@ -361,7 +361,7 @@ fn the_news_waits_for_the_task_it_waits_for_and_goes_with_its_end() {
     told_beside(&s, "was cancelled");
 }
 
-// spec: task-flow/finished-checks/kept-while-busy-or-waiting [unit]
+// spec: finished-checks/finished-checks/kept-while-busy-or-waiting [unit]
 #[test]
 fn the_news_waits_for_the_end_of_a_pause_and_wakes_the_node_that_rested() {
     for reason in [PauseReason::ByUser, PauseReason::Memory, PauseReason::Disk] {
@@ -376,7 +376,7 @@ fn the_news_waits_for_the_end_of_a_pause_and_wakes_the_node_that_rested() {
     }
 }
 
-// spec: task-flow/finished-checks/kept-while-busy-or-waiting [unit]
+// spec: finished-checks/finished-checks/kept-while-busy-or-waiting [unit]
 #[test]
 fn the_news_of_a_node_paused_in_its_turn_goes_when_that_turn_ends() {
     let mut s = in_a_turn();
@@ -393,7 +393,7 @@ fn the_news_of_a_node_paused_in_its_turn_goes_when_that_turn_ends() {
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow/finished-checks/kept-while-busy-or-waiting [unit]
+// spec: finished-checks/finished-checks/kept-while-busy-or-waiting [unit]
 #[test]
 fn the_news_waits_for_the_usage_limit_and_goes_with_its_renewal() {
     let mut s = in_a_turn();
@@ -409,7 +409,7 @@ fn the_news_waits_for_the_usage_limit_and_goes_with_its_renewal() {
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow/finished-checks/told-after-the-running-turn [unit]
+// spec: finished-checks/finished-checks/told-after-the-running-turn [unit]
 #[test]
 fn checks_that_finish_during_a_turn_are_told_when_it_ends_and_that_is_no_stop() {
     let mut s = in_a_turn();
@@ -420,7 +420,7 @@ fn checks_that_finish_during_a_turn_are_told_when_it_ends_and_that_is_no_stop() 
     assert_eq!(stall_case(&s), None);
 }
 
-// spec: task-flow/finished-checks/old-news-is-dropped [unit]
+// spec: finished-checks/finished-checks/old-news-is-dropped [unit]
 #[test]
 fn news_that_no_longer_holds_is_never_told() {
     let state = |head: &str, state: PrState| Command::ObservePrState { pr_id: SEVEN.into(), head: head.into(), base: "main".into(), state,
@@ -441,7 +441,7 @@ fn news_that_no_longer_holds_is_never_told() {
     }
 }
 
-// spec: task-flow/finished-checks/each-finish-told-once [unit]
+// spec: finished-checks/finished-checks/each-finish-told-once [unit]
 #[test]
 fn the_same_commit_is_told_again_only_when_its_checks_run_and_finish_again() {
     let mut s = resting();
@@ -462,7 +462,7 @@ fn the_same_commit_is_told_again_only_when_its_checks_run_and_finish_again() {
     assert_eq!(times(&s, PASSED), 1);
 }
 
-// spec: task-flow/finished-checks/several-pull-requests-one-turn [unit]
+// spec: finished-checks/finished-checks/several-pull-requests-one-turn [unit]
 #[test]
 fn several_pull_requests_of_a_task_are_told_in_one_turn() {
     let mut s = in_a_turn();
@@ -474,7 +474,7 @@ fn several_pull_requests_of_a_task_are_told_in_one_turn() {
     assert_eq!(told(&s).last().unwrap(), &format!("{LINT_FAILED}\n{}", PASSED.replace("#7", "#8")));
 }
 
-// spec: task-flow/finished-checks/restart-neither-loses-nor-repeats [unit]
+// spec: finished-checks/finished-checks/restart-neither-loses-nor-repeats [unit]
 #[test]
 fn a_restart_neither_loses_the_news_nor_repeats_it() {
     let starts = |s: &DomainState| {
@@ -494,7 +494,7 @@ fn a_restart_neither_loses_the_news_nor_repeats_it() {
     assert_eq!(times(&s, LINT_FAILED), 1, "never told again: {:?}", told(&s));
 }
 
-// spec: task-flow/finished-checks/row-stops-saying-it [unit]
+// spec: finished-checks/finished-checks/row-stops-saying-it [unit]
 #[test]
 fn the_failed_checks_leave_the_row_once_they_are_no_longer_so() {
     let state = |head: &str, state: PrState| Command::ObservePrState { pr_id: SEVEN.into(), head: head.into(), base: "main".into(), state,
@@ -520,7 +520,7 @@ fn the_failed_checks_leave_the_row_once_they_are_no_longer_so() {
 
 // ---- A step of Alondra exists only while someone is taking it ----
 
-// spec: task-flow/alondra-step/step-without-owner-wakes [unit]
+// spec: finished-checks/alondra-step/step-without-owner-wakes [unit]
 #[test]
 fn a_task_whose_specs_cannot_be_written_stops_reading_a_step_and_its_node_is_told_why() {
     let mut s = super::spec_tests::implementing();
@@ -543,7 +543,7 @@ fn a_task_whose_specs_cannot_be_written_stops_reading_a_step_and_its_node_is_tol
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow/alondra-step/step-without-owner-wakes [unit]
+// spec: finished-checks/alondra-step/step-without-owner-wakes [unit]
 #[test]
 fn a_step_nothing_alive_takes_when_alondra_starts_again_wakes_the_node_once() {
     let mut s = in_a_turn();
@@ -562,7 +562,7 @@ fn a_step_nothing_alive_takes_when_alondra_starts_again_wakes_the_node_once() {
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow/alondra-step/stored-stuck-tasks-go-on [unit]
+// spec: finished-checks/alondra-step/stored-stuck-tasks-go-on [unit]
 #[test]
 fn a_task_an_earlier_version_left_stuck_goes_on_with_what_its_checks_say() {
     for (run, line) in [(passed(), PASSED), (failed(&["CI"]), "The checks of your pull request example/repo#7 failed on 1a2b3c4: CI. Fix them and push.")] {

@@ -772,14 +772,14 @@ proptest! {
         holds(&history, |verdicts| &verdicts.working)?;
     }
 
-    // spec: task-flow/kept-slot/same-count-everywhere [unit]
+    // spec: kept-slot/kept-slot/same-count-everywhere [unit]
     #[test]
     fn the_counts_agree_at_every_step(history in history()) {
         Histories::Plain.judged_beforehand();
         holds(&history, |verdicts| &verdicts.counts)?;
     }
 
-    // spec: task-flow/kept-slot/over-the-limit-only-by-a-return [unit]
+    // spec: kept-slot/kept-slot/over-the-limit-only-by-a-return [unit]
     #[test]
     fn no_slot_goes_over_the_limit_to_a_task_that_owns_none(history in history()) {
         Histories::Plain.judged_beforehand();
@@ -792,7 +792,7 @@ proptest! {
         holds(&history, |verdicts| &verdicts.unchanged)?;
     }
 
-    // spec: task-flow/declared-wait/never-running-without-a-reason [unit]
+    // spec: running-reason/declared-wait/never-running-without-a-reason [unit]
     #[test]
     fn no_history_leaves_a_running_task_without_a_reason(history in history()) {
         Histories::Plain.judged_beforehand();
@@ -871,7 +871,7 @@ proptest! {
         holds(&history, |verdicts| &verdicts.closing)?;
     }
 
-    // spec: task-flow/no-carry-on-cards/no-history-asks-only-to-go-on [unit]
+    // spec: node-stall/no-carry-on-cards/no-history-asks-only-to-go-on [unit]
     #[test]
     fn no_card_asks_the_user_only_to_carry_on(history in world::history_with_failed_turns()) {
         Histories::WithFailedTurns.judged_beforehand();
@@ -922,7 +922,7 @@ proptest! {
 proptest! {
     #![proptest_config(Histories::WithADependency.config())]
 
-    // spec: task-flow/wait-is-a-dependency/no-unseen-or-finished-wait [unit]
+    // spec: task-waits/wait-is-a-dependency/no-unseen-or-finished-wait [unit]
     #[test]
     fn no_history_leaves_a_task_waiting_for_what_is_over_or_unseen(history in history_with_a_dependency()) {
         Histories::WithADependency.judged_beforehand();
@@ -942,21 +942,21 @@ proptest! {
 proptest! {
     #![proptest_config(Histories::WithCommandsAndWaits.config())]
 
-    // spec: task-flow/declared-wait/never-running-without-a-reason [unit]
+    // spec: running-reason/declared-wait/never-running-without-a-reason [unit]
     #[test]
     fn no_task_handing_commands_or_waiting_for_others_runs_without_a_reason(history in world::history_with_commands_and_waits()) {
         Histories::WithCommandsAndWaits.judged_beforehand();
         holds(&history, |verdicts| &verdicts.reasons)?;
     }
 
-    // spec: task-flow/kept-slot/same-count-everywhere [unit]
+    // spec: kept-slot/kept-slot/same-count-everywhere [unit]
     #[test]
     fn the_counts_agree_with_commands_and_waits(history in world::history_with_commands_and_waits()) {
         Histories::WithCommandsAndWaits.judged_beforehand();
         holds(&history, |verdicts| &verdicts.counts)?;
     }
 
-    // spec: task-flow/kept-slot/over-the-limit-only-by-a-return [unit]
+    // spec: kept-slot/kept-slot/over-the-limit-only-by-a-return [unit]
     #[test]
     fn no_slot_goes_over_the_limit_with_commands_and_waits(history in world::history_with_commands_and_waits()) {
         Histories::WithCommandsAndWaits.judged_beforehand();
@@ -967,7 +967,7 @@ proptest! {
 proptest! {
     #![proptest_config(Histories::WithSlotChanges.config())]
 
-    // spec: task-flow/slot/one-state-everywhere [unit]
+    // spec: task-slot/slot/one-state-everywhere [unit]
     #[test]
     fn every_history_keeps_the_gate_the_reasons_and_the_screens_in_agreement(history in world::history_with_slot_changes()) {
         Histories::WithSlotChanges.judged_beforehand();
@@ -978,7 +978,7 @@ proptest! {
 proptest! {
     #![proptest_config(Histories::WithChecksAndRoles.config())]
 
-    // spec: task-flow/alondra-step/nobody-on-it-is-impossible [unit]
+    // spec: finished-checks/alondra-step/nobody-on-it-is-impossible [unit]
     #[test]
     fn no_history_leaves_a_task_standing_still_with_nobody_on_it(history in world::history_with_checks_and_roles()) {
         Histories::WithChecksAndRoles.judged_beforehand();
@@ -1013,7 +1013,7 @@ fn the_histories_with_checks_and_roles_reach_every_step_the_property_judges() {
 proptest! {
     #![proptest_config(Histories::WithMerges.config())]
 
-    // spec: task-flow/merged-delivery/merged-delivery-has-a-way-out [unit]
+    // spec: merged-delivery/merged-delivery/merged-delivery-has-a-way-out [unit]
     #[test]
     fn a_task_whose_pull_requests_merged_goes_on_or_closes(history in world::history_with_merges()) {
         Histories::WithMerges.judged_beforehand();
@@ -1025,7 +1025,7 @@ proptest! {
 
 /// The turn that runs the work left for after the merge ends while the user has its node paused:
 /// resuming the node tells it to go on with that work.
-// spec: task-flow/merged-delivery/merged-delivery-has-a-way-out [unit]
+// spec: merged-delivery/merged-delivery/merged-delivery-has-a-way-out [unit]
 #[test]
 fn a_node_paused_during_its_work_after_the_merge_goes_on_when_resumed() {
     use super::world::{Action, Turn, UserAct};
@@ -1038,7 +1038,7 @@ fn a_node_paused_during_its_work_after_the_merge_goes_on_when_resumed() {
 
 /// The host of a node at its work after the merge is stopped, and the orchestrator tells it to go
 /// on: a new host takes its session, since no slot of the gate brings it one.
-// spec: task-flow/merged-delivery/merged-delivery-has-a-way-out [unit]
+// spec: merged-delivery/merged-delivery/merged-delivery-has-a-way-out [unit]
 #[test]
 fn a_node_whose_host_stopped_during_its_work_after_the_merge_goes_on_when_told() {
     use super::world::{Action, Turn, UserAct};
@@ -1075,7 +1075,7 @@ fn the_histories_with_merges_reach_every_step_the_property_judges() {
 
 /// The node opens a pull request and stops with nothing to say while the orchestrator answers
 /// nothing: the checks that finish then reach it, and settle the case of its stop.
-// spec: task-flow/alondra-step/nobody-on-it-is-impossible [unit]
+// spec: finished-checks/alondra-step/nobody-on-it-is-impossible [unit]
 #[test]
 fn a_node_that_stopped_hears_of_its_checks_while_the_orchestrator_answers_nothing() {
     use super::world::{Action, Turn};

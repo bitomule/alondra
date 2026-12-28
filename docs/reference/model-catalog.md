@@ -41,7 +41,7 @@ than 90 days old. Codex tasks that ended before this existed get their estimate 
 do not, because their tokens were not kept. It is the base price, not your bill.
 
 ## Tokens of an Antigravity task
-<!-- section: antigravity.token-spend-overview explains: antigravity.token-spend -->
+<!-- section: antigravity-turns.token-spend-overview explains: antigravity-turns.token-spend -->
 
 At the end of each turn Antigravity says how many tokens it used, and Alondra adds them to the task
 under the model of that turn. If a turn says nothing usable, the task goes on and nothing is added.

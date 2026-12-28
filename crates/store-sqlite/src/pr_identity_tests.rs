@@ -1,4 +1,4 @@
-// implements: task-flow/replaced-pr-record
+// implements: pr-records/replaced-pr-record
 //! A pull request's identity, its aliases and the records it joined outlive a restart, a database
 //! from before identities were kept upgrades and joins its copies of one pull request, the tables
 //! refuse what the domain never leaves, and metrics count a renamed repository by its new name.

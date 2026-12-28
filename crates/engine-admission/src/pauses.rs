@@ -1,4 +1,4 @@
-// implements: task-flow
+// implements: task-slot
 //! Paused nodes and bringing them back through the gate. Memory never pauses a working node: it
 //! only holds what starts or comes back, since cutting a build that uses a lot of memory only makes
 //! it run again.

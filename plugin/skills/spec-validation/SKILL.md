@@ -172,7 +172,7 @@ tests or specs, do not deliver it: `end_validation` naming those files, and the 
 them. Never commit code, tests or specs yourself, before or after a delivery.
 
 ### When the merged work lacks something
-<!-- implements: task-flow/merged-delivery -->
+<!-- implements: merged-delivery/merged-delivery -->
 
 After your delivery is merged you may still find something missing, such as a test, while you prove
 the points of the plan left for after the merge. The way back is the same, although your round was

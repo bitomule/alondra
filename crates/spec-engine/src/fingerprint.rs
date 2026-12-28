@@ -1,4 +1,4 @@
-// implements: spec-engine
+// implements: spec-engine-fingerprints
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 

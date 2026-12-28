@@ -2369,7 +2369,7 @@ mod tests {
         assert!(bytes <= 77_000, "{bytes} bytes");
     }
 
-    // spec: task-flow/specs-from-the-worktree/tools-say-it [unit]
+    // spec: spec-proposals/specs-from-the-worktree/tools-say-it [unit]
     #[test]
     fn the_spec_tools_say_the_limit_and_that_a_source_holds_a_text() {
         let catalog = tools(Role::Node, "Ana");
@@ -2762,7 +2762,7 @@ mod tests {
         }
     }
 
-    // spec: task-flow/schedule-merge/tool-offers-no-merge-choice [unit]
+    // spec: merged-delivery/schedule-merge/tool-offers-no-merge-choice [unit]
     #[test]
     fn the_schedule_tool_offers_the_orchestrator_no_merge_choice() {
         let catalog = tools(Role::Orchestrator, "Ana");
@@ -3892,7 +3892,7 @@ mod card_tool_tests {
             && lines[3].contains("ask card-1: answered in "), "{log}");
     }
 
-    // spec: antigravity/nodes/blocked-tools-hold-the-task-and-the-account [unit]
+    // spec: antigravity-nodes/nodes/blocked-tools-hold-the-task-and-the-account [unit]
     #[test]
     fn the_node_tells_its_tools_started_until_the_daemon_answers() {
         for answer in [Daemon::Answers(r#"{"ok":true}"#), Daemon::Refuses(r#"{"code":"forbidden","message":"A current node capability is required"}"#)] {
@@ -4036,7 +4036,7 @@ mod card_tool_tests {
         assert_eq!(written[1].4.as_deref(), Some("The screen shows the wrong amount"));
     }
 
-    // spec: task-flow/round-of-a-pull-request/a-result-is-read-and-written-from-the-worktree-of-its-round [unit]
+    // spec: pr-records/round-of-a-pull-request/a-result-is-read-and-written-from-the-worktree-of-its-round [unit]
     #[test]
     fn a_judgment_is_written_to_the_ledger_from_the_worktree_alondra_validates_the_round_in() {
         let call = json!({"task_id":"t-1","subject":"billing/refund-what-is-left [review]","check":"judged","verdict":"met","reasoning":"It gives back 12 EUR"});
@@ -4055,7 +4055,7 @@ mod card_tool_tests {
         }
     }
 
-    // spec: task-flow/rejected-test/a-rejection-stays-out-of-the-ledger [unit]
+    // spec: validation-verdicts/rejected-test/a-rejection-stays-out-of-the-ledger [unit]
     #[test]
     fn rejecting_a_test_writes_no_ledger_entry_and_says_so() {
         let (base, daemon) = scripted_daemon(vec![Daemon::Answers(EPOCH), Daemon::Answers(r#"{"effect":["Validation recorded."]}"#)]);

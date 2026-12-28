@@ -1,4 +1,4 @@
-// implements: spec-engine
+// implements: spec-engine-settings
 use serde::Deserialize;
 
 use crate::pattern::{folder, is_inside};

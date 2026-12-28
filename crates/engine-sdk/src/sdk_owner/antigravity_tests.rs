@@ -10,7 +10,7 @@ fn default_account() -> AccountId { AccountId::default_account() }
 
 fn hold() -> serde_json::Value { serde_json::json!([[{"message": "Working on it"}, {"hold": {}}]]) }
 
-// spec: antigravity/nodes/turn-through-host-and-agy [unit]
+// spec: antigravity-nodes/nodes/turn-through-host-and-agy [unit]
 #[test]
 fn an_antigravity_node_runs_its_turn_through_the_real_host_and_agy() {
     let slice = Slice::new();
@@ -41,7 +41,7 @@ fn an_antigravity_node_runs_its_turn_through_the_real_host_and_agy() {
 
 /// The turn a node ends on a Google account marks the account, so the next poll of the Mac's
 /// accounts reads its usage again.
-// spec: antigravity/usage/usage-read-while-nodes-run [unit]
+// spec: antigravity-usage/usage/usage-read-while-nodes-run [unit]
 #[test]
 fn a_turn_a_node_ends_marks_its_account_for_the_next_usage_poll() {
     let slice = Slice::new();
@@ -56,7 +56,7 @@ fn a_turn_a_node_ends_marks_its_account_for_the_next_usage_poll() {
     driver.stop().unwrap();
 }
 
-// spec: antigravity/nodes/interrupt-cancels-the-prompt [unit]
+// spec: antigravity-nodes/nodes/interrupt-cancels-the-prompt [unit]
 #[test]
 fn an_interrupt_cancels_the_prompt_and_ends_the_turn() {
     // assumption: agy ends a prompt with the stop reason `cancelled` once it receives `session/cancel`.
@@ -74,7 +74,7 @@ fn an_interrupt_cancels_the_prompt_and_ends_the_turn() {
     assert_assumed(&record, "an_interrupt_cancels_the_prompt_and_ends_the_turn");
 }
 
-// spec: antigravity/nodes/force-stop-ends-host-and-agy [unit]
+// spec: antigravity-nodes/nodes/force-stop-ends-host-and-agy [unit]
 #[test]
 fn stopping_a_node_ends_its_host_and_agy() {
     let slice = Slice::new();
@@ -89,7 +89,7 @@ fn stopping_a_node_ends_its_host_and_agy() {
     assert_assumed(&record, "stopping_a_node_ends_its_host_and_agy");
 }
 
-// spec: antigravity/sessions/force-stop-ends-agys-group [unit]
+// spec: antigravity-sessions/sessions/force-stop-ends-agys-group [unit]
 #[test]
 fn a_force_stop_ends_agy_and_a_process_it_started_that_ignores_sigterm() {
     // assumption: a process agy starts stays in agy's process group.
@@ -121,7 +121,7 @@ fn a_force_stop_ends_agy_and_a_process_it_started_that_ignores_sigterm() {
     assert_assumed(&record, "a_force_stop_ends_agy_and_a_process_it_started_that_ignores_sigterm");
 }
 
-// spec: antigravity/nodes/restarted-daemon-adopts-the-host [unit]
+// spec: antigravity-nodes/nodes/restarted-daemon-adopts-the-host [unit]
 #[test]
 fn a_new_daemon_adopts_the_running_host_without_a_second_agy_or_prompt() {
     // assumption: agy ends a prompt with the stop reason `cancelled` once it receives `session/cancel`.
@@ -147,7 +147,7 @@ fn a_new_daemon_adopts_the_running_host_without_a_second_agy_or_prompt() {
     assert_assumed(&record, "a_new_daemon_adopts_the_running_host_without_a_second_agy_or_prompt");
 }
 
-// spec: antigravity/nodes/dead-agy-resumes-the-session [unit]
+// spec: antigravity-nodes/nodes/dead-agy-resumes-the-session [unit]
 #[test]
 fn a_turn_whose_agy_died_resumes_the_same_session_in_a_new_host() {
     let slice = Slice::new();
@@ -169,7 +169,7 @@ fn a_turn_whose_agy_died_resumes_the_same_session_in_a_new_host() {
     assert_assumed(&record, "a_turn_whose_agy_died_resumes_the_same_session_in_a_new_host");
 }
 
-// spec: antigravity/models/unoffered-level-refuses-the-launch [unit]
+// spec: antigravity-sessions/models/unoffered-level-refuses-the-launch [unit]
 #[test]
 fn a_launch_whose_model_does_not_offer_the_asked_level_is_refused_before_any_host() {
     let slice = Slice::new();
@@ -245,13 +245,13 @@ fn a_session_agy_forgot_starts_with_the_handoff(event: Forgotten) {
     assert!(std::fs::read_to_string(&records).unwrap().contains("Write the release notes"), "that file holds the task's records");
 }
 
-// spec: antigravity/sessions/a-session-agy-forgot-starts-with-the-handoff [unit]
+// spec: antigravity-sessions/sessions/a-session-agy-forgot-starts-with-the-handoff [unit]
 #[test]
 fn a_session_agy_forgot_after_its_host_died_starts_with_the_handoff() {
     a_session_agy_forgot_starts_with_the_handoff(Forgotten::HostDied);
 }
 
-// spec: antigravity/sessions/a-session-agy-forgot-starts-with-the-handoff [unit]
+// spec: antigravity-sessions/sessions/a-session-agy-forgot-starts-with-the-handoff [unit]
 #[test]
 fn a_session_agy_forgot_after_a_new_daemon_took_over_starts_with_the_handoff() {
     a_session_agy_forgot_starts_with_the_handoff(Forgotten::NewDaemonTookOver);
@@ -260,7 +260,7 @@ fn a_session_agy_forgot_after_a_new_daemon_took_over_starts_with_the_handoff() {
 /// What the daemon and the host accept as a host's startup data.
 const STARTUP_DATA_LIMIT: usize = alondra_foundation::HOST_STARTUP_DATA_LIMIT;
 
-// spec: antigravity/sessions/a-large-task-starts-after-agy-forgot [unit]
+// spec: antigravity-sessions/sessions/a-large-task-starts-after-agy-forgot [unit]
 #[test]
 fn a_task_with_a_long_history_starts_its_host_after_agy_forgot_its_session() {
     let line = "Every change of the year, one by one. ";
@@ -278,7 +278,7 @@ fn a_task_with_a_long_history_starts_its_host_after_agy_forgot_its_session() {
     assert!(handoff.contains("END OF THE FIRST DRAFT") && handoff.len() < 3_000 * 3 + 4_096, "the handoff keeps only the end of the last answer: {} bytes", handoff.len());
 }
 
-// spec: antigravity/sessions/a-large-task-starts-after-agy-forgot [unit]
+// spec: antigravity-sessions/sessions/a-large-task-starts-after-agy-forgot [unit]
 #[test]
 fn an_answer_of_600_kb_in_one_chunk_is_kept_and_its_end_reaches_the_next_session() {
     let draft = "La versión \"final\" lista cada cambio:\n";
@@ -287,7 +287,7 @@ fn an_answer_of_600_kb_in_one_chunk_is_kept_and_its_end_reaches_the_next_session
     assert!(first.contains("END OF THE ONLY CHUNK"), "the next session gets the end of the node's last answer: {first}");
 }
 
-// spec: antigravity/sessions/the-handoff-files-are-private [unit]
+// spec: antigravity-sessions/sessions/the-handoff-files-are-private [unit]
 #[test]
 fn the_files_the_handoff_names_are_readable_only_by_the_macs_user() {
     use std::os::unix::fs::PermissionsExt;
@@ -300,7 +300,7 @@ fn the_files_the_handoff_names_are_readable_only_by_the_macs_user() {
 
 /// An API key reaches only the agy of its account, from its file, through its environment: no
 /// file Alondra writes holds it.
-// spec: antigravity/nodes/key-reaches-only-its-agy [unit]
+// spec: antigravity-nodes/nodes/key-reaches-only-its-agy [unit]
 #[test]
 fn an_api_key_reaches_only_its_accounts_agy_and_no_file_alondra_writes() {
     let slice = Slice::new();
@@ -337,7 +337,7 @@ fn key_digest(key: &str) -> serde_json::Value {
 
 /// The user removes the key while a node of the account works: its file goes, and the host that
 /// takes the node over after its agy ended starts no agy without a key, nor with the one removed.
-// spec: antigravity/nodes/removed-key-starts-no-later-agy [unit]
+// spec: antigravity-nodes/nodes/removed-key-starts-no-later-agy [unit]
 #[test]
 fn a_key_removed_while_a_node_runs_reaches_no_later_agy() {
     let slice = Slice::new();
@@ -388,8 +388,8 @@ fn turn_ended(domain: &DomainRuntime, turns: usize) -> bool {
 /// An agy that never starts Alondra's tools ends its first turn as usual: the task stops on its card
 /// and the account takes no more nodes. «Try again» starts another agy in the same session, whose
 /// tools do start: the account takes nodes again.
-// spec: antigravity/nodes/blocked-tools-hold-the-task-and-the-account [unit]
-// spec: antigravity/nodes/trying-again-gives-the-account-back [unit]
+// spec: antigravity-nodes/nodes/blocked-tools-hold-the-task-and-the-account [unit]
+// spec: antigravity-nodes/nodes/trying-again-gives-the-account-back [unit]
 #[test]
 fn an_agy_without_alondras_tools_stops_its_task_until_another_agy_starts_them() {
     // assumption: agy accepts in `session/new` an MCP server its organization does not allow, never starts it and reports no error.
@@ -413,7 +413,7 @@ fn an_agy_without_alondras_tools_stops_its_task_until_another_agy_starts_them() 
     assert_assumed(&record, "an_agy_without_alondras_tools_stops_its_task_until_another_agy_starts_them");
 }
 
-// spec: antigravity/nodes/late-notice-lifts-the-hold [unit]
+// spec: antigravity-nodes/nodes/late-notice-lifts-the-hold [unit]
 #[test]
 fn tools_that_start_after_the_turn_ended_send_the_task_on_in_the_same_agy() {
     // assumption: agy accepts in `session/new` an MCP server its organization does not allow, never starts it and reports no error.
@@ -430,7 +430,7 @@ fn tools_that_start_after_the_turn_ended_send_the_task_on_in_the_same_agy() {
     assert_assumed(&record, "tools_that_start_after_the_turn_ended_send_the_task_on_in_the_same_agy");
 }
 
-// spec: antigravity/nodes/notice-survives-a-restart [unit]
+// spec: antigravity-nodes/nodes/notice-survives-a-restart [unit]
 #[test]
 fn a_new_daemon_that_adopts_an_agy_with_its_tools_never_stops_the_task_for_them() {
     // assumption: agy starts the MCP servers of its session as the session opens, before its first turn ends.
@@ -452,8 +452,8 @@ fn a_new_daemon_that_adopts_an_agy_with_its_tools_never_stops_the_task_for_them(
 
 /// Google refuses the account's key during a turn: the task waits on the sign-in card, and once
 /// another key is saved and the user presses «I signed in», a new agy gets that key.
-// spec: antigravity/signed-out/a-key-refused-during-a-turn-holds-the-task [unit]
-// spec: antigravity/signed-out/new-key-lets-the-task-go-on [unit]
+// spec: antigravity-keys/signed-out/a-key-refused-during-a-turn-holds-the-task [unit]
+// spec: antigravity-keys/signed-out/new-key-lets-the-task-go-on [unit]
 #[test]
 fn a_task_whose_key_google_refused_goes_on_in_a_new_agy_with_the_next_key() {
     // assumption: agy logs a session's steps in the table `steps` of `conversations/<session>.db`, with status 3, the prompt's input as `step_type` 14 and Google's errors as `step_type` 17 whose payload holds the error's text, `*` and its `google.rpc.ErrorInfo` as JSON.
@@ -489,8 +489,8 @@ fn a_task_whose_key_google_refused_goes_on_in_a_new_agy_with_the_next_key() {
 }
 
 /// The quota of the task's model runs out during its turn: only its pool is spent.
-// spec: antigravity/usage/used-up-quota-holds-the-group [unit]
-// spec: antigravity/usage/one-spent-group-never-holds-the-account [unit]
+// spec: antigravity-usage/usage/used-up-quota-holds-the-group [unit]
+// spec: antigravity-usage/usage/one-spent-group-never-holds-the-account [unit]
 #[test]
 fn a_quota_used_up_during_a_turn_spends_only_the_pool_of_its_model() {
     // assumption: agy logs a session's steps in the table `steps` of `conversations/<session>.db`, with status 3, the prompt's input as `step_type` 14 and Google's errors as `step_type` 17 whose payload holds the error's text, `*` and its `google.rpc.ErrorInfo` as JSON.

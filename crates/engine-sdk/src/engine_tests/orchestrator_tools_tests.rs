@@ -398,7 +398,7 @@ async fn without_choices_the_orchestrators_model_and_effort_apply_and_the_prompt
     assert!(prompt.starts_with("Only the dark theme\n"), "{prompt}");
 }
 
-// spec: task-flow/specs-without-stages/told-at-start [unit]
+// spec: specs-without-stages/specs-without-stages/told-at-start [unit]
 #[tokio::test]
 async fn the_first_agent_of_a_task_without_stages_in_a_project_with_specs_is_told_the_rule_when_it_starts() {
     super::wired();
@@ -574,7 +574,7 @@ fn interrupt_of(node: &AgentId) -> NodeBody {
     serde_json::from_value(json!({"node": node.0})).unwrap()
 }
 
-// spec: task-flow/interrupt/sdk-agent-resting [unit]
+// spec: node-stall/interrupt/sdk-agent-resting [unit]
 #[tokio::test]
 async fn an_agent_of_the_agent_sdk_with_no_turn_running_has_nothing_to_interrupt() {
     super::wired();
@@ -598,7 +598,7 @@ async fn an_agent_of_the_agent_sdk_with_no_turn_running_has_nothing_to_interrupt
     assert_eq!((refused.code.as_str(), refused.refusal), ("conflict", Some(alondra_domain_model::Refusal::NothingToInterrupt)), "{}", refused.message);
 }
 
-// spec: task-flow/interrupt/ended-stage-agent [unit]
+// spec: node-stall/interrupt/ended-stage-agent [unit]
 #[tokio::test]
 async fn an_agent_whose_stage_ended_is_refused_naming_the_agent_the_task_runs_now() {
     super::wired();

@@ -83,9 +83,9 @@ fn held_group(resets_at: Option<u64>, pool: bool) -> DomainState {
     state
 }
 
-// spec: antigravity/usage/used-up-quota-holds-the-group [unit]
-// spec: antigravity/usage/used-up-quota-without-a-reset-waits-for-a-reading [unit]
-// spec: antigravity/usage/model-no-pool-names [unit]
+// spec: antigravity-usage/usage/used-up-quota-holds-the-group [unit]
+// spec: antigravity-usage/usage/used-up-quota-without-a-reset-waits-for-a-reading [unit]
+// spec: antigravity-usage/usage/model-no-pool-names [unit]
 #[test]
 fn a_used_up_antigravity_quota_names_the_group_that_ran_out_when_a_reading_does() {
     assert_eq!(states(&held_group(Some(NOON), true), true), ["Límite de Antigravity (gemini-4) hasta las 12:00", "Antigravity (gemini-4) limit until 12:00"]);
@@ -263,8 +263,8 @@ fn a_card_for_a_usage_limit_names_the_provider_and_with_several_accounts_the_acc
     assert_eq!(need(Provider::Codex, alone_named(Provider::Codex), "work", 2, Lang::En), "Codex's usage limit is reached: 2 tasks wait", "a single account is never named");
 }
 
-// spec: antigravity/nodes/blocked-tools-hold-the-task-and-the-account [unit]
-// spec: antigravity/nodes/blocked-tools-card-options [unit]
+// spec: antigravity-nodes/nodes/blocked-tools-hold-the-task-and-the-account [unit]
+// spec: antigravity-nodes/nodes/blocked-tools-card-options [unit]
 #[test]
 fn the_card_of_an_account_without_alondras_tools_says_it_and_offers_to_try_again_or_move_in_each_language() {
     use alondra_core::antigravity_account::{Access, Settings};
@@ -304,7 +304,7 @@ fn the_card_of_an_account_without_alondras_tools_says_it_and_offers_to_try_again
 }
 
 /// Signing in again changes nothing for an account with its own key, so its card never asks for it.
-// spec: antigravity/signed-out/a-key-refused-during-a-turn-holds-the-task [unit]
+// spec: antigravity-keys/signed-out/a-key-refused-during-a-turn-holds-the-task [unit]
 #[test]
 fn the_card_of_a_key_google_refused_asks_for_another_key_and_never_to_sign_in_in_terminal() {
     use alondra_core::antigravity_account::{Access, Settings};
@@ -318,7 +318,7 @@ fn the_card_of_a_key_google_refused_asks_for_another_key_and_never_to_sign_in_in
     }
 }
 
-// spec: antigravity/signed-out/a-key-refused-during-a-turn-holds-the-task [unit]
+// spec: antigravity-keys/signed-out/a-key-refused-during-a-turn-holds-the-task [unit]
 #[test]
 fn accounts_asks_for_another_key_when_google_refused_the_one_an_account_has() {
     use alondra_core::antigravity_account::{Access, Settings};

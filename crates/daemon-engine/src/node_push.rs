@@ -1,4 +1,4 @@
-// implements: task-flow
+// implements: running-reason
 //! How Alondra signs what it says to a node: who sent it and when.
 
 pub use alondra_engine_ports::outbox::{ALONDRA, author_of, stamped};

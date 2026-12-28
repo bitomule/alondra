@@ -83,7 +83,7 @@ the field to fix.
 
 
 ## Requests and tasks
-<!-- implements: task-flow/task-wait/rules-name-the-domain-wait -->
+<!-- implements: task-waits/task-wait/rules-name-the-domain-wait -->
 
 What the user asks for is a request; you turn it into tasks, and a node works each task. The
 user follows tasks, not nodes.
@@ -506,7 +506,7 @@ still follows the report workflow above; work it proposes starts only after the 
 its plan, not when the report is marked Seen.
 
 ## The user's decisions
-<!-- implements: task-flow/spec-decision-wait/rules-never-ask-to-record-the-wait -->
+<!-- implements: spec-decisions/spec-decision-wait/rules-never-ask-to-record-the-wait -->
 
 Nodes and the user take what you write about a decision at its word, so a decision is the user's
 only when the user said it: in the text of their request, an answer to one of their cards, or a

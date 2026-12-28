@@ -158,7 +158,7 @@ fn drafted(fixture: &Fixture, path: &str) -> Option<SpecContent> {
     task(fixture).specs.draft.unwrap().files[path].clone()
 }
 
-// spec: task-flow/specs-from-the-worktree/read-from-the-worktree [unit]
+// spec: spec-proposals/specs-from-the-worktree/read-from-the-worktree [unit]
 #[tokio::test]
 async fn a_text_named_by_its_source_is_read_from_the_worktree_by_both_tools() {
     let (fixture, root) = working(json!({})).await;
@@ -178,7 +178,7 @@ async fn a_text_named_by_its_source_is_read_from_the_worktree_by_both_tools() {
     assert!(!root.join(SPEC).exists());
 }
 
-// spec: task-flow/specs-from-the-worktree/same-path [unit]
+// spec: spec-proposals/specs-from-the-worktree/same-path [unit]
 #[tokio::test]
 async fn the_source_may_be_the_spec_file_itself() {
     let (fixture, root) = working(json!({})).await;
@@ -189,7 +189,7 @@ async fn the_source_may_be_the_spec_file_itself() {
     assert_eq!(check.before[SPEC], Some(COMMITTED.into()));
 }
 
-// spec: task-flow/specs-from-the-worktree/kept-when-proposed [unit]
+// spec: spec-proposals/specs-from-the-worktree/kept-when-proposed [unit]
 #[tokio::test]
 async fn what_the_user_approves_is_the_text_read_when_it_was_proposed() {
     for deleted in [false, true] {
@@ -207,7 +207,7 @@ async fn what_the_user_approves_is_the_text_read_when_it_was_proposed() {
     }
 }
 
-// spec: task-flow/specs-from-the-worktree/mixed-call [unit]
+// spec: spec-proposals/specs-from-the-worktree/mixed-call [unit]
 #[tokio::test]
 async fn one_call_mixes_sources_texts_removals_and_mockups() {
     let (fixture, root) = working(json!({})).await;
@@ -390,7 +390,7 @@ fn questions(fixture: &Fixture) -> usize {
     fixture.domain.state().unwrap().interactions.values().filter(|one| matches!(one.payload, alondra_domain_model::InteractionPayload::Question { .. })).count()
 }
 
-// spec: task-flow/person-judgment/alondra-writes-the-answer-to-the-ledger [unit]
+// spec: validation-verdicts/person-judgment/alondra-writes-the-answer-to-the-ledger [unit]
 #[tokio::test]
 async fn the_answer_of_the_user_is_written_to_the_ledger_with_no_call_of_the_agent() {
     for (option, met) in [("holds", true), ("does_not_hold", false)] {
@@ -405,7 +405,7 @@ async fn the_answer_of_the_user_is_written_to_the_ledger_with_no_call_of_the_age
     }
 }
 
-// spec: task-flow/round-of-a-pull-request/a-result-is-read-and-written-from-the-worktree-of-its-round [unit]
+// spec: pr-records/round-of-a-pull-request/a-result-is-read-and-written-from-the-worktree-of-its-round [unit]
 #[tokio::test]
 async fn the_answer_of_the_user_is_written_from_the_worktree_of_the_pull_request_it_is_about() {
     for named in [Some("owner/app#6"), Some("owner/app#5"), None] {
@@ -421,7 +421,7 @@ async fn the_answer_of_the_user_is_written_from_the_worktree_of_the_pull_request
     }
 }
 
-// spec: task-flow/person-judgment/a-judgment-that-could-not-be-written-is-written-the-next-time-it-is-needed [unit]
+// spec: validation-verdicts/person-judgment/a-judgment-that-could-not-be-written-is-written-the-next-time-it-is-needed [unit]
 #[tokio::test]
 async fn an_owed_judgment_is_written_when_the_agent_asks_for_validation_or_delivers() {
     let calls = [json!({"kind":"ready_for_validation", "task_id":TASK}),
@@ -453,7 +453,7 @@ async fn an_owed_judgment_is_written_when_the_agent_asks_for_validation_or_deliv
     }
 }
 
-// spec: task-flow/person-judgment/a-judgment-is-not-written-over-files-the-user-did-not-see [unit]
+// spec: validation-verdicts/person-judgment/a-judgment-is-not-written-over-files-the-user-did-not-see [unit]
 #[tokio::test]
 async fn the_agent_is_told_that_the_judgment_is_kept_and_why_it_is_not_in_the_ledger() {
     let (fixture, ledger) = asking_a_judgment().await;

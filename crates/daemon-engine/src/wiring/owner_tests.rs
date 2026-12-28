@@ -1127,7 +1127,7 @@ fn antigravity_takes_nodes_after_a_used_up_quota(access:alondra_core::antigravit
     !state.state().account_usage.iter().any(|usage|usage.provider==Provider::Antigravity && usage.account.is_default() && usage.plan_exhausted(now))
 }
 
-// spec: antigravity/quota/billed-per-use-is-never-held [unit]
+// spec: antigravity-usage/quota/billed-per-use-is-never-held [unit]
 #[test]
 fn an_antigravity_account_billed_per_use_is_never_held_for_a_used_up_quota(){
     use alondra_core::antigravity_account::Access;

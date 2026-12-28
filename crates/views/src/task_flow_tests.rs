@@ -32,7 +32,7 @@ fn delivered(staged: bool) -> DomainState {
     state
 }
 
-// spec: task-flow/specs-without-stages/delivery-says-same-agent [unit]
+// spec: specs-without-stages/specs-without-stages/delivery-says-same-agent [unit]
 #[test]
 fn the_delivery_of_a_task_without_stages_says_the_agent_that_did_the_work_validated_it() {
     let state = delivered(false);
@@ -43,7 +43,7 @@ fn the_delivery_of_a_task_without_stages_says_the_agent_that_did_the_work_valida
     }
 }
 
-// spec: task-flow/specs-without-stages/delivery-says-separate-agent [unit]
+// spec: specs-without-stages/specs-without-stages/delivery-says-separate-agent [unit]
 #[test]
 fn the_delivery_of_a_task_in_stages_says_a_separate_agent_validated_it() {
     let state = delivered(true);
@@ -54,7 +54,7 @@ fn the_delivery_of_a_task_in_stages_says_a_separate_agent_validated_it() {
     }
 }
 
-// spec: task-flow/specs-without-stages/proposes-without-stages [unit]
+// spec: specs-without-stages/specs-without-stages/proposes-without-stages [unit]
 #[test]
 fn the_plan_of_a_task_without_stages_shows_the_specs_its_agent_proposed() {
     let mut state = fixture();
@@ -72,7 +72,7 @@ fn the_plan_of_a_task_without_stages_shows_the_specs_its_agent_proposed() {
     assert_eq!((sheet.spec.as_str(), sheet.title.as_str()), ("billing.refunds", "Refunds return the money"), "the sheet of {REFUNDS_PATH}");
 }
 
-// spec: task-flow/delivery-evidence/unreadable-delivery [unit]
+// spec: delivery-coverage/delivery-evidence/unreadable-delivery [unit]
 #[test]
 fn the_card_of_a_delivery_whose_evidence_could_not_be_kept_says_it_is_not_available() {
     let mut state = delivered(true);
@@ -106,12 +106,12 @@ fn line(state: &DomainState, client: Client, lang: Lang) -> String {
     }.unwrap_or_default()
 }
 
-// spec: task-flow/declared-wait/working [unit]
-// spec: task-flow/declared-wait/rests-on-usage-limit [unit]
-// spec: task-flow/declared-wait/held-for-the-disk [unit]
-// spec: task-flow/declared-wait/held-for-memory [unit]
-// spec: task-flow/declared-wait/waits-for-its-turn [unit]
-// spec: task-flow/declared-wait/paused-by-the-user [unit]
+// spec: running-reason/declared-wait/working [unit]
+// spec: running-reason/declared-wait/rests-on-usage-limit [unit]
+// spec: running-reason/declared-wait/held-for-the-disk [unit]
+// spec: running-reason/declared-wait/held-for-memory [unit]
+// spec: running-reason/declared-wait/waits-for-its-turn [unit]
+// spec: running-reason/declared-wait/paused-by-the-user [unit]
 #[test]
 fn the_line_of_a_task_in_progress_says_the_reason_it_runs_with() {
     for (reason, english, spanish) in [
@@ -151,7 +151,7 @@ fn command_line(state: &DomainState, client: Client, lang: Lang) -> (String, Str
     (block, line.unwrap_or_default())
 }
 
-// spec: task-flow/declared-wait/rests-on-its-commands [unit]
+// spec: running-reason/declared-wait/rests-on-its-commands [unit]
 #[test]
 fn a_task_whose_host_rested_while_its_command_runs_is_working_and_its_line_names_the_command() {
     let state = command_runs_tests::running_a_command();
@@ -168,7 +168,7 @@ fn a_task_whose_host_rested_while_its_command_runs_is_working_and_its_line_names
     }
 }
 
-// spec: task-flow/declared-wait/runs-several-commands [unit]
+// spec: running-reason/declared-wait/runs-several-commands [unit]
 #[test]
 fn a_task_whose_host_rested_while_several_commands_run_says_how_many_and_the_first() {
     let mut state = command_runs_tests::running_a_command();
@@ -184,7 +184,7 @@ fn a_task_whose_host_rested_while_several_commands_run_says_how_many_and_the_fir
     }
 }
 
-// spec: task-flow/declared-wait/rests-on-other-tasks [unit]
+// spec: running-reason/declared-wait/rests-on-other-tasks [unit]
 #[test]
 fn the_line_of_a_task_that_waits_for_another_names_it() {
     let mut state = running(RunningReason::Tasks);
@@ -197,7 +197,7 @@ fn the_line_of_a_task_that_waits_for_another_names_it() {
     assert_eq!(line(&state, Client::Tui, Lang::En), "Queued · waits for «Fix refunds»");
 }
 
-// spec: task-flow/declared-wait/reason-reaches-every-screen [unit]
+// spec: running-reason/declared-wait/reason-reaches-every-screen [unit]
 #[test]
 fn every_client_reads_the_same_reason() {
     let state = running(RunningReason::Disk);
@@ -211,7 +211,7 @@ const BILLING_PATH: &str = "specs/billing/billing.feature";
 const BILLING: &str = "Feature: Billing\n\n  @unit @review\n  Scenario: Refund what is left\n    Given a paid order of 30 EUR with 18 EUR refunded\n    When the rest is refunded\n    Then the customer receives 12 EUR\n";
 const METHODS_PATH: &str = "specs/probata.toml";
 
-// spec: task-flow/probata-delivery/the-card-shows-the-rules [unit]
+// spec: probata-delivery/probata-delivery/the-card-shows-the-rules [unit]
 #[test]
 fn the_delivery_of_a_probata_project_shows_each_rule_with_its_test_and_what_was_judged() {
     let mut state = delivered(true);
@@ -253,7 +253,7 @@ fn a_delivery_says_which_judgments_were_the_users() {
     }
 }
 
-// spec: task-flow/probata-proposals/the-card-shows-the-text [unit]
+// spec: spec-proposals/probata-proposals/the-card-shows-the-text [unit]
 #[test]
 fn the_specs_of_a_probata_plan_show_what_each_file_changes_and_no_way_to_edit_it() {
     let mut state = fixture();
@@ -293,7 +293,7 @@ fn told_its_checks_failed(numbers: &[u64], reason: RunningReason) -> DomainState
     state
 }
 
-// spec: task-flow/finished-checks/row-says-the-failure [unit]
+// spec: finished-checks/finished-checks/row-says-the-failure [unit]
 #[test]
 fn the_row_says_that_the_checks_failed_and_who_fixes_them() {
     for (numbers, reason, spanish, english) in [
@@ -309,7 +309,7 @@ fn the_row_says_that_the_checks_failed_and_who_fixes_them() {
     }
 }
 
-// spec: task-flow/finished-checks/row-stops-saying-it [unit]
+// spec: finished-checks/finished-checks/row-stops-saying-it [unit]
 #[test]
 fn the_row_stops_saying_that_the_checks_failed_once_it_is_no_longer_so() {
     use alondra_domain_model::{ChecksNews, ChecksRun};
