@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "6855b9cec407e955217585cde73b34c4",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "fake-hosts/real-hosts/no-case-of-the-removed-tests-is-lost",
+          "digest": "df0f2e7186aefee25a7c4bacc42ae3dc70cd10dfff949a0f67685cecdc5d69e2"
+        },
+        {
+          "role": "child",
+          "id": "fake-hosts/real-hosts/the-sandbox-journeys-are-tools",
+          "digest": "bef61742f96443ef8fcff2913ac3fdd3e82b8066e3e54f740202e0d6618c7580"
+        },
+        {
+          "role": "child",
+          "id": "fake-hosts/real-hosts/the-tests-on-real-hosts-do-not-come-back",
+          "digest": "be07d6ffa26759a792d6c17c19987f485e897d4341543b7ded57ec2662bef48d"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
