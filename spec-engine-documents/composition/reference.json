@@ -1,0 +1,72 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "b643a84ed7692f4faa55a795015c1d3b",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-engine-documents/reference/duplicate-section-is-a-problem",
+          "digest": "54bdff876ab8c8355ba8bde5bc8b2abe9dba306a25515a8fbc1346ca1b715c76"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-documents/reference/empty-explains-is-a-problem",
+          "digest": "a4787fd7f73f983e0dd4770fc3ff6d067a3c2761663ccc49397619a29e123874"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-documents/reference/malformed-comment-is-a-problem",
+          "digest": "fd05693c74942ce5d5a83f1bca598bfe22e5deee1a7bfb6d7969b74cc172b637"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-documents/reference/oversized-document-is-a-problem",
+          "digest": "662506717f334f91993af20fea2d9128bd40a4da1362338c8e52bfa36afe6f46"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-documents/reference/reads-sections",
+          "digest": "bd8fa916b9e83c950cf5c9bce0a4d740a5cd549fe2c261519edace34b4e584ea"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-documents/reference/reference-off-reads-no-file",
+          "digest": "4ea7ef76fa5148a0420195251786e152f1fb1c71bd6be515f2dc5309178770ec"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-documents/reference/section-follows-what-it-explains",
+          "digest": "d1f024051ed14c6b0654483add40ef6f3b866f535119677ee5b8f21114311c37"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-documents/reference/section-ignores-what-it-does-not-explain",
+          "digest": "aa849f73d77265e463f4b51fba1591eb0e9ec3e16614ad46b4182b04b236d3bf"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-documents/reference/section-without-comment-is-a-problem",
+          "digest": "a30e72fcfdfad26ac02e7eadae8a3a126d33cdcbaf7063835865301b99c65baa"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-documents/reference/text-before-the-first-section-is-free",
+          "digest": "609bd074caef72138623465e264c7fb425757979b2d902b7a9cb1454f765aaee"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-documents/reference/unknown-target-is-a-problem",
+          "digest": "2257808e99fc0bd2d2ebe127f8c39dfe7335dcc565830176db62751dbd5801fe"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
