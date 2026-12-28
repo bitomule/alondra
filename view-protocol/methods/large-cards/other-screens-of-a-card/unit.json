@@ -1,0 +1,72 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "a6a1ee3ddd6e8cfe3bed89d91014d6e6",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "boundary",
+          "id": "spec-engine/surface",
+          "digest": "700f694eb2391fc02a9eedb6a8d7a67b"
+        },
+        {
+          "role": "contract",
+          "id": "specs/spec-engine/surface.txt",
+          "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/client_routes/tests.rs",
+          "digest": "b593b81b2af214a65fb912ef19ec76ee"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/view-model/src/capabilities.rs",
+          "digest": "ee7f0a5f22d834112da839c4977e78e0"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/view-model/src/lib.rs",
+          "digest": "141258588301cfa38a660e1cb0ddbc37"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/view-model/src/parts.rs",
+          "digest": "65eaff8085b8d83ba7f2bdb39e384292"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/lib.rs",
+          "digest": "883d8e123a86ad4edfd33e4e89c613a7"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "8e786c8b0f2832137d5eb0f781ff7a76"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/daemon-server/src/views/large_cards_tests.rs",
+          "digest": "4b6d282ad9a390bd2a6a8b43a46968b8"
+        },
+        {
+          "role": "test",
+          "id": "crates/view-model/src/parts/tests.rs",
+          "digest": "683c0e68d41656501343ac55d554acde"
+        }
+      ]
+    }
+  ]
+}
