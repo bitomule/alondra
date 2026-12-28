@@ -1,0 +1,72 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "11f5bcc24db13aec1e2625ddb8e7caa8",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "antigravity-sandbox/sandbox/agy-starts-in-its-sandbox",
+          "digest": "159af68eb23430d7a565de7dca43a1aa801875e163a9d0cfc52784cbd809bba5"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-sandbox/sandbox/allowed-in-the-task-is-answered-by-the-host",
+          "digest": "8be5ea00c7a05a016cfc99567ade5963c8010187f3b7d66eb4f6b7c89c464369"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-sandbox/sandbox/card-offers-what-alondra-can-keep",
+          "digest": "62300a3cee3c207e5d4540159ab45d3d51fc56b26304dcbd3add10d090c9bf22"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-sandbox/sandbox/default-mode-is-accept-edits",
+          "digest": "1580a476faf8ea13f18832623afea72d7c3c6956ab999f83c2fdcaa8a0f8a5be"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-sandbox/sandbox/dont-ask-denies-leaving-the-sandbox",
+          "digest": "7240da9d2e4011025b02c0404cb5bd2268e89bc7c0b34e16e4f9085432b1b423"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-sandbox/sandbox/file-inside-the-worktree-runs-without-a-card",
+          "digest": "04af29683777e7993df73e9c968f5e8393dfc3cef435715eece1bc48c5677756"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-sandbox/sandbox/file-outside-asks-with-its-path",
+          "digest": "e8c9cb092f356221fdcc6dd8f048467acd65613a008978dd4c8e0449b97cf438"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-sandbox/sandbox/leaving-the-sandbox-asks-the-user",
+          "digest": "8b659c8aa30919aa77223ca4978bdec7979104815ddd21403ad3c03d4f4e0675"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-sandbox/sandbox/own-tools-through-call-mcp-tool",
+          "digest": "3301468b0ad788f0a76114250368100eb8a9c231f52af026730e10255edc8d75"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-sandbox/sandbox/plan-mode-asks-everything",
+          "digest": "f2666df1e2a57454b084fd81992da843e707bedb5b242fc181c2cb33850b24c3"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-sandbox/sandbox/sandboxed-command-runs-without-a-card",
+          "digest": "22ce3e0fc4bf868f94d9c018d196cd7a6a8997567265efb02d038f224641a034"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
