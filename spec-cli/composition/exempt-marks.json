@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b70f91b58ec0bdf86147387233a1a24a",
+      "fingerprint": "4c3a1c0623b8845024f045fe8146cb7b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "child",
           "id": "spec-cli/exempt-marks/run-and-record-refuse-too",
-          "digest": "91554cfcd5042c117c34e3799374af6deda4bb40ac9844651996fa73ec11fb03"
+          "digest": "2f89e92ff71c50a3b2174bc8478019858bd77344cfd7290e6a44d06f2eca84d6"
         },
         {
           "role": "parent",
@@ -27,6 +27,11 @@
           "digest": "3d01ada8aedc7e60da6f7c473d7c8229bcc08e5a6a62119606a00f64656e8edf"
         }
       ]
+    },
+    {
+      "fingerprint": "b70f91b58ec0bdf86147387233a1a24a",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
