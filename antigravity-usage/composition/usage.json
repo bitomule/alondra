@@ -1,0 +1,97 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "c683ad096a3d3194302220fc0c0705de",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "antigravity-usage/usage/account-stops-when-every-pool-ran-out",
+          "digest": "45d27a9acd77c73cbb1d51f53284dec2d9e5c0a0b6d35ab689e29a87d98eae04"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-usage/usage/account-with-room-keeps-the-mac-working",
+          "digest": "953cf02ca524cf2163d799db620183b5f47d5d145ccba841a0f565a1040a1d18"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-usage/usage/an-answer-frees-only-its-group",
+          "digest": "4148483d66e830aed4e6ff1c7b3391bc017b30f990b86060ca36a18235c7b983"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-usage/usage/checked-account-records-its-usage",
+          "digest": "57c2c4ad766518e833f2265d80532c23e8553a5d75441fd2617dd6551a49c57c"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-usage/usage/colliding-pool-names",
+          "digest": "957ee6b9d03e5a5e12e92ff9151501a10a0f7724995c457990a875d673c65abb"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-usage/usage/model-no-pool-names",
+          "digest": "3cdf010d9b15e699bdc75578cbc91ae834069ceb47f0a40af4519f74517a408b"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-usage/usage/one-spent-group-never-holds-the-account",
+          "digest": "3966db55fa19760d5e5100a5152ddf2854e5bb43b31e99c3771d2d609f418314"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-usage/usage/one-window-per-pool",
+          "digest": "1c8ddbfa9533ea7d7412b9cee1d708450779372094479a8daa8a960472aef3d4"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-usage/usage/reading-gives-the-reset",
+          "digest": "cc5d6aa5ae20bc513cf8607117b729ed0fb489ac5f4bc6f43b885c79f6de85a3"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-usage/usage/reset-passed-has-room",
+          "digest": "8132af110cf9e1ecc26ab45cbf1c8145ffd52564c8a4d2fcd5e70fde94165a7d"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-usage/usage/usage-gauge-shows-antigravity",
+          "digest": "adf845b6cd23acca648f0bf443d4fa835618e35b46995e01db48ceb7c5e0b097"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-usage/usage/usage-read-through-agy",
+          "digest": "44976e4c9f9c204bebb47d557ed7ea70720b0678e01a5e415fa9e049c83f4baf"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-usage/usage/usage-read-while-nodes-run",
+          "digest": "ce72f2ebf13d04c6c2693167fc3c973f2b63944e7febf5297c2baf48cc66501f"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-usage/usage/used-up-quota-holds-the-group",
+          "digest": "b441d4ca6263d551eff7dc698b549c5d723173b53ada1d0cfe92f1b3f1753e5d"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-usage/usage/used-up-quota-without-a-reset-waits-for-a-reading",
+          "digest": "5015037453808a129274693711275942e04d9ccf004c2d483e389a546f0354fc"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-usage/usage/utc-times",
+          "digest": "8cdffd8eb15982a65f2c6d857cfe7568bc1b80787688ba438bf5fc60bda4f193"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
