@@ -9,6 +9,19 @@ use alondra_engine_ports::spec_worktrees::{FileBytes, PersonJudgment, SpecSource
 use std::collections::BTreeMap;
 use std::path::Path;
 
+#[path = "spec_source_calls_tests/node_calls_tests.rs"]
+mod node_calls_tests;
+#[path = "spec_source_calls_tests/pr_records_tests.rs"]
+mod pr_records_tests;
+#[path = "spec_source_calls_tests/spec_proposals_tests.rs"]
+mod spec_proposals_tests;
+#[path = "spec_source_calls_tests/spec_summaries_tests.rs"]
+mod spec_summaries_tests;
+#[path = "spec_source_calls_tests/task_specs_screen_tests.rs"]
+mod task_specs_screen_tests;
+#[path = "spec_source_calls_tests/validation_verdicts_tests.rs"]
+mod validation_verdicts_tests;
+
 const TASK: &str = "sources";
 const SPEC: &str = "specs/billing/billing.feature";
 const DRAFT: &str = "draft/billing.feature";
@@ -158,94 +171,6 @@ fn drafted(fixture: &Fixture, path: &str) -> Option<SpecContent> {
     task(fixture).specs.draft.unwrap().files[path].clone()
 }
 
-// spec: spec-proposals/specs-from-the-worktree/read-from-the-worktree [unit]
-#[tokio::test]
-async fn a_text_named_by_its_source_is_read_from_the_worktree_by_both_tools() {
-    let (fixture, root) = working(json!({})).await;
-    call(&fixture, proposing(vec![sourced(SPEC, DRAFT)])).unwrap();
-    assert_eq!(drafted(&fixture, SPEC), Some(CHANGED.into()));
-    assert!(!root.join(SPEC).exists(), "nothing is written when proposing");
-
-    approve(&fixture);
-    let written = task(&fixture).specs.due().iter().map(|(path, text)| (path.clone(), specs::fingerprint(text.as_ref()))).collect();
-    execute(&fixture, Actor::System, Command::RecordSpecsWritten { task_id: TASK.into(), written });
-    execute(&fixture, Actor::Agent { agent_id: "agent-a".into() }, Command::RequestSpecChange { task_id: TASK.into(), reason: "Refunds give back 30 EUR".into() });
-    let again = CHANGED.replace("20 EUR", "30 EUR");
-    write(&root, DRAFT, again.as_bytes());
-    call(&fixture, amending(vec![sourced(SPEC, DRAFT)])).unwrap();
-    let asked = task(&fixture).specs.amendments.into_iter().next().unwrap();
-    assert_eq!(asked.files[SPEC], Some(again.as_str().into()), "{asked:?}");
-    assert!(!root.join(SPEC).exists());
-}
-
-// spec: spec-proposals/specs-from-the-worktree/same-path [unit]
-#[tokio::test]
-async fn the_source_may_be_the_spec_file_itself() {
-    let (fixture, root) = working(json!({})).await;
-    write(&root, SPEC, CHANGED.as_bytes());
-    call(&fixture, proposing(vec![sourced(SPEC, SPEC)])).unwrap();
-    assert_eq!(drafted(&fixture, SPEC), Some(CHANGED.into()));
-    let check = task(&fixture).specs.draft.unwrap().check;
-    assert_eq!(check.before[SPEC], Some(COMMITTED.into()));
-}
-
-// spec: spec-proposals/specs-from-the-worktree/kept-when-proposed [unit]
-#[tokio::test]
-async fn what_the_user_approves_is_the_text_read_when_it_was_proposed() {
-    for deleted in [false, true] {
-        let (fixture, root) = working(json!({})).await;
-        call(&fixture, proposing(vec![sourced(SPEC, DRAFT)])).unwrap();
-        if deleted {
-            std::fs::remove_file(root.join(DRAFT)).unwrap();
-        } else {
-            write(&root, DRAFT, b"Feature: Another\n");
-        }
-        approve(&fixture);
-        let specs = task(&fixture).specs;
-        assert_eq!(specs.approved.as_ref().unwrap().files[SPEC], Some(CHANGED.into()), "deleted: {deleted}");
-        assert_eq!(specs.due().into_iter().find(|(path, _)| path == SPEC).unwrap().1, Some(CHANGED.into()), "what Alondra writes");
-    }
-}
-
-// spec: spec-proposals/specs-from-the-worktree/mixed-call [unit]
-#[tokio::test]
-async fn one_call_mixes_sources_texts_removals_and_mockups() {
-    let (fixture, root) = working(json!({})).await;
-    write(&root, "shots/sheet.png", &png());
-    let text = "Feature: Invoices\n\n  @unit\n  Scenario: Both\n    Then both are added\n";
-    call(&fixture, proposing(vec![
-        sourced(SPEC, DRAFT),
-        SpecFile::of("specs/billing/invoices.feature".into(), Some(text.into())),
-        SpecFile::of("specs/billing/old.feature".into(), None),
-        sourced("specs/billing/sheet.png", "shots/sheet.png"),
-    ])).unwrap();
-    assert_eq!(drafted(&fixture, SPEC), Some(CHANGED.into()));
-    assert_eq!(drafted(&fixture, "specs/billing/invoices.feature"), Some(text.into()));
-    assert_eq!(drafted(&fixture, "specs/billing/old.feature"), None);
-    assert!(matches!(drafted(&fixture, "specs/billing/sheet.png"), Some(SpecContent::Mockup(_))));
-}
-
-// spec: spec-summaries/result/image-kept [unit]
-#[tokio::test]
-async fn alondra_keeps_the_image_of_a_results_summary() {
-    let (fixture, root) = working(json!({})).await;
-    write(&root, "shots/after.png", &png());
-    let mut summary = SpecSummary::plain("A search answers in half the time");
-    summary.blocks = serde_json::from_value(json!([{"kind":"image", "source":"shots/after.png", "alt":"The search after"}])).unwrap();
-    let mut card = CardSpec::delivery("Detail of the work", &[], true);
-    card.summary = Some(Box::new(summary));
-    let command = serde_json::from_value(json!({"kind":"present_result", "task_id":TASK, "interaction_id":"sources-result",
-        "body":"Detail of the work", "is_final":true, "targets":[{"kind":"text", "text":"Done"}], "card":card})).unwrap();
-    call(&fixture, command).unwrap();
-    std::fs::remove_file(root.join("shots/after.png")).unwrap();
-
-    let summary = fixture.domain.state().unwrap().interactions[&"sources-result".into()].card.summary.clone().unwrap();
-    let alondra_domain_model::spec_summary::SummaryBlock::Image { image: Some(copy), .. } = &summary.blocks[0] else { panic!("{summary:?}") };
-    assert!(summary.opening(summary.language).contains(&format!("![The search after]({})", copy.route())));
-    use alondra_domain_model::specs::KeptImages as _;
-    assert!(alondra_engine_ports::kept_images::HomeImages::new(&fixture.home).read(copy).is_some(), "the copy outlives the file");
-}
-
 pub(super) fn png() -> Vec<u8> {
     let mut bytes = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
     bytes.extend(4u32.to_be_bytes());
@@ -268,64 +193,10 @@ fn too_large() -> Value {
         "against": { "counts": { "rules": { "new": 1501, "changed": 0, "moved": 0, "renamed": 0, "removed": 0, "unchanged": 0 }, "decisions": { "new": 0, "changed": 0, "removed": 0 } } } })
 }
 
-// spec: task-specs-screen/large-maps/too-large-is-refused [unit]
-#[tokio::test]
-async fn a_change_whose_map_cannot_fit_is_refused_when_it_is_proposed() {
-    for command in [proposing as fn(Vec<SpecFile>) -> Command, amending] {
-        let (fixture, _) = working(too_large()).await;
-        let before = fixture.domain.state().unwrap();
-        let refused = call(&fixture, command(vec![sourced(SPEC, DRAFT)])).unwrap_err();
-        assert_eq!(refused.code, "specs_too_large");
-        let size = refused.message.split_once("takes ").and_then(|(_, rest)| rest.split_once(" KB")).and_then(|(size, _)| size.parse::<usize>().ok());
-        assert!(size.is_some_and(|size| size > 700), "the size of the map: {}", refused.message);
-        assert!(refused.message.contains("limit is 700 KB") && refused.message.contains("in parts"), "{}", refused.message);
-        assert_eq!(fixture.domain.state().unwrap().revision, before.revision, "nothing is held and no card is raised");
-    }
-}
-
-// spec: spec-summaries/spec-view/from-the-worktree [unit]
-#[tokio::test]
-async fn a_draft_of_many_files_is_read_from_the_worktree() {
-    let (fixture, root) = working(json!({})).await;
-    let text = |n: usize| format!("Feature: Subject {n}\n");
-    for n in 0..158 {
-        write(&root, &format!(".scratch/{n}.feature"), text(n).as_bytes());
-    }
-    let view = |files: Vec<SpecFile>| crate::spec_views::read(&*fixture.domain, &fixture.agent, crate::spec_views::SpecViewQuery { task_id: TASK.into(), files, reference: None });
-    let path = |n: usize| format!("specs/billing/subject-{n}.feature");
-    let by_source = view((0..158).map(|n| sourced(&path(n), &format!(".scratch/{n}.feature"))).collect()).unwrap();
-    let by_text = view((0..158).map(|n| SpecFile::of(path(n), Some(text(n).as_str().into()))).collect()).unwrap();
-    assert_eq!(by_source, by_text);
-    let mut missing: Vec<SpecFile> = (0..3).map(|n| sourced(&path(n), &format!(".scratch/{n}.feature"))).collect();
-    missing[2].source = Some(".scratch/none.feature".into());
-    assert_eq!(view(missing).unwrap_err().subject.as_deref(), Some("files[2].source"));
-}
-
 async fn spec_worktree(fixture: &Fixture, worktree: Option<&str>) -> (StatusCode, Value) {
     let response = fixture.client.post(format!("{}/agents/spec-worktree", fixture.base)).bearer_auth(&fixture.agent)
         .json(&json!({"task_id": TASK, "worktree": worktree})).send().await.unwrap();
     (response.status(), response.json().await.unwrap())
-}
-
-// spec: node-calls/spec-tools/the-spec-tools-work-in-another-worktree-of-the-task [unit]
-// spec: node-calls/spec-tools/the-spec-tools-refuse-a-folder-that-is-not-of-the-task [unit]
-#[tokio::test]
-async fn spec_validate_reads_only_the_worktrees_of_the_task() {
-    let (fixture, root) = working(json!({})).await;
-    let (site, stranger) = (fixture.home.join("site"), fixture.home.join("other"));
-    std::fs::create_dir_all(site.join(".git")).unwrap();
-    std::fs::create_dir_all(&stranger).unwrap();
-    let (site, stranger) = (site.to_str().unwrap(), stranger.to_str().unwrap());
-    execute(&fixture, Actor::System, Command::RecordTaskWorktree { task_id: TASK.into(), path: site.into(),
-        origin: alondra_domain_model::WorktreeOrigin::Task, branch: None });
-
-    let (_, own) = spec_worktree(&fixture, None).await;
-    assert!(own.to_string().contains(root.to_str().unwrap()), "{own}");
-    let (status, other) = spec_worktree(&fixture, Some(site)).await;
-    assert!(status == StatusCode::OK && other.to_string().contains(site), "{other}");
-
-    let (status, refused) = spec_worktree(&fixture, Some(stranger)).await;
-    assert!(status != StatusCode::OK && refused.to_string().contains("unknown_worktree"), "{refused}");
 }
 
 /// The task's agent asked for a judgment and its card is open.
@@ -388,84 +259,4 @@ fn told(fixture: &Fixture) -> String {
 
 fn questions(fixture: &Fixture) -> usize {
     fixture.domain.state().unwrap().interactions.values().filter(|one| matches!(one.payload, alondra_domain_model::InteractionPayload::Question { .. })).count()
-}
-
-// spec: validation-verdicts/person-judgment/alondra-writes-the-answer-to-the-ledger [unit]
-#[tokio::test]
-async fn the_answer_of_the_user_is_written_to_the_ledger_with_no_call_of_the_agent() {
-    for (option, met) in [("holds", true), ("does_not_hold", false)] {
-        let (fixture, ledger) = asking_a_judgment().await;
-        let writing = writer(&fixture).await;
-
-        press(&fixture, option);
-        until(&fixture, || owed(&fixture) == 0).await;
-
-        assert_eq!(*ledger.written.lock().unwrap(), [PersonJudgment { subject: "billing/refund-screen [look]".into(), inputs: "shown".into(), met, reasoning: "The total is cut".into() }], "{option}");
-        writing.abort();
-    }
-}
-
-// spec: pr-records/round-of-a-pull-request/a-result-is-read-and-written-from-the-worktree-of-its-round [unit]
-#[tokio::test]
-async fn the_answer_of_the_user_is_written_from_the_worktree_of_the_pull_request_it_is_about() {
-    for named in [Some("owner/app#6"), Some("owner/app#5"), None] {
-        let (fixture, ledger, root) = asking_a_judgment_of(named).await;
-        let writing = writer(&fixture).await;
-
-        press(&fixture, "holds");
-        until(&fixture, || owed(&fixture) == 0).await;
-
-        let of_its_round = if named == Some("owner/app#6") { beside(&root) } else { root };
-        assert_eq!(*ledger.written_from.lock().unwrap(), [of_its_round], "{named:?}");
-        writing.abort();
-    }
-}
-
-// spec: validation-verdicts/person-judgment/a-judgment-that-could-not-be-written-is-written-the-next-time-it-is-needed [unit]
-#[tokio::test]
-async fn an_owed_judgment_is_written_when_the_agent_asks_for_validation_or_delivers() {
-    let calls = [json!({"kind":"ready_for_validation", "task_id":TASK}),
-        json!({"kind":"present_result", "task_id":TASK, "interaction_id":"result-1", "body":"Refunds give back what is left", "targets":[], "is_final":true})];
-    for (call, restarted) in calls.iter().flat_map(|call| [(call, false), (call, true)]) {
-        let (mut fixture, ledger) = asking_a_judgment().await;
-        if restarted {
-            press(&fixture, "holds");
-            let writing = writer(&fixture).await;
-            assert!(ledger.written.lock().unwrap().is_empty(), "what was owed at the start waits for its node");
-            writing.abort();
-        } else {
-            *ledger.refusal.lock().unwrap() = Some("origin could not be reached");
-            let writing = writer(&fixture).await;
-            press(&fixture, "holds");
-            until(&fixture, || told(&fixture).contains("origin could not be reached")).await;
-            writing.abort();
-            *ledger.refusal.lock().unwrap() = None;
-        }
-        assert_eq!(owed(&fixture), 1, "{call}, restarted: {restarted}");
-        let asked = questions(&fixture);
-
-        let mut envelope = fixture.envelope(call.clone());
-        envelope["expected_revision"] = json!(0);
-        let answered = fixture.post(&fixture.agent, &envelope).await;
-
-        assert_eq!(ledger.written.lock().unwrap().len(), 1, "{call}, restarted: {restarted}: {answered:?}");
-        assert_eq!((owed(&fixture), questions(&fixture)), (0, asked), "{call}, restarted: {restarted}");
-    }
-}
-
-// spec: validation-verdicts/person-judgment/a-judgment-is-not-written-over-files-the-user-did-not-see [unit]
-#[tokio::test]
-async fn the_agent_is_told_that_the_judgment_is_kept_and_why_it_is_not_in_the_ledger() {
-    let (fixture, ledger) = asking_a_judgment().await;
-    *ledger.refusal.lock().unwrap() = Some("the files it reads in the worktree are not the ones the card showed");
-    let writing = writer(&fixture).await;
-
-    press(&fixture, "holds");
-    until(&fixture, || told(&fixture).contains("not in the ledger yet")).await;
-
-    let said = told(&fixture);
-    assert!(said.contains("billing/refund-screen [look] is kept for commit 0123456789 and is not in the ledger yet: the files it reads in the worktree are not the ones the card showed"), "{said}");
-    assert!(ledger.written.lock().unwrap().is_empty());
-    assert_eq!(owed(&fixture), 1);
-    writing.abort();
 }

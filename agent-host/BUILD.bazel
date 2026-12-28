@@ -300,7 +300,7 @@ js_test(
     env = {"TEST_EXECS": "$(rootpath :fake-codex.py)"},
     timeout = "long",
     entry_point = "codex-session.test.mjs",
-    data = ["edit-notice-codex-cases.mjs", "edit-notice-daemon.mjs", ":host_lib", ":codex_bundle", "fake-codex.py", "codex-exit-fixture.mjs", "codex-host-failure.mjs", "codex-failed-cleanup-fixture.mjs", "codex-ack-progress-fixture.mjs", "codex-veto-cases.mjs", "node-veto-cases.mjs", ":node_modules/zod", "//crates/provider-codex:fixtures/native/current/asks-permission.jsonl"],
+    data = ["codex-host-state-cases.mjs", "codex-lost-signal-cases.mjs", "codex-mcp-sign-in-cases.mjs", "codex-node-environment-cases.mjs", "codex-program-updates-cases.mjs", "codex-session-fixture.mjs", "edit-notice-codex-cases.mjs", "edit-notice-daemon.mjs", ":host_lib", ":codex_bundle", "fake-codex.py", "codex-exit-fixture.mjs", "codex-host-failure.mjs", "codex-failed-cleanup-fixture.mjs", "codex-ack-progress-fixture.mjs", "codex-veto-cases.mjs", "node-veto-cases.mjs", ":node_modules/zod", "//crates/provider-codex:fixtures/native/current/asks-permission.jsonl"],
 )
 
 js_test(
@@ -335,10 +335,11 @@ js_run_binary(
 # The fake agent runs under the test's own Node: the test runs no other program.
 js_test(
     name = "antigravity_session_test",
+    tags = ["probata-data-tests"],
     timeout = "moderate",
-    no_copy_to_bin = ["//crates/core:fixtures/antigravity-credentials.json", "//crates/core:fixtures/antigravity-agents.json", "//crates/engine-sdk:src/sdk_owner/antigravity_tests.rs"],
+    no_copy_to_bin = ["//crates/core:fixtures/antigravity-credentials.json", "//crates/core:fixtures/antigravity-agents.json", "//crates/engine-sdk:antigravity_test_sources"],
     entry_point = "antigravity-session.test.mjs",
-    data = [":host_lib", "fake-agy-acp.mjs", "node-veto-cases.mjs", "//crates/core:fixtures/antigravity-credentials.json", "//crates/core:fixtures/antigravity-agents.json", "//crates/engine-sdk:src/sdk_owner/antigravity_tests.rs", ":node_modules/zod"],
+    data = glob(["antigravity-*-cases.mjs"]) + [":host_lib", "antigravity-session-fixture.mjs", "fake-agy-acp.mjs", "node-veto-cases.mjs", "//crates/core:fixtures/antigravity-credentials.json", "//crates/core:fixtures/antigravity-agents.json", "//crates/engine-sdk:antigravity_test_sources", ":node_modules/zod"],
 )
 exports_files(["fake-agy-acp.mjs"])
 

@@ -2,6 +2,21 @@ use super::*;
 use crate::test_support::Directory;
 use std::process::Command;
 
+#[path = "probata_reading_tests/merge_queue_tests.rs"]
+mod merge_queue_tests;
+#[path = "probata_reading_tests/node_calls_tests.rs"]
+mod node_calls_tests;
+#[path = "probata_reading_tests/spec_cli_tests.rs"]
+mod spec_cli_tests;
+#[path = "probata_reading_tests/spec_proposals_tests.rs"]
+mod spec_proposals_tests;
+#[path = "probata_reading_tests/spec_summaries_tests.rs"]
+mod spec_summaries_tests;
+#[path = "probata_reading_tests/task_specs_screen_tests.rs"]
+mod task_specs_screen_tests;
+#[path = "probata_reading_tests/validation_verdicts_tests.rs"]
+mod validation_verdicts_tests;
+
 const SETTINGS: &str = "format = 2\n\n[specs]\nenabled = true\nengine = 'probata'\nignore = ['Cargo.lock']\n";
 const METHODS: &str = "[method.unit]\n\n[runner.unit]\npath = \"tools/runner.sh\"\ninputs = [\"state/\"]\n";
 const BILLING: &str = "Feature: Billing\n\n  @unit\n  Scenario: Refund what is left\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n";
@@ -210,28 +225,6 @@ fn a_changed_file_is_uncovered_when_the_project_says_nothing_of_it() {
     assert_eq!(reading.uncovered, ["tools/report.py"]);
 }
 
-// spec: spec-cli/changed-files/same-answer-as-the-delivery [unit]
-#[test]
-fn the_command_ci_runs_and_the_delivery_name_the_same_files() {
-    let mut project = Project::new();
-    write(&project.root, "tools/old.py", "print('old')\n");
-    project.base = commit(&project.root, "A file no spec covers");
-    for (path, text) in [("tools/old.py", "print('older')\n"), ("tools/report.py", "print()\n"), ("src/tax.rs", CODE_MARK), ("Cargo.lock", "version = 4\n"), ("state/limits.txt", "30\n")] {
-        write(&project.root, path, text);
-    }
-    commit(&project.root, "Changes with and without a spec");
-
-    let mut out = vec![];
-    let command = ["alondra-spec", "validate", "--json", "--base", &project.base].map(std::ffi::OsString::from);
-    let code = alondra_spec_cli::standalone_in(command, &project.root, vec![], &mut out).unwrap();
-    ledger::store::close(&project.root);
-    let report: serde_json::Value = serde_json::from_slice(&out).unwrap();
-    let named: Vec<&str> = report["items"].as_array().unwrap().iter().filter(|item| item["kind"] == "file").map(|item| item["subject"].as_str().unwrap()).collect();
-
-    assert_eq!((code, named), (1, vec!["tools/old.py", "tools/report.py"]));
-    assert_eq!(project.read().uncovered, ["tools/old.py", "tools/report.py"]);
-}
-
 // spec: spec-reading/probata-commits/says-what-origin-lacks [unit]
 #[test]
 fn a_result_origin_does_not_hold_is_not_shared() {
@@ -361,159 +354,10 @@ fn a_proposal_is_read_over_the_commit_and_nothing_is_written() {
     assert_eq!(tree(&project.dir), files);
 }
 
-// spec: spec-summaries/spec-view/marked-views [unit]
-// spec: spec-summaries/spec-view/problems [unit]
-#[test]
-fn the_views_of_a_draft_come_marked_against_the_commit_and_name_its_errors() {
-    let project = Project::new();
-    let rev = project.head();
-    let views_of = |text: &str| views(&project.root, &rev, &[("specs/billing/billing.feature".to_owned(), Some(text.to_owned()))], Some("billing")).unwrap();
-    let files = tree(&project.dir);
-
-    let answer = views_of(&BILLING.replace("receives 10 EUR", "receives 9 EUR"));
-    assert_eq!(answer["problems"], serde_json::json!([]), "{answer}");
-    let refund = answer["views"].as_array().unwrap().iter()
-        .find(|view| view["ref"].as_str().is_some_and(|reference| reference.ends_with("refund-what-is-left")))
-        .unwrap_or_else(|| panic!("{answer}"));
-    assert_eq!(refund["change"], "changed", "{refund}");
-    assert!(refund["was"].to_string().contains("receives 10 EUR"), "{refund}");
-    assert!(!answer.to_string().contains(&project.root.display().to_string()), "files are named from the worktree: {answer}");
-
-    let broken = views_of(&BILLING.replace("    Then the customer receives 10 EUR\n", ""));
-    assert_eq!(broken["views"], serde_json::json!([]), "{broken}");
-    assert!(broken["problems"].as_array().unwrap().iter().any(|problem| problem["file"] == "specs/billing/billing.feature" && problem["line"].as_u64() > Some(0)), "{broken}");
-    assert_eq!(tree(&project.dir), files);
-}
-
-// spec: spec-proposals/probata-proposals/a-proposal-probata-reads [unit]
-#[test]
-fn a_diagram_no_rule_lists_is_part_of_a_proposal() {
-    let project = Project::new();
-    write(&project.root, "specs/billing/levels.mmd", "flowchart LR\n  A --> B\n");
-    commit(&project.root, "Levels");
-    let changes: SpecFiles = [("specs/billing/levels.mmd", "flowchart LR\n  A --> C\n"), ("specs/billing/flow.mmd", "flowchart LR\n  Order --> Refund\n")]
-        .iter().map(|(path, text)| ((*path).to_owned(), Some((*text).into()))).collect();
-    assert_eq!(proposal(&project.root, &changes).unwrap(), []);
-}
-
-// spec: spec-summaries/spec-view/problems [unit]
-#[test]
-fn a_narrowed_view_of_a_refused_draft_names_its_problems() {
-    let project = Project::new();
-    let returns = "Feature: Returns\n\n  @unit\n  Scenario: Return a parcel\n    Rests on: billing/refund-what-is-left\n    When a parcel comes back\n    Then its order is refunded\n";
-    let draft = [
-        ("specs/returns/returns.feature".to_owned(), Some(returns.to_owned())),
-        ("specs/returns/flow.mmd".to_owned(), Some("flowchart LR\n  Parcel --> Refund\n".to_owned())),
-    ];
-    for only in ["returns", "billing"] {
-        let answer = views(&project.root, &project.head(), &draft, Some(only)).unwrap();
-        let codes: Vec<&str> = answer["problems"].as_array().unwrap().iter().filter_map(|problem| problem["code"].as_str()).collect();
-        assert_eq!(codes, ["P096", "P091"], "{answer}");
-    }
-}
-
 const OLD_DECISION: &str = "+++\ntitle = \"Refund everything\"\ncomponent = \"billing\"\n+++\n\n## Context\n\nOrders are small.\n\n## Decision\n\nA refund gives everything back.\n\n## Consequences\n\nNo partial refunds.\n\n## Confirmation\n\nA test.\n";
-
-// spec: spec-proposals/probata-proposals/a-decision-is-an-adr [unit]
-#[test]
-fn the_record_of_a_decision_is_one_probata_reads() {
-    let project = Project::new();
-    write(&project.root, "specs/billing/adr/refund-everything.md", OLD_DECISION);
-    let head = commit(&project.root, "Decide on refunds");
-    let decision = specs::DecisionFields {
-        id: "billing/refund-in-parts".into(), title: "Refund \"what is left\"".into(), context: "Orders grew.".into(), decision: "A refund gives back what is left.".into(),
-        consequences: "Partial refunds exist.".into(), confirmation: "A test refunds twice.".into(), supersedes: vec!["billing/refund-everything".into()],
-    };
-    let written = specs::decision_record_files(&decision, Some("specs/billing"), &Commit::of(&project.root, "HEAD").unwrap()).unwrap();
-    assert_eq!(written.keys().collect::<Vec<_>>(), ["specs/billing/adr/refund-in-parts.md"]);
-
-    assert_eq!(proposal(&project.root, &written).unwrap(), []);
-    let proposed = written.iter().map(|(path, content)| (path.clone(), content.as_ref().and_then(SpecContent::text).map(str::to_owned))).collect();
-    let read = map(&project.root, &ProbataMapAsk { head: head.clone(), proposed, base: head, base_over: vec![], states: false }).unwrap();
-
-    let shown = read.views["views"].as_array().unwrap().iter()
-        .find(|view| view["view"] == "decision" && view["ref"].as_str().is_some_and(|reference| reference.ends_with("refund-in-parts")))
-        .unwrap_or_else(|| panic!("{}", read.views)).to_string();
-    for wanted in ["Refund \\\"what is left\\\"", "\"new\"", "refund-everything", "Orders grew.", "A refund gives back what is left.", "Partial refunds exist.", "A test refunds twice."] {
-        assert!(shown.contains(wanted), "it lacks «{wanted}»: {shown}");
-    }
-}
-
-// spec: task-specs-screen/diagrams/linked-components [unit]
-// spec: task-specs-screen/diagrams/machine-states [unit]
-#[test]
-fn a_map_keeps_the_state_machines_their_events_and_the_components_linked_to_a_touched_one() {
-    let project = Project::new();
-    let other = |title: &str| format!("Feature: {title}\n\n  @unit\n  Scenario: Keep {title}\n    When it is asked\n    Then it answers\n");
-    for (path, text) in [
-        ("specs/billing/billing.toml", "depends = [\"ledger\"]\n\n[machine.Order]\nverify = [\"unit\"]\nstates = [\"placed*\", \"paid!\"]\ntransitions = [{ event = \"pay\", from = \"placed\", to = \"paid\" }]\n".to_owned()),
-        ("specs/ledger/ledger.feature", other("Ledger")),
-        ("specs/shipping/shipping.feature", other("Shipping")), ("specs/shipping/shipping.toml", "depends = [\"billing\"]\n".to_owned()),
-        ("specs/search/search.feature", other("Search")),
-    ] {
-        write(&project.root, path, &text);
-    }
-    let base = commit(&project.root, "Add the components");
-    write(&project.root, "specs/billing/billing.feature", &BILLING.replace("receives 10 EUR", "receives 9 EUR"));
-    let head = commit(&project.root, "Change a refund");
-    let ask = |states| ProbataMapAsk { head: head.clone(), base: base.clone(), states, ..Default::default() };
-    let read = map(&project.root, &ask(true)).unwrap();
-    let machine = read.views["views"].as_array().unwrap().iter().find(|view| view["view"] == "state-machine").unwrap_or_else(|| panic!("{}", read.views));
-    assert_eq!((&machine["ref"], &machine["edges"][0]["change"]), (&json!("billing/Order"), &json!("unchanged")));
-    assert_eq!(read.events.iter().map(|event| (&event["ref"], event["state"].is_string())).collect::<Vec<_>>(), [(&json!("billing/Order/pay"), true)]);
-    assert_eq!(read.links.iter().map(|component| &component["id"]).collect::<Vec<_>>(), [&json!("ledger"), &json!("shipping")]);
-    assert!(map(&project.root, &ask(false)).unwrap().events.is_empty());
-}
 
 const JUDGED: &str = "[method.unit]\n\n[runner.unit]\npath = \"tools/runner.sh\"\ninputs = [\"state/\"]\n\n[method.tone]\njudged = \"agent\"\n\n[method.look]\njudged = \"capture\"\nby = \"person\"\n";
 const PARTS: &str = "@spec:billing.parts\nFeature: Refunds in parts\n\n  @unit @tone @id:part\n  Scenario: Part of an order\n    Criteria: it is polite\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n\n  @look @id:sheet\n  Scenario: The refund sheet\n    Criteria: the total shows\n    Evidence: shots/sheet.png\n    When 10 EUR are refunded\n    Then the sheet shows 10 EUR\n";
-
-// spec: task-specs-screen/diagrams/impact [unit]
-// spec: task-specs-screen/diagrams/impact-unread [unit]
-#[test]
-fn a_map_keeps_what_the_change_opens_again_and_says_when_it_could_not_be_read() {
-    let project = Project::new();
-    write(&project.root, "specs/probata.toml", JUDGED);
-    write(&project.root, "specs/billing/parts.feature", PARTS);
-    write(&project.root, "tests/parts_test.rs", concat!("// ", "spec: billing/parts/part [unit]\nfn part() {}\n"));
-    let base = commit(&project.root, "Refunds in parts");
-    let changed = PARTS.replace("10 EUR", "9 EUR");
-    let proposed = vec![("specs/billing/parts.feature".to_owned(), Some(changed.clone()))];
-    let plan = ProbataMapAsk { head: base.clone(), proposed, base: base.clone(), ..Default::default() };
-    let judgment = |reference: &str, title: &str, asked| ReopenedJudgment { reference: reference.into(), title: title.into(), asked };
-    let by = |method: &str, by_person| ReopenedCheck::Method { method: method.into(), by_person, on: None };
-    let opened = Some(ProbataImpact::Reopens {
-        tests: vec!["tests/parts_test.rs".into()],
-        judgments: vec![
-            judgment("billing/parts", "Refunds in parts", ReopenedCheck::Composition),
-            judgment("billing/parts/part", "Part of an order", by("tone", false)),
-            judgment("billing/parts/sheet", "The refund sheet", by("look", true)),
-        ],
-    });
-    assert_eq!(map(&project.root, &plan).unwrap().impact, opened);
-    let same = ProbataMapAsk { head: base.clone(), base: base.clone(), ..Default::default() };
-    assert_eq!(map(&project.root, &same).unwrap().impact, Some(ProbataImpact::Reopens { tests: vec![], judgments: vec![] }));
-
-    write(&project.root, "src/orphan.rs", concat!("// ", "implements: gone\n"));
-    assert_eq!(map(&project.root, &plan).unwrap().impact, Some(ProbataImpact::Unread));
-    std::fs::remove_file(project.root.join("src/orphan.rs")).unwrap();
-
-    write(&project.root, "specs/billing/parts.feature", &changed);
-    let head = commit(&project.root, "Refund less");
-    assert_eq!(map(&project.root, &ProbataMapAsk { head, base, states: true, ..Default::default() }).unwrap().impact, opened);
-}
-
-// spec: task-specs-screen/diagrams/removed-machine [unit]
-#[test]
-fn a_map_keeps_a_removed_state_machine_whole() {
-    let project = Project::new();
-    write(&project.root, "specs/billing/billing.toml", "[machine.Order]\nverify = [\"unit\"]\nstates = [\"placed*\", \"paid!\"]\ntransitions = [{ event = \"pay\", from = \"placed\", to = \"paid\" }]\n");
-    let base = commit(&project.root, "Add the machine");
-    let proposed = vec![("specs/billing/billing.toml".to_owned(), None)];
-    let read = map(&project.root, &ProbataMapAsk { head: base.clone(), proposed, base, ..Default::default() }).unwrap();
-    let machine = read.views["views"].as_array().unwrap().iter().find(|view| view["view"] == "state-machine").unwrap_or_else(|| panic!("{}", read.views));
-    assert_eq!((&machine["change"], machine["states"].as_array().map(Vec::len), &machine["edges"][0]["change"]), (&json!("removed"), Some(2), &json!("removed")));
-}
 
 #[test]
 fn an_updated_branch_gives_back_the_checks_the_base_reopened() {
@@ -658,42 +502,6 @@ fn a_reading_lists_the_checks_of_its_commit_and_never_those_of_its_base() {
     }
 }
 
-// spec: merge-queue/queue/component-of-a-changed-file [unit]
-#[test]
-fn the_component_of_a_changed_file_comes_from_what_the_project_says_of_it() {
-    let project = Project::new();
-    let code = |reference: &str| format!("// {}{reference}\nfn code() {{}}\n", "implements: ");
-    for (path, text) in [
-        ("specs/shipping/shipping.feature", "Feature: Shipping\n\n  @unit\n  Scenario: Label carries the address\n    When the label is printed\n    Then it carries the address\n".to_owned()),
-        ("specs/invoices/invoices.feature", "Feature: Invoices\n\n  @unit\n  Scenario: Totals add up\n    When the invoice is totalled\n    Then the lines add up\n".to_owned()),
-        ("src/old.rs", code("billing")),
-    ] {
-        write(&project.root, path, &text);
-    }
-    let base = commit(&project.root, "Three components");
-    let label_test = format!("// {}shipping/label-carries-the-address [unit]\nfn label() {{}}\n", "spec: ");
-    let cases: [(&str, Option<String>, &[&str], bool); 8] = [
-        ("src/tax.rs", Some(code("billing/refund-what-is-left")), &["billing"], false),
-        ("tests/label_test.rs", Some(label_test), &["shipping"], false),
-        ("src/old.rs", None, &["billing"], false),
-        ("specs/invoices/totals.md", Some("Totals\n".into()), &["invoices"], false),
-        ("state/rates.txt", Some("2.0\n".into()), &["billing"], false),
-        ("Cargo.lock", Some("version = 4\n".into()), &[], false),
-        ("specs/probata.toml", Some(format!("{METHODS}\n")), &[], true),
-        ("tools/report.py", Some("print()\n".into()), &[], true),
-    ];
-    for (path, text, components, unplaced) in cases {
-        git(&project.root, &["reset", "-q", "--hard", &base]);
-        match text {
-            Some(text) => write(&project.root, path, &text),
-            None => std::fs::remove_file(project.root.join(path)).unwrap(),
-        }
-        let head = commit(&project.root, path);
-        let found = changes(&project.root, &head, &base).expect("the changes are read");
-        assert_eq!((found.changed.iter().map(String::as_str).collect::<Vec<_>>(), found.unplaced), (components.to_vec(), unplaced), "{path}");
-    }
-}
-
 const SCREEN: &str = "billing/refund-screen [look]";
 const SCREEN_ENTRY: &str = "billing/methods/refund-screen/look.json";
 
@@ -717,103 +525,4 @@ fn judged_by_a_person(project: &Project, met: bool) -> PersonJudgment {
 fn in_origin(project: &Project) -> String {
     git(&project.dir.join("origin.git"), &["for-each-ref", "--format=%(refname)", LEDGER])
         .lines().next().map(|_| git(&project.dir.join("origin.git"), &["show", &format!("{LEDGER}:{SCREEN_ENTRY}")])).unwrap_or_default()
-}
-
-// spec: validation-verdicts/person-judgment/alondra-writes-the-answer-to-the-ledger [unit]
-#[test]
-fn the_judgment_of_the_user_reaches_the_ledger_of_origin_as_a_persons() {
-    for (met, verdict) in [(true, "met"), (false, "unmet")] {
-        let project = with_a_screen();
-        let judgment = judged_by_a_person(&project, met);
-
-        judge_person(&project.root, &judgment).unwrap();
-
-        let here = git(&project.root, &["show", &format!("{LEDGER}:{SCREEN_ENTRY}")]);
-        for entry in [here, in_origin(&project)] {
-            assert!(entry.contains(&format!("\"verdict\": \"{verdict}\"")) && entry.contains(&judgment.inputs), "{entry}");
-        }
-        let judged = std::fs::read_to_string(project.root.join(".probata/runs/judgements.jsonl")).unwrap();
-        let judged: serde_json::Value = serde_json::from_str(judged.trim()).unwrap();
-        assert_eq!(["verdict", "fingerprint", "by", "reasoning"].map(|field| judged[field].as_str()),
-            [Some(verdict), Some(judgment.inputs.as_str()), Some("person"), Some("The total is cut")], "{judged}");
-    }
-}
-
-// spec: validation-verdicts/person-judgment/a-judgment-that-could-not-be-written-is-written-the-next-time-it-is-needed [unit]
-#[test]
-fn a_judgment_origin_did_not_take_is_shared_once_when_written_again() {
-    let project = with_a_screen();
-    let judgment = judged_by_a_person(&project, true);
-    let (origin, away) = (project.dir.join("origin.git"), project.dir.join("away.git"));
-    std::fs::rename(&origin, &away).unwrap();
-
-    let why = judge_person(&project.root, &judgment).unwrap_err();
-    assert!(why.contains("origin"), "{why}");
-    std::fs::rename(&away, &origin).unwrap();
-    judge_person(&project.root, &judgment).unwrap();
-
-    assert_eq!(in_origin(&project).matches("\"verdict\": \"met\"").count(), 1);
-}
-
-// spec: validation-verdicts/person-judgment/a-judgment-is-not-written-over-files-the-user-did-not-see [unit]
-#[test]
-fn a_judgment_is_not_written_once_the_files_the_card_showed_changed() {
-    let project = with_a_screen();
-    let judgment = judged_by_a_person(&project, true);
-    write(&project.root, "captures/refund.png", "another capture");
-
-    let why = judge_person(&project.root, &judgment).unwrap_err();
-
-    assert!(why.contains("not the ones the card showed"), "{why}");
-    assert_eq!(in_origin(&project), "");
-}
-
-// spec: node-calls/spec-tools/spec-validate-lists-what-is-left [unit]
-// spec: node-calls/spec-tools/spec-validate-on-a-worktree-with-everything-validated [unit]
-#[test]
-fn what_the_tool_validates_lists_what_is_left_and_writes_nothing() {
-    let project = Project::new();
-    let before = tree(&project.dir);
-
-    let report = alondra_spec_cli::validate_at(&project.root, None).unwrap();
-
-    assert_eq!((report["status"].as_str(), report["total"].as_u64()), (Some("pending"), Some(1)), "{report}");
-    let item = &report["items"][0];
-    assert_eq!((item["subject"].as_str(), item["method"].as_str(), item["state"].as_str()), (Some("billing/refund-what-is-left"), Some("unit"), Some("missing")), "{report}");
-    assert_eq!(tree(&project.dir), before);
-
-    project.run();
-    let report = alondra_spec_cli::validate_at(&project.root, None).unwrap();
-    assert_eq!((report["status"].as_str(), report["total"].as_u64()), (Some("clean"), Some(0)), "{report}");
-    assert_eq!(report["items"], serde_json::json!([]));
-}
-
-// spec: node-calls/spec-tools/spec-validate-names-what-it-cannot-read [unit]
-#[test]
-fn what_the_tool_cannot_read_is_named_by_file_and_line() {
-    let project = Project::new();
-    write(&project.root, "specs/billing/billing.feature", "Feature: Billing\n\n  @unit\n  Scenario: Refund what is left\n    When 10 EUR are refunded\n");
-
-    let report = alondra_spec_cli::validate_at(&project.root, None).unwrap();
-
-    assert_eq!(report["status"], "unreadable", "{report}");
-    let problem = &report["problems"][0];
-    assert_eq!((problem["path"].as_str(), problem["line"].as_u64()), (Some("specs/billing/billing.feature"), Some(4)), "{report}");
-}
-
-// spec: node-calls/spec-tools/spec-validate-carries-the-warnings-of-alondra-s-own-engine [unit]
-#[test]
-fn what_the_tool_validates_in_a_project_of_alondras_engine_carries_the_lint_warnings() {
-    let dir = Directory::new();
-    std::fs::create_dir_all(&*dir).unwrap();
-    git(&dir, &["init", "-q", "-b", "main"]);
-    write(&dir, "alondra.toml", "format = 1\n\n[specs]\nenabled = true\n");
-    write(&dir, "specs/billing/boundary.toml", "id = \"billing\"\nowns = [\"src/**\"]\n");
-    write(&dir, "specs/billing/refunds.feature", "@spec:billing.refunds\nFeature: Refunds return the money\n\n  @id:full @boundary:dependencies\n  Scenario: Full refund\n    Given a paid order of 30 EUR\n    When the order is refunded (src/refunds.rs:12)\n    Then the customer receives 30 EUR (src/refunds.rs:20)\n");
-    commit(&dir, "Billing");
-
-    let report = alondra_spec_cli::validate_at(&dir, None).unwrap();
-
-    let warned: Vec<_> = report["lint"].as_array().into_iter().flatten().map(|finding| finding["subject"].as_str()).collect();
-    assert_eq!(warned, [Some("src/refunds.rs:12"), Some("src/refunds.rs:20")], "{report}");
 }
