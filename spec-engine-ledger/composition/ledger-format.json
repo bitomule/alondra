@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "8536694d214a92370f7a2fa46d50a9c1",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-engine-ledger/ledger-format/format-1-reader-reads-what-is-written",
+          "digest": "d304f645691e8e417f139ec695aa1c9b8a0b0705089c545beb18d9a20aab7a21"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-ledger/ledger-format/format-1-rewrites-a-longer-entry",
+          "digest": "8e6419f222da491fc145bfd1ddc63f9a40bbbc81993a3a35e46e6fac2e06a84b"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-ledger/ledger-format/format-1-scenario",
+          "digest": "547ca7810619d837f160d5a0f7029e86bf0a30b16b455d554c512ce0e16cfe9a"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-ledger/ledger-format/format-1-single-record-is-one-table",
+          "digest": "fe366cb542781ea4751bf91c2a1ce4deb9514907e543577193d93adaa4dcd913"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-ledger/ledger-format/format-1-suite",
+          "digest": "f8c93763a50b69c1d1257a831b47fe9078cdaebefa29fe12bbe0c5a5dfcfa5ce"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-ledger/ledger-format/format-2-project-writes-lists",
+          "digest": "9a282f0a714c2673a44d8bbcce40b14c2d1632de3fcd6c7c1a1b7b2b3cacbaff"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-ledger/ledger-format/recording-keeps-the-other-kind",
+          "digest": "e31874bda8dd3d76b7caf43a80b6d0e2b58a0a5bcb1771fb2a36fe9374d59ea2"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-ledger/ledger-format/repeated-table-says-how-to-repair",
+          "digest": "5c8baaf94f82c26c9117fdcea4a71716960abe2d5ffdf7bec0d7d45dbb25dd39"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
