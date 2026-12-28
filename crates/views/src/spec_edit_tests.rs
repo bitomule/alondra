@@ -453,13 +453,12 @@ fn a_plan_whose_specs_the_user_edited_says_so() {
     applied.views["against"] = json!({ "counts": { "rules": { "new": 7 } } });
     draft.check = read_check(applied);
     let view = shown(&state, Lang::Es, "card:i-1", EDITOR);
-    assert!(notices(&view).iter().any(|notice| notice == "Has editado estas specs después de este resumen"), "{view:?}");
     let written: Vec<&str> = view.sections.iter().flat_map(|section| &section.items).filter_map(|item| match item { Item::Markdown(markdown) => Some(markdown.text.as_str()), _ => None }).collect();
     assert!(written.iter().any(|text| text.contains("7 nuevos")), "the count of the specs with the edit in: {written:?}");
-    let items: Vec<&Item> = view.sections.iter().flat_map(|section| &section.items).collect();
-    let edited = items.iter().position(|item| matches!(item, Item::Notice(notice) if notice.text == "Has editado estas specs después de este resumen"));
-    let summary = items.iter().position(|item| serde_json::to_string(item).unwrap().contains("Refunds can be partial"));
-    assert!(edited.is_some() && summary.is_some() && edited < summary, "{edited:?} is not over {summary:?}");
+    let summary = view.sections.iter().find(|section| section.id == "summary").expect("the card opens with the summary");
+    let [Item::Notice(edited), Item::Markdown(written)] = &summary.items[..] else { panic!("the notice and the summary under it: {:?}", summary.items) };
+    assert_eq!(edited.text, "Has editado estas specs después de este resumen");
+    assert!(written.text.contains("Refunds can be partial"), "{}", written.text);
 }
 
 // spec: task-specs-screen/large-maps/edit-too-large-to-show [unit]
