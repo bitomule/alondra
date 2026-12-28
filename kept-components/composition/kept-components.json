@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "97f2e8545c4389f85c4add334515b224",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "kept-components/kept-components/approval-keeps-them",
+          "digest": "9a52888158b5a303f4445b67075a2e2eb30f3007dec81febd0e6687653983380"
+        },
+        {
+          "role": "child",
+          "id": "kept-components/kept-components/at-most-fifty",
+          "digest": "4131c43ff58fd20f1c8907b9fd4dcb83c73651f7f8a07557cf5333b6ee5b4045"
+        },
+        {
+          "role": "child",
+          "id": "kept-components/kept-components/edit-keeps-the-new-component",
+          "digest": "4ec90118bd10df603c97d812fd51185eeff3b74ef7025b50b34bdb07ca749e4d"
+        },
+        {
+          "role": "child",
+          "id": "kept-components/kept-components/kept-boundary-is-the-proposed-one",
+          "digest": "a83fa843334e6a0887f046bc35938654a30f5e0b1de788e939eb1ae8e0a0aeeb"
+        },
+        {
+          "role": "child",
+          "id": "kept-components/kept-components/kept-when-proposed",
+          "digest": "6d2ea741d45a6aee8cdcee82647e52b394368b3dd831787c41f0ece475908e0d"
+        },
+        {
+          "role": "child",
+          "id": "kept-components/kept-components/older-task-reads",
+          "digest": "52bcd87308663aefc2af086e83ceebc82805027059d68ef2dcc6137976e945d5"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
