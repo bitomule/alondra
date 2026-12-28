@@ -902,7 +902,7 @@ fn preview_with(node: &str, change: Value) -> views::View {
 fn renaming_or_taking_out_opens_the_preview_on_that_node() {
     let renamed = json!({"change": "changed", "symbol": "~", "word": "cambiado"});
     let removed = json!({"change": "removed", "symbol": "−", "word": "eliminado"});
-    let whole = || {
+    let whole_on_two = || {
         let mut map = plan_map(Lang::Es);
         let mut rename = action("spec_text:t-1@1~rename-two", "Renombrar", "R");
         rename["input"] = json!({"kind": "text", "placeholder": "Título", "required": true, "multiline": false, "secret": false});
@@ -914,12 +914,8 @@ fn renaming_or_taking_out_opens_the_preview_on_that_node() {
         press(&mut app, KeyCode::Enter);
         app
     };
-    for (mut app, key, change) in [
-        (whole(), 'R', &renamed),
-        (whole(), 'x', &removed),
-        (shortened_on(TWO), 'R', &renamed),
-        (shortened_on(TWO), 'x', &removed),
-    ] {
+    for (shortened, key, change) in [(false, 'R', &renamed), (false, 'x', &removed), (true, 'R', &renamed), (true, 'x', &removed)] {
+        let mut app = if shortened { shortened_on(TWO) } else { whole_on_two() };
         press(&mut app, KeyCode::Char(key));
         if key == 'R' {
             type_text(&mut app, "Two refunds at once");
