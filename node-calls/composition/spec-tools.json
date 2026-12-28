@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "c7fa6da5a22dd90b1c129c5a791e6ddb",
+      "fingerprint": "9d02dd8ff13a40e1e5fadeead1674e1b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "child",
           "id": "node-calls/spec-tools/spec-run-records-what-the-command-line-records",
-          "digest": "87c51800f6c7cbb52661771f5a519971827be6c36140d4dfc536c81c2b91db55"
+          "digest": "2c6a9cff8e6bc435d9add9010428a8c3c4b0f299715c487f270c89330fe98b5a"
         },
         {
           "role": "child",
@@ -82,6 +82,11 @@
           "digest": "eebc4b86c19ed97ce4aa8deba1956abadd1be51e658020ef613ae7972edf6518"
         }
       ]
+    },
+    {
+      "fingerprint": "c7fa6da5a22dd90b1c129c5a791e6ddb",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
