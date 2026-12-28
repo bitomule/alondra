@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "58f79481f25f06ce6dc22792a2ad3f23",
+      "fingerprint": "7301ecd13b249ec8e03351269c6e1d1a",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -99,7 +99,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-orchestrator/src/domain_orchestrator.rs",
-          "digest": "26fbb207d2d15a250ab5f02cae1200c7"
+          "digest": "485af938601e6c83dcf92f5b680021a6"
         },
         {
           "role": "implementation",
@@ -182,6 +182,11 @@
           "digest": "566c7351ce403df68b275f274d76d601"
         }
       ]
+    },
+    {
+      "fingerprint": "58f79481f25f06ce6dc22792a2ad3f23",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "00c98501804465839bab6f1c2622a7a9",

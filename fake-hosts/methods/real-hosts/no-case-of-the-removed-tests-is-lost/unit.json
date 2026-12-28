@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "bc9da8e9f0ce1c2f6f7f43933d4b32cb",
+      "verdict": "unmet",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "30595a02ebaf356f4abd5cf5f37d6742"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "tools/tests/test_tools_tests_checked.py",
+          "digest": "5eaff77504405815409143f717f32c49"
+        }
+      ]
+    }
+  ]
+}

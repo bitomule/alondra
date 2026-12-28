@@ -2,19 +2,19 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "049d11b1b53169b25e0e0cdd65e9bb7a",
+      "fingerprint": "6f96b7c3a4b2b5a19de3efa4a95bad71",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/daemon-server/Cargo.toml",
-          "digest": "a68d18c0ec44917ea8fb882a7986527e"
+          "digest": "3a88bf767113288c54f32ee6eebbb276"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/card_language.rs",
-          "digest": "34a38b3567377174498871d2a12086d1"
+          "digest": "88d784fc10a1dddfc2e1e448523365dd"
         },
         {
           "role": "implementation",
@@ -24,17 +24,17 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/spec_card.rs",
-          "digest": "2a65b3a60861998a4f7d9e859bb564bc"
+          "digest": "258dc97b06321fbacc87024f63301674"
         },
         {
           "role": "implementation",
           "id": "crates/domain-model/src/spec_summary.rs",
-          "digest": "cf021b2dc64fd7879e1755f87681365d"
+          "digest": "bf95b2da092a498d594f8064ad7960d9"
         },
         {
           "role": "implementation",
           "id": "crates/system/src/probata_reading.rs",
-          "digest": "13d5b0ed7fd9d1adbb4e54288dc803cb"
+          "digest": "36c22c89567f7358baf0559d5e5010fc"
         },
         {
           "role": "implementation",
@@ -67,6 +67,11 @@
           "digest": "b0443ee214a080b1e3c4d44faa3375fa"
         }
       ]
+    },
+    {
+      "fingerprint": "049d11b1b53169b25e0e0cdd65e9bb7a",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "b728e9c72c7ee08260528dbebab544a0",
@@ -375,11 +380,6 @@
     },
     {
       "fingerprint": "8abfce8b0c08169fe6252842820e6ba5",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "e5c04e71173ce68162da740baca01045",
       "verdict": "met",
       "evidence": []
     }

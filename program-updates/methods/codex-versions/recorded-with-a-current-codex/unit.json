@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "919dfdbd03417f74b88903c707b1a695",
+      "fingerprint": "d8fbfdb690eb9f3ba9c6cfae9bbdc6a7",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -15,6 +15,11 @@
           "role": "implementation",
           "id": "apple/Features/Sources/Settings/ProgramsSettingsLine.swift",
           "digest": "e4a344a5cfd80c69584dc50a17eeeceb"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/alondrad/src/preflight.rs",
+          "digest": "734d2cefabb26a5be2a6e824a558a54e"
         },
         {
           "role": "implementation",
@@ -68,8 +73,18 @@
         },
         {
           "role": "implementation",
+          "id": "crates/daemon-server/src/legacy_home.rs",
+          "digest": "ac3b172e50441499c1e94f5c43d79f82"
+        },
+        {
+          "role": "implementation",
           "id": "crates/daemon-server/src/program_updates.rs",
           "digest": "81d404977ff48fcae80189f752ba74bc"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/start_guard.rs",
+          "digest": "58a6f503276b11e2ba670a1851fd46ab"
         },
         {
           "role": "implementation",
@@ -109,7 +124,7 @@
         {
           "role": "implementation",
           "id": "crates/provider-codex/BUILD.bazel",
-          "digest": "60f06f0969d9d32c9533cf4b0602f96d"
+          "digest": "3b8c683495ea9feb8d9429a4cb9b33ef"
         },
         {
           "role": "implementation",
@@ -154,7 +169,7 @@
         {
           "role": "test",
           "id": "agent-host/codex-session.test.mjs",
-          "digest": "5f80dc130d12047d91cd42c613bd6bf5"
+          "digest": "5e55467af387ed644ffe558a4ae1fa5c"
         },
         {
           "role": "test",
@@ -167,6 +182,11 @@
           "digest": "c6aee6896469a72f74a9ea969b798fa2"
         }
       ]
+    },
+    {
+      "fingerprint": "919dfdbd03417f74b88903c707b1a695",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "78cec711db2df07d6f314fae7e435d65",

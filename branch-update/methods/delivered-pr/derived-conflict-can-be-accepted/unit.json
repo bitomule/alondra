@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b2ddea588faf6cdf75713fb38e77059e",
+      "fingerprint": "7100bce4ce4e47eec1dd4a560cfb6982",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/push_gate.rs",
-          "digest": "2b5d67e014c6bf99063ec271e2fda3c2"
+          "digest": "5fda783a30e71ca5bf9a4d25ab87d493"
         },
         {
           "role": "implementation",
@@ -79,12 +79,12 @@
         {
           "role": "test",
           "id": "crates/scenarios/cases/a-delivered-pull-request-that-comes-to-conflict-only-in-ledgers-once-its-folder-is-released-can-be-accepted/scenario.toml",
-          "digest": "d2712e86b697c65a2e8dd21ca91912f0"
+          "digest": "24364bc47b15d32ebe8ae4aee65bde4d"
         },
         {
           "role": "test",
           "id": "crates/scenarios/cases/a-presented-pull-request-whose-only-conflicts-are-ledgers-is-delivered-as-is/scenario.toml",
-          "digest": "5c1806e3c3b6e3c0f463a85d50b7609d"
+          "digest": "6e0317886dd192279d87b1ea48e5ffcd"
         },
         {
           "role": "test",
@@ -92,6 +92,11 @@
           "digest": "2f26c9a77618e1b2c0578e5b891d10f7"
         }
       ]
+    },
+    {
+      "fingerprint": "b2ddea588faf6cdf75713fb38e77059e",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "c8b13fcf2ea4087007c001ca828686bb",

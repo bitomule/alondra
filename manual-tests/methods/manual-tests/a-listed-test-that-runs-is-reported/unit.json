@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "fedd3523945ab14fa261532d846557c4",
-      "verdict": "met",
+      "fingerprint": "a91de4905ad0e38231524a4b2c53b9c1",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
@@ -34,9 +34,14 @@
         {
           "role": "test",
           "id": "tools/tests/test_tools_tests_checked.py",
-          "digest": "3b81b2914e2e72fc7a7d4f80b7dcb956"
+          "digest": "5eaff77504405815409143f717f32c49"
         }
       ]
+    },
+    {
+      "fingerprint": "fedd3523945ab14fa261532d846557c4",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "6212974c140695fce0203494cc694b13",
