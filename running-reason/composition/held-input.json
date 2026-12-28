@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "1239900168cc0e214a7bb9c24450d5f0",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "running-reason/held-input/held-message-handed-on-turn",
+          "digest": "a1fd819f0a6269a2b1fcc6695e41eee45d4113100b75630be87a00d987735d02"
+        },
+        {
+          "role": "child",
+          "id": "running-reason/held-input/message-during-release",
+          "digest": "d07d6aa3dbefee8f0799f5b0fb83a6b9daa9494753e4accf9eb57dc9f46fdd18"
+        },
+        {
+          "role": "child",
+          "id": "running-reason/held-input/no-host-while-held",
+          "digest": "30e24fb4eb157a3e5b7ac210a18aa3b2fe6a8e7b86df6d970eea3b6fe9658b30"
+        },
+        {
+          "role": "child",
+          "id": "running-reason/held-input/send-asks-only-when-paused-by-user",
+          "digest": "67875a5bfc34b287a71b3329ecd32005365dbf27e0a68506ab5003dce8623931"
+        },
+        {
+          "role": "child",
+          "id": "running-reason/held-input/send-names-memory",
+          "digest": "ed4109cba5cf8d58c2931fcf24949a71e39052a611dc2700f96e1db8509822d3"
+        },
+        {
+          "role": "child",
+          "id": "running-reason/held-input/send-names-the-disk",
+          "digest": "70325d075efdcc5b4068604fb0e5b79f04dfcc1a066ca8e64fb60c60b3a82505"
+        },
+        {
+          "role": "child",
+          "id": "running-reason/held-input/send-names-usage",
+          "digest": "c3b1e9dbfa2aff2b211513e0639f1e22ce6a00ef5d8645a93b89671330cb590e"
+        },
+        {
+          "role": "child",
+          "id": "running-reason/held-input/unhanded-input-keeps-the-host",
+          "digest": "45fad5ef6e0a3649ac2cf008eb7e815f446b48eec9957377461e21850b946a14"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
