@@ -443,7 +443,7 @@ impl App {
         if let Some(send) = view.and_then(|view| super::spec_map::map_action(view, "send")).filter(|send| send.enabled) {
             t.add(vec![char('s')], "s", super::md::inline_text(&send.label), Act::Server(Box::new(send), None));
         }
-        let sends = match view {
+        let sends = match self.answering_view(&r.key.0) {
             Some(view) => self.review_action(view).is_some(),
             None => review.is_some() && r.task_id.is_some(),
         };

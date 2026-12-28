@@ -7,7 +7,9 @@
 //! moves it to `asked.json`. A run whose batch holds the case of a stopped node settles it with the
 //! outcome `fakes/orchestrator/stall.json` holds, or each of its list in turn, then moves that file
 //! to `stall-settled-<case>.json`; without the file it leaves the case unsettled. A batch resumes the
-//! conversation `--resume` names, and reports the size `fakes/orchestrator/tokens` holds.
+//! conversation `--resume` names, and reports the size `fakes/orchestrator/tokens` holds. While
+//! `fakes/orchestrator/hold-owed` exists, the turn of a batch that owes a node an answer does not
+//! end, so Alondra keeps that question open.
 use std::{
     io::{BufRead, Write},
     path::PathBuf,
@@ -210,6 +212,9 @@ pub fn batch(fakes: &Fakes, args: &[String]) -> Result<i32> {
                 "type": "user", "session_id": session, "uuid": uuid()?, "parent_tool_use_id": null,
                 "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": id, "is_error": reply.refused, "content": reply.text}]},
             }))?;
+        }
+        while prompt.contains("WHAT YOU OWE THE NODES NOW") && dir.join("hold-owed").exists() {
+            std::thread::sleep(std::time::Duration::from_millis(100));
         }
         send(json!({
             "type": "result", "subtype": "success", "is_error": false, "result": "Batch handled", "session_id": session, "uuid": uuid()?,

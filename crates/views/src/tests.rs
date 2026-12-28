@@ -1697,6 +1697,21 @@ fn a_question_about_a_plan_opens_the_plan_for_review_with_its_options_and_reques
 }
 
 #[test]
+fn the_screen_of_a_revision_reviewed_again_offers_the_open_question() {
+    let mut state = plan_question_fixture();
+    let mut answered = state.interactions[&"i-1".into()].clone();
+    answered.id = "i-0".into();
+    if let InteractionPayload::Question { answer, .. } = &mut answered.payload {
+        *answer = Some(alondra_domain_model::Answer { option_id: "separate".into(), inputs: Default::default(), attachments: vec![], responder: "u".into(), at_revision: Default::default(), decision: None });
+    }
+    state.interactions.insert("i-0".into(), answered);
+    let document = render(&state, &LiveSnapshot::default(), Client::Tui, Lang::En, "document:plan-r1", "");
+    let bar: Vec<&str> = document.sections.iter().flat_map(|section| &section.items).flat_map(|item|
+        if let Item::Actions(bar) = item { bar.actions.iter().map(|action| action.id.as_str()).collect() } else { vec![] }).collect();
+    assert!(bar.iter().any(|id| id.starts_with("changes:i-1@")), "{bar:?}");
+}
+
+#[test]
 fn a_question_linked_to_no_document_keeps_its_plain_answer() {
     let mut state = plan_question_fixture();
     state.interactions.get_mut(&"i-1".into()).unwrap().subject = None;

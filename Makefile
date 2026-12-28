@@ -393,7 +393,7 @@ e2e-allow-always:
 	$(SDK_HOST_ENV) python3 tools/e2e_allow_always.py $(call exe,//crates/alondrad) $(call exe,//crates/alondra) \
 		$(call exe,//crates/relay:alondra-relay) $(call exe,//tools/sandbox:alondra-sandbox)
 
-# A turn that ends on a message to the orchestrator reads «Esperando al orquestador» in the real TUI
+# A turn that ends on a message to the orchestrator reads as Alondra preparing its next step in the real TUI
 # in tmux, with no card for the user (tools/e2e_turn_end_wait.py). E2E_CAPTURES=<dir> keeps each screen.
 e2e-turn-end-wait:
 	bazelisk build //crates/alondrad //crates/alondra //crates/relay:alondra-relay //tools/sandbox:alondra-sandbox $(SDK_HOST_TARGETS)

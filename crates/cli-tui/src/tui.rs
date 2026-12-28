@@ -3533,7 +3533,8 @@ impl App {
                 .and_then(view_render::card_agent)
                 .map(|line| line.text.clone())
                 .unwrap_or_default();
-            let task_id = first_card.and_then(view_render::card_task_id);
+            let task_id = first_card.and_then(view_render::card_task_id)
+                .or_else(|| view_render::fact_task_id(&view));
             let header = first_card.map(view_render::card_header).unwrap_or_default();
             self.reader = Some(Reader {
                 header,
@@ -4068,6 +4069,14 @@ impl App {
         }
     }
 
+    /// The view on screen while it still answers for what is being read. A document's screen stays
+    /// when the card asking about it goes, with nothing left to press.
+    fn answering_view(&self, key: &str) -> Option<&ViewDocument> {
+        self.card_view.as_ref().filter(|view| {
+            view.key == key && !(key.starts_with("document:") && view_render::actions(view).is_empty())
+        })
+    }
+
     /// The action the reader's comments are sent with: feedback on a delivery, a reply otherwise.
     fn review_action(&self, view: &ViewDocument) -> Option<alondra_view_model::Action> {
         view_render::actions(view).into_iter().find(|action| {
@@ -4089,7 +4098,7 @@ impl App {
         let Some(key) = self.reader.as_ref().map(|r| r.key.clone()) else {
             return;
         };
-        if let Some(view) = self.card_view.as_ref().filter(|view| view.key == key.0) {
+        if let Some(view) = self.answering_view(&key.0) {
             let Some(action) = self.review_action(view) else {
                 self.fail(tr!(
                     "Press the number of the option your comments go with",

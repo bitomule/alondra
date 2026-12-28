@@ -426,6 +426,17 @@ pub fn card_task_id(card: &Card) -> Option<alondra_domain_model::TaskId> {
     }
 }
 
+/// The task a view without a card names, as a document's own screen does.
+pub fn fact_task_id(view: &View) -> Option<alondra_domain_model::TaskId> {
+    view.sections.iter().flat_map(|section| &section.items).find_map(|item| match item {
+        Item::Facts(facts) => facts.items.iter().find_map(|fact| match fact.link.as_ref()? {
+            alondra_view_model::Link::View { key } => key.strip_prefix("task:").map(|id| alondra_domain_model::TaskId(id.to_owned())),
+            _ => None,
+        }),
+        _ => None,
+    })
+}
+
 fn card_meta(card: &Card) -> Option<String> {
     let mut seen: std::collections::HashSet<_> = card.title.split(" · ").collect();
     card.meta.as_ref().map(|meta| meta.split(" · ").filter(|part| seen.insert(*part)).collect::<Vec<_>>().join(" · "))

@@ -1058,9 +1058,9 @@ const PREVIEW_ROWS: u16 = 6;
 
 pub(super) fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
     let still_there = app.reader.as_ref().is_some_and(|r| {
-        app.card_view
-            .as_ref()
-            .is_some_and(|view| view.key == r.key.0)
+        let commented = app.reviews.get(&r.key).is_some_and(|review| !review.is_empty());
+        app.answering_view(&r.key.0).is_some()
+            || !commented && app.card_view.as_ref().is_some_and(|view| view.key == r.key.0)
     });
     let Some(r) = app.reader.as_mut() else { return };
     let review = app.reviews.get(&r.key);

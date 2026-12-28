@@ -19,7 +19,7 @@ make tui-sandbox SESSION=review    # a seeded one-Mac sandbox with its TUI in tm
 make tui-sandbox-stop SESSION=review  # end that tmux session and remove its sandbox
 make e2e-doc-review                # a document reviewed in the real TUI (tmux): the node gets the comments
 make e2e-doc-links                 # a README with HTML in the real TUI (tmux): v opens its links and images
-make e2e-turn-end-wait             # a turn that ends on a message to the orchestrator waits for it, in the real TUI (tmux)
+make e2e-turn-end-wait             # a turn that ends on a message to the orchestrator puts no card for the user, in the real TUI (tmux)
 make e2e-turn-end-wait TO_USER=1   # the same with a question to the user: no card says the task stopped
 bazelisk test //tests/sandbox:doc_review  # the same, opt-in through Bazel
 ```

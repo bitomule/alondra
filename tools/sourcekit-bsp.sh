@@ -11,6 +11,8 @@ target=@sourcekit_bazel_bsp//Sources:sourcekit-bazel-bsp
 if [ ! -x "$binary" ]; then
     bazelisk build "$target" >&2
     built=$(bazelisk cquery --output=files "$target" 2>/dev/null)
+    # --symlink_prefix leaves no bazel-out at the root.
+    case "$built" in bazel-out/*) built=".bazel-links/$built" ;; esac
     mkdir -p "$(dirname "$binary")"
     cp "$built" "$binary.$$"
     chmod 755 "$binary.$$"
