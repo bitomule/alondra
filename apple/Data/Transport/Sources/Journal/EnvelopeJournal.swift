@@ -90,12 +90,11 @@ public final class EnvelopeJournal: Sendable {
         else { throw EnvelopeJournalError.corrupt }
         try await perform { database in
             var state = try Self.retirement(database)
-            guard acknowledgment.generation >= state.generation else { return }
             let tag = ActionOperationID.tag(for: acknowledgment.dataEpoch)
-            if acknowledgment.generation > state.generation {
+            if tag != state.epochTag || acknowledgment.generation > state.generation {
                 state = Retirement(generation: acknowledgment.generation, epochTag: tag)
             }
-            guard state.epochTag == tag else { throw EnvelopeJournalError.corrupt }
+            guard acknowledgment.generation == state.generation else { return }
             let sorted = (state.ranges + acknowledgment.ranges).sorted { $0.first < $1.first }
             var merged: [ActionOperationRange] = []
             for range in sorted {
@@ -109,7 +108,10 @@ public final class EnvelopeJournal: Sendable {
             defer { sqlite3_finalize(update) }
             try Self.bind(try JSONEncoder().encode(state), statement: update, index: 1)
             guard sqlite3_step(update) == SQLITE_DONE, sqlite3_changes(database) == 1 else { throw EnvelopeJournalError.corrupt }
-            try Self.execute(database, "DELETE FROM operations WHERE action_generation < \(state.generation)")
+            let outdated = try Self.prepare(database, "DELETE FROM operations WHERE action_generation < \(state.generation) OR action_epoch <> ?")
+            defer { sqlite3_finalize(outdated) }
+            try Self.bind(Data(tag.utf8), statement: outdated, index: 1, text: true)
+            guard sqlite3_step(outdated) == SQLITE_DONE else { throw EnvelopeJournalError.unavailable }
             for range in merged {
                 let removal = try Self.prepare(database, "DELETE FROM operations WHERE action_generation=? AND action_epoch=? AND action_sequence BETWEEN ? AND ?")
                 defer { sqlite3_finalize(removal) }
