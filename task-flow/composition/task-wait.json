@@ -2,10 +2,15 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "2d04b385ac60f648512dda0a8fae7841",
+      "fingerprint": "acb855058b4c2b596cdecd9dbb457eea",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "child",
+          "id": "task-flow/task-wait/a-wait-an-earlier-version-left-in-a-file-shows-nowhere",
+          "digest": "491418fddfed1cd2374b52291178eccf3ee6b99408c248c970d916ef1aeebc68"
+        },
         {
           "role": "child",
           "id": "task-flow/task-wait/cancelled-dependency-removed",
@@ -74,7 +79,7 @@
         {
           "role": "child",
           "id": "task-flow/task-wait/rules-name-the-domain-wait",
-          "digest": "17adc914057f3ca34bb2bb791c643706f74f36da028fcd0b94a68700d2ec4297"
+          "digest": "67ee8a1bebfb018f8df5f7560955291fdf1347e75ab20f84eb0213e116eed79e"
         },
         {
           "role": "child",
@@ -85,6 +90,11 @@
           "role": "child",
           "id": "task-flow/task-wait/stored-ended-wait-woken",
           "digest": "9cf5756949396027174e8815b61af9bf2a0503ba497805afd83ebd5984454d9c"
+        },
+        {
+          "role": "child",
+          "id": "task-flow/task-wait/the-terminal-has-no-command-to-report-a-wait",
+          "digest": "761dc3de0956b03f9f3b1957fe8dac9ca26563817dd7b5dd739a50e65e36b87e"
         },
         {
           "role": "child",
@@ -106,7 +116,12 @@
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "2d04b385ac60f648512dda0a8fae7841",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
