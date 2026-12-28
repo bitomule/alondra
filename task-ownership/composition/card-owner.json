@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "8068aa093c57b993c47c85ce81e07445",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-ownership/card-owner/held-to-the-card-rules",
+          "digest": "1a79fe3b889b12fda755004d60dc5db5fcce11ebdf630931e3ff392807822ae4"
+        },
+        {
+          "role": "child",
+          "id": "task-ownership/card-owner/listed-by-the-next-session",
+          "digest": "50c2f70a00a8af144811ddd75415902bc3a36e39dc1f5ef02b26e0db2753e8e5"
+        },
+        {
+          "role": "child",
+          "id": "task-ownership/card-owner/only-the-tasks-node",
+          "digest": "8ada181dfc676057afd377e1368e5d76c1af8e3d848ca744c69d3e1731b90f32"
+        },
+        {
+          "role": "child",
+          "id": "task-ownership/card-owner/replaced-by-the-next-session",
+          "digest": "2a862c58aa0a147becfc21feee606cd4c85f427368a23890b6e3be8c42050234"
+        },
+        {
+          "role": "child",
+          "id": "task-ownership/card-owner/waits-on-the-orchestrator",
+          "digest": "04aad603c95164daf3d8b8423d5872c875e08c454aa68bfac02c63b82f681a16"
+        },
+        {
+          "role": "child",
+          "id": "task-ownership/card-owner/withdrawn-then-delivered",
+          "digest": "27d202de240beb714bbe0f5d8d22cfff83de16ce3c47726dc1d244b709b99f10"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
