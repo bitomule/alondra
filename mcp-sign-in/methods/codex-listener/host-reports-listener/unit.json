@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "afce55f43e4c00aa948b477b5559c669",
+      "fingerprint": "b7003c33b9d1d24ca4ad201714651237",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "agent-host/fake-codex.py",
-          "digest": "421f670cb274c3d98ed9b9dc411f02d0"
+          "digest": "d26d611cc7e79f88d0c488ebe797bcf1"
         },
         {
           "role": "implementation",
@@ -59,9 +59,14 @@
         {
           "role": "test",
           "id": "crates/daemon-engine/src/wiring/owner_tests.rs",
-          "digest": "2959164ca298725f72e7da02ee213813"
+          "digest": "8d36dd9e97947796357883608eb6f11a"
         }
       ]
+    },
+    {
+      "fingerprint": "afce55f43e4c00aa948b477b5559c669",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }

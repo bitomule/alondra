@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "1176b935059b950f83daa4c49f605082",
+      "fingerprint": "afd1d7b6b16141f186b116c3ffabb37d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/md.rs",
-          "digest": "7032f5fe8a18879c42d713f2dbcf60b9"
+          "digest": "c3dbd6a908285d26e68a4b25609a7c0a"
         },
         {
           "role": "implementation",
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/spec_map.rs",
-          "digest": "27ef07bb1d20a4794009f3455529f556"
+          "digest": "cfb0e3fdff2f419b0c8a36e1e0c218a2"
         },
         {
           "role": "implementation",
@@ -54,7 +54,7 @@
         {
           "role": "implementation",
           "id": "crates/views/src/probata_map.rs",
-          "digest": "0fb1a0284d84dcf7ee92013459f34968"
+          "digest": "0fa947c9de5336d0e929461f10497853"
         },
         {
           "role": "implementation",
@@ -64,12 +64,12 @@
         {
           "role": "implementation",
           "id": "crates/views/src/spec_map.rs",
-          "digest": "7bb56a8de8e4b939228c202de64ed4ac"
+          "digest": "4d1cafecfcd48acaac5278a8801bc7eb"
         },
         {
           "role": "implementation",
           "id": "crates/views/src/specs.rs",
-          "digest": "bcd0837d2f9da0dfaed5c97e0e67382c"
+          "digest": "d4e2e6ffb44efcecca9b5f7c216a2a0d"
         },
         {
           "role": "implementation",
@@ -94,7 +94,7 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "ddd688ec5ed5629c862a68e425a94deb"
+          "digest": "da00617c16abd5a21098beb06ec2a5d6"
         },
         {
           "role": "method",
@@ -109,7 +109,7 @@
         {
           "role": "test",
           "id": "crates/views/src/probata_map_tests.rs",
-          "digest": "2f94626e55539de22889e63227b94d1d"
+          "digest": "19c072ebdf14a2030d609f858be08a7c"
         },
         {
           "role": "test",
@@ -117,6 +117,11 @@
           "digest": "145634b4c678ef5fdc5629fe73aec4ae"
         }
       ]
+    },
+    {
+      "fingerprint": "1176b935059b950f83daa4c49f605082",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f4d84ce1cdb09cf4cc207719a6eeb085",

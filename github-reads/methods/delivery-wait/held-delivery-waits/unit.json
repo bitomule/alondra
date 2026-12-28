@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "bb4fae184f53f02f573a7224886be5f9",
-      "verdict": "met",
+      "fingerprint": "cd4fc89d637caf0f75dc87990220e0c4",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
@@ -219,12 +219,12 @@
         {
           "role": "implementation",
           "id": "crates/scenarios/src/format.rs",
-          "digest": "de53da9d1a771b16ae90bace118102d9"
+          "digest": "79f8a9c7187340769d40c8878ce13180"
         },
         {
           "role": "implementation",
           "id": "crates/scenarios/src/runner.rs",
-          "digest": "2a46fe3e8402a1a50ff73dfd909cc5b2"
+          "digest": "3326191d5e7237871808e3b2e359f3b4"
         },
         {
           "role": "implementation",
@@ -264,12 +264,12 @@
         {
           "role": "test",
           "id": "crates/daemon-server/src/domain_bootstrap/vertical_tests.rs",
-          "digest": "754b9c8829a947fab28b159f7609c915"
+          "digest": "893c99f57f8f8de052603f65d5364c46"
         },
         {
           "role": "test",
           "id": "crates/daemon-server/src/engine_tests/delivery_captures_arrival_tests.rs",
-          "digest": "d3cbe215393f6cfd055043faa39bc191"
+          "digest": "7600e536718c18a152b2bf2549f2ee40"
         },
         {
           "role": "test",
@@ -292,6 +292,11 @@
           "digest": "e2ccad0ef9c1f44481c44b7213b1c4e8"
         }
       ]
+    },
+    {
+      "fingerprint": "bb4fae184f53f02f573a7224886be5f9",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "06c350eebd38ea8c4b9661a8bd61d393",
@@ -600,11 +605,6 @@
     },
     {
       "fingerprint": "07db81cdfeacf28da8184b8247aae57f",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "c73419d03a7d78fa5ab3e3f5e8379869",
       "verdict": "met",
       "evidence": []
     }

@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "229a9881bcaadc066bc1bbba29c8e08a",
-      "verdict": "met",
+      "fingerprint": "5477b9c23284783886ca9b79c3ed23c4",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
@@ -264,7 +264,7 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "98ab3202111562c319d9b0f66795b8f2"
+          "digest": "95aeba492bdd8be9a0f934c6db8f214b"
         },
         {
           "role": "method",
@@ -279,19 +279,24 @@
         {
           "role": "test",
           "id": "apple/Features/Tests/SpecMap/SpecMapMovingTests.swift",
-          "digest": "d93a24f74f4c1ff2e6aa9ac48bfd1588"
+          "digest": "891f2a3046de5ec85cb26eb080f8bede"
         },
         {
           "role": "test",
           "id": "apple/Testing/MacSnapshots/Tests/MacSpecMapScreenTests.swift",
-          "digest": "5dcd75f64b7e8b5eaf6105ddebadef62"
+          "digest": "36b0257e0d8337ee3a9ffbcb05dfa3ee"
         },
         {
           "role": "test",
           "id": "apple/Testing/Snapshots/Tests/SpecMapScreenTests.swift",
-          "digest": "e4c4b58f51707022306991481864ccfb"
+          "digest": "926a4d7895fbdc7125b4df34b095212b"
         }
       ]
+    },
+    {
+      "fingerprint": "229a9881bcaadc066bc1bbba29c8e08a",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "6f4d62fc99694c90093089ca018958ef",

@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9623ad1d89066882a12886ca93bb88c9",
-      "verdict": "met",
+      "fingerprint": "dd1e015eba8a99a5db932921d1f517e0",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
@@ -264,7 +264,7 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "60d8d283d5c56be16f80065f5eacf367"
+          "digest": "be6e16c8e39c28c48feaae99b0708ae9"
         },
         {
           "role": "method",
@@ -279,14 +279,19 @@
         {
           "role": "test",
           "id": "apple/Features/Tests/SpecMap/SpecMapMovingTests.swift",
-          "digest": "d93a24f74f4c1ff2e6aa9ac48bfd1588"
+          "digest": "891f2a3046de5ec85cb26eb080f8bede"
         },
         {
           "role": "test",
           "id": "apple/Testing/Snapshots/Tests/SpecMapScreenTests.swift",
-          "digest": "e4c4b58f51707022306991481864ccfb"
+          "digest": "926a4d7895fbdc7125b4df34b095212b"
         }
       ]
+    },
+    {
+      "fingerprint": "9623ad1d89066882a12886ca93bb88c9",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "66d1fe105a8cdc45943bb8facc1d2bd8",

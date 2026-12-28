@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "717c330c505b5fb8468e1471a25631d7",
+      "fingerprint": "c3c736fb8a7d73945e83f3062c25667a",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "apple/Testing/MacSnapshots/Tests/MacWorkspaceSnapshotTests.swift",
-          "digest": "28be4406936b01afc16f8cd78f88bf79"
+          "digest": "217d8a7d4f70e387a2d37bbfb370b44f"
         },
         {
           "role": "implementation",
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-engine/src/wiring.rs",
-          "digest": "42b123df2e0cec1f276e1e155f99b834"
+          "digest": "b7671cf3a160478875a14c79bcdf90e0"
         },
         {
           "role": "implementation",
@@ -82,6 +82,11 @@
           "digest": "7766277888e575d55eb4998bb87d95ac"
         }
       ]
+    },
+    {
+      "fingerprint": "717c330c505b5fb8468e1471a25631d7",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "eddb52e655fe18e68ae3bb1bfceb8c67",
@@ -390,11 +395,6 @@
     },
     {
       "fingerprint": "3ab9e8ad365fc7aec2be9025d7fd1c07",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "34234df25c5760eba4cfb3862ff4093e",
       "verdict": "met",
       "evidence": []
     }

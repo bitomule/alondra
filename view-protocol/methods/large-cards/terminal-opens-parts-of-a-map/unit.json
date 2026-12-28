@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "1623ba70d5645a16bd4ecfa1c2846325",
+      "fingerprint": "31014397d3ef22610a4347a9c1ffee26",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -64,9 +64,14 @@
         {
           "role": "test",
           "id": "crates/cli-tui/src/tui/tests/spec_map.rs",
-          "digest": "85af947e4fd2fecf7937fd4b4fc35f99"
+          "digest": "b660e92123da414d710557be78f54e97"
         }
       ]
+    },
+    {
+      "fingerprint": "1623ba70d5645a16bd4ecfa1c2846325",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "46f11f7b3acf01f30bf760a42a1d8b6b",
