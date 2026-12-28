@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e8fe0c238a0e4ceccce4e6b2818347ec",
+      "fingerprint": "bcaa2abb0265d8e4da71ecd5a339c948",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,17 +14,17 @@
         {
           "role": "child",
           "id": "task-flow/suites-before-validation/every-suite-named-at-once",
-          "digest": "e723c5e02dd238025252ff6cd7642e3440d7b6c02643f91e1d678f0c1e92cd7c"
+          "digest": "0cba26fec474c1c1cca0095322e1ba8760bd8aed10203805cdee5c6235ecec18"
         },
         {
           "role": "child",
           "id": "task-flow/suites-before-validation/refused-while-a-suite-has-no-pass",
-          "digest": "b14f138824f1c8f318f6d106da57aa7a5e5ec1bcd5f2b6eca56f24e167e91058"
+          "digest": "becb267a8a43658951656a3ad33e4b5f4c42faabc0e66e10dc5a42a243401697"
         },
         {
           "role": "child",
           "id": "task-flow/suites-before-validation/rules-say-it",
-          "digest": "3f7358383ded28fd125ec55a84281dce9d2c11be939f06fea95a41e3f4abc211"
+          "digest": "fc818942da0ef6de0bbbc31d62aee0de9282e9713b4376d4c0b024210340d564"
         },
         {
           "role": "child",
@@ -42,6 +42,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "e8fe0c238a0e4ceccce4e6b2818347ec",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "886eb0eb0c0d0afafa24d56a249922d7",
