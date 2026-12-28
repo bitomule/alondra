@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6aaf9896698c7da33b0e4ccfda9f701b",
+      "fingerprint": "83629d03e9ef41e9c9ad256056516a58",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
-          "id": "README.md#Alondra > What is different",
-          "digest": "5bcd42eb397bbf2613ddc42fcd4c9275"
+          "id": "README.md#Alondra > Features > Decisions, not conversations",
+          "digest": "f73016942a78f511a3c900e78b90b57f"
         },
         {
           "role": "implementation",
@@ -20,11 +20,6 @@
           "role": "implementation",
           "id": "crates/core/src/metrics/finished_work.rs",
           "digest": "f0a30026ad1341eae04316790e16cca8"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/daemon-server/src/classify.rs",
-          "digest": "2fd3866d454e75feee0604ec0b681244"
         },
         {
           "role": "implementation",
@@ -67,6 +62,11 @@
           "digest": "e28b503acf70112bb6379d97048c9c66"
         }
       ]
+    },
+    {
+      "fingerprint": "6aaf9896698c7da33b0e4ccfda9f701b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "01810a6e2eef81d4abe2db3a7fb4a30d",
