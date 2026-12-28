@@ -97,8 +97,7 @@ def main():
     node = None
     try:
         node = Node(sandbox)
-        node.call(*((tool, {**arguments, "language": "en"})
-                     for tool, arguments in (node.ask(card, f"Choose for {card}", ["yes", "no"]) for card in (DUE, SOON, TOMORROW))))
+        node.call(*(node.ask(card, f"Choose for {card}", ["yes", "no"]) for card in (DUE, SOON, TOMORROW)))
         for card in (DUE, SOON, TOMORROW):
             until(f"{card} never reached the user", lambda card=card: notices(sandbox, card))
         node.stop()
