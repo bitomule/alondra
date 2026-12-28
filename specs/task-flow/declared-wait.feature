@@ -1,4 +1,4 @@
-@spec:task-flow.declared-wait
+@spec:running-reason.declared-wait
 @decision:a-running-task-always-says-what-it-waits-for
 Feature: A running task always says what it is doing or what it waits for
   A task in progress reads as running only together with one reason from a closed list: its node

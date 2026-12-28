@@ -1,6 +1,6 @@
 +++
 title = "The judgment of a person is the user's answer to a card, and Alondra writes it to the ledger"
-component = "task-flow"
+component = "validation-verdicts"
 supersedes = "a-person-judgment-is-the-users-answer"
 +++
 

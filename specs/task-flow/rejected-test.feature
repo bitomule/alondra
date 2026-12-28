@@ -1,5 +1,5 @@
-@spec:task-flow.rejected-test
-@decision:task-flow/a-validator-only-rejects-a-test
+@spec:validation-verdicts.rejected-test
+@decision:validation-verdicts/a-validator-only-rejects-a-test
 Feature: A validator rejects a test that does not prove its rule, and never records a pass
   In a project Probata reads, Probata's ledger alone says that a test passed: "record_validation"
   refuses to record it. A test can pass and still not prove what its rule says, so a validator reads

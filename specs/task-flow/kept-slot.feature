@@ -1,4 +1,4 @@
-@spec:task-flow.kept-slot
+@spec:kept-slot.kept-slot
 @decision:a-task-keeps-its-slot-until-it-ends-or-waits-for-a-task
 Feature: A task keeps its working slot until it ends or waits for another task
   A task that got a working slot owns it until it ends or waits for another task. While the task or

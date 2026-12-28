@@ -1,4 +1,4 @@
-@spec:antigravity.token-spend
+@spec:antigravity-turns.token-spend
 Feature: What an Antigravity task spends in tokens
   When agy answers a prompt it says the tokens of that turn: input, output, cache reads and cache
   writes, apart from the tokens it thought with. Alondra adds them to the task under the model the

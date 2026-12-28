@@ -1,4 +1,4 @@
-@spec:task-flow.cancel
+@spec:task-cancel.cancel
 @decision:a-cancelled-task-closes-its-open-pull-request
 Feature: Cancelling a task ends it
   A cancel the orchestrator sends ends the task whenever it is accepted: the agent working

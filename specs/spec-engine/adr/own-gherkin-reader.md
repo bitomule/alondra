@@ -1,6 +1,6 @@
 +++
 title = "The engine reads and writes Gherkin with its own reader"
-component = "spec-engine"
+component = "spec-engine-features"
 +++
 
 ## Context

@@ -1,4 +1,4 @@
-@spec:task-flow.uncovered-files
+@spec:delivery-coverage.uncovered-files
 @decision:spec-engine/every-changed-file-has-a-spec
 Feature: A delivery that changes a file no spec covers is not presented
   In a project with specs nothing changes without a spec. Before a final result with a

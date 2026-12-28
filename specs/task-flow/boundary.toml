@@ -1,1 +1,1 @@
-depends = ["branch-update", "node-calls", "spec-cli", "spec-engine", "stage-handover"]
+depends = ["approved-specs", "codex-cut", "delivered-prs", "delivery-coverage", "finished-checks", "host-state", "kept-components", "kept-slot", "lost-signal", "merged-delivery", "node-contradiction", "node-stall", "pr-records", "probata-delivery", "requested-changes", "running-reason", "spec-decisions", "spec-engine", "spec-proposals", "specs-without-stages", "task-cancel", "task-ownership", "task-slot", "task-waits", "validation-rounds", "validation-verdicts"]

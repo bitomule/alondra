@@ -1,4 +1,4 @@
-@spec:spec-engine.reference
+@spec:spec-engine-documents.reference
 @decision:three-levels-only-specs-rule
 Feature: Reference prose is anchored to the specs it explains
   Reference documents are Markdown files in the reference folder. Each

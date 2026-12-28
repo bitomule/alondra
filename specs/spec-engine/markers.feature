@@ -1,5 +1,5 @@
-@spec:spec-engine.markers
-@decision:gherkin-syntax-without-a-runner
+@spec:spec-engine-links.markers
+@decision:spec-engine-features/gherkin-syntax-without-a-runner
 Feature: A test declares the scenario it verifies
   The link between a scenario and its tests is written in the test: a
   comment "spec: <spec>/<scenario>" on the lines right above it. A spec never

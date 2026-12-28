@@ -1,5 +1,5 @@
-@spec:antigravity.signed-out
-@decision:antigravity-refused-key-signs-the-account-out
+@spec:antigravity-keys.signed-out
+@decision:antigravity-accounts/antigravity-refused-key-signs-the-account-out
 Feature: A signed-out Antigravity account holds its task until the user signs in
   If agy refuses a node's account before it takes the node's input,
   because the account is not signed in or has no usable key, the host

@@ -1,5 +1,5 @@
-@spec:spec-engine.repository-check
-@decision:suites-pass-before-validation
+@spec:spec-engine-ledger-merge.repository-check
+@decision:spec-engine/suites-pass-before-validation
 Feature: The repository's check of its own specs fails only on what an implementer can fix
   A test of "bazelisk test //..." loads this repository's specs with the branch's own engine. It
   fails when the specs or the ledger do not load, when a ledger file matches nothing, when a suite

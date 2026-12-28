@@ -1,4 +1,4 @@
-@spec:task-flow.no-carry-on-cards
+@spec:node-stall.no-carry-on-cards
 @decision:no-card-only-asks-to-go-on
 Feature: Alondra goes on by itself where the only sensible answer is to go on
   A card whose only answer that moves the task forward is "Carry on" asks the user to do what

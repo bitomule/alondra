@@ -1,5 +1,5 @@
-@spec:antigravity.key-file
-@decision:antigravity-key-in-a-private-file
+@spec:antigravity-keys.key-file
+@decision:antigravity-apps/antigravity-key-in-a-private-file
 Feature: An account's key lives in one private file, read by one rule
   A named Antigravity account that signs in with a key (access "api_key" or
   "cloud_project") keeps it in the file "gemini-api-key" of its own folder,

@@ -1,4 +1,4 @@
-@spec:task-flow.task-wait
+@spec:task-waits.task-wait
 @decision:a-wait-always-has-something-that-ends-it
 Feature: A node that waits for another task is always told when that wait ends
   A task waits for another only through the domain: a dependency the orchestrator sets, or a

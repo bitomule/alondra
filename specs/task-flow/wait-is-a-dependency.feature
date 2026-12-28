@@ -1,4 +1,4 @@
-@spec:task-flow.wait-is-a-dependency
+@spec:task-waits.wait-is-a-dependency
 @decision:a-nodes-wait-is-a-dependency
 Feature: A wait a node declares is a dependency of its task
   wait_for_tasks records the tasks it names in the same list of dependencies the orchestrator

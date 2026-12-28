@@ -1,6 +1,6 @@
 +++
 title = "A Gemini key Google refuses signs its Antigravity account out and holds its tasks"
-component = "antigravity"
+component = "antigravity-accounts"
 +++
 
 ## Context

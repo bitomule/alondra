@@ -1,6 +1,6 @@
 +++
 title = "A turn Codex cuts by itself goes on by its cause"
-component = "task-flow"
+component = "codex-cut"
 +++
 
 ## Context

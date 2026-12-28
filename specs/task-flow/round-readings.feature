@@ -1,4 +1,4 @@
-@spec:task-flow.round-readings
+@spec:validation-rounds.round-readings
 @decision:node-calls/a-validation-call-is-answered-within-the-wait
 Feature: A round reads each of its commits once
   Every validation recorded in a round needs the fingerprint of its subject on the round's commit,

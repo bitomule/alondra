@@ -1,4 +1,4 @@
-@spec:task-flow.specs-without-stages
+@spec:specs-without-stages.specs-without-stages
 @decision:one-agent-may-validate-its-own-specs
 Feature: A task without stages proposes and validates its own specs
   In a project whose alondra.toml turns specs on, a task without stages may change specs.

@@ -1,4 +1,4 @@
-@spec:task-flow.changes-from-the-base
+@spec:approved-specs.changes-from-the-base
 Feature: Files that came only from the base do not count as changed after validation
   A validator delivers only the code its round received. Once a branch is brought up to date
   with its base, the files it gets from the base differ from the commit the implementer handed

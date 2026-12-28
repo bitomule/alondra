@@ -1,6 +1,6 @@
 +++
 title = "A task's working slot is one state of the task, changed only by its state machine"
-component = "task-flow"
+component = "task-slot"
 +++
 
 ## Context

@@ -1,6 +1,6 @@
 +++
 title = "A node's agy runs in its sandbox, Alondra answers what the sandbox confines, and leaving it asks the user"
-component = "antigravity"
+component = "antigravity-sandbox"
 +++
 
 ## Context

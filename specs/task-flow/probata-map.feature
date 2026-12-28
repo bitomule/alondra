@@ -1,4 +1,4 @@
-@spec:task-flow.probata-map
+@spec:kept-components.probata-map
 @decision:a-task-keeps-the-components-its-specs-touch
 Feature: A task keeps what Probata reads of its specs
   The screens never read a worktree, so the task keeps Probata's reading of its specs from the moment

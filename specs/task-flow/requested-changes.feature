@@ -1,4 +1,4 @@
-@spec:task-flow.requested-changes
+@spec:requested-changes.requested-changes
 @decision:requested-changes-wait-in-alondra
 Feature: Alondra keeps the changes asked for on a task's specs until they are sent
   A change the user asks of the agent on an element of a waiting plan or final delivery is kept with

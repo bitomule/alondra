@@ -1,5 +1,5 @@
-@spec:spec-engine.scenario-ids
-@decision:gherkin-syntax-without-a-runner
+@spec:spec-engine-links.scenario-ids
+@decision:spec-engine-features/gherkin-syntax-without-a-runner
 Feature: Scenario identifiers are stable
   A scenario is named "<spec>/<scenario>" from its tags, never from its
   title, so rewording a title breaks no test and no record.
