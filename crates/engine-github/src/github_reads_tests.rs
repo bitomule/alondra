@@ -7,7 +7,7 @@ use crate::domain_runtime::DomainRuntime;
 use alondra_core::clock::{self, VirtualRuntime};
 use alondra_domain_model::*;
 use alondra_engine_ports::github::{Checks, Closed, GhFailure, ObservedMany, Pending, PrFacts, PrMerger, Status, ViaGh};
-use alondra_engine_ports::github_limit::{GithubCalls, Origin, RateLimit, counted_as};
+use alondra_engine_ports::github_limit::{Budget, GithubCalls, Origin, RateLimit, counted_as};
 use alondra_engine_ports::github::MergeState;
 use alondra_engine_ports::github_reads::{Changes, Memo, Reuse};
 use alondra_github_gh::GhCli;
@@ -1230,6 +1230,10 @@ impl HourOfGithub {
         std::fs::write(&program, format!(r#"#!/bin/sh
 cd {root}
 echo "start $*" >> calls
+if [ -e limited ] && [ ! -e tripped ]; then
+  : > tripped; echo "end $*" >> calls
+  printf 'HTTP/2.0 403 Forbidden\r\nretry-after: 600\r\n\r\n{{"message":"You have exceeded a secondary rate limit."}}'; exit 1
+fi
 reply() {{ printf 'HTTP/2.0 %s\r\nETag: "%s"\r\n\r\n%s' "$1" "$2" "$3"; }}
 conditional() {{ case "$args" in *"If-None-Match: \"$1\""*) reply '304 Not Modified' "$1" '';; *) reply '200 OK' "$1" "$2";; esac; }}
 args="$*"
@@ -1244,6 +1248,7 @@ case "$args" in
   for m in {numbers}; do
     if [ ! -e done-$m ]; then cat computing-$m > batch-$m; cat computing-view-$m > view-$m; fi
   done;;
+*"--jq .isDraft"*) echo false;;
 *"pr view"*) for arg in "$@"; do case "$arg" in https://*) n=${{arg##*/}};; esac; done; cat view-$n;;
 *"repo view"*) echo '{{"defaultBranchRef":{{"name":"main"}},"viewerPermission":"ADMIN"}}';;
 *"search prs"*) echo '[]';;
@@ -1252,7 +1257,7 @@ case "$args" in
 *rules/branches*) conditional rules '[]';;
 *protection*) reply '404 Not Found' none '{{"message":"Not Found"}}';;
 *"pulls?"*) v=merge-$(($(wc -l < merged))); conditional $v "[{{\"number\":1,\"updated_at\":\"$v\"}}]";;
-*) echo "$args" >> unknown; exit 1;;
+*) echo "$args" >> unknown; false;;
 esac
 status=$?
 echo "end $args" >> calls
@@ -1398,5 +1403,53 @@ fn an_hour_with_five_merges_stays_within_sixty_calls() {
         eprintln!("an hour with five merges: {charged} calls {:?}", spent.by_origin);
         assert!(charged <= 60, "{charged} calls in the hour: {:?}\n{}", spent.by_origin,
             world.file("calls").lines().filter(|line| line.starts_with("start ")).collect::<Vec<_>>().join("\n"));
+    });
+}
+
+// spec: github-reads/pace/a-press-is-first-after-a-limit [unit]
+#[test]
+fn the_merger_reads_a_pressed_pull_request_first_when_the_limit_ends() {
+    run_virtual(async {
+        let (_fixture, domain) = open("press-after-limit");
+        let world = HourOfGithub::new(1..=7);
+        presenting(&domain, &[("owner/site", 7)]);
+        let domain = Arc::new(domain);
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let hold = clock::spawn_blocking(move || held.recv());
+        let merger = tokio::spawn(crate::domain_merges::run(domain.clone(), world.gh.clone(), Merger::default()));
+        std::fs::write(world.directory.join("limited"), "").unwrap();
+        let tripped = counted_as(Origin::Watcher, world.gh.read_prs("github.com", "owner/a", &[1])).await;
+        assert!(tripped.is_err());
+        let background = [("a", 1), ("b", 2), ("c", 3), ("d", 4)].map(|(name, number)| {
+            let gh = world.gh.clone();
+            tokio::spawn(counted_as(Origin::Watcher, async move {
+                clock::sleep(gh.holding(Budget::Graphql).and_then(|limit| limit.left()).unwrap()).await;
+                gh.read_prs("github.com", &format!("owner/{name}"), &[number]).await.map(|_| ())
+            }))
+        });
+        world.pass(23).await;
+        let state = domain.state().unwrap();
+        domain.execute(&Actor::User { user_id: "u".into() }, &CommandEnvelope {
+            protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: "press".into(), expected_revision: state.revision,
+            command: Command::AcceptDelivery { presentation_id: "d".into(), targets: vec![DeliveryTarget::PullRequest { pr_id: "pr-7".into(), head: HEAD.into() }] },
+        }, None, || Ok(())).unwrap();
+        world.settle().await;
+        let started = || world.file("calls").lines().filter(|line| line.starts_with("start ")).map(str::to_owned).collect::<Vec<_>>();
+
+        world.pass(576).await;
+        assert_eq!(started().len(), 1, "no gh starts before GitHub's time: {:?}", started());
+        world.pass(30).await;
+        for read in background {
+            assert!(read.is_finished(), "every repository is read after GitHub's time: {:?}", started());
+            read.await.unwrap().unwrap();
+        }
+        merger.abort();
+        drop(release);
+        let _ = hold.await;
+
+        let first = &started()[1];
+        assert!(first.contains("https://github.com/owner/site/pull/7 "), "{first}");
+        assert_eq!(world.file("merged"), "7\n");
+        assert_eq!(world.file("unknown"), "");
     });
 }
