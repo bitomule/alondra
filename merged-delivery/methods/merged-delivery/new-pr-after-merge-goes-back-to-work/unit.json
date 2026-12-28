@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "cfd9c7df25ada17ef74ee7babbe94004",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "plugin/skills/spec-validation/SKILL.md#Validating a task against its specs > 5. Deliver, or send it back > When the merged work lacks something",
+          "digest": "26bd0b141b300264292ab9676fde0549"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "c09d9715669095a0d2055149d4e7290b"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/domain-rules/src/task_flow_tests/merged_delivery_tests.rs",
+          "digest": "c139cec01046bbf6a96f635491c079c7"
+        },
+        {
+          "role": "test",
+          "id": "crates/scenarios/cases/a-pull-request-registered-after-the-merge-takes-the-task-back-to-work/scenario.toml",
+          "digest": "0d9ad73ae7282e113be3d4e3e187ab96"
+        }
+      ]
+    }
+  ]
+}

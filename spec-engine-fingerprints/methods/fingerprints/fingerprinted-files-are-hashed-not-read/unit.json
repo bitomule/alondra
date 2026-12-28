@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "4ac85e2c177c2ccbb3af46e572d17299",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "boundary",
+          "id": "spec-engine/surface",
+          "digest": "700f694eb2391fc02a9eedb6a8d7a67b"
+        },
+        {
+          "role": "contract",
+          "id": "specs/spec-engine/surface.txt",
+          "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-engine/src/fingerprint.rs",
+          "digest": "ae7bad83ccd60199409606cbc8e032d2"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "cd4e060eb95a90af69f0261ab6a0bcec"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/spec-engine/tests/fingerprints.rs",
+          "digest": "ede870d7477bfe0b2245c1a3a6cb5144"
+        }
+      ]
+    }
+  ]
+}

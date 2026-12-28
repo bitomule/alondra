@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "bbb17c1c4c8a303a69ba7eef80cd45d9",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/domain-rules/src/rules/pr_identity.rs",
+          "digest": "3c032fac8348cb750644fd96359c4b84"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/store-sqlite/src/pr_identity_tests.rs",
+          "digest": "3f857fdcc38b5fe6ee121b7c640c4555"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "91d2ada0b5c8c8747654522ba6c69ca6"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/domain-rules/src/pr_identity_tests.rs",
+          "digest": "810f51878ce9b67943f09d079208a940"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "2bc23793bebd0e20651a926c761cdd20",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/engine-live/src/antigravity_live.rs",
+          "digest": "11fc347f1b958d6e5c7044803bd4d1b1"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-antigravity/BUILD.bazel",
+          "digest": "5b2ac2540fe7ab4712bb23da05acb6b0"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-antigravity/Cargo.toml",
+          "digest": "2917fa500d8a2c35d213095243f7c0aa"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "18a78b33881e4acbf89cdea07c669f3d"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/provider-antigravity/src/context.rs",
+          "digest": "db1c2d8a424b963a9e5ad364adc7240b"
+        }
+      ]
+    }
+  ]
+}

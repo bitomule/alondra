@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "57a6dfbc5e82958c2befd87062763801",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/public_content.rs",
+          "digest": "3bcc2002edebff7bd9b3cea69772f46a"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "0f56995ce973c14e87c91c07299337b4"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/domain-rules/src/several_prs_tests.rs",
+          "digest": "dd0cf1624de887af7acce2109f7d2eba"
+        },
+        {
+          "role": "test",
+          "id": "crates/scenarios/cases/the-lower-of-two-stacked-prs-is-delivered-alone/scenario.toml",
+          "digest": "0676027dec096ac9dda9bce66eb8cf4d"
+        }
+      ]
+    }
+  ]
+}

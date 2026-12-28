@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "a5a7df8a2e932b6bd00c96389e85d0f1",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "f35681a4a568218caddaea6c56175cfb"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "apple/Features/Tests/Settings/AccountKeyFeatureTests.swift",
+          "digest": "32a155e7bbf0500ac6b619b2ce786e74"
+        }
+      ]
+    }
+  ]
+}

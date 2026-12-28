@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "e2698cf51d6e253f004fd113e51fb4d7",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "plugin/skills/spec-validation/SKILL.md#Validating a task against its specs > 5. Deliver, or send it back > When the merged work lacks something",
+          "digest": "26bd0b141b300264292ab9676fde0549"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "f3294ee533bc4930681a08f28cdcd8b0"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/daemon-server/src/validation_checks/tests/merged_delivery_tests.rs",
+          "digest": "177f79b42bf8fbbc03933daae70f90b4"
+        },
+        {
+          "role": "test",
+          "id": "crates/scenarios/cases/a-result-on-work-already-merged-is-not-asked-for-its-specs-again/scenario.toml",
+          "digest": "81ff6211a7496ea091572adaba41e4ca"
+        }
+      ]
+    }
+  ]
+}

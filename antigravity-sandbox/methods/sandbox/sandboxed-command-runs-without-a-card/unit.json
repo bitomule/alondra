@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "5338d108b4dc4d08a42ba64aa3492e3c",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "ac5d57238f1c72e5972bf8eb9deff4ce"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "agent-host/antigravity-sandbox-cases.mjs",
+          "digest": "94f1066707f23d378b60052613c03acc"
+        }
+      ]
+    }
+  ]
+}

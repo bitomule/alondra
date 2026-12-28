@@ -2,85 +2,10 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "1906c264721b6f901c4e340df06b250d",
+      "fingerprint": "2263449a70e6ecac064df6f475a5e3bc",
       "verdict": "met",
       "evidence": [],
       "inputs": [
-        {
-          "role": "implementation",
-          "id": "agent-host/BUILD.bazel",
-          "digest": "8444fa4bbd0509c34cb457a0bebd9a58"
-        },
-        {
-          "role": "implementation",
-          "id": "agent-host/antigravity-main.ts",
-          "digest": "e748c9f5ab8ed02a94fb21bc02dc6347"
-        },
-        {
-          "role": "implementation",
-          "id": "agent-host/antigravity-session.ts",
-          "digest": "d6253b804789adcef71e5879d8a96ea9"
-        },
-        {
-          "role": "implementation",
-          "id": "agent-host/antigravity-veto.test.mjs",
-          "digest": "027134266792976a64d79e6ac8b2e7d7"
-        },
-        {
-          "role": "implementation",
-          "id": "agent-host/antigravity-veto.ts",
-          "digest": "0d65771bb6239a93bf2625cb24b1a44f"
-        },
-        {
-          "role": "implementation",
-          "id": "agent-host/fake-agy-acp.mjs",
-          "digest": "1fea2969bf8850f0d52472d591e0a428"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/core/src/antigravity_account.rs",
-          "digest": "c56ce854c4d361d13d1ec8552a162600"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/daemon-engine-model/src/account_identity.rs",
-          "digest": "f59483cf39d5af6efda32ea834ef4deb"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/daemon-engine/src/antigravity_accounts.rs",
-          "digest": "787f43f3c95639bbf833d46b42422b24"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/daemon-server/src/node_tools.rs",
-          "digest": "3c42bcfb6ee263e2bd76d1e7e596c5b0"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/domain-model/src/node_tools.rs",
-          "digest": "cd932678240262f8fe4c469747d03538"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/engine-live/src/antigravity_live.rs",
-          "digest": "11fc347f1b958d6e5c7044803bd4d1b1"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/engine-sdk/src/sdk_owner/antigravity_fixtures.rs",
-          "digest": "0440a318edd142c988ec1f34baaa5788"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/provider-antigravity/BUILD.bazel",
-          "digest": "5b2ac2540fe7ab4712bb23da05acb6b0"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/provider-antigravity/Cargo.toml",
-          "digest": "2917fa500d8a2c35d213095243f7c0aa"
-        },
         {
           "role": "implementation",
           "id": "crates/provider-antigravity/recordings/synthetic.txt",
@@ -90,16 +15,6 @@
           "role": "implementation",
           "id": "crates/provider-conformance/src/catalogue.rs",
           "digest": "a25a723d54e7eaaf5fdda1d61b96614c"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/scenarios/cases/antigravity-blocked-tools/transcripts/synthetic.txt",
-          "digest": "1554269cb44cbcd14ef66d675f0e9aec"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/scenarios/cases/antigravity-refused-key/transcripts/synthetic.txt",
-          "digest": "4104b0ff7b9184079cbf595a74458e9c"
         },
         {
           "role": "implementation",
@@ -120,11 +35,6 @@
           "role": "implementation",
           "id": "crates/scenarios/tests/harness/checkpoint.rs",
           "digest": "1500fb39e569cad098621e54c1edd3ac"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/system/src/antigravity_account.rs",
-          "digest": "7adb66bc6905355a7a3a5e4995ceff8d"
         },
         {
           "role": "meaning",
@@ -148,10 +58,15 @@
         },
         {
           "role": "test",
-          "id": "crates/provider-antigravity/src/normalizer.rs",
-          "digest": "122f451cde78488db28114844c4bf9ad"
+          "id": "crates/provider-antigravity/src/normalizer_recordings_tests.rs",
+          "digest": "f3777657af21a56cd644cbdc35136fbf"
         }
       ]
+    },
+    {
+      "fingerprint": "1906c264721b6f901c4e340df06b250d",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f91df08d67f97eb02e9e9576192cbda3",

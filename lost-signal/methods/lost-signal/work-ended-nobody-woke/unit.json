@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "62552ae3eed9d1bdc7d1269b596bc4d5",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/domain-rules/src/ownership_tests.rs",
+          "digest": "0af5edc6ce7f4eea7919fae6c9781810"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "61c66d71d4f8774adcef0b4136c78770"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/scenarios/cases/work-ended-nobody-woke/scenario.toml",
+          "digest": "17b6c17a9719801b1a4f696186b12183"
+        }
+      ]
+    }
+  ]
+}

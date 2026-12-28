@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "5f526195a579f7244fe82fe7df3abece",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/daemon-engine/src/wiring/owner_fixtures.rs",
+          "digest": "9baffacf7398b2cb91655590ace504f5"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/antigravity-quota-waits-and-readable-permission/transcripts/synthetic.txt",
+          "digest": "85724028532f45c8eadf6c4234b3b312"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/store-sqlite/src/owner.rs",
+          "digest": "1161ecb1cc4008704c4bf3a64d409d25"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "2a740aa7ec420c511552464df2a9c286"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "agent-host/antigravity-usage-cases.mjs",
+          "digest": "c25c5def34788f55a35ebb8aa850d245"
+        },
+        {
+          "role": "test",
+          "id": "crates/daemon-engine/src/usage_hold_tests.rs",
+          "digest": "37413d3e50f219d22b216e9a697a7e6c"
+        },
+        {
+          "role": "test",
+          "id": "crates/provider-antigravity/src/normalizer.rs",
+          "digest": "816956c5168cc13c4a787d2457b7c14e"
+        }
+      ]
+    }
+  ]
+}

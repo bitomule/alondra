@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "c0d8c73d58b97780c157a2759ef532a7",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/checks/stall.rs",
+          "digest": "57074f6b9c931e636ef720ce1fbb21b2"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/model.rs",
+          "digest": "bad64c9b0034919ef652daeae4352e16"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-rules/src/rules/stall.rs",
+          "digest": "559d2ea82db02e647aa1e8b77663bee3"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/a-message-for-a-task-waiting-for-the-disk-reaches-it-once-there-is-room/scenario.toml",
+          "digest": "8aa692a24ef6e1ff5e72ea683d5c7c37"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/a-node-whose-plan-was-sent-back-is-reminded-while-the-disk-is-short/scenario.toml",
+          "digest": "c451245a917b3c251668ee71835fd941"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "28714247055240e07ae46e53b0aa2fd1"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/engine-sdk/src/sdk_owner/pause_tests.rs",
+          "digest": "3f26bd733d4cb8c5857e31c9013cee27"
+        }
+      ]
+    }
+  ]
+}

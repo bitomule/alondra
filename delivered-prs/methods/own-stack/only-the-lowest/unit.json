@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "d84687ebc0f3c00603b92f6ec83b3689",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/public_content.rs",
+          "digest": "3bcc2002edebff7bd9b3cea69772f46a"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "f136a80bcf547c794dfbf3416a0ae129"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/daemon-server/src/pr_ids.rs",
+          "digest": "63b8724a8d229cce9c5f039ad9a6865f"
+        },
+        {
+          "role": "test",
+          "id": "crates/daemon-server/src/validation_checks/tests/delivered_prs_tests.rs",
+          "digest": "b1f6bc675d5cd5e0f74f3f304ef5fe54"
+        },
+        {
+          "role": "test",
+          "id": "crates/domain-rules/src/task_flow_tests/delivered_prs_tests.rs",
+          "digest": "4d141787978d736ccb5fbc79ec136f8f"
+        }
+      ]
+    }
+  ]
+}

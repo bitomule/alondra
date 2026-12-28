@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "1b5b2747c986eca8b95aa43142db8573",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/domain-rules/src/post_merge_wait_tests.rs",
+          "digest": "1a0a455527389f49cf23b2e2e20744e4"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/auto_launch/tests.rs",
+          "digest": "39858057c75ed0aaac4fc5a47f2fe066"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/engine_assembly.rs",
+          "digest": "5b359d3fe2538c9333f2dc3bfd5a446e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/a-node-waiting-on-a-cancelled-task-is-told-and-goes-on/scenario.toml",
+          "digest": "6eae50e2272f93543abfd8bb237a873d"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "afa377d6fc71e11b9842c4eebecd4705"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/domain-rules/src/task_wait_tests.rs",
+          "digest": "3def9678fc900fffc003bc5f5f33f3b7"
+        }
+      ]
+    }
+  ]
+}

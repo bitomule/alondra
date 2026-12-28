@@ -1,0 +1,82 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "9537669e12ece9dfe9985f21363659ff",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/delivery_validation.rs",
+          "digest": "066493c9ab99e402bf50700f487f3386"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/validation.rs",
+          "digest": "f71488de8931167c9f4ec19214c352bd"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-rules/src/delivery_guard_tests.rs",
+          "digest": "d2c55ab346ba43b46b955cf9ff148f16"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-rules/src/rules/validation_rules.rs",
+          "digest": "cce31f16ca9db6f97c131eeccd265ba0"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-rules/src/validation_tests.rs",
+          "digest": "661cbe1e862012d781b8e2e34fd606d7"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/a-validator-takes-what-it-could-not-run-to-the-implementer/scenario.toml",
+          "digest": "59fa632d5a0e7315329368d9ba039bcb"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/an-implementer-whose-ledger-holds-every-result-delivers-without-a-round/scenario.toml",
+          "digest": "f6efe990ee31c56865103b9a119206c0"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/spec-validation-by-a-new-agent-and-a-gate-no-cheat-passes/scenario.toml",
+          "digest": "b49a7ceebb898fea4424650980fbc0ea"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/sandbox/src/journey/validation.rs",
+          "digest": "aa4170cc15d85bed9bcfd68c2148aee7"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "1b29b9726913e31c5690c8364b19fe87"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/daemon-server/src/validation_checks/tests/validation_rounds_tests.rs",
+          "digest": "4ba59423e24be7eee261be33f77ab66d"
+        },
+        {
+          "role": "test",
+          "id": "crates/domain-rules/src/task_flow_tests/validation_rounds_tests.rs",
+          "digest": "a6fb28b7d8ef5d55ffd14f544bff3d6a"
+        }
+      ]
+    }
+  ]
+}

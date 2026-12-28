@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "57079f49dcdfaf4f3b1b0d23fbebb17a",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "boundary",
+          "id": "spec-engine/surface",
+          "digest": "700f694eb2391fc02a9eedb6a8d7a67b"
+        },
+        {
+          "role": "contract",
+          "id": "specs/spec-engine/surface.txt",
+          "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-engine/src/ident.rs",
+          "digest": "f64434079c853e7ed7efde38bfab874e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-engine/src/markers.rs",
+          "digest": "c5467e35bbdb1e74f20d55fb2003a719"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-engine/src/part.rs",
+          "digest": "af134fdfe5903a5ac984cfa76f194d77"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "69f90464b30981143661b25969971f7d"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/spec-engine/tests/markers.rs",
+          "digest": "5cbdf1246173e80e9a669f3f646da95b"
+        }
+      ]
+    }
+  ]
+}

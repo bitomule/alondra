@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "0079c2a9be041ca8b4ca43e6ef23ec89",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/alondrad/tests/codex_adoption.rs",
+          "digest": "3c565f19525639badc13b1ea2a42be1f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-engine/src/node_exit.rs",
+          "digest": "97537f3b384cbc5cf4cd352e1c08c7a1"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-rules/src/sdk_node_tests.rs",
+          "digest": "2bce9cf0806a530c8f54d67558c74353"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/sdk_owner/codex_tests.rs",
+          "digest": "86ed7730247df7583982b5b7efd1492c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/sdk_owner/fixtures.rs",
+          "digest": "be3bcaba43b5b9c7c434ea601a73b4f6"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/sdk_owner/release_tests.rs",
+          "digest": "a023167218e3ca822d805a1449e5a37e"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "06445fca6b3f89a785e9ca87533f9b16"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/domain-rules/src/host_state_tests.rs",
+          "digest": "9a103706fcf722571c4510e46d6624ff"
+        }
+      ]
+    }
+  ]
+}

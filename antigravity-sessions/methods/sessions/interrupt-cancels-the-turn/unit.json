@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "1bc04f914205c817324c4a003f2eb741",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/provider_transition.rs",
+          "digest": "95fa19589ecdca4d7769a7c8c5ab9aa9"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/sdk_owner.rs",
+          "digest": "7952c7cda2fde919fd4af52673c85b4b"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "f0101a0f75b97e8a6db1f78f8a17d8b3"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "agent-host/antigravity-sessions-cases.mjs",
+          "digest": "bb1c77cd6db7bd741a24a9ee6b96d3bb"
+        }
+      ]
+    }
+  ]
+}

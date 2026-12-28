@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "044a8e08d3d5205186f7fb5b5469e4f3",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/person_ledger.rs",
+          "digest": "7fb6de4f707be0d127786eb77b70c59c"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "0e8f9303913e05a2d1ec78b08f64242a"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/daemon-server/src/domain_bootstrap/spec_source_calls_tests/validation_verdicts_tests.rs",
+          "digest": "bb4b266c1ec8e9bee3f93f147310800e"
+        },
+        {
+          "role": "test",
+          "id": "crates/system/src/probata_reading_tests/validation_verdicts_tests.rs",
+          "digest": "cb311ee52e2749ab1e80905dac12ab8f"
+        }
+      ]
+    }
+  ]
+}

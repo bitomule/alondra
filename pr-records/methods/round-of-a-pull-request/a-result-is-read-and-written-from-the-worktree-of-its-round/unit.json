@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "9d92d3d4600e8e82358fb447d062b0ee",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/domain-rules/src/rules/pr_identity.rs",
+          "digest": "3c032fac8348cb750644fd96359c4b84"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "8091ddc4fb31b92a096ee2d1b412f552"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/cli-mcp/src/mcp/card_tool_tests/pr_records_tests.rs",
+          "digest": "8242d7586637a4868513a395ad07888e"
+        },
+        {
+          "role": "test",
+          "id": "crates/daemon-server/src/domain_bootstrap/spec_source_calls_tests/pr_records_tests.rs",
+          "digest": "bf8a0d19d70a04ba6b32719a9c3c79ae"
+        },
+        {
+          "role": "test",
+          "id": "crates/daemon-server/src/domain_bootstrap/validation_calls_tests/pr_records_tests.rs",
+          "digest": "79eba77e1bcda5f0952aa45150435c03"
+        },
+        {
+          "role": "test",
+          "id": "crates/daemon-server/src/validation_checks/tests/probata/round_of_a_pull_request.rs",
+          "digest": "b311c460028da89b1714edc09eba9fd0"
+        }
+      ]
+    }
+  ]
+}

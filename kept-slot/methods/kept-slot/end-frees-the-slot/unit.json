@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "7ec047fd5f5c98f722a0ca56852081d0",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/a-permission-answer-goes-on-with-no-slot-free-and-is-not-given-again-after-a-restart/scenario.toml",
+          "digest": "9287ccfcb6efc5d5cf5aff6fa3ac9a9e"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "62422847da8b8ded3f7f71055e481f8b"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/domain-rules/src/kept_slot_tests.rs",
+          "digest": "7712a234ba0f698274c3d4ab58d98320"
+        }
+      ]
+    }
+  ]
+}

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ad6e61c6ffb6a34b0eaba73b13d54589",
+      "fingerprint": "3ec2467e108b3501447f1d928d7b98fb",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -68,10 +68,15 @@
         },
         {
           "role": "test",
-          "id": "crates/daemon-server/src/validation_checks.rs",
-          "digest": "97dd3244f0fb4923ad2e06d31a8ae14d"
+          "id": "crates/daemon-server/src/validation_checks/tests/probata/branch_update_tests.rs",
+          "digest": "c7e725f7079b4da3a2c0c338afe95bb1"
         }
       ]
+    },
+    {
+      "fingerprint": "ad6e61c6ffb6a34b0eaba73b13d54589",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "9b192f70774e3a8503a7bdb4ee2bdf56",

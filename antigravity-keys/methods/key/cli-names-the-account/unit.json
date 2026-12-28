@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "6a27aad395cdab28e23ee33b09f6d242",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/antigravity-refused-key/transcripts/synthetic.txt",
+          "digest": "4104b0ff7b9184079cbf595a74458e9c"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "96243fea92a260220ea231f204af3274"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/cli/src/provider_accounts_tests.rs",
+          "digest": "9fab2b7b73d3e02c9394c395cb8bb3c5"
+        }
+      ]
+    }
+  ]
+}

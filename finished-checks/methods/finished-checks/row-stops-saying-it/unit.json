@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "6c39495e9f9016f61d64dc6bc96a0f20",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/finished_checks.rs",
+          "digest": "767d9b659ac5ebba4d46c43fdb075b40"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/store-sqlite/src/tests.rs",
+          "digest": "10597bd7afc659c92668d96e76250845"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "ec9474e41e920fabef2ed8dad5795b08"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/domain-rules/src/finished_checks_tests.rs",
+          "digest": "284fb6835d86bd791d736458b11cc5e6"
+        },
+        {
+          "role": "test",
+          "id": "crates/views/src/task_flow_tests/finished_checks_tests.rs",
+          "digest": "e3cacca084a2d9d85e4ce887d719c6bf"
+        }
+      ]
+    }
+  ]
+}

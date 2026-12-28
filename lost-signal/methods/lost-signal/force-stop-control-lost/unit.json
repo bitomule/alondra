@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "12dda00940d8c710688930b132111f02",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/domain-rules/src/ownership_tests.rs",
+          "digest": "0af5edc6ce7f4eea7919fae6c9781810"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "4bd8371e2ef434b038ce8a271943969e"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/scenarios/cases/force-stop-control-lost/scenario.toml",
+          "digest": "369f0c6ef0d4b3b525fb44555425283e"
+        }
+      ]
+    }
+  ]
+}

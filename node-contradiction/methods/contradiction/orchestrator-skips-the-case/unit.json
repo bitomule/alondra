@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "75635c4f24c6f4fee8d77dd38169e8a1",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/checks/contradiction.rs",
+          "digest": "32004c37e801ee77592ade526ce6ba89"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-claude/src/normalizer.rs",
+          "digest": "db64cdae819d813e52efbe81b936991f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/the-end-of-a-subagent-that-ran-a-command-ends-its-turn/transcripts/synthetic.txt",
+          "digest": "bcb7f6ea5c56234c5650b6b98da93b10"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "ed93e0d656c27ba8a359d7272a7748cd"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/scenarios/cases/orchestrator-skips-a-case/scenario.toml",
+          "digest": "e791ffca1d55c6b36ea12c576dfc5578"
+        }
+      ]
+    }
+  ]
+}

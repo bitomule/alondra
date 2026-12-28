@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "869cef76c8c5e9b2917c78438de14a2d",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "plugin/skills/spec-validation/SKILL.md#Validating a task against its specs > 5. Deliver, or send it back > When the merged work lacks something",
+          "digest": "26bd0b141b300264292ab9676fde0549"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "01c5992ec119c63da2a3f76f0563f9d6"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/domain-rules/src/task_flow_tests.rs",
+          "digest": "e5358be925a89a4f227547c5e612a1e5"
+        },
+        {
+          "role": "test",
+          "id": "crates/engine-sdk/src/sdk_owner/carry_on_tests.rs",
+          "digest": "ff30bc5d431bc037ac55cc5125ec0a4d"
+        },
+        {
+          "role": "test",
+          "id": "crates/machine-model/src/tests/merged_delivery_tests.rs",
+          "digest": "0ba89b4cf8414669cac165b519a32411"
+        },
+        {
+          "role": "test",
+          "id": "crates/scenarios/cases/a-delivery-moved-to-another-account-starts-its-work-after-the-merge-there/scenario.toml",
+          "digest": "e9defd8404c493e38a3d2d222d666ce2"
+        }
+      ]
+    }
+  ]
+}

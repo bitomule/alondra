@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "958c9c481211df8efbb285b234c5af77",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/spec_checks.rs",
+          "digest": "44acd5f64b673543a7086032a0c7b3cf"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/specs.rs",
+          "digest": "81425b843333ea25e371829465e420ce"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-ports/src/spec_sources.rs",
+          "digest": "606dc212e86299e8752b23e44b745e60"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "96e782d6ef5a415e85f70aff6e07343b"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/system/src/spec_sources_tests.rs",
+          "digest": "a98e291fa35bcbc7146ea6351c5e72a9"
+        }
+      ]
+    }
+  ]
+}

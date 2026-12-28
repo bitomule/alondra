@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "43b5a37d028dbb6193e8b2736ecaa282",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "boundary",
+          "id": "spec-engine/surface",
+          "digest": "700f694eb2391fc02a9eedb6a8d7a67b"
+        },
+        {
+          "role": "contract",
+          "id": "specs/spec-engine/surface.txt",
+          "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-engine/src/explain.rs",
+          "digest": "e9639ab1dbfbb17bb4b92ed7383acf1a"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/spec-engine/src/lint.rs",
+          "digest": "87af96a5565defef8db405077e8fbfef"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "c590d8ac5b81ff7530eb05c6a17fef7e"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/spec-engine/tests/replay.rs",
+          "digest": "4c1edf2fa95518a0ee240d4e631f5f9f"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "79fd00c5487d514c17c4c5a3495795f8",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/finished_checks.rs",
+          "digest": "767d9b659ac5ebba4d46c43fdb075b40"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/store-sqlite/src/tests.rs",
+          "digest": "10597bd7afc659c92668d96e76250845"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "0b7bb352dab9fdce74b255c4cb79f6f8"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/scenarios/cases/the-checks-of-a-pull-request-that-finish-wake-its-node-once/scenario.toml",
+          "digest": "5ea1587a2b6fd12de21cf5e0a225f2c0"
+        },
+        {
+          "role": "test",
+          "id": "crates/views/src/task_flow_tests/finished_checks_tests.rs",
+          "digest": "e3cacca084a2d9d85e4ce887d719c6bf"
+        }
+      ]
+    }
+  ]
+}

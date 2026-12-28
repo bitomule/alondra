@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "88e6384767026968319b6b9a52d985d3",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/finished_checks.rs",
+          "digest": "767d9b659ac5ebba4d46c43fdb075b40"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/store-sqlite/src/tests.rs",
+          "digest": "10597bd7afc659c92668d96e76250845"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "5c08454fff5582081bd33d0784e155d2"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/domain-rules/src/finished_checks_tests.rs",
+          "digest": "284fb6835d86bd791d736458b11cc5e6"
+        },
+        {
+          "role": "test",
+          "id": "crates/engine-sdk/src/sdk_owner/stage_host_failure_tests.rs",
+          "digest": "4ba35f8ec938b9e50cae22d003171060"
+        },
+        {
+          "role": "test",
+          "id": "crates/engine-sdk/src/spec_writes_tests.rs",
+          "digest": "c533806465f2c4d17ff4902820a9650a"
+        }
+      ]
+    }
+  ]
+}

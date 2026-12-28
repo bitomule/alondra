@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "8ae16df183aa37b1b0821c4773ba7ad2",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "agent-host/antigravity-veto.test.mjs",
+          "digest": "027134266792976a64d79e6ac8b2e7d7"
+        },
+        {
+          "role": "implementation",
+          "id": "agent-host/antigravity-veto.ts",
+          "digest": "0d65771bb6239a93bf2625cb24b1a44f"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "ea6922da63be75d2f7021bd04991ca62"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "agent-host/antigravity-permissions-cases.mjs",
+          "digest": "3aac9d227bb21745b600cdd5d8872f9a"
+        },
+        {
+          "role": "test",
+          "id": "crates/daemon-engine/src/domain_holds.rs",
+          "digest": "6376e3a57ac2ef4a8d6c678029fdcfda"
+        }
+      ]
+    }
+  ]
+}

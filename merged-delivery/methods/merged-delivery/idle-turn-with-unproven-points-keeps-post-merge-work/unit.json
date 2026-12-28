@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "81b226c1c1384c91874a8fde30afb2a4",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "plugin/skills/spec-validation/SKILL.md#Validating a task against its specs > 5. Deliver, or send it back > When the merged work lacks something",
+          "digest": "26bd0b141b300264292ab9676fde0549"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "ce5e23c747a69ddb889ea9e32d2d862e"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/domain-rules/src/checklist_tests.rs",
+          "digest": "7d9cc1d7e0e05f90117602d820bc6dc7"
+        },
+        {
+          "role": "test",
+          "id": "crates/scenarios/cases/a-node-that-stops-after-the-merge-with-points-of-its-plan-unproven-is-woken-again/scenario.toml",
+          "digest": "1db2f6ceac5c0a05f641f85d36726659"
+        }
+      ]
+    }
+  ]
+}

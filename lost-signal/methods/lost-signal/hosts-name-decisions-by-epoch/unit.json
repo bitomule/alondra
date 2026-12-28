@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "e6b87720e57e9cf9cc3a085d0bdc1e12",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/domain-rules/src/ownership_tests.rs",
+          "digest": "0af5edc6ce7f4eea7919fae6c9781810"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "55e8fb13d6525dfceaea9f1cdea88c1e"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "agent-host/codex-lost-signal-cases.mjs",
+          "digest": "ad9042fa6e556b50b32eee7b00ad36fb"
+        },
+        {
+          "role": "test",
+          "id": "agent-host/session.test.mjs",
+          "digest": "0c5b2a87169364c3c05c9cafdc0e3983"
+        }
+      ]
+    }
+  ]
+}

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6bfc4b9c61621bbc71e976b81b09663f",
+      "fingerprint": "b46d125dbb615275f5d7fa5170fe6850",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -23,63 +23,13 @@
         },
         {
           "role": "implementation",
-          "id": "crates/spec-engine/src/decision.rs",
-          "digest": "44386fea880a7049772ae62311a6eea5"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/spec-engine/src/explain.rs",
-          "digest": "e9639ab1dbfbb17bb4b92ed7383acf1a"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/spec-engine/src/feature.rs",
-          "digest": "55bf8696b49bc0cb01720c7e4312ce2d"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/spec-engine/src/fingerprint.rs",
-          "digest": "ae7bad83ccd60199409606cbc8e032d2"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/spec-engine/src/ident.rs",
-          "digest": "f64434079c853e7ed7efde38bfab874e"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/spec-engine/src/ledger.rs",
-          "digest": "d0d7d25e66300c5f3c3e85e755314689"
-        },
-        {
-          "role": "implementation",
           "id": "crates/spec-engine/src/lib.rs",
           "digest": "32943f05fe795d63a4b34e62e4a8cc8b"
         },
         {
           "role": "implementation",
-          "id": "crates/spec-engine/src/lint.rs",
-          "digest": "87af96a5565defef8db405077e8fbfef"
-        },
-        {
-          "role": "implementation",
           "id": "crates/spec-engine/src/listing.rs",
           "digest": "ef38b73d6f79167a9661d2f5a3a403b6"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/spec-engine/src/markers.rs",
-          "digest": "c5467e35bbdb1e74f20d55fb2003a719"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/spec-engine/src/packet.rs",
-          "digest": "bab19595d64aef8abd8f29ec059ed598"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/spec-engine/src/part.rs",
-          "digest": "af134fdfe5903a5ac984cfa76f194d77"
         },
         {
           "role": "implementation",
@@ -98,23 +48,8 @@
         },
         {
           "role": "implementation",
-          "id": "crates/spec-engine/src/reference.rs",
-          "digest": "ecbb546f5a5feb7315634280bb97cc89"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/spec-engine/src/report.rs",
-          "digest": "2cb0be0676d4b05344d87580fb3577ff"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/spec-engine/src/results.rs",
-          "digest": "ce8769a5d84108c9a70ed7fbf8819975"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/spec-engine/src/settings.rs",
-          "digest": "172afe56037b5933f3292051f71c7b52"
+          "id": "docs/architecture/specs.md#Specs > What is guaranteed",
+          "digest": "49ff8da5a660e4472d7a04556fde89e8"
         },
         {
           "role": "implementation",
@@ -142,6 +77,11 @@
           "digest": "cd735bdc93a544cf82dab8dc9c9433af"
         }
       ]
+    },
+    {
+      "fingerprint": "6bfc4b9c61621bbc71e976b81b09663f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "b6adee643dbe4c13e3cada51f6292be3",

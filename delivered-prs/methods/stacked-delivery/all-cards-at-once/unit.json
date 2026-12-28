@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "7eccef658ef566c3c7d9e0c1ac28a58e",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "1f8c8cafc7819a6c4fff846462e39b95"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/scenarios/cases/a-delivery-of-a-stack-shows-all-its-cards-at-once-and-in-order/scenario.toml",
+          "digest": "aa1d0a0c90a9dc9a0a65d5644aecbe7a"
+        }
+      ]
+    }
+  ]
+}

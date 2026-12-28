@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "94c60e55027e1323d348208895cf854c",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "92aa69c4f11603b4d4e3fcee0252df35"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "agent-host/antigravity-sandbox-cases.mjs",
+          "digest": "94f1066707f23d378b60052613c03acc"
+        },
+        {
+          "role": "test",
+          "id": "crates/daemon-engine/src/domain_holds.rs",
+          "digest": "6376e3a57ac2ef4a8d6c678029fdcfda"
+        },
+        {
+          "role": "test",
+          "id": "crates/daemon-support/src/hook_text.rs",
+          "digest": "7ff6368fa537e38777a2aaadb094d438"
+        },
+        {
+          "role": "test",
+          "id": "crates/scenarios/cases/antigravity-quota-waits-and-readable-permission/scenario.toml",
+          "digest": "94edfec79ae6d85261bfcad0dcc854a4"
+        }
+      ]
+    }
+  ]
+}

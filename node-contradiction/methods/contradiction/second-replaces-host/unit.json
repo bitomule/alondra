@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "3fe353f20eee785728a57e1ade34328c",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/checks/contradiction.rs",
+          "digest": "32004c37e801ee77592ade526ce6ba89"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-claude/src/normalizer.rs",
+          "digest": "db64cdae819d813e52efbe81b936991f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/the-end-of-a-subagent-that-ran-a-command-ends-its-turn/transcripts/synthetic.txt",
+          "digest": "bcb7f6ea5c56234c5650b6b98da93b10"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "51edd9f83a3ac338b7674a7e3e4bade8"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/domain-rules/src/contradiction_tests.rs",
+          "digest": "52948b7375b24600a77cc011d069715e"
+        },
+        {
+          "role": "test",
+          "id": "crates/scenarios/cases/three-contradictions-open-a-case/scenario.toml",
+          "digest": "230fd343ff30aa6486bca8c8fef68918"
+        }
+      ]
+    }
+  ]
+}

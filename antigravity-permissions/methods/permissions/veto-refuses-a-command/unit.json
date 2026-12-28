@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "a487126ad7aaeb64ba4976568357742a",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "agent-host/antigravity-veto.test.mjs",
+          "digest": "027134266792976a64d79e6ac8b2e7d7"
+        },
+        {
+          "role": "implementation",
+          "id": "agent-host/antigravity-veto.ts",
+          "digest": "0d65771bb6239a93bf2625cb24b1a44f"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "662243de3395f303afc01f9d3e98d5b7"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "agent-host/antigravity-permissions-cases.mjs",
+          "digest": "3aac9d227bb21745b600cdd5d8872f9a"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "722c9a5d7c48f11218ca4251c5e3daac",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "agent-host/fake-codex.py",
+          "digest": "955c9aba99ff23356fddaf59f18757d1"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/lifecycle/native_cut.rs",
+          "digest": "dc699c0d32db15aa31f45c9bac6fb71f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-rules/src/native_cut_tests.rs",
+          "digest": "e0af1ba581a2d880a1d066a305c67aef"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/sdk_api.rs",
+          "digest": "3f08b1926b9e1d51bd0bafdb5135dc9c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/snooze_clock.rs",
+          "digest": "76f47be6ef963329a0d96d8816c65914"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-codex/src/normalizer.rs",
+          "digest": "c6aee6896469a72f74a9ea969b798fa2"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-conformance/src/canonical.rs",
+          "digest": "0b8d66928016751be9090c2c73e383fc"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/sandbox/src/journey/codex_cut.rs",
+          "digest": "eb34a8ecbb161d5cc8c3aa2acc4b5709"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "30872958bd5836b4d890ef6828d87665"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/domain-rules/src/native_cut_tests.rs",
+          "digest": "e0af1ba581a2d880a1d066a305c67aef"
+        }
+      ]
+    }
+  ]
+}

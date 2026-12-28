@@ -1,0 +1,72 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "9e2045d68db12b3a0503db10ad225da9",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/node_tools.rs",
+          "digest": "3c42bcfb6ee263e2bd76d1e7e596c5b0"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/node_tools.rs",
+          "digest": "cd932678240262f8fe4c469747d03538"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/sdk_owner/antigravity_fixtures.rs",
+          "digest": "0440a318edd142c988ec1f34baaa5788"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/antigravity-blocked-tools/transcripts/synthetic.txt",
+          "digest": "1554269cb44cbcd14ef66d675f0e9aec"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "5cbe3b0ad1406cc36226e804a9127a82"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/cli-mcp/src/mcp/card_tool_tests/antigravity_nodes_tests.rs",
+          "digest": "e22a92d589947e61b1deefe5db5beebe"
+        },
+        {
+          "role": "test",
+          "id": "crates/domain-rules/src/antigravity_hold_tests.rs",
+          "digest": "d58ef66146bee8e8e0d1293c165897a5"
+        },
+        {
+          "role": "test",
+          "id": "crates/engine-sdk/src/sdk_owner/antigravity_tests/antigravity_nodes_tests.rs",
+          "digest": "8181220391fdb8d00e14ce78e9627364"
+        },
+        {
+          "role": "test",
+          "id": "crates/scenarios/cases/antigravity-blocked-tools/scenario.toml",
+          "digest": "51dbff093085def78c66d5040535f156"
+        },
+        {
+          "role": "test",
+          "id": "crates/views/src/usage_hold_tests/antigravity_nodes_tests.rs",
+          "digest": "0d88690d5996d666f3b54a695b3e80e4"
+        }
+      ]
+    }
+  ]
+}

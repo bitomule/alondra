@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "2e594c7dd43d8e2aff99ebfcf64d972f",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/antigravity-refused-key/transcripts/synthetic.txt",
+          "digest": "4104b0ff7b9184079cbf595a74458e9c"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "3b9c4a0eb0a9e5f411e9f6e8ef1afd70"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "agent-host/antigravity-keys-cases.mjs",
+          "digest": "4a1a95d26275894800b79f97c1bae136"
+        },
+        {
+          "role": "test",
+          "id": "crates/core/src/antigravity_account_tests/antigravity_keys_tests.rs",
+          "digest": "fde1b25f1e32d8c22528b063db5b173f"
+        },
+        {
+          "role": "test",
+          "id": "crates/system/src/lib.rs",
+          "digest": "9deaefe3709b77ec58ced158cd365667"
+        }
+      ]
+    }
+  ]
+}

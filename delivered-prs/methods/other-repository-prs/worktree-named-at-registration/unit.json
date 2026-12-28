@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "a844234c4206e7262d8d81645edb17fe",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "885a3bfb92113c20056fda5da749596f"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/daemon-server/src/validation_checks/tests/delivered_prs_tests.rs",
+          "digest": "b1f6bc675d5cd5e0f74f3f304ef5fe54"
+        },
+        {
+          "role": "test",
+          "id": "crates/domain-rules/src/task_flow_tests/delivered_prs_tests.rs",
+          "digest": "4d141787978d736ccb5fbc79ec136f8f"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "5f809bcb8de2e6ee1a3a3de2da190265",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/a-permission-answer-goes-on-with-no-slot-free-and-is-not-given-again-after-a-restart/scenario.toml",
+          "digest": "9287ccfcb6efc5d5cf5aff6fa3ac9a9e"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "392c0f14794b1883a5e6ec88e78590a8"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/engine-admission/src/kept_slot_tests.rs",
+          "digest": "9623fc1cf83afc5f1d298625748defdb"
+        },
+        {
+          "role": "test",
+          "id": "crates/scenarios/cases/an-answered-task-goes-on-at-once-and-the-other-gives-its-slot-back/scenario.toml",
+          "digest": "5601a26b4d0855f98f13bee1953bb2ea"
+        }
+      ]
+    }
+  ]
+}

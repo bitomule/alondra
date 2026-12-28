@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "90dc56433e7899588769a6bb2ab27802",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "plugin/skills/spec-validation/SKILL.md#Validating a task against its specs > 5. Deliver, or send it back > When the merged work lacks something",
+          "digest": "26bd0b141b300264292ab9676fde0549"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "50fd4f4357933d0c0738ddf854abb4ee"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/daemon-server/src/validation_checks/tests/merged_delivery_tests.rs",
+          "digest": "177f79b42bf8fbbc03933daae70f90b4"
+        },
+        {
+          "role": "test",
+          "id": "crates/domain-rules/src/task_flow_tests/merged_delivery_tests.rs",
+          "digest": "c139cec01046bbf6a96f635491c079c7"
+        },
+        {
+          "role": "test",
+          "id": "crates/engine-kernel-api/src/stage_packet_tests.rs",
+          "digest": "bb0a4fc039703260c9501eaeba5cb6fb"
+        },
+        {
+          "role": "test",
+          "id": "crates/scenarios/cases/what-merged-work-lacks-goes-to-a-new-implementer-without-a-card/scenario.toml",
+          "digest": "89c69f181f5b6bfe797f5bd2effeb4ea"
+        }
+      ]
+    }
+  ]
+}

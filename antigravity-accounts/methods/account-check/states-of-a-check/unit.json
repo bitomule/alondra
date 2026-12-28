@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "a57bbbfcc2008d6cc590ab899eb07c6b",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/core/src/antigravity_account.rs",
+          "digest": "c56ce854c4d361d13d1ec8552a162600"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-engine-model/src/account_identity.rs",
+          "digest": "f59483cf39d5af6efda32ea834ef4deb"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-engine/src/antigravity_accounts.rs",
+          "digest": "787f43f3c95639bbf833d46b42422b24"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/src/antigravity_account.rs",
+          "digest": "7adb66bc6905355a7a3a5e4995ceff8d"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "76020740823733443f86be15cb1ca85d"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/system/src/antigravity_account_tests/antigravity_accounts_tests.rs",
+          "digest": "9dfccdb3970e68eed9adbb7f94a3f664"
+        }
+      ]
+    }
+  ]
+}

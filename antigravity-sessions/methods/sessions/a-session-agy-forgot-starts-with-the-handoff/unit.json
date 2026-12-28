@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "77f004ad08429993c0c74419c8ef2994",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/provider_transition.rs",
+          "digest": "95fa19589ecdca4d7769a7c8c5ab9aa9"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/sdk_owner.rs",
+          "digest": "7952c7cda2fde919fd4af52673c85b4b"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "9db62919aab3dac72396f02d4d7031ca"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/engine-sdk/src/sdk_owner/antigravity_tests/antigravity_sessions_tests.rs",
+          "digest": "ce227a60b2163414408e9cb05e377a84"
+        },
+        {
+          "role": "test",
+          "id": "crates/scenarios/cases/antigravity-forgotten-session-handoff/scenario.toml",
+          "digest": "63be4b76628749be5b21053cfc09b9ca"
+        }
+      ]
+    }
+  ]
+}

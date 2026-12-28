@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "33820416c78e282ecf73336de96dc0af",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "4c363a4ccc643c692588c166f7eb1e35"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/system/src/antigravity_account_tests/antigravity_sessions_tests.rs",
+          "digest": "6b508328c187f7c6bb3e0fa2219d701f"
+        }
+      ]
+    }
+  ]
+}

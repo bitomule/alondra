@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "ae47b132a3c1afc29eff1d8820f61919",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/engine-ports/src/probata_reading.rs",
+          "digest": "ef61330e3887be0f83be78172ffe60ae"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/src/probata_reading.rs",
+          "digest": "13d5b0ed7fd9d1adbb4e54288dc803cb"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "6f4ccdfaaed86980227c2cf7efbacc59"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/domain-rules/src/task_flow_tests/probata_delivery_tests.rs",
+          "digest": "066f95327202b094a3b4d10fb8e7e65d"
+        },
+        {
+          "role": "test",
+          "id": "crates/engine-github/src/branch_refresh_flow_tests.rs",
+          "digest": "333e02d9084d30258169f040dd0b7bce"
+        },
+        {
+          "role": "test",
+          "id": "crates/system/src/branch_refresh_tests.rs",
+          "digest": "075cf8517a7d69d44e7db5cdd2a7edaa"
+        }
+      ]
+    }
+  ]
+}
