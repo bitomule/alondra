@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "edebf9a6a3f497c4ad594b6b147dd239",
+      "fingerprint": "d71cdd785c2211197d437fafde9e69b6",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "apple/Design/Sources/SpecMap/MapBlockView.swift",
-          "digest": "df8dfe3f94b03f5b77009392fcdb4d97"
+          "digest": "34d13664d9f545e5d9eeaa086f53568b"
         },
         {
           "role": "implementation",
@@ -174,7 +174,7 @@
         {
           "role": "implementation",
           "id": "apple/Features/Sources/ViewsUI/PassageText.swift",
-          "digest": "bd0a024d84108e5626b5addc455ef1ba"
+          "digest": "14e0fb943e25df2c0b504418dd060bdd"
         },
         {
           "role": "implementation",
@@ -292,6 +292,11 @@
           "digest": "926a4d7895fbdc7125b4df34b095212b"
         }
       ]
+    },
+    {
+      "fingerprint": "edebf9a6a3f497c4ad594b6b147dd239",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "e3a5ba3df02e0b691d47bcd88ae53664",

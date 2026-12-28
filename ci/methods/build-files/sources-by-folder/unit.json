@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "5dbcaddae030fc2ca56bbdaa8d3d326f",
+      "fingerprint": "ec391e9fe1d0e736838c8f18dd55f4cf",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "Makefile",
-          "digest": "d0e217beb8a9a8ea19d8408e0cfc2c80"
+          "digest": "5462ccca0d70d16e79b1ac313fc02276"
         },
         {
           "role": "implementation",
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "apple/Testing/Snapshots/BUILD.bazel",
-          "digest": "9618bb567033ec066794444911cecb57"
+          "digest": "7b870ebf83292d0495f45408b7e8fb24"
         },
         {
           "role": "implementation",
@@ -119,7 +119,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/BUILD.bazel",
-          "digest": "6156c946bbeb64379480dd24e386425d"
+          "digest": "814ccf882305ca15557faf1f5dd0ac7c"
         },
         {
           "role": "implementation",
@@ -187,6 +187,11 @@
           "digest": "47622ada51e140b55733128aaf53ae01"
         }
       ]
+    },
+    {
+      "fingerprint": "5dbcaddae030fc2ca56bbdaa8d3d326f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "06c94d5f0e44ee11f142d07d7a8e6aaf",
