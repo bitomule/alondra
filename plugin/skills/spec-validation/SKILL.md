@@ -4,6 +4,8 @@ description: How the validator of a task in stages, or the agent of a task witho
 ---
 
 # Validating a task against its specs
+<!-- implements: validation-verdicts/rejected-test/the-guide-says-what-is-recorded -->
+<!-- implements: probata-delivery/probata-delivery/the-skill-says-it -->
 
 You check a task's work in a repository whose `alondra.toml` turns specs on. In a task in stages
 another agent implemented it, and you judge it with no stake in it. In a task without stages the
