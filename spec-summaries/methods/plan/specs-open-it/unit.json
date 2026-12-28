@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9e7c8c174f90ee30c20765ac995bf161",
+      "fingerprint": "d67a5c99f9e03068914af1d9c4f76db6",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -134,7 +134,7 @@
         {
           "role": "implementation",
           "id": "tools/e2e_cards.py",
-          "digest": "c6ee62a319bc4b8d76d00bfe30057ba4"
+          "digest": "f4aa6ea20cec7d4963a5e222c9a691f9"
         },
         {
           "role": "implementation",
@@ -187,6 +187,11 @@
           "digest": "a8bcb7ff51b9e5a0dbea73d1bae6fa28"
         }
       ]
+    },
+    {
+      "fingerprint": "9e7c8c174f90ee30c20765ac995bf161",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ecd236fe37649aa012ad0928f8e6c6ab",

@@ -2,19 +2,39 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6fb699f92ce87c87e75ecfad601fdca8",
+      "fingerprint": "afb9210058d75f96aaa2fbaa6c7bc2e5",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
+          "id": "agent-host/codex-model-double.py",
+          "digest": "57d2849934c6d47fa68156fd662c23c9"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Testing/Fixtures/Fixtures.swift",
+          "digest": "9db685b4d6fec1c898c4b2cd53fca455"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/alondrad/tests/binary_smoke/cli_journeys.rs",
+          "digest": "026ad5bb67f9e1b1d523efbcd29ab2ef"
+        },
+        {
+          "role": "implementation",
           "id": "crates/daemon-server/Cargo.toml",
-          "digest": "b9f38245ca0fe3346b613231fc6dfc51"
+          "digest": "a68d18c0ec44917ea8fb882a7986527e"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/card_language.rs",
-          "digest": "34a38b3567377174498871d2a12086d1"
+          "digest": "0ab40e382278099abc5d1ab84e43150f"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/engine_tests/domain_orchestrator_tools_tests.rs",
+          "digest": "2f72907eaf0e6235b48fd53538003e7e"
         },
         {
           "role": "implementation",
@@ -29,12 +49,77 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/spec_summary.rs",
-          "digest": "cf021b2dc64fd7879e1755f87681365d"
+          "digest": "efd440e7ccb840a9e07e6defa4848263"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-claude/src/host_cases/decisions_tests.rs",
+          "digest": "de9781355f79830adc41d17ec3915e1a"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-codex/model/fake_codex_native.rs",
+          "digest": "cb5441e4b498b76614fef5dd21fbc0b3"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/a-branch-that-turns-specs-off-is-not-delivered/scenario.toml",
+          "digest": "99fa10d2108846ded7f3304006b13664"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/a-continuation-delivers-what-its-original-validated/scenario.toml",
+          "digest": "43bc687d1975ec3d1322126454bcb531"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/a-delivery-is-checked-on-its-pull-requests-commit-not-the-worktree/scenario.toml",
+          "digest": "7564a5f70d50130ec07dbfefa57d3e70"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/a-pull-request-a-task-in-stages-opens-in-another-repository-reaches-the-user/scenario.toml",
+          "digest": "71b83eb918b5e2201117fec8f1714fdb"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/a-pull-request-of-another-repository-whose-worktree-the-node-made-is-delivered/scenario.toml",
+          "digest": "ca6d0be5323e9a498d13ecc2e7d287b9"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/a-validator-hands-a-conflicting-pull-request-to-the-implementer/scenario.toml",
+          "digest": "07c72dfac22e5b42926dae0a3a1edba2"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/an-implementer-whose-suite-has-no-pass-cannot-ask-for-validation/scenario.toml",
+          "digest": "7e48a594b3c27da7f1145d10760dfa91"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/cancelling-a-staged-task-in-validation-ends-it/scenario.toml",
+          "digest": "2ef1bf7186da82a73dcec94a02a7ee3e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/staged-task-hands-the-approved-plan-to-a-new-implementer/scenario.toml",
+          "digest": "4306bfea3950df9b49bde7597664f9cf"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/staged-task-restarted-after-the-approval-starts-one-implementer/scenario.toml",
+          "digest": "65fe95006114e8a0f6d9af237cf9bcdc"
         },
         {
           "role": "implementation",
           "id": "crates/system/src/probata_reading.rs",
-          "digest": "3cb0513c35de46e082221b7ef04e8456"
+          "digest": "13d5b0ed7fd9d1adbb4e54288dc803cb"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/card.rs",
+          "digest": "bb75ba0611a949be0ba9d7ebfdd508c1"
         },
         {
           "role": "implementation",
@@ -43,8 +128,38 @@
         },
         {
           "role": "implementation",
+          "id": "tools/e2e_cards.py",
+          "digest": "f4aa6ea20cec7d4963a5e222c9a691f9"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/e2e_plan_card.py",
+          "digest": "efb200ac4418734ef84baca0942bb927"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/e2e_plan_result.py",
+          "digest": "cbec37eac7694f879a8e1a1ab0ed8b5c"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/e2e_tui_optimistic.py",
+          "digest": "7ee93a7c9eb196205fcaad2c023d133c"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/sandbox/src/journey/demo.rs",
+          "digest": "57e1cdc6ca1684e30dd7b68d1c860e36"
+        },
+        {
+          "role": "implementation",
           "id": "tools/sandbox/src/journey/spec_change.rs",
           "digest": "c427cb04fc3ba9c357d531ab6f69498d"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/sandbox/src/sandbox.rs",
+          "digest": "ebb5896a364ec827962431ca1cc159d9"
         },
         {
           "role": "meaning",
@@ -64,9 +179,14 @@
         {
           "role": "test",
           "id": "crates/domain-rules/src/spec_summary_tests.rs",
-          "digest": "8d6cbcbe766e60cd8e66c4af8019b9d6"
+          "digest": "8c46375301400cc319c78ee4f3c3e29f"
         }
       ]
+    },
+    {
+      "fingerprint": "6fb699f92ce87c87e75ecfad601fdca8",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "87c1dfca383fb8b6ddc16634c24566b5",
@@ -375,11 +495,6 @@
     },
     {
       "fingerprint": "eca1e48a4fbbae3bcb8ab67af03f374e",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "d529d2a6272629868ffac87438b49d82",
       "verdict": "met",
       "evidence": []
     }

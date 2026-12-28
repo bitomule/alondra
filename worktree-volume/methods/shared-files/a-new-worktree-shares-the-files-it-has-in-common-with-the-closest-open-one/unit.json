@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "5e3d119a1a837511205efa5d529bd3ac",
+      "fingerprint": "744e3a3b80296d9d4417fac6eb4905dc",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -74,7 +74,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/engine_tests.rs",
-          "digest": "0637aec00db4a281098f0c265de1fd04"
+          "digest": "e20a55fb535690c92a212dbc03ae18af"
         },
         {
           "role": "implementation",
@@ -247,6 +247,11 @@
           "digest": "4f5e8d55cd944d14658da5da5cfa6763"
         }
       ]
+    },
+    {
+      "fingerprint": "5e3d119a1a837511205efa5d529bd3ac",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "fe586723df2830bb2321b5a93c97452f",

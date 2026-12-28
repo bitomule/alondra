@@ -2,19 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ecc7e21e2d28d36f3fdffd80d3a8d870",
+      "fingerprint": "3fda565a43d48b903f30a5318e69d113",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
-          "id": "crates/cli-tui/Cargo.toml",
-          "digest": "06bd38f666d728a415b157549b15e860"
-        },
-        {
-          "role": "implementation",
           "id": "crates/cli-tui/src/tui/md.rs",
-          "digest": "7032f5fe8a18879c42d713f2dbcf60b9"
+          "digest": "c3dbd6a908285d26e68a4b25609a7c0a"
         },
         {
           "role": "implementation",
@@ -23,58 +18,18 @@
         },
         {
           "role": "implementation",
-          "id": "crates/cli-tui/src/tui/spec_check.rs",
-          "digest": "e91d52e3762b3ef51619a635218b01b4"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/cli-tui/src/tui/spec_colors.rs",
-          "digest": "9d21e68be3e557b1b847aabd135bc6e5"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/cli-tui/src/tui/spec_draw.rs",
-          "digest": "080471fdd7f8e0688be1b38292161bc9"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/cli-tui/src/tui/spec_editor.rs",
-          "digest": "0f8e4f413bf7707892eea8668c50d93e"
-        },
-        {
-          "role": "implementation",
           "id": "crates/cli-tui/src/tui/spec_map.rs",
-          "digest": "c017e65e750f3e74d3f36efdc83ae9f7"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/cli-tui/src/tui/tests/spec_editor.rs",
-          "digest": "3003014c15b3bb4810cdfafe6d74ea63"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/cli-tui/src/tui/updated.rs",
-          "digest": "f040e12a9742c14a811b2d4a34c99ef2"
+          "digest": "cfb0e3fdff2f419b0c8a36e1e0c218a2"
         },
         {
           "role": "implementation",
           "id": "crates/client-port/src/client.rs",
-          "digest": "fff2f579c53fc6bb9cab369286684501"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/daemon-server/src/spec_commands.rs",
-          "digest": "7be2c03ef117bb7c79a75e0ba27b82a8"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/daemon-server/src/spec_editor.rs",
-          "digest": "2814cdbd3773b4526651e0fa27ded256"
+          "digest": "cf1045fec6fd0156411ffba599ef1e95"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/spec_actions.rs",
-          "digest": "4a71c999f28687481752cf820655530d"
+          "digest": "5b8d0a09ddf974b933e61b32db047678"
         },
         {
           "role": "implementation",
@@ -89,7 +44,7 @@
         {
           "role": "implementation",
           "id": "crates/view-model/src/spec_map.rs",
-          "digest": "c525aa0cb8758c940814621745c32f78"
+          "digest": "f30605144a770bf2bb4df2cbe6c374eb"
         },
         {
           "role": "implementation",
@@ -99,7 +54,7 @@
         {
           "role": "implementation",
           "id": "crates/views/src/probata_map.rs",
-          "digest": "bb6f9653ff6efd17c3282d053338d612"
+          "digest": "44c2479f92a8b4b7929977c8e81d321b"
         },
         {
           "role": "implementation",
@@ -108,18 +63,13 @@
         },
         {
           "role": "implementation",
-          "id": "crates/views/src/spec_edit.rs",
-          "digest": "4694b47713e392a10b6c910b2b7e5492"
-        },
-        {
-          "role": "implementation",
           "id": "crates/views/src/spec_map.rs",
-          "digest": "fcb85e55c7b614dd96018476945b3d09"
+          "digest": "4d1cafecfcd48acaac5278a8801bc7eb"
         },
         {
           "role": "implementation",
           "id": "crates/views/src/specs.rs",
-          "digest": "e7200bc45ddcf043433f70ea14a5fdaf"
+          "digest": "d4e2e6ffb44efcecca9b5f7c216a2a0d"
         },
         {
           "role": "implementation",
@@ -144,7 +94,7 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "3111c64af2a397dafea51478cb6129fc"
+          "digest": "d8be691325966eed174066fc1342ba5d"
         },
         {
           "role": "method",
@@ -159,9 +109,14 @@
         {
           "role": "test",
           "id": "crates/views/src/large_map_tests.rs",
-          "digest": "68e84435a42970675ed0441d6bf4d792"
+          "digest": "dbdbc5ecba589b420bbd7f79a2627ebb"
         }
       ]
+    },
+    {
+      "fingerprint": "ecc7e21e2d28d36f3fdffd80d3a8d870",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d5c35226ac51aca737018433537f0dc2",
