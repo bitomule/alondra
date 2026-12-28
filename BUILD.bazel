@@ -28,7 +28,10 @@ exports_files(
         "plugin/skills/spec-validation/SKILL.md",
         "plugin-orchestrator/skills/alondra-orchestrator/SKILL.md",
     ],
-    visibility = ["//crates/cli-mcp:__pkg__"],
+    visibility = [
+        "//crates/cli-mcp:__pkg__",
+        "//crates/engine-sdk:__pkg__",
+    ],
 )
 
 exports_files(

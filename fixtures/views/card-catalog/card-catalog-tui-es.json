@@ -1901,7 +1901,7 @@
                 "icon": "warning",
                 "kind": "diagnosis",
                 "label": "Diagnóstico",
-                "summary": "Alondra did not launch its host: its startup data exceeds 6…"
+                "summary": "Alondra did not launch its host: its startup data exceeds 2…"
               },
               "context": [
                 {
@@ -1953,10 +1953,10 @@
                 "text": "Bloquea a Revisar el pago con tarjeta y Apple Pay en la app de reservas, en su web pública",
                 "tone": "warning"
               },
-              "subtitle": "Los datos con los que arranca superan el límite de 64 KB, y empezar una sesión nueva no lo arregló. Inicia sesión en otra cuenta de Claude para poder pasarla a ella.",
+              "subtitle": "Los datos con los que arranca superan el límite de 256 KB, y empezar una sesión nueva no lo arregló. Inicia sesión en otra cuenta de Claude para poder pasarla a ella.",
               "title": "No arranca ni en una sesión nueva",
               "type": "card",
-              "why": "Los datos con los que arranca superan el límite de 64 KB, y empezar una sesión nueva no lo arregló. Inicia sesión en otra cuenta de Claude para poder pasarla a ella."
+              "why": "Los datos con los que arranca superan el límite de 256 KB, y empezar una sesión nueva no lo arregló. Inicia sesión en otra cuenta de Claude para poder pasarla a ella."
             }
           ]
         },
@@ -1966,7 +1966,7 @@
           "items": [
             {
               "commentable": false,
-              "text": "## Detalle técnico\n\nAlondra did not launch its host: its startup data exceeds 64 KiB",
+              "text": "## Detalle técnico\n\nAlondra did not launch its host: its startup data exceeds 256 KiB",
               "truncated": false,
               "type": "markdown"
             }
@@ -2025,7 +2025,7 @@
         "version": "v42b2bd2f911823ec"
       },
       "title": "No arranca ni en una sesión nueva",
-      "version": "v306d1e5ba7ace23b",
+      "version": "v1ba75b424323b013",
       "view": "card"
     }
   },
