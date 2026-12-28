@@ -1,4 +1,5 @@
 # Turn specs on in a project
+<!-- implements: spec-cli/same-commands -->
 
 Specs are Gherkin files that say what your project does, checked by the spec engine against your
 tests. This guide takes a git repository from nothing to a validated spec with a diagram and a
