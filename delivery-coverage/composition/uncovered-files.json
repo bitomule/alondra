@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "de0e9a07e24084f6c6890ebccddffadf",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "delivery-coverage/uncovered-files/covered-by-another-component",
+          "digest": "abe119c84627cf853846c2a672127a93b1d5dd710b841b7fb0bfe4631092199d"
+        },
+        {
+          "role": "child",
+          "id": "delivery-coverage/uncovered-files/every-task-of-the-project",
+          "digest": "079fc9002d0acf7a50083e1a32d374a2be7a5e5e2676a708fe3cf21b66365e45"
+        },
+        {
+          "role": "child",
+          "id": "delivery-coverage/uncovered-files/ignored-files-pass-and-count",
+          "digest": "c93f87ae3035efc962fc421d279414997ff31034a9249037821c34d73754f83f"
+        },
+        {
+          "role": "child",
+          "id": "delivery-coverage/uncovered-files/ignoring-needs-approval",
+          "digest": "c3c9bfb8cafc1a62522098c4c2625868cef5087913ea48210f51931a4c0c950b"
+        },
+        {
+          "role": "child",
+          "id": "delivery-coverage/uncovered-files/many-uncovered",
+          "digest": "16400c55b00c2278197455f96af8fab01857e590edc5d8af2d8ec7dadbabf774"
+        },
+        {
+          "role": "child",
+          "id": "delivery-coverage/uncovered-files/project-without-specs",
+          "digest": "284c2f883467bf044c7e3418b3e0994ec6c0c90ecbd36521b90f03d387a13da5"
+        },
+        {
+          "role": "child",
+          "id": "delivery-coverage/uncovered-files/uncovered-refused",
+          "digest": "b5f3256e23862cf5f096ac946ad192e7a2d0c0c8b25b99109e4e27325e8cb215"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
