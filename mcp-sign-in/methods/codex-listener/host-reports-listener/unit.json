@@ -2,19 +2,19 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b7003c33b9d1d24ca4ad201714651237",
+      "fingerprint": "5109a2bace6de2c95397d454e87490cd",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "agent-host/codex-session.ts",
-          "digest": "8a0dfdb811c3e554e486916251de0a6b"
+          "digest": "4c160b87946b5459463d8dafe74b74ba"
         },
         {
           "role": "implementation",
           "id": "agent-host/fake-codex.py",
-          "digest": "d26d611cc7e79f88d0c488ebe797bcf1"
+          "digest": "0678268c2ae172250cebdc882c6c333a"
         },
         {
           "role": "implementation",
@@ -54,14 +54,19 @@
         {
           "role": "test",
           "id": "agent-host/codex-session.test.mjs",
-          "digest": "121e55f744545e4798506b61e2b1be71"
+          "digest": "f63e536b055382e61ec364cb01434d7a"
         },
         {
           "role": "test",
           "id": "crates/daemon-engine/src/wiring/owner_tests.rs",
-          "digest": "8d36dd9e97947796357883608eb6f11a"
+          "digest": "7eec10db45300422c745cad30aea6ae9"
         }
       ]
+    },
+    {
+      "fingerprint": "b7003c33b9d1d24ca4ad201714651237",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "afce55f43e4c00aa948b477b5559c669",

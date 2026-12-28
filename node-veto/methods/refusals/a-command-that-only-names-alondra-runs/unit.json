@@ -1,0 +1,82 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "de6f6571389fe027cd9bb97c6476e2f0",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "agent-host/node-veto.ts",
+          "digest": "778142c2a7b784fed16399ded0d937c1"
+        },
+        {
+          "role": "implementation",
+          "id": "agent-host/persistent-fake-claude.py",
+          "digest": "3a47b536ca32ea0c08e75f228435bcf4"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/alondrad/BUILD.bazel",
+          "digest": "beffbeaa1bfcf8076302c1c273ac1c54"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/decisions.rs",
+          "digest": "f848a0d0096a3a233813aa42c0ce4966"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-rules/src/decision_tests.rs",
+          "digest": "06596aa353bb4f197fefc9c0375ed387"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-rules/src/decisions.rs",
+          "digest": "668ef5850b7847432c1724ea63e0722e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/sdk_owner/tests.rs",
+          "digest": "3e406214c139d357274286bedbfcda8d"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-claude/src/agent.rs",
+          "digest": "cfa6da2d61096949bebba68ba8c2e160"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-codex/src/agent.rs",
+          "digest": "3d1518622fe5f809d0743e8dbe108bb6"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/provider-host/BUILD.bazel",
+          "digest": "6142a54b7f9184d80e90cd0d220ebf51"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "f0b8076dcac5553a53deb044a65a5c28"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "agent-host/node-veto.test.mjs",
+          "digest": "f000eecabd29c5e3ae509558faa3c5b3"
+        }
+      ]
+    }
+  ]
+}

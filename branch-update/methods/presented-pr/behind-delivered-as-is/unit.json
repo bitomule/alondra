@@ -2,19 +2,19 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "7a006de71b1520627a5a555b7e13d21b",
+      "fingerprint": "a30a16e8385e4c3f36b511ab80525b23",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/push_gate.rs",
-          "digest": "5fda783a30e71ca5bf9a4d25ab87d493"
+          "digest": "2b5d67e014c6bf99063ec271e2fda3c2"
         },
         {
           "role": "implementation",
           "id": "crates/domain-model/src/branch_refreshes.rs",
-          "digest": "882a82b2760951f80004c295372d8723"
+          "digest": "61eb22ac838589c4c86828d08ea4c18b"
         },
         {
           "role": "implementation",
@@ -69,9 +69,14 @@
         {
           "role": "test",
           "id": "crates/scenarios/cases/a-presented-pull-request-that-is-only-behind-is-delivered-as-is/scenario.toml",
-          "digest": "c11cc7bc753cf730f23205ee68ee5905"
+          "digest": "c8d71f6235ab2ea1062f3ede1e8f1f39"
         }
       ]
+    },
+    {
+      "fingerprint": "7a006de71b1520627a5a555b7e13d21b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "4163042fd21de28dd8e6a3f42be7926a",

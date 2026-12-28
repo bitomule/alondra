@@ -2,19 +2,19 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b93ab9f36ea8655d90d0dfc12eee10e1",
+      "fingerprint": "c3b568213f477d9443b654b23d5a1156",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "agent-host/node-veto.ts",
-          "digest": "c30e6a928d61be1c136ef96900185b3a"
+          "digest": "778142c2a7b784fed16399ded0d937c1"
         },
         {
           "role": "implementation",
           "id": "agent-host/persistent-fake-claude.py",
-          "digest": "49ec2ccf721eb45b8b499465509a1c20"
+          "digest": "3a47b536ca32ea0c08e75f228435bcf4"
         },
         {
           "role": "meaning",
@@ -34,9 +34,14 @@
         {
           "role": "test",
           "id": "agent-host/node-veto-hook.test.mjs",
-          "digest": "64e34cb8618cee4035af4ed71f7eaf7c"
+          "digest": "fc5a3e98463eea3183d4191ef3f9cb6d"
         }
       ]
+    },
+    {
+      "fingerprint": "b93ab9f36ea8655d90d0dfc12eee10e1",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "da65d5bd451c4efc98f8eff9f9477d61",

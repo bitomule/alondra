@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "7276a408e155a3bfe76a3cf6571094fb",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "agent-host/node-veto.ts",
+          "digest": "778142c2a7b784fed16399ded0d937c1"
+        },
+        {
+          "role": "implementation",
+          "id": "agent-host/persistent-fake-claude.py",
+          "digest": "3a47b536ca32ea0c08e75f228435bcf4"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "e5ce0a420f1d22053b818332edf20d28"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "agent-host/antigravity-session.test.mjs",
+          "digest": "289c17415d3d66549c35b370165f3e16"
+        },
+        {
+          "role": "test",
+          "id": "agent-host/codex-session.test.mjs",
+          "digest": "f63e536b055382e61ec364cb01434d7a"
+        },
+        {
+          "role": "test",
+          "id": "agent-host/node-veto-hook.test.mjs",
+          "digest": "fc5a3e98463eea3183d4191ef3f9cb6d"
+        }
+      ]
+    }
+  ]
+}

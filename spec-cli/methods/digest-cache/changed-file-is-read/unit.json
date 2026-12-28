@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "7348159eba3756402a3a94227cc497e5",
+      "fingerprint": "5f033c3dd0c3f90f96ff5f82f956edb0",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "crates/spec-cli/Cargo.toml",
-          "digest": "34a529195d0da4839246beb86dfe42a6"
+          "digest": "18245a6cae7a38e0e6b36318b70bfdb6"
         },
         {
           "role": "implementation",
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "crates/spec-cli/src/lib.rs",
-          "digest": "898e6231f2797c04261740a3b5acf01f"
+          "digest": "30fb9c93cab6c4c26d520a1d351b8453"
         },
         {
           "role": "implementation",
@@ -69,7 +69,7 @@
         {
           "role": "implementation",
           "id": "crates/spec-cli/src/probata_project.rs",
-          "digest": "1bed14bd7fbb7c59f0fdd1d97b5ec1c1"
+          "digest": "187944cb0688a60cd0bbfd15d56daefd"
         },
         {
           "role": "implementation",
@@ -79,7 +79,7 @@
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "8060150b6c9e942ee650ebd97e2ed5ae"
+          "digest": "83a73403e861d5dbe7c09cbb3ceb4f13"
         },
         {
           "role": "method",
@@ -94,9 +94,14 @@
         {
           "role": "test",
           "id": "crates/alondra/tests/spec_commands.rs",
-          "digest": "5d3898f9acd5599828b8e5944af714f9"
+          "digest": "fcc2f67a8ab3cc53ec5c35d4c64c3c32"
         }
       ]
+    },
+    {
+      "fingerprint": "7348159eba3756402a3a94227cc497e5",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "9f92dd0061f4a71dbcc8677e63da8d69",
@@ -405,11 +410,6 @@
     },
     {
       "fingerprint": "d3e67d560feed88aa1824d8950c3b790",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "89c684c8aa376ddb6664d4e162cbdc49",
       "verdict": "met",
       "evidence": []
     }

@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "c484ed88a3180658d7a6d36cfc30f4f8",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/client-port/src/routes.rs",
+          "digest": "0f75df101e48963fe5aa6443f247ef03"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/core/src/options.rs",
+          "digest": "f49ba0400f105698473afbb8c1063d2c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/delivery_review.rs",
+          "digest": "baf64bae3cd460584ff35bd1921d8b4a"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/domain_api.rs",
+          "digest": "eac2ada8f39ad1747f31ad709a0fece6"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-kernel-api/src/launches.rs",
+          "digest": "86189e3137184b833030e5dade7f0b8d"
+        },
+        {
+          "role": "implementation",
+          "id": "plugin/evals/research-ends-in-plan-card/graders/plan-card.md#implements: node-calls/agent-texts",
+          "digest": "edbadb429f6cc390f05dd2e789aa11b2"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "cf435e34befbfb5bd8763afdc7c4ecac"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/alondra/tests/agent_texts.rs",
+          "digest": "5aedf96d88bf662df78f407ddf68d61f"
+        }
+      ]
+    }
+  ]
+}

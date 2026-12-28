@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9a94365ebd9ed51151033484a28621da",
+      "fingerprint": "44d762ca38c25fd661b894bb9f59bbfb",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/engine-kernel-api/src/stage_packet.rs",
-          "digest": "44813602e5d0a5f034ad657998432d56"
+          "digest": "7d764f861310958afeb6ab3c1fa98283"
         },
         {
           "role": "implementation",
@@ -37,6 +37,11 @@
           "digest": "66cf2a6f3e4ba1402051151794aec36b"
         }
       ]
+    },
+    {
+      "fingerprint": "9a94365ebd9ed51151033484a28621da",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "2041987be83fea5d067a71baac768430",
@@ -345,11 +350,6 @@
     },
     {
       "fingerprint": "ad7335accd64f7bdf8ba7c46c4069385",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "0e2dd70803b29493417715569fc843ee",
       "verdict": "met",
       "evidence": []
     }

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "15269c97432a72fabdc67a5b644a3597",
+      "fingerprint": "ff1d662c200ab22edfeb5800a924dff8",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/alondra/BUILD.bazel",
-          "digest": "0fd2249bc5d8e7fa00e1b015e78d502c"
+          "digest": "bc9b9e0fe648e8259ab158c9a247f3a4"
         },
         {
           "role": "implementation",
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "crates/spec-cli/Cargo.toml",
-          "digest": "34a529195d0da4839246beb86dfe42a6"
+          "digest": "18245a6cae7a38e0e6b36318b70bfdb6"
         },
         {
           "role": "implementation",
@@ -64,7 +64,7 @@
         {
           "role": "implementation",
           "id": "crates/spec-cli/src/lib.rs",
-          "digest": "898e6231f2797c04261740a3b5acf01f"
+          "digest": "30fb9c93cab6c4c26d520a1d351b8453"
         },
         {
           "role": "implementation",
@@ -74,7 +74,7 @@
         {
           "role": "implementation",
           "id": "crates/spec-cli/src/probata_project.rs",
-          "digest": "1bed14bd7fbb7c59f0fdd1d97b5ec1c1"
+          "digest": "187944cb0688a60cd0bbfd15d56daefd"
         },
         {
           "role": "implementation",
@@ -99,9 +99,14 @@
         {
           "role": "test",
           "id": "crates/alondra/tests/spec_commands.rs",
-          "digest": "5d3898f9acd5599828b8e5944af714f9"
+          "digest": "fcc2f67a8ab3cc53ec5c35d4c64c3c32"
         }
       ]
+    },
+    {
+      "fingerprint": "15269c97432a72fabdc67a5b644a3597",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d8ee3a77ad9672cd6de50d416878f5fd",
@@ -410,11 +415,6 @@
     },
     {
       "fingerprint": "3137f98b70e0b3f03173ced4166acea3",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "54f93b4ac4e12fa490cddcc3a28c43d8",
       "verdict": "met",
       "evidence": []
     }

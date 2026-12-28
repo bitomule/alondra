@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a00230eb4f5bed3411d24ef87ff6db8e",
+      "fingerprint": "3335e31ff103c0a7cd93c2f28f3fa117",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/domain_api.rs",
-          "digest": "f003951997777d534a733a98b62fbca1"
+          "digest": "eac2ada8f39ad1747f31ad709a0fece6"
         },
         {
           "role": "meaning",
@@ -39,9 +39,14 @@
         {
           "role": "test",
           "id": "crates/alondra/tests/spec_commands.rs",
-          "digest": "5d3898f9acd5599828b8e5944af714f9"
+          "digest": "fcc2f67a8ab3cc53ec5c35d4c64c3c32"
         }
       ]
+    },
+    {
+      "fingerprint": "a00230eb4f5bed3411d24ef87ff6db8e",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "7c8ca4f8674605c15314ba90b70757bb",
@@ -350,11 +355,6 @@
     },
     {
       "fingerprint": "080a938b78969a44c0895648a43b9d1e",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "d2f67a439df8df27fc6e0ce0219ac9f2",
       "verdict": "met",
       "evidence": []
     }

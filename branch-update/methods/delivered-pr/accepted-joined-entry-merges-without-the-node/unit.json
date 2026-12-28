@@ -2,19 +2,19 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "62d0f0549a24b43d1358b09a79a61a4c",
+      "fingerprint": "d2e97c7dbe5389647ce7de1e341b4d13",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/push_gate.rs",
-          "digest": "5fda783a30e71ca5bf9a4d25ab87d493"
+          "digest": "2b5d67e014c6bf99063ec271e2fda3c2"
         },
         {
           "role": "implementation",
           "id": "crates/domain-model/src/branch_refreshes.rs",
-          "digest": "882a82b2760951f80004c295372d8723"
+          "digest": "61eb22ac838589c4c86828d08ea4c18b"
         },
         {
           "role": "implementation",
@@ -69,7 +69,7 @@
         {
           "role": "test",
           "id": "crates/scenarios/cases/an-accepted-pull-request-whose-joined-ledger-still-holds-is-merged-without-the-node/scenario.toml",
-          "digest": "6dd6ee6f3447456ef50e522cad289a5c"
+          "digest": "3b55492e2133af130a8dd6b7168ea851"
         },
         {
           "role": "test",
@@ -77,6 +77,11 @@
           "digest": "2f26c9a77618e1b2c0578e5b891d10f7"
         }
       ]
+    },
+    {
+      "fingerprint": "62d0f0549a24b43d1358b09a79a61a4c",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "1a6d3e53f4794acaa94a9070456f95f1",

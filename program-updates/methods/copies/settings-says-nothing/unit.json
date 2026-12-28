@@ -2,24 +2,19 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "003f387820363b104bac1377f2f08642",
+      "fingerprint": "17b8e3019461848545ae1b62cb15b199",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "agent-host/session.ts",
-          "digest": "d2662748747bdaff3bcfe5df79fc0547"
+          "digest": "71a4893979cdbe3b6a172d48f570b8ee"
         },
         {
           "role": "implementation",
           "id": "apple/Features/Sources/Settings/ProgramsSettingsLine.swift",
           "digest": "e4a344a5cfd80c69584dc50a17eeeceb"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/alondrad/src/preflight.rs",
-          "digest": "734d2cefabb26a5be2a6e824a558a54e"
         },
         {
           "role": "implementation",
@@ -78,18 +73,8 @@
         },
         {
           "role": "implementation",
-          "id": "crates/daemon-server/src/legacy_home.rs",
-          "digest": "ac3b172e50441499c1e94f5c43d79f82"
-        },
-        {
-          "role": "implementation",
           "id": "crates/daemon-server/src/program_updates.rs",
           "digest": "81d404977ff48fcae80189f752ba74bc"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/daemon-server/src/start_guard.rs",
-          "digest": "58a6f503276b11e2ba670a1851fd46ab"
         },
         {
           "role": "implementation",
@@ -134,7 +119,7 @@
         {
           "role": "implementation",
           "id": "crates/provider-codex/BUILD.bazel",
-          "digest": "3b8c683495ea9feb8d9429a4cb9b33ef"
+          "digest": "60f06f0969d9d32c9533cf4b0602f96d"
         },
         {
           "role": "implementation",
@@ -182,6 +167,11 @@
           "digest": "e1264f24483e41a6d58fa2353519cdfa"
         }
       ]
+    },
+    {
+      "fingerprint": "003f387820363b104bac1377f2f08642",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "53ab500f0e5f73be536257025fbe3160",
