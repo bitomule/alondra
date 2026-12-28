@@ -9,7 +9,7 @@ use alondra_domain_model::{
 use alondra_domain_model::{spec_card::SpecCard, spec_summary::SpecSummary};
 use serde_json::{Value, json};
 
-const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
+pub(super) const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
 const PARTIAL: &str = "billing/partial-refunds";
 const AT_ONCE: &str = "billing/partial-refunds/at-once";
 const DECISION: &str = "billing/never-exceeds";
@@ -78,10 +78,18 @@ pub(super) fn file(path: &str, before: Option<&str>, text: Option<&str>) -> Prob
     ProbataFile { path: path.into(), before: before.map(str::to_owned), text: text.map(str::to_owned) }
 }
 
+/// A reading that holds only `views`.
+pub(super) fn map_of_views(views: Value) -> ProbataMap {
+    ProbataMap { views, ..ProbataMap::default() }
+}
+
 fn map_of(rules: Vec<Value>) -> ProbataMap {
     ProbataMap {
         views: views(rules),
         graph: vec![],
+        events: vec![],
+        links: vec![],
+        impact: None,
         assets: vec![
             ProbataAsset { path: "specs/billing/refund-flow.mmd".into(), content: SpecContent::Text("flowchart LR\n  a --> b".into()) },
             ProbataAsset { path: "specs/billing/refund-sheet.png".into(), content: SpecContent::Mockup(image()) },
@@ -155,7 +163,7 @@ pub(super) fn view(state: &DomainState, lang: Lang, key: &str, capabilities: &st
     view
 }
 
-fn drawn(state: &DomainState, lang: Lang, key: &str) -> SpecMap {
+pub(super) fn drawn(state: &DomainState, lang: Lang, key: &str) -> SpecMap {
     the_map(&view(state, lang, key, "probata_map"))
 }
 
@@ -163,7 +171,7 @@ fn mark(map: &SpecMap, id: &str) -> (String, String) {
     node(map, id).mark.as_ref().map(|mark| (mark.symbol.clone(), mark.word.clone())).unwrap()
 }
 
-fn facts(node: &MapNode) -> Vec<(&str, &str)> {
+pub(super) fn facts(node: &MapNode) -> Vec<(&str, &str)> {
     node.blocks.iter().filter_map(|block| match block { MapBlock::Facts { items } => Some(items), _ => None }).flatten()
         .map(|fact| (fact.label.as_str(), fact.value.as_str())).collect()
 }
@@ -421,6 +429,25 @@ fn a_moved_or_renamed_probata_scenario_says_what_it_was() {
         rules[7]["was"] = was;
         let map = drawn(&planned_with(proposal(Some(map_of(rules)))), Lang::En, "card:i-1");
         assert!(facts(node(&map, &format!("scenario:{AT_ONCE}"))).contains(&("Before", value)), "{change}");
+    }
+}
+
+// spec: task-specs-screen/probata-map/moved-decision [unit]
+#[test]
+fn a_moved_probata_decision_says_where_it_was() {
+    let mut map = map_of(rules());
+    let decision = map.views["views"].as_array_mut().unwrap().iter_mut().find(|view| view["view"] == "decision").unwrap();
+    decision["change"] = "moved".into();
+    decision["was"] = json!({ "ref": "orders/never-exceeds" });
+    map.views["against"]["counts"]["decisions"] = json!({ "new": 0, "changed": 0, "moved": 1, "removed": 0, "unchanged": 0 });
+    let state = planned_with(proposal(Some(map)));
+    for (lang, word, was, counted) in [(Lang::En, "moved", ("Before", "orders/never-exceeds"), "Decisions: 1 moved"), (Lang::Es, "movida", ("Antes", "orders/never-exceeds"), "Decisiones: 1 movida")] {
+        let map = drawn(&state, lang, "card:i-1");
+        let id = format!("decision:{DECISION}");
+        assert_eq!(mark(&map, &id), ("~".into(), word.into()));
+        assert!(facts(node(&map, &id)).contains(&was));
+        assert!(node(&map, &id).blocks.iter().any(|block| matches!(block, MapBlock::Text { .. })));
+        assert!(map.summary.ends_with(counted), "{}", map.summary);
     }
 }
 
@@ -727,8 +754,12 @@ fn asking(state: &mut DomainState, card: SpecCard) {
 
 /// Task t-1 with a change to its approved specs waiting on card i-2.
 fn changing(lang: Lang) -> DomainState {
+    changing_to(whole(rules()), lang)
+}
+
+pub(super) fn changing_to(read: ProbataMap, lang: Lang) -> DomainState {
     let mut state = approved_with(Some(whole(rules())));
-    let (files, check) = proposal(Some(whole(rules())));
+    let (files, check) = proposal(Some(read));
     state.tasks.get_mut(&"t-1".into()).unwrap().specs.amended(SpecAmendment {
         id: "a1".into(), reason: "Refund in two steps".into(), state: AmendmentState::Proposed,
         files, before: check.before.clone(), check: Some(Box::new(check)), card: Some("i-2".into()), words: None, summary: Some(summary(lang)), by_user: None,

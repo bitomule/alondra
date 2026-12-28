@@ -272,6 +272,17 @@ fn mark_text(mark: &MapMark) -> String {
     format!("{} {}", mark.symbol, mark.word)
 }
 
+/// The mark in one word, for a row with no room for its counts.
+fn short_mark(mark: &MapMark) -> String {
+    let word = match mark.change {
+        SheetChange::New => tr!("new", "nuevo"),
+        SheetChange::Changed => tr!("changed", "cambiado"),
+        SheetChange::Removed => tr!("removed", "eliminado"),
+        SheetChange::Unchanged => tr!("unchanged", "sin cambios"),
+    };
+    format!("{} {word}", mark.symbol)
+}
+
 fn mark_color(mark: &MapMark) -> Color {
     match mark.change {
         SheetChange::New => Color::Green,
@@ -323,6 +334,12 @@ fn tree_line(map: &SpecMap, state: &MapState, node: &MapNode, depth: usize, sele
     while width.saturating_sub(used + width_of(&joined(&groups)) + 1) < str_width(&title) && groups.iter().any(|(priority, _)| *priority > 0) {
         let last = groups.iter().enumerate().max_by_key(|(_, (priority, _))| *priority).map(|(at, _)| at).unwrap_or(0);
         groups.remove(last);
+    }
+    if let Some(mark) = node.mark.as_ref().filter(|_| width.saturating_sub(used + width_of(&joined(&groups)) + 1) < str_width(&title)) {
+        let whole = mark_text(mark);
+        if let Some(span) = groups.iter_mut().flat_map(|(_, spans)| spans).find(|span| span.content == whole.as_str()) {
+            span.content = short_mark(mark).into();
+        }
     }
     let right = joined(&groups);
     let right_width = width_of(&right);
@@ -404,11 +421,18 @@ fn table(out: &mut Vec<Block>, rows: &[Vec<String>], depth: usize) {
     }
 }
 
+/// The widest a mark can be to go beside the title of a detail; a longer one goes under it.
+const LONG_MARK: usize = 40;
+
 /// The detail of a node as the blocks the reader's renderer draws.
 pub fn detail_blocks(node: &MapNode, graphics: bool) -> Vec<Block> {
     let mut out = vec![];
-    let right = [node.mark.as_ref().map(mark_text), node.note.clone()].into_iter().flatten().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("  ");
+    let long = node.mark.as_ref().filter(|mark| str_width(&mark.word) > LONG_MARK);
+    let right = [long.map(short_mark).or_else(|| node.mark.as_ref().map(mark_text)), node.note.clone()].into_iter().flatten().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("  ");
     out.push(Block::of_sheet(Kind::Frame { right: Some(right) }, 0, &node.title));
+    if let Some(mark) = long {
+        note(&mut out, mark_color(mark), 1, &mark_text(mark));
+    }
     if let Some(state) = &node.state {
         note(&mut out, sheet::color(state.tone), 1, &format!("{} {}", sheet::glyph(state.icon), state.text));
     }
@@ -422,10 +446,14 @@ pub fn detail_blocks(node: &MapNode, graphics: bool) -> Vec<Block> {
                 }
             }
             MapBlock::Text { text, .. } => markdown(&mut out, text, 1),
-            MapBlock::Diagram { title, code, mark } => {
+            MapBlock::Diagram { title, code, mark, origin, list } => {
                 let mark = mark.as_ref().map(|mark| format!("  {}", mark_text(mark))).unwrap_or_default();
                 note(&mut out, Color::Cyan, 1, &format!("◇ {title}{mark}"));
-                out.push(Block::of_sheet(Kind::Diagram, 1, code.trim_end()));
+                let kind = if list.is_empty() { Kind::Diagram } else { Kind::Listed(list.clone()) };
+                out.push(Block::of_sheet(kind, 1, code.trim_end()));
+                if let Some(origin) = origin {
+                    note(&mut out, DIM, 1, origin);
+                }
             }
             MapBlock::Mockup { part } if part.kind == SheetPartKind::Mockup => mockup(&mut out, part, graphics),
             MapBlock::Mockup { part } => out.extend(sheet::part_blocks(part, 1)),
@@ -836,31 +864,40 @@ impl App {
     }
 }
 
-/// An action of the whole map as it works on `node`: a large map holds the commands of the
-/// scenarios it shortened once, and they are on none of the other nodes.
-pub fn on_node(action: &alondra_view_model::Action, node: &alondra_view_model::MapNode) -> Option<alondra_view_model::Action> {
-    use alondra_view_model::{Link, LocalLink};
+/// An action of the whole map as it works on `node`: a large map holds once the commands of the
+/// nodes that do not repeat them, and each works only on those of them that admit it.
+pub fn on_node(action: &alondra_view_model::Action, map: &SpecMap, node: &MapNode) -> Option<alondra_view_model::Action> {
+    use alondra_view_model::{Link, LocalLink, SHORTENED_TITLE};
     let mut action = action.clone();
     if let Some(Link::Local { local: LocalLink::SpecEditor { path, line, .. } }) = &mut action.link
         && path.is_empty()
     {
-        let place = node.shortened.as_ref()?;
-        path.clone_from(&place.path);
+        let place = map.place(node)?;
+        *path = place.path;
         *line = place.line;
-    } else if on_selected(&action) {
+    } else if let Some(op) = shared_op(&action) {
         node.shortened.as_ref()?;
+        let adds = node.kind.admits(&op)?;
+        action.options.retain(|option| adds.contains(&option.id.as_str()));
         if let Some(confirm) = &mut action.confirm {
-            confirm.title = confirm.title.replace(alondra_view_model::SHORTENED_TITLE, &node.title);
+            confirm.title = confirm.title.replace(SHORTENED_TITLE, &node.title);
         }
+        action.description = action.description.map(|said| said.replace(SHORTENED_TITLE, &node.title));
     }
     Some(action)
 }
 
+/// The command an action does on whichever node is selected, when it is one the map holds once.
+fn shared_op(action: &alondra_view_model::Action) -> Option<String> {
+    use alondra_view_model::action_id::{ActionId, Verb};
+    let id = ActionId::parse(&action.id).ok().filter(|id| id.verb == Verb::SpecText)?;
+    let (op, target) = id.extra.as_deref()?.split_once('-')?;
+    (target == alondra_view_model::SHORTENED_TARGET).then(|| op.to_owned())
+}
+
 /// Whether an action goes to the daemon for whichever node is selected.
 pub fn on_selected(action: &alondra_view_model::Action) -> bool {
-    use alondra_view_model::action_id::{ActionId, Verb};
-    ActionId::parse(&action.id).is_ok_and(|id| id.verb == Verb::SpecText
-        && id.extra.as_deref().and_then(|extra| extra.split_once('-')).is_some_and(|(_, target)| target == alondra_view_model::SHORTENED_TARGET))
+    shared_op(action).is_some()
 }
 
 /// The action that asks for a change (`ask`) or sends the ones waiting (`send`): a map's own, or the

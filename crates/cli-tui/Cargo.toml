@@ -18,7 +18,7 @@ image.workspace = true
 libc.workspace = true
 mmdflux.workspace = true
 # implements: task-specs-screen
-probata = { git = "https://github.com/bitomule/probata", rev = "48810cd44cfd359cf470563363b5a752b319fb9f", default-features = false }
+probata = { git = "https://github.com/bitomule/probata", rev = "f325955e6b4195435b954768716d7dc0c214965a", default-features = false }
 pulldown-cmark = { version = "0.13.4", default-features = false }
 ratatui.workspace = true
 ratatui-image.workspace = true

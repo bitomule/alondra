@@ -5,7 +5,7 @@ use crate::{Link, LocalLink};
 use serde::{Deserialize, Serialize};
 
 /// The Probata a program of this version links.
-pub const PROBATA_VERSION: &str = "0.9.0";
+pub const PROBATA_VERSION: &str = "0.9.1";
 
 /// The key of the preview of the user's edit of the specs of `task`.
 pub fn preview_key(task: &str) -> String {

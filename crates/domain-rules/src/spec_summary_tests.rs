@@ -187,7 +187,25 @@ fn a_lasting_decision_reads_as_its_summary() {
     assert_eq!(labels, [(APPROVE.to_owned(), "Accept the decision".to_owned()), (REJECT.to_owned(), "Reject the decision".to_owned())]);
 }
 
+const ORIGIN: [(Lang, &str); 2] = [(Lang::En, "*The agent's explanation, not taken from the specs*"), (Lang::Es, "*Explicación del agente, no sale de las specs*")];
+
+// spec: spec-summaries/agents-words/marked [unit]
+#[test]
+fn the_card_of_a_change_and_of_a_decision_start_by_saying_whose_words_they_are() {
+    let mut s = running(false);
+    must(&mut s, node("a"), decision_proposal("refund-what-is-left", "Why", Some(summary_from(valid()))));
+    let raised = specs_of(&s).proposed_decisions[0].card.clone();
+    let decision = SpecCard::from_body(&s.interactions[&raised].body).unwrap();
+    for (lang, line) in ORIGIN {
+        let change = card_text(github_reads("en"), lang).0;
+        for body in [change.content.unwrap().body, decision.card(&s.tasks[&TaskId::from("t")], lang).content.unwrap().body] {
+            assert!(body.starts_with(&format!("{line}\n\n")) && body.matches(line).count() == 1, "{body}");
+        }
+    }
+}
+
 // spec: spec-summaries/card/old-change [unit]
+// spec: spec-summaries/agents-words/no-summary [unit]
 #[test]
 fn a_change_without_a_summary_reads_as_its_reason_and_the_titles_it_touches() {
     let (mut s, card, _) = drafted_with(crate::specs_tests::plain_summary());
@@ -203,6 +221,7 @@ fn a_change_without_a_summary_reads_as_its_reason_and_the_titles_it_touches() {
     let shown = SpecCard::from_body(&s.interactions[&card].body).unwrap().card(&s.tasks[&TaskId::from("t")], Lang::En);
     let body = shown.content.unwrap().body;
     assert!(body.contains("**Why**\n\nThe scenario misses the retry"), "{body}");
+    assert!(ORIGIN.iter().all(|(_, line)| !body.contains(line)), "{body}");
     assert!(body.contains("Changes the specs “Polling” and “Pull request reads”"), "{body}");
     assert!(!body.contains("specs/billing") && !body.contains(".feature"), "{body}");
 }

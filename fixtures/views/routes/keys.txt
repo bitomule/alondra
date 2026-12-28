@@ -15,6 +15,7 @@ search?q=crash
 machine
 mcp_servers
 model_prices
+programs
 accounts
 metrics?period=7d&compare=previous
 metrics?period=30d&compare=previous&project=alondra
@@ -32,3 +33,9 @@ task_selection:t-1
 task_specs:t-1
 task_specs:t-1:scenario:0123456789ab
 delivery_spec:i-3:task-flow.stalls
+delivery_spec:card:i-1:part-2
+delivery_spec:card:github.com/ana/shop#12:part-2
+delivery_spec:document:i-1.report:part-2
+delivery_spec:delivery_spec:i-3:task-flow.stalls:part-2
+delivery_spec:task_specs:t-1:part-2
+delivery_spec:task_specs:t-1:card:i-1:part-2

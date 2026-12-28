@@ -51,7 +51,7 @@ TEST_COMPILE_DATA = [
     "//crates/alondrad:Info.plist",
 ]
 
-TEST_SRCS = glob(["src/**/*.rs"]) + ["//crates:test_support.rs", "//crates/daemon-engine:fixtures", "//crates/engine-sdk:fixtures"]
+TEST_SRCS = glob(["src/**/*.rs"]) + ["//crates:test_support.rs", "//crates:finished_history.rs", "//crates/daemon-engine:fixtures", "//crates/engine-sdk:fixtures"]
 
 # What every test target links besides the crate's own dependencies.
 TEST_DEPS = all_crate_deps(normal = True, normal_dev = True) + WORKSPACE_DEPS + [
@@ -64,6 +64,7 @@ TEST_DEPS = all_crate_deps(normal = True, normal_dev = True) + WORKSPACE_DEPS + 
     "//crates/engine-kernel-api:engine_kernel_api",
     "//crates/engine-admission:engine_admission",
     "//crates/engine-github:engine_github",
+    "//crates/github-gh:github_gh",
     "//crates/engine-live:engine_live",
     "//crates/engine-mcp:engine_mcp",
     "//crates/engine-orchestrator:engine_orchestrator",

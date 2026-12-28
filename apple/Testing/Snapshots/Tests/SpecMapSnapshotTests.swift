@@ -18,13 +18,13 @@ final class SpecMapSnapshotTests: XCTestCase {
         for url in SpecMapMac.mockups {
             if let attachment = URL(string: url).flatMap(StoredImage.attachment) { _ = try await SpecMapScreens.files.fetch(attachment) }
         }
-        await draw(SpecMapMac.diagram)
+        await draw(try SpecMapMac.diagrams())
     }
 
-    private func draw(_ diagram: String) async {
+    private func draw(_ diagrams: Set<String>) async {
         let size = UIFontMetrics(forTextStyle: .subheadline)
             .scaledValue(for: 14, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)).rounded()
-        _ = await MermaidRenderCache.shared.rendering(.init(source: diagram, size: size))
+        for diagram in diagrams { _ = await MermaidRenderCache.shared.rendering(.init(source: diagram, size: size)) }
     }
 
     private func assertSpecs<Content: View>(height: CGFloat = 852, testName: String = #function, line: UInt = #line, @ViewBuilder _ content: () -> Content) {
@@ -89,9 +89,9 @@ final class SpecMapSnapshotTests: XCTestCase {
         let environment = ProcessInfo.processInfo.environment
         guard environment["CARD_GALLERY"] == "1" else { throw XCTSkip("writes the gallery: CARD_GALLERY=1") }
         let outputs = try XCTUnwrap(environment["TEST_UNDECLARED_OUTPUTS_DIR"])
+        await draw(try SpecMapMac.diagrams(invented: true))
         for language in [SnapshotLanguage.english, .spanish] {
             let spanish = language == .spanish
-            await draw(SpecMapGallery.diagram(spanish: spanish))
             for (index, scene) in SpecMapGallery.scenes.enumerated() {
                 let content = try gallery(scene, spanish: spanish)
                 for variant in [SnapshotVariant.light, .dark] {

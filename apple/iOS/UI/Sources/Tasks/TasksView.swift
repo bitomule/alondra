@@ -12,12 +12,22 @@ public struct TasksView: View {
     @Environment(\.connectionState) private var connection
     @Environment(\.savedSince) private var savedSince
 
-    public init(store: StoreOf<TasksFeature>) { self.store = store }
+    private let openSettings: () -> Void
+
+    public init(store: StoreOf<TasksFeature>, openSettings: @escaping () -> Void = {}) {
+        self.store = store
+        self.openSettings = openSettings
+    }
 
     public var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 header
+                if let line = store.screen.document?.status.programs {
+                    ProgramsSettingsLine(line: line, open: openSettings)
+                        .padding(.horizontal, 20)
+                        .padding(.top, 12)
+                }
                 content
             }
             .padding(.bottom, 24)

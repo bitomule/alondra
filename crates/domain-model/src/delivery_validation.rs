@@ -733,13 +733,14 @@ impl DomainState {
             if !reading.owed.is_empty() || !reading.problems.is_empty() {
                 return DeliveryCheck::Listed { commit: reading.commit.clone(), items: reading.owed.clone(), problems: reading.problems.clone() };
             }
-            if validator && let Some(round) = task.validation.current() {
-                if reading.since.as_deref() != Some(round.implemented.as_str()) {
+            if validator {
+                let handed = self.round_handing_over(task, &reading.commit).map(|round| &round.implemented);
+                if reading.since.as_ref() != handed {
                     return DeliveryCheck::Unread(vec![reading.commit.clone()]);
                 }
                 let already_merged = self.task_prs(task).any(|pr| pr.state == PrState::Merged);
-                if !reading.changed.is_empty() && !already_merged {
-                    return DeliveryCheck::ChangedAfterValidation { since: round.implemented.clone(), paths: reading.changed.clone() };
+                if let Some(since) = handed.filter(|_| !reading.changed.is_empty() && !already_merged) {
+                    return DeliveryCheck::ChangedAfterValidation { since: since.clone(), paths: reading.changed.clone() };
                 }
             }
         }
@@ -796,6 +797,7 @@ impl DomainState {
         use crate::validation::ValidationRound;
         use crate::{HandoverCause, LifecycleRecord, OpenPrPending, StageHandover};
         let handover = |to: ExecutionRole, cause: HandoverCause| StageHandover { to, cause, transition: None, attempts: 0, refused: false };
+        let pr = check.to_validate().and_then(|(commit, _)| self.open_pr_at(&self.tasks[task_id], &commit)).map(|pr| pr.id.clone());
         let task = self.tasks.get_mut(task_id).expect("the delivering task exists");
         task.open_pr = None;
         let next = match &check {
@@ -821,7 +823,7 @@ impl DomainState {
                 let (commit, items) = check.to_validate().expect("listed");
                 let number = task.validation.rounds.last().map_or(1, |round| round.number + 1);
                 task.validation.push_round(ValidationRound {
-                    number, head: commit.clone(), implemented: commit,
+                    number, head: commit.clone(), implemented: commit, pr,
                     items: task.validation.listed(&items),
                     scope: vec![], state: RoundState::Requested, generation: None, findings: None, retried: false, returned: false,
                 });
@@ -857,6 +859,44 @@ impl DomainState {
 }
 
 impl DomainState {
+    /// The open pull request of `task` at `commit`.
+    pub fn open_pr_at(&self, task: &Task, commit: &str) -> Option<&crate::PullRequest> {
+        self.open_prs(task).find(|pr| pr.head == commit)
+    }
+
+    /// The open pull request of `task` its agent names as `owner/repo#number`.
+    pub fn open_pr_named(&self, task: &Task, named: &str) -> Result<&crate::PullRequest, DomainError> {
+        let wanted = crate::WaitTarget::parse(named);
+        self.open_prs(task)
+            .find(|pr| wanted == crate::WaitTarget::PullRequest { repository: crate::normalize_pr_repository(&pr.repository), number: pr.number })
+            .ok_or_else(|| {
+                let open: Vec<String> = self.open_prs(task).map(|pr| format!("{}#{}", pr.repository, pr.number)).collect();
+                let open = if open.is_empty() { "it has none".to_owned() } else { open.join(", ") };
+                DomainError::new("pr_not_open", format!(
+                    "No round of validation opened: {named} is not an open pull request of this task ({open}). Name one as owner/repo#number; \
+                     one you just opened is the task's once you register it with register_pr."))
+            })
+    }
+
+    /// The pull request `round` of `task` validates: the one it names or, for a round that names
+    /// none, the open one at its commit.
+    pub fn pr_of_round<'a>(&'a self, task: &Task, round: &'a ValidationRound) -> Option<&'a crate::PrId> {
+        round.pr.as_ref().or_else(|| self.open_pr_at(task, &round.head).or_else(|| self.open_pr_at(task, &round.implemented)).map(|pr| &pr.id))
+    }
+
+    /// The round that handed `commit` over: the last one of the pull request at it, or the last
+    /// one of the task when that one is of no known pull request. A pull request that had no round
+    /// was handed over by none when the task's own agent validates its work; in a task in stages it
+    /// is compared with the last round, so a validator's own changes never go out unseen.
+    pub fn round_handing_over<'a>(&'a self, task: &'a Task, commit: &str) -> Option<&'a ValidationRound> {
+        let last = task.validation.current()?;
+        let (Some(pr), Some(validated)) = (self.open_pr_at(task, commit), self.pr_of_round(task, last)) else { return Some(last) };
+        if *validated == pr.id {
+            return Some(last);
+        }
+        task.validation.rounds.iter().rev().find(|round| self.pr_of_round(task, round) == Some(&pr.id)).or(task.stages.staged.then_some(last))
+    }
+
     /// Whether `reading` still speaks of `pr`: read against its base, or against the branch of the
     /// pull request below, which has since merged into that base.
     pub fn read_against_its_base(&self, reading: &CommitReading, pr: &crate::PullRequest) -> bool {

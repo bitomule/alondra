@@ -9,12 +9,15 @@ use alondra_view_model::spec_editor::preview_key;
 use serde_json::json;
 
 const REFUNDS: &str = "specs/billing/refunds.feature";
+const ORDER: &str = "specs/billing/order.toml";
 const EDITOR: &str = "probata_map,spec_editor";
 const PLAIN: &str = "probata_map";
 
 /// The map of the fixtures with the files each thing comes from.
 fn read_map() -> ProbataMap {
     let mut read = map();
+    read.views["views"].as_array_mut().unwrap().push(json!({ "view": "state-machine", "ref": "billing/Order", "id": "Order", "component": "billing", "change": "unchanged", "states": [], "edges": [],
+        "source": { "file": ORDER, "line": 4 } }));
     let sources = [("billing/refunds", REFUNDS, 3), ("billing/refunds/full", REFUNDS, 12), ("billing/never-exceeds", "specs/billing/adr/never-exceeds.md", 1)];
     let views = read.views["views"].as_array_mut().unwrap();
     views.push(json!({ "view": "decision", "ref": "billing/hold-payment", "component": "billing", "id": "hold-payment", "status": "accepted",
@@ -120,6 +123,7 @@ fn every_node_with_a_file_opens_the_editor_at_its_line() {
     assert_eq!(opens(&map, "scenario:billing/refunds/full"), (REFUNDS.into(), 12));
     assert_eq!(opens(&map, "spec:billing/refunds"), (REFUNDS.into(), 3));
     assert_eq!(opens(&map, "component:billing"), ("specs/billing/partial-refunds.feature".into(), 1));
+    assert_eq!(opens(&map, "machine:billing/Order"), (ORDER.into(), 4));
     assert_eq!(opens(&map, "decision:billing/never-exceeds"), ("specs/billing/adr/never-exceeds.md".into(), 1));
     assert_eq!(opens(&map, "file:specs/probata.toml"), ("specs/probata.toml".into(), 1));
     assert_eq!(opens(&map, "component:ledger"), ("specs/ledger/entries.feature".into(), 1));
@@ -264,7 +268,7 @@ fn building() -> DomainState {
 fn validating() -> DomainState {
     let mut state = building();
     state.tasks.get_mut(&"t-1".into()).unwrap().validation.rounds.push(alondra_domain_model::ValidationRound {
-        number: 1, head: "head".into(), implemented: "head".into(), items: Default::default(), scope: vec![],
+        number: 1, pr: None, head: "head".into(), implemented: "head".into(), items: Default::default(), scope: vec![],
         state: alondra_domain_model::RoundState::Validating, generation: Some(1), findings: None, retried: false, returned: false,
     });
     state

@@ -483,7 +483,7 @@ impl PreparedCommand {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LaunchRefusal {
     StartupDataEmpty,
-    /// The startup data exceeds the 64 KiB the daemon and the host accept.
+    /// The startup data exceeds the 256 KiB the daemon and the host accept.
     StartupDataTooLarge,
 }
 impl LaunchRefusal {
@@ -501,7 +501,7 @@ impl std::fmt::Display for LaunchRefusal {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(match self {
             Self::StartupDataEmpty => "its startup data is empty",
-            Self::StartupDataTooLarge => "its startup data exceeds 64 KiB",
+            Self::StartupDataTooLarge => "its startup data exceeds 256 KiB",
         })
     }
 }

@@ -205,6 +205,10 @@ pub struct Status {
     /// when, never a card.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub github_limit: Option<Notice>,
+    /// Present while a program of this Mac can be updated: the quiet line of the terminal's header
+    /// and of the "Settings" row, never a card.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub programs: Option<Notice>,
 }
 /// Claude usage has run out: no account of this Mac can work until `until`. `scope` says what
 /// `macs_exhausted` of `macs_total` covers:

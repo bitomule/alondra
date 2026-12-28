@@ -88,6 +88,9 @@ pub struct Seams {
     pub own_cli: Option<std::path::PathBuf>,
     /// The home of the user whose projects the daemon sweeps for open pull requests.
     pub user_home: std::path::PathBuf,
+    /// The folder of Claude's own the orchestrator reads its plugins from, when the daemon runs it
+    /// without waking anything else by itself.
+    pub orchestrator: Option<std::path::PathBuf>,
     /// The socket the daemon serves on, bound by whoever picked the port: nothing else can take
     /// the port between picking it and serving on it. The daemon serves on a clone of it.
     pub listener: Option<std::net::TcpListener>,
@@ -106,6 +109,7 @@ impl Seams {
             world: World::Real,
             own_cli: alondra_host::brew::own_cli(),
             user_home: options::user_home(),
+            orchestrator: None,
             listener: None,
         }
     }
@@ -396,8 +400,15 @@ pub(crate) async fn assemble_with(
     tasks.spawn(retention::run(domain.clone()));
     let gate = tasks.spawn(admission::run(domain.clone(), config.home.clone()));
     alondra_daemon_engine::domain_holds::release_orphans(&*domain)?;
-    if real && accounts::config(&config.home).is_ok_and(|accounts| accounts.connected_providers().contains(&alondra_core::accounts::Provider::Claude)) {
-        tasks.spawn(claude_check::run(alondra_system::plugins::node()));
+    if real {
+        let programs = program_updates::Programs::open(config.home.clone(), Arc::new(alondra_host::program_update::ProcessHost { environment: None }),
+            Arc::new(program_updates::Web), Arc::new(crate::program_machinery::Engine { domain: domain.clone(), client: Arc::downgrade(&client) }),
+            Box::new(alondra_core::model_catalog::current));
+        client.use_programs(programs.clone());
+        tasks.spawn(programs.clone().run(domain.subscribe()));
+        if accounts::config(&config.home).is_ok_and(|accounts| accounts.connected_providers().contains(&alondra_core::accounts::Provider::Claude)) {
+            tasks.spawn(claude_check::run(alondra_system::plugins::node(), config.home.clone(), programs));
+        }
     }
     tasks.spawn(account_move::run(state_domain.clone()));
     tasks.spawn(provider_transition::run(state_domain.clone()));
@@ -442,11 +453,11 @@ pub(crate) async fn assemble_with(
     client.use_pr_merger(seams.github.merger.clone());
     let observed_client = client.clone();
     tasks.spawn(client.run(seams.github.view.clone()));
-    let orchestrator = config.wake.then(|| {
+    let orchestrator = seams.orchestrator.clone().or_else(|| config.wake.then(watcher::claude_home)).map(|claude_home| {
         tasks.spawn(domain_orchestrator::run(
             state_domain,
             config.home.clone(),
-            watcher::claude_home(),
+            claude_home,
         ))
     });
     let kept = service.clone();

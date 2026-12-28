@@ -91,6 +91,7 @@ fn rows(c: &Connection, table: &str, bools: &[&str], jsons: &[&str]) -> Result<V
     rows_where(c, table, bools, jsons, None, None)
 }
 const OF_TASK: &str = "interaction_id IN (SELECT id FROM interactions WHERE scope_kind='task' AND task_id=?1)";
+const OF_REQUEST: &str = "interaction_id IN (SELECT id FROM interactions WHERE scope_kind='orchestrator' AND request_id=?1)";
 fn rows_where(c: &Connection, table: &str, bools: &[&str], jsons: &[&str], condition: Option<&str>, parameter: Option<&str>) -> Result<Vec<Value>> {
     if condition.is_none() {
         SCANS.with(|scans| scans.set(scans.get() + 1));
@@ -1323,16 +1324,46 @@ pub(super) fn load(c: &Connection) -> Result<DomainState> {
 }
 /// The domain's rows as its tables keep them, without the journal: what a migration reads to
 /// write the journal of tasks that have none.
-/// The cards the store keeps: all of them, or those of one task.
-pub(super) fn load_cards(c: &Connection, task: Option<&str>) -> Result<PersistentMap<InteractionId, Interaction>> {
+/// Which cards to read: all of them, those of one task, or those the orchestrator sent about one
+/// request.
+#[derive(Clone, Copy)]
+pub(super) enum CardsOf<'a> {
+    All,
+    Task(&'a str),
+    Request(&'a str),
+}
+impl<'a> CardsOf<'a> {
+    fn cards(self) -> Option<&'static str> {
+        match self {
+            Self::All => None,
+            Self::Task(_) => Some("scope_kind='task' AND task_id=?1"),
+            Self::Request(_) => Some("scope_kind='orchestrator' AND request_id=?1"),
+        }
+    }
+    fn rows(self) -> Option<&'static str> {
+        match self {
+            Self::All => None,
+            Self::Task(_) => Some(OF_TASK),
+            Self::Request(_) => Some(OF_REQUEST),
+        }
+    }
+    fn id(self) -> Option<&'a str> {
+        match self {
+            Self::All => None,
+            Self::Task(id) | Self::Request(id) => Some(id),
+        }
+    }
+}
+/// The cards the store keeps, as `of` says.
+pub(super) fn load_cards(c: &Connection, of: CardsOf<'_>) -> Result<PersistentMap<InteractionId, Interaction>> {
     let mut cards = PersistentMap::new();
     for mut row in rows_where(
         c,
         "interactions",
         &["blocking", "is_final", "acceptance_valid", "withdrawn", "shortened"],
         &["options", "answer", "card", "clarification", "system_card"],
-        task.map(|_| "scope_kind='task' AND task_id=?1"),
-        task,
+        of.cards(),
+        of.id(),
     )? {
         let kind = take(&mut row, "scope_kind");
         let task = take(&mut row, "task_id");
@@ -1380,7 +1411,7 @@ pub(super) fn load_cards(c: &Connection, task: Option<&str>) -> Result<Persisten
         let x: Interaction = decode(row)?;
         cards.insert(x.id.clone(), x);
     }
-    for row in rows_where(c, "interaction_reads", &[], &[], task.map(|_| OF_TASK), task)? {
+    for row in rows_where(c, "interaction_reads", &[], &[], of.rows(), of.id())? {
         let i = cards
             .get_mut(&InteractionId::from(s(&row["interaction_id"])?))
             .context("read interaction missing")?;
@@ -1390,7 +1421,7 @@ pub(super) fn load_cards(c: &Connection, task: Option<&str>) -> Result<Persisten
             anyhow::bail!("read on non-information");
         }
     }
-    for row in rows_where(c, "interaction_subjects", &[], &[], task.map(|_| OF_TASK), task)? {
+    for row in rows_where(c, "interaction_subjects", &[], &[], of.rows(), of.id())? {
         let subject = if !row["pr_id"].is_null() {
             json!({"kind":"pull_request","pr_id":row["pr_id"]})
         } else {
@@ -1401,7 +1432,7 @@ pub(super) fn load_cards(c: &Connection, task: Option<&str>) -> Result<Persisten
             .context("subject interaction missing")?
             .subject = Some(decode(subject)?);
     }
-    for mut row in rows_where(c, "delivery_targets", &[], &[], task.map(|_| OF_TASK), task)? {
+    for mut row in rows_where(c, "delivery_targets", &[], &[], of.rows(), of.id())? {
         let id = take(&mut row, "interaction_id");
         let target: DeliveryTarget = decode(row)?;
         let i = cards
@@ -1413,7 +1444,7 @@ pub(super) fn load_cards(c: &Connection, task: Option<&str>) -> Result<Persisten
             anyhow::bail!("target on non-delivery");
         }
     }
-    for mut row in rows_where(c, "delivery_feedback", &[], &["merge_failure", "target"], task.map(|_| OF_TASK), task)? {
+    for mut row in rows_where(c, "delivery_feedback", &[], &["merge_failure", "target"], of.rows(), of.id())? {
         let id = take(&mut row, "interaction_id");
         if row.get("target").is_some_and(Value::is_null) {
             row.as_object_mut().context("feedback must be an object")?.remove("target");
@@ -1428,7 +1459,7 @@ pub(super) fn load_cards(c: &Connection, task: Option<&str>) -> Result<Persisten
             anyhow::bail!("feedback on non-delivery");
         }
     }
-    for row in rows_where(c, "interaction_attachments", &[], &[], task.map(|_| OF_TASK), task)? {
+    for row in rows_where(c, "interaction_attachments", &[], &[], of.rows(), of.id())? {
         let id = InteractionId::from(s(&row["interaction_id"])?);
         let attachment: AttachmentRef = decode(serde_json::json!({
             "id": row["id"], "name": row["name"], "content_digest": row["content_digest"],
@@ -1591,7 +1622,7 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
             .context("review PR missing")?
             .review = Some(PullRequestReview { decisions: vec![] });
     }
-    state.interactions = load_cards(c, None)?;
+    state.interactions = load_cards(c, CardsOf::All)?;
     for row in rows(c, "document_reviews", &[], &[])? {
         state.document_reviews.push(DocumentReview {
             task_id: decode(row["task_id"].clone())?,
@@ -2038,10 +2069,30 @@ pub(super) fn add_running_reason_columns(tx: &rusqlite::Transaction<'_>) -> rusq
         return Ok(());
     }
     tx.execute_batch("ALTER TABLE tasks ADD COLUMN running_reason TEXT CHECK(running_reason IN('working','commands','disk','memory','turn','usage','provider_api','tasks','alondra_step','paused'));
-        ALTER TABLE tasks ADD COLUMN turn_held TEXT CHECK(turn_held IN('slot','memory','disk'));
-        CREATE TRIGGER running_task_reason_insert BEFORE INSERT ON tasks WHEN NEW.state='running' AND NEW.running_reason IS NULL BEGIN SELECT RAISE(ABORT,'a running task has no reason'); END;
-        CREATE TRIGGER running_task_reason_update BEFORE UPDATE OF state,running_reason ON tasks WHEN NEW.state='running' AND NEW.running_reason IS NULL BEGIN SELECT RAISE(ABORT,'a running task has no reason'); END;")
+        ALTER TABLE tasks ADD COLUMN turn_held TEXT CHECK(turn_held IN('slot','memory','disk'));")?;
+    tx.execute_batch(RUNNING_REASON_TRIGGERS)
 }
+/// Widens the lists the columns of `add_running_reason_columns` accept with `update`: a column's
+/// check cannot change, so each is replaced by one that holds the same values.
+pub(super) fn allow_update_reason(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
+    let table: String = tx.query_row("SELECT sql FROM sqlite_schema WHERE type='table' AND name='tasks'", [], |row| row.get(0))?;
+    if table.contains("'update'") {
+        return Ok(());
+    }
+    tx.execute_batch("DROP TRIGGER running_task_reason_insert;
+        DROP TRIGGER running_task_reason_update;
+        ALTER TABLE tasks RENAME COLUMN running_reason TO running_reason_previous;
+        ALTER TABLE tasks ADD COLUMN running_reason TEXT CHECK(running_reason IN('working','commands','disk','memory','turn','update','usage','provider_api','tasks','alondra_step','paused'));
+        UPDATE tasks SET running_reason=running_reason_previous;
+        ALTER TABLE tasks DROP COLUMN running_reason_previous;
+        ALTER TABLE tasks RENAME COLUMN turn_held TO turn_held_previous;
+        ALTER TABLE tasks ADD COLUMN turn_held TEXT CHECK(turn_held IN('slot','memory','disk','update'));
+        UPDATE tasks SET turn_held=turn_held_previous;
+        ALTER TABLE tasks DROP COLUMN turn_held_previous;")?;
+    tx.execute_batch(RUNNING_REASON_TRIGGERS)
+}
+const RUNNING_REASON_TRIGGERS: &str = "CREATE TRIGGER running_task_reason_insert BEFORE INSERT ON tasks WHEN NEW.state='running' AND NEW.running_reason IS NULL BEGIN SELECT RAISE(ABORT,'a running task has no reason'); END;
+        CREATE TRIGGER running_task_reason_update BEFORE UPDATE OF state,running_reason ON tasks WHEN NEW.state='running' AND NEW.running_reason IS NULL BEGIN SELECT RAISE(ABORT,'a running task has no reason'); END;";
 #[cfg(test)]
 mod running_reason_column_tests {
     #[test]
@@ -2059,6 +2110,25 @@ mod running_reason_column_tests {
         assert!(insert("new", "running", Some("disk")).is_ok());
         assert!(insert("waiting", "not_started", None).is_ok());
         assert!(conn.execute("UPDATE tasks SET running_reason=NULL WHERE id='new'", []).is_err());
+    }
+
+    #[test]
+    fn a_stored_task_keeps_its_reason_and_may_then_wait_for_an_update() {
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE tasks(id TEXT PRIMARY KEY, state TEXT NOT NULL);").unwrap();
+        let tx = conn.transaction().unwrap();
+        super::add_running_reason_columns(&tx).unwrap();
+        tx.execute("INSERT INTO tasks(id,state,running_reason,turn_held) VALUES('old','running','disk','disk')", []).unwrap();
+        for _again in 0..2 {
+            super::allow_update_reason(&tx).unwrap();
+        }
+        tx.commit().unwrap();
+        let stored = |id: &str| conn.query_row("SELECT running_reason,turn_held FROM tasks WHERE id=?1", [id],
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))).unwrap();
+        assert_eq!(stored("old"), ("disk".into(), "disk".into()));
+        conn.execute("UPDATE tasks SET running_reason='update', turn_held='update' WHERE id='old'", []).unwrap();
+        assert_eq!(stored("old"), ("update".into(), "update".into()));
+        assert!(conn.execute("INSERT INTO tasks(id,state) VALUES('new','running')", []).is_err());
     }
 }
 

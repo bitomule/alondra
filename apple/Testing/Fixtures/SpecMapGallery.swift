@@ -41,8 +41,6 @@ enum SpecMapGallery {
         return try ContractCodec.decode(ViewDocument.self, from: JSONSerialization.data(withJSONObject: told))
     }
 
-    static func diagram(spanish: Bool) -> String { say(SpecMapMac.diagram, spanish: spanish) }
-
     /// The view with every text a person reads told in the invented shop's words.
     static func tell(_ value: Any, spanish: Bool) -> Any {
         if let object = value as? [String: Any] {

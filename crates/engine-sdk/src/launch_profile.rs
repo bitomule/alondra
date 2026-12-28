@@ -104,7 +104,7 @@ pub(crate) fn worker_profile(plugin: &std::path::Path, options: &LaunchOptions, 
 /// The node's instructions, which Codex and Antigravity take as text: Claude loads them as a skill of the plugin.
 fn node_instructions(plugin: &std::path::Path, provider: &str) -> Result<String, Failed> {
     let instructions = std::fs::read_to_string(plugin.join("skills/alondra/SKILL.md")).map_err(|_| Failed::new(format!("Alondra's {provider} node mission is missing; run alondra doctor --fix before starting this task")))?;
-    if instructions.trim().is_empty() || instructions.len() > 128 * 1024 { return Err(Failed::new(format!("Alondra's {provider} node mission is empty or too large; run alondra doctor --fix"))); }
+    if instructions.trim().is_empty() || instructions.len() > alondra_foundation::HOST_STARTUP_DATA_LIMIT / 2 { return Err(Failed::new(format!("Alondra's {provider} node mission is empty or too large; run alondra doctor --fix"))); }
     Ok(instructions)
 }
 
@@ -179,4 +179,31 @@ pub(crate) fn node_environment(home: &std::path::Path, agent: &AgentId, capabili
         }
     }
     environment
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // spec: session-recovery/refused-launch/the-node-guide-fits [unit]
+    #[test]
+    fn the_shipped_node_guide_leaves_half_of_the_startup_data_free() {
+        let plugin = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(plugin.path().join("skills/alondra")).unwrap();
+        std::fs::write(plugin.path().join("skills/alondra/SKILL.md"), include_str!("../../../plugin/skills/alondra/SKILL.md")).unwrap();
+        for provider in [Provider::Codex, Provider::Antigravity] {
+            let options = LaunchOptions { provider, ..LaunchOptions::default() };
+            let profile = worker_profile(plugin.path(), &options, "/Users/ana/worktree").unwrap();
+            let bytes = serde_json::to_vec(&profile).unwrap().len();
+            assert!(bytes <= alondra_foundation::HOST_STARTUP_DATA_LIMIT / 2, "{provider:?}: the guide and its settings weigh {bytes} bytes");
+        }
+    }
+
+    // spec: session-recovery/refused-launch/the-host-reads-up-to-the-limit [unit]
+    #[test]
+    fn the_host_reads_as_much_startup_data_as_the_daemon_writes() {
+        let reader = include_str!("../../../agent-host/bootstrap.ts");
+        let limit = format!("stat.size > {})", alondra_foundation::HOST_STARTUP_DATA_LIMIT);
+        assert!(reader.contains(&limit), "agent-host/bootstrap.ts does not refuse with `{limit}`");
+    }
 }

@@ -1049,7 +1049,10 @@ fn content_row(item: &InboxItem, interaction: Option<&Interaction>, context: &Re
     let attachments = interaction.attachments.len();
     let pr = card_pr(item, interaction, domain);
     let live = pr.and_then(|pr| context.live.pull_requests.iter().find(|detail| detail.id == pr.id.0));
-    let shown = front_content(interaction);
+    let shown = match start_problem_card(interaction, domain, lang).and_then(|card| card.content) {
+        Some(own) => Some(std::borrow::Cow::Owned(own)),
+        None => front_content(interaction),
+    };
     let (kind, summary_text, others) = match shown.as_deref() {
         Some(content) => {
             let worded = spec_change_card(interaction, domain, lang).and_then(|card| card.content).and_then(|own| own.summary).or_else(|| content.summary.clone());
@@ -1642,8 +1645,8 @@ fn unretryable_text(interaction: &Interaction, domain: &DomainState, lang: Lang)
             let need = t!(lang, "It does not start even in a new session", "No arranca ni en una sesión nueva").into();
             let mut why = match cause {
                 alondra_domain_model::RefusedLaunchCause::StartupDataTooLarge => t!(lang,
-                    "The data it starts with is over the 64 KB limit, and starting a new session did not fix it.",
-                    "Los datos con los que arranca superan el límite de 64 KB, y empezar una sesión nueva no lo arregló."),
+                    "The data it starts with is over the 256 KB limit, and starting a new session did not fix it.",
+                    "Los datos con los que arranca superan el límite de 256 KB, y empezar una sesión nueva no lo arregló."),
                 alondra_domain_model::RefusedLaunchCause::StartupDataEmpty => t!(lang,
                     "The data it starts with is empty, and starting a new session did not fix it.",
                     "Los datos con los que arranca están vacíos, y empezar una sesión nueva no lo arregló."),

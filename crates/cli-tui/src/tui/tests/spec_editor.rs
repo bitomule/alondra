@@ -648,10 +648,11 @@ fn the_editor_says_that_the_original_changed_and_still_writes() {
 // spec: task-specs-screen/spec-editor/another-probata [unit]
 #[test]
 fn with_another_version_of_probata_the_editor_only_writes_and_colours() {
-    for daemon in [PROBATA_VERSION, "0.9.1"] {
-        let same = daemon == PROBATA_VERSION;
+    for daemon in ["0.9.0", "0.9.1"] {
+        let same = daemon == "0.9.0";
         let mut app = opened(Lang::Es);
         app.open_spec_editor("t-1", REFUNDS, 10, false);
+        app.spec.editor.as_mut().expect("the editor opens").own_probata = "0.9.0";
         let mut files = project();
         files[0].text = REFUNDS_TEXT.replace("    Then only one is paid\n", "");
         let mut answer = part(0, 1, files);
@@ -663,7 +664,7 @@ fn with_another_version_of_probata_the_editor_only_writes_and_colours() {
         assert_eq!(!offered(&app).is_empty(), same, "{daemon}");
         assert_eq!(!problems(&app).is_empty(), same, "{daemon}");
         let screen = rendered(&mut app, 160, 45);
-        let notice = format!("Esta terminal lleva otra versión de Probata ({PROBATA_VERSION}; Alondra, {daemon}): los errores se verán en la vista previa");
+        let notice = format!("Esta terminal lleva otra versión de Probata (0.9.0; Alondra, {daemon}): los errores se verán en la vista previa");
         assert_eq!(screen.contains(&notice), !same, "{screen}");
     }
 }
@@ -788,64 +789,124 @@ fn applying_or_discarding_leaves_the_preview() {
     }
 }
 
-/// A shortened map in Spanish: its moved scenario holds no action, the map holds them once.
-fn shortened_map() -> App {
+const PARTIAL: &str = "spec:billing.partial";
+const TWO: &str = "scenario:billing.partial/two";
+const KEPT: &str = "decision:keep-ledger";
+const LEDGER: &str = "component:ledger";
+const EDITS: [&str; 5] = ["Editar", "Añadir", "Renombrar", "Sustituir", "Quitar"];
+
+/// A shortened map in Spanish: what stays the same and the files hold no action, the map holds
+/// them once. It opens on `selected`.
+fn shortened_on(selected: &str) -> App {
     let mut map = plan_map(Lang::Es);
-    let moved = map["nodes"].as_array_mut().unwrap().iter_mut().find(|node| node["id"] == "scenario:billing.partial/two").unwrap();
-    moved["actions"] = json!([]);
-    moved["blocks"] = json!([]);
-    moved["shortened"] = json!([REFUNDS, 6]);
+    let file = format!("file:{REFUNDS}");
+    for node in map["nodes"].as_array_mut().unwrap() {
+        if node["kind"] == "file" {
+            node["id"] = json!(file);
+            node["title"] = json!(REFUNDS);
+        }
+        node["open"] = json!(true);
+        let place = match node["id"].as_str().unwrap() {
+            PARTIAL => json!([REFUNDS, 2]),
+            TWO => json!(["", 6]),
+            KEPT => json!([DECISION, 1]),
+            LEDGER => json!([RECEIPTS, 1]),
+            id if id == file => json!([REFUNDS, 1]),
+            _ => continue,
+        };
+        node["actions"] = json!([]);
+        node["blocks"] = json!([]);
+        node["shortened"] = place;
+    }
+    map["selected"] = json!(selected);
+    let title = json!({"kind": "text", "placeholder": "Título", "required": true, "multiline": false, "secret": false});
     let mut edit = action("", "Editar", "e");
     edit["link"] = json!({"kind": "local", "local": {"kind": "spec_editor", "task": "t-1", "path": "", "line": 0}});
+    let mut add = action("spec_text:t-1@1~add-shortened", "Añadir", "a");
+    add["presentation"] = json!("menu");
+    add["options"] = json!([("scenario", "Un escenario"), ("spec", "Una spec"), ("decision", "Una decisión")].map(|(id, label)| json!({"id": id, "label": label, "style": "plain", "input": title})));
     let mut rename = action("spec_text:t-1@1~rename-shortened", "Renombrar", "R");
-    rename["input"] = json!({"kind": "text", "placeholder": "Título", "required": true, "multiline": false, "secret": false});
+    rename["input"] = title.clone();
+    let mut replace = action("spec_text:t-1@1~replace-shortened", "Sustituir", "R");
+    replace["input"] = title;
     let mut out = action("spec_text:t-1@1~out-shortened", "Quitar", "x");
     out["confirm"] = json!({"title": "¿Quitar «{title}» de las specs?", "message": "", "button": "Quitar"});
-    map["actions"].as_array_mut().unwrap().extend([edit, rename, out]);
+    map["actions"].as_array_mut().unwrap().extend([edit, add, rename, replace, out]);
     let mut app = super::screens::card_screen(plan_view_of(plan_value(map, Lang::Es)), Lang::Es);
     press(&mut app, KeyCode::Enter);
     app
 }
 
+/// What the only request the terminal sent asks for, about which element and with which words.
+fn asked(app: &App) -> [Value; 4] {
+    let requests = sent(app);
+    let [request] = &requests[..] else { panic!("one request: {requests:?}") };
+    [&request["action_id"], &request["option_id"], &request["input"]["fields"]["element"], &request["input"]["text"]].map(Clone::clone)
+}
+
 // spec: task-specs-screen/large-maps/edited-on-a-moved-scenario [unit]
 #[test]
-fn a_shortened_scenario_is_edited_renamed_and_taken_out_from_the_map() {
-    let mut app = shortened_map();
-    go_to(&mut app, "same time");
-    press(&mut app, KeyCode::Char('e'));
-    deliver(&mut app, part(0, 1, project()));
-    assert_eq!((path(&app).as_str(), cursor(&app).0), (REFUNDS, 5));
+fn what_a_large_map_shortened_is_edited_from_the_map() {
+    let file = format!("file:{REFUNDS}");
+    for (id, place) in [(TWO, (REFUNDS, 5)), (file.as_str(), (REFUNDS, 0))] {
+        let mut app = shortened_on(id);
+        press(&mut app, KeyCode::Char('e'));
+        deliver(&mut app, part(0, 1, project()));
+        assert_eq!((path(&app).as_str(), cursor(&app).0), place, "{id}");
+    }
 
-    let mut app = shortened_map();
-    go_to(&mut app, "same time");
-    press(&mut app, KeyCode::Char('R'));
-    type_text(&mut app, "Two refunds at once");
-    press(&mut app, KeyCode::Enter);
-    let request = sent(&app).pop().expect("the name is sent");
-    assert_eq!(request["action_id"], "spec_text:t-1@1~rename-shortened");
-    assert_eq!(request["input"]["fields"]["element"], "scenario:billing.partial/two");
-    assert_eq!(request["input"]["text"], "Two refunds at once");
+    for (id, key, title, wanted) in [
+        (TWO, 'R', "Two refunds at once", json!(["spec_text:t-1@1~rename-shortened", null, TWO, "Two refunds at once"])),
+        (KEPT, 'R', "Hold it for a day", json!(["spec_text:t-1@1~replace-shortened", null, KEPT, "Hold it for a day"])),
+        (PARTIAL, 'a', "Refund twice", json!(["spec_text:t-1@1~add-shortened", "scenario", PARTIAL, "Refund twice"])),
+        (LEDGER, 'a', "Refund twice", json!(["spec_text:t-1@1~add-shortened", "spec", LEDGER, "Refund twice"])),
+    ] {
+        let mut app = shortened_on(id);
+        press(&mut app, KeyCode::Char(key));
+        if id == LEDGER {
+            let screen = rendered(&mut app, 160, 45);
+            assert!(screen.contains("Una spec") && screen.contains("Una decisión") && !screen.contains("Un escenario"), "{screen}");
+            press(&mut app, KeyCode::Char('1'));
+        }
+        type_text(&mut app, title);
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(json!(asked(&app)), wanted, "{id}");
+    }
 
-    let mut app = shortened_map();
-    go_to(&mut app, "same time");
+    let mut app = shortened_on(TWO);
     press(&mut app, KeyCode::Char('x'));
     assert_eq!(app.modal.as_ref().map(|modal| modal.title.as_str()), Some("¿Quitar «Two refunds at the same time» de las specs?"));
     assert!(sent(&app).is_empty(), "it asks first");
     press(&mut app, KeyCode::Enter);
-    let request = sent(&app).pop().expect("it is taken out");
-    assert_eq!(request["action_id"], "spec_text:t-1@1~out-shortened");
-    assert_eq!(request["input"]["fields"]["element"], "scenario:billing.partial/two");
+    assert_eq!(json!(asked(&app)[..3]), json!(["spec_text:t-1@1~out-shortened", null, TWO]));
+}
+
+// spec: task-specs-screen/large-maps/edit-keys-of-each-element [unit]
+#[test]
+fn the_row_of_keys_offers_what_the_selected_element_admits() {
+    let file = format!("file:{REFUNDS}");
+    for (id, wanted) in [
+        (TWO, &["Editar", "Renombrar", "Quitar"][..]),
+        (PARTIAL, &["Editar", "Añadir", "Renombrar", "Quitar"]),
+        (KEPT, &["Editar", "Sustituir"]),
+        (file.as_str(), &["Editar"]),
+        (LEDGER, &["Editar", "Añadir", "Renombrar", "Quitar"]),
+    ] {
+        let mut app = shortened_on(id);
+        let screen = rendered(&mut app, 260, 45);
+        assert_eq!(EDITS.into_iter().filter(|label| screen.contains(label)).collect::<Vec<_>>(), wanted, "{id}: {screen}");
+    }
 }
 
 // spec: task-specs-screen/large-maps/edit-only-what-was-shortened [unit]
 #[test]
-fn the_actions_held_once_work_only_on_what_was_shortened() {
-    let mut app = shortened_map();
-    let screen = rendered(&mut app, 160, 45);
-    assert!(!screen.contains("Renombrar") && !screen.contains("Quitar"), "{screen}");
-    for key in ['e', 'R', 'x'] {
+fn the_actions_held_once_work_only_on_what_does_not_repeat_them() {
+    let mut app = shortened_on("summary");
+    let screen = rendered(&mut app, 260, 45);
+    assert!(EDITS.iter().all(|label| !screen.contains(label)), "{screen}");
+    for key in ['e', 'a', 'R', 'x'] {
         press(&mut app, KeyCode::Char(key));
     }
-    assert!(app.spec.editor.is_none() && app.modal.is_none() && app.composer.is_none());
+    assert!(app.spec.editor.is_none() && app.modal.is_none() && app.composer.is_none() && app.card_menu.is_none());
     assert!(sent(&app).is_empty());
 }

@@ -731,7 +731,7 @@ pub fn agent_host(hosts: &dyn AgentHost, fixture: &dyn HostFixture) {
     assert!(matches!(hosts.claim(state).unwrap(), Retained::Absent), "a launch that failed leaves nothing to claim");
     let empty = room.start(&mut |_| Ok(vec![])).err().expect("an empty bootstrap starts no host");
     assert_eq!(LaunchRefusal::of(&empty), Some(LaunchRefusal::StartupDataEmpty), "the refusal says its cause by its type: {empty}");
-    let too_large = room.start(&mut |_| Ok(vec![b'x'; 65_537])).err().expect("a bootstrap over 64 KiB starts no host");
+    let too_large = room.start(&mut |_| Ok(vec![b'x'; 262_145])).err().expect("a bootstrap over 256 KiB starts no host");
     assert_eq!(LaunchRefusal::of(&too_large), Some(LaunchRefusal::StartupDataTooLarge), "the refusal says its cause by its type: {too_large}");
     assert!(matches!(hosts.claim(state).unwrap(), Retained::Absent), "a refused launch leaves nothing to claim");
 

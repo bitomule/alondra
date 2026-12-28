@@ -1,5 +1,6 @@
 # spec: branch-update/presented-pr/only-ledgers-brought-up-to-date [unit]
-name = "a task without stages presents a pull request that conflicts with main only in the ledger entry of a suite, which main recorded at the same fingerprint: Alondra leaves the branch as the node pushed it and delivers it at that head"
+# spec: branch-update/delivered-pr/derived-conflict-can-be-accepted [unit]
+name = "a task without stages presents a pull request that conflicts with main only in the ledger entry of a suite, which main recorded at the same fingerprint: Alondra leaves the branch as the node pushed it and delivers it at that head, and the user accepts it and it is merged"
 max_virtual = "3h"
 
 [[step]]
@@ -188,3 +189,31 @@ state = "for_your_review"
 [[step.expect]]
 check = "no_branch_update"
 pr = 7
+
+[[step]]
+do = "press"
+presentation = "result-1"
+action = "merge"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "merged"
+
+[[step.expect]]
+check = "pr_state_in"
+repository = "demo/app"
+pr = 7
+state = "merged"
+
+[[step.expect]]
+check = "node_told"
+text = "it has conflicts with"
+times = 0
+
+[[step.expect]]
+check = "no_cards"
+task = "t1"

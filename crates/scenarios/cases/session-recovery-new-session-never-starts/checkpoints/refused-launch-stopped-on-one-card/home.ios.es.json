@@ -59,7 +59,7 @@
                 "icon": "warning",
                 "kind": "diagnosis",
                 "label": "Diagnóstico",
-                "summary": "Alondra did not launch its host: its startup data exceeds 6…"
+                "summary": "Alondra did not launch its host: its startup data exceeds 2…"
               },
               "context": [
                 {
@@ -110,7 +110,7 @@
                 "text": "Bloquea a Write the release notes",
                 "tone": "warning"
               },
-              "subtitle": "Los datos con los que arranca superan el límite de 64 KB, y empezar una sesión nueva no lo arregló.",
+              "subtitle": "Los datos con los que arranca superan el límite de 256 KB, y empezar una sesión nueva no lo arregló.",
               "timestamps": [
                 {
                   "at": "2026-11-15T09:02:16.000+00:00",
@@ -120,7 +120,7 @@
               ],
               "title": "No arranca ni en una sesión nueva",
               "type": "card",
-              "why": "Los datos con los que arranca superan el límite de 64 KB, y empezar una sesión nueva no lo arregló."
+              "why": "Los datos con los que arranca superan el límite de 256 KB, y empezar una sesión nueva no lo arregló."
             }
           ]
         },
@@ -130,7 +130,7 @@
           "items": [
             {
               "commentable": false,
-              "text": "Alondra did not launch its host: its startup data exceeds 64 KiB, and its session ran no turn to start a new one from",
+              "text": "Alondra did not launch its host: its startup data exceeds 256 KiB, and its session ran no turn to start a new one from",
               "truncated": false,
               "type": "markdown"
             }

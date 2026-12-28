@@ -224,6 +224,7 @@ test('orchestrator policy removes inherited MCP and all mutating native tool fam
   assert.equal(start.experimentalRawEvents, undefined);
   assert.equal(start.config['mcp_servers.inherited-danger.enabled'], false);
   assert.equal(start.config['mcp_servers.alondra'].required, true);
+  assert.equal('tools' in start.config['mcp_servers.alondra'], false);
   for (const feature of ['shell_tool', 'stable_environment_tools', 'multi_agent', 'apps', 'plugins', 'hooks', 'skill_mcp_dependency_install', 'image_generation', 'imagegenext', 'code_mode', 'code_mode_only', 'code_mode_host', 'code_mode_tool_search', 'code_mode_only_strict_3p_tools', 'code_mode_host_grpc', 'code_mode_prewarm', 'sleep_tool']) assert.equal(start.config[`features.${feature}`], false);
   assert.equal(start.config['agents.enabled'], false);
   assert.deepEqual(start.config['features.multi_agent_v2'], { enabled: false, disable_native_tools: true });
@@ -293,6 +294,20 @@ test('a node keeps the sandbox settings when the managed requirements leave its 
   const turn = f.messages().find((message) => message.method === 'turn/start').params;
   assert.deepEqual(turn.sandboxPolicy, { type: 'workspaceWrite', writableRoots: [f.home], networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true });
   assert.equal('permissions' in turn, false);
+});
+
+// spec: node-environment/codex-permissions/the-reviewer-decides-every-command-handed-to-alondra [unit]
+for (const [limits, account, opened] of [
+  ['the permission profile alondra-worker', {}, { permissions: 'alondra-worker' }],
+  ['the sandbox workspace-write', { configRequirements: { requirements: { allowedPermissionProfiles: { ':workspace': true } } } }, { sandbox: 'workspace-write' }],
+]) test(`a node held by ${limits} asks before it hands Alondra a command`, async (t) => {
+  const f = fixture(t, { account, config: { worker: workerProfile('Work on the task') } });
+  await f.session.ready;
+  const { params } = f.messages().find((message) => message.method === 'thread/start');
+  assert.deepEqual({ ...params, ...opened }, params);
+  const { default_tools_approval_mode: others, tools } = params.config['mcp_servers.alondra'];
+  assert.equal(others, 'approve');
+  assert.deepEqual(tools, { run_command: { approval_mode: 'prompt' }, spec_run: { approval_mode: 'prompt' } });
 });
 
 // spec: node-environment/codex-permissions/approved-plan-can-write [unit]
@@ -676,4 +691,18 @@ test('the orchestrator and a worker without a veto command start without the hoo
     assert(!f.messages().some((message) => message.method === 'hooks/list'));
     assert.equal(f.messages().find((message) => message.method === 'thread/start').params.config.hooks, undefined);
   }
+});
+
+// spec: program-updates/codex-versions/recorded-with-a-current-codex [unit]
+test('the command a current Codex may not run reaches the user as a permission card', () => {
+  const recording = readFileSync(resolve('crates/provider-codex/fixtures/native/current/asks-permission.jsonl'), 'utf8');
+  const asked = recording.trim().split('\n').filter((line) => !line.startsWith('#')).map((line) => JSON.parse(line)).find((line) => line.request);
+  const seen = [];
+  const host = { config: { observe: (event) => { seen.push(event); return 1; } }, asked: new Map(), answered: new Map() };
+  CodexSession.prototype.request.call(host, { id: 0, method: asked.request, params: asked.params });
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].type, 'decision_requested');
+  assert.equal(seen[0].kind, 'permission');
+  assert.equal(seen[0].payload.tool, 'exec_command');
+  assert.equal(seen[0].payload.input.command, "/bin/zsh -lc 'rm notes.txt'");
 });

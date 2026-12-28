@@ -152,6 +152,13 @@ impl Journal for DomainStore {
     fn forget_edit_notices(&mut self, session: &str, agent: &str) -> Result<()> { DomainStore::forget_edit_notices(self, session, agent) }
     fn edit_notice_checkout(&self, session: &str, root: &str) -> Result<Option<String>> { DomainStore::edit_notice_checkout(self, session, root) }
     fn save_edit_notice_checkout(&mut self, session: &str, root: &str, state: &str, now: i64) -> Result<()> { DomainStore::save_edit_notice_checkout(self, session, root, state, now) }
+    fn finished_work(&self) -> Option<Arc<dyn alondra_engine_ports::finished_work::FinishedWork>> {
+        Some(Arc::new(crate::finished_work::StoredFinishedWork::of(&self.conn)?))
+    }
+    fn count_finished_work_use(&mut self, reader: alondra_engine_ports::finished_work::Reader, used: alondra_engine_ports::finished_work::Use, now: i64) -> Result<()> {
+        DomainStore::count_finished_work_use(self, reader, used, now)
+    }
+    fn finished_work_uses(&self, since: Option<i64>) -> Result<alondra_engine_ports::finished_work::UseReport> { DomainStore::finished_work_uses(self, since) }
     fn metrics_inputs(&self, now: Millis) -> Result<MetricsInputs> { DomainStore::metrics_inputs(self, now) }
     fn orchestrator_delivery(&self, attempt_id: i64) -> Result<Option<String>> { DomainStore::orchestrator_delivery(self, attempt_id) }
     fn orchestrator_notices_out(&self) -> Result<Vec<String>> { DomainStore::orchestrator_notices_out(self) }

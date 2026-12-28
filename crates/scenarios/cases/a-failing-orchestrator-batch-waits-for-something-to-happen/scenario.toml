@@ -1,0 +1,191 @@
+# implements: session-recovery
+name = "a batch of the orchestrator that fails starts again only when something happens, and after five failures in a row the request says it is stopped and offers to try again, with no card"
+fixes = "#1252"
+max_virtual = "3h"
+
+[world]
+orchestrator = true
+accounts = ["default", "work"]
+
+[[step]]
+do = "orchestrator_broken"
+
+[[step]]
+do = "new_request"
+text = "Export the report as CSV"
+
+[[step]]
+do = "advance"
+by = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "failed-once"
+screens = ["home"]
+
+[[step.expect]]
+check = "orchestrator_starts"
+count = 1
+
+# A new message.
+[[step]]
+do = "new_request"
+text = "Add a date filter"
+
+[[step]]
+do = "advance"
+by = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "new-message"
+
+[[step.expect]]
+check = "orchestrator_starts"
+count = 2
+
+# Another account: the week of the first one is used up.
+[[step]]
+do = "weekly_limit"
+account = "default"
+resets_in = "100h"
+
+[[step]]
+do = "advance"
+by = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "another-account"
+
+[[step.expect]]
+check = "orchestrator_starts"
+count = 3
+
+# The sessions of the provider come back.
+[[step]]
+do = "login_expired"
+account = "work"
+
+[[step]]
+do = "advance"
+by = "10m"
+
+[[step]]
+do = "login_restored"
+account = "work"
+
+[[step]]
+do = "advance"
+by = "20m"
+
+[[step]]
+do = "checkpoint"
+name = "session-back"
+
+[[step.expect]]
+check = "orchestrator_starts"
+count = 4
+
+# A restart of the daemon.
+[[step]]
+do = "restart"
+
+[[step]]
+do = "advance"
+by = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "restarted"
+
+[[step.expect]]
+check = "orchestrator_starts"
+count = 5
+
+# Four more new messages make five failures in a row since the restart.
+[[step]]
+do = "new_request"
+text = "Name the file after the day"
+
+[[step]]
+do = "advance"
+by = "1m"
+
+[[step]]
+do = "new_request"
+text = "Let the file be shared"
+
+[[step]]
+do = "advance"
+by = "1m"
+
+[[step]]
+do = "new_request"
+text = "Keep the last export"
+
+[[step]]
+do = "advance"
+by = "1m"
+
+[[step]]
+do = "new_request"
+text = "Say how many rows it has"
+
+[[step]]
+do = "advance"
+by = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "stopped"
+screens = ["home", "request:last"]
+
+[[step.expect]]
+check = "orchestrator_starts"
+count = 9
+
+[[step.expect]]
+check = "view_shows"
+screen = "request:last"
+text = "Stopped: Alondra's attempts keep failing"
+
+[[step.expect]]
+check = "no_user_card"
+
+# «Try again» on the request.
+[[step]]
+do = "orchestrator_broken"
+broken = false
+
+[[step]]
+do = "press"
+presentation = "orchestrator"
+action = "orch_retry"
+screen = "request:last"
+
+[[step]]
+do = "advance"
+by = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "tried-again"
+screens = ["home", "request:last"]
+
+[[step.expect]]
+check = "orchestrator_starts"
+count = 11
+
+[[step.expect]]
+check = "view_shows"
+screen = "request:last"
+text = "Stopped: Alondra's attempts keep failing"
+present = false
+
+# The orchestrator of the case makes no task: each request goes back to it once, and then each one
+# asks the user.
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "was not turned into tasks"

@@ -137,7 +137,7 @@ Feature: A node's agy session lasts across hosts and turns
     Given an Antigravity task whose records hold 600 KB and whose retained conversation holds 200,000 tokens
     And a node of that task whose stored session agy no longer holds
     When its host relaunches
-    Then the host starts and its startup data holds at most 64 KiB
+    Then the host starts and its startup data holds at most 256 KiB
     And the file "task-records.md" the handoff names holds all 600 KB of the task's records
     And the handoff holds at most the last 3,000 tokens of the assistant's last message
 

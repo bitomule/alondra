@@ -3700,7 +3700,7 @@ pub(crate) fn move_option(key: &alondra_core::accounts::AccountKey, name: &str) 
 /// trying again fails the same way, so it offers the accounts in `moves` or to cancel.
 fn stop_for_refused_launch(card: &mut Interaction, title: &str, cause: crate::RefusedLaunchCause, moves: &[(alondra_core::accounts::AccountKey, String)], reason: &str, provider: alondra_core::accounts::Provider) {
     let mut why = match cause {
-        crate::RefusedLaunchCause::StartupDataTooLarge => "Alondra did not start its host because its startup data exceeds the 64 KB limit, and a new session did not fix it either.",
+        crate::RefusedLaunchCause::StartupDataTooLarge => "Alondra did not start its host because its startup data exceeds the 256 KB limit, and a new session did not fix it either.",
         crate::RefusedLaunchCause::StartupDataEmpty => "Alondra did not start its host because its startup data is empty, and a new session did not fix it either.",
     }.to_owned();
     if moves.is_empty() {

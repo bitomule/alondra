@@ -4,7 +4,7 @@
   "view": "task_specs",
   "key": "task_specs:t-1:card:i-3",
   "client": "ios",
-  "version": "vec4dda8250f046a6",
+  "version": "v250e570e9a35422a",
   "cursor": "cursor-1",
   "title": "Specs de «Partial refunds»",
   "status": {
@@ -94,6 +94,31 @@
                       "node": "component:billing"
                     }
                   ]
+                },
+                {
+                  "type": "table",
+                  "label": "Cobertura",
+                  "rows": [
+                    [
+                      "Componente",
+                      "caducados"
+                    ],
+                    [
+                      "billing",
+                      "1"
+                    ]
+                  ]
+                },
+                {
+                  "type": "diagram",
+                  "title": "Componentes y qué se piden entre ellos",
+                  "code": "flowchart LR\n  n0[\"billing\"]\n  n1[\"ledger\"]\n  n0 -->|depende de| n1",
+                  "origin": "Generado de las specs",
+                  "list": [
+                    "billing",
+                    "ledger",
+                    "billing → ledger: depende de"
+                  ]
                 }
               ],
               "actions": [
@@ -159,6 +184,10 @@
                     {
                       "label": "Depende de",
                       "value": "ledger"
+                    },
+                    {
+                      "label": "Cobertura",
+                      "value": "1 caducado de 1 escenario"
                     }
                   ]
                 },
@@ -203,6 +232,34 @@
                       },
                       "node": "spec:billing/partial-refunds"
                     }
+                  ]
+                },
+                {
+                  "type": "diagram",
+                  "title": "Specs de «billing»",
+                  "code": "flowchart LR\n  n0[\"billing\"]\n  n1[\"~ Refunds\"]\n  n2[\"~ Refund in full · cambiado\"]\n  n3[\"− Refund in part · eliminado\"]\n  n4[\"· Receipts\"]\n  n5[\"1 escenario sin cambios\"]\n  n6[\"+ Partial refunds\"]\n  n7[\"+ Part of an order · nuevo\"]\n  n8[\"+ Two refunds at the same time · nuevo\"]\n  n0 --> n1\n  n1 --> n2\n  n1 --> n3\n  n0 --> n4\n  n4 --> n5\n  n0 --> n6\n  n6 --> n7\n  n6 --> n8\n  classDef added fill:#d7f5dd,stroke:#1a7f37,color:#0b3d1a\n  classDef changed fill:#fff0c2,stroke:#9a6700,color:#4d3300\n  classDef removed fill:#ffdcd9,stroke:#cf222e,color:#67060c\n  class n6,n7,n8 added\n  class n1,n2 changed\n  class n3 removed",
+                  "origin": "Generado de las specs",
+                  "list": [
+                    "billing",
+                    "└ ~ Refunds",
+                    "  └ ~ Refund in full · cambiado",
+                    "  └ − Refund in part · eliminado",
+                    "└ · Receipts",
+                    "  └ 1 escenario sin cambios",
+                    "└ + Partial refunds",
+                    "  └ + Part of an order · nuevo",
+                    "  └ + Two refunds at the same time · nuevo"
+                  ]
+                },
+                {
+                  "type": "diagram",
+                  "title": "Componentes y qué se piden entre ellos",
+                  "code": "flowchart LR\n  n0[\"billing\"]\n  n1[\"ledger\"]\n  n0 -->|depende de| n1",
+                  "origin": "Generado de las specs",
+                  "list": [
+                    "billing",
+                    "ledger",
+                    "billing → ledger: depende de"
                   ]
                 }
               ],

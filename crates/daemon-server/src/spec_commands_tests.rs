@@ -132,9 +132,15 @@ fn a_command_changes_only_its_piece_of_the_text() {
 
 // spec: task-specs-screen/large-maps/edited-on-a-moved-scenario [unit]
 #[test]
-fn a_command_the_map_holds_once_works_on_the_selected_scenario() {
-    let element = "scenario:billing/refunds/refund-in-part";
-    let target = crate::spec_commands::target_of("shortened", element);
-    assert_eq!(run("specs", &texts(), "rename", &target, "", "Refund a part").unwrap(), on("rename", element, "", "Refund a part").unwrap());
-    assert_eq!(run("specs", &texts(), "out", &target, "", "").unwrap(), on("out", element, "", "").unwrap());
+fn a_command_the_map_holds_once_works_on_the_selected_element() {
+    for (op, element, option, title) in [
+        ("rename", "scenario:billing/refunds/refund-in-part", "", "Refund a part"),
+        ("out", "scenario:billing/refunds/refund-in-part", "", ""),
+        ("add", "spec:billing/refunds", "scenario", "Refund twice"),
+        ("replace", "decision:billing/never-exceeds", "", "Hold it for a day"),
+        ("add", "component:shipping", "spec", "Refund twice"),
+    ] {
+        let target = crate::spec_commands::target_of("shortened", element);
+        assert_eq!(run("specs", &texts(), op, &target, option, title).unwrap(), on(op, element, option, title).unwrap(), "{op} {element}");
+    }
 }

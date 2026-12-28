@@ -72,7 +72,7 @@ pub(super) fn rest_nodes(rest: &[RestComponent], listed: &BTreeSet<String>, lang
 pub(super) fn open_on_change(nodes: &mut [MapNode], unvalidated: impl Fn(&MapNode) -> bool) -> String {
     let changes = |node: &MapNode, kind: MapKind| node.kind == kind && node.mark.as_ref().is_some_and(|mark| mark.change != SheetChange::Unchanged);
     let found = nodes.iter().find(|node| node.kind == MapKind::Scenario && unvalidated(node))
-        .or_else(|| [MapKind::Scenario, MapKind::Spec, MapKind::Decision].into_iter().find_map(|kind| nodes.iter().find(|node| changes(node, kind))));
+        .or_else(|| [MapKind::Scenario, MapKind::Spec, MapKind::Machine, MapKind::Decision].into_iter().find_map(|kind| nodes.iter().find(|node| changes(node, kind))));
     let Some((selected, mut above)) = found.map(|node| (node.id.clone(), node.parent.clone())) else { return "summary".into() };
     while let Some(id) = above {
         let Some(node) = nodes.iter_mut().find(|node| node.id == id) else { break };
@@ -232,6 +232,17 @@ pub(super) fn dependency_edges(id: &str, before: Option<&[String]>, now: &[Strin
     let kept = now.iter().map(|to| (id.to_owned(), to.clone(), added(to)));
     let removed = before.into_iter().flatten().filter(|to| !now.contains(to)).map(|to| (id.to_owned(), to.clone(), Some(SheetChange::Removed)));
     kept.chain(removed).collect()
+}
+
+/// What `flowchart` draws, a line for each box and each arrow.
+pub(super) fn dependency_list(edges: &[Dependency]) -> Vec<String> {
+    let boxes: BTreeSet<&String> = edges.iter().flat_map(|(from, to, _)| [from, to]).collect();
+    let arrows = edges.iter().map(|(from, to, change)| match change {
+        Some(SheetChange::New) => format!("{from} → {to}: +"),
+        Some(SheetChange::Removed) => format!("{from} → {to}: −"),
+        _ => format!("{from} → {to}"),
+    });
+    boxes.into_iter().cloned().chain(arrows).collect()
 }
 
 // implements: diagram-marks
@@ -472,7 +483,7 @@ impl Builder<'_, '_> {
         }
         let edges: Vec<Dependency> = components.iter().flat_map(|id| self.component_dependencies(id)).collect();
         if !edges.is_empty() {
-            node.blocks.push(MapBlock::Diagram { title: t!(lang, "Dependencies", "Dependencias").into(), code: flowchart(&edges, components), mark: None });
+            node.blocks.push(MapBlock::Diagram { title: t!(lang, "Dependencies", "Dependencias").into(), code: flowchart(&edges, components), mark: None, origin: None, list: vec![] });
         }
         if let Some(edit) = self.editor() {
             if self.origin.level.is_some() {
@@ -536,7 +547,7 @@ impl Builder<'_, '_> {
                 });
                 let edges = self.component_dependencies(id);
                 if !edges.is_empty() {
-                    node.blocks.push(MapBlock::Diagram { title: t!(lang, "Dependencies", "Dependencias").into(), code: flowchart(&edges, &BTreeSet::new()), mark: None });
+                    node.blocks.push(MapBlock::Diagram { title: t!(lang, "Dependencies", "Dependencias").into(), code: flowchart(&edges, &BTreeSet::new()), mark: None, origin: None, list: vec![] });
                 }
             }
         }
@@ -828,7 +839,7 @@ fn part_blocks(parts: &[SheetPart], spec_new: bool, lang: Lang) -> Vec<MapBlock>
     parts.iter().filter_map(|part| {
         let mark = part.mark.as_ref().map(symbol_mark).or_else(|| spec_new.then(|| changed(SheetChange::New, lang, false)));
         match (&part.code, part.kind) {
-            (Some(code), SheetPartKind::Diagram) => Some(MapBlock::Diagram { title: part.title.clone(), code: code.clone(), mark }),
+            (Some(code), SheetPartKind::Diagram) => Some(MapBlock::Diagram { title: part.title.clone(), code: code.clone(), mark, origin: None, list: vec![] }),
             (_, SheetPartKind::Mockup) => Some(MapBlock::Mockup { part: part.clone() }),
             _ => None,
         }

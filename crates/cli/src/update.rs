@@ -1,5 +1,7 @@
 //! `alondra update`: install the newest release with Homebrew, then wait until the daemon runs it.
+// implements: program-updates
 mod brew;
+mod programs;
 
 use std::io::{BufRead, BufReader, IsTerminal};
 use std::path::Path;
@@ -22,13 +24,11 @@ pub fn run(check: bool) -> Result<()> {
     let latest = latest_release();
     println!("{}", availability(current, latest.as_deref()));
     let Some(prefix) = prefix else {
-        let path = exe.display();
-        println!("{}", trf!(
-            "{path} is not a Homebrew install: update it from its source checkout (git pull, then make install)",
-            "{path} no está instalado con Homebrew: actualízalo desde su código (git pull y luego make install)"));
+        from_source(&exe, || bring_programs(check), &mut |line| println!("{line}"));
         return Ok(());
     };
     if check {
+        bring_programs(check);
         return Ok(());
     }
     let mut out = Steps::new();
@@ -49,7 +49,7 @@ pub fn run(check: bool) -> Result<()> {
     } else {
         out.pass(&trf!("Installed alondra {installed}", "Instalada alondra {installed}"));
     }
-    out.start(tr!("Bringing Claude Code up to date", "Poniendo al día Claude Code"));
+    out.start(tr!("Checking Claude Code", "Comprobando Claude Code"));
     match claude_code_update(&prefix) {
         (true, line) => out.pass(&line),
         (false, line) => out.fail(&line),
@@ -66,12 +66,40 @@ pub fn run(check: bool) -> Result<()> {
         Waited::Running => out.pass(&describe(&outcome, &installed)),
         _ => out.fail(&describe(&outcome, &installed)),
     }
+    programs_after(&outcome, || bring_programs(false), &mut |line| println!("{line}"));
     let code = after_update(&prefix)?;
     match (code, outcome) {
         (0, Waited::Running) => Ok(()),
         (0, _) => std::process::exit(1),
         (code, _) => std::process::exit(code),
     }
+}
+
+/// An Alondra that is not from Homebrew is updated by the user; its programs still are by it.
+fn from_source(exe: &Path, bring: impl FnOnce(), say: &mut dyn FnMut(String)) {
+    let path = exe.display();
+    say(trf!(
+        "{path} is not a Homebrew install: update it from its source checkout (git pull, then make install)",
+        "{path} no está instalado con Homebrew: actualízalo desde su código (git pull y luego make install)"));
+    bring();
+}
+
+/// The programs are brought up to date by the daemon once it runs the new release; a daemon that
+/// does not is left alone.
+fn programs_after(outcome: &Waited, bring: impl FnOnce(), say: &mut dyn FnMut(String)) {
+    match outcome {
+        Waited::Running => bring(),
+        _ => say(alondra_core::program_updates::command_without_service(crate::i18n::lang()).to_owned()),
+    }
+}
+
+/// One check asks every program's maker, one after the other.
+const PROGRAMS_WAIT: Duration = Duration::from_secs(200);
+
+fn bring_programs(check: bool) {
+    let client = Client::for_user(PROGRAMS_WAIT);
+    programs::Daemon { ask: |action: serde_json::Value| client.post("/programs", &action).ok(), pause: std::thread::sleep }
+        .bring(check, crate::i18n::lang(), &mut |line| println!("{line}"));
 }
 
 /// Homebrew's whole output of the last `alondra update`, in Alondra's home.

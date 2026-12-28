@@ -155,7 +155,7 @@ test('a node opens a new session, streams its prompt and observes the contract s
   assert.deepEqual(updates[2].payload.params.update, { sessionUpdate: 'tool_call', toolCallId: 'call_1', name: 'run_command', args: { BypassSandbox: false, CommandLine: 'echo hi' }, status: 'in_progress', kind: 'execute', title: 'echo hi', rawInput: { BypassSandbox: false, CommandLine: 'echo hi' } });
   const { usage, ...end } = ended.payload.params;
   assert.deepEqual(end, { sessionId: 'fixture-acp-session-1', inputId: input(3), turnId: prompt.id, stopReason: 'end_turn', model: 'gemini-4-carbon', modelUsed: true });
-  assert(usage.totalTokens > 0);
+  assert.deepEqual(usage, {});
   assert.deepEqual(ended.native, { turn_id: prompt.id });
   const order = [f.events.indexOf(ready), f.events.indexOf(sent), ...updates.map((event) => f.events.indexOf(event)), f.events.indexOf(ended)];
   assert.deepEqual(order, [...order].sort((a, b) => a - b));

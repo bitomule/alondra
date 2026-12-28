@@ -76,7 +76,21 @@ fn a_plan_card_shows_the_whole_summary_of_its_specs_and_no_path() {
     state.tasks.get_mut(&"t-1".into()).unwrap().specs.draft.as_mut().unwrap().summary = Some(proposed);
     let view = render(&state, &LiveSnapshot::default(), Client::Tui, Lang::En, "card:i-1", "");
     let shown = texts(&view, "specs");
-    let parts = ["Alondra reads GitHub more often", "| 40 quiet pull requests | 4 calls an hour | 8 calls an hour |", "push --> read", "With 4 calls an hour", "It also adjusts which files the spec covers"];
+    let parts = ["*The agent's explanation, not taken from the specs*", "Alondra reads GitHub more often", "| 40 quiet pull requests | 4 calls an hour | 8 calls an hour |", "push --> read", "With 4 calls an hour", "It also adjusts which files the spec covers"];
     let found: Vec<_> = parts.iter().map(|part| shown.find(part).unwrap_or_else(|| panic!("{part}: {shown}"))).collect();
     assert!(!shown.contains("specs/billing"), "{found:?} {shown}");
+}
+
+// spec: spec-summaries/agents-words/marked [unit]
+#[test]
+fn a_plan_card_says_whose_words_its_summary_is_under_what_alondra_counts() {
+    let mut state = amended_plan(0);
+    state.tasks.get_mut(&"t-1".into()).unwrap().specs.draft.as_mut().unwrap().summary = Some(summary());
+    for (lang, line) in [(Lang::En, "*The agent's explanation, not taken from the specs*"), (Lang::Es, "*Explicación del agente, no sale de las specs*")] {
+        let shown = texts(&render(&state, &LiveSnapshot::default(), Client::Tui, lang, "card:i-1", ""), "specs");
+        let at = shown.find(line).unwrap_or_else(|| panic!("{shown}"));
+        assert_eq!(shown.matches(line).count(), 1);
+        assert!(shown[..at].contains("spec"), "the count of the specs is above it: {shown}");
+        assert!(shown[at + line.len()..].trim_start().starts_with("**Alondra reads GitHub more often"), "{shown}");
+    }
 }

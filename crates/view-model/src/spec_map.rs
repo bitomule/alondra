@@ -51,6 +51,8 @@ pub enum MapKind {
     Component,
     Spec,
     Scenario,
+    /// A state machine of a component Probata reads.
+    Machine,
     Decision,
     Reference,
     /// A changed spec file read whole.
@@ -89,7 +91,8 @@ pub struct MapNode {
     /// The unified diff of a changed spec's file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diff: Option<MapDiff>,
-    /// Where the editor opens for a node a large map shortened, whose commands the map holds.
+    /// Where the editor opens for a node of a large map that does not repeat the commands the map
+    /// holds once. Read it with `SpecMap::place`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shortened: Option<MapPlace>,
 }
@@ -99,7 +102,21 @@ pub struct MapNode {
 pub const SHORTENED_TARGET: &str = "shortened";
 pub const SHORTENED_TITLE: &str = "{title}";
 
-/// Travels as `[path, line]`: a large map holds more than a thousand.
+impl MapKind {
+    /// What `op`, a command a large map holds once, adds to a node of this kind: empty when it adds
+    /// nothing, and `None` when the node does not admit it.
+    pub fn admits(self, op: &str) -> Option<&'static [&'static str]> {
+        match (self, op) {
+            (Self::Spec, "add") => Some(&["scenario"]),
+            (Self::Component, "add") => Some(&["spec", "decision"]),
+            (Self::Scenario | Self::Spec | Self::Component, "rename" | "out") | (Self::Decision, "replace") => Some(&[]),
+            _ => None,
+        }
+    }
+}
+
+/// Travels as `[path, line]`: a large map holds more than a thousand. An empty path is the file of
+/// the node above, and the line 0 a file nobody read.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(from = "(String, u32)", into = "(String, u32)")]
 pub struct MapPlace {
@@ -202,7 +219,18 @@ pub enum MapBlock {
     /// Markdown a person reads as text.
     Text { text: String, #[serde(default, skip_serializing_if = "Option::is_none")] mark: Option<MapMark> },
     /// A Mermaid diagram as its text.
-    Diagram { title: String, code: String, #[serde(default, skip_serializing_if = "Option::is_none")] mark: Option<MapMark> },
+    Diagram {
+        title: String,
+        code: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mark: Option<MapMark>,
+        /// Where a diagram Alondra generates comes from: «Generated from the specs».
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        origin: Option<String>,
+        /// Every box and arrow of a generated diagram as lines, read where it cannot be drawn.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        list: Vec<String>,
+    },
     Mockup { part: SheetPart },
     Lines { #[serde(default, skip_serializing_if = "Option::is_none")] label: Option<String>, lines: Vec<MapLine> },
     Steps { lanes: Vec<MapLane> },
@@ -224,5 +252,15 @@ impl MapNode {
 impl SpecMap {
     pub fn node(&self, id: &str) -> Option<&MapNode> {
         self.nodes.iter().find(|node| node.id == id)
+    }
+
+    /// Where the editor opens for `node`, one that does not repeat the commands of the map.
+    pub fn place(&self, node: &MapNode) -> Option<MapPlace> {
+        let place = node.shortened.as_ref().filter(|place| place.line > 0)?;
+        if !place.path.is_empty() {
+            return Some(place.clone());
+        }
+        let above = self.place(self.node(node.parent.as_deref()?)?)?;
+        Some(MapPlace { path: above.path, line: place.line })
     }
 }

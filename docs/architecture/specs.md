@@ -733,7 +733,9 @@ of what the engine does (`crates/system/src/probata_reading.rs`, behind
 be at it with nothing left to commit (`uncommitted_work` or `worktree_not_clean`, and
 `commit_not_checked_out` otherwise), after bringing `refs/probata/ledger` from `origin`. A task that
 delivers several pull requests of one repository needs a worktree of it at the commit of each: the
-delivery reads each commit in the one that is at it, and names the pull requests that have none. A round
+delivery reads each commit in the one that is at it, and names the pull requests that have none.
+`ready_for_validation` with `pull_request` reads the worktree that has that branch checked out instead of
+the task's own (`docs/reference/delivered-pull-requests.md`). A round
 lists the checks Probata finds without a valid result on the commit; which branch a check belongs to
 is never asked:
 

@@ -18,6 +18,7 @@ use super::{
 use alondra_domain_model::specs::{self, AmendmentState, ApprovedSpecs, SpecContent, SpecDirs, SpecDraft, SpecFileKind, SpecFiles, SpecLevel, SpecMode};
 use std::collections::{BTreeMap, BTreeSet};
 use alondra_domain_model::spec_card::SpecCard;
+use alondra_domain_model::spec_summary::SpecSummary;
 use alondra_domain_model::{Hold, Interaction, InteractionId, InteractionPayload, ProbataMap, Scope, Task, TaskId};
 use alondra_domain_model::specs::engine;
 use serde_json::json;
@@ -138,7 +139,7 @@ pub(super) fn plan_section(interaction: &Interaction, context: &RenderContext<'_
                 items.push(notice(t!(context.lang, "You edited these specs after this summary", "Has editado estas specs después de este resumen").into(), Tone::Info));
             }
             if let Some(summary) = &draft.summary {
-                items.push(commentable(format!("**{}**\n\n{}", summary.headline, summary.markdown(context.lang))));
+                items.push(commentable(format!("*{}*\n\n**{}**\n\n{}", SpecSummary::origin(context.lang), summary.headline, summary.markdown(context.lang))));
             }
             if open {
                 items.push(Item::Actions(ActionBar { actions: vec![common::view_link(&format!("{EDITOR}:{}", task.id), open_words(task, context))] }));

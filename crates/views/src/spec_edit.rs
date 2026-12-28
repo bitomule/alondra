@@ -13,7 +13,7 @@ use alondra_domain_model::specs::{self, handle, UserSpecEdit};
 use alondra_domain_model::{Hold, Interaction, InteractionPayload, ProbataMap, Scope, SpecEditBlock, Task, TaskId};
 use alondra_view_model::spec_editor::preview_key;
 use serde_json::Value;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use alondra_view_model::{MapPlace, MAP_BYTES, SHORTENED_TARGET, SHORTENED_TITLE};
 
 fn edit_action(task: &Task, verb: Verb, extra: Option<String>, label: &str, key: Option<&str>, style: Style) -> Option<Action> {
@@ -103,6 +103,13 @@ fn line_of(task: &Task, path: &str, title: &str, read: u32) -> u32 {
     found.map_or(read, |line| line as u32 + 1)
 }
 
+/// The line of the table of the state machine `id`, in the text of the edit when it holds `path`.
+fn table_of(task: &Task, path: &str, id: &str, read: u32) -> u32 {
+    let edited = task.specs.edit.as_ref().and_then(|edit| edit.files.get(path)).filter(|file| !file.removed);
+    let table = format!("[machine.{id}]");
+    edited.and_then(|file| file.text.lines().position(|line| line.trim() == table)).map_or(read, |line| line as u32 + 1)
+}
+
 /// The files of a component the change touches: what declares it and its decisions.
 fn files_of<'a>(map: &'a ProbataMap, component: &str) -> BTreeSet<&'a str> {
     let declared = map.views["components"].as_array().into_iter().flatten().filter(|found| found["id"] == component)
@@ -135,7 +142,7 @@ fn target(task: &Task, map: &ProbataMap, node: &MapNode, lang: Lang) -> Option<T
             let first = files.iter().find(|file| file.ends_with(".feature")).or_else(|| files.iter().next()).map(|file| (*file).to_owned())
                 .or_else(|| rest.and_then(|component| component.specs.first()).map(|spec| spec.path.clone()).filter(|path| !path.is_empty()));
             found.place = first.map(|path| (path, 1));
-            found.adds = vec![("spec", t!(lang, "A spec", "Una spec")), ("decision", t!(lang, "A decision", "Una decisión"))];
+            found.adds = component_choices(lang).to_vec();
             found.rename = true;
             found.out = Some(match files.len() {
                 0 => tf!(lang, "Take “{id}” and its files out of the specs?", "¿Quitar «{id}» y sus ficheros de las specs?"),
@@ -154,7 +161,7 @@ fn target(task: &Task, map: &ProbataMap, node: &MapNode, lang: Lang) -> Option<T
                     .map(|spec| (spec.path.clone(), line_of(task, &spec.path, &spec.title, 1))),
             };
             if node.kind == MapKind::Spec {
-                found.adds = vec![("scenario", t!(lang, "A scenario", "Un escenario"))];
+                found.adds = vec![scenario_choice(lang)];
             }
             found.rename = true;
             found.out = Some(question(&node.title));
@@ -169,6 +176,13 @@ fn target(task: &Task, map: &ProbataMap, node: &MapNode, lang: Lang) -> Option<T
                 found.replace = true;
             }
         }
+        MapKind::Machine => {
+            let machine = map.machines().find(|machine| machine["ref"] == id && machine["change"] != "removed")?;
+            found.place = machine["source"]["file"].as_str().map(|path| {
+                let read = machine["source"]["line"].as_u64().unwrap_or(1) as u32;
+                (path.to_owned(), table_of(task, path, text(&machine["id"]), read))
+            });
+        }
         MapKind::File => found.place = Some((id.to_owned(), 1)),
         _ => return None,
     }
@@ -180,16 +194,21 @@ fn title_input(lang: Lang) -> Input {
 }
 
 /// Puts on each node of a map what edits the file it comes from.
-/// The nodes `shortened` by a large map keep only where they are: the map holds their commands
-/// once, for whichever of them is selected.
+/// The nodes a large map `shortened`, and the files, keep only where they are: the map holds their
+/// commands once, for whichever of them is selected.
 pub(super) fn commands(task: &Task, map: &ProbataMap, nodes: &mut [MapNode], map_actions: &mut Vec<Action>, shortened: &BTreeSet<String>, lang: Lang) {
     if !shortened.is_empty() {
         map_actions.extend(shared_commands(task, lang));
     }
+    let mut places: HashMap<String, String> = HashMap::new();
     for node in nodes.iter_mut() {
         let Some(found) = target(task, map, node, lang) else { continue };
         if shortened.contains(&node.id) {
-            node.shortened = found.place.map(|(path, line)| MapPlace { path, line });
+            let (path, line) = found.place.unwrap_or_default();
+            let above = node.parent.as_ref().and_then(|parent| places.get(parent));
+            let same = !path.is_empty() && above == Some(&path);
+            places.insert(node.id.clone(), path.clone());
+            node.shortened = Some(MapPlace { path: if same { String::new() } else { path }, line });
             continue;
         }
         let at = handle(&node.id);
@@ -199,12 +218,8 @@ pub(super) fn commands(task: &Task, map: &ProbataMap, nodes: &mut [MapNode], map
             actions.push(open_editor(task, path, line, lang));
         }
         if !found.adds.is_empty()
-            && let Some(mut add) = edit_action(task, Verb::SpecText, extra("add"), t!(lang, "Add", "Añadir"), Some("a"), Style::Secondary)
+            && let Some(add) = add_command(task, extra("add"), &found.adds, lang)
         {
-            add.presentation = Presentation::Menu;
-            add.options = found.adds.iter().map(|(id, label)| ActionOption {
-                id: (*id).into(), label: (*label).into(), description: None, style: Style::Plain, input: title_input(lang), key: None, link: None, then: None,
-            }).collect();
             actions.push(add);
         }
         if found.rename
@@ -218,10 +233,8 @@ pub(super) fn commands(task: &Task, map: &ProbataMap, nodes: &mut [MapNode], map
             actions.push(out);
         }
         if found.replace
-            && let Some(mut replace) = edit_action(task, Verb::SpecText, extra("replace"), t!(lang, "Replace", "Sustituir"), Some("R"), Style::Secondary)
+            && let Some(replace) = replace_command(task, extra("replace"), &found.title, lang)
         {
-            replace.input = title_input(lang);
-            replace.description = Some(tf!(lang, "A new decision that supersedes “{title}”", "Una decisión nueva que sustituye a «{title}»", title = found.title));
             actions.push(replace);
         }
         node.actions.extend(actions);
@@ -233,6 +246,22 @@ fn open_editor(task: &Task, path: String, line: u32, lang: Lang) -> Action {
     open.key = Some("e".into());
     open.link = Some(Link::Local { local: LocalLink::SpecEditor { task: task.id.0.clone(), path, line } });
     open
+}
+
+fn add_command(task: &Task, extra: Option<String>, adds: &[(&str, &str)], lang: Lang) -> Option<Action> {
+    let mut add = edit_action(task, Verb::SpecText, extra, t!(lang, "Add", "Añadir"), Some("a"), Style::Secondary)?;
+    add.presentation = Presentation::Menu;
+    add.options = adds.iter().map(|(id, label)| ActionOption {
+        id: (*id).into(), label: (*label).into(), description: None, style: Style::Plain, input: title_input(lang), key: None, link: None, then: None,
+    }).collect();
+    Some(add)
+}
+
+fn replace_command(task: &Task, extra: Option<String>, title: &str, lang: Lang) -> Option<Action> {
+    let mut replace = edit_action(task, Verb::SpecText, extra, t!(lang, "Replace", "Sustituir"), Some("R"), Style::Secondary)?;
+    replace.input = title_input(lang);
+    replace.description = Some(tf!(lang, "A new decision that supersedes “{title}”", "Una decisión nueva que sustituye a «{title}»"));
+    Some(replace)
 }
 
 fn rename_command(task: &Task, extra: Option<String>, lang: Lang) -> Option<Action> {
@@ -251,11 +280,23 @@ fn take_out_question(title: &str, lang: Lang) -> String {
     tf!(lang, "Take “{title}” out of the specs?", "¿Quitar «{title}» de las specs?")
 }
 
-/// The commands of the shortened scenarios, where the client fills in the node selected.
+fn scenario_choice(lang: Lang) -> (&'static str, &'static str) {
+    ("scenario", t!(lang, "A scenario", "Un escenario"))
+}
+
+fn component_choices(lang: Lang) -> [(&'static str, &'static str); 2] {
+    [("spec", t!(lang, "A spec", "Una spec")), ("decision", t!(lang, "A decision", "Una decisión"))]
+}
+
+/// The commands a large map holds once, where the client fills in the node selected and leaves out
+/// what `MapKind::admits` says it does not take.
 fn shared_commands(task: &Task, lang: Lang) -> impl Iterator<Item = Action> {
     let shared = |op: &str| Some(format!("{op}-{SHORTENED_TARGET}"));
+    let [spec, decision] = component_choices(lang);
     std::iter::once(open_editor(task, String::new(), 0, lang))
+        .chain(add_command(task, shared("add"), &[scenario_choice(lang), spec, decision], lang))
         .chain(rename_command(task, shared("rename"), lang))
+        .chain(replace_command(task, shared("replace"), SHORTENED_TITLE, lang))
         .chain(take_out_command(task, shared("out"), take_out_question(SHORTENED_TITLE, lang), lang))
 }
 

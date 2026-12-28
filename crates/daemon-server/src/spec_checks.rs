@@ -123,6 +123,9 @@ pub(crate) fn read_map(port: &dyn SpecWorktrees, images: &dyn KeptImages, root: 
     Ok(ProbataMap {
         views: read.views,
         graph: read.graph,
+        events: read.events,
+        links: read.links,
+        impact: read.impact,
         assets: assets.into_iter().map(|(path, content)| ProbataAsset { path, content }).collect(),
         files,
         rest: read.rest,

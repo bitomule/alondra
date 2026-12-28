@@ -150,6 +150,8 @@ pub(super) struct Editor {
     pub parts: Option<usize>,
     arrived: usize,
     pub probata: String,
+    /// The version of Probata this terminal links.
+    pub(super) own_probata: &'static str,
     task_over: bool,
     back: Vec<(String, usize, usize)>,
     pub completions: Option<Completions>,
@@ -220,7 +222,7 @@ impl Editor {
     fn new(open: u64, task: &str, epoch: &str, path: &str, line: u32, at_end: bool) -> Self {
         Editor {
             open, task: task.to_owned(), epoch: epoch.to_owned(), files: vec![], current: None, wanted: (path.to_owned(), line, at_end),
-            parts: None, arrived: 0, probata: PROBATA_VERSION.to_owned(), task_over: false, back: vec![], completions: None, picker: None,
+            parts: None, arrived: 0, probata: PROBATA_VERSION.to_owned(), own_probata: PROBATA_VERSION, task_over: false, back: vec![], completions: None, picker: None,
             find: None, generation: 1, checked: 0, checking: false, problems: vec![], model: None, explanation: None, note: None,
             top: 0, left: 0, area: Rect::default(),
         }
@@ -243,7 +245,7 @@ impl Editor {
     }
 
     pub(super) fn other_probata(&self) -> bool {
-        self.probata != PROBATA_VERSION
+        self.probata != self.own_probata
     }
 
     pub(super) fn task_over(&self) -> bool {

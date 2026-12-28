@@ -108,6 +108,11 @@ pub fn views(
         refused.subject = Some(format!("files[{index}].path"));
         return Err(refused);
     }
+    if let Some((index, file)) = draft.iter().enumerate().find(|(_, file)| file.source.is_some() && !specs::mockup_name(&file.path)) {
+        let mut refused = refusal("invalid_input", format!("{} has both text and source: send one", file.path));
+        refused.subject = Some(format!("files[{index}].source"));
+        return Err(refused);
+    }
     if dirs.probata {
         let texts: Vec<(String, Option<String>)> = draft.iter()
             .filter(|file| file.source.is_none() && file.mockup.is_none())

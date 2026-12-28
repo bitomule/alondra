@@ -17,7 +17,7 @@ alondra-spec-cli.workspace = true
 anyhow.workspace = true
 libc.workspace = true
 netwatch = "0.19.3"
-probata = { git = "https://github.com/bitomule/probata", rev = "48810cd44cfd359cf470563363b5a752b319fb9f", default-features = false }
+probata = { git = "https://github.com/bitomule/probata", rev = "f325955e6b4195435b954768716d7dc0c214965a", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11.0"

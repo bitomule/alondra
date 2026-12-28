@@ -14,6 +14,15 @@ import Testing
         #expect(tree == Corpus.read("valid", name, "tree"))
     }
 
+    @Test(arguments: [
+        ("flowchart LR\n  n0[\"Refund #34;in full#34; #91;EUR#93; #124; 100 #37;#59; end\"] -->|Entries#58; post| n1[\"#1 of 2\"]", ["Refund \"in full\" [EUR] | 100 %; end", "Entries: post", "#1 of 2"]),
+        ("stateDiagram-v2\n  state \"on #34;hold#34;\" as n0\n  [*] --> n0\n  n0 --> n0 : retry #91;fails#93;", ["on \"hold\"", "retry [fails]"]),
+    ])
+    func aCodeIsReadAsTheSignItStandsFor(_ source: String, _ said: [String]) throws {
+        let tree = Tree.dump(try Mermaid.parse(source))
+        #expect(said.allSatisfy(tree.contains), "\(tree)")
+    }
+
     @Test(arguments: Corpus.invalid)
     func invalidFixtureStopsAtItsLineAndColumn(_ name: String) throws {
         let expected = try #require(Corpus.read("invalid", name, "error")).trimmingCharacters(in: .whitespacesAndNewlines)

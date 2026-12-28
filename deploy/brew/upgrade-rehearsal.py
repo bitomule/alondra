@@ -4,9 +4,10 @@
 
 Every case starts from invented data inside the rehearsal's own folder. Only `--case live` reads a
 real HOME: it rehearses on a copy, which loses the files that reach relay, APNs or a paired device.
-Every process the rehearsal starts runs under sandbox-exec, which refuses writes anywhere in the
-user's home directory, outbound connections other than loopback, unix sockets outside the
-rehearsal's own directory and signals to processes outside the sandbox. Every daemon runs with its
+Every process the rehearsal starts runs under sandbox-exec, which refuses writes outside the
+rehearsal's own directory and /dev, the tools that find and change volumes, outbound connections
+other than loopback, unix sockets outside the rehearsal's own directory and signals to processes
+outside the sandbox. A daemon therefore sees a Mac without the worktree volume. Every daemon runs with its
 own label, port, HOME and TMPDIR and a PATH whose tools only record their calls.
 """
 import argparse
@@ -38,6 +39,7 @@ LABEL = 'com.alondra.upgrade-rehearsal'
 LANGUAGE = 'en'
 REAL_PORTS = frozenset({47800, 47810})
 OUTWARD_FILES = ('service.toml', 'service.toml.staged', 'apns.json')
+VOLUME_TOOLS = ('/usr/sbin/diskutil', '/usr/bin/tmutil', '/usr/bin/mdutil')
 STUBBED_COMMANDS = ('claude', 'gh', 'git', 'tmux', 'brew', 'launchctl', 'osascript', 'open', 'curl',
                     'terminal-notifier', 'ssh')
 SQLITE_HEADER = b'SQLite format 3\0'
@@ -66,12 +68,14 @@ class Exited(Failed):
     pass
 
 
-def profile(protected, work):
+def profile(work):
     quoted = lambda path: json.dumps(str(path))
     return '\n'.join([
         '(version 1)',
         '(allow default)',
-        f'(deny file-write* (subpath {quoted(protected)}))',
+        '(deny file-write*)',
+        f'(allow file-write* (subpath {quoted(pathlib.Path(work).resolve())}) (subpath "/dev"))',
+        '(deny process-exec ' + ' '.join(f'(literal {quoted(tool)})' for tool in VOLUME_TOOLS) + ')',
         '(deny network-outbound)',
         '(allow network-outbound (remote ip "localhost:*"))',
         f'(allow network-outbound (remote unix-socket (subpath {quoted(work)})))',
@@ -83,7 +87,7 @@ def profile(protected, work):
 def sandboxed(argv, protected, work):
     if inside(work, protected):
         raise Failed(f'The rehearsal directory {work} must be outside {protected}')
-    return ['/usr/bin/sandbox-exec', '-p', profile(protected, work), *map(str, argv)]
+    return ['/usr/bin/sandbox-exec', '-p', profile(work), *map(str, argv)]
 
 
 def inside(path, root):
@@ -539,19 +543,10 @@ def start_new(rehearsal, launch_path, home, log, keg, new, port=None):
     return {'answered_ms': answered_ms}
 
 
-WORKTREE_VOLUME = '/Volumes/AlondraWorktrees'
 
 
-def worktree_volume_mounted():
-    return os.path.ismount(WORKTREE_VOLUME)
-
-
-def settings_written(text, volume_mounted):
-    """The new daemon writes a legacy options.toml in separate steps, in no fixed order: its accounts
-    always, and the worktree volume's folder on a Mac that has the volume. The previous doctor reads
-    the file once both are there; a file read between them would blame it for the daemon's second write."""
-    tables = set(re.findall(r'^\[([^\]]+)\]', text, re.MULTILINE))
-    return 'accounts' in tables and (not volume_mounted or 'worktrees_root' in tables)
+def settings_written(text):
+    return re.search(r'^\[accounts\]$', text, re.MULTILINE) is not None
 
 
 def previous_doctor(rehearsal, old, new):
@@ -569,7 +564,7 @@ def previous_doctor(rehearsal, old, new):
     try:
         daemon.wait_for_version(new['version'], SERVE_WITHIN)
         until('the new daemon to write all of options.toml',
-              lambda: (settings_written(options.read_text(), worktree_volume_mounted()), options.read_text()))
+              lambda: (settings_written(options.read_text()), options.read_text()))
         written = checksum(options)
         cli = old['binary'].with_name('alondra')
         result = rehearsal.run([cli, 'doctor', '--json', '--only', 'config,projects'],

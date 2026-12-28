@@ -166,7 +166,7 @@ public struct APIRequest: Sendable, Equatable {
     /// The view keys, without their query, that a client may ask its Mac for.
     public static func validViewKey(_ key: String) -> Bool {
         guard key.utf8.count <= 1024 else { return false }
-        if ["home", "sidebar", "tasks", "orchestrator", "schedules", "new_request", "issue_picker", "search", "machine", "mcp_servers", "model_prices",
+        if ["home", "sidebar", "tasks", "orchestrator", "schedules", "new_request", "issue_picker", "search", "machine", "mcp_servers", "model_prices", "programs",
             "accounts", "metrics"].contains(key) {
             return true
         }

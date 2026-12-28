@@ -2,11 +2,13 @@ a-branch-that-turns-specs-off-is-not-delivered	4.06
 a-connector-card-signs-in-and-reconnects-after-a-restart	1.76
 a-continuation-delivers-what-its-original-validated	5.88
 a-continuation-takes-the-open-pull-request-and-the-original-never-comes-back	1.62
+a-delivered-pull-request-that-comes-to-conflict-only-in-ledgers-once-its-folder-is-released-can-be-accepted	8.00
 a-delivery-githubs-limit-holds-back-waits-across-a-restart-and-its-node-is-told-once	1.10
 a-delivery-whose-base-branch-githubs-limit-holds-back-waits-for-github	4.00
 a-delivery-is-checked-on-its-pull-requests-commit-not-the-worktree	5.63
 a-delivery-moved-to-another-account-starts-its-work-after-the-merge-there	1.89
 a-delivery-with-a-pull-request-is-accepted-while-github-holds-graphql	1.50
+a-failing-orchestrator-batch-waits-for-something-to-happen	5.00
 a-full-build-disk-holds-its-project-and-says-which	2.50
 a-message-for-a-task-waiting-for-the-disk-reaches-it-once-there-is-room	3.60
 a-node-that-stops-after-the-merge-with-points-of-its-plan-unproven-is-woken-again	3.00
@@ -124,3 +126,4 @@ codex-turn-cut-by-codex	1.00
 message-kept-while-a-question-waits-starts-no-session	3.90
 a-result-on-work-already-merged-is-not-asked-for-its-specs-again	6.00
 what-merged-work-lacks-goes-to-a-new-implementer-without-a-card	8.00
+the-end-of-a-subagent-that-ran-a-command-ends-its-turn	1.00

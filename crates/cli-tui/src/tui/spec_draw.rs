@@ -2,7 +2,6 @@
 //! How the editor of spec files is drawn: the file and the state of its edit, what keeps it from
 //! being written or checked, the text with its line numbers and marks, and under it what Probata
 //! says about the place of the cursor.
-use alondra_view_model::spec_editor::PROBATA_VERSION;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
@@ -130,10 +129,10 @@ fn notices(editor: &Editor, file: &SpecFile, width: usize) -> Vec<Line<'static>>
         out.extend(wrapped(tr!("The original changed since you began: this edit cannot be applied", "El original ha cambiado desde que empezaste: esta edición no se puede aplicar"), width, warning));
     }
     if editor.other_probata() {
-        let theirs = &editor.probata;
+        let (own, theirs) = (editor.own_probata, &editor.probata);
         let text = trf!(
-            "This terminal carries another version of Probata ({PROBATA_VERSION}; Alondra, {theirs}): errors will show in the preview",
-            "Esta terminal lleva otra versión de Probata ({PROBATA_VERSION}; Alondra, {theirs}): los errores se verán en la vista previa"
+            "This terminal carries another version of Probata ({own}; Alondra, {theirs}): errors will show in the preview",
+            "Esta terminal lleva otra versión de Probata ({own}; Alondra, {theirs}): los errores se verán en la vista previa"
         );
         out.extend(wrapped(&text, width, warning));
     }

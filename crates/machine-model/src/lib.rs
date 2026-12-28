@@ -1421,7 +1421,7 @@ impl Machine {
         } else if role.is_some() {
             let inputs = self.world.id("inputs");
             let _ = self.run(node, Command::ReadyForValidation {
-                task_id: task.clone(), head: PR_HEAD.into(), items: vec![ValidationItem { subject: "billing/unit".into(), kind: ValidationKind::Suite, inputs }], scope: vec![], unpassed: vec![],
+                pull_request: None, task_id: task.clone(), head: PR_HEAD.into(), items: vec![ValidationItem { subject: "billing/unit".into(), kind: ValidationKind::Suite, inputs }], scope: vec![], unpassed: vec![],
             });
         }
         false

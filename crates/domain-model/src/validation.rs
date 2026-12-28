@@ -304,6 +304,10 @@ pub struct ValidationRound {
     /// The commit the implementer handed over; between it and the delivered commit only the ledger
     /// may change, whoever made the commits in between.
     pub implemented: String,
+    /// The pull request it validates, whose worktree Alondra reads it in. Rounds stored by an
+    /// earlier version, and those opened before the commit had one, name none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pr: Option<crate::PrId>,
     pub items: Vec<RoundItem>,
     /// Files the branch changed outside the components of the task's specs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

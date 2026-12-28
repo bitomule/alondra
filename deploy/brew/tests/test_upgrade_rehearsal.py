@@ -295,9 +295,8 @@ class CutRehearsalTests(Fixture):
 
 class PreviousDoctorTests(Fixture):
     ACCOUNTS = '[accounts]\nconnected = []\n'
-    VOLUME = '[worktrees_root]\npath = "/Volumes/AlondraWorktrees/worktrees"\n'
 
-    def run_doctor(self, report, code=0, volume=False, writes=None):
+    def run_doctor(self, report, code=0, writes=None):
         home = self.work / u.READER_CASE / 'home'
         options = home / 'options.toml'
         daemon = types.SimpleNamespace(port=50000, stop=lambda: None)
@@ -323,8 +322,7 @@ class PreviousDoctorTests(Fixture):
             self.seen = options.read_text()
             self.assertIn('connected = []', self.seen)
             return subprocess.CompletedProcess(argv, code, report, '')
-        with patch.object(u, 'Daemon', return_value=daemon), patch.object(self.rehearsal, 'run', side_effect=run), \
-                patch.object(u, 'worktree_volume_mounted', return_value=volume):
+        with patch.object(u, 'Daemon', return_value=daemon), patch.object(self.rehearsal, 'run', side_effect=run):
             return u.previous_doctor(self.rehearsal, {'binary': self.work / 'previous/alondrad'},
                                      {'binary': self.work / 'new/alondrad', 'version': '0.3.8'})
 
@@ -340,23 +338,9 @@ class PreviousDoctorTests(Fixture):
         self.assertIn(u.READER_CASE, u.chosen_cases('0.3.7', None))
 
     # spec: ci/release-from-ci/previous-doctor-reads-settled-settings [rehearsal]
-    def test_the_previous_doctor_waits_for_the_accounts_written_after_the_volume(self):
-        result = self.run_doctor(self.report(), volume=True, writes=[self.VOLUME, self.ACCOUNTS])
+    def test_the_previous_doctor_waits_for_the_accounts_the_new_daemon_writes_late(self):
+        result = self.run_doctor(self.report(), writes=['name = "Ana"\n', self.ACCOUNTS])
         self.assertEqual(result['doctor_exit_code'], 0)
-        self.assertIn('[worktrees_root]', self.seen)
-
-    # spec: ci/release-from-ci/previous-doctor-reads-settled-settings [rehearsal]
-    def test_the_previous_doctor_waits_for_the_volume_written_after_the_accounts(self):
-        result = self.run_doctor(self.report(), volume=True, writes=[self.ACCOUNTS, self.VOLUME])
-        self.assertEqual(result['doctor_exit_code'], 0)
-        self.assertIn('[worktrees_root]', self.seen)
-
-    # spec: ci/release-from-ci/previous-doctor-reads-settled-settings [rehearsal]
-    def test_without_the_volume_the_accounts_are_all_the_daemon_writes(self):
-        self.assertTrue(u.settings_written(self.ACCOUNTS, volume_mounted=False))
-        self.assertFalse(u.settings_written(self.ACCOUNTS, volume_mounted=True))
-        self.assertFalse(u.settings_written(self.VOLUME, volume_mounted=True))
-        self.assertFalse(u.settings_written('projects_root = "/p"\n', volume_mounted=False))
 
     def test_a_reader_writer_mismatch_blocks_the_release_and_stops_the_daemon(self):
         with self.assertRaisesRegex(u.Failed, 'unknown field connected'):
@@ -598,6 +582,23 @@ class SandboxTests(Fixture):
         return subprocess.run(u.sandboxed([sys.executable, '-I', '-c', code], self.protected, self.work),
                               capture_output=True, text=True)
 
+    # spec: ci/release-from-ci/the-upgrade-rehearsal-changes-nothing-outside-its-own-folder [rehearsal]
+    def test_no_write_reaches_a_folder_outside_both_the_home_and_the_rehearsal(self):
+        worktrees = self.root / 'volume/worktrees'
+        worktrees.mkdir(parents=True)
+        blocked = self.sandboxed(f'open({str(worktrees / "x")!r}, "w")')
+        self.assertIn('Operation not permitted', blocked.stderr)
+        self.assertFalse((worktrees / 'x').exists())
+        discarded = self.sandboxed('open("/dev/null", "w").write("x")')
+        self.assertEqual(discarded.returncode, 0, discarded.stderr)
+
+    # spec: ci/release-from-ci/the-upgrade-rehearsal-changes-nothing-outside-its-own-folder [rehearsal]
+    def test_the_tools_that_find_and_change_volumes_do_not_run(self):
+        for tool in ('/usr/sbin/diskutil', '/usr/bin/tmutil', '/usr/bin/mdutil'):
+            refused = self.sandboxed(f'import subprocess; subprocess.run([{tool!r}])')
+            self.assertIn('Operation not permitted', refused.stderr, tool)
+
+    # spec: ci/release-from-ci/the-upgrade-rehearsal-changes-nothing-outside-its-own-folder [rehearsal]
     def test_writes_reach_only_outside_the_protected_home(self):
         blocked = self.sandboxed(f'open({str(self.live / "x")!r}, "w")')
         self.assertNotEqual(blocked.returncode, 0)

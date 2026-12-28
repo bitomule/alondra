@@ -1119,10 +1119,17 @@ async fn http_a_final_delivery_with_thousands_of_checklist_lines_and_a_huge_pr_i
     fixture.finish().await;
 }
 
+#[path = "delivery_reads_tests.rs"]
+mod delivery_reads;
+
 mod validation_calls {
     use super::*;
     use alondra_domain_model::specs::{self, Files, SpecFile, SpecFiles, SpecLevel};
     use alondra_domain_model::{CardKind, CardSpec, ContentKind, Hold, InteractionId, TaskId, ValidationKind};
+    use alondra_domain_model::{Instruction, MergeBlocker, MergeMethod, MergeVerdict, ProviderPrKey, PullRequest};
+    use alondra_engine_doubles::github::Offline;
+    use alondra_engine_ports::branch_refresh::{BranchRefresher, Planned, Refresh};
+    use alondra_engine_ports::github::{Pending, PrMerger, Status};
     use alondra_engine_ports::spec_worktrees::{FileBytes, SpecSource, SpecWorktrees};
     use std::collections::BTreeMap;
     use std::path::{Path, PathBuf};
@@ -1158,6 +1165,8 @@ mod validation_calls {
         slow: (Mutex<bool>, Condvar),
         reads: Mutex<BTreeMap<String, usize>>,
         asked: Mutex<BTreeMap<&'static str, usize>>,
+        /// Whether the task has a second worktree, on the branch `printer`.
+        second: Mutex<bool>,
     }
     impl SlowGit {
         fn hold(&self, slow: bool) {
@@ -1193,7 +1202,11 @@ mod validation_calls {
     impl SpecWorktrees for SlowGit {
         fn own(&self, _: &alondra_domain_model::DomainState, _: &TaskId) -> Option<PathBuf> { Some(PathBuf::from("/worktree")) }
         fn repository(&self, _: &alondra_domain_model::DomainState, _: &TaskId) -> Option<PathBuf> { Some(PathBuf::from("/worktree")) }
-        fn all(&self, _: &alondra_domain_model::DomainState, _: &TaskId) -> Vec<PathBuf> { vec![PathBuf::from("/worktree")] }
+        fn all(&self, _: &alondra_domain_model::DomainState, _: &TaskId) -> Vec<PathBuf> {
+            let second = self.second.lock().unwrap().then(|| PathBuf::from("/second"));
+            std::iter::once(PathBuf::from("/worktree")).chain(second).collect()
+        }
+        fn checked_out_branch(&self, root: &Path) -> Option<String> { Some(if root == Path::new("/second") { "printer" } else { "parser" }.into()) }
         fn head(&self, root: &Path) -> Result<SpecSource, String> { self.commit(root, HEAD) }
         fn base(&self, root: &Path) -> Result<SpecSource, String> { self.commit(root, BASE) }
         fn head_commit(&self, _: &Path) -> Result<String, String> { self.ask("head_commit"); Ok(HEAD.into()) }
@@ -1207,7 +1220,7 @@ mod validation_calls {
             Ok(Box::new(head))
         }
         fn base_commit(&self, _: &Path, _: &str) -> Result<String, String> { self.ask("base_commit"); Ok(BASE.into()) }
-        fn merge_base(&self, _: &Path, _: &str, _: &str) -> Result<String, String> { self.git(); Ok(BASE.into()) }
+        fn merge_base(&self, _: &Path, _: &str, _: &str) -> Result<String, String> { self.ask("merge_base"); Ok(BASE.into()) }
         fn changed(&self, _: &Path, _: &str, _: &str) -> Result<Vec<String>, String> { self.git(); Ok(vec!["crates/billing/src/lib.rs".into()]) }
         fn uncommitted(&self, _: &Path) -> Result<Vec<String>, String> { self.ask("uncommitted"); Ok(vec![]) }
         fn settings(&self, _: &Path) -> Result<Option<Vec<u8>>, String> { Ok(Some(SETTINGS.as_bytes().to_vec())) }
@@ -1344,6 +1357,232 @@ mod validation_calls {
 
     fn code(answer: &(StatusCode, Value)) -> (StatusCode, &str) {
         (answer.0, answer.1["code"].as_str().unwrap_or_default())
+    }
+
+    /// GitHub reports that the pull request conflicts, and only once git is reading its commit.
+    struct ConflictsOnceCommitsAreRead(Arc<SlowGit>, Mutex<Option<bool>>);
+
+    impl PrMerger for ConflictsOnceCommitsAreRead {
+        fn verdict<'a>(&'a self, _: &'a PullRequest) -> Pending<'a, MergeVerdict> {
+            Box::pin(async move {
+                let reading = tokio::time::timeout(WAITS, async {
+                    while self.0.asked("merge_base") == 0 {
+                        tokio::time::sleep(ANSWER_WITHIN).await;
+                    }
+                }).await.is_ok();
+                *self.1.lock().unwrap() = Some(reading);
+                Ok(MergeVerdict::Blocked { blockers: vec![MergeBlocker::Conflicts] })
+            })
+        }
+        fn default_branch<'a>(&'a self, _: &'a PullRequest) -> Pending<'a, String> { Box::pin(async { Ok("main".to_owned()) }) }
+        fn status<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, Status> { Offline.status(pr) }
+        fn retarget<'a>(&'a self, pr: &'a PullRequest, key: &'a ProviderPrKey, base: &'a str) -> Pending<'a, ()> { Offline.retarget(pr, key, base) }
+        fn merge<'a>(&'a self, pr: &'a PullRequest, key: &'a ProviderPrKey, head: &'a str, method: MergeMethod) -> Pending<'a, ()> { Offline.merge(pr, key, head, method) }
+        fn merge_bypassing<'a>(&'a self, pr: &'a PullRequest, key: &'a ProviderPrKey, head: &'a str, method: MergeMethod) -> Pending<'a, ()> { Offline.merge_bypassing(pr, key, head, method) }
+        fn in_queue<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, bool> { Offline.in_queue(pr) }
+        fn is_draft<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, bool> { Offline.is_draft(pr) }
+        fn ready<'a>(&'a self, pr: &'a PullRequest, key: &'a ProviderPrKey) -> Pending<'a, ()> { Offline.ready(pr, key) }
+        fn required_checks<'a>(&'a self, pr: &'a PullRequest, base: &'a str) -> Pending<'a, Vec<String>> { Offline.required_checks(pr, base) }
+        fn bypassable_checks<'a>(&'a self, pr: &'a PullRequest, base: &'a str) -> Pending<'a, Vec<String>> { Offline.bypassable_checks(pr, base) }
+        fn can_merge<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, bool> { Offline.can_merge(pr) }
+    }
+
+    // spec: github-reads/delivery-reads/commits-read-alongside [unit]
+    #[tokio::test]
+    async fn http_the_commits_of_a_delivery_are_read_while_github_is_asked_whether_it_merges() {
+        let mut fixture = Fixture::start().await;
+        let git = Arc::new(SlowGit::default());
+        fixture.registered_pr().await;
+        fixture.domain.ports().provide::<dyn SpecWorktrees>(git.clone());
+        fixture.pr_view.answer(Some(json!({"state":"OPEN", "headRefOid":REGISTERED, "baseRefName":"main", "baseRefOid":BASE,
+            "mergeable":"MERGEABLE", "mergeStateStatus":"CLEAN"})));
+        let github = Arc::new(ConflictsOnceCommitsAreRead(git, Mutex::default()));
+        fixture.work.use_pr_merger(github.clone());
+
+        let (status, refused) = fixture.present_as_mcp(json!({"kind":"pull_request", "pr_id":"pr-1"})).await;
+
+        assert_eq!(*github.1.lock().unwrap(), Some(true), "git was reading the commit before GitHub said whether it merges");
+        assert_eq!((status, refused["code"].as_str()), (StatusCode::CONFLICT, Some("pr_conflicts")), "{refused}");
+        assert!(fixture.domain.state().unwrap().tasks[&"pr-task".into()].validation.readings.is_empty(), "nothing of the commit is recorded");
+        fixture.finish().await;
+    }
+
+    /// GitHub says that the pull request conflicts and that the default branch is `main`.
+    struct Conflicting;
+
+    impl PrMerger for Conflicting {
+        fn verdict<'a>(&'a self, _: &'a PullRequest) -> Pending<'a, MergeVerdict> { Box::pin(async { Ok(MergeVerdict::Blocked { blockers: vec![MergeBlocker::Conflicts] }) }) }
+        fn default_branch<'a>(&'a self, _: &'a PullRequest) -> Pending<'a, String> { Box::pin(async { Ok("main".to_owned()) }) }
+        fn status<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, Status> { Offline.status(pr) }
+        fn retarget<'a>(&'a self, pr: &'a PullRequest, key: &'a ProviderPrKey, base: &'a str) -> Pending<'a, ()> { Offline.retarget(pr, key, base) }
+        fn merge<'a>(&'a self, pr: &'a PullRequest, key: &'a ProviderPrKey, head: &'a str, method: MergeMethod) -> Pending<'a, ()> { Offline.merge(pr, key, head, method) }
+        fn merge_bypassing<'a>(&'a self, pr: &'a PullRequest, key: &'a ProviderPrKey, head: &'a str, method: MergeMethod) -> Pending<'a, ()> { Offline.merge_bypassing(pr, key, head, method) }
+        fn in_queue<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, bool> { Offline.in_queue(pr) }
+        fn is_draft<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, bool> { Offline.is_draft(pr) }
+        fn ready<'a>(&'a self, pr: &'a PullRequest, key: &'a ProviderPrKey) -> Pending<'a, ()> { Offline.ready(pr, key) }
+        fn required_checks<'a>(&'a self, pr: &'a PullRequest, base: &'a str) -> Pending<'a, Vec<String>> { Offline.required_checks(pr, base) }
+        fn bypassable_checks<'a>(&'a self, pr: &'a PullRequest, base: &'a str) -> Pending<'a, Vec<String>> { Offline.bypassable_checks(pr, base) }
+        fn can_merge<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, bool> { Offline.can_merge(pr) }
+    }
+
+    fn only_derived() -> Planned {
+        Planned::Ready(Refresh { new_head: HEAD.into(), base_tip: BASE.into(), taken: vec!["specs/ledger/billing/suites/unit.toml".into()] })
+    }
+
+    impl Fixture {
+        /// The task registered pull request 7 into `base`.
+        async fn targeting(&mut self, base: &str) {
+            self.task("pr-task", true).await;
+            self.register(base).await;
+        }
+
+        async fn register(&mut self, base: &str) {
+            self.producer(false, json!({"kind":"register_pr", "task_id":"pr-task", "pr_id":"pr-1", "host":"github.com", "repository":"example/project",
+                "number":7, "head":REGISTERED, "base":base, "allowed_methods":["squash"]})).await;
+        }
+
+        fn github_says(&self, base: &str, mergeable: &str, state: &str) {
+            self.pr_view.answer(Some(json!({"state":"OPEN", "headRefOid":REGISTERED, "headRefName":"work-7", "baseRefName":base, "baseRefOid":BASE,
+                "mergeable":mergeable, "mergeStateStatus":state})));
+        }
+
+        fn run_json(&self, actor: Actor, id: &str, mut command: Value) {
+            alondra_domain_model::derive_wire_card(command.as_object_mut().unwrap());
+            let state = self.domain.state().unwrap();
+            self.domain.execute(&actor, &CommandEnvelope {
+                protocol_version: 2, data_epoch: state.data_epoch.clone(), command_id: id.into(), expected_revision: state.revision,
+                command: serde_json::from_value(command).unwrap(),
+            }, None, || Ok(())).unwrap();
+        }
+
+        /// Another task, of another agent, delivers pull request 8 into `main`.
+        async fn other_task_delivers(&mut self) {
+            self.create_task("other-task", true).await;
+            let other = || Actor::Agent { agent_id: "agent-b".into() };
+            self.run_json(Actor::System, "agent-b", json!({"kind":"register_agent", "agent_id":"agent-b", "name":"Agent B", "at":0}));
+            self.run_json(Actor::User { user_id: "fixture-user".into() }, "assign-b", json!({"kind":"assign_task", "task_id":"other-task", "agent_id":"agent-b"}));
+            self.run_json(other(), "register-b", json!({"kind":"register_pr", "task_id":"other-task", "pr_id":"pr-2", "host":"github.com", "repository":"example/project",
+                "number":8, "head":REGISTERED, "base":"main", "allowed_methods":["squash"]}));
+            self.run_json(other(), "present-b", json!({"kind":"present_result", "task_id":"other-task", "interaction_id":"other-delivery",
+                "body":"Code ready", "is_final":true, "targets":[{"kind":"pull_request", "pr_id":"pr-2", "head":REGISTERED}]}));
+        }
+
+        /// The task registered pull request 7 into `main`, stacked on the one of another task, still open.
+        async fn stacked_on_one_still_open(&mut self) {
+            self.other_task_delivers().await;
+            self.run_json(Actor::Agent { agent_id: "agent-b".into() }, "ready-b", json!({"kind":"publish_stack_readiness", "task_id":"other-task",
+                "presentation_id":"other-delivery", "pr_id":"pr-2", "head":REGISTERED, "ready":true}));
+            let cwd = self.home.to_str().unwrap().to_owned();
+            self.producer(true, json!({"kind":"create_request", "request_id":"request-pr-task", "body":"Work on pr-task"})).await;
+            self.producer(true, json!({"kind":"create_task", "task_id":"pr-task", "request_id":"request-pr-task", "title":"Task pr-task",
+                "agent_id":null, "review_prs":true, "dependencies":[],
+                "stack":{"upstream_task":"other-task", "presentation_id":"other-delivery", "pr_id":"pr-2", "head":REGISTERED},
+                "launch":{"name":"app/pr-task", "cwd":cwd, "model":"sonnet", "reason":"clear change", "mission":"Implement the requested change.\nVerify its behavior with the relevant tests."}})).await;
+            self.user(json!({"kind":"assign_task", "task_id":"pr-task", "agent_id":"agent-a"}));
+            self.register("main").await;
+        }
+
+        /// The task registered pull request 7 at `place`: into that branch, or stacked on an open one.
+        async fn placed(&mut self, place: &str) -> &'static str {
+            match place {
+                STACKED => {
+                    self.stacked_on_one_still_open().await;
+                    "main"
+                }
+                "release" => {
+                    self.targeting("release").await;
+                    "release"
+                }
+                _ => {
+                    self.targeting("main").await;
+                    "main"
+                }
+            }
+        }
+
+        fn left_as_pushed(&self, git: &alondra_engine_doubles::branch_refresh::ScriptedRefresher) -> bool {
+            git.publications().is_empty() && self.domain.state().unwrap().branch_refreshes.is_empty()
+        }
+
+        /// GitHub says the pull request conflicts with `base`, and git that only derived files do.
+        fn conflicts_in_derived_files(&self, base: &str) -> Arc<alondra_engine_doubles::branch_refresh::ScriptedRefresher> {
+            self.conflicts(base, vec![only_derived(); 8])
+        }
+
+        /// GitHub says every pull request conflicts with `base`, and git answers each of `plans`.
+        fn conflicts(&self, base: &str, plans: Vec<Planned>) -> Arc<alondra_engine_doubles::branch_refresh::ScriptedRefresher> {
+            let git = Arc::new(alondra_engine_doubles::branch_refresh::ScriptedRefresher::default());
+            plans.into_iter().for_each(|planned| git.plans(planned));
+            self.domain.ports().provide::<dyn SpecWorktrees>(Arc::new(SlowGit::default()));
+            self.domain.ports().provide::<dyn BranchRefresher>(git.clone());
+            self.work.use_pr_merger(Arc::new(Conflicting));
+            self.github_says(base, "CONFLICTING", "DIRTY");
+            git
+        }
+
+        fn conflicts_handed_back(&self, delivery: &str) -> usize {
+            let state = self.domain.state().unwrap();
+            let InteractionPayload::Delivery { feedback, .. } = &state.interactions[&delivery.into()].payload else { panic!("a delivery") };
+            feedback.iter().filter(|feedback| feedback.instruction == Instruction::Conflicts).count()
+        }
+    }
+
+    const STACKED: &str = "stacked on one still open";
+
+    // spec: branch-update/delivered-pr/conflict-merging-would-not-resolve-is-the-nodes [unit]
+    // spec: branch-update/presented-pr/conflict-merging-would-not-resolve-refused [unit]
+    #[tokio::test]
+    async fn http_a_conflict_that_merging_would_not_resolve_refuses_the_presentation() {
+        for (place, code) in [("release", "pr_conflicts"), (STACKED, "pr_conflicts"), ("main", "validation_required")] {
+            let mut fixture = Fixture::start().await;
+            let base = fixture.placed(place).await;
+            let git = fixture.conflicts_in_derived_files(base);
+
+            let (status, answer) = fixture.present_as_mcp(json!({"kind":"pull_request", "pr_id":"pr-1"})).await;
+
+            assert_eq!((status, answer["code"].as_str()), (StatusCode::CONFLICT, Some(code)), "{place}: {answer}");
+            assert!(fixture.left_as_pushed(&git), "{place}");
+            fixture.finish().await;
+        }
+    }
+
+    // spec: branch-update/delivered-pr/conflict-merging-would-not-resolve-is-the-nodes [unit]
+    #[tokio::test]
+    async fn a_conflict_that_merging_would_not_resolve_takes_the_delivery_back_to_its_node() {
+        for (place, handed_back) in [("release", 1), (STACKED, 1), ("main", 0)] {
+            let mut fixture = Fixture::start().await;
+            let base = fixture.placed(place).await;
+            fixture.github_says(base, "MERGEABLE", "CLEAN");
+            fixture.producer(false, present_pr(json!({"kind":"pull_request", "pr_id":"pr-1", "head":REGISTERED}))).await;
+            let git = fixture.conflicts_in_derived_files(base);
+
+            let state = fixture.work.domain.state();
+            fixture.work.details.refresh(&state, &*fixture.pr_view).await;
+            fixture.work.hand_back_what_merging_leaves().await;
+
+            assert_eq!(fixture.conflicts_handed_back("pr-delivery"), handed_back, "{place}");
+            assert!(fixture.left_as_pushed(&git), "{place}");
+            fixture.finish().await;
+        }
+    }
+
+    // spec: branch-update/delivered-pr/derived-conflict-can-be-accepted [unit]
+    #[tokio::test]
+    async fn a_delivery_that_goes_back_for_its_conflict_takes_back_no_other_whose_conflict_merging_resolves() {
+        let mut fixture = Fixture::start().await;
+        fixture.targeting("main").await;
+        fixture.github_says("main", "MERGEABLE", "CLEAN");
+        fixture.producer(false, present_pr(json!({"kind":"pull_request", "pr_id":"pr-1", "head":REGISTERED}))).await;
+        fixture.other_task_delivers().await;
+        let code = || Planned::NotDerived { conflicted: vec!["src/lib.rs".into()] };
+        fixture.conflicts("main", vec![code(), code(), only_derived()]);
+        fixture.work.details.refresh(&fixture.work.domain.state(), &*fixture.pr_view).await;
+
+        let gate = crate::push_gate::check(&fixture.work.domain.read(), Some(&fixture.work), Some("pr-delivery"), std::time::Duration::ZERO).await;
+
+        assert_eq!(gate, crate::push_gate::Gate::Drop("pr_conflicts"));
+        assert_eq!((fixture.conflicts_handed_back("pr-delivery"), fixture.conflicts_handed_back("other-delivery")), (1, 0));
+        fixture.finish().await;
     }
 
     // spec: node-calls/validation-calls/slow-record-answers-pending [unit]
@@ -1485,6 +1724,30 @@ mod validation_calls {
         assert!(notice.contains("Run and judge each check") && notice.contains("record each with record_validation") && notice.contains("deliver with present_result"), "{notice}");
         assert!(notice.contains("do not end your turn"), "{notice}");
         assert!(!notice.to_lowercase().replace("do not end your turn", "").contains("end your turn"), "{notice}");
+        fixture.finish().await;
+    }
+
+    // spec: task-flow/round-of-a-pull-request/a-result-is-read-and-written-from-the-worktree-of-its-round [unit]
+    #[tokio::test]
+    async fn an_agent_is_told_the_worktree_of_the_pull_request_it_validates() {
+        let mut fixture = Fixture::start().await;
+        let git = Arc::new(SlowGit::default());
+        let _released = Released(git.clone());
+        fixture.approved(git.clone()).await;
+        *git.second.lock().unwrap() = true;
+        fixture.run_as(Actor::Agent { agent_id: "agent-a".into() }, Command::RegisterPr { task_id: TASK.into(), pr_id: "github.com/owner/app#6".into(), host: "github.com".into(), repository: "owner/app".into(),
+            number: 6, head: HEAD.into(), base: "parser".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: Some("printer".into()), worktree: None });
+        let mut ready = fixture.ready();
+        ready["command"]["pull_request"] = json!("owner/app#6");
+
+        let (status, opened) = fixture.post(&fixture.agent, &ready).await;
+        assert_eq!(status, StatusCode::OK, "{opened}");
+        let judged = fixture.record("billing.partial/part", "adequate");
+        let (status, recorded) = fixture.post(&fixture.agent, &judged).await;
+
+        assert_eq!(status, StatusCode::OK, "{recorded}");
+        assert!(opened["notice"].as_str().is_some_and(|notice| notice.contains("in /second")), "{opened}");
+        assert_eq!(recorded["worktree"], "/second", "{recorded}");
         fixture.finish().await;
     }
 

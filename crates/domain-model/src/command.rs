@@ -1180,9 +1180,12 @@ pub enum Command {
     /// it, at the fingerprints Alondra read), `scope` (files the branch changed outside the
     /// task's components) and `unpassed` (the suites, `<component>/<suite>`, whose ledger entry on
     /// that commit holds no pass at their current fingerprint); whatever the agent sends there is
-    /// replaced.
+    /// replaced. `pull_request` (`owner/repo#number`) names the open pull request of the task to
+    /// validate, read in the worktree that has its branch checked out; without it, the main worktree.
     ReadyForValidation {
         task_id: TaskId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pull_request: Option<String>,
         #[serde(default)]
         head: String,
         #[serde(default)]

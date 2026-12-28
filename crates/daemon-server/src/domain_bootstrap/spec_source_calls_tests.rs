@@ -38,24 +38,34 @@ struct Worktree {
     ledger: Arc<Ledger>,
 }
 
+/// The task's second worktree, on the branch `printer`; its main one at `root` is on `parser`.
+fn beside(root: &Path) -> PathBuf {
+    root.with_file_name("second")
+}
+
 /// Probata's ledger as the daemon reaches it: what it wrote, or why it cannot write.
 #[derive(Default)]
 struct Ledger {
     written: std::sync::Mutex<Vec<PersonJudgment>>,
+    written_from: std::sync::Mutex<Vec<PathBuf>>,
     refusal: std::sync::Mutex<Option<&'static str>>,
 }
 
 impl SpecWorktrees for Worktree {
-    fn probata_judge_person(&self, _: &Path, judgment: &PersonJudgment) -> Result<(), String> {
+    fn probata_judge_person(&self, root: &Path, judgment: &PersonJudgment) -> Result<(), String> {
         if let Some(why) = *self.ledger.refusal.lock().unwrap() {
             return Err(why.into());
         }
         self.ledger.written.lock().unwrap().push(judgment.clone());
+        self.ledger.written_from.lock().unwrap().push(root.to_path_buf());
         Ok(())
     }
     fn own(&self, _: &alondra_domain_model::DomainState, _: &TaskId) -> Option<PathBuf> { Some(self.root.clone()) }
     fn repository(&self, _: &alondra_domain_model::DomainState, _: &TaskId) -> Option<PathBuf> { Some(self.root.clone()) }
-    fn all(&self, _: &alondra_domain_model::DomainState, _: &TaskId) -> Vec<PathBuf> { vec![self.root.clone()] }
+    fn all(&self, _: &alondra_domain_model::DomainState, _: &TaskId) -> Vec<PathBuf> { vec![self.root.clone(), beside(&self.root)] }
+    fn checked_out_branch(&self, root: &Path) -> Option<String> {
+        Some(if *root == self.root { "parser" } else { "printer" }.into())
+    }
     fn head(&self, root: &Path) -> Result<SpecSource, String> { self.commit(root, "head") }
     fn base(&self, root: &Path) -> Result<SpecSource, String> { self.commit(root, "base") }
     fn head_commit(&self, _: &Path) -> Result<String, String> { Ok("0123456789abcdef0123456789abcdef01234567".into()) }
@@ -79,7 +89,7 @@ impl SpecWorktrees for Worktree {
     }
     fn probata_map(&self, _: &Path, _: &ProbataMapAsk) -> Result<ProbataMapRead, String> {
         let views = if self.root.join(GROWN).exists() { too_large() } else { self.views.clone() };
-        Ok(ProbataMapRead { views, graph: vec![], assets: vec![], files: Vec::<ProbataFile>::new(), rest: vec![] })
+        Ok(ProbataMapRead { views, graph: vec![], events: vec![], links: vec![], impact: None, assets: vec![], files: Vec::<ProbataFile>::new(), rest: vec![] })
     }
 }
 
@@ -336,16 +346,27 @@ async fn spec_validate_reads_only_the_worktrees_of_the_task() {
 
 /// The task's agent asked for a judgment and its card is open.
 async fn asking_a_judgment() -> (Fixture, Arc<Ledger>) {
+    let (fixture, ledger, _) = asking_a_judgment_of(None).await;
+    (fixture, ledger)
+}
+
+/// The same in the round of `named`, one of the task's two open pull requests, and its main worktree.
+async fn asking_a_judgment_of(named: Option<&str>) -> (Fixture, Arc<Ledger>, PathBuf) {
     let ledger: Arc<Ledger> = Default::default();
-    let (fixture, _) = working_judging(json!({}), ledger.clone()).await;
+    let (fixture, root) = working_judging(json!({}), ledger.clone()).await;
+    for (number, branch, base) in [(5, "parser", "main"), (6, "printer", "parser")].into_iter().filter(|_| named.is_some()) {
+        execute(&fixture, Actor::Agent { agent_id: "agent-a".into() }, Command::RegisterPr { task_id: TASK.into(), pr_id: alondra_domain_model::PrId(format!("github.com/owner/app#{number}")),
+            host: "github.com".into(), repository: "owner/app".into(), number, head: number.to_string().repeat(40), base: base.into(),
+            allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: Some(branch.into()), worktree: None });
+    }
     let asked = alondra_domain_model::person_judgment::JudgedRule { subject: "billing/refund-screen [look]".into(), inputs: "shown".into(),
         title: "The refund screen shows what is left".into(), steps: vec!["Then it shows 12 EUR".into()], criteria: None, evidence: vec![] };
-    execute(&fixture, Actor::Agent { agent_id: "agent-a".into() }, Command::ReadyForValidation { task_id: TASK.into(), head: "0123456789abcdef0123456789abcdef01234567".into(),
+    execute(&fixture, Actor::Agent { agent_id: "agent-a".into() }, Command::ReadyForValidation { task_id: TASK.into(), pull_request: named.map(str::to_owned), head: "0123456789abcdef0123456789abcdef01234567".into(),
         items: vec![alondra_domain_model::ValidationItem { subject: asked.subject.clone(), kind: alondra_domain_model::ValidationKind::Person, inputs: asked.inputs.clone() }],
         scope: vec![], unpassed: vec![] });
     execute(&fixture, Actor::Agent { agent_id: "agent-a".into() }, Command::AskJudgment { interaction_id: "judge-1".into(), scope: alondra_domain_model::Scope::Task { task_id: TASK.into() },
         judges: asked.subject.clone(), blocking: true, why: String::new(), language: None, replaces: None, asked: Some(asked), head: None });
-    (fixture, ledger)
+    (fixture, ledger, root)
 }
 
 fn press(fixture: &Fixture, option: &str) {
@@ -396,6 +417,22 @@ async fn the_answer_of_the_user_is_written_to_the_ledger_with_no_call_of_the_age
         until(&fixture, || owed(&fixture) == 0).await;
 
         assert_eq!(*ledger.written.lock().unwrap(), [PersonJudgment { subject: "billing/refund-screen [look]".into(), inputs: "shown".into(), met, reasoning: "The total is cut".into() }], "{option}");
+        writing.abort();
+    }
+}
+
+// spec: task-flow/round-of-a-pull-request/a-result-is-read-and-written-from-the-worktree-of-its-round [unit]
+#[tokio::test]
+async fn the_answer_of_the_user_is_written_from_the_worktree_of_the_pull_request_it_is_about() {
+    for named in [Some("owner/app#6"), Some("owner/app#5"), None] {
+        let (fixture, ledger, root) = asking_a_judgment_of(named).await;
+        let writing = writer(&fixture).await;
+
+        press(&fixture, "holds");
+        until(&fixture, || owed(&fixture) == 0).await;
+
+        let of_its_round = if named == Some("owner/app#6") { beside(&root) } else { root };
+        assert_eq!(*ledger.written_from.lock().unwrap(), [of_its_round], "{named:?}");
         writing.abort();
     }
 }

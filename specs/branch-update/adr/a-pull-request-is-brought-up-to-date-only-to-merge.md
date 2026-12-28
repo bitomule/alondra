@@ -9,7 +9,7 @@ Alondra brought a pull request up to date with its base in three moments: when a
 
 ## Decision
 
-The user decided on 11 December 2026 that Alondra brings a pull request up to date with its base only when it is about to merge it, after the user accepted it. A presented pull request, and one waiting for the user's review, stays at the head the node pushed, even when it is behind its base or conflicts with it only in derived files. A conflict in any other file is still refused at presentation. A commit cited as evidence counts when the branch holds it or a commit with the same change.
+The user decided on 11 December 2026 that Alondra brings a pull request up to date with its base only when it is about to merge it, after the user accepted it. A presented pull request, and one waiting for the user's review, stays at the head the node pushed, even when it is behind its base or conflicts with it only in derived files. A conflict in any other file is still refused at presentation. So is any conflict that merging would not resolve, because Alondra does not bring that pull request up to date: one stacked on another still open, or one that targets a branch other than the default and carries nothing that merged into it. A commit cited as evidence counts when the branch holds it or a commit with the same change.
 
 ## Consequences
 

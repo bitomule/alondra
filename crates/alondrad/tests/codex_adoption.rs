@@ -165,7 +165,7 @@ fn daemon_fixture(mode: &str) -> (Slice, Driver, PathBuf, PathBuf) {
     let sentinels = slice._home.join("sentinels"); std::fs::create_dir(&sentinels).unwrap();
     let calls = slice._home.join("forbidden-native-calls");
     for name in ["claude", "security", "launchctl"] {
-        let script = format!("#!/usr/bin/python3\nwith open({}, 'a') as target: target.write({} + '\\n')\nraise SystemExit(97)\n", serde_json::to_string(calls.to_str().unwrap()).unwrap(), serde_json::to_string(name).unwrap());
+        let script = format!("#!/usr/bin/python3\nimport sys\ncall = [{}] + sys.argv[1:]\nif call != ['claude', '--version']:\n with open({}, 'a') as target: target.write(' '.join(call) + '\\n')\nraise SystemExit(97)\n", serde_json::to_string(name).unwrap(), serde_json::to_string(calls.to_str().unwrap()).unwrap());
         let path = sentinels.join(name); std::fs::write(&path, script).unwrap(); std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).unwrap();
     }
     slice.backend.native = sentinels.join("claude"); slice.backend.native_sha256 = backend::digest(&slice.backend.native).unwrap();
@@ -299,7 +299,8 @@ fn prove_actual_daemon_adoption(mode: &str) {
         let requests = transcript(&trace);
         for method in ["initialize", "thread/start", "turn/start"] { assert_eq!(requests.iter().filter(|message| message["method"] == method).count(), 1, "no repeated {method} during live actual-daemon adoption"); }
         assert!(requests.iter().all(|message| message["method"] != "thread/resume"));
-        assert!(!slice._home.join("forbidden-native-calls").exists(), "CodeX-only adoption cannot execute Claude, security or launchctl");
+        let calls = std::fs::read_to_string(slice._home.join("forbidden-native-calls")).unwrap_or_default();
+        assert_eq!(calls, "", "CodeX-only adoption runs nothing of Claude but the version every installed program is asked, and neither security nor launchctl");
         daemon.crash();
         daemons.push(daemon);
     }

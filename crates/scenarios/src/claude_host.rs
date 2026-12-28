@@ -9,7 +9,7 @@
 //! the host's folder, and a daemon that comes back attaches to the same socket and is sent again
 //! what it had not acknowledged.
 
-pub use alondra_claude_host_model::{ApiError, ClaudeModel, Host, MODEL, Trouble, assistant_errors};
+pub use alondra_claude_host_model::{ApiError, ClaudeModel, Host, MODEL, OrchestratorModel, Trouble, assistant_errors};
 use alondra_agent_runtime::owned_host::{HostLauncher, HostSpawn, ProbeOutput, ProbeRun};
 use serde::Deserialize;
 use std::io::Read;
@@ -23,12 +23,13 @@ use std::sync::{Arc, Mutex};
 
 /// The edge itself, shared by the daemon (as its launcher) and the runner.
 #[derive(Clone)]
-pub struct ClaudeEdge(ClaudeModel, Arc<Mutex<Slowness>>, Arc<Cores>, crate::claude_peer::Hosts);
+pub struct ClaudeEdge(ClaudeModel, Arc<Mutex<Slowness>>, Arc<Cores>, crate::claude_peer::Hosts, OrchestratorModel);
 
 /// The hosts the edge started, each played by a relay process of its own, and how it reads how many
 /// threads of a process run or wait for a core.
 struct Cores {
     hosts: Mutex<Vec<Arc<Host>>>,
+    orchestrators: Mutex<Vec<u32>>,
     runnable: Mutex<Runnable>,
 }
 
@@ -36,7 +37,7 @@ type Runnable = Arc<dyn Fn(u32) -> usize + Send + Sync>;
 
 impl Default for Cores {
     fn default() -> Self {
-        Self { hosts: Mutex::default(), runnable: Mutex::new(Arc::new(crate::cores::runnable_threads)) }
+        Self { hosts: Mutex::default(), orchestrators: Mutex::default(), runnable: Mutex::new(Arc::new(crate::cores::runnable_threads)) }
     }
 }
 
@@ -68,7 +69,7 @@ impl std::ops::Deref for ClaudeEdge {
 
 impl ClaudeEdge {
     pub fn new(home: &Path, leaks: Arc<Mutex<Vec<String>>>) -> Self {
-        Self(ClaudeModel::new(home, leaks), Arc::default(), Arc::default(), crate::claude_peer::Hosts::default())
+        Self(ClaudeModel::new(home, leaks), Arc::default(), Arc::default(), crate::claude_peer::Hosts::default(), OrchestratorModel::default())
     }
 
     /// Writes the processes of every host this edge starts into `hosts`, which ends them.
@@ -96,7 +97,12 @@ impl ClaudeEdge {
             hosts.retain(|host| host.alive());
             hosts.clone()
         };
-        hosts.iter().any(|host| runnable(host.process_id) > 0)
+        let orchestrators = {
+            let mut orchestrators = self.2.orchestrators.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            orchestrators.retain(|pid| running(*pid as i32));
+            orchestrators.clone()
+        };
+        hosts.iter().map(|host| host.process_id).chain(orchestrators).any(|pid| runnable(pid) > 0)
     }
 
     /// Waits for calm (`clock::until_calm`) until `settled` holds, with `patience` of real time in
@@ -141,14 +147,20 @@ impl ClaudeEdge {
     }
 
     pub fn trouble(&self) -> Option<Trouble> {
-        self.0.trouble()
+        self.0.trouble().or_else(|| self.4.trouble())
+    }
+
+    /// The Claude of the orchestrator's batches, one host for each.
+    pub fn orchestrator(&self) -> &OrchestratorModel {
+        &self.4
     }
 
     /// The host the relay process `pid` plays, from its `bootstrap`, told when that process exits
     /// however it goes; `back` is where the relay reaches the host.
     pub fn start_host(&self, bootstrap: &[u8], pid: u32, back: PathBuf) -> std::io::Result<Arc<Host>> {
         let host = self.0.start(bootstrap, pid, Box::new(Relay { group: pid as i32, back }))?;
-        if let Err(error) = tell_exit(pid, host.clone()) {
+        let told = host.clone();
+        if let Err(error) = tell_exit(pid, move || told.exited()) {
             host.end(false);
             return Err(error);
         }
@@ -206,7 +218,7 @@ fn running(pid: i32) -> bool {
 /// kernel before this returns, while the process cannot have been reaped and its number reused.
 /// The watch rests on the current clock until the exit and works while it tells the host, so a
 /// wait for calm that looked while the process still ran looks again once the host ended.
-fn tell_exit(pid: u32, host: Arc<Host>) -> std::io::Result<()> {
+fn tell_exit(pid: u32, exited_now: impl Fn() + Send + 'static) -> std::io::Result<()> {
     // SAFETY: kqueue takes nothing and returns a new descriptor, or -1.
     let queue = unsafe { libc::kqueue() };
     if queue < 0 {
@@ -228,7 +240,7 @@ fn tell_exit(pid: u32, host: Arc<Host>) -> std::io::Result<()> {
         if error.raw_os_error() != Some(libc::ESRCH) {
             return Err(error);
         }
-        host.exited();
+        exited_now();
         return Ok(());
     }
     alondra_core::clock::spawn_named_thread(Some(format!("exit-of-{pid}")), move || {
@@ -246,7 +258,7 @@ fn tell_exit(pid: u32, host: Arc<Host>) -> std::io::Result<()> {
             }
         });
         if exited {
-            host.exited();
+            exited_now();
         }
     })?;
     Ok(())
@@ -264,17 +276,19 @@ impl HostLauncher for ClaudeEdge {
         let mut text = String::new();
         spawn.stdin.read_to_string(&mut text)?;
         let bootstrap: Bootstrap = serde_json::from_str(&text).map_err(|e| invalid(e.to_string()))?;
-        let alondra_agent_protocol::Execution::Task(execution) = &bootstrap.execution else {
-            return Err(invalid("the scenario runs no orchestrator host".into()));
+        let task = match &bootstrap.execution {
+            alondra_agent_protocol::Execution::Task(execution) => Some(execution.task_id.to_string()),
+            _ => None,
         };
-        let task = execution.task_id.to_string();
-        if self.unstartable(&task) || (bootstrap.native.resume != Some(serde_json::Value::Bool(true)) && self.new_session_unstartable(&task)) {
-            return Err(std::io::Error::new(std::io::ErrorKind::NotFound, "the host's executable cannot start"));
-        }
-        if self.launch_refused(&task) {
-            // The refusal a launch meets when its startup data is over the host's limit, which the
-            // owned host makes before it starts anything, with the type the daemon decides on.
-            return Err(alondra_engine_ports::agent_host::LaunchRefusal::StartupDataTooLarge.error());
+        if let Some(task) = &task {
+            if self.unstartable(task) || (bootstrap.native.resume != Some(serde_json::Value::Bool(true)) && self.new_session_unstartable(task)) {
+                return Err(std::io::Error::new(std::io::ErrorKind::NotFound, "the host's executable cannot start"));
+            }
+            if self.launch_refused(task) {
+                // The refusal a launch meets when its startup data is over the host's limit, which the
+                // owned host makes before it starts anything, with the type the daemon decides on.
+                return Err(alondra_engine_ports::agent_host::LaunchRefusal::StartupDataTooLarge.error());
+            }
         }
         let back = bootstrap.socket_path.with_file_name("b");
         let listener = UnixListener::bind(&back)?;
@@ -304,14 +318,36 @@ impl HostLauncher for ClaudeEdge {
             .process_group(0)
             .spawn()?;
         self.3.started(&mut child)?;
-        let host = match self.start_host(text.as_bytes(), child.id(), back) {
-            Ok(host) => host,
-            Err(error) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(error);
-            }
+        let failed = |child: &mut Child, error: std::io::Error| {
+            let _ = child.kill();
+            let _ = child.wait();
+            error
         };
+        if task.is_none() {
+            let relay = Box::new(Relay { group: child.id() as i32, back });
+            let host = self.4.start_process(text.as_bytes(), child.id(), relay).map_err(|error| failed(&mut child, error))?;
+            tell_exit(child.id(), {
+                let host = host.clone();
+                move || host.exited()
+            })
+            .map_err(|error| failed(&mut child, error))?;
+            self.2.orchestrators.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(child.id());
+            let model = self.4.clone();
+            alondra_core::clock::spawn_named_thread(Some("orchestrator-host".into()), move || {
+                for stream in listener.incoming() {
+                    let Ok(stream) = stream else { return };
+                    if !host.alive() {
+                        return;
+                    }
+                    model.serve(&host, stream);
+                    if !host.alive() {
+                        return;
+                    }
+                }
+            })?;
+            return Ok(child);
+        }
+        let host = self.start_host(text.as_bytes(), child.id(), back).map_err(|error| failed(&mut child, error))?;
         let model = self.0.clone();
         let (interrupting, stopped) = (self.0.clone(), host.clone());
         self.0.spawn(move || {

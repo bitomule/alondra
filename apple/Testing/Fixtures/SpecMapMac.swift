@@ -8,7 +8,7 @@ import Foundation
 /// them, starting from the daemon's own examples, keeps the changes asked for on them, and can hold
 /// its answers or refuse them.
 final class SpecMapMac: @unchecked Sendable {
-    enum View {
+    enum View: CaseIterable {
         case plan, delivery, change, decision
         /// The specs of a task whose plan was approved: a map without a card.
         case task
@@ -175,6 +175,18 @@ final class SpecMapMac: @unchecked Sendable {
     func card() throws -> ViewDocument? { try cardBase.map(rendered) }
     func map() throws -> ViewDocument { try rendered(mapBase) }
 
+    /// Every diagram of the maps. A screen shows the code of one until it is laid out, so a test lays them out before.
+    static func diagrams(invented: Bool = false) throws -> Set<String> {
+        var codes: Set<String> = []
+        for view in View.allCases {
+            for (spanish, illustrated) in [(false, false), (false, true), (true, false), (true, true)] {
+                let map = try SpecMapMac(view, spanish: spanish, illustrated: illustrated, invented: invented).map().specMap
+                for case let .diagram(_, code, _) in map?.nodes.flatMap(\.blocks) ?? [] { codes.insert(code) }
+            }
+        }
+        return codes
+    }
+
     private func rendered(_ base: Object) throws -> ViewDocument {
         try lock.withLock {
             var object = base
@@ -257,7 +269,7 @@ final class SpecMapMac: @unchecked Sendable {
     }
 
     static let mockups = ["1a", "2b"].map { "/files?path=files/images/\(String(repeating: $0, count: 32)).png" }
-    static let diagram = "flowchart LR\n  Ask[Refund asked] --> Check{Anything left?}\n  Check -->|yes| Pay[Pay it back]\n  Check -->|no| Refuse[Refuse it]"
+    private static let diagram = "flowchart LR\n  Ask[Refund asked] --> Check{Anything left?}\n  Check -->|yes| Pay[Pay it back]\n  Check -->|no| Refuse[Refuse it]"
 
     private func illustrate(_ node: Object) -> [Object] {
         func mockup(_ url: String, _ block: Object) -> Object {

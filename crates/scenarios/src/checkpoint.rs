@@ -30,7 +30,9 @@ pub fn settled(sent: &[SentPush]) -> Vec<&SentPush> {
 const VOLATILE: &[&str] = &["data_epoch", "version", "cursor"];
 
 /// The ids the daemon draws at random (`sdk-` and sixteen hex digits, the node of a task) and the
-/// revision that ends the id of a row (`@25`), with the 64 hex digits of the state stamp an action carries after it: they differ from run to run and say nothing to a reader.
+/// revision that ends the id of a row (`@25`), with the 64 hex digits of the state stamp or the run
+/// of the orchestrator an action carries after it: they differ from run to run and say nothing to a
+/// reader.
 fn mask_ids(text: &str) -> String {
     let mut masked = String::with_capacity(text.len());
     let mut rest = text;
@@ -46,6 +48,9 @@ fn mask_ids(text: &str) -> String {
             if stamp == 64 {
                 masked.push_str("~<stamp>");
                 rest = &rest[1 + stamp..];
+            } else if let Some(after) = rest.strip_prefix('~').filter(|after| starts_with_uuid(after)) {
+                masked.push_str("~<run>");
+                rest = &after[UUID_LENGTH..];
             }
         } else if hex >= 16 {
             masked.push_str("<node>");
@@ -57,6 +62,16 @@ fn mask_ids(text: &str) -> String {
     }
     masked.push_str(rest);
     masked
+}
+
+const UUID_LENGTH: usize = 36;
+
+fn starts_with_uuid(text: &str) -> bool {
+    text.len() >= UUID_LENGTH
+        && text.bytes().take(UUID_LENGTH).enumerate().all(|(at, byte)| match at {
+            8 | 13 | 18 | 23 => byte == b'-',
+            _ => byte.is_ascii_hexdigit(),
+        })
 }
 
 /// A host-lost card ends its id with the revision the domain was at when it was put (`host-lost-t1-44`).

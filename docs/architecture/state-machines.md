@@ -1281,7 +1281,8 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
 - **Components**: `number` × `head` (the commit it validates: the implementer's, one its pull
   request received after the delivery, or the one the validator's worktree moved to by bringing in
   only its base) × `implemented` (the commit the implementer handed over;
-  only the specs' ledger and the done-check's `.musts/ledger/` may change between it and a validator's delivered commit) × `items` (each
+  only the specs' ledger and the done-check's `.musts/ledger/` may change between it and a validator's delivered commit) × `pr` (the pull request it validates: the one its agent named, or the open one at `head`; a round
+  stored without it is of the open pull request at its commit) × `items` (each
   validation the engine lists on `head`, M-LIFE-18) × `scope` (files the branch changed outside the
   task's components) × `state` × `generation` (its validator's execution) × `findings` × `retried` × `returned` (the second validator could not run it either and an implementer took the work: once per task).
   The task keeps `records` (what validators recorded, by subject, kind and fingerprint), `failed`
@@ -1302,6 +1303,8 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
 | no open round | `ReadyForValidation` [the implementer of a staged task (any other role of a task in stages is refused `role_forbids_tool`, or `validation_needs_stages` without a role), no handover, no open change of specs, no approved file `unwritten` (else refused `specs_unwritten`, also when the daemon stamps it), no decision card, a commit, no repeated failure (else refused `repeated_failure`, naming each scenario and its two rounds), `unpassed` empty (else refused `suites_not_passed`, naming every suite without a pass and the command that runs and records it; the agent runs them before a validator starts), items not empty] | `Requested`; handover to `Validator` (`ReadyForValidation`). The items are what the delivery of that commit needs: what the engine finds not valid there, nothing more. A result the ledger holds valid counts whoever recorded it, and the ledger is never compared with the base. The files the branch changed, for the round's scope and the files no spec covers, are counted from the base that delivery compares it with (`validation_checks::branch_base`): with an open pull request of the task, where the commit leaves the tip GitHub reports for that pull request's base branch, read before the command is stamped (refused `base_missing` when the worktree lacks it, and no round opens); until GitHub reports it, the head of the open pull request the task is stacked on when its pull request targets that task's branch, else the default branch; without a pull request, the default branch, as a worktree's delivery reads it |
 | no open round | `ReadyForValidation` [the agent of a task without stages whose specs the user approved, or that works in a project with specs: it has a round already, Alondra read a commit of its pull request as a project with specs (`Task::validates_itself`), or the daemon stamped the call with the commit of its worktree, which it does only when the spec engine reads it as a project with specs, before any delivery as after (a commit it reads without specs is refused `specs_disabled` by `validation_checks::stamp_with`; when none of these holds, refused `validation_needs_stages`); no approved file `unwritten` (else refused `specs_unwritten`, also when the daemon stamps it), a commit, no repeated failure (else refused `repeated_failure`), `unpassed` empty (else refused `suites_not_passed`), items not empty] | `Validating` at once, with that agent's generation: it validates its own work, and no handover follows; the answer's `notice` says so and tells the agent not to end its turn (`crates/daemon-server/src/domain_api.rs::own_round_notice`; a task in stages is told to end its turn for the validator) |
 | any | `ReadyForValidation` [the commit is in the history a merged pull request of the task, or of a task it continues, merged (`spec_reading::merged_in`, by git ancestry)] | refused `nothing_to_validate` naming the pull request; no round opens |
+| no open round | `ReadyForValidation` with `pull_request` [an open pull request of the task (else refused `pr_not_open`), of its own repository (else `pr_of_other_repository`), whose branch or commit a worktree of the task has checked out (else `commit_not_checked_out`); then the guards of the two rows above] | as above, on the commit of that worktree (`spec_reading::worktree_of_pr`), with `pr` set. Its results are read there, and the answer to `RecordValidation` names that `worktree` when it is not the task's own, so the node's MCP server writes the ledger entry from it |
+| `Validating` | `ReadyForValidation` with the `pull_request` of another pull request than the round's [a task without stages, no item left (else refused `validation_open`, naming each)] | `Blocked` with findings that name the next pull request, keeping its records, and a new round opens as above |
 | `Requested`, `Interrupted` | a run in the validator's role is admitted, or its host is taken over | `Validating` with its generation; incomplete items owed again |
 | `Validating` | the validator's host is lost | `Interrupted`; what it owed is `Incomplete`, what it recorded stays; the lost host's own path follows |
 | `Delivered`, or `Validating` on merged work | `RecordValidation` [`DomainState::merged_work_round`: a task in stages in the validator's role, no handover, no pull request open and one merged] | the record applies at the commit the validator's worktree is on; an `Unmet` one takes a `Delivered` round back to `Validating` |
@@ -1313,7 +1316,7 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
 | `Validating` | `RecordValidation` [the validator's worktree is on a commit that brought in files from the base and differs from `implemented` only by those and the ledgers, as the delivery compares them (`validation_checks::followed`)] | `head` becomes that commit, `implemented` unchanged; the fingerprint is read there and the item of the record takes it; `items` are not listed again, since that commit's ledger may already hold them; then the record applies. A commit with any change of the validator's own is never followed |
 | `Validating` | `RecordValidation` [otherwise] | `items` become what asking for validation lists on `head` as Alondra read it, keeping the state of an item at the same fingerprint; what the engine no longer lists leaves the list (`Running` otherwise), then the record applies |
 | `Validating` | `PresentResult` final by the validator [the delivery guard admits it] | `Delivered` |
-| `Requested`, `Validating`, `Interrupted` | `ObservePrState` Closed, not merged [the pull request is at `head` or `implemented`, or was the last open one of the task's repository] | `Blocked` with findings that name it, without counting; a `Running` item is `Incomplete`. In a task in stages, a validator on it or coming for it is replaced by an `Implementer` (`ValidationBlocked`) |
+| `Requested`, `Validating`, `Interrupted` | `ObservePrState` Closed, not merged [the pull request is the round's `pr`, is at `head` or `implemented`, or was the last open one of the task's repository] | `Blocked` with findings that name it, without counting; a `Running` item is `Incomplete`. In a task in stages, a validator on it or coming for it is replaced by an `Implementer` (`ValidationBlocked`) |
 | `Delivered` | the delivery is withdrawn because its pull request moved (`validated_head_moved`) [a staged task in the validator's role, no handover] | `Validating` on the new head with no `generation`, `implemented` unchanged; handover to a new `Validator` (`HeadMoved`), which the validator that delivered owes too: the new one validates again what changed, or ends the round when the commit changed anything but the ledger. A round `Validating` with no `generation` is no validator's to record or end (`open_validation_round`) until the new validator is admitted (`validation_admitted`) |
 | no open round | Alondra delivers the task's open pull request for its node [the guard finds what the engine lists as not valid on the pull request's commit] | a new round `Requested` on that commit with those items; handover to `Validator` (`ReadyForValidation`); nothing reaches the user |
 | `Delivered` | the user asks for changes, the PR has conflicts, or its merge fails | handover to a new `Implementer` (`WorkReturned`, M-LIFE-15); without stages the task is `returned` |
@@ -1322,7 +1325,9 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
 - **Readings**: what Alondra read of one commit of the task with git and the spec engine
   (`CommitReading`): whether the project uses specs there, what the engine lists as not validated
   (each at its fingerprint), its problems, the files other than the two ledgers (the specs' and `.musts/ledger/`) changed
-  since the round's `implemented`, and the spec files (specs, boundaries, decisions, `alondra.toml`)
+  since the `implemented` of the last round of that commit's pull request
+  (`DomainState::round_handing_over`; the task's last round when that pull request is not known or, in
+  a task in stages, had none), and the spec files (specs, boundaries, decisions, `alondra.toml`)
   it holds otherwise than its base or the user approved them, read on that commit whatever it says
   of specs, so a branch that turns specs off reads as such. What a reading stored by an earlier
   version kept of the ledger of the branch (`ledger`, `stray`) is ignored when it is read. Every reading names the base it was
@@ -2636,7 +2641,7 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   one with the handover (`ResumedSessionNeverStarted`); the 3rd in the new one leaves the task in «Cannot start» with the
   orchestrator's case. The user gets no card.
 - **A host launch Alondra refuses** (`AdapterError::LaunchRefused`, from `LaunchRefusal` inside the
-  launch's `io::Error`, never its text): startup data empty or over 64 KiB fails the same way on every
+  launch's `io::Error`, never its text): startup data empty or over 256 KiB fails the same way on every
   launch with the same session. A refused relaunch (`take_host_into`) or first host of an admitted
   execution (`launch_admitted`) goes to `session_recovery::launch_refused`, under the task's recovery lock:
   while a change of session holds the execution it steps aside; in an execution that ran a turn it asks
@@ -2828,6 +2833,50 @@ and port moves (#298, #300, #363, #366, #406, #434, #445, #447, #478, #496), wit
 
 ```toml timers
 [[timer]]
+name = "CHECK_EVERY"
+where = "crates/core/src/program_updates.rs"
+decides = "pace"
+[[timer]]
+name = "AUTOMATIC_AFTER_MS"
+where = "crates/core/src/program_updates.rs"
+decides = "state"
+machine = "M-SERVER-D14"
+triggers = "with the automatic mode on, an update to a version this Mac first saw this long ago is queued (M-SERVER-D14)"
+[[timer]]
+name = "UPDATE_TIMEOUT"
+where = "crates/host/src/program_update.rs"
+decides = "state"
+machine = "M-SERVER-D14"
+triggers = "an updater that has not ended is ended and the update recorded as timed out (M-SERVER-D14)"
+[[timer]]
+name = "VERSION_TIMEOUT"
+where = "crates/host/src/program_update.rs"
+decides = "state"
+machine = "M-SERVER-D14"
+triggers = "a program that does not say its version within this time is recorded as not answering (M-SERVER-D14)"
+[[timer]]
+name = "PROCESSES_TIMEOUT"
+where = "crates/host/src/program_update.rs"
+decides = "state"
+machine = "M-SERVER-D14"
+triggers = "a list of processes that does not come leaves the program taken as used by another window, so it is not replaced (M-SERVER-D14)"
+[[timer]]
+name = "FETCH_TIMEOUT"
+where = "crates/daemon-server/src/program_updates.rs"
+decides = "pace"
+[[timer]]
+name = "LOOK_EVERY"
+where = "crates/daemon-server/src/program_updates.rs"
+decides = "pace"
+[[timer]]
+name = "UPDATER_LOOK_EVERY"
+where = "crates/daemon-server/src/program_updates.rs"
+decides = "pace"
+[[timer]]
+name = "RECHECK_WHILE_UPDATED"
+where = "crates/daemon-server/src/claude_check.rs"
+decides = "pace"
+[[timer]]
 name = "ANTIGRAVITY_UNKNOWN_RESET_RETRY"
 where = "crates/daemon-engine/src/provider_access.rs"
 decides = "state"
@@ -2890,7 +2939,7 @@ name = "SPEC_RUN_MINUTES"
 where = "crates/domain-rules/src/rules/command_run_rules.rs"
 decides = "state"
 machine = "M-CARDS-11"
-triggers = "the time limit of the `alondra spec run` a node asks for: Alondra stops it then and reports it stopped at its limit (M-CARDS-11)"
+triggers = "the time limit of the run of the suites a node asks for with spec_run: Alondra stops it then and reports it stopped at its limit (M-CARDS-11)"
 [[timer]]
 name = "DEFAULT_POLL_INTERVAL"
 where = "crates/engine-ports/src/github_reads.rs"
@@ -3124,10 +3173,6 @@ where = "crates/daemon-server/src/client_routes/pr_details.rs"
 decides = "pace"
 [[timer]]
 name = "PRESENT_PAUSE"
-where = "crates/daemon-server/src/client_routes/pr_details.rs"
-decides = "pace"
-[[timer]]
-name = "REFRESH_LIMIT"
 where = "crates/daemon-server/src/client_routes/pr_details.rs"
 decides = "pace"
 [[timer]]
@@ -5504,6 +5549,14 @@ Inventory (helpers: `crates/foundation/src/save.rs::atomic` `save::atomic` does 
 
 ```toml state-files
 [[file]]
+name = "program-updates.json"
+writer = "crates/core/src/program_updates/record.rs"
+machine = "M-SERVER-D14"
+[[file]]
+name = "program-updates.unreadable.json"
+writer = "crates/core/src/program_updates/record.rs"
+machine = "M-SERVER-D14"
+[[file]]
 name = "admission.json"
 writer = "crates/engine-admission/src/admission.rs"
 readers = ["crates/engine-ports/src/admission.rs", "crates/alondrad/src/preflight.rs"]
@@ -6006,7 +6059,7 @@ terminals = ["Merged"]
   `pull_request_tasks`; history in `pr_task_history`); `Task.pr_id`/`later_prs`; the server's in-memory PR details cache
   (`daemon-server/src/client_routes/pr_details.rs`); whether GitHub would let each open PR merge, as last read
   for the head it names (`DomainState.merge_verdicts`, `crates/domain-model/src/model.rs::DomainState`, table `merge_verdicts`, written only by
-  `ObserveMergeVerdict`, `crates/domain-rules/src/rules.rs::apply`, which refuses a verdict for a PR that is not Open or for another head), read by `domain_verdicts::refresh` with one `PrMerger::verdicts` call per repository (the watcher's batched GraphQL read, each base's rules once per round) every 60 s counted from the last full round, a deadline a change of the domain does not move (`domain_verdicts::verdicts`), while a PR waits to merge (with none the loop sets no timer and waits for a change of the domain, the full rounds starting again 60 s after it), and on a change of the domain only for a PR without a verdict for its head not yet asked about at that head (`Rounds.asked`, in memory, cleared by each full round and lost on restart, which costs one read); the reads of `Merger` and of the watcher. Three writers of
+  `ObserveMergeVerdict`, `crates/domain-rules/src/rules.rs::apply`, which refuses a verdict for a PR that is not Open or for another head), read by `domain_verdicts::refresh` with one `PrMerger::verdicts` call per repository (the watcher's batched GraphQL read, each base's rules once per round) every 60 s counted from the last full round, a deadline a change of the domain does not move (`domain_verdicts::verdicts`), while a PR waits to merge (with none the loop sets no timer and waits for a change of the domain, the full rounds starting again 60 s after it), and on a change of the domain only for a PR without a verdict for its head not yet asked about at that head, or whose base changed since it was asked about (`Rounds.asked`, the head and base of each, in memory, cleared by each full round and lost on restart, which costs one read), without the answers about a base the PR no longer has (`domain_verdicts::record`) and with a conflict that merging resolves kept as mergeable (`domain_verdicts::for_the_user`); the reads of `Merger` and of the watcher. Three writers of
   observations have no order between them: the watcher (`domain_github::reconcile`, every 60 s and whenever the watched
   set changes), the merger (`domain_merges::record_merged`/`observe_status`) and `catch_up_task` on delivery.
 - **Composite states that matter**: PR x the task's `OpenPrPending` (M-GH-4) x authorization (M-GH-2) x task state.
@@ -6345,13 +6398,16 @@ truth = ["sqlite:task_worktree_records", "sqlite:task_worktrees", "sqlite:task_u
   `command_runs`, its journal and the outbox, and asked again right before the deletion). It is refused as well
   while approved specs are owed to that folder, and while another program locks it with `git worktree lock`: its
   record stays open, and the next look (the task comes to wait again, or the daemon starts) releases it once the lock
-  is gone. The release stops if the
+  is gone. Nor does it go while Alondra updates the task's pull request or runs the tests that left expired in it
+  (`crates/engine-ports/src/branch_refresh.rs::use_worktree`): that look does not count, and the next pass of the closer releases it. The release stops if the
   task's execution changes while git is read. The branch it was on is recorded first,
   the folder goes, the branch stays, and the log names the folder, the task and the reason. What a deletion cut short
   left is deleted by the next one. `idle_worktrees::restore` makes the folder again at the same path on that branch,
   or from the default branch when the branch is gone (the new session is told), before a launch or an input
   (`crates/engine-sdk/src/sdk_owner/session_recovery.rs::before_launch`, `crates/engine-sdk/src/sdk_owner.rs::restore_released`,
   `crates/engine-sdk/src/spec_writes.rs::restore_folders` before the approved specs of a resting task are written,
+  `crates/engine-github/src/branch_refresh_flow.rs::update` before a pull request that conflicts is brought up to date,
+  `crates/engine-github/src/domain_merges.rs::start_job` before the tests an update left expired run,
   `crates/daemon-engine/src/domain_orchestrator_tools.rs::launch_guarded`), and records it again with
   `RecordTaskWorktree` (`end` back to None). The close moves it to `Removed`. A release and a restore never
   interleave: both hold `crates/engine-worktrees/src/idle_worktrees.rs::IDLE_WORKTREES`. The tasks already looked at are kept in memory only
@@ -6545,9 +6601,15 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
   pull request, other base, dirty or moved worktree, planning or push failure) nothing changed and the merge loop goes on with
   the pull request as the node pushed it.
 - **Persistence and restart**: the record survives. A `Planned` record is resolved by reading GitHub: the head is `to_head`
-  (pushed before the stop) or it is not (dropped, and a new attempt may follow). A `Pushed` one is settled. Nothing decides by time.
+  (pushed before the stop) or it is not, and then git is asked where the branch is on the remote. At `to_head` the record waits
+  for GitHub to report the push; at another head it is dropped, and a new attempt may follow; a remote that does not answer is
+  asked again the next round. A `Pushed` one is settled. Nothing decides by time.
   A replay writes `refs/remotes/alondra-replaced/<head>` before it pushes, so a stop in between never leaves the
   published commits counted as unpushed work.
+- **Released folder**: the folder Alondra released while the task waited is made again (`restore_idle`) to update a pull request
+  that conflicts, or to run the tests an update left expired (`start_job`), and stays while an update is being built, while its
+  record is live, also after a restart, and while those tests run (`Claims::use_worktree`). Without a folder those tests cannot
+  run, and the pull request goes back to the node (`left_by_the_update` tells what is owed once the folder is gone).
 
 ### Findings
 
@@ -8150,6 +8212,32 @@ truth = ["file:auto-update.json"]
   (F-SERVER-D7) `plan()` upgrades a version again after a failure once `Attempt::retry_at` passes (30 min, 2 h,
   8 h after the 1st, 2nd and 3rd failure) and never after a success or the fourth failure (`gave_up`): that
   version then waits for the next one. The check loop sleeps until the next retry when it comes before 6 h.
+
+### M-SERVER-D14 · Program updates
+
+```toml state-machine
+id = "M-SERVER-D14"
+code = ["crates/daemon-server/src/program_updates.rs::Programs", "crates/core/src/program_updates/record.rs::Record", "crates/core/src/program_updates.rs::held_providers"]
+truth = ["file:program-updates.json"]
+states = "crates/core/src/program_updates/record.rs::Step"
+variants = ["Waiting", "Installing"]
+initial = "Waiting"
+transitions = ["Waiting -> Installing", "Installing -> Waiting"]
+```
+
+- **Kind**: explicit. **Defined in**: `crates/core/src/program_updates/record.rs::Record` (what may happen),
+  `crates/daemon-server/src/program_updates.rs::Programs` (the one writer, which runs the updaters);
+  `crates/alondrad/src/program_machinery.rs` answers how many turns are under way.
+- **Source of truth**: `program-updates.json`, saved whole (temporary file, sync, rename) before anything acts on
+  it. A file that cannot be read is renamed to `program-updates.unreadable.json`: nothing is held and the
+  automatic mode is off. The turn holds are not stored apart: admission, the orchestrator and the SDK start read
+  them from this file (`crates/core/src/program_updates.rs::held_providers`, `being_replaced`).
+- **States**, per program: none under way → `Waiting` (turns of the program or another program's update) →
+  `Installing` → none, with a `crates/core/src/program_updates/record.rs::Outcome`. A waiting update is cancelled,
+  dropped when what it would install is no longer offered, or ended by a window of the user's own.
+  `Installing` goes back to `Waiting` only when a turn began before the updater was started.
+- **Restart**: a `Waiting` update goes on waiting. An `Installing` one is never run again: the daemon waits for
+  its updater's process if it still runs, then asks the program its version and records how it ended.
 
 ### M-SERVER-D10 · Relaunch after the binary is replaced
 

@@ -1,4 +1,5 @@
 //! Definitive receipts from completed host archives, without attaching to a host or sending.
+// implements: session-recovery
 use crate::{Body, Error, Execution, Fence, FramedReader, ReceiptOutcome, ReceiptPhase, ReceivedFrame};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufReader, Cursor, Read};
@@ -73,8 +74,8 @@ fn receipts_in(
     if path.join("uncertain").try_exists().map_err(Error::Io)? { return Ok(Vec::new()); }
     let Some(bootstrap) = regular_file(&path.join("host.lock"))? else { return Ok(Vec::new()) };
     let mut bytes = Vec::new();
-    bootstrap.take(65_537).read_to_end(&mut bytes).map_err(Error::Io)?;
-    if bytes.len() > 65_536 { return Err(Error::Invalid("archive bootstrap capacity")); }
+    bootstrap.take(alondra_foundation::HOST_STARTUP_DATA_LIMIT as u64 + 1).read_to_end(&mut bytes).map_err(Error::Io)?;
+    if bytes.len() > alondra_foundation::HOST_STARTUP_DATA_LIMIT { return Err(Error::Invalid("archive bootstrap capacity")); }
     let instance = validate(&bytes)?;
     let Some(outbox) = regular_file(&path.join("outbox"))? else { return Ok(Vec::new()) };
     read_archive(BufReader::new(outbox), fence, execution, &instance, expected)

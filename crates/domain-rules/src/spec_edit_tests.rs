@@ -246,7 +246,7 @@ fn work_sent_back_by_an_edit_is_delivered_only_once_what_it_left_stale_is_valid(
     must(&mut s, Actor::System, read(stale.clone(), None));
     assert_eq!(refusal(exec(&mut s, node("d"), delivery("early"))).0, "validation_required");
 
-    must(&mut s, node("d"), Command::ReadyForValidation { task_id: id(), head: head.into(), items: stale, scope: vec![], unpassed: vec![] });
+    must(&mut s, node("d"), Command::ReadyForValidation { pull_request: None, task_id: id(), head: head.into(), items: stale, scope: vec![], unpassed: vec![] });
     hand_over(&mut s, "e", 5);
     assert_eq!(refusal(exec(&mut s, node("e"), delivery("unchecked"))).0, "validation_pending");
     must(&mut s, node("e"), Command::RecordValidation {

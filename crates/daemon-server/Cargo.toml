@@ -27,7 +27,7 @@ portmapper = "0.19.3"
 netwatch = "0.19.3"
 libc.workspace = true
 notify.workspace = true
-probata = { git = "https://github.com/bitomule/probata", rev = "48810cd44cfd359cf470563363b5a752b319fb9f", default-features = false }
+probata = { git = "https://github.com/bitomule/probata", rev = "f325955e6b4195435b954768716d7dc0c214965a", default-features = false }
 p256 = { version = "0.14.0", features = ["ecdsa", "pem", "pkcs8"] }
 ring = "0.17.14"
 reqwest = { version = "0.13.5", default-features = false, features = ["native-tls", "http2", "json", "gzip"] }
@@ -40,6 +40,7 @@ tokio.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
+alondra-github-gh.workspace = true
 alondra-daemon-engine.workspace = true
 alondra-domain-rules.workspace = true
 alondra-engine-admission.workspace = true
