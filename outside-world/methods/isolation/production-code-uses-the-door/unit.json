@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ce2b2c2001e2fb04555b46a6f4b87136",
+      "fingerprint": "489a20d896a659f71a696d3e67cb59a5",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,22 +19,27 @@
         {
           "role": "implementation",
           "id": "crates/provider-claude/model/fake_claude_host.rs",
-          "digest": "19163f94ef5d49962aaad6f2830226cf"
+          "digest": "86d3268ef02a3edf3795e04ab9a56cf4"
         },
         {
           "role": "implementation",
           "id": "crates/scenarios/src/claude_host.rs",
-          "digest": "f1631c0acadcb997ffc0843cd1d37daf"
+          "digest": "c49765bfb2f9173e9a8967165a2a3f42"
         },
         {
           "role": "implementation",
           "id": "crates/scenarios/src/claude_peer.rs",
-          "digest": "eabad856c3664ebad9cdd8f409b07c00"
+          "digest": "168b84d1d1a78d36e2ad4454ad3a523d"
         },
         {
           "role": "implementation",
           "id": "crates/scenarios/src/lib.rs",
           "digest": "05039dd6d491eaf3cbb91dab6a77c1e0"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/tests/harness/claude_peer.rs",
+          "digest": "59455bf180879e9f6bd00f6efe528108"
         },
         {
           "role": "implementation",
@@ -94,7 +99,7 @@
         {
           "role": "implementation",
           "id": "tools/test_execs.tsv",
-          "digest": "a45a0cd865ffcadbf01a0b5a0bbc47b6"
+          "digest": "e4df8bae88d1bf0ee649f33bb407898e"
         },
         {
           "role": "implementation",
@@ -137,6 +142,11 @@
           "digest": "f4f5ed6ec3e8cd6ec6818491ac6c0633"
         }
       ]
+    },
+    {
+      "fingerprint": "ce2b2c2001e2fb04555b46a6f4b87136",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a4fcd51046f936c82fa995129a376834",
