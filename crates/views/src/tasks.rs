@@ -322,6 +322,8 @@ pub(super) fn request_state(request: &Request, tasks: &[&Task], context: &Render
         t!(context.lang, "Withdrawn", "Retirada")
     } else if request.closed && without_tasks && request.answer.is_some() {
         t!(context.lang, "Answered", "Respondida")
+    } else if !request.closed && context.index.asks_about(&request.id) {
+        t!(context.lang, "Waiting for your answer", "Espera tu respuesta")
     } else if tasks.iter().all(|task| task.state.terminal()) && (request.closed || !without_tasks) {
         t!(context.lang, "Finished", "Terminada")
     } else if without_tasks && orchestrator_stopped(context) {

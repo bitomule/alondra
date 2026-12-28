@@ -1428,13 +1428,12 @@ async fn what_github_says_of_merging_is_recorded_and_decides_whether_the_deliver
 }
 
 #[tokio::test]
-async fn a_merge_nobody_has_asked_github_about_is_unknown_and_stays_closed_while_github_does_not_answer() {
+async fn a_merge_nobody_has_asked_github_about_is_accepted_while_github_does_not_answer() {
     let (_home, domain, github) = presented_unread("verdict-unknown", false);
-    assert_eq!(refused_with(try_accept(&domain)), "merge_unknown");
     github.verdicts.lock().unwrap().insert(7, Err("error connecting to api.github.com".into()));
     crate::domain_verdicts::refresh(&*domain, &github, false, &mut Default::default()).await.unwrap();
     assert_eq!(domain.state().unwrap().merge_verdicts[&PrId::from("pr")].verdict, MergeVerdict::Unknown);
-    assert_eq!(refused_with(try_accept(&domain)), "merge_unknown");
+    try_accept(&domain).unwrap();
 }
 
 #[tokio::test]

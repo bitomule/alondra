@@ -116,12 +116,16 @@ wait_until() {
 # Each daemon keeps its own plugin copy up to date from this checkout's plugin, in place, as it
 # does from the marketplace in production.
 mkdir -p "$dir/bin" "$dir/issuer/public"
+# Neither this folder's path nor $short's has a link: the SDK host runs under a Seatbelt profile of real
+# paths, which refuses to look one up through the /tmp link the test wrapper's folder has.
+dir=$(cd "$dir" && pwd -P)
 : >"$dir/.alondra-sandbox"
 # A Unix socket's path fits in 104 bytes and a worktree's does not leave room, so the Macs' homes and
 # the fakes, which hold sockets, live in a short folder of their own that $dir links to.
 # Under a test it is inside the test's own short folder and goes with the test; `sandbox` names $dir
 # so that `make reap-test-hosts` knows it is left behind once $dir is gone.
 short=$(mktemp -d "${ALONDRA_SHORT_TMPDIR:-/private/tmp}/asb.XXXXXX")
+short=$(cd "$short" && pwd -P)
 printf '%s\n' "$short" >"$dir/short-root"
 printf '%s\n' "$(cd "$dir" && pwd -P)" >"$short/sandbox"
 for pair in "alondrad:$daemon" "alondra:$cli" "alondra-relay:$relay_bin" "alondra-sandbox:$tool_bin"; do

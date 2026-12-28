@@ -7,6 +7,8 @@
 //! merge counts only when GitHub reports the PR merged. A merge GitHub refuses goes back to the
 //! node with GitHub's reason, as feedback on that delivery. A merge the user authorized does not
 //! wait for required checks the rulesets let the signed-in account bypass: it merges past them.
+use alondra_engine_ports::github_reads;
+use alondra_domain_model::Millis;
 use alondra_daemon_support::locks::Poisonable as _;
 use alondra_core::clock;
 use alondra_core::clock::Instant;
@@ -92,6 +94,10 @@ pub fn in_acceptance_order(state: &DomainState, mut due: Vec<Due>) -> Vec<Due> {
 /// edit of the specs waits to be applied.
 fn waits_for_the_user(task: &Task, authorized_by: &str) -> bool {
     authorized_by == alondra_domain_model::Feedback::ALONDRA && (!task.specs.requested.is_empty() || task.specs.edit.is_some())
+}
+
+fn said_of(state: &DomainState, item: &Due) -> Option<MergeVerdict> {
+    state.merge_verdicts.get(&item.pr.id).filter(|observed| observed.head == item.head).map(|observed| observed.verdict.clone())
 }
 
 /// The delivery is still the one to merge, and Alondra's claim on it still stands.
@@ -227,6 +233,10 @@ pub struct Merger {
     action: BTreeMap<PrId, InteractionId>,
     /// The card asking for the approving review GitHub requires before the merge.
     review: BTreeMap<PrId, InteractionId>,
+    /// What GitHub had said of merging each PR when it was last looked at.
+    said: BTreeMap<PrId, Option<MergeVerdict>>,
+    /// Until when GitHub's rate limit holds the reads of each PR.
+    held: BTreeMap<PrId, Millis>,
     /// The authorization each PR was last looked at with: a new one is the user pressing again.
     pressed: BTreeMap<PrId, AuthorizationId>,
     /// PRs whose merge past their required checks GitHub refused: they wait for the checks.
@@ -253,7 +263,7 @@ impl Merger {
     pub fn with(poll: Duration, give_up: Duration) -> Self {
         Self { poll, give_up, first_retry: FIRST_MERGE_RETRY, waited: BTreeMap::new(), transient: BTreeMap::new(),
             trouble: BTreeMap::new(), merge_trouble: BTreeMap::new(), queued: BTreeSet::new(), action: BTreeMap::new(), review: BTreeMap::new(),
-            pressed: BTreeMap::new(), bypass_refused: BTreeSet::new(), runs: Runs::default(), tested: BTreeSet::new(), unshared: BTreeMap::new(), touched: BTreeMap::new(), replayed_at: BTreeMap::new() }
+            said: BTreeMap::new(), held: BTreeMap::new(), pressed: BTreeMap::new(), bypass_refused: BTreeSet::new(), runs: Runs::default(), tested: BTreeSet::new(), unshared: BTreeMap::new(), touched: BTreeMap::new(), replayed_at: BTreeMap::new() }
     }
 
     /// Merges what is due. `true` while something waits, so the caller looks again.
@@ -275,9 +285,15 @@ impl Merger {
             }
             // A new authorization is the user pressing Merge again: it is looked at now, not after
             // the wait the one before left behind.
-            if let Some(authorization) = &item.authorization
-                && self.pressed.insert(item.pr.id.clone(), authorization.clone()).is_some_and(|before| before != *authorization)
-            {
+            let new_order = item.authorization.as_ref()
+                .is_some_and(|authorization| self.pressed.insert(item.pr.id.clone(), authorization.clone()).as_ref() != Some(authorization));
+            // A new order, a new answer of GitHub or the end of its limit is looked at now.
+            let answered = self.said.get(&item.pr.id).is_some_and(|said| *said != said_of(&domain.state(), &item));
+            let resumed = self.held.get(&item.pr.id).is_some_and(|until| *until <= alondra_core::clock::now_millis());
+            if resumed {
+                self.held.remove(&item.pr.id);
+            }
+            if new_order || answered || resumed {
                 self.waited.remove(&item.pr.id);
             }
             if self.transient.get(&item.pr.id).is_some_and(|retry| now < retry.at)
@@ -286,7 +302,12 @@ impl Merger {
                 waiting = true;
                 continue;
             }
-            match self.step(domain, github, &item).await? {
+            let step = match new_order {
+                true => github_reads::afresh(self.step(domain, github, &item)).await?,
+                false => self.step(domain, github, &item).await?,
+            };
+            self.said.insert(item.pr.id.clone(), said_of(&domain.state(), &item));
+            match step {
                 Step::Wait => {
                     waiting = true;
                     self.waited.insert(item.pr.id.clone(), now);
@@ -321,7 +342,9 @@ impl Merger {
     /// How long the loop sleeps while something waits: the poll, or less when a merge retry is due sooner.
     pub fn pause(&self) -> Duration {
         let now = clock::instant();
-        self.transient.values().filter(|retry| retry.at > now).map(|retry| retry.at - now).fold(self.poll, Duration::min)
+        let wall = alondra_core::clock::now_millis();
+        let limits = self.held.values().map(|until| Duration::from_millis(until.saturating_sub(wall).max(0) as u64));
+        self.transient.values().filter(|retry| retry.at > now).map(|retry| retry.at - now).chain(limits).fold(self.poll, Duration::min)
     }
 
     async fn retarget_stack(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, key: &ProviderPrKey, status: Status) -> Result<Ready> {
@@ -567,6 +590,15 @@ impl Merger {
             }
             PrState::Open => {}
         }
+        // GitHub does not say when it has worked out whether it can merge: it is asked again.
+        let status = match status.merge_state == MergeState::Computing && !over_rest {
+            true => github_reads::afresh(github.status(pr)).await.unwrap_or(status),
+            false => status,
+        };
+        if status.head != item.head {
+            observe_status(domain, &pr.id, &status)?;
+            return Ok(Step::Settled);
+        }
         let status = match self.retarget_stack(domain, github, item, key, status).await? {
             Ready::Continue(status) => status,
             Ready::Stop(step) => return Ok(step),
@@ -613,6 +645,7 @@ impl Merger {
         }
         let mut bypass = false;
         match &status.checks {
+            Checks::None | Checks::Pending | Checks::Passed if status.merge_state == MergeState::Computing => return Ok(Step::Wait),
             Checks::Failed(names) => match failing_checks(&*domain.state(), item) {
                 FailingChecks::NotRequired => self.clear_action(domain, pr),
                 FailingChecks::BlockedByOthers => return Ok(Step::Wait),
@@ -626,7 +659,6 @@ impl Merger {
                 self.ask_action(domain, pr, names);
                 return Ok(Step::Wait);
             }
-            Checks::None if status.merge_state == MergeState::Computing => return Ok(Step::Wait),
             Checks::None if status.merge_state != MergeState::Clean => match github.required_checks(pr, &status.base).await {
                 Ok(required) if !required.is_empty() => {
                     if !self.may_bypass(domain, github, item, &status.base, &required).await? { return Ok(Step::Wait) }
@@ -1039,6 +1071,9 @@ impl Merger {
     /// at once; anything else raises it once it has gone on for `give_up`. GitHub's spent API
     /// limit never does: it resets by itself.
     fn troubled(&mut self, domain: &dyn Runtime, pr: &PullRequest, failure: &GhFailure) {
+        if let Some(until) = failure.limit().and_then(|limit| limit.resumes) {
+            self.held.insert(pr.id.clone(), until);
+        }
         if failure.rate_limited() {
             log!("GitHub's API limit is spent: {} is read again later ({failure})", pr.id);
             return;
@@ -1057,6 +1092,8 @@ impl Merger {
     fn forget(&mut self, domain: &dyn Runtime, pr: &PrId) {
         self.waited.remove(pr);
         self.pressed.remove(pr);
+        self.said.remove(pr);
+        self.held.remove(pr);
         self.transient.remove(pr);
         self.queued.remove(pr);
         self.bypass_refused.remove(pr);
@@ -1072,7 +1109,7 @@ impl Merger {
     }
 
     fn forget_all_but(&mut self, domain: &dyn Runtime, due: &BTreeSet<PrId>) {
-        let known: BTreeSet<PrId> = self.waited.keys().chain(self.pressed.keys()).chain(self.transient.keys()).chain(self.queued.iter())
+        let known: BTreeSet<PrId> = self.waited.keys().chain(self.pressed.keys()).chain(self.said.keys()).chain(self.held.keys()).chain(self.transient.keys()).chain(self.queued.iter())
             .chain(self.bypass_refused.iter()).chain(self.trouble.keys()).chain(self.merge_trouble.keys())
             .chain(self.action.keys()).chain(self.review.keys()).chain(self.touched.keys().map(|(id, _)| id)).chain(self.tested.iter().map(|(id, _)| id))
             .chain(self.unshared.keys().map(|(id, _)| id)).chain(self.runs.pr_ids()).cloned().collect();

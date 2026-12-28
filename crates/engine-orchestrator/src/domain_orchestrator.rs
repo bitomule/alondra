@@ -181,6 +181,12 @@ pub fn note_shutdown(domain: &dyn alondra_engine_ports::Runtime, home: &Path) {
     }
 }
 
+/// Ends the host of the running batch, or of the one just starting, and lets no other start. The
+/// batch stays recorded as running: the next daemon goes on from there.
+pub fn stop_host(domain: &dyn alondra_engine_ports::Runtime) {
+    domain.orchestrator().host.stop();
+}
+
 impl Executor {
     fn save(&self, runtime: &Runtime) -> Result<()> {
         store(&self.home, runtime, self.domain.orchestrator())
@@ -247,6 +253,9 @@ mod deadline_tests;
 #[cfg(test)]
 #[path = "domain_orchestrator/tests/account_wait.rs"]
 mod account_wait_tests;
+#[cfg(test)]
+#[path = "domain_orchestrator/tests/shutdown.rs"]
+pub(crate) mod shutdown_tests;
 #[cfg(test)]
 #[path = "domain_orchestrator/tests/model.rs"]
 pub(crate) mod model_fixture;
@@ -575,6 +584,7 @@ impl Executor {
         stop: tokio::sync::watch::Receiver<bool>,
         now: Option<i64>,
     ) -> Result<()> {
+        if self.domain.orchestrator().host.stopping() { return Ok(()); }
         let now = now.unwrap_or_else(now_millis);
         crate::orchestrator_inbox::settle_overdue(&*self.domain, now);
         self.repair_incomplete().await?;
@@ -749,6 +759,11 @@ impl Executor {
                 process::Output::not_started(crate::sdk_backend::NO_HOST)
             }
         };
+        if self.domain.orchestrator().host.stopping() {
+            // The daemon's stop cut the batch: what it achieved is for the next daemon to read.
+            note_shutdown(&*self.domain, &self.home);
+            return Ok(());
+        }
         let changes = self.domain.end_execution(&run_id);
         let refused_before_any_work = output.stream.denied && changes.is_empty() && !output.stream.may_have_effects()
             && self.domain.store().lock_or_exit("the domain store").tool_operations(&run_id)?.is_empty();
@@ -1683,12 +1698,17 @@ pub mod testing {
             self.model().expect("the orchestrator model plays this fixture").forget_sessions();
         }
 
+        /// The doubled hosts the batches of this fixture run on.
+        #[cfg(test)]
+        pub fn hosts(&self) -> &Arc<alondra_engine_doubles::agent_host::InProcessHosts> {
+            &self.played.as_ref().expect("the orchestrator model plays this fixture").hosts
+        }
+
         /// Every live host stops where it is: no stop request ends it any more, only a kill.
         #[cfg(test)]
         pub fn freeze_hosts(&self) {
-            let played = self.played.as_ref().expect("the orchestrator model plays this fixture");
-            for state_dir in played.hosts.live() {
-                played.hosts.served(&state_dir).expect("a live host is served").freeze();
+            for state_dir in self.hosts().live() {
+                self.hosts().served(&state_dir).expect("a live host is served").freeze();
             }
         }
 

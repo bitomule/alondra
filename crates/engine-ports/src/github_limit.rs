@@ -9,6 +9,7 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
 
 use crate::github::HttpAnswer;
 
@@ -134,6 +135,20 @@ impl RateLimit {
         Some(Self { kind, resumes: wait.map(|wait| clock::now_millis() + wait.as_millis() as Millis), message, budget })
     }
 
+    /// The answer that worked with the last call of its budget: GitHub would refuse the next one
+    /// until the reset it names, so it holds that budget as a primary limit does.
+    pub fn spent(answer: &HttpAnswer) -> Option<Self> {
+        let header = |name: &str| answer.headers.get(name).map(|value| value.trim());
+        if header("x-ratelimit-remaining") != Some("0") {
+            return None;
+        }
+        let reset = header("x-ratelimit-reset")?.parse::<u64>().ok()?;
+        let now = header("date").and_then(http_date).unwrap_or_else(clock::system_time);
+        let wait = (std::time::UNIX_EPOCH + Duration::from_secs(reset)).duration_since(now).ok()?;
+        Some(Self { kind: LimitKind::Primary, resumes: Some(clock::now_millis() + wait.as_millis() as Millis),
+            message: "no calls left until the reset".to_owned(), budget: header("x-ratelimit-resource").map(Budget::named) })
+    }
+
     /// The time of day, in UTC, GitHub lets the calls `limit` holds through again.
     pub fn resumes_utc(&self) -> Option<String> {
         let seconds = self.resumes?.div_euclid(1000).rem_euclid(86_400);
@@ -177,7 +192,71 @@ enum Hold {
 /// account with GitHub, so a refusal holds the calls of every part of the daemon that spend what
 /// it held.
 #[derive(Default)]
-pub struct GithubPause(Mutex<Held>);
+pub struct GithubPause(Mutex<Held>, Turns);
+
+/// Who reads GitHub next: the background one call at a time, and behind what the user waits for.
+pub struct Turns {
+    background: Arc<Semaphore>,
+    waiting: watch::Sender<Waiting>,
+}
+
+/// The calls the user waits for: those running, and until when the background leaves the first
+/// turn after a rate limit to one the limit refused.
+#[derive(Clone, Copy, Default)]
+struct Waiting {
+    running: u32,
+    owed_until: Option<Millis>,
+}
+
+impl Default for Turns {
+    fn default() -> Self {
+        Self { background: Arc::new(Semaphore::new(1)), waiting: watch::Sender::new(Waiting::default()) }
+    }
+}
+
+/// How long after a limit ends the background waits for the call the limit refused the user.
+const OWED_AFTER_LIMIT: Duration = Duration::from_secs(5);
+
+/// One call's turn, held while its `gh` runs.
+pub struct Turn<'a> {
+    _background: Option<OwnedSemaphorePermit>,
+    urgent: Option<&'a Turns>,
+}
+
+impl Drop for Turn<'_> {
+    fn drop(&mut self) {
+        if let Some(turns) = self.urgent {
+            turns.waiting.send_modify(|waiting| waiting.running -= 1);
+        }
+    }
+}
+
+impl Turns {
+    async fn take(&self, origin: Origin, held: bool) -> Turn<'_> {
+        if origin.urgent() {
+            self.waiting.send_modify(|waiting| waiting.running += 1);
+            return Turn { _background: None, urgent: Some(self) };
+        }
+        if !origin.background() {
+            return Turn { _background: None, urgent: None };
+        }
+        let permit = self.background.clone().acquire_owned().await.ok();
+        let mut waiting = self.waiting.subscribe();
+        loop {
+            let now = *waiting.borrow_and_update();
+            let owed = now.owed_until.map(|until| until - clock::now_millis()).filter(|left| *left > 0 && !held);
+            match owed {
+                None if now.running == 0 => break,
+                None => { if waiting.changed().await.is_err() { break } }
+                Some(left) => tokio::select! {
+                    changed = waiting.changed() => { if changed.is_err() { break } }
+                    () = clock::sleep(Duration::from_millis(left as u64)) => {}
+                },
+            }
+        }
+        Turn { _background: permit, urgent: None }
+    }
+}
 
 #[derive(Default)]
 struct Held {
@@ -206,6 +285,21 @@ impl GithubPause {
         held.until.retain(|_, limit| limit.left().is_some());
         [Hold::Every, Hold::Budget(budget)].iter().filter_map(|hold| held.until.get(hold))
             .max_by_key(|limit| limit.resumes).cloned()
+    }
+
+    /// The turn of one call of `origin` that spends `budgets`.
+    pub async fn turn(&self, origin: Origin, budgets: &[Budget]) -> Turn<'_> {
+        self.1.take(origin, budgets.iter().any(|budget| self.holding(*budget).is_some())).await
+    }
+
+    /// A call of `origin` starts, or is refused by `limit`: after a limit, the call the user waits
+    /// for goes first.
+    pub fn called(&self, origin: Origin, limit: Option<&RateLimit>) {
+        if !origin.urgent() {
+            return;
+        }
+        let owed_until = limit.and_then(|limit| limit.resumes).map(|resumes| resumes + OWED_AFTER_LIMIT.as_millis() as Millis);
+        self.1.waiting.send_modify(|waiting| waiting.owed_until = owed_until);
     }
 
     /// A refusal that names when calls resume holds the calls it spent until then: those of its
@@ -291,6 +385,7 @@ pub enum Origin {
     Watcher,
     Details,
     Merger,
+    Press,
     Verdicts,
     Signal,
     Deliveries,
@@ -306,6 +401,7 @@ impl Origin {
             Self::Watcher => "PR watcher",
             Self::Details => "PR details",
             Self::Merger => "merger",
+            Self::Press => "presses",
             Self::Verdicts => "merge verdicts",
             Self::Signal => "change signal",
             Self::Deliveries => "deliveries",
@@ -314,6 +410,18 @@ impl Origin {
             Self::Sweep => "open PR sweep",
             Self::Other => "other",
         }
+    }
+}
+
+impl Origin {
+    /// What the user waits for: it goes ahead of the background.
+    pub fn urgent(self) -> bool {
+        matches!(self, Self::Press | Self::Merger)
+    }
+
+    /// What keeps screens up to date: it reads one call at a time.
+    pub fn background(self) -> bool {
+        matches!(self, Self::Watcher | Self::Details | Self::Verdicts | Self::Signal | Self::Sizes | Self::Sweep)
     }
 }
 

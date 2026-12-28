@@ -14,7 +14,8 @@ use std::time::Duration;
 /// How long to wait before asking again when GitHub names no `X-Poll-Interval`.
 pub const DEFAULT_POLL_INTERVAL: Duration = Duration::from_secs(60);
 
-fn repository_key(host: &str, repository: &str) -> (String, String) {
+/// How a repository is told apart: GitHub ignores the case of its name.
+pub fn repository_key(host: &str, repository: &str) -> (String, String) {
     (alondra_domain_model::normalize_pr_host(host), repository.to_ascii_lowercase())
 }
 

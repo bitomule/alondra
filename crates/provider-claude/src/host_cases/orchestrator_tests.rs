@@ -150,7 +150,7 @@ impl Batches {
             settings: serde_json::Map::new(),
         };
         let owner = BatchOwner { epoch: DataEpoch("case-epoch".into()), run: format!("case-run-{}", self.runs) };
-        BatchHost::start(owner, &configuration, session, resume, &profile, prompt).unwrap()
+        BatchHost::start(owner, &configuration, session, resume, &profile, prompt, &|_| true).unwrap()
     }
 
     /// The native Claude's own flags for the conversation it runs.

@@ -13,7 +13,7 @@
           "items": [
             {
               "label": "State",
-              "value": "Preparing its tasks"
+              "value": "Waiting for your answer"
             }
           ],
           "type": "facts"
