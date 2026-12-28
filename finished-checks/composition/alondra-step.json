@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "6b8b7bdfef30141046714ca2eb7b4304",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "finished-checks/alondra-step/change-of-agent-nobody-takes",
+          "digest": "ef5274b5af00f3dce9abc9e6c8fe8eca609c78fbcf3ad9d004b6a1bc71b8c231"
+        },
+        {
+          "role": "child",
+          "id": "finished-checks/alondra-step/nobody-on-it-is-impossible",
+          "digest": "b70c6a3b821d3a7d38999dfd3c6da218c8cf086b2232b92ac21bb8cfb0d67115"
+        },
+        {
+          "role": "child",
+          "id": "finished-checks/alondra-step/step-without-owner-wakes",
+          "digest": "e1016b3610c3a8fc48724dc3b28f35736a54796b4e71cfbcc544d03cb26c06d3"
+        },
+        {
+          "role": "child",
+          "id": "finished-checks/alondra-step/stored-stuck-tasks-go-on",
+          "digest": "eb256651a99d0819aa56e78162fa34eee320bfd48bd689fb33d31ad5ff29f950"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
