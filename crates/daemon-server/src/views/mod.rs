@@ -83,4 +83,7 @@ pub(crate) fn this_service() -> alondra_view_model::Service {
 mod live_memory_tests;
 #[cfg(test)]
 #[cfg(not(feature = "real-hosts"))]
+mod large_cards_tests;
+#[cfg(test)]
+#[cfg(not(feature = "real-hosts"))]
 mod measure_tests;

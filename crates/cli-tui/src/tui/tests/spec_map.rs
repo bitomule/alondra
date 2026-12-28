@@ -791,6 +791,62 @@ fn specs_screen(map: Value) -> App {
     app
 }
 
+const PART: &str = "document:i-1:part-2";
+
+fn going_on(mut view: views::View) -> views::View {
+    view.sections.push(serde_json::from_value(section("documents", None, json!({"type": "facts", "items": [
+        {"label": "Continued", "value": "Part 2 of 2", "link": {"kind": "view", "key": PART}},
+    ]}))).unwrap());
+    view.sections.last_mut().unwrap().title = Some("Documents".into());
+    view
+}
+
+/// Presses f, picks the part and lets it arrive: what the terminal shows then.
+fn part_opened_with_f(app: &mut App) -> String {
+    let before = rendered(app, 160, 40);
+    assert!(draw::footer_keys(app).iter().any(|(key, label)| key == "f" && label == "documents"), "{before}");
+    press(app, KeyCode::Char('f'));
+    let menu = rendered(app, 160, 40);
+    assert!(menu.contains("Part 2 of 2"), "{menu}");
+    press(app, KeyCode::Char('1'));
+    assert_eq!(app.view_navigation.last().map(String::as_str), Some(PART));
+    let mut part = plan_view_with(plan_map(Lang::En), Lang::En);
+    part.key = PART.into();
+    part.tabs.clear();
+    part.sections.retain(|section| section.id == "plan");
+    part.sections[0].tab = None;
+    app.card_view = Some(part);
+    app.shell_view_arrived();
+    rendered(app, 160, 40)
+}
+
+// spec: view-protocol/large-cards/terminal-opens-parts-of-a-map [unit]
+#[test]
+fn f_opens_the_parts_of_a_map_that_goes_on() {
+    let mut view = plan_view_with(plan_map(Lang::En), Lang::En);
+    view.key = "task_specs:t-1".into();
+    view.tabs.clear();
+    view.sections.retain(|section| section.id == "spec_map");
+    view.sections[0].tab = None;
+    let view = going_on(view);
+    let mut app = card_screen(view.clone(), Lang::En);
+    app.open_shell(view);
+    let part = part_opened_with_f(&mut app);
+    assert!(part.contains("Limit them to what was paid."), "{part}");
+}
+
+#[test]
+fn f_opens_the_parts_of_a_card_read_on_the_whole_screen() {
+    let mut view = plan_view_with(plan_map(Lang::En), Lang::En);
+    view.tabs.clear();
+    view.sections.retain(|section| section.id != "spec_map" && section.id != "plan");
+    let mut app = card_screen(going_on(view), Lang::En);
+    app.open_reader();
+    assert!(app.reader.is_some());
+    let part = part_opened_with_f(&mut app);
+    assert!(part.contains("Limit them to what was paid."), "{part}");
+}
+
 fn tab_hint(app: &App) -> Option<String> {
     draw::footer_keys(app).into_iter().find(|(key, _)| key == "Tab").map(|(_, label)| label)
 }

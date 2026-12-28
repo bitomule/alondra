@@ -1,10 +1,12 @@
+// implements: view-protocol/large-cards
 use crate::locks::Poisonable as _;
 use alondra_domain_model::{NodeChangeCursor, ReadSnapshot};
+use alondra_view_model::parts::{PartKey, divide, divisible, weight};
 use alondra_view_model::{
     BuildError, Client, ClientCapabilities, Lang, LiveSnapshot, RenderContext, Status, Transport, View,
 };
 use sha2::{Digest, Sha256};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Mutex;
 
 const MAX_ENTRIES: usize = 256;
@@ -99,6 +101,8 @@ pub(crate) struct Cache {
     entries: Mutex<Entries<View>>,
     /// A holder that panics leaves it whole, so it is recovered: a cache of versions.
     versions: Mutex<Entries<Version>>,
+    /// What the log already says of the views that do not fit. A holder that panics leaves it whole.
+    told: Mutex<HashSet<String>>,
     #[cfg(test)]
     builds: std::sync::atomic::AtomicUsize,
     #[cfg(test)]
@@ -218,8 +222,10 @@ impl Cache {
         self.builds.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         #[cfg(test)]
         self.build_threads.lock().unwrap().push(std::thread::current().id());
+        let part = PartKey::parse(key);
+        let whole = part.as_ref().map_or(key, |part| part.whole.as_str());
         let mut view = crate::screens::get().build(
-            key,
+            whole,
             RenderContext {
                 domain,
                 index: read.index(),
@@ -240,9 +246,35 @@ impl Cache {
         view.cursor = format!("c1.{}", base64::Engine::encode(
             &base64::engine::general_purpose::URL_SAFE_NO_PAD, feed_clock,
         ));
-        self.versions.lock_or_recover("the view version cache").insert(cache_key.clone(), read.node_cursor(), Version::of(&view), MAX_VERSIONS);
-        self.entries.lock_or_recover("the view render cache").insert(cache_key, read.node_cursor(), view.clone(), MAX_ENTRIES);
-        Ok(view)
+        let mut asked = None;
+        for (at, view) in self.divided(view, lang).into_iter().enumerate() {
+            let number = at + 1;
+            let cache_key = input.key(&view.key, client, lang, transport);
+            self.versions.lock_or_recover("the view version cache").insert(cache_key.clone(), read.node_cursor(), Version::of(&view), MAX_VERSIONS);
+            self.entries.lock_or_recover("the view render cache").insert(cache_key, read.node_cursor(), view.clone(), MAX_ENTRIES);
+            if number == part.as_ref().map_or(1, |part| part.number) { asked = Some(view); }
+        }
+        asked.ok_or(BuildError::NotFound)
+    }
+
+    /// The parts a client gets `view` in, weighed as the answer that carries it.
+    fn divided(&self, mut view: View, lang: Lang) -> Vec<View> {
+        if !divisible(&view.key) { return vec![view]; }
+        view.service = Some(super::this_service());
+        let (key, client, bytes) = (view.key.clone(), view.client, weight(&view));
+        let mut parts = if bytes > super::VIEW_BUDGET_BYTES { divide(view, super::VIEW_BUDGET_BYTES, lang) } else { vec![view] };
+        for part in &mut parts { part.service = None; }
+        if bytes > super::VIEW_BUDGET_BYTES && self.first_time(format!("{key}|{client:?}|{lang:?} in {}", parts.len())) {
+            log!("view divided: key={key} bytes={bytes} budget={} parts={}", super::VIEW_BUDGET_BYTES, parts.len());
+        }
+        parts
+    }
+
+    /// Whether `event` was not told yet, so the log says once what every later read repeats.
+    pub(crate) fn first_time(&self, event: String) -> bool {
+        let mut told = self.told.lock_or_recover("the sizes told to the log");
+        if told.len() >= MAX_ENTRIES { told.clear(); }
+        told.insert(event)
     }
 }
 
