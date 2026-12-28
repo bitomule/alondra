@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "404ddc348664c32e757e86b5e735197f",
+      "fingerprint": "ef0d22b79ef927e548ca872c4dcf8ff7",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "agent-host/antigravity-session.ts",
-          "digest": "fb7f25acc87f5aef65a8e849908e5bce"
+          "digest": "d6253b804789adcef71e5879d8a96ea9"
         },
         {
           "role": "implementation",
@@ -29,12 +29,12 @@
         {
           "role": "implementation",
           "id": "agent-host/antigravity-veto.ts",
-          "digest": "2649898384496da8f83acb382ad2d7c0"
+          "digest": "0d65771bb6239a93bf2625cb24b1a44f"
         },
         {
           "role": "implementation",
           "id": "agent-host/fake-agy-acp.mjs",
-          "digest": "ec3c9dd919af9dd18c2c1fa702d4beef"
+          "digest": "23048e72d2fe9e72d2f7cf9e552cf1c7"
         },
         {
           "role": "implementation",
@@ -134,9 +134,14 @@
         {
           "role": "test",
           "id": "crates/daemon-server/src/views/actions.rs",
-          "digest": "66cf61ad0d7824dd8343d91e946ef871"
+          "digest": "48322054ce3bf3d08ebe7221f17260e2"
         }
       ]
+    },
+    {
+      "fingerprint": "404ddc348664c32e757e86b5e735197f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "085f68e59b43c5b8ec370cfdf4b45432",
@@ -445,11 +450,6 @@
     },
     {
       "fingerprint": "10b42d807c73de40d36c64bb5f80b1dd",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "c94221613bd9f6bfe914f92fd3e61173",
       "verdict": "met",
       "evidence": []
     }
