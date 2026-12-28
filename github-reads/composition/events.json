@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "8491ca81a5ad8502b7f6da8023a8333d",
+      "fingerprint": "a15dbff7513d6992fbec6813b833fc7f",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -38,6 +38,11 @@
         },
         {
           "role": "child",
+          "id": "github-reads/events/pending-commit-statuses-are-followed",
+          "digest": "27a0ec2bbc9e87564f276fd3d1eeef9c614318fd316fd9beace4efe91a4fd023"
+        },
+        {
+          "role": "child",
           "id": "github-reads/events/quiet-pull-requests-cost-nothing",
           "digest": "a787e6931634b5fde6d4ad5d98fc225c643d76fb55824fe6283f7dc7947fa1d3"
         },
@@ -66,7 +71,12 @@
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
-      ],
+      ]
+    },
+    {
+      "fingerprint": "8491ca81a5ad8502b7f6da8023a8333d",
+      "verdict": "met",
+      "evidence": [],
       "model": "claude-sonnet-5-5"
     }
   ]
