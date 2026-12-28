@@ -1652,7 +1652,7 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
             .decisions
             .push(decode(row)?);
     }
-    for row in rows(c, "merge_authorizations", &["valid", "despite_pending_message"], &[])? {
+    for row in rows(c, "merge_authorizations", &["valid", "despite_pending_message"], &["lapse"])? {
         let x: MergeAuthorization = decode(row)?;
         state.merge_authorizations.insert(x.id.clone(), x);
     }

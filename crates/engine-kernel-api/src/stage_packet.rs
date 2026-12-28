@@ -200,7 +200,7 @@ fn round_packet(task: &Task) -> String {
             _ => "",
         })));
     if let Some(more) = owed.len().checked_sub(NAMED_CHECKS).filter(|more| *more > 0) {
-        out.push(format!("- {more} more are not validated: `alondra spec validate` lists them"));
+        out.push(format!("- {more} more are not validated: spec_validate lists them, one component at a time with `component`"));
     }
     if !round.scope.is_empty() {
         out.extend([String::new(), format!("The branch also changed files outside the components of its specs: {}. Say in your delivery whether each belongs to the work.", round.scope.join(", "))]);
@@ -289,12 +289,12 @@ const RULE_CLASH: &str = "When a scenario asks for something a rule of the repos
     until, after the later of those rounds, you ask for a change of specs the user decides or ask the user a question the user answers.";
 
 /// What an implementer does before it asks for validation again.
-const SUITES_FIRST: &str = "Before ready_for_validation, run `alondra spec run` without a component \
+const SUITES_FIRST: &str = "Before ready_for_validation, call spec_run without a component \
     on the final commit you hand over, and commit the ledger entries it writes: ready_for_validation is refused while a suite holds no pass on that commit, \
     and a suite that fails writes no entry.";
 
 /// The same when Probata reads the specs: its results live outside every branch.
-const TESTS_FIRST: &str = "Before ready_for_validation, run `alondra spec run` on the final commit you hand over: it runs every test without a pass and shares the results, \
+const TESTS_FIRST: &str = "Before ready_for_validation, call spec_run without a component on the final commit you hand over: it runs every test without a pass and shares the results, \
     so there is nothing to commit. ready_for_validation is refused while a test holds no pass on that commit.";
 
 /// Whether Probata reads the specs of `task`, as its approved specs or its validation say.
@@ -338,7 +338,7 @@ pub fn validation_packet(state: &DomainState, task: &Task, role: ExecutionRole) 
             let not_run = if round.returned { format!("Two validators could not run all of round {n}; what they left unrun stays owed:\n\n{not_met}\n\n", n = round.number) } else { String::new() };
             format!("## The validator could not deliver validated work (round {n})\n\n\
                 {recorded} stays recorded at its fingerprint. Its validator said this keeps the work from being delivered:\n\n{findings}\n\n{not_run}\
-                Resolve what blocks the delivery, commit and push, then run alondra spec validate. When it lists something, call ready_for_validation: a new validator checks only that. \
+                Resolve what blocks the delivery, commit and push, then call spec_validate. When it lists something, call ready_for_validation: a new validator checks only that. \
                 When it lists nothing, deliver with present_result yourself.\n\n{first}", n = round.number)
         }
         ExecutionRole::Implementer => {
@@ -401,7 +401,7 @@ fn moved_packet(task: &Task, round: u32) -> String {
     };
     format!("## The validated pull request moved\n\n\
         The pull request delivered after round {round} received commit {head}, so that delivery was withdrawn and you validate that commit in a new session. \
-        Bring it into your worktree and run alondra spec validate: {validated}, and deliver again with present_result. \
+        Bring it into your worktree and call spec_validate: {validated}, and deliver again with present_result. \
         {but}, end the round with end_validation instead, naming those files: the implementer takes them.")
 }
 

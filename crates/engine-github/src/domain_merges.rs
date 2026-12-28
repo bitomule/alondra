@@ -787,6 +787,7 @@ impl Merger {
         if let Some(step) = self.job_running(domain, item, status).await? {
             return Ok(Some(step));
         }
+        let _in_worktree = domain.ports().branch_update_claims().job(&item.pr.id);
         let outcome = match left_by_the_update(domain, &item.pr, status).await {
             Some(outcome) => outcome,
             None => {

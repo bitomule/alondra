@@ -3,7 +3,8 @@ Feature: What Alondra tells its agents agrees with the tools and rules they have
   Alondra starts a node with a text of its own and gives it guides to read. The start text names only
   tools the node can use, every guide it is sent to can be read, and no guide sends it to a tool only
   the orchestrator has. The note about the model of a request leaves that choice to the
-  orchestrator's skill, and the node's skill keeps it away from what is not its own.
+  orchestrator's skill, and the node's skill keeps it away from what is not its own. Everything an
+  agent reads from Alondra names tools; the commands of the terminal are for people.
 
   @id:every-guide-can-be-read @unit
   Scenario: A node can read every guide its texts send it to
@@ -23,6 +24,30 @@ Feature: What Alondra tells its agents agrees with the tools and rules they have
     Given the guides "alondra", "spec-design" and "spec-validation" of a node
     When the tools they name are compared with the tools of the orchestrator
     Then none of them is a tool the orchestrator has and a node does not
+
+  @unit
+  Scenario Outline: What an agent reads from Alondra names tools and no command of alondra
+    Given <texts>
+    When they are searched for "alondra" or "alondra-spec" followed by one of the program's commands
+    Then the search finds 0 places
+
+    Examples:
+      | texts                                                                             |
+      | the guides of a node and of the orchestrator                                      |
+      | the names, descriptions and fields of the tools of a node and of the orchestrator |
+      | the texts of the refusals of the node veto                                        |
+      | the missions, messages and refusals Alondra's daemon writes for an agent          |
+
+  @review
+  Scenario: The repository's instructions tell an agent from a person
+    Criteria: they say that an agent Alondra runs uses spec_validate, spec_run and record_validation
+    Criteria: they say that a person, or an agent outside Alondra, uses alondra spec validate and alondra spec run in the terminal, and probata judge for a judgment
+    Criteria: no line of them sends an agent Alondra runs to a command of the installed alondra
+    Given the repository's AGENTS.md, docs/agents/closing.md and docs/running-tests.md
+    When an agent and a person read how to validate a change
+    Then they say that an agent Alondra runs uses spec_validate, spec_run and record_validation
+    And they say that a person, or an agent outside Alondra, uses alondra spec validate and alondra spec run in the terminal, and probata judge for a judgment
+    And no line of them sends an agent Alondra runs to a command of the installed alondra
 
   @id:auto-effort-follows-the-skill @unit
   Scenario: With effort auto the orchestrator chooses the model by the rules of its skill

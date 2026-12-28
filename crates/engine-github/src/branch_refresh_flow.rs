@@ -16,8 +16,10 @@ use alondra_engine_ports::Runtime;
 use alondra_engine_ports::domain_api::RemoteBranches;
 use alondra_engine_ports::branch_refresh::{BranchRefresher, Outcome, Planned, Refresh, RefreshRequest};
 use alondra_engine_ports::github::{MergeState, PrMerger};
+use alondra_engine_ports::spec_reading::uses_probata;
 use alondra_engine_ports::spec_worktrees::repository;
 use anyhow::Result;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -221,11 +223,15 @@ pub(crate) async fn make_folder_again(domain: &dyn Runtime, pr: &PullRequest) {
 
 /// What the ledger still lacks at the head Alondra's own update left `pr` at, when the folder of its
 /// task went before that was settled, as after a restart. `None` when there is no such head or folder
-/// gone, or when the pull request conflicts, which needs another update first.
+/// gone, when a reading of that head already says it lacks nothing, or when the pull request
+/// conflicts, which needs another update first.
 pub(crate) async fn left_by_the_update(domain: &dyn Runtime, pr: &PullRequest, status: &Status) -> Option<Outcome> {
     let state = domain.state();
     let updated = state.branch_refreshes.get(&pr.id).is_some_and(|refresh| refresh.state == BranchRefreshState::Settled && refresh.to_head == pr.head);
     if !updated || status.head != pr.head || status.merge_state == MergeState::Conflicting || domain.ports().spec_worktrees()?.own(&state, &pr.task_id).is_some() {
+        return None;
+    }
+    if state.tasks.get(&pr.task_id).is_some_and(|task| task.validation.lacks_nothing_at(&pr.head)) {
         return None;
     }
     Some(match owed_at(domain, &state, &pr.id, &pr.head, true).await {
@@ -292,8 +298,29 @@ pub(crate) async fn read_new_head(domain: &dyn Runtime, pr_id: &PrId) {
     }
 }
 
-/// What the ledger lacks at `head`, read in the task's worktree or, once released, in its
-/// repository. A branch Alondra did not touch and whose ledger cannot be read is merged as the node
+/// Where what the ledger lacks at `head` is read: the worktree of the task of `pr`, or its repository
+/// once that was released. Probata reads a commit only where it is checked out, which another
+/// checkout of the repository never promises, so for its projects a released worktree is made again.
+/// A commit git cannot read is left for the refresher to say why. `None` when nothing of the task is
+/// on this Mac.
+async fn readable_at(domain: &dyn Runtime, state: &DomainState, pr: &PullRequest, head: &str) -> std::result::Result<Option<PathBuf>, String> {
+    let Some(port) = domain.ports().spec_worktrees() else { return Ok(None) };
+    if let Some(own) = port.own(state, &pr.task_id) {
+        return Ok(Some(own));
+    }
+    let Some(root) = repository(domain.ports(), state, &pr.task_id) else { return Ok(None) };
+    let (reader, at, commit) = (port.clone(), root.clone(), head.to_owned());
+    let read = clock::spawn_blocking(move || reader.commit(&at, &commit).map(|files| uses_probata(&*files)));
+    match clock::timeout(LIMIT, read).await {
+        Ok(Ok(Ok(false) | Err(_))) => return Ok(Some(root)),
+        Ok(Ok(Ok(true))) => {}
+        Ok(Err(_)) | Err(_) => return Err("it took too long".into()),
+    }
+    make_folder_again(domain, pr).await;
+    port.own(&domain.state(), &pr.task_id).map(Some).ok_or_else(|| "the task has no worktree, so it could not run the tests either".into())
+}
+
+/// What the ledger lacks at `head`, read where `readable_at` says. A branch Alondra did not touch and whose ledger cannot be read is merged as the node
 /// pushed it; one Alondra updated and cannot read goes back to its node.
 async fn owed_at(domain: &dyn Runtime, state: &DomainState, pr_id: &PrId, head: &str, updated: bool) -> Outcome {
     let settled = |owed| Outcome::Settled { head: head.to_owned(), updated, owed };
@@ -302,7 +329,12 @@ async fn owed_at(domain: &dyn Runtime, state: &DomainState, pr_id: &PrId, head: 
         false => Outcome::Declined(format!("the ledger at {head} could not be read: {reason}")),
     };
     let Some(refresher) = domain.ports().branch_refresher() else { return settled(Default::default()) };
-    let Some(worktree) = state.pull_requests.get(pr_id).and_then(|pr| repository(domain.ports(), state, &pr.task_id)) else { return settled(Default::default()) };
+    let Some(pr) = state.pull_requests.get(pr_id) else { return settled(Default::default()) };
+    let worktree = match readable_at(domain, state, pr, head).await {
+        Ok(Some(worktree)) => worktree,
+        Ok(None) => return settled(Default::default()),
+        Err(reason) => return unread(reason),
+    };
     let reader: Arc<dyn BranchRefresher> = refresher;
     let commit = head.to_owned();
     match clock::timeout(LIMIT, clock::spawn_blocking(move || reader.expired(&worktree, &commit))).await {

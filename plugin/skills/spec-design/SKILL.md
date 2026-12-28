@@ -300,5 +300,5 @@ when it has one, and the specs already there show the rest.
   `<!-- section: <id> explains: <spec id> -->`, then what you explained to the user.
 - **Pictures** beside the feature, cited with `@diagram:<file>.mmd` or `@mockup:<file>` (PNG or
   JPEG up to 2 MB, sent with `source`).
-- **Cite code by file and symbol**, never by a line number: `alondra spec lint` refuses one.
+- **Cite code by file and symbol**, never by a line number: `spec_validate` lists one that does, under `lint`.
 - The plan names scenarios as `billing.partial/part`.

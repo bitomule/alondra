@@ -52,7 +52,7 @@ Feature: An agent checks and runs the specs with Alondra's tools
   Scenario: spec_run records what the command line records
     Given nothing is recorded for "billing/refund-what-is-left" and its test passes
     When the agent calls "spec_run" and ends its turn
-    Then the agent is woken once with a message that names "alondra spec run" and "exit 0"
+    Then the agent is woken once with a message that names "spec_run" and "exit 0"
     And "billing/methods/refund-what-is-left/unit.json" in "refs/probata/ledger", here and in "origin", equals the entry "alondra spec run" writes for the same commit, apart from its time
 
   @unit

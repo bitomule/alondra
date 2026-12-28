@@ -132,7 +132,7 @@ async fn a_probata_task_whose_update_reopened_a_check_goes_back_naming_it_with_n
     let handed_back = feedback(&world.domain);
     assert_eq!(handed_back.len(), 1, "{handed_back:?}");
     assert!(handed_back[0].contains("billing/refund-what-is-left [review]") && handed_back[0].contains(PUSHED), "{}", handed_back[0]);
-    assert!(handed_back[0].contains("`alondra spec run`") && handed_back[0].contains("there is nothing to commit"), "{}", handed_back[0]);
+    assert!(handed_back[0].contains("spec_run") && handed_back[0].contains("there is nothing to commit"), "{}", handed_back[0]);
     assert!(!handed_back[0].contains("commit the ledger"), "{}", handed_back[0]);
 }
 

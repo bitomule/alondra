@@ -323,7 +323,7 @@ fn an_implementer_gets_why_a_validator_could_not_deliver_validated_work() {
     let packet = packet(&s, "t-refund", ExecutionRole::Implementer);
     assert!(packet.contains(findings), "the findings go whole: {packet}");
     assert!(packet.contains("Every validation of round 2 is met and stays recorded"), "{packet}");
-    let steps = ["Resolve what blocks the delivery", "commit and push", "alondra spec validate", "When it lists something, call ready_for_validation", "When it lists nothing, deliver with present_result"];
+    let steps = ["Resolve what blocks the delivery", "commit and push", "spec_validate", "When it lists something, call ready_for_validation", "When it lists nothing, deliver with present_result"];
     let at: Vec<usize> = steps.iter().map(|step| packet.find(step).unwrap_or_else(|| panic!("the packet says «{step}»: {packet}"))).collect();
     assert!(at.windows(2).all(|pair| pair[0] < pair[1]), "the steps come in order: {packet}");
     assert!(!packet.contains("sent your work back"), "a blocked round is not a failed one: {packet}");
@@ -421,11 +421,11 @@ fn every_packet_of_work_sent_back_says_what_to_do_when_a_scenario_clashes_with_a
 fn the_packet_says_to_pass_the_suites_before_asking_for_validation() {
     let packet = packet(&failed_rounds(1), "t-refund", ExecutionRole::Implementer);
 
-    let steps = ["Before ready_for_validation", "run `alondra spec run` without a component", "on the final commit you hand over",
+    let steps = ["Before ready_for_validation", "call spec_run without a component", "on the final commit you hand over",
         "commit the ledger entries it writes"];
     let at: Vec<usize> = steps.iter().map(|step| packet.find(step).unwrap_or_else(|| panic!("the packet says «{step}»: {packet}"))).collect();
     assert!(at.windows(2).all(|pair| pair[0] < pair[1]), "in order: {packet}");
-    assert!(!packet.contains("spec run legacy") && !packet.contains("spec run <component>"), "no run by hand of one component at a time: {packet}");
+    assert!(!packet.contains("spec_run legacy") && !packet.contains("spec_run with `component`"), "no run by hand of one component at a time: {packet}");
 }
 
 #[test]
@@ -435,7 +435,7 @@ fn in_a_project_probata_reads_the_packets_commit_nothing_of_the_ledger() {
 
     let implementer = packet(&s, "t-refund", ExecutionRole::Implementer);
 
-    assert!(implementer.contains("run `alondra spec run` on the final commit you hand over") && implementer.contains("there is nothing to commit"), "{implementer}");
+    assert!(implementer.contains("call spec_run without a component on the final commit you hand over") && implementer.contains("there is nothing to commit"), "{implementer}");
     assert!(!implementer.contains("commit the ledger entries"), "{implementer}");
     let person = ValidationItem { subject: "billing/refund-screen [look]".into(), kind: ValidationKind::Person, inputs: "sha256:look".into() };
     let agent = assigned(&s, "t-refund");
@@ -658,7 +658,7 @@ fn a_long_list_of_checks_is_named_up_to_100_with_the_judgments_first() {
     assert_eq!(named.len(), 100, "{packet}");
     assert!(named[..4].iter().all(|line| line.contains("/screen-")), "the judgments come first: {named:?}");
     assert_eq!(named.iter().filter(|line| line.contains("/rule-")).count(), 96);
-    assert!(packet.contains("4900 more are not validated: `alondra spec validate` lists them"), "{packet}");
+    assert!(packet.contains("4900 more are not validated: spec_validate lists them"), "{packet}");
 }
 
 // spec: stage-handover/packet/shared-explanation-once [unit]

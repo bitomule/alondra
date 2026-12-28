@@ -90,7 +90,7 @@ Feature: What a new stage of a task starts from
     When the task hands over to its implementer
     Then the implementer's packet holds "The pull request conflicts with main in crates/billing/src/lib.rs"
     And it says that every validation of round 2 is met and stays recorded
-    And it tells the implementer to resolve what blocks the delivery, commit and push, run "alondra spec validate", then call "ready_for_validation" when it lists something or deliver with "present_result" when it lists nothing
+    And it tells the implementer to resolve what blocks the delivery, commit and push, call "spec_validate", then call "ready_for_validation" when it lists something or deliver with "present_result" when it lists nothing
 
   @id:large-task-hands-over @unit
   Scenario: A task whose plan and specs outgrew the old packet hands over to its implementer

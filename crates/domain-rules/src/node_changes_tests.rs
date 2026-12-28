@@ -23,11 +23,6 @@ fn assert_reference(snapshot: &ReadSnapshot) {
         let sdk = if agent.phase == NodePhase::ThroughSdk { state.sdk_live_of(&agent.id, state.node_task(&agent.id)) } else { None };
         assert_eq!(row.sdk, sdk);
         assert_eq!(row.waiting_on_pause, matches!(&sdk, Some(alondra_domain::LiveState::WaitingUser(cards)) if cards.iter().all(|card| state.node_pause_card(card))));
-        let wait = mine.first().and_then(|task| {
-            let lifecycle = state.lifecycle_of(&task.id).ok()?;
-            Some((task.account_key().provider, lifecycle.execution()?.instance().as_str().to_owned()))
-        });
-        assert_eq!(row.reported_wait, wait);
     }
 }
 
@@ -41,7 +36,7 @@ fn next(previous: &ReadSnapshot, change: impl FnOnce(&mut DomainState)) -> ReadS
 }
 
 #[test]
-fn live_node_projection_preserves_selection_history_and_wait_inputs() {
+fn live_node_projection_preserves_selection_and_history() {
     let mut state = world();
     sdk_turn(&mut state, "m-current", "a");
     let template = state.tasks[&TaskId::from("m-current")].clone();
@@ -54,9 +49,7 @@ fn live_node_projection_preserves_selection_history_and_wait_inputs() {
     let row = snapshot.index().live_node(&"a".into()).unwrap();
     assert_eq!(row.current_task, Some("m-current".into()));
     assert_eq!(snapshot.index().task_of_node(&"a".into()), Some(&TaskId::from("z-latest")));
-    assert!(row.reported_wait.is_none(), "the first historical task has no execution journal");
     let without_first = next(&snapshot, |state| { state.tasks.remove(&"a-history".into()); });
-    assert_eq!(without_first.index().live_node(&"a".into()).unwrap().reported_wait.as_ref().unwrap().1, "instance-m-current");
     let closing = next(&without_first, |state| { state.tasks.get_mut(&"m-current".into()).unwrap().state = TaskState::Closing; });
     assert_eq!(closing.index().live_node(&"a".into()).unwrap().current_task, Some("z-latest".into()));
     let archived = next(&closing, |state| { state.tasks.update_all(|_, task| task.archived = true); });

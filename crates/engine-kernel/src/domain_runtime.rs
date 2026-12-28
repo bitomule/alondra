@@ -1039,7 +1039,8 @@ impl DomainRuntime {
             None
         };
         authorize()?;
-        let prepared = crate::domain_content::prepare(&self.home, envelope, &store.load()?.worktree_roots())?;
+        let before = store.load()?;
+        let prepared = crate::domain_content::prepare(&self.home, envelope, &before.worktree_roots())?;
         let commit = match launch {
             Some(launch) => store.execute_launching(actor, &prepared.envelope, transport, launch),
             None if on_current => store.execute_filling_revision(actor, &prepared.envelope),
@@ -1061,6 +1062,7 @@ impl DomainRuntime {
         }
         drop(store);
         if !commit.replayed && commit.outcome.changed {
+            log_lapsed_merges(&before, &commit.state);
             for observer in &self.observers {
                 observer.changed(self, &commit.state);
             }
@@ -1162,11 +1164,27 @@ impl DomainRuntime {
         }
         drop(store);
         if !commit.replayed && commit.outcome.changed {
+            log_lapsed_merges(&state, &commit.state);
             for observer in &self.observers {
                 observer.changed(self, &commit.state);
             }
         }
         Ok((commit.outcome, commit.replayed))
+    }
+}
+
+// implements: merge-queue/lapsed-merge
+fn log_lapsed_merges(before: &DomainState, after: &DomainState) {
+    for (authorization, lapse) in after.merges_lapsed_since(before) {
+        let Some(pr) = after.pull_requests.get(&authorization.pr_id) else { continue };
+        let why = match lapse {
+            MergeLapse::HandedBack { reason } => reason.as_str(),
+            MergeLapse::NewCommits => "its branch has new commits",
+            MergeLapse::NewBase => "the branch it merges into changed",
+            MergeLapse::DeliveredAgain => "its node delivered it again",
+            MergeLapse::BackToWork => "its task went back to work",
+        };
+        log!("the merge of {}#{} the user accepted no longer stands because {why}", pr.repository, pr.number);
     }
 }
 
@@ -1729,6 +1747,8 @@ mod cost_tests;
 mod mcp_flow_tests;
 #[cfg(test)]
 mod wait_review_tests;
+#[cfg(test)]
+mod lapsed_merge_tests;
 #[cfg(test)]
 mod poison_tests;
 #[cfg(test)]

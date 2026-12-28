@@ -1528,7 +1528,6 @@ truth = ["sqlite:lifecycle_events", "sqlite:lifecycle_summaries"]
   - a walker of journals that grew: `crates/domain-rules/src/rules.rs::touched_tasks` and `store-sqlite/repository.rs`, both through `grown`;
   - a check that a journal was not lost, which asks `contains_key` and so counts both kinds (`crates/store-sqlite/src/repository.rs::ensure_nothing_removed`);
   - a walker of a state just loaded or built, before `release_ended_journals` runs on it: `crates/domain-model/src/lifecycle.rs::materialize` `read_endings`, `load_journal` `validate_loaded`, `load_journal` `validate_journal`; plus the one that skips a released journal on purpose (`crates/domain-model/src/lifecycle.rs::kept_lifecycles_agree_with_journals`, `kept_lifecycles_agree_with_journals`) and the tests' own (`crates/domain-model/src/lifecycle.rs::lifecycle_of`);
-  - `clear_ended_waits` (`crates/engine-live/src/sdk_live.rs::clear_ended_waits`, the `EndedWaits` observer, `engine-live/sdk_live.rs`), which walks the resident journals of the state before a commit and asks `get` of the state after it. That state is published after `release_ended_journals`, so for a task that just ended `get` is `None`; the walker takes that as a journal that changed and goes on to compare the turn the lifecycle (`lifecycle_of`, which answers for a released journal too) had before with the one it has after, finds it ended and clears its wait report. A task already released before the commit is not walked: its wait report was cleared when it ended.
 - **What `get(task)` is asked of**: a journal read for one task by `get` finds nothing for an ended task, and every production reader that asks it is right to take that as «no record of that»: it asks about a live execution, a turn, a hold, a pending handoff or a launch, which an ended task has none of. `crates/domain-rules/src/decisions.rs::record_decision_request`, `crates/domain-rules/src/decisions.rs::asked_decision` (`record_decision_request` first requires the task's current SDK execution, which an ended one lacks), `crates/engine-kernel-api/src/untaken.rs::resend_refused`, `crates/engine-kernel-api/src/untaken.rs::wake_command` (only phases InProgress and Delivered), `crates/engine-kernel-api/src/launches.rs::task_record` (`task_record`, for the handover of a staged task and the move of a task to another account, both open), `crates/engine-kernel-api/src/start_failures.rs::ended` (only tasks that are not over), `crates/core/src/allow_always.rs::timeout_words` (an answer to a card of the task, whose cards the end of the task retires), `crates/daemon-engine/src/domain_orchestrator_tools.rs::launch_guarded`, `crates/daemon-engine/src/domain_orchestrator_tools.rs::editable_plan` (`task.started`, a reopening or the over-check decide first), `crates/domain-model/src/situation.rs::delivers_an_answer` (it looks for the inputs a lifecycle still has pending, and an ended one has none), `crates/domain-model/src/provider_access.rs::refused_alone`, `crates/domain-model/src/provider_access.rs::retried_on_outage`, `crates/domain-model/src/lifecycle.rs::over` (guards of the turn of an open task) and the live SDK execution's own reads (`sdk_owner.rs`). Two readers did need an ended task's records and now ask the store through `Journals::read`: `task_failure` (`crates/domain-model/src/crash_report.rs::task_failure`, the crash report the task's detail offers also after it ended) and `folders_of` (`crates/engine-sdk/src/host_folders.rs::folders_of`, the node folders a closing task claims, read after its journal was released); the walker that decides which folders an open task keeps (`DomainClaims::new`) reads resident journals only, because a task that ended owes no receipt. No production code serializes a `DomainState`: it persists in tables, so the released journals are not lost anywhere; JSON round trips exist only in tests, where no store is the source and nothing is released.
 - **Time decides nothing**: a journal is released by the phase of its task, never by age.
 - **Review** (`state-machines-review.md`): one truth (`lifecycle_events`); two states and the moves above; the way out is the read-back, and a journal is released only where there is a store to read it back from; the count check refuses a stale read; a restart releases again; concurrency as above; no timer.
@@ -4107,8 +4106,7 @@ truth = ["sqlite:command_audit", "memory"]
   outside the lock and two commits can be notified in reverse order). The three that exist (`Unattended`, `Retakes`,
   `ChosenAlways`) reread or are idempotent; no harm found.
 - **Commands startup emits** (`open_observed :216-217`): `ReviewWaits` and `AcknowledgeRequestTasks`, with the
-  observers already registered but the ports not yet wired (`EndedWaits` comes out because `domain.sdk()` is
-  `None`). No harmful effect found.
+  observers already registered but the ports not yet wired. No harmful effect found.
 - **Persistence and restart**: everything is rebuilt from SQLite (`load` + `ReadSnapshot::build`). Lost: `seals`,
   `rejections`, `held`, the orchestrator's counters.
 - **Rejected**: typed (`StoreError::Domain`), except poisoned-lock panics, which shut the daemon down on purpose
@@ -4362,19 +4360,6 @@ follows describes the machine as it was audited.
   reconnects; `release_orphans` releases at startup the sustained cards left without a hook (`crates/engine-kernel-api/src/start_failures.rs`).
 - **Concurrency**: everything that touches the domain goes through `hook_work` (one thread) or `guard_work` (two
   threads, read only for `PreToolUse`).
-
-### M-ENGINE-27 · Wait report of an SDK node (`wait.json`, implicit)
-
-```toml state-machine
-id = "M-ENGINE-27"
-code = ["crates/engine-ports/src/live_view.rs::WaitReport", "crates/engine-live/src/sdk_live.rs::clear_ended_waits"]
-truth = ["file:wait.json"]
-```
-
-- **Kind**: implicit. **Defined in**: `engine-ports/src/live_view.rs` (`WaitReport`, `read_wait_file`), `engine-live/src/sdk_live.rs` (`EndedWaits`).
-- **States**: absent → written by the node (`alondra report-wait`) → deleted on change of turn or execution
-  (`clear_ended_waits`, in `published`, under the store lock) | ignored on read if its `pid` no longer exists.
-- Display only (`read_wait_file` says so: "never an input to admission or lifecycle decisions").
 
 ### M-ENGINE-28 · Holds of an SDK task on its provider and their probe (`ProviderHold`, explicit; added after #540)
 
@@ -5736,11 +5721,6 @@ machine = "M-CLIENTS-R1"
 name = "unrecorded-worktrees.json"
 writer = "crates/core/src/unrecorded_worktrees.rs"
 machine = "M-GH-10"
-[[file]]
-name = "wait.json"
-writer = "crates/cli/src/report_wait.rs"
-readers = ["crates/engine-live/src/sdk_live.rs"]
-machine = "M-ENGINE-27"
 ```
 
 ### M-STORE-13 · Retention

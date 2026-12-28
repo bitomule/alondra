@@ -1,6 +1,6 @@
 // implements: spec-cli
 //! `alondra spec`: what the specs of a repository need validated, and the commands that run a
-//! component's suites and record a verdict. It reads the files git lists and never talks to the
+//! component's suites. It reads the files git lists and never talks to the
 //! service (`docs/architecture/specs.md`).
 #[macro_use]
 mod i18n;
@@ -32,7 +32,7 @@ use std::time::{Duration, Instant};
 
 use alondra_spec_engine::{Code, Engine, Entry, Evidence, Files, Kind, LintLimits, Problem, Project, Report, ReportStatus, Run, State, Verdict, join_entries, load, read_results, read_settings};
 use anyhow::{Context, Result, bail};
-use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
+use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 
 const CLEAN: i32 = 0;
 const PENDING: i32 = 1;
@@ -87,27 +87,6 @@ pub enum SpecCmd {
         #[arg(long, help = tr!("Run and record the suites already validated again", "Ejecuta y registra de nuevo las suites que ya están validadas"))]
         force: bool,
     },
-    #[command(about = tr!("Record the verdict of a judgment", "Registra el veredicto de un juicio"))]
-    Record {
-        #[arg(help = tr!("<spec>/<scenario>, or the id of a reference section", "<spec>/<escenario>, o el identificador de una sección de referencia"))]
-        subject: String,
-        #[arg(long, value_enum, help = tr!("What was judged", "Qué se juzgó"))]
-        kind: RecordKind,
-        #[arg(long, value_enum, help = tr!("The verdict", "El veredicto"))]
-        verdict: RecordVerdict,
-        #[arg(long, value_name = "FILE", help = tr!("An evidence file: a capture or a video", "Un archivo de evidencia: una captura o un vídeo"))]
-        evidence: Vec<PathBuf>,
-        #[arg(long, help = tr!("On a Probata project, why the tests check what the rule says", "En un proyecto Probata, por qué los tests comprueban lo que dice la regla"))]
-        reasoning: Option<String>,
-        #[arg(long, value_name = "TEXT", help = tr!("On a Probata project, the nearest wrong behaviour the tests would catch", "En un proyecto Probata, el comportamiento erróneo más cercano que los tests detectarían"))]
-        nearest_wrong: Option<String>,
-        #[arg(long, value_name = "METHOD", help = tr!("On a Probata project, the judgment method judged with --kind judged", "En un proyecto Probata, el método de juicio que se juzga con --kind judged"))]
-        method: Option<String>,
-        #[arg(long, value_enum, help = tr!("On a Probata project, who judged the method", "En un proyecto Probata, quién juzgó el método"))]
-        by: Option<RecordJudge>,
-        #[arg(long, value_name = "NAME", help = tr!("On a Probata project, the model that judged; it is kept with the verdict and never reopens the judgment", "En un proyecto Probata, el modelo que juzgó; se guarda con el veredicto y nunca reabre el juicio"))]
-        model: Option<String>,
-    },
     #[command(about = tr!("Rewrite these specs as a project Probata reads, in the working tree", "Reescribe estas specs como un proyecto que lee Probata, en el árbol de trabajo"),
         long_about = tr!("Rewrite the specs of Alondra's own engine as a project Probata reads: method tags on every scenario, the TOML of each component, decisions as ADRs, the marks of the tests and an `implements:` line in each file one component claims. It starts only from specs with nothing left to validate, writes the working tree and commits nothing. It exits with 0 when it wrote the migration, 1 when something is left to validate or a doc string cannot be kept exactly, and 2 when the specs cannot be read.", "Reescribe las specs del motor propio de Alondra como un proyecto que lee Probata: etiquetas de método en cada escenario, el TOML de cada componente, las decisiones como ADR, las marcas de los tests y una línea `implements:` en cada fichero que reclama un componente. Solo parte de specs sin nada por validar, escribe en el árbol de trabajo y no hace commit. Sale con 0 si escribió la migración, con 1 si queda algo por validar o un bloque de texto no se puede conservar tal cual, y con 2 si las specs no se pueden leer."))]
     Migrate {
@@ -147,7 +126,7 @@ pub enum SpecCmd {
     },
 }
 
-#[derive(Clone, Copy, ValueEnum)]
+#[derive(Clone, Copy)]
 pub enum RecordKind {
     Adequate,
     Composition,
@@ -155,13 +134,7 @@ pub enum RecordKind {
     Reference,
 }
 
-#[derive(Clone, Copy, ValueEnum)]
-pub enum RecordJudge {
-    Agent,
-    Person,
-}
-
-#[derive(Clone, Copy, ValueEnum)]
+#[derive(Clone, Copy)]
 pub enum RecordVerdict {
     Met,
     Unmet,
@@ -192,9 +165,9 @@ fn standalone_command() -> clap::Command {
     translated(Standalone::command())
 }
 
-/// A judgment whose ledger entry is written without `alondra spec record`.
+/// A judgment an agent gave, as `record_validation` writes it to the ledger.
 pub struct LedgerJudgment {
-    /// What `alondra spec validate` names; on a Probata project, `component/rule [method]`.
+    /// What `spec_validate` names; on a Probata project, `component/rule [method]`.
     pub subject: String,
     pub kind: RecordKind,
     pub verdict: RecordVerdict,
@@ -203,21 +176,30 @@ pub struct LedgerJudgment {
     pub nearest_wrong: Option<String>,
 }
 
-/// Writes the ledger entry of one judgment into the checkout that holds `folder`, as an agent's
-/// `alondra spec record` does; evidence paths are relative to the checkout's root. False when no
-/// entry was written, with why in `out`.
+/// Writes the ledger entry of one judgment into the checkout that holds `folder`; evidence paths are
+/// relative to the checkout's root. False when no entry was written, with why in `out`.
 pub fn record_at(folder: &Path, judgment: &LedgerJudgment, out: &mut dyn Write) -> Result<bool> {
     let root = repository_root(folder)?;
+    let paths = listed(&root)?;
+    record_in(&root, paths, judgment, out)
+}
+
+/// `record_at` in the checkout `root`, whose files are `paths`.
+pub fn record_in(root: &Path, paths: Vec<String>, judgment: &LedgerJudgment, out: &mut dyn Write) -> Result<bool> {
+    let root = root.canonicalize()?;
     if let Ok(Ok(settings)) = settings_at(&root)
         && settings.specs.engine == Engine::Probata
     {
-        return probata_project::record_agent(&root, &settings, judgment, out);
+        return probata_project::record(&root, &settings, judgment, out);
     }
-    let paths = listed(&root)?;
-    let LedgerJudgment { subject, kind, verdict, evidence, .. } = judgment;
-    let evidence = evidence.iter().map(|path| root.join(path)).collect();
-    let command = SpecCmd::Record { subject: subject.clone(), kind: *kind, verdict: *verdict, evidence, reasoning: None, nearest_wrong: None, method: None, by: None, model: None };
-    Ok(run_in(&root, paths, command, false, out)? == CLEAN)
+    let checkout = Checkout { remembered: digests::Remembered::open(&root), root, paths };
+    match load(&checkout) {
+        Ok(project) => record(&checkout.root, &project, judgment, out),
+        Err(problems) => {
+            write!(out, "{}", rendered(&Report::unreadable(problems), &[]))?;
+            Ok(false)
+        }
+    }
 }
 
 /// The answer of `spec_validate`: what `alondra spec validate --json` says is not validated in the
@@ -373,7 +355,6 @@ fn run_with(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out: 
                 false => Ok(code),
             }
         }
-        SpecCmd::Record { subject, kind, verdict, evidence, .. } => record(&checkout.root, &project, &subject, kind, verdict, &evidence, out),
         SpecCmd::Lint { max_owned_files, max_document_lines, max_shared_inputs } => {
             let limits = LintLimits { owned_files: max_owned_files, document_lines: max_document_lines, shared_inputs: max_shared_inputs };
             let cites_lines = lint::lint(&project, &checkout, &limits, json, out)?;
@@ -770,19 +751,20 @@ fn commit_ledger(root: &Path, written: &[String], out: &mut dyn Write) -> Result
     Ok(CLEAN)
 }
 
-fn record(root: &Path, project: &Project, subject: &str, kind: RecordKind, verdict: RecordVerdict, evidence: &[PathBuf], out: &mut dyn Write) -> Result<i32> {
+fn record(root: &Path, project: &Project, judgment: &LedgerJudgment, out: &mut dyn Write) -> Result<bool> {
+    let LedgerJudgment { subject, kind, verdict, evidence, .. } = judgment;
     let mut files = vec![];
-    for path in evidence {
+    for path in evidence.iter().map(|path| root.join(path)) {
         let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-        files.push(Evidence { name, bytes: std::fs::read(path).with_context(|| path.display().to_string())? });
+        files.push(Evidence { name, bytes: std::fs::read(&path).with_context(|| path.display().to_string())? });
     }
     let kind = match kind {
         RecordKind::Adequate => Kind::Adequate,
         RecordKind::Judged => Kind::Judged,
         RecordKind::Reference => Kind::Reference,
         RecordKind::Composition => {
-            writeln!(out, "{}", tr!("not_available_for_engine: `--kind composition` judges a parent rule of a Probata project; Alondra's own spec engine has none", "not_available_for_engine: `--kind composition` juzga una regla madre de un proyecto Probata; el motor de specs propio de Alondra no las tiene"))?;
-            return Ok(UNREADABLE);
+            writeln!(out, "{}", tr!("not_available_for_engine: `composition` judges a parent rule of a Probata project; Alondra's own spec engine has none", "not_available_for_engine: `composition` juzga una regla madre de un proyecto Probata; el motor de specs propio de Alondra no las tiene"))?;
+            return Ok(false);
         }
     };
     let verdict = match verdict {
@@ -792,10 +774,13 @@ fn record(root: &Path, project: &Project, subject: &str, kind: RecordKind, verdi
     match project.verdict(subject, kind, verdict, &files) {
         Ok(entry) if stored(root, &entry, out)? => {
             writeln!(out, "{}", entry.path)?;
-            Ok(CLEAN)
+            Ok(true)
         }
-        Ok(_) => Ok(UNREADABLE),
-        Err(problem) => answered(Err::<(), _>(problem), out, |(), _| Ok(())),
+        Ok(_) => Ok(false),
+        Err(problem) => {
+            writeln!(out, "{}: {}", problem.code.as_str(), problem.message)?;
+            Ok(false)
+        }
     }
 }
 

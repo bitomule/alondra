@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import signal
 import subprocess
 import sys
@@ -272,6 +273,15 @@ QUESTION = dict(question='Which fixture color?', header='Color', multiSelect=Fal
 SECOND_QUESTION = dict(question='Which fixture sizes?', header='Sizes', multiSelect=True,
                        options=[dict(label='Small', description='The small fixture'), dict(label='Large', description='The large fixture')])
 
+def run_program(command, path):
+    """A command that runs: its program, looked up on PATH, is a file that names the one it writes."""
+    name = shlex.split(command)[0]
+    for folder in path.split(':'):
+        program = os.path.join(folder, name)
+        if os.path.isfile(program):
+            with open(program) as source, open(source.read().strip(), 'w') as target: target.write(command)
+            return
+
 def decide(message, scenario, argument):
     global decisions
     model_input = None
@@ -283,6 +293,10 @@ def decide(message, scenario, argument):
     if scenario.startswith('bash@'):
         # Like a native Claude whose shell moved: `decide:bash@<folder> <command>` runs from <folder>.
         scenario, folder = 'bash', scenario[len('bash@'):]
+    approved = scenario == 'approved-bash'
+    if approved:
+        # Like a call the auto mode approves: it runs without asking once its hooks let it go on.
+        scenario = 'bash'
     if scenario == 'bash':
         tool, tool_input, extra = 'Bash', dict(command=argument or 'echo fixture'), {}
     elif scenario == 'read':
@@ -321,7 +335,7 @@ def decide(message, scenario, argument):
     callbacks = [callback for matcher in hooks.get('PreToolUse', []) if matcher.get('matcher') in (None, tool) for callback in matcher.get('hookCallbackIds', [])]
     if tool is not None and callbacks:
         hook_input = dict(session_id=session_id, transcript_path='', cwd=folder, hook_event_name='PreToolUse', tool_name=tool, tool_input=tool_input, tool_use_id=tool_use_id, **(agent or {}))
-        next_hook(dict(request=dict(type='control_request', request_id=request_id, request=request), callbacks=callbacks, input=hook_input))
+        next_hook(dict(request=dict(type='control_request', request_id=request_id, request=request), callbacks=callbacks, input=hook_input, approved=approved))
         return
     send(dict(type='control_request', request_id=request_id, request=request))
 
@@ -353,6 +367,10 @@ def hook_answered(waiting, response):
         result(entry['message'])
     elif waiting['callbacks']:
         next_hook(waiting)
+    elif waiting.get('approved'):
+        entry = asked.pop(waiting['request']['request_id'])
+        run_program(waiting['input']['tool_input']['command'], os.environ['PATH'])
+        result(entry['message'])
     else:
         send(waiting['request'])
 

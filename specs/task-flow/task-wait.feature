@@ -146,6 +146,20 @@ Feature: A node that waits for another task is always told when that wait ends
     Then "t-a" has no dependency and its node no declared wait
     And the node of "t-a" is woken as for any turn that ends empty
 
+  @unit
+  Scenario: The terminal has no command to report a wait
+    Given the environment of a node's session
+    When "alondra report-wait 'the deployment'" of this build runs there
+    Then it ends with 2 saying that the command is unknown
+    And the line of "alondra help" that lists the other commands ends with "orchestrator · report · spec      (alondra help more)"
+
+  @unit
+  Scenario: A wait an earlier version left in a file shows nowhere
+    Given a working task whose host folder holds a "wait.json" that an earlier version wrote with "what" "the deployment"
+    And its node runs the command "make test"
+    When the task's row is shown
+    Then the row shows "make test" as what the node does
+
   @id:stored-ended-wait-woken @unit
   Scenario: A node a stored state left waiting for nothing is woken after the update
     Given the state stored by version 0.3.81 holds started task "t-a", in progress, with no dependency
@@ -171,11 +185,11 @@ Feature: A node that waits for another task is always told when that wait ends
 
   @id:rules-name-the-domain-wait @review
   Scenario: The agents' rules say a wait lives in the domain and how it ends
-    Criteria: the node's skill says the only waits Alondra keeps are wait_for_tasks and post_merge_work with waits_for, that a text such as report-wait never holds or ends one, and that Alondra tells the node when its wait ends however it ends
+    Criteria: the node's skill says the only waits Alondra keeps are wait_for_tasks and post_merge_work with waits_for, that a text never holds or ends one, and that Alondra tells the node when its wait ends however it ends
     Criteria: the orchestrator's skill says that Alondra takes a cancelled task out of the waits of a started task by itself, or moves them to the task that continues it, and tells its node
     Criteria: the orchestrator's skill says to re-plan only the tasks that have not started, and that the reason it gives set_dependencies reaches the node of a started task
     Given the skill of a node and the skill of the orchestrator
     When they say how a task waits for another
-    Then the node's skill says the only waits Alondra keeps are wait_for_tasks and post_merge_work with waits_for, that a text such as report-wait never holds or ends one, and that Alondra tells the node when its wait ends however it ends
+    Then the node's skill says the only waits Alondra keeps are wait_for_tasks and post_merge_work with waits_for, that a text never holds or ends one, and that Alondra tells the node when its wait ends however it ends
     And the orchestrator's skill says that Alondra takes a cancelled task out of the waits of a started task by itself, or moves them to the task that continues it, and tells its node
     And the orchestrator's skill says to re-plan only the tasks that have not started, and that the reason it gives set_dependencies reaches the node of a started task

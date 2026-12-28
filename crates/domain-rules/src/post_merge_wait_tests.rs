@@ -1,3 +1,4 @@
+// implements: task-flow/task-wait
 //! Work a node runs after its PR merged can wait for another Task's work to land. The wait names
 //! that Task or its pull request, so it is a dependency Alondra resolves: the task waits on that
 //! Task, and its node is woken once, with what landed, by the command that landed it.
@@ -197,6 +198,18 @@ fn a_wait_names_work_alondra_can_see_land() {
     let mut other = release_and_fix();
     must(&mut other, user(), Command::CancelTask { task_id: FIX.into(), reason: None });
     assert_eq!(code(refused(&mut other, node("a"), declare(Some("publish"), vec![fix_pr()]))), "invalid_input", "a cancelled task never lands");
+}
+
+#[test]
+fn a_wait_on_a_pull_request_skips_an_earlier_record_of_its_number_alondra_cannot_check() {
+    let mut s = release_and_fix();
+    task_with_pr(&mut s, "earlier", "c", "Measure the build", 3);
+    let earlier = s.pull_requests.get_mut(&"pr-earlier".into()).unwrap();
+    earlier.number = 2;
+    earlier.identity = PrIdentity::Unresolvable { key: None, locator: None, reason: UnresolvableReason::AddressReused, since: 1 };
+    assert!(PrId::from("pr-earlier") < PrId::from("pr-fix"), "the earlier record is the first one found");
+    must(&mut s, node("a"), declare(Some("publish beta 59"), vec![fix_pr()]));
+    assert_eq!(s.tasks[&RELEASE.into()].dependencies, BTreeSet::from([FIX.into()]));
 }
 
 #[test]

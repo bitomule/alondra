@@ -329,7 +329,7 @@ pub fn presentation_brought_up_to_date(url: &str, base: &str, head: &str, taken:
 fn validator_conflicts_text(url: &str, base: &str) -> String {
     format!("The pull request {url} conflicts with its base branch {base}, so nothing was presented. A validator never resolves conflicts and never rebases: \
         every validation you recorded stays recorded at its fingerprint. End your round with end_validation, saying in your findings what blocks the delivery \
-        (the conflict with {base}): an implementer resolves the conflicts, and after that only what alondra spec validate lists again is validated again.")
+        (the conflict with {base}): an implementer resolves the conflicts, and after that only what spec_validate lists again is validated again.")
 }
 
 /// Where a delivery of a task in stages stands against its validation. Only `NotGated` and
@@ -388,7 +388,7 @@ fn listed<'a>(items: impl IntoIterator<Item = &'a String>) -> String {
 const LISTED_IN_REFUSAL: usize = 20;
 
 /// How a validator goes on in a project Probata reads.
-const SHARED_WAY_OUT: &str = "`alondra spec run` runs the tests and record_validation writes each judgment to the ledger; ask the user with `ask` and `judges` for the ones a person gives. \
+const SHARED_WAY_OUT: &str = "spec_run runs the tests and record_validation writes each judgment to the ledger; ask the user with `ask` and `judges` for the ones a person gives. \
     Record the results of each component together in one call of record_validation with `results` and deliver again: nothing of the ledger is committed.";
 
 /// Where a task in stages delivers, given the branches Alondra knows it may target.
@@ -441,24 +441,24 @@ impl DeliveryCheck {
             Self::RoundOwed(items) => ("validation_pending", format!(
                 "These validations of the round are not recorded yet: {}. Run each and record the results of each spec or suite together in one call of record_validation with `results` before delivering", listed(items))),
             Self::SuitesNotPassed { pr, suites, shared_ledger: true } => ("suites_not_passed", format!(
-                "Nothing was presented: these tests hold no pass at their current fingerprint on the commit of pull request {pr}: {}. Run `alondra spec run` on that commit, \
-                 in the task's worktree of that pull request's repository, and present the result again: the command shares the results, so there is nothing to commit.", listed(suites))),
+                "Nothing was presented: these tests hold no pass at their current fingerprint on the commit of pull request {pr}: {}. Call spec_run on that commit, \
+                 with `worktree` when it is not your task's own, and present the result again: spec_run shares the results, so there is nothing to commit.", listed(suites))),
             Self::SuitesNotPassed { pr, suites, .. } => ("suites_not_passed", format!(
-                "Nothing was presented: these suites hold no pass at their current fingerprint on the commit of pull request {pr}: {}. Run `alondra spec run` on that commit, \
-                 in the task's worktree of that pull request's repository: it runs every suite not validated. Commit the ledger entries it writes, push them to the pull request \
+                "Nothing was presented: these suites hold no pass at their current fingerprint on the commit of pull request {pr}: {}. Call spec_run on that commit, \
+                 with `worktree` when it is not your task's own: it runs every suite not validated. Commit the ledger entries it writes, push them to the pull request \
                  and present the result again. A suite that fails writes no entry.",
                 listed(suites))),
             Self::JudgmentsNotRecorded { pr, items } => ("validation_pending", format!(
                 "Nothing was presented: Probata lists these checks as not validated on the commit of pull request {pr}: {}. In the task's worktree of that pull request's repository, \
-                 `alondra spec run` runs the tests and `alondra spec record` writes each judgment to the ledger; ask the user with `ask` and `judges` for the ones a person gives. \
+                 spec_run (with that `worktree`) runs the tests and `probata judge` writes each judgment to the ledger; ask the user with `ask` and `judges` for the ones a person gives. \
                  Then present the result again.", listed(items))),
             Self::Listed { items, problems, .. } if who.shared_ledger => (if validator { "validation_pending" } else { "validation_required" }, format!(
                 "Nothing was presented: Probata lists what is not validated on the delivered commit ({}). {}{}", listed(named(items).iter().chain(problems)),
                 if items.iter().any(|item| item.kind == ValidationKind::Check) { "A test named here that passes was rejected by a validator of this task and waits to be judged again. " } else { "" },
                 match (validator, who.itself || !who.staged) {
                     (true, _) => SHARED_WAY_OUT,
-                    (false, true) => "Validate the work yourself: commit it, run `alondra spec run`, call ready_for_validation, judge what it lists and deliver again.",
-                    (false, false) => "In a task in stages a validator checks it: commit your work, run `alondra spec run` and call ready_for_validation.",
+                    (false, true) => "Validate the work yourself: commit it, call spec_run, then ready_for_validation, judge what it lists and deliver again.",
+                    (false, false) => "In a task in stages a validator checks it: commit your work, call spec_run and then ready_for_validation.",
                 })),
             Self::Listed { items, problems, .. } if (who.itself || !who.staged) && !validator => ("validation_required", format!(
                 "Nothing was presented: the spec engine lists what is not validated on your commit ({}). Validate the work yourself: commit it, call ready_for_validation, then run and judge each item it lists, record the results of each spec or suite together in one call of record_validation with `results`, commit only the ledger and deliver again.",
@@ -467,7 +467,7 @@ impl DeliveryCheck {
                 "Nothing was presented: the spec engine lists what is not validated on your commit ({}). In a task in stages a validator checks it: commit your work and call ready_for_validation.",
                 listed(named(items).iter().chain(problems)))),
             Self::Listed { items, problems, .. } => ("validation_pending", format!(
-                "Nothing was presented: alondra spec validate is not clean on the delivered commit ({}). Validate each, record the results of each spec or suite together in one call of record_validation with `results`, commit only the ledger and deliver again.",
+                "Nothing was presented: spec_validate is not clean on the delivered commit ({}). Validate each, record the results of each spec or suite together in one call of record_validation with `results`, commit only the ledger and deliver again.",
                 listed(named(items).iter().chain(problems)))),
             Self::ChangedAfterValidation { since, paths } => ("changed_after_validation", format!(
                 "Nothing was presented: since {since}, the commit the implementer handed over, files other than the ledger changed ({}). A validator never delivers code, tests or specs it did not receive, and never rebases: take those changes out, so that only the ledger differs from {since}, and deliver again. \
@@ -477,7 +477,7 @@ impl DeliveryCheck {
                 "Nothing was presented yet: Alondra could not read the ledger of specs `origin` holds ({why}), so it does not know whether a result recorded elsewhere contradicts this delivery. \
                  What you recorded stays recorded. Present the result again; ask the user when GitHub keeps refusing it.")),
             Self::LedgerNotShared(checks) => ("ledger_not_shared", format!(
-                "Nothing was presented: `origin` does not hold the results of {}, and continuous integration and the other clones read them there. Run `alondra spec run`, which shares them again, \
+                "Nothing was presented: `origin` does not hold the results of {}, and continuous integration and the other clones read them there. Call spec_run, which shares them again, \
                  and present the result again. There is nothing to commit. When GitHub gives no permission to push refs/probata/ledger, ask the user.", listed(checks))),
         };
         let mut error = DomainError::new(code, message);
@@ -951,6 +951,13 @@ impl crate::TaskValidation {
     /// Whether `commit`, a pull request's, has to be read before its delivery is decided.
     pub fn awaits_reading(&self, commit: &str) -> bool {
         self.reading_of(commit, false).is_none_or(CommitReading::may_change)
+    }
+
+    /// Whether Alondra already read `commit`, a pull request's, and nothing is left to validate there.
+    pub fn lacks_nothing_at(&self, commit: &str) -> bool {
+        self.reading_of(commit, false).is_some_and(|reading| {
+            reading.owed.is_empty() && reading.problems.is_empty() && reading.rejected.is_empty() && !reading.may_change()
+        })
     }
 
     /// What Alondra read of `commit`, the latest first.

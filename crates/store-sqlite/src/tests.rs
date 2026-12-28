@@ -1589,6 +1589,64 @@ fn second_merge_authorization_from_the_same_snapshot_is_stale() {
     assert!(kept.valid && kept.method == MergeMethod::Squash);
 }
 
+fn store_with_an_accepted_merge(fixture: &Fixture) -> DomainStore {
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    seeded(&mut store);
+    document_package(&mut store, true);
+    execute(&mut store, &Actor::System, "pr-1-identity", Command::ObservePrAddress {
+        pr_id: "pr-1".into(), read: alondra_domain_model::PrRead::Address { repository: "owner/repository".into() }, read_started_at: 1_000,
+        verdict: alondra_domain_model::PrAddressVerdict::Confirmed { key: alondra_domain_model::ProviderPrKey("1".into()),
+            locator: alondra_domain_model::ProviderLocator("PR_1".into()), current_repository: "owner/repository".into(), branch: None },
+    });
+    execute(&mut store, &Actor::System, "pr-1-merge-verdict", Command::ObserveMergeVerdict {
+        pr_id: "pr-1".into(), head: "aaa".into(), verdict: alondra_domain_model::MergeVerdict::mergeable(),
+    });
+    execute(&mut store, &user(), "go", Command::AuthorizeMerge {
+        authorization_id: "go".into(), presentation_id: "delivery-1".into(), pr_id: "pr-1".into(), expected_head: "aaa".into(),
+        method: MergeMethod::Squash, despite_pending_message: false,
+    });
+    store
+}
+
+// spec: merge-queue/lapsed-merge/a-go-ahead-that-is-taken-away-keeps-why [unit]
+#[test]
+fn why_an_accepted_merge_was_taken_away_is_the_same_after_a_restart() {
+    use alondra_domain_model::{MergeFailure, MergeLapse};
+    let new_commits = Command::ObservePrState { pr_id: "pr-1".into(), head: "bbb".into(), base: "main".into(), state: PrState::Open, merged_head: None };
+    let handed_back = Command::SubmitFeedback { attachments: vec![], presentation_id: "delivery-1".into(),
+        targets: vec![DeliveryTarget::PullRequest { pr_id: "pr-1".into(), head: "aaa".into() }], body: "Fix it".into(), instruction: Instruction::Conflicts,
+        merge_failure: Some(MergeFailure { number: 1, reason: "its checks failed".into() }) };
+    for (command, why) in [(new_commits, MergeLapse::NewCommits), (handed_back, MergeLapse::HandedBack { reason: "its checks failed".into() })] {
+        let fixture = Fixture::new();
+        let mut store = store_with_an_accepted_merge(&fixture);
+        execute(&mut store, &Actor::System, "taken-away", command);
+        drop(store);
+        let mut reopened = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+        let stored = reopened.load().unwrap();
+        let kept = &stored.merge_authorizations[&"go".into()];
+        assert_eq!((kept.valid, kept.lapse.as_ref()), (false, Some(&why)));
+    }
+}
+
+// spec: merge-queue/lapsed-merge/a-go-ahead-that-is-taken-away-keeps-why [unit]
+#[test]
+fn a_merge_stored_before_its_reason_was_kept_reads_as_having_none_and_keeps_it_from_then_on() {
+    let fixture = Fixture::new();
+    let store = store_with_an_accepted_merge(&fixture);
+    store.conn.execute_batch("ALTER TABLE merge_authorizations DROP COLUMN lapse;").unwrap();
+    drop(store);
+    let mut upgraded = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    assert_eq!(upgraded.load().unwrap().merge_authorizations[&"go".into()].lapse, None);
+
+    execute(&mut upgraded, &Actor::System, "new-commits", Command::ObservePrState {
+        pr_id: "pr-1".into(), head: "bbb".into(), base: "main".into(), state: PrState::Open, merged_head: None,
+    });
+    drop(upgraded);
+
+    let mut reopened = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    assert_eq!(reopened.load().unwrap().merge_authorizations[&"go".into()].lapse, Some(alondra_domain_model::MergeLapse::NewCommits));
+}
+
 #[test]
 fn a_commit_landing_right_after_ours_is_never_served_from_the_cache() {
     let fixture = Fixture::new();

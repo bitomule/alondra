@@ -76,16 +76,21 @@ before that step, once per task.
 - **One Bazel queue serves every checkout of the Mac, one pass at a time**: each pass, and each
   minute it runs, holds every other checkout back. Iterate without blocking it
   (`docs/running-tests.md`, "Iterating without blocking the queue"):
-  - An Alondra node hands every Bazel command, test suite and `alondra spec run` to Alondra with
-    `run_command` and ends its turn: Alondra runs it in the task's worktree and wakes the node once,
+  - An agent Alondra runs hands every Bazel command and test suite to Alondra with `run_command`,
+    and the pending tests of the specs with `spec_run`, and ends its turn: Alondra runs it in the task's worktree and wakes the node once,
     when it ends, with its exit code and the end of its output. Never start a second copy while the
     first still waits in the queue. Outside Alondra, run it in the background with the longest limit
     the tool allows (`timeout` 7200000).
   - Never wait for it by polling: no `sleep`, `until`/`for` loops, `tail` of its output or Monitor.
     Each of those is a turn that rereads the whole conversation. End your turn: you are woken when
     the command ends, and then read only its last lines.
-  - Before handing work over, run `alondra spec run` without a component once, on the commit you hand
-    over, never a list of components by hand ([`docs/agents/closing.md`](docs/agents/closing.md)).
+  - Before handing work over, run the pending tests of the specs once, without a component, on the
+    commit you hand over, never a list of components by hand: an agent Alondra runs calls `spec_run`;
+    a person, or an agent outside Alondra, runs `alondra spec run`
+    ([`docs/agents/closing.md`](docs/agents/closing.md)).
+  - An agent Alondra runs never runs the installed `alondra` or `alondra-spec`: its host refuses them.
+    It uses its tools, and tries a change of the program with the one built in the worktree
+    (`bazel-bin/…`) or the sandbox's (`$SANDBOX_DIR/bin/alondra`).
   - Subagents never run Bazel: the task's own session builds and validates.
 - Never load the shared Mac on purpose: no `yes` processes, spawners, `stress`, busy loops or
   filling the disk.
