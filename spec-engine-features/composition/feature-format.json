@@ -1,0 +1,162 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "34bedd82042dc258da4869b58a3afab5",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-engine-features/feature-format/canonical-text-is-stable",
+          "digest": "3be1a83972616917fc54d5dc16261b5088ecd6ce5db8c71b6d694a0c835658fc"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-features/feature-format/description-may-hold-a-colon",
+          "digest": "a3f4d2e4420353448037aa151cb14df3a6a527e5faa4a021a3aabe8bd5200624"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-features/feature-format/doc-string-escapes-delimiter-lines",
+          "digest": "ee33a7649508f0a3d9529271c7d1e94402eb1f88334ddd1bdba9f31603d69a42"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-features/feature-format/evidence-pattern-needs-captures",
+          "digest": "26644a0d8d2319fbc2c57e13bac389d01b7773be6f1528bb1dde8bbcee798477"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-features/feature-format/ignores-comments-and-blank-lines",
+          "digest": "93bf461984d2fbc0f84d13dbd6de44ff21837952a6f87b434c06229d8bb3829d"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-features/feature-format/keeps-description",
+          "digest": "ddbda36ce86709d0aea44079919cdc7a0e931d73ca5b3672acb9769cff33f0a1"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-features/feature-format/reads-background",
+          "digest": "886446813af70de0af5e32cfafaef7f27befbe0e2f516dc4bd7858cb0d8ae890"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-features/feature-format/reads-boundary-promise-tag",
+          "digest": "a215044b6f3ade6331b2ad3ba73bd5f992da0f4092ad6ad99ba8758c5b04315b"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-features/feature-format/reads-decision-tags",
+          "digest": "e66f42a7b3e10714c680f746880211da435cb32007f0b56bc80a9eedead881bb"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-features/feature-format/reads-doc-string-and-table",
+          "digest": "db0e611b893c3e904a061b20d42d291df3e50db86b96b9a819d436aee2663725"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-features/feature-format/reads-feature-and-scenarios",
+          "digest": "8f13e37394ccc99afb588c9c263cd30ef5bd60fb65a74861eb033fca26070284"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-features/feature-format/reads-judgment-tags",
+          "digest": "d4f3312448138ae092f8cd41bbb9199842c5e2a6fa6de0c33c61a9386c3065ae"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-features/feature-format/reads-outline-with-examples",
+          "digest": "00e8b975981fc669cec89ba51cadb366bb9a56fa643cc96f13a9ab49d48b530b"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-features/feature-format/reads-reserved-tag",
+          "digest": "a64939d03c8f2ccf0a0609b2e70114794b5410fa17dc07a7bc40c6a0f9a2b1a6"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-features/feature-format/rejects-invalid-identifier",
+          "digest": "4c73ae80fdc42d88dc3e7d3095e08df7d424a919400819109c4a743d5f64a22e"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-features/feature-format/rejects-invalid-utf8",
+          "digest": "9e9ed43bbc3aee67aa099c2784b81ca2ea9e5872b527523940ba4baa09384b70"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-features/feature-format/rejects-missing-spec-tag",
+          "digest": "b4d49f5a432f31eced1f16adf7603f6eb1872e225ae6dbc1e79b02936aa5bcf2"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-features/feature-format/rejects-oversized-input",
+          "digest": "ca046d4f2580b720d2ee8ebd03fae66c2f31207d62713b48eea17501a0bf82c3"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-features/feature-format/rejects-scenario-without-id",
+          "digest": "db62782cfce8dba0ae39d5a877f12003342b89f001da4f7cd2f9ff99e63cdae6"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-features/feature-format/rejects-step-without-keyword",
+          "digest": "964cf218539fc7240dcd817c1abaa1cd920c7d246cab83fe3dabae3922818c74"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-features/feature-format/rejects-unknown-boundary-promise",
+          "digest": "efa54f01a85c38555fd4086ea49e7d502062e7f41f9a59d3d3b31adc9d226863"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-features/feature-format/rejects-unknown-evidence-kind",
+          "digest": "b4dd1453dad8bc12ecc2ed6362364aa37cd0c59c5b5ca328b59db44993debf5f"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-features/feature-format/rejects-unknown-tag",
+          "digest": "eee2442797c225644d59365b852ba7c77d21c6b3a2a9afb6b6d1be2b1848fe70"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-features/feature-format/rejects-unsupported-keyword",
+          "digest": "c3448b71a2ecb3329b07b8766ed3e9df72ccc7004867f942b454a9fe141bb449"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-features/feature-format/reports-every-problem",
+          "digest": "ad74e5e2b57563efbd2f38e0b7597d49a4506c229c11023147acb19b58958eb8"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-features/feature-format/round-trips-any-spec",
+          "digest": "77730f77a8241fd8a1a302758ec55a431c91a5dc1c8ed61c29d4731c9e6abe3a"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-features/feature-format/scenario-limit-counts-scenarios",
+          "digest": "92ad280ba91e3755b8fbfe52253214bc27a78e64044fd3376c16ebbf06772b2f"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-features/feature-format/table-cells-escape-pipes-and-backslashes",
+          "digest": "a4ff5778e59f1ac47d98907b10bc67b9b3aac84f106f4c7ff30d6b838e7b00b3"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-features/feature-format/writes-canonical-form",
+          "digest": "c708874cbe9af5294683269c12f9a7fbb06dab6fe191d369d635ecfe13b4966b"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
