@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "800cddea61c313933918eea577215ab8",
+      "fingerprint": "fcfaf76284f7543a2b9ddae0f3b17090",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,12 +19,12 @@
         {
           "role": "implementation",
           "id": "crates/agent-runtime/src/owned_host.rs",
-          "digest": "7201346553d3da9e27def88b386db5f7"
+          "digest": "980a73acdbcfe6dc0a59701cfe7deb2c"
         },
         {
           "role": "implementation",
           "id": "crates/agent-runtime/tests/owned_host.rs",
-          "digest": "37bb933a72f93b84c1dbe18b61d4e4e9"
+          "digest": "503e21b49650ff7ad315e5b808faad08"
         },
         {
           "role": "implementation",
@@ -129,7 +129,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-orchestrator/src/orchestrator_sdk/tests.rs",
-          "digest": "42ec763dd39759860b1d8309f9a2e7a9"
+          "digest": "e5d6ac4220e9039008a3d4713173bdc5"
         },
         {
           "role": "implementation",
@@ -194,7 +194,7 @@
         {
           "role": "implementation",
           "id": "crates/provider-claude/model/fake_orchestrator.rs",
-          "digest": "600711954c2399ec6f4f5ce44660e132"
+          "digest": "f10a427514a9fb2e9ea574f629cc5804"
         },
         {
           "role": "implementation",
@@ -282,6 +282,11 @@
           "digest": "564cc7bcd6965d7fb3af30aaaca88156"
         }
       ]
+    },
+    {
+      "fingerprint": "800cddea61c313933918eea577215ab8",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "cbd8a361ddd3b596bd053e96a28a08f9",
@@ -590,11 +595,6 @@
     },
     {
       "fingerprint": "cea7d152032c6eaa4e4df8ce34a572b1",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "e137ea6dc2d40f5277f374de4c03c64f",
       "verdict": "met",
       "evidence": []
     }
