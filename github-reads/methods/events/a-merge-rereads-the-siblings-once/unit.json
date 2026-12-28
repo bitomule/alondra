@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "4e68868cd176b84ce3f3d98fbfc8885f",
+      "fingerprint": "59b2cb131556d1d4e4a9e9771c39a567",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -224,7 +224,7 @@
         {
           "role": "implementation",
           "id": "crates/scenarios/src/runner.rs",
-          "digest": "f3188fb8cc751b8c2608e7e5f101b7f8"
+          "digest": "743fc42dcc95b24e7c413216ded28fca"
         },
         {
           "role": "implementation",
@@ -267,6 +267,11 @@
           "digest": "453647b4c25af633da9b380bc94bb621"
         }
       ]
+    },
+    {
+      "fingerprint": "4e68868cd176b84ce3f3d98fbfc8885f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ad77d5d8b6b29c82580ad2c2d199d6a9",
@@ -575,11 +580,6 @@
     },
     {
       "fingerprint": "5398efe01676c9d1d262df0a3089d61b",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "f47f4905bba1c7e7f20c130e6e665183",
       "verdict": "met",
       "evidence": []
     }
