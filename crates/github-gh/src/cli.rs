@@ -88,7 +88,8 @@ const LONGEST_FAILED_WAIT: Duration = Duration::from_secs(16 * 60);
 pub(crate) type Shared = Arc<tokio::sync::Mutex<Option<(Moment, Moment, Result<crate::batch::Batch, GhFailure>)>>>;
 
 fn read_key(host: &str, repository: &str, asked: Asked) -> (String, String, Asked) {
-    (alondra_domain_model::normalize_pr_host(host), repository.to_ascii_lowercase(), asked)
+    let (host, repository) = alondra_engine_ports::github_reads::repository_key(host, repository);
+    (host, repository, asked)
 }
 
 /// What was already read that may answer the work running now: the loops that follow pull requests
@@ -179,7 +180,7 @@ impl GhCli {
         }
         let arrived = Moment::now();
         let sharing = {
-            let key = (alondra_domain_model::normalize_pr_host(host), repository.to_ascii_lowercase());
+            let key = alondra_engine_ports::github_reads::repository_key(host, repository);
             self.reads.sharing.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).entry(key).or_default().clone()
         };
         let mut shared = sharing.lock().await;
