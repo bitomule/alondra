@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ea79b5861005c08baf4ddbdee2761c60",
+      "fingerprint": "adab0281bf147759bbb3d8aecfaa41af",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "agent-host/BUILD.bazel",
-          "digest": "8da70e6ef2863063285e2ba216b47035"
+          "digest": "8444fa4bbd0509c34cb457a0bebd9a58"
         },
         {
           "role": "implementation",
@@ -69,7 +69,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/antigravity_fixtures.rs",
-          "digest": "d0cc7836b86f82a01c90be20c216b7bb"
+          "digest": "64b644d46810c394a7001621bbdfd63d"
         },
         {
           "role": "implementation",
@@ -134,9 +134,14 @@
         {
           "role": "test",
           "id": "crates/views/src/tests.rs",
-          "digest": "78c1b9b3a93406666073c04267e8c604"
+          "digest": "5ef852dfd81b48445fc36fff0dc1b117"
         }
       ]
+    },
+    {
+      "fingerprint": "ea79b5861005c08baf4ddbdee2761c60",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "1713bbaed9a6c0201da786f1b427223f",
@@ -445,11 +450,6 @@
     },
     {
       "fingerprint": "8f2714354d51b5eb3c2cf0d7bd3ade03",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "1d0284bf6680c5336f3cea7ec3062b29",
       "verdict": "met",
       "evidence": []
     }

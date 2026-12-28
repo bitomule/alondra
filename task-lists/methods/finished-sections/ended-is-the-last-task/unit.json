@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a5a73d47bd4e68cd8dc89d38faa1427c",
+      "fingerprint": "f7b89e0313befe0459470f1af167c785",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "apple/Data/Feed/Sources/ViewTransport.swift",
-          "digest": "cf60b254cb934be311e575af575f1fa1"
+          "digest": "b3eec0af7c42593870d00ef5ca8fef37"
         },
         {
           "role": "implementation",
@@ -92,6 +92,11 @@
           "digest": "fb960a7d37b9b15bf2b54672e1780b87"
         }
       ]
+    },
+    {
+      "fingerprint": "a5a73d47bd4e68cd8dc89d38faa1427c",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ffeb69cad59599a4991d37c64636b050",
