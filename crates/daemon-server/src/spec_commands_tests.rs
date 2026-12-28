@@ -106,6 +106,40 @@ fn renaming_changes_the_name_and_every_reference_to_it() {
     assert_eq!(component.open, preview("component:payments"));
 }
 
+/// Every form in which Probata reads the name of the decision `billing/never-exceeds`, by file, with
+/// `{own}` where its own component names it and `{full}` where another one does.
+const CITATIONS: [(&str, &str); 6] = [
+    ("specs/billing/holds.feature", "@spec:{component}.holds\nFeature: Holds\n  See [[{own}]] and [[{full}]].\n\n  Scenario: Hold\n    Rests on: {own}\n    When paid\n    Then it is held\n\n  Scenario: Hold twice\n    rests  ON : {full}\n    When paid\n    Then it is held\n\n  Scenario: Hold as agreed\n    Applies to: {own}\n    When a test checks it\n    Then it gives the time\n"),
+    ("specs/shipping/parcels.feature", "@spec:shipping.parcels\nFeature: Parcels\n  See [[{full}]], never [[never-exceeds]].\n\n  Scenario: Send\n    Rests on: {full}\n    crosses: {component}/api/charge\n    When sent\n    Then it leaves\n\n  Scenario: Send again\n    Rests on: never-exceeds\n    When sent\n    Then it leaves\n\n  Scenario: Send as agreed\n    applies to: {full}\n    When a test checks it\n    Then it gives the time\n"),
+    ("specs/billing/adr/newer.md", "---\ntitle: Newer\ncomponent: {component}\nsupersedes: {own}\n---\n\nSee [[{own}]].\nsupersedes: never-exceeds\n"),
+    ("specs/shipping/adr/listed.md", "+++\ntitle = \"Listed\"\ncomponent = \"shipping\"\nsupersedes = [\"{full}\"]\n+++\n\nSee [[{full}]].\nsupersedes = [\"billing/never-exceeds\"]\n"),
+    ("specs/billing/adr/lines.md", "+++\ntitle = \"Lines\"\ncomponent=\"{component}\"\nsupersedes = [\n  '{own}',\n]\n+++\n\nText.\n"),
+    ("specs/shipping/adr/quoted.md", "+++\ntitle = \"Quoted\"\ncomponent = \"shipping\"\nsupersedes=\"{full}\"\n+++\n\nText.\n"),
+];
+
+fn citations(component: &str, decision: &str) -> Vec<(String, String)> {
+    CITATIONS.iter().map(|(path, text)| {
+        let text = text.replace("{own}", decision).replace("{full}", &format!("{component}/{decision}")).replace("{component}", component);
+        (path.replace("specs/billing/", &format!("specs/{component}/")), text)
+    }).collect()
+}
+
+// spec: task-specs-screen/edits-on-the-map/rename [unit]
+#[test]
+fn renaming_a_decision_or_its_component_rewrites_every_form_of_citation() {
+    let mut texts = texts();
+    texts.extend(citations("billing", "never-exceeds"));
+    for (node, title, component, decision) in [
+        ("decision:billing/never-exceeds", "Refund what is left", "billing", "refund-what-is-left"),
+        ("component:billing", "Payments", "payments", "never-exceeds"),
+    ] {
+        let done = run("specs", &texts, "rename", &handle(node), "", title).unwrap();
+        for (path, text) in citations(component, decision) {
+            assert_eq!(written(&done, &path), text, "{node}: {path}");
+        }
+    }
+}
+
 // spec: task-specs-screen/edits-on-the-map/rename-refused [unit]
 #[test]
 fn a_name_that_cannot_be_is_refused() {
