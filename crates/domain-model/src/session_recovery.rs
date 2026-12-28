@@ -33,7 +33,7 @@ pub enum FreshSessionCause {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RefusedLaunchCause {
-    /// The startup data exceeds 64 KiB.
+    /// The startup data exceeds 256 KiB.
     StartupDataTooLarge,
     StartupDataEmpty,
 }

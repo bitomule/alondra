@@ -298,11 +298,11 @@ fn failed_spawn_clears_only_fresh_material_and_releases_all_lock_copies() {
     drop(file);
     assert!(!directory.join("s").exists());
 }
-// A host's startup data that is empty or over 64 KiB is refused before any process starts, with
+// A host's startup data that is empty or over 256 KiB is refused before any process starts, with
 // the cause as the error's type: the owner decides on it, never on the error's words.
 #[test]
 fn startup_data_empty_or_over_the_limit_is_refused_by_its_type_before_any_process_starts() {
-    for (bootstrap, expected) in [(Vec::new(), LaunchRefusal::StartupDataEmpty), (vec![b'x'; 65_537], LaunchRefusal::StartupDataTooLarge)] {
+    for (bootstrap, expected) in [(Vec::new(), LaunchRefusal::StartupDataEmpty), (vec![b'x'; 262_145], LaunchRefusal::StartupDataTooLarge)] {
         let directory = support::directory();
         let executable = directory.join("not-executable");
         fs::write(&executable, b"not executable").unwrap();
@@ -318,7 +318,7 @@ fn startup_data_empty_or_over_the_limit_is_refused_by_its_type_before_any_proces
         assert_eq!(error.raw_os_error(), None, "refused before the process was spawned: {error}");
         assert_eq!(fs::read(directory.join("host.lock")).unwrap(), b"", "no startup data is left for a host");
     }
-    let exact = vec![b'x'; 65_536];
+    let exact = vec![b'x'; 262_144];
     let directory = support::directory();
     let executable = directory.join("not-executable");
     fs::write(&executable, b"not executable").unwrap();
@@ -326,7 +326,7 @@ fn startup_data_empty_or_over_the_limit_is_refused_by_its_type_before_any_proces
     let hash = format!("{:x}", Sha256::digest(fs::read(&executable).unwrap()));
     let verified = VerifiedArtifact::verify(&executable, &executable, &hash, &hash).unwrap();
     let error = OwnedHost::launch(support::owner(&directory, 0), verified, &directory, &support::environment(&directory), |_, _| Ok(exact.clone())).err().expect("the fixture cannot be executed");
-    assert_eq!(LaunchRefusal::of(&error), None, "64 KiB exactly is accepted, and the launch goes on to the spawn: {error}");
+    assert_eq!(LaunchRefusal::of(&error), None, "256 KiB exactly is accepted, and the launch goes on to the spawn: {error}");
 }
 fn identity(directory: &support::Directory) -> (i32, i32) {
     let line = message(&directory.join("s"), b"identity\n").unwrap();

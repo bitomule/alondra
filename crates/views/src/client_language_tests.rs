@@ -31,7 +31,7 @@ pub(super) fn system_fixture(kind: SystemCardKind) -> DomainState {
         K::SessionNeverStarts => (SystemCard::SessionNeverStarts { account: "Work".into() }, String::new()),
         K::WorktreeUnrecoverable => (SystemCard::WorktreeUnrecoverable, "Fatal: invalid reference: worktree-t-1".into()),
         K::NewSessionCancelled => (SystemCard::NewSessionCancelled, "could not prepare the handover".into()),
-        K::LaunchRefusedAnew => (SystemCard::LaunchRefusedAnew { cause: alondra_domain_model::RefusedLaunchCause::StartupDataTooLarge }, "Alondra did not launch its host: its startup data exceeds 64 KiB".into()),
+        K::LaunchRefusedAnew => (SystemCard::LaunchRefusedAnew { cause: alondra_domain_model::RefusedLaunchCause::StartupDataTooLarge }, "Alondra did not launch its host: its startup data exceeds 256 KiB".into()),
         K::ToolsBlocked => (SystemCard::ToolsBlocked, String::new()),
         K::TurnEnded => (SystemCard::TurnEnded, String::new()),
         K::SessionEnded => (SystemCard::SessionEnded, String::new()),

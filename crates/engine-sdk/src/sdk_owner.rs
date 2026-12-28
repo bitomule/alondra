@@ -704,7 +704,7 @@ pub fn start_bound(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launc
     configuration.native_environment.extend(node_environment(domain.home(), &agent, capability.expose_for_child_environment()));
     let mut worker = Worker::configured(&*domain, binding.clone(), configuration)?;
     if let Some(context) = handover {
-        // With the first input, never in the host's startup data, which takes 64 KiB at most.
+        // With the first input, never in the host's startup data, which takes 256 KiB at most.
         worker.hand_over(context);
     }
     if let Some(session) = continuation.as_ref().and_then(Continuation::session).or(resumed.as_deref()) {

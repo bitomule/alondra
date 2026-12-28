@@ -1,3 +1,4 @@
+// implements: session-recovery
 import { z } from 'zod/v4';
 import { createHash } from 'node:crypto';
 import { chmodSync, closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync, unlinkSync } from 'node:fs';
@@ -57,7 +58,7 @@ function privateNode(path: string, kind: 'file' | 'directory' | 'socket'): void 
 export function loadBootstrap(actualArtifact: string, runtimeVersion = SDK_VERSION): Bootstrap {
   const fd = 0;
   const stat = fstatSync(fd);
-  if (!stat.isFile() || stat.nlink !== 1 || stat.uid !== process.getuid?.() || (stat.mode & 0o777) !== 0o600 || stat.size < 2 || stat.size > 65536) throw new Error('Private bootstrap refused');
+  if (!stat.isFile() || stat.nlink !== 1 || stat.uid !== process.getuid?.() || (stat.mode & 0o777) !== 0o600 || stat.size < 2 || stat.size > 262144) throw new Error('Private bootstrap refused');
   const raw = Buffer.alloc(stat.size); let offset = 0;
   while (offset < raw.length) { const count = readSync(fd, raw, offset, raw.length - offset, offset); if (!count) throw new Error('Bootstrap truncated'); offset += count; }
   const after = fstatSync(fd);

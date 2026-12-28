@@ -102,7 +102,7 @@ pub fn configured_with(slice: &Slice, account: &AccountId, access: Access, key: 
     std::fs::write(alondra_core::options::path_in(&slice._home), config.to_toml()).unwrap();
     let skill = slice.plugin.join("skills/alondra");
     std::fs::create_dir_all(&skill).unwrap();
-    std::fs::write(skill.join("SKILL.md"), "You are an Alondra task node. Follow the task request and report the public result through Alondra.").unwrap();
+    std::fs::write(skill.join("SKILL.md"), include_str!("../../../../plugin/skills/alondra/SKILL.md")).unwrap();
     let host = runfile("FIXTURE_ANTIGRAVITY_HOST");
     let mut backend = slice.backend.clone();
     backend.provider = Provider::Antigravity;

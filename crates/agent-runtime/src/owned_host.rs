@@ -1,5 +1,6 @@
 // implements: session-recovery/refused-launch
 // implements: task-close/session-change
+use alondra_foundation::HOST_STARTUP_DATA_LIMIT;
 use alondra_engine_ports::agent_host::{AdoptedEndpoint, AgentHost, HostLaunch, LaunchedHost, StopHandle};
 pub use alondra_engine_ports::agent_host::{DiagnosticCode, EndedHost, HostFolder, HostStop, LaunchIdentity, LaunchRefusal, ProbeOutput, ProbeRun, Retained, VerifiedArtifact};
 use alondra_store::OwnerGrant;
@@ -18,7 +19,6 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 const HINT: &[u8] = b"Alondra host: socket listening";
-const BOOTSTRAP_LIMIT: usize = 65_536;
 const LINE_LIMIT: usize = 4096;
 const TAIL_LIMIT: usize = 16_384;
 const ERROR_TAIL_LIMIT: usize = 4096;
@@ -742,7 +742,7 @@ impl<O> AdoptedHost<O> {
             || before.uid() != rustix::process::geteuid().as_raw()
             || before.mode() & 0o777 != 0o600
             || before.len() == 0
-            || before.len() > BOOTSTRAP_LIMIT as u64
+            || before.len() > HOST_STARTUP_DATA_LIMIT as u64
         {
             return Err(refused("retained private host material refused"));
         }
@@ -906,7 +906,7 @@ pub fn claim(state_dir: &Path) -> io::Result<Retained> {
         || metadata.nlink() != 1
         || metadata.uid() != rustix::process::geteuid().as_raw()
         || metadata.mode() & 0o777 != 0o600
-        || metadata.len() > BOOTSTRAP_LIMIT as u64
+        || metadata.len() > HOST_STARTUP_DATA_LIMIT as u64
     {
         return Err(refused("retained private host material refused"));
     }
@@ -1057,7 +1057,7 @@ impl<O> Drop for OwnedHost<O> {
 fn startup_data_refusal(bootstrap: &[u8]) -> Option<LaunchRefusal> {
     if bootstrap.is_empty() {
         Some(LaunchRefusal::StartupDataEmpty)
-    } else if bootstrap.len() > BOOTSTRAP_LIMIT {
+    } else if bootstrap.len() > HOST_STARTUP_DATA_LIMIT {
         Some(LaunchRefusal::StartupDataTooLarge)
     } else {
         None
