@@ -38,6 +38,22 @@ fn codex_row(record: &Record, installed: &str, catalog: &Catalog, lang: Lang) ->
     row(record, Program::Codex, installed, true, record.next(Program::Codex, 0, false), catalog, lang)
 }
 
+// spec: program-updates/installing/updating-only-while-it-runs [unit]
+#[test]
+fn an_accepted_update_is_preparing_until_the_updater_has_started() {
+    let mut record = knows("0.180.0", 0);
+    record.press(Program::Codex, "0.163.0", &empty(), true, 0);
+    record.begin(Program::Codex, "0.163.0", &empty(), 0);
+    let shown = codex_row(&record, "0.163.0", &empty(), Lang::En);
+    assert_eq!((shown.text.as_str(), shown.action), ("Preparing the update…", Some(Action::Cancel)));
+    record.launch(Program::Codex);
+    let shown = codex_row(&record, "0.163.0", &empty(), Lang::En);
+    assert_eq!((shown.text.as_str(), shown.action), ("Preparing the update…", None));
+    record.updater_started(Program::Codex, 41, Some(7));
+    let shown = codex_row(&record, "0.163.0", &empty(), Lang::En);
+    assert_eq!((shown.text.as_str(), shown.action), ("Updating…", None));
+}
+
 // spec: program-updates/versions/offered-only-when-newer [unit]
 #[test]
 fn only_a_newer_release_is_offered() {
