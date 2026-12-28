@@ -1,11 +1,18 @@
 # Alondra
 
-**Run a team of coding agents on your Mac and steer them from your iPhone.**
+**A software factory that runs on your Mac and that you steer from your iPhone.**
 
-Alondra is a daemon that runs Claude Code, Codex and Antigravity sessions on your Mac, turns each piece of work
-into a task with its own worktree and pull request, and brings every decision to you as a card:
-a question, a plan, a permission, a finished pull request. You answer from the terminal, the Mac
-app or the iPhone; the agents carry on.
+Alondra turns a backlog of requests into merged pull requests. An orchestrator plans each request and
+splits it into tasks; Claude Code, Codex and Antigravity agents build them in parallel, each in its own
+worktree, on the accounts you already pay for and at the pace your Mac can take. Every decision reaches
+you as a card: a question, a plan, a permission, a finished pull request. You answer from the terminal,
+the Mac app or the iPhone; the agents carry on.
+
+- **[Backlog to pull request](#from-a-backlog-to-merged-pull-requests):** plans, priorities, dependencies, schedules and merges.
+- **[Several accounts](#work-spread-over-your-accounts):** new work goes to the account with the most quota left.
+- **[Compute](#paced-to-your-mac):** agents start only when the Mac has the memory and the disk for them.
+- **[Executable specs](#executable-specs):** rules tied to the tests that prove them, with [Probata](https://github.com/bitomule/probata).
+- **[Remote access](#encrypted-remote-access):** end-to-end encrypted, with no VPN.
 
 Your agents run on your Mac; Alondra Cloud connects your devices. Teams are coming soon.
 
@@ -79,23 +86,66 @@ Only sessions that Alondra launches take part: a Claude session you start in you
 no plugin, no task and no card. The design, from the daemon's state model to the read side the
 screens use, is in [`docs/architecture/overview.md`](docs/architecture/overview.md).
 
-## What is different
+## Features
 
-- **An orchestrator.** A request becomes a plan, the plan becomes tasks, and each
-  task gets its own node in its own worktree. Tasks can depend on each other and wait for one
-  another; the ones with nothing between them run at the same time. The plan comes back to you as
-  a card to approve before any code is written, when the work asks for one.
-- **Deciding and doing stay apart.** You and the orchestrator decide what gets built: only the
-  orchestrator creates tasks. A node only does its own task; something it sees outside it goes to
-  the orchestrator as a suggestion.
-- **Decisions, not conversations.** You never read the agents' conversations. A task shows what
-  its agent is doing and the last thing it said, and whatever needs you arrives as a card.
-- **An inbox of cards.** Everything that needs you arrives as a card, and a card is one thing: a
-  question, a plan, a permission or a finished pull request, with all its context. You decide it
-  from the terminal, the Mac app or the iPhone, and the answer reaches the node that asked.
-- **The daemon lives on your Mac.** `alondrad` runs your agents, keeps the state and serves your
-  devices. The server Alondra Cloud runs is only a control plane (accounts, pairing, push, a
-  relay); it is not where work happens. Clients are the terminal UI, the iPhone app and the Mac app.
+### From a backlog to merged pull requests
+
+- **A queue of requests.** Send requests as they come to you, in your own words or from a GitHub issue. The
+  orchestrator turns each one into a plan and the plan into tasks, and asks you to approve the plan
+  before any code is written when the work calls for it.
+- **Priorities and dependencies.** Tasks start by priority, then by age. One that depends on another
+  waits until that one has landed; the ones with nothing between them run at the same time.
+- **Schedules.** A request can repeat every few hours, days or months, every week, or run once at a set
+  time: a dependency update, a weekly review of open issues.
+- **Merging and cleaning up.** You accept a delivery and Alondra merges the pull request and removes the
+  worktree. A conflict or a failed check goes back to the agent that wrote the change. You can also let
+  a project or a request merge on its own once its checks pass.
+- **Deciding and doing stay apart.** Only the orchestrator creates tasks. An agent does its own task,
+  and something it sees outside it goes to the orchestrator as a suggestion.
+
+### Work spread over your accounts
+
+- **Several accounts of each provider.** Connect the Claude, Codex and Antigravity accounts you have.
+  By default a new task goes to the account with the most quota left among those that offer its model;
+  you can set a fixed order instead. An account whose plan has run out is passed over.
+- **When an account runs out halfway.** The task waits for the quota to come back and goes on by itself.
+  If you turn it on in Settings, Alondra moves it to another account that can go on with it instead.
+- **Model and effort per task.** The orchestrator picks a model and a reasoning effort for each task
+  from what your accounts offer, and records why. You can choose the model, the effort and the account
+  yourself. A decider that learns from the results of past tasks is coming soon.
+
+### Paced to your Mac
+
+- **As many agents as fit.** Alondra works out how many agents can work at once from the Mac's memory
+  and what an agent has been measured to use, or you set the number. A task that waits for you
+  or for another task leaves its place to the next one.
+- **Memory and disk before each start.** An agent starts only when there is memory for it and disk for
+  what builds of that project have taken before. While it waits, the task says what is missing.
+- **Worktrees that share files.** A new worktree shares on disk the files it has in common with one
+  already open, so it takes the space of what is different.
+- **Only the tests it needs.** In a project with Probata specs, Alondra brings an accepted pull request
+  up to date and, before merging it, runs just the tests that update left without a valid result, one
+  pull request at a time.
+
+### Executable specs
+
+- **Rules that run.** In a project that turns specs on, each rule says what the software does and is
+  tied to the test that proves it, or to a judgment when no test can. `alondra spec run` runs the
+  tests whose result no longer holds, and `alondra spec validate` lists every rule still without proof.
+- **Approved before the code.** The agent proposes the specs with its plan, and you read and approve
+  them on the same card, with their diagrams and mockups.
+- **Checked by another agent.** In work done in stages one agent writes the plan, another builds it and a
+  third checks the result against the specs. A delivery with a rule still to validate is refused.
+- **Built on Probata.** [Probata](https://github.com/bitomule/probata) is an open spec framework by the
+  author of Alondra, still in its first versions, and the one this repository uses. A project chooses it
+  with `engine = 'probata'`; without that line Alondra uses its own, earlier engine.
+  [Turn specs on in a project](docs/enable-specs.md) has the steps for that one.
+
+### Encrypted remote access
+
+- **The work stays on your Mac.** `alondrad` runs your agents, keeps the state and serves your devices:
+  the terminal, the Mac app and the iPhone app. Alondra Cloud is only a control plane (accounts,
+  pairing, push, a relay).
 - **Remote access without a VPN.** Away from home your iPhone reaches your Mac over a direct
   connection when the network allows it, and through the relay when it does not. There is nothing
   to install on either side: no Tailscale, no port forwarding to set up.
@@ -103,13 +153,15 @@ screens use, is in [`docs/architecture/overview.md`](docs/architecture/overview.
   opened on the other. The relay carries bytes it cannot read.
 - **More than one Mac.** Pair your iPhone with each of your Macs and switch between them in the
   app. Using several at once from one screen is coming soon.
+
+### Decisions, not conversations
+
+- **An inbox of cards.** A card is one thing: a question, a plan, a permission or a finished pull
+  request, with all its context. You answer it from any of your devices and the answer reaches the agent
+  that asked. You never read the agents' conversations: a task shows what its agent is doing and the last
+  thing it said.
 - **Review where you are.** A pull request card says what the task did and how its checks went. You
   accept it, ask for changes, or open the pull request on GitHub.
-- **Model and effort per task.** For each task the orchestrator picks a model and a reasoning
-  effort from what your connected Claude, Codex and Antigravity accounts offer, and records why. Alondra runs the
-  task on one of your accounts that offers that model, in the order you set, passing over any whose
-  plan has run out. You can choose the model, the effort and the account yourself instead. A decider
-  that learns from the results of past tasks is coming soon.
 - **Metrics.** Settings › Metrics on the iPhone and the Mac, `Shift+M` in the TUI and
   `alondra metrics` show how your tasks went, by model and effort and by project: how many were
   done with no rework, the rounds of changes and your interventions, the provider's estimate of
