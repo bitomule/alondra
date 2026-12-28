@@ -4,8 +4,9 @@
 //! reader's language and never works out what changed. Probata marks a component or a spec only for
 //! what changes in itself, so the marks under each one are added up here.
 use super::{
+    probata_diagrams::{origin, Diagram, Shape},
     spec_diff,
-    spec_map::{self, dependency_edges, flowchart, Dependency},
+    spec_map::{self, dependency_edges, dependency_list, flowchart, Dependency},
     spec_requests::Requests,
     spec_sheet::picture,
     text::{t, tf},
@@ -13,7 +14,7 @@ use super::{
     SheetChange, SheetLaneKind, SheetLine, SheetPart, SheetPartKind, SpecMap, Tone,
 };
 use alondra_view_model::MAP_BYTES;
-use alondra_domain_model::{ProbataFile, ProbataMap, SpecContent};
+use alondra_domain_model::{ProbataFile, ProbataImpact, ProbataMap, ReopenedCheck, ReopenedJudgment, SpecContent};
 use serde_json::Value;
 use std::collections::{BTreeSet, HashMap};
 
@@ -149,6 +150,53 @@ const RULE_CHANGES: [(&str, &str, [&str; 2]); 5] = [
     ("removed", "removed", ["eliminado", "eliminados"]),
 ];
 
+/// The states of a delivered scenario in the order they are counted: Probata's word, English and,
+/// for one and for several, Spanish.
+const STATES: [(&str, &str, [&str; 2]); 5] = [
+    ("passed", "passed", ["pasado", "pasados"]),
+    ("stale", "out of date", ["caducado", "caducados"]),
+    ("failed", "failed", ["fallado", "fallados"]),
+    ("not verified", "not verified", ["sin verificar", "sin verificar"]),
+    ("manual", "manual", ["manual", "manuales"]),
+];
+
+/// An event of a state machine, with every transition it makes.
+struct Event<'a> {
+    name: &'a str,
+    change: &'a str,
+    transitions: Vec<String>,
+    /// The transitions it made before the change, when they are others.
+    before: Vec<String>,
+}
+
+fn guarded(said: &str, guard: &Value, opens: &str, closes: &str) -> String {
+    match guard.as_str() {
+        Some(guard) => format!("{said} {opens}{guard}{closes}"),
+        None => said.to_owned(),
+    }
+}
+
+/// The events of a machine in the order Probata lists its arrows, one arrow per state an event leaves.
+fn events_of(machine: &Value) -> Vec<Event<'_>> {
+    let mut found: Vec<Event<'_>> = vec![];
+    let said = |from: &str, to: &Value, guard: &Value| guarded(&format!("{from} → {}", text(to)), guard, "(", ")");
+    for edge in machine["edges"].as_array().into_iter().flatten() {
+        let name = text(&edge["event"]);
+        let transition = said(text(&edge["from"]), &edge["to"], &edge["guard"]);
+        match found.iter_mut().find(|event| event.name == name) {
+            Some(event) => event.transitions.push(transition),
+            None => found.push(Event {
+                name,
+                change: edge["change"].as_str().unwrap_or("unchanged"),
+                transitions: vec![transition],
+                before: edge["was"]["transitions"].as_array().into_iter().flatten()
+                    .flat_map(|was| texts(&was["from"]).into_iter().map(move |from| said(from, &was["to"], &was["guard"]))).collect(),
+            }),
+        }
+    }
+    found
+}
+
 struct Builder<'a> {
     map: &'a ProbataMap,
     lang: Lang,
@@ -220,7 +268,7 @@ impl<'a> Builder<'a> {
     /// The components Probata lists, and those only a removed item names.
     fn components(&self) -> Vec<String> {
         let mut found: Vec<String> = self.map.views["components"].as_array().into_iter().flatten().map(|component| text(&component["id"]).to_owned()).collect();
-        for view in self.rules.iter().copied().chain(self.map.decisions()) {
+        for view in self.rules.iter().copied().chain(self.map.machines()).chain(self.map.decisions()) {
             let component = text(&view["component"]).to_owned();
             if !found.contains(&component) {
                 found.push(component);
@@ -269,7 +317,35 @@ impl<'a> Builder<'a> {
 
     fn component_mark(&self, id: &str) -> MapMark {
         let under: Vec<&Value> = self.rules.iter().copied().filter(|rule| rule["component"] == id).collect();
-        self.with_under(self.change(&self.component_view(id)["change"], false), &under)
+        let mark = self.with_under(self.change(&self.component_view(id)["change"], false), &under);
+        let events: Vec<Event> = self.machines_of(id).flat_map(events_of).collect();
+        let changed = self.event_changes(&events);
+        if changed.is_empty() {
+            return mark;
+        }
+        let events = format!("{}: {changed}", t!(self.lang, "events", "eventos"));
+        match mark.change {
+            SheetChange::Unchanged => MapMark::of(SheetChange::Changed, events),
+            change => MapMark::of(change, format!("{}; {events}", mark.word)),
+        }
+    }
+
+    fn machines_of<'b>(&'b self, component: &'b str) -> impl Iterator<Item = &'b Value> {
+        self.map.machines().filter(move |machine| machine["component"] == component)
+    }
+
+    /// How many events change and how: «1 new, 2 removed», or nothing.
+    fn event_changes(&self, events: &[Event]) -> String {
+        self.tally(&RULE_CHANGES, |change| events.iter().filter(|event| event.change == change).count() as u64).join(", ")
+    }
+
+    fn machine_mark(&self, machine: &Value) -> MapMark {
+        let own = self.change(&machine["change"], true);
+        let inside = self.event_changes(&events_of(machine));
+        if own.change != SheetChange::Unchanged || inside.is_empty() {
+            return own;
+        }
+        MapMark::of(SheetChange::Changed, inside)
     }
 
     /// Probata's own count of what changed, no kind whose number is 0.
@@ -279,6 +355,7 @@ impl<'a> Builder<'a> {
             self.tally(changes, |change| self.map.views["against"]["counts"][kind][change].as_u64().unwrap_or_default())
         };
         let rules = counted("rules", &RULE_CHANGES);
+        let events = counted("events", &RULE_CHANGES);
         let decisions = counted("decisions", &[
             ("new", "new", ["nueva", "nuevas"]),
             ("changed", "changed", ["cambiada", "cambiadas"]),
@@ -288,6 +365,9 @@ impl<'a> Builder<'a> {
         let mut parts = vec![];
         if !rules.is_empty() {
             parts.push(format!("{}: {}", t!(lang, "Specs and scenarios", "Specs y escenarios"), rules.join(", ")));
+        }
+        if !events.is_empty() {
+            parts.push(format!("{}: {}", t!(lang, "Events", "Eventos"), events.join(", ")));
         }
         if !decisions.is_empty() {
             parts.push(format!("{}: {}", t!(lang, "Decisions", "Decisiones"), decisions.join(", ")));
@@ -308,13 +388,16 @@ impl<'a> Builder<'a> {
         }
         let edges: Vec<Dependency> = self.map.views["components"].as_array().into_iter().flatten().flat_map(changed_dependencies).collect();
         summary.blocks.extend(self.dependencies(&edges));
+        summary.blocks.extend(self.coverage_table(components));
+        summary.blocks.extend(self.links(components));
+        summary.blocks.extend(self.impact());
         summary.actions = actions;
         summary
     }
 
     fn dependencies(&self, edges: &[Dependency]) -> Option<MapBlock> {
         let lang = self.lang;
-        (!edges.is_empty()).then(|| MapBlock::Diagram { title: t!(lang, "Dependencies", "Dependencias").into(), code: flowchart(edges, &BTreeSet::new()), mark: None })
+        (!edges.is_empty()).then(|| MapBlock::Diagram { title: t!(lang, "Dependencies", "Dependencias").into(), code: flowchart(edges, &BTreeSet::new()), mark: None, origin: Some(origin(lang)), list: dependency_list(edges) })
     }
 
     fn component_view(&self, id: &str) -> &Value {
@@ -328,18 +411,246 @@ impl<'a> Builder<'a> {
         let mut component = open(node(key.clone(), Some("components"), MapKind::Component, id));
         component.mark = Some(self.component_mark(id));
         let depends = texts(&found["depends"]);
+        let mut facts = vec![];
         if !depends.is_empty() {
-            component.blocks.push(MapBlock::Facts { items: vec![MapFact { label: t!(lang, "Depends on", "Depende de").into(), value: depends.join(", "), mark: None, node: None }] });
+            facts.push(MapFact { label: t!(lang, "Depends on", "Depende de").into(), value: depends.join(", "), mark: None, node: None });
+        }
+        facts.extend(self.coverage(id));
+        if !facts.is_empty() {
+            component.blocks.push(MapBlock::Facts { items: facts });
         }
         component.blocks.extend(self.dependencies(&changed_dependencies(found)));
         let specs: Vec<&Value> = self.rules.iter().copied().filter(|rule| rule["component"] == id && rule["parent"].is_null()).collect();
         if !specs.is_empty() && !self.short {
             let lines = specs.iter().map(|spec| self.line(spec)).collect();
             component.blocks.push(MapBlock::Lines { label: Some("Specs".into()), lines });
+            component.blocks.push(self.spec_tree(id, &specs));
         }
+        component.blocks.extend(self.links(&[id.to_owned()]));
         nodes.push(component);
         for spec in specs {
             self.rule(spec, &key, nodes);
+        }
+        nodes.extend(self.machines_of(id).map(|machine| self.machine(machine, &key)));
+    }
+
+    /// `text` with how it changed: «+ Partial refunds», and the word too when `worded`.
+    fn boxed(&self, text: &str, mark: &MapMark, worded: bool) -> String {
+        match worded {
+            true => format!("{} {text} · {}", mark.symbol, mark.word),
+            false => format!("{} {text}", mark.symbol),
+        }
+    }
+
+    /// The specs of a component and, under each, what changes; what does not is one box that
+    /// counts it.
+    fn spec_tree(&self, id: &str, specs: &[&Value]) -> MapBlock {
+        let lang = self.lang;
+        let mut tree = Diagram::new(Shape::Tree);
+        let root = tree.add(id);
+        for spec in specs {
+            let mark = self.rule_mark(spec);
+            let at = tree.under(root, self.boxed(text(&spec["title"]), &mark, false));
+            tree.paint(at, mark.change);
+            self.branch(text(&spec["ref"]), at, &mut tree);
+        }
+        tree.block(tf!(lang, "Specs of “{id}”", "Specs de «{id}»"), lang)
+    }
+
+    fn branch(&self, reference: &str, at: usize, tree: &mut Diagram) {
+        let lang = self.lang;
+        let mut unchanged = 0;
+        for child in self.children_of(reference) {
+            let mark = self.rule_mark(child);
+            if mark.change == SheetChange::Unchanged {
+                unchanged += 1;
+                continue;
+            }
+            let found = tree.under(at, self.boxed(text(&child["title"]), &mark, true));
+            tree.paint(found, mark.change);
+            self.branch(text(&child["ref"]), found, tree);
+        }
+        match unchanged {
+            0 => {}
+            1 => { tree.under(at, t!(lang, "1 unchanged scenario", "1 escenario sin cambios")); }
+            n => { tree.under(at, tf!(lang, "{n} unchanged scenarios", "{n} escenarios sin cambios")); }
+        }
+    }
+
+    /// The components `of` names, what each depends on and what they ask of each other, with
+    /// every component an arrow joins to one of them.
+    fn links(&self, of: &[String]) -> Option<MapBlock> {
+        let lang = self.lang;
+        let named: BTreeSet<&str> = of.iter().map(String::as_str).collect();
+        let views: Vec<&Value> = self.map.views["components"].as_array().into_iter().flatten().chain(&self.map.links).collect();
+        let mut drawn = Diagram::new(Shape::Graph);
+        for id in of {
+            drawn.named(id);
+        }
+        let depends = t!(lang, "depends on", "depende de");
+        for view in &views {
+            let id = text(&view["id"]);
+            let (now, before) = (texts(&view["depends"]), &view["was"]["depends"]);
+            let old = texts(before);
+            let kept = now.iter().map(|on| (*on, if before.is_array() && !old.contains(on) { "new" } else { "unchanged" }));
+            let gone = old.iter().filter(|on| !now.contains(on)).map(|on| (*on, "removed"));
+            for (on, change) in kept.chain(gone).filter(|(on, _)| named.contains(id) || named.contains(on)) {
+                let (from, to) = (drawn.named(id), drawn.named(on));
+                match change {
+                    "unchanged" => drawn.join(from, to, Some(depends.to_owned())),
+                    _ => drawn.join_marked(from, to, self.boxed(depends, &self.change(&Value::from(change), true), true)),
+                }
+            }
+        }
+        for view in &views {
+            let provider = text(&view["id"]);
+            for boundary in view["boundaries"].as_array().into_iter().flatten() {
+                let crossing: Vec<&str> = ["operations", "events", "data"].into_iter()
+                    .flat_map(|kind| boundary[kind].as_array().into_iter().flatten()).map(|crossed| text(&crossed["name"])).collect();
+                let title = boundary["title"].as_str().unwrap_or_else(|| text(&boundary["id"]));
+                let says = if crossing.is_empty() { title.to_owned() } else { format!("{title}: {}", crossing.join(", ")) };
+                for consumer in boundary["consumers"].as_array().into_iter().flatten() {
+                    let inside = consumer["component"].as_str();
+                    if !named.contains(provider) && !inside.is_some_and(|id| named.contains(id)) {
+                        continue;
+                    }
+                    let outside = text(&consumer["outside"]);
+                    let who = inside.map(str::to_owned).unwrap_or_else(|| tf!(lang, "{outside} (outside the project)", "{outside} (fuera del proyecto)"));
+                    let (from, to) = (drawn.named(&who), drawn.named(provider));
+                    drawn.join(from, to, Some(says.clone()));
+                }
+            }
+        }
+        drawn.has_arrows().then(|| drawn.block(t!(lang, "Components and what they ask of each other", "Componentes y qué se piden entre ellos").into(), lang))
+    }
+
+    /// What the change opens again in validation, by kind.
+    fn impact(&self) -> Option<MapBlock> {
+        let lang = self.lang;
+        let (tests, judgments) = match self.map.impact.as_ref()? {
+            ProbataImpact::Unread => return Some(MapBlock::Notice { text: t!(lang, "Probata could not say what this change validates again", "Probata no ha podido decir qué obliga a validar otra vez este cambio").into(), tone: Tone::Warning, link: None }),
+            ProbataImpact::Reopens { tests, judgments } => (tests, judgments),
+        };
+        let judged = |by_a_person: bool| judgments.iter().filter_map(|judgment| match &judgment.asked {
+            ReopenedCheck::Method { method, by_person, on } if *by_person == by_a_person => Some(match on {
+                Some(on) => tf!(lang, "{title} · {method} · on “{on}”", "{title} · {method} · en «{on}»", title = judgment.title),
+                None => format!("{} · {method}", judgment.title),
+            }),
+            _ => None,
+        }).collect::<Vec<String>>();
+        let composed = |judgment: &&ReopenedJudgment| judgment.asked == ReopenedCheck::Composition;
+        let kinds = [
+            (t!(lang, "Tests", "Tests"), tests.clone()),
+            (t!(lang, "Specs to review against their scenarios", "Specs que revisar con sus escenarios"), judgments.iter().filter(composed).map(|judgment| judgment.title.clone()).collect()),
+            (t!(lang, "Judgments of an agent", "Juicios de un agente"), judged(false)),
+            (t!(lang, "Judgments of a person", "Juicios de una persona"), judged(true)),
+        ];
+        let mut drawn = Diagram::new(Shape::Tree);
+        let change = drawn.add(t!(lang, "This change", "Este cambio"));
+        for (kind, opened) in kinds.into_iter().filter(|(_, opened)| !opened.is_empty()) {
+            let kind = drawn.under(change, kind);
+            for one in opened {
+                drawn.under(kind, one);
+            }
+        }
+        Some(match drawn.has_arrows() {
+            true => drawn.block(t!(lang, "What has to be validated again", "Lo que hay que validar otra vez").into(), lang),
+            false => MapBlock::Text { text: t!(lang, "This change reopens no validation", "Este cambio no obliga a validar nada otra vez").into(), mark: None },
+        })
+    }
+
+    /// The scenarios of a component in each state Probata gives, in the order of `STATES`.
+    fn covered(&self, id: &str) -> [usize; STATES.len()] {
+        let scenarios = self.rules.iter().filter(|rule| rule["component"] == id && self.children_of(text(&rule["ref"])).is_empty());
+        let mut found = [0; STATES.len()];
+        for read in scenarios.filter_map(|rule| self.read_of(rule)) {
+            if let Some(at) = STATES.iter().position(|(state, ..)| read["state"] == *state) {
+                found[at] += 1;
+            }
+        }
+        found
+    }
+
+    fn state_word(&self, at: usize, n: usize) -> &'static str {
+        let (_, english, spanish) = STATES[at];
+        match self.lang {
+            Lang::Es => spanish[usize::from(n != 1)],
+            _ => english,
+        }
+    }
+
+    fn coverage(&self, id: &str) -> Option<MapFact> {
+        let lang = self.lang;
+        let covered = self.map.commit.as_ref().map(|_| self.covered(id)).filter(|covered| covered.iter().any(|n| *n > 0))?;
+        let total: usize = covered.iter().sum();
+        let said: Vec<String> = covered.into_iter().enumerate().filter(|(_, n)| *n > 0).map(|(at, n)| format!("{n} {}", self.state_word(at, n))).collect();
+        let said = said.join(", ");
+        let value = match total {
+            1 => tf!(lang, "{said} of 1 scenario", "{said} de 1 escenario"),
+            _ => tf!(lang, "{said} of {total} scenarios", "{said} de {total} escenarios"),
+        };
+        Some(MapFact { label: t!(lang, "Coverage", "Cobertura").into(), value, mark: None, node: None })
+    }
+
+    fn coverage_table(&self, components: &[String]) -> Option<MapBlock> {
+        let lang = self.lang;
+        self.map.commit.as_ref()?;
+        let rows: Vec<(&String, [usize; STATES.len()])> = components.iter().map(|id| (id, self.covered(id))).filter(|(_, covered)| covered.iter().any(|n| *n > 0)).collect();
+        let shown: Vec<usize> = (0..STATES.len()).filter(|at| rows.iter().any(|(_, covered)| covered[*at] > 0)).collect();
+        let header = std::iter::once(t!(lang, "Component", "Componente").to_owned()).chain(shown.iter().map(|at| self.state_word(*at, 2).to_owned())).collect();
+        let rows: Vec<Vec<String>> = std::iter::once(header).chain(rows.iter().map(|(id, covered)| {
+            std::iter::once((*id).clone()).chain(shown.iter().map(|at| covered[*at].to_string())).collect()
+        })).collect();
+        (rows.len() > 1).then(|| MapBlock::Table { label: t!(lang, "Coverage", "Cobertura").into(), rows })
+    }
+
+    fn machine(&self, machine: &Value, parent: &str) -> MapNode {
+        let lang = self.lang;
+        let id = text(&machine["id"]);
+        let reference = text(&machine["ref"]);
+        let mut found = node(format!("machine:{reference}"), Some(parent), MapKind::Machine, id);
+        found.mark = Some(self.machine_mark(machine));
+        let mut drawn = Diagram::new(Shape::States);
+        let states: Vec<&str> = machine["states"].as_array().into_iter().flatten().map(|state| {
+            drawn.state(text(&state["id"]), state["initial"] == true, state["final"] == true);
+            text(&state["id"])
+        }).collect();
+        for edge in machine["edges"].as_array().into_iter().flatten() {
+            let at = |name: &str, drawn: &mut Diagram| states.iter().position(|state| *state == name).unwrap_or_else(|| drawn.named(name));
+            let (from, to) = (at(text(&edge["from"]), &mut drawn), at(text(&edge["to"]), &mut drawn));
+            let event = guarded(text(&edge["event"]), &edge["guard"], "[", "]");
+            let mark = self.change(&edge["change"], false);
+            match mark.change {
+                SheetChange::Unchanged => drawn.join(from, to, Some(event)),
+                _ => drawn.join_marked(from, to, self.boxed(&event, &mark, true)),
+            }
+        }
+        found.blocks.push(drawn.block(tf!(lang, "State machine “{id}”", "Máquina de estados «{id}»"), lang));
+        let lines: Vec<MapLine> = events_of(machine).into_iter().map(|event| self.event(reference, event)).collect();
+        if !lines.is_empty() {
+            found.blocks.push(MapBlock::Lines { label: Some(t!(lang, "Events", "Eventos").into()), lines });
+        }
+        found
+    }
+
+    fn event(&self, machine: &str, event: Event) -> MapLine {
+        let lang = self.lang;
+        let reference = format!("{machine}/{}", event.name);
+        let read = self.map.events.iter().find(|read| read["ref"] == reference.as_str() && read["change"] != "removed");
+        let mut said = vec![event.transitions.join(", ")];
+        if !event.before.is_empty() {
+            said.push(format!("{}: {}", t!(lang, "Before", "Antes"), event.before.join(", ")));
+        }
+        let tests = read.map(|read| texts(&read["tests"])).unwrap_or_default();
+        if !tests.is_empty() {
+            said.push(format!("{}: {}", t!(lang, "Tests", "Tests"), tests.join(", ")));
+        }
+        MapLine {
+            text: event.name.to_owned(),
+            detail: Some(said.join(" · ")),
+            mark: Some(self.change(&Value::from(event.change), false)),
+            state: read.and_then(|read| self.stands(text(&read["state"]))),
+            node: None,
         }
     }
 
@@ -367,8 +678,12 @@ impl<'a> Builder<'a> {
     }
 
     fn state(&self, rule: &Value) -> Option<SheetLine> {
+        self.stands(text(&self.read_of(rule)?["state"]))
+    }
+
+    fn stands(&self, state: &str) -> Option<SheetLine> {
         let lang = self.lang;
-        let (icon, tone, word) = match text(&self.read_of(rule)?["state"]) {
+        let (icon, tone, word) = match state {
             "passed" => (Icon::Check, Tone::Success, t!(lang, "passed", "pasado")),
             "failed" => (Icon::Warning, Tone::Critical, t!(lang, "failed", "fallado")),
             "stale" => (Icon::History, Tone::Warning, t!(lang, "out of date", "caducado")),
@@ -530,7 +845,7 @@ impl<'a> Builder<'a> {
         let asset = self.map.assets.iter().find(|asset| asset.path == path)?;
         let name = file_name(path);
         match &asset.content {
-            SpecContent::Text(code) => Some(MapBlock::Diagram { title: tf!(lang, "Diagram “{name}”", "Diagrama «{name}»"), code: code.clone(), mark: None }),
+            SpecContent::Text(code) => Some(MapBlock::Diagram { title: tf!(lang, "Diagram “{name}”", "Diagrama «{name}»"), code: code.clone(), mark: None, origin: None, list: vec![] }),
             SpecContent::Mockup(image) => {
                 let title = tf!(lang, "Mockup “{name}”", "Mockup «{name}»");
                 Some(MapBlock::Mockup { part: SheetPart {

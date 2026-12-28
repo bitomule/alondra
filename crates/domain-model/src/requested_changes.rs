@@ -17,7 +17,7 @@ pub const PASSAGE_PREFIX: &str = "passage:";
 pub struct RequestedChange {
     pub id: String,
     /// What it is about: `scenario:<spec>/<scenario>`, `spec:<spec>`, `component:<id>`,
-    /// `decision:<id>`, `reference:<id>`, `summary`, or `passage:` and the first characters of a
+    /// `machine:<component>/<machine>`, `decision:<id>`, `reference:<id>`, `summary`, or `passage:` and the first characters of a
     /// passage of the card's text.
     pub element: String,
     /// The element's title when the change was asked for, so it still reads once the element is gone.
@@ -57,11 +57,11 @@ impl RequestedChanges {
         self.0.iter().filter(move |change| change.element == element)
     }
 
-    /// Marks each change whose spec, scenario or decision `holds` no longer says is there, and
+    /// Marks each change whose spec, scenario, state machine or decision `holds` no longer says is there, and
     /// brings back one it says is there again. The other elements are never judged.
     pub fn mark_orphans(&mut self, holds: impl Fn(&str) -> bool) {
         for change in &mut self.0 {
-            if ["scenario:", "spec:", "decision:"].iter().any(|prefix| change.element.starts_with(prefix)) {
+            if ["scenario:", "spec:", "machine:", "decision:"].iter().any(|prefix| change.element.starts_with(prefix)) {
                 change.orphaned = !holds(&change.element);
             }
         }
@@ -82,6 +82,7 @@ impl RequestedChange {
             "scenario" => format!("On the scenario “{title}” ({})", id("scenario:")),
             "spec" => format!("On the spec “{title}” ({})", id("spec:")),
             "decision" => format!("On the decision “{title}” ({})", id("decision:")),
+            "machine" => format!("On the state machine “{title}” ({})", id("machine:")),
             "component" => format!("On the component “{title}”"),
             "reference" => format!("On the reference “{title}”"),
             "summary" => "On the summary".to_owned(),

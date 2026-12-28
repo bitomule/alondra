@@ -725,19 +725,26 @@ pub const DOCUMENTS: &str = "documents";
 /// The section of a delivery that lists its specs, each a link to the spec's own screen.
 pub const SPECS: &str = "specs";
 
-/// What the view on screen lists to pick from and open: its documents and the specs of a delivery.
+/// What the view on screen lists to pick from and open: its documents, and of a delivery the map of
+/// its specs and then each spec, named with its counts.
 pub fn documents_menu(view: &View) -> Option<Menu> {
+    let opens = |link: &Option<alondra_view_model::Link>| matches!(link, Some(alondra_view_model::Link::View { .. }));
     let sections: Vec<_> = view.sections.iter().filter(|section| section.id == DOCUMENTS || section.id == SPECS).collect();
     let title = sections.iter().filter_map(|section| section.title.clone()).collect::<Vec<_>>().join(" · ");
-    let entries: Vec<_> = sections.iter().flat_map(|section| &section.items).flat_map(|item| match item {
-        Item::Facts(facts) => facts.items.as_slice(),
+    let maps = sections.iter().filter(|section| section.id == SPECS).flat_map(|section| &section.items).flat_map(|item| match item {
+        Item::Actions(bar) => bar.actions.as_slice(),
         _ => &[],
-    }).filter(|fact| matches!(fact.link, Some(alondra_view_model::Link::View { .. }))).map(|fact| (Action {
-        id: String::new(), label: fact.value.clone(), style: alondra_view_model::Style::Plain, role: None, option_id: None,
+    }).filter(|action| opens(&action.link)).cloned();
+    let rows = sections.iter().flat_map(|section| section.items.iter().map(move |item| (section.id == SPECS, item))).flat_map(|(spec, item)| match item {
+        Item::Facts(facts) => facts.items.iter().map(|fact| (spec, fact)).collect(),
+        _ => vec![],
+    }).filter(|(_, fact)| opens(&fact.link)).map(|(spec, fact)| Action {
+        id: String::new(), label: if spec { format!("{}: {}", fact.label, fact.value) } else { fact.value.clone() }, style: alondra_view_model::Style::Plain, role: None, option_id: None,
         description: Some(fact.label.clone()), presentation: alondra_view_model::Presentation::Button, options: vec![],
         input: alondra_view_model::Input::None, attachments: false, comments: None, confirm: None, enabled: true,
         disabled_reason: None, stamp: None, key: None, link: fact.link.clone(), resolves_card: false,
-    }, None)).collect();
+    });
+    let entries: Vec<_> = maps.chain(rows).map(|action| (action, None)).collect();
     (!entries.is_empty()).then(|| Menu { title, entries, sel: 0 })
 }
 

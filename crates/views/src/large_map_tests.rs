@@ -115,8 +115,8 @@ fn large(rules: Vec<Value>, files: Vec<ProbataFile>) -> ProbataMap {
         graph: vec![],
         assets: vec![],
         files,
-        commit: None,
         rest: vec![],
+        ..ProbataMap::default()
     }
 }
 

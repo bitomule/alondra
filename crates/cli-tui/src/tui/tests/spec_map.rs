@@ -350,6 +350,59 @@ fn a_diagram_in_the_detail_is_drawn_as_boxes_and_an_arrow_not_as_mermaid_text() 
     assert!(!screen.contains("flowchart LR") && !screen.contains("-->"), "no Mermaid text:\n{screen}");
 }
 
+/// The map with a generated diagram on its summary, drawn at `columns`.
+fn with_generated(code: &str, list: &[String], columns: u16) -> String {
+    let mut map = plan_map(Lang::Es);
+    map["nodes"][0]["blocks"] = json!([{"type": "diagram", "title": "Specs", "code": code, "origin": "Generado de las specs", "list": list}]);
+    let mut app = card_screen(plan_view_with(map, Lang::Es), Lang::Es);
+    press(&mut app, KeyCode::Enter);
+    rendered(&mut app, columns, 400);
+    if columns < 100 {
+        press(&mut app, KeyCode::Enter);
+    }
+    rendered(&mut app, columns, 400)
+}
+
+/// `screen` as one line of words, so a text wrapped in two rows is still found whole.
+fn unwrapped(screen: &str) -> String {
+    let detail = screen.lines().map(|row| row.rsplit('│').find(|cell| !cell.trim().is_empty()).unwrap_or_default());
+    detail.flat_map(str::split_whitespace).collect::<Vec<_>>().join(" ")
+}
+
+// spec: task-specs-screen/diagrams/too-large [unit]
+#[test]
+fn a_diagram_that_does_not_fit_is_read_as_a_list() {
+    let boxes = |n: usize| (0..n).map(|i| format!("  n{i}[\"~ The refund of order number {i} · changed\"]\n")).collect::<String>();
+    let specs: String = (1..=40).map(|i| format!("  n0 --> n{i}\n  n{i} --> n{}\n", i + 40)).collect();
+    let tree = (format!("flowchart LR\n{}{specs}", boxes(81)), (0..=80).map(|i| format!("{}~ The refund of order number {i} · changed", if i == 0 { "" } else { "└ " })).collect::<Vec<_>>(), 160);
+    let states: String = (0..120).map(|i| format!("  state \"step {i}\" as n{i}\n")).chain((0..119).map(|i| format!("  n{i} --> n{} : next\n", i + 1))).collect();
+    let machine = (format!("stateDiagram-v2\n{states}"), (0..120).map(|i| format!("step {i}")).chain((0..119).map(|i| format!("step {i} → step {}: next", i + 1))).collect(), 160);
+    let links: String = (0..12).flat_map(|i| (i + 1..12).map(move |j| (i, j))).map(|(i, j)| format!("  n{i} -->|depends on| n{j}\n")).collect();
+    let named: String = (0..12).map(|i| format!("  n{i}[\"component-number-{i}\"]\n")).collect();
+    let said = (0..12).map(|i| format!("component-number-{i}")).chain((0..12).flat_map(|i| (i + 1..12).map(move |j| format!("component-number-{i} → component-number-{j}: depends on")))).collect();
+    for (code, list, columns) in [tree, machine, (format!("flowchart LR\n{named}{links}"), said, 80)] {
+        let screen = with_generated(&code, &list, columns);
+        let words = unwrapped(&screen);
+        assert!(words.contains("El diagrama no cabe aquí; esto es lo que muestra"), "{screen}");
+        assert!(words.contains("Generado de las specs"), "{screen}");
+        for line in &list {
+            assert!(words.contains(line.as_str()), "lacks «{line}»:\n{screen}");
+        }
+        assert!(!["flowchart LR", "stateDiagram", "-->"].iter().any(|mermaid| screen.contains(mermaid)), "{screen}");
+    }
+}
+
+// spec: task-specs-screen/diagrams/signs-in-titles [unit]
+#[test]
+fn a_title_with_signs_is_drawn_as_it_is_written_and_the_diagram_has_no_error() {
+    let title = "Refund \"in full\" [EUR] | 100 %; end -> {a} & (b)";
+    let code = "flowchart LR\n  n0[\"billing\"]\n  n1[\"+ Refund #34;in full#34; #91;EUR#93; #124; 100 #37;#59; end -#62; #123;a#125; #38; (b)\"]\n  n0 --> n1";
+    let list = ["billing".to_owned(), format!("└ + {title}")];
+    let screen = with_generated(code, &list, 160);
+    assert!(screen.contains(&format!("+ {title}")) && screen.contains('┌'), "it is drawn:\n{screen}");
+    assert!(!screen.contains("error") && !screen.contains("no cabe"), "{screen}");
+}
+
 // spec: task-specs-screen/navigation/every-node-reachable [unit]
 #[test]
 fn every_node_of_a_large_map_can_be_selected_in_the_order_of_the_tree_and_there_is_no_f() {
@@ -629,6 +682,35 @@ fn the_approve_menu_is_drawn_below_the_map_with_its_question_and_both_options() 
     for text in ["TIENES 3 CAMBIOS PEDIDOS SIN ENVIAR", "Enviarlos en vez de aprobar", "Aprobar y descartarlos", "COMPONENTES"] {
         assert!(screen.contains(text), "{text}:\n{screen}");
     }
+}
+
+/// The map at 160 columns with `component:billing` selected and marked with `word`.
+fn billing_marked(word: &str) -> String {
+    let mut map = plan_map(Lang::Es);
+    let nodes = map["nodes"].as_array_mut().unwrap();
+    nodes.iter_mut().find(|node| node["id"] == "component:billing").unwrap()["mark"] = mark("changed", "~", word);
+    let mut app = card_screen(plan_view_with(map, Lang::Es), Lang::Es);
+    press(&mut app, KeyCode::Enter);
+    go_to(&mut app, "billing");
+    rendered(&mut app, 160, 40)
+}
+
+#[test]
+fn a_mark_too_long_for_its_row_says_how_it_changed_in_the_tree_and_its_counts_under_the_title() {
+    let counts = "10 nuevos, 12 cambiados, 13 eliminados; eventos: 11 nuevos, 14 cambiados";
+    let screen = billing_marked(counts);
+    let rows: Vec<&str> = screen.lines().collect();
+    let tree = rows.iter().find(|row| row.contains("▾ billing")).unwrap_or_else(|| panic!("the name is whole:\n{screen}"));
+    assert!(tree.split('│').any(|cell| cell.contains("▾ billing") && cell.contains("~ cambiado")), "{screen}");
+    let title = rows.iter().position(|row| row.contains("┌ billing")).unwrap_or_else(|| panic!("no detail:\n{screen}"));
+    assert!(rows[title].contains("~ cambiado") && !rows[title].contains("eventos"), "{screen}");
+    assert!(rows[title + 1].contains(&format!("~ {counts}")), "{screen}");
+}
+
+#[test]
+fn a_mark_with_room_is_whole_in_the_tree_and_beside_the_title() {
+    let screen = billing_marked("1 nuevo, 1 cambiado");
+    assert_eq!(screen.matches("~ 1 nuevo, 1 cambiado").count(), 2, "{screen}");
 }
 
 // spec: task-specs-screen/requested-changes/shown-on-its-node [unit]

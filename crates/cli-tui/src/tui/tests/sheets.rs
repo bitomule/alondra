@@ -244,3 +244,18 @@ fn the_specs_of_a_delivery_are_listed_to_pick_and_open_one_each() {
         assert!(action.id.is_empty(), "picking one opens it, never acts on the card");
     }
 }
+
+#[test]
+fn f_on_a_delivery_offers_the_map_of_its_specs_first_and_names_each_spec() {
+    let mut delivery: Value = serde_json::from_str(include_str!("../../../../../fixtures/views/cards/card-delivery-specs-tui.json")).unwrap();
+    let specs = delivery["sections"].as_array_mut().unwrap().iter_mut().find(|section| section["id"] == "specs").unwrap();
+    let see = json!({"id": "", "label": "Ver las specs", "style": "plain", "role": "neutral", "presentation": "button", "input": {"kind": "none"},
+        "attachments": false, "enabled": true, "resolves_card": false, "link": {"kind": "view", "key": "task_specs:t-1:card:i-3"}});
+    specs["items"].as_array_mut().unwrap().push(json!({"type": "actions", "actions": [see]}));
+
+    let menu = view_render::documents_menu(&serde_json::from_value(delivery).unwrap()).expect("something to open");
+
+    let opens: Vec<(&str, &views::Link)> = menu.entries.iter().map(|(action, _)| (action.label.as_str(), action.link.as_ref().unwrap())).collect();
+    assert_eq!(opens[0], ("Ver las specs", &views::Link::View { key: "task_specs:t-1:card:i-3".into() }));
+    assert!(opens.len() > 1 && opens[1..].iter().all(|(label, _)| label.split_once(": ").is_some_and(|(name, counts)| !name.is_empty() && !counts.is_empty())), "{opens:?}");
+}

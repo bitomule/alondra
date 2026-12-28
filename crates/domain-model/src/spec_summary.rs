@@ -107,6 +107,11 @@ impl SpecSummary {
         self.blocks.iter().enumerate().try_for_each(|(index, block)| block.check(&format!("summary.blocks[{index}]")))
     }
 
+    /// What tells the author's own reading of the specs from what Alondra reads in them.
+    pub fn origin(lang: Lang) -> &'static str {
+        t!(lang, "The agent's explanation, not taken from the specs", "Explicación del agente, no sale de las specs")
+    }
+
     /// The summary as a card body: its blocks, then why, then the technical note in one line.
     pub fn markdown(&self, lang: Lang) -> String {
         let mut parts: Vec<String> = self.blocks.iter().map(|block| block.markdown(lang)).collect();

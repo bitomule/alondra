@@ -41,7 +41,8 @@ final class SpecMapMovingTests: XCTestCase {
             ["specs/billing/partial-refunds.feature", "specs/billing/refunds.feature", "specs/billing/receipts.feature", "specs/probata.toml"],
             ["shipping"],
         ])
-        XCTAssertEqual(content.blocks, [], "nothing is listed twice")
+        let besidesDiagrams = content.blocks.filter { if case .diagram = $0 { false } else { true } }
+        XCTAssertEqual(besidesDiagrams, [], "nothing is listed twice")
         for node in content.groups.flatMap(\.nodes) {
             phone.send(.nodeOpened(node.id))
             XCTAssertEqual(phone.screens, ["Summary", node.title])

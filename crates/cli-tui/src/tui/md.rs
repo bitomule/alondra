@@ -54,6 +54,9 @@ pub enum Kind {
     Toned(Color),
     /// Mermaid text, drawn.
     Diagram,
+    /// Mermaid text Alondra wrote, drawn with its texts folded when they are long, or these lines
+    /// where the drawing still does not fit.
+    Listed(Vec<String>),
     /// An option of a card: its key and what choosing it does, then what happens.
     Choice { key: String, color: Color },
 }
@@ -1386,7 +1389,7 @@ pub struct Rendered {
 }
 
 fn joins_previous(prev: &Kind, cur: &Kind) -> bool {
-    let sheet = |kind: &Kind| matches!(kind, Kind::Frame { .. } | Kind::Head { .. } | Kind::Lane { .. } | Kind::Toned(_) | Kind::Diagram);
+    let sheet = |kind: &Kind| matches!(kind, Kind::Frame { .. } | Kind::Head { .. } | Kind::Lane { .. } | Kind::Toned(_) | Kind::Diagram | Kind::Listed(_));
     let inside = |kind: &Kind| sheet(kind) || matches!(kind, Kind::Row { .. } | Kind::Code(_) | Kind::Para | Kind::Quote);
     if (sheet(prev) && inside(cur)) || (sheet(cur) && inside(prev)) {
         return true;
@@ -1841,12 +1844,24 @@ fn render_block(b: &Block, width: usize, table: &Table) -> Vec<Line<'static>> {
             }
             out
         }
-        Kind::Diagram => {
+        Kind::Diagram | Kind::Listed(_) => {
             let source = b.lines.iter().map(|l| plain(l)).collect::<Vec<_>>();
             let prefix = Span::styled("│ ", Style::new().fg(DIM));
             let mut out = vec![];
-            match mermaid::draw(&source.join("\n"), width.saturating_sub(2)) {
+            let draw = if matches!(b.kind, Kind::Listed(_)) { mermaid::draw_folded } else { mermaid::draw };
+            match draw(&source.join("\n"), width.saturating_sub(2)) {
                 Ok(diagram) => out.extend(diagram.spans(Style::new().fg(CODE)).map(|spans| prefixed(&prefix, spans))),
+                Err(_) if let Kind::Listed(list) = &b.kind => {
+                    let notice = tr!("The diagram doesn't fit here; this is what it shows", "El diagrama no cabe aquí; esto es lo que muestra");
+                    out.extend(wrap(vec![Span::styled(notice, Style::new().fg(DIM).add_modifier(Modifier::ITALIC))], width, vec![], vec![]));
+                    for line in list {
+                        let said = line.trim_start();
+                        let indent = " ".repeat(line.len() - said.len());
+                        let first = vec![prefix.clone(), Span::raw(indent.clone())];
+                        let rest = vec![prefix.clone(), Span::raw(format!("{indent}  "))];
+                        out.extend(wrap(vec![Span::styled(said.to_owned(), Style::new().fg(CODE))], width, first, rest));
+                    }
+                }
                 Err(refusal) => {
                     out.extend(wrap(vec![Span::styled(refusal.notice(), Style::new().fg(DIM).add_modifier(Modifier::ITALIC))], width, vec![], vec![]));
                     out.extend(source.iter().flat_map(|l| hard_wrap(l, width, prefix.clone(), Style::new().fg(CODE))));
