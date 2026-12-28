@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "424b3fecdd022cf145ceb2bdb7a8fca6",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-engine-coverage/coverage/boundary-paths-cover",
+          "digest": "cd108d5442bc8f9f56fc632103f77efdcd78097af7b3c055983a603037fd590f"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-coverage/coverage/classifying-reads-no-file",
+          "digest": "4bd83afb8c5971caedb86ae5285a46a85fd3bd0c16df9f7e4786601c7113a8dd"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-coverage/coverage/ignore-pattern-outside-repository",
+          "digest": "e6df4a66af1dd433a8d743bd3999746ad8d207191e98ab6ff25999e54823e2c1"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-coverage/coverage/ignored-by-pattern",
+          "digest": "6ec23e8cc4535dc1ce8143dac207db34b541710a57e5c7cc7482b79a1e2ea0d2"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-coverage/coverage/no-ignore-key",
+          "digest": "b2dc64d88a1423674770efc5b9cb128a3026feb2bdc6c0b0e9e0a744895b1ac1"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-coverage/coverage/owned-beats-ignored",
+          "digest": "1eebfef368ebb55fb558b011a81c598b4195500f66162e0e1dc21c00c79529e8"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-coverage/coverage/owned-file-is-covered",
+          "digest": "3ccd3760888358d6f0765d5d08ac752a911838cf33e3ec473eb618980a871ac9"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-coverage/coverage/spec-folders-are-covered",
+          "digest": "ea2f321cd53bb0b43d79eb50521926b9a25c17b7d9a5ffb35cca34d3556bf2c1"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-coverage/coverage/uncovered-file",
+          "digest": "4508bc022e560cc073eae21e7afb46832fb1f67c12d31e91ddc2fdacdc301aad"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
