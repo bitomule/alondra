@@ -9,7 +9,8 @@ Feature: The map of a very large change of specs opens on every client
   shown in full. A scenario or a decision that is unchanged or only moved keeps its title, its mark,
   where it was and its state, and its spec, or the group of the decisions, says once that the rest is
   the same. A scenario that moved together with its spec leaves where it was to the spec. The lists
-  that repeat the tree are left out too.
+  that repeat the tree are left out too, and the components with what they depend on and ask of each
+  other are drawn once, in the summary.
 
   Nor does what stays the same, or a file, repeat the action that asks for a change. In the terminal
   the map holds that action once for all its elements; the iPhone and the Mac offer it on the summary,
@@ -41,6 +42,13 @@ Feature: The map of a very large change of specs opens on every client
     And the specs of a component and the scenarios of a spec are listed under it in the tree, and not again inside its node
     And the node of a spec that is unchanged or only moved does not list the decisions it rests on
     And the changed lines of a file are in the group "Files", and not again in the node of its spec
+
+  @unit
+  Scenario: A large map draws the components once, in its summary
+    Given the plan also makes each of the 20 new components depend on another of them
+    When the map of that plan is built in English
+    Then the node "Summary" holds the diagrams "Dependencies" and "Components and what they ask of each other", with the arrow of each of those 20 dependencies in both
+    And the node of a component holds neither diagram, and still says in "Depends on" the component it depends on
 
   @id:decisions-that-stay-the-same @unit
   Scenario Outline: A decision that stays the same keeps its title and where it was
