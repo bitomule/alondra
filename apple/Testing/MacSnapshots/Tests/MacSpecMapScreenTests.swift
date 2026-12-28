@@ -19,7 +19,11 @@ final class MacSpecMapScreenTests: XCTestCase {
         for url in SpecMapMac.mockups {
             if let attachment = URL(string: url).flatMap(StoredImage.attachment) { _ = try await Self.files.fetch(attachment) }
         }
-        _ = await MermaidRenderCache.shared.rendering(.init(source: SpecMapMac.diagram, size: 14))
+        await draw(try SpecMapMac.diagrams())
+    }
+
+    private func draw(_ diagrams: Set<String>) async {
+        for diagram in diagrams { _ = await MermaidRenderCache.shared.rendering(.init(source: diagram, size: 14)) }
     }
 
     override func tearDown() async throws { window?.close(); window = nil }
@@ -352,8 +356,8 @@ final class MacSpecMapScreenTests: XCTestCase {
         let environment = ProcessInfo.processInfo.environment
         guard environment["CARD_GALLERY"] == "1" else { throw XCTSkip("writes the gallery: CARD_GALLERY=1") }
         let outputs = try XCTUnwrap(environment["TEST_UNDECLARED_OUTPUTS_DIR"])
+        await draw(try SpecMapMac.diagrams(invented: true))
         for (code, spanish) in [("en", false), ("es", true)] {
-            _ = await MermaidRenderCache.shared.rendering(.init(source: SpecMapGallery.diagram(spanish: spanish), size: 14))
             for (index, scene) in SpecMapGallery.scenes.enumerated() {
                 let store = try gallery(scene, spanish: spanish)
                 let size = scene.showsList ? CGSize(width: 520, height: 620) : CGSize(width: 1100, height: scene.macHeight)

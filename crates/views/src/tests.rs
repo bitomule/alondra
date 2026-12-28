@@ -49,6 +49,8 @@ mod spec_map_tests;
 mod probata_map_tests;
 #[path = "large_map_tests.rs"]
 mod large_map_tests;
+#[path = "probata_diagrams_tests.rs"]
+mod probata_diagrams_tests;
 #[path = "spec_requests_tests.rs"]
 mod spec_requests_tests;
 #[path = "usage_hold_tests.rs"]

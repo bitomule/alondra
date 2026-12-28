@@ -4,7 +4,7 @@
 use crate::git_run::{failure, run_git};
 use crate::spec_worktree::{Commit, GitSpecWorktrees};
 use alondra_domain_model::specs::{self, engine, Files, SpecContent, SpecFiles};
-use alondra_domain_model::ProbataFile;
+use alondra_domain_model::{ProbataFile, ProbataImpact, ReopenedCheck, ReopenedJudgment};
 use alondra_engine_ports::probata_reading::{ProbataChanges, ProbataCheck, ProbataKind, ProbataMapAsk, ProbataMapRead, ProbataOver, ProbataProblem, ProbataReading, ProbataRule, ProbataState, ProbataUnread};
 use alondra_engine_ports::spec_worktrees::{PersonJudgment, SpecWorktrees};
 use alondra_spec_cli::changed_files::{files_of, marks, uncovered};
@@ -535,6 +535,9 @@ fn named_from(value: &mut Value, root: &str) {
     }
 }
 
+/// The views of a touched component a map keeps.
+const MAPPED_VIEWS: [&str; 3] = ["rule", "decision", "state-machine"];
+
 /// The most diagrams and mockups a map keeps.
 const MAP_ASSETS: usize = 64;
 
@@ -561,38 +564,67 @@ pub(crate) fn map(root: &Path, ask: &ProbataMapAsk) -> Result<ProbataMapRead, St
     let base = Source::Commit(&ask.base);
     let (sources, unread) = probata::sources(&Source::Proposed { base: &base, files: &base_over }, &folder)?;
     let baseline = probata::changes::Baseline::from_read(&ask.base, &sources, &unread);
-    let mut views = probata::view::views_against(&workspace.model, None, Some(&baseline), None);
+    let context = match ask.states {
+        true => Some(verify::context_with_ledger(&workspace.model, root)?),
+        false => verify::context(&workspace.model, root).ok(),
+    };
+    let mut views = probata::view::views_against(&workspace.model, None, Some(&baseline), context.as_ref());
+    let impact = impact_of(&mut views, context.is_some());
     let files = changed_files(root, ask, &specs)?;
     let touched = touched_components(&views, &files, &specs);
     let of_touched = |value: &Value| value["component"].as_str().is_some_and(|component| touched.contains(component));
     let rest = untouched_components(&views, &touched);
+    let links = linked_components(&views, &touched);
     if let Some(found) = views["views"].as_array_mut() {
-        found.retain(|view| (view["view"] == "rule" || view["view"] == "decision") && of_touched(view));
+        found.retain(|view| MAPPED_VIEWS.iter().any(|kind| view["view"] == *kind) && of_touched(view));
     }
     if let Some(components) = views["components"].as_array_mut() {
         components.retain(|component| component["id"].as_str().is_some_and(|id| touched.contains(id)));
     }
-    let graph = if ask.states {
-        let context = verify::context_with_ledger(&workspace.model, root)?;
+    let (graph, events) = if let Some(context) = context.filter(|_| ask.states) {
         context.memoize_hashes();
         let mut graph = probata::graph::graph(&workspace.model, Some(&context), Some(&baseline))?;
-        let mut rules: Vec<Value> = graph["rules"].as_array_mut().map(std::mem::take).unwrap_or_default();
-        rules.retain(of_touched);
+        let mut of_graph = |key: &str| {
+            let mut found: Vec<Value> = graph[key].as_array_mut().map(std::mem::take).unwrap_or_default();
+            found.retain(of_touched);
+            found
+        };
+        let (rules, events) = (of_graph("rules"), of_graph("events"));
         at_commit(root, &ask.head).map_err(|unread| unread.to_string())?;
-        rules
+        (rules, events)
     } else {
-        vec![]
+        (vec![], vec![])
     };
     let assets = assets_of(root, ask, &views, &files)?;
     let folder = format!("{}/", root.display());
     named_from(&mut views, &folder);
-    let mut graph = Value::Array(graph);
-    named_from(&mut graph, &folder);
-    let graph = match graph {
-        Value::Array(rules) => rules,
-        _ => vec![],
+    let named = |mut found: Vec<Value>| {
+        found.iter_mut().for_each(|value| named_from(value, &folder));
+        found
     };
-    Ok(ProbataMapRead { views, graph, assets, files, rest })
+    Ok(ProbataMapRead { views, graph: named(graph), events: named(events), links: named(links), impact: Some(impact), assets, files, rest })
+}
+
+/// Takes out of `views` what Probata says the change opens again, each judgment with the title of
+/// its rule: the map keeps only the rules of the components it touches, and a decision or a method
+/// opens judgments in others.
+fn impact_of(views: &mut Value, read: bool) -> ProbataImpact {
+    let reopens = views["against"]["reopens"].take();
+    if !read {
+        return ProbataImpact::Unread;
+    }
+    let titles: BTreeMap<&str, &str> = views["views"].as_array().into_iter().flatten().filter(|view| view["view"] == "rule")
+        .filter_map(|rule| Some((rule["ref"].as_str()?, rule["title"].as_str()?))).collect();
+    let title = |reference: &str| titles.get(reference).copied().unwrap_or(reference).to_owned();
+    let judgments = reopens["judgements"].as_array().into_iter().flatten().filter_map(|judgment| {
+        let reference = judgment["ref"].as_str()?;
+        let asked = match judgment["method"].as_str() {
+            Some(method) => ReopenedCheck::Method { method: method.to_owned(), by_person: judgment["by"] == "person", on: judgment["on"].as_str().map(title) },
+            None => ReopenedCheck::Composition,
+        };
+        Some(ReopenedJudgment { reference: reference.to_owned(), title: title(reference), asked })
+    }).collect();
+    ProbataImpact::Reopens { tests: texts(&reopens["tests"]), judgments }
 }
 
 /// What `over` or else the commit `read` holds of `path`.
@@ -641,10 +673,26 @@ fn untouched_components(views: &Value, touched: &BTreeSet<String>) -> Vec<RestCo
     rest
 }
 
+/// The untouched components a touched one is linked to: by a dependency, now or before the change,
+/// or by a boundary one of them provides and the other consumes.
+fn linked_components(views: &Value, touched: &BTreeSet<String>) -> Vec<Value> {
+    let components: Vec<&Value> = views["components"].as_array().into_iter().flatten().collect();
+    let reaches = |component: &Value| -> BTreeSet<String> {
+        let consumers = component["boundaries"].as_array().into_iter().flatten()
+            .flat_map(|boundary| boundary["consumers"].as_array().into_iter().flatten())
+            .filter_map(|consumer| consumer["component"].as_str().map(str::to_owned));
+        [&component["depends"], &component["was"]["depends"]].into_iter().flat_map(texts).chain(consumers).collect()
+    };
+    let (of_touched, others): (Vec<&Value>, Vec<&Value>) = components.into_iter().partition(|component| component["id"].as_str().is_some_and(|id| touched.contains(id)));
+    let reached: BTreeSet<String> = of_touched.into_iter().flat_map(reaches).collect();
+    others.into_iter().filter(|component| component["id"].as_str().is_some_and(|id| reached.contains(id)) || !reaches(component).is_disjoint(touched)).cloned().collect()
+}
+
 /// The components with a rule, a decision or a mark of their own that changed, or with a changed
 /// file in their folder.
 fn touched_components(views: &Value, files: &[ProbataFile], specs: &str) -> BTreeSet<String> {
-    let changed = |value: &&Value| value["change"].as_str().is_some_and(|change| change != "unchanged");
+    let marked = |value: &Value| value["change"].as_str().is_some_and(|change| change != "unchanged");
+    let changed = |value: &&Value| marked(value) || value["edges"].as_array().is_some_and(|edges| edges.iter().any(marked));
     let listed = |key: &str| views[key].as_array().into_iter().flatten();
     let components: BTreeSet<&str> = listed("components").filter_map(|component| component["id"].as_str()).collect();
     let mut touched: BTreeSet<String> = listed("views").filter(changed).filter_map(|view| view["component"].as_str().map(str::to_owned)).collect();
