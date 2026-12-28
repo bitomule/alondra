@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "3fc33301906f27e403d91c2a375e69b9",
+      "fingerprint": "3e81170daf6b1140d607809b6b58d7de",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -149,7 +149,7 @@
         {
           "role": "implementation",
           "id": "crates/provider-claude/model/fake_claude_host.rs",
-          "digest": "3f2f6d8582b9ef02740bdffab64817b1"
+          "digest": "eedd95ce08218f991cbc217cc5a0c071"
         },
         {
           "role": "implementation",
@@ -224,9 +224,14 @@
         {
           "role": "test",
           "id": "crates/scenarios/cases/session-recovery-resumed-session-never-starts/scenario.toml",
-          "digest": "868dc94e598eb6b351fc366923487a2a"
+          "digest": "71b7028b74ef61eb29837f541dc318f7"
         }
       ]
+    },
+    {
+      "fingerprint": "3fc33301906f27e403d91c2a375e69b9",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "597fcbe42bf2e04dfabaa7a7d4847f49",
@@ -535,11 +540,6 @@
     },
     {
       "fingerprint": "a28a03642d6f65710175dec423d6dfd6",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "382ff24d6da6911b4f9274d6687ff513",
       "verdict": "met",
       "evidence": []
     }
