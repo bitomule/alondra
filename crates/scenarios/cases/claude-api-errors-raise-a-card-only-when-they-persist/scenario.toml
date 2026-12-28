@@ -1,3 +1,4 @@
+# implements: usage-hold
 name = "a response Claude Code loses mid-turn and goes on from raises no card and is not told its turn failed, even when the result still says so; a Mac without network says so only once Alondra's retry fails too, in Claude Code's words, and the task goes on when it comes back"
 max_virtual = "2h"
 
