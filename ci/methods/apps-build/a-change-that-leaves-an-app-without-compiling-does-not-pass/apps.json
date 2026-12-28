@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d7a727022b4bc10efb028cb8f54fda75",
+      "fingerprint": "07f9311b708f754ed8543d1de9c5f96b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -289,7 +289,7 @@
         {
           "role": "runner-input",
           "id": "apple/Data/Account/Sources/Presentation/LoopbackReturnListener.swift",
-          "digest": "92e387dede3ae02af24e2e5409ca3600"
+          "digest": "e152f6009eeaad7d01b4e75e586ee0c7"
         },
         {
           "role": "runner-input",
@@ -339,7 +339,7 @@
         {
           "role": "runner-input",
           "id": "apple/Data/Account/Tests/LoopbackReturnListenerTests.swift",
-          "digest": "117ebaf5b307d1a23258d137a122a8a2"
+          "digest": "157ae49359e0d76c70b7a890d13ed9b4"
         },
         {
           "role": "runner-input",
@@ -1979,7 +1979,7 @@
         {
           "role": "runner-input",
           "id": "apple/Features/Sources/McpSignIn/McpSignInClient.swift",
-          "digest": "9e26b855830cc621d82c603747a74edc"
+          "digest": "1427a01ab9ff8845a3a2a775edb991a2"
         },
         {
           "role": "runner-input",
@@ -2599,7 +2599,7 @@
         {
           "role": "runner-input",
           "id": "apple/Features/Tests/McpSignIn/McpSignInFeatureTests.swift",
-          "digest": "fee08488848340849a5cad7bba92120a"
+          "digest": "f2283368ec82192ada651c2b10fb0777"
         },
         {
           "role": "runner-input",
@@ -13687,6 +13687,11 @@
           "digest": "64b6bd630c2b5232c8ad82ac1a43b509"
         }
       ]
+    },
+    {
+      "fingerprint": "d7a727022b4bc10efb028cb8f54fda75",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "0b35c2cab912dfa463698b667a62ec46",
