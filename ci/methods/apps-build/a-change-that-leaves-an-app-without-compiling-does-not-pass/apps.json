@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9382b1d34f706e68231bb692c43b347d",
+      "fingerprint": "cef2f61209ea3b230aa6bdaaffb7d3a6",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,12 +24,12 @@
         {
           "role": "implementation",
           "id": ".gitignore",
-          "digest": "9d46057152eefe6a87f2895c6911b417"
+          "digest": "233b6e465f3c58f1371ff7874a33bfa5"
         },
         {
           "role": "implementation",
           "id": "Makefile",
-          "digest": "c57ee8c4644725b859ad949321baaff2"
+          "digest": "5462ccca0d70d16e79b1ac313fc02276"
         },
         {
           "role": "implementation",
@@ -2589,7 +2589,7 @@
         {
           "role": "runner-input",
           "id": "apple/Features/Tests/CardDetail/CardDetailFeatureTests.swift",
-          "digest": "ad11c4000a85d3ae3a7230f451ca3b87"
+          "digest": "a5c2bfdc1f472bc3318810eafb7323fd"
         },
         {
           "role": "runner-input",
@@ -2629,7 +2629,7 @@
         {
           "role": "runner-input",
           "id": "apple/Features/Tests/PRReview/PRReviewFeatureTests.swift",
-          "digest": "0bd9eee63cdc9fc880c5c447aa5affe1"
+          "digest": "16f0df4fda6c7e8318f5950556594b01"
         },
         {
           "role": "runner-input",
@@ -6804,7 +6804,7 @@
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/PRReviewSnapshotTests.swift",
-          "digest": "5d8d0a103d37488d25f282efad820b33"
+          "digest": "ca093f9b2dace0fcdfd1238393bc30da"
         },
         {
           "role": "runner-input",
@@ -9099,62 +9099,62 @@
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/PRReviewSnapshotTests/test_prReview_changesAndConflictsHeldBackSayWhy.dark.png",
-          "digest": "7464d56f44237ea5e00bfa15907119bc"
+          "digest": "8b624831461824499f62b8615ee755c3"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/PRReviewSnapshotTests/test_prReview_changesAndConflictsHeldBackSayWhy.light.png",
-          "digest": "df9622f19c900e72717663c364a6e48c"
+          "digest": "10f0853df8656edda36357ef92430576"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/PRReviewSnapshotTests/test_prReview_changesAndConflictsHeldBackSayWhy.light_es.png",
-          "digest": "427fbf1a8a8052f5e062ba1c8d0905eb"
+          "digest": "7824e189da4bd972681cf406a114c17a"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/PRReviewSnapshotTests/test_prReview_conflicts.ax3.png",
-          "digest": "1fa7ba19e84472da57dcd10c76d14895"
+          "digest": "5d9ca7de751c0fa57c28216656c36ea6"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/PRReviewSnapshotTests/test_prReview_conflicts.ax3_es.png",
-          "digest": "c4c168072ed6831a5104d60ff6effecc"
+          "digest": "5a7051a99d33c259301ad56c2f4a1a06"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/PRReviewSnapshotTests/test_prReview_conflicts.dark.png",
-          "digest": "8c709239da0760f8f421e2bf58d39b83"
+          "digest": "9eb16326e721bc919114066d6c23788f"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/PRReviewSnapshotTests/test_prReview_conflicts.dark_es.png",
-          "digest": "0fb0b9e0b4adf915e332782d5dd25c6b"
+          "digest": "30580ce3492e27f9431eb69cbb11ac35"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/PRReviewSnapshotTests/test_prReview_conflicts.light.png",
-          "digest": "95acc1eb33890111b8b08297eb3601bf"
+          "digest": "10b030fbb16fa9a07bceb3e3c7b15435"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/PRReviewSnapshotTests/test_prReview_conflicts.light_es.png",
-          "digest": "935fbe9ddc76a67a7cda672a0084d076"
+          "digest": "29095de4daa765bd93f9fe85adfa1d56"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/PRReviewSnapshotTests/test_prReview_mergeHeldBackSaysWhy.dark.png",
-          "digest": "7049c45303b25475edbb5add16b20a2e"
+          "digest": "080ce02de606459c0987a5bcdf6dd504"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/PRReviewSnapshotTests/test_prReview_mergeHeldBackSaysWhy.light.png",
-          "digest": "03f4b1591fa2c3845dd1c9d99b0eeb69"
+          "digest": "c3388281250467128e8acbd6d44e6486"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/PRReviewSnapshotTests/test_prReview_mergeHeldBackSaysWhy.light_es.png",
-          "digest": "32d6c34582d8af19ced0a5ba8979d3fe"
+          "digest": "e4c3b440940c2acfceb64472c6c26c85"
         },
         {
           "role": "runner-input",
@@ -9189,32 +9189,32 @@
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/PRReviewSnapshotTests/test_prReview_readyToMerge.ax3.png",
-          "digest": "df40c198ea2cf737587d0c0d0af48ac1"
+          "digest": "ab51eab6f60703247eaf5311999f52df"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/PRReviewSnapshotTests/test_prReview_readyToMerge.ax3_es.png",
-          "digest": "df40c198ea2cf737587d0c0d0af48ac1"
+          "digest": "ab51eab6f60703247eaf5311999f52df"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/PRReviewSnapshotTests/test_prReview_readyToMerge.dark.png",
-          "digest": "cafacf839739d027bcfac0b34ee09d05"
+          "digest": "f699f5b2adbfdf294940da924c0e3136"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/PRReviewSnapshotTests/test_prReview_readyToMerge.dark_es.png",
-          "digest": "cafacf839739d027bcfac0b34ee09d05"
+          "digest": "f699f5b2adbfdf294940da924c0e3136"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/PRReviewSnapshotTests/test_prReview_readyToMerge.light.png",
-          "digest": "8a4d7e5ce99d9eb6d662a2d4c383a765"
+          "digest": "de07481068b2f9e1bd533fb82e537207"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/PRReviewSnapshotTests/test_prReview_readyToMerge.light_es.png",
-          "digest": "8a4d7e5ce99d9eb6d662a2d4c383a765"
+          "digest": "de07481068b2f9e1bd533fb82e537207"
         },
         {
           "role": "runner-input",
@@ -9249,12 +9249,12 @@
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/PRReviewSnapshotTests/test_prReview_spanishDaemonLabels.conflicts_light_es.png",
-          "digest": "491d8d937ad978a0731a372d102fa24f"
+          "digest": "045b756f46ff057bde848f5946b14783"
         },
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/__Snapshots__/PRReviewSnapshotTests/test_prReview_spanishDaemonLabels.merge_dark_es.png",
-          "digest": "7f54f8d834b3d684fd7c86172afd1166"
+          "digest": "2b8208af0b6faa8315b77b3d25e8e0ac"
         },
         {
           "role": "runner-input",
@@ -11659,7 +11659,7 @@
         {
           "role": "runner-input",
           "id": "apple/iOS/UI/Sources/PRReview/PRActionBar.swift",
-          "digest": "308be172df8efda403e7aacf101287bc"
+          "digest": "faf4e291b123758e13c3691337568b0a"
         },
         {
           "role": "runner-input",
@@ -13259,7 +13259,7 @@
         {
           "role": "runner-input",
           "id": "fixtures/views/cards/pull-request-ios.json",
-          "digest": "c1550a7e43d4e191484fca0cb8ededc2"
+          "digest": "081195c9e1241ed08d04f57f4067cf4d"
         },
         {
           "role": "runner-input",
@@ -13687,6 +13687,11 @@
           "digest": "64b6bd630c2b5232c8ad82ac1a43b509"
         }
       ]
+    },
+    {
+      "fingerprint": "9382b1d34f706e68231bb692c43b347d",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "07f9311b708f754ed8543d1de9c5f96b",
