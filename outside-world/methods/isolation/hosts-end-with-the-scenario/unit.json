@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ff05ad6982ff1b6fd7affef52fe1d319",
+      "fingerprint": "7696fbef48105422ae94b529a2d22400",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/provider-claude/model/fake_claude_host.rs",
-          "digest": "eedd95ce08218f991cbc217cc5a0c071"
+          "digest": "3f2f6d8582b9ef02740bdffab64817b1"
         },
         {
           "role": "implementation",
@@ -54,7 +54,7 @@
         {
           "role": "implementation",
           "id": "tests/sandbox/sdk_journey.sh",
-          "digest": "275f1a1d814d7842fae3ac781c5dadab"
+          "digest": "c4066c8f3ca864f7b323e109638cd814"
         },
         {
           "role": "implementation",
@@ -74,12 +74,12 @@
         {
           "role": "implementation",
           "id": "tools/e2e-sandbox.sh",
-          "digest": "49f237f6d98d0086f62a6fd2966c2f2a"
+          "digest": "52af5b68a4567664a55e3592e0a19f24"
         },
         {
           "role": "implementation",
           "id": "tools/e2e_cards.py",
-          "digest": "f4aa6ea20cec7d4963a5e222c9a691f9"
+          "digest": "c8cf2f2e618b5919bc958b4cf1441faa"
         },
         {
           "role": "implementation",
@@ -142,6 +142,11 @@
           "digest": "662416ec58ad95c12d76f02c90c95cc2"
         },
         {
+          "role": "implementation",
+          "id": "tools/tests/test_sandbox_folders.py",
+          "digest": "909fc118b7d8d00b86cb762dbd18f62a"
+        },
+        {
           "role": "meaning",
           "id": "rule",
           "digest": "5f4e9a5ca18bce47cb4013480e3379ac"
@@ -162,6 +167,11 @@
           "digest": "6e17400895e7e16b10e5203acb22d1ac"
         }
       ]
+    },
+    {
+      "fingerprint": "ff05ad6982ff1b6fd7affef52fe1d319",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "891f362eb6f3027d38b6667d7a3f2ce7",
