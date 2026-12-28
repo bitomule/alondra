@@ -105,12 +105,11 @@ test cannot check is tagged `@judged`, or `@judged:capture` or `@judged:video`.
 ```sh
 alondra-spec validate        # what is missing: 0 clean, 1 pending, 2 unreadable
 alondra-spec run billing     # runs the suites and records the ones that pass
-alondra-spec record billing.partial/part-of-an-order --kind adequate --verdict met
-alondra-spec validate
 ```
 
-`record --kind adequate` says that someone read the test and it really checks its scenario; it is
-a judgment, not a measurement. Commit `specs/`, ledger included: the next run of `validate` reads
+What is still listed after that is a judgment, not a measurement: that someone read the test and it
+really checks its scenario. The agent that validates a task in Alondra gives it and records it with
+its tool `record_validation`; no command of the terminal does. Commit `specs/`, ledger included: the next run of `validate` reads
 it. In continuous integration run `alondra-spec validate`, which runs nothing and writes nothing,
 and fails when something that was validated has changed. `alondra-spec run <component>` runs the
 suites again where you want that proof.

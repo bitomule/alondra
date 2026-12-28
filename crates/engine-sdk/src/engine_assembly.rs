@@ -22,7 +22,6 @@ pub fn open_engine_at(home: &Path, database: &Path, files: &dyn alondra_engine_p
 pub fn observers() -> Vec<Box<dyn CommitObserver>> {
     vec![
         Box::new(alondra_daemon_engine::gate::PauseResume),
-        Box::new(alondra_engine_live::sdk_live::EndedWaits),
         Box::new(alondra_engine_sdk::task_closer::Unattended),
         Box::new(alondra_daemon_engine::allow_always::ChosenAlways),
         Box::new(alondra_engine_sdk::sdk_owner::Retakes),

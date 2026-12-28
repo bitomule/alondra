@@ -8,7 +8,6 @@ pub struct NowFact {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NowDoing {
-    Reported { what: String, progress: Option<String>, detail: Option<String>, since: String },
     Command { label: String, since: String },
     Background { label: String, code: bool, more: usize, since: String },
     Turn { since: String },
@@ -16,10 +15,6 @@ pub enum NowDoing {
 
 pub fn now_fact(node: Option<&LiveNode>, _doing: &Doing, turn_since: &str, lang: Lang) -> NowFact {
     let doing = node.and_then(|node| {
-        if let Some(wait) = &node.reported_wait {
-            return Some(NowDoing::Reported { what: wait.what.clone(), progress: wait.progress.clone(),
-                detail: wait.detail.clone(), since: clock(&wait.since).into() });
-        }
         if let Some(label) = node.tool.as_deref().and_then(safe_line) {
             return Some(NowDoing::Command {
                 label,
@@ -93,12 +88,6 @@ fn activity(label: &str, lang: Lang) -> &'static str {
 impl NowFact {
     pub fn text(&self, lang: Lang) -> String {
         match &self.doing {
-            NowDoing::Reported { what, progress, detail, since } => {
-                let mut parts = vec![tf!(lang, "Waiting for {what}", "Espera a {what}")];
-                parts.extend(progress.iter().chain(detail).cloned());
-                parts.push(tf!(lang, "since {since}", "desde las {since}"));
-                parts.join(" · ")
-            }
             NowDoing::Command { label, since } => {
                 let label = activity(label, lang);
                 tf!(lang, "{label} · since {since}", "{label} · desde las {since}")

@@ -465,7 +465,7 @@ pub enum Step {
     /// The validator of `task` ends its round without delivering, as `end_validation` does.
     EndValidation { task: String, findings: String },
     /// The node of `task` writes, for everything the spec engine lists as not validated in its
-    /// worktree, the ledger entry `alondra spec run` and `alondra spec record` would write with
+    /// worktree, the ledger entry `spec_run` and `record_validation` would write with
     /// verdict met, and commits it with `message`.
     SpecLedger { task: String, message: String },
     /// The node of `task` runs `alondra spec run` for every suite the spec engine lists as not

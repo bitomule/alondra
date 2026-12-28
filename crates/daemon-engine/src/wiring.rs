@@ -57,7 +57,6 @@ pub fn open_on(home: &Path, database: &Path, files: &dyn JournalFiles) -> Result
 pub fn open_engine_at(home: &Path, database: &Path, files: &dyn JournalFiles) -> Result<DomainRuntime> {
     let runtime = DomainRuntime::open_observed(home, database, files, Some(held_cards()), vec![
         Box::new(crate::gate::PauseResume),
-        Box::new(alondra_engine_live::sdk_live::EndedWaits),
         Box::new(crate::allow_always::ChosenAlways),
     ])?;
     wire(runtime.ports());

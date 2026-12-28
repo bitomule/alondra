@@ -52,7 +52,6 @@ struct Turn {
     driver: Driver,
     client: Arc<crate::client_routes::Client>,
     runtime: tokio::runtime::Runtime,
-    sampled: std::cell::RefCell<Option<crate::views::feed::Sample>>,
 }
 
 impl Turn {
@@ -61,7 +60,7 @@ impl Turn {
         slice.domain.enable_sdk(slice.backend.clone());
         let driver = slice.launch_working();
         let client = crate::client_routes::Client::open(slice.domain.clone(), &slice._home, Default::default());
-        Self { slice, driver, client, runtime: tokio::runtime::Runtime::new().unwrap(), sampled: Default::default() }
+        Self { slice, driver, client, runtime: tokio::runtime::Runtime::new().unwrap() }
     }
 
     fn agent(&self) -> String {
@@ -70,15 +69,6 @@ impl Turn {
 
     fn observe(&self, message: &Value, at: Millis) {
         self.slice.domain.reports().apply_sdk(&self.agent(), message, at);
-    }
-
-    /// `alondra report-wait` writes the file; the live sampler is what notices it.
-    fn report_wait(&self, wait: &Value) {
-        let lifecycle = Slice::lifecycle(&*self.slice.domain);
-        let path = self.slice.backend.state_root.join(lifecycle.execution().unwrap().instance().as_str()).join("wait.json");
-        std::fs::write(path, serde_json::to_vec(wait).unwrap()).unwrap();
-        let read = self.slice.domain.read();
-        self.runtime.block_on(crate::views::feed::sample_live(&self.client, &read, &mut self.sampled.borrow_mut()));
     }
 
     fn render(&self, key: &str, client: Client, lang: Lang, transport: Transport) -> Seen {
@@ -139,7 +129,7 @@ fn background(tasks: Value) -> Value {
 }
 
 /// Eight minutes of an open turn, one event every twenty seconds: what it says, the commands it
-/// runs, its background work and its wait report.
+/// runs and its background work.
 fn normal_turn() -> Vec<(Millis, Value)> {
     let start: Millis = 1_794_300_000_000;
     let events = vec![
@@ -152,7 +142,6 @@ fn normal_turn() -> Vec<(Millis, Value)> {
         ends("t3"),
         says("The build runs in the background. Meanwhile I write the test."),
         runs("t4", "git diff --stat"), ends("t4"),
-        json!({"type": "wait"}),
         says("The test fails without the fix."),
         runs("t5", "git apply fix.patch"), ends("t5"),
         background(json!([])),
@@ -165,14 +154,6 @@ fn normal_turn() -> Vec<(Millis, Value)> {
     events.into_iter().enumerate().map(|(index, event)| (start + 20_000 * index as Millis, event)).collect()
 }
 
-fn play(turn: &Turn, at: Millis, event: &Value) {
-    if event["type"] == "wait" {
-        turn.report_wait(&json!({"what": "the review", "progress": "1 of 2", "detail": "Waiting for the bot", "since_ms": at}));
-    } else {
-        turn.observe(event, at);
-    }
-}
-
 #[test]
 fn an_open_turn_moves_its_task_detail_and_never_the_task_list() {
     super::wired();
@@ -182,14 +163,14 @@ fn an_open_turn_moves_its_task_detail_and_never_the_task_list() {
     let mut details = std::collections::BTreeSet::from([first[&("ios/en/Loopback".to_owned(), detail())].version.clone()]);
     let mut previous = first.clone();
     for (at, event) in normal_turn() {
-        play(&turn, at, &event);
+        turn.observe(&event, at);
         let now = turn.every_view();
         for ((client, key), seen) in &now {
             if *key == detail() { continue; }
             assert_eq!(seen, &first[&(client.clone(), key.clone())], "{client} {key} changed after {event}");
         }
         let detail_now = &now[&("ios/en/Loopback".to_owned(), detail())];
-        if event["type"] == "assistant" || event["type"] == "wait" {
+        if event["type"] == "assistant" {
             assert_ne!(detail_now, &previous[&("ios/en/Loopback".to_owned(), detail())], "the task's detail shows {event}");
         }
         details.insert(detail_now.version.clone());

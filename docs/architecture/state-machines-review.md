@@ -21,7 +21,7 @@ cannot make.
 4. Update the section, its `state-machine` block and the `state-files` and `timers` blocks so they
    say what the code now does. A finding the change introduces is fixed in the same change, never
    recorded as a new finding to fix later.
-5. Record the judgment with `alondra spec record`: the machines you reviewed, the answer to each question
+5. Record the judgment (an agent Alondra runs with `record_validation`, anyone else with `probata judge`): the machines you reviewed, the answer to each question
    with its file and symbol, and the parts of the inventory you changed (or why none changed).
 
 ## Questions

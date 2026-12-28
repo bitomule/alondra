@@ -67,7 +67,7 @@ that changes something (opening a link never counts). A card that breaks it is r
 ## Never deploy
 
 Never install, restart or replace the Alondra daemon or CLI on the user's machine: no `make
-install`, `brew`, `launchctl`, `alondra doctor --fix` or `alondra update`. Test with the e2e sandbox
+install`, `brew`, `launchctl`, nor anything else that updates or repairs it. Test with the e2e sandbox
 (`make e2e-sandbox`). Deployment is the coordinator's job.
 
 ## Never load the machine
@@ -607,7 +607,7 @@ card) is a delivery guarantee Alondra handles; this section is about their conte
   branch in `branch`) when you call `register_pr`; Alondra checks it and records it as your task's,
   and removes it when the task closes. A PR you already registered is registered again the same
   way. Without one the delivery is refused with `pr_repository_unreadable`. When that commit turns specs on, its suites
-  must have passed there (`alondra spec run` in that worktree, the ledger committed and pushed);
+  must have passed there (`spec_run` with that `worktree`, the ledger committed and pushed);
   otherwise nothing more is asked of it.
 - Keep the work on one PR. A second one is for what the same result needs elsewhere, such as the
   same fix in another repository. Work that stands on its own is another task, which you ask the
@@ -712,8 +712,8 @@ take it out of your task's dependencies, naming the fact that proves it.
 After your PR merged, use `post_merge_work` with `waits_for` for work after that merge instead.
 
 The only waits Alondra keeps are `wait_for_tasks`, `post_merge_work` with `waits_for`, and the
-dependencies the orchestrator sets. A text never holds or ends one: `alondra report-wait`, or a
-message saying you wait, only shows what you do. However the wait ends, Alondra tells you in the
+dependencies the orchestrator sets. A text never holds or ends one: a message
+saying you wait only shows what you do. However the wait ends, Alondra tells you in the
 same step: the task done (with its result and merged pull request), cancelled (Alondra takes it out
 of what your task waits for and says why it was cancelled and whether its pull request merged; go
 on without it or ask the orchestrator for what replaces it), continued by another task (your wait
@@ -799,10 +799,10 @@ same worktree and PR. Your mission says your role when it has one:
   several open in its repository: each has its own worktree and round) and end your turn; a delivery is refused with `validation_required` while something is listed. When
   the validator sends the work back, your context says what failed: fix it and call
   `ready_for_validation` again.
-  Before every `ready_for_validation`, run `alondra spec run` without a component on the commit you
-  hand over, once, handed to Alondra with `run_command`: it runs every suite not validated (skipping the validated ones), and a command several suites share only once. Never run a list of components by hand before it. Commit
+  Before every `ready_for_validation`, call `spec_run` without a component on the commit you
+  hand over, once: it runs every suite not validated (skipping the validated ones), and a command several suites share only once. Never run a list of components by hand before it. Commit
   the ledger entries it writes; in a project whose specs Probata reads there is nothing to commit,
-  since the command keeps its results in `refs/probata/ledger` and shares them with origin itself.
+  since `spec_run` keeps its results in `refs/probata/ledger` and shares them with origin itself.
   `ready_for_validation` is refused with `suites_not_passed` while a suite holds no pass on that
   commit, and a suite that fails writes no entry. When a scenario clashes with a rule of the
   repository (a test that may not start a program, a layer it may not reach), or a validator found
@@ -832,7 +832,7 @@ validate your own work against them with the `spec-validation` skill (`ready_for
 comes back to you, and a change the approved specs need goes through `request_spec_change`, which
 you then draft yourself with `propose_amendment`. Approved specs or not, what your change leaves not
 validated elsewhere (a judgment or a test that reads a file you changed) is validated the same way:
-when `alondra spec validate` lists anything on your commit, run `alondra spec run` and commit the
+when `spec_validate` lists anything on your commit, call `spec_run` and commit the
 ledger entries it writes (in a project whose specs Probata reads it shares its results with `origin`
 and there is nothing to commit), call `ready_for_validation` and record what it lists before your
 first delivery.
@@ -857,8 +857,8 @@ small the step. Your context is not capped; spend it on fewer steps:
 - Broad exploration (finding how something works across many files, tracing a flow, surveying a
   subsystem) goes to a subagent with its own small context; it returns only the conclusion and the
   exact files and lines you need.
-- Long commands (builds, test suites, `alondra spec run`, installs) go to Alondra with
-  `run_command`: up to 4 at once, each a program and its arguments, run in your task's worktree.
+- Long commands (builds, test suites, installs) go to Alondra with
+  `run_command`, and the pending tests of the specs with `spec_run`: up to 4 at once, each a program and its arguments, run in your task's worktree.
   End your turn right after the call. Alondra wakes you once, when the last one ends, with each
   exit code, how long it ran, the end of its output and the path of its whole output: read that
   file only if the end is not enough. Never wait for a command yourself: no `sleep`, `until`

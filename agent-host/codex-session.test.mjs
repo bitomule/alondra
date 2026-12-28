@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, watch, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, watch, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -12,7 +12,7 @@ import { InputNotOffered } from './host-session.js';
 import { failedAdoptedHost } from './codex-host-failure.mjs';
 import { codexVetoCases } from './codex-veto-cases.mjs';
 import { NODE_VETO_HOOK_ARGUMENT } from './codex-veto.js';
-import { WALK_REFUSAL } from './node-veto.js';
+import { INSTALLED_PROGRAM_REFUSAL, WALK_REFUSAL } from './node-veto.js';
 import './edit-notice-codex-cases.mjs';
 
 function fixture(t, options = {}) {
@@ -56,15 +56,6 @@ function fixture(t, options = {}) {
   return { session, home, config, accountFile, events, next, messages: () => readFileSync(transcript, 'utf8').trim().split('\n').map(JSON.parse) };
 }
 const method = (name) => (event) => event.type === 'sdk' && event.payload.method === name;
-
-test('a Codex node inherits its own host wait report path', async (t) => {
-  const root = mkdtempSync(join(tmpdir(), 'wait-report-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const capture = join(root, 'path');
-  const f = fixture(t, { env: { ALONDRA_FAKE_WAIT_CAPTURE: capture, ALONDRA_WAIT_FILE: '/unrelated/wait.json' } });
-  await f.session.ready;
-  assert.equal(readFileSync(capture, 'utf8'), join(f.config.stateDirectory, 'wait.json'));
-});
 
 test('an adopted persistent Codex host ends its native command group and retains exit evidence', failedAdoptedHost);
 
@@ -679,6 +670,22 @@ test('a Codex worker receives the veto\'s denial before its tool runs', async (t
   const denied = f.events.filter(method('hook/completed')).map((event) => event.payload.params.run);
   assert(denied.some((run) => run.status === 'blocked' && run.entries[0].text === WALK_REFUSAL), 'the session reads the refusal of `find ~ -name x`');
   assert.equal(f.messages().find((message) => message.method === 'thread/start').params.config['features.hooks'], true, 'the veto runs even when the profile turns hooks off');
+});
+
+// spec: node-veto/hook/an-agent-of-any-host-that-runs-the-installed-program-writes-nothing [unit]
+test('a Codex worker that runs the installed program writes nothing', async (t) => {
+  const programs = mkdtempSync(join(tmpdir(), 'codex-programs-'));
+  t.after(() => rmSync(programs, { recursive: true, force: true }));
+  const results = join(programs, 'hook-results.json');
+  for (const program of ['alondra', 'other']) writeFileSync(join(programs, program), join(programs, `${program}-ran`));
+  const toolCalls = ['alondra spec run', 'other spec run'].map((command) => ({ tool_name: 'Bash', tool_input: { command }, runs: true }));
+  const f = fixture(t, { account: { turnMode: 'tool_calls', toolCalls, hookResults: results }, env: { PATH: `${programs}:/usr/bin:/bin` },
+    config: { worker: { model: 'fixture-model', plugins: [], settings: { codex: { mcp_servers: vetoMcp } } }, nodeVeto } });
+  f.session.offer('00000000-0000-4000-8000-000000000003', 'Run the pending tests');
+  await f.next(method('turn/completed'));
+  assert.deepEqual(JSON.parse(readFileSync(results, 'utf8')).map(({ blocked }) => blocked), [INSTALLED_PROGRAM_REFUSAL, null]);
+  assert.equal(existsSync(join(programs, 'alondra-ran')), false, 'the installed program did not run');
+  assert.equal(existsSync(join(programs, 'other-ran')), true, 'a program that is not refused runs');
 });
 
 test('the orchestrator and a worker without a veto command start without the hook', async (t) => {

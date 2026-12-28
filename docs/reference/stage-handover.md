@@ -46,7 +46,7 @@ account of the work. It starts from the worktree at that commit, the approved sp
 instructions for validating and recording. It gets neither the plan, the task's record, the
 conversation of any agent nor what an earlier validator said, and `task_context` is refused to it.
 
-The checks to validate go by name, up to 100 with the judgments first, and `alondra spec validate`
-lists the rest. So what it starts from does not grow with the rounds. The same holds when its
+The checks to validate go by name, up to 100 with the judgments first, and `spec_validate`
+lists the rest, one component at a time. So what it starts from does not grow with the rounds. The same holds when its
 session starts again in the middle of a round: it goes on from what it recorded. When it delivers,
 `present_result` names the points of the approved plan that need evidence.

@@ -89,7 +89,7 @@ The passes that can be avoided come from the same few habits, each with its rule
 | A second copy of a command after the first was killed while still queued, or started while it waits | One copy at a time, handed to Alondra with `run_command` (outside Alondra, in the background with the longest limit) |
 | Turns of `sleep`, `until`, `tail` or status checks while a command waits in the queue | `run_command`, then end the turn: Alondra wakes the node once, when the command ends |
 | `--runs_per_test`, `--nocache_test_results`, `--config=release` to "prove" a fix under load | Reproduce the load inside the test with fake clocks and injected limits |
-| `alondra spec run <component>` by hand, one after another, before handing work over | `alondra spec run` without a component, once, on the commit handed over, through `run_command`: it runs every suite not validated, the one that owns the rest of the repository last, and skips what is validated (`--force` runs it again) |
+| The specs' tests run by hand, component by component, before handing work over | One run without a component on the commit handed over (`spec_run` for an agent Alondra runs, `alondra spec run` in the terminal for a person or an agent outside Alondra): it runs every suite not validated, the one that owns the rest of the repository last, and skips what is validated |
 | Subagents building next to their session | Only the task's session runs Bazel |
 
 ## How many processes a test may run
@@ -135,7 +135,7 @@ A hard link does not help: it is the removed name, not the file, that the scan l
 ## The log of a failed test
 
 `.bazelrc` sets `--test_output=errors`: the log of every test that fails is printed in the run's
-own output, which `alondra spec run` and `run_command` keep. The `test.log` under `bazel-testlogs`
+own output, which the run of the specs and `run_command` keep. The `test.log` under `bazel-testlogs`
 is overwritten by the next run.
 
 ## Invalid cached executables

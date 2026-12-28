@@ -23,8 +23,8 @@ validate what another task already recorded. Each check is named by its rule and
 `billing/refund-what-is-left [unit]`. Nothing of the ledger is committed, so the commit that was
 validated is the one delivered. Whether a test really checks its rule is not listed: the validator
 rejects one that does not, as the next section says. A delivery is refused when GitHub does not hold
-the results yet: continuous integration reads them there. Running `alondra spec run` again repeats
-the push.
+the results yet: continuous integration reads them there. Running the pending tests again (`spec_run`
+for an agent, `alondra spec run` in the terminal) repeats the push.
 
 ## Rejecting a test
 <!-- section: task-flow.rejected-test-overview explains: task-flow.rejected-test, decision:a-validator-only-rejects-a-test -->

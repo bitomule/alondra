@@ -147,8 +147,6 @@ pub trait LiveApi: Send + Sync {
     fn contexts_cursor(&self, runtime: &dyn Runtime) -> Cursor;
     fn contexts_since(&self, runtime: &dyn Runtime, cursor: &Cursor) -> Delta<TaskId>;
     fn context_used(&self, runtime: &dyn Runtime, task: &TaskId) -> Option<Used>;
-    /// Where the Agent SDK node `instance` of `provider` reports what it waits for.
-    fn wait_file(&self, runtime: &dyn Runtime, provider: Provider, instance: &str) -> Option<PathBuf>;
 }
 
 /// The provider accounts as Settings reads and changes them. Answers are `(status, body)` as the

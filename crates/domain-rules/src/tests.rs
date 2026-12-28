@@ -1327,7 +1327,7 @@ fn a_maintenance_message_closes_without_a_card_unless_it_asked_for_an_answer() {
     exec(&mut s, user(), Command::CreateRequest { request_id: "m".into(), body: "Launch two more".into(), auto_merge: false, maintenance: true, message: false }).unwrap();
     let error = exec(&mut s, orchestrator(), info("m-info", "m")).unwrap_err();
     assert_eq!(error.code, "maintenance_request");
-    assert!(error.message.contains("--reply"), "{error}");
+    assert!(error.message.contains("only when it asks for one"), "{error}");
     let closed = exec(&mut s, orchestrator(), Command::CloseRequest { covered_by: vec![], outcome: Some(CloseOutcome::Answered), request_id: "m".into(), answer: Some("Launched".into()),
         withdrawn: false, title: Some("Two more nodes".into()), headline: None, folded_into: None }).unwrap();
     assert_eq!(cards(&s), 0);

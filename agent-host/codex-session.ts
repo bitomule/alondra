@@ -164,7 +164,7 @@ export class CodexSession implements HostSession {
     if (config.worker && config.noticeHook) this.notice = hookCommand(config.noticeHook);
     const noticeArgs = this.notice ? NOTICE_HOOKS.flatMap(([event]) => ['-c', `hooks.${event}=[{hooks=[{type="command",command=${JSON.stringify(this.notice)},timeout=${HOOK_TIMEOUT_SECONDS}}]}]`]) : [];
     this.child = spawn(config.executable, [...accountArgs, ...vetoArgs, ...noticeArgs, 'app-server', '--listen', 'stdio://'], {
-      cwd: config.cwd, env: { ...config.env, ...(config.stateDirectory && { ALONDRA_WAIT_FILE: join(config.stateDirectory, 'wait.json') }) }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
+      cwd: config.cwd, env: config.env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
     });
     this.child.stdout.on('data', (bytes: Buffer) => this.consume(bytes));
     // Native stderr must always be drained. It is not semantic evidence and may contain credentials.
