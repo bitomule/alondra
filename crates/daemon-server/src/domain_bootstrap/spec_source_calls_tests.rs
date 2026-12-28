@@ -1,3 +1,4 @@
+// implements: spec-proposals
 //! A change of specs named by the files of the task's worktree, as the daemon takes it from a call:
 //! the sources are read once, the map is measured, and the domain keeps what was read.
 use super::*;

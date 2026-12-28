@@ -1,3 +1,4 @@
+// implements: antigravity
 import './antigravity-accounts-cases.mjs';
 import './antigravity-conformance-cases.mjs';
 import './antigravity-edit-notice-cases.mjs';

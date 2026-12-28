@@ -1,3 +1,4 @@
+// implements: antigravity
 //! A node on Antigravity through the release's Antigravity host and the fake `agy` of the host's
 //! own tests: launch, input, interrupt, force stop, adoption by a new daemon and resume after the
 //! host ended.
