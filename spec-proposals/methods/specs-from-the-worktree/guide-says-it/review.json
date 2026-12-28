@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "fb7186f75d0a65d93d05f846aa60cb87",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "code",
+          "id": "crates/daemon-server/src/domain_bootstrap/spec_source_calls_tests.rs",
+          "digest": "3a3852fa6aa539241a174f261533c755"
+        },
+        {
+          "role": "code",
+          "id": "crates/daemon-server/src/spec_checks.rs",
+          "digest": "44acd5f64b673543a7086032a0c7b3cf"
+        },
+        {
+          "role": "code",
+          "id": "crates/domain-model/src/specs.rs",
+          "digest": "81425b843333ea25e371829465e420ce"
+        },
+        {
+          "role": "code",
+          "id": "crates/engine-ports/src/spec_sources.rs",
+          "digest": "606dc212e86299e8752b23e44b745e60"
+        },
+        {
+          "role": "code",
+          "id": "plugin/skills/spec-design/SKILL.md#Designing the specs of a plan > 4. Send them with the plan",
+          "digest": "e9a07c851c235eab3f645c8c1b2bbd91"
+        },
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "0189e0b1075f50cd796fc5080e1ed557"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "dc45d555a8227e948189f148fa3648fd"
+        },
+        {
+          "role": "method",
+          "id": "review",
+          "digest": "acac82d068cfb51b3e6329a315acdc1d"
+        }
+      ]
+    }
+  ]
+}
