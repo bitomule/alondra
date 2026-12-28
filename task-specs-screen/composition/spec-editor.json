@@ -2,129 +2,129 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9ac0537dae3e745a074414680d8ef0d2",
+      "fingerprint": "fde58ab464b3cc4bc39271384e23268b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "task-specs-screen/spec-editor/a-large-project-opens",
-          "digest": "2e7711d4e31145dcfd2dbfbb5a458977af73d19181546055c68e3ed7d2958374"
+          "digest": "842d39586d2dbbcad4442608a9feb1ec4e416c3fbbe95630599c281f22249c13"
         },
         {
           "role": "child",
           "id": "task-specs-screen/spec-editor/announces-the-editor",
-          "digest": "dcf04da96f1997414cc4dbbcfecd67c947d15ce91607fe0c0eb0bb124bf9e389"
+          "digest": "3dccd94b62901a01d78b31aff0511355b990e7bd8ba6ded927ed032fdc08e8d0"
         },
         {
           "role": "child",
           "id": "task-specs-screen/spec-editor/another-probata",
-          "digest": "a588609dde9b6bbd3a6d24980c198274cdc6521ff8aca431fd838d4a1b7e8eec"
+          "digest": "25106fcf1407fb2d108fa018c549f034fc53f183f18cc95ba1f2dba8fac664f5"
         },
         {
           "role": "child",
           "id": "task-specs-screen/spec-editor/any-file",
-          "digest": "177d9611a0f0e0045a638fea8c1b0877a614f4eb1cbfbc26bad97636db98a12e"
+          "digest": "b572bd22e76395d256072f5f962b3a06c372a369f3b718654cc8c63e7ca15e7a"
         },
         {
           "role": "child",
           "id": "task-specs-screen/spec-editor/changed-in-another-terminal",
-          "digest": "c334850ab5b6d64149c58921739060103243b6ba5665e4e47c22aa94be16903b"
+          "digest": "60cd4ee01449512aaf13b51082dd02d52e8e2e7811abc42abb92bbe1518e0efc"
         },
         {
           "role": "child",
           "id": "task-specs-screen/spec-editor/colours",
-          "digest": "ff6e3a55646ae84607c0a19470767a30d9d6688183597adb1b169e4265cd833f"
+          "digest": "77db96504ca86f0af8a0ee3f2551b504fb90604254251259910dd6db69773f2a"
         },
         {
           "role": "child",
           "id": "task-specs-screen/spec-editor/completion",
-          "digest": "faa83052057a1406c04b7ff840fb31772357219de62971acdd2723f14cf271fe"
+          "digest": "b84db8e99d18e79c272ef35d33ef8daac1ca307cac5353ffed95e2bf67ba7047"
         },
         {
           "role": "child",
           "id": "task-specs-screen/spec-editor/completion-on-request",
-          "digest": "e567f621444d3e4d5381598cd9042755456facbc2b4e67dac94ae475a11afb92"
+          "digest": "30c9f665a2806cf97efa2866059954e892e7e679da9df9486bb4b875fc4d1960"
         },
         {
           "role": "child",
           "id": "task-specs-screen/spec-editor/definition",
-          "digest": "dd5280fb0d104516f62cbec5a6a4c784a77f9e90f6ea881f2ac4d72e41d46dc8"
+          "digest": "50608c908fe02ab1340358f9d6d0b605b143397906bdc0c1fdf6fceb60c6b0eb"
         },
         {
           "role": "child",
           "id": "task-specs-screen/spec-editor/explanation",
-          "digest": "95bb5df536f37094c04f34fb2c0e82b191cfbca0e00634aaf8505b304fd406ab"
+          "digest": "3188f611e15607e46a60e5af2142193fe8e5edde148a81306fb9cff253c34234"
         },
         {
           "role": "child",
           "id": "task-specs-screen/spec-editor/keys-in-the-help",
-          "digest": "dd462d27ce16dec5ca31e9e0f95219e679ab23cb97e316622b254d075893f5d3"
+          "digest": "2a96fd7a4a8ae604c7f5553b7e31b1a20d4c9492bd1378b71124a1fa23109b52"
         },
         {
           "role": "child",
           "id": "task-specs-screen/spec-editor/leaving-saves",
-          "digest": "5ab1e898592069db7e13ca278fbe706252e61eff90cf972164a88626abb80f57"
+          "digest": "2855b7b5ada57fdb0051b0ec182b35b07951aece664fce07ecfa83e3bdcdf5bb"
         },
         {
           "role": "child",
           "id": "task-specs-screen/spec-editor/narrow",
-          "digest": "e2c7a751ee4b8faaef20697d47e03df1cde288cc5bd95453e0db9722b6c3d6cb"
+          "digest": "4cd5db2361ac9f6aafd7f2dc81fad7499c5299d02ab3cfe4589f1a06e27782c8"
         },
         {
           "role": "child",
           "id": "task-specs-screen/spec-editor/no-message-per-key",
-          "digest": "af591fac29bbe1669985a70e33ac9ac0f1cefabb40a0354281af6b4971f3be4e"
+          "digest": "a88e3463e7fc62f8c76dc2404bee2cd6b66701c293c437da07a17231fc1af35b"
         },
         {
           "role": "child",
           "id": "task-specs-screen/spec-editor/nothing-changed",
-          "digest": "3f20d4696ba52b5d0846b0cca16317d13b6f9ebd6adba0d5b72b11962280c265"
+          "digest": "b303bbb64ee95cd8f976b5c6a8e4aa00b5bcd0b57f3844143948c8ce77ec1868"
         },
         {
           "role": "child",
           "id": "task-specs-screen/spec-editor/one-check-per-change",
-          "digest": "5184105c6db1288cd8494f669811adc1e664124f930d49444f8af25f24d39cf0"
+          "digest": "9366057d3770ff61f45ff9fc35a6a184915ee5cebc34504541f4baa1e0d2e98a"
         },
         {
           "role": "child",
           "id": "task-specs-screen/spec-editor/opens-the-text-of-the-task",
-          "digest": "8639473afa1090464319c88b5d1aaa8531da091a150873d990e9450c53ad902e"
+          "digest": "77d9f87b13e5846e31e8c0c16ed175ad36063bcabd65df2c110e561844bf423a"
         },
         {
           "role": "child",
           "id": "task-specs-screen/spec-editor/problems-as-you-write",
-          "digest": "c251b23583c6e668860800725e481c2e198716b17064ed5209b27ab88ae9913a"
+          "digest": "b14c742797bc9e7c8fb48c87907aba173cde5b04c624bad38db09bdcf289adcc"
         },
         {
           "role": "child",
           "id": "task-specs-screen/spec-editor/reads-well",
-          "digest": "e572a0f3caaaa2ecfc3b84e74425b5ad3bd83c9929e756aa0b3a87e5270886b7"
+          "digest": "3e1e26dfdc4205a5a7e7d01749fda8a2ef6b7c1dd947a3e99f4ce72ab475bba7"
         },
         {
           "role": "child",
           "id": "task-specs-screen/spec-editor/save-that-does-not-arrive",
-          "digest": "4ba93eec97d113bb259d0d5438eb8e32f222897fe9c36e33cb9a6f77ed60ec1a"
+          "digest": "c6e106bf3c6817fe20571781a79f02c0dbbc55b53d6d3d668e7ce202d30ec7cb"
         },
         {
           "role": "child",
           "id": "task-specs-screen/spec-editor/specs-changed-meanwhile",
-          "digest": "a27fe6169d9848eb9fcbbbf3fbcdbe95b31a55e76f3534476518488ef28177fc"
+          "digest": "cb6852f9cf454b1fa3bca4fc99e6c0dc02f6f990e3f26eedfc213503d9e55af1"
         },
         {
           "role": "child",
           "id": "task-specs-screen/spec-editor/too-large",
-          "digest": "418dd31f59534510ebf35a2612010b3bbf4ff8f46e315fe5f287543ea895d59e"
+          "digest": "748040142d19f922b340c267ba26c261ad607cf73f6e6b8a84f0a9e793c9d372"
         },
         {
           "role": "child",
           "id": "task-specs-screen/spec-editor/words-of-probata",
-          "digest": "e3ce3d6857d0f5182a3da8e03dbefa370d09c0a9ea0813ea79f2eac09c248646"
+          "digest": "fd689500692dca9db1aa1aac66a989599760e2269e229f80e9bd8e3cd7359eb5"
         },
         {
           "role": "child",
           "id": "task-specs-screen/spec-editor/writing",
-          "digest": "e643005f8c90f137b2ae6c9a7787f1117890b6aafa31a7c74dd76943d579c328"
+          "digest": "9c7551e9c1b5534ee9ec7c625f120ac7d2d0cde91fa73d4571c984f0a6e49e69"
         },
         {
           "role": "parent",
@@ -132,6 +132,11 @@
           "digest": "5345cad82e380b41c469ade95fba2bf7ae8e9b5d3c2e8d32f0213a0b4c934bad"
         }
       ]
+    },
+    {
+      "fingerprint": "9ac0537dae3e745a074414680d8ef0d2",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "4e197f45938b38f31219e6ced7ead6f0",
