@@ -9,8 +9,7 @@ or stale. A suite already recorded at its current fingerprint does not run: the 
 0 without running anything. `--suite <id>` works the same for one suite. `--force` runs every named
 suite again and records the ones that pass.
 
-A node runs `alondra spec run` without a component once, on the commit it hands over, through
-run_command. That one run covers every suite not validated, the suite of the component that owns
+An agent calls `spec_run` without a component once, on the commit it hands over. That one run covers every suite not validated, the suite of the component that owns
 the rest of the repository included, last. Naming that component or a list of components by hand
 only repeats work the run already does: each repeat is another pass through the machine's single
 Bazel queue.

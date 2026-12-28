@@ -161,6 +161,17 @@ low_opt_rust_test(
     deps = all_crate_deps(normal = True, normal_dev = True) + ["//crates/cli:cli"],
 )
 
+# What an agent reads from Alondra names its tools, never a command of the terminal.
+low_opt_rust_test(
+    name = "agent_texts_test",
+    size = "small",
+    srcs = ["tests/agent_texts.rs"],
+    data = ["//:tree"],
+    edition = "2024",
+    rustc_env = {"CARGO_MANIFEST_DIR": "crates/alondra"},
+    deps = all_crate_deps(normal = True, normal_dev = True) + ["//crates/cli:cli"],
+)
+
 low_opt_rust_test(
     name = "no_sfltool_test",
     size = "small",

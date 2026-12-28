@@ -33,7 +33,6 @@ try {
       spawn(options) {
         assert.equal(options.command, '/fixture/original-claude');
         assert.equal(options.env.HOME, home);
-        assert.equal(options.env.ALONDRA_WAIT_FILE, join(home, 'wait.json'));
         assert.equal(options.env.CLAUDE_CONFIG_DIR, undefined);
         return spawn(process.env.JS_BINARY__NODE_BINARY, [fixture, ...options.args], { cwd: options.cwd, env: options.env, signal: options.signal, stdio: ['pipe', 'pipe', 'inherit'] });
       },

@@ -2895,7 +2895,7 @@ fn recorded_on_main(kind: crate::format::MainLedger, entry: &str) -> String {
 }
 
 /// The ledger entries, met, that the spec engine owes for the files under `top`, as
-/// `alondra spec run` and `alondra spec record` write them.
+/// `spec_run` and `record_validation` write them.
 /// Which of the entries the spec engine owes a worktree are written.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Owed {
@@ -2955,7 +2955,7 @@ impl alondra_domain_model::specs::Files for WorkingTree {
     }
 }
 
-/// The committed captures a capture judgment's `@evidence` names, as `alondra spec record` takes
+/// The committed captures a capture judgment's `@evidence` names, as `record_validation` takes
 /// them.
 fn evidence_of(project: &alondra_domain_model::specs::engine::Project, tree: &dyn alondra_domain_model::specs::Files, subject: &str, kind: alondra_domain_model::specs::engine::Kind) -> Vec<alondra_domain_model::specs::engine::Evidence> {
     use alondra_domain_model::specs::engine;

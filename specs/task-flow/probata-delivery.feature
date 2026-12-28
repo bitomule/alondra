@@ -44,8 +44,8 @@ Feature: A task of a Probata project is validated and delivered
   Scenario: A test without a pass holds the round back
     Given "billing/refund-what-is-left [unit]" has no pass at its fingerprint on "c1"
     When the agent calls "ready_for_validation"
-    Then it is refused with "suites_not_passed" naming "billing/refund-what-is-left [unit]" and the command "alondra spec run"
-    And the refusal says that the results are shared by that command and that there is nothing to commit
+    Then it is refused with "suites_not_passed" naming "billing/refund-what-is-left [unit]" and the tool "spec_run"
+    And the refusal says that the results are shared by that tool and that there is nothing to commit
 
   @id:a-check-without-fingerprint @unit
   Scenario: A judgment that reads something missing holds the round back by name
@@ -113,7 +113,7 @@ Feature: A task of a Probata project is validated and delivered
   Scenario: A valid result counts whoever recorded it
     Given the branch adds the rule "Refund what is left" and its test
     And the ledger holds a pass of "billing/refund-what-is-left [unit]" and "met" for "billing/refund-what-is-left [review]", each at its fingerprint on "c1" and shared with "origin"
-    And no validator of the task recorded either of them: "alondra spec run" and "alondra spec record" wrote them outside any round
+    And no validator of the task recorded either of them: "alondra spec run" and "probata judge" wrote them outside any round
     When the agent calls "ready_for_validation"
     Then it is refused with "nothing_to_validate" and no round opens
     And when the agent presents the pull request at "c1" as its final result, the result is presented
@@ -181,7 +181,7 @@ Feature: A task of a Probata project is validated and delivered
     And the push of "refs/probata/ledger" failed, so "origin" holds none of them
     When the validator presents the pull request at "c1"
     Then it is refused with "ledger_not_shared" naming "billing/refund-what-is-left [unit]" and "billing/refund-what-is-left [review]"
-    And the refusal says to run "alondra spec run", which shares them again, and to ask the user when GitHub gives no permission
+    And the refusal says to call "spec_run", which shares them again, and to ask the user when GitHub gives no permission
 
   @id:origin-cannot-be-read @unit
   Scenario: A ledger Alondra cannot read from origin holds the delivery
@@ -212,7 +212,7 @@ Feature: A task of a Probata project is validated and delivered
 
   @id:the-skill-says-it @review
   Scenario: The validator's skill says what changes in a Probata project
-    Criteria: it says how a check is named, that "alondra spec run" runs the tests and "record_validation" writes the judgments and compositions, that adequacy is not listed, that nothing of the ledger is committed, and how a person's judgment is asked
+    Criteria: it says how a check is named, that "spec_run" runs the tests and "record_validation" writes the judgments and compositions, that adequacy is not listed, that nothing of the ledger is committed, and how a person's judgment is asked
     Given "plugin/skills/spec-validation/SKILL.md"
     When its part for a Probata project is read
-    Then it says how a check is named, that "alondra spec run" runs the tests and "record_validation" writes the judgments and compositions, that adequacy is not listed, that nothing of the ledger is committed, and how a person's judgment is asked
+    Then it says how a check is named, that "spec_run" runs the tests and "record_validation" writes the judgments and compositions, that adequacy is not listed, that nothing of the ledger is committed, and how a person's judgment is asked

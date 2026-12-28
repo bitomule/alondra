@@ -11,7 +11,7 @@ use probata::api::Validation;
 use probata::verify::JudgeArgs;
 use serde_json::{Value, json};
 
-use crate::{changed_files, CLEAN, LedgerJudgment, PENDING, RecordJudge, RecordKind, RecordVerdict, SETTINGS_PATH, SpecCmd, UNREADABLE};
+use crate::{changed_files, CLEAN, LedgerJudgment, PENDING, RecordKind, RecordVerdict, SETTINGS_PATH, SpecCmd, UNREADABLE};
 
 /// The release of Probata this build links, as `Cargo.lock` pins it.
 pub const PROBATA_VERSION: &str = "0.9.1";
@@ -22,19 +22,6 @@ pub(crate) fn run(root: &Path, settings: &Settings, command: SpecCmd, json: bool
     let (name, json) = match command {
         SpecCmd::Validate { junit: None, base, .. } => return validate(root, settings, base.as_deref(), json, out),
         SpecCmd::Run { component, suite: None, commit, .. } => return run_pending(root, settings, component.as_deref(), commit, out),
-        SpecCmd::Record { evidence, .. } if !evidence.is_empty() => {
-            writeln!(out, "evidence_from_the_rule: Probata takes the evidence of a judgment from the rule's `Evidence:` patterns; record it without --evidence")?;
-            return Ok(UNREADABLE);
-        }
-        SpecCmd::Record { subject, kind, verdict, reasoning, nearest_wrong, method, by, model, .. } => {
-            let kind = match kind {
-                RecordKind::Adequate => "adequate",
-                RecordKind::Composition => "composition",
-                RecordKind::Judged => "judgment",
-                RecordKind::Reference => return not_available("record --kind reference", json, out),
-            };
-            return Ok(record(root, settings, Judgment { subject, kind, verdict, reasoning, nearest_wrong, method, by, model }, out)?.0);
-        }
         SpecCmd::Validate { .. } => refused("validate --junit"),
         SpecCmd::Run { .. } => refused("run --suite"),
         SpecCmd::Lint { .. } => refused("lint"),
@@ -46,28 +33,6 @@ pub(crate) fn run(root: &Path, settings: &Settings, command: SpecCmd, json: bool
         SpecCmd::RegisterMergeDriver { .. } => refused("register-merge-driver"),
     };
     not_available(&name, json, out)
-}
-
-/// Writes an agent's judgment from the fields Alondra lists it with. Probata takes the evidence
-/// from the rule, and wants the method of `component/rule [method]` apart. False when no entry
-/// was written, with why in `out`.
-pub(crate) fn record_agent(root: &Path, settings: &Settings, judgment: &LedgerJudgment, out: &mut dyn Write) -> Result<bool> {
-    let LedgerJudgment { subject, kind, verdict, reasoning, nearest_wrong, .. } = judgment;
-    let (subject, method) = match subject.split_once(" [") {
-        Some((rule, method)) => (rule, Some(method.trim_end_matches(']').to_owned())),
-        None => (subject.as_str(), None),
-    };
-    let (kind, by) = match kind {
-        RecordKind::Adequate => ("adequate", None),
-        RecordKind::Composition => ("composition", None),
-        RecordKind::Judged => ("judgment", Some(RecordJudge::Agent)),
-        RecordKind::Reference => {
-            not_available("record --kind reference", false, out)?;
-            return Ok(false);
-        }
-    };
-    let judgment = Judgment { subject: subject.to_owned(), kind, verdict: *verdict, reasoning: reasoning.clone(), nearest_wrong: nearest_wrong.clone(), method, by, model: None };
-    Ok(record(root, settings, judgment, out)?.1)
 }
 
 pub(crate) fn not_available(name: &str, json: bool, out: &mut dyn Write) -> Result<i32> {
@@ -207,53 +172,54 @@ fn run_pending(root: &Path, settings: &Settings, component: Option<&str>, commit
     Ok(if verified.runs.iter().all(|run| run.passed) { CLEAN } else { PENDING })
 }
 
-/// A judgment `alondra spec record` hands to Probata.
-struct Judgment {
-    subject: String,
-    /// Probata's name of the kind: adequate, composition or judgment.
-    kind: &'static str,
-    verdict: RecordVerdict,
-    reasoning: Option<String>,
-    nearest_wrong: Option<String>,
-    method: Option<String>,
-    by: Option<RecordJudge>,
-    model: Option<String>,
-}
-
-/// The exit code of recording `judgment`, and whether the ledger got an entry.
-fn record(root: &Path, settings: &Settings, judgment: Judgment, out: &mut dyn Write) -> Result<(i32, bool)> {
+/// Writes an agent's judgment from the fields Alondra lists it with. Probata takes the evidence
+/// from the rule, and wants the method of `component/rule [method]` apart. False when no entry
+/// was written, with why in `out`.
+pub(crate) fn record(root: &Path, settings: &Settings, judgment: &LedgerJudgment, out: &mut dyn Write) -> Result<bool> {
+    let LedgerJudgment { subject, kind, verdict, reasoning, nearest_wrong, .. } = judgment;
+    let (rule, method) = match subject.split_once(" [") {
+        Some((rule, method)) => (rule, Some(method.trim_end_matches(']').to_owned())),
+        None => (subject.as_str(), None),
+    };
+    let (kind, by) = match kind {
+        RecordKind::Adequate => ("adequate", None),
+        RecordKind::Composition => ("composition", None),
+        RecordKind::Judged => ("judgment", Some("agent".to_owned())),
+        RecordKind::Reference => {
+            not_available("reference", false, out)?;
+            return Ok(false);
+        }
+    };
     let workspace = match workspace(root, settings) {
         Ok(workspace) => workspace,
-        Err(problems) => return Ok((unreadable(false, problems, out)?, false)),
+        Err(problems) => {
+            unreadable(false, problems, out)?;
+            return Ok(false);
+        }
     };
-    let Judgment { subject, kind, verdict, reasoning, nearest_wrong, method, by, model } = judgment;
-    let Some(reasoning) = reasoning else {
-        writeln!(out, "A judgment on a probata project needs its reasoning (--reasoning)")?;
-        return Ok((UNREADABLE, false));
+    let Some(reasoning) = reasoning.clone() else {
+        writeln!(out, "A judgment on a probata project needs its reasoning")?;
+        return Ok(false);
     };
     let verdict = match verdict {
         RecordVerdict::Met => "met",
         RecordVerdict::Unmet => "unmet",
     };
-    let by = by.map(|by| match by {
-        RecordJudge::Agent => "agent".to_owned(),
-        RecordJudge::Person => "person".to_owned(),
-    });
-    let args = JudgeArgs { reference: subject, kind: kind.to_owned(), verdict: verdict.to_owned(), reasoning, nearest_wrong, method, by, model, ..Default::default() };
+    let args = JudgeArgs { reference: rule.to_owned(), kind: kind.to_owned(), verdict: verdict.to_owned(), reasoning, nearest_wrong: nearest_wrong.clone(), method, by, ..Default::default() };
     match workspace.judge(root, &args) {
         Ok(judged) => match judged.recorded {
             Some(entry) => {
                 writeln!(out, "Recorded {entry}")?;
-                Ok((CLEAN, true))
+                Ok(true)
             }
             None => {
                 writeln!(out, "{} {}: checked now and not recorded; nothing waits for this judgment", judged.reference, judged.verdict)?;
-                Ok((if judged.verdict == "met" { CLEAN } else { PENDING }, false))
+                Ok(false)
             }
         },
         Err(error) => {
             writeln!(out, "{error}")?;
-            Ok((UNREADABLE, false))
+            Ok(false)
         }
     }
 }

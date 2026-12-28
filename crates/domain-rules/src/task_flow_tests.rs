@@ -2682,7 +2682,7 @@ fn a_suite_without_a_pass_on_the_commit_holds_the_round_back() {
 
     assert_eq!(refused.code, "suites_not_passed");
     assert!(refused.message.contains("\n- billing/unit"), "{}", refused.message);
-    assert!(refused.message.contains("Run `alondra spec run` on this commit"), "{}", refused.message);
+    assert!(refused.message.contains("Call spec_run without a component on this commit"), "{}", refused.message);
     let task = the(&s, "t");
     assert_eq!((task.validation.rounds.len(), task.validation.failed), (0, 0));
     assert_eq!(task.stages.handover, None, "no validator takes it");
@@ -2696,7 +2696,7 @@ fn every_suite_without_a_pass_is_named_in_one_refusal() {
     let refused = exec(&mut s, node("b"), ready_with(C1, round_items(), &[UNIT, "legacy/all-tests"])).unwrap_err();
 
     assert_eq!(refused.code, "suites_not_passed");
-    for wanted in ["\n- billing/unit", "\n- legacy/all-tests", &format!("on {C1}"), "Run `alondra spec run` on this commit", "it runs every suite not validated",
+    for wanted in ["\n- billing/unit", "\n- legacy/all-tests", &format!("on {C1}"), "Call spec_run without a component on this commit", "it runs every suite not validated",
         "a command several suites share only once", "Commit the ledger entries it writes", "A suite that fails writes no entry"] {
         assert!(refused.message.contains(wanted), "the refusal says «{wanted}»: {}", refused.message);
     }
@@ -3819,7 +3819,7 @@ fn a_round_stored_with_its_tests_pending_waits_only_for_their_pass_in_the_ledger
     must(&mut without, Actor::System, probata_reading(C1, vec![item(LEFT, ValidationKind::Check)]));
     let refused = exec(&mut without, node("c"), present_pr("result-1", C1)).unwrap_err();
     assert_eq!(refused.code, "validation_pending");
-    assert!(refused.message.contains(LEFT) && refused.message.contains("`alondra spec run`"), "{}", refused.message);
+    assert!(refused.message.contains(LEFT) && refused.message.contains("spec_run"), "{}", refused.message);
 }
 
 // spec: task-flow/probata-delivery/older-tasks-still-read [unit]

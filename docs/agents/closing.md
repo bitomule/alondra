@@ -5,7 +5,17 @@ in [`AGENTS.md`](../../AGENTS.md).
 
 ## Validation
 
-- `alondra spec validate` is the done-check of a delivery: it must list nothing on the exact
+Who you are says how you validate:
+
+| | What is left | Run the pending tests | Record a judgment |
+|---|---|---|---|
+| An agent Alondra runs | `spec_validate` | `spec_run` | `record_validation` |
+| A person, or an agent outside Alondra | `alondra spec validate` | `alondra spec run` | `probata judge` |
+
+An agent Alondra runs uses its tools and never the installed `alondra` or `alondra-spec`, which its
+host refuses. Below, "the list" is what the first column gives and "the run" the second.
+
+- The list is the done-check of a delivery: it must be empty on the exact
   commit you push, as CI sees it ("Specs" below). It also lists every changed file no spec covers, as the delivery,
   CI and a release do: passing Bazel tests do not stand in for a spec. Whoever touches a file without one
   adds it in the same pull request: a comment that names the component that answers for it
@@ -15,13 +25,13 @@ in [`AGENTS.md`](../../AGENTS.md).
   file, never an exclusion. Iterate with `bazelisk test <target>`, then record once when the change is done. Commit
   any `MODULE.bazel.lock` change with the code.
 - The results are not files of a branch: Probata keeps them in the git ref `refs/probata/ledger`, which
-  `alondra spec run` and `alondra spec record` write and share with `origin`. There is nothing of them to
-  commit and no conflict to resolve. When they did not reach `origin`, run `alondra spec run` again.
-- `alondra spec run` runs the Bazel test targets whose fingerprint changed, and Bazel serves unchanged tests
+  the run and each recorded judgment write and share with `origin`. There is nothing of them to
+  commit and no conflict to resolve. When they did not reach `origin`, do the run again.
+- The run covers the Bazel test targets whose fingerprint changed, and Bazel serves unchanged tests
   from its own test cache: after a `bazelisk test` of the same tree it finishes without rerunning. Never pass
   `--test_filter` or tag/size filters to a run you mean to record.
-- One full validation per delivery: iterate on the targets of the crates you change, then run
-  `alondra spec run` (no component) once, right before delivering. Only a later code change reopens it;
+- One full validation per delivery: iterate on the targets of the crates you change, then do
+  the run (no component) once, right before delivering. Only a later code change reopens it;
   a prose or comment edit does not.
 - Rebase only when it is needed: the delivery comes back for a conflict, or once right before that
   full validation. Never on every move of `main`. After a rebase, `bazelisk build` the crates you
@@ -31,14 +41,13 @@ in [`AGENTS.md`](../../AGENTS.md).
 ## Specs
 <!-- implements: spec-cli/run-component/guides-run-pending-once -->
 
-- `alondra spec validate` lists what is not validated and runs nothing. After changing a component
-  with specs, its tests or its feature files: `alondra spec run` records the suites not validated,
-  and a session that did not write the change judges what `validate` still lists (that each test
-  checks its scenario, that a reference section is still true) and records each verdict with
-  `alondra spec record`.
-- An implementer passes the suites before asking for validation: `alondra spec run` without a
+- The list runs nothing. After changing a component with specs, its tests or its feature files, the
+  run records the suites not validated, and a session that did not write the change judges what is
+  still listed (that each test
+  checks its scenario, that a reference section is still true) and records each verdict.
+- An implementer passes the suites before asking for validation: the run without a
   component, once, on the commit it hands over (never a list of components by
-  hand; a suite already validated is skipped, `--force` runs it again); `ready_for_validation` is refused with
+  hand; a suite already validated is skipped); `ready_for_validation` is refused with
   `suites_not_passed` otherwise. When a scenario clashes with a rule of this repository (a test that may not start a
   program, a layer it may not reach), or failed in two rounds, it asks for a change of specs with
   `request_spec_change` or asks the user, instead of trying another way.

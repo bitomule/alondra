@@ -6,12 +6,12 @@ What keeps a round of validation from being spent on something the implementer c
 <!-- section: task-flow.suites-before-validation-overview explains: task-flow.suites-before-validation, decision:suites-pass-before-validation -->
 
 A validator is a new agent that runs every suite and judges every scenario, so a round costs
-more than running the suites. Before asking for validation, the implementer runs "alondra spec
-run" without a component on the commit it hands over, which runs every suite not validated and a
+more than running the suites. Before asking for validation, the implementer calls "spec_run"
+without a component on the commit it hands over, which runs every suite not validated and a
 command several suites share only once, and commits the entries it writes. A run that fails writes
 nothing. Alondra reads the commit: if a suite has no pass at its current fingerprint (it failed, it
 was not run, or a file of it changed after the run), "ready_for_validation" is refused with
-"suites_not_passed", naming every such suite and the one command, "alondra spec run", that runs
+"suites_not_passed", naming every such suite and the one tool, "spec_run", that runs
 them. Alondra never runs a suite itself. A suite whose pass holds at its fingerprint is valid and
 is not listed again: the validator judges the judgments the spec engine still lists.
 

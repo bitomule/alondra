@@ -16,3 +16,15 @@ Feature: alondra-spec and alondra spec are the same commands
       | every suite and judgment is recorded as valid                    | 0    |
       | the suite "billing/unit" is not recorded                         | 1    |
       | "specs/billing/boundary.toml" has a key the engine does not know | 2    |
+
+  @unit
+  Scenario Outline: Neither program records a judgment
+    Given a repository with specs and a judgment left to validate
+    When "<program> record billing.refunds/full --kind adequate --verdict met" runs in it
+    Then it ends with 2 saying that the command "record" is unknown
+    And the ledger is as it was
+
+    Examples:
+      | program      |
+      | alondra spec |
+      | alondra-spec |

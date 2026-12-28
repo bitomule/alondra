@@ -451,8 +451,8 @@ fn ready_with_probata(commit: &str, found: &ProbataReading) -> Result<(), Domain
     let left = found.not_passed();
     if !left.is_empty() {
         return Err(DomainError::new("suites_not_passed", format!(
-            "No round of validation opened: these tests hold no pass at their current fingerprint on {commit}. Run `alondra spec run` on this commit and call ready_for_validation again: \
-             the command shares the results, so there is nothing to commit. A test that fails has no pass, and a file it rests on that changed after its run leaves it stale.\n{}",
+            "No round of validation opened: these tests hold no pass at their current fingerprint on {commit}. Call spec_run on this commit and then ready_for_validation again: \
+             spec_run shares the results, so there is nothing to commit. A test that fails has no pass, and a file it rests on that changed after its run leaves it stale.\n{}",
             left.iter().map(|check| format!("- {check}")).collect::<Vec<_>>().join("\n"))));
     }
     Ok(())
@@ -463,8 +463,8 @@ fn named_root(port: &dyn SpecWorktrees, state: &DomainState, task: &Task, own: &
     let named = format!("{}#{}", pr.repository, pr.number);
     if !spec_reading::of_own_repository(port, own, pr) {
         return Err(DomainError::new("pr_of_other_repository", format!(
-            "No round of validation opened: {named} is of another repository than this task's, and a round validates the task's own. In the task's worktree of {}, \
-             run `alondra spec run` and write each judgment with `alondra spec record`: the delivery reads them there.", pr.repository)));
+            "No round of validation opened: {named} is of another repository than this task's, and a round validates the task's own. Call spec_run with `worktree` set to the task's worktree of {}, \
+             and write each judgment there with `probata judge`: the delivery reads them there.", pr.repository)));
     }
     spec_reading::worktree_of_pr(port, state, &task.id, own, pr).ok_or_else(|| DomainError::new("commit_not_checked_out", format!(
         "No round of validation opened: no worktree of this task has the branch of {named} checked out{}. Add one with `git worktree add <path> <its branch>`, register {named} again \
@@ -3390,7 +3390,7 @@ mod tests {
         fn a_test_without_a_pass_holds_the_round_back() {
             let refused = refused_ready(of(vec![left(ProbataState::Pending), review(ProbataState::Pending)]));
 
-            assert_refused(Err(refused), "suites_not_passed", &[LEFT, "`alondra spec run`", "shares the results", "nothing to commit"]);
+            assert_refused(Err(refused), "suites_not_passed", &[LEFT, "spec_run", "shares the results", "nothing to commit"]);
         }
 
         // spec: task-flow/probata-delivery/a-check-without-fingerprint [unit]
@@ -3634,7 +3634,7 @@ mod tests {
             found.checks.iter_mut().for_each(|check| check.shared = Some(false));
             let (repo, c1) = at_c1(found);
 
-            assert_refused(deliver(&repo, round_at(&c1, &all_valid(), &[]), &c1), "ledger_not_shared", &[LEFT, REVIEW, "`alondra spec run`", "shares them again", "ask the user"]);
+            assert_refused(deliver(&repo, round_at(&c1, &all_valid(), &[]), &c1), "ledger_not_shared", &[LEFT, REVIEW, "spec_run", "shares them again", "ask the user"]);
         }
 
         /// A task without stages, validating its own work, presents the head the merge queue made of its

@@ -27,16 +27,16 @@ Feature: An exempt file says nothing
       | billing   | tests/legacy_test.rs  | // spec: billing/refund-what-is-left [unit]      |
 
   @id:run-and-record-refuse-too @unit
-  Scenario Outline: A command that writes the ledger refuses it too
+  Scenario Outline: What writes the ledger refuses it too
     Given the component "shipping" exempts "src/billing/legacy.rs", which carries "// implements: billing/refund-what-is-left"
-    When "alondra spec <command>" runs there
-    Then it ends with 2 with the problem "exempt_mark" for "src/billing/legacy.rs"
+    When <writer> there
+    Then it answers with the problem "exempt_mark" for "src/billing/legacy.rs"
     And nothing is recorded in "refs/probata/ledger"
 
     Examples:
-      | command                                                                                                  |
-      | run billing                                                                                              |
-      | record billing/refund-what-is-left --kind adequate --verdict met --reasoning 'Read' --nearest-wrong 'None' |
+      | writer                                                               |
+      | "alondra spec run billing" runs                                      |
+      | record_validation writes a judgment of "billing/refund-what-is-left" |
 
   @id:exempt-file-without-marks @unit
   Scenario: An exempt file that carries no mark is left as it was

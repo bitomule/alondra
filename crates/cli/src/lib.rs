@@ -20,7 +20,6 @@ mod metrics;
 mod metrics_search;
 mod metrics_specs;
 mod provider_accounts;
-mod report_wait;
 mod rollback;
 mod service_pair;
 mod service_setup;

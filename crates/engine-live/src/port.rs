@@ -14,7 +14,6 @@ use alondra_engine_ports::sdk::{LastRequest, SessionStart, StartKind};
 use alondra_foundation::changes::{Cursor, Delta};
 use alondra_provider_contract::{ContextEvent, LiveScope};
 use serde_json::Value;
-use std::path::PathBuf;
 
 pub struct Port;
 
@@ -66,10 +65,6 @@ impl LiveReports for Port {
     fn threads(&self, runtime: &dyn Runtime, session: &str) -> Option<Vec<alondra_core::activity::Activity>> {
         let session = runtime.reports().session(session)?;
         crate::codex_live::activity(&session).or_else(|| crate::antigravity_live::activity(&session)).or_else(|| crate::sdk_live::activity(&session))
-    }
-
-    fn wait_file(&self, runtime: &dyn Runtime, provider: Provider, instance: &str) -> Option<PathBuf> {
-        crate::sdk_live::wait_file(runtime, provider, instance)
     }
 
     fn context_launched(&self, runtime: &dyn Runtime, task: &TaskId, kind: StartKind) {

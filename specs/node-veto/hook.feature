@@ -20,6 +20,21 @@ Feature: The Claude host refuses before a tool runs
     When the subagent runs Bash with the command "alondra answer t-1 yes"
     Then the session receives a denial with the user commands refusal text
 
+  @unit
+  Scenario Outline: An agent of any host that runs the installed program writes nothing
+    Given a session of <who> on the <harness> host whose PATH holds an "alondra" that writes a file when it runs
+    When it runs the command "alondra spec run"
+    Then the session receives a denial with the refusal text of the installed programs
+    And that file does not exist
+
+    Examples:
+      | who              | harness     |
+      | a task's agent   | Claude      |
+      | a subagent       | Claude      |
+      | the orchestrator | Claude      |
+      | a task's agent   | Codex       |
+      | a task's agent   | Antigravity |
+
   @id:orchestrator-refused @unit
   Scenario: The orchestrator's call is refused the same way
     Given the orchestrator's Claude session

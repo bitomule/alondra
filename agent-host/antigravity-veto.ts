@@ -10,7 +10,7 @@ const WRITE_PATH_KEYS = ['TargetFile', 'target_file'];
  * The veto's answer for a tool call agy asks permission for. agy carries a call's arguments in
  * `rawInput`, and in `args` too: a command under `CommandLine`, the path a call reads under
  * `AbsolutePath` and the file it writes under `TargetFile`, with the other spellings agy versions
- * use. Any other call is checked by its name. A call agy runs without asking never reaches it.
+ * use. A tool of an MCP server goes under `ToolName` with its `Arguments`. Any other call is checked by its name. A call agy runs without asking never reaches it.
  */
 export function antigravityRefusal(toolCall: unknown, cwd?: string): string | undefined {
   const call = fields(toolCall);
@@ -29,7 +29,17 @@ export function antigravityRefusal(toolCall: unknown, cwd?: string): string | un
     const reason = refusal('Write', { file_path: absolute(path) });
     if (reason !== undefined) return reason;
   }
+  for (const input of inputs) {
+    const reason = typeof input.ToolName === 'string' ? refusal(input.ToolName, toolArguments(input.Arguments)) : undefined;
+    if (reason !== undefined) return reason;
+  }
   return typeof call.name === 'string' ? refusal(call.name, call.rawInput) : undefined;
+}
+
+/** An MCP call's arguments, which agy may carry as the text of their JSON. */
+function toolArguments(value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  try { return JSON.parse(value); } catch { return undefined; }
 }
 
 function fields(value: unknown): Record<string, unknown> {

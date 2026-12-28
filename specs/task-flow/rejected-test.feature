@@ -92,7 +92,7 @@ Feature: A validator rejects a test that does not prove its rule, and never reco
     Given a task stored by version 0.3.105 with an open round that lists "billing/refund-what-is-left [unit]" as "check" and "billing/refund-what-is-left [review]" as "judged", both pending
     When the validator records "billing/refund-what-is-left [review]" as "met" and presents the pull request
     Then the result is presented when the ledger holds a pass of the test at its fingerprint
-    And it is refused with "validation_pending" naming "billing/refund-what-is-left [unit]" and "alondra spec run" when it holds none
+    And it is refused with "validation_pending" naming "billing/refund-what-is-left [unit]" and "spec_run" when it holds none
 
   @id:the-guide-says-what-is-recorded @review
   Scenario: The validator is told to read the tests of the work and record only a rejection

@@ -11,7 +11,10 @@ Feature: Accepted pull requests enter the default branch through Alondra's queue
   nothing conflicts, and goes back to the node when something does. A worktree Alondra released
   while the task waited is not missing: when the pull request conflicts, Alondra makes it again on
   the branch it was on and brings the pull request up to date there; when nothing conflicts it
-  stays released and the pull request is merged at the head the node pushed. One stacked on another
+  stays released and the pull request is merged at the head the node pushed. The head Alondra's own
+  update left is read only in the task's own worktree, never in another checkout of the repository:
+  when what it lacks is already known from the delivery, nothing is read again, and otherwise a
+  released worktree is made again to read it. One stacked on another
   waits for the one below to merge, as "task-flow.stacked-delivery" says, and is then replayed, as
   "branch-update.stacked-pr" says. Two pull requests overlap when a component one of them
   changes is the same as, or depends on, a component the other changes. Pull requests that do not
@@ -163,3 +166,30 @@ Feature: Accepted pull requests enter the default branch through Alondra's queue
     When Alondra looks at pull request 7 to merge it
     Then pull request 7 is merged at the head the node pushed
     And no branch update is recorded for it and Alondra ran no suite
+
+  @unit
+  Scenario: A pull request delivered again with nothing left to validate is merged although its worktree was released
+    Given Alondra brought pull request 7 up to date at head "H", it went back to the node, and the node delivered it again at "H" with every check valid and shared with "origin"
+    And Alondra released the task's worktree while the task waited
+    And the repository's main checkout is at a commit other than "H"
+    When the user accepts pull request 7 and Alondra looks at it to merge it
+    Then pull request 7 is merged at "H"
+    And the task's worktree stays released
+    And the node got no message about the merge
+
+  @unit
+  Scenario: A worktree released before the updated head was read is made again to read it
+    Given Alondra brought the accepted pull request 7 up to date at head "H" and released the task's worktree before it read what "H" lacks
+    And the repository's main checkout is at a commit other than "H"
+    And every check holds a valid result, shared with "origin", at "H"
+    When Alondra looks at pull request 7 to merge it
+    Then the task's worktree exists again at the same path before anything of "H" is read
+    And pull request 7 is merged at "H" and the node got no message about the merge
+
+  @unit
+  Scenario: An updated head with no worktree to read it in goes back to the node saying so
+    Given Alondra brought the accepted pull request 7 up to date at head "H" and released the task's worktree before it read what "H" lacks
+    And that worktree cannot be made again
+    When Alondra looks at pull request 7 to merge it
+    Then pull request 7 is not merged
+    And the node is told that Alondra could not read what is left to validate at "H" because the task has no worktree

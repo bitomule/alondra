@@ -178,7 +178,7 @@ fn a_record_never_shares_its_address_with_another_pr() {
 
 fn authorization(id: &str, pr: &PrId, head: &str, at: Revision, attempt: MergeAttemptState) -> MergeAuthorization {
     MergeAuthorization { id: id.into(), task_id: TASK.into(), pr_id: pr.clone(), presentation_id: "final".into(), head: head.into(),
-        method: MergeMethod::Squash, user_id: "u".into(), valid: true, attempt, claimed_by: None, at_revision: at, despite_pending_message: false }
+        method: MergeMethod::Squash, user_id: "u".into(), valid: true, attempt, claimed_by: None, at_revision: at, despite_pending_message: false, lapse: None }
 }
 
 fn decision(presentation: &str, at: Revision) -> PrDecision {
