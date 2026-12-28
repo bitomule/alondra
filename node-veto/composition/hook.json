@@ -2,10 +2,15 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "148aa140915d32c0ad2aa49b219e1c8f",
+      "fingerprint": "3682329e3be6f13bb8105e5bf7504c13",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "child",
+          "id": "node-veto/hook/an-agent-of-any-host-that-runs-the-installed-program-writes-nothing",
+          "digest": "b6130b4f9a7f1daf96dbb8aebe35a508b5219288ee46fa50b584959838de46da"
+        },
         {
           "role": "child",
           "id": "node-veto/hook/auto-approved-refused",
@@ -42,6 +47,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "148aa140915d32c0ad2aa49b219e1c8f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "b17d0b682523c3d190e1acbc5b21bb9c",
