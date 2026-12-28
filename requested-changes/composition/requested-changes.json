@@ -1,0 +1,122 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "c8a5d3f4226ab80e81f236d19a6614c5",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "requested-changes/requested-changes/approve-with-unsent",
+          "digest": "230126b5b65ad1e2f51d01aa73e95ad9991f05287cf13fd3549a43d29d1056b1"
+        },
+        {
+          "role": "child",
+          "id": "requested-changes/requested-changes/auto-merge-goes-on",
+          "digest": "881ecd0de7b2181a4bb618af8aea7d477d01353ba819e5735216cc1ab297d742"
+        },
+        {
+          "role": "child",
+          "id": "requested-changes/requested-changes/auto-merge-waits",
+          "digest": "e0a854247ec9b9b260be2bd23900bb74a7fc06f87b047db61081b83f67365191"
+        },
+        {
+          "role": "child",
+          "id": "requested-changes/requested-changes/delivery-dropping-unsent",
+          "digest": "0a527ae8a46c08ba5c06aee45ecb8dd66217f26a5f7289c97bfd116560b049f0"
+        },
+        {
+          "role": "child",
+          "id": "requested-changes/requested-changes/delivery-has-its-own",
+          "digest": "131410b0753313ea74ed421ca649bb1173160580cd35ec50127b837b4d9708cd"
+        },
+        {
+          "role": "child",
+          "id": "requested-changes/requested-changes/delivery-refused-with-unsent",
+          "digest": "1daecff2d5f134df189a35c611136da096cefe8aaa6b60f913d00db907c35541"
+        },
+        {
+          "role": "child",
+          "id": "requested-changes/requested-changes/dropped-for-every-pull-request",
+          "digest": "a489b0fd727eada74dcb8a0fd8fd3f7259d65e5eb31153856ed5266ecfe97ccc"
+        },
+        {
+          "role": "child",
+          "id": "requested-changes/requested-changes/dropped-when-the-task-ends",
+          "digest": "e6ff42543b96bfd081c7e3924a12678a4001d68258bed97c108a9eaf58e8cf86"
+        },
+        {
+          "role": "child",
+          "id": "requested-changes/requested-changes/edited",
+          "digest": "7c31a0fcff547d2a5d2b19bbb2d58497972ab462278de852ec5b5f0606da4027"
+        },
+        {
+          "role": "child",
+          "id": "requested-changes/requested-changes/kept",
+          "digest": "5d24759fd71c4f1a9b2811d3db23dfaa4df98a7536556bd2e0a5ae913ea3f10c"
+        },
+        {
+          "role": "child",
+          "id": "requested-changes/requested-changes/kept-across-a-new-plan",
+          "digest": "f54a96fb76dbd45813b62b97ab99cd64f374e8f8661af12b12bf2f1ecc83f572"
+        },
+        {
+          "role": "child",
+          "id": "requested-changes/requested-changes/limits",
+          "digest": "7c93e4f22e21ade7945c6a7095e912df2c59993122c8808670aade36cafcd8f4"
+        },
+        {
+          "role": "child",
+          "id": "requested-changes/requested-changes/merged-on-github",
+          "digest": "28b70ff6ea22c9f4dc3ad6d64a878c21e61bd6c495268791c10e0ca657aa589e"
+        },
+        {
+          "role": "child",
+          "id": "requested-changes/requested-changes/merged-on-github-one-of-several",
+          "digest": "ed097ebb4c3bb082dee5ead641dd980fc80bc9ff8752728adf41e5e424002f50"
+        },
+        {
+          "role": "child",
+          "id": "requested-changes/requested-changes/older-state-reads",
+          "digest": "fac1c398afef289aebdb2cb557d64539e43b24310be9548bc47c5e60e0cb9ac0"
+        },
+        {
+          "role": "child",
+          "id": "requested-changes/requested-changes/orphan-found-again",
+          "digest": "2084cda6375408fd8ba3c95e22e4cec0e8b69a0bd14ac38e9eee2db5872399ac"
+        },
+        {
+          "role": "child",
+          "id": "requested-changes/requested-changes/orphaned",
+          "digest": "d2b88ef4da609060b9e45b94f8813d6e5109d5e9e8d8acd417645f1f6c6a1f0f"
+        },
+        {
+          "role": "child",
+          "id": "requested-changes/requested-changes/removed",
+          "digest": "e69925819b786e2cc63f6c6c6b642a2f15e30395a016004d5dc8ff8bd9e70df0"
+        },
+        {
+          "role": "child",
+          "id": "requested-changes/requested-changes/sent-once",
+          "digest": "4d8f6d75af88b057e99202f4f3c34c28f34d7f074258df8d9873706ee274dd40"
+        },
+        {
+          "role": "child",
+          "id": "requested-changes/requested-changes/sent-together",
+          "digest": "5b19b9156a3f8e3d4f0e8d57c26c6ade7d7e062e3b4c1fb8c286bb4ad0b1a022"
+        },
+        {
+          "role": "child",
+          "id": "requested-changes/requested-changes/several-at-once",
+          "digest": "7bec677159b8e5d22d3136d32bd42516a313438d636aaa0fd8bc1fd89d5870d5"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "4630352bf7032c8c62c0e46916276996e84a751e3151dfa264472e571732208a"
+        }
+      ]
+    }
+  ]
+}
