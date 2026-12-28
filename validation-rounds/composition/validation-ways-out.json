@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "1a8cad30252f42346d76c77075b9541f",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "validation-rounds/validation-ways-out/answered-card-does-not-hold",
+          "digest": "e4a3643c7a5f3f8df234148d66bd6a2b7cf87a7ac2d1d9470ca638e0a76dc291"
+        },
+        {
+          "role": "child",
+          "id": "validation-rounds/validation-ways-out/coming-validator-holds",
+          "digest": "55301ad1ecd5053dfedb68c935128cdfc22b62183e8fd85a1feb6a7bc90188f5"
+        },
+        {
+          "role": "child",
+          "id": "validation-rounds/validation-ways-out/follows-a-merge-of-the-base",
+          "digest": "86ab7da677b1ae564e8518c4c27223e3b5a0a04b2e3b3a2c1a4bba69b2d2b43d"
+        },
+        {
+          "role": "child",
+          "id": "validation-rounds/validation-ways-out/merged-work-is-delivered",
+          "digest": "ddbe800425fb5c4b21a2221ecca43e4ce574ca6ee9150c9a89224ca4061ad3a2"
+        },
+        {
+          "role": "child",
+          "id": "validation-rounds/validation-ways-out/own-change-is-not-followed",
+          "digest": "abef8e8c7c055031c292b2b6e92f33ed7fe61e6267e67dfe9fc2444f581b926a"
+        },
+        {
+          "role": "child",
+          "id": "validation-rounds/validation-ways-out/own-round-left-unfinished",
+          "digest": "833e06f5e3c41195a5630f06bb31ccf93dedcb9f7410e23040a2a9e2fcee7644"
+        },
+        {
+          "role": "child",
+          "id": "validation-rounds/validation-ways-out/round-no-validator-takes",
+          "digest": "30fc3de5b0fb7034af05501453d5b1a07d330c45707a3b9d37bec7a4e0c56cbd"
+        },
+        {
+          "role": "child",
+          "id": "validation-rounds/validation-ways-out/used-delivery-id",
+          "digest": "18f8c4da88ab6de551c7e543f6a471747fb8b7eafe5c9fadd2980e023ce77499"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
