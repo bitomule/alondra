@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ad4925c4c54d0ae32956d33e336d4015",
+      "fingerprint": "c1d84d24f1d5513e6aa9d31b8e243078",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,7 +34,7 @@
         {
           "role": "child",
           "id": "antigravity/host-opening/environment-always-set",
-          "digest": "ec440fa6e34fe64cb319041b21b3f9512a0baffc5006c8fc85a11a4d812f1430"
+          "digest": "b3fbac042d74b759ca594b39f51b5f3d08324b6eb4b24724277b6732c4e843ea"
         },
         {
           "role": "child",
@@ -142,6 +142,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "ad4925c4c54d0ae32956d33e336d4015",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "3d48bd0313a14f223dafb96b84b7e0f4",
