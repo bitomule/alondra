@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "ae286a371acc1f0f2e0c7565a941fa87",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "antigravity-keys/signed-out/a-key-refused-during-a-turn-holds-the-task",
+          "digest": "b086699a0a121af662c063358104e640b7da0086be6f064f3fbcad95abf43287"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-keys/signed-out/errors-that-refuse-a-key",
+          "digest": "8259b1b15a338223894dff6656c0b69006628cbb1af99c0f895949749f802ac3"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-keys/signed-out/new-key-lets-the-task-go-on",
+          "digest": "96f3b34bafa9605fa3590d912d41f2c5a31ba243968d41c2d9626eed74704b38"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-keys/signed-out/no-other-host-while-signed-out",
+          "digest": "7c915e4e3e9b80b3bfd58c3628eefe3f5758ca7e85551b4fbd89bb15e63cd603"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-keys/signed-out/only-a-key-account-is-refused-by-its-key",
+          "digest": "9b8ac4add98ff42f92785686842a8517c95ef022d7aae4025f5fb2b8a8b91be8"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-keys/signed-out/refusal-signs-the-account-out",
+          "digest": "60fb1b8e145d16d4ec7aa14f3108fc142a5c818044cc0210b4df26319a633413"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-keys/signed-out/refused-key-outlives-the-check",
+          "digest": "d3771158e8232883059d45d3c0f6e397582dac40c12ed39d32da86a21e161a08"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
