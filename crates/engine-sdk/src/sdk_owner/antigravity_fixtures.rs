@@ -263,12 +263,11 @@ impl Slice {
             .map(|record| serde_json::to_value(record).unwrap()["kind"].as_str().unwrap_or_default().to_owned()).collect()
     }
 
-    /// What the hosts reported about `agent` that the daemon handed the engine, as text.
-    pub fn fed(&self, agent: &AgentId) -> Vec<String> {
-        let engine = alondra_engine_doubles::sdk::Engine::of(&*self.domain);
-        let script = engine.script();
-        script.fed.iter().filter(|(provider, fed, _)| *provider == Provider::Antigravity && fed == agent)
-            .map(|(_, _, observation)| String::from_utf8_lossy(&observation.evidence).into_owned()).collect()
+    /// What the task's context keeps of what its node answered.
+    pub fn answers_in_context(&self) -> Vec<String> {
+        let database = rusqlite::Connection::open(alondra_engine_ports::journal::active_path(&self.home)).unwrap();
+        database.prepare("SELECT content FROM task_context_items WHERE task_id=?1 AND source='assistant'").unwrap()
+            .query_map([TASK], |row| row.get(0)).unwrap().map(Result::unwrap).collect()
     }
 
     /// Every regular file under `folder` but `except` that holds `secret`.

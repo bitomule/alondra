@@ -39,11 +39,12 @@ fn host_process(driver: &crate::sdk_owner::Driver) -> u32 {
 }
 
 /// Reads `driver` until its host ended, which the host it lost leaves it to replace.
-fn until_host_ended(driver: &mut crate::sdk_owner::Driver) {
+fn until_host_ended(driver: &mut crate::sdk_owner::Driver) -> String {
     let error = loop {
         if let Err(error) = driver.observe() { break error; }
     };
     assert!(driver.host_to_replace(), "the host that ended is replaced: {error}");
+    error.to_string()
 }
 
 fn turns_started(slice: &Slice) -> usize {
@@ -69,8 +70,8 @@ fn a_node_on_the_default_google_account_runs_its_turn_through_the_host() {
     assert_eq!(opened["thinking_level"], "high", "the task's effort is the session's thinking level");
     let prompts = slice.model.prompts();
     assert_eq!(prompts.iter().filter(|prompt| *prompt == INPUT).count(), 1, "the input is offered once: {prompts:?}");
-    let answers = slice.fed(driver.agent());
-    assert!(answers.iter().any(|said| said.contains(ANSWER)), "what the host answered is the node's answer: {answers:?}");
+    let answers = slice.answers_in_context();
+    assert!(answers.iter().any(|said| said.contains(ANSWER)), "what the host answered is the node's answer in the task's context: {answers:?}");
     driver.stop().unwrap();
 }
 
@@ -161,10 +162,13 @@ fn a_restarted_daemon_takes_over_the_running_host() {
 
 // spec: antigravity/nodes/dead-agy-resumes-the-session [unit]
 #[test]
-fn a_node_whose_host_ended_mid_turn_goes_on_with_a_new_host() {
+fn a_node_whose_agy_died_mid_turn_goes_on_with_a_new_host() {
     let (slice, mut driver) = working(&default_account(), Access::Google);
-    slice.model.kill_process(host_process(&driver));
-    until_host_ended(&mut driver);
+    let host = host_process(&driver);
+    slice.model.kill_native(host);
+    assert!(slice.model.runs(host), "the host outlives its agy and reports how it ended");
+    let ended = until_host_ended(&mut driver);
+    assert!(ended.contains("native process exited"), "the daemon reads the host's report of agy's exit: {ended}");
     slice.model.set_turns(Turns::Answered);
     let mut resumed = driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).unwrap();
     slice.drive_until(&mut resumed, |slice, _| turns_started(slice) >= 2);

@@ -2401,7 +2401,9 @@ merged after this measurement and is not in its numbers.
 
 ## Real-host tests removed
 
-No test of `//...` starts a real Node host or a real `agy`, `claude` or `codex`. The targets
+No test of `//...` starts a real daemon or orchestrator, or a host that reaches a real model: the
+real Node hosts the host contract starts run with a scripted stand-in for `agy`, `claude` or
+`codex`. The targets
 `engine_sdk_host_test`, `daemon_server_host_test` and `codex_adoption_process_test`, the feature
 `real-hosts` and the release's `RELEASE_ONLY_TESTS` are gone. What each of them checked moved:
 
@@ -2410,5 +2412,4 @@ No test of `//...` starts a real Node host or a real `agy`, `claude` or `codex`.
   position where they differ.
 - Each case of the old targets runs on a model or as a Node test of the real host; the mapping is
   `tools/tests/real_host_cases/*.tsv`, and a test checks that no case was lost.
-- Sandbox journeys with real hosts are tools (`bazelisk run`), listed in `tools/tests/manual_tests.txt`
-  and run by the suite `opt-in`, which CI does not run.
+- Sandbox journeys with real hosts are tools someone runs by hand (`bazelisk run`), not tests.
