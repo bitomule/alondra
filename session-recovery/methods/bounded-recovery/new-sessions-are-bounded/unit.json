@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "56c048ed0d68c45bf843c06d3cddf735",
+      "fingerprint": "5b8a4ab391584ca8e0fe1a9e6ef0af77",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -44,7 +44,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-orchestrator/src/domain_orchestrator.rs",
-          "digest": "485af938601e6c83dcf92f5b680021a6"
+          "digest": "2a34845bc7925292cf5520274d6b67ee"
         },
         {
           "role": "implementation",
@@ -68,18 +68,33 @@
         },
         {
           "role": "implementation",
+          "id": "crates/engine-orchestrator/src/domain_orchestrator/tests/shutdown.rs",
+          "digest": "b7c9dd1699699acc50fa8371cac5763e"
+        },
+        {
+          "role": "implementation",
           "id": "crates/engine-orchestrator/src/domain_orchestrator/tests/watchdog.rs",
-          "digest": "286b97bb02a057fb19192f3132886f3f"
+          "digest": "bcccba0d3e5c234102c64e97c8afede9"
         },
         {
           "role": "implementation",
           "id": "crates/engine-orchestrator/src/domain_orchestrator/watchdog.rs",
-          "digest": "b2e8914c5ac199b0e268c7f5ed3918fd"
+          "digest": "e8f162134993653182f43ba6ff048ecb"
         },
         {
           "role": "implementation",
           "id": "crates/engine-orchestrator/src/engine.rs",
-          "digest": "0785e637976bba99952311e0792a31e3"
+          "digest": "4c152a445245ffa6a2b3b1a3e2b15897"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-orchestrator/src/host_lease.rs",
+          "digest": "f7c06955fc6f15fc832374d50e79bada"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-orchestrator/src/lib.rs",
+          "digest": "96cbe9184a3271419702d5e4e0518cab"
         },
         {
           "role": "implementation",
@@ -89,7 +104,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-orchestrator/src/orchestrator_sdk/tests.rs",
-          "digest": "42ec763dd39759860b1d8309f9a2e7a9"
+          "digest": "20e30b7bd83a9cac686b9cdfe2f96a25"
         },
         {
           "role": "implementation",
@@ -227,6 +242,11 @@
           "digest": "78325c164ded9368aa4ec35917a79adc"
         }
       ]
+    },
+    {
+      "fingerprint": "56c048ed0d68c45bf843c06d3cddf735",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "cc798d13f3b6b1ddd0646f7129f019a2",

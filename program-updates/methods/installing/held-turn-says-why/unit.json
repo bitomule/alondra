@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6c72a1c0012fff500e967fccfb419727",
+      "fingerprint": "ddd4bef983fa8dc4e13c67f317db82d0",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "agent-host/session.ts",
-          "digest": "d2662748747bdaff3bcfe5df79fc0547"
+          "digest": "71a4893979cdbe3b6a172d48f570b8ee"
         },
         {
           "role": "implementation",
@@ -59,17 +59,17 @@
         {
           "role": "implementation",
           "id": "crates/core/src/program_updates/record.rs",
-          "digest": "616df688b7950253fc713c26ccd75178"
+          "digest": "dcdcb8cbba2fbde2c4bceee507242e2c"
         },
         {
           "role": "implementation",
           "id": "crates/core/src/program_updates/texts.rs",
-          "digest": "18426d9c65c8575fa9b2fd7da76c9147"
+          "digest": "bbdb0b81c6e26b38ff9c902b7c8012b4"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/program_updates.rs",
-          "digest": "d1469039b607ba2d0244548538dbb8cd"
+          "digest": "81d404977ff48fcae80189f752ba74bc"
         },
         {
           "role": "implementation",
@@ -79,7 +79,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-orchestrator/src/domain_orchestrator.rs",
-          "digest": "485af938601e6c83dcf92f5b680021a6"
+          "digest": "2a34845bc7925292cf5520274d6b67ee"
         },
         {
           "role": "implementation",
@@ -99,12 +99,12 @@
         {
           "role": "implementation",
           "id": "crates/host/src/program_update.rs",
-          "digest": "4a98c15aa240d73ef880e5cf6a615b36"
+          "digest": "58621967a6981c396da7c2e3b483506f"
         },
         {
           "role": "implementation",
           "id": "crates/host/src/program_update_tests.rs",
-          "digest": "8ecb412f43f6a724da58a3029ee44f06"
+          "digest": "0efdf52ded71e4a28906545a33b14565"
         },
         {
           "role": "implementation",
@@ -154,7 +154,7 @@
         {
           "role": "test",
           "id": "crates/engine-admission/src/admission/tests.rs",
-          "digest": "23517a425d85c81a6ab6f4997065e47e"
+          "digest": "f629118c8184be1a47da04013d2ce69b"
         },
         {
           "role": "test",
@@ -162,6 +162,11 @@
           "digest": "3f4f99f1b7a474edc4bf7cb67b48bdf4"
         }
       ]
+    },
+    {
+      "fingerprint": "6c72a1c0012fff500e967fccfb419727",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "b013c085a76f8f9ac23ac827272cf2b6",

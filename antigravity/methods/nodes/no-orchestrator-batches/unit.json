@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "fd6aedeb591d425ec6516febaa47e1ee",
+      "fingerprint": "1ad3015ab16a18e3dfe1699f677f6d2d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -134,9 +134,14 @@
         {
           "role": "test",
           "id": "crates/engine-ports/src/batch_hosts.rs",
-          "digest": "d369cf8f05636c7641262712d5140bd2"
+          "digest": "3079455ab718fb997c8c8f6d5ff05be9"
         }
       ]
+    },
+    {
+      "fingerprint": "fd6aedeb591d425ec6516febaa47e1ee",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "e267ab159f7f7efb41fd3c165b2cda4a",
@@ -445,11 +450,6 @@
     },
     {
       "fingerprint": "b36159e42cf603ed675976b28bb0c9aa",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "57502e0c3fde7815d785d4495d669190",
       "verdict": "met",
       "evidence": []
     }
