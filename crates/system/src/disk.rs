@@ -18,8 +18,6 @@ pub(crate) struct Tally {
 }
 
 impl Tally {
-    /// Counts a file met before deleting it: once one of its links is deleted the others count
-    /// one link fewer, so every file with more than one is remembered.
     pub fn add(&mut self, meta: &std::fs::Metadata) {
         let file = (meta.dev(), meta.ino());
         if self.linked.contains(&file) {
@@ -34,6 +32,18 @@ impl Tally {
     pub fn bytes(&self) -> u64 {
         self.bytes
     }
+}
+
+/// The space deleting `path` now, a file or an empty folder, gives back to the disk: nothing while
+/// another hard link keeps it, and of a file that shares its content with a clone only what is not shared.
+pub(crate) fn freed_by_deleting(path: &Path, meta: &std::fs::Metadata) -> u64 {
+    if meta.is_dir() {
+        return meta.blocks() * 512;
+    }
+    if meta.nlink() > 1 {
+        return 0;
+    }
+    platform::private_bytes(path).filter(|_| meta.is_file()).unwrap_or(meta.blocks() * 512)
 }
 
 pub fn space(path: &Path) -> Option<Space> {
@@ -143,6 +153,36 @@ mod platform {
         let number = value?.downcast::<NSNumber>().ok()?;
         u64::try_from(number.longLongValue()).ok()
     }
+
+    /// The bytes of the file at `path` that no clone of it shares.
+    pub fn private_bytes(path: &Path) -> Option<u64> {
+        /// What `getattrlist` writes: its length, and the attribute asked for with no padding.
+        #[repr(C, packed(4))]
+        struct Answer {
+            length: u32,
+            bytes: i64,
+        }
+        let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+        let mut asked = libc::attrlist {
+            bitmapcount: libc::ATTR_BIT_MAP_COUNT,
+            reserved: 0,
+            commonattr: 0,
+            volattr: 0,
+            dirattr: 0,
+            fileattr: 0,
+            forkattr: libc::ATTR_CMNEXT_PRIVATESIZE,
+        };
+        let mut answer = Answer { length: 0, bytes: 0 };
+        // SAFETY: the path is NUL-terminated and `answer` is as long as the length given.
+        let failed = unsafe {
+            libc::getattrlist(path.as_ptr(), (&raw mut asked).cast(), (&raw mut answer).cast(), size_of::<Answer>(),
+                libc::FSOPT_NOFOLLOW | libc::FSOPT_ATTR_CMN_EXTENDED)
+        } != 0;
+        if failed || (answer.length as usize) < size_of::<Answer>() {
+            return None;
+        }
+        u64::try_from(answer.bytes).ok()
+    }
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -166,6 +206,10 @@ mod platform {
     }
 
     pub fn usable(_path: &std::path::Path) -> Option<u64> {
+        None
+    }
+
+    pub fn private_bytes(_path: &std::path::Path) -> Option<u64> {
         None
     }
 }

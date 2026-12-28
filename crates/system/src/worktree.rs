@@ -699,9 +699,7 @@ async fn empty_trash(top: PathBuf, trash: PathBuf) -> Result<u64, String> {
         if let Some(admin) = git_admin_dir(&trash) {
             remove_tree(&admin).map_err(|e| failed("git's record", e))?;
         }
-        let mut tally = crate::disk::Tally::default();
-        remove_tree_counting(&trash, &mut tally).map_err(|e| failed("the files", e))?;
-        Ok(tally.bytes())
+        remove_tree(&trash).map_err(|e| failed("the files", e))
     })
     .await
     .unwrap_or_else(|e| Err(format!("the deletion of {shown} stopped: {e}")));
@@ -719,30 +717,25 @@ fn git_admin_dir(worktree: &Path) -> Option<PathBuf> {
 }
 
 /// Deletes `path` and everything under it, also folders made read-only, as Bazel makes its
-/// outputs. Links are deleted, never followed.
-pub(crate) fn remove_tree(path: &Path) -> std::io::Result<()> {
-    remove_tree_counting(path, &mut crate::disk::Tally::default())
-}
-
-/// `remove_tree`, adding to `tally` the space each file it deletes took.
-fn remove_tree_counting(path: &Path, tally: &mut crate::disk::Tally) -> std::io::Result<()> {
+/// outputs. Links are deleted, never followed. Returns the space it gave back to the disk.
+pub(crate) fn remove_tree(path: &Path) -> std::io::Result<u64> {
     use std::os::unix::fs::PermissionsExt;
     let meta = match std::fs::symlink_metadata(path) {
         Ok(meta) => meta,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
         Err(e) => return Err(e),
     };
-    tally.add(&meta);
+    let mut freed = crate::disk::freed_by_deleting(path, &meta);
     if !meta.is_dir() {
-        return std::fs::remove_file(path);
+        return std::fs::remove_file(path).map(|()| freed);
     }
     if meta.permissions().mode() & 0o700 != 0o700 {
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(meta.permissions().mode() | 0o700))?;
     }
     for entry in std::fs::read_dir(path)? {
-        remove_tree_counting(&entry?.path(), tally)?;
+        freed += remove_tree(&entry?.path())?;
     }
-    std::fs::remove_dir(path)
+    std::fs::remove_dir(path).map(|()| freed)
 }
 
 /// The work `top` holds that no remote has: uncommitted files and commits not pushed that no
