@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "edf1293ed94fefbf02d5dfbd6567201a",
+      "fingerprint": "cb3eef82ff768ff003f8cec93eef60b9",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "spec-summaries/agents-words/marked",
-          "digest": "7ab616d0810930e477c3e708b755f2e4921dd5c8ccc1e62523219506636c8aaa"
+          "digest": "74fab0527712909880b41485c2d0fc4a6afd39c4dbda108f31f9e4b9b54dfad7"
         },
         {
           "role": "child",
@@ -22,6 +22,11 @@
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "edf1293ed94fefbf02d5dfbd6567201a",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
