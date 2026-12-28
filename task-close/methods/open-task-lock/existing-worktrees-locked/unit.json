@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b506cef88df95e8e524129ed3acc0f4c",
+      "fingerprint": "1a7ebd4dbcb84eefb587cf27c7dbbfb5",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -44,7 +44,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/lifecycle.rs",
-          "digest": "3ff272ab95f036742a89183a18c77f41"
+          "digest": "5e030dcfd9592be2d7bbe65cd8b92e12"
         },
         {
           "role": "implementation",
@@ -89,17 +89,17 @@
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/worktrees.rs",
-          "digest": "7a9ca7152435b7f1670656848010dc8f"
+          "digest": "1344b5d71333b53a53ee7814fd8111d7"
         },
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/release_tests.rs",
-          "digest": "23df16a7cbfd404825b74fc1a1168c84"
+          "digest": "a023167218e3ca822d805a1449e5a37e"
         },
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/task_closer.rs",
-          "digest": "acb7a1abeaf9f0597830aeec8da83898"
+          "digest": "533a322ad14d2c9cdbcf5f8004debce5"
         },
         {
           "role": "implementation",
@@ -169,7 +169,7 @@
         {
           "role": "implementation",
           "id": "crates/system/src/worktree.rs",
-          "digest": "cb08cd761b0e3c97122857c54f1e30fd"
+          "digest": "ee27725b77496b2a14004e20704f853d"
         },
         {
           "role": "implementation",
@@ -179,7 +179,7 @@
         {
           "role": "implementation",
           "id": "docs/architecture/worktrees.md",
-          "digest": "25a8af77d6ff9167dd422f7fa6bdc125"
+          "digest": "0a59afd1ab3f9fc10df86dcb705274db"
         },
         {
           "role": "implementation",
@@ -204,7 +204,7 @@
         {
           "role": "test",
           "id": "crates/engine-sdk/src/task_closer/task_close_tests.rs",
-          "digest": "ca399d19fe993a7c6d325391b565f8af"
+          "digest": "fe6775dcc91ea88765d6df0e5cca2713"
         },
         {
           "role": "test",
@@ -212,6 +212,11 @@
           "digest": "a50fa35684dda289f1270519b2ed8ddb"
         }
       ]
+    },
+    {
+      "fingerprint": "b506cef88df95e8e524129ed3acc0f4c",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "404333c2a33d538d44ebc41a97437768",
@@ -520,11 +525,6 @@
     },
     {
       "fingerprint": "2d8d0dc9b2944b1cbda89dd0a3084b72",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "128de032fdf1b05cd89ea64a04564636",
       "verdict": "met",
       "evidence": []
     }

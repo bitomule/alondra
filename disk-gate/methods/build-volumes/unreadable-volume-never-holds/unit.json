@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "4d46f4d503c45e2264f8023d87cf986f",
+      "fingerprint": "83d6a0a08f168be4cdeb70556fa12e94",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -64,7 +64,7 @@
         {
           "role": "implementation",
           "id": "crates/system/src/disk.rs",
-          "digest": "bf610facc52cfbfeb06506d016c24abb"
+          "digest": "00c644a2c23c0d9008bd8ff8f600ee84"
         },
         {
           "role": "implementation",
@@ -102,6 +102,11 @@
           "digest": "5c4abdfd85b99b0f39a3c07f47641dc2"
         }
       ]
+    },
+    {
+      "fingerprint": "4d46f4d503c45e2264f8023d87cf986f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "e7881b7682ffea55015b542ff717b272",
@@ -410,11 +415,6 @@
     },
     {
       "fingerprint": "b2308b3c5cb2e904cee35cd2a5beff24",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "7b8445cdcc57256470e6827356fcf651",
       "verdict": "met",
       "evidence": []
     }
