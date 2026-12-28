@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0e29e76fa0cdef112ce7bdfbc051464d",
+      "fingerprint": "81d3ac21fc423bf3b8c12c8efc1c8cfc",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -69,7 +69,7 @@
         {
           "role": "code",
           "id": "crates/daemon-server/src/spec_checks.rs",
-          "digest": "44acd5f64b673543a7086032a0c7b3cf"
+          "digest": "c6ea0515ef4d59a0802bd84e4bd89cbe"
         },
         {
           "role": "code",
@@ -109,7 +109,7 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/lib.rs",
-          "digest": "56caa71cc9b4226ee3df623d6ef746fc"
+          "digest": "53f80b471d2dcb6a35abd026f94968bd"
         },
         {
           "role": "code",
@@ -129,7 +129,7 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/refusal.rs",
-          "digest": "a06be2b35db1a0c82471c0e4c9f56a29"
+          "digest": "6aeb26501cc5ad8b3bdb052f0e72b4a2"
         },
         {
           "role": "code",
@@ -144,7 +144,7 @@
         {
           "role": "code",
           "id": "crates/domain-model/src/specs.rs",
-          "digest": "81425b843333ea25e371829465e420ce"
+          "digest": "55ed5a17b143f085b5b4f2395d3bb1fe"
         },
         {
           "role": "code",
@@ -189,7 +189,7 @@
         {
           "role": "code",
           "id": "crates/domain-rules/src/rules/spec_rules.rs",
-          "digest": "cf64d821bb1cc35cf75370a77f10b47f"
+          "digest": "85459665de03a0a8d3391e77fd7f2359"
         },
         {
           "role": "code",
@@ -334,7 +334,7 @@
         {
           "role": "code",
           "id": "crates/engine-sdk/src/sdk_owner/codex_tests.rs",
-          "digest": "86ed7730247df7583982b5b7efd1492c"
+          "digest": "c86f07b009c7e3383f50dc863797e9c7"
         },
         {
           "role": "code",
@@ -379,7 +379,7 @@
         {
           "role": "code",
           "id": "crates/scenarios/cases/an-implementer-whose-ledger-holds-every-result-delivers-without-a-round/scenario.toml",
-          "digest": "f6efe990ee31c56865103b9a119206c0"
+          "digest": "d6f7540feb71ce0c9823db06efb05c00"
         },
         {
           "role": "code",
@@ -394,7 +394,7 @@
         {
           "role": "code",
           "id": "crates/scenarios/cases/spec-validation-by-a-new-agent-and-a-gate-no-cheat-passes/scenario.toml",
-          "digest": "b49a7ceebb898fea4424650980fbc0ea"
+          "digest": "f3ef04ed3ac548fa5d67d094af251120"
         },
         {
           "role": "code",
@@ -454,7 +454,7 @@
         {
           "role": "code",
           "id": "tools/sandbox/src/fake/native.rs",
-          "digest": "5cbdf689700dbe337bba5d74fd8d331a"
+          "digest": "5ff76201c6368a1672549f276e7b5423"
         },
         {
           "role": "code",
@@ -464,7 +464,7 @@
         {
           "role": "code",
           "id": "tools/sandbox/src/fake/work.rs",
-          "digest": "bd33d86083fffea94168f2f9e410f180"
+          "digest": "b457d771e70fabd75bd31303bcd73e0f"
         },
         {
           "role": "code",
@@ -479,7 +479,7 @@
         {
           "role": "code",
           "id": "tools/sandbox/src/journey/sdk/decisions.rs",
-          "digest": "500100aca0881a423c9802911957848b"
+          "digest": "595a9d51d0f6846a75a902b9b8ead2c5"
         },
         {
           "role": "code",
@@ -504,7 +504,7 @@
         {
           "role": "code",
           "id": "tools/sandbox/src/journey/validation.rs",
-          "digest": "c4c771dd14dcfdd35f9d1c15eedca9d0"
+          "digest": "69b54b7078d69b4d0c12efc708b04831"
         },
         {
           "role": "code",
@@ -527,6 +527,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "0e29e76fa0cdef112ce7bdfbc051464d",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "3b36e6a7bd0fa8f4fd39f43784387de0",
