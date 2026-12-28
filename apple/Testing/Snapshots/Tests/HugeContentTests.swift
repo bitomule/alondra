@@ -59,6 +59,21 @@ final class HugeContentTests: XCTestCase {
         }
     }
 
+    // spec: card-reading/huge-content/code-over-50-kb-is-drawn-in-one-colour [unit]
+    func test_theStartOfCodeOver50KBIsDrawnInOneColour() async throws {
+        let line = "let row = \"notes\" // 1\n"
+        let code = String(repeating: line, count: 50_000 / line.utf8.count + 1)
+        let start = try XCTUnwrap(LongCode(code).preview)
+        _ = await CodeHighlighter.colour(try XCTUnwrap(CodeColourKey(code: start, fence: "swift", dark: false)))
+        for (bytes, coloured) in [(50_000, true), (50_001, false)] {
+            try open(card("```swift\n\(code.prefix(bytes - 1));\n```", commentable: false))
+            XCTAssertNotNil(try element { $0.hasPrefix("Show all") }, "the card with \(bytes) bytes is not drawn")
+            let drawn = pixels(in: CGRect(x: 40, y: 350, width: 300, height: 250))
+            XCTAssertGreaterThan(drawn.count { $0.max()! < 128 }, 500, "the code of \(bytes) bytes is not drawn")
+            XCTAssertEqual(drawn.count { $0.max()! - $0.min()! > 90 } > 100, coloured, "the colours of \(bytes) bytes")
+        }
+    }
+
     // spec: card-reading/huge-content/a-paragraph-of-300-kb-is-drawn-whole-and-stays-one-passage [unit]
     func test_aHugeParagraphIsDrawnFromStartToEnd() throws {
         try open(card(Self.words(300_000), commentable: true))
@@ -159,18 +174,21 @@ final class HugeContentTests: XCTestCase {
         scroll.convert(scroll.bounds, to: window).maxY - scroll.adjustedContentInset.bottom
     }
 
-    private func ink(in area: CGRect) -> Int {
+    private func ink(in area: CGRect) -> Int { pixels(in: area).count { $0.reduce(0, +) < 384 } }
+
+    /// The red, green and blue of each pixel.
+    private func pixels(in area: CGRect) -> [[Int]] {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         let image = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
-        guard let part = image.cgImage?.cropping(to: area) else { return 0 }
-        var pixels = [UInt8](repeating: 255, count: part.width * part.height)
-        let context = CGContext(data: &pixels, width: part.width, height: part.height, bitsPerComponent: 8, bytesPerRow: part.width,
-                                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
+        guard let part = image.cgImage?.cropping(to: area) else { return [] }
+        var bytes = [UInt8](repeating: 255, count: part.width * part.height * 4)
+        let context = CGContext(data: &bytes, width: part.width, height: part.height, bitsPerComponent: 8, bytesPerRow: part.width * 4,
+                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
         context?.draw(part, in: CGRect(x: 0, y: 0, width: part.width, height: part.height))
-        return pixels.count { $0 < 128 }
+        return stride(from: 0, to: bytes.count, by: 4).map { [Int(bytes[$0]), Int(bytes[$0 + 1]), Int(bytes[$0 + 2])] }
     }
 
     private func drawnTexts(_ layer: CALayer) -> Int {
