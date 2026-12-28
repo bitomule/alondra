@@ -435,14 +435,18 @@ impl<'a> Builder<'a> {
         if !facts.is_empty() {
             component.blocks.push(MapBlock::Facts { items: facts });
         }
-        component.blocks.extend(self.dependencies(&changed_dependencies(found)));
+        if !self.short {
+            component.blocks.extend(self.dependencies(&changed_dependencies(found)));
+        }
         let specs: Vec<&Value> = self.rules.iter().copied().filter(|rule| rule["component"] == id && rule["parent"].is_null()).collect();
         if !specs.is_empty() && !self.short {
             let lines = specs.iter().map(|spec| self.line(spec)).collect();
             component.blocks.push(MapBlock::Lines { label: Some("Specs".into()), lines });
             component.blocks.push(self.spec_tree(id, &specs));
         }
-        component.blocks.extend(self.links(&[id.to_owned()]));
+        if !self.short {
+            component.blocks.extend(self.links(&[id.to_owned()]));
+        }
         nodes.push(component);
         for spec in specs {
             self.rule(spec, &key, nodes);

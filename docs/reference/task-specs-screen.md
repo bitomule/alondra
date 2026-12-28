@@ -37,7 +37,8 @@ In a project Probata reads, a changed file shows the lines that change with thre
 and a new or removed one is shown whole. A screen holds at most 744 KB. When the map of a change
 takes more than 700 KB, the scenarios and decisions that are unchanged or only moved show their
 title and where they were, without their steps or their text, and a scenario that moved together
-with its spec leaves where it was to the spec. What changes is always shown in full. In such a map
+with its spec leaves where it was to the spec. The components with what they depend on and ask of
+each other are drawn once, in the summary. What changes is always shown in full. In such a map
 the iPhone and the Mac offer "Request a change" on the summary, on the components of the change and
 on what changes; in the terminal it can be asked for on any element. The
 terminal also edits any of them: the map holds the actions to edit once, and the row of keys shows
