@@ -40,7 +40,7 @@ rust_inputs_test(
     required_sources = ["crates/view-model/src/lib.rs", "crates/view-model/src/live.rs"],
     source_dir = "crates/view-model/src/",
     target_under_test = ":view_model",
-    test_only_sources = ["crates/view-model/src/now_fact/tests.rs", "crates/view-model/src/pr_images_tests.rs"],
+    test_only_sources = ["crates/view-model/src/now_fact/tests.rs", "crates/view-model/src/pr_images_tests.rs", "crates/view-model/src/parts/tests.rs"],
     test_sources = False,
 )
 
