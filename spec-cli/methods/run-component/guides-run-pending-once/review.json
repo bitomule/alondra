@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9fbda4bc03817d7c42ddbea00b90cd76",
+      "fingerprint": "58635f95b7b02437cf54f7dd395a0814",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "code",
           "id": "AGENTS.md#Alondra agent instructions > Build and test",
-          "digest": "5d87232bd8e9f989abc454be948b543b"
+          "digest": "4c8c309fae022531361ead78d205969c"
         },
         {
           "role": "code",
@@ -19,7 +19,7 @@
         {
           "role": "code",
           "id": "crates/spec-cli/Cargo.toml",
-          "digest": "34a529195d0da4839246beb86dfe42a6"
+          "digest": "18245a6cae7a38e0e6b36318b70bfdb6"
         },
         {
           "role": "code",
@@ -54,7 +54,7 @@
         {
           "role": "code",
           "id": "crates/spec-cli/src/lib.rs",
-          "digest": "898e6231f2797c04261740a3b5acf01f"
+          "digest": "30fb9c93cab6c4c26d520a1d351b8453"
         },
         {
           "role": "code",
@@ -64,7 +64,7 @@
         {
           "role": "code",
           "id": "crates/spec-cli/src/probata_project.rs",
-          "digest": "1bed14bd7fbb7c59f0fdd1d97b5ec1c1"
+          "digest": "187944cb0688a60cd0bbfd15d56daefd"
         },
         {
           "role": "code",
@@ -74,32 +74,32 @@
         {
           "role": "code",
           "id": "docs/agents/closing.md#Closing a change > Specs",
-          "digest": "2338a3c56f7adcfa929a8fd7bca2d677"
+          "digest": "896a21c64e91d3a5b25d9e5f1e906e24"
         },
         {
           "role": "code",
           "id": "docs/running-tests.md#Running the tests > Iterating without blocking the queue",
-          "digest": "f070a1ca1321269d1f0802b8bc5dbc1e"
+          "digest": "a2c37517a524dfdbf46fd24ea3885f13"
         },
         {
           "role": "code",
           "id": "plugin/skills/alondra/SKILL.md#Alondra > One task at a time",
-          "digest": "d0e65a2539c7d2ddfd2e59aa107cc8b0"
+          "digest": "a19abf62bc41104308ad223b7424c5a0"
         },
         {
           "role": "code",
           "id": "plugin/skills/spec-validation/SKILL.md#Validating a task against its specs > 1. Run the tests",
-          "digest": "4875a970eecc4af3481657e0622b4418"
+          "digest": "e34dafed07bfc6ed96ac1b29878a67ce"
         },
         {
           "role": "criteria",
           "id": "rule",
-          "digest": "c9c4c425ff267003c1ed7ed9090e7d69"
+          "digest": "7b1f916e72efb4b1a39e7d5a7ea4a54f"
         },
         {
           "role": "meaning",
           "id": "rule",
-          "digest": "96194fe2eaa43d036102e5ffc98e32d6"
+          "digest": "d98da6ef9bcfa505343c90c813979de2"
         },
         {
           "role": "method",
@@ -107,6 +107,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "9fbda4bc03817d7c42ddbea00b90cd76",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "fc3761a6c2e6f1263a66a6f9e5a81723",
