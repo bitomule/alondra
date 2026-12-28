@@ -4,7 +4,7 @@
 use super::screens::rendered;
 use super::spec_colors::{line_styles, Kind, Open, COMMENT, KEY, KEYWORD, QUOTE, REFERENCE, TABLE, TAG};
 use super::spec_editor::EDITABLE_BYTES;
-use super::spec_map_tests::{action, go_to, opened, plan_map, plan_value, plan_view_of, press, type_text};
+use super::spec_map_tests::{action, go_to, opened, plan_map, plan_value, plan_view_of, press, selected, type_text};
 use super::*;
 use crate::i18n::Lang;
 use alondra_view_model as views;
@@ -879,6 +879,64 @@ fn what_a_large_map_shortened_is_edited_from_the_map() {
     assert!(sent(&app).is_empty(), "it asks first");
     press(&mut app, KeyCode::Enter);
     assert_eq!(json!(asked(&app)[..3]), json!(["spec_text:t-1@1~out-shortened", null, TWO]));
+}
+
+/// The preview the daemon builds for the edit, a view that is only a map: `node` is marked as
+/// `change` and the summary is the one selected when nothing asks for another.
+fn preview_with(node: &str, change: Value) -> views::View {
+    let mut map = plan_map(Lang::Es);
+    map["nodes"].as_array_mut().unwrap().iter_mut().find(|found| found["id"] == node).expect("the preview holds the node")["mark"] = change;
+    let mut value = plan_value(map, Lang::Es);
+    value["key"] = json!(preview_key("t-1"));
+    value["tabs"] = json!([]);
+    let mut shown = value["sections"][1].take();
+    shown.as_object_mut().unwrap().remove("tab");
+    value["sections"] = json!([shown]);
+    plan_view_of(value)
+}
+
+// spec: task-specs-screen/edits-on-the-map/rename [unit]
+// spec: task-specs-screen/edits-on-the-map/take-out [unit]
+// spec: task-specs-screen/large-maps/edited-on-a-moved-scenario [unit]
+#[test]
+fn renaming_or_taking_out_opens_the_preview_on_that_node() {
+    let renamed = json!({"change": "changed", "symbol": "~", "word": "cambiado"});
+    let removed = json!({"change": "removed", "symbol": "−", "word": "eliminado"});
+    let whole = || {
+        let mut map = plan_map(Lang::Es);
+        let mut rename = action("spec_text:t-1@1~rename-two", "Renombrar", "R");
+        rename["input"] = json!({"kind": "text", "placeholder": "Título", "required": true, "multiline": false, "secret": false});
+        let mut out = action("spec_text:t-1@1~out-two", "Quitar", "x");
+        out["confirm"] = json!({"title": "¿Quitar?", "message": "", "button": "Quitar"});
+        map["nodes"].as_array_mut().unwrap().iter_mut().find(|node| node["id"] == TWO).unwrap()["actions"] = json!([rename, out]);
+        map["selected"] = json!(TWO);
+        let mut app = super::screens::card_screen(plan_view_of(plan_value(map, Lang::Es)), Lang::Es);
+        press(&mut app, KeyCode::Enter);
+        app
+    };
+    for (mut app, key, change) in [
+        (whole(), 'R', &renamed),
+        (whole(), 'x', &removed),
+        (shortened_on(TWO), 'R', &renamed),
+        (shortened_on(TWO), 'x', &removed),
+    ] {
+        press(&mut app, KeyCode::Char(key));
+        if key == 'R' {
+            type_text(&mut app, "Two refunds at once");
+        }
+        press(&mut app, KeyCode::Enter);
+        let request = sent(&app).pop().expect("the command is sent");
+        let command = request["action_id"].as_str().unwrap().to_owned();
+        let reply = view_action_result(json!({"outcome": "applied", "stamp": "Hecho", "revision": 2, "open": {"kind": "preview", "node": TWO}}));
+        app.on_msg(Msg::ViewAction { request, result: reply });
+        assert_eq!(app.view_navigation.last(), Some(&preview_key("t-1")), "{command}");
+
+        app.on_msg(Msg::ViewCard { key: preview_key("t-1"), result: Ok(preview_with(TWO, change.clone())) });
+        assert_eq!(app.shell.as_ref().map(|shell| shell.key.clone()), Some(preview_key("t-1")), "{command}");
+        assert_eq!(selected(&app), TWO, "{command}");
+        let screen = rendered(&mut app, 160, 45);
+        assert!(screen.contains("┌ Two refunds at the same time"), "{command} shows that node:\n{screen}");
+    }
 }
 
 // spec: task-specs-screen/large-maps/edit-keys-of-each-element [unit]

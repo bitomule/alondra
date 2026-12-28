@@ -150,6 +150,19 @@ fn adding_offers_what_fits_inside_each_node_and_asks_its_title() {
     }
 }
 
+// spec: task-specs-screen/edits-on-the-map/rename [unit]
+#[test]
+fn renaming_is_offered_on_what_has_a_name_of_its_own_and_asks_for_it() {
+    let map = plan_map(&with_map(read_map()), Lang::Es, EDITOR);
+    for id in ["scenario:billing/refunds/full", "decision:billing/never-exceeds", "component:billing"] {
+        let held = node(&map, id);
+        assert!(held.shortened.is_none(), "{id} is shown whole");
+        let rename = action(&held.actions, "Renombrar");
+        assert_eq!(rename.key.as_deref(), Some("R"), "{id}");
+        assert!(matches!(&rename.input, Input::Text { placeholder, required: true, .. } if placeholder == "Título"), "{id}: {rename:?}");
+    }
+}
+
 // spec: task-specs-screen/edits-on-the-map/take-out [unit]
 #[test]
 fn taking_out_asks_first() {
