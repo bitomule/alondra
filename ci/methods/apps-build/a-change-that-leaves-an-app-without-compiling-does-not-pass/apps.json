@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "13dd4b4a25ab24130ad42cde309b767d",
+      "fingerprint": "862b74652378558d3904d200b68d8a4c",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -289,7 +289,7 @@
         {
           "role": "runner-input",
           "id": "apple/Data/Account/Sources/Presentation/LoopbackReturnListener.swift",
-          "digest": "e152f6009eeaad7d01b4e75e586ee0c7"
+          "digest": "92e387dede3ae02af24e2e5409ca3600"
         },
         {
           "role": "runner-input",
@@ -339,7 +339,7 @@
         {
           "role": "runner-input",
           "id": "apple/Data/Account/Tests/LoopbackReturnListenerTests.swift",
-          "digest": "157ae49359e0d76c70b7a890d13ed9b4"
+          "digest": "117ebaf5b307d1a23258d137a122a8a2"
         },
         {
           "role": "runner-input",
@@ -439,7 +439,7 @@
         {
           "role": "runner-input",
           "id": "apple/Data/Feed/Sources/ActionIntentDatabase.swift",
-          "digest": "8fa69401943b8071bbb70d9859d0eeba"
+          "digest": "cdc79ca2ff77b5c933c35320d4adb743"
         },
         {
           "role": "runner-input",
@@ -494,7 +494,7 @@
         {
           "role": "runner-input",
           "id": "apple/Data/Feed/Sources/ViewActionIntentStore.swift",
-          "digest": "ec2d55096894a0f0c3f4994f3d0bd866"
+          "digest": "946b81c2b2f2924c89f5b0d550d321fa"
         },
         {
           "role": "runner-input",
@@ -504,7 +504,7 @@
         {
           "role": "runner-input",
           "id": "apple/Data/Feed/Sources/ViewTransport.swift",
-          "digest": "cf60b254cb934be311e575af575f1fa1"
+          "digest": "b3eec0af7c42593870d00ef5ca8fef37"
         },
         {
           "role": "runner-input",
@@ -520,6 +520,11 @@
           "role": "runner-input",
           "id": "apple/Data/Feed/Tests/ActionJournalWarmupTests.swift",
           "digest": "d4f500e6a43d5438a3582aebd119aaa5"
+        },
+        {
+          "role": "runner-input",
+          "id": "apple/Data/Feed/Tests/ActionStoreDataResetTests.swift",
+          "digest": "066acd67cec1810c19a10721fc0706d5"
         },
         {
           "role": "runner-input",
@@ -1269,7 +1274,7 @@
         {
           "role": "runner-input",
           "id": "apple/Data/Transport/Sources/Journal/EnvelopeJournal.swift",
-          "digest": "a6c8d9e73f0a595441da7d4ef6175878"
+          "digest": "74072b250646e7a159370e90bfd9582d"
         },
         {
           "role": "runner-input",
@@ -1364,7 +1369,7 @@
         {
           "role": "runner-input",
           "id": "apple/Data/Transport/Tests/ActionJournalControlTests.swift",
-          "digest": "d14d7aa132bf96e0979249a93eb4e0a3"
+          "digest": "f2cf49749af9b4aa0ec1d9e25f119e84"
         },
         {
           "role": "runner-input",
@@ -1974,7 +1979,7 @@
         {
           "role": "runner-input",
           "id": "apple/Features/Sources/McpSignIn/McpSignInClient.swift",
-          "digest": "1427a01ab9ff8845a3a2a775edb991a2"
+          "digest": "9e26b855830cc621d82c603747a74edc"
         },
         {
           "role": "runner-input",
@@ -2594,7 +2599,7 @@
         {
           "role": "runner-input",
           "id": "apple/Features/Tests/McpSignIn/McpSignInFeatureTests.swift",
-          "digest": "f2283368ec82192ada651c2b10fb0777"
+          "digest": "fee08488848340849a5cad7bba92120a"
         },
         {
           "role": "runner-input",
@@ -13682,6 +13687,11 @@
           "digest": "64b6bd630c2b5232c8ad82ac1a43b509"
         }
       ]
+    },
+    {
+      "fingerprint": "13dd4b4a25ab24130ad42cde309b767d",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "afa2df54a097cb9c5f3058b48e74e2db",
