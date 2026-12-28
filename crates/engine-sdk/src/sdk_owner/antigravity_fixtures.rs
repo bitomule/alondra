@@ -11,6 +11,9 @@ pub const MODEL: &str = "gemini-4-carbon";
 /// A key nothing but the account's file and its agy may hold.
 pub const KEY: &str = "AIza-fixture-key-never-written-elsewhere";
 
+/// The guide Alondra ships to its nodes, which each node here gets as its instructions.
+pub const NODE_GUIDE: &str = include_str!("../../../../plugin/skills/alondra/SKILL.md");
+
 /// A node of `account`, signed in with `access`, whose agy follows `script` (one list of steps per
 /// prompt, as `agent-host/fake-agy-acp.mjs` reads it). Returns the folder where the fake agy
 /// records the messages it received and each of its starts.
@@ -102,7 +105,7 @@ pub fn configured_with(slice: &Slice, account: &AccountId, access: Access, key: 
     std::fs::write(alondra_core::options::path_in(&slice._home), config.to_toml()).unwrap();
     let skill = slice.plugin.join("skills/alondra");
     std::fs::create_dir_all(&skill).unwrap();
-    std::fs::write(skill.join("SKILL.md"), include_str!("../../../../plugin/skills/alondra/SKILL.md")).unwrap();
+    std::fs::write(skill.join("SKILL.md"), NODE_GUIDE).unwrap();
     let host = runfile("FIXTURE_ANTIGRAVITY_HOST");
     let mut backend = slice.backend.clone();
     backend.provider = Provider::Antigravity;
