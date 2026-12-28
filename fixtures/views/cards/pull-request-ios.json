@@ -4,13 +4,33 @@
   "view": "pull_request",
   "key": "pull_request:github.com/example/repo#12",
   "client": "ios",
-  "version": "v7b75753c017f1a90",
+  "version": "vc92b538e456286c5",
   "cursor": "cursor-1",
   "title": "Add the compact schedule editor",
   "status": {
-    "version": "v29e230088bd2c22c",
+    "version": "vc639bc370a5a1eed",
     "summary": "2 questions · 3 to read · 0 tasks working",
-    "badge": 5,
+    "summary_parts": [
+      {
+        "id": "questions",
+        "count": 2,
+        "one": "{count} question",
+        "other": "{count} questions"
+      },
+      {
+        "id": "to_read",
+        "count": 3,
+        "one": "{count} to read",
+        "other": "{count} to read"
+      },
+      {
+        "id": "working",
+        "count": 0,
+        "one": "{count} task working",
+        "other": "{count} tasks working"
+      }
+    ],
+    "badge": 3,
     "counts": [
       {
         "id": "inbox",
@@ -23,19 +43,19 @@
         "value": 1
       },
       {
-        "id": "agents",
-        "label": "In progress",
-        "value": 1
-      },
-      {
         "id": "working",
         "label": "working",
         "value": 0
       },
       {
-        "id": "waiting",
-        "label": "waiting",
+        "id": "needs_you",
+        "label": "in inbox",
         "value": 1
+      },
+      {
+        "id": "queued",
+        "label": "queued",
+        "value": 0
       }
     ],
     "gauges": [
@@ -60,6 +80,22 @@
     }
   },
   "sections": [
+    {
+      "id": "status",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "facts",
+          "items": [
+            {
+              "label": "State",
+              "value": "Checks running",
+              "tone": "info"
+            }
+          ]
+        }
+      ]
+    },
     {
       "id": "facts",
       "collapsed": false,
@@ -89,7 +125,15 @@
       "items": [
         {
           "type": "checks",
+          "summary": {
+            "text": "2 of 3 passed, 1 running",
+            "tone": "info"
+          },
           "items": [
+            {
+              "name": "Lint",
+              "state": "pending"
+            },
             {
               "name": "Build",
               "state": "pass"
@@ -97,10 +141,6 @@
             {
               "name": "Unit tests",
               "state": "pass"
-            },
-            {
-              "name": "Lint",
-              "state": "pending"
             }
           ]
         }
@@ -127,35 +167,18 @@
           "actions": [
             {
               "id": "merge:hf-weekly-2026-09-30@1~abcdef12-hf-weekly-2026-09-30",
-              "label": "Merge",
+              "label": "Squash and merge",
               "style": "primary",
               "role": "advance",
-              "presentation": "menu",
-              "options": [
-                {
-                  "id": "squash",
-                  "label": "squash",
-                  "style": "secondary",
-                  "input": {
-                    "kind": "none"
-                  }
-                },
-                {
-                  "id": "merge",
-                  "label": "Merge commit",
-                  "style": "secondary",
-                  "input": {
-                    "kind": "none"
-                  }
-                }
-              ],
+              "option_id": "squash",
+              "presentation": "button",
               "input": {
                 "kind": "none"
               },
               "attachments": false,
-              "enabled": false,
-              "disabled_reason": "Answer “Ship the compact schedule editor with this beta?” first",
-              "stamp": "Merging…"
+              "enabled": true,
+              "stamp": "Merging…",
+              "resolves_card": true
             },
             {
               "id": "changes:github.com/example/repo#12@6~abcdef12",
@@ -178,37 +201,27 @@
               "link": {
                 "kind": "view",
                 "key": "pull_request:github.com/example/repo#12"
-              }
-            },
-            {
-              "id": "reply:hf-weekly-2026-09-30@1",
-              "label": "Reply",
-              "style": "secondary",
-              "role": "neutral",
-              "presentation": "button",
-              "input": {
-                "kind": "text",
-                "placeholder": "Reply to this node…",
-                "required": true,
-                "multiline": true
               },
-              "attachments": true,
-              "enabled": true,
-              "stamp": "Sent"
+              "resolves_card": true
             },
             {
-              "id": "accept:hf-weekly-2026-09-30@1",
-              "label": "Accept without merging",
-              "style": "secondary",
-              "role": "neutral",
+              "id": "close_unmerged:hf-weekly-2026-09-30@1",
+              "label": "Close without merging",
+              "style": "destructive",
+              "role": "risk",
               "presentation": "button",
               "input": {
                 "kind": "none"
               },
               "attachments": false,
-              "enabled": false,
-              "disabled_reason": "Answer “Ship the compact schedule editor with this beta?” first",
-              "stamp": "Accepted"
+              "confirm": {
+                "title": "Close PR #12 without merging?",
+                "message": "Alondra closes the PR on GitHub and cancels this task. Nothing is merged.",
+                "button": "Close PR"
+              },
+              "enabled": true,
+              "stamp": "Closing…",
+              "resolves_card": true
             },
             {
               "id": "",
@@ -224,7 +237,8 @@
               "link": {
                 "kind": "url",
                 "url": "https://github.com/example/repo/pull/12"
-              }
+              },
+              "resolves_card": false
             }
           ]
         }
