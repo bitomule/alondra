@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b3ecb802ab5f2233f168d1ef2f784bd4",
+      "fingerprint": "d087fc4584a2ca37b136cab6faab280c",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -58,6 +58,11 @@
         },
         {
           "role": "implementation",
+          "id": "crates/scenarios/cases/claude-api-errors-raise-a-card-only-when-they-persist/scenario.toml",
+          "digest": "52f3d3067cf905449dbf72ec389d27eb"
+        },
+        {
+          "role": "implementation",
           "id": "crates/scenarios/cases/moving-a-resting-task-to-another-account-leaves-no-card/scenario.toml",
           "digest": "1cf487761740be51509f19cc800710af"
         },
@@ -92,6 +97,11 @@
           "digest": "79646402a9137a8be59718a18a4e8083"
         }
       ]
+    },
+    {
+      "fingerprint": "b3ecb802ab5f2233f168d1ef2f784bd4",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d796afd9bd960136042960bc93cb9a60",
@@ -400,11 +410,6 @@
     },
     {
       "fingerprint": "c5323b39b80fc535b211c2c50e5caeec",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "fd21e21de330042fe2aa8f7cc6658e9f",
       "verdict": "met",
       "evidence": []
     }

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "3b79ac0256ed73a15e28020bf2dc9573",
+      "fingerprint": "62342321ed2c25704f0237bcbff83443",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -124,7 +124,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/stage_host_failure_tests.rs",
-          "digest": "6fac9b1f1204acafb4e8e816b4d9547a"
+          "digest": "4ba35f8ec938b9e50cae22d003171060"
         },
         {
           "role": "implementation",
@@ -134,7 +134,7 @@
         {
           "role": "implementation",
           "id": "crates/provider-claude/model/fake_claude_host.rs",
-          "digest": "fc915be5f6c45221d4f7da74f4c5909a"
+          "digest": "3f2f6d8582b9ef02740bdffab64817b1"
         },
         {
           "role": "implementation",
@@ -212,6 +212,11 @@
           "digest": "564cc7bcd6965d7fb3af30aaaca88156"
         }
       ]
+    },
+    {
+      "fingerprint": "3b79ac0256ed73a15e28020bf2dc9573",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "1ab7ccd4d323e5d1d1ec5c528ed3ac45",
@@ -520,11 +525,6 @@
     },
     {
       "fingerprint": "b6c84cc321d09f22bfa4db5304982c53",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "76d7e47d7b00cc42c6f0ac0b15b2c670",
       "verdict": "met",
       "evidence": []
     }

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "7a02ee5402e2ea905b7b0b5580fc819a",
+      "fingerprint": "0a86cd70f739ce60d9be917b883456cb",
       "verdict": "unmet",
       "evidence": [],
       "inputs": [
@@ -124,7 +124,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/stage_host_failure_tests.rs",
-          "digest": "6fac9b1f1204acafb4e8e816b4d9547a"
+          "digest": "4ba35f8ec938b9e50cae22d003171060"
         },
         {
           "role": "implementation",
@@ -134,7 +134,7 @@
         {
           "role": "implementation",
           "id": "crates/provider-claude/model/fake_claude_host.rs",
-          "digest": "fc915be5f6c45221d4f7da74f4c5909a"
+          "digest": "3f2f6d8582b9ef02740bdffab64817b1"
         },
         {
           "role": "implementation",
@@ -209,9 +209,14 @@
         {
           "role": "test",
           "id": "crates/scenarios/cases/session-recovery-resumed-session-never-starts/scenario.toml",
-          "digest": "71b7028b74ef61eb29837f541dc318f7"
+          "digest": "868dc94e598eb6b351fc366923487a2a"
         }
       ]
+    },
+    {
+      "fingerprint": "7a02ee5402e2ea905b7b0b5580fc819a",
+      "verdict": "unmet",
+      "evidence": []
     },
     {
       "fingerprint": "194d8d91ea57fc0e3a96eeef195b3724",
@@ -520,11 +525,6 @@
     },
     {
       "fingerprint": "ec70c3d51974c529c5ec1d0321fdd3b9",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "4a04f7522f02a5f5cfe6ff62a659a86e",
       "verdict": "met",
       "evidence": []
     }
