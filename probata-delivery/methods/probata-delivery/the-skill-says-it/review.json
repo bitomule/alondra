@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "021773b5bcb8ea5ad516159d81bb4854",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "code",
+          "id": "crates/engine-ports/src/probata_reading.rs",
+          "digest": "ef61330e3887be0f83be78172ffe60ae"
+        },
+        {
+          "role": "code",
+          "id": "crates/system/src/probata_reading.rs",
+          "digest": "13d5b0ed7fd9d1adbb4e54288dc803cb"
+        },
+        {
+          "role": "code",
+          "id": "plugin/skills/spec-validation/SKILL.md#Validating a task against its specs",
+          "digest": "b6b506297d576d5ce2107cc64f8888ec"
+        },
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "b788ab041689dbbd1842c564364c2183"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "63e659da28b11c7a2767bf6280e8b1b5"
+        },
+        {
+          "role": "method",
+          "id": "review",
+          "digest": "acac82d068cfb51b3e6329a315acdc1d"
+        }
+      ]
+    }
+  ]
+}
