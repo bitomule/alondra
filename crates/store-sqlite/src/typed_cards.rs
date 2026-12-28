@@ -1,4 +1,6 @@
-//! What Alondra's own cards are and which hand-backs say a merge failed, as stored columns. A
+// implements: merge-queue/lapsed-merge
+//! What Alondra's own cards are, which hand-backs say a merge failed and why an accepted merge
+//! stopped standing, as stored columns. A
 //! database written before they existed gets them once, read from the ids and bodies Alondra wrote
 //! then; nothing reads those again afterwards.
 use alondra_domain_model::{MergeFailure, SystemCard};
@@ -13,6 +15,7 @@ pub(super) fn upgrade(tx: &Transaction<'_>) -> anyhow::Result<()> {
         mark_merge_failures(tx)?;
     }
     add_column(tx, "delivery_feedback", "target")?;
+    add_column(tx, "merge_authorizations", "lapse")?;
     let present = tx.query_row(
         "SELECT count(*) FROM pragma_table_info('delivery_feedback') WHERE name='reply_window_start'",
         [], |row| row.get::<_, i64>(0),

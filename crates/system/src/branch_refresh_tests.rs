@@ -667,9 +667,8 @@ case "$request" in
 esac
 "#;
 
-// spec: task-flow/probata-delivery/an-update-that-reopens-checks [unit]
-#[test]
-fn bringing_in_a_base_that_changed_what_a_probata_test_reads_gives_back_that_check() {
+/// A Probata project whose task branch passed its one test.
+fn probata_task_validated() -> Fixture {
     use std::os::unix::fs::PermissionsExt;
     let fixture = Fixture::new(&[
         ("alondra.toml", Some(PROBATA_SETTINGS)), ("specs/probata.toml", Some(PROBATA_METHODS)), ("specs/billing/billing.feature", Some(PROBATA_BILLING)),
@@ -682,6 +681,13 @@ fn bringing_in_a_base_that_changed_what_a_probata_test_reads_gives_back_that_che
     assert!(validated.runs.iter().all(|run| run.passed), "{:?}", validated.runs.iter().map(|run| &run.detail).collect::<Vec<_>>());
     probata::ledger::store::close(&fixture.task);
     assert_eq!(GitBranchRefresher.expired(&fixture.task, &old), Ok(Owed::default()), "the branch's own test passed");
+    fixture
+}
+
+// spec: task-flow/probata-delivery/an-update-that-reopens-checks [unit]
+#[test]
+fn bringing_in_a_base_that_changed_what_a_probata_test_reads_gives_back_that_check() {
+    let fixture = probata_task_validated();
     fixture.on_main(&[("src/refund.rs", Some(&format!("{PROBATA_CODE}fn rates() {{}}\n")))]);
 
     let (_, planned) = fixture.refresh(BranchUpdate::Merge);
@@ -689,4 +695,19 @@ fn bringing_in_a_base_that_changed_what_a_probata_test_reads_gives_back_that_che
     let new = ready(&planned).new_head.clone();
     assert_eq!(fixture.worktree_head(), new);
     assert_eq!(GitBranchRefresher.expired(&fixture.task, &new), Ok(Owed { tests: vec![PROBATA_CHECK.to_owned()], ..Default::default() }));
+}
+
+// spec: merge-queue/queue/a-worktree-released-before-the-updated-head-was-read-is-made-again-to-read-it [unit]
+#[test]
+fn a_probata_commit_is_read_in_the_checkout_that_holds_it_and_in_no_other() {
+    let fixture = probata_task_validated();
+    fixture.on_main(&[("NOTES.md", Some("Later\n"))]);
+    let (_, planned) = fixture.refresh(BranchUpdate::Merge);
+    let new = ready(&planned).new_head.clone();
+    run(&fixture.main, &["fetch", "--quiet", "origin", "task"]);
+
+    assert_eq!(GitBranchRefresher.expired(&fixture.task, &new), Ok(Owed::default()));
+    let elsewhere = run(&fixture.main, &["rev-parse", "HEAD"]);
+    let unread = GitBranchRefresher.expired(&fixture.main, &new).expect_err("the other checkout is at another commit");
+    assert!(unread.contains(&elsewhere[..7]), "{unread}");
 }

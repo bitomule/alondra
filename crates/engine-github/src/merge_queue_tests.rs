@@ -54,13 +54,16 @@ fn worktree_of(task: &str) -> PathBuf {
     PathBuf::from(format!("/worktree/{task}"))
 }
 
+/// The main checkout of the repository, which is at a commit of its own.
+const MAIN_CHECKOUT: &str = "/repository";
+
 impl SpecWorktrees for Worktrees {
     fn own(&self, state: &DomainState, task: &TaskId) -> Option<PathBuf> {
         let path = worktree_of(&task.to_string());
         let released = state.tasks[task].worktrees.values().any(|worktree| worktree.end.is_some());
         (!released && !self.missing.load(Ordering::SeqCst)).then_some(path)
     }
-    fn repository(&self, _: &DomainState, task: &TaskId) -> Option<PathBuf> { Some(worktree_of(&task.to_string())) }
+    fn repository(&self, state: &DomainState, task: &TaskId) -> Option<PathBuf> { self.own(state, task).or_else(|| Some(MAIN_CHECKOUT.into())) }
     fn all(&self, _: &DomainState, _: &TaskId) -> Vec<PathBuf> { vec![] }
     fn head(&self, _: &Path) -> Result<SpecSource, String> { unimplemented!() }
     fn base(&self, _: &Path) -> Result<SpecSource, String> { unimplemented!() }
@@ -94,6 +97,8 @@ struct GitState {
     requests: Vec<RefreshRequest>,
     publications: Vec<(RefreshRequest, Refresh)>,
     refused_push: Option<String>,
+    readings: Vec<(PathBuf, String)>,
+    on_reading: Option<Box<dyn FnOnce() + Send>>,
 }
 
 /// What git says of each task's branch, scripted by worktree: the update it can build, what the
@@ -111,6 +116,11 @@ impl Git {
 
     fn owes(&self, task: &str, commit: &str, owed: Owed) {
         lock(&self.state).owed.insert((worktree_of(task), commit.to_owned()), owed);
+    }
+
+    /// Every folder and commit whose pending validations were read since the last call.
+    fn readings(&self) -> Vec<(PathBuf, String)> {
+        std::mem::take(&mut lock(&self.state).readings)
     }
 
     fn publications(&self) -> Vec<(RefreshRequest, Refresh)> {
@@ -153,6 +163,14 @@ impl BranchRefresher for Git {
     }
 
     fn expired(&self, worktree: &Path, commit: &str) -> Result<Owed, String> {
+        lock(&self.state).readings.push((worktree.to_path_buf(), commit.to_owned()));
+        let on_reading = lock(&self.state).on_reading.take();
+        if let Some(hook) = on_reading {
+            hook();
+        }
+        if worktree == Path::new(MAIN_CHECKOUT) {
+            return Err(ProbataUnread::NotCheckedOut { head: OTHER.into() }.to_string());
+        }
         Ok(lock(&self.state).owed.get(&(worktree.to_path_buf(), commit.to_owned())).cloned().unwrap_or_default())
     }
 }
@@ -581,6 +599,97 @@ async fn an_accepted_pull_request_that_conflicts_only_in_derived_files_is_merged
     assert_eq!(world.merged(), [(7, UPDATED.to_owned())]);
     assert_only_told_to_clean_up(&world);
     assert!(feedback(&world.domain).is_empty() && problems(&world.domain).is_empty());
+}
+
+fn ends_of_worktrees(world: &World) -> Vec<Option<WorktreeEnd>> {
+    world.domain.state().unwrap().tasks[&TaskId::from("t")].worktrees.values().map(|worktree| worktree.end).collect()
+}
+
+/// Pull request 7 brought up to date at `UPDATED` and given back for a judgment that expired there,
+/// which the node settled before delivering that same commit again; its worktree was released since.
+async fn delivered_again_at_the_updated_head() -> World {
+    let world = world(None, Duration::ZERO);
+    world.first(&[BILLING]);
+    world.accept_first();
+    world.update_to("t", UPDATED);
+    world.git.owes("t", UPDATED, owes_judgment("billing/refund-in-part [review]"));
+    rounds(&world, &mut now(), 2).await;
+    assert_eq!(feedback(&world.domain).len(), 1);
+    world.git.owes("t", UPDATED, Owed::default());
+    let state = world.domain.state().unwrap();
+    let reading = CommitReading { commit: UPDATED.into(), ..state.tasks[&TaskId::from("t")].validation.reading(HEAD).unwrap().clone() };
+    command(&world.domain, Actor::System, "reading-again", Command::RecordCommitReading { task_id: "t".into(), reading });
+    let targets = vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: UPDATED.into() }];
+    command(&world.domain, Actor::Agent { agent_id: "a".into() }, "present-again", Command::PresentResult {
+        checklist: vec![], attachments: vec![], task_id: "t".into(), interaction_id: "again".into(), body: "Ready again".into(),
+        targets: targets.clone(), is_final: true, nothing_to_review: false, card: CardSpec::delivery("Review the change", &[], true),
+    });
+    observe_verdict(&world.domain, "pr", UPDATED, MergeVerdict::mergeable());
+    release_worktree(&world);
+    command(&world.domain, user(), "accept-again", Command::AcceptDelivery { presentation_id: "again".into(), targets });
+    world
+}
+
+// spec: merge-queue/queue/a-pull-request-delivered-again-with-nothing-left-to-validate-is-merged-although-its-worktree-was-released [unit]
+#[tokio::test]
+async fn a_pull_request_delivered_again_at_the_updated_head_is_merged_with_its_worktree_released() {
+    let world = delivered_again_at_the_updated_head().await;
+    let told_before = told(&world.domain).len();
+    world.git.readings();
+
+    rounds(&world, &mut now(), 2).await;
+
+    assert_eq!(world.merged(), [(7, UPDATED.to_owned())]);
+    assert!(world.git.readings().is_empty(), "what the delivery already read is not read again");
+    assert_eq!(ends_of_worktrees(&world), [Some(WorktreeEnd::ReleasedWhileIdle)]);
+    let told = told(&world.domain);
+    assert!(told[told_before..].iter().all(|message| message.contains("is finished and is closing")), "{told:?}");
+}
+
+/// Pull request 7 accepted and brought up to date at `UPDATED`, whose worktree was released before
+/// Alondra read what that head lacks.
+async fn released_before_the_updated_head_was_read() -> World {
+    let gate = open_gate();
+    let world = stopped_during_a_run(gate.clone()).await;
+    gate.open();
+    world.git.owes("t", UPDATED, Owed::default());
+    world.git.readings();
+    world
+}
+
+// spec: merge-queue/queue/a-worktree-released-before-the-updated-head-was-read-is-made-again-to-read-it [unit]
+#[tokio::test]
+async fn an_updated_head_is_read_in_the_worktree_made_again_and_never_in_the_main_checkout() {
+    let world = released_before_the_updated_head_was_read().await;
+    assert_eq!(ends_of_worktrees(&world), [Some(WorktreeEnd::ReleasedWhileIdle)]);
+    let kept_while_read = Arc::new(Mutex::new(None));
+    let (domain, kept) = (world.domain.clone(), kept_while_read.clone());
+    lock(&world.git.state).on_reading = Some(Box::new(move || {
+        *lock(&kept) = Some(domain.ports().branch_update_claims().use_worktree(&domain.state().unwrap(), &"t".into()));
+    }));
+
+    rounds(&world, &mut now(), 2).await;
+
+    assert_eq!(*lock(&kept_while_read), Some(true), "the worktree is not released while it is read");
+    assert_eq!(world.git.readings(), [(worktree_of("t"), UPDATED.to_owned())]);
+    assert_eq!(ends_of_worktrees(&world), [None]);
+    assert_eq!(world.merged(), [(7, UPDATED.to_owned())]);
+    assert_only_told_to_clean_up(&world);
+    assert!(feedback(&world.domain).is_empty());
+}
+
+// spec: merge-queue/queue/an-updated-head-with-no-worktree-to-read-it-in-goes-back-to-the-node-saying-so [unit]
+#[tokio::test]
+async fn an_updated_head_with_no_worktree_to_read_it_in_goes_back_saying_so() {
+    let world = released_before_the_updated_head_was_read().await;
+    world.worktrees.missing.store(true, Ordering::SeqCst);
+
+    rounds(&world, &mut now(), 2).await;
+
+    let handed_back = feedback(&world.domain);
+    assert_eq!(handed_back.len(), 1, "{handed_back:?}");
+    assert!(handed_back[0].contains(UPDATED) && handed_back[0].contains("could not read") && handed_back[0].contains("the task has no worktree"), "{}", handed_back[0]);
+    assert!(world.git.readings().is_empty() && world.merged().is_empty());
 }
 
 // spec: merge-queue/queue/not-updatable-with-conflict-goes-back [unit]

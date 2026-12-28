@@ -953,6 +953,13 @@ impl crate::TaskValidation {
         self.reading_of(commit, false).is_none_or(CommitReading::may_change)
     }
 
+    /// Whether Alondra already read `commit`, a pull request's, and nothing is left to validate there.
+    pub fn lacks_nothing_at(&self, commit: &str) -> bool {
+        self.reading_of(commit, false).is_some_and(|reading| {
+            reading.owed.is_empty() && reading.problems.is_empty() && reading.rejected.is_empty() && !reading.may_change()
+        })
+    }
+
     /// What Alondra read of `commit`, the latest first.
     pub fn reading(&self, commit: &str) -> Option<&CommitReading> {
         self.readings.iter().rev().find(|reading| reading.commit == commit)
