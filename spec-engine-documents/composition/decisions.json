@@ -1,0 +1,82 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "0351c0c5e5dd4e9c8f459309ad7feced",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "spec-engine-documents/decisions/citing-unaccepted-decision-is-a-problem",
+          "digest": "b2726828da26b5c2498b27a1a47c16e901c57f6fa49d9ce8d298238eb03da302"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-documents/decisions/citing-unknown-decision-is-a-problem",
+          "digest": "07ae6e2dc9743970b9bc575ef3f6055958927045f02e084c71201d508e6f84f7"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-documents/decisions/citing-with-decisions-off-is-a-problem",
+          "digest": "c1c757c04081fea0279e8ab977fd414bf89b906fc8ba36d7b933e440b16b9f94"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-documents/decisions/decisions-off-reads-no-file",
+          "digest": "1b2fff9061761d131100daa3e306095910395e9c60345604f17c713ab84b36e6"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-documents/decisions/file-name-and-id-must-agree",
+          "digest": "43d4329bdb929ba6dc3168d464c09f0e10ce1b9b1b72af5a2da285c40ec5edf2"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-documents/decisions/missing-header-is-a-problem",
+          "digest": "3cfe57094528cea353466be4fd71da38acb2f275d09ab59becc2891f08deb0b2"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-documents/decisions/missing-section-is-a-problem",
+          "digest": "df4ecd88b38627888d6e44fb089e7a934db16ec325bb5d85c36896eaa4eefbad"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-documents/decisions/one-sided-replacement-is-a-problem",
+          "digest": "12911119cbe32315494373993d46b52cf0ceb39c0092f9135d1fbbbe0a094844"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-documents/decisions/oversized-decision-is-a-problem",
+          "digest": "164ec55be0254e546ec1acbbd2ccd2c425196188529a29b427938543ea50707c"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-documents/decisions/reads-decision",
+          "digest": "f8924e12b600a673913796afe618dd59b5957ddca5a0c701b1c7eb7ef9e577c2"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-documents/decisions/replacement-links-both-ways",
+          "digest": "e395fc76499d19d9bba503e9b6a0476b0ee2253829cb6ab1d1000da8f545072e"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-documents/decisions/superseded-decision-names-its-replacement",
+          "digest": "5247e711bc104d9a078e7cea50a8e4291e66c44052df9d3884da3b662fbabf72"
+        },
+        {
+          "role": "child",
+          "id": "spec-engine-documents/decisions/unknown-status-is-a-problem",
+          "digest": "4de3784605a6f1f66122d1f70fdc2c6b5cfadd7e65e168078cfbdda7d6b71fb6"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
