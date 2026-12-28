@@ -302,7 +302,7 @@ pub async fn reconcile(
             Ok(facts) => facts.clone(),
             Err(reason) => {
                 identify(domain, &pr, &pr.repository, started, Err(reason))?;
-                if !reason.rate_limited() && !reason.not_found() {
+                if !reason.rate_limited() && !reason.not_found() && !matches!(reason, GhFailure::Postponed(_)) {
                     failures.failed(domain, &pr, &reason.to_string());
                 }
                 continue;
@@ -772,7 +772,7 @@ pub mod tests {
     use alondra_domain_model::*;
     use std::collections::BTreeSet;
 
-    pub struct Fixture(crate::test_support::Directory);
+    pub struct Fixture(pub(crate) crate::test_support::Directory);
     impl Drop for Fixture {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);

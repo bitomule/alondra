@@ -436,29 +436,31 @@ async fn execute_inner(
         execute_external(domain, client, home, device, &request, &attachments, &action, identity, authorize, lang).await
     } else {
         if action.verb == Verb::Merge && authorize().is_ok() {
-            ask_an_unknown_verdict(domain, client, &state, &action).await?;
+            ask_a_blocked_verdict(domain, client, &state, &action).await?;
         }
         execute_value(domain, device, request, &attachments, identity, authorize)
     }
 }
 
-/// A merge pressed while nothing says whether GitHub would let it through asks GitHub now, so the
-/// press is answered with what GitHub says and the card shows it.
-async fn ask_an_unknown_verdict(
+/// A merge pressed on a pull request last read as blocked asks GitHub now, ahead of everything the
+/// background reads, so the press is not refused for a block that is gone.
+async fn ask_a_blocked_verdict(
     domain: &dyn alondra_engine_ports::Runtime,
     client: &crate::client_routes::Client,
     state: &alondra_domain_model::DomainState,
     action: &ActionId,
 ) -> anyhow::Result<()> {
+    use alondra_engine_ports::github_limit::{Origin, counted_as};
     let pressed = state.pull_requests.get(&alondra_domain_model::PrId(action.subject.clone()))
         .or_else(|| state.interactions.get(&InteractionId(action.subject.clone())).and_then(|interaction| pr_of(state, interaction)));
     let Some(pr) = pressed.filter(|pr| pr.state == alondra_domain_model::PrState::Open) else { return Ok(()) };
-    let known = state.merge_verdicts.get(&pr.id)
-        .is_some_and(|observed| observed.head == pr.head && observed.verdict != alondra_domain_model::MergeVerdict::Unknown);
-    if known {
+    let blocked = state.merge_verdicts.get(&pr.id)
+        .is_some_and(|observed| observed.head == pr.head && matches!(observed.verdict, alondra_domain_model::MergeVerdict::Blocked { .. }));
+    if !blocked {
         return Ok(());
     }
-    match client.pr_merger().verdict(pr).await {
+    let asked = counted_as(Origin::Press, alondra_engine_ports::github_reads::afresh(client.pr_merger().verdict(pr))).await;
+    match asked {
         Ok(verdict) => client.api.pull_requests.record_verdict(domain, pr, verdict),
         Err(reason) => {
             log!("cannot tell whether {} can merge: {reason}", pr.id);
@@ -4580,25 +4582,32 @@ for line in sys.stdin:
         assert_eq!(in_flight["message"], "Alondra ya está haciendo merge de la PR #7; espera a que GitHub lo confirme.");
     }
 
+    // spec: github-reads/merge-order/block-is-asked-again-before-refusing [unit]
     #[tokio::test]
-    async fn a_merge_pressed_with_an_unknown_verdict_asks_github_and_merges_what_it_allows() {
-        let (home, domain, client) = action_home();
-        presented_pr(&*domain);
-        let unknown = alondra_domain_model::MergeVerdict::Unknown;
-        apply_seed_command(&*domain, Actor::System, "unknown", Command::ObserveMergeVerdict {
-            pr_id: "pr".into(), head: "0123456789abcdef".into(), verdict: unknown.clone(),
-        });
-        let github = std::sync::Arc::new(crate::domain_merges::FakeGithub::new());
-        github.verdicts.lock().unwrap().insert(7, Ok(unknown));
-        client.use_pr_merger(github.clone());
-        let merge = |domain: &dyn alondra_engine_ports::Runtime| ActionId::new(Verb::Merge, "result", domain.state().revision, Some("01234567-result".into())).unwrap();
-
-        let still_computing = act(&home, &*domain, &client, FIRST, merge(&*domain), Some("squash"), None).await;
-        assert_eq!(still_computing["result"]["kind"], "refused", "{still_computing}");
-
-        github.verdicts.lock().unwrap().insert(7, Ok(alondra_domain_model::MergeVerdict::mergeable()));
-        let pressed = act(&home, &*domain, &client, SECOND, merge(&*domain), Some("squash"), None).await;
-        assert_eq!(pressed["outcome"], "applied", "{pressed}");
+    async fn a_merge_pressed_on_a_blocked_pull_request_asks_github_once_before_it_is_answered() {
+        use alondra_domain_model::{MergeBlocker, MergeVerdict};
+        let blocked = MergeVerdict::Blocked { blockers: vec![MergeBlocker::ReviewRequired] };
+        for (answer, accepted) in [(Ok(MergeVerdict::mergeable()), true), (Ok(blocked.clone()), false),
+            (Ok(MergeVerdict::Unknown), true), (Err("HTTP 502".into()), false)] {
+            let (home, domain, client) = action_home();
+            presented_pr(&*domain);
+            apply_seed_command(&*domain, Actor::System, "blocked", Command::ObserveMergeVerdict {
+                pr_id: "pr".into(), head: "0123456789abcdef".into(), verdict: blocked.clone(),
+            });
+            let github = std::sync::Arc::new(crate::domain_merges::FakeGithub::new());
+            github.verdicts.lock().unwrap().insert(7, answer.clone());
+            client.use_pr_merger(github.clone());
+            let merge = ActionId::new(Verb::Merge, "result", domain.state().revision, Some("01234567-result".into())).unwrap();
+            let pressed = act(&home, &*domain, &client, FIRST, merge, Some("squash"), None).await;
+            assert_eq!(*github.calls.lock().unwrap(), ["verdict 7"], "{answer:?}");
+            if accepted {
+                assert_eq!(pressed["outcome"], "applied", "{answer:?}: {pressed}");
+            } else {
+                assert_eq!(pressed["result"]["kind"], "refused", "{answer:?}: {pressed}");
+                assert!(pressed["message"].as_str().unwrap().contains("revisión"), "{answer:?}: {pressed}");
+                assert!(domain.state().merge_authorizations.is_empty(), "{answer:?}: the delivery stays as it was");
+            }
+        }
     }
 
     #[tokio::test]

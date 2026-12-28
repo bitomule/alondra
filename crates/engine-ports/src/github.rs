@@ -231,6 +231,8 @@ pub enum GhFailure {
     /// The address answered with another pull request than the one the action was for: nothing
     /// was done.
     IdentityMismatch(String),
+    /// Not asked: GitHub answered this read with an error a moment ago, and it is asked again later.
+    Postponed(String),
     /// GitHub refused the call for one of its rate limits: the same call works again once GitHub
     /// lets it through, with nothing for anyone to do.
     RateLimited(crate::github_limit::RateLimit),
@@ -275,7 +277,7 @@ impl std::fmt::Display for GhFailure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Launch(_, text) | Self::TimedOut(text) | Self::Exit(_, text) | Self::Unreadable(text) | Self::NotFound(text)
-                | Self::IdentityMismatch(text) => f.write_str(text),
+                | Self::IdentityMismatch(text) | Self::Postponed(text) => f.write_str(text),
             Self::RateLimited(limit) => std::fmt::Display::fmt(limit, f),
             Self::Http(status, text) => write!(f, "{text} (HTTP {status})"),
         }
@@ -393,6 +395,8 @@ pub trait PrMerger: Send + Sync + 'static {
     fn default_branch<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, String>;
     /// Alondra pushed the branch of `pr` with git: what was read of its repository is out of date.
     fn branch_pushed(&self, pr: &PullRequest) { let _ = pr; }
+    /// A number that goes up each time something changed in the repository of `pr`.
+    fn changes(&self, pr: &PullRequest) -> u64 { let _ = pr; 0 }
     /// Every change takes the key the caller read at the PR's current address in this same round:
     /// an address that answers with another pull request is [`GhFailure::IdentityMismatch`] and
     /// changes nothing.
@@ -449,6 +453,7 @@ impl PrMerger for Arc<dyn PrMerger> {
     fn verdicts<'a>(&'a self, prs: &'a [PullRequest]) -> Pending<'a, Vec<Result<MergeVerdict, GhFailure>>> { (**self).verdicts(prs) }
     fn default_branch<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, String> { (**self).default_branch(pr) }
     fn branch_pushed(&self, pr: &PullRequest) { (**self).branch_pushed(pr) }
+    fn changes(&self, pr: &PullRequest) -> u64 { (**self).changes(pr) }
     fn retarget<'a>(&'a self, pr: &'a PullRequest, expected: &'a ProviderPrKey, base: &'a str) -> Pending<'a, ()> { (**self).retarget(pr, expected, base) }
     fn status<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, Status> { (**self).status(pr) }
     fn merge<'a>(&'a self, pr: &'a PullRequest, expected: &'a ProviderPrKey, head: &'a str, method: MergeMethod) -> Pending<'a, ()> {
@@ -476,6 +481,7 @@ impl<T: PrMerger> PrMerger for Arc<T> {
     fn verdicts<'a>(&'a self, prs: &'a [PullRequest]) -> Pending<'a, Vec<Result<MergeVerdict, GhFailure>>> { (**self).verdicts(prs) }
     fn default_branch<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, String> { (**self).default_branch(pr) }
     fn branch_pushed(&self, pr: &PullRequest) { (**self).branch_pushed(pr) }
+    fn changes(&self, pr: &PullRequest) -> u64 { (**self).changes(pr) }
     fn retarget<'a>(&'a self, pr: &'a PullRequest, expected: &'a ProviderPrKey, base: &'a str) -> Pending<'a, ()> { (**self).retarget(pr, expected, base) }
     fn status<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, Status> { (**self).status(pr) }
     fn merge<'a>(&'a self, pr: &'a PullRequest, expected: &'a ProviderPrKey, head: &'a str, method: MergeMethod) -> Pending<'a, ()> {

@@ -3082,10 +3082,14 @@ fn a_merge_github_does_not_allow_yet_shows_the_merge_disabled_and_says_why_on_ev
         assert!(card(&state, client, Lang::En).contains("PR #12 can't merge yet: it needs a review on GitHub; check build is failing."), "{client:?}");
         assert!(card(&state, client, Lang::Es).contains("La PR #12 aún no se puede mergear: falta una revisión en GitHub; el check build falla."), "{client:?}");
     }
-    set(&mut state, None);
-    let unknown = merge_buttons_of(&state, Client::Ios, Lang::En);
-    assert_eq!((unknown.len(), &unknown[0]["enabled"]), (1, &serde_json::Value::Bool(false)));
-    assert!(card(&state, Client::Ios, Lang::En).contains("Checking with GitHub whether PR #12 can merge"));
+    // spec: github-reads/merge-order/button-offered-while-unknown [unit]
+    for unsaid in [None, Some(MergeVerdict::Unknown)] {
+        set(&mut state, unsaid);
+        for lang in [Lang::En, Lang::Es] {
+            let unknown = merge_buttons_of(&state, Client::Ios, lang);
+            assert_eq!((unknown.len(), &unknown[0]["enabled"]), (1, &serde_json::Value::Bool(true)), "{lang:?}");
+        }
+    }
     set(&mut state, Some(MergeVerdict::Mergeable { notes: vec![alondra_domain_model::MergeNote::CheckFailingNotRequired { name: "lint".into() }] }));
     let allowed = merge_buttons_of(&state, Client::Ios, Lang::En);
     assert_eq!(allowed.len(), 1);

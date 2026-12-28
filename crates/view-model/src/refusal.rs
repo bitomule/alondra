@@ -74,8 +74,6 @@ pub fn refusal_text(refusal: &Refusal, lang: Lang) -> String {
         Refusal::MergeBlocked { number, blockers } => tf!(lang, "PR #{number} can't merge yet: {reasons}.",
             "La PR #{number} aún no se puede mergear: {reasons}.", number = number,
             reasons = blockers.iter().map(|blocker| blocker_text(blocker, lang)).collect::<Vec<_>>().join("; ")),
-        Refusal::MergeVerdictUnknown { number } => tf!(lang, "Checking with GitHub whether PR #{number} can merge…",
-            "Consultando a GitHub si la PR #{number} se puede mergear…", number = number),
         Refusal::MergeInProgress { number } => tf!(lang, "Alondra is already merging PR #{number}; wait for GitHub to confirm.",
             "Alondra ya está haciendo merge de la PR #{number}; espera a que GitHub lo confirme.", number = number),
         Refusal::PrClosed { number } => tf!(lang, "PR #{number} is closed on GitHub, so it can't be merged.",

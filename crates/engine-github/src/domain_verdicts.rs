@@ -7,6 +7,7 @@ use crate::domain_github::execute_system;
 use alondra_engine_ports::domain_api::RemoteBranches;
 use alondra_engine_ports::github::{GhFailure, PrMerger};
 use alondra_engine_ports::github_limit::{Origin, RateLimit, counted_as};
+use alondra_engine_ports::github_reads;
 use alondra_engine_ports::Runtime;
 use crate::domain_store::StoreError;
 use alondra_core::clock;
@@ -83,6 +84,28 @@ pub struct Rounds {
     asked: BTreeMap<PrId, (String, String)>,
     owed_all: bool,
     held: Option<RateLimit>,
+    /// The changes of each repository when it was last read.
+    changes: BTreeMap<(String, String), u64>,
+    series: BTreeMap<(String, String), Series>,
+}
+
+/// How long after each answer GitHub is asked again while it works out whether pull requests merge.
+const SERIES: [Duration; 5] = [Duration::from_secs(2), Duration::from_secs(4), Duration::from_secs(8),
+    Duration::from_secs(16), Duration::from_secs(30)];
+
+/// The short series of questions about one repository: it ends with GitHub's answer or after its
+/// last question, and starts again only when something changed there.
+struct Series {
+    about: About,
+    asked: usize,
+    next: Option<clock::Instant>,
+}
+
+/// What a series asks about: the repository as it last changed and the pull requests waiting there.
+#[derive(PartialEq, Eq)]
+struct About {
+    changes: u64,
+    prs: Vec<(PrId, String, String)>,
 }
 
 impl Rounds {
@@ -92,6 +115,11 @@ impl Rounds {
             self.held = None;
         }
         self.held.as_ref()
+    }
+
+    /// When the next question of a series is due.
+    fn next(&self) -> Option<clock::Instant> {
+        self.series.values().filter_map(|series| series.next).min()
     }
 }
 
@@ -110,16 +138,32 @@ pub async fn refresh(domain: &dyn Runtime, github: &impl PrMerger, all: bool, ro
         rounds.asked.clear();
     }
     let state = domain.state();
-    let mut repositories: BTreeMap<(String, String), Vec<PullRequest>> = BTreeMap::new();
+    let mut waiting: BTreeMap<(String, String), Vec<PullRequest>> = BTreeMap::new();
     for pr in watched(&state) {
-        let answered = state.merge_verdicts.get(&pr.id).is_some_and(|observed| observed.head == pr.head && observed.verdict != MergeVerdict::Unknown);
-        let asked = rounds.asked.get(&pr.id).filter(|(head, _)| head == &pr.head).map(|(_, base)| base == &pr.base);
-        if all || asked == Some(false) || (!answered && asked.is_none()) {
-            repositories.entry((pr.host.clone(), pr.repository.clone())).or_default().push(pr);
-        }
+        waiting.entry((pr.host.clone(), pr.repository.clone())).or_default().push(pr);
     }
-    for prs in repositories.values() {
-        let verdicts = match github.verdicts(prs).await {
+    rounds.series.retain(|repository, _| waiting.contains_key(repository));
+    rounds.changes.retain(|repository, _| waiting.contains_key(repository));
+    let now = clock::instant();
+    for (repository, prs) in waiting {
+        let about = About { changes: github.changes(&prs[0]), prs: prs.iter().map(|pr| (pr.id.clone(), pr.head.clone(), pr.base.clone())).collect() };
+        let due = rounds.series.get(&repository).and_then(|series| series.next).is_some_and(|next| next <= now);
+        let changed = rounds.changes.get(&repository).is_some_and(|changes| *changes != about.changes);
+        let asked: Vec<PullRequest> = if due || changed { prs } else {
+            prs.into_iter().filter(|pr| {
+                let answered = state.merge_verdicts.get(&pr.id).is_some_and(|observed| observed.head == pr.head && observed.verdict != MergeVerdict::Unknown);
+                let asked = rounds.asked.get(&pr.id).filter(|(head, _)| head == &pr.head).map(|(_, base)| base == &pr.base);
+                all || asked == Some(false) || (!answered && asked.is_none())
+            }).collect()
+        };
+        if asked.is_empty() {
+            continue;
+        }
+        let read = match due {
+            true => github_reads::afresh(github.verdicts(&asked)).await,
+            false => github.verdicts(&asked).await,
+        };
+        let verdicts = match read {
             Ok(verdicts) => verdicts,
             Err(GhFailure::RateLimited(limit)) => {
                 log!("merge verdicts wait for GitHub's rate limit: {limit}");
@@ -127,19 +171,54 @@ pub async fn refresh(domain: &dyn Runtime, github: &impl PrMerger, all: bool, ro
                 rounds.owed_all = true;
                 return Ok(());
             }
-            Err(reason) => prs.iter().map(|_| Err(reason.clone())).collect(),
+            Err(reason) => asked.iter().map(|_| Err(reason.clone())).collect(),
         };
-        for (pr, verdict) in prs.iter().zip(verdicts) {
+        // Whether GitHub is still working it out; a question of a series it did not answer counts too.
+        let mut unknown = false;
+        for (pr, verdict) in asked.iter().zip(verdicts) {
             rounds.asked.insert(pr.id.clone(), (pr.head.clone(), pr.base.clone()));
-            let verdict = verdict.unwrap_or_else(|reason| {
-                log!("cannot tell whether {} can merge: {reason}", pr.id);
-                MergeVerdict::Unknown
-            });
-            record(domain, pr, for_the_user(domain, github, pr, verdict).await)?;
+            let verdict = match verdict {
+                Ok(verdict) => verdict,
+                Err(GhFailure::Postponed(_)) => {
+                    unknown |= due;
+                    continue;
+                }
+                Err(reason) => {
+                    log!("cannot tell whether {} can merge: {reason}", pr.id);
+                    unknown |= due;
+                    record(domain, pr, for_the_user(domain, github, pr, MergeVerdict::Unknown).await)?;
+                    continue;
+                }
+            };
+            let verdict = for_the_user(domain, github, pr, verdict).await;
+            unknown |= verdict == MergeVerdict::Unknown;
+            record(domain, pr, verdict)?;
         }
+        rounds.changes.insert(repository.clone(), about.changes);
+        follow(&mut rounds.series, repository, about, unknown, due);
     }
     rounds.owed_all = false;
     Ok(())
+}
+
+/// Starts, goes on with or ends the series of `repository` after a read of it.
+fn follow(series: &mut BTreeMap<(String, String), Series>, repository: (String, String), about: About, unknown: bool, was_due: bool) {
+    if !unknown {
+        series.remove(&repository);
+        return;
+    }
+    let now = clock::instant();
+    match series.get_mut(&repository) {
+        Some(series) if series.about == about => {
+            if was_due {
+                series.asked += 1;
+                series.next = SERIES.get(series.asked).map(|wait| now + *wait);
+            }
+        }
+        _ => {
+            series.insert(repository, Series { about, asked: 0, next: Some(now + SERIES[0]) });
+        }
+    }
 }
 
 /// The merge verdicts' loop, its calls to GitHub counted as its own.
@@ -169,9 +248,11 @@ async fn verdicts(domain: Arc<dyn Runtime>, github: Arc<impl PrMerger>, every: D
             all = false;
             continue;
         }
+        let next = rounds.next().filter(|_| rounds.held.is_none());
         all = tokio::select! {
             change = changed.changed() => { if change.is_err() { return } false }
             () = clock::sleep_until(full_round) => true,
+            () = clock::sleep_until(next.unwrap_or(full_round)), if next.is_some() => false,
         };
     }
 }
