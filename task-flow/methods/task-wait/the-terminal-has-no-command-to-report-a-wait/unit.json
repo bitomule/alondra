@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "8716db1fd60546b20c8a46110f5c8ed8",
+      "fingerprint": "b985cd0ca604a6684152785ae5acbd73",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -114,12 +114,12 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/delivery_validation.rs",
-          "digest": "54e4c52b0dc9e3dcfeae906b78d67cd8"
+          "digest": "066493c9ab99e402bf50700f487f3386"
         },
         {
           "role": "implementation",
           "id": "crates/domain-model/src/lib.rs",
-          "digest": "56caa71cc9b4226ee3df623d6ef746fc"
+          "digest": "7d2bfc746fdc1f4575a113be5097f5d2"
         },
         {
           "role": "implementation",
@@ -180,6 +180,11 @@
           "role": "implementation",
           "id": "crates/domain-rules/src/ownership_tests.rs",
           "digest": "0af5edc6ce7f4eea7919fae6c9781810"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-rules/src/post_merge_wait_tests.rs",
+          "digest": "1a0a455527389f49cf23b2e2e20744e4"
         },
         {
           "role": "implementation",
@@ -274,7 +279,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-kernel/src/domain_runtime.rs",
-          "digest": "6ff147afe6e38b33766938987720d787"
+          "digest": "c12f083476c3af019e4ceb156348e531"
         },
         {
           "role": "implementation",
@@ -419,7 +424,7 @@
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/repository.rs",
-          "digest": "ec5988bf0b38a19a92489ef67e4b6b3b"
+          "digest": "099b03f1fbb9f3e86756ec3bd78ac718"
         },
         {
           "role": "implementation",
@@ -434,7 +439,7 @@
         {
           "role": "implementation",
           "id": "crates/store-sqlite/src/tests.rs",
-          "digest": "f68860c4a63e42c8967b0d6fba3fa4fa"
+          "digest": "10597bd7afc659c92668d96e76250845"
         },
         {
           "role": "implementation",
@@ -547,6 +552,11 @@
           "digest": "e7e996761f88449c686461e3bba31375"
         }
       ]
+    },
+    {
+      "fingerprint": "8716db1fd60546b20c8a46110f5c8ed8",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "e1d057174453e3c308cf7ad24aca96ea",

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "fe5ab7a439dab55a2a6c38476a396976",
+      "fingerprint": "e3bc47bc2b06c2631fe613d7d21734ce",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/branch_refreshes.rs",
-          "digest": "882a82b2760951f80004c295372d8723"
+          "digest": "61eb22ac838589c4c86828d08ea4c18b"
         },
         {
           "role": "implementation",
@@ -72,6 +72,11 @@
           "digest": "075cf8517a7d69d44e7db5cdd2a7edaa"
         }
       ]
+    },
+    {
+      "fingerprint": "fe5ab7a439dab55a2a6c38476a396976",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "717f508f8d7d9c6503b12c4cb4fc61c4",
