@@ -1,0 +1,107 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "0cd5a5493f62c58676f5d1207739caa5",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "antigravity-apps/apps/accounts-show-access-key-and-sign-in",
+          "digest": "86868a590b837dab4d8b582672d8027f6b0256d7e58bab24e3738a833269e2d4"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-apps/apps/daemon-says-whether-a-key-is-set",
+          "digest": "47a2c098f89ed4e164e06f9a5a382ac355a530149d7df1fc5dd92dad6527b665"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-apps/apps/field-starts-empty",
+          "digest": "47982530e4d0484baa53a195b7a65ed4ca4b4aa654006636eb7300635e570f01"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-apps/apps/iphone-key-screens",
+          "digest": "929c1a36bfae1c1438ec6956745c475d69ff6d67aa49cc050edaadda4a2b3c83"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-apps/apps/key-sent-once-and-forgotten",
+          "digest": "7118e10fde5741b87407643c1c4edecfb82a402a6078d33aadb931a4c9614c21"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-apps/apps/key-views-match-goldens",
+          "digest": "1956494fc7f4c4950354d7952549d516a8b8abf41dc86730f921e7c34fd3a5f7"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-apps/apps/mac-key-screens",
+          "digest": "322e1183e52e5807f9171402536e2ca9d4dd02ec694d26d3ede444461ddca3e6"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-apps/apps/no-key-field-sends-nothing",
+          "digest": "eb0ff74915c0dd7f60de55302ecce012bfa3c07a4edd27b606f8227fece07df3"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-apps/apps/older-daemon-has-no-key-field",
+          "digest": "63ff215e10d4c47aea0fbe337620571586dcdaa368b0fe964b04e9ede72aca41"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-apps/apps/outbox-keeps-the-key-encrypted",
+          "digest": "157c342025c1ab6153eed901ef5e632cdf62eaf30438c8b459854eee9a729c39"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-apps/apps/printing-an-action-hides-its-text",
+          "digest": "9f86368b9bfc3b0eef5f1702667baea99407701eb28e5c78b0790fa8183c5e57"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-apps/apps/provider-reads-from-the-wire",
+          "digest": "7a6f8ab29b18af67854b98561ec397f397c6dee97d86040fc1964c252cc5a481"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-apps/apps/refused-key-shows-the-reason",
+          "digest": "7b67a58ae1eb1bd8ed0f368f16e0b00a9284be6cc4faa23986203ee1854ce096"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-apps/apps/relay-sees-only-the-sealed-envelope",
+          "digest": "0fd48a87baacb2cb22a66f65fe2b53cd10de88ca7dd6ace394764cfe09583a74"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-apps/apps/remove-sends-clear-without-a-key",
+          "digest": "53ae569fb286538bd6cbf19a52b0335c81cb4f3a6e7537789f3246f9db3ffb8e"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-apps/apps/route-refuses-a-key-for-the-default-account",
+          "digest": "343e9434a9776ca92c0319fe39ceabebc9153443da585ec6fb47a3c26be0ed58"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-apps/apps/route-removes-the-key",
+          "digest": "3795622bfdf799d6e4c947865a6544572a4eb59b1fc05f7e23059749b3abd560"
+        },
+        {
+          "role": "child",
+          "id": "antigravity-apps/apps/route-saves-the-key-to-its-file-only",
+          "digest": "9252686f244031a2ce6b0ec999ffb3a58b2e1357a751b37b406d37185f645399"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
