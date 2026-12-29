@@ -80,7 +80,7 @@ final class SpecMapMac: @unchecked Sendable {
     private var hidesMap = false
     private var namesKeys = false
 
-    /// `illustrated` gives its diagram something to say and its two mockups an image that can be fetched.
+    /// `illustrated` gives the diagram its author cited something to say and its two mockups an image that can be fetched.
     /// `invented` tells it all in the words of the gallery's shop.
     init(_ view: View = .plan, spanish: Bool = false, taking: Taking? = nil, requests: [Request] = [], illustrated: Bool = false, invented: Bool = false) throws {
         let suffix = spanish ? "-es" : ""
@@ -181,7 +181,7 @@ final class SpecMapMac: @unchecked Sendable {
         for view in View.allCases {
             for (spanish, illustrated) in [(false, false), (false, true), (true, false), (true, true)] {
                 let map = try SpecMapMac(view, spanish: spanish, illustrated: illustrated, invented: invented).map().specMap
-                for case let .diagram(_, code, _) in map?.nodes.flatMap(\.blocks) ?? [] { codes.insert(code) }
+                for case let .diagram(diagram) in map?.nodes.flatMap(\.blocks) ?? [] { codes.insert(diagram.code) }
             }
         }
         return codes
@@ -268,8 +268,20 @@ final class SpecMapMac: @unchecked Sendable {
         return node
     }
 
+    /// Diagrams no app draws, each with the words over its list in a language.
+    static let undrawable: [(language: String, code: String, words: String)] = {
+        let large = "flowchart LR\n" + (0...120).map { "  n\($0) --> n\($0 + 1)" }.joined(separator: "\n")
+        return [
+            ("en", large, "Diagram too large to draw here"), ("es", large, "Diagrama demasiado grande para dibujarlo aquí"),
+            ("en", "flowchart LR\n  a -->", "This diagram can't be drawn here"), ("es", "flowchart LR\n  a -->", "Este diagrama no se puede dibujar aquí"),
+        ]
+    }()
+
     static let mockups = ["1a", "2b"].map { "/files?path=files/images/\(String(repeating: $0, count: 32)).png" }
     private static let diagram = "flowchart LR\n  Ask[Refund asked] --> Check{Anything left?}\n  Check -->|yes| Pay[Pay it back]\n  Check -->|no| Refuse[Refuse it]"
+
+    /// Read from top to bottom, it fits the width of a phone.
+    private static let uprightDiagram = diagram.replacingOccurrences(of: "flowchart LR", with: "flowchart TD")
 
     private func illustrate(_ node: Object) -> [Object] {
         func mockup(_ url: String, _ block: Object) -> Object {
@@ -283,7 +295,7 @@ final class SpecMapMac: @unchecked Sendable {
         }
         let blocks = Self.list(node["blocks"]).map { block -> Object in
             switch block["type"] as? String {
-            case "diagram": block.merging(["code": Self.diagram]) { _, new in new }
+            case "diagram" where block["origin"] == nil: block.merging(["code": invented ? Self.uprightDiagram : Self.diagram]) { _, new in new }
             case "mockup": mockup(Self.mockups[0], block)
             default: block
             }

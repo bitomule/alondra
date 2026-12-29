@@ -14,6 +14,8 @@
     "Diagram": {"extractionState": "manual", "localizations": {"es": {"stringUnit": {"state": "translated", "value": "Diagrama"}}}},
     "Diagram too large to draw here": {"extractionState": "manual", "localizations": {"es": {"stringUnit": {"state": "translated", "value": "Diagrama demasiado grande para dibujarlo aquí"}}}},
     "End": {"extractionState": "manual", "localizations": {"es": {"stringUnit": {"state": "translated", "value": "Fin"}}}},
+    "List": {"extractionState": "manual", "localizations": {"es": {"stringUnit": {"state": "translated", "value": "Lista"}}}},
+    "This diagram can't be drawn here": {"extractionState": "manual", "localizations": {"es": {"stringUnit": {"state": "translated", "value": "Este diagrama no se puede dibujar aquí"}}}},
     "Show code": {"extractionState": "manual", "localizations": {"es": {"stringUnit": {"state": "translated", "value": "Ver código"}}}},
     "new": {"extractionState": "manual", "localizations": {"es": {"stringUnit": {"state": "translated", "value": "nuevo"}}}},
     "changed": {"extractionState": "manual", "localizations": {"es": {"stringUnit": {"state": "translated", "value": "cambiado"}}}},

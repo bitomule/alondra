@@ -25,14 +25,18 @@ public struct MapBlockView: View {
                 ForEach(MarkdownParser.segments(from: text)) { MarkdownSegmentView(segment: $0, spacing: 8) }
             }
             .textSelection(.enabled)
-        case let .diagram(title, code, mark):
+        case let .diagram(diagram):
             VStack(alignment: .leading, spacing: 8) {
-                MermaidBlockView(source: code)
-                Text(title).font(.caption).foregroundStyle(.secondary)
-                if let mark { MapMarkView(mark: mark) }
+                MermaidBlockView(source: diagram.code, list: diagram.list)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(diagram.title)
+                    if let origin = diagram.origin { Text(origin) }
+                }
+                .font(.caption).foregroundStyle(.secondary)
+                if let mark = diagram.mark { MapMarkView(mark: mark) }
             }
             .accessibilityElement(children: .contain)
-            .accessibilityLabel(Text(title))
+            .accessibilityLabel(Text(diagram.title))
         case let .mockup(part): SheetPartView(part: part)
         case let .lines(label, lines):
             VStack(alignment: .leading, spacing: 8) {

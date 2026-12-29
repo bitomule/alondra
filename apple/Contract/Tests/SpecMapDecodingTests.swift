@@ -59,6 +59,26 @@ final class SpecMapDecodingTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(MapDiff.self, from: Data(json.utf8)).lines.map(\.kind), [.gap, .context])
     }
 
+    // spec: spec-map-apps/diagrams/a-diagram-drawn-from-the-specs-says-where-it-comes-from
+    // spec: spec-map-apps/diagrams/a-diagram-without-a-list-keeps-its-code
+    func testOnlyAGeneratedDiagramSaysWhereItComesFromAndHoldsItsList() throws {
+        func diagrams(_ node: String, _ map: SpecMap) -> [MapDiagram] {
+            map.node(node)?.blocks.compactMap { block in if case let .diagram(diagram) = block { diagram } else { nil } } ?? []
+        }
+        for (name, origin) in [("task-specs-spec-map-plan", "Generated from the specs"), ("task-specs-spec-map-plan-es", "Generado de las specs")] {
+            let map = try XCTUnwrap(document(name).specMap)
+            let tree = try XCTUnwrap(diagrams("component:billing", map).first)
+            XCTAssertEqual(tree.origin, origin)
+            XCTAssertEqual(tree.list.count, 9)
+            XCTAssertEqual(tree.list.prefix(2), ["billing", "└ ~ Refunds"])
+            XCTAssertEqual(try JSONDecoder().decode(MapBlock.self, from: JSONEncoder().encode(MapBlock.diagram(tree))), .diagram(tree))
+
+            let cited = try XCTUnwrap(diagrams("scenario:billing/partial-refunds/part", map).first)
+            XCTAssertNil(cited.origin)
+            XCTAssertEqual(cited.list, [])
+        }
+    }
+
     func testADeliveredScenarioSaysItsState() throws {
         let map = try XCTUnwrap(document("task-specs-spec-map-delivery").specMap)
         XCTAssertEqual(map.node("scenario:billing/partial-refunds/at-once")?.state?.text, "out of date")
