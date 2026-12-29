@@ -4764,8 +4764,8 @@ for line in sys.stdin:
         assert_eq!(github.merged.lock().unwrap().len(), 1, "pressing again merged it without waiting for the next poll");
     }
 
-    // spec: merge-queue/queue/a-task-whose-accepted-pull-request-could-not-be-brought-up-to-date-says-why-and-offers-to-try-again [unit]
-    // spec: merge-queue/queue/a-failed-try-to-bring-an-accepted-pull-request-up-to-date-is-repeated-when-something-happens [unit]
+    // spec: merge-queue/queue/a-task-whose-accepted-pull-request-could-not-be-brought-up-to-date-says-why-and-offers-to-try-again
+    // spec: merge-queue/queue/a-failed-try-to-bring-an-accepted-pull-request-up-to-date-is-repeated-when-something-happens
     #[tokio::test]
     async fn retry_on_the_task_authorizes_the_merge_again() {
         use alondra_view_model::Item;

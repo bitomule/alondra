@@ -498,7 +498,7 @@ async fn a_read_github_had_not_judged_yet_is_asked_again_only_by_who_wants_the_a
     assert_eq!(world.calls_to("graphql"), 2);
 }
 
-// spec: merge-queue/queue/a-failed-try-to-bring-an-accepted-pull-request-up-to-date-is-repeated-when-something-happens [unit]
+// spec: merge-queue/queue/a-failed-try-to-bring-an-accepted-pull-request-up-to-date-is-repeated-when-something-happens
 #[tokio::test]
 async fn github_answers_again_only_after_a_request_it_did_not_answer() {
     let world = World::new();
@@ -518,7 +518,7 @@ async fn github_answers_again_only_after_a_request_it_did_not_answer() {
     assert_eq!(ask().await, 2);
 }
 
-// spec: merge-queue/queue/a-failed-try-to-bring-an-accepted-pull-request-up-to-date-is-repeated-when-something-happens [unit]
+// spec: merge-queue/queue/a-failed-try-to-bring-an-accepted-pull-request-up-to-date-is-repeated-when-something-happens
 #[tokio::test]
 async fn the_grouped_read_says_the_commit_the_base_is_at_now() {
     let world = World::new();

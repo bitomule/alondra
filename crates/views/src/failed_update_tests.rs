@@ -39,7 +39,7 @@ fn retry(view: &View) -> Option<Action> {
     }).flatten().find(|action| action.id.starts_with("merge:")).cloned()
 }
 
-// spec: merge-queue/queue/a-task-whose-accepted-pull-request-could-not-be-brought-up-to-date-says-why-and-offers-to-try-again [unit]
+// spec: merge-queue/queue/a-task-whose-accepted-pull-request-could-not-be-brought-up-to-date-says-why-and-offers-to-try-again
 #[test]
 fn the_task_says_which_try_failed_and_why_and_offers_retry_on_every_client() {
     let (state, live) = (accepted(), failed(git_said()));
@@ -58,7 +58,7 @@ fn the_task_says_which_try_failed_and_why_and_offers_retry_on_every_client() {
     }
 }
 
-// spec: merge-queue/queue/a-task-whose-accepted-pull-request-could-not-be-brought-up-to-date-says-why-and-offers-to-try-again [unit]
+// spec: merge-queue/queue/a-task-whose-accepted-pull-request-could-not-be-brought-up-to-date-says-why-and-offers-to-try-again
 #[test]
 fn a_failed_update_adds_no_card_and_no_failure_leaves_the_task_as_it_was() {
     let state = accepted();
