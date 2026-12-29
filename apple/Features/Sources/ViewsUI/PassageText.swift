@@ -21,6 +21,8 @@ public enum PassagePurpose: Sendable {
 
 /// A card's text whose passages can be chosen to write about them.
 public struct PassageText: View {
+    private static let spacing: CGFloat = 6
+
     let segments: [MarkdownSegment]
     let tint: Color
     let purpose: PassagePurpose
@@ -31,12 +33,15 @@ public struct PassageText: View {
         segments = MarkdownParser.segments(blocks); self.tint = tint; self.purpose = purpose; self.written = written; self.onTap = onTap
     }
 
+    /// SwiftUI compares what each row's closure holds, so none holds the whole text: comparing it
+    /// once per row stopped the app for half a minute with a thousand paragraphs.
     public var body: some View {
-        LazyVStack(alignment: .leading, spacing: 6) {
+        LazyVStack(alignment: .leading, spacing: Self.spacing) {
             ForEach(segments) { segment in
                 switch segment {
                 case .block(let block):
-                    BlockRow(block: block, comment: written(block), tint: tint, purpose: purpose) { onTap(block) }
+                    BlockRow(block: block, comment: written(block), tint: tint, purpose: purpose) { [onTap] in onTap(block) }
+                        .joinedToNextPiece(block, spacing: Self.spacing)
                 case .table(let rows):
                     TableRows(rows: rows, comments: Dictionary(rows.compactMap { row in written(row).map { (row.anchor, $0) } }, uniquingKeysWith: { first, _ in first }),
                               tint: tint, purpose: purpose, onTap: onTap)
