@@ -2,46 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "dcd8ed52d28f22a45c3b24bd72124438",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "4ba635617a3baf2a925a86e8f79ecc9a",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "daemon-memory/whole-reads/a-domain-changed-on-disk-by-something-else-is-read-again",
-          "digest": "9d1502464d84383f893e1564c1f0733a9d18ab7fafd5211225fd080f1a96ec9b"
-        },
-        {
-          "role": "child",
-          "id": "daemon-memory/whole-reads/opening-the-domain-leaves-the-details-of-ended-tasks-on-disk",
-          "digest": "56cea8c0485bcd912407e04f19b7630d1099f0d64cdeeeff58978f4369afc154"
-        },
-        {
-          "role": "child",
-          "id": "daemon-memory/whole-reads/opening-the-realistic-home-takes-at-most-96-mb-at-once",
-          "digest": "2e7eed64539a0cba49c583b15a4bab0366fbbb2ad796df0e5955a89d18837a22"
-        },
-        {
-          "role": "child",
-          "id": "daemon-memory/whole-reads/the-next-command-after-a-note-beside-the-domain-reads-nothing-again",
-          "digest": "b479d1ae0e0e0ec0fd99d3698e59dade981f4d0a0b86fa6b1a8ff2cb2a35a47d"
-        },
-        {
-          "role": "child",
-          "id": "daemon-memory/whole-reads/the-next-command-after-an-undone-change-reads-nothing-again",
-          "digest": "c74f049bab3b2351e4e9b02bb72ba08d4f499015b65092fbb76e067cc661f7d5"
-        },
-        {
-          "role": "child",
-          "id": "daemon-memory/whole-reads/twenty-commands-after-notes-take-at-most-8-mb-at-once",
-          "digest": "e2f315ff334a55a4e80e63758930c80570e9db5d19d4cc4627b3cdc7750aef1f"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }
