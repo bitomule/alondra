@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "92c804b4eece6472895083c1d8fb07a8",
+      "fingerprint": "fbed4f829cf26e708867b0720e688905",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/system/Cargo.toml",
-          "digest": "532d77d1bc7d955e7b556665a15ffbb5"
+          "digest": "51935ff7f93f43c92538bb91847dfc09"
         },
         {
           "role": "implementation",
@@ -29,17 +29,22 @@
         {
           "role": "implementation",
           "id": "crates/system/src/lib.rs",
-          "digest": "9deaefe3709b77ec58ced158cd365667"
+          "digest": "8e4ed4ac1722ae8868cc50f9fa3b89dd"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/src/probata_changes.rs",
+          "digest": "335e794bb46c73673503d38c8f68e3a5"
         },
         {
           "role": "implementation",
           "id": "crates/system/src/probata_reading.rs",
-          "digest": "3cb0513c35de46e082221b7ef04e8456"
+          "digest": "eaad78b94c43029c0e5b8ed78bf5e166"
         },
         {
           "role": "implementation",
           "id": "crates/system/src/spec_worktree.rs",
-          "digest": "53db29a7aa22eb8b3dba4d5abb8bbf15"
+          "digest": "32d8e321ba2f58d16791377376581c57"
         },
         {
           "role": "meaning",
@@ -59,9 +64,14 @@
         {
           "role": "test",
           "id": "crates/system/src/probata_reading_tests.rs",
-          "digest": "506ee4ed20a6550ebb301798bcad2b91"
+          "digest": "6cb94e3032ca7a7ef86a99c7a17cbbaa"
         }
       ]
+    },
+    {
+      "fingerprint": "92c804b4eece6472895083c1d8fb07a8",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "917bc0fcdea70558f7773acf31560576",
@@ -370,11 +380,6 @@
     },
     {
       "fingerprint": "b457f5d35a26910fb87377b5b4a6c8cb",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "c853996ff13f86ad6baa51cceab5b5f5",
       "verdict": "met",
       "evidence": []
     }

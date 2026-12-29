@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "dcef8b6afa35c209068f42a783b684eb",
+      "fingerprint": "163528e7fe4351da8cbf3641a158b6a8",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -183,10 +183,15 @@
         },
         {
           "role": "test",
-          "id": "crates/views/src/tests.rs",
-          "digest": "18e759682ff10da143186320c84e5691"
+          "id": "crates/views/src/card_reading_tests.rs",
+          "digest": "68b945d1058c6b18d9f28c0768ced59f"
         }
       ]
+    },
+    {
+      "fingerprint": "dcef8b6afa35c209068f42a783b684eb",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "8c247e1f20e071d87a8dc66e51583131",

@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "53284715d62dbbc080c155c9345cec13",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "implementation",
+          "id": "crates/engine-ports/src/probata_reading.rs",
+          "digest": "ef61330e3887be0f83be78172ffe60ae"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/src/probata_reading.rs",
+          "digest": "eaad78b94c43029c0e5b8ed78bf5e166"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "88b25c9a6366f113ceb7880b2653bfd6"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/daemon-server/src/validation_checks/tests/probata/probata_delivery_tests.rs",
+          "digest": "ab1aeb473ea9529c6f72de83654de15f"
+        },
+        {
+          "role": "test",
+          "id": "crates/system/src/probata_reading_tests/probata_delivery_tests.rs",
+          "digest": "1ecff70c6a6d8e1bd5d4662016b6feec"
+        }
+      ]
+    }
+  ]
+}

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b61420b21614837a791fb64f80746cdb",
+      "fingerprint": "6a6353bc37b91759e0a503f6f3f73bd2",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,9 +29,14 @@
         {
           "role": "test",
           "id": "crates/system/src/lib.rs",
-          "digest": "9deaefe3709b77ec58ced158cd365667"
+          "digest": "8e4ed4ac1722ae8868cc50f9fa3b89dd"
         }
       ]
+    },
+    {
+      "fingerprint": "b61420b21614837a791fb64f80746cdb",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
