@@ -1196,7 +1196,8 @@ async fn read_touched(domain: &dyn Runtime, item: &Due, alone: bool) -> Touched 
     let state = domain.state();
     let mut folder = folder_of(domain, pr).await;
     let root = folder.clone().or_else(|| alondra_engine_ports::spec_worktrees::repository(domain.ports(), &state, &pr.task_id).filter(|root| of_own_repository(&*port, root, pr)));
-    let known_unserved = state.tasks.get(&pr.task_id).and_then(|task| task.validation.reading_of(&item.head, false)).is_some_and(|reading| reading.shared_ledger.is_none());
+    let known_unserved = state.tasks.get(&pr.task_id).and_then(|task| task.validation.reading_of(&item.head, false))
+        .is_some_and(|reading| reading.shared_ledger.is_none() && reading.base.is_some() && reading.problems.is_empty());
     let served = match root {
         None => Err("the task has no worktree".into()),
         Some(root) => {

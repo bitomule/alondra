@@ -50,6 +50,7 @@ struct Worktrees {
     other_engine: AtomicBool,
     without_settings: AtomicBool,
     missing: AtomicBool,
+    unreadable: AtomicBool,
 }
 
 fn worktree_of(task: &str) -> PathBuf {
@@ -70,7 +71,12 @@ impl SpecWorktrees for Worktrees {
     fn head(&self, _: &Path) -> Result<SpecSource, String> { unimplemented!() }
     fn base(&self, _: &Path) -> Result<SpecSource, String> { unimplemented!() }
     fn head_commit(&self, _: &Path) -> Result<String, String> { Err("this world does not say where a worktree is".into()) }
-    fn commit(&self, _: &Path, _: &str) -> Result<SpecSource, String> { Ok(Box::new(Project { probata: !self.other_engine.load(Ordering::SeqCst), settings: !self.without_settings.load(Ordering::SeqCst) })) }
+    fn commit(&self, _: &Path, _: &str) -> Result<SpecSource, String> {
+        if self.unreadable.load(Ordering::SeqCst) {
+            return Err("git does not have that commit".into());
+        }
+        Ok(Box::new(Project { probata: !self.other_engine.load(Ordering::SeqCst), settings: !self.without_settings.load(Ordering::SeqCst) }))
+    }
     fn base_commit(&self, _: &Path, _: &str) -> Result<String, String> { unimplemented!() }
     fn merge_base(&self, _: &Path, _: &str, _: &str) -> Result<String, String> { Ok("b".repeat(40)) }
     fn changed(&self, _: &Path, _: &str, _: &str) -> Result<Vec<String>, String> { unimplemented!() }
@@ -321,7 +327,7 @@ fn world(gate: Option<Arc<Gate>>, hold: Duration) -> World {
     let events: Events = Arc::default();
     let git = Arc::new(Git { github: github.clone(), events: events.clone(), state: Mutex::default(), on_released_plan: Mutex::default(), too_long: open_gate() });
     let suites = Arc::new(Suites::new(git.clone(), events.clone(), gate, hold));
-    let worktrees = Arc::new(Worktrees { changes: Mutex::default(), other_engine: AtomicBool::new(false), without_settings: AtomicBool::new(false), missing: AtomicBool::new(false) });
+    let worktrees = Arc::new(Worktrees { changes: Mutex::default(), other_engine: AtomicBool::new(false), without_settings: AtomicBool::new(false), missing: AtomicBool::new(false), unreadable: AtomicBool::new(false) });
     domain.ports().provide::<dyn SpecWorktrees>(worktrees.clone());
     domain.ports().provide::<dyn BranchRefresher>(git.clone());
     domain.ports().provide::<dyn SuiteRuns>(suites.clone());
@@ -794,6 +800,31 @@ async fn a_failed_update_is_not_tried_again_before_its_wait_is_over() {
 
     assert_eq!(lock(&world.git.state).requests.len(), 1);
     assert!(merger.pause() <= Duration::from_secs(30));
+}
+
+// spec: merge-queue/queue/other-engine-merges-as-before
+// spec: merge-queue/queue/what-keeps-failing-to-bring-an-accepted-pull-request-up-to-date-sends-it-back-after-6-tries
+#[tokio::test]
+async fn only_a_delivery_read_without_specs_merges_as_pushed_when_its_commit_cannot_be_read() {
+    for read_at_delivery in [true, false] {
+        let world = failing(Failure::Fetch);
+        world.worktrees.unreadable.store(true, Ordering::SeqCst);
+        let mut reading = world.domain.state().unwrap().tasks[&TaskId::from("t")].validation.reading_of(HEAD, false).unwrap().clone();
+        reading.shared_ledger = None;
+        reading.specs = !read_at_delivery;
+        if !read_at_delivery {
+            reading.base = None;
+            reading.problems = vec!["Alondra could not read the commit".into()];
+        }
+        command(&world.domain, Actor::System, "read-at-delivery", Command::RecordCommitReading { task_id: "t".into(), reading });
+
+        rounds(&world, &mut now(), TRIES).await;
+
+        match read_at_delivery {
+            true => assert_eq!(world.merged(), [(7, HEAD.to_owned())]),
+            false => assert_back_once(&world, "after 6 tries"),
+        }
+    }
 }
 
 // spec: merge-queue/queue/a-failure-that-passes-lets-the-pull-request-merge-without-the-node
