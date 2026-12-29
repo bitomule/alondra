@@ -1,3 +1,4 @@
+// implements: app-resend
 import Foundation
 
 public struct ViewFeed: Codable, Equatable, Sendable {
@@ -104,7 +105,9 @@ public struct ActionResponse: Codable, Equatable, Sendable {
     public let confirm: ActionConfirmation?
     /// What the action did, worded by the server for the person; absent from an older daemon.
     public let result: ActionResult?
-    enum CodingKeys: String, CodingKey { case protocolVersion = "protocol", outcome, stamp, revision, message, field, confirm, result }
+    /// The open card that took the place of the answered one, when it is no longer available.
+    public let replacedBy: String?
+    enum CodingKeys: String, CodingKey { case protocolVersion = "protocol", outcome, stamp, revision, message, field, confirm, result, replacedBy = "replaced_by" }
 }
 
 /// What happened after an action, in the person's language: the same five kinds on every client.

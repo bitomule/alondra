@@ -68,6 +68,10 @@ public struct MacPresentationFeature: Sendable {
         public var unsure: [String: ActionRequest] = [:]
         /// Why the daemon did not take a card's answer, by card, shown when the card is listed again.
         public var returnReasons: [String: String] = [:]
+        /// What the person wrote on a card whose answer did not go, by card, written again in its field.
+        public var returnedTexts: [String: ReturnedText] = [:]
+        /// What was written on cards the Mac no longer has.
+        public var unsent = UnsentTexts()
         /// Cards whose answer the daemon did not take, by that command, until its reason arrives.
         public var returning: [String: String] = [:]
         /// Cards answered on this Mac whose answer has not reached the daemon yet, also after a relaunch.
@@ -177,6 +181,11 @@ public struct MacPresentationFeature: Sendable {
         /// Connect on the card of the tasks that wait for an MCP server.
         case mcpSignInRequested(card: String, server: String)
         case mcpReconnectRequested(card: String)
+        /// An answer no window was following came back: its text returns to its card, or is kept apart.
+        case answerReturned(ReturnedAnswer)
+        /// The card a text was going to does not wait either.
+        case replacementGone(String)
+        case unsentClosed(String)
         case mcpReconnected(McpSignInFeature.Failure?)
         case mcpNoticeDismissed
         case mcpSignIn(PresentationAction<McpSignInFeature.Action>)
@@ -184,7 +193,7 @@ public struct MacPresentationFeature: Sendable {
     @Dependency(\.continuousClock) var clock
     @Dependency(\.mcpSignIn) var mcpSignIn
     @Dependency(\.viewsClient) var viewsClient
-    private enum CancelID: Hashable { case search, picker, undelivered, confirmation(String), specEdit(String) }
+    private enum CancelID: Hashable { case search, picker, undelivered, returned, replacement(String), confirmation(String), specEdit(String) }
     public var body: some ReducerOf<Self> {
         Reduce { state, action in
             switch action {
@@ -401,11 +410,13 @@ public struct MacPresentationFeature: Sendable {
                 state.actionTarget = nil
                 state.optimistic.begin(target, request, dataEpoch: state.actionFeature.dataEpoch)
                 state.returnReasons[target] = nil
+                state.returnedTexts[target] = nil
                 state.actionPresented = false
                 return .merge(leaveCard(target, &state), confirmationTimer(target))
             case .action(.sent(let request)):
                 guard request.dataEpoch == state.actionFeature.dataEpoch else { return .none }
                 state.actionTarget = nil
+                if let card = request.writtenCard { state.returnedTexts[card] = nil }
             case .action(.settled(let request, let applied)):
                 guard request.dataEpoch == state.actionFeature.dataEpoch else { return .none }
                 let shown = state.sidebarDocument?.version
@@ -428,13 +439,24 @@ public struct MacPresentationFeature: Sendable {
             case .action(.undelivered(let request, let failure)):
                 guard request.dataEpoch == state.actionFeature.dataEpoch else { return .none }
                 state.unsure[request.actionId] = failure == .unsure ? request : nil
-                if let card = state.returning.removeValue(forKey: request.commandId) { state.returnReasons[card] = failure.message }
+                let returning = state.returning.removeValue(forKey: request.commandId)
+                if let card = returning ?? request.cardOfItsText {
+                    state.returnReasons[card] = failure.message
+                    if !Self.sheetHolds(request, state) { state.returnedTexts[card] = ReturnedText(request) }
+                }
             case .action(.answered(let request, let reply)):
                 guard request.dataEpoch == state.actionFeature.dataEpoch else { return .none }
                 if state.unsure[request.actionId]?.commandId == request.commandId { state.unsure[request.actionId] = nil }
-                guard let card = state.returning.removeValue(forKey: request.commandId) else { return .none }
+                let returning = state.returning.removeValue(forKey: request.commandId)
+                if state.unsent.keep(request, reply) {
+                    if let returning { state.returnReasons[returning] = OutcomeStyle(reply, answering: request).message }
+                    return .merge(placeMoved(&state), loadView("sidebar", known: state.sidebarDocument?.version))
+                }
+                guard let card = returning ?? (reply.outcome == .applied ? nil : request.cardOfItsText) else { return .none }
                 switch OutcomeStyle(reply) {
-                case .failure(let reason): state.returnReasons[card] = reason
+                case .failure(let reason):
+                    state.returnReasons[card] = reason
+                    if !Self.sheetHolds(request, state) { state.returnedTexts[card] = ReturnedText(request) }
                 case .ask where state.actionFeature.pending?.commandId == request.commandId:
                     state.optimistic.release(card)
                     state.actionTarget = card
@@ -489,7 +511,24 @@ public struct MacPresentationFeature: Sendable {
                 let before = appending ? state.sectionPages[id]?.items ?? [] : []
                 state.sectionPages[id] = SectionPage(items: before + loaded.items, more: loaded.more)
             case .appeared:
-                return .merge(loadAndOpenView("sidebar", visibleKeys: visibleViewKeys(state)), watchUndelivered())
+                return .merge(loadAndOpenView("sidebar", visibleKeys: visibleViewKeys(state)), watchUndelivered(), watchReturned())
+            case let .answerReturned(answer):
+                guard let card = answer.request.writtenCard, let text = answer.request.writtenText else { return .none }
+                switch answer.ending {
+                case .replied(let reply):
+                    if state.unsent.keep(answer.request, reply) {
+                        return .merge(placeMoved(&state), loadView("sidebar", known: state.sidebarDocument?.version))
+                    }
+                    state.returnReasons[card] = OutcomeStyle(reply).message
+                case .undelivered(let failure):
+                    state.returnReasons[card] = SendFailure(failure).message
+                }
+                state.returnedTexts[card] = ReturnedText(id: answer.request.commandId, text: text)
+                return bringBack(card, &state)
+            case .replacementGone(let card):
+                state.unsent.strand(card)
+            case .unsentClosed(let id):
+                state.unsent.close(id)
             case .reconnected:
                 guard state.viewError != nil else { return .none }
                 guard state.sidebarDocument != nil else {
@@ -530,10 +569,16 @@ public struct MacPresentationFeature: Sendable {
                     }
                     if key == "sidebar" {
                         let previous = state.sidebarDocument
-                        if previous?.version != document.version { state.returnReasons = [:] }
+                        if previous?.version != document.version {
+                            let returned = state.returnedTexts
+                            state.returnReasons = state.returnReasons.filter { returned[$0.key] != nil }
+                        }
                         state.sidebarDocument = document
                         state.optimistic.reconcile(document.version, dataEpoch: document.dataEpoch)
                         noteArrivals(from: previous, &state)
+                        let selected = state.selectedViewKey
+                        let moved = placeMoved(&state)
+                        if state.selectedViewKey != selected { return moved }
                         let links = Self.links(in: document)
                         if case let .viewKey(current)? = state.selection, !links.contains(current),
                            Self.links(in: previous).contains(current) {
@@ -665,6 +710,10 @@ public struct MacPresentationFeature: Sendable {
             case .mcpNoticeDismissed:
                 state.mcpNotice = nil
                 return .none
+            case .viewLoaded("sidebar", .document):
+                let listed = Set(Self.waitingEntries(in: state.sidebarDocument).map(\.id))
+                return state.unsent.checkDestinations(notIn: listed, viewsClient: viewsClient,
+                                                      cancelID: { CancelID.replacement($0) }, gone: Action.replacementGone)
             default:
                 return .none
             }
@@ -703,6 +752,30 @@ public struct MacPresentationFeature: Sendable {
             await send(.answerOverdue(id))
         }
         .cancellable(id: CancelID.confirmation(id), cancelInFlight: true)
+    }
+
+    /// Whether the words are still in the open sheet they were sent from.
+    private static func sheetHolds(_ request: ActionRequest, _ state: State) -> Bool {
+        state.actionPresented && state.actionFeature.pending?.commandId == request.commandId
+    }
+
+    /// Writes each text kept apart on the card that replaced its own, once the sidebar lists it, and
+    /// opens that card unless the person is answering another one.
+    private func placeMoved(_ state: inout State) -> Effect<Action> {
+        let moved = state.unsent.arrive(listed: Self.waitingEntries(in: state.sidebarDocument).map(\.id))
+        for (card, item) in moved {
+            let text = UnsentTexts.adding(item.text, to: state.returnedTexts[card]?.text ?? "")
+            state.returnedTexts[card] = ReturnedText(id: item.id, text: text)
+            state.returnReasons[card] = OutcomeStyle.cardReplaced
+        }
+        return moved.first.map { bringBack($0.card, &state) } ?? .none
+    }
+
+    private func watchReturned() -> Effect<Action> {
+        .run { [viewsClient] send in
+            for await answer in viewsClient.returnedAnswers() { await send(.answerReturned(answer)) }
+        }
+        .cancellable(id: CancelID.returned, cancelInFlight: true)
     }
 
     private func watchUndelivered() -> Effect<Action> {

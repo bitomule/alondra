@@ -1230,7 +1230,10 @@ def delivered_node(world, task, title, version, known):
     until(f'the first turn of {task} ends', first_turn_ended)
     node = node_tools(world, world.root / 'bin/alondra', session)
     answers, _ = node.communicate(mcp_call({'task_id': task, 'reason': WORK_AFTER_MERGE}, 'post_merge_work', 1)
-                                  + mcp_call({**node_result(task, f'{task}-result'), 'language': LANGUAGE}, 'present_result', 2), timeout=PATIENCE)
+                                  + mcp_call({**node_result(task, f'{task}-result'), 'language': LANGUAGE,
+                                              'summary': {'headline': 'Nothing to change this week', 'why': 'The notes were checked',
+                                                          'language': LANGUAGE, 'blocks': [{'kind': 'text', 'text': 'Nothing to change this week'}]}},
+                                             'present_result', 2), timeout=PATIENCE)
     failed = [line for line in answers.splitlines() if json.loads(line).get('result', {}).get('isError')]
     if failed:
         raise Failed(f'{version} refused what the node of {task} said: {failed}')

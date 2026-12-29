@@ -9,6 +9,7 @@ import SwiftUI
 struct MacSectionView: View {
     let section: ViewSection
     var returnReasons: [String: String] = [:]
+    var returnedTexts: [String: ReturnedText] = [:]
     var onAction: (AlondraContract.Action) -> Void
     var onReply: (AlondraContract.Action, String) -> Void
     var onLink: (AlondraContract.Link) -> Void
@@ -69,7 +70,7 @@ struct MacSectionView: View {
             if !folded {
                 ForEach(identifiedItems, id: \.id) { _, item in
                     if case let .card(card) = item, card.need != nil {
-                        MacCardView(card: card, returnReason: returnReasons[card.id], onAction: onAction, onReply: onReply, onLink: onLink, typing: typing, onFilledForm: onFilledForm)
+                        MacCardView(card: card, returnReason: returnReasons[card.id], returnedText: returnedTexts[card.id], onAction: onAction, onReply: onReply, onLink: onLink, typing: typing, onFilledForm: onFilledForm)
                     } else if case let .actions(bar) = item {
                         MacActionBar(bar: bar, onAction: onAction)
                     } else if section.id == "documents", case let .facts(facts) = item {
