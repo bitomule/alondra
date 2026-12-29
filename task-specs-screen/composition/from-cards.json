@@ -2,51 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "2c995cf6de70f61a71d625d800c54c41",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "a34b9748a5d165c8ff5c33048a399ff1",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "task-specs-screen/from-cards/change-card",
-          "digest": "c525448c74b91c5120fc80026ba90f452f753b926787ff29e885e18d9aebe054"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/from-cards/delivery-card",
-          "digest": "f87ccc1f5c8ca174f43c76ea7b2f35fef86ddf25a7d7779f5ec4511e3a178e4f"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/from-cards/opened-from-a-card",
-          "digest": "afe250b9583f69b0de52d2708e2b369957d23f88874124bc82874bd1fe6a4b3c"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/from-cards/plan-card",
-          "digest": "17c1a95ef720a5a403e74ea02c0f403683f35e42cab79ba5325b64cd08d9a3b4"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/from-cards/plan-stored-before",
-          "digest": "36db304b4c23366dab106f62c2137a37dca319c8461e8aa1946eb6cca73d57b5"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/from-cards/plan-without-spec-changes",
-          "digest": "07f9d6ce671143868c3378ff40b800c19a2aa4d74d64f43d1893e02aecaa8b01"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/from-cards/project-without-specs",
-          "digest": "ecfbd63713c72ea6e0d8f86f6754903862172950735d2b4eda121bc6d99787bd"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "d9b3833fd109f83bc46b89051cdc4031",

@@ -2,116 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "493d977bb16db6d73785defd0a191175",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "4beb8e53a97d5bc2e75c18241b2cf5df",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "task-specs-screen/edits-on-the-map/add-inside",
-          "digest": "932f34c7b88f16715d38367a38513d8ef5daa7fd5ccbb2b34b1b8032ccd0345e"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/edits-on-the-map/apply-asks-what-happens",
-          "digest": "60e1895a37ac7085133dd4817d077e27682cbd48f373f3562c239a15c9c5829c"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/edits-on-the-map/apply-disabled",
-          "digest": "9d0aeb677c01a3857bb00c960068531b0b6b66d1913786542e0b09d567386dfe"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/edits-on-the-map/apply-refused-with-errors",
-          "digest": "28e81567effaec8da82a18ce19cc2877d5e430a3b5e5910f4814a8b8f4d9b148"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/edits-on-the-map/approve-disabled",
-          "digest": "77b5d73fa87243eb7ad1f3415b09af8e44ef85ff47004f08d2b4f4a0c58c310b"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/edits-on-the-map/commands-keep-the-text",
-          "digest": "7cb7378ed5fa1faef78e597f9e4a39bed33833ed033a5512c3a1d67b7fa53e95"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/edits-on-the-map/decision-replaced",
-          "digest": "966ee733956df6cabaa54afcd7064cdfd40a988f3dae583c81155c63735ad775"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/edits-on-the-map/delivery-asks-first",
-          "digest": "23ed07486434148d39a616a98025a15bdbd2ab763779e580f5fa64c39f97916d"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/edits-on-the-map/delivery-with-requested-changes-too",
-          "digest": "d7a6c36bb7665ef19d3fabf5a3ac7398329da9342040bfbd140983e807de108c"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/edits-on-the-map/discard-asks",
-          "digest": "2967ac135848cde13b14d4d292384b9b481675c6b7ee598f18e451e65a092509"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/edits-on-the-map/edit-a-node",
-          "digest": "b03a6b1356322c1a24ad9d2ce1afd33b705ad7e94c02e16f10cb242c2574d714"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/edits-on-the-map/edited-by-the-user",
-          "digest": "cbbeda340b8c5244ef8c168b0849bdcff6fa3248cf9052253734c6831c0c3dcd"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/edits-on-the-map/only-with-the-editor",
-          "digest": "c0192f9cc023f1b83fda86d0f3a9e01ed7661915fa15e7dabb99539630215a3e"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/edits-on-the-map/preview",
-          "digest": "c82a2ec0a389540e00dfa07d7efb4789d3d65734d519714b000fe8ef8e536d31"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/edits-on-the-map/preview-with-errors",
-          "digest": "8718095e0b89d06b2b36f4df8a61c6306a514e444d1d7c6dc73f746a4e46b9c7"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/edits-on-the-map/rename",
-          "digest": "5a9ff04ef161013e570fea8f9c6a34619886e4d0b6d3ebb23146c320f797df34"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/edits-on-the-map/rename-refused",
-          "digest": "78209dbab3d57a128c30bc5c805f2e9d2443ce000d01bacb6e07dd933c04321c"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/edits-on-the-map/says-an-edit-waits",
-          "digest": "59691ff316ee10d7a447a6bfa5d93858f6c4d0be42cb37e359b8f888944521ff"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/edits-on-the-map/take-out",
-          "digest": "ee942d1d09682bca19eda99ede58b1bbd8b8e71f4205114ddb24356539b9e59c"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/edits-on-the-map/where-it-can-be-edited",
-          "digest": "d4341bf52ba0674ad8f3ea68877ee534019114b8b5d41dadd9fb2f43590c57c2"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "4e501028ee966155d0359aa022192432c39f6d6e133847c3f3e5dfb36f3e84b2"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "944995493fd96880cb79710dfae1ef4d",

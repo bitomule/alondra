@@ -2,6 +2,12 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "0ed764ac82479613601175d9e8d8c8e0",
+      "verdict": "met",
+      "evidence": [],
+      "model": "claude-opus-5-6"
+    },
+    {
       "fingerprint": "20a7c38a463ce6d1a443a02d8da3dfe4",
       "verdict": "met",
       "evidence": [],

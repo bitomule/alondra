@@ -2,31 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "b4e634ce7960f772e4b60b0b731aa277",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "25e2de6b6874ee760aabfc813f3a754a",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "spec-summaries/agents-words/marked",
-          "digest": "64242514367a010fb9bc28bcee5412a46b4f055a80f7a53327288089287865e1"
-        },
-        {
-          "role": "child",
-          "id": "spec-summaries/agents-words/no-summary",
-          "digest": "67827895d3002169ddaf3eb6050cf0ec969c743a07d98983112af03b50c8e2b8"
-        },
-        {
-          "role": "child",
-          "id": "spec-summaries/agents-words/the-summary-of-a-plan-is-not-marked",
-          "digest": "e415ed309183cddb40266d783c8dd7f8cfec94b44c50c810edc05d1c91b1f5e4"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "bf5e3f47bff06b15182f07d543862a83",
