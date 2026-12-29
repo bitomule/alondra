@@ -1,0 +1,87 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "52d48112e9200851a3e2be2a80c6f8b3",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "boundary",
+          "id": "spec-engine/surface",
+          "digest": "700f694eb2391fc02a9eedb6a8d7a67b"
+        },
+        {
+          "role": "contract",
+          "id": "specs/spec-engine/surface.txt",
+          "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Design/Sources/Specs/SheetScenarioView.swift",
+          "digest": "e5ad9b2e25994b75f525084143973958"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Testing/Fixtures/SpecSheetFixtures.swift",
+          "digest": "49f09b1c512e5f3509738c509d78b7b5"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Testing/MacSnapshots/Tests/MacCardTests.swift",
+          "digest": "2b392d4591216e7b58f510f6ec5e2ff0"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Testing/Snapshots/Tests/CardDetailSnapshotTests.swift",
+          "digest": "8367be72632c2ca6855baff2f5d6cd48"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/cli-tui/src/tui/sheet.rs",
+          "digest": "8b5ed89b2c8617ca25a47cd037b6e851"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/view-model/src/spec_sheet.rs",
+          "digest": "409500033563e40afe3e9d5fbf2c2ba1"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/card.rs",
+          "digest": "65be4d1e471e0470575e5307fd60bbcb"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/spec_delivery.rs",
+          "digest": "65001bd82c964d8652c710e3df245c29"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/views/src/spec_sheet.rs",
+          "digest": "ea492c748e48b65dd1d26d5f93a5769f"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "d2833eff4cd0b9dc108b8c5bf0a0f225"
+        },
+        {
+          "role": "method",
+          "id": "unit",
+          "digest": "d5b8bb448d4cb4fabc79fce7860454ac"
+        },
+        {
+          "role": "runner",
+          "id": "extensions/bazel/probata-bazel",
+          "digest": "2ac4d35c27891d55edcfbb5fb39db827"
+        },
+        {
+          "role": "test",
+          "id": "crates/views/src/tests.rs",
+          "digest": "e81148aaeaea9dfadee97b5d9bfef75b"
+        }
+      ]
+    }
+  ]
+}

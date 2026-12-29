@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "10749a6ac62e8f0364323eae3df20e57",
+      "fingerprint": "87846f16fd379ffa941bf5056e095c2f",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/tests/screens.rs",
-          "digest": "75f2996543d5b448c8363278801c39c7"
+          "digest": "3fcab03e1e38314263594e8808a2034e"
         },
         {
           "role": "implementation",
@@ -29,17 +29,12 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/node_rows.rs",
-          "digest": "c823e7e7c7b4ff30ebbb7b3a68152769"
+          "digest": "6dc838a644c2a358eb68b27372f7c20d"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/node_rows_tests.rs",
           "digest": "b31c55acba62a3258a2be1f139590085"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/daemon-server/src/workflow_state.rs",
-          "digest": "4519181fa372f134b85143b557576154"
         },
         {
           "role": "implementation",
@@ -107,6 +102,11 @@
           "digest": "7bd679b87bdcf58faf15b0bce4dbed8a"
         }
       ]
+    },
+    {
+      "fingerprint": "10749a6ac62e8f0364323eae3df20e57",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d9594a40ddd857f16ccd5e17fa111e77",
@@ -415,11 +415,6 @@
     },
     {
       "fingerprint": "e3bc82a8c113fe160b075e197962cc8f",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "c1508a193f89c4edc3c34e26e4cffd2c",
       "verdict": "met",
       "evidence": []
     }

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0fecc92b0e104e7b7468d0664ffd6115",
+      "fingerprint": "27051487b112cd5b98583039be4c1787",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -54,7 +54,7 @@
         {
           "role": "implementation",
           "id": "apple/Testing/Fixtures/CardFixtures.swift",
-          "digest": "c708ea6168e1ae678125996063b69859"
+          "digest": "dd8533bf02b72e2b165504feb0e56039"
         },
         {
           "role": "implementation",
@@ -159,7 +159,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/plan_parts.rs",
-          "digest": "6c98eb56d6412bebbcdbb8082d12bf72"
+          "digest": "187a937764d3a4d85dbbb66828409817"
         },
         {
           "role": "implementation",
@@ -192,6 +192,11 @@
           "digest": "bbbdccb98bfe5575a5afaa2fffc5bfeb"
         }
       ]
+    },
+    {
+      "fingerprint": "0fecc92b0e104e7b7468d0664ffd6115",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "b94a85a006a9190cadb09b8e93645a57",

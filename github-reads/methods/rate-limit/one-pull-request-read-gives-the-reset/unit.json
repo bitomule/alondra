@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "597a6e9d233ddb30bd829e3b95917aff",
+      "fingerprint": "1bf1d1e5cfe19bad415593c400675101",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "apple/Testing/Snapshots/Tests/TriageSnapshotTests.swift",
-          "digest": "a4aed7d3f0336f69bfd63cf8511a20b2"
+          "digest": "8ad861c974c39f7b443d1f0d26090eb7"
         },
         {
           "role": "implementation",
@@ -267,6 +267,11 @@
           "digest": "f6e5e9e49cd8a13b23ab4a7cc8a4544e"
         }
       ]
+    },
+    {
+      "fingerprint": "597a6e9d233ddb30bd829e3b95917aff",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "2a51668c5b924fe2cc701bf3138f54ca",
@@ -575,11 +580,6 @@
     },
     {
       "fingerprint": "1a770f75c541ed15a5c025027d3f9025",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "6c4016a216be6ecb3d52e4ae2d53a186",
       "verdict": "met",
       "evidence": []
     }

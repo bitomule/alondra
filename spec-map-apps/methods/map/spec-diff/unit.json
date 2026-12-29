@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d803254cc4478b0d4237e417da2ec63c",
+      "fingerprint": "12a176ff66b2173f6c963832b87a3372",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -209,7 +209,7 @@
         {
           "role": "implementation",
           "id": "apple/Testing/Snapshots/Support/ScreenReader.swift",
-          "digest": "aa5f86a30fb8aeeba25c75ddfbbc23d1"
+          "digest": "f43abcfaa26f438109364e1ab5cefe42"
         },
         {
           "role": "implementation",
@@ -292,6 +292,11 @@
           "digest": "926a4d7895fbdc7125b4df34b095212b"
         }
       ]
+    },
+    {
+      "fingerprint": "d803254cc4478b0d4237e417da2ec63c",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "79f6e0eabc5da498e2c55d7efa964a2d",

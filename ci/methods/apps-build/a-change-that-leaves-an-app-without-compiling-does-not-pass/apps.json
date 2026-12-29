@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f081952b784f515c719d841139ac1527",
+      "fingerprint": "2e4a8c1922a298b0f0bca13383ed02c9",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -2659,7 +2659,7 @@
         {
           "role": "runner-input",
           "id": "apple/Features/Tests/CardDetail/CardDetailFeatureTests.swift",
-          "digest": "ad11c4000a85d3ae3a7230f451ca3b87"
+          "digest": "86c8e7395bd6a1b421bf22b3351984c8"
         },
         {
           "role": "runner-input",
@@ -4354,7 +4354,7 @@
         {
           "role": "runner-input",
           "id": "apple/Testing/Fixtures/CardFixtures.swift",
-          "digest": "c708ea6168e1ae678125996063b69859"
+          "digest": "dd8533bf02b72e2b165504feb0e56039"
         },
         {
           "role": "runner-input",
@@ -6754,7 +6754,7 @@
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Support/ScreenReader.swift",
-          "digest": "aa5f86a30fb8aeeba25c75ddfbbc23d1"
+          "digest": "f43abcfaa26f438109364e1ab5cefe42"
         },
         {
           "role": "runner-input",
@@ -6804,7 +6804,7 @@
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/CardDetailSnapshotTests.swift",
-          "digest": "370ea3da8dbfb7d155597defa36878e7"
+          "digest": "8367be72632c2ca6855baff2f5d6cd48"
         },
         {
           "role": "runner-input",
@@ -6944,7 +6944,7 @@
         {
           "role": "runner-input",
           "id": "apple/Testing/Snapshots/Tests/TriageSnapshotTests.swift",
-          "digest": "a4aed7d3f0336f69bfd63cf8511a20b2"
+          "digest": "8ad861c974c39f7b443d1f0d26090eb7"
         },
         {
           "role": "runner-input",
@@ -13787,6 +13787,11 @@
           "digest": "64b6bd630c2b5232c8ad82ac1a43b509"
         }
       ]
+    },
+    {
+      "fingerprint": "f081952b784f515c719d841139ac1527",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "5ec0b140dc623107cfc3692afee6bcc1",

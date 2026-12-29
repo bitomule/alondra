@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "1b17e46628d1b336ac7d6dc50f99dd85",
+      "fingerprint": "b2c251da56cd8fb2b7c2e880c552c630",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -229,7 +229,7 @@
         {
           "role": "test",
           "id": "apple/Testing/Snapshots/Tests/CardDetailSnapshotTests.swift",
-          "digest": "370ea3da8dbfb7d155597defa36878e7"
+          "digest": "8367be72632c2ca6855baff2f5d6cd48"
         },
         {
           "role": "test",
@@ -239,9 +239,14 @@
         {
           "role": "test",
           "id": "apple/Testing/Snapshots/Tests/TriageSnapshotTests.swift",
-          "digest": "a4aed7d3f0336f69bfd63cf8511a20b2"
+          "digest": "8ad861c974c39f7b443d1f0d26090eb7"
         }
       ]
+    },
+    {
+      "fingerprint": "1b17e46628d1b336ac7d6dc50f99dd85",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "b134da4e6d3d4666b853a70e50c627e8",
