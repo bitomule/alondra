@@ -2,81 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "49cc225b3d6949e37859d5bb8bcea339",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "bb34eaab6c719933fe455e3df3ce9294",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "merge-queue/expired-suites/expired-judgment-goes-back",
-          "digest": "bd6a6cf80f92b36e899c6f8cccb348c5a424e68a4a390629a46f0b7b17809233"
-        },
-        {
-          "role": "child",
-          "id": "merge-queue/expired-suites/expired-suite-runs-without-the-node",
-          "digest": "d539c1b363c6dbe484e388db9fbc8854e7a0442e654a83b2f0c28218f337a046"
-        },
-        {
-          "role": "child",
-          "id": "merge-queue/expired-suites/failed-suite-goes-back",
-          "digest": "98e2df4972fc146a809ca0a6c21f488c9876dcc84fba6dae2533534fdf35b078"
-        },
-        {
-          "role": "child",
-          "id": "merge-queue/expired-suites/moved-branch-is-not-overwritten",
-          "digest": "ef0c225dd2a5216312ea74f00d31b45dac51ae8aaefef0aa72af8f323e9de067"
-        },
-        {
-          "role": "child",
-          "id": "merge-queue/expired-suites/no-worktree-goes-back",
-          "digest": "66e0d94ad58519cccf96103b74969dd496bd2efb901f75d82dcd0257949af181"
-        },
-        {
-          "role": "child",
-          "id": "merge-queue/expired-suites/one-suite-command-at-a-time",
-          "digest": "8736b150e8afc0130b697e3e4180c81af2fa07f6aa470574b08a5c758be66af8"
-        },
-        {
-          "role": "child",
-          "id": "merge-queue/expired-suites/only-expired-suites-run",
-          "digest": "41ae00833f1cc81c3cd84bfd10a17aff16cfa6bf26fc29a46c5a77221dd0fb96"
-        },
-        {
-          "role": "child",
-          "id": "merge-queue/expired-suites/released-worktree-is-made-again-to-run-them",
-          "digest": "ab10147950f3fd819686373edaa94d7dedb76e03f0a631f6c3ee49f1f194067c"
-        },
-        {
-          "role": "child",
-          "id": "merge-queue/expired-suites/restart-during-a-run",
-          "digest": "c32e0a3c5c7c073359449040e2b15368b4c0415713f3ec8864ac3f2f96ab34f0"
-        },
-        {
-          "role": "child",
-          "id": "merge-queue/expired-suites/results-never-reach-origin",
-          "digest": "1834ac0b4c8b4c2ef6c3e0c543e0398412f7490d09af02342580bc0cb20445d1"
-        },
-        {
-          "role": "child",
-          "id": "merge-queue/expired-suites/results-reach-origin-later",
-          "digest": "fe90cfd314a991687354005473ef3afe315c835636462acc2f2b54a7b378688f"
-        },
-        {
-          "role": "child",
-          "id": "merge-queue/expired-suites/timed-out-suite-goes-back",
-          "digest": "92ff351719a60ca68e43cad9c71f1b718503d240a7315bab353c77cee956ec3a"
-        },
-        {
-          "role": "child",
-          "id": "merge-queue/expired-suites/unstartable-suite-goes-back",
-          "digest": "60904caafdf67ef5495ceb589997efc7f945faa235c865596f91370c452d0440"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "6ca8861bc667d7d85d50d30794b33c7ae18253ef04e4d2b9c9a3fdc652002550"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "e0cde0ab1401ab19dbf939f678781f57",
