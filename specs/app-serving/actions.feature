@@ -32,6 +32,17 @@ Feature: What the user does in an app goes before the writes of the nodes
     When a phone sends a new action
     Then the Mac takes it without going through the list of those requests
 
+  Scenario Outline: The log says what a slow action waited for
+    Given an action of the user that takes <time>, 900 milliseconds of them waiting for other work to let it write
+    When the Mac answers it
+    Then the log has <lines> line that names the kind of action, the milliseconds it took, the milliseconds it waited and the work it waited for
+    And that line holds no text the user wrote
+
+    Examples:
+      | time             | lines |
+      | 999 milliseconds | 0     |
+      | 1 second         | 1     |
+
   Scenario: A request that finds no room is told the Mac is busy and is done once
     Given a Mac already handling as many requests as it keeps at a time
     When a phone sends an answer to a card
