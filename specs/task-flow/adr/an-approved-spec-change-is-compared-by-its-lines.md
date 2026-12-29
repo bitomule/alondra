@@ -1,6 +1,6 @@
 +++
 title = "An approved spec change is compared by the lines it changes, not by the whole file"
-component = "task-flow"
+component = "approved-specs"
 +++
 
 ## Context

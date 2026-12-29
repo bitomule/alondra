@@ -210,7 +210,7 @@ fn antigravity_account(world: &mut World, access: alondra_core::antigravity_acco
     world.state.accounts.push(account);
 }
 
-// spec: antigravity/quota/used-up-quota-holds-the-task-and-the-account [unit]
+// spec: antigravity-usage/quota/used-up-quota-holds-the-task-and-the-account [unit]
 #[test]
 fn an_antigravity_quota_used_up_until_its_reset_sends_the_task_on_at_the_reset() {
     let mut world = World::new();
@@ -226,7 +226,7 @@ fn an_antigravity_quota_used_up_until_its_reset_sends_the_task_on_at_the_reset()
     assert!(!usage.plan_exhausted(at(10, 51)), "and takes nodes again from then");
 }
 
-// spec: antigravity/quota/turn-without-usage-and-no-quota-error-tries-again [unit]
+// spec: antigravity-usage/quota/turn-without-usage-and-no-quota-error-tries-again [unit]
 #[test]
 fn an_antigravity_enterprise_hold_without_a_reset_tries_again_30_minutes_later() {
     let mut world = World::new();
@@ -242,7 +242,7 @@ fn an_antigravity_enterprise_hold_without_a_reset_tries_again_30_minutes_later()
     assert!(google.watch(at(10, 0), at(12, 0)).is_empty(), "an account with a usage reading waits for its next reading");
 }
 
-// spec: antigravity/quota/billed-per-use-tries-again [unit]
+// spec: antigravity-usage/quota/billed-per-use-tries-again [unit]
 #[test]
 fn an_antigravity_account_billed_per_use_tries_again_30_minutes_after_a_limit_without_a_reset() {
     use alondra_core::antigravity_account::Access;
@@ -570,7 +570,7 @@ fn pool_kind(model: &str) -> WindowKind {
     WindowKind::Other(format!("{}requests:{model}", alondra_core::antigravity_account::WINDOW_PREFIX))
 }
 
-// spec: antigravity/usage/used-up-quota-without-a-reset-waits-for-a-reading [unit]
+// spec: antigravity-usage/usage/used-up-quota-without-a-reset-waits-for-a-reading [unit]
 #[test]
 fn a_task_of_one_group_waits_for_a_reading_with_room_in_that_group() {
     let mut world = World::new();
@@ -583,7 +583,7 @@ fn a_task_of_one_group_waits_for_a_reading_with_room_in_that_group() {
     assert_eq!(world.look(at(11, 0)), sent(Provider::Antigravity));
 }
 
-// spec: antigravity/usage/model-no-pool-names [unit]
+// spec: antigravity-usage/usage/model-no-pool-names [unit]
 #[test]
 fn a_task_whose_model_no_group_names_waits_for_room_in_any() {
     let mut world = World::new();

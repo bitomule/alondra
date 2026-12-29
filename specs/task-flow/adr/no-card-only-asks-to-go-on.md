@@ -1,6 +1,6 @@
 +++
 title = "No card asks the user only to let a task go on"
-component = "task-flow"
+component = "node-stall"
 +++
 
 ## Context

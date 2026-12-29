@@ -445,6 +445,12 @@ public struct Row: Codable, Equatable, Identifiable, Sendable {
     /// `children` start hidden behind this row; tapping it shows them.
     public let folded: Bool
     enum CodingKeys: String, CodingKey { case id, link, icon, title, subtitle, badges, trailing, depth, struck, children, actions, kind, folded, account, model }
+    /// Like `pending`, with no button at all.
+    public func pendingWithoutActions(subtitle: String) -> Row {
+        var row = pending(subtitle: subtitle)
+        row.actions = []
+        return row
+    }
     /// The row while one of its actions is on its way: what it will say, with nothing left to press.
     public func pending(subtitle: String? = nil, badges: [Label]? = nil) -> Row {
         var row = self

@@ -1,6 +1,6 @@
 +++
 title = "An Antigravity account's key lives in one private file of its folder"
-component = "antigravity"
+component = "antigravity-apps"
 +++
 
 ## Context

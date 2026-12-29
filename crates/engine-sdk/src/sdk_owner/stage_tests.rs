@@ -8,6 +8,13 @@ use alondra_core::model_selection::{ModelKey, ModelProfile, TaskSelection};
 use alondra_domain_model::{SpecLevel, SpecMode, ValidationItem, ValidationKind, ValidationVerdict};
 use super::*;
 
+#[path = "stage_tests/node_stall_tests.rs"]
+mod node_stall_tests;
+#[path = "stage_tests/task_cancel_tests.rs"]
+mod task_cancel_tests;
+#[path = "stage_tests/task_ownership_tests.rs"]
+mod task_ownership_tests;
+
 const TOLD: &str = "Rename the release notes file.";
 
 fn runtime(domain: &Arc<DomainRuntime>) -> Arc<dyn alondra_engine_ports::Runtime> {
@@ -752,38 +759,6 @@ async fn trying_again_a_handover_refused_for_its_size_starts_the_implementer() {
     slice.domain.stop_sdk_owners();
 }
 
-// spec: task-flow/interrupt/sdk-agent [unit]
-#[cfg(feature = "whole-engine")]
-#[tokio::test]
-async fn the_validator_of_a_staged_task_is_interrupted_through_alondra() {
-    let slice = Slice::new();
-    let task: TaskId = TASK.into();
-    let (driver, _) = approved_author(&slice);
-    assert!(request_stage(&slice.domain), "the approval owes the implementer");
-    let mut changes = Changes::of(&slice.domain);
-    slice.domain.add_sdk_owner(Owner::spawn(driver));
-    changes.until("the author's rest", || rests(&slice.domain)).await;
-    handed_over_nth(&slice, 1).await;
-    let items = vec![ValidationItem { subject: "billing.partial/part".into(), kind: ValidationKind::Adequate, inputs: "sha256:part".into() }];
-    slice.hosts.model().set_turns(alondra_claude_host_model::Turns::Played);
-    slice.run(&assigned(&slice), "ready", Command::ReadyForValidation { pull_request: None, task_id: task.clone(), head: HEAD.into(), items, scope: vec![], unpassed: vec![] });
-    assert!(request_stage(&slice.domain), "a validator takes over");
-    handed_over_nth(&slice, 2).await;
-    assert_eq!(slice.domain.state().unwrap().tasks[&task].stages.role(), Some(ExecutionRole::Validator));
-    let Actor::Agent { agent_id: validator } = assigned(&slice) else { unreachable!() };
-    let mut changes = Changes::of(&slice.domain);
-    changes.until("the validator's turn", || Slice::lifecycle(&*slice.domain).turn().is_some()).await;
-    let turn = Slice::lifecycle(&*slice.domain).turn().cloned();
-    let before = subtypes(&slice.controls()).iter().filter(|subtype| **subtype == "interrupt").count();
-
-    let body = serde_json::from_value(serde_json::json!({"node": validator.0})).unwrap();
-    assert_eq!(alondra_daemon_engine::domain_orchestrator_tools::interrupt(&*slice.domain, body).unwrap(), serde_json::json!({"interrupted": validator.0}));
-    changes.until("the end of the validator's turn", || Slice::lifecycle(&*slice.domain).turn().cloned() != turn).await;
-    assert_eq!(subtypes(&slice.controls()).iter().filter(|subtype| **subtype == "interrupt").count(), before + 1, "the validator's host is told to interrupt its turn");
-    assert_eq!(slice.domain.state().unwrap().tasks[&task].agent_id.as_ref(), Some(&validator), "the validator keeps the task");
-    slice.domain.stop_sdk_owners();
-}
-
 /// A test of `billing.partial` not validated yet.
 fn unvalidated(at: usize) -> ValidationItem {
     ValidationItem { subject: format!("billing.partial/s{at}"), kind: ValidationKind::Adequate, inputs: format!("sha256:{at}") }
@@ -1052,36 +1027,6 @@ fn untouched_while_continued(slice: &Slice, steps: &[String]) {
     assert_eq!(stage_steps(slice), steps, "no step of a change of role ran");
 }
 
-// spec: task-flow/continuation/no-change-of-role-while-continued [unit]
-#[tokio::test]
-async fn the_look_for_owed_changes_of_role_skips_a_continued_original() {
-    let slice = Slice::new();
-    let task: TaskId = TASK.into();
-    let (driver, _) = approved_author(&slice);
-    assert!(request_stage(&slice.domain), "the approval owes the implementer");
-    let mut changes = Changes::of(&slice.domain);
-    slice.domain.add_sdk_owner(Owner::spawn(driver));
-    changes.until("the author's rest", || rests(&slice.domain)).await;
-    handed_over_nth(&slice, 1).await;
-    let items = vec![ValidationItem { subject: "billing.partial/part".into(), kind: ValidationKind::Adequate, inputs: "sha256:part".into() }];
-    slice.run(&assigned(&slice), "ready", Command::ReadyForValidation { pull_request: None, task_id: task.clone(), head: HEAD.into(), items, scope: vec![], unpassed: vec![] });
-    slice.run(&orchestrator(), "continue", Command::CreateTask { priority: Default::default(), plan_items: None, continues: Some(task.clone()),
-        task_id: "t-b".into(), request_id: "sdk-slice-request".into(), title: "Carry on the release notes".into(), agent_id: None, review_prs: false,
-        dependencies: BTreeSet::new(), stack: None, launch: Some(LaunchPlan::new("node", slice.worktree.to_str().unwrap())) });
-    let steps = stage_steps(&slice);
-
-    crate::provider_transition::pass(&runtime(&slice.domain)).await;
-    assert!(!request_stage(&slice.domain), "the original's validator is not started while t-b continues it");
-    untouched_while_continued(&slice, &steps);
-
-    slice.domain.stop_sdk_owners();
-    slice.run(&system(), "release", Command::ReleaseTask { task_id: task.clone(), reason: "Its node is gone".into(), relaunch: Relaunch::ByItself, cwd: None });
-    assert!(Slice::lifecycle(&*slice.domain).execution().is_none());
-    crate::provider_transition::pass(&runtime(&slice.domain)).await;
-    assert!(!request_stage(&slice.domain), "an original without an execution is not refused either: it is skipped");
-    untouched_while_continued(&slice, &steps);
-}
-
 /// Looks at the change of role until the daemon dies right after it reached `died`.
 async fn died_after(slice: &Slice, died: Phase) {
     *slice.domain.selection_changes().crash_at.lock().unwrap() = Some(died);
@@ -1099,84 +1044,6 @@ async fn died_after(slice: &Slice, died: Phase) {
     assert_eq!(error.message, "the daemon died");
     assert_eq!(stage_steps(slice).last().map(String::as_str), Some(died.key()));
     *slice.domain.selection_changes().crash_at.lock().unwrap() = None;
-}
-
-// spec: task-flow/cancel/started-change-aborted [unit]
-#[tokio::test]
-async fn a_cancel_aborts_a_change_of_role_in_any_phase_before_the_new_agent_is_admitted() {
-    for reached in [Phase::Requested, Phase::Draining, Phase::SourceFenced, Phase::ContextReady] {
-        let slice = Slice::new();
-        let task: TaskId = TASK.into();
-        let (driver, author) = approved_author(&slice);
-        assert!(request_stage(&slice.domain));
-        match reached {
-            Phase::Requested => drop(driver),
-            Phase::Draining => {
-                drop(driver);
-                gate(&slice.domain, 0);
-                assert_eq!(look(&slice.domain).await.unwrap(), Phase::Draining, "the author has not ended its turn");
-            }
-            _ => {
-                let mut changes = Changes::of(&slice.domain);
-                slice.domain.add_sdk_owner(Owner::spawn(driver));
-                changes.until("the author's rest", || rests(&slice.domain)).await;
-                died_after(&slice, reached).await;
-            }
-        }
-        assert_eq!(stage_steps(&slice).last().map(String::as_str), Some(reached.key()));
-        cancel(&slice, &format!("cancel-{}", reached.key()));
-        gate(&slice.domain, 6);
-        assert_eq!(look(&slice.domain).await.unwrap(), Phase::Aborted, "at {reached:?}");
-        assert_eq!(stage_steps(&slice).last().map(String::as_str), Some("aborted"));
-        assert_eq!(admissions(&slice.domain), 1, "no agent is admitted after the cancel at {reached:?}");
-        let state = slice.domain.state().unwrap();
-        let held = &state.tasks[&task];
-        assert_eq!((held.agent_id.as_ref(), held.wrap_up.close_cancelled), (Some(&author), true), "the author's node is the one Alondra closes");
-        assert!(matches!(reached, Phase::Requested | Phase::Draining) || ended_since_admitted(&slice.domain), "the author's host already ended");
-        assert_eq!(held.stages.handover, None);
-        assert!(!request_stage(&slice.domain), "no change of role starts again");
-        slice.domain.stop_sdk_owners();
-    }
-}
-
-// spec: task-flow/cancel/admitted-agent-stopped [unit]
-#[tokio::test]
-async fn a_cancel_after_the_new_agent_was_admitted_closes_the_new_agent() {
-    let slice = Slice::new();
-    let task: TaskId = TASK.into();
-    let author = handing_over(&slice).await;
-    gate(&slice.domain, 0);
-    stopped_at(&slice, &slice.domain, Phase::ContextReady).await;
-    gate(&slice.domain, 6);
-    let home = slice.domain.home().to_path_buf();
-    crate::admission::pass(&*slice.domain, &home).await.unwrap();
-    assert_eq!(look(&slice.domain).await.unwrap(), Phase::TargetAdmitted);
-    let admitted = slice.domain.state().unwrap().tasks[&task].agent_id.clone().expect("the new agent");
-    assert_ne!(admitted, author);
-    let outcome = cancel(&slice, "cancel-admitted");
-    let state = slice.domain.state().unwrap();
-    assert_eq!(state.tasks[&task].ending, Some(alondra_domain_model::TaskEnding::Cancelling));
-    assert_eq!((state.tasks[&task].agent_id.as_ref(), state.tasks[&task].wrap_up.close_cancelled), (Some(&admitted), true), "Alondra closes the new agent");
-    assert!(outcome.effects.iter().any(|effect| matches!(effect, alondra_domain_model::DomainEffect::NotifyAgent { agent_id, .. } if *agent_id == admitted)), "{:?}", outcome.effects);
-    assert_eq!(admissions(&slice.domain), 2);
-    slice.domain.stop_sdk_owners();
-}
-
-// spec: task-flow/cancel/restart-keeps-cancel [unit]
-#[tokio::test]
-async fn a_cancel_before_a_restart_still_aborts_the_change_of_role_once_alondra_resumes_it() {
-    let slice = Slice::new();
-    handing_over(&slice).await;
-    died_after(&slice, Phase::ContextReady).await;
-    cancel(&slice, "cancel-before-restart");
-    slice.domain.stop_sdk_owners();
-    slice.domain.selection_changes().die();
-    let domain = slice.restart();
-    ready(&slice, &domain);
-    assert_eq!(look(&domain).await.unwrap(), Phase::Aborted);
-    assert_eq!(stage_steps(&slice).last().map(String::as_str), Some("aborted"));
-    assert_eq!(admissions(&domain), 1, "no agent is admitted after the restart");
-    domain.stop_sdk_owners();
 }
 #[path = "implementer_trial_tests.rs"]
 mod implementer_trial_tests;

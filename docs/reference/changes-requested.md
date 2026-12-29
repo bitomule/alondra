@@ -4,7 +4,7 @@ What a task shows once the user asks for changes on its delivery. The specs unde
 `specs/task-flow/` are the source of truth; where this page disagrees with one, the spec wins.
 
 ## What a delivery sent back for changes shows
-<!-- section: task-flow.changes-requested-overview explains: task-flow.changes-requested -->
+<!-- section: requested-changes.changes-requested-overview explains: requested-changes.changes-requested -->
 
 A delivery the user sent back for changes waits for nobody: the task reads as running and, while
 its node works on the changes, as working, whether the node is in a turn or its turn ended and the

@@ -1,6 +1,6 @@
-@spec:task-flow.blocked-delivery
+@spec:validation-rounds.blocked-delivery
 @decision:a-validator-judges-only-the-code-against-its-specs
-@decision:a-delivery-answers-for-the-ledger-of-its-commit
+@decision:probata-delivery/a-delivery-answers-for-the-ledger-of-its-commit
 Feature: A validator hands back validated work it cannot deliver
   A validator judges the code against its specs and nothing else. When every validation of
   its round is met but something outside the specs keeps the work from being delivered (its

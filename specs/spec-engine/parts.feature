@@ -1,5 +1,5 @@
-@spec:spec-engine.parts
-@decision:engine-reads-through-its-caller
+@spec:spec-engine-links.parts
+@decision:spec-engine/engine-reads-through-its-caller
 Feature: A spec may keep diagrams and mockups next to its feature file
   A `@diagram:` or `@mockup:` tag on a feature or on a scenario names a file
   by its path from the folder of the feature file. A diagram is Mermaid text

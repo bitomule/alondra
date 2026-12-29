@@ -7,7 +7,7 @@ answer before a delivery goes out. The specs under `specs/spec-engine/coverage.f
 of truth; where this page disagrees with one, the spec wins.
 
 ## Covered, ignored or uncovered
-<!-- section: spec-engine.coverage-overview explains: spec-engine.coverage, decision:every-changed-file-has-a-spec -->
+<!-- section: spec-engine-coverage.coverage-overview explains: spec-engine-coverage.coverage, decision:every-changed-file-has-a-spec -->
 
 Each changed path gets one of three answers. It is covered when a component's boundary names it in
 any way: what it owns, its inputs, data, fixtures, the tests of its suites or its surface snapshot.
@@ -19,7 +19,7 @@ spec says what it does. Ignore patterns are the same patterns boundaries use, fr
 repository, so `Cargo.lock` matches only the file at the root.
 
 ## A delivery with uncovered files does not go out
-<!-- section: task-flow.uncovered-files-overview explains: task-flow.uncovered-files, decision:every-changed-file-has-a-spec -->
+<!-- section: delivery-coverage.uncovered-files-overview explains: delivery-coverage.uncovered-files, decision:every-changed-file-has-a-spec -->
 
 Before a final result with a pull request is presented, Alondra classifies every file its commit
 changed from its base. If any is uncovered, the result is refused with `files_without_spec`, naming
@@ -46,7 +46,7 @@ main the pull request merges into. A release compares with the previous release,
 that brought this rule when that is later.
 
 ## One component may own the rest
-<!-- section: spec-engine.rest-owner-overview explains: spec-engine.rest-owner, decision:one-component-owns-the-rest -->
+<!-- section: spec-engine-coverage.rest-owner-overview explains: spec-engine-coverage.rest-owner, decision:one-component-owns-the-rest -->
 
 A repository that moves to specs one part at a time can give every file an owner on the first day:
 one boundary sets `owns_rest = true`, and that component owns every listed file no other component

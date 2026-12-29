@@ -1,4 +1,4 @@
-@spec:task-flow.repeated-failure
+@spec:validation-verdicts.repeated-failure
 @decision:stage-handover/a-scenario-failing-twice-needs-a-spec-change-or-an-answer
 Feature: A scenario that failed in two rounds goes back only after a change of specs or an answer
   Once a validator finds the same scenario unmet in two rounds of a task, trying a third way blind

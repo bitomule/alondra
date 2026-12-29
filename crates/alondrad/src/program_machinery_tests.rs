@@ -44,8 +44,8 @@ impl Host for Installed {
         Some(Vec::new())
     }
 
-    fn running(&self, _: u32) -> bool {
-        false
+    fn born(&self, _: u32) -> Option<u64> {
+        None
     }
 
     fn claude_settings(&self) -> Option<String> {
@@ -135,4 +135,15 @@ async fn a_new_version_of_each_program_makes_no_card_and_leaves_nothing_to_push(
     assert_eq!(state.revision, before);
     let runtime: &dyn Runtime = &*mac.domain;
     assert!(runtime.store().lock().unwrap().pending_messages().unwrap().is_empty(), "nothing waits to be sent to a phone");
+}
+
+// spec: settings-screen/programs/each-step-arrives [unit]
+#[tokio::test]
+async fn a_change_of_the_programs_reaches_the_open_screens() {
+    let mac = mac(&[(Program::Codex, "codex")]);
+    let daemon = alondra_daemon_server::domain_bootstrap::DomainDaemon::over_shared(&mac.home, mac.domain.clone()).unwrap();
+    let client = daemon.client();
+    let screens = client.screen_changes();
+    Engine { domain: mac.domain.clone(), client: Arc::downgrade(&client) }.changed();
+    assert!(screens.has_changed().unwrap());
 }

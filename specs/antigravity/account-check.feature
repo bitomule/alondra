@@ -1,4 +1,4 @@
-@spec:antigravity.account-check
+@spec:antigravity-accounts.account-check
 @decision:antigravity-one-version-rule
 @decision:antigravity-refused-key-signs-the-account-out
 Feature: Checking an Antigravity account

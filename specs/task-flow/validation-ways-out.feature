@@ -1,4 +1,4 @@
-@spec:task-flow.validation-ways-out
+@spec:validation-rounds.validation-ways-out
 @decision:a-validator-judges-only-the-code-against-its-specs
 Feature: A round of validation always has a way out
   A validator delivers only the code its round received, and Alondra reads the fingerprint of

@@ -266,6 +266,11 @@ impl Client {
         self.feeds.shared_changed();
     }
 
+    /// Changes each time every open screen is told to read again.
+    pub fn screen_changes(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.feeds.subscribe_shared()
+    }
+
     pub fn programs(&self) -> Option<Arc<crate::program_updates::Programs>> {
         self.programs.get().cloned()
     }

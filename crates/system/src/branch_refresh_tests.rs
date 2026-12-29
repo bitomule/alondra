@@ -684,7 +684,7 @@ fn probata_task_validated() -> Fixture {
     fixture
 }
 
-// spec: task-flow/probata-delivery/an-update-that-reopens-checks [unit]
+// spec: probata-delivery/probata-delivery/an-update-that-reopens-checks [unit]
 #[test]
 fn bringing_in_a_base_that_changed_what_a_probata_test_reads_gives_back_that_check() {
     let fixture = probata_task_validated();

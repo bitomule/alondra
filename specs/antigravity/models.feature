@@ -1,4 +1,4 @@
-@spec:antigravity.models
+@spec:antigravity-sessions.models
 Feature: The models and thinking levels of an Antigravity account
   An account's catalog is what its agy offers when a session opens: the
   values of the session's "model" select option, each with the values of its

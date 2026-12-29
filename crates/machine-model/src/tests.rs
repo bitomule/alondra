@@ -1,3 +1,4 @@
+// implements: task-flow
 //! Every task ends at work, or in the user's hands, whatever the provider, the user, the hosts,
 //! the daemon's restarts, the Mac and the clock did before the machine rested.
 use super::world::{self, History, Host, MINUTE, history, history_with_a_dependency};
@@ -5,6 +6,12 @@ use super::*;
 use alondra_domain_model::{AlondraStep, Delivery, Doing, Situation, Tally, WaitsFor};
 use alondra_domain::Party;
 use proptest::prelude::*;
+
+mod finished_checks_tests;
+mod kept_slot_tests;
+mod merged_delivery_tests;
+mod task_slot_tests;
+mod task_waits_tests;
 
 /// A rule the code does not apply yet. While its row is listed, the model applies it itself; the
 /// PR that makes the code apply it removes the row and drives the real code from the model.
@@ -757,134 +764,6 @@ fn the_states_move_only_as_the_inventory_declares() {
     assert!(undeclared.is_empty(), "the domain made moves docs/architecture/state-machines.md does not declare:\n{}", undeclared.join("\n"));
 }
 
-proptest! {
-    #![proptest_config(Histories::Plain.config())]
-
-    #[test]
-    fn every_task_ends_live_or_in_the_users_hands(history in history()) {
-        Histories::Plain.judged_beforehand();
-        holds(&history, |verdicts| &verdicts.ends)?;
-    }
-
-    #[test]
-    fn nothing_reads_as_working_without_a_live_session_or_process(history in history()) {
-        Histories::Plain.judged_beforehand();
-        holds(&history, |verdicts| &verdicts.working)?;
-    }
-
-    // spec: task-flow/kept-slot/same-count-everywhere [unit]
-    #[test]
-    fn the_counts_agree_at_every_step(history in history()) {
-        Histories::Plain.judged_beforehand();
-        holds(&history, |verdicts| &verdicts.counts)?;
-    }
-
-    // spec: task-flow/kept-slot/over-the-limit-only-by-a-return [unit]
-    #[test]
-    fn no_slot_goes_over_the_limit_to_a_task_that_owns_none(history in history()) {
-        Histories::Plain.judged_beforehand();
-        holds(&history, |verdicts| &verdicts.slots)?;
-    }
-
-    #[test]
-    fn an_acknowledged_command_changed_the_state_or_was_a_repeat(history in history()) {
-        Histories::Plain.judged_beforehand();
-        holds(&history, |verdicts| &verdicts.unchanged)?;
-    }
-
-    // spec: task-flow/declared-wait/never-running-without-a-reason [unit]
-    #[test]
-    fn no_history_leaves_a_running_task_without_a_reason(history in history()) {
-        Histories::Plain.judged_beforehand();
-        holds(&history, |verdicts| &verdicts.reasons)?;
-    }
-
-    #[test]
-    fn every_step_keeps_the_domain_invariants(history in history()) {
-        Histories::Plain.judged_beforehand();
-        holds(&history, |verdicts| &verdicts.invariants)?;
-    }
-
-    #[test]
-    fn every_step_keeps_the_domain_invariants_when_answers_come_again(history in world::history_with_answers_again()) {
-        Histories::WithAnswersAgain.judged_beforehand();
-        holds(&history, |verdicts| &verdicts.invariants)?;
-    }
-
-    #[test]
-    fn an_answer_given_again_never_changes_the_state(history in world::history_with_answers_again()) {
-        Histories::WithAnswersAgain.judged_beforehand();
-        holds(&history, |verdicts| &verdicts.stale_answers)?;
-    }
-
-    #[test]
-    fn a_close_always_leaves_running(history in history()) {
-        Histories::Plain.judged_beforehand();
-        holds(&history, |verdicts| &verdicts.close)?;
-    }
-
-    #[test]
-    fn a_step_never_re_arms_in_a_loop(history in history()) {
-        Histories::Plain.judged_beforehand();
-        holds(&history, |verdicts| &verdicts.rearms)?;
-    }
-
-    #[test]
-    fn no_node_is_woken_more_than_three_times_without_progress(history in history()) {
-        Histories::Plain.judged_beforehand();
-        holds(&history, |verdicts| &verdicts.wakes)?;
-    }
-
-    #[test]
-    fn a_move_ends_moved_or_refused(history in history()) {
-        Histories::Plain.judged_beforehand();
-        holds(&history, |verdicts| &verdicts.moves)?;
-    }
-
-    #[test]
-    fn no_deadline_ends_in_a_card_for_the_user(history in history()) {
-        Histories::Plain.judged_beforehand();
-        holds(&history, |verdicts| &verdicts.clock_cards)?;
-    }
-
-    #[test]
-    fn an_answer_always_reaches_its_turn(history in history()) {
-        Histories::Plain.judged_beforehand();
-        holds(&history, |verdicts| &verdicts.answers)?;
-    }
-
-    #[test]
-    fn an_answered_card_a_task_waits_on_always_has_its_answer_owed_to_the_node(history in history()) {
-        Histories::Plain.judged_beforehand();
-        holds(&history, |verdicts| &verdicts.owed_answers)?;
-    }
-
-    #[test]
-    fn a_task_waits_for_the_user_only_on_a_card_the_inbox_lists(history in history()) {
-        Histories::Plain.judged_beforehand();
-        holds(&history, |verdicts| &verdicts.unlisted)?;
-    }
-
-    #[test]
-    fn a_closing_node_is_never_taken_over_asks_nothing_and_keeps_no_host(history in world::history_with_cleanups()) {
-        Histories::WithCleanups.judged_beforehand();
-        holds(&history, |verdicts| &verdicts.closing)?;
-    }
-
-    // spec: task-flow/no-carry-on-cards/no-history-asks-only-to-go-on [unit]
-    #[test]
-    fn no_card_asks_the_user_only_to_carry_on(history in world::history_with_failed_turns()) {
-        Histories::WithFailedTurns.judged_beforehand();
-        holds(&history, |verdicts| &verdicts.carry_on_only)?;
-    }
-
-    #[test]
-    fn a_task_the_orchestrator_has_to_re_plan_was_always_handed_to_it(history in history()) {
-        Histories::Plain.judged_beforehand();
-        holds(&history, |verdicts| &verdicts.unhanded)?;
-    }
-}
-
 /// The close of 12 November: a node confirmed its cleanup with its turn still open, the closer took
 /// its host from the owner, and a look of the gate found the task working with no host. The task
 /// must read as closing, nobody takes it over, nothing it asks reaches the user, and no host is
@@ -919,73 +798,6 @@ proptest! {
     }
 }
 
-proptest! {
-    #![proptest_config(Histories::WithADependency.config())]
-
-    // spec: task-flow/wait-is-a-dependency/no-unseen-or-finished-wait [unit]
-    #[test]
-    fn no_history_leaves_a_task_waiting_for_what_is_over_or_unseen(history in history_with_a_dependency()) {
-        Histories::WithADependency.judged_beforehand();
-        holds(&history, |verdicts| &verdicts.waits)?;
-    }
-
-    #[test]
-    fn a_task_waiting_for_another_ends_live_or_in_the_users_hands_with_no_card_by_the_clock(history in history_with_a_dependency()) {
-        Histories::WithADependency.judged_beforehand();
-        holds(&history, |verdicts| &verdicts.ends)?;
-        holds(&history, |verdicts| &verdicts.clock_cards)?;
-        holds(&history, |verdicts| &verdicts.unlisted)?;
-        holds(&history, |verdicts| &verdicts.unhanded)?;
-    }
-}
-
-proptest! {
-    #![proptest_config(Histories::WithCommandsAndWaits.config())]
-
-    // spec: task-flow/declared-wait/never-running-without-a-reason [unit]
-    #[test]
-    fn no_task_handing_commands_or_waiting_for_others_runs_without_a_reason(history in world::history_with_commands_and_waits()) {
-        Histories::WithCommandsAndWaits.judged_beforehand();
-        holds(&history, |verdicts| &verdicts.reasons)?;
-    }
-
-    // spec: task-flow/kept-slot/same-count-everywhere [unit]
-    #[test]
-    fn the_counts_agree_with_commands_and_waits(history in world::history_with_commands_and_waits()) {
-        Histories::WithCommandsAndWaits.judged_beforehand();
-        holds(&history, |verdicts| &verdicts.counts)?;
-    }
-
-    // spec: task-flow/kept-slot/over-the-limit-only-by-a-return [unit]
-    #[test]
-    fn no_slot_goes_over_the_limit_with_commands_and_waits(history in world::history_with_commands_and_waits()) {
-        Histories::WithCommandsAndWaits.judged_beforehand();
-        holds(&history, |verdicts| &verdicts.slots)?;
-    }
-}
-
-proptest! {
-    #![proptest_config(Histories::WithSlotChanges.config())]
-
-    // spec: task-flow/slot/one-state-everywhere [unit]
-    #[test]
-    fn every_history_keeps_the_gate_the_reasons_and_the_screens_in_agreement(history in world::history_with_slot_changes()) {
-        Histories::WithSlotChanges.judged_beforehand();
-        holds(&history, |verdicts| &verdicts.one_state)?;
-    }
-}
-
-proptest! {
-    #![proptest_config(Histories::WithChecksAndRoles.config())]
-
-    // spec: task-flow/alondra-step/nobody-on-it-is-impossible [unit]
-    #[test]
-    fn no_history_leaves_a_task_standing_still_with_nobody_on_it(history in world::history_with_checks_and_roles()) {
-        Histories::WithChecksAndRoles.judged_beforehand();
-        holds(&history, |verdicts| &verdicts.nobody)?;
-    }
-}
-
 /// The generated histories do reach what their property is about: without these, it would hold of
 /// histories where nothing finished, changed agent or was written.
 #[test]
@@ -1010,45 +822,6 @@ fn the_histories_with_checks_and_roles_reach_every_step_the_property_judges() {
     assert_eq!(judge(&failed).nobody, None);
 }
 
-proptest! {
-    #![proptest_config(Histories::WithMerges.config())]
-
-    // spec: task-flow/merged-delivery/merged-delivery-has-a-way-out [unit]
-    #[test]
-    fn a_task_whose_pull_requests_merged_goes_on_or_closes(history in world::history_with_merges()) {
-        Histories::WithMerges.judged_beforehand();
-        holds(&history, |verdicts| &verdicts.merged)?;
-        holds(&history, |verdicts| &verdicts.invariants)?;
-        holds(&history, |verdicts| &verdicts.one_state)?;
-    }
-}
-
-/// The turn that runs the work left for after the merge ends while the user has its node paused:
-/// resuming the node tells it to go on with that work.
-// spec: task-flow/merged-delivery/merged-delivery-has-a-way-out [unit]
-#[test]
-fn a_node_paused_during_its_work_after_the_merge_goes_on_when_resumed() {
-    use super::world::{Action, Turn, UserAct};
-    let history = History {
-        script: vec![Turn::DeliverLeavingWork, Turn::DeliverLeavingWork], slots: 3, depends: None, moves_slots: false,
-        actions: vec![Action::TurnEnds(0), Action::User(UserAct::Accept, 0), Action::User(UserAct::Pause, 0), Action::User(UserAct::Resume, 0)],
-    };
-    assert_eq!(judge(&history).merged, None);
-}
-
-/// The host of a node at its work after the merge is stopped, and the orchestrator tells it to go
-/// on: a new host takes its session, since no slot of the gate brings it one.
-// spec: task-flow/merged-delivery/merged-delivery-has-a-way-out [unit]
-#[test]
-fn a_node_whose_host_stopped_during_its_work_after_the_merge_goes_on_when_told() {
-    use super::world::{Action, Turn, UserAct};
-    let history = History {
-        script: vec![Turn::DeliverLeavingWork], slots: 3, depends: None, moves_slots: false,
-        actions: vec![Action::TurnEnds(0), Action::User(UserAct::Accept, 0), Action::StopsHost(0)],
-    };
-    assert_eq!(judge(&history).merged, None);
-}
-
 /// The histories with merges do reach the work left for after a merge, the pull request opened
 /// during it and the end of that work.
 #[test]
@@ -1071,30 +844,6 @@ fn the_histories_with_merges_reach_every_step_the_property_judges() {
     }
     assert_eq!(merged, [(0, 1, true), (1, 1, true), (1, 2, true), (1, 2, true), (2, 2, true), (2, 2, false)], "{}", with_trace(&machine, String::new()));
     assert_eq!(judge(&history).merged, None);
-}
-
-/// The node opens a pull request and stops with nothing to say while the orchestrator answers
-/// nothing: the checks that finish then reach it, and settle the case of its stop.
-// spec: task-flow/alondra-step/nobody-on-it-is-impossible [unit]
-#[test]
-fn a_node_that_stopped_hears_of_its_checks_while_the_orchestrator_answers_nothing() {
-    use super::world::{Action, Turn};
-    let history = History { script: std::iter::once(Turn::OpenPr).chain(vec![Turn::Empty; 12]).collect(), slots: 3, depends: None, moves_slots: false, actions: vec![] };
-    let mut machine = Machine::new(&history);
-    let first = TaskId::from(TASKS[0]);
-    let stopped = |machine: &Machine| machine.state().lifecycle_of(&first).unwrap().cards().iter().any(|(_, reason)| *reason == alondra_domain::WaitReason::Unheard);
-    machine.act(&Action::OrchestratorAnswers(false));
-    for _ in 0..12 {
-        if stopped(&machine) {
-            break;
-        }
-        machine.act(&Action::TurnEnds(0));
-    }
-    assert!(stopped(&machine), "{}", with_trace(&machine, "its node never stopped".into()));
-    machine.act(&Action::ChecksEnd { task: 0, failed: true });
-    let state = machine.state();
-    assert_eq!(state.pr_checks.values().map(|checks| checks.news.clone()).collect::<Vec<_>>(), [alondra_domain_model::ChecksNews::Told], "{}", with_trace(&machine, "its node was not told".into()));
-    assert!(!stopped(&machine), "the news settles the case of the stop");
 }
 
 /// The user cancels the task another one waits for while the orchestrator fails: the task is handed

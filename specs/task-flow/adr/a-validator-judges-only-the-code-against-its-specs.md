@@ -1,6 +1,6 @@
 +++
 title = "A validator judges only the code against its specs and hands back what blocks a delivery"
-component = "task-flow"
+component = "validation-rounds"
 +++
 
 ## Context

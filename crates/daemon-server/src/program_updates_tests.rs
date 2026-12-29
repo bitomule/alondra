@@ -26,6 +26,16 @@ struct Mac {
     runs: Vec<(Program, UpdateCommand)>,
     gate: Option<mpsc::Receiver<()>>,
     writes: usize,
+    born: u64,
+    panics: Option<Breaks>,
+    /// Stops the updater before it starts: it says it got there and waits to be let go.
+    before_start: Option<(mpsc::Sender<()>, mpsc::Receiver<()>)>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Breaks {
+    BeforeTheUpdater,
+    WhileItRuns,
 }
 
 struct FakeHost {
@@ -68,6 +78,13 @@ impl Host for FakeHost {
                     _ => Program::ClaudeCode,
                 })
         };
+        let panics = self.mac().panics;
+        assert!(panics != Some(Breaks::BeforeTheUpdater), "the updater's machinery broke");
+        let before_start = self.mac().before_start.take();
+        if let Some((reached, go)) = before_start {
+            reached.send(()).unwrap();
+            let _ = go.recv();
+        }
         started(4242);
         let gate = {
             let mut mac = self.mac();
@@ -75,6 +92,7 @@ impl Host for FakeHost {
             mac.gate.take()
         };
         self.started.send(program).unwrap();
+        assert!(panics.is_none(), "the updater's machinery broke");
         if let Some(gate) = gate {
             let _ = gate.recv();
         }
@@ -89,8 +107,9 @@ impl Host for FakeHost {
         Some(self.mac().processes.clone())
     }
 
-    fn running(&self, pid: u32) -> bool {
-        self.mac().alive.contains(&pid)
+    fn born(&self, pid: u32) -> Option<u64> {
+        let mac = self.mac();
+        mac.alive.contains(&pid).then_some(mac.born)
     }
 
     fn claude_settings(&self) -> Option<String> {
@@ -142,6 +161,7 @@ struct FakeEngine {
     closed: AtomicUsize,
     read_again: Mutex<Vec<Program>>,
     updated: Notify,
+    screens: std::sync::OnceLock<std::sync::Weak<crate::client_routes::Client>>,
 }
 
 impl FakeEngine {
@@ -161,7 +181,11 @@ impl Machinery for FakeEngine {
         open > 0
     }
 
-    fn changed(&self) {}
+    fn changed(&self) {
+        if let Some(client) = self.screens.get().and_then(std::sync::Weak::upgrade) {
+            client.programs_changed();
+        }
+    }
 
     fn updated(&self, program: Program) {
         self.read_again.lock().unwrap().push(program);
@@ -526,8 +550,14 @@ async fn a_window_of_the_users_own_is_respected() {
         fixture.host.mac().processes = vec![Process { pid: 4_000_000, parent: 1, path }];
         service.advance(T0).await;
         assert!(fixture.runs().is_empty() && !fixture.held());
-        assert_eq!(row(&service, Program::Codex, Lang::En).text, "Another window is using Codex. Close it and press Update again");
-        assert_eq!(row(&service, Program::Codex, Lang::Es).text, "Otra ventana está usando Codex. Ciérrala y vuelve a pulsar Actualizar");
+        for (lang, text, button) in [
+            (Lang::En, "Another window is using Codex. Close it and press Retry", "Retry"),
+            (Lang::Es, "Otra ventana está usando Codex. Ciérrala y pulsa Reintentar", "Reintentar"),
+        ] {
+            let row = screen_row(&screen(&service, lang, T0), "codex");
+            assert_eq!(row.subtitle.as_deref(), Some(text), "turns first: {turns_first}");
+            assert_eq!(row.actions.iter().map(|action| action.label.as_str()).collect::<Vec<_>>(), [button], "turns first: {turns_first}");
+        }
     }
 }
 
@@ -597,7 +627,7 @@ async fn a_restart_neither_repeats_an_update_nor_leaves_it_hanging() {
         let catalog = model_catalog::shipped();
         service.update_record(|record| {
             record.begin(Program::Codex, "0.163.0", &catalog, T0);
-            record.updater_started(Program::Codex, 4242);
+            record.updater_started(Program::Codex, 4242, Some(0));
         });
         if still_running {
             fixture.host.mac().alive.insert(4242);
@@ -615,6 +645,162 @@ async fn a_restart_neither_repeats_an_update_nor_leaves_it_hanging() {
         assert_eq!(row(&service, Program::Codex, Lang::En).text, said);
         assert!(fixture.runs().is_empty() && !fixture.held(), "the updater of the daemon that stopped is never run again");
     }
+}
+
+// spec: program-updates/installing/restart-in-the-middle [unit]
+#[tokio::test]
+async fn another_process_with_the_updaters_number_is_not_waited_for() {
+    for (answers, said) in [("0.163.0", "0.163.0 · The update was cut off"), ("0.180.0", "Updated from 0.163.0 to 0.180.0")] {
+        let (fixture, service) = codex_offered(CODEX_CASK).await;
+        service.press(Program::Codex, T0);
+        let catalog = model_catalog::shipped();
+        service.update_record(|record| {
+            record.begin(Program::Codex, "0.163.0", &catalog, T0);
+            record.updater_started(Program::Codex, 4242, Some(1));
+        });
+        {
+            let mut mac = fixture.host.mac();
+            mac.alive.insert(4242);
+            mac.born = 2;
+        }
+        fixture.host.set_version(Program::Codex, Some(answers));
+        let service = fixture.service();
+        service.recover();
+        settled(&service, Program::Codex).await;
+        assert_eq!(row(&service, Program::Codex, Lang::En).text, said);
+    }
+}
+
+// spec: program-updates/installing/fails-inside-alondra [unit]
+#[tokio::test]
+async fn a_failure_inside_alondra_does_not_leave_a_program_updating() {
+    for (breaks, answers, said, runs) in [
+        (Breaks::BeforeTheUpdater, "0.163.0", "0.163.0 · The update was cut off", 0),
+        (Breaks::WhileItRuns, "0.163.0", "0.163.0 · The update was cut off", 1),
+        (Breaks::WhileItRuns, "0.180.0", "Updated from 0.163.0 to 0.180.0", 1),
+    ] {
+        let (mut fixture, service) = codex_offered(CODEX_CASK).await;
+        {
+            let mut mac = fixture.host.mac();
+            mac.panics = Some(breaks);
+            if breaks == Breaks::WhileItRuns {
+                mac.alive.insert(4242);
+            }
+        }
+        service.press(Program::Codex, T0);
+        service.advance(T0).await;
+        if breaks == Breaks::WhileItRuns {
+            fixture.started.recv().await.unwrap();
+            assert!(service.state().record.under_way(Program::Codex).is_some());
+            fixture.host.set_version(Program::Codex, Some(answers));
+            fixture.host.mac().alive.clear();
+        }
+        settled(&service, Program::Codex).await;
+        assert_eq!(row(&service, Program::Codex, Lang::En).text, said);
+        assert!(!fixture.held());
+        assert_eq!(fixture.runs().len(), runs);
+    }
+}
+
+// spec: program-updates/installing/updating-only-while-it-runs [unit]
+#[tokio::test]
+async fn it_says_that_it_updates_only_while_the_updater_runs() {
+    let (mut fixture, service) = codex_offered(CODEX_CASK).await;
+    fixture.engine.resting.store(1, Ordering::SeqCst);
+    service.press(Program::Codex, T0);
+    service.advance(T0).await;
+    for (lang, text) in [(Lang::En, "Preparing the update…"), (Lang::Es, "Preparando la actualización…")] {
+        let shown = row(&service, Program::Codex, lang);
+        assert_eq!((shown.text.as_str(), shown.action), (text, Some("cancel")));
+    }
+    let release = fixture.gate();
+    service.advance(T0).await;
+    fixture.started.recv().await.unwrap();
+    for (lang, text) in [(Lang::En, "Updating…"), (Lang::Es, "Actualizando…")] {
+        let shown = row(&service, Program::Codex, lang);
+        assert_eq!((shown.text.as_str(), shown.action), (text, None));
+    }
+    release.send(()).unwrap();
+    settled(&service, Program::Codex).await;
+}
+
+// spec: program-updates/installing/cancel-while-it-waits [unit]
+#[tokio::test]
+async fn an_update_whose_resting_sessions_are_being_closed_is_cancelled() {
+    let (fixture, service) = codex_offered(CODEX_CASK).await;
+    fixture.engine.resting.store(1, Ordering::SeqCst);
+    service.press(Program::Codex, T0);
+    service.advance(T0).await;
+    assert!(service.cancel(Program::Codex));
+    service.advance(T0).await;
+    assert!(!fixture.held() && fixture.runs().is_empty());
+    assert_eq!(row(&service, Program::Codex, Lang::En).action, Some("update"));
+}
+
+// spec: program-updates/installing/retry [unit]
+#[tokio::test]
+async fn retry_makes_the_same_update_again() {
+    let (mut fixture, service) = codex_offered(CODEX_CASK).await;
+    fixture.updater_ends(Program::Codex, Ran::Failed("No space".into()), None);
+    service.press(Program::Codex, T0);
+    service.advance(T0).await;
+    settled(&service, Program::Codex).await;
+    fixture.started.recv().await.unwrap();
+    assert_eq!(row(&service, Program::Codex, Lang::En).action, Some("retry"));
+    service.press(Program::Codex, T0 + 1);
+    assert_eq!(row(&service, Program::Codex, Lang::En).text, "Preparing the update…");
+    service.advance(T0 + 1).await;
+    settled(&service, Program::Codex).await;
+    assert_eq!(fixture.runs(), [Program::Codex, Program::Codex]);
+}
+
+// spec: settings-screen/programs/each-step-arrives [unit]
+// spec: settings-screen/programs/only-the-row-tells-it [unit]
+#[tokio::test]
+async fn each_step_of_an_update_is_announced_and_told_only_in_its_row() {
+    let mut mac = mac_of_an_iphone().await;
+    let outside = notices(&screen(&mac.service, Lang::En, T0));
+    let release = mac.fixture.gate();
+    let step = |said: &str| {
+        let shown = screen(&mac.service, Lang::En, T0);
+        assert_eq!(screen_row(&shown, "codex").subtitle.as_deref(), Some(said));
+        assert_eq!(notices(&shown), outside, "{said}");
+    };
+    let (reached, at_start) = mpsc::channel();
+    let (start, go) = mpsc::channel();
+    mac.fixture.host.mac().before_start = Some((reached, go));
+    mac.service.press(Program::Codex, T0);
+    step("Preparing the update…");
+    mac.service.advance(T0).await;
+    at_start.recv().unwrap();
+    let open = open_programs_screen(&mac.client).await;
+    start.send(()).unwrap();
+    mac.fixture.started.recv().await.unwrap();
+    assert_eq!(stale_screens(&mac.client, &open).await, ["programs"], "the start of the updater reaches the open screen");
+    step("Updating…");
+    let open = open_programs_screen(&mac.client).await;
+    release.send(()).unwrap();
+    mac.fixture.engine.updated.notified().await;
+    assert_eq!(stale_screens(&mac.client, &open).await, ["programs"], "its end reaches the open screen");
+    step("Updated from 0.163.0 to 0.180.0");
+}
+
+/// What an iPhone with the Programs screen open asks the daemon, holding what it shows now.
+async fn open_programs_screen(client: &crate::client_routes::Client) -> String {
+    let read = client.domain.read();
+    let key = alondra_view_model::programs::PROGRAMS_KEY;
+    let live = crate::views::live::gather(client, &read, Lang::En, &[key.to_owned()], false, false).await;
+    let shown = client.views.render(key, read.as_ref(), &live, alondra_view_model::Client::Ios, Lang::En,
+        alondra_view_model::Transport::Loopback).unwrap();
+    let query = format!("protocol={}&client=ios&lang=en&wait=0&views={key}@{}", alondra_view_model::VIEWS_PROTOCOL, shown.version);
+    assert_eq!(stale_screens(client, &query).await, [""; 0]);
+    query
+}
+
+async fn stale_screens(client: &crate::client_routes::Client, query: &str) -> Vec<String> {
+    let response = crate::views::feed::handle(client, "open-iphone", query, alondra_view_model::Transport::Loopback).await;
+    let body = axum::body::to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    serde_json::from_value(serde_json::from_slice::<serde_json::Value>(&body).unwrap()["stale"].clone()).unwrap()
 }
 
 // spec: program-updates/installing/unreadable-record [unit]
@@ -666,7 +852,7 @@ async fn an_update_that_fails_says_why_and_is_offered_again() {
         settled(&service, Program::Codex).await;
         let shown = row(&service, Program::Codex, Lang::En);
         assert!(shown.text.ends_with(said), "{} is not {said}", shown.text);
-        assert_eq!((shown.version.as_str(), shown.action), ("0.163.0", Some("update")), "{said}");
+        assert_eq!((shown.version.as_str(), shown.action), ("0.163.0", Some("retry")), "{said}");
         assert!(!fixture.held());
     }
 }
@@ -841,7 +1027,7 @@ async fn a_version_that_failed_is_not_tried_again_on_its_own() {
     service.check(T0 + 8 * AUTOMATIC_AFTER_MS).await;
     assert_eq!(fixture.runs(), [Program::Codex]);
     let shown = row(&service, Program::Codex, Lang::En);
-    assert_eq!((shown.text.as_str(), shown.action), ("0.163.0 · Not updated: No space", Some("update")));
+    assert_eq!((shown.text.as_str(), shown.action), ("0.163.0 · Not updated: No space", Some("retry")));
     fixture.releases.says(Program::Codex, Ok("0.181.0"));
     service.check(T0 + 9 * AUTOMATIC_AFTER_MS).await;
     service.advance(T0 + 10 * AUTOMATIC_AFTER_MS).await;
@@ -904,8 +1090,8 @@ impl Host for OnServicePath {
         self.inner.processes()
     }
 
-    fn running(&self, pid: u32) -> bool {
-        self.inner.running(pid)
+    fn born(&self, pid: u32) -> Option<u64> {
+        self.inner.born(pid)
     }
 
     fn claude_settings(&self) -> Option<String> {
@@ -1023,7 +1209,9 @@ enum Standing {
     Available,
     WaitsForATurn,
     WaitsForAntigravity,
+    Accepted,
     Installing,
+    Failed,
 }
 
 // spec: settings-screen/programs/each-state-of-a-program [unit]
@@ -1035,7 +1223,9 @@ async fn the_row_says_where_the_program_is_and_offers_only_what_can_be_done() {
         (Available, "0.163.0 · 0.180.0 available, with GPT-9 Nova", "0.163.0 · 0.180.0 disponible, con GPT-9 Nova", Some(("Update", "Actualizar"))),
         (WaitsForATurn, "Updates when 1 turn ends", "Se actualiza cuando acabe 1 turno", Some(("Cancel", "Cancelar"))),
         (WaitsForAntigravity, "Updates after Antigravity", "Se actualiza después de Antigravity", Some(("Cancel", "Cancelar"))),
+        (Accepted, "Preparing the update…", "Preparando la actualización…", Some(("Cancel", "Cancelar"))),
         (Installing, "Updating…", "Actualizando…", None),
+        (Failed, "0.163.0 · Not updated: No space", "0.163.0 · No se actualizó: No space", Some(("Retry", "Reintentar"))),
     ] {
         let mut fixture = Fixture::with(Program::Codex, CODEX_CASK, "0.163.0");
         fixture.install(Program::Antigravity, Kind::Cask("antigravity-cli"), "1.5.24");
@@ -1048,6 +1238,15 @@ async fn the_row_says_where_the_program_is_and_offers_only_what_can_be_done() {
         let mut running = None;
         match standing {
             NothingNewer | Available => {}
+            Accepted => {
+                service.press(Program::Codex, T0);
+            }
+            Failed => {
+                fixture.updater_ends(Program::Codex, Ran::Failed("No space".into()), None);
+                service.press(Program::Codex, T0);
+                service.advance(T0).await;
+                settled(&service, Program::Codex).await;
+            }
             WaitsForATurn => {
                 fixture.engine.turns(Program::Codex, 1);
                 service.press(Program::Codex, T0);
@@ -1137,6 +1336,7 @@ async fn mac_of_an_iphone() -> Phone {
     let domain: Arc<dyn alondra_engine_ports::Runtime> = Arc::new(crate::engine_tests::open(&home).unwrap());
     let client = crate::client_routes::Client::open(domain.clone(), &home, Default::default());
     client.use_programs(service.clone());
+    assert!(fixture.engine.screens.set(Arc::downgrade(&client)).is_ok());
     Phone { fixture, service, domain, client, home, _directory: directory }
 }
 

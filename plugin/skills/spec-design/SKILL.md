@@ -216,6 +216,7 @@ test mark is not proven, and a changed file that no mark covers holds back the d
 (`files_without_spec`) unless `ignore` in `alondra.toml` names it as generated.
 
 ## 4. Send them with the plan
+<!-- implements: spec-proposals/specs-from-the-worktree/guide-says-it -->
 
 1. `propose_specs` with `task_id`, `level`, `files` (each a path with the whole new `text` of the
    file or its `source`, or a path alone to remove it) and, unless the level is `none`, their

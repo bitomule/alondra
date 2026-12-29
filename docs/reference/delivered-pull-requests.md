@@ -5,7 +5,7 @@ happens to a round of validation whose pull request is closed. The specs under `
 are the source of truth; where this page disagrees with one, the spec wins.
 
 ## Approved specs when a task has several pull requests
-<!-- section: task-flow.approved-specs-across-prs-overview explains: task-flow.approved-specs-across-prs, decision:an-approved-spec-change-is-compared-by-its-lines -->
+<!-- section: approved-specs.approved-specs-across-prs-overview explains: approved-specs.approved-specs-across-prs, decision:an-approved-spec-change-is-compared-by-its-lines -->
 
 Each approved spec file has to reach the base branch through one pull request of the task, not
 through all of them. For each commit a delivery reads, an approved file is in one of three states:
@@ -23,7 +23,7 @@ lines the change was made to, there is nothing left to apply and nothing is aske
 only open work is a text, after its pull request merged, owes nothing either.
 
 ## Delivering a stack, whole or from the bottom
-<!-- section: task-flow.own-stack-overview explains: task-flow.own-stack, decision:a-task-delivers-every-pull-request-it-opens -->
+<!-- section: delivered-prs.own-stack-overview explains: delivered-prs.own-stack, decision:a-task-delivers-every-pull-request-it-opens -->
 
 A task may stack its pull requests, each on the branch of the one below. A final result with the
 target `{"kind":"pull_request"}` takes every open pull request of the task. To deliver only the
@@ -37,7 +37,7 @@ specs only those carried. Each notice about a pull request that merged or closed
 of the task still open.
 
 ## Validating each pull request without switching branches
-<!-- section: task-flow.round-of-a-pull-request-overview explains: task-flow.round-of-a-pull-request -->
+<!-- section: pr-records.round-of-a-pull-request-overview explains: pr-records.round-of-a-pull-request -->
 
 A task without stages that has several open pull requests of its own repository keeps a worktree for
 each. Its agent says which one it validates by passing it to "ready_for_validation" as
@@ -55,7 +55,7 @@ A pull request that is not open in the task, is of another repository or whose b
 the task has checked out is refused, and no round opens.
 
 ## A round whose pull request is closed
-<!-- section: task-flow.round-of-a-closed-pr-overview explains: task-flow.round-of-a-closed-pr -->
+<!-- section: pr-records.round-of-a-closed-pr-overview explains: pr-records.round-of-a-closed-pr -->
 
 A round of validation is about one commit. When the pull request at that commit is closed without
 merging, or the last open one of the task's repository is, the round ends as blocked and says which

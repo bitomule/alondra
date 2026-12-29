@@ -61,7 +61,7 @@ fn alondra_spec_records_no_judgment() {
     assert_eq!(std::fs::read_dir(&*root).unwrap().count(), 0, "nothing was written");
 }
 
-// spec: task-flow/task-wait/the-terminal-has-no-command-to-report-a-wait [unit]
+// spec: task-waits/task-wait/the-terminal-has-no-command-to-report-a-wait [unit]
 #[test]
 fn the_terminal_has_no_command_to_report_a_wait() {
     let root = test_support::Directory::new();

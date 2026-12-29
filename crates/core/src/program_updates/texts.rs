@@ -9,6 +9,8 @@ use crate::Millis;
 pub enum Action {
     Update,
     Cancel,
+    /// Update again after one that failed.
+    Retry,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -61,8 +63,14 @@ pub fn row(record: &Record, program: Program, installed: &str, known_install: bo
         Next::AfterProgram(other) => {
             return row(tf!(lang, "Updates after {other}", "Se actualiza después de {other}", other = other.name()), Some(Action::Cancel), Names::Neither);
         }
-        Next::Installing => return row(t!(lang, "Updating…", "Actualizando…").to_owned(), None, Names::Neither),
-        Next::Start | Next::AnotherWindow => return row(t!(lang, "Updating…", "Actualizando…").to_owned(), Some(Action::Cancel), Names::Neither),
+        Next::Installing if record.under_way(program).is_some_and(|update| update.updater.is_some()) => {
+            return row(t!(lang, "Updating…", "Actualizando…").to_owned(), None, Names::Neither);
+        }
+        Next::Installing => {
+            let cancel = record.under_way(program).is_some_and(|update| !update.launched).then_some(Action::Cancel);
+            return row(preparing(lang).to_owned(), cancel, Names::Neither);
+        }
+        Next::Start | Next::AnotherWindow => return row(preparing(lang).to_owned(), Some(Action::Cancel), Names::Neither),
         Next::Nothing => {}
     }
     if !known_install {
@@ -70,6 +78,7 @@ pub fn row(record: &Record, program: Program, installed: &str, known_install: bo
     }
     let offered = record.offer(program, installed, catalog);
     let update = matches!(offered, Offer::Available { .. }).then_some(Action::Update);
+    let retry = update.map(|_| Action::Retry);
     if let Some(entry) = entry
         && let Some(last) = &entry.last
     {
@@ -81,9 +90,9 @@ pub fn row(record: &Record, program: Program, installed: &str, known_install: bo
                 let names = if from == installed || to == installed { Names::Installed } else { Names::Neither };
                 return ended(said, update, names);
             }
-            Outcome::AnotherWindow | Outcome::NoAnswer => return ended(said, update, Names::Neither),
+            Outcome::AnotherWindow | Outcome::NoAnswer => return ended(said, retry, Names::Neither),
             Outcome::Unchanged { .. } | Outcome::UpdaterFailed { .. } | Outcome::TimedOut | Outcome::CutOff if !newer_offer => {
-                return ended(format!("{installed} · {said}"), update, Names::Installed);
+                return ended(format!("{installed} · {said}"), retry, Names::Installed);
             }
             _ => {}
         }
@@ -106,6 +115,10 @@ pub fn row(record: &Record, program: Program, installed: &str, known_install: bo
         Offer::Failing { version, reason } => (not_offered(&version, &reason, lang), Names::Neither),
     };
     row(text, update, names)
+}
+
+fn preparing(lang: Lang) -> &'static str {
+    t!(lang, "Preparing the update…", "Preparando la actualización…")
 }
 
 fn listed(names: &[String], lang: Lang) -> String {
@@ -172,8 +185,8 @@ pub fn outcome_text(program: Program, outcome: &Outcome, lang: Lang) -> String {
         }
         Outcome::NoAnswer => tf!(lang, "{name} does not answer after the update", "{name} no responde tras la actualización", name = name),
         Outcome::CutOff => t!(lang, "The update was cut off", "La actualización se cortó").to_owned(),
-        Outcome::AnotherWindow => tf!(lang, "Another window is using {name}. Close it and press Update again",
-            "Otra ventana está usando {name}. Ciérrala y vuelve a pulsar Actualizar", name = name),
+        Outcome::AnotherWindow => tf!(lang, "Another window is using {name}. Close it and press Retry",
+            "Otra ventana está usando {name}. Ciérrala y pulsa Reintentar", name = name),
         Outcome::NotOffered { version, reason } => not_offered(version, reason, lang),
     }
 }
@@ -242,6 +255,10 @@ pub fn command_without_service(lang: Lang) -> &'static str {
 
 pub fn update_button(lang: Lang) -> &'static str {
     t!(lang, "Update", "Actualizar")
+}
+
+pub fn retry_button(lang: Lang) -> &'static str {
+    t!(lang, "Retry", "Reintentar")
 }
 
 pub fn cancel_button(lang: Lang) -> &'static str {

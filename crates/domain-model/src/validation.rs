@@ -1,4 +1,4 @@
-// implements: task-flow
+// implements: validation-rounds
 //! The validation of a task with specs: the implementer says its work is ready, a new agent in the
 //! validator's role runs every check the spec engine still lists for it and records what each
 //! found, and only then does the work reach the user. Alondra counts only what that validator
@@ -184,6 +184,7 @@ pub struct ValidationResult {
     pub inputs: String,
 }
 
+// implements: validation-verdicts/rejected-test/the-guide-says-what-is-recorded
 /// What a validator of a project Probata reads does with the tests of the work.
 pub const READ_THE_TESTS: &str = "Read each test the work adds or changes and compare it with its rule. Never record that a test passed: Probata's ledger says it, and one that proves its rule needs no record. \
     Record one that does not prove its rule as check unmet with its reasoning. A test the round lists passes but was rejected before: judge it again, met or unmet with its reasoning.";

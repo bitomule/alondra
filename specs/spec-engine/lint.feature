@@ -1,5 +1,5 @@
-@spec:spec-engine.lint
-@decision:engine-reads-through-its-caller
+@spec:spec-engine-lint.lint
+@decision:spec-engine/engine-reads-through-its-caller
 @decision:spec-cli/same-command-runs-once
 Feature: Lint reports what makes validations collide
   "lint" reads a project offline and reports, as warnings, each place where a validation rests on

@@ -31,7 +31,7 @@ SKIPPED_DIRS = {
     "ProcessTests", "ProcessFixtures",
 }
 SKIPPED_NAME = re.compile(
-    r"(^tests\.rs$|_tests?\.rs$|^test_support|^fake|\.test\.(ts|mts|mjs)$|fixture|Tests?\.swift$)"
+    r"(^tests\.rs$|_tests?\.rs$|^test_support|^fake|\.test\.(ts|mts|mjs)$|fixture|-cases\.mjs$|Tests?\.swift$)"
 )
 
 # A string literal that holds two or more words.

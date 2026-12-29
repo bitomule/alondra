@@ -1,5 +1,5 @@
-@spec:task-flow.stall
-@decision:a-stopped-node-is-never-closed
+@spec:node-stall.stall
+@decision:host-state/a-stopped-node-is-never-closed
 Feature: A node that stops is told what it lacks, never closed
   A node whose turn ends with no result, no question and nothing it waits on through an
   Alondra tool is woken with what its task lacks, read from the task's state and never

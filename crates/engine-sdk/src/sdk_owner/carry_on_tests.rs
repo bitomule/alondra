@@ -2,7 +2,7 @@
 use super::*;
 use super::fixtures::*;
 
-// spec: task-flow/no-carry-on-cards/service-restart-resumes [unit]
+// spec: node-stall/no-carry-on-cards/service-restart-resumes [unit]
 // 2026-11-23, after `alondra update` to 0.3.68 restarted the service: a task whose node was
 // working got «was interrupted when its session closed: tell it how to go on».
 #[cfg(not(feature = "real-hosts"))]
@@ -29,7 +29,7 @@ fn a_node_working_when_the_service_restarts_goes_on_in_its_session_without_a_car
     next.stop().unwrap();
 }
 
-// spec: task-flow/merged-delivery/merged-delivery-has-a-way-out [unit]
+// spec: merged-delivery/merged-delivery/merged-delivery-has-a-way-out [unit]
 #[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_node_cut_during_its_work_after_the_merge_is_retaken_when_the_orchestrator_settles_its_case() {

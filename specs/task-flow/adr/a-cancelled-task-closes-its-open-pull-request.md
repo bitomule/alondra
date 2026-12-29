@@ -1,6 +1,6 @@
 +++
 title = "A task the orchestrator cancels closes its undelivered pull request"
-component = "task-flow"
+component = "task-cancel"
 +++
 
 ## Context

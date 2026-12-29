@@ -1,4 +1,4 @@
-@spec:antigravity.sandbox
+@spec:antigravity-sandbox.sandbox
 @decision:antigravity-nodes-run-in-agys-sandbox
 Feature: A node's agy runs in its sandbox and asks only to leave it
   A node's agy always runs in agy's own sandbox, which confines the commands

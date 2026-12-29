@@ -260,7 +260,7 @@ fn every_failed_validation_reaches_the_implementer_whole() {
     }
 }
 
-// spec: task-flow/finished-checks/sent-back-carries-the-failure [unit]
+// spec: finished-checks/finished-checks/sent-back-carries-the-failure [unit]
 #[test]
 fn work_sent_back_carries_the_findings_and_the_failed_checks_of_its_commit() {
     let mut s = authoring("t-refund", "Let customers get part of an order refunded");
@@ -286,7 +286,7 @@ fn work_sent_back_carries_the_findings_and_the_failed_checks_of_its_commit() {
     }
 }
 
-// spec: task-flow/alondra-step/step-without-owner-wakes [unit]
+// spec: finished-checks/alondra-step/step-without-owner-wakes [unit]
 #[test]
 fn a_packet_says_why_the_approved_specs_are_not_in_the_worktree() {
     let mut s = authoring("t-refund", "Let customers get part of an order refunded");
@@ -354,7 +354,7 @@ fn lacking_after_the_merge(unmet: bool) -> DomainState {
     s
 }
 
-// spec: task-flow/merged-delivery/what-merged-work-lacks-goes-to-an-implementer-without-a-card [unit]
+// spec: merged-delivery/merged-delivery/what-merged-work-lacks-goes-to-an-implementer-without-a-card [unit]
 #[test]
 fn an_implementer_of_merged_work_gets_the_findings_and_is_asked_for_a_new_pull_request() {
     let packet = packet(&lacking_after_the_merge(false), "t-refund", ExecutionRole::Implementer);
@@ -364,7 +364,7 @@ fn an_implementer_of_merged_work_gets_the_findings_and_is_asked_for_a_new_pull_r
     assert!(!packet.contains("Resolve what blocks the delivery"), "nothing of it is left to deliver: {packet}");
 }
 
-// spec: task-flow/merged-delivery/a-check-that-fails-after-the-merge-is-recorded-and-goes-with-the-findings [unit]
+// spec: merged-delivery/merged-delivery/a-check-that-fails-after-the-merge-is-recorded-and-goes-with-the-findings [unit]
 #[test]
 fn an_implementer_of_merged_work_is_told_the_check_that_failed_after_the_merge() {
     let packet = packet(&lacking_after_the_merge(true), "t-refund", ExecutionRole::Implementer);

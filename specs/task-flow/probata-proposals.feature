@@ -1,4 +1,4 @@
-@spec:task-flow.probata-proposals
+@spec:spec-proposals.probata-proposals
 @decision:spec-cli/probata-is-the-spec-engine
 Feature: Specs of a Probata project are proposed and approved with the plan
   The specs of a Probata project change only with the user's approval, as in any project with specs.

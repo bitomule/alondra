@@ -1,4 +1,4 @@
-@spec:task-flow.other-repository-prs
+@spec:delivered-prs.other-repository-prs
 @decision:a-task-delivers-every-pull-request-it-opens
 Feature: A task delivers the pull requests it opens in other repositories
   A task may need a change in another repository to finish its own work, and opens a pull

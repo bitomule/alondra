@@ -1,4 +1,4 @@
-// implements: antigravity
+// implements: antigravity-nodes
 //! Whether the agent of a node started Alondra's own tools. An organisation can keep `agy` from
 //! starting the MCP server its session names: a turn that then ends as usual delivered nothing and
 //! never will, so its task stops on a card and its account takes no more nodes.

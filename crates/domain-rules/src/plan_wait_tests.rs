@@ -107,7 +107,7 @@ fn declared_wait_on_fix_b() -> DomainState {
     s
 }
 
-// spec: task-flow/wait-is-a-dependency/refusal-names-the-way-out [unit]
+// spec: task-waits/wait-is-a-dependency/refusal-names-the-way-out [unit]
 #[test]
 fn the_refusal_of_a_plan_names_what_its_readers_can_do() {
     let mut s = declared_wait_on_fix_b();
@@ -116,7 +116,7 @@ fn the_refusal_of_a_plan_names_what_its_readers_can_do() {
     assert_eq!(message, "Your task waits for “Fix B” to be done, so this plan is not reviewed: do not go on with it. If that wait is no longer needed, ask the orchestrator (ask with recipient kind orchestrator) to take it out of your task's dependencies with set_dependencies, naming the fact that proves it (for example the pull request that is already on the default branch). Once your task is running again, present the plan.");
 }
 
-// spec: task-flow/wait-is-a-dependency/orchestrator-removes-it [unit]
+// spec: task-waits/wait-is-a-dependency/orchestrator-removes-it [unit]
 #[test]
 fn the_orchestrator_removes_a_declared_wait_and_the_plan_is_accepted() {
     let mut s = declared_wait_on_fix_b();

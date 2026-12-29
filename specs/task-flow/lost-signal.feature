@@ -1,5 +1,5 @@
-@spec:task-flow.lost-signal
-@decision:a-stopped-node-is-never-closed
+@spec:lost-signal.lost-signal
+@decision:host-state/a-stopped-node-is-never-closed
 Feature: A signal that never came is a fact, never a clock
   Four signals used to be waited out by a clock or a sweep: the owner of a working node's host
   ended, a forced stop the host never took, the turn that should read the node's finished work,

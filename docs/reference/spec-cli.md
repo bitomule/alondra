@@ -24,7 +24,7 @@ fingerprints keep their value, so recorded ledger entries stay valid. None of th
 record or validate runs Bazel.
 
 ## Lint, and citing code
-<!-- section: spec-cli.lint-overview explains: spec-cli.lint, spec-engine.lint -->
+<!-- section: spec-cli.lint-overview explains: spec-cli.lint, spec-engine-lint.lint -->
 
 `alondra spec lint` warns where a validation rests on more than it is about. One finding is not a
 warning: `line_reference`, a spec or a document a validation reads that cites a file and a line

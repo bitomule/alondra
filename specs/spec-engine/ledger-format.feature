@@ -1,4 +1,4 @@
-@spec:spec-engine.ledger-format
+@spec:spec-engine-ledger.ledger-format
 @decision:spec-cli/project-format-sets-the-ledger-format
 Feature: The ledger is written in the format the project reads
   The "format" of "alondra.toml" says which ledger the branch's own engine reads. Format 1 holds one

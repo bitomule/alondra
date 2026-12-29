@@ -1,4 +1,4 @@
-@spec:task-flow.specs-from-the-worktree
+@spec:spec-proposals.specs-from-the-worktree
 Feature: A change of specs of many files is proposed from the task's worktree
   An agent that changes many spec files names, for each one, the file of its worktree that holds the
   new text, instead of writing every text in the call. Alondra reads those files once, when the call

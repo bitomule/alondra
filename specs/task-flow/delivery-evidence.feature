@@ -1,4 +1,4 @@
-@spec:task-flow.delivery-evidence
+@spec:delivery-coverage.delivery-evidence
 Feature: A delivery keeps what it showed of its specs, whoever presents it
   The card of a final delivery shows the specs the work is about as they were on the
   delivered commit: each scenario, the state of its validations and what was judged.

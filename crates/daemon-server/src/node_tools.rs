@@ -1,4 +1,4 @@
-// implements: antigravity
+// implements: antigravity-nodes
 //! The notice Alondra's own MCP server gives when a node's agent starts it.
 use crate::domain_bootstrap::DomainDaemon;
 use crate::principal::Principal;

@@ -1,6 +1,6 @@
 +++
 title = "A decision on the specs the user has still to make is a wait for the user, and no other card records it"
-component = "task-flow"
+component = "spec-decisions"
 +++
 
 ## Context

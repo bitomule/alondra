@@ -1,6 +1,6 @@
 +++
 title = "A card a task's node writes belongs to the task"
-component = "task-flow"
+component = "task-ownership"
 +++
 
 ## Context

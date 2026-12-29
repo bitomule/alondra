@@ -1,4 +1,4 @@
-@spec:task-flow.slot
+@spec:task-slot.slot
 @decision:a-task-slot-is-one-state-of-the-task
 Feature: A task's working slot is one state of the task, and every screen reads it
   Whose a slot is, and which tasks wait for one, is a single state of the task, changed only by the

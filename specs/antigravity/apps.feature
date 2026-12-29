@@ -1,4 +1,4 @@
-@spec:antigravity.apps
+@spec:antigravity-apps.apps
 @decision:antigravity-key-in-a-private-file
 Feature: The key of an Antigravity account from the Mac and iPhone apps
   A named account with access "api_key" or "cloud_project" shows a key field

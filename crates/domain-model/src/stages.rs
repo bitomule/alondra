@@ -1,4 +1,4 @@
-// implements: task-flow
+// implements: stage-handover
 //! A task worked in stages: an author plans it, an implementer builds the approved plan and a
 //! validator checks it, each a new agent instance with the model of its own role, one at a time.
 //! A task without stages runs as a single execution, with no role.

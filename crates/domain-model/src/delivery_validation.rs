@@ -1,4 +1,4 @@
-// implements: task-flow
+// implements: validation-rounds
 // implements: node-calls/validation-batch/guide-records-together
 //! The one guard between a task in stages, or a task without stages whose specs the user approved,
 //! and its delivery. Alondra reads each commit a delivery

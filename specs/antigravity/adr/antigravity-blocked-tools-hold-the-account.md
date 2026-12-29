@@ -1,6 +1,6 @@
 +++
 title = "An Antigravity account whose agy does not run Alondra's tools holds its task and takes no more nodes"
-component = "antigravity"
+component = "antigravity-nodes"
 +++
 
 ## Context

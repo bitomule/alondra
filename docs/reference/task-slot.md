@@ -5,7 +5,7 @@ specs under `specs/task-flow/` are the source of truth; where this page disagree
 spec wins.
 
 ## One state for the slot
-<!-- section: task-flow.slot-overview explains: task-flow.slot, decision:a-task-slot-is-one-state-of-the-task -->
+<!-- section: task-slot.slot-overview explains: task-slot.slot, decision:a-task-slot-is-one-state-of-the-task -->
 
 Each task has one slot state: it owns a slot (since when), it waits in the queue for one (since
 when), or neither. Only the task's state machine changes that state. Whether a task that owns a slot

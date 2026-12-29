@@ -1,7 +1,7 @@
 # Cards that only ask to go on
 
 ## When only going on makes sense
-<!-- section: task-flow.no-carry-on-cards-overview explains: task-flow.no-carry-on-cards, decision:no-card-only-asks-to-go-on -->
+<!-- section: node-stall.no-carry-on-cards-overview explains: node-stall.no-carry-on-cards, decision:no-card-only-asks-to-go-on -->
 
 Alondra never asks the user to press "Carry on". When a session closes in the middle of the work
 (the service restarts, an update replaces the daemon, a host dies), the same session is resumed and
