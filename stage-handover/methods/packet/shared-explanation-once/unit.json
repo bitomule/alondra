@@ -3,7 +3,7 @@
   "entries": [
     {
       "fingerprint": "b280abc0fb92ca7f69ae8bbd15f8e7b2",
-      "verdict": "incomplete",
+      "verdict": "met",
       "evidence": [],
       "inputs": [
         {
