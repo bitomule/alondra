@@ -868,7 +868,7 @@ fn a_choice_with_a_second_question_sends_only_the_answer_to_it() {
 fn the_card_read_whole_says_over_the_summary_that_the_user_edited_the_specs() {
     let mut value = plan_value(plan_map(Lang::Es), Lang::Es);
     let edited = "Has editado estas specs después de este resumen";
-    let summary = json!({"id": "summary", "items": [
+    let summary = json!({"id": "summary", "collapsed": false, "items": [
         {"type": "notice", "text": edited, "tone": "info"},
         {"type": "markdown", "text": "Se puede devolver parte de un pedido", "truncated": false, "commentable": true},
     ]});
