@@ -2,66 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "c6746015b1126baf2e729ea5c7ab72e1",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "4a7063f26ac313fe550275f93b8fb3b8",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "validation-verdicts/rejected-test/a-rejected-test-holds-the-delivery",
-          "digest": "b85171d356ec567de9f2cbb2b22644f95e39397622012b6af534577abf4793fb"
-        },
-        {
-          "role": "child",
-          "id": "validation-verdicts/rejected-test/a-rejected-test-is-listed-again",
-          "digest": "283cfa791864cb244a411e61fdc6282c23c7a725a6c49c98abe26132f6851da5"
-        },
-        {
-          "role": "child",
-          "id": "validation-verdicts/rejected-test/a-rejected-test-sends-the-work-back",
-          "digest": "ea9aca8ad49c6975517bdfb90ea8c8081332463c7249bb72ae182d274f0009e5"
-        },
-        {
-          "role": "child",
-          "id": "validation-verdicts/rejected-test/a-rejection-says-why",
-          "digest": "87585cf04bfc2a5954e22b84c837d31f876e40241ef53b801aee24e629bd63e0"
-        },
-        {
-          "role": "child",
-          "id": "validation-verdicts/rejected-test/a-rejection-stays-out-of-the-ledger",
-          "digest": "72e9f9e8dda5191759c966ea594d27ecd8e921536405d1e7236ded327c8c4183"
-        },
-        {
-          "role": "child",
-          "id": "validation-verdicts/rejected-test/a-removed-test-is-not-asked",
-          "digest": "45f0162b2d134813cf4fb60252180ea1d39df526973f385cff8b5f172a14208a"
-        },
-        {
-          "role": "child",
-          "id": "validation-verdicts/rejected-test/a-round-of-an-earlier-version",
-          "digest": "71aaed9a7a11aa593887959985bc4625139415ae905407f2cdd7e90499adeffb"
-        },
-        {
-          "role": "child",
-          "id": "validation-verdicts/rejected-test/judged-good-with-its-reasoning",
-          "digest": "77cbb56a61fd771d5af413b4e90573b14975e5d2b4b4e89adc03e6345959d204"
-        },
-        {
-          "role": "child",
-          "id": "validation-verdicts/rejected-test/nobody-records-a-pass",
-          "digest": "634a1c1ba442ed7c84ed22226252fbb3ef73f2bd2258bf0379925a6f296572c1"
-        },
-        {
-          "role": "child",
-          "id": "validation-verdicts/rejected-test/the-guide-says-what-is-recorded",
-          "digest": "6b1ee7384833245a21968fa5811b8a0d1144713532cbcc47545019218703bb51"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "be4b58928457b24240a70dcea57a5517b2dd1cee8ade7339cf6fd7e60afb1307"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

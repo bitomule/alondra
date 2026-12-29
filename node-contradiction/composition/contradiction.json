@@ -2,101 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "8fd59fd2480d86f80448f248855466d4",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "ca5fac9d8d07cb8d366510d179b689b0",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "node-contradiction/contradiction/a-claude-turn-opened-by-several-finished-works-ends-with-a-result-that-names-any-of-them",
-          "digest": "7c57bbf08ca824d937fa15413b8c017e9759eb079a8224b4926e422a166621b9"
-        },
-        {
-          "role": "child",
-          "id": "node-contradiction/contradiction/claude-result-of-another-input",
-          "digest": "36e76696fa8b40548193e19dca3f6c038b1a72cc70b8df1740af14f39bc85edf"
-        },
-        {
-          "role": "child",
-          "id": "node-contradiction/contradiction/codex-unknown-status",
-          "digest": "a777b958a30fccf4404a41c3fb1521f3129009cdc48350f639ab52658de90653"
-        },
-        {
-          "role": "child",
-          "id": "node-contradiction/contradiction/discarded-observation-ends-the-turn",
-          "digest": "ae71ab23d3c4ed49dd994aa2a91a76467c8251ed845528218247674ffb9e8313"
-        },
-        {
-          "role": "child",
-          "id": "node-contradiction/contradiction/evidence-without-contradiction",
-          "digest": "ccaffb34fdeb10a107caaf6ea4cd3436d3a7eef2027d8e63ebfc4785bcb56962"
-        },
-        {
-          "role": "child",
-          "id": "node-contradiction/contradiction/first-closes-and-wakes",
-          "digest": "2e531fbc644abc9620fe7a29c5bda3442d84d0051dfafd102646a809ed83bb01"
-        },
-        {
-          "role": "child",
-          "id": "node-contradiction/contradiction/merged-resting-node-taken-over-once",
-          "digest": "e48ad69773aa060cac679a061ea539c58ae26667b86396aea61021fd161e04c4"
-        },
-        {
-          "role": "child",
-          "id": "node-contradiction/contradiction/only-alondra-records",
-          "digest": "8bc0cbc3d0d95f460e7d2fcd0042ce3f93575746bbe4db522514b7b6939629a8"
-        },
-        {
-          "role": "child",
-          "id": "node-contradiction/contradiction/orchestrator-skips-the-case",
-          "digest": "0497eb1a885fe741a5a33dfe6c4c5450d236ca9645faa2d15f321d65392abafe"
-        },
-        {
-          "role": "child",
-          "id": "node-contradiction/contradiction/progress-never-opens-a-case",
-          "digest": "904d18259847b3890e39aca696827395a7ebd3bb313dafaf08bc320707b2bf99"
-        },
-        {
-          "role": "child",
-          "id": "node-contradiction/contradiction/progress-starts-again",
-          "digest": "ef4f26b7c44594622739e4b07ea7d724b17fc4b8175fbdb6ffab0470aed04efa"
-        },
-        {
-          "role": "child",
-          "id": "node-contradiction/contradiction/records-read-back",
-          "digest": "1c6386c24bb17ce58f2cb40cf671c44ab6ec92ec91c32021b5f09629db77b41a"
-        },
-        {
-          "role": "child",
-          "id": "node-contradiction/contradiction/refused-turn-end",
-          "digest": "12b0d4037194835e04c7cce6393fddca3cf77b6600a9a14a831ce313a7d65bcc"
-        },
-        {
-          "role": "child",
-          "id": "node-contradiction/contradiction/second-replaces-host",
-          "digest": "8db2ca1d2fc19d71b0c87d2346d66d7a380cdbc1e504771e97972f17a2017385"
-        },
-        {
-          "role": "child",
-          "id": "node-contradiction/contradiction/the-turn-claude-opens-when-a-subagent-ends-is-read-to-its-end",
-          "digest": "710bbabd8e24f552c5d533a410ac403df0bd29ea66d4fae7730d717dd157a957"
-        },
-        {
-          "role": "child",
-          "id": "node-contradiction/contradiction/third-opens-the-orchestrator-case",
-          "digest": "b577bed7e1502851d7bf4dbb3b602b5442e3163c67654c00540e4d6bfb41f323"
-        },
-        {
-          "role": "child",
-          "id": "node-contradiction/contradiction/three-in-a-scenario",
-          "digest": "3667e84139fd1bcfe158b04910950fda3d6e186890ca2782ec41b1e6d06a12a5"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

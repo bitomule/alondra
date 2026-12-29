@@ -2,36 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "ef482a52336501ea56db4bf2fa85ab70",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "3490885cf31d601cdec47a6ef377e05b",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "pinned-tools/agent-sdk/a-given-version",
-          "digest": "a4b6f3699b9d6fa56f584ea2109332bbb61340c99dd93dd63dc9edc806c7c7e2"
-        },
-        {
-          "role": "child",
-          "id": "pinned-tools/agent-sdk/already-there",
-          "digest": "ec2cc8aa7fe0dff21bed650684745ffe710f2d1057d9877e3c55b18a530f85e5"
-        },
-        {
-          "role": "child",
-          "id": "pinned-tools/agent-sdk/nothing-by-halves",
-          "digest": "837801e9db4c3fbd1e3472cced9ceea57116e4af8adea35f34b226e18f745528"
-        },
-        {
-          "role": "child",
-          "id": "pinned-tools/agent-sdk/raises-everything",
-          "digest": "76ee70596a5c3945205f69335bd9070e35027a91774c962b3605cf5b6c561843"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

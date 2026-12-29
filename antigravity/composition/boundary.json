@@ -2,21 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "1f8b923f20800f108c27276dfd962c1e",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "5ed603df2fcb13b133e917cbae9596e7",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "antigravity/boundary/reaches-google-only-through-agy",
-          "digest": "8020d47ee16f06b1655e0f5c0c320dfbd8839c9f9d57d4e7b6efd6701a4dfac4"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "e312ec170d10b12fe60e5f109a23440e",

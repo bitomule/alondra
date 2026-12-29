@@ -2,76 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "c36a41705c2d3151d94521b0e80165c0",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "9ebfa0e0189a645f3ff3bc0c2de534db",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "session-recovery/refused-launch/empty-startup-data-is-refused-too",
-          "digest": "a9b4cb564792936a72ee3e3a220a71e50d591cfb2c346c8094a1459d47f2e52a"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/refused-launch/old-try-again-card-goes-anew",
-          "digest": "4a13c81e1457a90d7ee57e8e14b7808531df33c0cad99ecc43f89230d68e2301"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/refused-launch/refused-card-move-option-moves",
-          "digest": "a8844685c329ebe465434fd80ddab3054d7e33ffc0aa5393a22778791c26e95b"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/refused-launch/refused-card-without-other-account",
-          "digest": "a54faf3b4f1adadce04401a9449848572f4a727fb1adfc538e0581efdf4a2d95"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/refused-launch/refused-launch-goes-anew",
-          "digest": "820113267d2a7a5aee65f87b71afc04f5804ca83afa031f507cb29ec473c5220"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/refused-launch/refused-launch-records-read-back",
-          "digest": "f325b511b93bbaec925c4a041a08b2ffd19627d2851755786f3e4d0031b19f74"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/refused-launch/refused-new-session-card",
-          "digest": "532ffb1bbc069472ed0caeff70220ec12f62b66f58f3dd4c3d18c0884e112dca"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/refused-launch/restart-after-refused-launch",
-          "digest": "099b2c558e8ebc54853bc250dc01219713b7d81b344ee600f05cafcfc963ed05"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/refused-launch/the-host-reads-up-to-the-limit",
-          "digest": "88519287339d10ba2d015029ca64f543bd1539cf75fe085dfe9b8f668adad64a"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/refused-launch/the-node-guide-fits",
-          "digest": "d584428be3f07118edda938d27d0f8ed1338c9a45f8443b6adaeae4b55a3c60b"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/refused-launch/two-launches-one-new-session",
-          "digest": "2d211c2c6ea2a2b152dcd84700d4538ff0900e787db375cfbcb5b819f7da3780"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/refused-launch/unreachable-host-counts-as-a-failure",
-          "digest": "de3a58756ffd5a8b3af30be0aded5b4605bb555f5bdac83ecec9a166c3d4bcdb"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "9eadc66b0e1ae8774a853ba6b1993356",

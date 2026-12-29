@@ -2,76 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "5df200b05086c2b7010d0da85f261779",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "0c8c42fdaf56acbe5449540908602fb2",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "antigravity-accounts/account-check/check-now",
-          "digest": "26cccad117a6b330775fe5e2b88833768bb8151fc2851bd6fb6490b7bb9611f2"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-accounts/account-check/checked-account-is-not-checked-again",
-          "digest": "673f2f64b29266b633ff3e3fe19ffb3a0e2b0e1b79b9aa76154de1f8016ea3d4"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-accounts/account-check/doctor-checks-agy",
-          "digest": "481f5ecf5ee0bf45218e5e401d1874eded819192e9cd82b5e131bc727467607a"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-accounts/account-check/key-account-signs-in-with-its-own-key",
-          "digest": "2f84633b7664a869506f22c3d8613db7518cba321d1247c2648ffad0389004b9"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-accounts/account-check/key-account-without-key-starts-no-agy",
-          "digest": "af2ec4b489a75d868eecaf54efadbd797294c2c7848373fbca91aae7b9125f1c"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-accounts/account-check/new-key-checks-again",
-          "digest": "286c7d5b7b057d229145d39e96a2f6268b73caf141e878e73d9920e83b1848af"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-accounts/account-check/no-prompt-no-sign-in",
-          "digest": "f546804e5c16f2506d4ef1f038fac6dc5ffd3675174e6e35b9644f374d661248"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-accounts/account-check/only-sign-in-required-is-signed-out",
-          "digest": "d990ca81ed6a21dcbaa2e3fcac869415ed94880abd0e0743b308393b20856a0d"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-accounts/account-check/startup-check-runs-no-agy",
-          "digest": "a999ec6fba8d71cf6ed052bc6a16aa39802cb638c96212907beb39d22f3fa2b7"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-accounts/account-check/states-of-a-check",
-          "digest": "65d7ba7953839cc9615bc774f04fd1a602696dda26b22959a214095dfe53b124"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-accounts/account-check/supported-versions",
-          "digest": "435cd8ee3220ec3ea0049ffb66096ac93315e51c1eb063f9a23acb0d0418f89a"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-accounts/account-check/the-check-and-the-host-accept-the-same-agy",
-          "digest": "d94dab5c9e056ba4ef5c294e82c02cae1584fbedcddd5952951a3779b6c7535f"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

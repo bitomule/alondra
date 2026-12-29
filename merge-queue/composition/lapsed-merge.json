@@ -2,26 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "2cb8603c7ad4b1ddf949a84899f23a7a",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "802ebe81d25b5eb91bcda5de3d98a500",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "merge-queue/lapsed-merge/a-go-ahead-that-is-taken-away-keeps-why",
-          "digest": "d3f8daab46785113b4fdc38aa6cdf45f7f675991cfdd65d649404c8da5a36b5c"
-        },
-        {
-          "role": "child",
-          "id": "merge-queue/lapsed-merge/the-log-says-why-a-go-ahead-was-taken-away",
-          "digest": "52ebde6eba7f63a6e79f9f7337dc122fb10d91ec67a577d265334dd7d332493e"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

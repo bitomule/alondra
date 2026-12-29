@@ -2,26 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "0d9387e4c133d7143cb2c6377c1b662c",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "4ac2824678a23df3a6109b493f238210",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "tui-task-lists/boundary/depends-only-on-task-lists",
-          "digest": "c0b9deddfd40296b3060dc058f9b299687847133a35701db3df80afce261356c"
-        },
-        {
-          "role": "child",
-          "id": "tui-task-lists/boundary/reaches-only-views",
-          "digest": "97183cf9d03a232e5d6560ac6597809743fb009f256c6698cdfd2e874900e4db"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "2ceac9c9f78e4b5fb34028533f0f0c1f",

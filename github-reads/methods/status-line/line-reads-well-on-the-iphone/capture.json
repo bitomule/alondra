@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "4a63d07e392daf2785a67eb368c00358",
+      "verdict": "met",
+      "evidence": [
+        "apple/Testing/Snapshots/Tests/__Snapshots__/TriageSnapshotTests/test_githubLimit.ax3.png de2c6356dfdc9899cac9d1685bc05e3f",
+        "apple/Testing/Snapshots/Tests/__Snapshots__/TriageSnapshotTests/test_githubLimit.dark.png ba5359feab2d0b16e395d60884171048",
+        "apple/Testing/Snapshots/Tests/__Snapshots__/TriageSnapshotTests/test_githubLimit.light.png 812c9e7b04b67af3bc620f5f63efca17",
+        "apple/Testing/Snapshots/Tests/__Snapshots__/TriageSnapshotTests/test_githubLimit_es.ax3_es.png 85680e08fd71b743105914b5809c2475",
+        "apple/Testing/Snapshots/Tests/__Snapshots__/TriageSnapshotTests/test_githubLimit_es.dark_es.png 0ed1c6413852e5f9306566eece73ee89",
+        "apple/Testing/Snapshots/Tests/__Snapshots__/TriageSnapshotTests/test_githubLimit_es.light_es.png df162ad22ffc8d30bbb16917be010c1a"
+      ]
+    }
+  ]
+}

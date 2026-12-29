@@ -2,31 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "ce3d4bc00226432bcb36f31f1f34c008",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "c70592e0478b210331335bc27cf10b03",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "node-stall/interrupt/ended-stage-agent",
-          "digest": "458ef7d002cd90f6b7a671ce8bcc9827826f48c4caa238309cc52b64a0cbc71d"
-        },
-        {
-          "role": "child",
-          "id": "node-stall/interrupt/sdk-agent",
-          "digest": "bc1afd2e76b71199e297c647d18365f746dbe0af22956e36e3127265b6b490c5"
-        },
-        {
-          "role": "child",
-          "id": "node-stall/interrupt/sdk-agent-resting",
-          "digest": "8f478e84381a302becb3e79a3f067a18eceb39ae0ca1fee285c795f51cd06407"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

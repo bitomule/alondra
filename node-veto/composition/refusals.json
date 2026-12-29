@@ -2,86 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "253098820fb43caeaa32005779384a73",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "df199cf990febce02589f68eff8ac2cb",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "node-veto/refusals/a-command-that-only-names-alondra-runs",
-          "digest": "01c2a63a8970d02a76bbd483cc445795e5c8473989ff3311ee0df3c04b061d5d"
-        },
-        {
-          "role": "child",
-          "id": "node-veto/refusals/app-data",
-          "digest": "0da29ac0fb3b1724b070c7d0a52c68c92701c4878bd08a000270ec60e69dd314"
-        },
-        {
-          "role": "child",
-          "id": "node-veto/refusals/disk-walk",
-          "digest": "62a959f544eef4425ba699abdc076932808f59f2e76628abbff5c4d98fe6968d"
-        },
-        {
-          "role": "child",
-          "id": "node-veto/refusals/hosts-before-the-veto",
-          "digest": "7a5f63260d70fddf8d637a153947c347fc2dd07db0808a553a1fd8fbda0859cc"
-        },
-        {
-          "role": "child",
-          "id": "node-veto/refusals/monitor-like-bash",
-          "digest": "e2fa79c6584b2b94af189538edbee40f07daef863a1dfc437d151e368cda20c3"
-        },
-        {
-          "role": "child",
-          "id": "node-veto/refusals/ordinary-calls",
-          "digest": "516122717c99ff2ea3e5c7ed0ddcf5996d4e76eb8260a365559dba59541b6161"
-        },
-        {
-          "role": "child",
-          "id": "node-veto/refusals/read-only-database",
-          "digest": "f28a38c63141ea63374bd0101f8f3b5e15e8c254fcfd0003f2ee93bbf3f8fb5f"
-        },
-        {
-          "role": "child",
-          "id": "node-veto/refusals/same-answers",
-          "digest": "e93d4d57f62874da2dd8e932c80f8ba569a68b1a799e59ffdddf45073d97130d"
-        },
-        {
-          "role": "child",
-          "id": "node-veto/refusals/signing-key",
-          "digest": "24300176423b959c83b5168084699180f08a6fbab776228a04acf8ac6f9a9aa5"
-        },
-        {
-          "role": "child",
-          "id": "node-veto/refusals/the-installed-programs-are-refused-however-they-are-called",
-          "digest": "4416b2d3f47929723ffbdb4ecd679c33518fed4db9183af95dc96fadf7c7191b"
-        },
-        {
-          "role": "child",
-          "id": "node-veto/refusals/the-installed-programs-are-refused-in-a-command-handed-to-alondra",
-          "digest": "43d1bf36bca76db54a765aa91f2f2c7df96f3ccaeb4ff0b31b18fddd9ce2b401"
-        },
-        {
-          "role": "child",
-          "id": "node-veto/refusals/the-program-built-from-the-worktree-and-the-sandbox-s-run",
-          "digest": "721e53e7cd4244e3603a5a8f9c8be20f9fd82345c89dd82dc7460b87da3b0037"
-        },
-        {
-          "role": "child",
-          "id": "node-veto/refusals/user-commands",
-          "digest": "004da2cf5ce3aab9fe6f28b16a420ba6fd3374550400dc2c44f513db2aa223a5"
-        },
-        {
-          "role": "child",
-          "id": "node-veto/refusals/writable-database",
-          "digest": "0d17789c960919ef83e055601281180d61af09275315d8cfd99cd7e59068d75c"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "d919a20d1ee2079d11ceaa8e5ae5face",

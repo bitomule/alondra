@@ -2,36 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "ee112e5e0c00ba0ddd41ff2d09d520b5",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "55bb326c47adebdd7d40226d4d36d529",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "program-updates/codex-versions/from-the-minimum-on",
-          "digest": "820681033c0bd21e5489c591e71590a50a120bcd9b1a683eaa5225c3e0831be0"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/codex-versions/goes-on-after-the-update",
-          "digest": "271f9d8e18fc122288985e313a3f9a4a7e91eedca4f79fef1a3ee876ac6ebd58"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/codex-versions/recorded-with-a-current-codex",
-          "digest": "24b0ca37574ae9b3f81bdbd4504814b3a8a06493bbd86253881c2f8b97fcb26a"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/codex-versions/session-of-the-earlier-alondra",
-          "digest": "f5e5a37806069aa6bcba675969ac99acd00eac99ee041cc09ff8787673c580dd"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

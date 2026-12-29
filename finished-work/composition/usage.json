@@ -2,36 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "b99c7f4792d8b7a86a649eac7156a390",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "db58a7080cf57e108e2103637ca7c4ea",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "finished-work/usage/following-pages-and-refused-calls-do-not-count",
-          "digest": "e138d569d906831532bc693fb6e301bf516835bc8592cc7dd857d9fbf411ebdf"
-        },
-        {
-          "role": "child",
-          "id": "finished-work/usage/searches-and-openings-are-counted",
-          "digest": "97f12ecca8b8b2e0678850e79f96d842e03922051785d369f52a9aea5a755947"
-        },
-        {
-          "role": "child",
-          "id": "finished-work/usage/the-count-does-not-go-with-the-index",
-          "digest": "bb50aaa64924b150b272847191820e2c92833f5ce10d71ce098535101fff9fc7"
-        },
-        {
-          "role": "child",
-          "id": "finished-work/usage/the-count-is-read-from-the-command-line",
-          "digest": "dddba58ed6003eb49a744a81d4f0e99db6791b67143cbb996fd9392d6d2efd43"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

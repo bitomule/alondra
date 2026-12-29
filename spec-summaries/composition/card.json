@@ -2,56 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "d7505994e44796c369e342edfb831a29",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "a3a8f3b5f8640015e61f42335c4be6cc",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "spec-summaries/card/change-card",
-          "digest": "c2405ebe5653c5e69cd3337f8e58683393c7468ed516e1feff1fe2a23d2f21e1"
-        },
-        {
-          "role": "child",
-          "id": "spec-summaries/card/decision-card",
-          "digest": "971eaaa6d955e459269220ab7a1f22ac199977492ec67dd8dc81cac94dd622d1"
-        },
-        {
-          "role": "child",
-          "id": "spec-summaries/card/no-file-sheets",
-          "digest": "21ecd4d3e9344c8d63cede88be14a1fcc5285c34bd5fe124b4bd9ab40168f5c7"
-        },
-        {
-          "role": "child",
-          "id": "spec-summaries/card/old-change",
-          "digest": "631c31aeae833258c2e7109bc50918662ffa111fa7afdb1d26a6fbcf11250bbc"
-        },
-        {
-          "role": "child",
-          "id": "spec-summaries/card/plan-card",
-          "digest": "3580ee83bfd7cddfcb7ff205625c4a846b18f48014899c66bf1a0da40bd0604a"
-        },
-        {
-          "role": "child",
-          "id": "spec-summaries/card/reads-well",
-          "digest": "359492ee9a6e6f74dda0e87f77edb3f7414dcdf2261cd2f4ae714821b2094e12"
-        },
-        {
-          "role": "child",
-          "id": "spec-summaries/card/spanish-words",
-          "digest": "68142c645cb671d2212ef9f8b3fc8561213b1a6b395791470527cda06e5b0ed1"
-        },
-        {
-          "role": "child",
-          "id": "spec-summaries/card/validation-cards",
-          "digest": "7a5984f09ae5101083a421d5e0f5d10491031c0195f6f9286678f90c72d2d44e"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "42eebceed7c752ed04368b2f254f244f",

@@ -2,36 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "620d8713b69ac991726e9c1bcb4064fe",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "8392d831a45131ca36ed53fe161c7a04",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "mcp-sign-in/codex-listener/apps-take-callback-id",
-          "digest": "ddf75391b192ef97fad50cfcebc36963ae36e1b8c16a93e28185f1cee9d036a4"
-        },
-        {
-          "role": "child",
-          "id": "mcp-sign-in/codex-listener/host-reports-listener",
-          "digest": "aab5963ee3169813f2b5787612efaa999e2c18853bb8698a7d437aa16d75e41e"
-        },
-        {
-          "role": "child",
-          "id": "mcp-sign-in/codex-listener/page-not-back-to-this-mac",
-          "digest": "0f86fd7a8939b817e7a34c1b065e28b471aed3398f3a5f76c34d7c2f10f9265c"
-        },
-        {
-          "role": "child",
-          "id": "mcp-sign-in/codex-listener/return-with-callback-id",
-          "digest": "da1efdba9581cd91192617b50b39f95c1982f9b24369b50c71363d56728e4313"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

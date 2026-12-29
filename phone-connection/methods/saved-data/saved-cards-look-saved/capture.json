@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "622af05da5ba3a99964eb822a0ddb1b8",
+      "verdict": "met",
+      "evidence": [
+        "docs/captures/phone-connection/card-connecting-dark-en.png 87776b3e22f3d366ba2c0dc0ddecd35d",
+        "docs/captures/phone-connection/card-connecting-dark-es.png 74bf63c870a3e8bee994fad49d117655",
+        "docs/captures/phone-connection/card-connecting-light-en.png 6114ffc1133450e402faa8f59a31fef7",
+        "docs/captures/phone-connection/card-connecting-light-es.png 625458484b0dba54b786051534c1108f",
+        "docs/captures/phone-connection/card-current-dark-en.png 0fb476d6f7d9ce577d4d0d4f32a77dc8",
+        "docs/captures/phone-connection/card-current-light-en.png 43e41bc916121d2e8d848ef0a1ba98aa",
+        "docs/captures/phone-connection/tasks-connecting-light-en.png cb7c93303382ff5f1ff18c9f253f7f15",
+        "docs/captures/phone-connection/tasks-connecting-light-es.png 44b0b16181439804d01958cc86b01f88",
+        "docs/captures/phone-connection/tasks-current-light-en.png 5dbdfd7ba3202a14829b6406620318ea",
+        "docs/captures/phone-connection/waiting-connecting-before-light-en.png 87489da941a8ee74158c9e4452e3d54b",
+        "docs/captures/phone-connection/waiting-connecting-dark-en.png 317d9c7da9ca385fdbb90105d42da2f0",
+        "docs/captures/phone-connection/waiting-connecting-dark-es.png 67c3cb34c4878f697cd64a3bfcc69cf1",
+        "docs/captures/phone-connection/waiting-connecting-light-en.png 73da2f8c00f12ca9415472aaf47fa41d",
+        "docs/captures/phone-connection/waiting-connecting-light-es.png 8e9e1010d069c25014cb89a6447725e7",
+        "docs/captures/phone-connection/waiting-current-dark-en.png 101fd58e5462021af404f320520d912e",
+        "docs/captures/phone-connection/waiting-current-light-en.png 84361b562926baa100e87e3bdd72b84f",
+        "docs/captures/phone-connection/waiting-updating-light-en.png 00843f6d773f189d78191e0775941c59",
+        "docs/captures/phone-connection/waiting-updating-light-es.png 9aca2fff2c4d706cdc086d1a5fedee5b"
+      ]
+    }
+  ]
+}

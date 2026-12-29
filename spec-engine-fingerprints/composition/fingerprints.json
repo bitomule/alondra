@@ -2,126 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "dfd0e37cea4923d682420e62b8f64f74",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "6170e429c8b84d4fbdcd299e53c6672f",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "spec-engine-fingerprints/fingerprints/a-part-changes-only-what-cites-it",
-          "digest": "cceb91e42ba7d39544826766dc4741c96ee7c3290370b97a4fceb5f298d02156"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-fingerprints/fingerprints/command-changes-the-suite",
-          "digest": "a77d7b1168e09fc413caba1b393fa5ae0f4c34dbca71cf9f744d3b775316cce2"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-fingerprints/fingerprints/dependency-changes-the-suite",
-          "digest": "3b4559ee211cb4ce944164afd147d7bda532246b2232b5e6f825b67447750257"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-fingerprints/fingerprints/evidence-changes-the-judgment",
-          "digest": "e559a5a85ca251684d43a311c33f2ab9f4338bbe23a48df1c0a173eaf5e72c37"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-fingerprints/fingerprints/feature-part-changes-every-adequacy",
-          "digest": "fb9c910549f1637a1143dd2bfe7b5c832b39759b295e933cee262f748e327c52"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-fingerprints/fingerprints/fingerprint-format",
-          "digest": "b67965cd0758b65c1ad3c4577a047c289c704c4ecfd838c4e9db3390e070eaef"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-fingerprints/fingerprints/fingerprinted-files-are-hashed-not-read",
-          "digest": "ded19190d633b99bcfea16d7d450b469cfa186de6cce292121b74e19bf80ce3e"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-fingerprints/fingerprints/input-file-changes-the-suite",
-          "digest": "1a4e912d338111ca8f064e9cab1618c7e46131e4e836c64b5cd44d75c34fcb40"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-fingerprints/fingerprints/judgment-without-evidence-follows-the-component",
-          "digest": "01950f417b7353b4eac4a7161e9b1e960a1b06e8c5e153810509e6f93386a8d5"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-fingerprints/fingerprints/new-file-changes-the-suite",
-          "digest": "b8222a334c8d46c68701cb5ac524a0ff7747b7c006a65f4bff4a2fec70a366cb"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-fingerprints/fingerprints/new-suite-test-file-changes-the-suite",
-          "digest": "b3360dd698dcd382e835869b4ae01f9ea35f572cbed30dc682f756ca0cf830c4"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-fingerprints/fingerprints/only-the-marked-test-changes-its-scenario",
-          "digest": "8e7dd3df237de36aaf0b2f6c490ea81cf724e3f817eea91db1e48e095cee9a66"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-fingerprints/fingerprints/owned-file-changes-the-suite",
-          "digest": "1f3236ef520f9f5a1de4e614df9970e3defcc19cd5724d241b78c87bc9ecd4d6"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-fingerprints/fingerprints/scenario-part-changes-its-validations",
-          "digest": "798ddece3ff46437fe15bcb6ad4d4e77d6579a9ecdb60d7914b48508b93012eb"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-fingerprints/fingerprints/scenario-text-changes-only-that-scenario",
-          "digest": "19049faa2479a4772f322998f9ced2a06f2327ef79bc6329fa79717e3367c583"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-fingerprints/fingerprints/spec-header-changes-every-scenario",
-          "digest": "5675671852ebedeb779b1945860097635c582c5eb75ec5d1d2fd745265b3a1ab"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-fingerprints/fingerprints/suite-test-file-changes-the-suite",
-          "digest": "dae6a2b02f61ee717e234160caae08f17c83d79303daad21ff47dd5679396a19"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-fingerprints/fingerprints/test-file-changes-the-scenarios-it-declares",
-          "digest": "f48c6a50e62602f8a35851ee780cbdb0d9d16eb0fe79689f0b531d071b8387be"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-fingerprints/fingerprints/unlisted-file-never-counts",
-          "digest": "674d7ea0d7a3bddf45e803852dc4b6fda5f708d45d96bf7e44555aa01d1d09ec"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-fingerprints/fingerprints/unnamed-test-follows-its-file",
-          "digest": "5e799311eb31e6653b879f0e7e89802a1abce90186a21f52978ceba175db0f4b"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-fingerprints/fingerprints/unrelated-file-keeps-the-suite",
-          "digest": "9a97bc5d5ad30ccd1d4468a422bc4fff76644b3efd192f2a7772620cbb92d5cf"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-fingerprints/fingerprints/whole-file-judgment-holds-until-its-files-change",
-          "digest": "7bf34779dee176cf507a947f83d38a182bc425171d39431239ded7f25a854c55"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

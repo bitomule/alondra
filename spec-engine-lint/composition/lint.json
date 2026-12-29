@@ -2,56 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "9cc5e236045976c80ffb19dfa75c2c0c",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "b001ddf30625cea737bf7162e13a776c",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "spec-engine-lint/lint/catch-all-suite",
-          "digest": "ecb892793dc7583c67860120c74cbbdd5d2ecc945de6dd89042a20c2f401effc"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-lint/lint/line-reference",
-          "digest": "f4a3cc9a4d53dc330df7a8c8bd72a08fdfae9a6dfad0d6e81cbe1b4b32b5ee05"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-lint/lint/same-command",
-          "digest": "b9fa44ec51793d8a33343b5e20ec6d12ae702bee0c71b7f06434057a754b683f"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-lint/lint/shared-ownership",
-          "digest": "3db01327418b9a62987a537355a5e25a4cbf37a72a9c972a15bce79ced2dd2e9"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-lint/lint/undeclared-global-input",
-          "digest": "0275ddc45715eec39d2202e96f2bca3f3a5140027372527b25f411d5a3e4f0d5"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-lint/lint/whole-component-dependency",
-          "digest": "cf992cd87b7df0cebbf2f0c82cd610bd50dbf5069e9e326e06761a160f3f1739"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-lint/lint/whole-component-judgment",
-          "digest": "c8df1224fe6f6d1847e13726e863a9b49fd8c853830c284f2b455a7d867bd292"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-lint/lint/whole-document",
-          "digest": "c3d93c972731b1f72aba2acddf63fd9649d8a88db23b9cd24fc72fb87892081b"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

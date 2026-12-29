@@ -2,66 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "037b4feb3ae58b7831f6f03bea5324b9",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "54c415c062eed110691312c0b5cc6cb4",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "spec-engine-settings/packet/carries-cited-decisions",
-          "digest": "7fbbf89be40d4794695eca160af17f24a044f065353ee792278294243ddb49fc"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-settings/packet/carries-the-boundary",
-          "digest": "d6cf16da9b688d2781c764bce0d0b9d2e5a0e9f6d1deed7ea997179e237523f9"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-settings/packet/carries-the-parts",
-          "digest": "dac1cefa4019ec7598507fd1993755cd1e1fb33e896328404c0f9fab4b3da9fa"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-settings/packet/carries-the-specs-in-canonical-form",
-          "digest": "5abfef2e1129d2244582eeb84a551201eb0072d80a44c31a6a465bf1505813ed"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-settings/packet/leaves-reserved-scenarios-out",
-          "digest": "eceff0abd187d6a35f2ce3e88d25e71b66f61cd07b4516d9ea7d5c635c84cb94"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-settings/packet/marks-reference-as-context",
-          "digest": "f185544daef059cf518b7cdb5045a35ee1427355f2d95e184d286f9a2f80cbd3"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-settings/packet/packet-is-deterministic",
-          "digest": "7527efd1920774a8db03fc2f3798e8d346a331e577fe2c76b4aa8c4a0c357ea6"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-settings/packet/says-what-may-be-written",
-          "digest": "b7fbc44dec4fe4a0577f582ef4aaa22420b56fd44f31315acde9b8d607f80782"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-settings/packet/states-that-specs-win",
-          "digest": "ecd0a2d011c692f19293f4efdf43cfc522b5c1bbbd72a78bc433dd39e4edfcdc"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-settings/packet/unknown-component",
-          "digest": "ef377436a54aecaddcb197279dbfe1c177bb03395b72acedb32342478ce3941a"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

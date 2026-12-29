@@ -2,81 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "afbec57fdd41b39964fde31ef60fa660",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "8c3f50d172d00751c622c1c6a177c9c6",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "ci/workflow-policy/code-owners",
-          "digest": "4ace217fde97f2bfde1dfb7cbcc7f1c951d35aa04f6fde5abc66abf91382f71e"
-        },
-        {
-          "role": "child",
-          "id": "ci/workflow-policy/pinned-action",
-          "digest": "74bc4abbdd09f3abb3baa8e0a3a9b98e15957028a7cb356b6df5fdd02c015bb5"
-        },
-        {
-          "role": "child",
-          "id": "ci/workflow-policy/privileged-triggers",
-          "digest": "e1329334c11baa0bdb9fe91ff3e11b24a16d3daf5a95470903bb4797ed1c120f"
-        },
-        {
-          "role": "child",
-          "id": "ci/workflow-policy/pull-request-key",
-          "digest": "8d5e3b743ab724e363307972943fb3d419bc1d626da10627444a95d260a37548"
-        },
-        {
-          "role": "child",
-          "id": "ci/workflow-policy/pull-request-other-secret",
-          "digest": "2ab80fde93b9780f9d14db792129924eee367d77550edba7d474c4dba0fdad7c"
-        },
-        {
-          "role": "child",
-          "id": "ci/workflow-policy/release-may-write",
-          "digest": "b89bf8423f9ce0dd413578f54008127be21075a429df2717b29a433cb5a9c56d"
-        },
-        {
-          "role": "child",
-          "id": "ci/workflow-policy/repository-passes",
-          "digest": "4d3bed519f61bde0933ccace5166e5a91228868a50fea9794a233b4a354f5b91"
-        },
-        {
-          "role": "child",
-          "id": "ci/workflow-policy/secret-for-every-job",
-          "digest": "fd6ab0da67a87ff8d7f11e8b3f038b88f7797d227fd9e571bb71909828f0de04"
-        },
-        {
-          "role": "child",
-          "id": "ci/workflow-policy/secret-in-environment",
-          "digest": "00ba08e4c2886aac9f80fae2687a686f557b295f11eaa5cae659b488265b7b82"
-        },
-        {
-          "role": "child",
-          "id": "ci/workflow-policy/secret-outside-environment",
-          "digest": "37e94866e404a92c7bcbccd2bb09cbe484c898837e4ed90bfdb152bfb90c863c"
-        },
-        {
-          "role": "child",
-          "id": "ci/workflow-policy/token-permissions",
-          "digest": "4d89f5974c4298e187ebf44477ebd32d906e1caecd2a0e75609a922b6522653c"
-        },
-        {
-          "role": "child",
-          "id": "ci/workflow-policy/unpinned-action",
-          "digest": "4283f177cc896452ad59828896cdc3b729e4b25cddfaf882620dae2e5dcc85cc"
-        },
-        {
-          "role": "child",
-          "id": "ci/workflow-policy/unreadable-workflow",
-          "digest": "b2d6b11b64f9b1693d5b73eb90d41cd74d19a739e82d4fac7b9e3c13a558db08"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "4d352569309de5e2db608a97d8d143e2",

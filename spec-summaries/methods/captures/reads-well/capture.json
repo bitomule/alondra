@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "1199d684c3680663f116fa231960a4f4",
+      "verdict": "met",
+      "evidence": [
+        "docs/captures/visual-summaries/ios-dark-es.png d2d7fd20f7ab311b34f7266f0ba2c4b7",
+        "docs/captures/visual-summaries/ios-light-es.png 51885df98bab62aa35870a099511eaac",
+        "docs/captures/visual-summaries/mac-dark-es.png 241189425681fade24a1d83275a9b54c",
+        "docs/captures/visual-summaries/mac-light-es.png 587db0a8c3ea5e1d8ab61cdb99fe1f4d",
+        "docs/captures/visual-summaries/tui-dark-es.png b4805aa845b1c1f43ab84561fef4a524",
+        "docs/captures/visual-summaries/tui-light-es.png 275e1a6985e7f7bfa3515dbf0dc9e744"
+      ]
+    }
+  ]
+}

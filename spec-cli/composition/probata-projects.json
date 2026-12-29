@@ -2,96 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "f0ed3b42f9e4096136648b9d5a942823",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "e11eb914cab8356ec31546cca8680812",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "spec-cli/probata-projects/adequacy-is-answered-not-recorded",
-          "digest": "74933413e2a46c33fb1b76eadf41c875b8aca24a56bd38a1080f179e2721bb26"
-        },
-        {
-          "role": "child",
-          "id": "spec-cli/probata-projects/built-in-only-commands-say-so",
-          "digest": "6d491af9454aadb69e609a6d43bee40f2b21837f96fdd09781733cb6d6bbb52f"
-        },
-        {
-          "role": "child",
-          "id": "spec-cli/probata-projects/failed-run-is-recorded-unmet",
-          "digest": "eb140d1fab686c43b934b87deb468449e9742eb195138c684a902ecc2d9cadf0"
-        },
-        {
-          "role": "child",
-          "id": "spec-cli/probata-projects/record-a-judged-method",
-          "digest": "1ec41cc69a0ff21836fc76f326aed1f578a093aa6328c7038b0ae694d4a5c90e"
-        },
-        {
-          "role": "child",
-          "id": "spec-cli/probata-projects/record-composition-cleans-the-parent",
-          "digest": "9a2484af60f1c90c793cfba0e49820a60bd295ee396af5fb0543a16273038ce7"
-        },
-        {
-          "role": "child",
-          "id": "spec-cli/probata-projects/record-refuses-the-wrong-judge",
-          "digest": "5d3bc6747bbda45ddc3d8e66f0c69186348b23f2655c22e4e97ea016f09059f9"
-        },
-        {
-          "role": "child",
-          "id": "spec-cli/probata-projects/run-commit-has-nothing-to-commit",
-          "digest": "4db802cc545fec5216e21e450a0be0df90bbc328a7358f39cab66aa0cdb07804"
-        },
-        {
-          "role": "child",
-          "id": "spec-cli/probata-projects/run-one-component-ends-with-its-own-result",
-          "digest": "9fb2dcd9603e99bba752b0824889ad4ec139c2c41e8ea6a4bf1c781a23c508ba"
-        },
-        {
-          "role": "child",
-          "id": "spec-cli/probata-projects/run-one-component-runs-only-it",
-          "digest": "cd80bed3e07df60b7eaf41d24bf80954cb845622006ecc1238812feb8cce7d04"
-        },
-        {
-          "role": "child",
-          "id": "spec-cli/probata-projects/run-records-a-pass",
-          "digest": "b84ec1532e0b8fd5f8d5819daa64ac960c5b1b2d76f16b5c64a611d49a83ea9a"
-        },
-        {
-          "role": "child",
-          "id": "spec-cli/probata-projects/run-shares-the-ledger",
-          "digest": "3f84ac93da756d3ac99a09353c0ac483a94eeca72530b87337a1bdd033025dd6"
-        },
-        {
-          "role": "child",
-          "id": "spec-cli/probata-projects/unreadable-spec",
-          "digest": "c891c404fd55962b21291f08f95e1e0907f1604bedfffe196876fc273776f3d3"
-        },
-        {
-          "role": "child",
-          "id": "spec-cli/probata-projects/validate-brings-the-remote-ledger",
-          "digest": "57abd333b303dd48cba0c97f115d115ef82c457e453aeabb56275d03659a10f9"
-        },
-        {
-          "role": "child",
-          "id": "spec-cli/probata-projects/validate-lists-a-missing-pass-of-the-remote",
-          "digest": "255022011483c27b61544a5134abe02556945f9c9dec244f6fb6fded76e12a76"
-        },
-        {
-          "role": "child",
-          "id": "spec-cli/probata-projects/validate-lists-what-is-left",
-          "digest": "515c46cc271f8749f9eb7707e4e736622dbf894f8c96f22a41951ae72f369010"
-        },
-        {
-          "role": "child",
-          "id": "spec-cli/probata-projects/validate-without-the-remote-keeps-going",
-          "digest": "64f7a32dfb33ef8984bb6d2b82688779868c9836b2dd9ffb36f2b23af5b1b2b5"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "0b727472972e725403ba98d03e0ba3504e428441344cd760b864221bc659d173"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "d2e4c1307fced6fcfc84e195352ed691",

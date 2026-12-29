@@ -2,41 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "c441e420587f45980e8d7fba666cae82",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "2f97ef9aafa5c8b1fcc57371fe1569c8",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "disk-gate/room-wakes/no-room-no-host",
-          "digest": "793bc5eea27033f7e55135bc58afa280005971f8aeb440542d4fc6d93ff5802c"
-        },
-        {
-          "role": "child",
-          "id": "disk-gate/room-wakes/pending-message-replaces-the-line",
-          "digest": "a6a42e29f05b4b1144679318cb9c1ccfad370cdfd63888dbfe336d8ee49ed857"
-        },
-        {
-          "role": "child",
-          "id": "disk-gate/room-wakes/restart-keeps-the-disk-wait",
-          "digest": "fe43336067c928cf7aa8630c948570530fea59cc4d560ea24a32e80da462a66c"
-        },
-        {
-          "role": "child",
-          "id": "disk-gate/room-wakes/resting-task-wakes-on-room",
-          "digest": "7ea66fd46722a282b3c2f670aacde5ca0118173139ea3eda46aa8b3eb0b13edd"
-        },
-        {
-          "role": "child",
-          "id": "disk-gate/room-wakes/room-for-one-of-two",
-          "digest": "0e706d23124b8e0c65188f434b7f7a86ecb7a08e22fc281dce142e55e99740e3"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "0f9591bae8032277aae6b6cad6d01702",

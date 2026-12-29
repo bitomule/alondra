@@ -2,66 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "db7e14dfb5613e405dc5f2f8cdc90a25",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "d7be3e6cef77d931ab97a49557e2cf15",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "spec-summaries/summary/empty-amendment-needs-none",
-          "digest": "619480268c3fae278e851828249b96eb509542be48da5e6e37db936ff4965a25"
-        },
-        {
-          "role": "child",
-          "id": "spec-summaries/summary/guidance",
-          "digest": "2fd59b71ede27672ec52d5fa0d973364fa2bcd5b396c7ccc9d2703413654dff6"
-        },
-        {
-          "role": "child",
-          "id": "spec-summaries/summary/image-kept",
-          "digest": "5354dca57b971724e1513dcd03c3dccf50c677d7520e50d6985f0a6739e8bda5"
-        },
-        {
-          "role": "child",
-          "id": "spec-summaries/summary/language",
-          "digest": "6e4c15ce2d1c471490658b40065c32037e22d89b081c65d0e0cb3d41c07d3492"
-        },
-        {
-          "role": "child",
-          "id": "spec-summaries/summary/limits",
-          "digest": "d5ff3409cc9ffa1bb71dc7d052f61b7890bba2dc936fddb5c62ffea345320952"
-        },
-        {
-          "role": "child",
-          "id": "spec-summaries/summary/no-specs-need-none",
-          "digest": "7b3a97476a7f43f38fbb73c0b4d94aa516d5eb3dc4ac9fd7ce1eda4f15b96160"
-        },
-        {
-          "role": "child",
-          "id": "spec-summaries/summary/old-changes-read",
-          "digest": "f699504e7ac8bec232ccf850dc336aadf2b5c497871ba14e2570c5e98c3b661d"
-        },
-        {
-          "role": "child",
-          "id": "spec-summaries/summary/plan-keeps-it",
-          "digest": "b60ea3350ad42f624378e91552ac3a70ad06595758421be36472bf688450c007"
-        },
-        {
-          "role": "child",
-          "id": "spec-summaries/summary/required",
-          "digest": "6b3fa09f64dda861a7ba7a0f60893ccd6542210695541f23d9695da03cdbf615"
-        },
-        {
-          "role": "child",
-          "id": "spec-summaries/summary/shape",
-          "digest": "6ff1157f3ef717f7f271ab41355c94849831fdb431906a028d4f3b1e21a40f3f"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "13cfe4e3f223545c2bc6bfc21053fd4a",

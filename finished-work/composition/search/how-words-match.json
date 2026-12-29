@@ -2,41 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "c54c60e330617e73f32790e1c7757978",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "afa4df80208e5f7929b089e0ab0b0bef",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "finished-work/search/how-words-match/a-search-without-a-usable-text-is-refused",
-          "digest": "ad7dc08f91c9298fced4ba93aa0629807434a6515a221d1b034dd631f68e29ee"
-        },
-        {
-          "role": "child",
-          "id": "finished-work/search/how-words-match/a-word-finds-the-words-that-start-with-it",
-          "digest": "0768af012830676f8ef3afc14081cfea476a745fe3196683ccde7d09a3a0e130"
-        },
-        {
-          "role": "child",
-          "id": "finished-work/search/how-words-match/case-and-accents-make-no-difference",
-          "digest": "48f1f13c45783758b01ed4deafc48814d2f76c263a3ace56c0a442cd5832d187"
-        },
-        {
-          "role": "child",
-          "id": "finished-work/search/how-words-match/every-word-has-to-be-in-the-same-request-title-delivery-or-decision",
-          "digest": "e4b15be8ea5cdbf7e4fd48802250fbd1f811abc55d9f40c67d7bad93440f2b6b"
-        },
-        {
-          "role": "child",
-          "id": "finished-work/search/how-words-match/signs-are-never-read-as-search-commands",
-          "digest": "3f5624aeed18b03f3b79a4cc228e4823982d1531067d3b0601e4d17704fa524e"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "1717881ce9b2e5774e5ce1d0bf0a46076f45c363e9638e0e8f1e196fe239daa6"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

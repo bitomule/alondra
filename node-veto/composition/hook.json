@@ -2,51 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "c53a01ebe73f3dbf2985f37025338d6d",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "3682329e3be6f13bb8105e5bf7504c13",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "node-veto/hook/an-agent-of-any-host-that-runs-the-installed-program-writes-nothing",
-          "digest": "b6130b4f9a7f1daf96dbb8aebe35a508b5219288ee46fa50b584959838de46da"
-        },
-        {
-          "role": "child",
-          "id": "node-veto/hook/auto-approved-refused",
-          "digest": "2c97eddc105245201927e83931db91735f7f9c85fa39c9449662212bdb087e04"
-        },
-        {
-          "role": "child",
-          "id": "node-veto/hook/failed-check-goes-on",
-          "digest": "14ea375ae64a63607e855aaedbb4ca25a92473f6837f799e5e3d9ca20ef640dc"
-        },
-        {
-          "role": "child",
-          "id": "node-veto/hook/no-self-wake-tools",
-          "digest": "1117dcc0dd58a2d5290dd1a1dffe684048b28fbbce34847b103c41d38caf7318"
-        },
-        {
-          "role": "child",
-          "id": "node-veto/hook/orchestrator-refused",
-          "digest": "d5c55737afb5cdab99164aefa69674e41d62bd0707a9c84430bec38da2d1ff49"
-        },
-        {
-          "role": "child",
-          "id": "node-veto/hook/ordinary-call-goes-on",
-          "digest": "f2091fbce7b640ed342d510ebb2a7400255851af700707de887a3165ea6e6f1d"
-        },
-        {
-          "role": "child",
-          "id": "node-veto/hook/subagent-refused",
-          "digest": "9ff01dc20157f19b9a65567c913861c1bd7b5d70be201fa47573087b964a8b70"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "148aa140915d32c0ad2aa49b219e1c8f",

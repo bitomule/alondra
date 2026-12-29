@@ -2,86 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "6f820f75b8591ddc2c0bff6fecde8d9a",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "8ac1b48a00ea7642f5c0e7d9585077ed",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "session-recovery/launch-check/both-present-resumes",
-          "digest": "5960c5f8e5b28aed5f56cca660c944f57ab365bb84bb3f033979fcd33b910338"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/launch-check/catalog-read-again-keeps-model",
-          "digest": "c52a9168af9373c73a43a59d60fd6fd33e8eb78667d833f942df680e25ef29ed"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/launch-check/catalog-read-while-preparing",
-          "digest": "b6740b0d9ea6db38d54c86b882693f0e2d730662248dcadc8f658f720bbfba6f"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/launch-check/every-launch-checks",
-          "digest": "6b4e22cb43e091cc58bb6a6352a23bec9bb5b1d96b2b30a0fc463ca935874ebb"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/launch-check/folder-missing-branch-only-on-remote",
-          "digest": "a05581371c3acc48643c7158d422a547a8f848a3f991d1d081ad59ab9788bdd5"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/launch-check/folder-missing-no-branch-uses-base",
-          "digest": "a934ce1222e6eac8996d718295ab776e06fddec48c4f21c7ab8fe9395b6d7481"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/launch-check/folder-missing-recreated-from-branch",
-          "digest": "25074ea5876b2144a7a5e8dcae8c345cd1132f9cba825a59fe872696a0b76523"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/launch-check/folder-missing-transcript-missing",
-          "digest": "d5ce7e75df317341f324457ac3ef2d47f020f6833c5cf7e0c61986a9894ba338"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/launch-check/never-resumes-blind",
-          "digest": "8601b308bafab4ceac8bf38514b233bffb96534db06732bd6750516c4311a663"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/launch-check/recovery-records-read-back",
-          "digest": "450d8e7979f4a835558381113c7ef149f1a3db12b2010f000d3837133c12f6d9"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/launch-check/restart-mid-recovery",
-          "digest": "dcc224044914bbced8cfc37dd7a1bffc98523cbc585b084812913e4ca2b6d77e"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/launch-check/transcript-missing-new-session",
-          "digest": "822a37a0a03e24c4d0faa4eda57d92a4938290a2a7d7bbc1c2592302f03ccdb4"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/launch-check/transcript-of-another-folder",
-          "digest": "5a67cbcaf4e7ab4e36dcfff8cd09264d913c0e16e8eff105cc4f6ff0cf4eb3ff"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/launch-check/two-launches-one-recovery",
-          "digest": "33a1c5ce2c624c617e72f8867cba70c6f7381fe6aff66898acf493a7d9aba239"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "aad839fa7544f048613f7d4c20f5a2fa",

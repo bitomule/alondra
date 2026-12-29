@@ -2,91 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "e90c756b2224fd1a09c6d1ece91884e4",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "7f4aabff944107581c8419394fdc7ccf",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "branch-update/delivered-pr/accepted-joined-entry-merges-without-the-node",
-          "digest": "22e91d15969137ef898ac2115956f56b604e8dd1e27432cd60ff69b60e3ce480"
-        },
-        {
-          "role": "child",
-          "id": "branch-update/delivered-pr/accepted-merges-without-the-node",
-          "digest": "b362d6739aea653ef3f37f515f6994e7eba2c0bfe86a80d989d795a4e913cc7c"
-        },
-        {
-          "role": "child",
-          "id": "branch-update/delivered-pr/accepted-with-expired-goes-back-listing-them",
-          "digest": "b795f19b07f3c97f435f26a1ef8eede2fb8213aa0afe375a7f636b82fa254424"
-        },
-        {
-          "role": "child",
-          "id": "branch-update/delivered-pr/awaiting-review-is-brought-up-to-date",
-          "digest": "3420f9ff8bc8dba073fd32dcf6e5640627c8ae07af6618c9b08c245e542bf82f"
-        },
-        {
-          "role": "child",
-          "id": "branch-update/delivered-pr/conflict-merging-would-not-resolve-is-the-nodes",
-          "digest": "d7f650eb95003c159a6a75d9bf53a0cf07dbe764fcb4c924d54edf91ad560b92"
-        },
-        {
-          "role": "child",
-          "id": "branch-update/delivered-pr/derived-conflict-can-be-accepted",
-          "digest": "34c5d084cc65c5d226d9824f5229a5eedd7cf4edf9bb95f2f811ee2475a2d514"
-        },
-        {
-          "role": "child",
-          "id": "branch-update/delivered-pr/merge-answer-about-another-base-is-left-out",
-          "digest": "36251f6ef7d724c1b1d0ae17a1c45ed44bffebfd245ae556ea6ba49d938da1a5"
-        },
-        {
-          "role": "child",
-          "id": "branch-update/delivered-pr/other-base-goes-back-as-before",
-          "digest": "fcc0caac954c2a3e6f063e8258c0688b1674fe63ec846f7f7d1b8dca39a54d51"
-        },
-        {
-          "role": "child",
-          "id": "branch-update/delivered-pr/real-conflict-goes-back-as-before",
-          "digest": "911061bf1ebdf583997d2c38bd80dbadcb98ad71d0970e079794b8e8658d5376"
-        },
-        {
-          "role": "child",
-          "id": "branch-update/delivered-pr/restart-after-the-push",
-          "digest": "48f19e67625e50896091e69380bc7090433ec661781e8522ab2f7caed4a01f2e"
-        },
-        {
-          "role": "child",
-          "id": "branch-update/delivered-pr/restart-before-the-push",
-          "digest": "d519a7fbd065bd906e9a999baf310115129a0b99454fcec481c560ade7a924e5"
-        },
-        {
-          "role": "child",
-          "id": "branch-update/delivered-pr/stacked-goes-back-as-before",
-          "digest": "38d0b178af47372ea5d173cc7e46f2c3f5ecb3656b52aba27afb8d22bf23dbdc"
-        },
-        {
-          "role": "child",
-          "id": "branch-update/delivered-pr/unanswered-remote-keeps-the-update",
-          "digest": "0db772d912e97e1336bc820a1e76473f28ab28b75947f8f2627e26e2999d7a5b"
-        },
-        {
-          "role": "child",
-          "id": "branch-update/delivered-pr/unknown-default-branch-keeps-the-conflict",
-          "digest": "0bbf9948520338f8f6dd68986e5d64b5876d410f704da2947170f8456d950ce2"
-        },
-        {
-          "role": "child",
-          "id": "branch-update/delivered-pr/unusable-worktree-keeps-the-conflict",
-          "digest": "f28d3c2fcb20e34e016b887632ee3063753a368d80f6f7f134982d6d94db987c"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "be96a37c4022250d13d571d6240d543f9242c9312799b25c760dc6eee5b6955b"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "01d11acd3a0c0f9f038a1c77fefb7cdf",

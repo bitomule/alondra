@@ -2,46 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "16afe9387777b599bf21ae2c27684e30",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "bcaa2abb0265d8e4da71ecd5a339c948",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "specs-without-stages/suites-before-validation/accepted-with-every-suite-passed",
-          "digest": "9e1cb2fb23e27ac621abcd5e869ab47bb9de98757f2dbe67063a2b220b07e812"
-        },
-        {
-          "role": "child",
-          "id": "specs-without-stages/suites-before-validation/every-suite-named-at-once",
-          "digest": "0cba26fec474c1c1cca0095322e1ba8760bd8aed10203805cdee5c6235ecec18"
-        },
-        {
-          "role": "child",
-          "id": "specs-without-stages/suites-before-validation/refused-while-a-suite-has-no-pass",
-          "digest": "becb267a8a43658951656a3ad33e4b5f4c42faabc0e66e10dc5a42a243401697"
-        },
-        {
-          "role": "child",
-          "id": "specs-without-stages/suites-before-validation/rules-say-it",
-          "digest": "fc818942da0ef6de0bbbc31d62aee0de9282e9713b4376d4c0b024210340d564"
-        },
-        {
-          "role": "child",
-          "id": "specs-without-stages/suites-before-validation/stale-run-is-refused",
-          "digest": "7e49ee9a5075c72bc4d4db2017d61b34ba288cd784ae3a37ca824a632d771742"
-        },
-        {
-          "role": "child",
-          "id": "specs-without-stages/suites-before-validation/task-without-stages-too",
-          "digest": "6f8c64f511379ccb457a6fc65009ec3e1a990dbf8c42e7716cc8995c94f7e23e"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

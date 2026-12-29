@@ -2,96 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "a42a5214128e966c7a3f842b626a91ce",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "ef57116c3f177ed9d2c41ab929c46764",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "merge-queue/queue/a-pull-request-delivered-again-with-nothing-left-to-validate-is-merged-although-its-worktree-was-released",
-          "digest": "002bc4c292fbac553ad02c4a12b3d79d465558d1e76b25aecf43020c346530a4"
-        },
-        {
-          "role": "child",
-          "id": "merge-queue/queue/a-worktree-released-before-the-updated-head-was-read-is-made-again-to-read-it",
-          "digest": "d02998a4520ed9e647caa732f0dfca4da017d26d7df3874fcbdf15ab45834ca1"
-        },
-        {
-          "role": "child",
-          "id": "merge-queue/queue/an-updated-head-with-no-worktree-to-read-it-in-goes-back-to-the-node-saying-so",
-          "digest": "c571a61dea1b12b9a7b3a8cebcb36ae069f7cf6fdec09b959d61de343f409946"
-        },
-        {
-          "role": "child",
-          "id": "merge-queue/queue/behind-is-brought-up-to-date-before-merging",
-          "digest": "3c8255565dd421c786f39283b8058b70e3614899719cb8d80db62a20a6f484b4"
-        },
-        {
-          "role": "child",
-          "id": "merge-queue/queue/component-of-a-changed-file",
-          "digest": "3e57944ab7a202544cbba5abf798431e0b825aba48bf15149f78af1c5f72d6c9"
-        },
-        {
-          "role": "child",
-          "id": "merge-queue/queue/dependent-component-in-acceptance-order",
-          "digest": "40fe569db6bb9d4a8d5415607780d7092e2a325d950e5b7d6e5674775b3615fb"
-        },
-        {
-          "role": "child",
-          "id": "merge-queue/queue/disjoint-merge-without-waiting",
-          "digest": "68cfff92dccc97ab59b3979a321d4adf60ad3ba7e0bce10bc96c07dcbd894e2e"
-        },
-        {
-          "role": "child",
-          "id": "merge-queue/queue/merged-only-at-the-head-it-checked",
-          "digest": "628d128614264cf1517648d521853b79c941258436ee3583998426d36c2b13bf"
-        },
-        {
-          "role": "child",
-          "id": "merge-queue/queue/not-updatable-merges-as-pushed",
-          "digest": "fca58b9ba8f423aa738a588536708d8d44abf19f493a12496bb65576369e01cc"
-        },
-        {
-          "role": "child",
-          "id": "merge-queue/queue/not-updatable-with-conflict-goes-back",
-          "digest": "9613c5494c2a720b0b39b769bc22b5d46225e114c2a53224eb0fac04769d7a35"
-        },
-        {
-          "role": "child",
-          "id": "merge-queue/queue/order-survives-a-restart",
-          "digest": "6a2ab55bf905f9ae378a78b86af8870890c0285e820d1c9e247374b9acfd309e"
-        },
-        {
-          "role": "child",
-          "id": "merge-queue/queue/other-branch-merges-as-pushed",
-          "digest": "0986d614b736c3a8304206c2a538a7c1aa42d5ea27c608596b8f86796a382aa1"
-        },
-        {
-          "role": "child",
-          "id": "merge-queue/queue/other-engine-merges-as-before",
-          "digest": "c7995f15d5093f7d5411e878e358fd7f748bd027b3f9ecceb609e19a6bc2ba81"
-        },
-        {
-          "role": "child",
-          "id": "merge-queue/queue/released-worktree-is-made-again-for-a-conflict",
-          "digest": "44fabf4416b8e9f8356a18bc97eadcca56cdae9083be5fe04f871b4675cf936c"
-        },
-        {
-          "role": "child",
-          "id": "merge-queue/queue/same-component-in-acceptance-order",
-          "digest": "e109d4a51fd6627f5da13b2fe2b21d7ace2d2cc3fa928cf4c0a4d200f37e1461"
-        },
-        {
-          "role": "child",
-          "id": "merge-queue/queue/up-to-date-is-merged-as-is",
-          "digest": "7c4a980774ff36656120832aa3fda90906bb41184dcde125a874fe319e8cfad6"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "24519a57a10f7fee44aec018df3a8865a3410f9347fa4d1aa3ba8619fdcfcea7"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "62ffc2a4047a876e07b3bd9eb1728048",

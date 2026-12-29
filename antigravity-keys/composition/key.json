@@ -2,61 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "1353e049b24b3e916aec8889f49646f3",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "7cc37ba872c17077beff4964599ea204",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "antigravity-keys/key/access-change-drops-the-key",
-          "digest": "83b0e71f08011f196d73cf0a439db4cb15a79b9397ff1a9fff7b7da550343a81"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-keys/key/cli-names-the-account",
-          "digest": "30961e87b937f6f4451c34df7c12ce97c329a70fb92223bcf60b8e395111dcb3"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-keys/key/cli-reads-the-key",
-          "digest": "b975e0820a1881f33c84aa3061edd05ef78e93d2dec61c49faf90a358f6b27ad"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-keys/key/default-account-keeps-no-key",
-          "digest": "5304e4f0d0dfa8fe4740f683a538280effb4d4fd66534398f128e099132bf0a1"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-keys/key/domain-refusal-rolls-back",
-          "digest": "9d609f52c2ddad58f797f10bd27179472968d0de44811bc8f3571b08328e2b52"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-keys/key/invalid-key-is-refused",
-          "digest": "159bec3bfc40addc9e4286b2fe9b943d7215ccba9771aa9ef3307ddc0b93f992"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-keys/key/key-goes-only-with-the-written-change",
-          "digest": "f96ebd021f118e6be8cb9224bfc57a510af06d7ea4002d90d202405bc0249597"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-keys/key/re-added-account-starts-without-a-key",
-          "digest": "d4bbeb9138731ed4f0c05056632233ec7a45f3bf04534c6d7c5bdff1dba0ace6"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-keys/key/removing-the-account-removes-its-key",
-          "digest": "bdcbb4523dd00b2d0ba008b5f1e878f21f48ddd1d7162c79334fdb2325597baf"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

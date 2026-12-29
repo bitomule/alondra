@@ -2,76 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "727d55f186487e48e361b1f8560871ea",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "f7d1fe940a40716f6cb14aec6489dd72",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "running-reason/declared-wait/held-for-memory",
-          "digest": "f49946baf685b867115dc20a27e92fa381c71860dfc9c44f368ab13b76e0b2b6"
-        },
-        {
-          "role": "child",
-          "id": "running-reason/declared-wait/held-for-the-disk",
-          "digest": "c6f21e014303ff4c88d908f93b0b037c3482d408640e32258e00c53c34e8ac39"
-        },
-        {
-          "role": "child",
-          "id": "running-reason/declared-wait/never-running-without-a-reason",
-          "digest": "ebb249e68b92eaf62e5fbd6efcf8ba3b48d66a2010061ea9981b6b7e277adeff"
-        },
-        {
-          "role": "child",
-          "id": "running-reason/declared-wait/paused-by-the-user",
-          "digest": "cf573ac0f552714900a41a3aa25425bbeeebb51f3a7199a31926459a9d0d623e"
-        },
-        {
-          "role": "child",
-          "id": "running-reason/declared-wait/reason-reaches-every-screen",
-          "digest": "52550654843dd06555832d11c0ab439646ca3e3ac401a9ac4cc282efee903aff"
-        },
-        {
-          "role": "child",
-          "id": "running-reason/declared-wait/rests-on-its-commands",
-          "digest": "3f2e82135b4762813b49d3905fb0ea1f64c8e9776e5fdffcf8863e18275478b7"
-        },
-        {
-          "role": "child",
-          "id": "running-reason/declared-wait/rests-on-other-tasks",
-          "digest": "47549b42532f4643526101e9388ed41026cbe69f795c958423b5c7fddef771ee"
-        },
-        {
-          "role": "child",
-          "id": "running-reason/declared-wait/rests-on-usage-limit",
-          "digest": "18d982dc8a3cba4fc80953684473213587177e18ec31d7f73ce2351d9e044aea"
-        },
-        {
-          "role": "child",
-          "id": "running-reason/declared-wait/runs-several-commands",
-          "digest": "bbbda800481452901073c8c6bd11aea5de7f58f62474aaa5c263d2f1cbb971db"
-        },
-        {
-          "role": "child",
-          "id": "running-reason/declared-wait/stored-before-reasons",
-          "digest": "a52c101f8bffc5dc96f359a1d9d5d9cc6b4fea7e5efb60109001d53b14ac56c0"
-        },
-        {
-          "role": "child",
-          "id": "running-reason/declared-wait/waits-for-its-turn",
-          "digest": "44f38f73c3621ef3cc78d469487d8d8fd5332b835b31059a6e40eb0fab0bd907"
-        },
-        {
-          "role": "child",
-          "id": "running-reason/declared-wait/working",
-          "digest": "fbaa9b737349fe3df4b02673228e83f69bcc1697087ebda00f501e2ca5aae206"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

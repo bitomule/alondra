@@ -2,51 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "80c94502a4998e652cf846fdcae27a6f",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "9c5a8d64273858beaeae2fe49778540c",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "pr-records/round-of-a-pull-request/a-pull-request-the-task-cannot-validate-is-refused-and-opens-no-round",
-          "digest": "f0e6e23c4f923e14a9132d52f6fbd6ab73e4196f15ec389cb56777dd5dfb6e83"
-        },
-        {
-          "role": "child",
-          "id": "pr-records/round-of-a-pull-request/a-result-is-read-and-written-from-the-worktree-of-its-round",
-          "digest": "e2674ce44d2b4e87f75a9abab39c3a8cf5110870b8cb20d248ad4d54d89eb00a"
-        },
-        {
-          "role": "child",
-          "id": "pr-records/round-of-a-pull-request/a-round-stored-before-rounds-named-their-pull-request-still-reads",
-          "digest": "0f679ef1a761f85a99fb0c0bc68880c3364860ac2bcd8f2c1de743769a4c3f9c"
-        },
-        {
-          "role": "child",
-          "id": "pr-records/round-of-a-pull-request/a-round-with-every-check-met-gives-way-to-the-round-of-another-pull-request",
-          "digest": "5ad9e65ee9c077c8c319afa2e8fe236244db09e877253621f6b8857170614a1d"
-        },
-        {
-          "role": "child",
-          "id": "pr-records/round-of-a-pull-request/a-round-with-something-left-does-not-give-way",
-          "digest": "db7330f11c9feb7e049e3f90dbabfce4d4fbdaad4d29a2f009459e22a8b4d36a"
-        },
-        {
-          "role": "child",
-          "id": "pr-records/round-of-a-pull-request/both-pull-requests-are-delivered-together-whichever-was-validated-last",
-          "digest": "5205b99840f5c167155142e3fc3b07ee1fbdecd0c7b2ea20b81929d9ce16d1e1"
-        },
-        {
-          "role": "child",
-          "id": "pr-records/round-of-a-pull-request/the-round-of-the-named-pull-request-opens-on-the-commit-of-its-worktree",
-          "digest": "24e9026b037f6433ff074852ca694dc1035f930e7c5bdf719f655ff07a712681"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "168665a0fe2563d3b7a8a985ce0233a0a7162c5211e04c289375ed392630715b"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

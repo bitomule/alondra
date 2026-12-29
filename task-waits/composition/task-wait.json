@@ -2,121 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "547cc800e0cedcedc1ee9b7f7c700346",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "e85a796d1e2cca5c45a63b834c0cbbd8",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "task-waits/task-wait/a-wait-an-earlier-version-left-in-a-file-shows-nowhere",
-          "digest": "01f33d28e6ee852359c070b353576ba39e96205c57ef60e9b005b5c828292ec7"
-        },
-        {
-          "role": "child",
-          "id": "task-waits/task-wait/cancelled-dependency-removed",
-          "digest": "2080fea14fd5bc8fd9ac8983b0c22895fdcbf44ac2c00050e5ee89ca22d26d31"
-        },
-        {
-          "role": "child",
-          "id": "task-waits/task-wait/cancelled-with-merged-pr",
-          "digest": "b24f3775e9a3d27933ea3bb04d8d0e42b8d6421e72831fd11cf754dccd52b068"
-        },
-        {
-          "role": "child",
-          "id": "task-waits/task-wait/cancelled-without-reason",
-          "digest": "bfbee254dedacb840f853068cbfaffc8fb9260e2724c00777d85606405b3bcba"
-        },
-        {
-          "role": "child",
-          "id": "task-waits/task-wait/continuation-already-done",
-          "digest": "87e305404a394ff33598e00cdb770324be6c0453b2995d6fd910bf6afcd711a3"
-        },
-        {
-          "role": "child",
-          "id": "task-waits/task-wait/continuation-takes-the-wait",
-          "digest": "12b43bd97eb15d17d76a70890714d5789c0d1d19cb7eadb6df26a1e25eeacc8a"
-        },
-        {
-          "role": "child",
-          "id": "task-waits/task-wait/continuation-takes-the-wait-2",
-          "digest": "5e82fb5c810f7ab41f101bf63665716760a16d00fd8fa7622e0458b991e5660d"
-        },
-        {
-          "role": "child",
-          "id": "task-waits/task-wait/dependencies-changed-tell-the-node",
-          "digest": "c951b72445d95d2fe794052c2396969bb98836ab8a1ea639e2e4303276e919a9"
-        },
-        {
-          "role": "child",
-          "id": "task-waits/task-wait/dependencies-changed-without-reason",
-          "digest": "5032d0c477836ff707674d105744489e13e97c0d93ae4c6672045a74fcf8af44"
-        },
-        {
-          "role": "child",
-          "id": "task-waits/task-wait/not-started-waits-for-replan",
-          "digest": "0c0dbe9f6075d50209f712eccc75082354cef3ba9135f4230d35ad9c525e484a"
-        },
-        {
-          "role": "child",
-          "id": "task-waits/task-wait/open-wait-holds-the-turn",
-          "digest": "3458648dc4d746daad50c60696f18cb91d38696fca93f2143e716fe51bc9659f"
-        },
-        {
-          "role": "child",
-          "id": "task-waits/task-wait/other-waits-remain",
-          "digest": "5ddd06c3bee89540326af576e2cc148a5941dc267e70dd7eeb96182a43923925"
-        },
-        {
-          "role": "child",
-          "id": "task-waits/task-wait/other-waits-remain-2",
-          "digest": "d050c65c808c424665219a6ea04e3b332e5044231d05a7ec66e18e7b3d2c8b73"
-        },
-        {
-          "role": "child",
-          "id": "task-waits/task-wait/prose-is-never-a-wait",
-          "digest": "516f209e0f962318705acf0d0ef9adf8e5b8aebc9cf747fac140794df1848e57"
-        },
-        {
-          "role": "child",
-          "id": "task-waits/task-wait/rules-name-the-domain-wait",
-          "digest": "96a33087b7f42136fa844d219d047ec33aba9c7927e9810b9cd960c1ba4cfc84"
-        },
-        {
-          "role": "child",
-          "id": "task-waits/task-wait/stored-cancelled-dependency-removed",
-          "digest": "f209bb47c8772b0392b6dbff91d9282fa506c7f37f579ca68b7b97229efba509"
-        },
-        {
-          "role": "child",
-          "id": "task-waits/task-wait/stored-ended-wait-woken",
-          "digest": "ca8a1d17cbb7b79a688f29183eeee047938a5a2122bbb3e8457383ca0b77301a"
-        },
-        {
-          "role": "child",
-          "id": "task-waits/task-wait/the-terminal-has-no-command-to-report-a-wait",
-          "digest": "1382c3873ba72dc38b860a0a841e70f8389fa3b79507f55d7e7a044df1c6d00f"
-        },
-        {
-          "role": "child",
-          "id": "task-waits/task-wait/told-once",
-          "digest": "5cd1b778a619bfeee3a169e4115c0b7db89783f82209a3c6fd4981c2cea718c0"
-        },
-        {
-          "role": "child",
-          "id": "task-waits/task-wait/wait-nothing-ends-is-empty",
-          "digest": "adff30e3f87b6f8ace3af0730e5a74c2bc89ae07cbb16da6d72bd95389a8bd57"
-        },
-        {
-          "role": "child",
-          "id": "task-waits/task-wait/wait-nothing-ends-past-limit",
-          "digest": "927d3497739d440d7999a5b4899e1f8679d19b6ebd2e8206f766bc5d2fb2d4b4"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

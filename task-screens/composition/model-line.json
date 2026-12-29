@@ -2,61 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "fa975170cbab4c90f34ac27655914c27",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "a1ec22a7a5dd7f7e630009945f980fe5",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "task-screens/model-line/before-it-runs",
-          "digest": "a964c31ec62d48bfcd833c8081239ca8146da97ba4df6fbaecd47363ed14ffd0"
-        },
-        {
-          "role": "child",
-          "id": "task-screens/model-line/english",
-          "digest": "449485450312f2f3995bf3e6dea3e481ba21b50da1456329da181eece438ea20"
-        },
-        {
-          "role": "child",
-          "id": "task-screens/model-line/exact-version",
-          "digest": "cf48227d2741d3c39bbafa19548274bf1f66f7187a84fe095d1eedf20932ad43"
-        },
-        {
-          "role": "child",
-          "id": "task-screens/model-line/executions-say-their-version",
-          "digest": "8e732ac3fc08674c28497afe3366a45c88d96cff417b252ed7c5ae945756eea8"
-        },
-        {
-          "role": "child",
-          "id": "task-screens/model-line/moved-to-another-provider",
-          "digest": "b864784277a851b6a846f9c597c5188345ad754b384f29f206458da4ae160e00"
-        },
-        {
-          "role": "child",
-          "id": "task-screens/model-line/no-reason-for-other-changes",
-          "digest": "7dc89e4c7388706974ed002e12d8896e0366f581d639eb0ecc7dd8c026d97285"
-        },
-        {
-          "role": "child",
-          "id": "task-screens/model-line/one-line",
-          "digest": "5e740f90b0c9a98cb8a42432e18451577dd80ad89b6e49c1b60001b7133b74b6"
-        },
-        {
-          "role": "child",
-          "id": "task-screens/model-line/recommended-model",
-          "digest": "812a1f8a236f7bb35452be0110f32fcf505277ba84ca6536ab60938c879f9ecd"
-        },
-        {
-          "role": "child",
-          "id": "task-screens/model-line/requested-provider-could-not-take-it",
-          "digest": "0b6c957930b2e6f5fa2ad0c63cfe6d7aca5dfaea680bb68f6b584eb110a271cf"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "d9618ea8e402b6c49b03cd3c4e5974c6",

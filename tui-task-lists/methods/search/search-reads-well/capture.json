@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "782a1c0a7c94888cb705ae5ed728027b",
+      "verdict": "met",
+      "evidence": [
+        "docs/captures/tui-task-lists/search-en.png 2b68a4128c0913ac93599114240aedb5",
+        "docs/captures/tui-task-lists/search-es.png 72866fef8cd5be40d6a943083571e164"
+      ]
+    }
+  ]
+}

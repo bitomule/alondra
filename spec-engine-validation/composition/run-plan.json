@@ -2,46 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "6cd2117ba9e49facec28c98cadcf1225",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "845fc464daec9cc3a3663756de7a027d",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "spec-engine-validation/run-plan/default-time-limit",
-          "digest": "54a7e377ecf47b536e662554ed9197c6dbe98b0e0ee063f8931f33d320915655"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-validation/run-plan/passed-suite-is-recorded",
-          "digest": "8e13b5468a271acebe42b4afc06ba9fbe194c21c2dc73949f4334aa06402daae"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-validation/run-plan/plans-every-suite",
-          "digest": "f99ec851dc4ebe3a2982d62e38eaf8bcefe76aabcd188e06117008c8fb4c4a8e"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-validation/run-plan/plans-one-suite",
-          "digest": "a4ccb08f5e99b97223b87cb88ae619d56e930e9736499a55d2771198e2f23008"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-validation/run-plan/recording-never-touches-other-entries",
-          "digest": "ccfb3be963bf35f2d219924304922964c7222d72f8142327813c480e66c95725"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-validation/run-plan/unknown-component-or-suite",
-          "digest": "4ba75a844b9f1ef3d6edb6177b521c240ea7f51d474918dd1c96f96e256c0fa4"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

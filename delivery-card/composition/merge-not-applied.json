@@ -2,26 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "2c2fd1180d7dbc521b39b0d10d73eef2",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "b4c08e407e55f0013e1471820b4cd11b",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "delivery-card/merge-not-applied/a-card-whose-pull-request-had-no-merge-taken-away-has-no-such-line",
-          "digest": "bd057d193f5562756478492efdad0bdd07b1652cad07dd8b5a3cbca9475cc44a"
-        },
-        {
-          "role": "child",
-          "id": "delivery-card/merge-not-applied/the-card-that-comes-back-names-the-reason-of-the-last-merge",
-          "digest": "d443b88bbfd91f07781457720d8e1872a57eab2440eda6f6cb779bfd4bbbb8c0"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

@@ -2,56 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "584efee3e9202628fce2b69fd63a2162",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "15b9e7f924cdc98feebd636b3ed23f3b",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "spec-engine-ledger-merge/repository-check/leftover-fails",
-          "digest": "f5ea1c7f9f1ec061658466dc4590f04bafdc9bab1fe14e7bce7952353c649d4b"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-ledger-merge/repository-check/line-reference-fails",
-          "digest": "aed96bb5cbf40be212e92645f0c7208899eb010b664f493084fa39846599a82d"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-ledger-merge/repository-check/missing-judgment-passes",
-          "digest": "203d3d3c55b3f6ca8659f11f9ea651fefb88b9912df70134c0b24269e8d33681"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-ledger-merge/repository-check/stale-suite-fails",
-          "digest": "0866fa8d55de348adafe958250533dd6f5991013a667c1017d32020c0fb74043"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-ledger-merge/repository-check/test-outside-its-suite-fails",
-          "digest": "0ddbd5741077e666eed91d4a5a53f7cd815b685f8d52c0160787b085e68142cd"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-ledger-merge/repository-check/unmet-judgment-fails",
-          "digest": "5d53d778b936d576aa48d2ac46e9741c25fbd296716c150e3f1ceec7454271ff"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-ledger-merge/repository-check/unreadable-ledger-fails",
-          "digest": "5d7927b3f6a8f23444a9e2146986535486a1166a641e699c85f63556ccb70fdd"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-ledger-merge/repository-check/untested-scenario-fails",
-          "digest": "9598c9e97477ca92a1cf40be83f8f58e6f81db35714267c33df9c0c62ec3e3e6"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

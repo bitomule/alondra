@@ -2,121 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "43bddca9174d05079124ab4d4528ce6e",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "6b99490004d06bef94165f8a437610df",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "specs-without-stages/specs-without-stages/change-drafted-by-itself",
-          "digest": "c3471f39be3f053aeb637c33515a608441c69c7125a8080a8c3ae6a57ebc10e2"
-        },
-        {
-          "role": "child",
-          "id": "specs-without-stages/specs-without-stages/delivery-says-same-agent",
-          "digest": "f21286f40ad0531c4c8b659890ebb0b755094aada3fa5af8945cc6b37dad0768"
-        },
-        {
-          "role": "child",
-          "id": "specs-without-stages/specs-without-stages/delivery-says-separate-agent",
-          "digest": "032438ee8d151a7cc2fc12992803b1a693199acf2efe677baa6c48f39cd5784e"
-        },
-        {
-          "role": "child",
-          "id": "specs-without-stages/specs-without-stages/delivery-waits-for-validation",
-          "digest": "a5f192592a04639509e0d290424352c3a63b76511394fe790601bf64466edee2"
-        },
-        {
-          "role": "child",
-          "id": "specs-without-stages/specs-without-stages/no-specs-delivered-as-before",
-          "digest": "5ce0c573a88cc2db6fc9cc0829e91bfb4e0cda12eabbeb2b86a4254c3aa27436"
-        },
-        {
-          "role": "child",
-          "id": "specs-without-stages/specs-without-stages/nothing-added-without-specs",
-          "digest": "325ee61ce8f418bfa91a294f7a79302e191da159acec2176db6156bc689852ed"
-        },
-        {
-          "role": "child",
-          "id": "specs-without-stages/specs-without-stages/nothing-listed-delivers",
-          "digest": "da717663e3138f4105c5c9b842376a919cd1e61c59567e55c6994cd99954ebc8"
-        },
-        {
-          "role": "child",
-          "id": "specs-without-stages/specs-without-stages/old-tasks-still-read",
-          "digest": "70e77401474f5c19a7f9159f4d77ccaf1948de1b49028fbdb2e398de2ef001ce"
-        },
-        {
-          "role": "child",
-          "id": "specs-without-stages/specs-without-stages/project-without-specs-unchanged",
-          "digest": "a8113a46433f7b817ee9a90aae236d6ef02f0a4ab38cf4c2b92c9457ab2731f7"
-        },
-        {
-          "role": "child",
-          "id": "specs-without-stages/specs-without-stages/proposes-what-it-wrote",
-          "digest": "71829d26cc74ab1657c2ea96ef5fd1e07c0369efc68ae1ab76b462f8c486350b"
-        },
-        {
-          "role": "child",
-          "id": "specs-without-stages/specs-without-stages/proposes-without-stages",
-          "digest": "10ebb3901b05cee90f1da4cc4cd65b60cf5f73e3979948c18d549273bf5cc9e5"
-        },
-        {
-          "role": "child",
-          "id": "specs-without-stages/specs-without-stages/record-before-round-names-the-way-in",
-          "digest": "6566b94de4d00de09f6eaa491f96413c922600454dfdc342826d0766e698b935"
-        },
-        {
-          "role": "child",
-          "id": "specs-without-stages/specs-without-stages/refusal-names-the-way-out",
-          "digest": "95474011320d7355b75ad2355bc9fa75c43201c9860e71715a267a7b60ba2d46"
-        },
-        {
-          "role": "child",
-          "id": "specs-without-stages/specs-without-stages/same-agent-goes-on",
-          "digest": "47e047a5b2699af470415542c5386e10a7032306b9b65fbb6f5c95b0766a4811"
-        },
-        {
-          "role": "child",
-          "id": "specs-without-stages/specs-without-stages/staged-only-implementer",
-          "digest": "c941914c9c4fee70c733e73831f7d0cf86a21d1a546b764e1072e19e986e8bd9"
-        },
-        {
-          "role": "child",
-          "id": "specs-without-stages/specs-without-stages/told-at-start",
-          "digest": "3f3ba44117c771c587b23b3d96b2c3ec1de2841bd89a0176c76ff325e724297a"
-        },
-        {
-          "role": "child",
-          "id": "specs-without-stages/specs-without-stages/unmet-comes-back-to-itself",
-          "digest": "07cf07f96fda15e38761b7c723e5a0aaab51ba5a7a55f3d7ac1a1c567a8074d5"
-        },
-        {
-          "role": "child",
-          "id": "specs-without-stages/specs-without-stages/unvalidated-legacy-refused",
-          "digest": "f9250ae5154d06d18c3cb7b8143e0a1f7f026602aa575a16bcd0e8cd9b66b331"
-        },
-        {
-          "role": "child",
-          "id": "specs-without-stages/specs-without-stages/validates-before-its-first-delivery",
-          "digest": "e33e3f378e1f72b6542226e1d9af752b0944526d525b70280061e6c25d30d208"
-        },
-        {
-          "role": "child",
-          "id": "specs-without-stages/specs-without-stages/validates-itself",
-          "digest": "02cd78547e8d80f14cdc1c1d75550e8a1c6f06ac3f2ab971431341b5eae219f6"
-        },
-        {
-          "role": "child",
-          "id": "specs-without-stages/specs-without-stages/validates-without-approved-specs",
-          "digest": "015fc31bdb8bf02712b78bf3e70a31b5176ce0c937781c5f34468f118cafd927"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

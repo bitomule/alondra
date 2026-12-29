@@ -2,86 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "ef2f1e07b3e6d77db2e49cc792ff37ac",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "2466ac28e60899a17b7e3b6da167263d",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "spec-proposals/probata-proposals/a-decision-is-an-adr",
-          "digest": "803213924804cb1a262bda989b012810b0ec1282d8e8988dc581df58f1885122"
-        },
-        {
-          "role": "child",
-          "id": "spec-proposals/probata-proposals/a-decision-names-its-component",
-          "digest": "4a933bf4e835438647d210f14bd8f2b14e40246ee86e51978e7b35b2eae311cb"
-        },
-        {
-          "role": "child",
-          "id": "spec-proposals/probata-proposals/a-proposal-probata-reads",
-          "digest": "6d4b88d464e06c926508c07d9a4c029dac6cf121b04d3c358e61a7ac9e967139"
-        },
-        {
-          "role": "child",
-          "id": "spec-proposals/probata-proposals/a-proposal-with-errors",
-          "digest": "924e76437419da16073af2005eca454cb77813743eac42e1eda38680e0899276"
-        },
-        {
-          "role": "child",
-          "id": "spec-proposals/probata-proposals/a-refused-retirement-changes-nothing",
-          "digest": "fb1a8b91b05c43ba074900a28f1fbffd7c990fefd131967a0ba376be7c54d8c4"
-        },
-        {
-          "role": "child",
-          "id": "spec-proposals/probata-proposals/a-superseded-decision-keeps-its-text",
-          "digest": "540792d7258602048bfa307b9e104dd52cc18fd5a86b34ac0ecc11ce66a85610"
-        },
-        {
-          "role": "child",
-          "id": "spec-proposals/probata-proposals/an-approved-file-outside-the-folders-is-retired",
-          "digest": "bccd25bc5c2dfb4b8d5a18ce72d98f8b0274099123b25543484c889acd1ea591"
-        },
-        {
-          "role": "child",
-          "id": "spec-proposals/probata-proposals/approved-and-merged-is-read-from-main",
-          "digest": "eb2d9692763676907bbb359f8c79c1c7fe236ccbdbb7f769eaf98e4adbe5893a"
-        },
-        {
-          "role": "child",
-          "id": "spec-proposals/probata-proposals/approved-and-not-merged-is-still-applied",
-          "digest": "a0bf323495b1e48093ea37de4efd1bcc8e23cf305569a055192269a1e4d60358"
-        },
-        {
-          "role": "child",
-          "id": "spec-proposals/probata-proposals/approved-files-are-delivered-as-approved",
-          "digest": "53b92b1f3d9695b94f9a1e1510e4c52f93ad056a605785cd1012905da7227c17"
-        },
-        {
-          "role": "child",
-          "id": "spec-proposals/probata-proposals/outside-the-folders-an-approved-file-takes-no-text",
-          "digest": "fdbf6d38644c2298cea8aa14962f58b4ac3e1d653b09df797fef190117d399f3"
-        },
-        {
-          "role": "child",
-          "id": "spec-proposals/probata-proposals/outside-the-folders-only-an-approved-file-is-retired",
-          "digest": "b6a85aaf90875599f324e068fa2237a185447abf283dde5a67d63258a8c02ea2"
-        },
-        {
-          "role": "child",
-          "id": "spec-proposals/probata-proposals/read-over-the-commit",
-          "digest": "2ff0df584e464e0b405e97ea504641cc21317eee703e6316325a6aa0f40e3c0d"
-        },
-        {
-          "role": "child",
-          "id": "spec-proposals/probata-proposals/the-card-shows-the-text",
-          "digest": "4b1dd3029f7d800087a74c9a8bb84ba64d2e8fe21bb08c12d9cefb016093edd2"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "49c029304d9ad5d43df60a99d405afa9e391c82279fe1a669bea4a8740638945"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

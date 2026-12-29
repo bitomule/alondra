@@ -2,116 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "9e087462ea03c9c8b10746db5b76b8d1",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "60fd3a7ffc8706f33b0bd730276d85df",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "antigravity-permissions/permissions/allow-selects-allow-once",
-          "digest": "67b55bbbd81b2f86deb544cdecdd04c298a6ea2ba89e042fee4ca23934571ac6"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-permissions/permissions/deny-selects-reject-once",
-          "digest": "6ef69fceac05bcddd10c1c328970bd67dc69413a1983092c0afead5ded7be3a6"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-permissions/permissions/interrupt-cancels-pending-request",
-          "digest": "8e18bb138e6f36d974a77a21f857648fc93c56482b9866c327ab829d886d0dea"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-permissions/permissions/long-session-keeps-answering",
-          "digest": "bd0fb76dd1a6c38db66597fba845321bb64784ac62e77ea1be3a90c7b1dd04d1"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-permissions/permissions/never-an-always-option",
-          "digest": "461a5bdbd9855a7c950086b5d81ddfadad2b77fe39ab6a925808567d0160804a"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-permissions/permissions/other-answers-are-refused",
-          "digest": "f55bbd331aa2988a827ecf0a9055e9ec13720a61c13a2e9bcc46c3ec91cc8b43"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-permissions/permissions/oversized-request-is-refused",
-          "digest": "d4ce8e31f91f3c846df35728e0d0367c9bd0d9e691b89ec0b85bf6e1c85ec523"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-permissions/permissions/own-answers-are-not-counted",
-          "digest": "2cb21493e1f549fb1d5f3feec87ed772a01f661f8ae40e4d74abf50cc2fff084"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-permissions/permissions/own-tools-asked-in-plan-mode",
-          "digest": "833a7777c78c3f1ed2d2d7ea1f7913728b46dc2430a4a69f9d5ae560ee523b2f"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-permissions/permissions/own-tools-never-ask-the-user",
-          "digest": "da130e269b686be735285ea7c8d0e285c7c2991d2cbc86fea7269cc7ad403da8"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-permissions/permissions/question-answered-by-its-own-options",
-          "digest": "036462eafa3d8eff4f6d49749fca75ea911b207309cbf48a96b5f4907203e8d0"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-permissions/permissions/recorded-edit-request-reads-as-a-file",
-          "digest": "e2e9b478a6a280f7ebebc916e1af2ff08a30d9bfcdf44e262ba89d9437835b5b"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-permissions/permissions/request-becomes-a-permission",
-          "digest": "3dccc438f2242774b635b7732f1ea9e3898004b76361b8b2c981e59ad364bbef"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-permissions/permissions/request-without-allow-or-reject-is-a-question",
-          "digest": "d8465ab88b255f1e1edf7da9965ea4b36a764705709991146e659950efa5e268"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-permissions/permissions/stale-or-repeated-answer-refused",
-          "digest": "9cb02bfdbcf97575ee3f30563d1a1bf06f9c6662f5d7947046cade27faf465ab"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-permissions/permissions/veto-cancels-without-reject",
-          "digest": "6308e8eed7196edcfa0bc81bd380976171f945394e5668c7ecb1d7a0221f463c"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-permissions/permissions/veto-in-plan-mode",
-          "digest": "2d5f0ef0b63436d32cde986d2c0b3bb8da0a8eca92a7a07e2c5158ed37c75430"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-permissions/permissions/veto-refuses-a-command",
-          "digest": "8c3690b18cbe502ecc3e132e1fd4995c690fd4c29936c7ccba7e29578fe3c7ad"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-permissions/permissions/veto-refuses-a-path",
-          "digest": "2f90e6efd3964b20608936473b87e44505cc16c78efe4fe34228c5962328bb63"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-permissions/permissions/veto-same-answers",
-          "digest": "68a955726b13696ef9ff07d65d8e82b612b50a676135c560d360587235946f21"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

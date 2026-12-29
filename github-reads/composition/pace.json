@@ -2,46 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "cde13383d5b4b473c452c0d43d1648a8",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "131a6fed2d8f1b4aa3d7fca1165654e5",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "github-reads/pace/a-press-does-not-wait-for-a-failed-read",
-          "digest": "76fb970f56b9a7f6ced864cfeff2fd76c297aea05b0cc0c2c446c1d51d28845d"
-        },
-        {
-          "role": "child",
-          "id": "github-reads/pace/a-press-is-first-after-a-limit",
-          "digest": "827ca9bec4d3026cef595347f3e4abb93b06d3081fd6fbffb014bad6897304af"
-        },
-        {
-          "role": "child",
-          "id": "github-reads/pace/a-press-overtakes-the-background",
-          "digest": "e5ebeb9e50c30204ec339811ecf0ccd70ce626fdbc6f80f67060089f3a00dc6c"
-        },
-        {
-          "role": "child",
-          "id": "github-reads/pace/background-one-at-a-time",
-          "digest": "28dba8baaa2620d5d47ce13d8fec8b9cd795f3f12ce49415e0ae5aef7d05e49b"
-        },
-        {
-          "role": "child",
-          "id": "github-reads/pace/failed-read-waits-longer-each-time",
-          "digest": "61ef732d1455e2f2439658853de2ae73909583a84229a3c9028ef94cbd373517"
-        },
-        {
-          "role": "child",
-          "id": "github-reads/pace/same-read-is-shared",
-          "digest": "012c6257857a48d2170199ecf5b6b125a02613370d269017dafd1d69215e14a4"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

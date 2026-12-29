@@ -2,81 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "cfc7fa5de57cf8c632d6fd2d3378cff4",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "ad81f45ecafe523489b78aaf9e6b6c91",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "program-updates/versions/asks-where-the-install-gets-it",
-          "digest": "622c212925d5754fc97f17ef35d72836ea85a849db45a0442109b12fc43fb46f"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/versions/asks-without-personal-data",
-          "digest": "ed39b3b9d8d7d45850ebbf5d7e7b8db907a8f88551cc61aa3152988da79f0a66"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/versions/cannot-know-the-newest",
-          "digest": "29dc7062d9640a942440cf58ede5ecb8a6aea22ac0ad5a6b94b11a4d32a23337"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/versions/failing-version-installed",
-          "digest": "647a510465fec9a6e2340081092f920f193a72af4b5e06d306c10a8f1c6f4436"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/versions/failing-version-is-not-offered",
-          "digest": "fe83e1388302dd2c431b63ae2c7289283957cacc068eb808f25cd08a12843eaa"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/versions/homebrew-build-number",
-          "digest": "b2d736e27c45a4a8bf2ec72c66af7d5a848dc448069893d92fef7266933b8b2b"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/versions/names-the-models-it-brings",
-          "digest": "08c402322137337a4377df628f343024b0dbc082947cde0137e68d06e31c5610"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/versions/offered-only-when-newer",
-          "digest": "5afc1d25eba5016b22fbf25acce0e99b2c9ab4d2640dda6dd79405f32f868d19"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/versions/one-quiet-line",
-          "digest": "70d25e2cd7db8457cde1c099b6508b4f856a3d7ca63259329688d46949648130"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/versions/only-installed-programs",
-          "digest": "5c9c70c339e54eea43c799f1a4e411816240fa4aa5f3e49e236a1db751978c6e"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/versions/quiet",
-          "digest": "e95d93d945bda3fcdb1e0a7796e94d57450af5e3c0ebe99aefd6c913e718ecfd"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/versions/unknown-install",
-          "digest": "b1ab316517b01089f11c8646a2dd61d999489c95ab3e371f5a6ec84138df2c11"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/versions/updated-by-hand",
-          "digest": "2f1b0cf30100ab574bf295e6e50459fbf33a836d0987deeb1752fb059cb2f6de"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

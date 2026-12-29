@@ -2,36 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "09928e756aaa6fc471cf7e26d5450f35",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "4f138906011d78628662bb6aada9d124",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "finished-work/search/how-words-match",
-          "digest": "1717881ce9b2e5774e5ce1d0bf0a46076f45c363e9638e0e8f1e196fe239daa6"
-        },
-        {
-          "role": "child",
-          "id": "finished-work/search/what-a-result-says",
-          "digest": "d13a11097da167e7261c99037471d9d842b33f3b6cd78e52ead9f584828f3fe4"
-        },
-        {
-          "role": "child",
-          "id": "finished-work/search/what-is-searched",
-          "digest": "1f6b5a5005f2e0df992632c70af070f47ccf6416bda4258c3084b2ab63b7d32c"
-        },
-        {
-          "role": "child",
-          "id": "finished-work/search/which-results-come-first",
-          "digest": "5bd55204e7c17b8757005f28648f8d04c7f5658ddf193bce58e5efa242826d71"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "531007b0f28b04117551a1beeafc4f70",
+      "verdict": "met",
+      "evidence": [
+        "docs/captures/github-reads/terminal-en.png 4e8d1063eb9a25b64ce3aab7fee36225",
+        "docs/captures/github-reads/terminal-es.png 1c5a7e162bac4323df5d3c46849be82c",
+        "docs/captures/github-reads/terminal-light-en.png 4768117d1cbeb60d689760a66bea0740",
+        "docs/captures/github-reads/terminal-light-es.png c245ebfb6f3298f99da619c472151f4b"
+      ]
+    }
+  ]
+}

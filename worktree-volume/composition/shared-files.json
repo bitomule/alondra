@@ -2,41 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "8d07e1ef1bebd7b6c2185c6f77612652",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "f11b940fbaec113c2c5c710f241da13a",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "worktree-volume/shared-files/a-new-worktree-shares-the-files-it-has-in-common-with-the-closest-open-one",
-          "digest": "abd97c5f8601692ffd35096507d37d24821a426802169e2f4057a83691d8e9a7"
-        },
-        {
-          "role": "child",
-          "id": "worktree-volume/shared-files/a-worktree-that-shares-files-is-exactly-the-commit-asked-for",
-          "digest": "e877a09b01d71260062ab0e945035abf21776f4fe797d9deedb1e665074a4e34"
-        },
-        {
-          "role": "child",
-          "id": "worktree-volume/shared-files/the-space-a-deletion-frees-counts-only-what-comes-back-to-the-disk",
-          "digest": "fdd0e52415c5666fe0b87757cd23807f87f2e7c2be5edd767063cfba2eb854af"
-        },
-        {
-          "role": "child",
-          "id": "worktree-volume/shared-files/without-anything-to-share-the-worktree-is-made-in-full",
-          "digest": "c2be2dcec78e1f03d48ad52b5959fbd8f6fff9cf177726cb8cf40f00cb45ea09"
-        },
-        {
-          "role": "child",
-          "id": "worktree-volume/shared-files/worktrees-that-share-files-stay-independent",
-          "digest": "bc5419fc96b42d7cb774f135f2011a059c715058a2ed1479b1a54d052a88db2f"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

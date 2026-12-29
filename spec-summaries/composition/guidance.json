@@ -2,31 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "8d9fb5116f4ccb732072b9a10222faad",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "e1d036a816c2e7277a7b4bb56c950789",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "spec-summaries/guidance/example-cases",
-          "digest": "74548943935d40cc3927838236e0d02b784a73cf652641dd447f6f04fc5bb15f"
-        },
-        {
-          "role": "child",
-          "id": "spec-summaries/guidance/pull-request-diagram",
-          "digest": "ba3ae80eb9053d8b1374c780cbe55091ce319dac4cc9b994c02ae44e218f8e8b"
-        },
-        {
-          "role": "child",
-          "id": "spec-summaries/guidance/which-shape",
-          "digest": "a4b4fcb6b7a46fa54598a6cb288ab697e1d0c9d6a65c511c3e7a32afad1e1a91"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

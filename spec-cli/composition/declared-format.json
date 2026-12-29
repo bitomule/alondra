@@ -2,31 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "5e6fc785da4ac4da7954d435d60569aa",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "e92e2894c7058a2b46ea828b792aea71",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "spec-cli/declared-format/merge-driver-on-a-checkout-of-format-1",
-          "digest": "6359624d19e4bded0810c620ea8200625b1de2b4ff91ef2279453ce8df1e7bdb"
-        },
-        {
-          "role": "child",
-          "id": "spec-cli/declared-format/record-on-a-checkout-of-format-1",
-          "digest": "5c48aef48e7eccd002a4b41dcd6d2c45b3c65d2b03457321d7656631bd8c1043"
-        },
-        {
-          "role": "child",
-          "id": "spec-cli/declared-format/run-on-a-checkout-of-format-1",
-          "digest": "8d216b55a894225600efdd8c625a39948e0b16306ed8a12466648dee548e56d3"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "8a80a568e60200c97bb8ea0c0b57a6f4",

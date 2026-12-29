@@ -2,21 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "854a870b1acc9891d019ee943b0a4c6b",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "e1ba70dfda3ebf62c577d4643bff8eee",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "spec-reading/boundary/uses-no-code-of-the-parts-that-read-through-it",
-          "digest": "e0a2f092f37b12a796973db219fb1b530d0fda2d07fd35a4211edbc9e7e0335d"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "32a7b831effcc7aefb52a4b0f0d16285",

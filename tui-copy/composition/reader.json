@@ -2,36 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "24d96c7e567980474630ec15b509b86b",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "e9e5fc60f2c72dae6656a87133a3c401",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "tui-copy/reader/a-program-is-never-opened",
-          "digest": "5c2240bfec3b563bd727dce523a56e088445f120b1d38171f773f3a49b2b35b9"
-        },
-        {
-          "role": "child",
-          "id": "tui-copy/reader/o-opens-a-path",
-          "digest": "2dac7a68f528df5f3816de5f1c42909d39edc1af9d95b734203e8153b4567e77"
-        },
-        {
-          "role": "child",
-          "id": "tui-copy/reader/one-line-key-bar",
-          "digest": "2d4904d0ba67da72a434d80c30bce693438bcd4edfc8b56c07be8e57c356991b"
-        },
-        {
-          "role": "child",
-          "id": "tui-copy/reader/whole-width",
-          "digest": "6d9ce27bebb034c76fb2ff8445e155bfc9f43995c9becc55a3deb3aed9bbb2c9"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "a5cce57117ca606364594c7f449df4db",

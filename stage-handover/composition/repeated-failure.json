@@ -2,31 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "aa7484a2efa836cc45b5cd5678dfd0e3",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "6aa5f17cb5319ed6da448d3579e9aa3e",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "stage-handover/repeated-failure/rule-clash-says-ask",
-          "digest": "4ec5615c98a05e0400533dfc1493ec0d6b1723c7a00e736af602a922d9978709"
-        },
-        {
-          "role": "child",
-          "id": "stage-handover/repeated-failure/second-failure-named",
-          "digest": "b0a549fc6e5a53093c2628e3dbd5d990dad6be7b28de9fb197ed3d1f54a035fb"
-        },
-        {
-          "role": "child",
-          "id": "stage-handover/repeated-failure/suites-before-asking",
-          "digest": "2b343c24a1b59e491a97e1af9ee9ef9adaf6037b3da563776a4ee1764c866097"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "cc362a13549572da5bc8bae28e139330",

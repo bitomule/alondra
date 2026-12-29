@@ -2,21 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "15a9bc6928775cd99356c9200e2bc3ec",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "3408342d1d724d31da91a6b67105e027",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "spec-map-apps/captures/captures-judged",
-          "digest": "7bea95dc9da91bf24b878d730d98f5bab4811ad7e26e3a645e697af4522045be"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "35a8496a78b932707a5e61a82031559c",

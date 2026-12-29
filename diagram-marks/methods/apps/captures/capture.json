@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "885e36928a4eb3e110a68209626d5879",
+      "verdict": "met",
+      "evidence": [
+        "docs/captures/diagram-marks/ios-dark.png 37e5803f4cd2c16a6ded7f19db6c6c4d",
+        "docs/captures/diagram-marks/ios-light.png 71d6010b194455ee04db175f9e5b4124",
+        "docs/captures/diagram-marks/mac-dark.png 7e42f39286cd180f5a68c765d3da9038",
+        "docs/captures/diagram-marks/mac-light.png 3b65f2a9ac4e057e1600571f1ea572c8",
+        "docs/captures/diagram-marks/terminal.png 167ee660ed053e409c35d2d77f42b127"
+      ]
+    }
+  ]
+}

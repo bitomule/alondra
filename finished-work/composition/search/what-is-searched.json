@@ -2,31 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "73f96597f51aafe6b03091904a0f7f9f",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "b13dfce1f7c99cf768916829eb3af443",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "finished-work/search/what-is-searched/a-reopened-task-leaves-the-results-until-it-ends-again",
-          "digest": "7b2d9180b8837371653a7d57c3934fd4b3a95b0f8a4cf3642b9cc3dafc64e990"
-        },
-        {
-          "role": "child",
-          "id": "finished-work/search/what-is-searched/each-part-of-finished-work-is-found-by-its-own-words",
-          "digest": "bdffb141f2961421a3da6f3ce1e83926566f87b60bcf5dda5f99f81338f29e5b"
-        },
-        {
-          "role": "child",
-          "id": "finished-work/search/what-is-searched/what-is-not-finished-work-is-not-found",
-          "digest": "b0a9daf31e1caa22e391373ce3a7f2c6dd3d1f42a16980c325c084a05add5fd4"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "1f6b5a5005f2e0df992632c70af070f47ccf6416bda4258c3084b2ab63b7d32c"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "97c30394b601df2b7f6b4eedb09a4f95",
+      "verdict": "met",
+      "evidence": [
+        "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_usageRows_drawOnlyMeasuredBars.dark.png 03b5f740467cbfbc36f7b379f9e5c097",
+        "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_usageRows_drawOnlyMeasuredBars.light.png 5994b3db09d21ae108c3858915b66827",
+        "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_usageRows_drawOnlyMeasuredBars_es.dark_es.png 5dc9bc4ae233cf8a469637f379ad5fcd",
+        "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_usageRows_drawOnlyMeasuredBars_es.light_es.png a0c83a7e113b0eb4fb0a76d8deba28a2"
+      ],
+      "model": "claude-sonnet-5-5"
+    }
+  ]
+}

@@ -2,31 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "75353a03c50ae2faff889492de5ec175",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "85832ac193ef0feb180ff47d17e17d83",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "pr-records/round-of-a-closed-pr/another-round-goes-on",
-          "digest": "616f4e3b31177ab9107b0047bcc0bf02378ddf916ebfab8f0dd0df949c9662a3"
-        },
-        {
-          "role": "child",
-          "id": "pr-records/round-of-a-closed-pr/round-ends",
-          "digest": "54014878795e751ec9757bbe4ff9fb386c8d26871ca988f03a1c01a5fdcd3ef3"
-        },
-        {
-          "role": "child",
-          "id": "pr-records/round-of-a-closed-pr/validator-hands-back",
-          "digest": "7faa1823dd0a36c47bbe176b3c12e97428b96ddaa2153b92f186466600af6c62"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

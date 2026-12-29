@@ -2,101 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "da93979500ceaa53a0326caae3e4741e",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "3b6ece62f38dce442b178837f99d2250",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "task-ownership/continuation/a-merged-delivery-with-work-left-says-who-takes-what-it-lacks",
-          "digest": "cc6589b4812ebdb36c66f89cd8d39371a02df950ab39d97c600b69cf384ab8ea"
-        },
-        {
-          "role": "child",
-          "id": "task-ownership/continuation/cancel-by-orchestrator",
-          "digest": "872a48769d5749485a408e1a03abe54be7a5393f5a43be18a7e5da4ba1d386b5"
-        },
-        {
-          "role": "child",
-          "id": "task-ownership/continuation/cancel-by-user",
-          "digest": "8bfecbafbc59b0f43644cf5b66f017e19e42b5f9327e347958a879e7f2f01f9b"
-        },
-        {
-          "role": "child",
-          "id": "task-ownership/continuation/delivery-open-is-settled-first",
-          "digest": "6aeaf903ab3d29519b32bb7eef549ee481b9c7bee806eca99e5992adebcb0ba5"
-        },
-        {
-          "role": "child",
-          "id": "task-ownership/continuation/never-starts-again",
-          "digest": "f8ec42abe99e85f2aa39c2e513a8a96b2f63b080e125a2366b961dd6c205042b"
-        },
-        {
-          "role": "child",
-          "id": "task-ownership/continuation/no-change-of-role-while-continued",
-          "digest": "2504d73263be4b57f64921137a4dea3cc167d3ff8b1cbbe97a0963fdc573afe1"
-        },
-        {
-          "role": "child",
-          "id": "task-ownership/continuation/older-continuation-moves-on-cancel",
-          "digest": "2994c7197e907c8faed04c35d9fdd7e4be4586dbe9ea0f9fdd1b3a5e5aa4b5f0"
-        },
-        {
-          "role": "child",
-          "id": "task-ownership/continuation/pr-registered-after-continuation-moves-on-cancel",
-          "digest": "263ed1f72ede8ea7569b780307115b798a4b2e245a990d73820943bab434ccd5"
-        },
-        {
-          "role": "child",
-          "id": "task-ownership/continuation/records-of-any-task-count",
-          "digest": "5ef0da9ca3378db64d208c0779a28b13d30dc0f0de951dbb284221ab7641e865"
-        },
-        {
-          "role": "child",
-          "id": "task-ownership/continuation/refused-moves-nothing",
-          "digest": "ed87f13f792ea7769a03a9513f74c3143d5bbb8ad5ca523db981eba59e031a6c"
-        },
-        {
-          "role": "child",
-          "id": "task-ownership/continuation/running-original-cannot-take-it-back",
-          "digest": "cb351e6dc277ecfc945301bbcdaff9b1e7b14f58b9378159a0613c69f2a994e7"
-        },
-        {
-          "role": "child",
-          "id": "task-ownership/continuation/stored-continuation-delivers",
-          "digest": "48ddc370ea0f5ef2c9f8ac5b9eae3c528b581b19606570147bbc4bc1be49dd56"
-        },
-        {
-          "role": "child",
-          "id": "task-ownership/continuation/sweep-sees-the-continuation",
-          "digest": "844324e1b27dfca5978396c998ee3b76a83b4a95fbd0a3feb31db7afa897fd7f"
-        },
-        {
-          "role": "child",
-          "id": "task-ownership/continuation/takes-open-prs",
-          "digest": "d73b1d28ccfca8ea5faf3eacf899a6485782fa1b8033ec7939a03489ff5828a1"
-        },
-        {
-          "role": "child",
-          "id": "task-ownership/continuation/validated-work-is-delivered",
-          "digest": "4c4a1de81993feb3d50b7f3cc22a1dbb5e11905e6d28814f9bf2d6bc3b534bb3"
-        },
-        {
-          "role": "child",
-          "id": "task-ownership/continuation/validated-work-is-delivered-2",
-          "digest": "db06ac689ba7cc019bad3ddebd6a213b30d31fa8f39200bd19e28e1513b689af"
-        },
-        {
-          "role": "child",
-          "id": "task-ownership/continuation/whole-chain-counts",
-          "digest": "434d10f1ac9e58addbc7c0f3ff862ea33be062a2d9c6b1746021ab088ad252ac"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

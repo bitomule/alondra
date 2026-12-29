@@ -2,131 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "794a27a17b0733fa34a155c6be53eb52",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "0342978c28a0fb461681d3654f349442",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "task-close/idle-worktree-release/approved-specs-keep-folder",
-          "digest": "77d6a39eff4dc133c9ba5f4b2411e5a7e4aac364430a9173681efefc1d1ff5b7"
-        },
-        {
-          "role": "child",
-          "id": "task-close/idle-worktree-release/branch-update-keeps-folder",
-          "digest": "f0bbed073d7a9ba6095c677feb17c67c03475f24d354cfdd3525370748e3d43a"
-        },
-        {
-          "role": "child",
-          "id": "task-close/idle-worktree-release/clean-released-when-back-in-queue",
-          "digest": "abfd32a93afbe51fb4888437241165e54429120aa221f8af19fac0bd35604ee8"
-        },
-        {
-          "role": "child",
-          "id": "task-close/idle-worktree-release/deletion-cut-short",
-          "digest": "8275a2aef2743d71c2590414417c2aa93a4ca341289d338ca252e39a84a2cf59"
-        },
-        {
-          "role": "child",
-          "id": "task-close/idle-worktree-release/end-after-idle-release",
-          "digest": "8577ecd19ad66cdfc78e5d7bc50e89eda56de4d058499051890228ab1252a616"
-        },
-        {
-          "role": "child",
-          "id": "task-close/idle-worktree-release/failed-start-keeps-no-worktree",
-          "digest": "bf3c79ed4163ca67c907fb03c8c8d6dd8b3364ab99006ac1e81af7e8bb6c89ad"
-        },
-        {
-          "role": "child",
-          "id": "task-close/idle-worktree-release/launching-task-kept-at-start",
-          "digest": "73f492a34d2e260d4884d53d4f561297f99162fcd7286aef8e1f9b45398358bb"
-        },
-        {
-          "role": "child",
-          "id": "task-close/idle-worktree-release/lock-gone-released",
-          "digest": "a0de7f008c81cd467a6bc8999372495816b9eacb5f56d33cfce1353121c1f27b"
-        },
-        {
-          "role": "child",
-          "id": "task-close/idle-worktree-release/locked-by-another-kept",
-          "digest": "6eba7419f0a1b0d8429e17a86ca693546fd82973d125329be1cbeba39089178d"
-        },
-        {
-          "role": "child",
-          "id": "task-close/idle-worktree-release/made-when-node-starts",
-          "digest": "bec921b85ce3c9b0c87e2d3a0c7ddc4bdbeda304810d0bfe70e2c00840e9d0bf"
-        },
-        {
-          "role": "child",
-          "id": "task-close/idle-worktree-release/made-when-node-starts-2",
-          "digest": "64f66ab769a0b421e86d7c9ce7c2722915e7a2029760d666735a10719b8b6c87"
-        },
-        {
-          "role": "child",
-          "id": "task-close/idle-worktree-release/never-started-released-at-start",
-          "digest": "e4f0638806eee7399511ed975874cad8cceed27fb87e57c7ae6cd562bba00974"
-        },
-        {
-          "role": "child",
-          "id": "task-close/idle-worktree-release/never-started-released-at-start-2",
-          "digest": "b6aa199c433ca826c96faa99c3e88561097a18edddca4b954c7036bc798d583e"
-        },
-        {
-          "role": "child",
-          "id": "task-close/idle-worktree-release/own-work-kept",
-          "digest": "acb09869401c4792f354ba4ec4aa0b6f0a4c9e2e18487f66c4a68c0506d43a13"
-        },
-        {
-          "role": "child",
-          "id": "task-close/idle-worktree-release/published-commits-released",
-          "digest": "46d350b0f1690330b1a3ccaf80020e17eec8e7f913f294ed1be0476b956fb52f"
-        },
-        {
-          "role": "child",
-          "id": "task-close/idle-worktree-release/recreated-on-the-branch-it-had",
-          "digest": "8dcef0ce7ebada4aca9c3689294c7cca47e939fbeb2fa227d9610f388fa9e285"
-        },
-        {
-          "role": "child",
-          "id": "task-close/idle-worktree-release/relaunch-recreates-and-resumes",
-          "digest": "4f9ccb317fbfcf16a05ff718d8fdfd599b728b0f6ee02cec264714822c176666"
-        },
-        {
-          "role": "child",
-          "id": "task-close/idle-worktree-release/release-is-logged",
-          "digest": "0af0a91ec7b6cf81419ed5e1ed193b28cce0c993f6bfe6f48b8f0a34fae5f127"
-        },
-        {
-          "role": "child",
-          "id": "task-close/idle-worktree-release/released-folder-of-a-closing-task-comes-back",
-          "digest": "020989bfc28bd32e786a0e76b75b96f11c0817e35a489396525d47d3cec3df2b"
-        },
-        {
-          "role": "child",
-          "id": "task-close/idle-worktree-release/released-once-commands-are-told",
-          "digest": "18cc6c8a8aad329bfc7f69562f3f0ac8288390846d6d677ed5d6c044764c0d8e"
-        },
-        {
-          "role": "child",
-          "id": "task-close/idle-worktree-release/running-commands-keep-folder",
-          "digest": "7aa2ce3f4a24b5570bc3c2f9c22e90bd6950b68beb1a4e08f41f49454aa8b7f9"
-        },
-        {
-          "role": "child",
-          "id": "task-close/idle-worktree-release/running-never-released",
-          "digest": "be6f910e70cd37d51342b90cd9cb818a6790824ac0ef149c34eb4c17d0acb0e6"
-        },
-        {
-          "role": "child",
-          "id": "task-close/idle-worktree-release/vanished-folder-recreated",
-          "digest": "e02a65ed83f16a43b491ff97d15ffa45295847a8d480c31ddbbe144ed5fe45e3"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "dd94e99aee7e6f39f61b907113c9886b",

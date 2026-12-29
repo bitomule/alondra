@@ -2,51 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "e86993205caa05c564ce8d1434aabcc6",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "8408688caba16d45561148d39eaef77f",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "branch-update/presented-pr/behind-delivered-as-is",
-          "digest": "b51c9ce6a0a982ee6114a3530a2549bdcf92c3757c036defebccbb5a70bb649f"
-        },
-        {
-          "role": "child",
-          "id": "branch-update/presented-pr/conflict-merging-would-not-resolve-refused",
-          "digest": "16c9c1a899f0eaef09633b8f955b33b0d764fd4ce11130508c5591dbbbe5298a"
-        },
-        {
-          "role": "child",
-          "id": "branch-update/presented-pr/expired-are-listed",
-          "digest": "32d70e0028f92d9cc390072dbac9a0dede2bc95979500eed2cd584834e9fd327"
-        },
-        {
-          "role": "child",
-          "id": "branch-update/presented-pr/only-ledgers-brought-up-to-date",
-          "digest": "748d4b3c36202c95f5f861b118bb4f509162af396400bef7ce14d2f9c24cb19f"
-        },
-        {
-          "role": "child",
-          "id": "branch-update/presented-pr/presenting-again-is-delivered",
-          "digest": "0af001ac02eac6dda37c1f518e940ffa3881cbcc876b832f7dbc0916f06d3286"
-        },
-        {
-          "role": "child",
-          "id": "branch-update/presented-pr/real-conflict-refused-as-before",
-          "digest": "3c0872475a70c31f7fce4489570945ca1f80d2bf93cbe2f7031f6e61fec47334"
-        },
-        {
-          "role": "child",
-          "id": "branch-update/presented-pr/recorded-judgment-with-more-listed-refused",
-          "digest": "6a1d29d22b1f5bf5b9564310f7bd636b0f6255bb0db5204b5af9f8c8e5c5f44a"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "4c23232e4f6a7f0fe8964fa8078a1bf288cac27f704788f5cba2dc96ac9f0958"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "37c074ad952f376556ffba4bf41e1dbd",

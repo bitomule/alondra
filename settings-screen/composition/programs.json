@@ -2,61 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "fd37df04eaf1d729ef2e46a6b13e924d",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "4987f5a041dbb3dde53b8fc2685dd21b",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "settings-screen/programs/each-state-of-a-program",
-          "digest": "c83757f8470855806d9ca2a7b1954a6822e322485116bd5f306abe7a64567e4f"
-        },
-        {
-          "role": "child",
-          "id": "settings-screen/programs/each-step-arrives",
-          "digest": "b379ee56cc04c0f31727c03148b25182a0e0f6b944650775a39f6e5a1db436ef"
-        },
-        {
-          "role": "child",
-          "id": "settings-screen/programs/from-an-iphone",
-          "digest": "4f10ccaeaece31df501efc762d9862b26aa20ac5e9938ef810a90536e204bef0"
-        },
-        {
-          "role": "child",
-          "id": "settings-screen/programs/instant-answer",
-          "digest": "e01144871ad525b77896f9fe0380d5957993318cbd4a08c4e4f1a6e3bee737e8"
-        },
-        {
-          "role": "child",
-          "id": "settings-screen/programs/looks-right-everywhere",
-          "digest": "1d03273b094281f768d0f7a2c96842e2eed39d6c939031ee4ace5b5a2a142505"
-        },
-        {
-          "role": "child",
-          "id": "settings-screen/programs/only-the-row-tells-it",
-          "digest": "16dfba353d40301a92d07c6eb1c7ea757dfa8c2b50073078e645d1f420f33776"
-        },
-        {
-          "role": "child",
-          "id": "settings-screen/programs/reading-that-fails",
-          "digest": "78e6e926747590c99c3187f1c1fe0f0d1e085dbbcbecf3134d79b89bcfd75e17"
-        },
-        {
-          "role": "child",
-          "id": "settings-screen/programs/switch",
-          "digest": "c7fc6124ba411b67fb519fb4e9e4dadd07bec1b888059bed705c4512673f836b"
-        },
-        {
-          "role": "child",
-          "id": "settings-screen/programs/when-it-was-checked",
-          "digest": "fb0dc62829d0152b9d609df67b12afed379a97513c3d4ad1e180fe5eb76a87cb"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "4a13cd2859371e1d8229ed5401b3aaf8",

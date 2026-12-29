@@ -2,46 +2,15 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "5b8cc7bb5a4dfdf34fbddd6e497dfb52",
+      "verdict": "met",
+      "evidence": [],
+      "model": "claude-opus-5-6"
+    },
+    {
       "fingerprint": "3dee3accf8f2fe0313e75b8377c7bdea",
       "verdict": "met",
       "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "task-close/unrecorded-worktrees/found-by-folder-name",
-          "digest": "417934dafc66dacde0f4695dcfaaf72d4090a40f3dec630a68b3b73b546bd397"
-        },
-        {
-          "role": "child",
-          "id": "task-close/unrecorded-worktrees/found-by-pull-request-branch",
-          "digest": "ecc61c8c294a9eaceb42cad659b95e0ebe11609372d6571b0ea8625ec8fe484d"
-        },
-        {
-          "role": "child",
-          "id": "task-close/unrecorded-worktrees/missing-checkout-is-skipped",
-          "digest": "e702abee30f4eab9e5a313a2549588b42e84372d8f905d0a5634c6b7cfeefe32"
-        },
-        {
-          "role": "child",
-          "id": "task-close/unrecorded-worktrees/never-another-tasks",
-          "digest": "3176d4ce0411b46334807e577c901bf495a11893d1436cf997529796cd68e1ce"
-        },
-        {
-          "role": "child",
-          "id": "task-close/unrecorded-worktrees/one-listing-per-repository",
-          "digest": "4ce203fb06907ba620f619edb77900812461e1e5cb43f0ee890614f5fba7f55a"
-        },
-        {
-          "role": "child",
-          "id": "task-close/unrecorded-worktrees/unsaved-found-joins-the-card",
-          "digest": "a37c6da64fe245c991f7bbdbd2ca1a5b30ba3236b1732651b866d12a9515b6bc"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ],
       "model": "claude-opus-5-6"
     },
     {

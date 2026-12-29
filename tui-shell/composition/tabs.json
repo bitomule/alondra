@@ -2,51 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "385c48268c936c2806a0bf065b57aa39",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "fe9a340f730d08e84624aa80da897458",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "tui-shell/tabs/buttons-on-every-tab",
-          "digest": "8ae259871ccbf70c8274d8cb2a4916337795772a65e344204f2e715c6446f827"
-        },
-        {
-          "role": "child",
-          "id": "tui-shell/tabs/changes-on-every-tab",
-          "digest": "61540c67668cd72337e327dcdc20c839766994c8297939cc4545001b40791e9c"
-        },
-        {
-          "role": "child",
-          "id": "tui-shell/tabs/enter-opens-first-tab",
-          "digest": "0e85adc0e13542107559f0c4b1f0e987943dafdcbaf7d2bb7dc32d7deb0cd9f7"
-        },
-        {
-          "role": "child",
-          "id": "tui-shell/tabs/esc-goes-back",
-          "digest": "841162678c31c7937041fd246d4535787468979c883f91af238c1df88d8478f2"
-        },
-        {
-          "role": "child",
-          "id": "tui-shell/tabs/no-tabs-opens-reader",
-          "digest": "e1afa78b353f3b4619bd88d4255014e8010e417cb711817fae2b8333c9a25e83"
-        },
-        {
-          "role": "child",
-          "id": "tui-shell/tabs/selection-kept",
-          "digest": "9b92dcd9f79c3b140748ec6cc3a811d27f634038abd24b9833ef685d416c428f"
-        },
-        {
-          "role": "child",
-          "id": "tui-shell/tabs/tab-switches",
-          "digest": "9181f4c43426b609a3ab1c559ee3c2adf2be3be0f493d00afd926c221650022a"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "060b3cde35334e4d6f6b17f2e5211291",

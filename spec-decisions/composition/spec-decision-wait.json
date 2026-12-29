@@ -2,76 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "c54c0556d58333f5fc2ec0e6ef70464a",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "16e769cdfc149d20c46c39da9314e770",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "spec-decisions/spec-decision-wait/author-hands-over",
-          "digest": "f1187be8077e07abb0c3992b0de60a96d6fa46140bef6674f92f9df9758533ad"
-        },
-        {
-          "role": "child",
-          "id": "spec-decisions/spec-decision-wait/decided-goes-on",
-          "digest": "2aab6b2040ea7600445cf32ee9d944b9ad126102e70737d193c045d8942be33b"
-        },
-        {
-          "role": "child",
-          "id": "spec-decisions/spec-decision-wait/no-delivery-while-waiting",
-          "digest": "cc140e776bfd2516dcc101cbe73600dfd382b04aa00c194292696c7a6d709ccb"
-        },
-        {
-          "role": "child",
-          "id": "spec-decisions/spec-decision-wait/no-delivery-while-waiting-2",
-          "digest": "cc9d86503bb0066c94aed63385fc37ff7b475942a100a6de3b479ffb9d32e4e9"
-        },
-        {
-          "role": "child",
-          "id": "spec-decisions/spec-decision-wait/refused-at-origin",
-          "digest": "5fb18e7508bbae26321b3619dae6ebec1c7b561f53620523e992563e11c40af0"
-        },
-        {
-          "role": "child",
-          "id": "spec-decisions/spec-decision-wait/refused-at-origin-2",
-          "digest": "6f3aa4452254f6df4089ef0572f123e672b5254a99e98fd17d2f6c68560ab584"
-        },
-        {
-          "role": "child",
-          "id": "spec-decisions/spec-decision-wait/refused-at-origin-3",
-          "digest": "308568e058bc33442a1c720799d68b38ef69b38b482223ecda3b2d69ca564ac3"
-        },
-        {
-          "role": "child",
-          "id": "spec-decisions/spec-decision-wait/rules-never-ask-to-record-the-wait",
-          "digest": "77c65473fa16635d9ced9f1447ca13ed81b42718251bd7a99d754ad7b01ba474"
-        },
-        {
-          "role": "child",
-          "id": "spec-decisions/spec-decision-wait/stored-duplicate",
-          "digest": "ec3184c084220d662f5e4569bec6bfbcc8166bb4902add0d1fd4dc8008ac79da"
-        },
-        {
-          "role": "child",
-          "id": "spec-decisions/spec-decision-wait/stored-duplicate-2",
-          "digest": "f0f8d241e45cdc4afe6352ac3c629a0310ff7dfa7abf0575c423297190a2f3b1"
-        },
-        {
-          "role": "child",
-          "id": "spec-decisions/spec-decision-wait/waits-for-the-user",
-          "digest": "f1e7f5a82c6d24cf35f506d2f80cb5e3c790ea17ae1c6ff7673f66a502e8a84e"
-        },
-        {
-          "role": "child",
-          "id": "spec-decisions/spec-decision-wait/withdrawn-lapses",
-          "digest": "db40c0cf253bcbe4387720a79e81baecc498740dfd6b1cb1d87a6255a10889f4"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

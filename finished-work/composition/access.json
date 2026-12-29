@@ -2,56 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "19e607700dd2b373d56270cb2223677a",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "f323eb1ea1e0aec4efd9166a73227231",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "finished-work/access/an-agent-never-finds-the-work-of-another-project",
-          "digest": "064c2525f0bf3f99935318e5bfcd75c303084515ff4941fe17f3493ec1d932d1"
-        },
-        {
-          "role": "child",
-          "id": "finished-work/access/an-agent-that-names-a-project-is-refused",
-          "digest": "2d0a44ce7e9a725b5988014433e0986206ad86d0fc46329ae6cca4e268b6fb05"
-        },
-        {
-          "role": "child",
-          "id": "finished-work/access/only-a-current-agent-or-the-orchestrator-can-search",
-          "digest": "ec0893fc73d92e71acc589c3e24e62de8ab2ea26e67586ae0ae2fe499e87d011"
-        },
-        {
-          "role": "child",
-          "id": "finished-work/access/the-agent-of-a-task-without-a-project-searches-nothing",
-          "digest": "70ce446a35321e62000e141cfa0a353747c0891a69b4421d3bad67354065d478"
-        },
-        {
-          "role": "child",
-          "id": "finished-work/access/the-orchestrator-can-keep-to-one-project",
-          "digest": "db3e4dd6cd907179eb7d2da8846275948911316e3627a4dd5e03b050d1a5f2ec"
-        },
-        {
-          "role": "child",
-          "id": "finished-work/access/the-orchestrator-searches-every-project",
-          "digest": "35f6ad5c25abea4c95e41093c69b17534771f5b68ec5fbf817f1a70f564129d3"
-        },
-        {
-          "role": "child",
-          "id": "finished-work/access/the-project-of-a-request",
-          "digest": "bd634374ded208d5b736239a25dbad9522c21ee8d563e8c395bcad4a4eef39ba"
-        },
-        {
-          "role": "child",
-          "id": "finished-work/access/work-of-another-project-looks-the-same-to-an-agent-as-work-that-does-not-exist",
-          "digest": "c5252bf08ee8bdda8f06bfabf0c105563ef1b9973a8db1e4170be09229bd0969"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

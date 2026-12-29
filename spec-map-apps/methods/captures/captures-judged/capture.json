@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "a0ca78fe34bb57cfc70da3d9746802f8",
+      "verdict": "met",
+      "evidence": [
+        "docs/captures/spec-map-apps/ios-dark-en.png 5b78c315fd6ac9253469cefa9cbcbba3",
+        "docs/captures/spec-map-apps/ios-dark-es.png abf43f624da8a11cc3403167f0eb6871",
+        "docs/captures/spec-map-apps/ios-light-en.png 8ec760de4c53c8f483869b6d5a9a28a5",
+        "docs/captures/spec-map-apps/ios-light-es.png 75359edb298dcdedc77b3274520b24b6",
+        "docs/captures/spec-map-apps/mac-dark-en.png 1e10bc14637c485a92a8de7abd186fc6",
+        "docs/captures/spec-map-apps/mac-dark-es.png 08bca1d749c9b2ccc21ee2b78cd55ee8",
+        "docs/captures/spec-map-apps/mac-light-en.png 29c02a4e050f87b13113bebb9ffbcb9b",
+        "docs/captures/spec-map-apps/mac-light-es.png 6f942261a862ffcf81701e19bdd03463"
+      ]
+    }
+  ]
+}

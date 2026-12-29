@@ -2,101 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "f94927435cd3ec02b6d0de7df2c79770",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "dc2f2fd0022033da06da683b4231c6e8",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "antigravity-sessions/sessions/a-large-task-starts-after-agy-forgot",
-          "digest": "ecd6cdadee40c5515affd08a2154c6e0e26d863d6ee49a69177155394ef2ed18"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-sessions/sessions/a-session-agy-forgot-starts-with-the-handoff",
-          "digest": "ed31be012c26fa77277639769fa9bd1cee1889ab7fcacbefd41d068adb3ea1b3"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-sessions/sessions/agy-dies-mid-turn",
-          "digest": "1dd36167fd2e5169fcd245b9470e323cfdee2395e8b7015ca3a939f6f728446f"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-sessions/sessions/close-is-orderly",
-          "digest": "2624a85d1bf6c34e70df1faf0b5645bf740afbcfca349f3043b7cc8e77efdeb7"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-sessions/sessions/force-stop-ends-agys-group",
-          "digest": "057c4c627bcd7c5d3bc400b632e9614ed9598c238f01f2c3ce84daf29e6a98eb"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-sessions/sessions/force-stop-kills-agy",
-          "digest": "83fd10a70129127f394acb1ae73c6c6c8787f451fe7d88337df16e9bc25c3091"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-sessions/sessions/interrupt-cancels-the-turn",
-          "digest": "5f873cf621504c9e92576149bf3f158fa857baf6341cc1c2aa760495bb2d7076"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-sessions/sessions/kept-once-instructions-sent",
-          "digest": "07e31cd81e71709e2ffa0d5bc77b3c8bb9cfc4f8688b4b326a37d8c6a3e3d540"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-sessions/sessions/later-host-resumes",
-          "digest": "42886a3ec42194e07db088982d339c687f5d5dddc25305f3df6507f25cf4985b"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-sessions/sessions/not-resumed-elsewhere",
-          "digest": "8ea9e71f9286f6ce5428ac4b20216ca5bf5166714130d43b9945757e7f943673"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-sessions/sessions/one-prompt-at-a-time",
-          "digest": "db06ffffa939aa722ece2fd056584b4ff62498019e194a24394f97dc902c58e3"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-sessions/sessions/prompt-error-keeps-no-text",
-          "digest": "e858fcf19948b2fc87d4d22a4ed8127437aecd873ad1d4b965e71414764eea5b"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-sessions/sessions/prompt-turn-sequence",
-          "digest": "95a97b8c676d4004ed7704618a6e647b491dec405a6ad8ec881ac184332de7c1"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-sessions/sessions/session-stored-privately",
-          "digest": "22460259e65a15c34ed29d65873f8eeb88a247681a936ce014b839e57c99ecaa"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-sessions/sessions/signed-out-resume-refused",
-          "digest": "5efd75f470378dc44a621d161c01d7c48edb166e10a067b5789ee447d8ed7a35"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-sessions/sessions/stored-file-must-be-private",
-          "digest": "76b19f22c08ccf36d03917cf7ca41e30f70ea56847792a245e9ffd227a4e3663"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-sessions/sessions/the-handoff-files-are-private",
-          "digest": "ea67b4776f18e833e3fa6cff7162723a3fbcc026168f888ca35b39f976cf72f2"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

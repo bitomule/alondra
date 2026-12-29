@@ -2,86 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "c1964997ff3a8ac04a86750582185077",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "13683b51a33ec61dcbb954aa90f68a6d",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "validation-rounds/blocked-delivery/a-stray-ledger-file-blocks-nothing",
-          "digest": "7dc18a895b780a066c466fda2fa97958c01ec66dbb3f8af53dc882a0f0e47657"
-        },
-        {
-          "role": "child",
-          "id": "validation-rounds/blocked-delivery/a-valid-entry-needs-no-validation",
-          "digest": "3f17f60091dc7c07c56e2290e059902fe151721c09044603cb5563c8ebdb6be3"
-        },
-        {
-          "role": "child",
-          "id": "validation-rounds/blocked-delivery/answer-twice",
-          "digest": "88ff6c13449744e007d4cd97d527c6c64c9be4277dc2315ce1aadf005e666fdd"
-        },
-        {
-          "role": "child",
-          "id": "validation-rounds/blocked-delivery/base-missing-is-refused",
-          "digest": "d44bf5350c6e0e17b665b73d1bb605f00d3535850a1ffe5cf0f59e8ef2f6049d"
-        },
-        {
-          "role": "child",
-          "id": "validation-rounds/blocked-delivery/blocked-not-counted",
-          "digest": "68b2be3c0a2cebd235e448e871265289013fae787a308af7cd9f1fabd86d238b"
-        },
-        {
-          "role": "child",
-          "id": "validation-rounds/blocked-delivery/changed-refusal-names-the-exit",
-          "digest": "eaa3c08afc3bd1fc7b43234649f85d6e1e39463f384cafe794a10455c131d389"
-        },
-        {
-          "role": "child",
-          "id": "validation-rounds/blocked-delivery/conflict-refusal-names-the-exit",
-          "digest": "35ef6b1923032e91ffe2c1b86358fb2b0222c422e93598d10fc911d6c3306c10"
-        },
-        {
-          "role": "child",
-          "id": "validation-rounds/blocked-delivery/delivers-without-new-validator",
-          "digest": "9e4790e153fe9adeb99f715741881986fb3b07cdd136164692ce3e75c85fb322"
-        },
-        {
-          "role": "child",
-          "id": "validation-rounds/blocked-delivery/met-round-hands-back",
-          "digest": "046327ea9f6de4519fb22e6f5cc6dd2d557b9a2a3d5b5fbe40263a54e20e06fa"
-        },
-        {
-          "role": "child",
-          "id": "validation-rounds/blocked-delivery/open-round-refusal-names-the-exit",
-          "digest": "9af47005678ee362dfdfbfd7b0c474aefcbd51a0e53462564068c5744d332f20"
-        },
-        {
-          "role": "child",
-          "id": "validation-rounds/blocked-delivery/round-and-delivery-agree",
-          "digest": "278b004f16c283c01b886d39050da410cca4909d1a0833cf554f34dcba2a34ca"
-        },
-        {
-          "role": "child",
-          "id": "validation-rounds/blocked-delivery/unrun-twice-returns-to-the-implementer",
-          "digest": "a8a8b96b9e612addcd8e62e00805e1f60c3d38d708d41a83badb6f39ef8da9e3"
-        },
-        {
-          "role": "child",
-          "id": "validation-rounds/blocked-delivery/validates-only-what-changed",
-          "digest": "ab3fd82a8bc837ba638f564aab34824f44ba2e598a47a5841b912a3db939f692"
-        },
-        {
-          "role": "child",
-          "id": "validation-rounds/blocked-delivery/without-stages",
-          "digest": "839f5a461d6100837288c58529941326b7f9105047071dd29fdae50dfbcae5b6"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

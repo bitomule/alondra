@@ -2,116 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "57bfdb82458d9ec6375ccc4c5f0f8a42",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "fde8f20b06f7656a2d923c8a1d30a706",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "program-updates/installing/another-window-uses-it",
-          "digest": "6441721b5a044229893749887e6b1dd8bebbc83d54979aef463fd1caec8cd267"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/installing/below-the-minimum-as-before",
-          "digest": "40d60d60d21a21a988261ebc69cf0de35262c8b243aa14c07257cfcfe70a43df"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/installing/beside-the-one-in-use",
-          "digest": "474ca3991650ad5ff606efb46134cb2723174778b092ab134c741a7e4c4e4bb1"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/installing/cancel-while-it-waits",
-          "digest": "c3d2731337978a08c592762f59210f378f23d5f957cad6804b533add21943b8e"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/installing/checked-again-before-it-runs",
-          "digest": "0b7c9434d485c1aac81951cfd7b3a7d3a8acd04087c3a151b100ea41c19927c5"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/installing/fails-inside-alondra",
-          "digest": "0e9375c45244dc769052f4ba7e129c91dcc09d76d67669e0ad22d445368a270f"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/installing/held-turn-says-why",
-          "digest": "a7eb000bfeb7788752d2a5610de84fb46fc6f864587329360c25907acab8d1a4"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/installing/nothing-else-starts-it",
-          "digest": "a00d935dcf86930aa5ba93886c9005a20765da8dab7f9eec91a996151ce3739e"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/installing/one-at-a-time",
-          "digest": "047c84d41afd4f23b8515da6c8b91efeb17360c98d534ca20bfc168f2c924aba"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/installing/pressed-twice",
-          "digest": "e2c45bd592f0f08297b32bea64da1d3873680c4100e9e8840a64e377e5b498a8"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/installing/restart-in-the-middle",
-          "digest": "f07ffe4070097e640cbeef95300323b2b581740be51aac0323110a17e2b499e7"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/installing/resting-session-does-not-wait",
-          "digest": "a6fd95d55024ce541c7ad70af884ef32fca683c2d90cb68780ea420c520dedcf"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/installing/retry",
-          "digest": "c9b33e8548ba2cf79380714457297c793661a635bbaac0f077a3ccc17e156d3e"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/installing/says-from-and-to",
-          "digest": "a04a7aaccac123856eae2333bc1e81bfb3f842d1c207fdf3acea54237d5cff77"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/installing/says-why-it-failed",
-          "digest": "4d9e873826fa9715e4ff81fa638723adf94e43bf7d98ea0df61571160d060eb5"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/installing/unreadable-record",
-          "digest": "b759a0e7476eee0033ac2bbffc5dfb735b2362c556bb9f9b71f7488cd75c6513"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/installing/updating-only-while-it-runs",
-          "digest": "f2237749725fe941f1b98e430ae79bd5aa0fcdc41721b6863cba06560a8232ce"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/installing/waits-for-the-turns",
-          "digest": "30a00ed5b1c4c3208287d67391d9856bac9441e97c394ce5e63d7ded40814108"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/installing/what-counts-as-a-turn",
-          "digest": "20f6b1baaa6c78a920b5bdf3e9b8291a725bc1d496b783b3393846c2e3b90b5d"
-        },
-        {
-          "role": "child",
-          "id": "program-updates/installing/what-runs-for-each-install",
-          "digest": "724327af5ea289ef6f4dac4a7d9c2c0398df1b3ea94fd4dc81426cb4629f5036"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "746ca001591d32ce0120b1d387a34ca5",

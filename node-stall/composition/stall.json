@@ -2,101 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "702024f81cf298b91956a9f1a27ea9a9",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "64ab6e8c7456a8a526979da505dcbf71",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "node-stall/stall/delivered-node-owing-nothing-is-not-paused",
-          "digest": "49c51634eb2f03d8a8dc46812ad7d44fb576822dfc8995870a074fd47c40df02"
-        },
-        {
-          "role": "child",
-          "id": "node-stall/stall/delivery-owing-work-is-woken",
-          "digest": "08c175b0abfe9c44de61a4ddb899a01c91e28ab885f0f9edec7334d850f99f03"
-        },
-        {
-          "role": "child",
-          "id": "node-stall/stall/node-says-the-disk-stopped-it",
-          "digest": "b74aae4d25534074d3506496a03661f061c8b8ad3cee507371247f9aa8ad9eee"
-        },
-        {
-          "role": "child",
-          "id": "node-stall/stall/orchestrator-instructs",
-          "digest": "18eae6b09b26df6c0ba99a642e55fe18671656ad28986c4b1bc19023c411113d"
-        },
-        {
-          "role": "child",
-          "id": "node-stall/stall/room-leaves-out-the-disk-line",
-          "digest": "8dd655b2bcbe346ec09188a5261bcbd81a09d5d6ee35fa8341c95522681107d0"
-        },
-        {
-          "role": "child",
-          "id": "node-stall/stall/short-disk-reaches-the-orchestrator",
-          "digest": "fe8693e6fec2a57f5432d55b5ab6eb8e8c36688087435a9ede4efc599b495dd1"
-        },
-        {
-          "role": "child",
-          "id": "node-stall/stall/short-disk-wakes-at-once",
-          "digest": "50d24d2d31e67c5147e033970760005c5e06c79457126283152396ea0d2ff359"
-        },
-        {
-          "role": "child",
-          "id": "node-stall/stall/stored-assumed-disk-wait",
-          "digest": "65f46ae23c643b527c91a867c50e034df3be924ae1d3b3ea91f0c4dd6e519a9e"
-        },
-        {
-          "role": "child",
-          "id": "node-stall/stall/stored-close-option",
-          "digest": "876f5385164a017291185f4a2220a9d2657951ddd50cc4a4edf932ed3291319f"
-        },
-        {
-          "role": "child",
-          "id": "node-stall/stall/user-cancels",
-          "digest": "ecd9ab3b4576b988e911c0b1cb793a4b4b977f9189fa62b8239a68d5f1f16f8b"
-        },
-        {
-          "role": "child",
-          "id": "node-stall/stall/user-goes-on",
-          "digest": "c8671ca5b8108a70e5bb720dccceb14ec069c667bc4ded4f4d069e1c19cedbee"
-        },
-        {
-          "role": "child",
-          "id": "node-stall/stall/user-reviews-as-is",
-          "digest": "b00f73ae814124699198547844fd2077e5e58cd5f219ea25bc59862ae2db36d4"
-        },
-        {
-          "role": "child",
-          "id": "node-stall/stall/wake-ignores-what-the-node-wrote",
-          "digest": "a650ad0c104283bc06ec014800524da982bafee4e1ec27c87b045d6d09e301a7"
-        },
-        {
-          "role": "child",
-          "id": "node-stall/stall/wake-names-missing-validation",
-          "digest": "f81b9eab182148b3bbb7a33514e184bccd1f637be06b144f0d30b5ec68ef25bf"
-        },
-        {
-          "role": "child",
-          "id": "node-stall/stall/wake-names-own-missing-validation",
-          "digest": "f5a8db1a79a0b85af722d121b71eadcffa46f9e67730de617d1e6e3018c161b2"
-        },
-        {
-          "role": "child",
-          "id": "node-stall/stall/wake-names-plan-sent-back",
-          "digest": "36f18b615c04c481e96d1a9a223e553222a6d18e1dcb2ab150b6b2035d413f47"
-        },
-        {
-          "role": "child",
-          "id": "node-stall/stall/wake-names-unpresented-pr",
-          "digest": "9dc19cdfb1d8ed7ec6282a8726c1e1b26784b7128638ac28afdd1ebf34f5dc3e"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

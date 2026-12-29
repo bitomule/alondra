@@ -2,31 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "2b6e1e875df1581da34274b1b5630985",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "8581de8ff52a4698a2b2e8d342875e63",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "manual-tests/manual-tests/a-listed-test-that-runs-is-reported",
-          "digest": "4d769978d3033f6391f41d0aed17980f40d21fea389f2ba55fbfc7dbc71e1178"
-        },
-        {
-          "role": "child",
-          "id": "manual-tests/manual-tests/a-new-manual-test-is-reported",
-          "digest": "63ff054ad37295d7b89f67e19bea68f97de668225d1df7d3f25d7cec745f0e0a"
-        },
-        {
-          "role": "child",
-          "id": "manual-tests/manual-tests/manual-tests-are-listed",
-          "digest": "6d7e3706b63e61149cef49010adad62a22d45a9ae1b9e6188d57df92df13f956"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "b9424994e80c2e5effef4b0773647521",

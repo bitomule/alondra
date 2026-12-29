@@ -2,21 +2,15 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "d035f7c15d910697ec9d0f4ec4d7afc4",
+      "verdict": "met",
+      "evidence": [],
+      "model": "claude-sonnet-5-5"
+    },
+    {
       "fingerprint": "500243e35ec5c227d856ed58204714de",
       "verdict": "met",
       "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "stage-handover/boundary/reaches-nothing-outside",
-          "digest": "dbb00343b2fad6506faf56a26065fb79537c42592c61f066cb024c2cb3aee648"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ],
       "model": "claude-sonnet-5-5"
     }
   ]

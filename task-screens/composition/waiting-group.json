@@ -2,106 +2,15 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "661be1aee3a052f3202d9062eafe03c9",
+      "verdict": "met",
+      "evidence": [],
+      "model": "claude-opus-5-6"
+    },
+    {
       "fingerprint": "e97460028025bb7187705fbcbb0acf22",
       "verdict": "met",
       "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "task-screens/waiting-group/alondra-step-is-working",
-          "digest": "16a2792a274f37d9495ee4a07dc46e5d5aa382dcf2827a4adb86a58bac2499a4"
-        },
-        {
-          "role": "child",
-          "id": "task-screens/waiting-group/cleanup-turn-is-closing",
-          "digest": "6f1de8d4d6dea5b069c884337bb1e71c98e7db9aab4dfea474e81776d2ef8b56"
-        },
-        {
-          "role": "child",
-          "id": "task-screens/waiting-group/commands-are-working",
-          "digest": "1aa44cfab1994a28932ce5032025290188643f5cb3c1bd04258a2d9c847e9754"
-        },
-        {
-          "role": "child",
-          "id": "task-screens/waiting-group/every-open-task-once",
-          "digest": "838c6e4c6da9db0d42020d90a00aceaa6a87822c5cd2a1cff95dee7b982e36ed"
-        },
-        {
-          "role": "child",
-          "id": "task-screens/waiting-group/group-title-per-language",
-          "digest": "9f30cdb5f05bc82f6baaf66ebcffb66214e2248a73ebff68e298000bce00fa02"
-        },
-        {
-          "role": "child",
-          "id": "task-screens/waiting-group/header-counts-once",
-          "digest": "195d9aad9d86affe32ecfdb2a11fc3482ec825e3b8570eaaba8b582854756a27"
-        },
-        {
-          "role": "child",
-          "id": "task-screens/waiting-group/held-starts-said-on-the-group",
-          "digest": "d831d3abc7b6ce5ca7994fde13bbc0efc5b53ad3daf0b68c1b668aa919432520"
-        },
-        {
-          "role": "child",
-          "id": "task-screens/waiting-group/live-activity",
-          "digest": "c5c4aa58a2c06b87ecf9b1b74b96512d3ef7ed610298d909a4ff797f573f7ea2"
-        },
-        {
-          "role": "child",
-          "id": "task-screens/waiting-group/mac-subtitle",
-          "digest": "3b81e7d9762b70bbbf84feff56561a7b55f896cb6455d11cb9d1dd011d0ec3b4"
-        },
-        {
-          "role": "child",
-          "id": "task-screens/waiting-group/one-group",
-          "digest": "56ce74f4e8490f0b1f3e4661b180dc50ac30a4977e3d2fedd49777ee42f3b052"
-        },
-        {
-          "role": "child",
-          "id": "task-screens/waiting-group/other-tasks-is-queued",
-          "digest": "215aea33498038de1d25696d237f25a85b1d469238d063b86061223b010b9f4e"
-        },
-        {
-          "role": "child",
-          "id": "task-screens/waiting-group/question-while-commands-run",
-          "digest": "989f6f6d258575d4ccdb9194595627768af82d9e8356a23b9044eab3e0e087e4"
-        },
-        {
-          "role": "child",
-          "id": "task-screens/waiting-group/queued-row-never-says-working",
-          "digest": "2685a4fe301a9323740a17870f11834a989b0ce2225b5933bb5347b6a72f48d1"
-        },
-        {
-          "role": "child",
-          "id": "task-screens/waiting-group/resumed-task-that-waits-for-room",
-          "digest": "8c91d830288142a01f2f3bbd0b66995788465dfe253ff31f4f8eb4d0d53aa28b"
-        },
-        {
-          "role": "child",
-          "id": "task-screens/waiting-group/reviews-are-in-the-inbox",
-          "digest": "46bd6850ed5bbc672d6ed69a5e422e29de7afa9ba413ebb4b8a3fbdd2839c596"
-        },
-        {
-          "role": "child",
-          "id": "task-screens/waiting-group/row-says-what-it-waits-for",
-          "digest": "b0abc635e36af14d71cefa7f852efd7762929a1f4fae79235634d3a85ee0a59f"
-        },
-        {
-          "role": "child",
-          "id": "task-screens/waiting-group/status-command",
-          "digest": "e7e61a410ea63339b19124c84529212ca491a70f6451e6b1701309ebcfb1e7ba"
-        },
-        {
-          "role": "child",
-          "id": "task-screens/waiting-group/tui-header",
-          "digest": "b32f3d935360bccc1acf5f39c32f652bca271d67f8ceb28852a384557208d390"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ],
       "model": "claude-opus-5-6"
     },
     {

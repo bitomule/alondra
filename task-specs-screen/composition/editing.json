@@ -2,46 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "06a7e1540bfd04e3a2ab40e11a3b7e78",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "d4787c0e0bc58cf93891ade41ab2603b",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "task-specs-screen/editing/add-inside",
-          "digest": "258aa9efd8af0d0f4be8b9e442883e0e1db3b92794ae926ed8421b492159ff9f"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/editing/change-level",
-          "digest": "4c267315132c82e114892854e82be6d236616841522850d769b87c3fd6ee8d49"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/editing/edit-selected",
-          "digest": "5cd7698c3b1452a5347d1db1fdd659fa43bdd1c210c8741fdb800453f27188ac"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/editing/no-separate-list",
-          "digest": "1802f550180e25bd720c93b0fbee895a41e2e9d6761198295310df632b2e42e0"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/editing/take-out",
-          "digest": "1d538e368c52311b88547be9ef17e92caa54f6c3ac2dbc33c1bb8b12fddf6142"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/editing/take-out-2",
-          "digest": "9f3ef56a19128d7f739acd68fb9901788c1ec9e5976d024fe7ca359dac1378cc"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "c40111371b260faa734a5ede4f0d85f0",

@@ -2,91 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "dc179720509cac02c5defed86be95ec1",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "e66397318f5d0b3bace3b821a11727b0",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "codex-cut/codex-cut/asked-for-cut-stays-an-interruption",
-          "digest": "95d9f33a00ccff341ed77f56dcc12759c37db534aeb6c77a5bf68726daf30ec4"
-        },
-        {
-          "role": "child",
-          "id": "codex-cut/codex-cut/carry-on-is-one-more-try",
-          "digest": "152e3f5528a7bce079f3390b2f11bbf991d063a1b4f5b5a05b2d3ede1d65e713"
-        },
-        {
-          "role": "child",
-          "id": "codex-cut/codex-cut/cuts-far-apart-go-on",
-          "digest": "db69a014a287f369303321c188139abc86a70077a9a59d2efbf324c23b86780a"
-        },
-        {
-          "role": "child",
-          "id": "codex-cut/codex-cut/finished-turn-starts-the-count-again",
-          "digest": "e77eb23da6db52937265c5539b9a9e26e48c78ef57e00fb5cd3f4e1caca9334b"
-        },
-        {
-          "role": "child",
-          "id": "codex-cut/codex-cut/message-takes-the-place-of-the-retry",
-          "digest": "ff4e2e7328d9035741cda0bc11ef1fb5a905b218dc66d3813b22b4a5b168d30c"
-        },
-        {
-          "role": "child",
-          "id": "codex-cut/codex-cut/move-to-claude-goes-on-there",
-          "digest": "7e3f5c9e56f358c6c0fe22f469729cefb1ca7847a6434f06ad4d966adbd46e4b"
-        },
-        {
-          "role": "child",
-          "id": "codex-cut/codex-cut/passing-failure-waits-and-goes-on",
-          "digest": "384a0ac447660ba465e9ab0b62803177fb32b2c12e3777c0f45edc4b10b9ce93"
-        },
-        {
-          "role": "child",
-          "id": "codex-cut/codex-cut/played-from-a-recorded-run",
-          "digest": "52574b223af0fa760cafd1f6b8f472b8d5d79d05a1848b70b8ee8545487bd002"
-        },
-        {
-          "role": "child",
-          "id": "codex-cut/codex-cut/reviewer-read-from-typed-events",
-          "digest": "79326f294135efa9cc36c5f068fc197ecd62e27e2aad49cdc6bf8081e9d8ff33"
-        },
-        {
-          "role": "child",
-          "id": "codex-cut/codex-cut/reviewer-stop-tells-the-node",
-          "digest": "a81ad7a4a7775dcaf750170e06318312daff8ec5b3bf5319980bf97b7c0bd931"
-        },
-        {
-          "role": "child",
-          "id": "codex-cut/codex-cut/reviewer-stops-are-not-counted",
-          "digest": "7bc3e88d158d8331a06a165d5c99aae513456c173b4a428246b572f5d2a8cbaa"
-        },
-        {
-          "role": "child",
-          "id": "codex-cut/codex-cut/unexplained-cut-goes-on-twice",
-          "digest": "6212323668a4323f13ef4d1c5d14783389b13d664df6294a9224c317b53db39d"
-        },
-        {
-          "role": "child",
-          "id": "codex-cut/codex-cut/wait-survives-a-restart",
-          "digest": "021717d0c7746d97f64e4e690a9c1be55b316830914586acd6ca42ccf9503bfe"
-        },
-        {
-          "role": "child",
-          "id": "codex-cut/codex-cut/which-failures-pass",
-          "digest": "f40a62a163699abbddda0b45f62f444145d76c618ec4abd05b8ac66df42c24f8"
-        },
-        {
-          "role": "child",
-          "id": "codex-cut/codex-cut/without-a-claude-account",
-          "digest": "b2d96f117e973799f33b526d49294e65edb85c3935039b74fc57830a2b23d5c3"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

@@ -2,56 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "82c399aa71ecad4c9c28b51c5cd5dd4c",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "e64119eb90033c7602e84aa49342e77e",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "task-close/startup-sweep/kept-on-purpose-stays",
-          "digest": "bcbff101c381cc86db4f478ef50a238cd3778b8576c4794058d246f03d8f932b"
-        },
-        {
-          "role": "child",
-          "id": "task-close/startup-sweep/leftover-of-leave-is-removed",
-          "digest": "f5377be3d79f9f6c137476c92c44d3085b39cc8b1a9963ea710aa8607e2c05fb"
-        },
-        {
-          "role": "child",
-          "id": "task-close/startup-sweep/live-task-untouched",
-          "digest": "b49fa08cf4a8e456ee25d0089e6ab00425d550818e7543e6c290be14e7db9155"
-        },
-        {
-          "role": "child",
-          "id": "task-close/startup-sweep/no-sweep-between-starts",
-          "digest": "22a5331d9e75c514b4597c0616891a2e22ec5ee576dd82358aef13eeb96e910e"
-        },
-        {
-          "role": "child",
-          "id": "task-close/startup-sweep/reopened-task-keeps-it",
-          "digest": "f72d8143180233993b05549860ead5210aeccf093b85c4d025a3a61fb01cf7fd"
-        },
-        {
-          "role": "child",
-          "id": "task-close/startup-sweep/two-starts-act-once",
-          "digest": "34c456e2633c167d9fce22b93495f4725ec497a3f80e63a116448ebb1aafb4b2"
-        },
-        {
-          "role": "child",
-          "id": "task-close/startup-sweep/unknown-folder-untouched",
-          "digest": "c7520a4e0d28ff8de109bd0a4d010ddcb143ef958795c690a9aa1ac1df4a003e"
-        },
-        {
-          "role": "child",
-          "id": "task-close/startup-sweep/unrecorded-leftover-is-found",
-          "digest": "76f85961de3c0f7ba98a23238e3cfd5cda4ecb6f58b77b7b3433a6814df53576"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "d0f49683fe433b34342cbbe449ad90f1",

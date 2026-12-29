@@ -2,106 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "9561e32662f8dcb0847d11ccc2defe68",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "6318d3bfa5e70b9d10135d2942ea4ece",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "merged-delivery/merged-delivery/a-check-that-fails-after-the-merge-is-recorded-and-goes-with-the-findings",
-          "digest": "b9cf4141aa1c21d8c3e2485bb74ce02f47c11ff2e5b3d673fb085179d6a1b804"
-        },
-        {
-          "role": "child",
-          "id": "merged-delivery/merged-delivery/a-result-on-work-already-merged-is-not-asked-for-its-specs-again",
-          "digest": "d5265736bba8142b3f8b56a2127ea2f28936370cef6d055094e2c919a27a9cc0"
-        },
-        {
-          "role": "child",
-          "id": "merged-delivery/merged-delivery/a-round-left-open-on-merged-work-holds-the-result-only-for-what-it-found-not-met",
-          "digest": "e1c55086b15997937e75a1ef09692c6d5b74b461718136ca87b5bebf51c932d6"
-        },
-        {
-          "role": "child",
-          "id": "merged-delivery/merged-delivery/a-spec-change-nobody-approved-on-top-of-merged-work-is-refused",
-          "digest": "364e709f9c4b4f89da80880a055638b89422c34be1cf74eeb156a968ec12e359"
-        },
-        {
-          "role": "child",
-          "id": "merged-delivery/merged-delivery/idle-turn-with-unproven-points-keeps-post-merge-work",
-          "digest": "a4b727799ea1eac28724c18d35fb6943a105361e09197af9090236efd829d9bb"
-        },
-        {
-          "role": "child",
-          "id": "merged-delivery/merged-delivery/in-review-has-a-card-the-inbox-shows",
-          "digest": "fc6fef0b24289a365117839fbc9c401f6a95be1727f6a145ce03643aa3dbda27"
-        },
-        {
-          "role": "child",
-          "id": "merged-delivery/merged-delivery/merged-delivery-at-start-untouched",
-          "digest": "773d69812957920a2f4d5be7c1f57b5e5acccde816cd341d5904e92591e1a5e9"
-        },
-        {
-          "role": "child",
-          "id": "merged-delivery/merged-delivery/merged-delivery-has-a-way-out",
-          "digest": "bd4e3c3905ca77ea593e605b5cee9d3575c171235a95ff3aea67ae1ec5b5f4bf"
-        },
-        {
-          "role": "child",
-          "id": "merged-delivery/merged-delivery/new-pr-after-merge-goes-back-to-work",
-          "digest": "271de9b38fba1acf134e5429fd564dbd48ff7a52602ea8037f4dcd25c7e851c7"
-        },
-        {
-          "role": "child",
-          "id": "merged-delivery/merged-delivery/new-pr-after-merge-presented",
-          "digest": "c191411fe00ab1486c39ba411c6db4b1d3afeab3c49bbed35f4567cc80d38d1c"
-        },
-        {
-          "role": "child",
-          "id": "merged-delivery/merged-delivery/new-pr-after-merge-wakes",
-          "digest": "7e7963e5892ecd4521c72a9ef9223141f7472f00340d037627aa60a579f16712"
-        },
-        {
-          "role": "child",
-          "id": "merged-delivery/merged-delivery/no-round-opens-on-a-commit-already-merged",
-          "digest": "c4db8cabbb3f4dbbff0f43b2e12d445b4bd4c2cb68990db3d705d993f4af8af9"
-        },
-        {
-          "role": "child",
-          "id": "merged-delivery/merged-delivery/real-case-own-round-after-merge",
-          "digest": "c313a0740b6303cd16bd4d5d3d31668b792ffa6c1a1fac86516a30b7375b921c"
-        },
-        {
-          "role": "child",
-          "id": "merged-delivery/merged-delivery/stuck-own-round-at-start",
-          "digest": "dbab1d3b96e0491742d66a4f0b9b869ea7588bab2b487438201321519e46c994"
-        },
-        {
-          "role": "child",
-          "id": "merged-delivery/merged-delivery/stuck-unpresented-pr-at-start",
-          "digest": "a812f07449212c3c24ae172d355a708fe58c694dcd694d4ecd75ad9a0e31e533"
-        },
-        {
-          "role": "child",
-          "id": "merged-delivery/merged-delivery/two-starts-wake-once",
-          "digest": "e088f3b7e9fbf7c0995e7caa89ce72286de03695a797d56fa872a1112d2e8bd5"
-        },
-        {
-          "role": "child",
-          "id": "merged-delivery/merged-delivery/what-merged-work-lacks-goes-to-an-implementer-without-a-card",
-          "digest": "2a5a63cc78f6b94d6e39271972198c77ba2711ac349239646097509e9c146f5a"
-        },
-        {
-          "role": "child",
-          "id": "merged-delivery/merged-delivery/woken-at-start-stops-again",
-          "digest": "763711b7b0817d1edf8d8eff802370849efd87d54cce36c71b5b3d33f18be46d"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

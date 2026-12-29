@@ -2,86 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "9217de46df9df917a696bb110c9230d6",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "41ad5e35d159f8425dff6ee747b2edac",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "spec-engine-settings/settings/absent-file-turns-everything-off",
-          "digest": "5dc4cd5979f44c4f76ac583534d3e0df95fa1901d818aaed3f5c1dddafe3ab57"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-settings/settings/broken-toml-is-a-problem",
-          "digest": "3b0ea2f6c46acff99429d8641b6a4234117d959531ace4672fd89dd9074b791e"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-settings/settings/defaults-apply",
-          "digest": "56ed9a3667ebd067f6d3e1c3a31293bbe1c1c36d46c254279368542516d61ad9"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-settings/settings/disabled-project-loads-empty",
-          "digest": "551cd8e736ce987450497842d3f934b2e0d4a90ab6c63bb17f0dc29c2a3334df"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-settings/settings/engine-defaults-to-alondra",
-          "digest": "7ce48c7340337e8b04594f70b29439cedd985bce6d2b080ca0f9f0394b582bd3"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-settings/settings/engine-is-read",
-          "digest": "c0f0331700c58c30d38eda89f99666ee7d7978a888c22d040c4c28f3265b4291"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-settings/settings/folder-outside-repository-is-a-problem",
-          "digest": "32ef5626defd38dc5451bf0645af1575e92cff95864c1877f1303e5dcf12f2dd"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-settings/settings/format-2-is-read",
-          "digest": "be8733ee87a3201de165f99494118968dbe75c89650f6efc5e3f258656f2854f"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-settings/settings/markers-without-specs-when-not-committed",
-          "digest": "391d2e4a6006990571622ab70586d1a349f6cb5c2c57fb2e96099cc8445fc19c"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-settings/settings/oversized-settings-are-a-problem",
-          "digest": "4418f202022e84c33130179799e5011fb373fdd70d0bf7cf756280d650da83f0"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-settings/settings/reads-every-setting",
-          "digest": "b0d1a5defe171f952b57eeef6552df724610908a667faf9877f17ce71abaa1e5"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-settings/settings/unknown-engine-is-a-problem",
-          "digest": "9d3fb998b20dd45e7eca664a017ce59d42447f8a81684cfc9d8fc336867af891"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-settings/settings/unknown-key-is-a-problem",
-          "digest": "b39ce2efaf08df45919e87d553f394108288e77f7e9708207e67455f109bd0a7"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-settings/settings/unsupported-format-is-a-problem",
-          "digest": "c858d794dec011ac52d5fc09ea581ce5d922a6ad53e044d189de0ad40c024527"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

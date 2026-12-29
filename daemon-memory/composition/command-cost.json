@@ -2,51 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "58548669441bec45206825cbcb4a7def",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "d149370032d7d8206f15a4ac3261fbd1",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "daemon-memory/command-cost/breaking-an-invariant-still-refused",
-          "digest": "821029742e658c7357d2ef775995265b4c03d13ec73fe86104637b42116f45c6"
-        },
-        {
-          "role": "child",
-          "id": "daemon-memory/command-cost/command-cost-independent-of-domain-size",
-          "digest": "b8c68893ddb97bc1182b6bb27366cc164c346d4bcec2980c26d8c378ac06d027"
-        },
-        {
-          "role": "child",
-          "id": "daemon-memory/command-cost/every-invariant-still-checked",
-          "digest": "037d8e19e6d86670e32360f03db340b1dfcd80bafa4055d46ced345c354fce3b"
-        },
-        {
-          "role": "child",
-          "id": "daemon-memory/command-cost/no-copy-outlives-commands",
-          "digest": "de12f17042a4f4e77945eae359233ab1619a0aeaa7673de4dcd53c6dddf0589a"
-        },
-        {
-          "role": "child",
-          "id": "daemon-memory/command-cost/node-tasks-found-without-a-look-per-node",
-          "digest": "773db776ec9261c6b51a5e9bd70642c13e8acc6a1a1591ad5a058adca4be6331"
-        },
-        {
-          "role": "child",
-          "id": "daemon-memory/command-cost/question-time-independent-of-domain-size",
-          "digest": "6cc8e69581ce36b47f48f956e37e9fa413c21748df7945a0604feb0ef12688b4"
-        },
-        {
-          "role": "child",
-          "id": "daemon-memory/command-cost/tell-time-independent-of-domain-size",
-          "digest": "d518bdaa5e4817c6306a59b075b72841ed412a108a77a4f6d205b7104e447056"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "15c0ef95c83ea3389d0792865fb5b1cf",

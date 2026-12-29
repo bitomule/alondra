@@ -2,101 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "2f480769c52f09791a23cb97edcc376e",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "5835c5edfa189052c55bc8429f5439d4",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "lost-signal/lost-signal/claude-wakes-on-idle",
-          "digest": "35f8c1ac5847c8a71cdec18935202e83d4beba43d8968de8cfe13baeeaebc296"
-        },
-        {
-          "role": "child",
-          "id": "lost-signal/lost-signal/decision-gone",
-          "digest": "67405a1640a831e21f2e5b1b0625ae1db1e7d1e1c11d7af60f7c287176ae8dfa"
-        },
-        {
-          "role": "child",
-          "id": "lost-signal/lost-signal/force-stop-control-lost",
-          "digest": "cba466ba1129989b2b8eb6ee6f5042bb0a46fb5384d6caf6c71419ef46d61e7a"
-        },
-        {
-          "role": "child",
-          "id": "lost-signal/lost-signal/force-unapplied",
-          "digest": "b1b797b6475ad661127e2561e260162a09db40724a0b9eedb5341369e1c39389"
-        },
-        {
-          "role": "child",
-          "id": "lost-signal/lost-signal/force-unapplied-without-force",
-          "digest": "01bc6ea5ed8b6f431a38c1a548aec1eb66ce8f2ebaa98cfb12c4c52a46f9c96a"
-        },
-        {
-          "role": "child",
-          "id": "lost-signal/lost-signal/hosts-name-decisions-by-epoch",
-          "digest": "ed26a5f309000b15a0b8a30c50e4454d8788a23b52ae0dc1a71d5693f7b37807"
-        },
-        {
-          "role": "child",
-          "id": "lost-signal/lost-signal/idle-without-unread-work",
-          "digest": "eb5c73bbe6c3b3f2ab780948c6967af38a624b1cfa36442a14f6f81e49e9b4a0"
-        },
-        {
-          "role": "child",
-          "id": "lost-signal/lost-signal/no-wake-deadline",
-          "digest": "cd10426ab86b1805c77f2bfe153f702e4e15ff08b7af4216b07ecbc99c537216"
-        },
-        {
-          "role": "child",
-          "id": "lost-signal/lost-signal/only-alondra-records",
-          "digest": "ae76529f08291a9e9defdd3a506d5d1815c50f09b5c08deceeaf4934b548a7e1"
-        },
-        {
-          "role": "child",
-          "id": "lost-signal/lost-signal/owner-ended",
-          "digest": "9e1874615f1ffd509d00e1fda666589cf077682019fd1fcb418e721b64303ea9"
-        },
-        {
-          "role": "child",
-          "id": "lost-signal/lost-signal/owner-ended-at-rest",
-          "digest": "b2aecd5dae630ca72fa9beb665cd9c083b93635f86b832d793aad1280381455c"
-        },
-        {
-          "role": "child",
-          "id": "lost-signal/lost-signal/owner-ended-escalates",
-          "digest": "c1c8bb4e09659a4a5ebea5ff36d0a6512d65d5316f169df00994b3d1a0670a6e"
-        },
-        {
-          "role": "child",
-          "id": "lost-signal/lost-signal/owner-panics-mid-turn",
-          "digest": "22e97d46fc6d39b4e52c83ebcb428f641eb35ef197b3d30b00fbe966673ba331"
-        },
-        {
-          "role": "child",
-          "id": "lost-signal/lost-signal/records-read-back",
-          "digest": "1436cebfc0e6fd3e29f469d3ebca5b76198f641f8badb1e7201cda26871bb3dc"
-        },
-        {
-          "role": "child",
-          "id": "lost-signal/lost-signal/unanswered-decision-is-not-gone",
-          "digest": "46e8c1e1fe5dbd658c2bb03874a5b5a012ea41fbc5f34779c01a9f038252b596"
-        },
-        {
-          "role": "child",
-          "id": "lost-signal/lost-signal/wake-untaken",
-          "digest": "cc882d44164e8539c6bd56e43844f1bdf5070f3c4bcb8456ae73dcd311c5a773"
-        },
-        {
-          "role": "child",
-          "id": "lost-signal/lost-signal/work-ended-nobody-woke",
-          "digest": "3798967d6d30b6e00f805945fe64ef10fcb304b48887ed2d15612457b0195f1a"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

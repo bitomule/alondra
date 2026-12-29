@@ -2,56 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "08d955ca1dd8ff0560d366fc6e699093",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "a872a289ad54c3b16efa1c57bf999f6a",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "spec-engine-links/markers/finds-markers-in-comments",
-          "digest": "f49a9be78ecf9b87f5bf8fca3801708f62671f47bc59c6cb1fc2d7823f415f8c"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-links/markers/malformed-marker-is-a-problem",
-          "digest": "4363bd67f598fce602b0c3ab67ff90f9e4f52881ad0689e8d576785a4b3eb5aa"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-links/markers/names-the-test-under-the-marker",
-          "digest": "fc1e40dc079aec6c187eb3a79ceaf5a2de0de9ce081385a6c86acc0dbefcaba7"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-links/markers/one-test-declares-several-scenarios",
-          "digest": "9fd850fdd23f190e26d97d004fcdca95f87187db43a2c1a6c861ef59b93024e3"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-links/markers/only-suite-tests-are-searched",
-          "digest": "7d29b4378e66af2c6546b4ea4527fa332b2cbd062a9b1b929f92b23decd46acf"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-links/markers/orphan-marker-is-a-problem",
-          "digest": "f395d04fa9c4b9d5ae1f7ae6a6c7dea1efd00d817ec25ddffa2ea67d2e724c10"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-links/markers/several-tests-declare-one-scenario",
-          "digest": "faa2b33f9bbf008157507fd2e984c4467648128ed808b3695e089160c78a60be"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-links/markers/test-of-another-component-is-a-problem",
-          "digest": "3acd31e1692741a2d7f1bef0bd77fe413bd71592f9f21bbbf43f8f9f4bb24fce"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

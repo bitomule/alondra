@@ -2,31 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "da75dd955b4850b7ddd1eec0c6cde518",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "50be071fd48de672440d0ef4d6d5336e",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "finished-work/search/which-results-come-first/a-limit-over-20-is-refused",
-          "digest": "5bf3e8380a1f2d0d46e5b6eaff12be53ffacdd0f6c1ab2397c8627a5a5a10381"
-        },
-        {
-          "role": "child",
-          "id": "finished-work/search/which-results-come-first/results-come-in-pages",
-          "digest": "056567021e2f3b39fdccb48db8857f59618dc143144a92179ba918cbc294381e"
-        },
-        {
-          "role": "child",
-          "id": "finished-work/search/which-results-come-first/titles-first-then-the-newest",
-          "digest": "b216bf6d4935a908c6584e759e7f5de37b76e491b8fc182906ad970025dfc8b7"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "5bd55204e7c17b8757005f28648f8d04c7f5658ddf193bce58e5efa242826d71"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

@@ -2,76 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "09850505ad61c3b60be44a53bf84b73f",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "6924ea70905202a1d5c0ddda580036a6",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "delivered-prs/other-repository-prs/approved-specs-only-in-own-repository",
-          "digest": "541831ec580d8a81257ef69f6f0f17940c93e61959073d027ad8a90c4221c6a4"
-        },
-        {
-          "role": "child",
-          "id": "delivered-prs/other-repository-prs/blocked-train-is-delivered",
-          "digest": "169b0f138ba1debcc3d68fcb4d45726b88acb1ec71bf96ccee84d927774b993d"
-        },
-        {
-          "role": "child",
-          "id": "delivered-prs/other-repository-prs/closed-pull-request-worktree-not-read",
-          "digest": "5849786872ff71c198dad72c31ebbc9887229a314861c7b94bb675d96ac2dbee"
-        },
-        {
-          "role": "child",
-          "id": "delivered-prs/other-repository-prs/named-worktree-refused",
-          "digest": "e9c55d5bc465d72a61b6c79121a56d1f163bdf1af3686a9962ee34b8f741b597"
-        },
-        {
-          "role": "child",
-          "id": "delivered-prs/other-repository-prs/no-worktree-of-that-repository",
-          "digest": "5c0fbab6728294980573d9315db5330e2c0dcdfb238a7edf82763196ea42f47e"
-        },
-        {
-          "role": "child",
-          "id": "delivered-prs/other-repository-prs/other-repository-with-specs-judgment-owed",
-          "digest": "82226547eaf161c4dd510a01dc205d071b3e660520810c7fb2e09c0b192d0729"
-        },
-        {
-          "role": "child",
-          "id": "delivered-prs/other-repository-prs/other-repository-with-specs-not-passed",
-          "digest": "c44c9b59fa505aceb5b31adfd1a5301787b93a89750130ef0276e9f03857e950"
-        },
-        {
-          "role": "child",
-          "id": "delivered-prs/other-repository-prs/other-repository-with-specs-passes",
-          "digest": "0f424bd08fa8f72595331bc9156cf209938a33546b34d7ac302f081e3c9dafa2"
-        },
-        {
-          "role": "child",
-          "id": "delivered-prs/other-repository-prs/own-repository-unchanged",
-          "digest": "1456498270ef6f0e51968e5b2cb93b7ac22966f12e435dd8ded9f4b8d77f1805"
-        },
-        {
-          "role": "child",
-          "id": "delivered-prs/other-repository-prs/refusal-names-the-owner",
-          "digest": "2460b05e4023aee9612b9e90b92df02a45ee717c42a2f2d5bbb84807e25d30f7"
-        },
-        {
-          "role": "child",
-          "id": "delivered-prs/other-repository-prs/worktree-named-at-registration",
-          "digest": "cf9ab7948a3009a0edbe085a5d35bbdffed424b7cf050c60a8177aa987e147ee"
-        },
-        {
-          "role": "child",
-          "id": "delivered-prs/other-repository-prs/worktree-named-at-registration-2",
-          "digest": "a6ec6866dea251ea70beeffa08558aaeb3254fb5f983c394385a1d5fbf25f686"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "a12f90cef514ab9ae457a3a14326a19dada9d1eba824a82ceca39e9c5b24886c"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

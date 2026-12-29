@@ -2,51 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "236083eff862714de0fdeceb36aad7bd",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "fa80080939aea0adc0f9102484a39437",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "antigravity-keys/key-file/key-reaches-only-its-agy",
-          "digest": "a4dab3e64851a5282b17fad1097e1d1b621665deba44d3d20d0eaecac6d34da9"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-keys/key-file/links-are-never-followed",
-          "digest": "0a3e5da00b3cd751830fa50f956468120804b01a1aadaf4a9ccf63237ddff79a"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-keys/key-file/never-printed",
-          "digest": "75393163a44e8093a30d8f4385f1ac9cdfeb893517b7902b90ce8aef4d98ae5d"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-keys/key-file/one-rule-for-daemon-and-host",
-          "digest": "2fcb596e5bcf2056d7d14dfa8f7f93812429e12df35a6a69d1755e48c57dd6e0"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-keys/key-file/refused-file-reads-as-no-key",
-          "digest": "7b58760a800dcc8f42e78138e9ed46116efb7087e5dbaf48431f0e442142eb74"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-keys/key-file/same-credential-variables",
-          "digest": "327794946d41b5899c134819ad25530d043ab89473cf9bd3f3e0a12e2ed34a08"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-keys/key-file/written-whole-and-private",
-          "digest": "ba19c6949d03b1276c4d246d56d3a78a3fd16fd5b933afaf1701683e32d090b4"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

@@ -2,41 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "0e96170a17811d8769f6dd9c06149760",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "f180f8b422c2f3c96ca2fe820b1fef64",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "finished-work/search/what-a-result-says/a-decision-says-who-made-it",
-          "digest": "c6238d06f8f5b90e3876ac361efbd370615c5122498533636d8b76a06607a3ba"
-        },
-        {
-          "role": "child",
-          "id": "finished-work/search/what-a-result-says/a-result-carries-its-source",
-          "digest": "bfe2ac9367446b94b4a3fd8e6690b6cbcbf9d5e38f63c2dc8f4ae30c011c8a82"
-        },
-        {
-          "role": "child",
-          "id": "finished-work/search/what-a-result-says/a-result-says-how-its-work-ended",
-          "digest": "6da9123a4b77d1b0beb50c806902c472f42dd523c75db7edba3fab1d8b5e8675"
-        },
-        {
-          "role": "child",
-          "id": "finished-work/search/what-a-result-says/the-date-of-a-result-is-when-it-happened",
-          "digest": "bcb2115e87821ea875a76756b834955c61af86fb4815a92a7260c66469ec340c"
-        },
-        {
-          "role": "child",
-          "id": "finished-work/search/what-a-result-says/the-fragment-shows-the-words-where-they-were-found",
-          "digest": "e76fd8087bbdb3f312ef4c5ed7d5692e64f3661535c272760707c3a740e26696"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "d13a11097da167e7261c99037471d9d842b33f3b6cd78e52ead9f584828f3fe4"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

@@ -2,101 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "32007e5f91bc1a2affbf477816db8ecc",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "fcb4404279eb365b5990bf1f4eb3085f",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "kept-slot/kept-slot/alondra-works-for-it",
-          "digest": "0f3eef781ba8e7309e62bc1904af75321e3a003f5935f422dee4fafda3094c53"
-        },
-        {
-          "role": "child",
-          "id": "kept-slot/kept-slot/answered-task-goes-on-at-once",
-          "digest": "90b36d1a5866f149a5864fe5f67c12a63d7834ed85dfa0a4b5b73b17dc3adaef"
-        },
-        {
-          "role": "child",
-          "id": "kept-slot/kept-slot/borrower-gives-the-slot-back",
-          "digest": "9bed08fea3e0bdfd3ea0fca5760e37e7061eb017033745ae4792c65f913860e5"
-        },
-        {
-          "role": "child",
-          "id": "kept-slot/kept-slot/borrower-is-not-cut",
-          "digest": "d28e9e313be56803102af23990f4da93c833ee3469d34c56ba2135eb439f50ad"
-        },
-        {
-          "role": "child",
-          "id": "kept-slot/kept-slot/borrower-keeps-it-while-the-loan-lasts",
-          "digest": "bd08c61f1fab22ff20f1b2eeb0b31b8a5f3bd7b2674eacf39de9af926156355d"
-        },
-        {
-          "role": "child",
-          "id": "kept-slot/kept-slot/end-frees-the-slot",
-          "digest": "7ca4f05ea6b58e88644526bb9066a6c46c050c84ec9fc06ac015ece09d64c46e"
-        },
-        {
-          "role": "child",
-          "id": "kept-slot/kept-slot/ended-task-wait-queues",
-          "digest": "7e4b07f22ac0aa80a6f7574824e2df5424737b4e6dbbb5428ebe404980f757fe"
-        },
-        {
-          "role": "child",
-          "id": "kept-slot/kept-slot/merge-keeps-the-slot",
-          "digest": "b970f99e2303d5fbbf0f4b5e956390a074cbf375ee0904bd83dc7b633a4d1aa3"
-        },
-        {
-          "role": "child",
-          "id": "kept-slot/kept-slot/over-the-limit-only-by-a-return",
-          "digest": "a029e4636ec502418ddbd3baa95a435df7e28e3fde9d5d1144af2f13306919e7"
-        },
-        {
-          "role": "child",
-          "id": "kept-slot/kept-slot/restart-keeps-the-slot",
-          "digest": "e74e6d838070a723cd118828fcb5c28fa6f05ab7026d0cb0e85ea355f6d7d46f"
-        },
-        {
-          "role": "child",
-          "id": "kept-slot/kept-slot/resumed-task-goes-on-at-once",
-          "digest": "65b45d6d3f7f4abafc4464082e9ac060f1dedaae4d6d0aa1fa1e5d7d24e9258a"
-        },
-        {
-          "role": "child",
-          "id": "kept-slot/kept-slot/return-waits-for-memory-and-disk",
-          "digest": "9825af341c9ecd5f23848ef8d1dc426cc8f222ba8f43630124578806c778bf8d"
-        },
-        {
-          "role": "child",
-          "id": "kept-slot/kept-slot/same-count-everywhere",
-          "digest": "38fac632a4e352232bd884704e14d57a9ebdd95120a6155f7e449886472da1f8"
-        },
-        {
-          "role": "child",
-          "id": "kept-slot/kept-slot/stopped-task-lends-the-slot",
-          "digest": "0a94553b359af534ef351769abd22b51403710bb42220c05dc4dcb308a7dbbe8"
-        },
-        {
-          "role": "child",
-          "id": "kept-slot/kept-slot/stored-state-without-slots",
-          "digest": "d15260c9c3629df8c1734be4b8cedf994ca29ddf72fcb9618b7d436ff5e8d8f4"
-        },
-        {
-          "role": "child",
-          "id": "kept-slot/kept-slot/task-wait-frees-the-slot",
-          "digest": "d5c8b6f1d05aa3e533281ec63e65c3d8964aea4947370db9eb7de4525aa4149f"
-        },
-        {
-          "role": "child",
-          "id": "kept-slot/kept-slot/user-wait-lends-the-slot",
-          "digest": "7bd49e7716a9ef310919cdc211233b79c94c91c1ac0b8760a5ea4c930b05be93"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

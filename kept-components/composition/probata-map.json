@@ -2,36 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "a11b85f891da6a3ac2a1bc5f39dcbc42",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "96309ef41bc874c35534bda0e6d55715",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "kept-components/probata-map/approved-change-joins",
-          "digest": "700bf4bc9bf2ac796198a4f7aafcdacc3debff461c358ef2118a772f2542e8a0"
-        },
-        {
-          "role": "child",
-          "id": "kept-components/probata-map/kept-with-the-delivery",
-          "digest": "042fbb9493d01ef22ebff8ed04d53a8102c1a770f66d5eee3891b6e671d40568"
-        },
-        {
-          "role": "child",
-          "id": "kept-components/probata-map/kept-with-the-proposal",
-          "digest": "8860b1541ef2e6b38ed89515228cae1181626fac02ccee4b4a38bca3d86babc0"
-        },
-        {
-          "role": "child",
-          "id": "kept-components/probata-map/older-tasks-read",
-          "digest": "346a7265ebd2f580468ba83239bfdadfa520578bd332a2e0e0e87c2da4b42bd2"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "76ea82a612b7e1717d0f28d251aa40bd6a7fd926b463356260c1825ca81a4e0a"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

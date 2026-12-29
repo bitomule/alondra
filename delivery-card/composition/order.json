@@ -2,21 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "ceddf4f58baff5a979f69c7603f26ddd",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "06a22e0c2f4237a76ab7a2e796585101",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "delivery-card/order/summary-before-specs",
-          "digest": "0997af7f826940f11e5b48f190ec7bb31cba804a725a97f53af7ff87dc383103"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "51fdccc68bd34d34e56bcd1cc70e5f82",

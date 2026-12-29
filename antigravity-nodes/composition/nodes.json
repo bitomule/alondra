@@ -2,106 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "2f75d57dc33ebe860df734fb99c3d866",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "e9de3a56eb6f082501b81bbbdd6b6121",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "antigravity-nodes/nodes/blocked-tools-card-options",
-          "digest": "21f6129159425a5af23716f538334ae4b73a47126746a3aa84635cb1c236814a"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-nodes/nodes/blocked-tools-hold-the-task-and-the-account",
-          "digest": "fd3fc2cf2f55b4f2bdf1d9fbb60d44575cf99968d6c7c9aaf689aba148508913"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-nodes/nodes/dead-agy-resumes-the-session",
-          "digest": "36024fa8a7a1081556d86c64b820686e672708f0752653ce452ec4c5fe620df5"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-nodes/nodes/force-stop-ends-host-and-agy",
-          "digest": "ec186ca327135c04fb54a87c15b77b3b7b009636ecbbeb7ef488ac11931d8a40"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-nodes/nodes/interrupt-cancels-the-prompt",
-          "digest": "24f0e82906d3401061af72ae386d536afbdf14748dfc06c63485e184ecaeee8b"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-nodes/nodes/key-change-recorded-against-the-current-state",
-          "digest": "ffaab577a8839ec5b475fb47fe4af62573908a429da74ce0881ebe7d5e560d96"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-nodes/nodes/key-reaches-only-its-agy",
-          "digest": "b078df2a7c932a762b519c3ee23954cc28d27086a9f7452565e764bcc453a97e"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-nodes/nodes/late-notice-lifts-the-hold",
-          "digest": "74452794dcb8dca111374890c2e6a90c3d53f0b807f2e3ca97b8fdf9ad02e757"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-nodes/nodes/moving-leaves-the-account-blocked",
-          "digest": "a739f616000c78d70ff193c707428fb054f1ffbf127c7af9a79bd6df0a502e99"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-nodes/nodes/no-orchestrator-batches",
-          "digest": "e9ebf530fe7618ece18756cb9f5a1ce07762e3675e1d0951d1748bbff549c1c2"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-nodes/nodes/notice-survives-a-restart",
-          "digest": "9e7c970cd7019a11716f7b207736849323aa5903daf4faf8a59db9e1b0801a10"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-nodes/nodes/only-a-finished-turn-tells",
-          "digest": "262c757aa861a5ed0ffa9f7085ee84e02c4f57eaeb65779e4651d72977c8d162"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-nodes/nodes/removed-key-starts-no-later-agy",
-          "digest": "ee01e618b8c4335bd058ac8bc935c4be51490747bef4dd0cd89b066f5d0457a8"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-nodes/nodes/restarted-daemon-adopts-the-host",
-          "digest": "8eeb007592f19a3188f93868cdc1feacf563538ea89d1b26e1092f17077bbff9"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-nodes/nodes/task-moves-to-antigravity",
-          "digest": "d7e7e50af209e9370ce8a516a96b5a1363a92a6e3608c0f4e365ec3fbe8f6101"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-nodes/nodes/trying-again-gives-the-account-back",
-          "digest": "0409779c27fcaea3853d56dcb004b76ab0f3b9e33b08779ab8b6b3e48aeaa2ac"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-nodes/nodes/turn-cut-and-resumed",
-          "digest": "5104b6c982feb97fff52f37036ed288d34b94bc80aad298ce50940553fbaca4c"
-        },
-        {
-          "role": "child",
-          "id": "antigravity-nodes/nodes/turn-through-host-and-agy",
-          "digest": "ea2be09134f02582eec986ddeceda678bfb9eb6fc778020d738c263cd3369ba0"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

@@ -2,26 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "bf5e3f47bff06b15182f07d543862a83",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "cb3eef82ff768ff003f8cec93eef60b9",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "spec-summaries/agents-words/marked",
-          "digest": "74fab0527712909880b41485c2d0fc4a6afd39c4dbda108f31f9e4b9b54dfad7"
-        },
-        {
-          "role": "child",
-          "id": "spec-summaries/agents-words/no-summary",
-          "digest": "67827895d3002169ddaf3eb6050cf0ec969c743a07d98983112af03b50c8e2b8"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "edf1293ed94fefbf02d5dfbd6567201a",

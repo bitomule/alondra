@@ -2,86 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "4446cd69ef9e3e0e54f0a9a361a26c12",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "78704c79f8bd2be333e5cd564de939e1",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "session-recovery/host-outcome/cut-replacement-goes-on",
-          "digest": "7deec863c5cd055b1431654bfb275b32fd7e0573e851bbf3357091f42f09830b"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/host-outcome/end-names-its-cause",
-          "digest": "d352e8f8a5ee55e238b30686abdfdd4d86917221bed92ccd835944cfa71baec8"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/host-outcome/exit-without-result-is-a-failure",
-          "digest": "f94b170eca08c1b263c6e10dfe0a3124ca63953df1cb69ad07410f4c95bc015a"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/host-outcome/gone-process-is-dead",
-          "digest": "caaeacbd59e2b4fbe55ebdd33974964aeb3a3a050709085dedbc204b6a0fcb58"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/host-outcome/message-before-the-takeover",
-          "digest": "52b330c61556a61d158222adb87a3bf2f431ea620fd00cc6f540e5b3115804ac"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/host-outcome/missing-session-goes-anew",
-          "digest": "acd030d9009f94e2a44c8f79aaf1c180fd6bc8197551368dc14c57fceb110290"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/host-outcome/never-run-start-counts",
-          "digest": "1dff1e818eec610a058529c5932981ce83287d1e75aa9e5a6082e5439bd8ff51"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/host-outcome/old-stop-cards-close",
-          "digest": "fb3e6c0f3f65a347d105f783174aa7d037142bf5773f90e77217ccf93dae2697"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/host-outcome/outcomes-read-back",
-          "digest": "5e129fcf7b063a00ea3d63fb9c68ec61e9603476ed07a3331700f5d09b72e0ba"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/host-outcome/session-cut-before-it-opened",
-          "digest": "1bdbf314c25626631bee7af51ed5d8f699b8599dee171f8b3642af8adf668de5"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/host-outcome/speaking-resets",
-          "digest": "fae03d71efdb9305233617d60c89fbdc4417753455b4aed3d089905ce27fb8c0"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/host-outcome/try-again-before-the-takeover",
-          "digest": "9fd0ea4595034aa219db210d7a2e9f61d29a7498276c3941958061cc8ba2c34a"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/host-outcome/unknown-liveness-frees-nothing",
-          "digest": "38ecb7646c33468548d4133d80ea8cc4cb2b63f545d7f592af64a3bd4f5f7887"
-        },
-        {
-          "role": "child",
-          "id": "session-recovery/host-outcome/what-counts",
-          "digest": "18ab8596ed42c648143f8df8e9243b45e57f7a717f7e6f4585b2272167f4738e"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "6c36c5fe0ce471158f145aa37ad0dfa9",

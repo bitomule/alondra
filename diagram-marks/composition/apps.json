@@ -2,56 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "dd5145431e49d5047b678d3a6f8d3eba",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "81ba0faa61e0fca942e17294ee48e270",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "diagram-marks/apps/arrows",
-          "digest": "3875f35886b94eee7f30e688d3241a07abb51c28999380722d85d5d19e388f05"
-        },
-        {
-          "role": "child",
-          "id": "diagram-marks/apps/boxes",
-          "digest": "ff602d1463f57c95eb4958a47f12010067e48569d3e3de79158ed1b4b9bc9d98"
-        },
-        {
-          "role": "child",
-          "id": "diagram-marks/apps/captures",
-          "digest": "170e9aa8b98542e3656049e2a7ebc0008ab6e9ef546cfca4d2e29dfbf81034e4"
-        },
-        {
-          "role": "child",
-          "id": "diagram-marks/apps/own-colours",
-          "digest": "4132586c6cb17a51202004559fa819bd11c9de1f06c6f729dfae4226186cf484"
-        },
-        {
-          "role": "child",
-          "id": "diagram-marks/apps/spoken",
-          "digest": "25c95e83078873d1e3cf52c8691294a01274d24304178b61cf0835b326ed9ccd"
-        },
-        {
-          "role": "child",
-          "id": "diagram-marks/apps/spoken-sequence",
-          "digest": "305263d5c9d4e4b553dfb2b6c9bc5e5ee9d7f6b6bcd5a6ad3387c3cde61d06a3"
-        },
-        {
-          "role": "child",
-          "id": "diagram-marks/apps/symbol-once",
-          "digest": "0d82b83c7df81958ee65245d98d8363c4112f8951434e479be794c9957c54763"
-        },
-        {
-          "role": "child",
-          "id": "diagram-marks/apps/unmarked-as-before",
-          "digest": "1448b8ce396d876dde8b68f30f31df3be980eb875972e3fc74b9353bb92a168e"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

@@ -2,81 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "4b4aee848327945b1106042f91828c12",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "def7ba44df1b3fa2b85fd75fa782c76b",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "view-protocol/large-cards/cannot-be-divided",
-          "digest": "3006cab8ff1a8d5806276c279c779efddabe279d4af97588f2432b8856567e93"
-        },
-        {
-          "role": "child",
-          "id": "view-protocol/large-cards/cards-left-out-of-home-are-logged",
-          "digest": "2b0f9909b32e2411eb9e19ac6fde7730e081798bb2f40196f3ad2fe3afd9ff54"
-        },
-        {
-          "role": "child",
-          "id": "view-protocol/large-cards/division-is-logged",
-          "digest": "bcfe62113affe0561a83b370868ee7de22131779bebad5af660b8bd6ef319562"
-        },
-        {
-          "role": "child",
-          "id": "view-protocol/large-cards/elements-of-a-map",
-          "digest": "0abb8d1bb9f6ed06e477ee58ded4a97d64eb28231d233060f44a6996c6dc4875"
-        },
-        {
-          "role": "child",
-          "id": "view-protocol/large-cards/long-section",
-          "digest": "9f19f97c68ba97001e592750d3513817a92250451be2fb400fb7f9e9927f89ad"
-        },
-        {
-          "role": "child",
-          "id": "view-protocol/large-cards/nothing-is-lost",
-          "digest": "0c39d757e8e7a647b9a4b063207c62d58fbebbebc0c5582e3783f20604701a8a"
-        },
-        {
-          "role": "child",
-          "id": "view-protocol/large-cards/one-part-when-it-fits",
-          "digest": "99ce520a5bb645e0a575e3923c2f6a8a15f9669196e51c9a300dc9234ef66ae0"
-        },
-        {
-          "role": "child",
-          "id": "view-protocol/large-cards/other-screens-of-a-card",
-          "digest": "2f882ecd099de804983937c297091e4f6902d71eafaa0cb3ab3d21ffd160b3ca"
-        },
-        {
-          "role": "child",
-          "id": "view-protocol/large-cards/part-that-is-not-there",
-          "digest": "19d9efd3993edf4614ad24dcd43f42f33e2437e4f9ae02f7b1389e2b5583d853"
-        },
-        {
-          "role": "child",
-          "id": "view-protocol/large-cards/refusal-is-logged",
-          "digest": "b82771cc6bdc92c4c8fe3ac6d4c8282789d769fba6948743e993e571479b957a"
-        },
-        {
-          "role": "child",
-          "id": "view-protocol/large-cards/several-long-sections",
-          "digest": "9c72d1710b527634c9efea465ada0f98d86eef6671754d6d763de7df06ea8a1c"
-        },
-        {
-          "role": "child",
-          "id": "view-protocol/large-cards/spanish-words",
-          "digest": "c6ab6fc57b90c7156a53e659b23f4f63bf7d83ba6347e7c9f57ef8849e99c890"
-        },
-        {
-          "role": "child",
-          "id": "view-protocol/large-cards/terminal-opens-parts-of-a-map",
-          "digest": "7de4c0f9796781da6da8296d6ec37bf267a51c731f5be02a8c4c0c5fc34cd70d"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

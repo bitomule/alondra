@@ -2,41 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "e5888945212c33e62afaa9ea11a6d1d0",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "a8d52a8749835d58507308a4639b5610",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "card-reading/huge-content/a-paragraph-of-300-kb-is-drawn-whole-and-stays-one-passage",
-          "digest": "72051ee4303f9da3dececa1189da4d2cbad184ea2a87b3b72e53d756df06a000"
-        },
-        {
-          "role": "child",
-          "id": "card-reading/huge-content/code-over-50-kb-is-drawn-in-one-colour",
-          "digest": "985ba11326a94d85356b8d70b95f4f88ae9228e8f457019a977d7403d917eb13"
-        },
-        {
-          "role": "child",
-          "id": "card-reading/huge-content/long-code-shows-its-start-and-a-button-that-names-its-size",
-          "digest": "448841bfa96b9024142e6f86fa7366aa52040931a9af8528ba89a2fb02680c0a"
-        },
-        {
-          "role": "child",
-          "id": "card-reading/huge-content/opening-a-long-card-builds-only-what-is-near-the-screen",
-          "digest": "455008dcd6a0c757b2d5a08d4c3e14514cba433046b4da63871863ce89a539b1"
-        },
-        {
-          "role": "child",
-          "id": "card-reading/huge-content/the-reader-draws-the-whole-block-of-code",
-          "digest": "edea6dae429b4656b61cdd1c876fb7ffdf2a54086f40bdcbe143035084892df8"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

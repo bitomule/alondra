@@ -2,126 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "7ad0f220ddb7e86416a1b35281ac8c08",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "8021e28d4feb5a9a6efce3d18376a5b7",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "task-specs-screen/map/boundary-not-kept",
-          "digest": "b498e07dd80b552d2224e57fdb09bd25a4fd9244435d9cf2a6d8ce5df7c74f92"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/map/changed-boundary",
-          "digest": "de83d1b8f2d572238b74494751b9c6f13313aea80c10ba89ff7fe61e86ef85e7"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/map/component-node",
-          "digest": "4732f1201fcf100758ca934871ebfb7c68073c3c248b2ca889c79d4a341f84e7"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/map/dependency-marks",
-          "digest": "6c37fc3d58661f402cdd02964efc93ef18449ce1658607b45852028c72fdf88d"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/map/dependency-marks-edges",
-          "digest": "1c600cb555663b21f0cade2d5204123c49130d89e7414444a36784a720ffcf7e"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/map/diff",
-          "digest": "a72f0016769c80d688c36676fc0afc6af27652a127a1c8df95f88c26218faa68"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/map/marks",
-          "digest": "61af4f32c71010cf7e99ea5416070121a86cf450bf4ac19ac1f1fc9ad1cfc86c"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/map/no-diff-without-change",
-          "digest": "528740d2b425508d3023fcd33e405de4bac0c0ce46ca81f9ff82a24f5947ddbf"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/map/only-for-clients-that-draw-it",
-          "digest": "c922210b67326694855c08c7a8916b078f8fe43ee3e2e400c304898a038bcec9"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/map/opens-on-the-first-change",
-          "digest": "1d497099c8a66b062082bb45b124b022d472f7d14432a9062214c12954b27d3c"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/map/reference-as-prose",
-          "digest": "796aa9b0f8be5d648fdb4bad697afec806a55e942e26b384760932d1bb946152"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/map/rest-of-the-project",
-          "digest": "85702df48a6f7867efdbcabb070e1434ee439da3b57672dac9317a2782eb5fa0"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/map/rest-stored-before",
-          "digest": "2543f974945d1abfb8cd72a740d170b9ce2cc5bb4f4ffd34ba2b6229a3cd3e1d"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/map/scenario-node",
-          "digest": "d6e4b7660793c7c12a1eee24fc3ce595cd5ed4055f13c52dc5519b9ea483b8e5"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/map/settings-unreadable",
-          "digest": "a4dac27c2e2af3f27a0aaece1443c9295ba772845021e06881f0f9612000ed0d"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/map/spec-node",
-          "digest": "709d2b592899cd9a7dff7a26b993f9a088479ed61b4d148234d64dff9ddcd01d"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/map/starts-open",
-          "digest": "083a0678f91ce8dd5fc13ffda30623116a6d0c933db2694cf649b6eae72984ea"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/map/summary",
-          "digest": "ee63f49e9975b0b316321c0960be7f72b44cbc8219db597aa6ccd4051570a1b4"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/map/summary-components",
-          "digest": "fb2a82db769ad5e47cf2d19745c97567d385d1a9ec035b6662db299bea9526e5"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/map/summary-first",
-          "digest": "136fb38e7a62a4b01a1c7126d5253502a3cb37ad5272266219b425f098931e39"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/map/tree",
-          "digest": "927561362af6e06a6db108c540dae4d9b33da89ce00396e3bd2c997f058e9304"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/map/validated-states",
-          "digest": "69f04fe73a90cb38cd9b52ce0d16e39e55800d7eb3e6892f612ed1a8444b1508"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "14cf9077afcd9eb488f13264da892966",

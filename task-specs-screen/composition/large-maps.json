@@ -2,106 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "19ca59f2e6d7a38fb850d3f0e0c88cc7",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "4446aa48852622f860f0704760298bcf",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "task-specs-screen/large-maps/a-large-map-draws-the-components-once-in-its-summary",
-          "digest": "b9c00096e2537117e495908826ced0fda09835cecf8e50caa13ce3a34b49318f"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/large-maps/asked-on-a-moved-scenario",
-          "digest": "7a451bb2d98c9375a417cde86ed26b2875f152e7aeb2a780cbb9c3c2f8e21b2f"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/large-maps/changes-stay-whole",
-          "digest": "2f0d28b2a89fe43c43fe7ddd344bdc04e5438c96280a222fb3e7dacb699755c3"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/large-maps/decisions-that-stay-the-same",
-          "digest": "45c990effa7966e50c3e451ed3b86c7424ac2ed7de9d7f2620a896eadb9e3cd8"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/large-maps/delivery",
-          "digest": "c3fae500a759448c28ac00c0d959d6edad83833607b5c53c3c284c29a1c237ba"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/large-maps/edit-actions-once",
-          "digest": "22b58901f644fed734dd40218effd2018122cf74a2cb8d666b3c9856f176a5c0"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/large-maps/edit-keys-of-each-element",
-          "digest": "5fbafebf563a8e00fbaa38ea38b0e02b11a3e11d5955973b4760899dee423b47"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/large-maps/edit-only-what-was-shortened",
-          "digest": "0970b63e2311b1487fbd9c3e8bbc0ace5cd63d814367126e38e508b3c028c79f"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/large-maps/edit-too-large-to-show",
-          "digest": "d209a72f965d9e19145ac3764f85cd2e08c4ba15f67cd40468e60a9d24cb5471"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/large-maps/edited-on-a-moved-scenario",
-          "digest": "0af595b170ed29e300d7399abfc3346bf957d995261ed29d4cae23bca40aa9b9"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/large-maps/one-action-for-what-stays-the-same",
-          "digest": "4cb18dbe5bdde4ecb181948e2381b7768a18ca8a0f4dc7143d1938d2ae79fbef"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/large-maps/opens-on-every-client",
-          "digest": "6ba912fba6d8e435ace94a0c55d8b945033066c25542ab48282d4beddf17cb27"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/large-maps/room-of-the-actions-to-edit",
-          "digest": "99252533757dda52c7d487d10d7f1bce7079694d263c28178517ccc7e49b9d66"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/large-maps/same-map-with-and-without-the-editor",
-          "digest": "ec6413be2c2b2b065cde3863ca49749484664e918e30e2de644269952a7ef0e7"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/large-maps/small-maps-stay-whole",
-          "digest": "5c4c60b0e0464ad42a8c0f18f3fb935214c4f9c5a5086a66933dc67b580029f7"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/large-maps/spanish-words",
-          "digest": "bf7de808a23247ffeb50f9817698d2396fcd90d5a2a7f808d7fac655cdf73778"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/large-maps/too-large-is-refused",
-          "digest": "067bedc2815fa28c6a29a79ee0039e6b419e4448a31e088e63f1d82b1c59121c"
-        },
-        {
-          "role": "child",
-          "id": "task-specs-screen/large-maps/what-is-shortened",
-          "digest": "59190746fcbe5c12b51b9e235fa46ab0319c59cd654a601ab22d91bf2c945a72"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "cf2a3fbb636e57c5ff2b880ff6238e75a50494b25bccacc81d8a1980519a190c"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "2574e0366b96e82bf61f92622e55792d",

@@ -2,41 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "ed3a7e4fb27e700131d9d64d66c2ab87",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "29a68eed37035bfce1c5a65e98509760",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "github-reads/status-line/line-during-the-limit",
-          "digest": "a9cc7b26ba54b8a449557f7a2e79a0abbe166248d55ee7e6ab7ad8132ae5d71c"
-        },
-        {
-          "role": "child",
-          "id": "github-reads/status-line/line-goes-at-the-reset",
-          "digest": "10aab2f78a9bbf0b3a6fec0ca9caed0bc9c1848cf98893903e033d2524f89a0e"
-        },
-        {
-          "role": "child",
-          "id": "github-reads/status-line/line-on-every-app",
-          "digest": "a804126916830f2a7756049c3dbac6dc50559acba7ee8a8f1a90ae916aab5cd2"
-        },
-        {
-          "role": "child",
-          "id": "github-reads/status-line/line-reads-well-in-the-terminal",
-          "digest": "92513e4ef042d6ecd437fcce5072136ef9dac8617b6b49d81fd24d343e079c29"
-        },
-        {
-          "role": "child",
-          "id": "github-reads/status-line/line-reads-well-on-the-iphone",
-          "digest": "b22174aaa72fcbae52988a9da3f33cc3a48bfa2274d982fe8d06a7f8e1e53db8"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "e871afeab0771e2935794a738b178290",

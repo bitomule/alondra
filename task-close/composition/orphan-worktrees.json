@@ -2,71 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "f59e6b2599b7e81a0c56d035349713d0",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "d2e2557a73cdd639a539325e294ccf45",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "task-close/orphan-worktrees/discard-waits-for-the-lock",
-          "digest": "43720e1be4b41a46de68d0c6acde70f3e531d91070ae8058f4a76ab3b6278601"
-        },
-        {
-          "role": "child",
-          "id": "task-close/orphan-worktrees/ended-task-worktree-removed",
-          "digest": "a4af9755a7240741a77853d6ace6aa7421a33496d0681952a4c0c061d68c4768"
-        },
-        {
-          "role": "child",
-          "id": "task-close/orphan-worktrees/held-by-open-task-kept",
-          "digest": "b3b93cbcd004ecc6af1e397466859a90432f16a710808b85d751a537e77317ea"
-        },
-        {
-          "role": "child",
-          "id": "task-close/orphan-worktrees/lock-gone-clean-removed",
-          "digest": "430596beda77e34544044c04045070c85937aa2c2af3b59c4d83cccb00551d80"
-        },
-        {
-          "role": "child",
-          "id": "task-close/orphan-worktrees/lock-gone-unsaved-asks",
-          "digest": "1e7d3901a2b756ee06e6fa3b0fe1ead4a8b0fc5072895934bff1cd12df0a94bb"
-        },
-        {
-          "role": "child",
-          "id": "task-close/orphan-worktrees/locked-and-handed-over",
-          "digest": "dfcbaab2ca7b903634194e17576e3904885ed451c3bb6f5a810af0dd7c420b96"
-        },
-        {
-          "role": "child",
-          "id": "task-close/orphan-worktrees/locked-by-another-lets-the-task-end",
-          "digest": "0606d841bfdd880a3624318f57823eba8ea6da011a48ab2e04e7bfaa1a78b10a"
-        },
-        {
-          "role": "child",
-          "id": "task-close/orphan-worktrees/outside-worktrees-folder-untouched",
-          "digest": "02ec2087c1067e51bfa0410aafeb6b8377fb9d5e5382c76d85c39705f79073e5"
-        },
-        {
-          "role": "child",
-          "id": "task-close/orphan-worktrees/still-locked-stays",
-          "digest": "67dd0d1f6c90aef7dd41d44f9ba518ed3747d4a3e49840d0ddbcb049d081f4f4"
-        },
-        {
-          "role": "child",
-          "id": "task-close/orphan-worktrees/unrecorded-worktree-kept-and-listed",
-          "digest": "eb79f6cf48ced18e1fc51c67e0157defb1f28eb0379a7a4453307372e5f9942e"
-        },
-        {
-          "role": "child",
-          "id": "task-close/orphan-worktrees/unsafe-worktree-kept",
-          "digest": "3cf9e9a09f1e2f1b22faed7a544a9a6a93735a6faccce0249b617246a9e0fd62"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "609571af6fa13feb3bfcf2683aa5ac48",

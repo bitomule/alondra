@@ -2,71 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "c4bff369af8634b25bc0b1e3b58caee5",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "1b4a162b08a7d283b26b0240ed355365",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "spec-engine-ledger-merge/ledger-merge/format-1-keeps-both-suite-fingerprints",
-          "digest": "061310347c49507df55a1329d0eac30f02c1e25f64aedb2d604aaf6f8fc5b4f1"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-ledger-merge/ledger-merge/format-1-keeps-every-record",
-          "digest": "3597c0614f897d8ddd182426ed543b0af457d1d4197a0bbc2ac95d0bb3abfb66"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-ledger-merge/ledger-merge/format-1-one-fingerprint-stays-single",
-          "digest": "ebd8c508b0e1662bfb9115eb6d101e56ca31cb8cad83315cbc03edd7e905ebc6"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-ledger-merge/ledger-merge/format-1-sides-join",
-          "digest": "d907b6e2a2d0c3a337bfb77b7f776c1de0b4b8d9094a18d2efa8c299aec0af6c"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-ledger-merge/ledger-merge/joined-entry-is-still-checked",
-          "digest": "cfa7908aeb8af78e6e972e4d1f32d64b0922b7cfc55520e3e67ae163d61f41ea"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-ledger-merge/ledger-merge/joining-is-stable",
-          "digest": "d8fe03971c746c08dab5e98610ac41dc5eec1468827fa65f3c16acac2abc2748"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-ledger-merge/ledger-merge/newest-of-each-side-survives",
-          "digest": "26998d547128a18e7532375547828228468c99392ea86c2eddc41cb51b825593"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-ledger-merge/ledger-merge/scenario-records-keep-both-sides",
-          "digest": "7e9aec54164d20a1664325e58d27e87b56cb8b1e9d4bce18266837927685add0"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-ledger-merge/ledger-merge/suites-keep-both-sides",
-          "digest": "d7daf58352cb2158f483e1a39917164d73cb947d7d92046848c832b2d9390bb4"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-ledger-merge/ledger-merge/unmet-wins-at-the-same-fingerprint",
-          "digest": "d14f28907fe348e9f00f3561c13222a320ca2461ce28ef7a50e17a1be88858a3"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-ledger-merge/ledger-merge/unreadable-side-is-not-joined",
-          "digest": "d1b0ebd5ffa8885df82d1829555237b70737ae483a9bbf7ae54ca0c3385c7ef6"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

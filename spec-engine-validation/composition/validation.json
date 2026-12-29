@@ -2,106 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "4dfc09f1adadf5c3fd9cd899bdd38b13",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "680519d9c05c7f0cfe1d4dee03abbc4f",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "spec-engine-validation/validation/changed-inputs-are-stale",
-          "digest": "079e707b43379bb9dc7e9f32d0caacad6e474118cfab194fc41aef6167d1cc90"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-validation/validation/clean-project",
-          "digest": "6f7d200916d1e891a40b5567687deed005d35cd70c8b95803fb49590dc934901"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-validation/validation/items-of-a-scenario",
-          "digest": "6c4b482060deb6d6760038d7a15f81395958325436b526366aefb87ce237e087"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-validation/validation/kinds-of-suite-are-all-the-same",
-          "digest": "1701a169c54f374a04e4a85b8a3c61d024d847bff4a59075309ce25d529e4f33"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-validation/validation/never-validated-is-missing",
-          "digest": "8b92bca5de6b76f1cbd857df55993d1fa9e31b1582edee1ae162733e0da998aa"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-validation/validation/oversized-results-are-a-problem",
-          "digest": "bfe2afc1482b5a6829990cfdb5383f33b16613fb511bf513e5feac000a908ed8"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-validation/validation/problem-as-json",
-          "digest": "c04ff3f532fefbae4389df17fc6a1f8eb278be3d5a9e0d3bd108aad207ce8f5e"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-validation/validation/problems-make-it-unreadable",
-          "digest": "958048e342a36bd7731bcd57b81171b55edc42e9d5dc67da9fe084addc93ae63"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-validation/validation/reads-each-file-at-most-once",
-          "digest": "7bb03ff8b54760bc8785e75eb8a4c05079865a8c6e89f1425eb8e5e3535596f3"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-validation/validation/reads-junit-results",
-          "digest": "0d0df774a98b855d48f678eaf043e1fe96fd7ae9c330fb61694840f51b66a153"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-validation/validation/report-as-json",
-          "digest": "f723307900010a2a30ea4459bf6684635b2ac7a68989021f7b52f16b0db0b564"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-validation/validation/results-need-a-test-name",
-          "digest": "2eada3c88fef349c320587af606f1f2b9c1576fe592c64b44a853ca47c6ebe47"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-validation/validation/results-require-the-declared-test",
-          "digest": "44fcf539d3d61ef99b54c9d396a60764b6db4cb091f4315ab798947eb18289b9"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-validation/validation/scenario-passes-with-all-its-suites",
-          "digest": "997ad105aceb4ccfc05f579393f92d6708264611d3413b5babc4ca793312d715"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-validation/validation/uncovered-scenario-is-reported",
-          "digest": "365ed232f12401ae2d9c4a357460925c49ec6d9ea2e586f3372526997f7afd72"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-validation/validation/unmet-verdict-is-reported",
-          "digest": "f1b1539e36f9ec3013836cbd2afa1e1d1b1d682f67777c91a9306eacb05dacd0"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-validation/validation/unreadable-listed-file-is-a-problem",
-          "digest": "cf6f5b3cc69e7b5b0b7d637a2fd412f2f1f50d88668ca33e496669ffe84e9f5e"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-validation/validation/unreadable-results-are-a-problem",
-          "digest": "ac9403510f24b65a52e1fe58492973cc0fcb873517f87cd3f1421f42b0cd21f4"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

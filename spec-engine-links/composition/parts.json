@@ -2,86 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "ce7725e84c9c87ed56972957837bbbcd",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "68d58a44e050d6f45d0c5455ba4e38ff",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "spec-engine-links/parts/diagram-is-of-a-drawable-kind",
-          "digest": "c798a5295161c94794d7075f4cab118fe01a2a242979807cd29f32139527fd0e"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-links/parts/limits-parts-per-spec",
-          "digest": "baf6b8658cb8fe217d9272bee956395fbff8b78bd5d13368cdc5579b23c1bc2b"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-links/parts/listing-names-parts",
-          "digest": "bfb6f97d19b5a5841fb0a2fe36efccc45de557475a60bd138bb95cb78a2af798"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-links/parts/missing-part-is-a-problem",
-          "digest": "312c8ef9432cb5088d8b2cc0f5f355ddb73a53f25d963d2807ac5d9b7d6f7fa0"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-links/parts/reads-mockup-size",
-          "digest": "1f03a31e382400d42cd67efad3c253aedd129640d7b633b58a70f13659e720c1"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-links/parts/reads-part-tags",
-          "digest": "a8ae66d14b2ec4dd7ed19bc82f864745a3c49d3405722d2040cb9ac4c0a6dca6"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-links/parts/rejects-mockup-that-is-no-image",
-          "digest": "4d0be16a38892ff3fba588344d75873ccf90c3e41f21e05cede3752f42493b3f"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-links/parts/rejects-oversized-part",
-          "digest": "0f369278c44fbcae16e5cc1f960ceac829f1de8b54e4a9a6d46ae244a053a760"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-links/parts/rejects-part-outside-component",
-          "digest": "d5f9be0cac15615753b7406d8a1a779482fc309f7297e8679974c53d3d6302c3"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-links/parts/rejects-part-tag-that-cites-no-part",
-          "digest": "dc69fab99f3f43221fe0f3627f917bcf900b344eec366e622d6573ee49f5440c"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-links/parts/rejects-undrawable-diagram",
-          "digest": "8c882e77898cee3d870dced38e3593f254fbecb4d23e45526918e31b1a57f090"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-links/parts/uncited-part-is-a-problem",
-          "digest": "38045b6686cea293f79ad039eeca58028d00fdda6628d30a5756dc4b3ed5fbe7"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-links/parts/unreadable-part-is-a-problem",
-          "digest": "521de162b5e945cf1fd7402c9c76988ea2deaf19278f08e84b4c53052a160de0"
-        },
-        {
-          "role": "child",
-          "id": "spec-engine-links/parts/writes-part-tags-in-canonical-order",
-          "digest": "a319ab548cea671829a3f25c16958eb410b1590ee97c7a4f0535547f03f598af"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

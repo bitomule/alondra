@@ -2,81 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "6912708e567a2b962307fde32d259889",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "8fc57d223f76a3670d3e9b136c09e3ea",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "task-cancel/cancel/admitted-agent-stopped",
-          "digest": "77378c47ea61dafed7c7f0f1ff4b9b49dce5bb0b2d39a3706d5ded0bed3d23e2"
-        },
-        {
-          "role": "child",
-          "id": "task-cancel/cancel/alondra-closes-past-limit",
-          "digest": "6d147aab8fd3c6d6de7231e5e9a7f0861a4231436c4f2015fd8abf2dee74551a"
-        },
-        {
-          "role": "child",
-          "id": "task-cancel/cancel/cancel-in-validation",
-          "digest": "dc4e3341f46ec71cb1b3e76fc0ee249d27229f7aeb825c2074695ab26a3dfbf7"
-        },
-        {
-          "role": "child",
-          "id": "task-cancel/cancel/delivered-pr-refused",
-          "digest": "1853af9e13e014ac5559049838c6e148e13194710c5d4d1cb4ea93958011499d"
-        },
-        {
-          "role": "child",
-          "id": "task-cancel/cancel/owed-change-dropped",
-          "digest": "278c8fb57afb8684d04d9ac3f3ea49a40531290e3849dd7bf5be600de41ada99"
-        },
-        {
-          "role": "child",
-          "id": "task-cancel/cancel/restart-keeps-cancel",
-          "digest": "04f96a7730f1202a9f55e8d13d78cc88cbac9293c223f61519b8d2342d743934"
-        },
-        {
-          "role": "child",
-          "id": "task-cancel/cancel/second-cancel-refused",
-          "digest": "260daad754aeffae137ca3dd92e1109abe365feaacc1f9494fdee630b6346efc"
-        },
-        {
-          "role": "child",
-          "id": "task-cancel/cancel/stall-close-after-delivery",
-          "digest": "a58728e834214536d71ca85280260bf2ff77f225e618d521b26f668c35aa581d"
-        },
-        {
-          "role": "child",
-          "id": "task-cancel/cancel/stall-close-in-validation",
-          "digest": "93a3635c47abad0ac94133e53b14a2443ef93494e63fd735d13625eebf61fc75"
-        },
-        {
-          "role": "child",
-          "id": "task-cancel/cancel/started-change-aborted",
-          "digest": "bea5f1699c30afd8c717348e2d894185e52dc205e4332626b8dffbd8f6afdcd0"
-        },
-        {
-          "role": "child",
-          "id": "task-cancel/cancel/stored-delivery-cancelled",
-          "digest": "e7f62ed897fdd08bed544dfa7aaf88618a7db2c8cf0497da302931de6844a13f"
-        },
-        {
-          "role": "child",
-          "id": "task-cancel/cancel/unanswered-user-message-refused",
-          "digest": "b1b5c7ceae9ff1995fdf3f4b2bb50b49b563f586674a6feae5bcb9db81b3b2e1"
-        },
-        {
-          "role": "child",
-          "id": "task-cancel/cancel/validated-pr-closed",
-          "digest": "3ad4c02b447f04c385ecb1d503271fb97fda86f920838e920f4159a3f3515061"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

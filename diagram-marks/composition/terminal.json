@@ -2,36 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "d926cd9e8fe056a9345ce2a679b0c4fe",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "33d0ce85c18ca58abf472a33ef8ae55c",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "diagram-marks/terminal/arrow-symbols",
-          "digest": "86ff51ceb7bcbfe24b4baf27d2d8f3c0798e6c02f410a0209428860245d3bf50"
-        },
-        {
-          "role": "child",
-          "id": "diagram-marks/terminal/colour-only-reinforces",
-          "digest": "1c54aa69aeb89d949b0edd6fa6d12ba54ab32538da37a96ba9b1a48c27bb08ee"
-        },
-        {
-          "role": "child",
-          "id": "diagram-marks/terminal/symbols",
-          "digest": "c10cd2d55f682476530cd26f06903aa5d5b3cc1be5c2f0b2f79985a07548c18c"
-        },
-        {
-          "role": "child",
-          "id": "diagram-marks/terminal/unmarked-as-before",
-          "digest": "f88b52ac5d2d7d3c7c42b285604045963829e1982cbbedd96f124a147c4d1f23"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }

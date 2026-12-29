@@ -2,76 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "fa3fc972e170179fddd86fc388d4f87e",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "0e89295946d8a5edcb1a301f456b51d6",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "ci/buildbuddy/check-keeps-a-real-failure",
-          "digest": "4f98e8a6f2310f64fcd2dfe7122ac86e0716b71d88540332dd240b2728d94186"
-        },
-        {
-          "role": "child",
-          "id": "ci/buildbuddy/check-survives-buildbuddy",
-          "digest": "26cd3995ef10214ab2baf8dfd6bcaeb84d9752e10775573eb02daa9e776e4d63"
-        },
-        {
-          "role": "child",
-          "id": "ci/buildbuddy/check-with-key",
-          "digest": "6cc287c67cd48e82f29acd4cb8720989f213c060c12ddbd88f8ed92cf9f104c6"
-        },
-        {
-          "role": "child",
-          "id": "ci/buildbuddy/check-without-key",
-          "digest": "d6f050104e155ca97cf92f0969a568612d8d5a0eb7c4b89772a82283370368f2"
-        },
-        {
-          "role": "child",
-          "id": "ci/buildbuddy/helper-reads-the-file",
-          "digest": "d9701ac2e2e4af3d0165ba55bbe43eb20de11f8a887a468d746093b8aff41b70"
-        },
-        {
-          "role": "child",
-          "id": "ci/buildbuddy/key-is-never-an-option",
-          "digest": "7e1dde3ceeceea5d66d27082620af90d10d27464f04f290af2a418af9eb9a9fd"
-        },
-        {
-          "role": "child",
-          "id": "ci/buildbuddy/main-fills-the-linux-cache",
-          "digest": "4bb3a1891d0430920a6c32e8a47536427eb8ee790359157bd1c07e2593494181"
-        },
-        {
-          "role": "child",
-          "id": "ci/buildbuddy/main-reports",
-          "digest": "82ef544c1c0ab8d3bb7de9c6738f44015f1601e1da2330b7308be10223e3346c"
-        },
-        {
-          "role": "child",
-          "id": "ci/buildbuddy/pull-request-never-writes",
-          "digest": "0e6f81dac60466ddfc715bb4032f41746b2dcb4bc5d3d97810620232f86b0416"
-        },
-        {
-          "role": "child",
-          "id": "ci/buildbuddy/release-reports",
-          "digest": "74ddb386118840d2a7097fa2e34375c60b421e5258f3ea786e3c48d54f477828"
-        },
-        {
-          "role": "child",
-          "id": "ci/buildbuddy/report-names-the-build",
-          "digest": "ed384f2c202bf2effc91ccf946a1502f7805d7ce4bef5739d2210628a64139f4"
-        },
-        {
-          "role": "child",
-          "id": "ci/buildbuddy/report-never-fails",
-          "digest": "931526d73013bd7da7b78e755761a9606c942656506686a1d7d0c42d5a1719b1"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }
