@@ -2,10 +2,25 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "23d554677e26daffc34cf042f2c83536",
+      "fingerprint": "a58160d7fafe1ccf547a49a5011776e1",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "child",
+          "id": "app-resend/delivery/a-connection-cut-while-an-answer-is-prepared-waits-for-the-next-event",
+          "digest": "6a7d3ac169e31caed056597ff68fb8a4ae8d9b2d5b6eee9652af7a55ab70f524"
+        },
+        {
+          "role": "child",
+          "id": "app-resend/delivery/an-answer-the-mac-never-got-is-sent-again-and-done-once",
+          "digest": "77505ffece66b704409773eb17af44f1684497a393f97513f56956a725e96090"
+        },
+        {
+          "role": "child",
+          "id": "app-resend/delivery/an-answer-this-device-cannot-keep-says-why-and-leaves-the-text-on-the-card",
+          "digest": "2b6cc150d052298c9a6bb3e30496ea34923b8a53665d2483f3c38c76170a7781"
+        },
         {
           "role": "child",
           "id": "app-resend/delivery/kept-notice",
@@ -32,11 +47,26 @@
           "digest": "46e0c5a7acfad62213f2a70c9488ad3b472813c547c848830306c64657ff90eb"
         },
         {
+          "role": "child",
+          "id": "app-resend/delivery/the-mac-s-log-says-why-an-app-could-not-deliver-an-answer",
+          "digest": "4a467768619790a7c8e8dfd8385405b15c52c2f85bb036cb53b24ec95cf0b3b8"
+        },
+        {
+          "role": "child",
+          "id": "app-resend/delivery/the-text-of-an-answer-to-a-card-that-is-no-longer-open-is-not-lost",
+          "digest": "677bd2a4a234ced211ba76779c16c72a2ff38f36b62f014fe717a45fc85db20b"
+        },
+        {
           "role": "parent",
           "id": "rule",
           "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
         }
       ]
+    },
+    {
+      "fingerprint": "23d554677e26daffc34cf042f2c83536",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
