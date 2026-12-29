@@ -1,3 +1,4 @@
+// implements: fake-hosts/contract
 // implements: session-recovery
 // implements: outside-world
 //! A model of the Claude host: the Agent SDK host and the native Claude behind it, played in the

@@ -1,3 +1,4 @@
+// implements: fake-hosts/real-hosts/no-case-of-the-removed-tests-is-lost
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, watch, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

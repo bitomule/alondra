@@ -1,3 +1,4 @@
+// implements: fake-hosts/contract
 // implements: node-environment/codex-permissions
 //! A model of the Codex host: the persistent host with its Codex session (`agent-host/
 //! codex-session.ts`) and the repository's fake native app-server behind it (`fake_codex_native`),

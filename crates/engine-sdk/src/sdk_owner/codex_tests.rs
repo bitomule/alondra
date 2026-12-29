@@ -1,3 +1,4 @@
+// implements: fake-hosts/real-hosts/no-case-of-the-removed-tests-is-lost
 // implements: host-state
 //! The owner's tests with Codex nodes, on the Codex host model.
 use alondra_engine_live::node_reports::ReportsOf as _;

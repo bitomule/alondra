@@ -1,3 +1,4 @@
+# implements: fake-hosts/real-hosts/no-case-of-the-removed-tests-is-lost
 # implements: ci
 //crates/engine-sdk:engine_sdk_host_test	sdk_owner::codex_tests::a_codex_app_server_survives_owner_and_log_reader_loss_and_adopts_without_reoffering	//crates/engine-sdk:engine_sdk_codex_test	sdk_owner::codex_tests::a_codex_app_server_survives_owner_and_log_reader_loss_and_adopts_without_reoffering
 //crates/engine-sdk:engine_sdk_host_test	sdk_owner::codex_tests::an_archived_codex_receipt_reconciles_after_a_successor_that_only_attached	//crates/engine-sdk:engine_sdk_codex_test	sdk_owner::codex_tests::an_archived_codex_receipt_reconciles_after_a_successor_that_only_attached

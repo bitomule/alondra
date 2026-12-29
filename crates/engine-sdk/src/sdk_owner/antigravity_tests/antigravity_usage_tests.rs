@@ -1,3 +1,4 @@
+// implements: fake-hosts/real-hosts/no-case-of-the-removed-tests-is-lost
 use super::*;
 
 /// The turn a node ends on a Google account marks the account, so the next poll of the Mac's

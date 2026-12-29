@@ -1,3 +1,4 @@
+// implements: fake-hosts/real-hosts/no-case-of-the-removed-tests-is-lost
 // implements: node-veto/refusals
 //! The vertical slice through the real owner: the daemon's store, commands and `own`, the pinned
 //! Node host with the official SDK, and a fake native Claude that answers each prompt with a

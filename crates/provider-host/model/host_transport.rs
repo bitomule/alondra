@@ -1,3 +1,4 @@
+// implements: fake-hosts/contract
 // implements: session-recovery
 //! The daemon↔host transport every host model speaks, as the persistent host speaks it: the hello
 //! and challenge, the daemon's proof and the host's, the journal of events the daemon has not

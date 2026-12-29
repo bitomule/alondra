@@ -1,3 +1,4 @@
+// implements: fake-hosts/real-hosts/no-case-of-the-removed-tests-is-lost
 // implements: task-flow
 //! The SDK owner's journeys that go through alondrad: an answer delivered to the node, a
 //! button pressed in a client, the context a view shows.

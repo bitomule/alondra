@@ -1,3 +1,4 @@
+// implements: fake-hosts/contract/an-orchestrator-batch-is-recorded-by-the-real-store
 //! A batch's confirmed domain mutations reference the semantic receipts written by that same
 //! transaction. Admission of a tool or loss of its reply is never substituted for this proof.
 pub use alondra_engine_ports::journal::batch::{is_unconfirmed, refused_before_any_effect, TOOL_REFUSALS, BatchCommand, BatchEffectRef, BatchReceiptRef, BatchReport};

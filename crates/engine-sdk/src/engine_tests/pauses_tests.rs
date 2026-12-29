@@ -1,3 +1,4 @@
+// implements: fake-hosts/real-hosts/no-case-of-the-removed-tests-is-lost
 // implements: task-slot
 //! The pauses' tests (`engine-admission`'s `pauses`) that run nodes through the SDK.
 use alondra_engine_kernel_api::sdk_backend::SdkOf as _;

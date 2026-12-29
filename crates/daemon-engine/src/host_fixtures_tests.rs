@@ -1,3 +1,4 @@
+// implements: fake-hosts/real-hosts/no-case-of-the-removed-tests-is-lost
 // implements: session-recovery
 use crate::host_fixtures::*;
 

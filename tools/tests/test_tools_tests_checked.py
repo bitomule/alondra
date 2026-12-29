@@ -97,14 +97,19 @@ def sources_of(target):
     return [path_of(label) for label in sorted(owned) if path_of(label).suffix in SOURCES]
 
 
-def runs_in(target, name):
+def holders(target, name):
     wanted = test_name(name)
     spelled = [wanted, wanted.replace(" ", "_")]
+    found = []
     for source in sources_of(target):
         text = source.read_text()
         if any(f"fn {spelling}(" in text or f"'{spelling}'" in text or f"console.log('{spelling}')" in text for spelling in spelled):
-            return True
-    return False
+            found.append(source)
+    return found
+
+
+def says_it_implements(source, rule):
+    return re.search(rf"^(?://|#) implements: {re.escape(rule)}$", source.read_text(), re.MULTILINE) is not None
 
 
 def rust_sources():
@@ -223,9 +228,19 @@ class NoCaseLost(unittest.TestCase):
                 problems.append(f"{mapping}: {old_target} is not one of the removed targets")
             if new_target not in tests:
                 problems.append(f"{mapping}: {new_target} is not a test of the repository")
-            if not runs_in(new_target, new_name):
+            if not holders(new_target, new_name):
                 problems.append(f"{mapping}: {new_name!r} is not in the sources of {new_target}")
         self.assertEqual(problems, [])
+
+    # spec: fake-hosts/real-hosts/no-case-of-the-removed-tests-is-lost [unit]
+    def test_every_file_read_for_a_case_says_so_and_a_change_to_it_ends_the_recorded_pass(self):
+        read = set(MAPPINGS.glob("*.tsv")) | {ROOT / "tools/tests/removed_cases.tsv"}
+        for _, _, _, target, name in rows():
+            read.update(holders(target, name))
+            if target in SCRIPT_TESTS:
+                read.add(ROOT / SCRIPT_TESTS[target])
+        unmarked = sorted(str(source.relative_to(ROOT)) for source in read if not says_it_implements(source, "fake-hosts/real-hosts/no-case-of-the-removed-tests-is-lost"))
+        self.assertEqual(unmarked, [])
 
     # spec: fake-hosts/real-hosts/the-tests-on-real-hosts-do-not-come-back [unit]
     def test_the_removed_targets_are_no_test_of_the_repository(self):
@@ -246,8 +261,8 @@ class NoCaseLost(unittest.TestCase):
         self.assertEqual(listed, sorted(ran))
 
     def test_a_case_found_only_outside_the_sources_of_its_target_is_not_found(self):
-        self.assertFalse(runs_in("//agent-host:persistent_main_test", "sdk_owner::tests::stopping_the_owners_leaves_no_process_of_their_hosts"))
-        self.assertFalse(runs_in("//crates/engine-sdk:engine_sdk_codex_test", "no_such_case_in_any_source"))
+        self.assertFalse(holders("//agent-host:persistent_main_test", "sdk_owner::tests::stopping_the_owners_leaves_no_process_of_their_hosts"))
+        self.assertFalse(holders("//crates/engine-sdk:engine_sdk_codex_test", "no_such_case_in_any_source"))
 
 
 if __name__ == "__main__":

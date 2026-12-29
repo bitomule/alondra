@@ -1,3 +1,4 @@
+// implements: fake-hosts/contract
 // implements: session-recovery
 //! The orchestrator's host and its native Claude, played in the test's own process as the
 //! repository's fake orchestrator Claude (`agent-host/orchestrator-fake-claude.py`) plays them behind

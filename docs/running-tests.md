@@ -1,4 +1,5 @@
 # Running the tests
+<!-- implements: fake-hosts/real-hosts/the-sandbox-journeys-are-tools -->
 
 Tests run **only through Bazel**, never `cargo test`, `swift test` or `xcodebuild`. Bazel pins its
 own toolchains; install it with `bazelisk` (see

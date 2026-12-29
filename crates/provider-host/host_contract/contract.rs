@@ -1,3 +1,4 @@
+// implements: fake-hosts/contract
 // implements: session-recovery
 //! The host contract: the journaled events a host sends, in order, from the moment a client
 //! attaches. The real host and its fake each run the same case and must send what the contract

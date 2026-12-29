@@ -1,3 +1,4 @@
+// implements: fake-hosts/contract
 // implements: session-recovery
 // implements: spec-summaries
 //! The repository's fake native Codex app-server (`agent-host/fake-codex.py`), played in the test's
