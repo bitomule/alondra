@@ -11,7 +11,7 @@ struct TableRows: View {
     let onTap: (MarkdownBlock) -> Void
 
     var body: some View {
-        TableBlock(rows: rows) { block, cell in
+        TableBlock(rows: rows) { [comments, tint, purpose, onTap] block, cell in
             let comment = comments[block.anchor]
             let hint = purpose.hint(written: comment != nil)
             let label = cell
@@ -27,14 +27,14 @@ struct TableRows: View {
                     .buttonStyle(.plain)
                     .accessibilityHint(hint)
             }
-        } below: { block in
+        } below: { [comments, tint, onTap] block in
             if let comment = comments[block.anchor] {
-                bubble(comment)
+                CommentBubble(comment: comment, tint: tint)
                     .padding(.vertical, 4)
                     .gridCellUnsizedAxes(.horizontal)
                     .onTapGesture { onTap(block) }
             }
-        } card: { block, card in
+        } card: { [comments, tint, purpose, onTap] block, card in
             let comment = comments[block.anchor]
             Button { onTap(block) } label: {
                 VStack(alignment: .leading, spacing: 6) {
@@ -45,7 +45,7 @@ struct TableRows: View {
                             }
                         }
                     if let comment {
-                        bubble(comment)
+                        CommentBubble(comment: comment, tint: tint)
                     }
                 }
                 .contentShape(.rect(cornerRadius: 12))
@@ -55,8 +55,13 @@ struct TableRows: View {
         }
         .foregroundStyle(Palette.ink)
     }
+}
 
-    private func bubble(_ comment: String) -> some View {
+private struct CommentBubble: View {
+    let comment: String
+    let tint: Color
+
+    var body: some View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: "text.bubble.fill")
                 .foregroundStyle(tint)

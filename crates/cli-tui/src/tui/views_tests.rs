@@ -1458,7 +1458,7 @@ fn an_answer_that_did_not_arrive_goes_again_when_the_daemon_answers_not_before()
 
 /// What the fake daemon answers when its card is read.
 #[derive(Clone, Copy)]
-enum CardRead {
+pub(super) enum CardRead {
     Served,
     Refused(u16, &'static str),
 }
@@ -1466,7 +1466,7 @@ enum CardRead {
 /// A daemon whose home and card are at one version each: it answers `polls` questions about what
 /// changed and every view asked for between them, and returns the views it was asked for. A card it
 /// refuses has always changed, as in the real one.
-fn daemon_at(home: ViewDocument, card: ViewDocument, card_read: CardRead, polls: usize) -> (Client, std::thread::JoinHandle<Vec<String>>) {
+pub(super) fn daemon_at(home: ViewDocument, card: ViewDocument, card_read: CardRead, polls: usize) -> (Client, std::thread::JoinHandle<Vec<String>>) {
     use std::io::{BufRead, BufReader, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let client = crate::test_client(format!("http://{}", listener.local_addr().unwrap()));

@@ -31,12 +31,14 @@ Alondra runs the program's own updater, or Homebrew. The installers of Claude Co
 new version beside the old one, so they run at once. With npm or Homebrew, and always with
 Antigravity, the program in use is replaced: Alondra waits for the turns of that program to end and
 holds the new ones meanwhile. Those tasks say that they wait for the update, and the other programs
-go on. You can cancel while it waits. If you are using the program in a window of your own, Alondra
+go on. Until the updater starts, the row says that the update waits or is being prepared, and you can
+cancel it. If you are using the program in a window of your own, Alondra
 tells you and holds nothing.
 
 When it ends, Alondra asks the program its version and says from which to which it went, or why it
-did not. The update is recorded before it runs, so pressing twice or restarting Alondra never makes
-two.
+did not, with Retry. The update is recorded before it runs, so pressing twice or restarting Alondra
+never makes two. If Alondra or the Mac restarts, or something fails inside Alondra, it asks the program its
+version and closes the update with what it answers.
 
 ## The automatic mode
 <!-- section: program-updates.automatic-overview explains: program-updates.automatic -->
@@ -63,6 +65,8 @@ to fail is marked in the catalog, and the mark reaches your Mac without updating
 <!-- section: settings-screen.programs-overview explains: settings-screen.programs -->
 
 Each installed program has its version, what is available, its button and how the last update ended.
+It is in one state at a time, told only in its row. The row changes as soon as you press, and
+"Updating…" shows only while the updater runs. There is no percentage, because the updaters give none.
 From an iPhone you choose the Mac and the program; the iPhone never sends a command or a version.
 
 ## Raising the Agent SDK

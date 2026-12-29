@@ -41,9 +41,14 @@ public struct MarkdownBlock: Identifiable, Hashable, Sendable {
     public let id: Int
     public let kind: Kind
     public let depth: Int
-    public let content: AttributedString
+    public internal(set) var content: AttributedString
     public let plainText: String
     public let anchor: String
+    /// What a huge text is drawn in, one after another; empty for a text drawn at once.
+    var pieces: [AttributedString] = []
+    /// Which of the pieces `content` is, and whether another one follows it.
+    public internal(set) var piece = 0
+    public internal(set) var continues = false
 
     public static func inline(_ source: String) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace, failurePolicy: .returnPartiallyParsedIfPossible)
@@ -75,6 +80,27 @@ public struct MarkdownBlock: Identifiable, Hashable, Sendable {
         return nil
     }
 
+    var isProse: Bool {
+        switch kind {
+        case .heading, .paragraph, .listItem, .quote: true
+        case .code, .tableRow, .rule, .image: false
+        }
+    }
+
+    /// The parts this block is drawn in. Each keeps the whole block's text and anchor, so writing
+    /// about any of them writes about the block.
+    var parts: [MarkdownBlock] {
+        guard pieces.count > 1 else { return [self] }
+        return pieces.enumerated().map { index, content in
+            var part = self
+            part.content = content
+            part.pieces = []
+            part.piece = index
+            part.continues = index < pieces.count - 1
+            return part
+        }
+    }
+
     static func name(of kind: Kind) -> String {
         switch kind {
         case .heading: "heading"
@@ -93,10 +119,15 @@ public enum MarkdownSegment: Identifiable, Hashable, Sendable {
     case block(MarkdownBlock)
     case table([MarkdownBlock])
 
-    public var id: Int {
+    public struct ID: Hashable, Sendable {
+        let block: Int
+        let piece: Int
+    }
+
+    public var id: ID {
         switch self {
-        case .block(let block): block.id
-        case .table(let rows): rows.first?.id ?? -1
+        case .block(let block): ID(block: block.id, piece: block.piece)
+        case .table(let rows): ID(block: rows.first?.id ?? -1, piece: 0)
         }
     }
 }
@@ -128,17 +159,21 @@ public enum MarkdownParser {
 
     public static func segments(_ blocks: some Sequence<MarkdownBlock>) -> [MarkdownSegment] {
         var segments: [MarkdownSegment] = []
+        var table: [MarkdownBlock] = []
         for block in blocks {
-            guard let row = block.tableRow else {
-                segments.append(.block(block))
+            if let row = block.tableRow, !row.isHeader, !table.isEmpty {
+                table.append(block)
                 continue
             }
-            if !row.isHeader, case .table(let rows) = segments.last {
-                segments[segments.count - 1] = .table(rows + [block])
+            if !table.isEmpty { segments.append(.table(table)) }
+            table = []
+            if block.tableRow == nil {
+                segments += block.parts.map(MarkdownSegment.block)
             } else {
-                segments.append(.table([block]))
+                table = [block]
             }
         }
+        if !table.isEmpty { segments.append(.table(table)) }
         return segments
     }
 
@@ -251,7 +286,9 @@ public enum MarkdownParser {
             let base = "\(MarkdownBlock.name(of: kind)):\(MarkdownParser.hash(plainText))"
             let occurrence = occurrences[base, default: 0]
             occurrences[base] = occurrence + 1
-            blocks.append(MarkdownBlock(id: blocks.count, kind: kind, depth: depth, content: content, plainText: plainText, anchor: "\(base):\(occurrence)"))
+            var block = MarkdownBlock(id: blocks.count, kind: kind, depth: depth, content: content, plainText: plainText, anchor: "\(base):\(occurrence)")
+            if block.isProse { block.pieces = TextPieces.cut(content) }
+            blocks.append(block)
         }
 
         mutating func add(_ content: AttributedString, intent components: [PresentationIntent.IntentType]) {
