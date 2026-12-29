@@ -32,6 +32,10 @@ impl RuntimeApi for Api {
         runtime.metrics_inputs(now)
     }
 
+    fn metrics_shown(&self, runtime: &dyn Runtime, now: Millis) -> anyhow::Result<MetricsInputs> {
+        runtime.metrics_shown(now)
+    }
+
     fn execute_bearer_answered(
         &self,
         runtime: &dyn Runtime,

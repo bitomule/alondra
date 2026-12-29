@@ -2,16 +2,16 @@ use super::*;
 use std::sync::atomic::AtomicU64;
 use alondra_view_model::action_id::{ActionId, Verb};
 
-struct Fixture {
-    service: Service,
-    domain: Arc<dyn alondra_engine_ports::Runtime>,
+pub(super) struct Fixture {
+    pub(super) service: Service,
+    pub(super) domain: Arc<dyn alondra_engine_ports::Runtime>,
     phone: SecretKey,
     clock: Arc<AtomicU64>,
     home: crate::test_support::Directory,
 }
 
 impl Fixture {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let (home, mut service, phone) = push_fixture();
         activate_push(&service);
         let domain = Arc::new(crate::engine_tests::open(&home).unwrap());
@@ -22,13 +22,17 @@ impl Fixture {
         Self { home, service, domain, phone, clock }
     }
 
-    fn work(&self, id: &str, method: &str, path: &str, body: Option<Value>) -> Envelope {
+    pub(super) fn work(&self, id: &str, method: &str, path: &str, body: Option<Value>) -> Envelope {
         let mut value = json!({"method":method,"path":path});
         if let Some(body) = body { value["body"] = body; }
+        self.sealed(id, &serde_json::to_vec(&value).unwrap())
+    }
+
+    pub(super) fn sealed(&self, id: &str, content: &[u8]) -> Envelope {
         Envelope::seal_random(EnvelopeContext {
             route:"mac-1", sender:"phone-1", recipient:"mac-1", request_id:id, kind:"request",
             expires_at_ms:self.clock.load(Ordering::Relaxed)+60_000,
-        }, &serde_json::to_vec(&value).unwrap(), &SigningKey::from_slice(&[33u8;32]).unwrap(),
+        }, content, &SigningKey::from_slice(&[33u8;32]).unwrap(),
         &self.service.agreement.public_key()).unwrap()
     }
 
@@ -46,14 +50,14 @@ impl Fixture {
             digest.iter().map(|b| format!("{b:02x}")).collect::<String>(), self.domain.state().data_epoch.0)
     }
 
-    fn opened(&self, bytes: &[u8]) -> Value {
+    pub(super) fn opened(&self, bytes: &[u8]) -> Value {
         let response: Envelope = serde_json::from_slice(bytes).unwrap();
         let body = response.open(self.service.signing.verifying_key(), &self.phone,
             "mac-1","phone-1","mac-1",self.clock.load(Ordering::Relaxed)).unwrap();
         serde_json::from_slice(&body).unwrap()
     }
 
-    async fn direct(&self, envelope: Envelope) -> Vec<u8> {
+    pub(super) async fn direct(&self, envelope: Envelope) -> Vec<u8> {
         let (bytes, lease) = self.service.handle_direct(envelope).await.unwrap();
         drop(lease);
         bytes
@@ -170,7 +174,7 @@ async fn a_lookup_while_the_action_waits_for_another_says_it_is_in_progress_and_
     let f = Fixture::new();
     let original = f.action();
     let lookup = operation_results::lookup(&f.path(&original)).unwrap();
-    let another = f.service.lane.clone().lock_owned().await;
+    let another = f.service.turns.take(turns::Subject::Action("limit".into())).await;
     let mut waiting = std::pin::pin!(f.service.handle_direct(original.clone()));
     let held = std::future::poll_fn(|cx| std::task::Poll::Ready(waiting.as_mut().poll(cx).is_pending())).await;
     assert!(held, "the answer waits for the other action");
@@ -414,7 +418,7 @@ async fn preupgrade_unclassified_reads_do_not_block_an_old_client_until_explicit
 }
 
 impl Fixture {
-    async fn generation(&self) -> u64 {
+    pub(super) async fn generation(&self) -> u64 {
         let epoch = self.domain.state().data_epoch.0.clone();
         let descriptor = self.opened(&self.direct(
             self.work("journal-descriptor", "GET", &format!("/operation-journal?data_epoch={epoch}"), None)).await);
@@ -422,7 +426,7 @@ impl Fixture {
     }
 
     /// A journaled action setting the node limit to `limit`, as operation `sequence`.
-    fn operation(&self, generation: u64, sequence: u64, limit: &str) -> (String, Envelope) {
+    pub(super) fn operation(&self, generation: u64, sequence: u64, limit: &str) -> (String, Envelope) {
         let state = self.domain.state();
         let id = format!("op_{}_{generation}_{sequence}_5f0c2d9e-8d0b-4c71-9b0e-2b6f5d8f1a1{sequence}",
             alondra_core::operation_id::epoch_tag(&state.data_epoch.0));
@@ -434,7 +438,7 @@ impl Fixture {
     }
 
     /// Holds the envelope whose receipt is about to enter `stage` until `release` is notified.
-    fn hold(&mut self, stage: ReceiptWrite, id: &str) -> (Arc<tokio::sync::Notify>, Arc<tokio::sync::Notify>) {
+    pub(super) fn hold(&mut self, stage: ReceiptWrite, id: &str) -> (Arc<tokio::sync::Notify>, Arc<tokio::sync::Notify>) {
         let (entered, release) = (Arc::new(tokio::sync::Notify::new()), Arc::new(tokio::sync::Notify::new()));
         let (signal, gate, target) = (entered.clone(), release.clone(), id.to_owned());
         self.service.journal.before_write = Some(Arc::new(move |observed, id| {
@@ -480,7 +484,7 @@ impl Fixture {
         self.domain = domain;
     }
 
-    fn receipt(&self, id: &str) -> Option<String> {
+    pub(super) fn receipt(&self, id: &str) -> Option<String> {
         self.service.journal.db().unwrap().query_row("SELECT state FROM service_receipts WHERE request_id=?1",
             params![id], |row| row.get(0)).optional().unwrap()
     }

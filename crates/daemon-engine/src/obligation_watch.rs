@@ -196,7 +196,7 @@ impl GateWorld<'_> {
         let Ok(lifecycle) = self.state.lifecycle_of(task) else { return false };
         let Some(execution) = lifecycle.execution() else { return false };
         let inputs: Vec<String> = lifecycle.pending_inputs().iter().map(|input| input.as_str().to_owned()).collect();
-        self.domain.live_read().any_input_offered(task, execution.generation(), &inputs).unwrap_or_else(|error| {
+        self.domain.own_read().any_input_offered(task, execution.generation(), &inputs).unwrap_or_else(|error| {
             log!("{task} has a message the gate keeps back and Alondra could not read whether its host has it: {error:#}");
             false
         })

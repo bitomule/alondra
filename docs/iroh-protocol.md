@@ -19,6 +19,8 @@ What a client (the CLI and the apps) speaks to `alondrad`'s iroh endpoint. The d
   endpoints. A phone with an account binds its own endpoint the same way. The body is
   `{"iroh_node_id", "proof"}`, where `proof` is the endpoint key's Ed25519 signature over
   `alondra-iroh-node-v1\0` followed by the device ID: only the holder of the key can make it.
+  The Mac keeps the relay's address in `iroh-relay.json` and uses it at its next start, before the
+  bootstrap answers; a bootstrap that names another one replaces it.
 - **A device without an account** (a terminal paired directly) cannot bind its endpoint itself.
   The Mac does it for the device: once the device's hello succeeds, the Mac sends
   `PUT /v1/devices/{device_id}/iroh-node` with `{"iroh_node_id", "hello_signature"}`, signed as the

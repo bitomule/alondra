@@ -99,7 +99,7 @@ pub(crate) async fn local(
     let work = state.client().api.runtime.work(&*domain, lane).clone();
     let runtime = tokio::runtime::Handle::current();
     let (action_id, client, started) = (request.action_id.clone(), request.client.clone(), clock::instant());
-    match work.run(move || runtime.block_on(async move {
+    match work.run(move || runtime.block_on(alondra_foundation::runtime_mutex::user_first(async move {
         let client_routes = state.client();
         let response = super::action_results::execute_recorded(&*domain, &client_routes, &home, &device, &body, request, || {
             crate::domain_bootstrap::signed_device(&home, &signed)
@@ -107,7 +107,7 @@ pub(crate) async fn local(
                 .ok_or_else(|| anyhow::anyhow!("device approval was revoked"))
         }).await;
         logged(&action_id, &client, started, response).await
-    })).await {
+    }))).await {
         Ok(response) => response,
         Err(error) => {
             log!("local action worker failed: {error}");
@@ -132,6 +132,15 @@ async fn logged(action_id: &str, client: &str, started: clock::Instant, response
 /// ended and how long it took.
 pub(crate) fn log_result(action_id: &str, client: &str, status: u16, body: &Value, elapsed: std::time::Duration) {
     log!("{}", result_line(action_id, client, status, body, elapsed));
+    if let Some(slow) = slow_line(action_id, elapsed, alondra_foundation::runtime_mutex::user_waited().unwrap_or_default()) { log!("{slow}"); }
+}
+
+/// What an action that took a second or more waited for, and who had it.
+fn slow_line(action_id: &str, elapsed: std::time::Duration, waited: alondra_foundation::runtime_mutex::Waited) -> Option<String> {
+    if elapsed < std::time::Duration::from_secs(1) { return None; }
+    let verb = ActionId::parse(action_id).map_or("unknown_action", |action| action.verb.as_str());
+    let behind = waited.behind.map_or_else(|| "nobody".to_owned(), ToString::to_string);
+    Some(format!("slow action: {verb} total_ms={} locks_ms={} behind={behind}", elapsed.as_millis(), waited.total.as_millis()))
 }
 
 fn result_line(action_id: &str, client: &str, status: u16, body: &Value, elapsed: std::time::Duration) -> String {
@@ -2502,7 +2511,7 @@ fn head_prefix(head: &str) -> &str {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use alondra_domain_rules::Apply as _;
     use crate::engine_tests::Kernel as _;
     use alondra_engine_admission::AdmissionOf as _;
@@ -2531,6 +2540,19 @@ mod tests {
             "action result: account_add from mac → applied (done), HTTP 200, in 12034 ms");
         assert_eq!(result_line("nonsense", "curl", 422, &json!({"code": "invalid_input"}), took),
             "action result: unknown_action from other → error (invalid_input), HTTP 422, in 12034 ms");
+    }
+
+    #[test]
+    fn an_action_of_a_second_or_more_logs_what_it_waited_for() {
+        use std::time::Duration;
+        let add = ActionId::new(Verb::AccountAdd, "claude", 3, None).unwrap().to_string();
+        let behind = std::panic::Location::caller();
+        let waited = alondra_foundation::runtime_mutex::Waited { total: Duration::from_millis(900), behind: Some(behind), ..Default::default() };
+        assert_eq!(slow_line(&add, Duration::from_millis(999), waited), None);
+        assert_eq!(slow_line(&add, Duration::from_millis(1_000), waited).unwrap(),
+            format!("slow action: account_add total_ms=1000 locks_ms=900 behind={behind}"));
+        assert_eq!(slow_line(&add, Duration::from_millis(1_000), Default::default()).unwrap(),
+            "slow action: account_add total_ms=1000 locks_ms=0 behind=nobody");
     }
 
     #[test]
@@ -2590,7 +2612,7 @@ mod tests {
         assert_eq!(draft["options"], json!({"old_option":"old_value"}));
     }
 
-    fn apply_seed_command(
+    pub(crate) fn apply_seed_command(
         domain: &dyn alondra_engine_ports::Runtime,
         actor: Actor,
         command_id: &str,
@@ -3967,7 +3989,7 @@ for line in sys.stdin:
         }
     }
 
-    fn presented_pr(domain: &dyn alondra_engine_ports::Runtime) {
+    pub(crate) fn presented_pr(domain: &dyn alondra_engine_ports::Runtime) {
         presented_pr_at(domain, "0123456789abcdef");
     }
 

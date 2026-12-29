@@ -64,6 +64,7 @@ impl Arrival {
 #[derive(Default)]
 pub(crate) struct Observed {
     route: Option<Route>,
+    taken_at: Option<clock::Instant>,
     waited_ms: AtomicU64,
     status: AtomicU16,
     reason: Mutex<Option<String>>,
@@ -83,7 +84,7 @@ tokio::task_local! {
 
 /// Runs `work` with an `Observed` the code it calls fills in, and returns it with the result.
 pub(crate) async fn observing<T>(route: Route, work: impl std::future::Future<Output = T>) -> (T, std::sync::Arc<Observed>) {
-    let observed = std::sync::Arc::new(Observed { route: Some(route), ..Observed::default() });
+    let observed = std::sync::Arc::new(Observed { route: Some(route), taken_at: Some(clock::instant()), ..Observed::default() });
     let result = OBSERVED.scope(observed.clone(), work).await;
     (result, observed)
 }
@@ -92,6 +93,15 @@ pub(crate) async fn observing<T>(route: Route, work: impl std::future::Future<Ou
 /// serial lane and for the journal's own writes.
 pub(crate) fn waited_in_journal(since: clock::Instant) {
     let _ = OBSERVED.try_with(|observed| observed.waited_ms.store(millis(clock::since(since)), Ordering::Relaxed));
+}
+
+pub(crate) fn waited_for_the_journal() -> Duration {
+    OBSERVED.try_with(|observed| Duration::from_millis(observed.waited_ms.load(Ordering::Relaxed))).unwrap_or_default()
+}
+
+/// When the request being run arrived over a network.
+pub(crate) fn taken_at() -> Option<clock::Instant> {
+    OBSERVED.try_with(|observed| observed.taken_at).ok().flatten()
 }
 
 /// The route of the request being run, for every log line it causes.

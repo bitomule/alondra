@@ -1,5 +1,6 @@
 // implements: app-resend
 // implements: phone-connection
+// implements: phone-connection/measurements
 import AlondraTransport
 import AlondraContract
 import Foundation
@@ -41,6 +42,7 @@ public struct ViewLease: Hashable, Sendable {
 /// union of active screens in that identity; changing the union cancels and replaces its poll.
 public actor FeedSession {
     private let transport: any ViewTransport
+    public nonisolated let openings: ScreenOpenings
     private let client: ViewClient
     private let lang: String
     private var capabilities: [String] = []
@@ -125,12 +127,13 @@ public actor FeedSession {
     private var recoveredGeneration: UInt64?
     private var recoveredEpoch: String?
 
-    public init(transport: any ViewTransport, client: ViewClient, lang: String,
+    public init(transport: any ViewTransport, client: ViewClient, lang: String, openings: ScreenOpenings = ScreenOpenings(),
                 retryDelay: @escaping @Sendable (Int) async throws -> Void = FeedSession.probePause,
                 restartCoalescing: Duration = .milliseconds(150),
                 now: @escaping @Sendable () -> Date = { Date() },
                 reconcileActions: (@Sendable (String, @escaping @Sendable () async -> Bool) async -> Void)? = nil) {
         self.transport = transport; self.client = client; self.lang = lang; self.retryDelay = retryDelay
+        self.openings = openings
         self.restartCoalescing = restartCoalescing
         self.now = now
         self.reconcileActions = reconcileActions
@@ -293,15 +296,18 @@ public actor FeedSession {
             let client = self.client
             let lang = self.lang
             let capabilities = load.capabilities
+            let trace = RequestTrace(now: openings.now)
             let task = Task { @concurrent [weak self] in
                 let result: Result<ViewFetch, any Error>
                 do {
                     try Task.checkCancellation()
-                    let fetched = try await transport.fetchView(key: next.request.key, client: client, lang: lang, known: next.request.known, capabilities: capabilities)
+                    let fetched = try await RequestTrace.$current.withValue(trace) {
+                        try await transport.fetchView(key: next.request.key, client: client, lang: lang, known: next.request.known, capabilities: capabilities)
+                    }
                     try Task.checkCancellation()
                     result = .success(fetched)
                 } catch { result = .failure(error) }
-                await self?.finishLoad(next.request, id: next.id, result: result)
+                await self?.finishLoad(next.request, id: next.id, result: result, trace: trace)
             }
             load.task = task
             runningLoadTasks[next.id] = task
@@ -310,8 +316,14 @@ public actor FeedSession {
         }
     }
 
-    private func finishLoad(_ request: LoadKey, id: UUID, result: Result<ViewFetch, any Error>) {
+    private func finishLoad(_ request: LoadKey, id: UUID, result: Result<ViewFetch, any Error>, trace: RequestTrace) {
+        let owned = loadOwners[request.key] == id
         completeLoad(request, id: id, result: result)
+        if owned {
+            // Learning what the Mac offers drops the first answer and asks again, so only one that was kept is content.
+            let kept = if case let .success(.document(document)) = result { documents[request.key]?.version == document.version } else { false }
+            openings.read(request.key, trace, brought: kept)
+        }
         runningLoadTasks.removeValue(forKey: id)
         runningPriorities.removeValue(forKey: id)
         admitLoads()

@@ -117,12 +117,29 @@ private final class FakeLink: IrohLink {
     private let mac: FakeIrohMac
     private let state = Mutex(State())
 
-    init(mac: FakeIrohMac, path: IrohPath) {
+    private let time: ManualTime
+
+    init(mac: FakeIrohMac, path: IrohPath, time: ManualTime) {
         self.mac = mac
+        self.time = time
         state.withLock { $0.path = path }
     }
 
+    /// Reads the answer in two goes as the real link does, each taking its own time.
     func exchange(_ request: Data, answerLimit: Int) async throws -> Data {
+        let trace = RequestTrace.current ?? RequestTrace(now: time.now)
+        let sent = trace.now()
+        let reply = try await answer(to: request)
+        return try await trace.receive(since: sent, first: {
+            time.pass(.milliseconds(50))
+            return Data(reply.prefix(1))
+        }, rest: { alreadyRead in
+            time.pass(.milliseconds(60))
+            return Data(reply.dropFirst(alreadyRead))
+        })
+    }
+
+    private func answer(to request: Data) async throws -> Data {
         guard !isClosed else { throw IrohLinkError.notSent }
         let hello = state.withLock { state in
             defer { state.helloSent = true }
@@ -181,8 +198,12 @@ private final class FakeDialer: IrohDialer {
     /// The attempts on the endpoint in use; closing it ends them.
     private let underway = Mutex<(open: Set<UUID>, most: Int)>(([], 0))
     private let dialedOn = Mutex<[Int]>([])
+    private let time: ManualTime
 
-    init(mac: FakeIrohMac) { self.mac = mac }
+    init(mac: FakeIrohMac, time: ManualTime) {
+        self.mac = mac
+        self.time = time
+    }
 
     /// The next `count` dials never answer, as the first ones on a fresh mobile network did.
     func stickFor(_ count: Int) { stuck.withLock { $0 = count } }
@@ -213,7 +234,8 @@ private final class FakeDialer: IrohDialer {
             // Uncancellable, as iroh's own dial is: only closing its endpoint ends it.
             await Task { try? await Task.sleep(for: .milliseconds(5)) }.value
         }
-        let link = FakeLink(mac: mac, path: network.withLock { $0 })
+        time.pass(.milliseconds(30))
+        let link = FakeLink(mac: mac, path: network.withLock { $0 }, time: time)
         links.withLock { $0.append(link) }
         return link
     }
@@ -224,6 +246,13 @@ private final class FakeDialer: IrohDialer {
     }
 
     func shutdown() async {}
+}
+
+/// A clock that only moves when the work under test says how long it took.
+private final class ManualTime: Sendable {
+    private let instant = Mutex(ContinuousClock.now)
+    var now: @Sendable () -> ContinuousClock.Instant { { self.instant.withLock { $0 } } }
+    func pass(_ duration: Duration) { instant.withLock { $0 = $0.advanced(by: duration) } }
 }
 
 private final class Counter: Sendable {
@@ -245,6 +274,7 @@ private struct Fixture {
     let session: DirectSession
     let events = Events()
     let prepared = Counter()
+    let time = ManualTime()
 
     let journal: EnvelopeJournal?
 
@@ -253,15 +283,19 @@ private struct Fixture {
          dialTimeout: Duration = .seconds(10), attemptTimeouts: [Duration] = [.seconds(4), .seconds(6)],
          silenceLimit: Duration = .seconds(30)) async throws {
         self.journal = journal
-        dialer = FakeDialer(mac: mac)
+        let time = time
+        dialer = FakeDialer(mac: mac, time: time)
         let macEndpoint = await mac.endpoint.endpointIDHex
         let relay = URL(string: "https://iroh.example.com")
         let prepared = prepared
         carrier = IrohCarrier(dialer: dialer, macID: "mac-1", deviceID: "phone-1", signing: mac.device,
-            address: { address ? IrohMacAddress(endpointID: macEndpoint, relay: relay) : nil },
+            address: {
+                time.pass(.milliseconds(20))
+                return address ? IrohMacAddress(endpointID: macEndpoint, relay: relay) : nil
+            },
             prepare: { _ in prepared.increment() },
             connectWait: .seconds(5), dialTimeout: dialTimeout, attemptTimeouts: attemptTimeouts,
-            lingerAfterUse: lingerAfterUse, retryDelays: retryDelays, silenceLimit: silenceLimit)
+            lingerAfterUse: lingerAfterUse, retryDelays: retryDelays, silenceLimit: silenceLimit, now: time.now)
         session = DirectSession(macID: "mac-1", deviceID: "phone-1", signing: mac.device, agreement: mac.deviceAgreement,
             macSigning: mac.macSigning.publicKey, macAgreement: mac.macAgreement.publicKey, carrier: carrier,
             journal: journal, now: { UInt64(Date().timeIntervalSince1970 * 1000) }, requestClock: .running,
@@ -639,6 +673,22 @@ struct IrohCarrierTests {
         await f.carrier.networkMoved()
         #expect(f.dialer.rebinds == 0)
         #expect(f.dialer.dials == 0)
+    }
+
+    // spec: phone-connection/measurements/a-screen-that-opens-leaves-the-time-of-each-part [unit]
+    @Test func aReadLeavesTheTimeOfEachPartAndOnlyTheOneThatWaitedHasThoseOfTheConnection() async throws {
+        let f = try await Fixture()
+        let request = try f.read()
+        func parts() async throws -> [ScreenPart: Duration] {
+            let trace = RequestTrace(now: f.time.now)
+            _ = try await RequestTrace.$current.withValue(trace) { try await f.session.liveRead(request) }
+            return trace.spans.reduce(into: [:]) { $0[$1.part, default: .zero] += $1.start.duration(to: $1.end) }
+        }
+
+        #expect(try await parts() == [.findMac: .milliseconds(20), .dial: .milliseconds(30), .hello: .milliseconds(110),
+                                      .firstByte: .milliseconds(50), .download: .milliseconds(60), .open: .zero])
+        #expect(try await parts() == [.firstByte: .milliseconds(50), .download: .milliseconds(60), .open: .zero])
+        await f.carrier.shutdown()
     }
 
     @Test func answersAreDecodedAsTheProtocolSaysOnly() throws {

@@ -16,6 +16,7 @@ use crate::auth::Auth;
 use crate::app_requests::Arrival;
 use crate::push::{in_quiet_hours, valid_push_binding};
 use alondra_e2e::{Context as EnvelopeContext, Envelope};
+use alondra_foundation::runtime_mutex::user_first;
 use anyhow::{Context, Result, anyhow, bail};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use p256::{
@@ -44,6 +45,7 @@ pub mod scenario_phone;
 use registration::{Operation as RegistrationOperation, Rejection as RegistrationRejection};
 pub(crate) mod operation_results;
 mod direct_refusal;
+mod turns;
 pub(crate) use direct_refusal::UnauthorizedCheck;
 
 // Base64 adds ~33%; 760 KiB plus encryption and envelope metadata stays below 1 MiB.
@@ -91,6 +93,40 @@ impl std::fmt::Display for ReusedRequestId {
 }
 
 impl std::error::Error for ReusedRequestId {}
+
+/// The Mac cannot take the request now though nothing is wrong with it: sent again, the same
+/// request is done once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Busy {
+    RequestsFull,
+    JournalFull,
+    JournalUnwritable,
+}
+
+impl std::fmt::Display for Busy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::RequestsFull => "as many requests as the Mac handles at a time are not finished",
+            Self::JournalFull => "as many requests as the journal queues at a time wait to be written",
+            Self::JournalUnwritable => "the journal of requests cannot be written",
+        })
+    }
+}
+
+impl std::error::Error for Busy {}
+
+impl Busy {
+    /// What SQLite could not do is no fault of the request.
+    fn if_unwritable(error: anyhow::Error) -> anyhow::Error {
+        let unwritable = matches!(error.downcast_ref(),
+            Some(rusqlite::Error::SqliteFailure(failure, _)) if failure.code != rusqlite::ErrorCode::ConstraintViolation);
+        if unwritable {
+            error.context(Self::JournalUnwritable)
+        } else {
+            error
+        }
+    }
+}
 
 /// How a device that proved an iroh hello stands on this Mac.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -354,7 +390,7 @@ pub struct Service {
     iroh_relay: tokio::sync::watch::Sender<Option<String>>,
     iroh_terminals: crate::iroh_terminals::IrohTerminals,
     /// Writers from either transport share their turn; scheduled relay reads bypass it.
-    lane: Arc<tokio::sync::Mutex<()>>,
+    turns: turns::Turns,
     push_transport: crate::push_transport::Pushes,
     #[cfg(test)]
     envelope_clock: Option<Arc<std::sync::atomic::AtomicU64>>,
@@ -737,10 +773,10 @@ impl Service {
                     let _receipt = physical_receipt;
                     let approval_home = home.clone();
                     let approval_sender = sender.clone();
-                    runtime.block_on(Self::execute_domain_request(
+                    runtime.block_on(user_first(Self::execute_domain_request(
                         domain, api, routes, home, sender, request_id, request, digest,
                         move || Self::require_approval(&auth, &approval_home, &journal, &approval_sender, &device, transport),
-                    ))
+                    )))
                 }).await??
             };
             let bytes = self.encode_response(envelope, device, &result, request)?;
@@ -903,6 +939,7 @@ impl Service {
             None => home.join("service-receipts.sqlite"),
         };
         let journal = Journal::open(journal_path)?;
+        let iroh_terminals = crate::iroh_terminals::IrohTerminals::open(home);
         Ok(Some(Self {
             relay,
             client,
@@ -923,9 +960,9 @@ impl Service {
             direct: config.direct,
             iroh: config.iroh,
             iroh_key,
-            iroh_relay: tokio::sync::watch::Sender::new(None),
-            iroh_terminals: crate::iroh_terminals::IrohTerminals::open(home),
-            lane: Arc::new(tokio::sync::Mutex::new(())),
+            iroh_relay: tokio::sync::watch::Sender::new(iroh_terminals.saved_relay()),
+            iroh_terminals,
+            turns: Default::default(),
             push_transport: Default::default(),
             #[cfg(test)]
             envelope_clock: None,
@@ -1031,11 +1068,14 @@ impl Service {
     }
 
     pub(super) fn announce_iroh_relay(&self, url: Option<String>) {
-        self.iroh_relay.send_if_modified(|current| {
+        let changed = self.iroh_relay.send_if_modified(|current| {
             let changed = *current != url;
-            *current = url;
+            *current = url.clone();
             changed
         });
+        if changed && let Err(error) = self.iroh_terminals.save_relay(url.as_deref()) {
+            log!("iroh relay not kept for the next start: {error:#}");
+        }
     }
 
     /// Whether `device_id` signed this iroh connection's hello with the key paired here, and
@@ -1266,7 +1306,7 @@ impl Service {
         } else {
             match execution {
                 ExecutionLane::Read => None,
-                ExecutionLane::Serial => Some(self.lane.clone().lock_owned().await),
+                ExecutionLane::Serial => Some(self.turns.take(turns::Subject::of(&request)).await),
             }
         };
         if crate::operation_journal::control(&request.method,&request.path,request.body.is_some()) {
@@ -1364,7 +1404,7 @@ impl Service {
                     let result = if guard.saturated {
                         json!({"status":429,"error":"changes_busy"})
                     } else {
-                        match self.dispatch(&e.sender, &request, transport).await {
+                        match user_first(self.dispatch(&e.sender, &request, transport)).await {
                             Ok(value) => value,
                             Err(error) if error.is::<ResponseTooLarge>() => {
                                 json!({"status":502,"error":"response_too_large","detail":response_size_detail(&request)})
@@ -1478,6 +1518,9 @@ impl Service {
         let refusal = |error: anyhow::Error| {
             let (code, detail, plain) = if error.is::<ReusedRequestId>() {
                 ("idempotency_conflict", None, DirectRefusal::Conflict)
+            } else if let Some(busy) = error.downcast_ref::<Busy>() {
+                log!("a request of a paired device is told the Mac is busy: {busy}");
+                ("busy", None, DirectRefusal::Rejected(busy.to_string()))
             } else {
                 let detail = format!("{error:#}");
                 ("rejected", Some(detail.clone()), DirectRefusal::Rejected(detail))
@@ -2628,15 +2671,31 @@ struct Journal {
     activity_keys: Arc<tokio::sync::Notify>,
     #[cfg(test)]
     before_write: Option<Arc<ReceiptWriteHook>>,
+    /// Every statement SQLite ends on a connection to the journal, with the instructions it ran.
+    #[cfg(test)]
+    statements: Option<Arc<Mutex<Vec<(usize, String)>>>>,
     #[cfg(test)]
     push_sql_entry: Option<Arc<dyn Fn() + Send + Sync>>,
     #[cfg(test)]
     _fixture_directory: Option<Arc<crate::test_support::Directory>>,
 }
+/// The receipts `Journal::trim_replies` bounds, and what its indexes hold: SQLite uses a partial
+/// index only for a query that repeats its condition.
+fn kept_replies(read_only: bool) -> &'static str {
+    if read_only { "state='completed' AND response IS NOT NULL AND execution_mode='read'" }
+    else { "state='completed' AND response IS NOT NULL AND execution_mode<>'read' AND journal_issuer IS NULL" }
+}
+
+fn index_replies(c: &Connection, read_only: bool) -> Result<()> {
+    let name = if read_only { "service_read_replies" } else { "service_action_replies" };
+    c.execute_batch(&format!("CREATE INDEX IF NOT EXISTS {name} ON service_receipts(sender) WHERE {}", kept_replies(read_only)))?;
+    Ok(())
+}
+
 impl Journal {
     fn reserve_receipt(&self, reservation: Arc<WorkGuard>) -> Result<Arc<ReceiptAdmission>> {
         let permit = self.receipt_admissions.clone().try_acquire_owned()
-            .context("receipt journal lifecycle admission full before acknowledgement")?;
+            .map_err(|_| Busy::RequestsFull)?;
         Ok(Arc::new(ReceiptAdmission { _permit: permit, reservation }))
     }
 
@@ -2650,7 +2709,7 @@ impl Journal {
         alondra_core::clock::spawn_blocking(move || {
             let (_physical, _receipt) = (physical, receipt);
             operation(&journal)
-        }).await?
+        }).await?.map_err(Busy::if_unwritable)
     }
 
     async fn executing_admitted(
@@ -2684,13 +2743,13 @@ impl Journal {
         operation: impl FnOnce(&Journal) -> Result<T> + Send + 'static,
     ) -> Result<T> {
         let admission = self.accept_admissions.clone().try_acquire_owned()
-            .context("receipt journal admission full before acknowledgement")?;
+            .map_err(|_| Busy::JournalFull)?;
         let physical = self.accept_jobs.clone().acquire_owned().await?;
         let journal = self.clone();
         alondra_core::clock::spawn_blocking(move || {
             let (_admission, _physical, _reservation) = (admission, physical, reservation);
             operation(&journal)
-        }).await?
+        }).await?.map_err(Busy::if_unwritable)
     }
 
     async fn accept_admitted(
@@ -2781,6 +2840,7 @@ impl Journal {
         }
         migration.commit()?;
         crate::operation_journal::initialize(&path,&mut c,crate::operation_journal::Backend::Encrypted)?;
+        for read_only in [true, false] { index_replies(&c, read_only)?; }
         Ok(Self { path,
             receipt_admissions: Arc::new(tokio::sync::Semaphore::new(MAX_JOURNAL_RECEIPTS)),
             accept_admissions: Arc::new(tokio::sync::Semaphore::new(MAX_JOURNAL_ACCEPTS)),
@@ -2788,6 +2848,8 @@ impl Journal {
             activity_keys: Arc::default(),
             #[cfg(test)]
             before_write: None,
+            #[cfg(test)]
+            statements: None,
             #[cfg(test)]
             push_sql_entry: None,
             #[cfg(test)]
@@ -2807,7 +2869,30 @@ impl Journal {
     fn db(&self) -> Result<Connection> {
         let c = Self::connect(&self.path)?;
         c.pragma_update(None, "synchronous", "FULL")?;
+        #[cfg(test)]
+        if let Some(statements) = &self.statements { Self::keep_statements(&c, statements); }
         Ok(c)
+    }
+    #[cfg(test)]
+    fn keep_statements(c: &Connection, statements: &Arc<Mutex<Vec<(usize, String)>>>) {
+        use rusqlite::ffi;
+        use std::ffi::{CStr, c_int, c_uint, c_void};
+        unsafe extern "C" fn ended(_: c_uint, statements: *mut c_void, statement: *mut c_void, _: *mut c_void) -> c_int {
+            // SAFETY: SQLite gives the statement that ends, and the list is the one `Journal::statements`
+            // keeps for as long as its connections.
+            let (statements, steps, sql) = unsafe {
+                (&*statements.cast::<Mutex<Vec<(usize, String)>>>(),
+                    ffi::sqlite3_stmt_status(statement.cast(), ffi::SQLITE_STMTSTATUS_VM_STEP, 0),
+                    CStr::from_ptr(ffi::sqlite3_sql(statement.cast())))
+            };
+            statements.lock().unwrap().push((usize::try_from(steps).unwrap(), sql.to_string_lossy().into_owned()));
+            0
+        }
+        // SAFETY: `c` is open, and `statements` outlives it.
+        let kept = unsafe {
+            ffi::sqlite3_trace_v2(c.handle(), ffi::SQLITE_TRACE_PROFILE, Some(ended), Arc::as_ptr(statements).cast_mut().cast())
+        };
+        assert_eq!(kept, ffi::SQLITE_OK);
     }
     fn enrollments(&self) -> Result<Vec<(String, String)>> {
         let c = self.db()?;
@@ -3214,9 +3299,9 @@ impl Journal {
     }
     fn trim_replies(&self,tx:&rusqlite::Transaction<'_>,sender:&str)->Result<()> {
         for read_only in [true,false] {
-            let predicate = if read_only { "execution_mode='read'" } else { "execution_mode<>'read' AND journal_issuer IS NULL" };
+            let kept = kept_replies(read_only);
             let rows:Vec<(String,i64)> = {
-                let mut statement = tx.prepare(&format!("SELECT request_id,length(response) FROM service_receipts WHERE sender=?1 AND state='completed' AND response IS NOT NULL AND {predicate} ORDER BY rowid DESC"))?;
+                let mut statement = tx.prepare(&format!("SELECT request_id,length(response) FROM service_receipts WHERE sender=?1 AND {kept} ORDER BY rowid DESC"))?;
                 statement.query_map(params![sender],|row|Ok((row.get(0)?,row.get(1)?)))?.collect::<rusqlite::Result<_>>()?
             };
             let mut bytes=0usize;
@@ -3244,6 +3329,7 @@ pub(crate) mod tests {
     mod push_commit_tests;
     mod registration_tests;
     mod operation_result_tests;
+    mod serving_tests;
     mod approval_lease_deadlock_tests;
     mod iroh_tests;
     mod poison_tests;
@@ -5603,7 +5689,7 @@ agreement_key = "{}"
             iroh_key: iroh::SecretKey::from_bytes(&[8u8; 32]),
             iroh_relay: tokio::sync::watch::Sender::new(None),
             iroh_terminals: crate::iroh_terminals::IrohTerminals::empty(),
-            lane: Arc::new(tokio::sync::Mutex::new(())),
+            turns: Default::default(),
             push_transport: Default::default(),
             #[cfg(test)]
             envelope_clock: None,
@@ -5740,7 +5826,7 @@ agreement_key = "{}"
                     iroh_key: iroh::SecretKey::from_bytes(&[8u8; 32]),
                     iroh_relay: tokio::sync::watch::Sender::new(None),
                     iroh_terminals: crate::iroh_terminals::IrohTerminals::empty(),
-                    lane: Arc::new(tokio::sync::Mutex::new(())),
+                    turns: Default::default(),
             push_transport: Default::default(),
                     #[cfg(test)]
                     envelope_clock: None,
@@ -5876,7 +5962,7 @@ agreement_key = "{}"
             iroh_key: iroh::SecretKey::from_bytes(&[8u8; 32]),
             iroh_relay: tokio::sync::watch::Sender::new(None),
             iroh_terminals: crate::iroh_terminals::IrohTerminals::empty(),
-            lane: Arc::new(tokio::sync::Mutex::new(())),
+            turns: Default::default(),
             push_transport: Default::default(),
             #[cfg(test)]
             envelope_clock: None,
@@ -6012,7 +6098,7 @@ agreement_key = "{}"
             iroh_key: iroh::SecretKey::from_bytes(&[8u8; 32]),
             iroh_relay: tokio::sync::watch::Sender::new(None),
             iroh_terminals: crate::iroh_terminals::IrohTerminals::empty(),
-            lane: Arc::new(tokio::sync::Mutex::new(())),
+            turns: Default::default(),
             push_transport: Default::default(),
             #[cfg(test)]
             envelope_clock: None,
@@ -6056,7 +6142,7 @@ agreement_key = "{}"
             iroh_key: iroh::SecretKey::from_bytes(&[8u8; 32]),
             iroh_relay: tokio::sync::watch::Sender::new(None),
             iroh_terminals: crate::iroh_terminals::IrohTerminals::empty(),
-            lane: Arc::new(tokio::sync::Mutex::new(())),
+            turns: Default::default(),
             push_transport: Default::default(),
             #[cfg(test)]
             envelope_clock: None,
@@ -6257,7 +6343,7 @@ agreement_key = "{}"
             iroh_key: iroh::SecretKey::from_bytes(&[8u8; 32]),
             iroh_relay: tokio::sync::watch::Sender::new(None),
             iroh_terminals: crate::iroh_terminals::IrohTerminals::empty(),
-            lane: Arc::new(tokio::sync::Mutex::new(())),
+            turns: Default::default(),
             push_transport: Default::default(),
             #[cfg(test)]
             envelope_clock: None,

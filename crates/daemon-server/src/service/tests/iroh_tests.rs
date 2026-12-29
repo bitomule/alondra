@@ -810,7 +810,7 @@ async fn a_devices_proof_reaches_the_relay_only_once_it_announces_it_reads_it() 
 async fn a_read_never_waits_for_a_writer_but_a_write_does() {
     let f = Fixture::new().await;
     let (_client, connection) = f.paired(&f.phone, 61).await;
-    let writer = f.service.lane.clone().lock_owned().await;
+    let writer = f.service.turns.take(turns::Subject::Action("limit".into())).await;
 
     let read = f.phone.work(&f.service, "op-read", "GET", crate::direct::routes::PATH, None);
     let answered = tokio::time::timeout(Duration::from_secs(5), exchange(&connection, &read)).await;
@@ -838,4 +838,64 @@ fn a_relay_that_was_connected_and_is_not_any_more_is_logged_as_lost() {
     assert_eq!(relay_change(None, false, None), None);
     assert_eq!(relay_change(Some(&was_not_connected), true, None), Some(RelayChange::Connected));
     assert_eq!(relay_change(Some(&was_connected), false, Some("denied")), Some(RelayChange::Refused("denied")));
+}
+
+// spec: direct-connection/hello/the-mac-takes-requests-without-waiting-to-hear-that-its-answer-arrived [unit]
+#[tokio::test]
+async fn a_request_is_answered_though_nothing_confirms_that_the_hello_s_answer_arrived() {
+    let f = Fixture::with_limits(Limits { hello: PATIENT, unconfirmed: true, ..Limits::default() }).await;
+    let (_client, connection) = f.paired(&f.phone, 62).await;
+    let read = f.phone.work(&f.service, "first-read", "GET", crate::direct::routes::PATH, None);
+    let answered = tokio::time::timeout(Duration::from_secs(60), exchange(&connection, &read)).await
+        .expect("the Mac takes no request until the hello's answer is confirmed");
+    assert_eq!(f.phone.opened(&answered["response"])["status"], 200);
+}
+
+/// The service of a start on `f`'s home, its endpoint, and the task that keeps it on its relay.
+async fn started(f: &Fixture) -> (Arc<Service>, tokio::task::JoinHandle<()>) {
+    let service = Arc::new(Service::open(&f.home, 0, Arc::new(Auth::open(&f.home).unwrap())).unwrap().unwrap());
+    let config = IrohConfig { listen: Some(Ipv4Addr::LOCALHOST.into()), port: 0, portmapper: false, ..IrohConfig::default() };
+    let endpoint = iroh_endpoint::bind(service.iroh_key().clone(), &config).await.unwrap();
+    (service.clone(), tokio::spawn(iroh_endpoint::follow_relay(endpoint, service, config)))
+}
+
+async fn uses_relay(service: &Service, relay: Option<&str>) {
+    let expected = relay.map(|url| iroh_endpoint::relay_url(url).unwrap().to_string());
+    let used = async { while service.iroh_dial().relay != expected { tokio::task::yield_now().await; } };
+    tokio::time::timeout(Duration::from_secs(60), used).await
+        .unwrap_or_else(|_| panic!("the endpoint uses {:?} instead of {expected:?}", service.iroh_dial().relay));
+}
+
+// spec: direct-connection/restart/the-iroh-relay-of-the-last-run-is-used-until-the-relay-names-one [unit]
+#[tokio::test]
+async fn a_start_uses_the_iroh_relay_of_the_last_run_until_the_relay_names_one() {
+    // Nothing listens there, so the endpoint reaches nobody outside this Mac.
+    const ONE: &str = "http://127.0.0.1:1";
+    const TWO: &str = "http://127.0.0.1:2";
+    for named in [Some(ONE), Some(TWO), None] {
+        let f = Fixture::new().await;
+        f.service.announce_iroh_relay(Some(ONE.into()));
+        let (service, following) = started(&f).await;
+        uses_relay(&service, Some(ONE)).await;
+        service.announce_iroh_relay(named.map(str::to_owned));
+        uses_relay(&service, named).await;
+        following.abort();
+        let (next, following) = started(&f).await;
+        uses_relay(&next, named).await;
+        following.abort();
+    }
+}
+
+// spec: direct-connection/restart/a-saved-address-that-cannot-be-read-is-as-if-there-were-none [unit]
+#[tokio::test]
+async fn a_start_whose_saved_iroh_relay_is_not_an_address_uses_the_one_the_relay_names() {
+    let f = Fixture::new().await;
+    for saved in [&b"\"not an address\""[..], b"\"ftp://127.0.0.1\"", b"http://127.0.0.1:1", b"\xff\xfe", b""] {
+        std::fs::write(f.home.join("iroh-relay.json"), saved).unwrap();
+        let (service, following) = started(&f).await;
+        assert_eq!(*service.iroh_relay_announced().borrow(), None, "{saved:?}");
+        service.announce_iroh_relay(Some("http://127.0.0.1:2".into()));
+        uses_relay(&service, Some("http://127.0.0.1:2")).await;
+        following.abort();
+    }
 }

@@ -33,6 +33,9 @@ public actor Connection {
     /// The paired Mac's ID; nil for the Mac this app runs on.
     public nonisolated let macID: String?
     private var active = true
+    /// What was measured, written in order apart from the requests, and all of it before the connection ends.
+    private let measured: AsyncStream<ConnectionMeasurement>.Continuation
+    private let keepingMeasurements: Task<Void, Never>
 
     /// A Mac paired on the local network talks only directly. One paired with an account is
     /// reached over its iroh endpoint (with `irohDialer`), and directly only once Local Network
@@ -93,7 +96,7 @@ public actor Connection {
                   macID: approved.macID, intents: intents, measurements: measurements, irohEndpoint: irohEndpoint,
                   isDirectOnly: !pairedWithAccount, account: account)
         if let carrier = iroh?.carrier {
-            await follow(carrier, measurements: measurements)
+            await follow(carrier)
             // Open the live connection before the first request; the background closes it.
             await carrier.start()
         }
@@ -205,12 +208,18 @@ public actor Connection {
         }
         self.monitor = monitor
         let mac = ConnectionMeasurement.macReference(macID)
+        let (toKeep, measured) = AsyncStream<ConnectionMeasurement>.makeStream()
+        self.measured = measured
+        keepingMeasurements = Task(priority: .utility) {
+            for await measurement in toKeep { await measurements?.record(measurement) }
+        }
         let monitored = MonitoredOperations(operations, monitor: monitor, route: {
             local ? .thisMac : await (operations as? RoutedSession)?.route ?? .localNetwork
         }, record: { observation in
-            let network = ConnectionMeasurement.NetworkSnapshot(interface: NetworkReachability.shared.interfaceKind,
-                                                                radio: RadioAccess.current)
-            await measurements?.record(ConnectionMeasurement(observation, at: Date(), mac: mac, network: network))
+            measured.yield(ConnectionMeasurement(observation, at: Date(), mac: mac, network: Connection.currentNetwork))
+        })
+        let openings = ScreenOpenings(record: { opened in
+            measured.yield(ConnectionMeasurement(opened, at: Date(), mac: mac, network: Connection.currentNetwork))
         })
         api = AlondraAPIClient(serviceURL: server, deviceID: deviceID, operations: monitored)
         #if os(macOS)
@@ -221,7 +230,7 @@ public actor Connection {
         let preferred = Locale.preferredLanguages.first?.split(separator: "-").first.map(String.init) ?? "en"
         let sender = ViewActionSender(transport: api, intents: intents?.store, setAside: intents?.setAside ?? SetAsideNotice())
         viewActionSender = sender
-        viewsFeed = FeedSession(transport: api, client: client, lang: preferred == "es" ? "es" : "en",
+        viewsFeed = FeedSession(transport: api, client: client, lang: preferred == "es" ? "es" : "en", openings: openings,
             reconcileActions: { epoch, isCurrent in
                 await sender.reconcilePending(dataEpoch: epoch, isCurrent: isCurrent)
                 if await isCurrent() { await sender.resumeDeliveries(dataEpoch: epoch) }
@@ -237,9 +246,13 @@ public actor Connection {
         }
     }
 
+    private static var currentNetwork: ConnectionMeasurement.NetworkSnapshot {
+        .init(interface: NetworkReachability.shared.interfaceKind, radio: RadioAccess.current)
+    }
+
     /// The live connection's path shows as soon as iroh changes it, and how long it took to
     /// open is measured once per return to the foreground.
-    private func follow(_ carrier: IrohCarrier, measurements: ConnectionMeasurements?) async {
+    private func follow(_ carrier: IrohCarrier) async {
         let moves = NetworkReachability.shared.moves()
         movesTask = Task { [weak self] in
             for await _ in moves {
@@ -250,6 +263,7 @@ public actor Connection {
         let monitor = monitor
         let mac = ConnectionMeasurement.macReference(macID)
         let viewsFeed = viewsFeed
+        let measured = measured
         let (events, observed) = AsyncStream<IrohCarrier.Event>.makeStream()
         await carrier.observe { observed.yield($0) }
         carrierTask = Task {
@@ -273,11 +287,8 @@ public actor Connection {
             }
         }
         @Sendable func record(_ route: ConnectionRoute?, _ after: Duration, inBackground: Bool) {
-            guard let measurements else { return }
-            let network = ConnectionMeasurement.NetworkSnapshot(interface: NetworkReachability.shared.interfaceKind,
-                                                                radio: RadioAccess.current)
-            Task { await measurements.record(.connected(after: after, route: route, at: Date(), mac: mac, network: network,
-                                                        inBackground: inBackground)) }
+            measured.yield(.connected(after: after, route: route, at: Date(), mac: mac, network: Self.currentNetwork,
+                                      inBackground: inBackground))
         }
     }
 
@@ -292,6 +303,8 @@ public actor Connection {
         await viewActionSender.stop()
         await viewsFeed.stop()
         await operations.deactivate()
+        measured.finish()
+        await keepingMeasurements.value
     }
 
     public func retryViewsConnection() async {

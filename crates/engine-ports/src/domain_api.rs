@@ -67,6 +67,9 @@ pub type Authorize<'a> = &'a (dyn Fn() -> anyhow::Result<()> + Sync);
 /// The runtime's lanes of blocking work, each with its own workers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lane {
+    /// The screens of the apps: nothing else takes its turns.
+    Screen,
+    /// What the nodes read.
     Read,
     Producer,
     External,
@@ -81,6 +84,7 @@ pub trait RuntimeApi: Send + Sync {
     /// What the orchestrator's batches produced, for the orchestrator's bearer only.
     fn read_batch_outcomes(&self, runtime: &dyn Runtime, bearer: &str, run: Option<&str>, list_runs: bool, after: &str, limit: usize) -> Result<Value, DomainError>;
     fn metrics_inputs(&self, runtime: &dyn Runtime, now: Millis) -> anyhow::Result<MetricsInputs>;
+    fn metrics_shown(&self, runtime: &dyn Runtime, now: Millis) -> anyhow::Result<MetricsInputs>;
     /// Commits `envelope` as the holder of `bearer` once `check` accepts the state it commits on;
     /// true when it was committed before.
     fn execute_bearer_answered(

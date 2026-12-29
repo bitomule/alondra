@@ -1721,3 +1721,30 @@ fn a_task_of_a_program_being_updated_waits_and_the_other_programs_go_on() {
     record.save(&home.0).unwrap();
     assert_eq!(ask(&domain, "codex", now + IN_FLIGHT), Ok(()), "the held turn starts once nothing is updated");
 }
+
+// spec: app-serving/screens/a-screen-is-answered-while-other-work-goes-on [unit]
+#[test]
+fn a_screen_reads_the_gate_while_its_holder_waits_for_the_store() {
+    let (_home, domain) = world();
+    create(&domain, "one");
+    let now = alondra_core::now_millis();
+    start(&domain, "one", now);
+    let (waits, waiting) = std::sync::mpsc::channel();
+    domain.store.on_wait(move || { let _ = waits.send(()); });
+    let writing = domain.store.lock().unwrap();
+    let pausing = std::thread::spawn({
+        let domain = domain.clone();
+        move || domain.admission().pause_by_user(&*domain, "agent-one", now)
+    });
+    waiting.recv().unwrap();
+    let (shows, shown) = std::sync::mpsc::channel();
+    let screen = std::thread::spawn({
+        let domain = domain.clone();
+        move || shows.send(domain.admission().live(&*domain, now).is_some())
+    });
+    let shown = shown.recv_timeout(Duration::from_secs(60));
+    drop(writing);
+    pausing.join().unwrap().unwrap();
+    screen.join().unwrap().unwrap();
+    assert_eq!(shown, Ok(true), "the screen waits for the gate");
+}

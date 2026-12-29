@@ -105,6 +105,9 @@ mod tests {
         fn live_read(&self) -> crate::journal::ReadTransaction<'_> {
             unreachable!("no extension here reads the journal")
         }
+        fn own_read(&self) -> crate::journal::ReadTransaction<'_> {
+            unreachable!("no extension here reads the journal")
+        }
         fn store(&self) -> &alondra_foundation::runtime_mutex::RuntimeMutex<Box<dyn crate::journal::Journal>> {
             unreachable!("no extension here writes the journal")
         }
@@ -181,6 +184,9 @@ mod tests {
             unreachable!("no extension here reads batches")
         }
         fn metrics_inputs(&self, _: alondra_core::Millis) -> anyhow::Result<alondra_core::metrics::report::MetricsInputs> {
+            unreachable!("no extension here reads metrics")
+        }
+        fn metrics_shown(&self, _: alondra_core::Millis) -> anyhow::Result<alondra_core::metrics::report::MetricsInputs> {
             unreachable!("no extension here reads metrics")
         }
         fn fix_estimates(&self) -> anyhow::Result<usize> {
