@@ -4,7 +4,8 @@
     {
       "fingerprint": "8f4a9218daa17d38a67bc4380298f598",
       "verdict": "met",
-      "evidence": []
+      "evidence": [],
+      "model": "claude-sonnet-5-5"
     },
     {
       "fingerprint": "0d4c0ad1923c81afd14849c7ff6c4234",

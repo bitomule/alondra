@@ -2,15 +2,15 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "415134a10f940f72120c66f91b15ded0",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
       "fingerprint": "a1b73ff39b522e6aed090ccefe22ccde",
       "verdict": "met",
       "evidence": [],
       "model": "claude-sonnet-5-5"
+    },
+    {
+      "fingerprint": "415134a10f940f72120c66f91b15ded0",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "3c6eead4ed9b278dab00a62274debed8",
