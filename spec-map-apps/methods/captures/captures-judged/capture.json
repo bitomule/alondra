@@ -2,6 +2,20 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "f97b49616c816a75e06d93b2a112ee98",
+      "verdict": "met",
+      "evidence": [
+        "docs/captures/spec-map-apps/ios-dark-en.png dc039302550c58d59b12eb341528e8f0",
+        "docs/captures/spec-map-apps/ios-dark-es.png 43e8bf6d1c04044b6d62435ec9366014",
+        "docs/captures/spec-map-apps/ios-light-en.png e4c2c236606e4f29a5d34184d1d70c65",
+        "docs/captures/spec-map-apps/ios-light-es.png ac12cd312f51570f97bbda0c125742e9",
+        "docs/captures/spec-map-apps/mac-dark-en.png a138c533d72f68086b8e428a89a7251e",
+        "docs/captures/spec-map-apps/mac-dark-es.png 5dfce4112b2d35d364270e7a60e6e2d7",
+        "docs/captures/spec-map-apps/mac-light-en.png 7083454b7c103e7960528f95f5d50737",
+        "docs/captures/spec-map-apps/mac-light-es.png 314d16700a0c0f9184f1c66388129b3b"
+      ]
+    },
+    {
       "fingerprint": "a0ca78fe34bb57cfc70da3d9746802f8",
       "verdict": "met",
       "evidence": [
