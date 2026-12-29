@@ -2,21 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "609acea1a5c453cd2925bd4684e4652a",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "213745222149d94b6863bd17e0b77f22",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "card-reading/whole-lists/the-opened-card-lists-every-name",
-          "digest": "a83cbf1874f97fa0e3ff1797824b344da2fb719b993b4cc81c06588e6ab1554e"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }
