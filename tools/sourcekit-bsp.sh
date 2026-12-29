@@ -1,4 +1,5 @@
 #!/bin/bash
+# implements: pinned-tools
 # SourceKit-LSP starts this through .bsp/skbsp.json, so it reads the apps' Bazel flags instead of
 # building the root Package.swift with SwiftPM into a 1.9 GB .build. The server binary is built
 # once per version into a cache every worktree shares; stdout belongs to the protocol.
