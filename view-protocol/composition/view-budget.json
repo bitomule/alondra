@@ -2,26 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "784a876486da14d1494d77cccbbeda2d",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "37f2009bf3a4ba44968e62c738f4cb0c",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "view-protocol/view-budget/every-view-fits",
-          "digest": "283617e77173fc140ec8147ca00bf53b8d9135dfa16c87638c9a2dafbf37a33a"
-        },
-        {
-          "role": "child",
-          "id": "view-protocol/view-budget/reopened-by-what-it-measures",
-          "digest": "c23a38ba0772088bc81062299faa81dc9d7dc0adf6dcbd8451c3354914d1f680"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     },
     {
       "fingerprint": "7d20108797b53e23d25f8c50279b5038",
