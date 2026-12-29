@@ -78,9 +78,20 @@ def path_of(label):
     return ROOT / package / name
 
 
+def with_imports(entry):
+    found, pending = set(), [entry]
+    while pending:
+        source = pending.pop()
+        if source not in found:
+            found.add(source)
+            imported = re.findall(r"""^import (?:[^'"]* from )?['"](\./[^'"]+\.mjs)['"]""", source.read_text(), re.MULTILINE)
+            pending += [source.parent / name for name in imported]
+    return sorted(found)
+
+
 def sources_of(target):
     if target in SCRIPT_TESTS:
-        return [ROOT / SCRIPT_TESTS[target]]
+        return with_imports(ROOT / SCRIPT_TESTS[target])
     listed = [line.strip() for line in Path(os.environ["CASE_SOURCES"]).read_text().splitlines() if line.strip()]
     owned = {label for label in listed if label.startswith(f"//{package_of(target)}:")}
     return [path_of(label) for label in sorted(owned) if path_of(label).suffix in SOURCES]
