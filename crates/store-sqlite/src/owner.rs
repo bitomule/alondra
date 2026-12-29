@@ -1051,17 +1051,30 @@ impl DomainStore {
         scope: AuthorityScope,
         stage: impl FnOnce(&mut OwnerTransaction<'_>) -> std::result::Result<T, StoreError>,
     ) -> std::result::Result<(T, OwnerCommit), StoreError> {
-        let (value, mut committed) = {
-            let mut owner = OwnerTransaction::begin(&self.conn, &self.cached, &self.protected, self.rules, &self.aggregates, scope)?;
-            owner.decisions = self.decisions.clone();
-            let value = stage(&mut owner)?;
-            (value, owner.commit()?)
+        let before = self.conn.total_changes();
+        let staged = self.stage_owned(scope, stage);
+        let (value, mut committed) = match staged {
+            Ok(staged) => staged,
+            Err(error) => {
+                self.leave_out_changes_since(before);
+                return Err(error);
+            }
         };
         if !committed.draft.state.ended_journals_in_memory().is_empty() {
             Arc::make_mut(&mut committed.draft.state).release_ended_journals();
         }
         self.remember(Arc::clone(&committed.draft.state), committed.draft.version);
         Ok((value, committed))
+    }
+    fn stage_owned<T>(
+        &self,
+        scope: AuthorityScope,
+        stage: impl FnOnce(&mut OwnerTransaction<'_>) -> std::result::Result<T, StoreError>,
+    ) -> std::result::Result<(T, OwnerCommit), StoreError> {
+        let mut owner = OwnerTransaction::begin(&self.conn, &self.cached, &self.protected, self.rules, &self.aggregates, scope)?;
+        owner.decisions = self.decisions.clone();
+        let value = stage(&mut owner)?;
+        Ok((value, owner.commit()?))
     }
     /// One bounded pass of the raw evidence retention, in its own transaction.
     pub fn retain_evidence(&mut self, limit: usize) -> std::result::Result<alondra_store::EvidenceRetention, StoreError> {

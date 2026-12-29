@@ -75,7 +75,7 @@ impl std::fmt::Debug for EndedDetails {
 
 impl DomainState {
     /// Whether `task` has ended for good: done, or cancelled with nothing left to wind down.
-    fn ended_for_good(task: &Task) -> bool {
+    pub fn ended_for_good(task: &Task) -> bool {
         task.state.terminal() && !Self::winding_down(task)
     }
 

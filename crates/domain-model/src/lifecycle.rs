@@ -1441,7 +1441,8 @@ impl DomainState {
     /// back. Only for a state with a store to read them back from.
     pub fn release_ended_journals(&mut self) {
         for task in self.ended_journals_in_memory() {
-            self.lifecycle_journal.release(&task);
+            let stored = usize::try_from(self.lifecycles.0[&task].revision()).expect("a journal's length fits in memory") + 1;
+            self.lifecycle_journal.release_counted(&task, stored);
         }
     }
     /// The done or cancelled tasks whose journal records are still in memory and could be read back.
