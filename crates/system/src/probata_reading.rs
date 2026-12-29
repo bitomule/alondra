@@ -5,9 +5,9 @@ use crate::git_run::{failure, run_git};
 use crate::spec_worktree::{Commit, GitSpecWorktrees};
 use alondra_domain_model::specs::{self, engine, Files, SpecContent, SpecFiles};
 use alondra_domain_model::{ProbataFile, ProbataImpact, ReopenedCheck, ReopenedJudgment};
-use alondra_engine_ports::probata_reading::{ProbataChanges, ProbataCheck, ProbataKind, ProbataMapAsk, ProbataMapRead, ProbataOver, ProbataProblem, ProbataReading, ProbataRule, ProbataState, ProbataUnread};
+use alondra_engine_ports::probata_reading::{ProbataCheck, ProbataKind, ProbataMapAsk, ProbataMapRead, ProbataOver, ProbataProblem, ProbataReading, ProbataRule, ProbataState, ProbataUnread};
 use alondra_engine_ports::spec_worktrees::{PersonJudgment, SpecWorktrees};
-use alondra_spec_cli::changed_files::{files_of, marks, uncovered};
+use alondra_spec_cli::changed_files::{files_of, uncovered};
 use alondra_domain_model::specs::{KeptSpec, RestComponent};
 use probata::{ledger, model::Model, rules, verify, Source, Workspace};
 use serde_json::{json, Value};
@@ -229,8 +229,8 @@ fn of_folder(root: &Path, commit: &str, base: Option<&str>) -> Result<ProbataRea
 }
 
 /// The checks of a project and the marks of its files, from one look at them.
-struct Listed {
-    checks: Vec<verify::Check>,
+pub(crate) struct Listed {
+    pub(crate) checks: Vec<verify::Check>,
     marks: Marks,
 }
 
@@ -238,7 +238,7 @@ struct Listed {
 type Marks = BTreeMap<String, BTreeSet<(String, u32)>>;
 
 impl Listed {
-    fn of(root: &Path, model: &Model) -> Result<Self, String> {
+    pub(crate) fn of(root: &Path, model: &Model) -> Result<Self, String> {
         #[cfg(test)]
         LISTED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(root.to_path_buf());
         let mut context = verify::context_with_ledger(model, root)?;
@@ -413,65 +413,6 @@ fn rules_of(root: &Path, workspace: &Workspace, marks: &Marks) -> Vec<ProbataRul
         }
     });
     scenarios.chain(events).collect()
-}
-
-/// The components of the files `commit` changed since it left `base`: those their marks name,
-/// before or after the change; else the one of their specs folder; else those whose checks read
-/// them.
-// implements: merge-queue/queue
-pub(crate) fn changes(root: &Path, commit: &str, base: &str) -> Result<ProbataChanges, ProbataUnread> {
-    at_commit(root, commit)?;
-    let _ledger = OpenLedger::of(root);
-    let found = changes_of(root, commit, base).map_err(ProbataUnread::Failed)?;
-    at_commit(root, commit)?;
-    Ok(found)
-}
-
-fn changes_of(root: &Path, commit: &str, base: &str) -> Result<ProbataChanges, String> {
-    let fork = GitSpecWorktrees.merge_base(root, commit, base)?;
-    let (before, after) = (Commit::of(root, &fork)?, Commit::of(root, commit)?);
-    let settings = settings(&after)?;
-    let workspace = probata::read(&Source::Folder, &[root.join(&settings.specs.dir)], root)?;
-    if let Some(error) = workspace.errors().next() {
-        return Err(format!("the specs cannot be read: {}", error.message));
-    }
-    let components = &workspace.model.components;
-    let mut found = ProbataChanges {
-        depends: components.iter().map(|(id, component)| (id.clone(), component.depends.iter().map(|on| on.component.clone()).collect())).collect(),
-        ..ProbataChanges::default()
-    };
-    let specs = format!("{}/", settings.specs.dir.trim_end_matches('/'));
-    let component = |reference: &str| reference.split('/').next().unwrap_or(reference).to_owned();
-    let mut unmarked = vec![];
-    for path in GitSpecWorktrees.changed(root, &fork, commit)? {
-        if settings.specs.ignore.iter().any(|pattern| engine::matches(pattern, &path)) {
-            continue;
-        }
-        if let Some(inside) = path.strip_prefix(&specs) {
-            match inside.split_once('/') {
-                Some((folder, _)) if components.contains_key(folder) || after.read(&path).is_none() => {
-                    found.changed.insert(folder.to_owned());
-                }
-                _ => unmarked.push(path),
-            }
-            continue;
-        }
-        let named: Vec<String> = [before.read(&path), after.read(&path)].into_iter()
-            .flat_map(|bytes| marks(&path, bytes)).map(|(reference, _)| component(&reference)).collect();
-        match named.is_empty() {
-            true => unmarked.push(path),
-            false => found.changed.extend(named),
-        }
-    }
-    if !unmarked.is_empty() {
-        let checks = Listed::of(root, &workspace.model)?.checks;
-        for path in unmarked {
-            let readers: Vec<String> = checks.iter().filter(|check| files_of(check).any(|file| file == path)).map(|check| component(&check.subject)).collect();
-            found.unplaced |= readers.is_empty();
-            found.changed.extend(readers);
-        }
-    }
-    Ok(found)
 }
 
 /// Every error of the specs of the commit checked out at `root` with `changes` over them.
