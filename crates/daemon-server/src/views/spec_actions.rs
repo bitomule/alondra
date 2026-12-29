@@ -6,12 +6,13 @@ const _: () = assert!(alondra_view_model::MAP_BYTES < super::VIEW_BUDGET_BYTES);
 
 use super::actions::ActionRequest;
 use alondra_core::text::Lang;
-use alondra_domain_model::specs::{self, engine, DecisionFields, KeptImages as _, SavedSpecFile, SpecEdit, SpecEditError, SpecFile, SpecLevel, StoredImage, MAX_MOCKUP_BYTES};
+use alondra_domain_model::specs::{self, engine, DecisionFields, KeptImages as _, SavedSpecFile, SpecEdit, SpecEditError, SpecFile, SpecLevel, SpecProblem, StoredImage, MAX_MOCKUP_BYTES};
 use alondra_domain_model::specs::engine::PartKind;
 use alondra_engine_ports::kept_images::HomeImages;
 use std::path::Path;
 use alondra_domain_model::{Actor, Command, CommandEnvelope, DataEpoch, DomainError, DomainState, TaskId};
 use alondra_view_model::action_id::{ActionId, Verb};
+use alondra_view_model::probata_words;
 use serde_json::{json, Value};
 
 fn field<'a>(request: &'a ActionRequest, name: &str) -> &'a str {
@@ -251,6 +252,16 @@ fn refused(lang: Lang, code: &str, message: &str) -> Value {
     json!({"protocol":alondra_view_model::VIEWS_PROTOCOL,"outcome":"rejected","field":"text","code":code,"message":message})
 }
 
+/// The refusal of an edit Probata cannot read: each error with its file and line, in the user's language.
+fn unreadable_edit(problems: &[SpecProblem], lang: Lang) -> Value {
+    let found = problems.iter().map(|problem| {
+        let message = probata_words::problem(&problem.code, &problem.message, lang);
+        format!("\n{}", SpecProblem { message, ..problem.clone() }.located())
+    }).collect::<String>();
+    let intro = if lang == Lang::Es { "Tu edición no se puede aplicar: Probata no puede leerla" } else { "Your edit cannot be applied: Probata cannot read it" };
+    refused(lang, "specs_unreadable", &format!("{intro}{found}"))
+}
+
 /// What the user does with their edit of a task's specs: save a file of it, run a command of a map
 /// node on it, apply it or discard it. A command says what to open next.
 pub(crate) fn edit(
@@ -300,6 +311,10 @@ pub(crate) fn edit(
     if let Err(error) = crate::spec_checks::stamp(domain, &mut command) {
         return Ok(refused(lang, &error.code, &error.message));
     }
+    let problems = match &command {
+        Command::ApplySpecEdit { reading, .. } => reading.check.problems.clone(),
+        _ => vec![],
+    };
     let envelope = CommandEnvelope {
         protocol_version: 2, data_epoch: DataEpoch(request.data_epoch.clone()), command_id: request.command_id.clone().into(), expected_revision: state.revision, command,
     };
@@ -317,6 +332,7 @@ pub(crate) fn edit(
             };
             Ok(json!({"protocol":alondra_view_model::VIEWS_PROTOCOL,"outcome":"applied","stamp":stamp,"revision":outcome.revision,"edit_version":version,"open":open}))
         }
+        Err(alondra_engine_ports::journal::StoreError::Domain(error)) if error.code == "specs_unreadable" && !problems.is_empty() => Ok(unreadable_edit(&problems, lang)),
         Err(alondra_engine_ports::journal::StoreError::Domain(error)) => Ok(super::actions::domain_refusal_value(&error, lang)),
         Err(alondra_engine_ports::journal::StoreError::Storage(error)) => Err(error.into()),
     }

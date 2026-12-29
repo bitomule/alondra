@@ -3,6 +3,7 @@
 //! thread of its own, so writing never waits for it.
 use std::sync::Arc;
 
+use alondra_view_model::probata_words;
 use probata::diag::Severity;
 use probata::model::Model;
 
@@ -20,7 +21,14 @@ pub(super) struct CheckJob {
 pub(super) struct Problem {
     pub path: String,
     pub line: u32,
+    pub code: String,
     pub message: String,
+}
+
+impl Problem {
+    pub(super) fn said(&self) -> String {
+        probata_words::problem(&self.code, &self.message, crate::i18n::lang())
+    }
 }
 
 pub(super) struct Checked {
@@ -35,7 +43,7 @@ impl CheckJob {
         let (model, diagnostics) = probata::analyze(&self.sources);
         let mut problems: Vec<Problem> = diagnostics.into_iter()
             .filter(|found| found.severity == Severity::Error && found.code != PACKAGE_NOT_INSTALLED)
-            .map(|found| Problem { path: found.file, line: found.pos.line.max(1), message: found.message })
+            .map(|found| Problem { path: found.file, line: found.pos.line.max(1), code: found.code.to_owned(), message: found.message })
             .collect();
         problems.sort_by(|a, b| (&a.path, a.line).cmp(&(&b.path, b.line)));
         Checked { open: self.open, generation: self.generation, model: Arc::new(model), problems }

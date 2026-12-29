@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use alondra_view_model::action_id::{ActionId, Verb};
+use alondra_view_model::probata_words;
 use alondra_view_model::spec_editor::{files_key, preview_key, SpecFileText, SpecFilesPart, SpecOpen, PROBATA_VERSION};
 use alondra_view_model::VIEWS_PROTOCOL;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
@@ -214,6 +215,17 @@ fn lower(c: char) -> char {
     c.to_lowercase().next().unwrap_or(c)
 }
 
+/// A completion with what it is, or its name alone when that has no text in the user's language.
+pub(super) fn described(label: String, detail: &str) -> (String, String) {
+    (label, probata_words::completion(detail, crate::i18n::lang()).unwrap_or_default())
+}
+
+pub(super) fn explained(markdown: &str) -> String {
+    probata_words::explanation(markdown, crate::i18n::lang()).map_or_else(
+        || tr!("Probata has no explanation of this name", "Probata no tiene una explicación en español de este nombre").to_owned(),
+        |markdown| plain_markdown(&markdown))
+}
+
 fn plain_markdown(text: &str) -> String {
     text.replace("**", "").replace('`', "").lines().filter(|line| !line.trim().is_empty()).collect::<Vec<_>>().join(" · ")
 }
@@ -318,7 +330,7 @@ impl Editor {
         let (Some(model), Some(file)) = (self.model.as_ref().filter(|_| !self.other_probata()), self.file()) else { return vec![] };
         let (row, col) = file.cursor();
         probata::editor::completions(model, Path::new(&file.path), &file.text(), Pos { line: row as u32 + 1, col: col as u32 + 1 })
-            .into_iter().map(|found| (found.label, found.detail)).collect()
+            .into_iter().map(|found| described(found.label, &found.detail)).collect()
     }
 
     fn symbol_at_cursor(&self) -> Option<probata::editor::Symbol> {
@@ -377,7 +389,7 @@ impl Editor {
     }
 
     fn explain(&mut self) {
-        self.explanation = self.symbol_at_cursor().map(|symbol| plain_markdown(&symbol.markdown));
+        self.explanation = self.symbol_at_cursor().map(|symbol| explained(&symbol.markdown));
     }
 
     fn definition(&mut self) {

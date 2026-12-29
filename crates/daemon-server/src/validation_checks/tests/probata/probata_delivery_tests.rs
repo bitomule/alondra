@@ -88,7 +88,7 @@ fn a_rule_no_test_names_holds_the_round_back() {
 // spec: probata-delivery/probata-delivery/unreadable-is-never-without-specs [unit]
 #[test]
 fn specs_probata_cannot_read_are_never_a_project_without_specs() {
-    let refused = refused_ready(ProbataReading { problems: vec![ProbataProblem { path: BILLING.into(), line: 5, message: "The scenario has a When and no Then".into() }], ..Default::default() });
+    let refused = refused_ready(ProbataReading { problems: vec![ProbataProblem { path: BILLING.into(), line: 5, code: "P113".into(), message: "The scenario has a When and no Then".into() }], ..Default::default() });
 
     assert_refused(Err(refused), "specs_unreadable", &["specs/billing/billing.feature:5"]);
 }

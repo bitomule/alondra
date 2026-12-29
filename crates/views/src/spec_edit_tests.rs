@@ -251,16 +251,20 @@ fn the_preview_is_a_map_of_what_the_edit_changes() {
 // spec: task-specs-screen/edits-on-the-map/preview-with-errors [unit]
 #[test]
 fn the_preview_of_an_edit_with_errors_lists_them() {
-    let problems = vec![SpecProblem::new("a", REFUNDS, 12, "a scenario needs a Then"), SpecProblem::new("b", REFUNDS, 4, "there is no such decision")];
+    let problems = vec![SpecProblem::new("P113", REFUNDS, 12, "rule `refunds/full` needs a `then`"), SpecProblem::new("P999", REFUNDS, 4, "a sentence of a later Probata")];
     let mut state = with_map(read_map());
     edit_of(&mut state, "t-1", SpecCheck { problems, ..SpecCheck::default() });
-    for (lang, reason) in [(Lang::En, "Correct the 2 errors first"), (Lang::Es, "Corrige antes los 2 errores")] {
+    for (lang, reason, said) in [
+        (Lang::En, "Correct the 2 errors first", ["rule `refunds/full` needs a `then`", "a sentence of a later Probata"]),
+        (Lang::Es, "Corrige antes los 2 errores", ["a la regla `refunds/full` le falta un `then`", "Probata señala un error en esta línea (P999)"]),
+    ] {
         let view = preview(&state, lang, "t-1");
         let apply = bar(&view).remove(0);
         assert_eq!((apply.enabled, apply.disabled_reason.as_deref()), (false, Some(reason)));
         let rows: Vec<&Row> = view.sections.iter().filter(|section| section.id == "errors").flat_map(|section| &section.items)
             .filter_map(|item| match item { Item::Row(row) => Some(row), _ => None }).collect();
         assert_eq!(rows.iter().map(|row| row.title.clone()).collect::<Vec<_>>(), [format!("{REFUNDS}:12"), format!("{REFUNDS}:4")]);
+        assert_eq!(rows.iter().filter_map(|row| row.subtitle.as_deref()).collect::<Vec<_>>(), said);
         assert!(rows.iter().all(|row| matches!(row.link, Some(Link::Local { local: LocalLink::SpecEditor { .. } }))));
     }
 }

@@ -29,6 +29,8 @@ const SPEC: &str = "specs/billing/billing.feature";
 const DRAFT: &str = "draft/billing.feature";
 /// A file of the worktree after which every map of it is too large for a screen.
 const GROWN: &str = "grown";
+/// A file of the worktree after which Probata finds an error in what it reads.
+const BROKEN: &str = "broken";
 const COMMITTED: &str = "Feature: Billing\n\n  @unit\n  Scenario: Refund what is left\n    Then the customer receives 10 EUR\n";
 const CHANGED: &str = "Feature: Billing\n\n  @unit\n  Scenario: Refund what is left\n    Then the customer receives 20 EUR\n";
 const SETTINGS: &str = "format = 2\n\n[specs]\nenabled = true\nengine = 'probata'\n";
@@ -97,7 +99,9 @@ impl SpecWorktrees for Worktree {
         Ok(bytes)
     }
     fn write(&self, _: &Path, _: &FileBytes) -> Result<BTreeMap<String, String>, String> { Ok(BTreeMap::new()) }
-    fn probata_proposal(&self, _: &Path, _: &specs::SpecFiles) -> Result<Vec<ProbataProblem>, String> { Ok(vec![]) }
+    fn probata_proposal(&self, root: &Path, _: &specs::SpecFiles) -> Result<Vec<ProbataProblem>, String> {
+        Ok(root.join(BROKEN).exists().then(|| ProbataProblem { path: SPEC.into(), line: 4, code: "P113".into(), message: "rule `billing/refund-what-is-left` needs a `then`".into() }).into_iter().collect())
+    }
     fn probata_views(&self, _: &Path, _: &str, draft: &[(String, Option<String>)], _: Option<&str>) -> Result<Value, String> {
         Ok(json!({ "asked": draft }))
     }

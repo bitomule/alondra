@@ -41,7 +41,7 @@ pub(crate) fn read_with(port: &dyn SpecWorktrees, images: &dyn KeptImages, state
     let mut check = specs::check_with_approved(&with_approved, changes, &approved_files, images);
     if check.dirs.probata && check.mode != SpecMode::Off && check.problems.is_empty() {
         let found = port.probata_proposal(&root, &over).map_err(unreadable)?;
-        check.problems = found.into_iter().map(|problem| SpecProblem { path: problem.path, line: problem.line, code: "probata".into(), message: problem.message }).collect();
+        check.problems = found.into_iter().map(|problem| SpecProblem { path: problem.path, line: problem.line, code: problem.code, message: problem.message }).collect();
     }
     if let Ok(base) = port.base(&root) {
         for (path, before) in check.before.iter_mut() {

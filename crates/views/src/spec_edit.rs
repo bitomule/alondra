@@ -11,6 +11,7 @@ use super::{
 };
 use alondra_domain_model::specs::{self, handle, UserSpecEdit};
 use alondra_domain_model::{Hold, Interaction, InteractionPayload, ProbataMap, Scope, SpecEditBlock, Task, TaskId};
+use alondra_view_model::probata_words;
 use alondra_view_model::spec_editor::preview_key;
 use serde_json::Value;
 use std::collections::{BTreeSet, HashMap};
@@ -379,7 +380,7 @@ fn errors_section(task: &Task, edit: &UserSpecEdit, lang: Lang) -> Option<Sectio
     }
     let items = problems.iter().enumerate().map(|(n, problem)| {
         let key = preview_key(&task.id.0);
-        let mut row = common::row(&format!("error-{n}"), &key, Icon::Warning, format!("{}:{}", problem.path, problem.line), Some(problem.message.clone()));
+        let mut row = common::row(&format!("error-{n}"), &key, Icon::Warning, format!("{}:{}", problem.path, problem.line), Some(probata_words::problem(&problem.code, &problem.message, lang)));
         row.link = Some(Link::Local { local: LocalLink::SpecEditor { task: task.id.0.clone(), path: problem.path.clone(), line: problem.line as u32 } });
         Item::Row(row)
     }).collect();

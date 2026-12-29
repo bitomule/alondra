@@ -226,7 +226,7 @@ fn message(editor: &Editor, width: usize) -> Vec<Line<'static>> {
     }
     let line = file.cursor().0 as u32 + 1;
     if let Some(problem) = editor.problems_shown().iter().find(|problem| problem.path == file.path && problem.line == line) {
-        return wrapped(&format!("! {}", problem.message), width, Style::new().fg(Color::Red));
+        return wrapped(&format!("! {}", problem.said()), width, Style::new().fg(Color::Red));
     }
     editor.explanation.as_ref().map_or_else(Vec::new, |text| wrapped(text, width, Style::new().fg(DIM)))
 }

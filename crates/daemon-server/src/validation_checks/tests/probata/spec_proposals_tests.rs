@@ -20,7 +20,7 @@ fn a_proposal_probata_reads_is_kept_exactly_as_it_was_sent() {
 fn a_proposal_with_errors_is_refused_with_every_one_of_them() {
     let repo = Repo::new(project());
     *repo.proposal.lock().unwrap() = Some(|_, _| [(5, "The scenario has a When and no Then"), (11, "A Then takes no data table")]
-        .map(|(line, message)| ProbataProblem { path: BILLING.into(), line, message: message.into() }).into());
+        .map(|(line, message)| ProbataProblem { path: BILLING.into(), line, code: "P113".into(), message: message.into() }).into());
     let mut s = authoring();
 
     let refused = proposing(&repo, &mut s, "a", &[(BILLING, "Feature: Billing\n")], false);
@@ -36,7 +36,7 @@ fn a_proposal_is_read_together_with_what_the_commit_has() {
     let repo = Repo::new(Tree(BTreeMap::new()).with("alondra.toml", BY_PROBATA).with("specs/probata.toml", METHODS).with("specs/shipping/shipping.feature", "Feature: Shipping\n"));
     *repo.proposal.lock().unwrap() = Some(|commit, changes| {
         assert!(commit.read("specs/shipping/shipping.feature").is_some() && changes.contains_key(SHIPPING), "Probata reads the commit and the whole proposal");
-        if changes.contains_key(BILLING) { vec![] } else { vec![ProbataProblem { path: SHIPPING.into(), line: 1, message: "billing is not a component".into() }] }
+        if changes.contains_key(BILLING) { vec![] } else { vec![ProbataProblem { path: SHIPPING.into(), line: 1, code: "P092".into(), message: "billing is not a component".into() }] }
     });
     let depends = (SHIPPING, "depends = ['billing']\n");
 

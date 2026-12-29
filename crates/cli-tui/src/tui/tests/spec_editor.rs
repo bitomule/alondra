@@ -288,7 +288,7 @@ fn a_problem_shows_on_its_line_and_ctrl_n_goes_to_the_next_one() {
         assert_eq!(problems(&app), [(REFUNDS.to_owned(), 6)]);
         control(&mut app, 'n');
         assert_eq!(cursor(&app).0, 5);
-        let message = app.spec.editor.as_ref().unwrap().problems[0].message.clone();
+        let message = app.spec.editor.as_ref().unwrap().problems[0].said();
         let screen = rendered(&mut app, 160, 45);
         assert!(screen.contains(count), "{screen}");
         assert!(screen.lines().any(|row| row.contains("!") && row.contains("Scenario: Refund in full")), "{screen}");
@@ -435,30 +435,116 @@ fn the_decision_under_the_cursor_is_explained() {
 
 // spec: task-specs-screen/spec-editor/words-of-probata [unit]
 #[test]
-fn what_probata_says_is_shown_as_it_wrote_it_in_a_spanish_terminal() {
-    let spanish = |screen: &str| assert!(screen.contains("Ctrl+Z deshacer"), "{screen}");
+fn what_probata_says_is_shown_in_the_language_of_the_terminal() {
+    const PARTIAL: &str = "specs/billing/partial-refunds.feature";
+    let part_without_then = "@spec:billing.partial-refunds\nFeature: Partial refunds\n\n  @unit @id:part\n  Scenario: Part of an order\n    Given a paid order\n    When part of it is refunded\n";
+    let mut files = project();
+    files.push(file(PARTIAL, part_without_then));
+    for (lang, keys, method, keyword, problem, decision) in [
+        (Lang::Es, "Ctrl+Z deshacer", "método de verificación", "palabra clave", "! a la regla `partial-refunds/part` le falta un `then`",
+            "Decisión billing/hold-payments (aceptada) · Hold the payment"),
+        (Lang::En, "Ctrl+Z undo", "verification method", "keyword", "! rule `partial-refunds/part` needs a `then`",
+            "ADR billing/hold-payments (accepted) · Hold the payment"),
+    ] {
+        let mut app = editing_with(lang, REFUNDS, 10, false, files.clone());
+        type_text(&mut app, "@");
+        let screen = rendered(&mut app, 100, 30);
+        for (label, said) in [("unit", method), ("decision:", keyword)] {
+            assert!(screen.lines().any(|line| line.contains(&format!("{label}  {said}"))), "{label}: {screen}");
+        }
+        press(&mut app, KeyCode::Esc);
+        assert!(rendered(&mut app, 160, 45).contains(keys));
 
-    let mut app = editing_with(Lang::Es, REFUNDS, 10, false, project());
-    type_text(&mut app, "@");
-    let screen = rendered(&mut app, 100, 30);
-    assert!(screen.contains("verification method"), "{screen}");
-    press(&mut app, KeyCode::Esc);
-    spanish(&rendered(&mut app, 100, 30));
+        let mut app = editing_with(lang, PARTIAL, 5, false, files.clone());
+        let screen = rendered(&mut app, 160, 45);
+        assert!(screen.contains(problem) && screen.contains(keys), "{screen}");
 
+        let mut app = editing_with(lang, REFUNDS, 5, true, files.clone());
+        let screen = rendered(&mut app, 160, 45);
+        assert!(screen.contains(decision) && screen.contains(keys), "{screen}");
+    }
+}
+
+// spec: task-specs-screen/spec-editor/sentence-without-spanish [unit]
+#[test]
+fn a_sentence_without_its_spanish_is_never_shown_in_english() {
     let mut app = editing_with(Lang::Es, REFUNDS, 9, false, project());
     control(&mut app, 'k');
     release(&mut app);
     control(&mut app, 'n');
-    let message = app.spec.editor.as_ref().unwrap().problems[0].message.clone();
-    assert!(message.contains("needs a `then`"), "{message}");
+    app.spec.editor.as_mut().unwrap().problems[0].message = "a sentence of a later Probata".into();
     let screen = rendered(&mut app, 160, 45);
-    assert!(screen.contains(&format!("! {message}")), "{screen}");
-    spanish(&screen);
+    assert!(screen.contains("! Probata señala un error en esta línea (P113)") && !screen.contains("later Probata"), "{screen}");
+    assert_eq!(problems(&app), [(REFUNDS.to_owned(), 6)]);
+
+    let mut app = editing_with(Lang::Es, REFUNDS, 10, false, project());
+    type_text(&mut app, "@");
+    app.spec.editor.as_mut().unwrap().completions.as_mut().unwrap().items = vec![super::spec_editor::described("unit".into(), "a kind of a later Probata")];
+    let screen = rendered(&mut app, 100, 30);
+    assert!(screen.contains("unit") && !screen.contains("later Probata"), "{screen}");
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(line(&app, 9).trim(), "@unit");
 
     let mut app = editing_with(Lang::Es, REFUNDS, 5, true, project());
-    let screen = rendered(&mut app, 100, 30);
-    assert!(screen.contains("ADR billing/hold-payments (accepted) · Hold the payment"), "{screen}");
-    spanish(&screen);
+    app.spec.editor.as_mut().unwrap().explanation = Some(super::spec_editor::explained("**novelty** `billing/hold-payments`"));
+    let screen = rendered(&mut app, 160, 45);
+    assert!(screen.contains("Probata no tiene una explicación en español de este nombre"), "{screen}");
+    control(&mut app, 'g');
+    assert_eq!(path(&app), DECISION);
+}
+
+/// Projects Probata finds something wrong in, each a set of files over the invented one.
+fn broken_projects() -> Vec<Vec<(&'static str, &'static str)>> {
+    const TOML: &str = "specs/billing/refunds.toml";
+    let toml = ["=", "depends = 1", "depends = [\"nobody\"]", "depends = [\"refunds\"]", "exempt = [\"/a\"]", "other = 1", "term = 1", "[term.part]\nother = 1", "[term.Part]\nsays = \"x\"", "[term.part]\nsays = \"\"",
+        "[machine.order]\nverify = [\"unit\"]\nstates = [\"a*!\"]", "[machine.Order]\nverify = []", "[machine.Order]\nverify = [\"unit\", \"unit\"]\nstates = [\"a*!\"]", "[machine.Order]\nstates = [\"a*!\"]",
+        "[machine.Order]\nverify = [\"nobody\"]\nstates = [\"a!\", \"a!\", \"B\"]", "[machine.Order]\nverify = [\"unit\"]\nstates = 1\nmore = 1", "[machine.Order]\nverify = [\"unit\"]\nstates = [\"a*\", \"b!\"]\ntransitions = [1, { event = \"x\" }]",
+        "[machine.Order]\nverify = [\"unit\"]\nstates = [\"a*\", \"b!\"]\ntransitions = [{ event = \"X\", from = [\"b\"], to = \"c\" }, { event = \"X\", from = [\"b\"], to = \"c\" }]",
+        "[boundary.api]\ntitle = \"x\"", "[boundary.Api]\ntitle = \"x\"\nconsumers = [\"nobody\"]\ncompatibility = \"x\"\nwriters = [\"nobody\"]\noperations = [\"a\", \"a\"]\nother = \"x\"", "[boundary.api]\ntitle = 1.5"];
+    let feature = |body: &str| -> &'static str { format!("@spec:billing.refunds\nFeature: Refunds\n\n  @unit @id:full\n  Scenario: Refund\n{body}").leak() };
+    let features = [feature("    When a\n"), feature("    Then a\n"), feature("    Then a\n    When b\n"), feature("    When a\n    Then b <c>\n\n    Examples:\n      | d |\n      | 1 |\n"), feature("    When a\n      | b |\n    Then b\n"),
+        feature("    When a\n      \"\"\"\n      b\n      \"\"\"\n    Then b\n"), feature("    Rests on: nobody\n    When a\n    Then b\n"), feature("    Applies to: nobody\n    When a\n    Then b\n"), feature("    Rests on:\n    When a\n    Then b\n"),
+        feature("    Criteria: x\n    When a\n    Then b\n"), feature("    Evidence: x\n    When a\n    Then b\n"), feature("    Assets: ../x\n    When a\n    Then b\n"), feature("    Crosses: x\n    When a\n    Then b\n"), feature("    Crosses: x/y\n    When a\n    Then b\n"),
+        feature("    When a [[nobody]]\n    Then b\n"), "nothing", "# language: nobody\nFeature: A\n", "@spec:billing\nFeature: Refunds\n", "Feature: ?\n", "Feature: Refunds\n\n  Background:\n    Given a\n",
+        "Feature: Refunds\n\n  Scenario: Refund\n    When a\n    Then b\n", "Feature: Refunds\n\n  @unit @id:A_B\n  Scenario: ?\n    When a\n    Then b\n", "Feature: Refunds\n\n  @look\n  Scenario: Refund\n    When a\n    Then b\n"];
+    let methods = ["=", "other = 1", "[method]\nunit = 1", "[method.unit]\nother = 1", "[method.Unit]", "[runner.unit]", "[runner.nobody]\npath = \"a\"", "[method.unit]\n[runner.unit]\npath = \"/a\"", "[method.unit]\n[runner.unit]\npath = \"a\"\ntimeout = \"x\""];
+    let decisions = ["nothing", "---\ntitle: A\n", "---\ntitle: A\n---\n", "---\nnothing\n---\nA\n", "---\ntitle: A\nother: b\n---\nA\n", "---\ntitle: A\nsupersedes: nobody\n---\nA\n", "---\ntitle: A\nsupersedes: hold-payments\n---\nA\n", "---\ntitle: A\nsupersedes: A B\n---\nA\n"];
+    toml.into_iter().map(|text| vec![(TOML, text)])
+        .chain(features.into_iter().map(|text| vec![(REFUNDS, text)]))
+        .chain(methods.into_iter().map(|text| vec![(PROJECT, text)]))
+        .chain(decisions.into_iter().map(|text| vec![(DECISION, text)]))
+        .collect()
+}
+
+// spec: task-specs-screen/spec-editor/every-sentence-of-probata [unit]
+#[test]
+fn what_the_linked_probata_really_says_has_its_spanish() {
+    let mut said = std::collections::BTreeSet::new();
+    for broken in broken_projects() {
+        let mut sources: std::collections::BTreeMap<String, String> = project().into_iter().map(|file| (file.path, file.text)).collect();
+        sources.extend(broken.iter().map(|(path, text)| ((*path).to_owned(), (*text).to_owned())));
+        let (_, found) = probata::analyze(&sources.into_iter().collect::<Vec<_>>());
+        for problem in &found {
+            assert!(views::probata_words::known_problem(&problem.message).is_some(), "{}: {}", problem.code, problem.message);
+        }
+        said.extend(found.into_iter().map(|problem| problem.message));
+    }
+    assert!(said.len() > 60, "only {} different sentences", said.len());
+
+    let (model, _) = probata::analyze(&project().into_iter().map(|file| (file.path, file.text)).collect::<Vec<_>>());
+    let at = |line, col| probata::diag::Pos { line, col };
+    let path = std::path::Path::new(REFUNDS);
+    for (text, line, col) in [("Feature: A\n\n  @", 3, 4), ("Feature: A\n\n  @decision:", 3, 13), ("Feature: A\n\n  @spec:", 3, 9), ("Feature: A\n\n  Scenario: B\n    ", 4, 5), ("Feature: A\n\n  Scenario: B\n    When [[", 4, 12)] {
+        let offered = probata::editor::completions(&model, path, text, at(line, col));
+        assert!(!offered.is_empty(), "{text}");
+        for found in offered {
+            assert!(views::probata_words::completion(&found.detail, Lang::Es).is_some(), "{}", found.detail);
+        }
+    }
+    for (line, col) in [(5, 5), (5, 25)] {
+        let symbol = probata::editor::symbol(&model, path, REFUNDS_TEXT, at(line, col)).expect("a name is there");
+        assert!(views::probata_words::explanation(&symbol.markdown, Lang::Es).is_some(), "{}", symbol.markdown);
+    }
 }
 
 // spec: task-specs-screen/spec-editor/definition [unit]
@@ -708,7 +794,7 @@ fn the_editor_fits_the_terminal_with_problems_a_long_line_and_a_list_open() {
         assert_eq!(problems(&app).len(), 3, "{:?}", problems(&app));
         type_text(&mut app, " [[");
         let listed = offered(&app)[0].clone();
-        let message = app.spec.editor.as_ref().unwrap().problems[0].message.clone();
+        let message = app.spec.editor.as_ref().unwrap().problems[0].said();
         let screen = rendered(&mut app, width, height);
         let cursor_row = screen.lines().find(|row| row.contains("Scenario: Refund in full [[")).unwrap_or_else(|| panic!("{screen}"));
         assert!(cursor_row.contains("6 "), "{screen}");

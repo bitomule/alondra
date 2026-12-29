@@ -259,7 +259,7 @@ fn merged_with_the_method(repo: &Repo, s: &mut DomainState) {
 fn methods_read(repo: &Repo, s: &mut DomainState) -> String {
     *repo.proposal.lock().unwrap() = Some(|commit, changes| {
         let read = Overlay { base: commit, changes, images: &NoImages }.read(PROBATA).unwrap();
-        vec![ProbataProblem { path: PROBATA.into(), line: 1, message: String::from_utf8(read).unwrap() }]
+        vec![ProbataProblem { path: PROBATA.into(), line: 1, code: "P113".into(), message: String::from_utf8(read).unwrap() }]
     });
     let changes = SpecFiles::from([(BILLING.to_owned(), Some(REFUNDS.into()))]);
     let read = spec_checks::read_with(repo, &NoImages, s, &TASK.into(), &changes).unwrap().problems.remove(0).message;

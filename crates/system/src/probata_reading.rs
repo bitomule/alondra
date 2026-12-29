@@ -317,7 +317,7 @@ fn ledger_remote(root: &Path, limit: Duration) -> Result<Option<String>, String>
 pub(crate) fn problems(root: &Path, workspace: &Workspace, proposed: bool) -> Vec<ProbataProblem> {
     let unread = unread_files(workspace).filter(|_| proposed);
     workspace.errors().chain(unread)
-        .map(|found| ProbataProblem { path: relative(root, &found.file), line: found.pos.line as usize, message: found.message.clone() })
+        .map(|found| ProbataProblem { path: relative(root, &found.file), line: found.pos.line as usize, code: found.code.to_owned(), message: found.message.clone() })
         .collect()
 }
 
