@@ -2,6 +2,138 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "ab773f5ba5e14f53a1c0b875b379f93b",
+      "verdict": "unmet",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "merge-queue/queue/a-clean-worktree-with-nothing-of-its-own-is-moved-to-the-head-of-the-pull-request",
+          "digest": "a8c2fb0ae2c727c1c2a1d50311e7a5e3f22b410771f32300614b5afaf2e1c342"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/queue/a-conflict-that-only-appears-when-the-commits-are-replayed-goes-back-to-the-node",
+          "digest": "cb403ce9ac7b720ab04efb98139e2c8c19c0125d638135e614124738ec2e9181"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/queue/a-failure-that-passes-lets-the-pull-request-merge-without-the-node",
+          "digest": "e4d0636a5bfbd782e000c79c6f315086d5a320653bcbd97df63e690c8caa8ee0"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/queue/a-pull-request-delivered-again-with-nothing-left-to-validate-is-merged-although-its-worktree-was-released",
+          "digest": "7de32119a9d24ba9c2896b6a296f072a0d3602d2a94f62d54212e1552ffee1f2"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/queue/a-worktree-released-before-the-updated-head-was-read-is-made-again-to-read-it",
+          "digest": "a3421b7cd4ddd069f955554a624f5754dffe50f8357c1ca782f360c29ba6495b"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/queue/an-accepted-pull-request-that-already-holds-the-default-branch-is-merged-with-its-worktree-released",
+          "digest": "9b1d548fe03d4c5de60fed56d5bfc7dd2853c84d65d5b60743d41b28cf2dc949"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/queue/an-accepted-pull-request-that-is-only-behind-is-brought-up-to-date-although-its-worktree-was-released",
+          "digest": "ef314047b5eb88dd25700612df8758d338a84c29e3ac20a8385a27ef71eee2e6"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/queue/an-accepted-pull-request-whose-worktree-holds-work-it-does-not-have-goes-back-to-the-node",
+          "digest": "5498e962d8427c1cbf97581ef5c3e775d8fccb92e8582dc93521a3db2e151f12"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/queue/an-updated-head-with-no-worktree-to-read-it-in-goes-back-to-the-node-saying-so",
+          "digest": "6fae215aa44f3937bbcb3edd8846dd2c2bee3d5ed2bba85c6f68453e35e36aa4"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/queue/behind-is-brought-up-to-date-before-merging",
+          "digest": "e7b7076da2f00a1a85403586bcb75879cc5003e46c58bb68be0ececb8bc87df5"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/queue/component-of-a-changed-file",
+          "digest": "52cffd5c2df3578a8bf55d4f7bd847386506cf470c437ab8be126c70e887ee2f"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/queue/dependent-component-in-acceptance-order",
+          "digest": "a35f93f299600c86f0f79b77257e88a15cb6083da88a6f08c10b314fa707460f"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/queue/disjoint-merge-without-waiting",
+          "digest": "319032a3da72eabb6bc6e631255092ef47004578dd948e1b924cc4d070d4a25e"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/queue/merged-only-at-the-head-it-checked",
+          "digest": "ce07ca2bec84567e92588d9bf625a3e2c19ecbce7e1ca1f0e24c71e69d8de229"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/queue/not-updatable-with-conflict-goes-back",
+          "digest": "fd603a1297154170a6927f70426cb17e4f105e1f585415c3a175e049520dff46"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/queue/order-survives-a-restart",
+          "digest": "7eeebf12faf7be57cb2b5d1acb462c4d34d25a6572fd8a82502cbf76b718a91f"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/queue/other-branch-merges-as-pushed",
+          "digest": "8e3f44406aa189f35c914224acf3c8f0170dcb0ad0c2655172b6707be0f10cb5"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/queue/other-engine-merges-as-before",
+          "digest": "c77e91f99d1f5ecf592f751182b90d91f6ed3598e2de6c6322ac204312858f64"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/queue/pull-requests-that-do-not-overlap-do-not-wait-for-each-other-although-their-worktrees-were-released",
+          "digest": "e6c1fea97b930c57421173340021502bad3a4b0bfed41d3c09e1c627efdd5a24"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/queue/released-worktree-is-made-again-for-a-conflict",
+          "digest": "fdcdc1613a33c708e4f6bdf3abde34622c4273f1145d01359d52961c6abe7a1b"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/queue/same-component-in-acceptance-order",
+          "digest": "48b92ac83278690dfd8f7847d5bd4ab8787f9f4512405077ac7afb97bcff3852"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/queue/the-log-says-why-a-pull-request-was-merged-without-being-brought-up-to-date",
+          "digest": "0a017a084284c0a6210fa522848bc45ec0d9145a227b437e463a349e2b907783"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/queue/up-to-date-is-merged-as-is",
+          "digest": "75d7bb8a48271e29692a400166cb1ad04b19d1f57fe7016db649587a2ed8b077"
+        },
+        {
+          "role": "child",
+          "id": "merge-queue/queue/what-keeps-failing-to-bring-an-accepted-pull-request-up-to-date-sends-it-back-after-6-tries",
+          "digest": "8fc28ff049b0452b3d55da676e8110748422a91ee6cae216fb22595ed402fb77"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "24519a57a10f7fee44aec018df3a8865a3410f9347fa4d1aa3ba8619fdcfcea7"
+        }
+      ]
+    },
+    {
       "fingerprint": "6132078266f256776d848efad7831ed4",
       "verdict": "met",
       "evidence": []
