@@ -316,3 +316,4 @@ crates/cli-tui/src/tui/md/mermaid.rs	let (says, to) = match rest.strip_prefix('|
 crates/cli-tui/src/tui/md/mermaid.rs	None => match rest.trim().split_once(" : ") {	format	the label Mermaid writes after a colon on an arrow of a state diagram the terminal draws
 crates/system/src/shared_files.rs	settings.insert(name.to_ascii_lowercase(), value.to_ascii_lowercase());	format	git config --list -z: names and booleans of git settings compare without case
 crates/system/src/shared_files.rs	let checked: Vec<&Vec<u8>> = plain.iter().filter(|path| every_text || text.contains(*path)).collect();	format	a file path looked up in the set of paths git check-attr -z marks as text
+crates/daemon-server/src/spec_commands.rs	Some(key.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase())	format	key of a spec's description line, which Probata reads in any case
