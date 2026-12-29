@@ -281,7 +281,7 @@ private struct Fixture {
     init(address: Bool = true, journal: EnvelopeJournal? = nil, quickSlack: Duration = .seconds(8),
          lingerAfterUse: Duration = .seconds(60), retryDelays: [Duration] = [.milliseconds(10)],
          dialTimeout: Duration = .seconds(10), attemptTimeouts: [Duration] = [.seconds(4), .seconds(6)],
-         silenceLimit: Duration = .seconds(30)) async throws {
+         silenceLimit: Duration = .seconds(30), connectWait: Duration = .seconds(5)) async throws {
         self.journal = journal
         let time = time
         dialer = FakeDialer(mac: mac, time: time)
@@ -294,7 +294,7 @@ private struct Fixture {
                 return address ? IrohMacAddress(endpointID: macEndpoint, relay: relay) : nil
             },
             prepare: { _ in prepared.increment() },
-            connectWait: .seconds(5), dialTimeout: dialTimeout, attemptTimeouts: attemptTimeouts,
+            connectWait: connectWait, dialTimeout: dialTimeout, attemptTimeouts: attemptTimeouts,
             lingerAfterUse: lingerAfterUse, retryDelays: retryDelays, silenceLimit: silenceLimit, now: time.now)
         session = DirectSession(macID: "mac-1", deviceID: "phone-1", signing: mac.device, agreement: mac.deviceAgreement,
             macSigning: mac.macSigning.publicKey, macAgreement: mac.macAgreement.publicKey, carrier: carrier,
@@ -689,6 +689,43 @@ struct IrohCarrierTests {
                                       .firstByte: .milliseconds(50), .download: .milliseconds(60), .open: .zero])
         #expect(try await parts() == [.firstByte: .milliseconds(50), .download: .milliseconds(60), .open: .zero])
         await f.carrier.shutdown()
+    }
+
+    @Test func aReadThatGivesUpWhileTheMacIsStillBeingDialedLeavesThatWait() async throws {
+        let f = try await Fixture(dialTimeout: .seconds(60), attemptTimeouts: [.seconds(60)], connectWait: .milliseconds(300))
+        f.dialer.stickFor(1)
+        await f.carrier.start()
+        try await waitUntil { f.dialer.endpointsDialed.count == 1 }
+        let trace = RequestTrace(now: f.time.now)
+        let request = try f.read()
+        let ended = Mutex(false)
+        async let read: Void = {
+            await #expect(throws: (any Error).self) {
+                _ = try await RequestTrace.$current.withValue(trace) { try await f.session.liveRead(request) }
+            }
+            ended.withLock { $0 = true }
+        }()
+        while !ended.withLock({ $0 }) {
+            f.time.pass(.milliseconds(10))
+            await Task.yield()
+        }
+        await read
+        let dialing = trace.spans.filter { $0.part == .dial }.reduce(Duration.zero) { $0 + $1.start.duration(to: $1.end) }
+        #expect(dialing > .zero)
+        await f.carrier.shutdown()
+    }
+
+    @Test func aReadLeavesTheTimeItWaitedForAnAnswerThatNeverCame() async throws {
+        let time = ManualTime()
+        let trace = RequestTrace(now: time.now)
+        await #expect(throws: IrohLinkError.noAnswer) {
+            try await trace.receive(since: trace.now(), first: {
+                time.pass(.seconds(5))
+                throw IrohLinkError.noAnswer
+            }, rest: { _ in Data() })
+        }
+        #expect(trace.spans.map(\.part) == [.firstByte])
+        #expect(trace.spans.first.map { $0.start.duration(to: $0.end) } == .seconds(5))
     }
 
     @Test func answersAreDecodedAsTheProtocolSaysOnly() throws {

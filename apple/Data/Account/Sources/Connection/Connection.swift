@@ -163,6 +163,7 @@ public actor Connection {
 
     /// The app went to the background: close the live connection; push still reaches this device.
     public func goIdle() async {
+        viewsFeed.openings.left()
         accountCheckTask?.cancel()
         await (operations as? RoutedSession)?.goIdle()
     }

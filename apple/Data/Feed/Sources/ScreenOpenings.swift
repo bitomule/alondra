@@ -65,6 +65,11 @@ public final class ScreenOpenings: Sendable {
         latest.withLock { $0 = opening }
     }
 
+    /// The person looks at something else before the screen they opened has its content.
+    public func left() {
+        latest.withLock { $0 = nil }
+    }
+
     /// The screen has what this device had saved of it, read since `start`.
     public func readSaved(_ key: ViewKey, since start: ContinuousClock.Instant) {
         let end = now()
@@ -79,11 +84,12 @@ public final class ScreenOpenings: Sendable {
         update(key.rawValue) { $0.content = $0.content ?? Content(source: .memory, route: nil, at: at) }
     }
 
-    /// A read of `key` from the Mac ended; without its content when it failed.
+    /// A read of `key` from the Mac ended; without its content when it failed. One that ends before
+    /// the screen is drawn is part of the wait, though an earlier one already brought the content.
     func read(_ key: String, _ trace: RequestTrace, brought: Bool) {
         let spans = trace.spans, route = trace.route, at = now()
         update(key) {
-            guard $0.content == nil else { return }
+            guard $0.content == nil || brought && $0.content?.source == .mac else { return }
             $0.spans += spans
             if brought { $0.content = Content(source: .mac, route: route, at: at) }
         }

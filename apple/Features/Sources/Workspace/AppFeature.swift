@@ -139,7 +139,9 @@ public struct AppFeature: Sendable {
             Self.settleSavedData(&state)
             return .none
         case .tabSelected(let tab):
-            if tab != state.tab, let shown = state.root(of: tab) { openings.tapped(shown) }
+            if tab != state.tab {
+                if let shown = state.root(of: tab) { openings.tapped(shown) } else { openings.left() }
+            }
             state.tab = tab
             return .none
         case .settingsPresented(let value):

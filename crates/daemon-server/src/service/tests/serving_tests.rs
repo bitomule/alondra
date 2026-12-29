@@ -2,10 +2,10 @@
 use super::operation_result_tests::Fixture;
 use super::*;
 use crate::engine_tests::Kernel as _;
-use crate::views::actions::tests::{apply_seed_command, presented_pr};
+use crate::views::actions::tests::{apply_seed_command, checked_on_github, presented_pr};
 use alondra_domain_model::{
-    Actor, CardKind, CardSpec, Command, CommandEnvelope, InteractionPayload, LaunchPlan, MergeBlocker, MergeVerdict,
-    QuestionOption, Recipient, Scope,
+    Actor, CardKind, CardSpec, Command, CommandEnvelope, DeliveryTarget, InteractionPayload, LaunchPlan, MergeBlocker, MergeMethod,
+    MergeVerdict, QuestionOption, Recipient, Scope,
 };
 use alondra_view_model::action_id::{ActionId, Verb};
 
@@ -62,6 +62,26 @@ impl Fixture {
         }
     }
 
+    /// A second task with its own pull request to merge, beside the one of `presented_pr`.
+    fn seed_second_pr(&self, head: &str) {
+        let domain = &*self.domain;
+        let agent = Actor::Agent { agent_id: "agent-b".into() };
+        apply_seed_command(domain, Actor::System, "agent-b", Command::RegisterAgent { agent_id: "agent-b".into(), name: "Agent B".into(), at: 0 });
+        apply_seed_command(domain, Actor::Orchestrator { generation: 0 }, "title", Command::TitleRequest { request_id: "request".into(), title: "Work".into() });
+        apply_seed_command(domain, Actor::Orchestrator { generation: 0 }, "second", Command::CreateTask {
+            priority: Default::default(), plan_items: None, continues: None, task_id: "second".into(),
+            request_id: "request".into(), title: "Second".into(), agent_id: Some("agent-b".into()), review_prs: false,
+            dependencies: Default::default(), stack: None, launch: Some(LaunchPlan::new("node", "/tmp")) });
+        apply_seed_command(domain, agent.clone(), "register-second", Command::RegisterPr {
+            task_id: "second".into(), pr_id: "pr-2".into(), host: "github.com".into(), repository: "me/app".into(),
+            number: 8, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
+        apply_seed_command(domain, agent, "present-second", Command::PresentResult {
+            checklist: Vec::new(), attachments: vec![], task_id: "second".into(), interaction_id: "result-2".into(), body: "Ready".into(),
+            targets: vec![DeliveryTarget::PullRequest { pr_id: "pr-2".into(), head: head.into() }],
+            is_final: true, nothing_to_review: false, card: CardSpec::delivery("Review the second result", &[], true) });
+        checked_on_github(domain);
+    }
+
     async fn screen(&self, id: &str, key: &str) -> Value {
         let path = format!("/views/{key}?protocol=1&client=ios&lang=en");
         let read = self.direct(self.work(id, "GET", &path, None));
@@ -90,6 +110,9 @@ async fn a_screen_is_answered_while_the_mac_s_own_work_writes_to_the_database() 
     let f = Fixture::asking(&["card-1"]);
     let _writing = f.domain.store().lock().unwrap();
     f.screens_answer("the Mac's own work writes").await;
+    let history = f.direct(f.work("history", "GET", "/tasks/asking/history", None));
+    let history = f.opened(&tokio::time::timeout(PATIENCE, history).await.expect("the history waits for the write"));
+    assert_eq!(history["status"], 200, "{history}");
 }
 
 // spec: app-serving/screens/a-screen-is-answered-while-other-work-goes-on
@@ -158,35 +181,41 @@ async fn an_answer_is_stored_right_after_the_change_being_stored_and_before_the_
 
 // spec: app-serving/actions/an-answer-does-not-wait-for-a-merge-that-is-still-going-on
 #[tokio::test]
-async fn an_answer_is_stored_while_the_merge_pressed_before_it_waits_for_github() {
+async fn an_answer_is_stored_while_the_merges_pressed_before_it_wait_for_github() {
+    const HEAD: &str = "0123456789abcdef";
     let f = Fixture::new();
     presented_pr(&*f.domain);
+    f.seed_second_pr(HEAD);
     f.seed_cards(&["card-1"]);
-    apply_seed_command(&*f.domain, Actor::System, "blocked", Command::ObserveMergeVerdict {
-        pr_id: "pr".into(), head: "0123456789abcdef".into(),
-        verdict: MergeVerdict::Blocked { blockers: vec![MergeBlocker::ReviewRequired] } });
-    let github = crate::domain_merges::FakeGithub::new();
-    let (asked, asking) = tokio::sync::oneshot::channel();
-    let (release, held) = std::sync::mpsc::channel::<()>();
-    *github.on_verdict.lock().unwrap() = Some(Box::new(move || { asked.send(()).unwrap(); let _ = held.recv(); }));
-    f.service.routes.as_ref().unwrap().use_pr_merger(Arc::new(github));
-    let merge = ActionId::new(Verb::Merge, "result", f.domain.state().revision, Some("01234567-result".into())).unwrap();
-    let mut merging = std::pin::pin!(f.direct(f.press("merge", &merge, "squash")));
-    tokio::select! {
-        bytes = &mut merging => panic!("the merge ended before GitHub answered: {}", f.opened(&bytes)),
-        asked = asking => asked.unwrap(),
+    for pr in ["pr", "pr-2"] {
+        apply_seed_command(&*f.domain, Actor::System, &format!("blocked-{pr}"), Command::ObserveMergeVerdict {
+            pr_id: pr.into(), head: HEAD.into(), verdict: MergeVerdict::Blocked { blockers: vec![MergeBlocker::ReviewRequired] } });
     }
-    let answer = tokio::time::timeout(PATIENCE, f.direct(f.answer("answer", "card-1", "no")));
-    let answered = tokio::select! {
-        _ = &mut merging => panic!("the merge ended before GitHub answered"),
-        answered = answer => f.opened(&answered.expect("the answer waits for the merge")),
-    };
+    let github = Arc::new(crate::domain_merges::FakeGithub::new());
+    f.service.routes.as_ref().unwrap().use_pr_merger(github.clone());
+    let mut merging = Vec::new();
+    for (id, card) in [("merge-1", "result"), ("merge-2", "result-2")] {
+        let (asked, asking) = tokio::sync::oneshot::channel();
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        *github.on_verdict.lock().unwrap() = Some(Box::new(move || { asked.send(()).unwrap(); let _ = held.recv(); }));
+        let merge = ActionId::new(Verb::Merge, card, f.domain.state().revision, Some(format!("01234567-{card}"))).unwrap();
+        let mut merge = Box::pin(f.direct(f.press(id, &merge, "squash")));
+        tokio::select! {
+            bytes = &mut merge => panic!("{id} ended before GitHub answered: {}", f.opened(&bytes)),
+            asked = asking => asked.unwrap(),
+        }
+        merging.push((merge, release));
+    }
+    let answered = tokio::time::timeout(PATIENCE, f.direct(f.answer("answer", "card-1", "no"))).await;
+    let answered = f.opened(&answered.expect("the answer waits for the merges"));
     assert_eq!(answered["body"]["outcome"], "applied", "{answered}");
     assert_eq!(f.answered("card-1").as_deref(), Some("no"));
-    assert!(f.domain.state().merge_authorizations.is_empty(), "the merge is still going on");
-    release.send(()).unwrap();
-    let merged = f.opened(&merging.await);
-    assert_eq!(merged["body"]["outcome"], "applied", "{merged}");
+    assert!(f.domain.state().merge_authorizations.is_empty(), "the merges are still going on");
+    for (merge, release) in merging {
+        release.send(()).unwrap();
+        let merged = f.opened(&merge.await);
+        assert_eq!(merged["body"]["outcome"], "applied", "{merged}");
+    }
 }
 
 // spec: app-serving/actions/two-actions-on-the-same-card-are-done-in-the-order-they-arrived
@@ -264,6 +293,30 @@ async fn an_answer_that_finds_no_room_is_told_busy_and_sent_again_is_done_once()
     }
 }
 
+#[tokio::test]
+async fn an_answer_already_applied_is_never_told_busy_when_its_receipt_cannot_be_written() {
+    let f = Fixture::asking(&["card-1"]);
+    let (waits, mut waiting) = tokio::sync::mpsc::unbounded_channel();
+    f.domain.store().on_wait(move || { let _ = waits.send(()); });
+    let answer = f.answer("answer", "card-1", "yes");
+    let before = f.domain.state().revision;
+    let being_stored = f.domain.store().lock().unwrap();
+    let mut answering = std::pin::pin!(f.direct(answer.clone()));
+    tokio::select! {
+        _ = &mut answering => panic!("the answer did not wait for the change being stored"),
+        _ = waiting.recv() => {}
+    }
+    let unwritable = ReadOnly::new(f.service.journal.path.clone());
+    drop(being_stored);
+    let answered = f.opened(&answering.await);
+    assert_eq!(answered["body"]["outcome"], "applied", "{answered}");
+    assert_ne!(f.receipt("answer").as_deref(), Some("completed"), "its answer was not kept");
+    drop(unwritable);
+    let again = f.opened(&f.direct(answer).await);
+    assert_eq!((&again["status"], &again["body"]["message"]), (&json!(200), &json!("You already answered this.")), "{again}");
+    assert_eq!(f.domain.state().revision, before + 1, "it is done once");
+}
+
 // spec: app-serving/actions/status-400-is-only-for-a-request-that-is-wrong
 #[tokio::test]
 async fn only_a_wrong_request_is_answered_400() {
@@ -302,7 +355,13 @@ impl ReadOnly {
 }
 
 impl Drop for ReadOnly {
-    fn drop(&mut self) { Self::mode(&self.0, 0o600); }
+    /// SQLite gives the files it opens beside a database the permissions the database has then.
+    fn drop(&mut self) {
+        for beside in ["", "-wal", "-shm"] {
+            let path = PathBuf::from(format!("{}{beside}", self.0.display()));
+            if path.exists() { Self::mode(&path, 0o600); }
+        }
+    }
 }
 
 impl Fixture {

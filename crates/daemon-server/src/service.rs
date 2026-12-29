@@ -680,7 +680,7 @@ impl Service {
         if self.domain.is_some() && request.path == PUSH_BINDING_REMOVE_ROUTE {
             let result = match parse_push_binding_removal(request) {
                 Ok(binding) => {
-                    self.journal.forget_push_binding(&envelope.sender, &binding)?;
+                    self.journal.forget_push_binding(&envelope.sender, &binding).map_err(Busy::if_unwritable)?;
                     json!({"status":204})
                 }
                 Err(error) => registration::response(&error, RegistrationOperation::RemoveBinding, transport)?,
@@ -692,7 +692,7 @@ impl Service {
         }
         if self.domain.is_some() && request.path == ACTIVITY_KEY_ROUTE {
             let result = match parse_activity_key(request) {
-                Ok(key) if self.journal.set_activity_key(&envelope.sender, &key)? => {
+                Ok(key) if self.journal.set_activity_key(&envelope.sender, &key).map_err(Busy::if_unwritable)? => {
                     self.journal.activity_keys.notify_one();
                     json!({"status":204})
                 }
@@ -758,7 +758,7 @@ impl Service {
         if let (Some(domain), Some(api)) = (&self.domain, &self.api) {
             let external = request.path == "/requests" || request.path == "/orchestrator/messages"
                 || agent_message(&request.path).is_some()
-                || request.path == "/actions" && request.body.as_ref().is_some_and(crate::views::actions::external_request);
+                || request.path == "/actions" && request.body.as_ref().is_some_and(crate::views::actions::reaches_outside);
             let result = {
                 let (domain, api, routes, home, auth, journal, device, sender, request_id, request, digest) = (
                     domain.clone(), api.clone(), self.routes.clone(), self.home.clone(), self.auth.clone(),
@@ -769,14 +769,15 @@ impl Service {
                 let work = api.runtime.work(&*domain, lane).clone();
                 let runtime = tokio::runtime::Handle::current();
                 let physical_receipt = receipt.clone();
+                let observed = crate::app_requests::current();
                 work.run(move || {
                     let _receipt = physical_receipt;
                     let approval_home = home.clone();
                     let approval_sender = sender.clone();
-                    runtime.block_on(user_first(Self::execute_domain_request(
+                    runtime.block_on(crate::app_requests::resuming(observed, user_first(Self::execute_domain_request(
                         domain, api, routes, home, sender, request_id, request, digest,
                         move || Self::require_approval(&auth, &approval_home, &journal, &approval_sender, &device, transport),
-                    )))
+                    ))))
                 }).await??
             };
             let bytes = self.encode_response(envelope, device, &result, request)?;
@@ -940,6 +941,11 @@ impl Service {
         };
         let journal = Journal::open(journal_path)?;
         let iroh_terminals = crate::iroh_terminals::IrohTerminals::open(home);
+        // Without the Alondra relay nothing would ever replace the iroh relay it named.
+        if relay.is_none() && let Err(error) = iroh_terminals.save_relay(None) {
+            log!("iroh relay of the last run not forgotten: {error:#}");
+        }
+        let iroh_relay = relay.as_ref().and_then(|_| iroh_terminals.saved_relay());
         Ok(Some(Self {
             relay,
             client,
@@ -960,7 +966,7 @@ impl Service {
             direct: config.direct,
             iroh: config.iroh,
             iroh_key,
-            iroh_relay: tokio::sync::watch::Sender::new(iroh_terminals.saved_relay()),
+            iroh_relay: tokio::sync::watch::Sender::new(iroh_relay),
             iroh_terminals,
             turns: Default::default(),
             push_transport: Default::default(),
@@ -2722,14 +2728,19 @@ impl Journal {
         }).await
     }
 
+    /// The request is done by now: when its answer cannot be kept, the device still gets it, and
+    /// never hears that nothing ran.
     async fn complete_admitted(
         &self, sender: &str, id: &str, response: Vec<u8>, receipt: Arc<ReceiptAdmission>,
     ) -> Result<Vec<u8>> {
-        let (sender, id) = (sender.to_owned(), id.to_owned());
-        self.write_receipt(receipt, move |journal| {
-            journal.complete(&sender, &id, &response)?;
-            Ok(response)
-        }).await
+        let (sender, id, kept) = (sender.to_owned(), id.to_owned(), response.clone());
+        match self.write_receipt(receipt, move |journal| journal.complete(&sender, &id, &kept)).await {
+            Err(error) if error.is::<Busy>() => {
+                log!("the answer of a request that is done was not kept: {error:#}");
+                Ok(response)
+            }
+            written => written.map(|_| response),
+        }
     }
 
     #[cfg(test)]

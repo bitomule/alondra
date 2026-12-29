@@ -851,8 +851,14 @@ async fn a_request_is_answered_though_nothing_confirms_that_the_hello_s_answer_a
     assert_eq!(f.phone.opened(&answered["response"])["status"], 200);
 }
 
-/// The service of a start on `f`'s home, its endpoint, and the task that keeps it on its relay.
+/// The service of a start on `f`'s home, connected to an Alondra relay, and the task that keeps its
+/// endpoint on its iroh relay.
 async fn started(f: &Fixture) -> (Arc<Service>, tokio::task::JoinHandle<()>) {
+    let config = f.home.join("service.toml");
+    let settings = std::fs::read_to_string(&config).unwrap();
+    if !settings.contains("relay_url") {
+        std::fs::write(&config, format!("relay_url = \"http://127.0.0.1:1/\"\nowner_sub = \"owner\"\n{settings}")).unwrap();
+    }
     let service = Arc::new(Service::open(&f.home, 0, Arc::new(Auth::open(&f.home).unwrap())).unwrap().unwrap());
     let config = IrohConfig { listen: Some(Ipv4Addr::LOCALHOST.into()), port: 0, portmapper: false, ..IrohConfig::default() };
     let endpoint = iroh_endpoint::bind(service.iroh_key().clone(), &config).await.unwrap();
@@ -884,6 +890,17 @@ async fn a_start_uses_the_iroh_relay_of_the_last_run_until_the_relay_names_one()
         uses_relay(&next, named).await;
         following.abort();
     }
+}
+
+#[tokio::test]
+async fn a_start_without_the_relay_forgets_the_iroh_relay_it_named() {
+    let f = Fixture::new().await;
+    f.service.announce_iroh_relay(Some("http://127.0.0.1:1".into()));
+    assert!(f.home.join("iroh-relay.json").exists());
+    assert!(!std::fs::read_to_string(f.home.join("service.toml")).unwrap().contains("relay_url"));
+    let service = Service::open(&f.home, 0, Arc::new(Auth::open(&f.home).unwrap())).unwrap().unwrap();
+    assert_eq!(*service.iroh_relay_announced().borrow(), None);
+    assert!(!f.home.join("iroh-relay.json").exists());
 }
 
 // spec: direct-connection/restart/a-saved-address-that-cannot-be-read-is-as-if-there-were-none

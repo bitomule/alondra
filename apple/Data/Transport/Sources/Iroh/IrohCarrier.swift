@@ -62,6 +62,8 @@ public actor IrohCarrier: EnvelopeCarrier {
     /// What the latest attempts to connect spent their time on, for the requests that waited for them.
     private var connecting: [RequestTrace.Span] = []
     private static let connectingKept = 12
+    /// The part each attempt still under way is in, and since when.
+    private var phases: [UUID: (part: ScreenPart, since: ContinuousClock.Instant)] = [:]
 
     /// `silenceLimit` is how long the Mac keeps a connection it hears nothing on (QUIC's idle timeout).
     /// `prepare` runs before dialing an address that goes through the relay: the iroh relay
@@ -263,11 +265,17 @@ public actor IrohCarrier: EnvelopeCarrier {
     }
 
     private func connectingParts(since asked: ContinuousClock.Instant) -> [RequestTrace.Span] {
-        connecting.filter { $0.end > asked }.map { .init(part: $0.part, start: max($0.start, asked), end: $0.end) }
+        let until = now()
+        let underWay = phases.values.map { RequestTrace.Span(part: $0.part, start: $0.since, end: until) }
+        return (connecting + underWay).filter { $0.end > asked }.map { .init(part: $0.part, start: max($0.start, asked), end: $0.end) }
     }
 
-    private func spent(_ part: ScreenPart, since start: ContinuousClock.Instant) {
-        connecting.append(RequestTrace.Span(part: part, start: start, end: now()))
+    /// Ends the part `attempt` was in, and starts `next` when there is one.
+    private func enter(_ next: ScreenPart?, _ attempt: UUID) {
+        let ended = phases.removeValue(forKey: attempt), at = now()
+        if let next { phases[attempt] = (next, at) }
+        guard let ended else { return }
+        connecting.append(RequestTrace.Span(part: ended.part, start: ended.since, end: at))
         if connecting.count > Self.connectingKept { connecting.removeFirst(connecting.count - Self.connectingKept) }
     }
 
@@ -465,9 +473,9 @@ public actor IrohCarrier: EnvelopeCarrier {
     /// never connect later beside the one that took its place.
     private func connectOnce(for current: Int, timeout: Duration? = nil) async -> (any IrohLink)? {
         let timeout = min(timeout ?? dialTimeout, dialTimeout)
-        var part = ScreenPart.findMac
-        var began = now()
-        defer { spent(part, since: began) }
+        let timed = UUID()
+        enter(.findMac, timed)
+        defer { enter(nil, timed) }
         guard let mac = await address(), let macEndpoint = IrohIdentity.endpointBytes(mac.endpointID) else { return nil }
         if mac.relay != nil, prepared != mac {
             do { try await prepare(mac) } catch { return nil }
@@ -482,18 +490,14 @@ public actor IrohCarrier: EnvelopeCarrier {
         let id = beginAttempt()
         defer { if attempt == id { attempt = nil } }
         let dialer = dialer
-        spent(part, since: began)
-        part = .dial
-        began = now()
+        enter(.dial, timed)
         let link: any IrohLink
         do { link = try await Deadline.run(within: timeout) { try await dialer.dial(mac) } }
         catch {
             if attempt == id, error is DeadlineExceeded || error is CancellationError { renewEndpoint() }
             return nil
         }
-        spent(part, since: began)
-        part = .hello
-        began = now()
+        enter(.hello, timed)
         do {
             let reply = try await RequestTrace.$current.withValue(nil) {
                 try await Deadline.run(within: timeout) {

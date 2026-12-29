@@ -48,6 +48,14 @@ final class AppFeatureTests: XCTestCase {
         await store.send(.tabSelected(.tasks))
         openings.drawn(.tasks)
         XCTAssertEqual(opened.value.count, 4, "a tab already on screen does not open")
+
+        await store.send(.open(.tasks, key("task:t-2")))
+        openings.drawn(key("task:t-2"))
+        await store.send(.tabSelected(.inbox))
+        await store.send(.open(.inbox, key("card:i-1")))
+        await store.send(.tabSelected(.tasks))
+        openings.drawn(key("card:i-1"))
+        XCTAssertEqual(opened.value.map(\.screen).suffix(1), ["task"], "a screen left for a tab with another one open is not measured")
         await store.skipInFlightEffects()
     }
 

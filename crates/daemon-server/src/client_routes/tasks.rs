@@ -29,7 +29,7 @@ impl Client {
         if !self.domain.state().tasks.contains_key(&task) {
             return Reply::error(DomainError::new("not_found", "task does not exist")).into_response();
         }
-        match self.domain.store().lock_or_exit("the domain store").task_history(&task) {
+        match crate::views::screen_times::read(&*self.domain).task_history(&task) {
             Ok(history) => Json(json!({"brief": null, "history": history})).into_response(),
             Err(_) => storage(),
         }

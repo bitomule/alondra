@@ -64,6 +64,29 @@ final class ScreenFeatureTests: XCTestCase {
     }
 
     @MainActor
+    func testTheContentCountsAsDrawnWithoutWaitingForSomethingElseToWakeTheApp() {
+        // The work other tests leave behind wakes the common modes, never this one.
+        let alone = CFRunLoopMode("alone" as CFString)
+        let steps = LockIsolated<[String]>([])
+        let goingToSleep = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, false, 2_000_000) { _, _ in
+            MainActor.assumeIsolated {
+                FrameCommit.after(in: alone) {
+                    steps.withValue { $0.append("drawn") }
+                    CFRunLoopStop(CFRunLoopGetMain())
+                }
+            }
+        }
+        let somethingElse = CFRunLoopTimerCreateWithHandler(nil, CFAbsoluteTimeGetCurrent() + 5, 0, 0, 0) { _ in
+            steps.withValue { $0.append("woken") }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), goingToSleep, alone)
+        CFRunLoopAddTimer(CFRunLoopGetMain(), somethingElse, alone)
+        CFRunLoopRunInMode(alone, 60, false)
+        CFRunLoopTimerInvalidate(somethingElse)
+        XCTAssertEqual(steps.value, ["drawn"])
+    }
+
+    @MainActor
     func testIgnoresADocumentThatBelongsToAnotherKey() async throws {
         let home = try Fixtures.document("home-ios")
         let (stream, input) = AsyncThrowingStream<ViewFetch, any Error>.makeStream()

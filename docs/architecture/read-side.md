@@ -164,7 +164,6 @@ every key shares is kept once per language; keys that read files or GitHub (`mac
 | Live snapshot reuse | `views::live` cache tests | a fact change does not force exactly one new read, or a snapshot read across a change is kept |
 | Action budget | `//crates/views:views_budget_test` `every_action_of_the_user_fits_its_budget_on_a_live_size_domain` | reading, answering, accepting, requesting changes, messaging, prioritizing, cancelling or reopening costs over 1,000M CPU instructions (median of 5; about 620M today) on a domain of ~1,400 tasks and ~8,600 cards: the command on one copy of the state, the read index after it and letting the old state go |
 | Owner transactions read no whole domain | `an_observation_and_its_commands_never_read_the_whole_domain` (`wiring/owner_tests.rs`) | a command staged after an SDK observation reloads the domain from SQLite instead of building on the transaction's draft; under `test-hooks` every staged command also checks its draft equals a reload |
-| Side writes keep the cached state | `what_is_written_beside_the_domain_never_has_it_read_again`, `a_change_that_is_undone_never_has_the_domain_read_again` (`store-sqlite/src/tests.rs`) | a row that is not domain state (a queued launch, a notice of specs, a provider's failures), or a transaction that was undone, has the next command read the whole domain again under the writer lock |
 | Ended tasks do not multiply card reads | `ended_tasks_do_not_multiply_the_cards_a_command_reads` (`transition_cost_tests.rs`) | sixteen times the ended tasks make a command read more than twice the cards |
 | A live gather is linear | `a_live_gather_looks_at_each_task_once_however_many_nodes_there_are` (`views/live.rs`) | four times the nodes make one gather look at more than four times the tasks (`measure::tasks_read`) |
 
@@ -414,11 +413,8 @@ installed daemon:
   the gate's queue rebuilt its fact index once per task. Both now build `NodeTasks` and the fact
   index once (`DomainState::tasks_waiting_for_turn`).
 
-In December 2026 the same reload was back, by two other ways: a table beside the domain written
-without telling the cached state, and a refused transaction, whose undone rows SQLite still counts.
-One reload held the writer for 14.6 s of a 15.6 s «Accept». Every write outside a command now says
-whether the copy holds (`note_side_write`) or not (`forget_copy`), and each reload leaves a log
-line with its reason. An action of a second or more logs what it waited for locks and who had them.
+An action of a second or more since it arrived logs what it waited for its turn and for locks, and
+who had them.
 
 Actions waited behind those reloads for the writer lock: a «Seen» took 49 s and a pause 76 s at
 worst. On the synthetic domain of the action budget an action now costs 35–42 ms of CPU: about

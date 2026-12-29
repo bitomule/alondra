@@ -13,11 +13,13 @@ public extension View {
 /// Core Animation hands a frame to the system when the main run loop is about to sleep or exit, from
 /// an observer of its own; one that goes last there runs once that frame has left the app.
 public enum FrameCommit {
-    @MainActor public static func after(_ action: @escaping @MainActor () -> Void) {
+    @MainActor public static func after(in mode: CFRunLoopMode = .commonModes, _ action: @escaping @MainActor () -> Void) {
         let moments: CFRunLoopActivity = [.beforeWaiting, .exit]
         let observer = CFRunLoopObserverCreateWithHandler(nil, moments.rawValue, false, CFIndex.max) { _, _ in
             MainActor.assumeIsolated { action() }
         }
-        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, mode)
+        // Added while the loop already goes to sleep, it would wait for whatever wakes it next.
+        CFRunLoopWakeUp(CFRunLoopGetMain())
     }
 }

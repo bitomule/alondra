@@ -138,6 +138,31 @@ struct ScreenOpeningTests {
         #expect(opened.all.isEmpty)
     }
 
+    @Test func aSecondReadTheScreenWaitsForIsNotCountedAsDrawing() async throws {
+        let openings = openings
+        let session = session(openings)
+        openings.tapped(card)
+        _ = try await session.open(card.rawValue)
+        _ = try await session.load(card.rawValue)
+        time.pass(.milliseconds(7))
+        openings.drawn(card)
+        await session.stop()
+
+        let only = try #require(opened.all.first)
+        #expect(only.duration == .milliseconds(280 * 2 + 7))
+        #expect(only.parts[.firstByte] == .milliseconds(40 * 2))
+        #expect(only.parts[.draw] == .milliseconds(7))
+    }
+
+    @Test func aScreenThePersonStoppedLookingAtBeforeItsContentLeavesNothing() {
+        let openings = openings
+        openings.tapped(card)
+        openings.left()
+        time.pass(.seconds(600))
+        openings.drawn(card)
+        #expect(opened.all.isEmpty)
+    }
+
     // spec: phone-connection/measurements/the-measurements-shared-before-are-still-read
     @Test func aFileFromBeforeThePartsKeepsItsRequestsAndTheirTotalTime() async throws {
         let file = try TestFiles.directory().appending(path: "connection-measurements.jsonl")

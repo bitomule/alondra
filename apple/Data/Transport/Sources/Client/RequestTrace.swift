@@ -68,11 +68,32 @@ public final class RequestTrace: Sendable {
         return try body()
     }
 
+    /// Times an HTTP request whose transport tells afterwards how long its answer took to arrive.
+    static func exchange(_ send: () async throws -> HTTPReply) async throws -> HTTPReply {
+        guard let trace = current else { return try await send() }
+        let sent = trace.now()
+        do {
+            let reply = try await send()
+            let ended = trace.now()
+            let arrived = max(sent, ended.advanced(by: .zero - (reply.download ?? .zero)))
+            trace.add(.firstByte, from: sent, to: arrived)
+            trace.add(.download, from: arrived, to: ended)
+            return reply
+        } catch {
+            trace.add(.firstByte, from: sent, to: trace.now())
+            throw error
+        }
+    }
+
     /// Reads an answer in two goes, to tell when its first bytes arrived. `first` returns as soon as
     /// there are any, `rest` once the answer ends.
     public func receive(since sent: ContinuousClock.Instant, first: @Sendable () async throws -> Data,
                         rest: @Sendable (_ alreadyRead: Int) async throws -> Data) async throws -> Data {
-        var answer = try await first()
+        var answer: Data
+        do { answer = try await first() } catch {
+            add(.firstByte, from: sent, to: now())
+            throw error
+        }
         let arrived = now()
         add(.firstByte, from: sent, to: arrived)
         answer.append(try await rest(answer.count))
