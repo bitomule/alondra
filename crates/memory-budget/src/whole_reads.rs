@@ -11,7 +11,7 @@ fn peak_of_opening(home: &Home) -> i64 {
     peak
 }
 
-// spec: daemon-memory/whole-reads/twenty-commands-after-notes-take-at-most-8-mb-at-once [unit]
+// spec: daemon-memory/whole-reads/twenty-commands-after-notes-take-at-most-8-mb-at-once
 #[test]
 fn a_command_after_a_noted_edit_never_holds_a_second_copy_of_the_domain() {
     let home = Home::realistic();
@@ -28,7 +28,7 @@ fn a_command_after_a_noted_edit_never_holds_a_second_copy_of_the_domain() {
     assert!(peak <= 8 * 1024 * 1024, "20 commands, each after a noted edit, held up to {peak} bytes more than before them");
 }
 
-// spec: daemon-memory/whole-reads/opening-the-domain-leaves-the-details-of-ended-tasks-on-disk [unit]
+// spec: daemon-memory/whole-reads/opening-the-domain-leaves-the-details-of-ended-tasks-on-disk
 #[test]
 fn opening_the_domain_never_holds_the_details_of_ended_tasks() {
     let cut = Home::built(&Shape { validations: 0, specs: 0, stages: 0, ..REALISTIC });
@@ -38,7 +38,7 @@ fn opening_the_domain_never_holds_the_details_of_ended_tasks() {
     assert!(realistic <= cut + 4 * 1024 * 1024, "opening held up to {realistic} bytes, and {cut} without the validations, specs and stages of ended tasks");
 }
 
-// spec: daemon-memory/whole-reads/opening-the-realistic-home-takes-at-most-96-mb-at-once [unit]
+// spec: daemon-memory/whole-reads/opening-the-realistic-home-takes-at-most-96-mb-at-once
 #[test]
 fn opening_the_realistic_home_peaks_under_its_ceiling() {
     let peak = peak_of_opening(&Home::realistic());

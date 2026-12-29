@@ -107,7 +107,7 @@ Feature: The opened plan card tells one story and says each thing once
     When its opened card is built
     Then it holds every word of the plan, with "Limits" folded, and the user can approve it
 
-  @look
+  @capture
   Scenario: The plan and the delivery read well in the three clients
     Evidence: docs/captures/plan-card/*.png
     Criteria: the same plan, about cards too large to draw, is captured before and after in the iPhone list, opened on the iPhone, opened on the Mac and opened in the terminal, in Spanish and in light and dark
