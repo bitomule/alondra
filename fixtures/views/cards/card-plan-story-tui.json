@@ -1,0 +1,236 @@
+{
+  "protocol": 1,
+  "data_epoch": "test-epoch",
+  "view": "card",
+  "key": "card:i-1",
+  "client": "tui",
+  "version": "v0cbeaf2205b375d8",
+  "cursor": "cursor-1",
+  "title": "Build a feature",
+  "status": {
+    "version": "v373eae28b1bd0fe8",
+    "summary": "2 questions · 2 to read · 0 tasks working",
+    "summary_parts": [
+      {
+        "id": "questions",
+        "count": 2,
+        "one": "{count} question",
+        "other": "{count} questions"
+      },
+      {
+        "id": "to_read",
+        "count": 2,
+        "one": "{count} to read",
+        "other": "{count} to read"
+      },
+      {
+        "id": "working",
+        "count": 0,
+        "one": "{count} task working",
+        "other": "{count} tasks working"
+      }
+    ],
+    "badge": 3,
+    "counts": [
+      {
+        "id": "inbox",
+        "label": "Inbox",
+        "value": 4
+      },
+      {
+        "id": "tasks",
+        "label": "Tasks",
+        "value": 1
+      },
+      {
+        "id": "working",
+        "label": "working",
+        "value": 0
+      },
+      {
+        "id": "needs_you",
+        "label": "in inbox",
+        "value": 1
+      },
+      {
+        "id": "queued",
+        "label": "queued",
+        "value": 0
+      }
+    ],
+    "gauges": [],
+    "orchestrator": {
+      "text": "idle",
+      "tone": "neutral"
+    }
+  },
+  "sections": [
+    {
+      "id": "card",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "card",
+          "id": "i-1",
+          "kind": "review",
+          "need": "Review the plan",
+          "title_is_separate": true,
+          "opened_why": "",
+          "content_row": {
+            "kind": "plan",
+            "icon": "document",
+            "label": "Plan",
+            "summary": "3 steps"
+          },
+          "reply": {
+            "id": "changes:i-1@1",
+            "label": "Request changes",
+            "style": "secondary",
+            "role": "neutral",
+            "presentation": "button",
+            "input": {
+              "kind": "text",
+              "placeholder": "Describe the changes",
+              "required": true,
+              "multiline": true
+            },
+            "attachments": true,
+            "comments": {
+              "kind": "blocks"
+            },
+            "enabled": true,
+            "stamp": "Changes requested",
+            "key": "r",
+            "resolves_card": true
+          },
+          "link": {
+            "kind": "view",
+            "key": "card:i-1"
+          },
+          "icon": "document",
+          "eyebrow": {
+            "text": "Review",
+            "tone": "accent"
+          },
+          "title": "Build a feature",
+          "context": [
+            {
+              "icon": "task",
+              "text": "Build a feature",
+              "link": {
+                "kind": "view",
+                "key": "task:t-1"
+              },
+              "state": {
+                "text": "Needs you",
+                "tone": "warning"
+              }
+            }
+          ],
+          "detail": "included",
+          "actions": [
+            {
+              "id": "accept:i-1@1",
+              "label": "Approve",
+              "style": "primary",
+              "role": "advance",
+              "presentation": "button",
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "enabled": true,
+              "stamp": "Approved",
+              "key": "1",
+              "resolves_card": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "content",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "markdown",
+          "text": "Long code is shown shortened.\n\nToday it opens blank.\n\n| Before | After |\n|---|---|\n| Blank | Shown |",
+          "truncated": false,
+          "commentable": true
+        }
+      ]
+    },
+    {
+      "id": "plan_choices",
+      "title": "What I chose without asking you",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "markdown",
+          "text": "- Long means over 100 lines\n- The card shows 30 lines",
+          "truncated": false,
+          "commentable": true
+        }
+      ],
+      "style": "callout"
+    },
+    {
+      "id": "plan_work",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "markdown",
+          "text": "## What will be done\n\n- [ ] Shorten long code\n- [ ] Measure it",
+          "truncated": false,
+          "commentable": true
+        }
+      ]
+    },
+    {
+      "id": "plan_detail_1",
+      "title": "How",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "markdown",
+          "text": "With one walk of the text.",
+          "truncated": false,
+          "commentable": true
+        }
+      ]
+    },
+    {
+      "id": "plan_detail_2",
+      "title": "Limits",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "markdown",
+          "text": "- Nothing else changes",
+          "truncated": false,
+          "commentable": true
+        }
+      ]
+    },
+    {
+      "id": "context",
+      "title": "Context",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "facts",
+          "items": [
+            {
+              "label": "Task",
+              "value": "Build a feature",
+              "link": {
+                "kind": "view",
+                "key": "task:t-1"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

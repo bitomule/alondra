@@ -427,6 +427,29 @@ mod from_the_map {
         says_the_way_once_with_the_cards_buttons(&view, "Edit the specs", "task_specs:t-1");
     }
 
+    // spec: delivery-card/folded-parts/a-folded-part-opens-in-every-client [unit]
+    #[test]
+    fn a_delivery_with_every_scenario_validated_matches_goldens() {
+        let mut state = delivery();
+        let delivered = &mut state.tasks.get_mut(&"t-1".into()).unwrap().validation.delivered[0];
+        for spec in &mut delivered.specs {
+            let one = spec.scenarios[0].clone();
+            spec.scenarios = (0..13).map(|n| alondra_domain_model::DeliveredScenario {
+                id: format!("{}/s{n}", spec.id), title: format!("s{n}"), states: vec![("passes".into(), "valid".into())], judged: None, verdicts: vec![], ..one.clone()
+            }).collect();
+        }
+        for (filename, client, expected) in [
+            ("card-delivery-folded.json", Client::Ios, include_str!("../../../fixtures/views/cards/card-delivery-folded.json")),
+            ("card-delivery-folded-mac.json", Client::Mac, include_str!("../../../fixtures/views/cards/card-delivery-folded-mac.json")),
+            ("card-delivery-folded-tui.json", Client::Tui, include_str!("../../../fixtures/views/cards/card-delivery-folded-tui.json")),
+        ] {
+            let view = render(&state, &LiveSnapshot::default(), client, Lang::En, "card:i-3", "2026-09-30T10:00:00Z");
+            let specs = section_of(&view);
+            assert_eq!((specs.collapsed, specs.title.as_deref()), (true, Some("Specs · 26 validated")), "{client:?}");
+            crate::tests::assert_golden(filename, &view, expected);
+        }
+    }
+
     // spec: task-specs-screen/from-cards/delivery-card [unit]
     // spec: delivery-card/folded-parts/a-folded-part-opens-in-every-client [unit]
     #[test]

@@ -1352,7 +1352,7 @@ fn pull_request_views_match_goldens() {
 
 /// `ALONDRA_GOLDEN_OUT=<dir>` writes there what the views render now when it differs from the golden
 /// (and from the file already in `<dir>`), to review and copy over the goldens, and compares nothing.
-fn assert_golden(filename: &str, view: &View, expected: &str) {
+pub(crate) fn assert_golden(filename: &str, view: &View, expected: &str) {
     if let Ok(dir) = std::env::var("ALONDRA_GOLDEN_OUT") {
         let committed: serde_json::Value = serde_json::from_str(expected).unwrap();
         if serde_json::to_value(view).unwrap() != committed {
@@ -3013,10 +3013,15 @@ fn the_approved_plan_of_a_delivery_is_open_only_while_a_point_is_pending() {
 
 // spec: delivery-card/folded-parts/where-the-report-is-kept-and-the-history-are-folded-at-the-end [unit]
 #[test]
-fn where_the_report_is_kept_is_folded_after_the_report() {
-    let view = render(&proposed_plan_fixture(), &LiveSnapshot::default(), Client::Mac, Lang::En, "card:result-1", "");
-    let kept = view.sections.iter().position(|section| section.id == "kept").expect("where it is kept");
-    assert!(view.sections[kept..].iter().all(|section| section.collapsed && ["kept", "history"].contains(&section.id.as_str())), "{view:?}");
+fn where_the_report_is_kept_and_the_history_of_a_delivery_sent_back_are_folded_at_the_end() {
+    let mut state = proposed_plan_fixture();
+    let delivery = state.interactions.get_mut(&"result-1".into()).unwrap();
+    let InteractionPayload::Delivery { feedback, .. } = &mut delivery.payload else { panic!("a delivery") };
+    feedback.push(alondra_domain_model::Feedback { target: Default::default(), reply_window_start: None, merge_failure: None,
+        attachments: vec![], user_id: "u".into(), body: "Say how long it takes".into(), at_revision: 1, instruction: alondra_domain_model::Instruction::Reply });
+    let view = render(&state, &LiveSnapshot::default(), Client::Mac, Lang::En, "card:result-1", "");
+    let last: Vec<(&str, bool)> = view.sections.iter().rev().take(2).rev().map(|section| (section.id.as_str(), section.collapsed)).collect();
+    assert_eq!(last, [("kept", true), ("history", true)], "{view:?}");
 }
 
 /// Only a destructive action asks "are you sure?": merging, accepting, approving and answering are

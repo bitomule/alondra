@@ -477,6 +477,44 @@ final class CardDetailSnapshotTests: XCTestCase {
         assertSays(said, ["Specs and scenarios", hint, "Approve"])
     }
 
+    // spec: card-reading/plan-detail/nothing-is-said-twice [unit]
+    // spec: card-reading/plan-detail/the-details-are-folded-under-their-own-headings [unit]
+    func testAnOpenedPlanFoldsItsDetailsAndSaysEachThingOnce() async throws {
+        let reader = try ScreenReader()
+        defer { reader.stop() }
+        let document = try Fixtures.document("card-plan-story")
+        let store = ScreenStores.cardDetail(document) { state in
+            state.content = document.sections.flatMap(\.items).compactMap { item -> String? in
+                if case .markdown(let markdown) = item, markdown.commentable { markdown.text } else { nil }
+            }.joined(separator: "\n\n")
+        }
+        let screen = { ScreenFrame(height: 4000) { CardDetailView(store: store) } }
+        let folded = try await reader.read(screen)
+        assertSays(folded, ["Measure it", "How", "Limits"])
+        assertNeverSays(folded, ["With one walk of the text.", "Nothing else changes"])
+        let how = try await reader.read(opening: ["How"], screen)
+        assertSays(how, ["With one walk of the text."])
+        assertNeverSays(how, ["Nothing else changes"])
+        let whole = try await reader.read(opening: ["How", "Limits"], screen).joined(separator: "\n")
+        for said in ["Long code is shown shortened.", "Today it opens blank.", "Long means over 100 lines", "The card shows 30 lines",
+                     "Shorten long code", "Measure it", "With one walk of the text.", "Nothing else changes", "What I chose without asking you", "What will be done"] {
+            XCTAssertEqual(whole.lowercased().components(separatedBy: said.lowercased()).count - 1, 1, "«\(said)»: \(whole)")
+        }
+    }
+
+    // spec: delivery-card/folded-parts/a-folded-part-opens-in-every-client [unit]
+    func testAFoldedSpecsPartOpensWithItsRowsAndTheButtonToTheSpecs() async throws {
+        let reader = try ScreenReader()
+        defer { reader.stop() }
+        let store = ScreenStores.cardDetail(try Fixtures.document("card-delivery-folded"))
+        let screen = { ScreenFrame(height: 4000) { CardDetailView(store: store) } }
+        let folded = try await reader.read(screen)
+        assertNeverSays(folded, ["billing.refunds", "See the specs"])
+        let opened = try await reader.read(opening: ["Specs · 26 validated"], screen)
+        assertSays(opened, ["billing.partial", "billing.refunds", "See the specs"])
+        assertSays(opened, ["Specs · 26 validated"])
+    }
+
     func test_heldPlan() throws {
         assertDetail(try heldPlan(annotating: 0))
     }

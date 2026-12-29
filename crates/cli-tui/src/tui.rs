@@ -3407,6 +3407,7 @@ impl App {
         {
             let title = view_render::typed_card(&view).map(|card| card.title.clone())
                 .or_else(|| view.title.clone()).unwrap_or_else(|| view.key.clone());
+            let title_of_card = title.clone();
             let mut text = format!("# {title}");
             let mut parts = Vec::new();
             let mut read = Vec::new();
@@ -3422,10 +3423,13 @@ impl App {
                     _ => None,
                 }).collect::<Vec<_>>().join("\n\n");
                 if let Some(title) = &section.title {
-                    if section.collapsed && section.items.iter().all(|item| matches!(item, alondra_view_model::Item::Markdown(_))) {
+                    if section.collapsed && !section.items.is_empty() {
                         read.push(Part::Text(std::mem::take(&mut text)));
-                        read.push(Part::Folded { key: section.id.clone(), title: title.clone(), body: words() });
+                        read.push(Part::Folded { key: section.id.clone(), title: title.clone(), body: view_render::folded_body(section, &title_of_card) });
                         continue;
+                    }
+                    if matches!(section.id.as_str(), "specs" | "plan") {
+                        text.push_str(&format!("\n\n## {title}"));
                     }
                     if section.style == Some(alondra_view_model::SectionStyle::Callout) {
                         let quoted: String = format!("**{title}**\n\n{}", words()).lines().map(|line| format!("> {line}\n")).collect();
@@ -3491,27 +3495,8 @@ impl App {
                             read.push(Part::Text(std::mem::take(&mut text)));
                             read.push(Part::Sheet(Box::new(item.clone())));
                         }
-                        alondra_view_model::Item::Facts(facts) => {
-                            for fact in &facts.items {
-                                let separator = if fact.label.ends_with('.') { " " } else { ": " };
-                                text.push_str(&format!("\n\n{}{separator}{}", fact.label, fact.value));
-                            }
-                        }
-                        alondra_view_model::Item::Checks(checks) => {
-                            if let Some(summary) = &checks.summary {
-                                text.push_str(&format!("\n\n{}", summary.text));
-                            }
-                            for check in &checks.items {
-                                text.push_str(&format!("\n\n{} {}", view_render::check_state(check.state), check.name));
-                            }
-                        }
-                        alondra_view_model::Item::Timeline(timeline) => {
-                            for entry in &timeline.entries {
-                                text.push_str(&format!("\n\n{} — {}", view_render::format_time(&entry.at, alondra_view_model::TimeFormat::Absolute), entry.title));
-                                if let Some(body) = &entry.text {
-                                    text.push_str(&format!("\n\n{body}"));
-                                }
-                            }
+                        item @ (alondra_view_model::Item::Facts(_) | alondra_view_model::Item::Checks(_) | alondra_view_model::Item::Timeline(_) | alondra_view_model::Item::Row(_)) => {
+                            view_render::item_words(&mut text, item);
                         }
                         _ => {}
                     }

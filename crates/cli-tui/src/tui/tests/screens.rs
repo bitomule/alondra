@@ -1998,3 +1998,48 @@ fn the_help_continues_a_long_line_on_the_next_one_instead_of_cutting_it() {
     assert!(wrapped.iter().all(|line| line.width() <= 60), "{wrapped:?}");
     assert_eq!(words(&wrapped), words(&help), "no word is lost");
 }
+
+fn opened_in_the_reader(name: &str) -> App {
+    let mut app = english(fixture_view(name));
+    app.open_reader();
+    rendered(&mut app, 120, 90);
+    app
+}
+
+fn open_fold(app: &mut App, section: &str) -> String {
+    let heading = app.reader.as_ref().unwrap().blocks.iter().position(|block| block.fold.as_deref() == Some(section)).expect(section);
+    app.reader.as_mut().unwrap().cursor = heading;
+    press(app, KeyCode::Char('z'));
+    rendered(app, 120, 90)
+}
+
+// spec: card-reading/plan-detail/the-details-are-folded-under-their-own-headings [unit]
+// spec: card-reading/plan-detail/nothing-is-said-twice [unit]
+#[test]
+fn an_opened_plan_folds_its_details_and_says_each_thing_once_in_the_terminal() {
+    let mut app = opened_in_the_reader("card-plan-story-tui.json");
+    let folded = rendered(&mut app, 120, 90);
+    let rows: Vec<&str> = folded.lines().collect();
+    let at = |needle: &str| rows.iter().position(|row| row.contains(needle)).unwrap_or_else(|| panic!("lacks «{needle}»:\n{folded}"));
+    assert!(at("Measure it") < at("How") && at("How") < at("Limits"), "{folded}");
+    assert!(!folded.contains("With one walk of the text.") && !folded.contains("Nothing else changes"), "{folded}");
+    let opened = open_fold(&mut app, "plan_detail_1");
+    assert!(opened.contains("With one walk of the text."), "{opened}");
+    let whole = open_fold(&mut app, "plan_detail_2");
+    for said in ["Long code is shown shortened.", "Today it opens blank.", "Long means over 100 lines", "The card shows 30 lines",
+        "Shorten long code", "Measure it", "With one walk of the text.", "Nothing else changes", "What I chose without asking you", "What will be done"] {
+        assert_eq!(whole.matches(said).count(), 1, "{said}:\n{whole}");
+    }
+}
+
+// spec: delivery-card/folded-parts/a-folded-part-opens-in-every-client [unit]
+#[test]
+fn a_folded_specs_part_opens_in_the_terminal_and_f_offers_the_specs() {
+    let mut app = opened_in_the_reader("card-delivery-folded-tui.json");
+    let folded = rendered(&mut app, 120, 90);
+    assert!(folded.contains("Specs · 26 validated") && !folded.contains("billing.refunds"), "{folded}");
+    let opened = open_fold(&mut app, "specs");
+    assert!(opened.contains("billing.partial") && opened.contains("billing.refunds"), "{opened}");
+    let keys = draw::footer_keys(&app);
+    assert!(keys.iter().any(|(key, _)| key == "f"), "{keys:?}");
+}

@@ -102,6 +102,53 @@ final class MacSpecMapScreenTests: XCTestCase {
         return said
     }
 
+    /// Presses the control labelled by `label`, as an assistive client does.
+    private func press(_ label: String, in view: NSView, line: UInt = #line) {
+        assistiveClient(reading: true)
+        defer { assistiveClient(reading: false) }
+        XCTAssertTrue(settle(view), "the window never stopped changing", line: line)
+        func find(_ element: AnyObject, _ depth: Int) -> AnyObject? {
+            let named: [String] = [element.accessibilityLabel?() ?? nil, element.accessibilityTitle?() ?? nil].compactMap { $0 }
+            if named.contains(where: { $0.hasPrefix(label) }), element.accessibilityPerformPress?() == true { return element }
+            guard depth < 80 else { return nil }
+            for child in (element.accessibilityChildren?() ?? nil) ?? [] {
+                if let found = find(child as AnyObject, depth + 1) { return found }
+            }
+            return nil
+        }
+        XCTAssertNotNil(find(view, 0), "nothing to press is labelled «\(label)»", line: line)
+        XCTAssertTrue(settle(view), "the window never stopped changing", line: line)
+    }
+
+    // spec: card-reading/plan-detail/nothing-is-said-twice [unit]
+    // spec: card-reading/plan-detail/the-details-are-folded-under-their-own-headings [unit]
+    func testAnOpenedPlanFoldsItsDetailsAndSaysEachThingOnce() throws {
+        let store = try open(try Fixtures.document("card-plan-story-mac"), SpecMapMac())
+        let view = detail(store)
+        let folded = said(view)
+        assertSays(folded, ["Measure it", "How", "Limits"])
+        assertNeverSays(folded, ["With one walk of the text.", "Nothing else changes"])
+        press("How", in: view)
+        XCTAssertEqual(store.openSections, ["plan_detail_1"])
+        assertSays(said(view), ["How", "With one walk of the text.", "Limits"])
+        press("Limits", in: view)
+        let whole = said(view).joined(separator: "\n")
+        for said in ["Long code is shown shortened.", "Today it opens blank.", "Long means over 100 lines", "The card shows 30 lines",
+                     "Shorten long code", "Measure it", "With one walk of the text.", "Nothing else changes", "What I chose without asking you", "What will be done"] {
+            XCTAssertEqual(whole.lowercased().components(separatedBy: said.lowercased()).count - 1, 1, "«\(said)»: \(whole)")
+        }
+    }
+
+    // spec: delivery-card/folded-parts/a-folded-part-opens-in-every-client [unit]
+    func testAFoldedSpecsPartOpensWithItsRowsAndTheButtonToTheSpecs() throws {
+        let store = try open(try Fixtures.document("card-delivery-folded-mac"), SpecMapMac())
+        let view = detail(store)
+        assertNeverSays(said(view), ["billing.refunds", "See the specs"])
+        press("Specs · 26 validated", in: view)
+        XCTAssertEqual(store.openSections, ["specs"])
+        assertSays(said(view), ["Specs · 26 validated", "billing.partial", "billing.refunds", "See the specs"])
+    }
+
     private func assistiveClient(reading: Bool) {
         _ = NSApp.perform(NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: reading as NSNumber, with: "AXEnhancedUserInterface")
     }

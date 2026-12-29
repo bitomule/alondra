@@ -449,12 +449,14 @@ fn every_node_of_a_large_map_can_be_selected_in_the_order_of_the_tree_and_there_
 // spec: task-specs-screen/navigation/folded-in-the-card-pane [unit]
 #[test]
 fn the_inbox_shows_the_specs_of_a_plan_folded_and_says_enter_opens_them() {
-    let mut app = card_screen(plan_view(Lang::Es), Lang::Es);
+    let mut value = plan_value(plan_map(Lang::Es), Lang::Es);
+    value["sections"].as_array_mut().unwrap().insert(1, summary_section());
+    let mut app = card_screen(plan_view_of(value), Lang::Es);
     let screen = rendered(&mut app, 160, 50);
     let detail: Vec<String> = screen.lines().filter_map(|row| row.split_once("││")).map(|(_, pane)| pane.trim_end_matches('│').split_whitespace().collect::<Vec<_>>().join(" ")).collect();
     let at = |line: &str| detail.iter().position(|row| row == line).unwrap_or_else(|| panic!("the pane has no line «{line}»:\n{screen}"));
     let expected = [
-        "Punto 1", "Permitir devoluciones parciales.", "Punto 2", "Limitarlas al importe pagado.", "Specs",
+        "Se puede devolver parte de un pedido", "Punto 1", "Permitir devoluciones parciales.", "Punto 2", "Limitarlas al importe pagado.", "Specs",
         "2 componentes · 3 specs · 5 escenarios: 4 nuevos, 1 cambiado · 1 decisión · 1 diagrama · 1 mockup",
         "billing ~ cambiado · 2 specs", "Partial refunds + nueva · 3 escenarios", "Refunds ~ cambiado · 2 escenarios",
         "ledger + nueva · 1 spec", "Ledger entries + nueva · 1 escenario", "⏎ abre las specs",
@@ -927,30 +929,39 @@ fn the_rest_of_the_project_is_walked_like_the_rest_of_the_map() {
     assert_eq!(selected(&app), "spec:shipping.parcels", "no scenario under it");
 }
 
+/// The summary of the proposed specs, which opens a plan card before the plan.
+fn summary_section() -> Value {
+    json!({"id": "summary", "title": null, "collapsed": false, "items": [{"type": "markdown", "truncated": false, "commentable": true,
+        "text": "**Se puede devolver parte de un pedido**\n\n| Caso | Antes | Después |\n|---|---|---|\n| Un artículo mal | 30 € | 10 € |\n\n**Por qué**\n\nHoy solo se devuelve entero"}]})
+}
+
 /// The plan card as the daemon sends it, titled with the name of its task.
 fn plan_card(change: impl FnOnce(&mut Value)) -> views::View {
     let mut value = super::parity::view_fixture("card-plan-specs-es.json");
     let card = &mut value["sections"][0]["items"][0];
     card["title"] = json!("Build a feature");
     change(card);
-    let summary = json!({"type": "markdown", "truncated": false, "commentable": true,
-        "text": "**Se puede devolver parte de un pedido**\n\n| Caso | Antes | Después |\n|---|---|---|\n| Un artículo mal | 30 € | 10 € |\n\n**Por qué**\n\nHoy solo se devuelve entero"});
-    value["sections"][2]["items"].as_array_mut().unwrap().insert(1, summary);
+    value["sections"].as_array_mut().unwrap().insert(1, summary_section());
     serde_json::from_value(value).unwrap()
 }
 
 // spec: task-specs-screen/navigation/plan-card-in-terminal [unit]
 #[test]
 fn a_plan_card_says_its_plan_above_its_buttons_and_names_its_task_once() {
-    let view = plan_card(|card| card["state"] = json!({"text": "Bloquea a Build a feature", "tone": "warning"}));
+    let view = plan_card(|card| {
+        card["state"] = json!({"text": "Bloquea a Build a feature", "tone": "warning"});
+        card.as_object_mut().unwrap().retain(|field, _| field != "why" && field != "subtitle");
+    });
     let mut app = card_screen(view, Lang::Es);
     let pane = rendered(&mut app, 160, 60);
     press(&mut app, KeyCode::Enter);
     let opened = rendered(&mut app, 160, 60);
     for screen in [&pane, &opened] {
-        for wanted in ["Split the lexer", "Add tests", "1 componente · 1 spec", "Se puede devolver parte", "Antes", "Hoy solo se devuelve entero", "Editar las specs"] {
-            assert!(screen.contains(wanted), "lacks «{wanted}»:\n{screen}");
-        }
+        let order = ["Se puede devolver parte", "Antes", "Hoy solo se devuelve entero", "Split the lexer", "Add tests", "1 componente · 1 spec", "Editar las specs"];
+        let lines: Vec<&str> = screen.lines().collect();
+        let positions: Vec<usize> = order.iter().map(|wanted| lines.iter().position(|row| row.contains(wanted))
+            .unwrap_or_else(|| panic!("lacks «{wanted}»:\n{screen}"))).collect();
+        assert!(positions.windows(2).all(|pair| pair[0] < pair[1]), "{positions:?}\n{screen}");
         assert!(!screen.contains("Bloquea a"), "{screen}");
         let rows: Vec<&str> = screen.lines().collect();
         let title = rows.iter().position(|row| row.contains("Build a feature")).unwrap_or_else(|| panic!("{screen}"));

@@ -477,3 +477,63 @@ fn a_plan_card_names_its_task_once() {
     assert!(!card.meta.as_deref().unwrap_or_default().contains(&title), "{:?}", card.meta);
     assert!(card.state.is_none(), "it blocks only its own task: {:?}", card.state);
 }
+
+#[test]
+fn the_opened_plan_story_matches_goldens() {
+    let (state, _) = held_plan(LONG_PLAN);
+    for (filename, client, expected) in [
+        ("card-plan-story.json", Client::Ios, include_str!("../../../fixtures/views/cards/card-plan-story.json")),
+        ("card-plan-story-mac.json", Client::Mac, include_str!("../../../fixtures/views/cards/card-plan-story-mac.json")),
+        ("card-plan-story-tui.json", Client::Tui, include_str!("../../../fixtures/views/cards/card-plan-story-tui.json")),
+    ] {
+        assert_golden(filename, &render(&state, &LiveSnapshot::default(), client, Lang::En, "card:i-1", "2026-09-30T10:00:00Z"), expected);
+    }
+}
+
+fn system_problem(system: alondra_domain_model::SystemCard, body: String) -> DomainState {
+    let mut state = fixture();
+    let interaction = state.interactions.get_mut(&"i-1".into()).unwrap();
+    interaction.author = Author::System;
+    interaction.system_card = Some(system);
+    interaction.card = spec(alondra_domain_model::CardKind::Problem, "Look at this", "Alondra raised it.");
+    interaction.body = body;
+    state
+}
+
+fn names_each_once(state: &DomainState, names: &[String]) {
+    for lang in [Lang::En, Lang::Es] {
+        let view = render(state, &LiveSnapshot::default(), Client::Mac, lang, "card:i-1", "");
+        let shown = serde_json::to_string(&view).unwrap();
+        for name in names {
+            assert_eq!(shown.matches(&format!("- {name}")).count(), 1, "{name} {lang:?}: {shown}");
+        }
+    }
+}
+
+// spec: card-reading/whole-lists/the-opened-card-lists-every-name [unit]
+#[test]
+fn the_opened_card_of_a_mac_without_memory_names_every_node() {
+    use alondra_core::machine_incident::{MachineCard, MachineCause};
+    let names: Vec<String> = (1..=8).map(|n| format!("Node number {n}")).collect();
+    let card = MachineCard { cause: MachineCause::Memory, disk_free: 0, nodes: names.clone(), reason: None, resource: None, minutes: None, still: false, purgeable: 0, wired: 0, swap: 0, others: vec![] };
+    names_each_once(&system_problem(alondra_domain_model::SystemCard::Machine, card.to_body()), &names);
+}
+
+// spec: card-reading/whole-lists/the-opened-card-lists-every-name [unit]
+#[test]
+fn the_opened_card_of_the_pace_of_usage_names_every_account() {
+    use alondra_core::usage::{PaceAccount, PaceCard, PaceStand};
+    let names: Vec<String> = (1..=8).map(|n| format!("Account of the team number {n}")).collect();
+    let card = PaceCard { accounts: names.iter().map(|name| PaceAccount { name: name.clone(), stand: PaceStand::SignedOut }).collect() };
+    names_each_once(&system_problem(alondra_domain_model::SystemCard::OverPace { day: "2026-10-30".into() }, card.to_body()), &names);
+}
+
+// spec: card-reading/whole-lists/the-opened-card-lists-every-name [unit]
+#[test]
+fn the_opened_card_of_a_plan_not_reviewed_names_every_plan_that_waits() {
+    use alondra_domain_model::{InboxCard, PlanReviewProblem, SystemCard};
+    let names: Vec<String> = (1..=8).map(|n| format!("Plan number {n}")).collect();
+    let problem = PlanReviewProblem { review_id: "q".into(), task_title: "Index the library".into(), dependents: names.clone() };
+    let state = system_problem(SystemCard::Inbox { about: InboxCard::PlanReviewProblem, subject: "q".into(), number: 1 }, problem.to_body());
+    names_each_once(&state, &names);
+}

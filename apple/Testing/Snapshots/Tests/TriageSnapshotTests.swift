@@ -407,15 +407,16 @@ final class TriageSnapshotTests: XCTestCase {
         let reader = try ScreenReader()
         defer { reader.stop() }
         let store = try single(try Fixtures.longPlanCard())
+        let first = ScreenReader.words(Fixtures.longPlanParagraphs[0])
+        let second = ScreenReader.words(Fixtures.longPlanParagraphs[1])
         for size in [DynamicTypeSize.large, .xxxLarge, .accessibility5] {
-            let said = try await reader.read(width: 375, height: 667) {
+            let drawn = try await reader.drawn(width: 375, height: 667) {
                 Harness(store: store, height: 667).environment(\.dynamicTypeSize, size)
-            }.joined(separator: "\n")
-            for expected in [Fixtures.longPlanParagraphs[0], Fixtures.longPlanChoices, "Approve"] {
-                XCTAssert(said.contains(expected), "at \(size) does not say «\(expected)»")
             }
-            let second = Fixtures.longPlanParagraphs[1]
-            XCTAssert(said.contains(second) || !said.contains(String(second.prefix(40))), "at \(size) cuts the second paragraph")
+            for expected in [first, ScreenReader.words(Fixtures.longPlanChoices), "approve"] {
+                XCTAssert(drawn.contains(expected), "at \(size) does not draw «\(expected)»: \(drawn)")
+            }
+            XCTAssert(drawn.contains(second) || !drawn.contains(String(second.prefix(30))), "at \(size) cuts the second paragraph: \(drawn)")
         }
     }
 
