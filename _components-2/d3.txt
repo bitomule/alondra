@@ -1,2 +1,2 @@
-mac-inventory cf9c5fcab4ccffc11dedf850
+mac-inventory ce6659191ec77b47e80a28ef cf9c5fcab4ccffc11dedf850
 spec-engine ca5827f6cb2835ba6e6965c4
