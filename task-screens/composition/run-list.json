@@ -2,6 +2,12 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "3011878564357c1a5b4cc056b124be0c",
+      "verdict": "met",
+      "evidence": [],
+      "model": "claude-sonnet-5-5"
+    },
+    {
       "fingerprint": "7b062fcc433790e596af79f575baa243",
       "verdict": "met",
       "evidence": [],
