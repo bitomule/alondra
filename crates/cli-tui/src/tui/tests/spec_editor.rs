@@ -784,7 +784,7 @@ fn the_editor_fits_the_terminal_with_problems_a_long_line_and_a_list_open() {
         .replace("    Then the buyer gets the money\n", "")
         .replace("    Then the buyer gets that part\n", "")
         .replace("    Then only one is paid\n", "")
-        .replace("  A paid order can be refunded.", &format!("  {}", "long ".repeat(40)));
+        .replacen("    When it is refunded", &format!("{:x<200}", "    When it is refunded "), 1);
     for (width, height) in [(160, 45), (80, 24)] {
         let mut app = editing_with(Lang::En, REFUNDS, 6, true, {
             let mut files = project();
@@ -810,6 +810,48 @@ fn the_editor_fits_the_terminal_with_problems_a_long_line_and_a_list_open() {
         for wanted in ["refunds/full  rule", "3 errors", keys, said.as_str()] {
             assert!(screen.contains(wanted), "lacks «{wanted}» at {width}x{height}:\n{screen}");
         }
+
+        let grid: Vec<Vec<char>> = rows.iter().map(|row| row.chars().collect()).collect();
+        let slice = |row: usize, from: usize, to: usize| grid[row][from..=to].iter().collect::<String>();
+        let edge = usize::from(width) - 1;
+        let framed = |text: &str| format!("│{:<room$}│", text.chars().take(edge - 1).collect::<String>(), room = edge - 1);
+
+        let top = y + 1;
+        let left = (1..edge).find(|x| grid[top][*x] == '╭').unwrap_or_else(|| panic!("no list at {width}x{height}:\n{screen}"));
+        let right = (left..edge).find(|x| grid[top][*x] == '╮').unwrap_or_else(|| panic!("the top of the list is cut at {width}x{height}:\n{screen}"));
+        let bottom = (top..rows.len()).find(|row| grid[*row][left] == '╰').unwrap_or_else(|| panic!("no end of the list at {width}x{height}:\n{screen}"));
+        let inside = right - left - 1;
+        assert_eq!(slice(top, left, right), format!("╭{}╮", "─".repeat(inside)), "{screen}");
+        assert_eq!(slice(bottom, left, right), format!("╰{}╯", "─".repeat(inside)), "{screen}");
+        assert!((top + 1..bottom).contains(&(y + 2)), "the long line runs under the list at {width}x{height}:\n{screen}");
+        let list = app.spec.editor.as_ref().unwrap().matching();
+        assert!(bottom - top - 1 <= list.len(), "{screen}");
+        for (index, (label, kind)) in list.iter().take(bottom - top - 1).enumerate() {
+            let entry = format!("{}{label}  {kind}", if index == 0 { "▌" } else { " " });
+            assert_eq!(slice(top + 1 + index, left, right), format!("│{entry:<inside$}│"), "row {index} of the list holds only its entry at {width}x{height}:\n{screen}");
+        }
+
+        let message = rows.iter().position(|row| row.contains(&said)).unwrap();
+        assert!(bottom < message, "the list leaves the message free at {width}x{height}:\n{screen}");
+        assert_eq!(rows[y - 6], framed(&format!(" {REFUNDS} · changed, not saved · ! 3 errors")), "{screen}");
+        let content = text(&app);
+        let lines: Vec<&str> = content.split('\n').collect();
+        assert_eq!(lines[7].chars().count(), 200);
+        let broken_lines: Vec<u32> = problems(&app).iter().map(|(_, line)| *line).collect();
+        for row in y - 5..message {
+            let number = row + 6 - y;
+            let expected = lines.get(number - 1).map_or_else(|| framed(""), |line| {
+                framed(&format!("{}{number:>2} {line}", if broken_lines.contains(&(number as u32)) { "!" } else { " " }))
+            });
+            for (x, wanted) in expected.chars().enumerate() {
+                if (top..=bottom).contains(&row) && (left..=right).contains(&x) {
+                    continue;
+                }
+                assert_eq!(grid[row][x], wanted, "line {number} holds only its text at column {x} at {width}x{height}:\n{screen}");
+            }
+        }
+        assert_eq!(rows[message], framed(&format!(" {said}")), "{screen}");
+        assert_eq!(rows.iter().find(|row| row.contains(keys)).unwrap().trim(), keys, "{screen}");
     }
 }
 
