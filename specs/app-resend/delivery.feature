@@ -53,6 +53,13 @@ Feature: The apps send again on events and never send an expired request
       | the Mac's own app         |
 
   @unit
+  Scenario: An answer that waits its turn on the Mac is never reported as missing
+    Given an answer that reached the Mac and waits there for another action to end
+    When the app asks the Mac for it
+    Then the Mac says it is in progress
+    And once the other action ends the answer is done once, and asking again gives its result
+
+  @unit
   Scenario: A connection cut while an answer is prepared waits for the next event
     Given an answer with text whose first contact with the Mac is cut by the connection, not by the user
     When the Mac answers again
