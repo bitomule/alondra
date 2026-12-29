@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "fc14a2b1f339f5168a5044614b610d59",
+      "fingerprint": "aaaf8ab3eb12b560cd08e4644b007f9c",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -44,7 +44,7 @@
         {
           "role": "implementation",
           "id": "apple/Testing/Snapshots/Tests/CardDetailSnapshotTests.swift",
-          "digest": "8367be72632c2ca6855baff2f5d6cd48"
+          "digest": "370ea3da8dbfb7d155597defa36878e7"
         },
         {
           "role": "implementation",
@@ -58,18 +58,28 @@
         },
         {
           "role": "implementation",
+          "id": "crates/daemon-server/src/pr_heads.rs",
+          "digest": "f20f94cf9e08cfb77fd350f90c01a0e9"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/result_files.rs",
+          "digest": "15b21b3e13c35dd663a355016d3f2ba9"
+        },
+        {
+          "role": "implementation",
           "id": "crates/view-model/src/spec_sheet.rs",
           "digest": "409500033563e40afe3e9d5fbf2c2ba1"
         },
         {
           "role": "implementation",
           "id": "crates/views/src/card.rs",
-          "digest": "65be4d1e471e0470575e5307fd60bbcb"
+          "digest": "95a9fc0f05284323567539273f90b07c"
         },
         {
           "role": "implementation",
           "id": "crates/views/src/spec_delivery.rs",
-          "digest": "65001bd82c964d8652c710e3df245c29"
+          "digest": "45d73edf6cc7128c38ecc3bcb762fb05"
         },
         {
           "role": "implementation",
@@ -99,9 +109,14 @@
         {
           "role": "test",
           "id": "crates/views/src/delivery_card_tests.rs",
-          "digest": "673e7d7bf0427ac79f5919c913ffe221"
+          "digest": "4fdb5d5e9c6860c7b3a0e95f3bc609a0"
         }
       ]
+    },
+    {
+      "fingerprint": "fc14a2b1f339f5168a5044614b610d59",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "82687b1de072ba1c172ac8c6bad5e9df",

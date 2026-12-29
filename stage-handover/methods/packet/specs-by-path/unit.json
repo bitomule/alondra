@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "c6a5b6c1235ea212a13d17263fa14911",
+      "fingerprint": "46940932d2f2801a0a5396ede432ffb2",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "crates/scenarios/cases/a-validator-takes-what-it-could-not-run-to-the-implementer/scenario.toml",
-          "digest": "59fa632d5a0e7315329368d9ba039bcb"
+          "digest": "69f0a0f5c17f634ce5c4315f2d0b56c6"
         },
         {
           "role": "meaning",
@@ -47,6 +47,11 @@
           "digest": "bb0a4fc039703260c9501eaeba5cb6fb"
         }
       ]
+    },
+    {
+      "fingerprint": "c6a5b6c1235ea212a13d17263fa14911",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "8469aef33f540924343f2253e80f2742",
@@ -355,11 +360,6 @@
     },
     {
       "fingerprint": "ef242304e967cfbe6923b8e8831b7cc8",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "3d31e597a3c2d402204d1af6549f17d7",
       "verdict": "met",
       "evidence": []
     }

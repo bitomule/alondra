@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "cd76305d2ad3ebf01c62ba91cf6a36d4",
+      "fingerprint": "9018dc06e611e42c07837bf44dfeccc0",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/usage_gauge.rs",
-          "digest": "10e236ecacf62f74cf4031635c377409"
+          "digest": "835113bfa739c37366f029de27b66deb"
         },
         {
           "role": "implementation",
@@ -77,6 +77,11 @@
           "digest": "14146da4d2d145c1d585b38c5ff8f8f3"
         }
       ]
+    },
+    {
+      "fingerprint": "cd76305d2ad3ebf01c62ba91cf6a36d4",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "93f627edc59a5e80c64568ce9f0f0028",

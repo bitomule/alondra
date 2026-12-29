@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "3e43a35292d0091b625df2ed158c1e76",
+      "fingerprint": "7cf010503763f6c59b7e6f47920a2b94",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -23,8 +23,38 @@
         },
         {
           "role": "implementation",
+          "id": "crates/daemon-server/src/views/action_results.rs",
+          "digest": "012d87fc69cc7f8fd26cdc80c0a42db2"
+        },
+        {
+          "role": "implementation",
           "id": "crates/daemon-server/src/views/cache.rs",
-          "digest": "5f22d2aaf18eeeb000f088b3be493266"
+          "digest": "ed22ad86a32471628a847b261b3e006b"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/views/model_input.rs",
+          "digest": "e99e3e6e5f3f5c303f77b8444b5aec62"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/views/node_components.rs",
+          "digest": "c6e74534e96bb5f2341f418768a66df4"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/views/observation.rs",
+          "digest": "c0f3da8cf59082a51144379298bb708d"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/views/reset_time.rs",
+          "digest": "784648fa4475890c221a86615917dc4c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/views/serialization.rs",
+          "digest": "8fbb6cea55a1c7b8d06b0e959dd18f4c"
         },
         {
           "role": "implementation",
@@ -72,6 +102,11 @@
           "digest": "4b6d282ad9a390bd2a6a8b43a46968b8"
         }
       ]
+    },
+    {
+      "fingerprint": "3e43a35292d0091b625df2ed158c1e76",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "5e6d007c174c54575bf9f84714a34435",

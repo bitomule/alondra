@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f07de6ffdb1d9e847031d04aad787f7f",
+      "fingerprint": "c74e0367900b5cd80941322456137507",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-engine/src/wiring.rs",
-          "digest": "d27ce65c0e03e47156d286ff5bceb77b"
+          "digest": "e716fe86e8c81afeb642cb205ebb5750"
         },
         {
           "role": "implementation",
@@ -44,7 +44,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/engine_tests/sdk_owner_tests.rs",
-          "digest": "660710580bc770eae0bed98d0f8642b6"
+          "digest": "779e9e6a4ce84aaaecfa99da1d7a46f5"
         },
         {
           "role": "implementation",
@@ -128,13 +128,33 @@
         },
         {
           "role": "implementation",
+          "id": "crates/engine-orchestrator/src/orchestrator_codex/batch_through_store_tests.rs",
+          "digest": "8d68f0f6812a54dfa274a0b70dcab584"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-orchestrator/src/orchestrator_sdk/batch_through_store_tests.rs",
+          "digest": "1245ff8b72c7b3c4192830097bc01366"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/auto_launch.rs",
+          "digest": "74218d1a8cd551aaa1972574b5730c96"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/auto_launch/fixtures.rs",
+          "digest": "46dc74a33a2a27ff59250d7b4c0def8b"
+        },
+        {
+          "role": "implementation",
           "id": "crates/engine-sdk/src/domain_schedule_api.rs",
           "digest": "97c7659008eb0737cc6492c13faeec43"
         },
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/domain_schedule_runner.rs",
-          "digest": "e4e878ec0765f714733d97f5a731da36"
+          "digest": "10bfdaa32b2321d6f8ba17ace948e4e3"
         },
         {
           "role": "implementation",
@@ -168,6 +188,56 @@
         },
         {
           "role": "implementation",
+          "id": "crates/scenarios/cases/a-branch-that-turns-specs-off-is-not-delivered/scenario.toml",
+          "digest": "500c72422cb8b6f4700dcc8c2443c39c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/a-continuation-delivers-what-its-original-validated/scenario.toml",
+          "digest": "92b7364c88a80fa609e757b15fc99f20"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/a-delivery-is-checked-on-its-pull-requests-commit-not-the-worktree/scenario.toml",
+          "digest": "edc2deee87f3f376c4e70cd19d689779"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/a-pull-request-a-task-in-stages-opens-in-another-repository-reaches-the-user/scenario.toml",
+          "digest": "437af941f9cffa543f86f0229711a99a"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/a-pull-request-of-another-repository-whose-worktree-the-node-made-is-delivered/scenario.toml",
+          "digest": "660463e1fdfc82e8e8dfd70876ff21a0"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/a-validator-hands-a-conflicting-pull-request-to-the-implementer/scenario.toml",
+          "digest": "78601c60e5e97949e2858f08c8b9a889"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/an-implementer-whose-suite-has-no-pass-cannot-ask-for-validation/scenario.toml",
+          "digest": "b057eda2ee2216a8c7ab9c1a630ced67"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/cancelling-a-staged-task-in-validation-ends-it/scenario.toml",
+          "digest": "d5a4ed6bb36cb8f2d360d500247a96dd"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/staged-task-hands-the-approved-plan-to-a-new-implementer/scenario.toml",
+          "digest": "631e197ac13ea454a6e176f2557d10fa"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/scenarios/cases/staged-task-restarted-after-the-approval-starts-one-implementer/scenario.toml",
+          "digest": "1816a6058a37ac628d8bdf357e945bde"
+        },
+        {
+          "role": "implementation",
           "id": "crates/store-sqlite/src/lib.rs",
           "digest": "752324ca355ebb9346fa03e6a2b78807"
         },
@@ -194,7 +264,7 @@
         {
           "role": "implementation",
           "id": "tests/sandbox/BUILD.bazel",
-          "digest": "896d760e9480d6251726692a385a5a7e"
+          "digest": "cf4ee8f626c385cd852b2930c813f2ba"
         },
         {
           "role": "implementation",
@@ -282,6 +352,11 @@
           "digest": "c001a348ff5700e5babd824f180d8e92"
         }
       ]
+    },
+    {
+      "fingerprint": "f07de6ffdb1d9e847031d04aad787f7f",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "af1de5506f1d1bd309662204e6c3d161",
