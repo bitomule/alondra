@@ -2,8 +2,8 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "66a6e7f148366bca586f3ffc17ff9f76",
-      "verdict": "met",
+      "fingerprint": "2c79eb4a6212aed9ca17bc41d917e049",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/draw.rs",
-          "digest": "782d58bc88fa2e70d43160691ac29314"
+          "digest": "228165c8afbee3dbb44ac667c63ab6b3"
         },
         {
           "role": "implementation",
@@ -74,12 +74,12 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/client_routes.rs",
-          "digest": "0ba114fc755e08dce569efd96c5c0a0f"
+          "digest": "4a5ce4e333ac38a71aac01dd11fb70c8"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/client_routes/pr_details.rs",
-          "digest": "d1d0649acd1943732b57df06f47e3587"
+          "digest": "2f04355be39cc78a6d521c8c81d4d73c"
         },
         {
           "role": "implementation",
@@ -89,17 +89,17 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/components.rs",
-          "digest": "34d53b8c8e54d01f92d19a01950a4e05"
+          "digest": "49fbfc74a03f4d8ff300bcdcb898da57"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/feed.rs",
-          "digest": "db30d7f05e4c0c131353d1f68c91be4e"
+          "digest": "d6bee7de88cba9e93881740159245fb5"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/live.rs",
-          "digest": "1933bf511cbdb12c0c6f030bb031b57c"
+          "digest": "67cdbd59f20ef2c820849b357e36c8bd"
         },
         {
           "role": "implementation",
@@ -284,7 +284,7 @@
         {
           "role": "test",
           "id": "crates/scenarios/cases/a-delivery-whose-base-branch-githubs-limit-holds-back-waits-for-github/scenario.toml",
-          "digest": "b1640aab6bfe41472aa557e78c5442e8"
+          "digest": "609efccec1127b4ab418760654f85f12"
         },
         {
           "role": "test",
@@ -292,6 +292,11 @@
           "digest": "1c5566b8958ec5e36c904a7f522f0a24"
         }
       ]
+    },
+    {
+      "fingerprint": "66a6e7f148366bca586f3ffc17ff9f76",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "2a123ae9e782c9c4fb0fc71e9b9faa68",
@@ -600,11 +605,6 @@
     },
     {
       "fingerprint": "2804c86210f8ad7c604876d52b4ec25a",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "bbf13200aa70f59820659de2c53ac570",
       "verdict": "met",
       "evidence": []
     }

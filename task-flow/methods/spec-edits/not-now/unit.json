@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "c7fa3151be3e81f83a5c0601c9f14e0b",
+      "fingerprint": "dad8c90a633090ec9426c073bcce511f",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -54,7 +54,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/validation_checks/tests/probata.rs",
-          "digest": "c753f47d5767f6ca8682949c5929ac67"
+          "digest": "d3ce5ac1307fc4f22333d39e8cdf58a1"
         },
         {
           "role": "implementation",
@@ -282,6 +282,11 @@
           "digest": "1f98584030c0cf4ac40658beac61c235"
         }
       ]
+    },
+    {
+      "fingerprint": "c7fa3151be3e81f83a5c0601c9f14e0b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "3296a3480df27e5fa00a93ada6d75ee1",
