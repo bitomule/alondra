@@ -48,6 +48,7 @@ const NOTES: &[Note] = &[
         store.dequeue_launch(&"task-1".into()).unwrap();
     }),
     ("why a task was cancelled", |store| store.set_cancel_reason(&"task-1".into(), "No longer needed").unwrap()),
+    ("the branch of a pull request", |store| store.record_pr_branch(&"pr-1".into(), "fix-refunds").unwrap()),
     ("the hold of the orchestrator's messages", |store| {
         store.hold_orchestrator_messages(1).unwrap();
         store.release_orchestrator_messages().unwrap();
@@ -105,6 +106,19 @@ fn a_command_after_an_undone_change_reads_nothing_again() {
 fn a_domain_changed_behind_the_store_is_read_again_even_after_a_note() {
     let (_fixture, mut store) = open();
     store.conn.execute("UPDATE tasks SET title='Changed behind' WHERE id='task-1'", []).unwrap();
+    store.save_edit_notice_checkout("s", "/tmp/checkout", "{}", 1).unwrap();
+
+    let reads = whole_reads(|| assert_eq!(store.load().unwrap().tasks[&"task-1".into()].title, "Changed behind"));
+
+    assert_eq!(reads, 1);
+}
+
+// spec: daemon-memory/whole-reads/a-domain-changed-on-disk-by-something-else-is-read-again [unit]
+#[test]
+fn a_domain_changed_by_another_connection_is_read_again_even_after_a_note() {
+    let (fixture, mut store) = open();
+    let other = Connection::open(fixture.path()).unwrap();
+    other.execute("UPDATE tasks SET title='Changed behind' WHERE id='task-1'", []).unwrap();
     store.save_edit_notice_checkout("s", "/tmp/checkout", "{}", 1).unwrap();
 
     let reads = whole_reads(|| assert_eq!(store.load().unwrap().tasks[&"task-1".into()].title, "Changed behind"));
