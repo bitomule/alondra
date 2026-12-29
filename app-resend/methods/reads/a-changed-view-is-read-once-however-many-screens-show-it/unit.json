@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "f0a797f90d595c935ebe4f65a9b82994",
+      "fingerprint": "6a0010ce09f53efd3fc4035489398ec5",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -10,11 +10,6 @@
           "role": "implementation",
           "id": "apple/Contract/Sources/ConnectionProblem.swift",
           "digest": "e04088f4e8a4efff540d2673c26daf62"
-        },
-        {
-          "role": "implementation",
-          "id": "apple/Contract/Sources/FeedAndActions.swift",
-          "digest": "bf8eaba1a9108a7dd5b79a117f0609a5"
         },
         {
           "role": "implementation",
@@ -33,11 +28,6 @@
         },
         {
           "role": "implementation",
-          "id": "apple/Data/Feed/Sources/DeliveryFailure+Error.swift",
-          "digest": "902eb84b6baf9feb7ff55c100ebf61f4"
-        },
-        {
-          "role": "implementation",
           "id": "apple/Data/Feed/Sources/FeedSession.swift",
           "digest": "a940da243f9c0bf54278ce881a9a792b"
         },
@@ -48,28 +38,8 @@
         },
         {
           "role": "implementation",
-          "id": "apple/Data/Feed/Sources/ReturnedAnswers.swift",
-          "digest": "2621e85255cee60baee7bf54146f2822"
-        },
-        {
-          "role": "implementation",
-          "id": "apple/Data/Feed/Sources/UndeliveredCards.swift",
-          "digest": "fd07cc1080895b3c2f21d64750cfc606"
-        },
-        {
-          "role": "implementation",
           "id": "apple/Data/Feed/Sources/ViewTransport.swift",
-          "digest": "328fada878d204841d1a0855400c7d26"
-        },
-        {
-          "role": "implementation",
-          "id": "apple/Data/Feed/Sources/ViewsClient.swift",
-          "digest": "c38e9d8b7ef7a3a2e23f4f344853da91"
-        },
-        {
-          "role": "implementation",
-          "id": "apple/Data/Feed/Tests/AnswerNeverReceivedTests.swift",
-          "digest": "26f29c55caf4e4d384c2af5a29eb5532"
+          "digest": "b3eec0af7c42593870d00ef5ca8fef37"
         },
         {
           "role": "implementation",
@@ -133,16 +103,6 @@
         },
         {
           "role": "implementation",
-          "id": "apple/Data/Transport/Sources/Client/DeliveryFailure.swift",
-          "digest": "e7cbfe3e8cf138fe5744e6d80e71c66e"
-        },
-        {
-          "role": "implementation",
-          "id": "apple/Data/Transport/Sources/Crypto/EnvelopeCodec.swift",
-          "digest": "847845ccc6dccdcefd35949f020563c2"
-        },
-        {
-          "role": "implementation",
           "id": "apple/Data/Transport/Sources/Direct/DirectSession.swift",
           "digest": "4da5f23958475fe8c7d661909e20e6f0"
         },
@@ -189,17 +149,17 @@
         {
           "role": "implementation",
           "id": "apple/Data/Transport/Sources/Loopback/LoopbackSession.swift",
-          "digest": "04e8851096c0f8fc67e6baa12be7f350"
+          "digest": "4d547c3f4434475807130a2e8738ecd4"
         },
         {
           "role": "implementation",
           "id": "apple/Data/Transport/Tests/ActionJournalControlTests.swift",
-          "digest": "27dd339ca5164d9931a20d42c1a99f20"
+          "digest": "f2cf49749af9b4aa0ec1d9e25f119e84"
         },
         {
           "role": "implementation",
           "id": "apple/Data/Transport/Tests/DurableActionRecoveryTests.swift",
-          "digest": "b049730f1ef6f2a5f9d70fe6713bd051"
+          "digest": "dc7195e2803ee2cf7ace5d64a3a5e741"
         },
         {
           "role": "implementation",
@@ -213,11 +173,6 @@
         },
         {
           "role": "implementation",
-          "id": "apple/Demo/Sources/DemoWorkspace.swift",
-          "digest": "60251e535f890c298e1ec7a08a74a707"
-        },
-        {
-          "role": "implementation",
           "id": "apple/Features/Sources/Shared/KeepObserving.swift",
           "digest": "1b37cdf4672fa296f4c7af5e5c43081b"
         },
@@ -225,21 +180,6 @@
           "role": "implementation",
           "id": "apple/Features/Sources/Shared/ScreenFeature.swift",
           "digest": "1f69cf2ccf51b1f7e96820f06ccef8ae"
-        },
-        {
-          "role": "implementation",
-          "id": "apple/Features/Sources/Shared/SetAsideAnswersBanner.swift",
-          "digest": "d2324c0c03c974267994f10b2ae7140f"
-        },
-        {
-          "role": "implementation",
-          "id": "apple/Features/Sources/Shared/UnsentTextBanner.swift",
-          "digest": "4a81fb8bfe9d22073ddb6de513471b04"
-        },
-        {
-          "role": "implementation",
-          "id": "apple/Features/Sources/Shared/UnsentTexts.swift",
-          "digest": "37a65d548df173885d8aec625960c33c"
         },
         {
           "role": "implementation",
@@ -253,11 +193,6 @@
         },
         {
           "role": "implementation",
-          "id": "apple/Features/Sources/ViewsUI/OutcomeStyle.swift",
-          "digest": "d25d47d01cd022667982b1b3b21cd81b"
-        },
-        {
-          "role": "implementation",
           "id": "apple/Features/Tests/Settings/ObservationRecoveryTests.swift",
           "digest": "6c364c530566d01f140a3b635c2d2ca9"
         },
@@ -265,16 +200,6 @@
           "role": "implementation",
           "id": "apple/Features/Tests/Shared/ConnectionRecoveryTests.swift",
           "digest": "9ecd8c7021f163dbb7e7c7d625fe34b7"
-        },
-        {
-          "role": "implementation",
-          "id": "apple/Testing/Fixtures/Responses.swift",
-          "digest": "f25b3d3a4043d15de8548cfc1c8f877f"
-        },
-        {
-          "role": "implementation",
-          "id": "apple/Testing/TriageTouch/Host/TriageTouchHostApp.swift",
-          "digest": "7fa8e9d2e13fcdaed08199462f07b504"
         },
         {
           "role": "implementation",
@@ -294,32 +219,12 @@
         {
           "role": "implementation",
           "id": "apple/macOS/ViewsShipping/MacServiceRoot.swift",
-          "digest": "f34dcdc4886b58e9faf2e2db9273bec3"
+          "digest": "83d3a6e8ad19f20b463b2af51e55f68c"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/app_requests.rs",
-          "digest": "bb95afea70c6e5835d72189157eb5691"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/daemon-server/src/operation_journal.rs",
-          "digest": "93c838e8459ba463b5daf6ce879236e0"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/daemon-server/src/service/operation_results.rs",
-          "digest": "42748f5113660d104ebf3e23bdb1fb61"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/daemon-server/src/views/action_results.rs",
-          "digest": "a29ebf3b91a731670afdca84dbfb7841"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/daemon-server/src/views/actions.rs",
-          "digest": "8298e99023af87a498cb18b0eb10f4fd"
+          "digest": "cd6790b62f15929f92f152e0389f6884"
         },
         {
           "role": "meaning",
@@ -342,6 +247,11 @@
           "digest": "c8be9f2c873cf84032e68c92cc2ea53d"
         }
       ]
+    },
+    {
+      "fingerprint": "f0a797f90d595c935ebe4f65a9b82994",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "66ca2ecf4fbbcc5cce139e1e7773a402",
