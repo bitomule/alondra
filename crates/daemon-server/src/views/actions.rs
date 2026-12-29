@@ -1,3 +1,4 @@
+// implements: app-resend
 //! Stateless action identifiers and the daemon's domain action adapter.
 //!
 //! Action IDs deliberately carry the subject revision. The renderer keeps no action table;
@@ -344,7 +345,7 @@ fn resources_of(state: &alondra_domain_model::DomainState, action: &ActionId) ->
         Verb::SetLimit => add(LocalActionResource::NodeLimitSettings, true),
         Verb::AccountEnable | Verb::AccountDisable | Verb::AccountRemove | Verb::AccountUp | Verb::AccountDown
         | Verb::AccountWeight | Verb::AccountPolicy | Verb::AccountMoves | Verb::AccountRename | Verb::AccountOrder | Verb::AccountCheck | Verb::AccountModels | Verb::ProviderConnect | Verb::AccountAdd | Verb::AccountCredential | Verb::ModelProfile => add(LocalActionResource::AccountSettings, true),
-        Verb::TaskSelection | Verb::MoveTask => add(LocalActionResource::Task(action.subject.clone()), true),
+        Verb::TaskSelection | Verb::MoveTask | Verb::SpecText | Verb::SpecDiscard => add(LocalActionResource::Task(action.subject.clone()), true),
         Verb::RemoveRule => add(LocalActionResource::AllowedRules, true),
         Verb::McpSignOut | Verb::McpCheck | Verb::McpRemove => add(LocalActionResource::Mcp(action.subject.clone()), true),
         _ => {},
@@ -362,7 +363,7 @@ fn is_external(verb: Verb) -> bool {
         Verb::OrchRetry | Verb::OrchAck | Verb::OrchStop | Verb::SchedRun | Verb::SchedToggle |
         Verb::SchedDelete | Verb::SchedSave | Verb::NewRequest | Verb::NewRequestSelection | Verb::ScheduleSelection | Verb::CloseUnmerged | Verb::Pause | Verb::Resume | Verb::SetLimit | Verb::RemoveRule |
         Verb::McpSignOut | Verb::McpCheck | Verb::McpRemove | Verb::ModelsCheck | Verb::ModelsAutomatic | Verb::ProgramUpdate | Verb::ProgramCancel | Verb::ProgramsCheck | Verb::ProgramsAutomatic | Verb::AccountEnable | Verb::AccountDisable | Verb::AccountRemove | Verb::AccountUp
-        | Verb::AccountDown | Verb::AccountWeight | Verb::AccountPolicy | Verb::AccountMoves | Verb::AccountRename | Verb::AccountOrder | Verb::AccountCheck | Verb::AccountModels | Verb::AccountLogin | Verb::AccountLoginCancel | Verb::ProviderConnect | Verb::AccountAdd | Verb::AccountCredential | Verb::ModelProfile | Verb::TaskSelection | Verb::MoveTask | Verb::SpecEdit | Verb::RequestedChange)
+        | Verb::AccountDown | Verb::AccountWeight | Verb::AccountPolicy | Verb::AccountMoves | Verb::AccountRename | Verb::AccountOrder | Verb::AccountCheck | Verb::AccountModels | Verb::AccountLogin | Verb::AccountLoginCancel | Verb::ProviderConnect | Verb::AccountAdd | Verb::AccountCredential | Verb::ModelProfile | Verb::TaskSelection | Verb::MoveTask | Verb::SpecEdit | Verb::SpecText | Verb::SpecDiscard | Verb::RequestedChange)
 }
 
 pub(crate) async fn execute_action(
@@ -377,8 +378,22 @@ pub(crate) async fn execute_action(
     let lang = if request.lang == "es" { Lang::Es } else { Lang::En };
     let action = ActionId::parse(&request.action_id).ok();
     let accepted = Some(domain.state()).zip(action.as_ref()).map_or(Accepted::Result, |(state, action)| Accepted::of(&state, action));
-    let reply = execute_inner(domain, client, home, device, request, identity, authorize).await?;
+    let mut reply = execute_inner(domain, client, home, device, request, identity, authorize).await?;
+    if reply["outcome"] == "no_longer_available"
+        && let Some(card) = action.as_ref().and_then(|action| replacing_card(&domain.state(), &InteractionId(action.subject.clone()))) {
+        reply["replaced_by"] = json!(card);
+    }
     Ok(with_result(reply, lang, action.as_ref(), accepted))
+}
+
+/// The card the user can answer instead of `answered`, where what they wrote may go: never from a
+/// card that asks for a secret to one that shows its answer.
+fn replacing_card(state: &alondra_domain_model::DomainState, answered: &InteractionId) -> Option<InteractionId> {
+    let secret = state.interactions.get(answered)?.card.secret_destination.is_some();
+    state.open_replacement(answered)
+        .filter(|card| card.recipient == alondra_domain_model::Recipient::User)
+        .filter(|card| !secret || card.card.secret_destination.is_some())
+        .map(|card| card.id.clone())
 }
 
 async fn execute_inner(
@@ -571,6 +586,8 @@ async fn execute_external(
         Verb::ModelProfile => "Model profile saved",
         Verb::TaskSelection => "Selection change requested",
         Verb::SpecEdit => "Specs updated",
+        Verb::SpecText => "Edit saved",
+        Verb::SpecDiscard => "Edit discarded",
         Verb::RequestedChange => "Request saved",
         Verb::MoveTask => "Moving",
         Verb::ProviderConnect => "Connected",
@@ -594,7 +611,7 @@ async fn execute_external(
         Verb::McpSignOut => "Sesión cerrada", Verb::McpCheck => "Comprobando", Verb::McpRemove => "Borrado", Verb::ModelsCheck => "Actualizando", Verb::ModelsAutomatic => "Actualizado", Verb::ProgramUpdate => "Actualizando", Verb::ProgramCancel => "Cancelada", Verb::ProgramsCheck => "Comprobando", Verb::ProgramsAutomatic => "Actualizado",
         Verb::AccountEnable => "Activada", Verb::AccountDisable => "Desactivada", Verb::AccountRemove => "Quitada",
         Verb::AccountUp | Verb::AccountDown => "Movida", Verb::AccountWeight => "Peso actualizado", Verb::AccountPolicy | Verb::AccountMoves => "Actualizado",
-        Verb::AccountRename => "Renombrada", Verb::AccountOrder => "Orden guardado", Verb::ProviderConnect => "Conectado", Verb::AccountAdd => "Añadida", Verb::AccountCheck => "Cuentas comprobadas", Verb::AccountModels => "Modelos actualizados", Verb::AccountCredential => "Clave actualizada", Verb::ModelProfile => "Perfil de modelos guardado", Verb::TaskSelection => "Cambio de selección solicitado", Verb::MoveTask => "Moviéndola", _ => stamp,
+        Verb::AccountRename => "Renombrada", Verb::AccountOrder => "Orden guardado", Verb::ProviderConnect => "Conectado", Verb::AccountAdd => "Añadida", Verb::AccountCheck => "Cuentas comprobadas", Verb::AccountModels => "Modelos actualizados", Verb::AccountCredential => "Clave actualizada", Verb::ModelProfile => "Perfil de modelos guardado", Verb::TaskSelection => "Cambio de selección solicitado", Verb::MoveTask => "Moviéndola", Verb::SpecText => "Edición guardada", Verb::SpecDiscard => "Edición descartada", _ => stamp,
     }} else { stamp };
     let to_applied = |status: u16, body: Value| -> Value { applied(action.verb, lang, stamp, state.revision, status, body) };
     match action.verb {
@@ -864,6 +881,7 @@ async fn execute_external(
             }
         }
         Verb::SpecEdit => crate::views::spec_actions::execute(domain, &state, action, request, &user_id, lang, &authorize),
+        Verb::SpecText | Verb::SpecDiscard => crate::views::spec_actions::edit(domain, &state, action, &request, &user_id, lang, &authorize),
         Verb::RequestedChange => crate::views::spec_actions::requested_change(domain, &state, action, &request, &user_id, lang, &authorize),
         Verb::TaskSelection => {
             let task_id = TaskId(action.subject.clone());
@@ -1466,6 +1484,22 @@ fn map_domain_action(
 /// The choices of a button that asks before taking a card as good while requested changes wait.
 const SEND: &str = "send";
 const DROP: &str = "drop";
+/// The choice that takes a card as good and discards the user's edit of the specs: alone, or before
+/// what else the choice says.
+const DISCARD: &str = "discard";
+
+/// Whether `option` discards the edit, and what is left of it for the rest of the choice.
+fn discarding_edit(option: Option<&str>) -> (bool, Option<&str>) {
+    match option.and_then(|option| option.strip_prefix(DISCARD)) {
+        Some(rest) => (true, rest.strip_prefix('_')),
+        None => (false, option),
+    }
+}
+
+fn taking(take: Command, dropping: bool, discarding: bool) -> Command {
+    let take = if dropping { Command::DroppingRequestedChanges { take: Box::new(take) } } else { take };
+    if discarding { Command::DiscardingSpecEdit { take: Box::new(take) } } else { take }
+}
 
 /// Sends the requested changes of the card's task instead of taking the card as good. A merge
 /// names its PR as subject on the card of one of several.
@@ -1664,7 +1698,9 @@ fn map_merge(
     }).ok_or(Refusal::NoLongerAvailable)?;
     if pr.head != head { return Err(Refusal::StaleHead { number: pr.number }); }
     if pr.state != alondra_domain_model::PrState::Open { return Err(Refusal::PrClosed { number: pr.number }); }
-    let (dropping, chosen) = match request.option_id.as_deref() {
+    let (discarding, option) = discarding_edit(request.option_id.as_deref());
+    let (dropping, chosen) = match option {
+        Some("drop") => (true, None),
         Some("drop_merge") => (true, Some("merge")),
         Some("drop_squash") => (true, Some("squash")),
         Some("drop_rebase") => (true, Some("rebase")),
@@ -1694,7 +1730,7 @@ fn map_merge(
         expected_head: head, method,
         despite_pending_message: action.extra.as_deref().is_some_and(|extra| extra.starts_with(alondra_view_model::action_id::MERGE_ANYWAY)),
     };
-    Ok((if dropping { Command::DroppingRequestedChanges { take: Box::new(merge) } } else { merge }, stamp.to_owned()))
+    Ok((taking(merge, dropping, discarding), stamp.to_owned()))
 }
 
 const ANSWER_STAMP_LIMIT: usize = 60;
@@ -1829,8 +1865,8 @@ fn map_action(
                     (Command::AcceptDelivery { presentation_id: interaction.id.clone(), targets: targets.clone() }, done)
                 }
             };
-            let dropping = request.option_id.as_deref() == Some(DROP);
-            Some((if dropping { Command::DroppingRequestedChanges { take: Box::new(take) } } else { take }, stamp))
+            let (discarding, option) = discarding_edit(request.option_id.as_deref());
+            Some((taking(take, option == Some(DROP), discarding), stamp))
         }
         Verb::Changes => {
             let (interaction, pr_head) = if state.pull_requests.contains_key(&alondra_domain_model::PrId(action.subject.clone())) {
@@ -2092,7 +2128,7 @@ fn unreachable_reply(
     (reply["body"]["code"] == "session_unreachable").then(|| node_unreachable_value(state, agent, lang))
 }
 
-fn domain_refusal_value(error: &DomainError, lang: Lang) -> Value {
+pub(super) fn domain_refusal_value(error: &DomainError, lang: Lang) -> Value {
     let mut value = refused_value(&error.why(), lang);
     if value["outcome"] == "rejected" {
         value["code"] = json!(error.code);
@@ -2466,12 +2502,13 @@ fn head_prefix(head: &str) -> &str {
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod tests {
     use alondra_domain_rules::Apply as _;
     use crate::engine_tests::Kernel as _;
     use alondra_engine_admission::AdmissionOf as _;
     use super::*;
+
+    mod antigravity_key_tests;
 
     #[test]
     fn fixed_native_session_choices_have_actionable_spanish_refusals() {
@@ -3026,10 +3063,10 @@ for line in sys.stdin:
         assert_eq!(applied(Verb::Reply, Lang::En, "Reply sent", 7, 200, json!({"delivery_state": "handed"}))["stamp"], "Reply sent");
     }
 
-    // spec: task-flow/held-input/send-names-the-disk [unit]
-    // spec: task-flow/held-input/send-names-memory [unit]
-    // spec: task-flow/held-input/send-names-usage [unit]
-    // spec: task-flow/held-input/send-asks-only-when-paused-by-user [unit]
+    // spec: running-reason/held-input/send-names-the-disk
+    // spec: running-reason/held-input/send-names-memory
+    // spec: running-reason/held-input/send-names-usage
+    // spec: running-reason/held-input/send-asks-only-when-paused-by-user
     #[test]
     fn a_kept_message_names_the_wait_of_its_task() {
         for (reaches, lang, stamp) in [
@@ -3860,6 +3897,7 @@ for line in sys.stdin:
         assert_eq!(domain.state().revision, revision_after_answer, "the second answer changes nothing");
     }
 
+    // spec: app-resend/delivery/the-text-of-an-answer-to-a-card-that-is-no-longer-open-is-not-lost
     #[tokio::test]
     async fn a_superseded_question_ends_repeated_answers_without_new_work_or_duplicate_cards() {
         use alondra_domain_model::{Recipient, Scope, QuestionOption, CardSpec, CardKind, ReadIndex};
@@ -3895,11 +3933,23 @@ for line in sys.stdin:
                 action.clone(), Some("atlas"), json!({}));
             let reply = execute_action(&*domain, &client, &home.0, "test-device", request, None, || Ok(())).await.unwrap();
             assert_eq!(reply["outcome"], "no_longer_available", "{reply}");
+            assert_eq!(reply["replaced_by"], "new", "the reply names the card that waits instead: {reply}");
             assert_eq!(domain.state().revision, before);
         }
+        apply_seed_command(&*domain, Actor::Agent { agent_id: "agent-a".into() }, "ask-newest", ask("newest", Some("new")));
+        let retried = |command: &'static str| {
+            let request = action_request(&*domain, command, "es", action.clone(), Some("atlas"), json!({}));
+            execute_action(&*domain, &client, &home.0, "test-device", request, None, || Ok(()))
+        };
+        assert_eq!(retried("20000000-0000-4000-8000-000000000001").await.unwrap()["replaced_by"], "newest", "it follows every replacement");
+        apply_seed_command(&*domain, Actor::Agent { agent_id: "agent-a".into() }, "withdraw", Command::Withdraw { interaction_id: "newest".into() });
+        let withdrawn = retried("20000000-0000-4000-8000-000000000002").await.unwrap();
+        assert_eq!(withdrawn["outcome"], "no_longer_available", "{withdrawn}");
+        assert!(withdrawn.get("replaced_by").is_none(), "nothing waits in its place: {withdrawn}");
+        apply_seed_command(&*domain, Actor::Agent { agent_id: "agent-a".into() }, "ask-again", ask("new-again", None));
         let state = domain.state();
         let index = ReadIndex::build(&state);
-        assert_eq!(index.waiting().iter().map(|item| item.id.as_str()).collect::<Vec<_>>(), ["interaction:new"]);
+        assert_eq!(index.waiting().iter().map(|item| item.id.as_str()).collect::<Vec<_>>(), ["interaction:new-again"]);
         assert!(state.interactions[&InteractionId::from("old")].withdrawn);
         assert!(!domain.store().lock().unwrap().pending_messages().unwrap().iter()
             .any(|message| message.recipient_kind == "agent" && message.interaction_id.as_deref() == Some("old")));
@@ -4444,6 +4494,22 @@ for line in sys.stdin:
             lang: lang.into(), action_id: action.to_string(), option_id: Some("squash".into()), input: ActionInput::default() }
     }
 
+    // spec: task-specs-screen/edits-on-the-map/delivery-with-requested-changes-too
+    #[test]
+    fn merging_and_discarding_both_is_one_command() {
+        let pr = alondra_domain_model::hosted_pr_id("github.com", "ana/lumo", 42);
+        let state = state_after(task_with_prs(&[(&pr, "ana/lumo", 42)]));
+        let action = ActionId::new(Verb::Merge, &pr.0, state.revision, Some("01234567-result".into())).unwrap();
+        let mut request = request_for(&state, &action, "es");
+        request.option_id = Some("discard_drop_squash".into());
+
+        let (command, _) = map_domain_action(&state, &action, &request, &[], Lang::Es).unwrap();
+
+        let Command::DiscardingSpecEdit { take } = command else { panic!("the edit is not discarded: {command:?}") };
+        let Command::DroppingRequestedChanges { take } = *take else { panic!("the requested changes are not dropped: {take:?}") };
+        assert!(matches!(*take, Command::AuthorizeMerge { method: MergeMethod::Squash, .. }), "{take:?}");
+    }
+
     #[tokio::test]
     async fn an_action_on_a_joined_card_is_refused_and_touches_nothing() {
         let (state, _, copy) = joined_copy();
@@ -4633,7 +4699,7 @@ for line in sys.stdin:
         }
     }
 
-    // spec: github-reads/merge-order/block-is-asked-again-before-refusing [unit]
+    // spec: github-reads/merge-order/block-is-asked-again-before-refusing
     #[tokio::test]
     async fn a_merge_pressed_on_a_blocked_pull_request_asks_github_once_before_it_is_answered() {
         use alondra_domain_model::{MergeBlocker, MergeVerdict};
@@ -4955,102 +5021,6 @@ for line in sys.stdin:
         let reply = execute_action(&*domain, &client, &home, "test-device", check("en"), None, || Ok(())).await.unwrap();
         assert_eq!(reply["outcome"], "applied", "{reply}");
         assert!(accounts.trusts(None, &repository), "inside the projects folder the repository is trusted on the spot, as for a launch");
-    }
-
-    /// A Gemini API key typed in an app reaches the account's `0600` file and that account's `agy`
-    /// alone: the reply, the action's receipt, the domain, every file of the test's folders
-    /// (Alondra's home with its journal and logs, the user's home, the hosts' state) and the
-    /// accounts screen hold no trace of it. One that comes through the relay waits, as a local one
-    /// does, for the account settings another change holds. Removing it removes the file.
-    // spec: antigravity/apps/route-saves-the-key-to-its-file-only [unit]
-    // spec: antigravity/apps/route-removes-the-key [unit]
-    // spec: antigravity/apps/route-refuses-a-key-for-the-default-account [unit]
-    // spec: antigravity/key-file/key-reaches-only-its-agy [unit]
-    #[tokio::test]
-    async fn an_antigravity_key_goes_to_its_file_and_its_own_agy_only() {
-        use std::os::unix::fs::PermissionsExt as _;
-        use alondra_core::accounts::{AccountId, AccountKey, Provider};
-        const SECRET: &str = "AIzaSy-never-anywhere-but-its-file-42";
-        let directory = crate::test_support::Directory::new();
-        let (home, user, bin) = (directory.join("alondra"), directory.join("user"), directory.join("bin"));
-        for folder in [&home, &user, &bin] { std::fs::create_dir_all(folder).unwrap(); }
-        std::fs::write(bin.join("agy"), "#!/bin/sh\nexit 1\n").unwrap();
-        std::fs::set_permissions(bin.join("agy"), std::fs::Permissions::from_mode(0o700)).unwrap();
-        std::fs::write(alondra_core::options::path_in(&home), alondra_core::accounts::AccountsConfig::fresh().to_toml()).unwrap();
-        let domain = std::sync::Arc::new(crate::engine_tests::open(&home).unwrap());
-        let mut environment = crate::test_support::fixture_environment(&user);
-        environment.insert("PATH".into(), format!("{}:/usr/bin:/bin", bin.display()));
-        domain.enable_sdk(alondra_daemon_engine::sdk_backend::SdkBackend { provider: Provider::Claude, origin: None, native: directory.join("unused-claude"),
-            node: directory.join("unused-node"), host: directory.join("unused-host"), node_sha256: String::new(), host_sha256: String::new(), native_sha256: String::new(),
-            host_environment: Default::default(), native_environment: environment,
-            confinement: None, state_root: directory.join("host-state"), io_timeout_seconds: 30, installed_native: false, release: alondra_daemon_engine::sdk_backend::this_release() });
-        let client = crate::client_routes::Client::open(domain.clone(), &home, Default::default());
-        let request = |verb: Verb, subject: &str, extra: Option<&str>, option: Option<&str>, text: Option<&str>| {
-            let state = domain.state().unwrap();
-            let mut request = ActionRequest { action_id: ActionId::new(verb, subject, state.revision, extra.map(Into::into)).unwrap().to_string(), option_id: option.map(Into::into),
-                ..pacing_request(&state, verb, subject, "", "en") };
-            request.input.text = text.map(str::to_owned);
-            request
-        };
-        let reply = execute_action(&*domain, &client, &home, "test-device", request(Verb::ProviderConnect, "antigravity", None, None, None), None, || Ok(())).await.unwrap();
-        assert_eq!(reply["outcome"], "applied", "{reply}");
-        let reply = execute_action(&*domain, &client, &home, "test-device", request(Verb::AccountAdd, "antigravity", None, Some("api_key"), Some("Studio")), None, || Ok(())).await.unwrap();
-        assert_eq!(reply["outcome"], "applied", "{reply}");
-        let studio = AccountKey::new(Provider::Antigravity, AccountId::parse("studio").unwrap());
-        let folder = alondra_core::accounts::provider_folder(&home, &studio).unwrap();
-        assert!(folder.is_dir(), "the named account has its folder");
-
-        let file = folder.join(alondra_core::antigravity_account::KEY_FILE);
-        let relayed = serde_json::to_value(request(Verb::AccountCredential, "studio", Some("antigravity"), None, Some(SECRET))).unwrap();
-        let held = domain.local_actions().resource(LocalActionResource::AccountSettings).write_owned().await;
-        let mut sending = Box::pin(relay(&client, "phone", &relayed, ("phone", "relay-request-1", &[0; 32]), || Ok(())));
-        assert!(std::future::Future::poll(sending.as_mut(), &mut std::task::Context::from_waker(std::task::Waker::noop())).is_pending());
-        assert!(!file.exists(), "a key that comes through the relay waits for the account settings a local change holds");
-        drop(held);
-        assert_eq!(sending.await.unwrap()["body"]["outcome"], "applied");
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), SECRET);
-        let credential = request(Verb::AccountCredential, "studio", Some("antigravity"), None, Some(SECRET));
-        let response = execute(&*domain, &client, &home, "test-device", credential.clone(), None, || Ok(())).await;
-        let reply: Value = serde_json::from_slice(&axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap()).unwrap();
-        assert_eq!(reply["outcome"], "applied", "{reply}");
-        assert!(!reply.to_string().contains(SECRET), "{reply}");
-        let receipt = domain.local_actions().cached(&("test-device".into(), credential.command_id.clone())).expect("the action keeps its receipt");
-        assert_eq!(receipt.digest, request_digest(&credential), "the receipt keeps a digest of the request, never the request with its key");
-        assert!(!receipt.reply.to_string().contains(SECRET));
-        let again = execute(&*domain, &client, &home, "test-device", credential.clone(), None, || Ok(())).await;
-        let again: Value = serde_json::from_slice(&axum::body::to_bytes(again.into_body(), usize::MAX).await.unwrap()).unwrap();
-        assert_eq!(again, reply, "a repeat gets the same reply from its receipt");
-        let mut reused = credential.clone();
-        reused.input.text = Some("AIzaSy-another-key-for-the-same-command".into());
-        let reused = execute(&*domain, &client, &home, "test-device", reused, None, || Ok(())).await;
-        let reused: Value = serde_json::from_slice(&axum::body::to_bytes(reused.into_body(), usize::MAX).await.unwrap()).unwrap();
-        assert_eq!(reused["error"]["code"].as_str().or(reused["code"].as_str()), Some("idempotency_conflict"), "{reused}");
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), SECRET);
-        assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
-        let state = domain.state().unwrap();
-        let status = state.accounts.iter().find(|account| account.provider == Provider::Antigravity && account.id == studio.account).unwrap();
-        assert!(status.antigravity.as_ref().unwrap().key_set, "the screens only learn that a key is set");
-        assert_eq!(status.sign_ins, 2, "each key set is the credential's next generation");
-        assert!(!serde_json::to_string(&state).unwrap().contains(SECRET), "the domain never holds the key");
-        let probes = alondra_engine_doubles::accounts::of(domain.ports()).antigravity_probes();
-        let with_key: Vec<_> = probes.iter().filter(|probe| probe.launch.environment.values().any(|value| value == SECRET)).collect();
-        assert!(!with_key.is_empty(), "the account is checked with its key");
-        assert!(with_key.iter().all(|probe| probe.launch.environment.get("GEMINI_HOME").map(std::path::PathBuf::from) == Some(folder.clone())
-            && probe.launch.environment.get("GEMINI_API_KEY").map(String::as_str) == Some(SECRET)), "only its own agy gets the key");
-        let screen = serde_json::to_string(&crate::accounts::read(&*domain, &home, Lang::En).body).unwrap();
-        assert!(!screen.contains(SECRET), "the accounts reply never shows it");
-        assert_eq!(files_holding(&home, SECRET.as_bytes()), vec![file.clone()], "no other file of Alondra's holds the key");
-        assert_eq!(files_holding(&directory, SECRET.as_bytes()), vec![file.clone()], "nor the user's home, the hosts' state or any temporary folder of the test");
-
-        let reply = execute_action(&*domain, &client, &home, "test-device", request(Verb::AccountCredential, "studio", Some("antigravity"), Some("clear"), None), None, || Ok(())).await.unwrap();
-        assert_eq!(reply["outcome"], "applied", "{reply}");
-        assert!(!file.exists());
-        let state = domain.state().unwrap();
-        assert!(!state.accounts.iter().find(|account| account.id == studio.account).unwrap().antigravity.as_ref().unwrap().key_set);
-        let default = execute_action(&*domain, &client, &home, "test-device", request(Verb::AccountCredential, "default", Some("antigravity"), None, Some(SECRET)), None, || Ok(())).await.unwrap();
-        assert_eq!(default["outcome"], "rejected", "the default account is agy's own sign-in: {default}");
-        assert!(!default.to_string().contains(SECRET), "{default}");
-        assert_eq!(files_holding(&home, SECRET.as_bytes()), Vec::<std::path::PathBuf>::new());
     }
 
     /// The file stopped being ignored after the card was asked: nothing is written and the card

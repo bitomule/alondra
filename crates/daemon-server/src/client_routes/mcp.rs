@@ -120,7 +120,7 @@ impl Client {
 mod tests {
     use super::*;
 
-    // spec: mcp-sign-in/connect-while-opening/still-opening-answer [unit]
+    // spec: mcp-sign-in/connect-while-opening/still-opening-answer
     #[test]
     fn connect_tells_the_apps_that_claude_is_still_opening_the_sign_in() {
         assert_eq!(connect_reply(Opened::Opening { server: "linear".into() }), json!({"server": "linear", "opening": true}));

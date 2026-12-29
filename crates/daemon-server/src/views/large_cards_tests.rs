@@ -189,7 +189,7 @@ fn said(parts: &[View], name: &str) -> Vec<usize> {
     }).collect()
 }
 
-// spec: view-protocol/large-cards/long-section [unit]
+// spec: view-protocol/large-cards/long-section
 #[tokio::test]
 async fn a_card_with_a_very_long_section_opens_with_its_buttons_and_the_way_to_the_rest() {
     let table = |bytes: usize| format!("| Order | Refund |\n| --- | --- |\n{}", long(bytes, |n| format!("| {n} | {n} EUR |\n")));
@@ -220,7 +220,7 @@ async fn a_card_with_a_very_long_section_opens_with_its_buttons_and_the_way_to_t
     }
 }
 
-// spec: view-protocol/large-cards/other-screens-of-a-card [unit]
+// spec: view-protocol/large-cards/other-screens-of-a-card
 #[tokio::test]
 async fn the_report_beside_a_plan_is_divided() {
     let targets = text_target();
@@ -232,7 +232,7 @@ async fn the_report_beside_a_plan_is_divided() {
     assert_eq!(said(&parts, "line"), (0..count).collect::<Vec<_>>());
 }
 
-// spec: view-protocol/large-cards/other-screens-of-a-card [unit]
+// spec: view-protocol/large-cards/other-screens-of-a-card
 #[tokio::test]
 async fn a_spec_of_a_delivery_is_divided() {
     let mut state = delivered("Done");
@@ -271,7 +271,7 @@ fn with_specs(probata: bool, count: usize, bytes: usize) -> DomainState {
     state
 }
 
-// spec: view-protocol/large-cards/other-screens-of-a-card [unit]
+// spec: view-protocol/large-cards/other-screens-of-a-card
 #[tokio::test]
 async fn the_specs_of_a_task_are_divided_where_no_map_is_drawn() {
     let parts = Daemon::of(with_specs(true, 50, 20_000)).parts("task_specs:t-1", Client::Ios, "").await;
@@ -285,7 +285,7 @@ fn map_of(view: &View) -> &SpecMap {
     view.sections.iter().flat_map(|section| &section.items).find_map(|item| match item { Item::SpecMap(map) => Some(&**map), _ => None }).expect("a map")
 }
 
-// spec: view-protocol/large-cards/other-screens-of-a-card [unit]
+// spec: view-protocol/large-cards/other-screens-of-a-card
 #[tokio::test]
 async fn the_map_of_the_specs_is_divided_where_it_is_drawn() {
     let daemon = Daemon::of(with_specs(false, 50, 20_000));
@@ -301,7 +301,7 @@ async fn the_map_of_the_specs_is_divided_where_it_is_drawn() {
     }
 }
 
-// spec: view-protocol/large-cards/part-that-is-not-there [unit]
+// spec: view-protocol/large-cards/part-that-is-not-there
 #[tokio::test]
 async fn a_part_a_card_does_not_have_is_not_found() {
     let daemon = Daemon::of(delivered(&paragraphs(1_000_000)));
@@ -315,7 +315,7 @@ fn lines_with(log: &alondra_foundation::log::RunLog, text: &str) -> Vec<String> 
     log.lines().into_iter().filter(|line| line.contains(text)).collect()
 }
 
-// spec: view-protocol/large-cards/division-is-logged [unit]
+// spec: view-protocol/large-cards/division-is-logged
 #[test]
 fn dividing_a_card_leaves_its_key_in_the_log_once() {
     VirtualRuntime::new(1_000_000).unwrap().block_on(async {
@@ -330,7 +330,7 @@ fn dividing_a_card_leaves_its_key_in_the_log_once() {
     });
 }
 
-// spec: view-protocol/large-cards/refusal-is-logged [unit]
+// spec: view-protocol/large-cards/refusal-is-logged
 #[test]
 fn a_refusal_for_size_leaves_the_whole_key_in_the_log() {
     VirtualRuntime::new(1_000_000).unwrap().block_on(async {
@@ -354,7 +354,7 @@ fn the_log_never_holds_the_words_of_a_search() {
     }
 }
 
-// spec: view-protocol/large-cards/cards-left-out-of-home-are-logged [unit]
+// spec: view-protocol/large-cards/cards-left-out-of-home-are-logged
 #[test]
 fn a_card_the_home_leaves_out_for_its_size_is_logged_and_opens_apart() {
     VirtualRuntime::new(1_000_000).unwrap().block_on(async {

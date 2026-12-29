@@ -5,7 +5,7 @@ work. The specs under `specs/task-flow/` are the source of truth; where this pag
 one, the spec wins.
 
 ## A merged delivery is never left unseen
-<!-- section: task-flow.merged-delivery-overview explains: task-flow.merged-delivery, decision:a-merged-delivery-is-never-left-unseen -->
+<!-- section: merged-delivery.merged-delivery-overview explains: merged-delivery.merged-delivery, decision:a-merged-delivery-is-never-left-unseen -->
 
 Once every pull request a delivery names is merged, the task either ends, as the close of a task
 whose work is merged describes, or waits on one thing the user can see: the work its node declared

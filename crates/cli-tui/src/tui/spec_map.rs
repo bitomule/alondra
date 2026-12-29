@@ -9,7 +9,7 @@ use super::input::TextInput;
 use super::md::{self, str_width, truncate, Block, Kind, Target, TargetKind};
 use super::pictures::Host;
 use super::{sheet, App};
-use alondra_view_model::{Item, MapBlock, MapDiff, MapDiffKind, MapKind, MapMark, MapNode, SheetChange, SheetLine, SheetPartKind, SpecMap, View};
+use alondra_view_model::{Item, MapBlock, MapDiff, MapDiffKind, MapKind, MapMark, MapNode, Notice, SheetChange, SheetLine, SheetPartKind, SpecMap, View};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
@@ -68,6 +68,14 @@ impl Shell {
         let tab = self.tab_id(Some(view));
         map_of(view, tab.as_deref())
     }
+}
+
+/// What a preview says over its map: why the edit cannot be applied, with where to go about it.
+pub fn spec_edit_notice(view: &View) -> Option<&Notice> {
+    view.sections.iter().filter(|section| section.id == "spec_edit").flat_map(|section| &section.items).find_map(|item| match item {
+        Item::Notice(notice) => Some(notice),
+        _ => None,
+    })
 }
 
 /// The map of the tab `tab` of a view, or the map of a view without tabs.
@@ -612,7 +620,10 @@ pub(super) fn draw_map(f: &mut Frame, app: &mut App, area: Rect) {
     f.render_widget(block, area);
     let width = usize::from(inner.width).saturating_sub(2);
     let summary = md::wrap(vec![Span::raw(map.summary.clone())], width, vec![Span::raw(" ")], vec![Span::raw(" ")]);
-    let summary: Vec<Line> = summary.into_iter().take(2).collect();
+    let mut summary: Vec<Line> = summary.into_iter().take(2).collect();
+    if let Some(notice) = spec_edit_notice(view) {
+        summary.extend(md::wrap(vec![Span::styled(notice.text.clone(), Style::new().fg(sheet::color(notice.tone)))], width, vec![Span::raw(" ")], vec![Span::raw(" ")]));
+    }
     let find_bar = app.shell.as_ref().is_some_and(|shell| shell.map.find.is_some());
     let [head, rest] = Layout::vertical([Constraint::Length(1 + summary.len() as u16 + u16::from(find_bar)), Constraint::Min(1)]).areas(inner);
     let mut head_lines = vec![Line::from(vec![Span::raw(" "), Span::styled(map.stage.clone(), Style::new().add_modifier(Modifier::BOLD))])];
@@ -830,7 +841,59 @@ impl App {
         let navigated = self.view_navigation.last().cloned();
         let Some(view) = self.card_view.clone().filter(|view| view.tabs.is_empty() && Some(&view.key) == navigated.as_ref() && map_of(view, None).is_some()) else { return };
         self.open_shell(view);
+        self.select_opened_node();
     }
+
+    /// The node a command of the map asked its preview to open on.
+    fn select_opened_node(&mut self) {
+        let Some(view) = self.card_view.as_ref() else { return };
+        let Some(shell) = self.shell.as_mut().filter(|shell| shell.key == view.key) else { return };
+        if self.spec.open_node.as_ref().is_none_or(|(key, _)| *key != view.key) {
+            return;
+        }
+        let Some((_, node)) = self.spec.open_node.take() else { return };
+        let Some(map) = shell.map(view) else { return };
+        if map.node(&node).is_some() {
+            shell.map.select(map, &node);
+            shell.map.reveal(map);
+        }
+    }
+}
+
+/// An action of the whole map as it works on `node`: a large map holds once the commands of the
+/// nodes that do not repeat them, and each works only on those of them that admit it.
+pub fn on_node(action: &alondra_view_model::Action, map: &SpecMap, node: &MapNode) -> Option<alondra_view_model::Action> {
+    use alondra_view_model::{Link, LocalLink, SHORTENED_TITLE};
+    let mut action = action.clone();
+    if let Some(Link::Local { local: LocalLink::SpecEditor { path, line, .. } }) = &mut action.link
+        && path.is_empty()
+    {
+        let place = map.place(node)?;
+        *path = place.path;
+        *line = place.line;
+    } else if let Some(op) = shared_op(&action) {
+        node.shortened.as_ref()?;
+        let adds = node.kind.admits(&op)?;
+        action.options.retain(|option| adds.contains(&option.id.as_str()));
+        if let Some(confirm) = &mut action.confirm {
+            confirm.title = confirm.title.replace(SHORTENED_TITLE, &node.title);
+        }
+        action.description = action.description.map(|said| said.replace(SHORTENED_TITLE, &node.title));
+    }
+    Some(action)
+}
+
+/// The command an action does on whichever node is selected, when it is one the map holds once.
+fn shared_op(action: &alondra_view_model::Action) -> Option<String> {
+    use alondra_view_model::action_id::{ActionId, Verb};
+    let id = ActionId::parse(&action.id).ok().filter(|id| id.verb == Verb::SpecText)?;
+    let (op, target) = id.extra.as_deref()?.split_once('-')?;
+    (target == alondra_view_model::SHORTENED_TARGET).then(|| op.to_owned())
+}
+
+/// Whether an action goes to the daemon for whichever node is selected.
+pub fn on_selected(action: &alondra_view_model::Action) -> bool {
+    shared_op(action).is_some()
 }
 
 /// The action that asks for a change (`ask`) or sends the ones waiting (`send`): a map's own, or the

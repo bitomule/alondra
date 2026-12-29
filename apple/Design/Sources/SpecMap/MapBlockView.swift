@@ -22,7 +22,7 @@ public struct MapBlockView: View {
         case let .text(text, mark):
             VStack(alignment: .leading, spacing: 8) {
                 if let mark { MapMarkView(mark: mark) }
-                ForEach(MarkdownParser.segments(from: text)) { MarkdownSegmentView(segment: $0) }
+                ForEach(MarkdownParser.segments(from: text)) { MarkdownSegmentView(segment: $0, spacing: 8) }
             }
             .textSelection(.enabled)
         case let .diagram(title, code, mark):

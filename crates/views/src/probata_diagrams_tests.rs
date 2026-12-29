@@ -154,7 +154,7 @@ fn word(map: &SpecMap, id: &str) -> String {
     node(map, id).mark.as_ref().unwrap().word.clone()
 }
 
-// spec: task-specs-screen/diagrams/generated [unit]
+// spec: task-specs-screen/diagrams/generated
 #[test]
 fn a_generated_diagram_says_where_it_comes_from_and_a_cited_one_does_not() {
     let mut read = read();
@@ -170,7 +170,7 @@ fn a_generated_diagram_says_where_it_comes_from_and_a_cited_one_does_not() {
     }
 }
 
-// spec: task-specs-screen/diagrams/spec-tree [unit]
+// spec: task-specs-screen/diagrams/spec-tree
 #[test]
 fn a_component_draws_its_specs_and_scenarios_with_what_changes() {
     let map = built(read(), Lang::En);
@@ -194,7 +194,7 @@ fn a_component_draws_its_specs_and_scenarios_with_what_changes() {
     ]);
 }
 
-// spec: task-specs-screen/diagrams/machine-node [unit]
+// spec: task-specs-screen/diagrams/machine-node
 #[test]
 fn each_state_machine_is_a_node_of_its_component() {
     let map = built(read(), Lang::En);
@@ -210,7 +210,7 @@ fn each_state_machine_is_a_node_of_its_component() {
     assert_eq!(event(&map, "refund").detail.as_deref(), Some("paid → refunded (money is left)"));
 }
 
-// spec: task-specs-screen/diagrams/machine-changes [unit]
+// spec: task-specs-screen/diagrams/machine-changes
 #[test]
 fn a_state_machine_says_which_events_change() {
     let mut moved = edge("pay", "placed", "refunded", None, "changed");
@@ -248,7 +248,7 @@ fn delivered(mut read: ProbataMap) -> DomainState {
     delivered_with(Some(read))
 }
 
-// spec: task-specs-screen/diagrams/machine-states [unit]
+// spec: task-specs-screen/diagrams/machine-states
 #[test]
 fn in_a_delivery_each_event_says_the_state_probata_gives_it() {
     let mut read = read();
@@ -262,7 +262,7 @@ fn in_a_delivery_each_event_says_the_state_probata_gives_it() {
     assert_eq!(event(&map, "pay").detail.as_deref(), Some("placed → paid · Tests: tests/order_test.rs"));
 }
 
-// spec: task-specs-screen/diagrams/components [unit]
+// spec: task-specs-screen/diagrams/components
 #[test]
 fn the_summary_draws_the_components_and_what_they_ask_of_each_other() {
     let map = built(read(), Lang::En);
@@ -281,7 +281,7 @@ fn the_summary_draws_the_components_and_what_they_ask_of_each_other() {
     assert_eq!(arrows(&diagram(node(&map, "summary"), LINKS)), [own[0], ("mail", "depends on", "queue"), own[1]]);
 }
 
-// spec: task-specs-screen/diagrams/linked-components [unit]
+// spec: task-specs-screen/diagrams/linked-components
 #[test]
 fn only_what_is_linked_to_a_touched_component_is_drawn() {
     let mut read = read();
@@ -293,7 +293,7 @@ fn only_what_is_linked_to_a_touched_component_is_drawn() {
     assert!(arrows(&links).contains(&("shipping", "depends on", "billing")));
 }
 
-// spec: task-specs-screen/diagrams/outside-consumer [unit]
+// spec: task-specs-screen/diagrams/outside-consumer
 #[test]
 fn a_consumer_outside_the_project_is_drawn_as_outside() {
     let requests = json!([{ "id": "requests", "title": "Refund requests", "consumers": [{ "outside": "any shop" }], "operations": crossed(&["ask"]), "events": [], "data": [] }]);
@@ -302,7 +302,7 @@ fn a_consumer_outside_the_project_is_drawn_as_outside() {
     assert_eq!(arrows(&links), [("any shop (outside the project)", "Refund requests: ask", "billing")]);
 }
 
-// spec: task-specs-screen/diagrams/changed-dependency [unit]
+// spec: task-specs-screen/diagrams/changed-dependency
 #[test]
 fn a_dependency_the_plan_adds_or_removes_is_marked() {
     let mut billing = component("billing", &["mail"], json!([]));
@@ -334,7 +334,7 @@ fn covered() -> ProbataMap {
     read
 }
 
-// spec: task-specs-screen/diagrams/coverage [unit]
+// spec: task-specs-screen/diagrams/coverage
 #[test]
 fn a_delivery_says_how_many_scenarios_of_each_component_are_validated() {
     let state = delivered(covered());
@@ -352,7 +352,7 @@ fn a_delivery_says_how_many_scenarios_of_each_component_are_validated() {
     assert!(facts(node(&map, "component:ledger")).contains(&("Cobertura", "2 pasados, 1 manual de 3 escenarios")));
 }
 
-// spec: task-specs-screen/diagrams/coverage-only-delivered [unit]
+// spec: task-specs-screen/diagrams/coverage-only-delivered
 #[test]
 fn a_plan_does_not_say_its_coverage() {
     for (state, key) in [
@@ -377,7 +377,7 @@ fn method(name: &str, by_person: bool, on: Option<&str>) -> ReopenedCheck {
     ReopenedCheck::Method { method: name.into(), by_person, on: on.map(str::to_owned) }
 }
 
-// spec: task-specs-screen/diagrams/impact [unit]
+// spec: task-specs-screen/diagrams/impact
 #[test]
 fn the_summary_says_what_the_change_validates_again() {
     let opened = || with_impact(&["tests/refund_test.rs", "tests/order_test.rs"], vec![
@@ -412,14 +412,14 @@ fn a_convention_judged_again_on_a_rule_names_both() {
     assert_eq!(diagram(node(&map, "summary"), IMPACT).boxes, ["This change", "Judgments of an agent", "Logged · read · on “Refund in full”"]);
 }
 
-// spec: task-specs-screen/diagrams/impact-part [unit]
+// spec: task-specs-screen/diagrams/impact-part
 #[test]
 fn the_impact_names_only_the_kinds_the_change_reopens() {
     let map = built(with_impact(&["tests/refund_test.rs"], vec![]), Lang::En);
     assert_eq!(diagram(node(&map, "summary"), IMPACT).boxes, ["This change", "Tests", "tests/refund_test.rs"]);
 }
 
-// spec: task-specs-screen/diagrams/impact-none [unit]
+// spec: task-specs-screen/diagrams/impact-none
 #[test]
 fn a_change_that_reopens_nothing_says_so() {
     for (lang, said, title) in [(Lang::En, "This change reopens no validation", IMPACT), (Lang::Es, "Este cambio no obliga a validar nada otra vez", "Lo que hay que validar otra vez")] {
@@ -429,7 +429,7 @@ fn a_change_that_reopens_nothing_says_so() {
     }
 }
 
-// spec: task-specs-screen/diagrams/impact-unread [unit]
+// spec: task-specs-screen/diagrams/impact-unread
 #[test]
 fn an_impact_probata_could_not_read_is_never_shown_as_empty() {
     let map = built(ProbataMap { impact: Some(ProbataImpact::Unread), ..read() }, Lang::En);
@@ -440,7 +440,7 @@ fn an_impact_probata_could_not_read_is_never_shown_as_empty() {
     assert_eq!(rest(&map), rest(&whole));
 }
 
-// spec: task-specs-screen/diagrams/removed-machine [unit]
+// spec: task-specs-screen/diagrams/removed-machine
 #[test]
 fn a_state_machine_the_plan_removes_is_still_drawn_whole() {
     let gone = |mut event: Value| { event["change"] = json!("removed"); event };
@@ -460,7 +460,7 @@ fn a_state_machine_the_plan_removes_is_still_drawn_whole() {
     }
 }
 
-// spec: task-specs-screen/diagrams/signs-in-titles [unit]
+// spec: task-specs-screen/diagrams/signs-in-titles
 #[test]
 fn a_title_with_signs_the_diagrams_use_is_written_with_their_codes() {
     let title = "Refund \"in full\" [EUR] | 100 %; end -> {a} & (b)";
@@ -473,7 +473,7 @@ fn a_title_with_signs_the_diagrams_use_is_written_with_their_codes() {
     assert!(tree.list.contains(&format!("  └ {said}")), "{:?}", tree.list);
 }
 
-// spec: task-specs-screen/diagrams/kept-with-the-task [unit]
+// spec: task-specs-screen/diagrams/kept-with-the-task
 #[test]
 fn the_diagrams_are_drawn_from_what_the_task_kept() {
     let waiting = built(read(), Lang::En);
@@ -488,7 +488,7 @@ fn the_diagrams_are_drawn_from_what_the_task_kept() {
     }
 }
 
-// spec: task-specs-screen/diagrams/stored-before [unit]
+// spec: task-specs-screen/diagrams/stored-before
 #[test]
 fn a_map_kept_before_the_diagrams_shows_those_it_has_data_for() {
     let stored = json!({ "views": { "schema": "probata.views/0", "views": rules(), "components": [component("billing", &["ledger"], json!([]))],

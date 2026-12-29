@@ -1,6 +1,6 @@
 +++
 title = "A task never stands still with nobody on it: a step of Alondra has a live owner, and finished checks wake the node"
-component = "task-flow"
+component = "finished-checks"
 +++
 
 ## Context

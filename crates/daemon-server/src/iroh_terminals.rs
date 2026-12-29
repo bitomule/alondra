@@ -1,3 +1,4 @@
+// implements: direct-connection
 //! The iroh endpoints this Mac's devices said hello from, with the hello's signature. A terminal
 //! paired directly has no account to bind its endpoint at the relay with, so the iroh relay would
 //! not let it in; this Mac binds it there instead, carrying the device's own hello as its proof.
@@ -95,7 +96,6 @@ impl IrohTerminals {
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod tests {
     use super::*;
 

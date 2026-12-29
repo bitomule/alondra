@@ -101,14 +101,14 @@ fn marmot_tasks(history: &FinishedHistory) {
     }
 }
 
-// spec: finished-work/access/the-orchestrator-searches-every-project [unit]
+// spec: finished-work/access/the-orchestrator-searches-every-project
 #[tokio::test]
 async fn the_orchestrator_searches_every_project() {
     let server = Server::over(marmot_tasks).await;
     assert_eq!(projects(&server.search(&server.orchestrator(), "marmot").await), ["blog", "shop"]);
 }
 
-// spec: finished-work/access/the-orchestrator-can-keep-to-one-project [unit]
+// spec: finished-work/access/the-orchestrator-can-keep-to-one-project
 #[tokio::test]
 async fn the_orchestrator_can_keep_to_one_project() {
     let server = Server::over(marmot_tasks).await;
@@ -116,7 +116,7 @@ async fn the_orchestrator_can_keep_to_one_project() {
     assert_eq!((projects(&found), &found["total"]), (vec!["shop"], &json!(1)));
 }
 
-// spec: finished-work/access/an-agent-never-finds-the-work-of-another-project [unit]
+// spec: finished-work/access/an-agent-never-finds-the-work-of-another-project
 #[tokio::test]
 async fn an_agent_never_finds_the_work_of_another_project() {
     let server = Server::over(|history| {
@@ -133,7 +133,7 @@ async fn an_agent_never_finds_the_work_of_another_project() {
     assert_eq!(server.search(&server.orchestrator(), "marmot").await["total"], 8);
 }
 
-// spec: finished-work/access/an-agent-that-names-a-project-is-refused [unit]
+// spec: finished-work/access/an-agent-that-names-a-project-is-refused
 #[tokio::test]
 async fn an_agent_that_names_a_project_is_refused() {
     let server = Server::over(marmot_tasks).await;
@@ -141,7 +141,7 @@ async fn an_agent_that_names_a_project_is_refused() {
     assert_eq!((&refused["code"], &refused["message"]), (&json!("forbidden"), &json!("An agent searches only the project of its task")));
 }
 
-// spec: finished-work/access/work-of-another-project-looks-the-same-to-an-agent-as-work-that-does-not-exist [unit]
+// spec: finished-work/access/work-of-another-project-looks-the-same-to-an-agent-as-work-that-does-not-exist
 #[tokio::test]
 async fn work_of_another_project_looks_the_same_as_work_that_does_not_exist() {
     let server = Server::over(|history| {
@@ -156,7 +156,7 @@ async fn work_of_another_project_looks_the_same_as_work_that_does_not_exist() {
     assert_eq!(server.post("open", Some(&server.orchestrator()), json!({"reference": "delivery:result"})).await["project"], "blog");
 }
 
-// spec: finished-work/access/the-project-of-a-request [unit]
+// spec: finished-work/access/the-project-of-a-request
 #[tokio::test]
 async fn the_project_of_a_request() {
     let cases: [(Option<&str>, &[&str], u64); 4] = [(Some("shop"), &[], 1), (None, &["shop", "shop"], 1), (None, &["shop", "blog"], 0), (None, &[], 0)];
@@ -171,7 +171,7 @@ async fn the_project_of_a_request() {
     }
 }
 
-// spec: finished-work/access/the-agent-of-a-task-without-a-project-searches-nothing [unit]
+// spec: finished-work/access/the-agent-of-a-task-without-a-project-searches-nothing
 #[tokio::test]
 async fn the_agent_of_a_task_without_a_project_searches_nothing() {
     let server = Server::over(|history| {
@@ -183,7 +183,7 @@ async fn the_agent_of_a_task_without_a_project_searches_nothing() {
     assert_eq!(server.search(&server.orchestrator(), "marmot").await["total"], 1);
 }
 
-// spec: finished-work/access/only-a-current-agent-or-the-orchestrator-can-search [unit]
+// spec: finished-work/access/only-a-current-agent-or-the-orchestrator-can-search
 #[tokio::test]
 async fn only_a_current_agent_or_the_orchestrator_can_search() {
     let server = Server::over(marmot_tasks).await;
@@ -197,7 +197,7 @@ async fn only_a_current_agent_or_the_orchestrator_can_search() {
     }
 }
 
-// spec: finished-work/usage/searches-and-openings-are-counted [unit]
+// spec: finished-work/usage/searches-and-openings-are-counted
 #[tokio::test]
 async fn searches_and_openings_are_counted() {
     let server = Server::over(marmot_tasks).await;
@@ -211,7 +211,7 @@ async fn searches_and_openings_are_counted() {
     assert_eq!(server.uses("30d").await, json!({"orchestrator": {"searches": 2, "found": 1, "opened": 0}, "agents": {"searches": 1, "found": 1, "opened": 2}}));
 }
 
-// spec: finished-work/usage/following-pages-and-refused-calls-do-not-count [unit]
+// spec: finished-work/usage/following-pages-and-refused-calls-do-not-count
 #[tokio::test]
 async fn following_pages_and_refused_calls_do_not_count() {
     let server = Server::over(|history| {
@@ -236,7 +236,7 @@ async fn following_pages_and_refused_calls_do_not_count() {
     assert_eq!(server.uses("30d").await["agents"], json!({"searches": 1, "found": 1, "opened": 1}));
 }
 
-// spec: finished-work/usage/the-count-is-read-from-the-command-line [unit]
+// spec: finished-work/usage/the-count-is-read-from-the-command-line
 #[tokio::test]
 async fn the_uses_of_a_period_are_only_those_of_its_days() {
     let server = Server::over(|_| {}).await;

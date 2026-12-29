@@ -183,7 +183,7 @@ mod activity_http_tests {
         push.body["aps"]["content-state"]["macs"].as_array().unwrap().iter().map(|e| e["sender"].as_str().unwrap().to_owned()).collect()
     }
 
-    // spec: relay/account-limits/change-budget [unit]
+    // spec: relay/account-limits/change-budget
     #[tokio::test]
     async fn an_accounts_reports_are_accepted_at_a_bounded_rate() {
         let f = Fixture::new().await;
@@ -195,7 +195,7 @@ mod activity_http_tests {
         assert_eq!(f.report("mac-1", "client-a", true, true, false).await, StatusCode::ACCEPTED);
     }
 
-    // spec: relay/account-limits/push-budget [unit]
+    // spec: relay/account-limits/push-budget
     #[tokio::test]
     async fn an_accounts_pushes_to_apns_share_one_budget() {
         let f = Fixture::new().await;
@@ -293,7 +293,7 @@ mod activity_http_tests {
         assert!(!phone.pairings.contains_key("client-a"));
     }
 
-    // spec: relay/device-gate/removal-does-not-wait-for-apns [unit]
+    // spec: relay/device-gate/removal-does-not-wait-for-apns
     #[tokio::test]
     async fn a_revocation_waits_for_apns_without_holding_the_device_gate_exclusively() {
         let f = Fixture::new().await;

@@ -1,4 +1,4 @@
-@spec:disk-gate.memory-hold
+@spec:disk-gate.memory-hold @bazel
 Feature: A queue held by memory with no node working asks the user for help
   Memory can keep the gate from starting anything while no node of Alondra works or is starting.
   Waiting cannot fix that: the memory is held by the system or by other programs. The gate then
@@ -9,7 +9,7 @@ Feature: A queue held by memory with no node working asks the user for help
   Background:
     Given the task "Echo" waits to start, alone in the queue
 
-  @id:card-names-who-holds-memory @unit
+  @id:card-names-who-holds-memory
   Scenario: Memory holds the queue with no node working and the user gets a card
     Given no node works or starts
     And memory has no room for one more node
@@ -18,26 +18,26 @@ Feature: A queue held by memory with no node working asks the user for help
     Then the user sees one card that names the system memory, the swap and the other program with their sizes
     And the card says the user can restart the Mac or close those programs
 
-  @id:one-card-while-held @unit
+  @id:one-card-while-held
   Scenario: A queue that stays held keeps the same single card
     Given the card is open
     When the gate looks at the queue again and memory still has no room
     Then the user still sees exactly one card about memory
 
-  @id:card-closes-when-admitting @unit
+  @id:card-closes-when-admitting
   Scenario: The card closes when the gate starts work again
     Given the card is open
     When memory has room and the gate admits "Echo"
     Then the card closes by itself
 
-  @id:no-card-while-a-node-works @unit
+  @id:no-card-while-a-node-works
   Scenario: Memory that only paces starts raises no card while a node works
     Given a node works
     And memory has no room for one more node
     When the gate looks at the queue
     Then the user sees no card about memory
 
-  @id:next-is-not-blocked-by-dependencies @unit
+  @id:next-is-not-blocked-by-dependencies
   Scenario: A task that waits for another task is never the next to start
     Given the task "Alpha" waits for the task "Beta", which is not done, and was queued before "Echo"
     When the gate has room and chooses the next task

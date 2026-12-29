@@ -1,5 +1,5 @@
-# spec: merge-queue/queue/a-pull-request-delivered-again-with-nothing-left-to-validate-is-merged-although-its-worktree-was-released [unit]
-# spec: delivery-card/merge-not-applied/the-card-that-comes-back-names-the-reason-of-the-last-merge [unit]
+# spec: merge-queue/queue/a-pull-request-delivered-again-with-nothing-left-to-validate-is-merged-although-its-worktree-was-released
+# spec: delivery-card/merge-not-applied/the-card-that-comes-back-names-the-reason-of-the-last-merge
 name = "Alondra brings an accepted pull request up to date and its checks fail there: the node delivers that same commit again once they pass, the card says why the last merge was not applied, its folder is released, and the user's new merge is made without the node"
 max_virtual = "3h"
 
@@ -32,7 +32,7 @@ text = "format = 2\n\n[specs]\nenabled = true\nengine = 'probata'\nignore = ['to
 
 [[step.base]]
 path = "specs/probata.toml"
-text = "[method.unit]\n\n[runner.unit]\npath = \"tools/runner.py\"\n\n[method.invoice]\n\n[runner.invoice]\npath = \"tools/runner.py\"\ninputs = [\"src/shipping.rs\"]\n"
+text = "[runner.unit]\npath = \"tools/runner.py\"\n\n[runner.invoice]\npath = \"tools/runner.py\"\ninputs = [\"src/shipping.rs\"]\n"
 
 [[step.base]]
 path = "specs/billing/billing.feature"
@@ -56,15 +56,15 @@ text = "// implements: shipping\nfn charge() {}\n"
 
 [[step.base]]
 path = "tests/refund_test.rs"
-text = "// spec: billing/refund-what-is-left [unit]\nfn checks() {}\n"
+text = "// spec: billing/refund-what-is-left\nfn checks() {}\n"
 
 [[step.base]]
 path = "tests/invoice_test.rs"
-text = "// spec: billing/invoice-adds-both [invoice]\nfn checks() {}\n"
+text = "// spec: billing/invoice-adds-both\nfn checks() {}\n"
 
 [[step.base]]
 path = "tests/shipping_test.rs"
-text = "// spec: shipping/charge-by-weight [unit]\nfn checks() {}\n"
+text = "// spec: shipping/charge-by-weight\nfn checks() {}\n"
 
 [[step]]
 do = "commit"

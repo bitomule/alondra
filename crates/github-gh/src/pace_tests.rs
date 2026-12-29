@@ -62,7 +62,7 @@ impl Scripted {
     }
 }
 
-// spec: github-reads/pace/a-press-overtakes-the-background [unit]
+// spec: github-reads/pace/a-press-overtakes-the-background
 #[tokio::test(flavor = "multi_thread")]
 async fn a_press_reads_github_while_the_background_waits_its_turn() {
     let world = Scripted::new();
@@ -81,7 +81,7 @@ async fn a_press_reads_github_while_the_background_waits_its_turn() {
     assert_eq!(world.started().len(), 5);
 }
 
-// spec: github-reads/pace/background-one-at-a-time [unit]
+// spec: github-reads/pace/background-one-at-a-time
 #[tokio::test(flavor = "multi_thread")]
 async fn background_reads_go_one_at_a_time() {
     let world = Scripted::new();
@@ -96,7 +96,7 @@ async fn background_reads_go_one_at_a_time() {
     }
 }
 
-// spec: github-reads/pace/a-press-is-first-after-a-limit [unit]
+// spec: github-reads/pace/a-press-is-first-after-a-limit
 #[tokio::test(flavor = "multi_thread")]
 async fn the_first_call_after_a_limit_is_the_one_the_user_waits_for() {
     let world = Scripted::new();
@@ -113,7 +113,7 @@ async fn the_first_call_after_a_limit_is_the_one_the_user_waits_for() {
     assert_eq!(world.started()[0], "site");
 }
 
-// spec: github-reads/pace/same-read-is-shared [unit]
+// spec: github-reads/pace/same-read-is-shared
 #[tokio::test(flavor = "multi_thread")]
 async fn two_parts_that_need_the_same_read_at_once_share_one_call() {
     let world = Scripted::new();
@@ -142,7 +142,7 @@ async fn minutes_read(world: &Scripted, name: &str, minutes: std::ops::RangeIncl
     read
 }
 
-// spec: github-reads/pace/failed-read-waits-longer-each-time [unit]
+// spec: github-reads/pace/failed-read-waits-longer-each-time
 #[test]
 fn a_read_github_answers_with_an_error_waits_longer_each_time() {
     VirtualRuntime::new(1_000_000).unwrap().block_on(async {
@@ -155,7 +155,7 @@ fn a_read_github_answers_with_an_error_waits_longer_each_time() {
     });
 }
 
-// spec: github-reads/pace/a-press-does-not-wait-for-a-failed-read [unit]
+// spec: github-reads/pace/a-press-does-not-wait-for-a-failed-read
 #[test]
 fn a_press_asks_at_once_and_the_background_goes_back_to_its_pace() {
     VirtualRuntime::new(1_000_000).unwrap().block_on(async {

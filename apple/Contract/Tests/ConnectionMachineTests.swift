@@ -32,7 +32,7 @@ final class ConnectionMachineTests: XCTestCase {
         XCTAssertEqual(machine.state, .unreachable(.noInternet))
     }
 
-    // spec: phone-connection/saved-data/background-is-not-connected [unit]
+    // spec: phone-connection/saved-data/background-is-not-connected
     func testComingBackFromTheBackgroundIsConnectingUntilTheMacAnswers() {
         var machine = ConnectionMachine()
         machine.handle(.answered(.irohRelay))

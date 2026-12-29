@@ -1,7 +1,7 @@
 // implements: phone-push
 use super::*;
 
-// spec: phone-push/low-priority-and-retry/quiet-asks-low-priority [unit]
+// spec: phone-push/low-priority-and-retry/quiet-asks-low-priority
 #[tokio::test]
 async fn only_a_passive_alert_asks_the_relay_for_low_priority() {
     let (_directory, mut service, _) = push_fixture();

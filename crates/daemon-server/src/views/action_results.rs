@@ -1,3 +1,5 @@
+// implements: view-protocol
+// implements: app-resend
 use alondra_engine_ports::local_actions::LocalActionsOf as _;
 use super::actions::{ActionRequest, execute};
 use alondra_view_model::action_outcome::{UnknownReason, in_progress_body, unknown_body};
@@ -438,7 +440,6 @@ pub(super) async fn read(
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod tests {
     use super::*;
     use alondra_view_model::action_id::{ActionId, Verb};
@@ -824,6 +825,13 @@ mod tests {
                 true
             );
         }
+        let failure = json!({"client":"mac","stage":"send","cause":"NSURLErrorDomain","code":-1005});
+        let wordy = json!({"client":"mac","stage":"send","cause":"Try the second build","code":0});
+        for (report, expected) in [(failure, StatusCode::OK), (wordy, StatusCode::UNPROCESSABLE_ENTITY)] {
+            let report = serde_json::to_vec(&report).unwrap();
+            let (status, _) = peer.request(&base, "POST", "/delivery-failures", &report).await;
+            assert_eq!(status, expected);
+        }
         let c = open(&home).unwrap();
         assert_eq!(
             c.query_row("SELECT count(*) FROM action_results", [], |row| row
@@ -965,7 +973,6 @@ mod tests {
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod integrity_tests {
     use super::*;
     #[test]

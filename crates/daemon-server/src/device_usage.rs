@@ -1,3 +1,4 @@
+// implements: phone-connection
 //! When each paired device last made a signed request, how often the relay said it no longer
 //! knows the device's push registration, and which devices Alondra unpaired on its own. Kept
 //! apart from `devices.json`, which stays the approval list and changes only on pairing and
@@ -144,7 +145,6 @@ impl DeviceUsage {
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod tests {
     use super::*;
 

@@ -1,5 +1,5 @@
-@spec:task-flow.alondra-step
-@decision:a-task-never-stands-still-with-nobody-on-it
+@spec:finished-checks.alondra-step
+@decision:a-task-never-stands-still-with-nobody-on-it @bazel
 Feature: A step of Alondra exists only while someone is taking it
   A task reads that Alondra takes a step for it only while that step is under way and something that
   is alive takes it: the host that starts or is handed an input, the change of agent, the writing of
@@ -12,7 +12,7 @@ Feature: A step of Alondra exists only while someone is taking it
   service, a pause, the queue or a case the orchestrator has open about it. A task whose hosts keep
   failing before they start is the subject of `session-recovery.never-starts`.
 
-  @id:change-of-agent-nobody-takes @unit
+  @id:change-of-agent-nobody-takes
   Scenario: A change of agent whose host closes before taking its first input gets another host
     Given task "t-a" that owns a slot, with a change of agent ready to start and 2 messages waiting for it
     When the host that was to take that change closes before it takes its first input
@@ -20,7 +20,7 @@ Feature: A step of Alondra exists only while someone is taking it
     And exactly one host starts for "t-a", takes the 2 messages once and the change of agent ends
     And the user has no card about "t-a"
 
-  @id:step-without-owner-wakes @unit
+  @id:step-without-owner-wakes
   Scenario Outline: A step that ends without being done wakes the node once
     Given task "t-a" that owns a slot, whose node rests and whose pull request "example/repo#7" is open and not presented
     And the only thing under way for "t-a" is <step>
@@ -34,7 +34,7 @@ Feature: A step of Alondra exists only while someone is taking it
       | the writing of its approved specs | the write fails with "No space left on device"         |
       | a step taken when Alondra stopped | Alondra starts again and nothing alive takes that step |
 
-  @id:stored-stuck-tasks-go-on @unit
+  @id:stored-stuck-tasks-go-on
   Scenario Outline: A task version 0.3.107 left with a step nobody takes goes on after the update
     Given the state stored by version 0.3.107 holds running task "t-a" with the reason "alondra_step", which owns a slot, and <left>
     When Alondra starts after the update
@@ -48,7 +48,7 @@ Feature: A step of Alondra exists only while someone is taking it
       | whose change of agent was ready and has had no host since, with 2 messages waiting | which takes the 2 messages once                 |
       | whose approved specs were never written because its folder had been released       | told to commit the specs, written in its folder |
 
-  @id:nobody-on-it-is-impossible @unit
+  @id:nobody-on-it-is-impossible
   Scenario: No history leaves a task standing still with nobody on it
     Given histories generated with answers of the user whose host ends before taking them, approved specs still to write when the folder was released, checks that finish failed or passed on a pull request that is not presented, changes of agent whose host closes, validations sent back, commands that end, waits for other tasks that end, pauses, usage limits and restarts of Alondra
     When each step of each history is applied

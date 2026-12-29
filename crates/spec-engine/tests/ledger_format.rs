@@ -18,7 +18,7 @@ fn fingerprint(value: &str) -> String {
     format!("sha256:{}", value.repeat(64 / value.len()))
 }
 
-// spec: spec-engine/ledger-format/format-1-suite [unit]
+// spec: spec-engine-ledger/ledger-format/format-1-suite
 #[test]
 fn a_suite_recorded_in_a_project_of_format_1_is_one_fingerprint() {
     let loaded = project(&billing());
@@ -30,7 +30,7 @@ fn a_suite_recorded_in_a_project_of_format_1_is_one_fingerprint() {
     assert_eq!(text(&entry.bytes), format!("inputs = \"{b}\"\n"));
 }
 
-// spec: spec-engine/ledger-format/format-1-scenario [unit]
+// spec: spec-engine-ledger/ledger-format/format-1-scenario
 #[test]
 fn a_scenario_recorded_in_a_project_of_format_1_is_one_table_per_kind() {
     let loaded = project(&billing());
@@ -42,7 +42,7 @@ fn a_scenario_recorded_in_a_project_of_format_1_is_one_table_per_kind() {
     assert_eq!(text(&entry.bytes), format!("[adequate]\ninputs = \"{adequacy}\"\nverdict = \"met\"\n"));
 }
 
-// spec: spec-engine/ledger-format/format-1-rewrites-a-longer-entry [unit]
+// spec: spec-engine-ledger/ledger-format/format-1-rewrites-a-longer-entry
 #[test]
 fn recording_in_a_project_of_format_1_onto_an_entry_of_format_2_keeps_one_fingerprint() {
     let tree = billing().with(SUITE_ENTRY, &format!("inputs = [\"{}\", \"{}\"]\n", fingerprint("b"), fingerprint("a")));
@@ -54,7 +54,7 @@ fn recording_in_a_project_of_format_1_onto_an_entry_of_format_2_keeps_one_finger
     assert_eq!(text(&entry.bytes), format!("inputs = \"{c}\"\n"));
 }
 
-// spec: spec-engine/ledger-format/format-2-project-writes-lists [unit]
+// spec: spec-engine-ledger/ledger-format/format-2-project-writes-lists
 #[test]
 fn a_suite_recorded_in_a_project_of_format_2_is_a_list() {
     let loaded = project(&in_format(billing(), 2));
@@ -79,7 +79,7 @@ fn held_list(kind: &str, digits: &[&str]) -> String {
     digits.iter().map(|digit| held_record(&format!("[[{kind}]]"), kind, digit)).collect::<Vec<_>>().join("\n")
 }
 
-// spec: spec-engine/ledger-format/recording-keeps-the-other-kind [unit]
+// spec: spec-engine-ledger/ledger-format/recording-keeps-the-other-kind
 #[test]
 fn recording_one_kind_keeps_every_record_of_the_other() {
     let capture = Evidence { name: "refund.png".to_string(), bytes: b"refund capture".to_vec() };
@@ -102,7 +102,7 @@ fn recording_one_kind_keeps_every_record_of_the_other() {
     }
 }
 
-// spec: spec-engine/ledger-format/format-1-single-record-is-one-table [unit]
+// spec: spec-engine-ledger/ledger-format/format-1-single-record-is-one-table
 #[test]
 fn a_list_of_one_record_that_is_not_recorded_goes_back_to_a_table_in_format_1() {
     let loaded = project(&audited_with_a_test().with(AUDITED_ENTRY, &held_list("judged", &["a"])));
@@ -114,7 +114,7 @@ fn a_list_of_one_record_that_is_not_recorded_goes_back_to_a_table_in_format_1() 
     assert_eq!(text(&entry.bytes), format!("{adequate}\n{}", held_record("[judged]", "judged", "a")));
 }
 
-// spec: spec-engine/ledger-format/repeated-table-says-how-to-repair [unit]
+// spec: spec-engine-ledger/ledger-format/repeated-table-says-how-to-repair
 #[test]
 fn a_file_that_repeats_a_table_says_how_to_repair_it_without_losing_a_record() {
     for (kind, path, subject, checked) in [
@@ -135,7 +135,7 @@ fn a_file_that_repeats_a_table_says_how_to_repair_it_without_losing_a_record() {
     }
 }
 
-// spec: spec-engine/ledger-format/format-1-reader-reads-what-is-written [unit]
+// spec: spec-engine-ledger/ledger-format/format-1-reader-reads-what-is-written
 #[test]
 fn the_reader_of_format_1_reads_every_entry_a_project_of_format_1_writes() {
     let mut tree = rich();

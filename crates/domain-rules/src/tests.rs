@@ -1289,7 +1289,7 @@ fn closed_request_prevents_reopening_its_terminal_task() {
 fn orchestrator() -> Actor {
     Actor::Orchestrator { generation: 0 }
 }
-// spec: task-flow/schedule-merge/request-automatic-merge-is-refused [unit]
+// spec: merged-delivery/schedule-merge/request-automatic-merge-is-refused
 #[test]
 fn only_the_user_chooses_automatic_merge_for_a_request() {
     let mut s = fixture();
@@ -3344,9 +3344,13 @@ fn variant_index(c: &Command) -> usize {
         Command::RecordToolsStarted { .. } => 198,
         Command::RunSpecs { .. } => 199,
         Command::RecordJudgmentLedger { .. } => 200,
+        Command::SaveSpecEdit { .. } => 201,
+        Command::ApplySpecEdit { .. } => 202,
+        Command::DiscardSpecEdit { .. } => 203,
+        Command::DiscardingSpecEdit { .. } => 204,
     }
 }
-const COMMAND_KINDS: usize = 201;
+const COMMAND_KINDS: usize = 205;
 /// Every command kind naming the given ids. The flag marks commands that only
 /// create a fresh entity and therefore may succeed with an unknown id.
 fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
@@ -3467,7 +3471,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
             card: CardSpec::derived(CardKind::Problem, "Unblock the node") }, true),
         (Command::AskQuestions { interaction_id: "fresh-group".into(), scope: Scope::Task { task_id: ids.task.into() },
             recipient: Recipient::User, blocking: false, why: "Why".into(), questions: vec![], language: None }, true),
-        (Command::AskJudgment { interaction_id: "fresh-judgment".into(), scope: Scope::Task { task_id: ids.task.into() }, judges: "billing/refund-screen [look]".into(),
+        (Command::AskJudgment { interaction_id: "fresh-judgment".into(), scope: Scope::Task { task_id: ids.task.into() }, judges: "billing/refund-screen [capture]".into(),
             blocking: false, why: "Why".into(), language: None, replaces: None, asked: None, head: None }, true),
         (Command::HoldQuestions { interaction_id: "fresh-hold-group".into(), task_id: ids.task.into(),
             agent_id: "a".into(), questions: vec![] }, true),
@@ -3612,6 +3616,10 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::RemoveRequestedChange { task_id: ids.task.into(), change_id: "c1".into() }, false),
         (Command::SendRequestedChanges { task_id: ids.task.into(), change_ids: vec!["c1".into()] }, false),
         (Command::DroppingRequestedChanges { take: Box::new(Command::AcceptDelivery { presentation_id: ids.interaction.into(), targets: vec![] }) }, false),
+        (Command::SaveSpecEdit { task_id: ids.task.into(), expected: None, files: vec![], at: 1, reading: Default::default() }, false),
+        (Command::ApplySpecEdit { task_id: ids.task.into(), expected: 1, reading: Default::default() }, false),
+        (Command::DiscardSpecEdit { task_id: ids.task.into() }, false),
+        (Command::DiscardingSpecEdit { take: Box::new(Command::AcceptDelivery { presentation_id: ids.interaction.into(), targets: vec![] }) }, false),
         (Command::SetModelProfile { provider: alondra_core::accounts::Provider::Codex, profile: alondra_core::model_selection::ModelProfile::Orchestrator,
             policy: alondra_core::model_selection::RoleModelPolicy::NativeDefault, expected_config_version: "fixture".into() }, false),
         (Command::ReplaceAccountConfiguration { accounts: alondra_core::accounts::AccountsConfig::fresh().to_toml(), expected_config_version: "fixture".into() }, false),
@@ -4377,7 +4385,7 @@ fn recording_the_end_of_a_node_the_task_no_longer_has_changes_nothing() {
     assert_eq!(s.tasks[&"t".into()].agent_id, Some("b".into()), "the new node was not unassigned");
 }
 
-// spec: task-flow/stacked-delivery/stacked-task-card-at-once [unit]
+// spec: delivered-prs/stacked-delivery/stacked-task-card-at-once
 #[test]
 fn a_delivery_stacked_on_an_open_pr_is_a_card_and_a_push_at_once_and_never_a_second_push() {
     let mut s = fixture();

@@ -36,7 +36,7 @@ fn shows(app: &App, screen: &str) -> bool {
     }
 }
 
-// spec: tui-commands/names/both-names-open-the-screen [unit]
+// spec: tui-commands/names/both-names-open-the-screen
 #[test]
 fn the_spanish_and_the_english_name_open_the_same_screen() {
     for (lang, name, screen) in [
@@ -60,7 +60,7 @@ fn the_spanish_and_the_english_name_open_the_same_screen() {
     }
 }
 
-// spec: tui-commands/names/help-in-one-language [unit]
+// spec: tui-commands/names/help-in-one-language
 #[test]
 fn the_help_lists_the_commands_of_one_language() {
     for (lang, entry) in [

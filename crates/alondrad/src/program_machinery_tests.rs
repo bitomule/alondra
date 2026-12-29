@@ -44,8 +44,8 @@ impl Host for Installed {
         Some(Vec::new())
     }
 
-    fn running(&self, _: u32) -> bool {
-        false
+    fn born(&self, _: u32) -> Option<u64> {
+        None
     }
 
     fn claude_settings(&self) -> Option<String> {
@@ -96,7 +96,7 @@ fn orchestrator_conversation_on(home: &Path, provider: Provider) {
     std::fs::write(home.join(domain_orchestrator::FILE), serde_json::to_vec(&runtime).unwrap()).unwrap();
 }
 
-// spec: program-updates/installing/what-counts-as-a-turn [unit]
+// spec: program-updates/installing/what-counts-as-a-turn
 #[tokio::test]
 async fn brew_waits_for_the_orchestrator_of_codex_that_is_answering() {
     let mut mac = mac(&[(Program::Codex, "codex")]);
@@ -122,7 +122,7 @@ async fn brew_waits_for_the_orchestrator_of_codex_that_is_answering() {
     }
 }
 
-// spec: program-updates/versions/quiet [unit]
+// spec: program-updates/versions/quiet
 #[tokio::test]
 async fn a_new_version_of_each_program_makes_no_card_and_leaves_nothing_to_push() {
     let mac = mac(&[(Program::ClaudeCode, "claude-code"), (Program::Codex, "codex"), (Program::Antigravity, "antigravity-cli")]);
@@ -135,4 +135,15 @@ async fn a_new_version_of_each_program_makes_no_card_and_leaves_nothing_to_push(
     assert_eq!(state.revision, before);
     let runtime: &dyn Runtime = &*mac.domain;
     assert!(runtime.store().lock().unwrap().pending_messages().unwrap().is_empty(), "nothing waits to be sent to a phone");
+}
+
+// spec: settings-screen/programs/each-step-arrives
+#[tokio::test]
+async fn a_change_of_the_programs_reaches_the_open_screens() {
+    let mac = mac(&[(Program::Codex, "codex")]);
+    let daemon = alondra_daemon_server::domain_bootstrap::DomainDaemon::over_shared(&mac.home, mac.domain.clone()).unwrap();
+    let client = daemon.client();
+    let screens = client.screen_changes();
+    Engine { domain: mac.domain.clone(), client: Arc::downgrade(&client) }.changed();
+    assert!(screens.has_changed().unwrap());
 }

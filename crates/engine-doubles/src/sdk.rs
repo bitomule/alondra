@@ -2,7 +2,7 @@
 //! What the SDK hosts' owners and the launching of tasks ask of the rest of the engine, for tests
 //! that do not run that engine: the account and model a launch takes, whether a worktree is ready
 //! and the last request the daemon timed come from a script the test writes; what the hosts report
-//! about a node is taken and dropped. Every other question fails and names itself: a test that asks it needs the whole
+//! about a node is kept for the test. Every other question fails and names itself: a test that asks it needs the whole
 //! engine (`engine_sdk_engine_test`).
 use alondra_core::Millis;
 use alondra_core::accounts::{AccountId, AccountKey, Provider};
@@ -34,6 +34,8 @@ pub struct Script {
     pub unready: BTreeMap<String, String>,
     /// The last request of each task the daemon timed: none unless the test says so.
     pub last_requests: BTreeMap<TaskId, LastRequest>,
+    /// What the hosts reported about each node, in the order the engine was fed it.
+    pub fed: Vec<(Provider, AgentId, OrderedObservation)>,
     /// The window a session reported for each model of an account: none unless the test says so.
     pub reported_windows: BTreeMap<(AccountKey, String), u64>,
 
@@ -49,6 +51,7 @@ impl Default for Script {
             checking_accounts: None,
             unready: BTreeMap::new(),
             last_requests: BTreeMap::new(),
+            fed: vec![],
             reported_windows: BTreeMap::new(),
             calls: vec![],
         }
@@ -177,8 +180,9 @@ impl SdkEngine for Engine {
         whole_engine("user_closed")
     }
 
-    fn feed(&self, _: &dyn Runtime, _: Provider, _: &AgentId, _: &OrderedObservation) {
-        self.note("feed");
+
+    fn feed(&self, _: &dyn Runtime, provider: Provider, agent: &AgentId, observation: &OrderedObservation) {
+        self.asked("feed").fed.push((provider, agent.clone(), observation.clone()));
     }
 
     fn host_ended(&self, _: &dyn Runtime, _: &AgentId) {

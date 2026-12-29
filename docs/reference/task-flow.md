@@ -7,7 +7,7 @@ its node stops. The specs under `specs/task-flow/` are the source of truth; wher
 disagrees with one, the spec wins.
 
 ## Specs in a task without stages
-<!-- section: task-flow.specs-without-stages-overview explains: task-flow.specs-without-stages, decision:one-agent-may-validate-its-own-specs -->
+<!-- section: specs-without-stages.specs-without-stages-overview explains: specs-without-stages.specs-without-stages, decision:one-agent-may-validate-its-own-specs -->
 
 A task without stages is the cheaper way to work: one agent plans, builds and checks it. In a
 project with specs that agent may change specs too. It is told so when it starts: a spec, a
@@ -36,7 +36,7 @@ refused with nothing_to_validate and the task is delivered as before, as it is w
 not use specs.
 
 ## When a validator cannot deliver validated work
-<!-- section: task-flow.blocked-delivery-overview explains: task-flow.blocked-delivery, decision:a-validator-judges-only-the-code-against-its-specs, decision:a-delivery-answers-for-the-ledger-of-its-commit -->
+<!-- section: validation-rounds.blocked-delivery-overview explains: validation-rounds.blocked-delivery, decision:a-validator-judges-only-the-code-against-its-specs, decision:a-delivery-answers-for-the-ledger-of-its-commit -->
 
 A validator judges the code against its specs and nothing else: not the pull request, not the
 hosting service, not the repository's other checks. Sometimes every validation of its round is
@@ -74,7 +74,7 @@ their findings, once per task, and the user is not asked. If a later round ends 
 user decides.
 
 ## A task that continues another
-<!-- section: task-flow.continuation-overview explains: task-flow.continuation, decision:a-continuation-owns-the-open-pull-requests, decision:a-delivery-answers-for-the-ledger-of-its-commit -->
+<!-- section: task-ownership.continuation-overview explains: task-ownership.continuation, decision:a-continuation-owns-the-open-pull-requests, decision:a-delivery-answers-for-the-ledger-of-its-commit -->
 
 The orchestrator may create a task that continues another when the first cannot finish its work.
 The new task takes the original's open worktrees, its checklist and its open pull requests in the
@@ -91,7 +91,7 @@ is delivered without validating it again: asking for validation answers that the
 validate, and presenting the result is accepted.
 
 ## What a delivery keeps of its specs
-<!-- section: task-flow.delivery-evidence-overview explains: task-flow.delivery-evidence -->
+<!-- section: delivery-coverage.delivery-evidence-overview explains: delivery-coverage.delivery-evidence -->
 
 The card of a final delivery never reads a worktree: it draws what Alondra kept when the delivery
 went out. Alondra keeps it for every delivery the validation gate admits, whoever presents it. After
@@ -102,7 +102,7 @@ gone, from the project's repository, and joins it with the validations it saved.
 cannot be read, the daemon's log says why and the card keeps saying the evidence is not available.
 
 ## The components a task keeps
-<!-- section: task-flow.kept-components-overview explains: task-flow.kept-components, decision:a-task-keeps-the-components-its-specs-touch -->
+<!-- section: kept-components.kept-components-overview explains: kept-components.kept-components, decision:a-task-keeps-the-components-its-specs-touch -->
 
 Each time a task's specs are proposed, edited or changed, Alondra keeps with them, for each
 component they touch, its boundary and the title and number of scenarios of up to 50 of its other
@@ -111,7 +111,7 @@ specs. The screens of the task's specs draw the components from there, so they s
 the worktree is gone; a task stored before this reads with none.
 
 ## How a round reads its commits
-<!-- section: task-flow.round-readings-overview explains: task-flow.round-readings -->
+<!-- section: validation-rounds.round-readings-overview explains: validation-rounds.round-readings -->
 
 Each validation recorded in a round needs the fingerprint of its subject on the round's commit and
 what the spec engine lists there. Alondra computes both itself from git's objects, never from what
@@ -121,7 +121,7 @@ one reading. A reading git could not finish is not kept, so the next call tries 
 keeps the readings of the last 8 commits it read.
 
 ## Waiting for a decision on the specs
-<!-- section: task-flow.spec-decision-wait-overview explains: task-flow.spec-decision-wait, decision:a-spec-decision-is-a-wait-for-the-user -->
+<!-- section: spec-decisions.spec-decision-wait-overview explains: spec-decisions.spec-decision-wait, decision:a-spec-decision-is-a-wait-for-the-user -->
 
 A change of a task's approved specs, a decision proposed for them, and the question of how to go
 on after a validation could not succeed reach the user on a card of Alondra's own. While such a
@@ -137,7 +137,7 @@ again from zero. A card withdrawn without an answer ends the wait like any other
 withdrawn unanswered: the turn counts as empty after all.
 
 ## A change of specs nobody is left to draft
-<!-- section: task-flow.undrafted-spec-change-overview explains: task-flow.undrafted-spec-change -->
+<!-- section: spec-decisions.undrafted-spec-change-overview explains: spec-decisions.undrafted-spec-change -->
 
 When the implementer of a task in stages asks for a change of its specs, the task hands over to an
 author who drafts it, and the change holds the delivery until the user decides it. The author may
@@ -152,7 +152,7 @@ for the user on its card as before, and in a task without stages the agent draft
 so neither is dropped this way.
 
 ## How the agent hears of a decision on its specs
-<!-- section: task-flow.approval-notice-overview explains: task-flow.approval-notice -->
+<!-- section: spec-decisions.approval-notice-overview explains: spec-decisions.approval-notice -->
 
 Whatever the user decides on a task's specs (a plan with specs, a change the agent asked for, a
 lasting decision of the author), the agent working on the task hears of it once. An approval that
@@ -169,7 +169,7 @@ are still owed, ready_for_validation and request_spec_change are refused with sp
 agent ends its turn, Alondra writes the files and tells it to commit them.
 
 ## Cancelling a task
-<!-- section: task-flow.cancel-overview explains: task-flow.cancel, decision:a-cancelled-task-closes-its-open-pull-request -->
+<!-- section: task-cancel.cancel-overview explains: task-cancel.cancel, decision:a-cancelled-task-closes-its-open-pull-request -->
 
 A cancel always ends the task, whoever sends it, and it is always on purpose. When the
 orchestrator cancels a task, the agent working on it is stopped and its host ends. A change of
@@ -188,7 +188,7 @@ A cancel that cannot apply is refused with a code and changes nothing: the task 
 of the user is still unanswered (pending_user_message).
 
 ## A node that stops
-<!-- section: task-flow.stall-overview explains: task-flow.stall, decision:a-stopped-node-is-never-closed -->
+<!-- section: node-stall.stall-overview explains: node-stall.stall, decision:a-stopped-node-is-never-closed -->
 
 A node stops when its turn ends with no result, no question and nothing it waits on through an
 Alondra tool. Alondra wakes it with what its task lacks, read from the task's state: a pull request
@@ -212,7 +212,7 @@ review the pull request as it is (its card says it was not validated) or to canc
 stops while its delivery already waits for the user leaves that delivery card as it is.
 
 ## A node that waits for another task
-<!-- section: task-flow.task-wait-overview explains: task-flow.task-wait, decision:a-wait-always-has-something-that-ends-it -->
+<!-- section: task-waits.task-wait-overview explains: task-waits.task-wait, decision:a-wait-always-has-something-that-ends-it -->
 
 A task waits for another only through what the domain records: its dependencies, which the
 orchestrator sets and its node adds to with wait_for_tasks. What a node writes in a message never holds
@@ -237,7 +237,7 @@ task depending on a cancelled one, is repaired the first time Alondra handles a 
 reading it.
 
 ## Interrupting the agent of a task
-<!-- section: task-flow.interrupt-overview explains: task-flow.interrupt -->
+<!-- section: node-stall.interrupt-overview explains: node-stall.interrupt -->
 
 The orchestrator's interrupt stops the turn the agent of a task is running. An agent that runs
 through the Agent SDK, as every stage of a task in stages does, is interrupted through Alondra
@@ -277,7 +277,7 @@ node's delivery; and a validator that brings main into its branch with a clean m
 the merged commit.
 
 ## When the default branch changes an approved spec file
-<!-- section: task-flow.approved-reference-sections-overview explains: task-flow.approved-reference-sections, decision:an-approved-spec-change-is-compared-by-its-lines -->
+<!-- section: approved-specs.approved-reference-sections-overview explains: approved-specs.approved-reference-sections, decision:an-approved-spec-change-is-compared-by-its-lines -->
 
 A task that approves a change to a spec file approves that change, not the rest of the file as
 it stood that day. So when the default branch changes other lines of the same file and the task

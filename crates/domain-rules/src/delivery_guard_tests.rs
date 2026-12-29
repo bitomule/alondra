@@ -1,4 +1,4 @@
-// implements: task-flow
+// implements: validation-rounds
 //! No sequence of commands brings a task in stages to a delivery the user sees unless every commit
 //! it delivers was read by Alondra and the spec engine lists nothing to validate there, at the
 //! fingerprint read: whoever delivers (the implementer, the validator, or Alondra delivering the open
@@ -399,7 +399,7 @@ fn delivered_above(below_branch: &str) -> DomainState {
     s
 }
 
-// spec: task-flow/stacked-delivery/accepted-above-waits-in-line [unit]
+// spec: delivered-prs/stacked-delivery/accepted-above-waits-in-line
 #[test]
 fn a_delivery_survives_the_move_onto_the_branch_the_one_below_merged_into() {
     let mut s = delivered_above("feature-below");

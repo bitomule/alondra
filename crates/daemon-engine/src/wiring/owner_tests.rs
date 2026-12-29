@@ -665,8 +665,8 @@ fn written_anywhere(root: &std::path::Path, needle: &[u8]) -> Vec<PathBuf> {
 // report init repeats changes nothing, and a failed MCP call reads the status only where the
 // binding can. The browser's return reaches Claude's listener once, and its code is kept nowhere.
 // A Codex node's sign-in comes back to `/callback/<id>`, and its listener takes it at that path.
-// spec: mcp-sign-in/codex-listener/host-reports-listener [unit]
-// spec: mcp-sign-in/codex-listener/return-with-callback-id [unit]
+// spec: mcp-sign-in/codex-listener/host-reports-listener
+// spec: mcp-sign-in/codex-listener/return-with-callback-id
 #[test]
 fn a_node_s_mcp_servers_and_sign_in_are_recorded_and_its_return_reaches_only_claude_s_listener() {
     use crate::mcp_sign_in::{SignInError, complete};
@@ -854,7 +854,7 @@ fn a_returned_sign_in_has_the_node_connect_the_server_again(watcher_starts_after
 // start and its Claude resume before it could open the sign-in, which took longer than Connect
 // waited, so Connect failed while Claude went on to open it for nobody. Connect now says Claude is
 // still opening it, and the next Connect waits for that same sign-in instead of asking again.
-// spec: mcp-sign-in/connect-while-opening/still-opening-answer [unit]
+// spec: mcp-sign-in/connect-while-opening/still-opening-answer
 #[test]
 fn connect_waits_for_the_sign_in_claude_is_still_opening_and_asks_for_no_other() {
     use crate::mcp_waits::{Opened, connect};
@@ -1127,7 +1127,7 @@ fn antigravity_takes_nodes_after_a_used_up_quota(access:alondra_core::antigravit
     !state.state().account_usage.iter().any(|usage|usage.provider==Provider::Antigravity && usage.account.is_default() && usage.plan_exhausted(now))
 }
 
-// spec: antigravity/quota/billed-per-use-is-never-held [unit]
+// spec: antigravity-usage/quota/billed-per-use-is-never-held
 #[test]
 fn an_antigravity_account_billed_per_use_is_never_held_for_a_used_up_quota(){
     use alondra_core::antigravity_account::Access;

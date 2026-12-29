@@ -1,3 +1,4 @@
+// implements: delivery-card
 //! A report or plan a node delivers outlives its session: the session's folders, its temporary
 //! one included, go when the task closes, so the whole final result is kept in Alondra's files
 //! folder and its card says where.
@@ -43,7 +44,6 @@ fn segment(id: &str) -> String {
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod tests {
     use super::*;
     use alondra_domain_model::{CardKind, CardSpec, ContentKind};
@@ -110,7 +110,7 @@ mod tests {
         assert_eq!(kept_at(&command), Some(written.display().to_string()));
     }
 
-    // spec: spec-summaries/result/kept-report [unit]
+    // spec: spec-summaries/result/kept-report
     #[test]
     fn the_kept_report_starts_with_the_summary() {
         let home = crate::test_support::Directory::new();

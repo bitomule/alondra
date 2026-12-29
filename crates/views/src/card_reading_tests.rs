@@ -177,14 +177,14 @@ fn titled(title: &str, message: &str) -> CardText {
     }
 }
 
-// spec: card-reading/check/same-words-twice [unit]
+// spec: card-reading/check/same-words-twice
 #[test]
 fn four_words_repeated_in_two_parts_fail_the_check() {
     let card = titled("The task stopped and Alondra could not resume it", "Alondra could not resume this task. Try again, or cancel the task.");
     assert_eq!(reported(&card), ["same words twice: title and message: alondra could not resume"]);
 }
 
-// spec: card-reading/check/option-text-in-body [unit]
+// spec: card-reading/check/option-text-in-body
 #[test]
 fn an_option_written_again_in_the_body_fails_the_check() {
     let description = "Alondra starts its session again where it left off";
@@ -197,7 +197,7 @@ fn an_option_written_again_in_the_body_fails_the_check() {
     assert_eq!(reported(&card), ["same words twice: body and option Try again: alondra starts its session"]);
 }
 
-// spec: card-reading/check/cut-text [unit]
+// spec: card-reading/check/cut-text
 #[test]
 fn a_cut_title_or_subject_fails_the_check() {
     let title = CardText { title: "Prueba desechable de un nodo en An…".into(), ..CardText::default() };
@@ -206,7 +206,7 @@ fn a_cut_title_or_subject_fails_the_check() {
     assert_eq!(reported(&subject), ["cut text: subject"]);
 }
 
-// spec: card-reading/check/option-without-description [unit]
+// spec: card-reading/check/option-without-description
 #[test]
 fn an_option_without_its_own_description_fails_the_check() {
     for description in [None, Some("Deny"), Some("  ")] {
@@ -215,7 +215,7 @@ fn an_option_without_its_own_description_fails_the_check() {
     }
 }
 
-// spec: card-reading/check/generic-line [unit]
+// spec: card-reading/check/generic-line
 #[test]
 fn a_line_that_reads_the_same_on_every_card_of_its_kind_fails_the_check() {
     let problem = |title: &str| CardText {
@@ -230,7 +230,7 @@ fn a_line_that_reads_the_same_on_every_card_of_its_kind_fails_the_check() {
     assert!(generic_lines([("host_lost", &alone)]).is_empty(), "a line one card type shows is its own");
 }
 
-// spec: card-reading/check/clean-card-passes [unit]
+// spec: card-reading/check/clean-card-passes
 #[test]
 fn a_card_in_order_passes() {
     let (retry, cancel) = ("Alondra opens its session again where it left off", "The task ends and stops working");
@@ -252,7 +252,7 @@ fn a_card_in_order_passes() {
     assert!(reported(&card).is_empty(), "{:?}", reported(&card));
 }
 
-// spec: card-reading/check/node-words-are-its-own [unit]
+// spec: card-reading/check/node-words-are-its-own
 #[test]
 fn the_words_of_a_node_are_not_read_for_repeats() {
     let card = CardText {
@@ -263,7 +263,7 @@ fn the_words_of_a_node_are_not_read_for_repeats() {
     assert!(reported(&card).iter().all(|failure| !failure.starts_with(SAME_WORDS)), "{:?}", reported(&card));
 }
 
-// spec: card-reading/check/known-failures-only-shrink [unit]
+// spec: card-reading/check/known-failures-only-shrink
 #[test]
 fn the_list_of_known_failures_only_shrinks() {
     let none = BTreeMap::new();
@@ -271,4 +271,94 @@ fn the_list_of_known_failures_only_shrinks() {
     let found = BTreeMap::from([("host_lost es".to_string(), vec![Failure { rule: NO_DESCRIPTION, detail: "Deny".into() }])]);
     assert_eq!(against_known(&found, ""), ["new failure host_lost es: option without description: Deny"]);
     assert!(against_known(&found, "# today\nhost_lost es: option without description\n").is_empty());
+}
+
+/// A plan Claude Code holds, carded under its task's own title as the daemon does.
+fn held_plan(body: &str) -> (DomainState, String) {
+    use alondra_domain_model::{CardKind, ContentKind as Content};
+    let title = fixture().tasks[&alondra_domain_model::TaskId::from("t-1")].title.clone();
+    let mut state = held_fixture(alondra_domain_model::Hold::Plan,
+        spec(CardKind::Review, "Review the plan", "").titled(&title).needing("Review the plan").content(Content::Plan, body));
+    state.interactions.get_mut(&"i-1".into()).unwrap().blocking = true;
+    (state, title)
+}
+
+const HELD_PLAN: &str = "## Context\n\nValidation records every test.\nIt is slow.\n\n## Work\n\n- [ ] **Record** only judgments\n- [ ] Cover it with tests\n";
+
+// spec: card-reading/plan-face/face-says-the-plan
+#[test]
+fn a_plan_card_says_its_plan_on_its_face() {
+    let (state, _) = held_plan(HELD_PLAN);
+    for client in [Client::Ios, Client::Mac, Client::Tui] {
+        let view = render(&state, &LiveSnapshot::default(), client, Lang::En, "card:i-1", "");
+        let card = card_of(&view);
+        assert_eq!(card.why.as_deref(),
+            Some("Validation records every test. It is slow.\n\n- Record only judgments\n- Cover it with tests"), "{client:?}");
+        assert!(card.actions.iter().any(|action| action.id.starts_with("accept:")), "{:?}", card.actions);
+    }
+}
+
+// spec: card-reading/plan-face/face-says-the-summary
+#[test]
+fn a_plan_card_with_specs_says_the_headline_of_their_summary() {
+    let mut state = spec_map_tests::planned();
+    let draft = state.tasks.get_mut(&"t-1".into()).unwrap().specs.draft.as_mut().unwrap();
+    draft.summary = Some(alondra_domain_model::spec_summary::SpecSummary::plain("Validation records only judgments"));
+    let plan = state.interactions.get_mut(&"i-1".into()).unwrap();
+    plan.body = HELD_PLAN.into();
+    plan.card = spec(alondra_domain_model::CardKind::Review, "Review the plan", "").content(alondra_domain_model::ContentKind::Plan, HELD_PLAN);
+    let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "card:i-1", "");
+    let card = card_of(&view);
+    assert_eq!(card.why.as_deref(), Some("Validation records only judgments\n\n- Record only judgments\n- Cover it with tests"));
+    assert!(card.actions.iter().any(|action| action.id.starts_with("accept:")), "{:?}", card.actions);
+}
+
+// spec: card-reading/plan-face/five-points
+#[test]
+fn a_long_plan_card_lists_five_points_and_counts_the_rest() {
+    let points: String = (1..=8).map(|n| format!("- [ ] Point {n}\n")).collect();
+    let (state, _) = held_plan(&points);
+    let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::Es, "card:i-1", "");
+    assert_eq!(card_of(&view).why.as_deref(), Some("- Point 1\n- Point 2\n- Point 3\n- Point 4\n- Point 5\n- y 3 más"));
+}
+
+// spec: card-reading/plan-face/numbered-points
+#[test]
+fn a_plan_written_as_a_numbered_list_says_its_points() {
+    let (state, _) = held_plan("1. Split the lexer\n2) Add tests");
+    let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "card:i-1", "");
+    let card = card_of(&view);
+    assert_eq!(card.why.as_deref(), Some("- Split the lexer\n- Add tests"));
+    assert!(card.actions.iter().any(|action| action.id.starts_with("accept:")), "{:?}", card.actions);
+}
+
+// spec: card-reading/plan-face/long-text-is-cut
+#[test]
+fn a_plan_card_cuts_long_prose_and_long_points() {
+    let (state, _) = held_plan(&format!("{}\n\n- [ ] {}\n", "a".repeat(400), "b".repeat(150)));
+    let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "card:i-1", "");
+    let why = card_of(&view).why.clone().unwrap();
+    let (prose, point) = why.split_once("\n\n- ").unwrap();
+    assert_eq!(prose, format!("{}…", "a".repeat(279)));
+    assert_eq!(point, format!("{}…", "b".repeat(99)));
+}
+
+// spec: card-reading/plan-face/nothing-to-approve
+#[test]
+fn a_plan_with_nothing_to_read_offers_no_approval() {
+    let (state, _) = held_plan("## Context\n\n```\ncode\n```\n");
+    let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "card:i-1", "");
+    let card = card_of(&view);
+    assert!(card.actions.iter().all(|action| !action.id.starts_with("accept:")), "{:?}", card.actions);
+}
+
+// spec: card-reading/plan-face/task-named-once
+#[test]
+fn a_plan_card_names_its_task_once() {
+    let (state, title) = held_plan(HELD_PLAN);
+    let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "card:i-1", "");
+    let card = card_of(&view);
+    assert_eq!(card.title, title);
+    assert!(!card.meta.as_deref().unwrap_or_default().contains(&title), "{:?}", card.meta);
+    assert!(card.state.is_none(), "it blocks only its own task: {:?}", card.state);
 }

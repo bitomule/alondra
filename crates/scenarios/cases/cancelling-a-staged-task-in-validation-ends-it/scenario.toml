@@ -1,3 +1,4 @@
+# implements: task-flow
 # implements: spec-summaries
 name = "the orchestrator cancels a task in stages while a new validator checks its open pull request: the task is cancelled, Alondra closes the pull request on GitHub, and no other validator starts"
 max_virtual = "3h"
@@ -54,7 +55,7 @@ max = "5m"
 
 [[step]]
 do = "press"
-presentation = "decision-t1-1-6"
+presentation = "decision-t1-1-10"
 action = "accept"
 screen = "home"
 

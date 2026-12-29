@@ -1,4 +1,4 @@
-// implements: antigravity
+// implements: antigravity-accounts
 //! An Antigravity account: how it reaches Google (its access), the environment every `agy` process
 //! of the account starts with, the command that signs it in, and what Alondra reads from `agy`: its
 //! version, its model catalog and its usage. The default account is `agy`'s own (`~/.gemini` and

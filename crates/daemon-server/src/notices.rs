@@ -1,3 +1,4 @@
+// implements: push-alerts
 //! What the Mac app on this machine shows as system notifications while it is not in front.
 //! The push gate already decided which cards a phone hears about; the Mac app reads those same
 //! notices here, over loopback, so both tell the user about exactly the same cards.
@@ -77,5 +78,4 @@ pub(crate) fn notices(domain: &dyn Runtime, lang: Lang) -> anyhow::Result<Value>
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod tests;

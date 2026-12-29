@@ -133,7 +133,7 @@ pub struct ProgramStatus {
     pub state: RowState,
     pub text: String,
     pub notes: Vec<String>,
-    /// `update` or `cancel`.
+    /// `update`, `retry` or `cancel`.
     pub action: Option<&'static str>,
     /// The version offered or being installed.
     pub available: Option<String>,
@@ -394,7 +394,13 @@ impl Programs {
                     return;
                 }
                 let service = self.clone();
-                clock::spawn_blocking_unwatched(move || service.run_updater(program, installed.found));
+                clock::spawn_blocking_unwatched(move || {
+                    // A panic would leave the record installing, and the program held, until a restart.
+                    if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| service.run_updater(program, installed.found))).is_err() {
+                        log!("watching the update of {} broke", program.name());
+                        service.see_out(program);
+                    }
+                });
             }
             Next::Nothing | Next::Installing | Next::AfterProgram(_) | Next::Turns(_) => {}
         }
@@ -403,13 +409,37 @@ impl Programs {
     fn run_updater(&self, program: Program, found: Found) {
         let ran = match host_update::update_command(&found) {
             Some(command) => {
+                if !self.update_record(|record| record.launch(program)) {
+                    return;
+                }
                 let log = self.home.join(format!("program-update-{}.log", program.id()));
                 log!("updating {}: {} {}", program.name(), command.program.display(), command.args.join(" "));
-                self.host.update(&command, &log, &mut |pid| self.update_record(|record| record.updater_started(program, pid)))
+                self.host.update(&command, &log, &mut |pid| {
+                    let born = self.host.born(pid);
+                    self.update_record(|record| record.updater_started(program, pid, born));
+                })
             }
             None => Ran::Failed("Alondra does not know how it was installed".into()),
         };
         self.close(program, |record, installed, now| record.finished(program, &ran, installed, now));
+    }
+
+    /// Waits for an updater nobody watches any more and closes its update with what the program
+    /// answers, without ever running it again.
+    fn see_out(&self, program: Program) {
+        let restart = self.state().record.after_restart(program, |pid| self.host.born(pid));
+        let updater = match restart {
+            Restart::Nothing | Restart::StillWaiting => return,
+            Restart::AwaitUpdater(pid) => Some(pid),
+            Restart::AskVersion => None,
+        };
+        while updater.is_some_and(|pid| {
+            let born = self.host.born(pid);
+            self.state().record.under_way(program).is_some_and(|update| update.updater_runs(born))
+        }) {
+            std::thread::sleep(UPDATER_LOOK_EVERY);
+        }
+        self.close(program, |record, installed, now| record.interrupted(program, installed, now));
     }
 
     /// Asks the program its version, however the updater ended, and records how it did.
@@ -437,19 +467,11 @@ impl Programs {
     /// What a daemon that starts does with the updates the last one left: it never runs one again.
     pub fn recover(self: &Arc<Self>) {
         for program in Program::ALL {
-            let restart = self.state().record.after_restart(program, |pid| self.host.running(pid));
-            let updater = match restart {
-                Restart::Nothing | Restart::StillWaiting => continue,
-                Restart::AwaitUpdater(pid) => Some(pid),
-                Restart::AskVersion => None,
-            };
+            if self.state().record.under_way(program).is_none_or(|update| update.step == Step::Waiting) {
+                continue;
+            }
             let service = self.clone();
-            clock::spawn_blocking_unwatched(move || {
-                while updater.is_some_and(|pid| service.host.running(pid)) {
-                    std::thread::sleep(UPDATER_LOOK_EVERY);
-                }
-                service.close(program, |record, installed, now| record.interrupted(program, installed, now));
-            });
+            clock::spawn_blocking_unwatched(move || service.see_out(program));
         }
     }
 
@@ -516,6 +538,7 @@ impl Programs {
                 action: row.action.map(|action| match action {
                     updates::Action::Update => "update",
                     updates::Action::Cancel => "cancel",
+                    updates::Action::Retry => "retry",
                 }),
                 available: under_way.and_then(|update| update.to.clone()).or(offered),
                 models,
@@ -572,6 +595,7 @@ impl Programs {
                 finished_minutes_ago: row.said_at.map(|at| (now - at).max(0) / 60_000),
                 action: match row.action {
                     Some("update") => Some(ProgramAction::Update),
+                    Some("retry") => Some(ProgramAction::Retry),
                     Some(_) => Some(ProgramAction::Cancel),
                     None => None,
                 },
@@ -585,6 +609,5 @@ impl Programs {
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 #[path = "program_updates_tests.rs"]
 mod tests;

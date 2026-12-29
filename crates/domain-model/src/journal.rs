@@ -295,11 +295,15 @@ impl Journals {
     /// Lets go of the records of `task`'s journal, whose events the store keeps. Whether it did:
     /// without a store to read them back from, the records stay where they are.
     pub fn release(&mut self, task: &TaskId) -> bool {
-        if !self.can_release() {
+        let records = self.records(task);
+        self.release_counted(task, records)
+    }
+    /// `release`, for a journal of `records` records in the store that a load may have left unread.
+    pub fn release_counted(&mut self, task: &TaskId, records: usize) -> bool {
+        if !self.can_release() || self.resident.remove(task).is_none() {
             return false;
         }
-        let Some(journal) = self.resident.remove(task) else { return false };
-        self.released.insert(task.clone(), journal.len());
+        self.released.insert(task.clone(), records);
         true
     }
     /// Adds `record` to `task`'s journal, reading its records back first when they were released.

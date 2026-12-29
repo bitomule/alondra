@@ -28,7 +28,7 @@ fn question(s: &mut DomainState, id: &str, agent: &str) {
     });
 }
 
-// spec: task-flow/kept-slot/alondra-works-for-it [unit]
+// spec: kept-slot/kept-slot/alondra-works-for-it
 #[test]
 fn a_task_whose_validation_waits_for_a_new_agent_keeps_its_slot() {
     let mut s = implementing();
@@ -43,7 +43,7 @@ fn a_task_whose_validation_waits_for_a_new_agent_keeps_its_slot() {
     assert_eq!(counted(&s, "t"), (1, Some(Tally::Working)));
 }
 
-// spec: task-flow/kept-slot/merge-keeps-the-slot [unit]
+// spec: kept-slot/kept-slot/merge-keeps-the-slot
 #[test]
 fn an_accepted_delivery_keeps_its_slot_while_alondra_merges_it() {
     let mut s = world();
@@ -83,7 +83,7 @@ fn close(s: &mut DomainState) {
     }
 }
 
-// spec: task-flow/kept-slot/end-frees-the-slot [unit]
+// spec: kept-slot/kept-slot/end-frees-the-slot
 #[test]
 fn a_task_that_ends_owns_no_slot() {
     let mut done = world();
@@ -106,7 +106,7 @@ fn a_task_that_ends_owns_no_slot() {
     }
 }
 
-// spec: task-flow/kept-slot/stored-state-without-slots [unit]
+// spec: kept-slot/kept-slot/stored-state-without-slots
 #[test]
 fn a_state_stored_before_tasks_owned_slots_gives_one_to_the_task_at_work() {
     let mut s = world();

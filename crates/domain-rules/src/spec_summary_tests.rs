@@ -64,7 +64,7 @@ fn card_text(summary: SpecSummary, lang: Lang) -> (CardSpec, Vec<String>) {
     (card.card(&task, lang), buttons)
 }
 
-// spec: spec-summaries/summary/required [unit]
+// spec: spec-summaries/summary/required
 #[test]
 fn a_proposal_without_a_summary_is_refused_and_leaves_the_specs_untouched() {
     let (mut s, zero) = ready_to_draft();
@@ -79,7 +79,7 @@ fn a_proposal_without_a_summary_is_refused_and_leaves_the_specs_untouched() {
     assert!(specs_of(&s).proposed_decisions.is_empty(), "no decision waits for the user");
 }
 
-// spec: spec-summaries/summary/empty-amendment-needs-none [unit]
+// spec: spec-summaries/summary/empty-amendment-needs-none
 #[test]
 fn an_amendment_that_changes_no_file_needs_no_summary() {
     let (mut s, _) = ready_to_draft();
@@ -88,7 +88,7 @@ fn an_amendment_that_changes_no_file_needs_no_summary() {
     assert_eq!((amendment.state, amendment.card.clone()), (AmendmentState::Rejected, None), "already covered, with no card");
 }
 
-// spec: spec-summaries/summary/shape [unit]
+// spec: spec-summaries/summary/shape
 #[test]
 fn the_change_keeps_the_summary_as_its_author_wrote_it() {
     let (mut s, zero) = ready_to_draft();
@@ -97,7 +97,7 @@ fn the_change_keeps_the_summary_as_its_author_wrote_it() {
     assert_eq!(specs_of(&s).amendment("a1").unwrap().summary, Some(summary));
 }
 
-// spec: spec-summaries/summary/limits [unit]
+// spec: spec-summaries/summary/limits
 #[test]
 fn a_summary_out_of_its_limits_is_refused_naming_the_field() {
     let rows = |count: usize| json!((0..count).map(|n| json!({ "case": format!("case {n}"), "before": "a", "after": "b" })).collect::<Vec<_>>());
@@ -131,7 +131,7 @@ fn a_summary_out_of_its_limits_is_refused_naming_the_field() {
     must(&mut s, node("c"), amendment_of(&zero, Some(summary_from(with_block(json!({ "kind": "mermaid", "mermaid": mermaid_of(4000) }))))));
 }
 
-// spec: spec-summaries/result/limits [unit]
+// spec: spec-summaries/result/limits
 #[test]
 fn the_summary_of_a_result_keeps_the_limits_of_any_summary() {
     let result = |summary: Value| {
@@ -158,7 +158,7 @@ fn the_summary_of_a_result_keeps_the_limits_of_any_summary() {
     assert!(s.interactions[&"r".into()].card.summary.is_some());
 }
 
-// spec: spec-summaries/card/change-card [unit]
+// spec: spec-summaries/card/change-card
 #[test]
 fn a_change_to_approved_specs_reads_as_its_summary() {
     let summary = github_reads("en");
@@ -180,7 +180,7 @@ fn a_change_to_approved_specs_reads_as_its_summary() {
     assert_eq!(buttons, ["Approve the change", "Keep the approved specs"]);
 }
 
-// spec: spec-summaries/card/spanish-words [unit]
+// spec: spec-summaries/card/spanish-words
 #[test]
 fn the_words_alondra_adds_follow_the_users_language() {
     let (card, buttons) = card_text(github_reads("es"), Lang::Es);
@@ -191,7 +191,7 @@ fn the_words_alondra_adds_follow_the_users_language() {
     assert_eq!(buttons, ["Aprobar el cambio", "Mantener las specs"]);
 }
 
-// spec: spec-summaries/card/decision-card [unit]
+// spec: spec-summaries/card/decision-card
 #[test]
 fn a_lasting_decision_reads_as_its_summary() {
     let mut s = running(false);
@@ -216,7 +216,7 @@ fn a_lasting_decision_reads_as_its_summary() {
 
 const ORIGIN: [(Lang, &str); 2] = [(Lang::En, "*The agent's explanation, not taken from the specs*"), (Lang::Es, "*Explicación del agente, no sale de las specs*")];
 
-// spec: spec-summaries/agents-words/marked [unit]
+// spec: spec-summaries/agents-words/marked
 #[test]
 fn the_card_of_a_change_and_of_a_decision_start_by_saying_whose_words_they_are() {
     let mut s = running(false);
@@ -231,8 +231,8 @@ fn the_card_of_a_change_and_of_a_decision_start_by_saying_whose_words_they_are()
     }
 }
 
-// spec: spec-summaries/card/old-change [unit]
-// spec: spec-summaries/agents-words/no-summary [unit]
+// spec: spec-summaries/card/old-change
+// spec: spec-summaries/agents-words/no-summary
 #[test]
 fn a_change_without_a_summary_reads_as_its_reason_and_the_titles_it_touches() {
     let (mut s, card, _) = drafted_with(crate::specs_tests::plain_summary());
@@ -253,7 +253,7 @@ fn a_change_without_a_summary_reads_as_its_reason_and_the_titles_it_touches() {
     assert!(!body.contains("specs/billing") && !body.contains(".feature"), "{body}");
 }
 
-// spec: spec-summaries/card/validation-cards [unit]
+// spec: spec-summaries/card/validation-cards
 #[test]
 fn a_validation_that_did_not_pass_names_scenarios_by_their_titles() {
     let (mut s, _, _) = drafted_with(crate::specs_tests::plain_summary());

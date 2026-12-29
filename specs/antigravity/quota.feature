@@ -1,6 +1,6 @@
-@spec:antigravity.quota
+@spec:antigravity-usage.quota
 @decision:antigravity-quota-holds-its-group
-@decision:antigravity-reaches-google-through-agy
+@decision:antigravity/antigravity-reaches-google-through-agy @bazel
 Feature: A turn a used-up quota ends waits for the reset
   agy reports a used-up quota during a turn as the turn's text and ends the
   prompt "end_turn", like any other turn, but such a turn carries no usage of
@@ -21,7 +21,7 @@ Feature: A turn a used-up quota ends waits for the reset
   usage reading either, while a Google-signed-in one waits for its next usage
   reading (antigravity.usage). Nothing here reads the text of a turn.
 
-  @id:used-up-quota-ends-the-turn-rate-limited @unit
+  @id:used-up-quota-ends-the-turn-rate-limited
   Scenario: A turn the quota cut ends as a rate limit with its reset time
     Given a node on the Gemini Enterprise account "default" whose agy session is "11111111-2222-4333-8444-555555555555"
     And agy ends the prompt "end_turn" with no "usage", after a message and no "usage_update" of its own
@@ -30,7 +30,7 @@ Feature: A turn a used-up quota ends waits for the reset
     Then the turn ends "ApiFailed(rate_limit, status=429, resets=1893498688)" and its session is reusable
     And the turn is not completed
 
-  @id:used-up-quota-holds-the-task-and-the-account @unit
+  @id:used-up-quota-holds-the-task-and-the-account
   Scenario: A used-up quota holds the task and the account until the reset, then the task goes on
     Given a task whose turn on the Gemini Enterprise account "default" ended because the quota ran out until "2030-01-01T11:51:28Z"
     When it is "2030-01-01T11:00:00Z"
@@ -38,7 +38,7 @@ Feature: A turn a used-up quota ends waits for the reset
     And the account starts no new node
     And at "2030-01-01T11:51:28Z" the task offers the same input again and the account takes nodes again
 
-  @id:turn-without-usage-and-no-quota-error-tries-again @unit
+  @id:turn-without-usage-and-no-quota-error-tries-again
   Scenario: A turn without usage whose log names no used-up quota is tried again 30 minutes later
     Given a node on the Gemini Enterprise account "default"
     And agy ends the prompt "end_turn" with no usage of the model
@@ -47,7 +47,7 @@ Feature: A turn a used-up quota ends waits for the reset
     Then the turn ends "ApiFailed(rate_limit, status=429, resets=none)"
     And the task offers the same input again 30 minutes after the turn ended
 
-  @id:billed-per-use-tries-again @unit
+  @id:billed-per-use-tries-again
   Scenario Outline: A task billed per use whose limit names no reset is tried again 30 minutes later
     Given a task whose turn on an account with access "<access>" ended "ApiFailed(rate_limit, status=429, resets=none)" at 10:00
     When no usage reading of the account arrives
@@ -58,21 +58,21 @@ Feature: A turn a used-up quota ends waits for the reset
       | api_key       |
       | cloud_project |
 
-  @id:turn-with-usage-is-completed @unit
+  @id:turn-with-usage-is-completed
   Scenario: A turn whose model answered is completed and its log is never read
     Given a node whose agy ends the prompt "end_turn" with "usage" in its answer and a "usage_update" of its own
     When the turn ends
     Then the turn ends "Completed" and its session is reusable
     And the session's log is not opened
 
-  @id:only-this-turns-steps-are-read @unit
+  @id:only-this-turns-steps-are-read
   Scenario: Only the steps the current prompt added are read, from the session's own file
     Given a session whose log already held an error step with the reason "QUOTA_EXHAUSTED" before the prompt started
     When a prompt ends "end_turn" with no usage and adds no error step
     Then the turn ends "ApiFailed(rate_limit, status=429, resets=none)"
     And a session log that is a link to another file, or is not a regular file of the user, is not read and counts as one that cannot be read
 
-  @id:billed-per-use-is-never-held @unit
+  @id:billed-per-use-is-never-held
   Scenario: An account billed per use is never held for quota
     Given a node on an "api_key" account whose turn ended because the quota ran out until "2030-01-01T11:51:28Z"
     When the account is asked whether it takes new nodes

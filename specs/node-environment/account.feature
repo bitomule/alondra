@@ -1,4 +1,4 @@
-@spec:node-environment.account
+@spec:node-environment.account @bazel
 Feature: A node keeps the account Alondra selected for it
   A node starts with a small environment that already carries the account Alondra selected for it.
   On top of it come the variables its MCP servers name, in the user's or the repository's
@@ -8,7 +8,7 @@ Feature: A node keeps the account Alondra selected for it
   variables do reach the node, because an MCP server may need them and they do not change its
   account.
 
-  @id:selected-account-stays @unit
+  @id:selected-account-stays
   Scenario Outline: A configuration that names the account's variable does not move the node to another account
     Given a <provider> node whose environment holds "<variable>" with the value of the selected account
     And a daemon whose own "<variable>" holds another value
@@ -21,7 +21,7 @@ Feature: A node keeps the account Alondra selected for it
       | Codex       | CODEX_HOME        |
       | Antigravity | GEMINI_API_KEY    |
 
-  @id:own-sign-in-never-added @unit
+  @id:own-sign-in-never-added
   Scenario Outline: A variable that would sign the node in is not added
     Given a <provider> node whose environment lacks <variables>
     And a daemon that has a value for each of them
@@ -34,14 +34,14 @@ Feature: A node keeps the account Alondra selected for it
       | Codex       | "CODEX_HOME", "OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN", "OPENAI_FEDERATION_RULE_ID", "OPENAI_IDENTITY_TOKEN_FILE" and "OPENAI_WORKLOAD_IDENTITY_CONTEXT" |
       | Antigravity | "GEMINI_HOME", "GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_APPLICATION_CREDENTIALS" and "GOOGLE_CLOUD_PROJECT"                                                          |
 
-  @id:existing-value-stays @unit
+  @id:existing-value-stays
   Scenario: A variable the node already has keeps its value and a missing one is added
     Given a Claude node whose environment holds "PATH" as "/usr/bin" and lacks "FIRECRAWL_API_KEY"
     And a daemon that has another "PATH" and a "FIRECRAWL_API_KEY"
     When the repository's ".mcp.json" names both
     Then the node's "PATH" is "/usr/bin" and its "FIRECRAWL_API_KEY" is the daemon's
 
-  @id:other-providers-reach-the-node @unit
+  @id:other-providers-reach-the-node
   Scenario Outline: Another provider's variables reach the node
     Given a <provider> node and a daemon that has a value for <variables>
     When its "node_environment" names them

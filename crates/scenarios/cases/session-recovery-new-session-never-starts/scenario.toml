@@ -1,8 +1,8 @@
-# spec: session-recovery/never-starts/new-session-never-starts-cannot-start [unit]
-# spec: session-recovery/never-starts/cannot-start-tries-again [unit]
-# spec: session-recovery/refused-launch/refused-launch-goes-anew [unit]
-# spec: session-recovery/refused-launch/refused-new-session-card [unit]
-# spec: session-recovery/refused-launch/refused-card-move-option-moves [unit]
+# spec: session-recovery/never-starts/new-session-never-starts-cannot-start
+# spec: session-recovery/never-starts/cannot-start-tries-again
+# spec: session-recovery/refused-launch/refused-launch-goes-anew
+# spec: session-recovery/refused-launch/refused-new-session-card
+# spec: session-recovery/refused-launch/refused-card-move-option-moves
 name = "a task whose session Claude never starts in, nor in the new session that replaced it, reads that it cannot start with no card for the user, and what the user writes once Claude works again starts it; a task whose host Alondra refuses to launch for its startup data goes on alone in a new session, and when that one is refused too it stops on one card, which names the refusal and never offers to try again, and moving it to the other account starts it there"
 max_virtual = "3h"
 

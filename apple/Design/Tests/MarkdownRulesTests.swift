@@ -32,7 +32,7 @@ import Testing
         #expect(block.plainText == testCase.text)
     }
 
-    // spec: node-content/apps/links [unit]
+    // spec: node-content/apps/links
     @Test(arguments: [
         "[the preview](file:///tmp/x/preview.command)",
         "[settings](x-apple.systempreferences:com.apple.preference.security)",
@@ -46,7 +46,7 @@ import Testing
         #expect(!MarkdownBlock.inline(source).runs[\.link].contains { link, _ in link != nil })
     }
 
-    // spec: node-content/apps/links [unit]
+    // spec: node-content/apps/links
     @Test(arguments: ["[guide](https://example.com/guide)", "[guide](http://example.com/guide)", "[write](mailto:ana@example.com)"])
     func aWebOrMailLinkOpens(_ source: String) throws {
         let block = try #require(MarkdownParser.blocks(from: source).first)
@@ -54,7 +54,7 @@ import Testing
         #expect(MarkdownBlock.line(source).runs[\.link].contains { link, _ in link != nil })
     }
 
-    // spec: node-content/apps/images [unit]
+    // spec: node-content/apps/images
     @Test func onlyGitHubImagesLoadByThemselves() {
         for url in ["https://github.com/a/b/raw/main/shot.png", "https://raw.githubusercontent.com/a/b/main/shot.png",
                     "https://private-user-images.githubusercontent.com/1/shot.png", "https://GitHub.com/a/b/shot.png"] {

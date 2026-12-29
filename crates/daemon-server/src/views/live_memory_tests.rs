@@ -43,7 +43,7 @@ const CEILING: i64 = 8 * 1024 * 1024;
 
 /// The bytes are the whole process's, so the loop runs in a process of its own: this same test,
 /// started again alone.
-// spec: daemon-memory/served-screens/phone-loop-stays-small [unit]
+// spec: daemon-memory/served-screens/phone-loop-stays-small
 #[test]
 fn the_phones_loop_keeps_no_whole_copy_of_the_live_data() {
     const ALONE: &str = "ALONDRA_LIVE_MEMORY_ALONE";

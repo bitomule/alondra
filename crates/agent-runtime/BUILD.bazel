@@ -1,3 +1,4 @@
+# implements: ci
 load("//tools/layers:crates.bzl", "adapter_out_crate")
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("@crates//:defs.bzl", "all_crate_deps")
@@ -12,7 +13,7 @@ adapter_out_crate(
     name = "agent_runtime",
     srcs = production_sources(),
     crate_name = "alondra_agent_runtime",
-    test_visibility = ["//crates/daemon-engine:__pkg__", "//crates/engine-sdk:__pkg__", "//crates/provider-claude:__pkg__", "//crates/provider-codex:__pkg__", "//crates/daemon-server:__pkg__"],
+    test_visibility = ["//crates/daemon-engine:__pkg__", "//crates/engine-sdk:__pkg__", "//crates/provider-antigravity:__pkg__", "//crates/provider-claude:__pkg__", "//crates/provider-codex:__pkg__", "//crates/daemon-server:__pkg__"],
     version = "0.1.0",
     deps = RUNTIME_DEPS,
 )

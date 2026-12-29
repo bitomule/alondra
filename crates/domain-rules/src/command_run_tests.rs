@@ -56,7 +56,7 @@ fn turns_started(s: &DomainState) -> usize {
         .count()
 }
 
-// spec: command-runs/run-and-wake/command-passes [unit]
+// spec: command-runs/run-and-wake/command-passes
 #[test]
 fn a_command_that_ends_well_wakes_the_node_once_with_exit_0_its_time_its_last_lines_and_its_output() {
     let mut s = handed_over(&[TEST]);
@@ -74,7 +74,7 @@ fn a_command_that_ends_well_wakes_the_node_once_with_exit_0_its_time_its_last_li
     assert_eq!(turns_started(&s), turns, "the node ran no turn between the call and the message");
 }
 
-// spec: command-runs/run-and-wake/command-fails [unit]
+// spec: command-runs/run-and-wake/command-fails
 #[test]
 fn a_command_that_fails_wakes_the_node_with_its_code_and_the_end_of_its_output() {
     let mut s = handed_over(&[TEST]);
@@ -89,7 +89,7 @@ fn a_command_that_fails_wakes_the_node_with_its_code_and_the_end_of_its_output()
     assert!(message.contains(".scratch/runs/t-1-run-1/1.log"), "{message}");
 }
 
-// spec: command-runs/run-and-wake/several-wake-once [unit]
+// spec: command-runs/run-and-wake/several-wake-once
 #[test]
 fn several_commands_wake_the_node_once_when_the_last_one_ends_in_the_order_given() {
     let mut s = handed_over(&["make lint", TEST, "bazelisk build //crates/alondrad:alondrad"]);
@@ -107,7 +107,7 @@ fn several_commands_wake_the_node_once_when_the_last_one_ends_in_the_order_given
     assert!(told(&ended(&mut s, "t-1-run-1", 2, exited(0, 20, "built"))).is_empty(), "the same end recorded again tells nothing");
 }
 
-// spec: command-runs/run-and-wake/waiting-is-not-an-empty-turn [unit]
+// spec: command-runs/run-and-wake/waiting-is-not-an-empty-turn
 #[test]
 fn a_turn_that_ends_with_commands_running_waits_for_them_and_is_not_empty() {
     let mut s = world();
@@ -129,8 +129,8 @@ fn a_turn_that_ends_with_commands_running_waits_for_them_and_is_not_empty() {
     assert!(told(&review).is_empty(), "the wait holds while the command runs");
 }
 
-// spec: command-runs/run-and-wake/node-paused-meanwhile [unit]
-// spec: command-runs/run-and-wake/node-paused-meanwhile-2 [unit]
+// spec: command-runs/run-and-wake/node-paused-meanwhile
+// spec: command-runs/run-and-wake/node-paused-meanwhile-2
 #[test]
 fn a_command_that_ends_while_its_node_is_paused_waits_for_the_node_and_comes_first_when_it_resumes() {
     let mut s = world();
@@ -158,7 +158,7 @@ fn a_command_that_ends_while_its_node_is_paused_waits_for_the_node_and_comes_fir
     assert_eq!(told.first().copied(), Some(message.as_str()), "its first message once resumed holds the outcome: {told:?}");
 }
 
-// spec: command-runs/run-and-wake/task-closed-stops-commands [unit]
+// spec: command-runs/run-and-wake/task-closed-stops-commands
 #[test]
 fn the_node_of_a_task_that_ended_hears_nothing_of_its_commands() {
     let mut s = handed_over(&[TEST, "make lint"]);
@@ -169,7 +169,7 @@ fn the_node_of_a_task_that_ended_hears_nothing_of_its_commands() {
     assert!(outcomes.iter().all(|outcome| told(outcome).is_empty()), "the node gets no message about them");
 }
 
-// spec: command-runs/run-and-wake/time-limit [unit]
+// spec: command-runs/run-and-wake/time-limit
 #[test]
 fn a_command_stopped_at_its_time_limit_says_so() {
     let mut s = world();
@@ -182,7 +182,7 @@ fn a_command_stopped_at_its_time_limit_says_so() {
     assert!(message.contains(TEST) && message.contains("stopped at its time limit of 30 min"), "{message}");
 }
 
-// spec: command-runs/run-and-wake/cannot-start [unit]
+// spec: command-runs/run-and-wake/cannot-start
 #[test]
 fn a_command_that_cannot_start_is_reported_with_the_reason() {
     let mut s = world();
@@ -195,7 +195,7 @@ fn a_command_that_cannot_start_is_reported_with_the_reason() {
     assert!(message.contains("no-such-program --version") && message.contains("could not start: No such file or directory"), "{message}");
 }
 
-// spec: command-runs/run-and-wake/alondra-restarts [unit]
+// spec: command-runs/run-and-wake/alondra-restarts
 #[test]
 fn a_command_cut_short_by_a_restart_asks_the_node_to_run_it_again() {
     let mut s = handed_over(&[TEST]);
@@ -206,7 +206,7 @@ fn a_command_cut_short_by_a_restart_asks_the_node_to_run_it_again() {
     assert!(message.contains(TEST) && message.contains("cut short by a restart of Alondra; run it again"), "{message}");
 }
 
-// spec: command-runs/run-and-wake/limits [unit]
+// spec: command-runs/run-and-wake/limits
 #[test]
 fn a_call_outside_the_limits_is_refused_and_starts_nothing() {
     let cases: [(usize, Vec<CommandToRun>, &str); 4] = [
@@ -231,7 +231,7 @@ fn a_call_outside_the_limits_is_refused_and_starts_nothing() {
     }
 }
 
-// spec: command-runs/run-and-wake/sent-twice-runs-once [unit]
+// spec: command-runs/run-and-wake/sent-twice-runs-once
 #[test]
 fn the_same_call_sent_twice_runs_its_commands_once() {
     let mut s = world();
@@ -286,7 +286,7 @@ fn only_the_node_of_the_task_hands_it_commands() {
     assert_eq!(error.code, "not_assigned");
 }
 
-// spec: command-runs/slot/command-after-the-merge-wakes [unit]
+// spec: command-runs/slot/command-after-the-merge-wakes
 #[test]
 fn a_command_handed_over_after_the_merge_wakes_the_node_once_for_a_turn_that_waits_for_no_slot() {
     let mut s = world();
@@ -336,7 +336,7 @@ fn working() -> DomainState {
     s
 }
 
-// spec: node-calls/spec-tools/spec-run-records-what-the-command-line-records [unit]
+// spec: node-calls/spec-tools/spec-run-records-what-the-command-line-records
 #[test]
 fn spec_run_runs_the_command_that_records_and_wakes_the_node_once() {
     let mut s = working();
@@ -351,7 +351,7 @@ fn spec_run_runs_the_command_that_records_and_wakes_the_node_once() {
     assert!(woken[0].contains("`spec_run`") && !woken[0].contains("alondra spec") && woken[0].contains("exit 0"), "{woken:?}");
 }
 
-// spec: node-calls/spec-tools/spec-run-narrowed-to-a-component [unit]
+// spec: node-calls/spec-tools/spec-run-narrowed-to-a-component
 #[test]
 fn spec_run_of_a_component_runs_only_that_component() {
     let mut s = working();
@@ -362,7 +362,7 @@ fn spec_run_of_a_component_runs_only_that_component() {
     assert_eq!((refused.code.as_str(), refused.subject.as_deref()), ("invalid_input", Some("component")));
 }
 
-// spec: node-calls/spec-tools/spec-run-tells-the-agent-what-failed [unit]
+// spec: node-calls/spec-tools/spec-run-tells-the-agent-what-failed
 #[test]
 fn a_failed_spec_run_wakes_the_node_with_the_end_of_its_output() {
     let mut s = working();
@@ -376,7 +376,7 @@ fn a_failed_spec_run_wakes_the_node_with_the_end_of_its_output() {
     assert!(woken[0].contains("exit 1") && woken[0].contains("billing/refund-what-is-left failed") && woken[0].contains(".scratch/runs/t-1-specs-1/1.log"), "{woken:?}");
 }
 
-// spec: node-calls/spec-tools/spec-run-counts-among-the-commands-of-its-task [unit]
+// spec: node-calls/spec-tools/spec-run-counts-among-the-commands-of-its-task
 #[test]
 fn spec_run_is_refused_while_four_commands_run() {
     let mut s = working();
@@ -389,8 +389,8 @@ fn spec_run_is_refused_while_four_commands_run() {
     assert_eq!(spec_commands(&s).len(), 4);
 }
 
-// spec: node-calls/spec-tools/the-spec-tools-work-in-another-worktree-of-the-task [unit]
-// spec: node-calls/spec-tools/the-spec-tools-refuse-a-folder-that-is-not-of-the-task [unit]
+// spec: node-calls/spec-tools/the-spec-tools-work-in-another-worktree-of-the-task
+// spec: node-calls/spec-tools/the-spec-tools-refuse-a-folder-that-is-not-of-the-task
 #[test]
 fn spec_run_works_only_in_the_worktrees_of_the_task() {
     let mut s = working();

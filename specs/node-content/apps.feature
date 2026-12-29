@@ -1,4 +1,4 @@
-@spec:node-content.apps
+@spec:node-content.apps @bazel
 Feature: Links and images of a node's text wait for the user in the apps
   The Markdown of a card in the iPhone and Mac apps links only to the web and to mail; a link to a
   file, another app or a system setting is plain text.
@@ -7,7 +7,7 @@ Feature: Links and images of a node's text wait for the user in the apps
   requests keep theirs, and the copies Alondra stores load by themselves. An image on any other
   server shows a box with its name and "Load from <server>", and loads when the user presses it.
 
-  @id:links @unit
+  @id:links
   Scenario Outline: Only web and mail links open
     Given a card whose text holds a link named "<text>" to "<address>"
     When the app reads the text
@@ -22,7 +22,7 @@ Feature: Links and images of a node's text wait for the user in the apps
       | settings    | x-apple.systempreferences:com.apple.preference.security | plain text |
       | docs        | docs/readme.md                                          | plain text |
 
-  @id:images @unit
+  @id:images
   Scenario Outline: Only GitHub's images load by themselves
     Given a card whose text holds an image at "<address>"
     When the app shows the card

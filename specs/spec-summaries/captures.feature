@@ -3,7 +3,7 @@
 Feature: A plan, a result and its specs open with a summary that reads well
   The same invented plan, result and specs are captured in the three apps before the change ships.
 
-  @id:reads-well @look
+  @id:reads-well @capture
   Scenario: The summary opens the three in every app
     Evidence: docs/captures/visual-summaries/*.png
     Criteria: a plan, a result and the specs of a plan are each captured on the iPhone, on the Mac and in the terminal

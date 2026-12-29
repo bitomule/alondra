@@ -24,6 +24,22 @@ use std::time::{Duration, Instant};
 /// No kernel gives a process an id this high, so a number of these hosts never names a real one.
 const FIRST_PROCESS: u32 = 1_000_000_000;
 static NEXT_PROCESS: AtomicU32 = AtomicU32::new(FIRST_PROCESS);
+/// What a connection holds before the host's write waits for the daemon to read. A real host
+/// queues its events in memory, so it never waits; one that did would deadlock with a test that
+/// looks at its model before it reads a long answer.
+const HOST_BUFFER: libc::c_int = 4 << 20;
+
+fn buffered(host: &UnixStream, daemon: &UnixStream) -> io::Result<()> {
+    for (stream, option) in [(host, libc::SO_SNDBUF), (daemon, libc::SO_RCVBUF)] {
+        let size = std::mem::size_of::<libc::c_int>() as libc::socklen_t;
+        // SAFETY: the descriptor is the open socket of `stream`, and the value is a c_int of `size` bytes.
+        let set = unsafe { libc::setsockopt(std::os::fd::AsRawFd::as_raw_fd(stream), libc::SOL_SOCKET, option, std::ptr::from_ref(&HOST_BUFFER).cast(), size) };
+        if set != 0 {
+            return Err(io::Error::last_os_error());
+        }
+    }
+    Ok(())
+}
 const FORCED_STOP_GRACE: Duration = Duration::from_secs(5);
 
 /// What a host does, as a test plays it.
@@ -194,6 +210,8 @@ struct Life {
     frozen: bool,
     /// Its process reads as gone while its endpoint answers, and no stop changes that.
     haunts: bool,
+    /// A host takes the first stop asked of it and ignores the ones that follow, as the real one does.
+    stopping: bool,
 }
 impl Host {
     fn life(&self) -> MutexGuard<'_, Life> {
@@ -204,6 +222,9 @@ impl Host {
     }
     fn alive(&self) -> bool {
         self.exit().is_none()
+    }
+    fn first_stop(&self) -> bool {
+        !std::mem::replace(&mut self.life().stopping, true)
     }
     fn end(&self, status: ExitStatus) {
         let closed = {
@@ -285,6 +306,10 @@ impl Served {
     /// The host stops where it is, as SIGSTOP stops a process: no request ends it, only a kill.
     pub fn freeze(&self) {
         self.0.life().frozen = true;
+    }
+    /// The host goes on, as SIGCONT resumes a stopped process.
+    pub fn thaw(&self) {
+        self.0.life().frozen = false;
     }
     /// The host started its native agent, or that agent exited.
     pub fn set_native(&self, runs: bool) {
@@ -386,6 +411,7 @@ impl Shared {
             return Err(io::Error::new(io::ErrorKind::NotFound, "the doubled host's socket is gone"));
         }
         let (ours, theirs) = UnixStream::pair()?;
+        buffered(&theirs, &ours)?;
         if let Some(folder) = self.folders().get_mut(host.folder.state_dir()) {
             folder.connections += 1;
         }
@@ -406,7 +432,8 @@ impl Shared {
         match stop {
             Stop::Kill => host.end(stop.status()),
             Stop::Request | Stop::AfterInterrupt if host.life().frozen => {}
-            Stop::Request | Stop::AfterInterrupt => self.serve().stop(&Served(host.clone()), stop),
+            Stop::Request | Stop::AfterInterrupt if host.first_stop() => self.serve().stop(&Served(host.clone()), stop),
+            Stop::Request | Stop::AfterInterrupt => {}
         }
     }
 }
@@ -520,6 +547,33 @@ impl InProcessHosts {
     /// What was asked of the hosts of `state_dir` to make them stop, in order.
     pub fn stops(&self, state_dir: &Path) -> Vec<Stop> {
         self.0.folders().get(state_dir).map_or_else(Vec::new, |folder| folder.stops.clone())
+    }
+
+    /// A SIGTERM from outside the daemon reaches the host whose process goes by `process`: the host
+    /// stops as it does when asked to, though nothing of the daemon asked it, so no stop is
+    /// recorded. A frozen host takes no signal until it thaws.
+    pub fn terminate_process(&self, process: u32) {
+        let host = self.0.folders().values().filter_map(|folder| folder.host.clone()).find(|host| host.process == process);
+        if let Some(host) = host.filter(|host| host.alive() && !host.life().frozen && host.first_stop()) {
+            self.0.serve().stop(&Served(host), Stop::Request);
+        }
+    }
+
+    /// How the host whose process goes by `process` ended, once it did: what the runtime that
+    /// launched it reads when it reaps it.
+    pub fn exit_of_process(&self, process: u32) -> Option<ExitStatus> {
+        self.0.folders().values().filter_map(|folder| folder.host.as_ref()).find(|host| host.process == process).and_then(|host| host.exit())
+    }
+
+    /// The native agent the host whose process goes by `process` runs, while it runs.
+    pub fn native_of_process(&self, process: u32) -> Option<Member> {
+        let host = self.0.folders().values().filter_map(|folder| folder.host.clone()).find(|host| host.process == process)?;
+        host.native_runs().then(|| host.native())
+    }
+
+    /// What the daemon asked of the host whose process goes by `process` to make it stop, in order.
+    pub fn stops_of_process(&self, process: u32) -> Vec<Stop> {
+        self.0.folders().values().find(|folder| folder.host.as_ref().is_some_and(|host| host.process == process)).map_or_else(Vec::new, |folder| folder.stops.clone())
     }
 
     /// The command lines asked to run, in order.
@@ -1003,6 +1057,34 @@ mod tests {
         assert!(asked.elapsed() < Duration::from_secs(1), "nothing waits for a host that cannot answer");
         stop.kill().unwrap();
         assert_eq!(hosts.live(), Vec::<PathBuf>::new(), "a kill ends it");
+    }
+
+    #[test]
+    fn a_host_takes_the_first_stop_and_ignores_the_ones_that_follow() {
+        #[derive(Clone, Default)]
+        struct Heard(Arc<Mutex<Vec<Stop>>>);
+        impl Serve for Heard {
+            fn connect(&self, host: &Served, stream: UnixStream) {
+                host.hold(stream);
+            }
+            fn stop(&self, _: &Served, stop: Stop) {
+                self.0.lock().unwrap().push(stop);
+            }
+        }
+        let fixture = Fixture::new();
+        let state = private(&fixture.0);
+        let heard = Heard::default();
+        let hosts = InProcessHosts::default();
+        hosts.set_serve(heard.clone());
+        let host = launch(&hosts, &fixture, &state);
+        let stop = host.stopper();
+        stop.request_after_interrupt().unwrap();
+        stop.request_after_interrupt().unwrap();
+        stop.request().unwrap();
+        assert_eq!(*heard.0.lock().unwrap(), [Stop::AfterInterrupt]);
+        assert_eq!(hosts.stops(&state), [Stop::AfterInterrupt, Stop::AfterInterrupt, Stop::Request], "every stop asked is recorded");
+        stop.kill().unwrap();
+        assert_eq!(hosts.live(), Vec::<PathBuf>::new());
     }
 
     #[test]

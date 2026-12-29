@@ -1446,13 +1446,78 @@ fn build() -> impl proptest::strategy::Strategy<Value = (usize, u64, u64)> {
     (0usize..3, 4u64..=8, 1u64..=5)
 }
 
+/// Runs `builds` (project, true peak in GB, samples to reach it) asking to start together on a disk
+/// with `usable` GB, each project estimated `extra` GB over its largest build. Checks after every
+/// sample that the disk is over its line, and at the end that no card was raised.
+///
+/// The estimates are set again after every sample. A project reserves the average of its latest
+/// peaks, so the small builds that end would lower it under the largest one still to start, which
+/// the average does not promise to cover: the disk's floor is what stops those.
+fn overlap(builds: &[(usize, u64, u64)], extra: &[u64], usable: u64, stays: &[bool]) -> Result<(), proptest::test_runner::TestCaseError> {
+    let (_home, domain) = world();
+    let gate = &domain.admission();
+    gate.tune(Tuning { spacing: 0, limit: Some(Limit::Fixed(12)) });
+    gate.ignore_mac();
+    let projects = ["app", "web", "docs"];
+    let cover_every_build = || for (index, project) in projects.iter().enumerate() {
+        let truest = builds.iter().filter(|(of, _, _)| *of == index).map(|(_, peak, _)| *peak).max().unwrap_or(1);
+        domain.machine_watch().seed_peaks(project, &[(truest + extra[index]) * GB; crate::disk_peaks::STRETCHES_KEPT]);
+    };
+    cover_every_build();
+    let ids: Vec<String> = (0..builds.len()).map(|index| format!("t{index}")).collect();
+    for (id, (project, _, _)) in ids.iter().zip(builds) {
+        create_in(&domain, id, projects[*project]);
+    }
+    let base = alondra_core::now_millis();
+    let mut free = (usable * GB) as i64;
+    disk_sample(&domain, free as u64, base);
+    let mut took = vec![0u64; ids.len()];
+    let mut at_peak = vec![0usize; ids.len()];
+    let mut started = vec![false; ids.len()];
+    let mut ended = vec![false; ids.len()];
+    let mut step = 0usize;
+    while ended.iter().any(|ended| !ended) {
+        proptest::prop_assert!(step < 600, "{} of {} nodes ended", ended.iter().filter(|ended| **ended).count(), ids.len());
+        let now = base + (step as Millis + 1) * SAMPLE;
+        for (index, id) in ids.iter().enumerate() {
+            if !started[index] && gate.ask(&*domain, Waiting { key: Key::Task(id.as_str().into()), priority: TaskPriority::Normal, resuming: false, since: index as Millis }, now).is_ok() {
+                start(&domain, id, now);
+                started[index] = true;
+            }
+        }
+        for (index, (_, peak, samples)) in builds.iter().enumerate() {
+            if !started[index] || ended[index] {
+                continue;
+            }
+            let peak = peak * GB;
+            if took[index] < peak {
+                let more = (peak / samples).max(1).min(peak - took[index]);
+                took[index] += more;
+                free -= more as i64;
+            } else if !stays[step % stays.len()] && at_peak[index] < 3 {
+                at_peak[index] += 1;
+            } else {
+                finish(&domain, &ids[index], now);
+                free += took[index] as i64;
+                ended[index] = true;
+            }
+        }
+        proptest::prop_assert!(free >= alondra_engine_ports::disk::LOW_DISK_BYTES as i64, "step {}: {} bytes left with {:?} taken", step, free, took);
+        disk_sample(&domain, free as u64, now);
+        cover_every_build();
+        step += 1;
+    }
+    proptest::prop_assert_eq!(machine_cards(&domain), 0);
+    Ok(())
+}
+
 proptest::proptest! {
     #![proptest_config(proptest::prelude::ProptestConfig { cases: 24, ..proptest::prelude::ProptestConfig::default() })]
 
     /// Four to nine nodes of up to three projects ask to start together on a disk with 37 to 45 GB
     /// usable, room for any estimate up to the 30 GB a stretch is kept at, so every node can end; each
     /// one's build takes its true peak over a few samples, stays up to 3 more, and is deleted when
-    /// its turn ends. While each project's estimate covers its true peak, however the builds overlap
+    /// its turn ends. While each project's estimate covers its largest build, however the builds overlap
     /// the disk never goes under its 5 GB line, no card is raised, and every node ends.
     #[test]
     fn nodes_whose_estimates_cover_their_builds_never_take_the_disk_under_its_line(
@@ -1461,59 +1526,16 @@ proptest::proptest! {
         usable in 37u64..=45,
         stays in proptest::collection::vec(proptest::prelude::any::<bool>(), 1..64),
     ) {
-        let (_home, domain) = world();
-        let gate = &domain.admission();
-        gate.tune(Tuning { spacing: 0, limit: Some(Limit::Fixed(12)) });
-        gate.ignore_mac();
-        let projects = ["app", "web", "docs"];
-        for (index, project) in projects.iter().enumerate() {
-            let truest = builds.iter().filter(|(of, _, _)| *of == index).map(|(_, peak, _)| *peak).max().unwrap_or(1);
-            domain.machine_watch().seed_peaks(project, &[(truest + extra[index]) * GB; 3]);
-        }
-        let ids: Vec<String> = (0..builds.len()).map(|index| format!("t{index}")).collect();
-        for (id, (project, _, _)) in ids.iter().zip(&builds) {
-            create_in(&domain, id, projects[*project]);
-        }
-        let base = alondra_core::now_millis();
-        let mut free = (usable * GB) as i64;
-        disk_sample(&domain, free as u64, base);
-        let mut took = vec![0u64; ids.len()];
-        let mut at_peak = vec![0usize; ids.len()];
-        let mut started = vec![false; ids.len()];
-        let mut ended = vec![false; ids.len()];
-        let mut step = 0usize;
-        while ended.iter().any(|ended| !ended) {
-            proptest::prop_assert!(step < 600, "{} of {} nodes ended", ended.iter().filter(|ended| **ended).count(), ids.len());
-            let now = base + (step as Millis + 1) * SAMPLE;
-            for (index, id) in ids.iter().enumerate() {
-                if !started[index] && gate.ask(&*domain, Waiting { key: Key::Task(id.as_str().into()), priority: TaskPriority::Normal, resuming: false, since: index as Millis }, now).is_ok() {
-                    start(&domain, id, now);
-                    started[index] = true;
-                }
-            }
-            for (index, (_, peak, samples)) in builds.iter().enumerate() {
-                if !started[index] || ended[index] {
-                    continue;
-                }
-                let peak = peak * GB;
-                if took[index] < peak {
-                    let more = (peak / samples).max(1).min(peak - took[index]);
-                    took[index] += more;
-                    free -= more as i64;
-                } else if !stays[step % stays.len()] && at_peak[index] < 3 {
-                    at_peak[index] += 1;
-                } else {
-                    finish(&domain, &ids[index], now);
-                    free += took[index] as i64;
-                    ended[index] = true;
-                }
-            }
-            proptest::prop_assert!(free >= alondra_engine_ports::disk::LOW_DISK_BYTES as i64, "step {}: {} bytes left with {:?} taken", step, free, took);
-            disk_sample(&domain, free as u64, now);
-            step += 1;
-        }
-        proptest::prop_assert_eq!(machine_cards(&domain), 0);
+        overlap(&builds, &extra, usable, &stays)?;
     }
+}
+
+/// Four builds of 4 GB end first. Averaged in, they took the estimate of their project from 9 GB to
+/// 5.5, and the five builds of 6 to 8 GB left started together on 37 GB and took them all.
+#[test]
+fn small_builds_that_end_first_do_not_let_the_large_ones_take_the_disk_under_its_line() {
+    let builds = [(0, 4, 2), (1, 4, 1), (1, 4, 2), (0, 4, 2), (1, 8, 1), (1, 8, 1), (1, 8, 1), (1, 7, 1), (1, 6, 1)];
+    overlap(&builds, &[2, 1, 0], 37, &[true, true]).unwrap();
 }
 
 /// 6 November: 44 waited and 18 nodes stayed paused with 14.5 GB free while the disk's "needed"
@@ -1672,7 +1694,7 @@ fn a_task_whose_admitted_resume_has_not_asked_for_its_turn_yet_does_not_wait_for
     assert!(resume_awaiting_its_turn(&inner, &state, &task, now).is_none(), "once its turn took the slot, that turn is what counts");
 }
 
-// spec: program-updates/installing/held-turn-says-why [unit]
+// spec: program-updates/installing/held-turn-says-why
 #[test]
 fn a_task_of_a_program_being_updated_waits_and_the_other_programs_go_on() {
     use alondra_core::accounts::{AccountKey, Provider};

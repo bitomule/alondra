@@ -1,4 +1,4 @@
-# implements: task-flow/blocked-delivery
+# implements: validation-rounds/blocked-delivery
 # implements: stage-handover
 name = "a validator whose suite could not run because the repository's own checks are red, and the next validator the same, send the work back to an implementer instead of asking the user, however long the explanation the first one left on every check, also when the first host of the first validator ended before Claude said anything and its first input went again"
 max_virtual = "3h"
@@ -60,7 +60,7 @@ max = "5m"
 
 [[step]]
 do = "press"
-presentation = "decision-t1-1-6"
+presentation = "decision-t1-1-10"
 action = "accept"
 screen = "home"
 

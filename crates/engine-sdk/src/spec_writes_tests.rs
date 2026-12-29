@@ -125,7 +125,7 @@ fn raw_prompts(slice: &Slice) -> Vec<String> {
     slice.hosts.prompts()
 }
 
-// spec: spec-writes/writes/no-write-during-a-turn [unit]
+// spec: spec-writes/writes/no-write-during-a-turn
 #[test]
 fn nothing_is_written_while_the_agents_turn_runs() {
     let (slice, worktree, mut driver, card) = presenting(false);
@@ -137,7 +137,7 @@ fn nothing_is_written_while_the_agents_turn_runs() {
 }
 
 /// The message reached the agent and its turn has not started yet: the agent is about to work.
-// spec: spec-writes/writes/no-write-during-a-turn [unit]
+// spec: spec-writes/writes/no-write-during-a-turn
 #[tokio::test(flavor = "multi_thread")]
 async fn nothing_is_written_once_a_message_was_handed_to_the_agent() {
     let (slice, worktree, mut driver, card) = deciding_a_change();
@@ -161,8 +161,8 @@ async fn nothing_is_written_once_a_message_was_handed_to_the_agent() {
     driver.stop().unwrap();
 }
 
-// spec: spec-writes/writes/written-before-the-reminder [unit]
-// spec: spec-writes/writes/written-before-the-reminder-2 [unit]
+// spec: spec-writes/writes/written-before-the-reminder
+// spec: spec-writes/writes/written-before-the-reminder-2
 #[test]
 fn the_approved_specs_are_written_before_the_reminder_of_the_turns_end_reaches_the_agent() {
     let (slice, worktree, mut driver, card) = presenting(false);
@@ -179,7 +179,7 @@ fn the_approved_specs_are_written_before_the_reminder_of_the_turns_end_reaches_t
     driver.stop().unwrap();
 }
 
-// spec: spec-writes/writes/failed-write-lets-messages-through [unit]
+// spec: spec-writes/writes/failed-write-lets-messages-through
 #[test]
 fn a_failed_write_lets_the_reminder_through() {
     let (slice, worktree, mut driver, card) = presenting(true);
@@ -200,7 +200,7 @@ fn a_failed_write_lets_the_reminder_through() {
     driver.stop().unwrap();
 }
 
-// spec: task-flow/alondra-step/step-without-owner-wakes [unit]
+// spec: finished-checks/alondra-step/step-without-owner-wakes
 #[tokio::test(flavor = "multi_thread")]
 async fn a_node_whose_specs_cannot_be_written_is_woken_once_with_the_reason() {
     let (slice, worktree, mut driver, card) = deciding_a_change();
@@ -252,7 +252,7 @@ fn deciding_a_change() -> (Slice, Arc<Worktree>, Driver, String) {
 // 23 December: four tasks asked for a change of their specs and rested, and their worktrees were
 // released while the user decided. The approval found no folder to write the files in, so nothing
 // was written and nobody told the agents: each kept its slot for up to seven hours without a turn.
-// spec: spec-writes/writes/released-folder-comes-back-first [unit]
+// spec: spec-writes/writes/released-folder-comes-back-first
 #[tokio::test(flavor = "multi_thread")]
 async fn a_change_approved_after_the_folder_was_released_is_written_and_wakes_the_agent() {
     let (slice, worktree, mut driver, card) = deciding_a_change();
@@ -272,7 +272,7 @@ async fn a_change_approved_after_the_folder_was_released_is_written_and_wakes_th
     driver.stop().unwrap();
 }
 
-// spec: task-flow/alondra-step/stored-stuck-tasks-go-on [unit]
+// spec: finished-checks/alondra-step/stored-stuck-tasks-go-on
 #[tokio::test(flavor = "multi_thread")]
 async fn specs_approved_and_never_written_are_written_and_told_once_when_alondra_starts() {
     let (slice, worktree, mut driver, card) = deciding_a_change();
@@ -290,7 +290,7 @@ async fn specs_approved_and_never_written_are_written_and_told_once_when_alondra
     driver.stop().unwrap();
 }
 
-// spec: task-close/idle-worktree-release/approved-specs-keep-folder [unit]
+// spec: task-close/idle-worktree-release/approved-specs-keep-folder
 #[tokio::test(flavor = "multi_thread")]
 async fn a_folder_approved_specs_are_about_to_be_written_in_is_not_released() {
     let (slice, worktree, mut driver, card) = deciding_a_change();

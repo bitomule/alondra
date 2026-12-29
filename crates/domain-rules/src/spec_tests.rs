@@ -43,7 +43,7 @@ pub(super) fn proposal(entries: &[(&str, Option<&str>)]) -> Command {
     let check = specs::check(&Mem::project(), &changes(entries), &specs::NoImages);
     Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::Light, files: files(entries), check, summary: Some(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds give back what is left")) }
 }
-fn plan_card() -> Command {
+pub(super) fn plan_card() -> Command {
     plan_card_of(1, 7)
 }
 fn plan_card_of(generation: u64, epoch: u64) -> Command {
@@ -52,7 +52,7 @@ fn plan_card_of(generation: u64, epoch: u64) -> Command {
     Command::RecordDecisionRequest { task_id: "t".into(), generation, epoch, hold: Hold::Plan, tool: Some("plan".into()), input: json!({}), mcp_server: None,
         prompt: DecisionPrompt::Card { body: body.into(), options: Hold::Plan.options_offering(false), card: card.into() } }
 }
-fn plan_id() -> InteractionId {
+pub(super) fn plan_id() -> InteractionId {
     decision_card_id(&"t".into(), 1, 7)
 }
 pub(super) fn answer(s: &mut DomainState, card: InteractionId, option: &str, words: Option<&str>) -> Result<CommandOutcome, DomainError> {
@@ -71,7 +71,7 @@ pub(super) fn begin(s: &mut DomainState, transition: &str) -> Result<CommandOutc
     let expected_selection = s.task_selection_stamp(&"t".into()).unwrap();
     exec(s, Actor::System, Command::BeginStageHandover { task_id: "t".into(), expected_selection, transition: transition.into(), pending: pending(), trial_arm: None })
 }
-fn written(s: &DomainState) -> Command {
+pub(super) fn written(s: &DomainState) -> Command {
     let due = specs_of(s).due();
     Command::RecordSpecsWritten { task_id: "t".into(), written: due.iter().map(|(path, text)| (path.clone(), specs::fingerprint(text.as_ref()))).collect() }
 }
@@ -264,7 +264,7 @@ pub(super) fn drafted_with(summary: Option<alondra_domain_model::spec_summary::S
     (s, card, zero)
 }
 
-// spec: task-flow/orphaned-spec-change/a-live-card-still-blocks [unit]
+// spec: spec-decisions/orphaned-spec-change/a-live-card-still-blocks
 #[test]
 fn the_implementer_asks_for_a_change_the_author_drafts_it_and_the_user_approves_it() {
     let (mut s, card, zero) = drafted();
@@ -292,7 +292,7 @@ fn the_implementer_asks_for_a_change_the_author_drafts_it_and_the_user_approves_
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow/orphaned-spec-change/asking-again-drops-the-orphan [unit]
+// spec: spec-decisions/orphaned-spec-change/asking-again-drops-the-orphan
 #[test]
 fn a_change_whose_card_closed_unanswered_never_blocks_the_task_and_can_be_asked_again() {
     let (mut s, card, _) = drafted();
@@ -332,7 +332,7 @@ fn drafting() -> DomainState {
     s
 }
 
-// spec: task-flow/undrafted-spec-change/approved-plan-drops-the-request [unit]
+// spec: spec-decisions/undrafted-spec-change/approved-plan-drops-the-request
 #[test]
 fn approving_a_new_plan_of_the_author_drops_the_change_it_did_not_draft() {
     let mut s = drafting();
@@ -349,13 +349,13 @@ fn approving_a_new_plan_of_the_author_drops_the_change_it_did_not_draft() {
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow/undrafted-spec-change/stuck-request-freed-after-update [unit]
+// spec: spec-decisions/undrafted-spec-change/stuck-request-freed-after-update
 #[test]
 fn a_change_an_older_release_left_without_an_author_is_dropped_by_the_next_command() {
     let mut s = implementing();
     s.tasks.get_mut(&TaskId::from("t")).unwrap().specs.amended(alondra_domain_model::specs::SpecAmendment {
         id: "a1".into(), reason: "Mark every screen".into(), state: AmendmentState::Requested, files: SpecFiles::new(),
-        before: BTreeMap::new(), check: None, card: None, words: None, summary: None });
+        before: BTreeMap::new(), check: None, card: None, words: None, summary: None, by_user: None });
     assert!(delivery_held(&s), "stored stuck: the delivery is held");
     any_command(&mut s);
     let a1 = specs_of(&s).amendment("a1").cloned().unwrap();
@@ -368,7 +368,7 @@ fn a_change_an_older_release_left_without_an_author_is_dropped_by_the_next_comma
     assert_aggregate_rules(&s);
 }
 
-// spec: task-flow/undrafted-spec-change/request-with-its-author-waits [unit]
+// spec: spec-decisions/undrafted-spec-change/request-with-its-author-waits
 #[test]
 fn a_change_whose_author_is_owed_or_at_work_keeps_holding_the_delivery() {
     let mut s = implementing();
@@ -383,7 +383,7 @@ fn a_change_whose_author_is_owed_or_at_work_keeps_holding_the_delivery() {
     assert!(delivery_held(&s));
 }
 
-// spec: task-flow/undrafted-spec-change/own-request-without-stages-waits [unit]
+// spec: spec-decisions/undrafted-spec-change/own-request-without-stages-waits
 #[test]
 fn the_agent_of_a_task_without_stages_keeps_its_own_change_to_draft() {
     let mut s = running(false);
@@ -471,7 +471,7 @@ fn the_author_may_find_no_change_is_needed_and_the_implementer_carries_on() {
     assert!(s.interactions.keys().all(|id| !id.0.starts_with(crate::spec_card::AMENDMENT_PREFIX)), "no card: nothing changes");
 }
 
-// spec: spec-summaries/summary/no-specs-need-none [unit]
+// spec: spec-summaries/summary/no-specs-need-none
 #[test]
 fn a_plan_with_no_new_specs_needs_no_summary() {
     let mut s = running(true);
@@ -479,7 +479,7 @@ fn a_plan_with_no_new_specs_needs_no_summary() {
     assert_eq!(specs_of(&s).draft.as_ref().map(|draft| (draft.level, draft.summary.is_none())), Some((SpecLevel::None, true)));
 }
 
-// spec: spec-summaries/summary/plan-keeps-it [unit]
+// spec: spec-summaries/summary/plan-keeps-it
 #[test]
 fn the_summary_stays_with_the_specs_the_user_edits_on_the_card() {
     let mut s = running(true);
@@ -494,7 +494,7 @@ fn the_summary_stays_with_the_specs_the_user_edits_on_the_card() {
     assert_eq!(revised.summary, draft.summary);
 }
 
-// spec: task-flow/specs-from-the-worktree/text-and-source [unit]
+// spec: spec-proposals/specs-from-the-worktree/text-and-source
 #[test]
 fn a_file_with_both_a_text_and_a_source_is_refused() {
     let mut s = running(true);
@@ -506,7 +506,7 @@ fn a_file_with_both_a_text_and_a_source_is_refused() {
     assert_eq!((refused.code.as_str(), refused.subject.as_deref()), ("invalid_input", Some("files[0].source")), "{}", refused.message);
 }
 
-// spec: task-flow/specs-from-the-worktree/how-many [unit]
+// spec: spec-proposals/specs-from-the-worktree/how-many
 #[test]
 fn a_change_holds_up_to_256_files_and_2_mb_of_text() {
     let of = |count: usize, total: usize| {

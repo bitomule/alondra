@@ -7,7 +7,7 @@ import XCTest
 /// Once the connection is back, what the Mac has is asked for at once and said to be current only
 /// after every open view was brought up to date.
 final class FeedCatchUpTests: XCTestCase {
-    // spec: phone-connection/saved-data/mark-goes-when-current [unit]
+    // spec: phone-connection/saved-data/mark-goes-when-current
     func testTheFirstQuestionAfterConnectingIsAnsweredAtOnceAndCurrentComesAfterTheQueue() async throws {
         let mac = ChangingMac()
         let session = FeedSession(transport: mac, client: .ios, lang: "en", restartCoalescing: .zero,
@@ -32,7 +32,7 @@ final class FeedCatchUpTests: XCTestCase {
         await session.stop()
     }
 
-    // spec: phone-connection/saved-data/mark-goes-with-nothing-new [unit]
+    // spec: phone-connection/saved-data/mark-goes-with-nothing-new
     func testWithNothingNewTheFirstAnswerSaysItIsCurrent() async throws {
         let mac = ChangingMac()
         let session = FeedSession(transport: mac, client: .ios, lang: "en", restartCoalescing: .zero)

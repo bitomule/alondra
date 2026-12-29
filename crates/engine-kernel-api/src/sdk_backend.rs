@@ -359,7 +359,7 @@ mod tests {
         hosts
     }
 
-    // spec: program-updates/codex-versions/from-the-minimum-on [unit]
+    // spec: program-updates/codex-versions/from-the-minimum-on
     #[test]
     fn a_codex_task_starts_only_from_the_minimum_release_on() {
         for (version, starts) in [("0.162.0", false), ("0.163.0-alpha.11", false), ("0.163.0", true), ("0.180.0", true), ("0.181.0-alpha.18", true), ("1.0.0", true)] {
@@ -376,7 +376,7 @@ mod tests {
         }
     }
 
-    // spec: program-updates/installing/nothing-else-starts-it [unit]
+    // spec: program-updates/installing/nothing-else-starts-it
     #[test]
     fn a_program_being_replaced_starts_no_host() {
         use alondra_core::program_updates::{Program, Record};

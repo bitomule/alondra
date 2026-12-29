@@ -106,7 +106,7 @@ fn file(s: &DomainState, task: &str, path: &str) -> String {
     }
 }
 
-// spec: stage-handover/packet/plan-by-path [unit]
+// spec: stage-handover/packet/plan-by-path
 #[test]
 fn the_approved_plan_goes_to_a_file_the_packet_names() {
     let mut s = authoring("t-refund", "Let customers get part of an order refunded");
@@ -117,7 +117,7 @@ fn the_approved_plan_goes_to_a_file_the_packet_names() {
     assert!(!packet.contains("- [ ] Refund any amount up to what is left (billing.partial/part)"), "{packet}");
 }
 
-// spec: stage-handover/packet/phase-points-stay-inline [unit]
+// spec: stage-handover/packet/phase-points-stay-inline
 #[test]
 fn the_points_of_a_plan_in_phases_that_belong_to_the_task_stay_in_the_packet() {
     let mut s = authoring("t-phase", "Refunds in phases");
@@ -129,7 +129,7 @@ fn the_points_of_a_plan_in_phases_that_belong_to_the_task_stay_in_the_packet() {
     assert_eq!(file(&s, "t-phase", PLAN_FILE), plan, "the file holds the whole plan");
 }
 
-// spec: stage-handover/packet/record-by-path [unit]
+// spec: stage-handover/packet/record-by-path
 #[test]
 fn the_tasks_record_goes_to_a_file_the_packet_names_without_the_conversation() {
     let mut s = authoring("t-refund", "Let customers get part of an order refunded");
@@ -150,7 +150,7 @@ fn the_tasks_record_goes_to_a_file_the_packet_names_without_the_conversation() {
     }
 }
 
-// spec: stage-handover/packet/specs-by-path [unit]
+// spec: stage-handover/packet/specs-by-path
 #[test]
 fn approved_specs_written_into_the_worktree_go_by_their_paths() {
     let mut s = authoring("t-refund", "Let customers get part of an order refunded");
@@ -165,7 +165,7 @@ fn approved_specs_written_into_the_worktree_go_by_their_paths() {
     assert!(stage_files(&s, &s.tasks[&task_id("t-refund")], ExecutionRole::Implementer).unwrap().iter().all(|file| !file.path.starts_with("specs/")), "specs in the worktree are not copied");
 }
 
-// spec: stage-handover/packet/uncommitted-specs-in-task-folder [unit]
+// spec: stage-handover/packet/uncommitted-specs-in-task-folder
 #[test]
 fn specs_a_project_keeps_out_of_the_repository_go_to_the_tasks_folder() {
     let mut s = authoring("t-refund", "Let customers get part of an order refunded");
@@ -199,7 +199,7 @@ fn change(s: &mut DomainState, generation: u64, id: &str, reason: &str, text: &s
     generation + 2
 }
 
-// spec: stage-handover/packet/every-change-of-specs [unit]
+// spec: stage-handover/packet/every-change-of-specs
 #[test]
 fn the_packet_says_where_every_change_of_the_specs_stands() {
     let mut s = authoring("t-refund", "Let customers get part of an order refunded");
@@ -225,7 +225,7 @@ fn the_packet_says_where_every_change_of_the_specs_stands() {
     }
 }
 
-// spec: stage-handover/packet/failed-validations-whole [unit]
+// spec: stage-handover/packet/failed-validations-whole
 #[test]
 fn every_failed_validation_reaches_the_implementer_whole() {
     let mut s = authoring("t-refund", "Let customers get part of an order refunded");
@@ -260,7 +260,7 @@ fn every_failed_validation_reaches_the_implementer_whole() {
     }
 }
 
-// spec: task-flow/finished-checks/sent-back-carries-the-failure [unit]
+// spec: finished-checks/finished-checks/sent-back-carries-the-failure
 #[test]
 fn work_sent_back_carries_the_findings_and_the_failed_checks_of_its_commit() {
     let mut s = authoring("t-refund", "Let customers get part of an order refunded");
@@ -286,7 +286,7 @@ fn work_sent_back_carries_the_findings_and_the_failed_checks_of_its_commit() {
     }
 }
 
-// spec: task-flow/alondra-step/step-without-owner-wakes [unit]
+// spec: finished-checks/alondra-step/step-without-owner-wakes
 #[test]
 fn a_packet_says_why_the_approved_specs_are_not_in_the_worktree() {
     let mut s = authoring("t-refund", "Let customers get part of an order refunded");
@@ -298,7 +298,7 @@ fn a_packet_says_why_the_approved_specs_are_not_in_the_worktree() {
     assert!(packet.contains(&format!("could not write these approved spec files into the worktree yet: {PARTIAL_PATH} (No space left on device)")), "{packet}");
 }
 
-// spec: stage-handover/packet/blocked-findings-whole [unit]
+// spec: stage-handover/packet/blocked-findings-whole
 #[test]
 fn an_implementer_gets_why_a_validator_could_not_deliver_validated_work() {
     let mut s = authoring("t-refund", "Let customers get part of an order refunded");
@@ -354,7 +354,7 @@ fn lacking_after_the_merge(unmet: bool) -> DomainState {
     s
 }
 
-// spec: task-flow/merged-delivery/what-merged-work-lacks-goes-to-an-implementer-without-a-card [unit]
+// spec: merged-delivery/merged-delivery/what-merged-work-lacks-goes-to-an-implementer-without-a-card
 #[test]
 fn an_implementer_of_merged_work_gets_the_findings_and_is_asked_for_a_new_pull_request() {
     let packet = packet(&lacking_after_the_merge(false), "t-refund", ExecutionRole::Implementer);
@@ -364,7 +364,7 @@ fn an_implementer_of_merged_work_gets_the_findings_and_is_asked_for_a_new_pull_r
     assert!(!packet.contains("Resolve what blocks the delivery"), "nothing of it is left to deliver: {packet}");
 }
 
-// spec: task-flow/merged-delivery/a-check-that-fails-after-the-merge-is-recorded-and-goes-with-the-findings [unit]
+// spec: merged-delivery/merged-delivery/a-check-that-fails-after-the-merge-is-recorded-and-goes-with-the-findings
 #[test]
 fn an_implementer_of_merged_work_is_told_the_check_that_failed_after_the_merge() {
     let packet = packet(&lacking_after_the_merge(true), "t-refund", ExecutionRole::Implementer);
@@ -395,7 +395,7 @@ fn failed_rounds(rounds: u32) -> DomainState {
     s
 }
 
-// spec: stage-handover/repeated-failure/second-failure-named [unit]
+// spec: stage-handover/repeated-failure/second-failure-named
 #[test]
 fn a_scenario_unmet_in_two_rounds_is_named_with_the_way_out() {
     let twice = packet(&failed_rounds(2), "t-refund", ExecutionRole::Implementer);
@@ -406,7 +406,7 @@ fn a_scenario_unmet_in_two_rounds_is_named_with_the_way_out() {
     assert!(!once.contains("failed in rounds"), "one failed round names no repeated failure: {once}");
 }
 
-// spec: stage-handover/repeated-failure/rule-clash-says-ask [unit]
+// spec: stage-handover/repeated-failure/rule-clash-says-ask
 #[test]
 fn every_packet_of_work_sent_back_says_what_to_do_when_a_scenario_clashes_with_a_rule() {
     let packet = packet(&failed_rounds(1), "t-refund", ExecutionRole::Implementer);
@@ -416,7 +416,7 @@ fn every_packet_of_work_sent_back_says_what_to_do_when_a_scenario_clashes_with_a
     assert!(packet.contains("A scenario a validator finds unmet in two rounds is the same case: ready_for_validation is then refused with repeated_failure"), "{packet}");
 }
 
-// spec: stage-handover/repeated-failure/suites-before-asking [unit]
+// spec: stage-handover/repeated-failure/suites-before-asking
 #[test]
 fn the_packet_says_to_pass_the_suites_before_asking_for_validation() {
     let packet = packet(&failed_rounds(1), "t-refund", ExecutionRole::Implementer);
@@ -437,7 +437,7 @@ fn in_a_project_probata_reads_the_packets_commit_nothing_of_the_ledger() {
 
     assert!(implementer.contains("call spec_run without a component on the final commit you hand over") && implementer.contains("there is nothing to commit"), "{implementer}");
     assert!(!implementer.contains("commit the ledger entries"), "{implementer}");
-    let person = ValidationItem { subject: "billing/refund-screen [look]".into(), kind: ValidationKind::Person, inputs: "sha256:look".into() };
+    let person = ValidationItem { subject: "billing/refund-screen [capture]".into(), kind: ValidationKind::Person, inputs: "sha256:look".into() };
     let agent = assigned(&s, "t-refund");
     must(&mut s, agent, Command::ReadyForValidation { pull_request: None, task_id: "t-refund".into(), head: HEAD.into(), items: vec![person], scope: vec![], unpassed: vec![] });
     let validator = packet(&s, "t-refund", ExecutionRole::Validator);
@@ -532,7 +532,7 @@ fn implementing() -> DomainState {
     s
 }
 
-// spec: stage-handover/validator/only-the-commit-and-the-specs [unit]
+// spec: stage-handover/validator/only-the-commit-and-the-specs
 #[test]
 fn a_validator_gets_the_commit_the_approved_specs_and_how_to_validate() {
     let mut s = authoring("t-refund", "Let customers get part of an order refunded");
@@ -598,7 +598,7 @@ fn a_validator_starts_though_alondra_lost_a_source_of_the_tasks_record() {
     assert!(stage_packet(&s, task, ExecutionRole::Validator, WORKTREE, None, FOLDER).is_ok());
 }
 
-// spec: stage-handover/validator/same-size-every-round [unit]
+// spec: stage-handover/validator/same-size-every-round
 #[test]
 fn what_a_validator_starts_from_does_not_grow_with_the_rounds() {
     let commit = |round: u32| format!("{round:040}");
@@ -625,7 +625,7 @@ fn what_a_validator_starts_from_does_not_grow_with_the_rounds() {
     assert_eq!(as_first, packets[0]);
 }
 
-// spec: stage-handover/validator/earlier-reasons-left-out [unit]
+// spec: stage-handover/validator/earlier-reasons-left-out
 #[test]
 fn a_validator_that_takes_over_a_round_gets_how_many_checks_are_left_and_not_why() {
     let mut s = implementing();
@@ -645,12 +645,12 @@ fn a_validator_that_takes_over_a_round_gets_how_many_checks_are_left_and_not_why
     assert!(packet.len() < 30_000, "{} bytes", packet.len());
 }
 
-// spec: stage-handover/validator/long-list-by-count [unit]
+// spec: stage-handover/validator/long-list-by-count
 #[test]
 fn a_long_list_of_checks_is_named_up_to_100_with_the_judgments_first() {
     let mut s = implementing();
     let mut items: Vec<ValidationItem> = (0..4_996).map(|at| listed(format!("billing/rule-{at} [unit]"), ValidationKind::Suite)).collect();
-    items.extend((0..4).map(|at| listed(format!("billing/screen-{at} [look]"), ValidationKind::Judged)));
+    items.extend((0..4).map(|at| listed(format!("billing/screen-{at} [capture]"), ValidationKind::Judged)));
     validating(&mut s, HEAD, items, 3);
 
     let packet = packet(&s, "t-refund", ExecutionRole::Validator);
@@ -661,7 +661,7 @@ fn a_long_list_of_checks_is_named_up_to_100_with_the_judgments_first() {
     assert!(packet.contains("4900 more are not validated: spec_validate lists them"), "{packet}");
 }
 
-// spec: stage-handover/packet/shared-explanation-once [unit]
+// spec: stage-handover/packet/shared-explanation-once
 #[test]
 fn an_explanation_several_checks_share_is_said_once_to_the_implementer() {
     let mut s = implementing();
@@ -688,7 +688,7 @@ const OWNED: [(&str, &str); 2] = [
     ("crates/store/src/context_handoff.rs", include_str!("../../store/src/context_handoff.rs")),
 ];
 
-// spec: stage-handover/boundary/reaches-nothing-outside [unit]
+// spec: stage-handover/boundary/reaches-nothing-outside
 #[test]
 fn the_packet_and_its_budget_never_reach_the_disk_the_network_a_program_or_a_thread() {
     for (path, source) in OWNED {

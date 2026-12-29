@@ -43,10 +43,10 @@
             "tone": "warning"
           },
           "icon": "warning",
-          "id": "decision-t1-1-6",
+          "id": "decision-t1-1-10",
           "kind": "authorize",
           "link": {
-            "key": "card:decision-t1-1-6",
+            "key": "card:decision-t1-1-10",
             "kind": "view"
           },
           "meta": "Remove the old secrets",
@@ -80,7 +80,7 @@
               "attachments": false,
               "description": "Se ejecuta esta vez; la próxima vuelve a preguntar",
               "enabled": true,
-              "id": "ans:decision-t1-1-6@<revision>",
+              "id": "ans:decision-t1-1-10@<revision>",
               "input": {
                 "kind": "none"
               },
@@ -97,7 +97,7 @@
               "attachments": false,
               "description": "Este comando, lanzado desde el worktree de la tarea, no vuelve a preguntar hasta que cierre la tarea. Otro comando, ruta o rama vuelve a preguntar.",
               "enabled": true,
-              "id": "ans:decision-t1-1-6@<revision>",
+              "id": "ans:decision-t1-1-10@<revision>",
               "input": {
                 "kind": "none"
               },
@@ -114,7 +114,7 @@
               "attachments": false,
               "description": "No se ejecuta; el nodo busca otra forma",
               "enabled": true,
-              "id": "ans:decision-t1-1-6@<revision>",
+              "id": "ans:decision-t1-1-10@<revision>",
               "input": {
                 "kind": "none"
               },
@@ -160,10 +160,10 @@
             "tone": "warning"
           },
           "icon": "warning",
-          "id": "decision-t1-1-6",
+          "id": "decision-t1-1-10",
           "kind": "authorize",
           "link": {
-            "key": "card:decision-t1-1-6",
+            "key": "card:decision-t1-1-10",
             "kind": "view"
           },
           "meta": "Remove the old secrets",
@@ -171,7 +171,7 @@
           "reply": {
             "attachments": true,
             "enabled": true,
-            "id": "reply:decision-t1-1-6@<revision>",
+            "id": "reply:decision-t1-1-10@<revision>",
             "input": {
               "kind": "text",
               "multiline": true,
@@ -211,6 +211,7 @@
       "model_selection",
       "probata_map",
       "provider_accounts",
+      "spec_editor",
       "spec_fields",
       "spec_map"
     ],

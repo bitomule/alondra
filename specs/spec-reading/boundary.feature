@@ -1,6 +1,6 @@
 @spec:spec-reading.boundary
 @decision:spec-engine/component-boundaries
-@decision:spec-engine/every-changed-file-has-a-spec
+@decision:spec-engine/every-changed-file-has-a-spec @bazel
 Feature: What the service's reading of specs may reach
   The service reads a task's commits with git for the spec engine and hands
   it their files and their hashes. In a project Probata reads, it asks the spec
@@ -10,7 +10,7 @@ Feature: What the service's reading of specs may reach
   the core and the foundation. The parts that read specs through it, such as the
   update of a branch, use its code, and it never uses theirs.
 
-  @id:uses-no-code-of-the-parts-that-read-through-it @unit
+  @id:uses-no-code-of-the-parts-that-read-through-it
   Scenario: Reading specs uses no code of the parts that read through it
     Given the source files the component "spec-reading" owns, without their tests
     When the code of Alondra they use is listed

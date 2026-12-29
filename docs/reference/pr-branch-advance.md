@@ -1,7 +1,7 @@
 # A pull request whose branch moved
 
 ## A pull request whose branch moved
-<!-- section: task-flow.pr-branch-advance-overview explains: task-flow.pr-branch-advance -->
+<!-- section: pr-records.pr-branch-advance-overview explains: pr-records.pr-branch-advance -->
 
 The record of a pull request keeps the branch it comes from. Alondra learns it from the first good
 read of the pull request and keeps it; a branch the node passes when it registers the pull request

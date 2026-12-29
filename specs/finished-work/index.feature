@@ -1,6 +1,5 @@
-@unit
 @spec:finished-work.index
-@decision:the-index-of-finished-work-can-be-thrown-away
+@decision:the-index-of-finished-work-can-be-thrown-away @bazel
 Feature: The index of finished work is a file that can be thrown away
   The search keeps an index in a file of its own in Alondra's home. Everything in it comes from
   what Alondra already keeps, so losing it loses nothing. It is brought up to date by the search

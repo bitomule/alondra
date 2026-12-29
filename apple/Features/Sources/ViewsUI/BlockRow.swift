@@ -31,7 +31,7 @@ struct BlockRow: View {
         VStack(alignment: .leading, spacing: 10) {
             MarkdownBlockView(block: block)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if let comment {
+            if let comment, !block.continues {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "text.bubble.fill")
                         .foregroundStyle(tint)
@@ -46,7 +46,8 @@ struct BlockRow: View {
             }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.top, block.piece == 0 ? 8 : 0)
+        .padding(.bottom, block.continues ? 0 : 8)
         .background {
             if comment != nil {
                 HStack(spacing: 0) {

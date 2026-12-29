@@ -152,7 +152,7 @@ fn content_headings(view: &impl serde::Serialize) -> Vec<String> {
         .collect()
 }
 
-// spec: session-recovery/refused-launch/refused-new-session-card [unit]
+// spec: session-recovery/refused-launch/refused-new-session-card
 #[test]
 fn a_new_session_whose_host_launch_is_refused_too_says_so_and_offers_another_account_or_to_cancel_in_each_language() {
     let (state, id) = refused_anew(vec![antigravity("default", "Work", AccountState::SignedIn), antigravity("personal", "Personal", AccountState::SignedIn)]);
@@ -175,7 +175,7 @@ fn a_new_session_whose_host_launch_is_refused_too_says_so_and_offers_another_acc
     }
 }
 
-// spec: session-recovery/refused-launch/refused-card-without-other-account [unit]
+// spec: session-recovery/refused-launch/refused-card-without-other-account
 #[test]
 fn without_another_signed_in_account_of_its_provider_the_card_of_a_refused_launch_offers_only_to_cancel_and_says_how_to_get_one() {
     let (state, id) = refused_anew(vec![antigravity("default", "Work", AccountState::SignedIn), antigravity("personal", "Personal", AccountState::SignedOut), account("claude", "Claude", AccountState::SignedIn)]);
@@ -187,8 +187,8 @@ fn without_another_signed_in_account_of_its_provider_the_card_of_a_refused_launc
     assert!(card_of(&english).why.as_deref().unwrap().ends_with("Sign in to another Antigravity account to be able to move it to it."), "{:?}", card_of(&english).why);
 }
 
-// spec: session-recovery/refused-launch/refused-launch-goes-anew [unit]
-// spec: session-recovery/refused-launch/empty-startup-data-is-refused-too [unit]
+// spec: session-recovery/refused-launch/refused-launch-goes-anew
+// spec: session-recovery/refused-launch/empty-startup-data-is-refused-too
 #[test]
 fn a_task_that_went_on_in_a_new_session_after_a_refused_launch_says_why_in_each_language() {
     for cause in [RefusedLaunchCause::StartupDataTooLarge, RefusedLaunchCause::StartupDataEmpty] {
@@ -203,9 +203,9 @@ fn a_task_that_went_on_in_a_new_session_after_a_refused_launch_says_why_in_each_
     }
 }
 
-// spec: session-recovery/launch-check/folder-missing-recreated-from-branch [unit]
-// spec: session-recovery/launch-check/folder-missing-no-branch-uses-base [unit]
-// spec: session-recovery/never-starts/resumed-never-starts-goes-anew [unit]
+// spec: session-recovery/launch-check/folder-missing-recreated-from-branch
+// spec: session-recovery/launch-check/folder-missing-no-branch-uses-base
+// spec: session-recovery/never-starts/resumed-never-starts-goes-anew
 #[test]
 fn a_task_that_went_on_in_a_new_session_says_why_in_each_language_for_every_new_cause() {
     for (cause, english, spanish) in [
@@ -242,8 +242,8 @@ fn the_terminal_cards_of_a_task_that_cannot_start_match_their_goldens() {
     }
 }
 
-// spec: session-recovery/never-starts/new-session-never-starts-cannot-start [unit]
-// spec: session-recovery/bounded-recovery/new-sessions-are-bounded [unit]
+// spec: session-recovery/never-starts/new-session-never-starts-cannot-start
+// spec: session-recovery/bounded-recovery/new-sessions-are-bounded
 #[test]
 fn a_task_that_cannot_start_says_so_in_each_language_and_puts_nothing_in_the_inbox() {
     let mut state = presented_pr();

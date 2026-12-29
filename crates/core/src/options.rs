@@ -1038,7 +1038,7 @@ on = "Run /review-loop before the merge."
         }
     }
 
-    // spec: node-calls/agent-texts/auto-effort-follows-the-skill [unit]
+    // spec: node-calls/agent-texts/auto-effort-follows-the-skill
     #[test]
     fn with_effort_auto_the_note_leaves_the_model_to_the_orchestrators_skill() {
         let note = OptionsFile::default().resolve(None, &BTreeMap::new()).unwrap().effort_note("Alice");
@@ -1179,7 +1179,7 @@ mod node_limit_tests {
         assert!(with_node_limit("[defaults\n", NodeLimit::Fixed(2)).is_err());
     }
 
-    // spec: antigravity/models/request-offers-antigravity-accounts [unit]
+    // spec: antigravity-sessions/models/request-offers-antigravity-accounts
     #[test]
     fn a_request_is_offered_the_antigravity_accounts_beside_the_claude_ones() {
         use crate::accounts::{AccountChange, Provider};

@@ -19,8 +19,8 @@ impl Host for Fake {
     fn processes(&self) -> Option<Vec<Process>> {
         self.processes.clone()
     }
-    fn running(&self, _: u32) -> bool {
-        false
+    fn born(&self, _: u32) -> Option<u64> {
+        None
     }
     fn claude_settings(&self) -> Option<String> {
         self.settings.map(str::to_owned)

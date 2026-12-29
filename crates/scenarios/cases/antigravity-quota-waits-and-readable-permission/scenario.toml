@@ -1,5 +1,5 @@
-# spec: antigravity/quota/used-up-quota-holds-the-task-and-the-account [unit]
-# spec: antigravity/sandbox/leaving-the-sandbox-asks-the-user [unit]
+# spec: antigravity-usage/quota/used-up-quota-holds-the-task-and-the-account
+# spec: antigravity-sandbox/sandbox/leaving-the-sandbox-asks-the-user
 name = "an antigravity command that leaves agy's sandbox reaches the user as a readable card and goes on once allowed; a turn the quota cut holds the task until the reset, and then it goes on by itself"
 max_virtual = "2h"
 

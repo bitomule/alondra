@@ -1,4 +1,4 @@
-// implements: task-flow
+// implements: task-ownership
 //! A permission prompt, plan waiting for approval, AskUserQuestion or MCP elicitation of a node
 //! becomes a held card the user answers from any device. The SDK host persists each as a decision
 //! (`sdk_decision`), and the card it becomes is the one `hold_card` makes.
@@ -356,7 +356,7 @@ mod antigravity_card_tests {
             "tool": "write_file", "cwd": worktree, "input": {"file_path": path, "content": "*", "options": options, "toolCall": tool_call}})
     }
 
-    // spec: antigravity/permissions/recorded-edit-request-reads-as-a-file [unit]
+    // spec: antigravity-permissions/permissions/recorded-edit-request-reads-as-a-file
     #[test]
     fn the_edit_a_real_agy_asked_for_reads_as_its_file_and_content() {
         let dir = Directory::new();
@@ -369,8 +369,8 @@ mod antigravity_card_tests {
         assert_eq!(options, [Hold::ALLOW, Hold::DENY]);
     }
 
-    // spec: antigravity/sandbox/leaving-the-sandbox-asks-the-user [unit]
-    // spec: antigravity/sandbox/card-offers-what-alondra-can-keep [unit]
+    // spec: antigravity-sandbox/sandbox/leaving-the-sandbox-asks-the-user
+    // spec: antigravity-sandbox/sandbox/card-offers-what-alondra-can-keep
     #[test]
     fn a_command_that_leaves_the_sandbox_offers_allowing_it_in_the_task_and_never_always() {
         let dir = Directory::new();

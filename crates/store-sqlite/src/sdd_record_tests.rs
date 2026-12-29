@@ -76,7 +76,7 @@ impl Db {
     }
 }
 
-// spec: sdd-record/task-record/spec-level [unit]
+// spec: sdd-record/task-record/spec-level
 #[test]
 fn the_record_says_the_specs_a_task_ended_with() {
     let db = Db::new();
@@ -92,7 +92,7 @@ fn the_record_says_the_specs_a_task_ended_with() {
     }
 }
 
-// spec: sdd-record/task-record/times [unit]
+// spec: sdd-record/task-record/times
 #[test]
 fn the_record_keeps_the_times_to_the_first_delivery_and_to_the_end() {
     let db = Db::new();
@@ -106,7 +106,7 @@ fn the_record_keeps_the_times_to_the_first_delivery_and_to_the_end() {
     assert_eq!((record.minutes_to_delivery, record.minutes_to_done), (Some(150), 195));
 }
 
-// spec: sdd-record/task-record/never-delivered [unit]
+// spec: sdd-record/task-record/never-delivered
 #[test]
 fn a_task_cancelled_before_any_delivery_has_no_delivery_time() {
     let db = Db::new();
@@ -121,7 +121,7 @@ fn round(number: u32, state: &str, items: &[&str]) -> serde_json::Value {
     json!({"number": number, "head": "h", "implemented": "h", "items": items, "state": state})
 }
 
-// spec: sdd-record/task-record/validation-and-caught [unit]
+// spec: sdd-record/task-record/validation-and-caught
 #[test]
 fn the_record_counts_validation_rounds_and_what_they_caught_before_the_first_delivery() {
     let db = Db::new();
@@ -132,7 +132,7 @@ fn the_record_counts_validation_rounds_and_what_they_caught_before_the_first_del
     assert_eq!((record.validation_rounds, record.unmet_before_delivery), (3, 2));
 }
 
-// spec: sdd-record/task-record/amendments-and-rejections [unit]
+// spec: sdd-record/task-record/amendments-and-rejections
 #[test]
 fn the_record_counts_spec_changes_and_sent_back_deliveries() {
     let db = Db::new();
@@ -144,7 +144,7 @@ fn the_record_counts_spec_changes_and_sent_back_deliveries() {
     assert_eq!((record.amendments_requested, record.amendments_approved, record.delivery_rejections, record.reviewer_changes), (2, 1, 1, 1));
 }
 
-// spec: sdd-record/task-record/reopened-updates [unit]
+// spec: sdd-record/task-record/reopened-updates
 #[test]
 fn a_task_reopened_after_it_ended_gets_its_record_updated_when_it_ends_again() {
     let db = Db::new();
@@ -157,7 +157,7 @@ fn a_task_reopened_after_it_ended_gets_its_record_updated_when_it_ends_again() {
     assert_eq!(read_all(&db.0).unwrap().len(), 1);
 }
 
-// spec: sdd-record/task-record/written-once [unit]
+// spec: sdd-record/task-record/written-once
 #[test]
 fn writing_the_record_of_the_same_ending_twice_leaves_one_record() {
     let db = Db::new();
@@ -171,7 +171,7 @@ fn writing_the_record_of_the_same_ending_twice_leaves_one_record() {
     assert_eq!((read_all(&db.0).unwrap().len(), once), (1, twice));
 }
 
-// spec: sdd-record/task-record/kept-after-metrics-prune [unit]
+// spec: sdd-record/task-record/kept-after-metrics-prune
 #[test]
 fn the_record_outlives_the_pruning_of_the_other_metrics() {
     let db = Db::new();
@@ -201,7 +201,7 @@ fn the_record_outlives_the_pruning_of_the_other_metrics() {
     assert_eq!(read_all(&db.0).unwrap(), vec![before]);
 }
 
-// spec: sdd-record/task-record/backfill [unit]
+// spec: sdd-record/task-record/backfill
 #[test]
 fn tasks_that_ended_before_the_record_existed_get_one_from_what_is_still_stored() {
     let db = Db::new();
@@ -221,7 +221,7 @@ fn tasks_that_ended_before_the_record_existed_get_one_from_what_is_still_stored(
     assert_eq!(old.stages[0].cost_micros, None);
 }
 
-// spec: sdd-record/stage-costs/one-entry-per-role [unit]
+// spec: sdd-record/stage-costs/one-entry-per-role
 #[test]
 fn a_task_in_stages_has_one_entry_per_role() {
     let db = Db::new();
@@ -239,7 +239,7 @@ fn a_task_in_stages_has_one_entry_per_role() {
     assert_eq!(record.cost_micros, Some(record.stages.iter().filter_map(|stage| stage.cost_micros).sum()));
 }
 
-// spec: sdd-record/stage-costs/single-role [unit]
+// spec: sdd-record/stage-costs/single-role
 #[test]
 fn a_task_without_stages_has_one_entry() {
     let db = Db::new();
@@ -250,7 +250,7 @@ fn a_task_without_stages_has_one_entry() {
     assert_eq!((record.stages[0].role.as_str(), record.stages[0].model.as_deref()), ("single", Some("opus")));
 }
 
-// spec: sdd-record/stage-costs/same-model-stays-apart [unit]
+// spec: sdd-record/stage-costs/same-model-stays-apart
 #[test]
 fn two_roles_on_the_same_model_keep_their_own_figures() {
     let db = Db::new();
@@ -262,7 +262,7 @@ fn two_roles_on_the_same_model_keep_their_own_figures() {
     assert_eq!((record.stages[0].cost_micros, record.stages[1].cost_micros), (Some(2_000_000), Some(400_000)));
 }
 
-// spec: sdd-record/stage-costs/mixed-models-in-a-role [unit]
+// spec: sdd-record/stage-costs/mixed-models-in-a-role
 #[test]
 fn a_role_that_ran_on_two_models_says_so() {
     let db = Db::new();
@@ -278,7 +278,7 @@ fn a_role_that_ran_on_two_models_says_so() {
     ]);
 }
 
-// spec: sdd-record/stage-costs/tokens [unit]
+// spec: sdd-record/stage-costs/tokens
 #[test]
 fn each_entry_keeps_the_four_kinds_of_tokens() {
     let db = Db::new();
@@ -337,8 +337,8 @@ fn a_task_reopened_after_some_of_its_usage_was_pruned_does_not_keep_a_partial_co
     assert_eq!((record.cost_micros, record.stages[0].cost_micros), (None, None));
 }
 
-// spec: sdd-record/implementer-trial/alternates [unit]
-// spec: sdd-record/implementer-trial/returns-keep-the-model [unit]
+// spec: sdd-record/implementer-trial/alternates
+// spec: sdd-record/implementer-trial/returns-keep-the-model
 #[test]
 fn the_record_names_the_model_of_the_trial_arm_the_task_took() {
     let db = Db::new();
@@ -356,7 +356,7 @@ fn the_record_names_the_model_of_the_trial_arm_the_task_took() {
     assert_eq!(db.record("out").trial_arm, None);
 }
 
-// spec: sdd-record/implementer-trial/kept-across-restarts [unit]
+// spec: sdd-record/implementer-trial/kept-across-restarts
 #[test]
 fn the_trial_and_its_count_survive_a_restart() {
     use crate::testing::{Fixture, execute};

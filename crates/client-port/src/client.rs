@@ -100,7 +100,7 @@ pub struct ViewsFeed {
 
 /// What a terminal announces to a daemon: the capabilities it draws among those the daemon offers.
 pub fn announced_capabilities(service: Option<&alondra_view_model::Service>) -> alondra_view_model::ClientCapabilities {
-    let supported = service.map(|service| service.capabilities.iter().filter(|cap| matches!(cap.as_str(), "provider_accounts" | "model_selection" | "account_presentation" | "spec_fields" | "probata_map")).cloned().collect::<Vec<_>>().join(",")).unwrap_or_default();
+    let supported = service.map(|service| service.capabilities.iter().filter(|cap| matches!(cap.as_str(), "provider_accounts" | "model_selection" | "account_presentation" | "spec_fields" | "probata_map" | "spec_editor")).cloned().collect::<Vec<_>>().join(",")).unwrap_or_default();
     alondra_view_model::ClientCapabilities::parse(&supported).unwrap_or_default()
 }
 

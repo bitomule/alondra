@@ -1,4 +1,5 @@
-// implements: antigravity
+// implements: fake-hosts/contract
+// implements: antigravity-host
 // implements: antigravity/boundary/reaches-google-only-through-agy
 import { antigravityChange, askNotice, installAntigravityHook } from './edit-notice.js';
 import { createHash } from 'node:crypto';
@@ -7,6 +8,8 @@ import { closeSync, constants, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdte
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import type { Bootstrap } from './bootstrap.js';
+import { PersistentHost } from './persistent-core.js';
 import { antigravityRefusal } from './antigravity-veto.js';
 import { framingProblem, jsonEvidence, MAX_DECISION_BYTES, type Decision, type DecisionKind } from './frame.js';
 import { InputNotOffered, type DecisionRequest, type HostConfiguration, type HostSession } from './host-session.js';
@@ -372,7 +375,19 @@ export function loggedRefusal(path: string | undefined): { resetsAt?: number | n
   } catch { return undefined; }
 }
 
+/** Ends the host's process group: agy, and whatever agy started that ignored its SIGTERM. */
+export const endHostGroup = (): void => { process.kill(0, 'SIGKILL'); };
+
 export type Launcher = { argvPrefix?: readonly string[] };
+
+/** The host of an Antigravity node: the persistent host over one agy session. */
+export function antigravityHost(config: Bootstrap, launcher: Launcher = {}, noticeHook?: readonly string[]): PersistentHost {
+  return new PersistentHost(config, (configuration) => new AntigravitySession({ ...configuration, noticeHook }, launcher), {
+    capabilities: ANTIGRAVITY_CAPABILITIES, endsWithSession: true,
+    // OwnedHost launches this process as its group leader; adoption preserves that group, agy's included.
+    endHostGroup,
+  });
+}
 
 /** One `agy acp` process for one node, in the host's own process group. Owns its stdio for its whole lifetime. */
 /** The Antigravity host hands the command of Alondra's notice hook, as argv, to the sessions of task workers. */

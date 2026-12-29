@@ -28,7 +28,7 @@ pub(super) fn state_with(problem: &StartProblem) -> DomainState {
     state
 }
 
-// spec: problem-cards/language/no-surface-keeps-english [unit]
+// spec: problem-cards/language/no-surface-keeps-english
 #[test]
 fn a_start_problem_reads_in_spanish_on_every_surface() {
     let mut failures = vec![];
@@ -59,7 +59,7 @@ fn a_start_problem_reads_in_spanish_on_every_surface() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-// spec: problem-cards/language/no-surface-keeps-english [unit]
+// spec: problem-cards/language/no-surface-keeps-english
 #[test]
 fn no_screen_shows_the_english_words_of_a_start_problem_in_spanish() {
     let mut failures = vec![];
@@ -82,7 +82,7 @@ fn no_screen_shows_the_english_words_of_a_start_problem_in_spanish() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-// spec: problem-cards/language/stopped-session-card [unit]
+// spec: problem-cards/language/stopped-session-card
 #[test]
 fn a_task_whose_session_could_not_be_resumed_reads_in_the_readers_language() {
     let state = system_fixture(SystemCardKind::HostLost);
@@ -97,7 +97,7 @@ fn a_task_whose_session_could_not_be_resumed_reads_in_the_readers_language() {
     }
 }
 
-// spec: problem-cards/language/validator-does-not-start-card [unit]
+// spec: problem-cards/language/validator-does-not-start-card
 #[test]
 fn a_validator_that_does_not_start_reads_in_the_readers_language() {
     let state = state_with(&StartProblem::StageStartRefused { role: ExecutionRole::Validator, error: "connection refused".into() });
@@ -116,7 +116,7 @@ fn a_validator_that_does_not_start_reads_in_the_readers_language() {
     }
 }
 
-// spec: problem-cards/language/title-never-names-its-task [unit]
+// spec: problem-cards/language/title-never-names-its-task
 #[test]
 fn no_problem_or_stopped_node_card_names_its_task_in_the_title() {
     const LONG: &str = "Publicar la versión nueva de la app de reservas, con sus capturas y sus textos ya";
@@ -142,7 +142,7 @@ fn no_problem_or_stopped_node_card_names_its_task_in_the_title() {
     assert!(checked > 40, "{checked}");
 }
 
-// spec: problem-cards/language/notification-names-the-task [unit]
+// spec: problem-cards/language/notification-names-the-task
 #[test]
 fn the_notification_of_a_problem_card_starts_with_its_task() {
     let state = state_with(&StartProblem::StageStartRefused { role: ExecutionRole::Validator, error: String::new() });

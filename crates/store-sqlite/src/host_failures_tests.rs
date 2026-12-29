@@ -4,7 +4,7 @@ use crate::testing::{Fixture, execute, seeded};
 use alondra_domain_model::FreshSessionCause;
 use std::collections::BTreeSet;
 
-// spec: session-recovery/bounded-recovery/count-reads-back [unit]
+// spec: session-recovery/bounded-recovery/count-reads-back
 #[test]
 fn the_new_sessions_in_a_row_are_read_back_and_an_older_row_reads_as_none() {
     let fixture = Fixture::new();

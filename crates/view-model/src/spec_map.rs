@@ -91,6 +91,49 @@ pub struct MapNode {
     /// The unified diff of a changed spec's file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diff: Option<MapDiff>,
+    /// Where the editor opens for a node of a large map that does not repeat the commands the map
+    /// holds once. Read it with `SpecMap::place`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shortened: Option<MapPlace>,
+}
+
+/// What stands for the selected node in the commands a large map holds once: as the node a
+/// command is on, and as its title in a question.
+pub const SHORTENED_TARGET: &str = "shortened";
+pub const SHORTENED_TITLE: &str = "{title}";
+
+impl MapKind {
+    /// What `op`, a command a large map holds once, adds to a node of this kind: empty when it adds
+    /// nothing, and `None` when the node does not admit it.
+    pub fn admits(self, op: &str) -> Option<&'static [&'static str]> {
+        match (self, op) {
+            (Self::Spec, "add") => Some(&["scenario"]),
+            (Self::Component, "add") => Some(&["spec", "decision"]),
+            (Self::Scenario | Self::Spec | Self::Component, "rename" | "out") | (Self::Decision, "replace") => Some(&[]),
+            _ => None,
+        }
+    }
+}
+
+/// Travels as `[path, line]`: a large map holds more than a thousand. An empty path is the file of
+/// the node above, and the line 0 a file nobody read.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "(String, u32)", into = "(String, u32)")]
+pub struct MapPlace {
+    pub path: String,
+    pub line: u32,
+}
+
+impl From<(String, u32)> for MapPlace {
+    fn from((path, line): (String, u32)) -> Self {
+        Self { path, line }
+    }
+}
+
+impl From<MapPlace> for (String, u32) {
+    fn from(place: MapPlace) -> Self {
+        (place.path, place.line)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -209,5 +252,15 @@ impl MapNode {
 impl SpecMap {
     pub fn node(&self, id: &str) -> Option<&MapNode> {
         self.nodes.iter().find(|node| node.id == id)
+    }
+
+    /// Where the editor opens for `node`, one that does not repeat the commands of the map.
+    pub fn place(&self, node: &MapNode) -> Option<MapPlace> {
+        let place = node.shortened.as_ref().filter(|place| place.line > 0)?;
+        if !place.path.is_empty() {
+            return Some(place.clone());
+        }
+        let above = self.place(self.node(node.parent.as_deref()?)?)?;
+        Some(MapPlace { path: above.path, line: place.line })
     }
 }

@@ -5,9 +5,9 @@ use crate::git_run::{failure, run_git};
 use crate::spec_worktree::{Commit, GitSpecWorktrees};
 use alondra_domain_model::specs::{self, engine, Files, SpecContent, SpecFiles};
 use alondra_domain_model::{ProbataFile, ProbataImpact, ReopenedCheck, ReopenedJudgment};
-use alondra_engine_ports::probata_reading::{ProbataChanges, ProbataCheck, ProbataKind, ProbataMapAsk, ProbataMapRead, ProbataOver, ProbataProblem, ProbataReading, ProbataRule, ProbataState, ProbataUnread};
+use alondra_engine_ports::probata_reading::{ProbataCheck, ProbataKind, ProbataMapAsk, ProbataMapRead, ProbataOver, ProbataProblem, ProbataReading, ProbataRule, ProbataState, ProbataUnread};
 use alondra_engine_ports::spec_worktrees::{PersonJudgment, SpecWorktrees};
-use alondra_spec_cli::changed_files::{files_of, marks, uncovered};
+use alondra_spec_cli::changed_files::{files_of, uncovered};
 use alondra_domain_model::specs::{KeptSpec, RestComponent};
 use probata::{ledger, model::Model, rules, verify, Source, Workspace};
 use serde_json::{json, Value};
@@ -229,8 +229,8 @@ fn of_folder(root: &Path, commit: &str, base: Option<&str>) -> Result<ProbataRea
 }
 
 /// The checks of a project and the marks of its files, from one look at them.
-struct Listed {
-    checks: Vec<verify::Check>,
+pub(crate) struct Listed {
+    pub(crate) checks: Vec<verify::Check>,
     marks: Marks,
 }
 
@@ -238,7 +238,7 @@ struct Listed {
 type Marks = BTreeMap<String, BTreeSet<(String, u32)>>;
 
 impl Listed {
-    fn of(root: &Path, model: &Model) -> Result<Self, String> {
+    pub(crate) fn of(root: &Path, model: &Model) -> Result<Self, String> {
         #[cfg(test)]
         LISTED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(root.to_path_buf());
         let mut context = verify::context_with_ledger(model, root)?;
@@ -317,12 +317,12 @@ fn ledger_remote(root: &Path, limit: Duration) -> Result<Option<String>, String>
 pub(crate) fn problems(root: &Path, workspace: &Workspace, proposed: bool) -> Vec<ProbataProblem> {
     let unread = unread_files(workspace).filter(|_| proposed);
     workspace.errors().chain(unread)
-        .map(|found| ProbataProblem { path: relative(root, &found.file), line: found.pos.line as usize, message: found.message.clone() })
+        .map(|found| ProbataProblem { path: relative(root, &found.file), line: found.pos.line as usize, code: found.code.to_owned(), message: found.message.clone() })
         .collect()
 }
 
 /// The proposed files Probata does not read, but for the diagrams: a plan may bring any of them.
-// implements: task-flow
+// implements: probata-delivery
 fn unread_files(workspace: &Workspace) -> impl Iterator<Item = &probata::diag::Diagnostic> {
     workspace.diags.iter().filter(|found| found.code == NOT_A_SPEC && !found.file.ends_with(".mmd"))
 }
@@ -415,65 +415,6 @@ fn rules_of(root: &Path, workspace: &Workspace, marks: &Marks) -> Vec<ProbataRul
     scenarios.chain(events).collect()
 }
 
-/// The components of the files `commit` changed since it left `base`: those their marks name,
-/// before or after the change; else the one of their specs folder; else those whose checks read
-/// them.
-// implements: merge-queue/queue
-pub(crate) fn changes(root: &Path, commit: &str, base: &str) -> Result<ProbataChanges, ProbataUnread> {
-    at_commit(root, commit)?;
-    let _ledger = OpenLedger::of(root);
-    let found = changes_of(root, commit, base).map_err(ProbataUnread::Failed)?;
-    at_commit(root, commit)?;
-    Ok(found)
-}
-
-fn changes_of(root: &Path, commit: &str, base: &str) -> Result<ProbataChanges, String> {
-    let fork = GitSpecWorktrees.merge_base(root, commit, base)?;
-    let (before, after) = (Commit::of(root, &fork)?, Commit::of(root, commit)?);
-    let settings = settings(&after)?;
-    let workspace = probata::read(&Source::Folder, &[root.join(&settings.specs.dir)], root)?;
-    if let Some(error) = workspace.errors().next() {
-        return Err(format!("the specs cannot be read: {}", error.message));
-    }
-    let components = &workspace.model.components;
-    let mut found = ProbataChanges {
-        depends: components.iter().map(|(id, component)| (id.clone(), component.depends.iter().map(|on| on.component.clone()).collect())).collect(),
-        ..ProbataChanges::default()
-    };
-    let specs = format!("{}/", settings.specs.dir.trim_end_matches('/'));
-    let component = |reference: &str| reference.split('/').next().unwrap_or(reference).to_owned();
-    let mut unmarked = vec![];
-    for path in GitSpecWorktrees.changed(root, &fork, commit)? {
-        if settings.specs.ignore.iter().any(|pattern| engine::matches(pattern, &path)) {
-            continue;
-        }
-        if let Some(inside) = path.strip_prefix(&specs) {
-            match inside.split_once('/') {
-                Some((folder, _)) if components.contains_key(folder) || after.read(&path).is_none() => {
-                    found.changed.insert(folder.to_owned());
-                }
-                _ => unmarked.push(path),
-            }
-            continue;
-        }
-        let named: Vec<String> = [before.read(&path), after.read(&path)].into_iter()
-            .flat_map(|bytes| marks(&path, bytes)).map(|(reference, _)| component(&reference)).collect();
-        match named.is_empty() {
-            true => unmarked.push(path),
-            false => found.changed.extend(named),
-        }
-    }
-    if !unmarked.is_empty() {
-        let checks = Listed::of(root, &workspace.model)?.checks;
-        for path in unmarked {
-            let readers: Vec<String> = checks.iter().filter(|check| files_of(check).any(|file| file == path)).map(|check| component(&check.subject)).collect();
-            found.unplaced |= readers.is_empty();
-            found.changed.extend(readers);
-        }
-    }
-    Ok(found)
-}
-
 /// Every error of the specs of the commit checked out at `root` with `changes` over them.
 pub(crate) fn proposal(root: &Path, changes: &SpecFiles) -> Result<Vec<ProbataProblem>, String> {
     let settings = match changes.get(specs::SETTINGS_PATH) {
@@ -543,7 +484,7 @@ const MAP_ASSETS: usize = 64;
 
 /// What Probata reads of the components the change `ask` names touches: their views marked against
 /// its base, the states of its head when asked, their assets and every changed spec file.
-// implements: task-flow
+// implements: probata-delivery
 pub(crate) fn map(root: &Path, ask: &ProbataMapAsk) -> Result<ProbataMapRead, String> {
     let settings = settings(&Commit::of(root, &ask.head)?)?;
     let folder: [PathBuf; 1] = [root.join(&settings.specs.dir)];
@@ -573,7 +514,7 @@ pub(crate) fn map(root: &Path, ask: &ProbataMapAsk) -> Result<ProbataMapRead, St
     let files = changed_files(root, ask, &specs)?;
     let touched = touched_components(&views, &files, &specs);
     let of_touched = |value: &Value| value["component"].as_str().is_some_and(|component| touched.contains(component));
-    let rest = untouched_components(&views, &touched);
+    let rest = untouched_components(root, &views, &touched);
     let links = linked_components(&views, &touched);
     if let Some(found) = views["views"].as_array_mut() {
         found.retain(|view| MAPPED_VIEWS.iter().any(|kind| view["view"] == *kind) && of_touched(view));
@@ -652,7 +593,7 @@ fn changed_files(root: &Path, ask: &ProbataMapAsk, specs: &str) -> Result<Vec<Pr
 }
 
 /// The components the change does not touch, each with its specs and how many scenarios they have.
-fn untouched_components(views: &Value, touched: &BTreeSet<String>) -> Vec<RestComponent> {
+fn untouched_components(root: &Path, views: &Value, touched: &BTreeSet<String>) -> Vec<RestComponent> {
     let listed = |key: &str| views[key].as_array().into_iter().flatten();
     let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
     let mut rest: Vec<RestComponent> = listed("components").filter_map(|component| component["id"].as_str())
@@ -661,7 +602,7 @@ fn untouched_components(views: &Value, touched: &BTreeSet<String>) -> Vec<RestCo
             let specs = listed("views").filter(|view| view["view"] == "rule" && view["component"] == id && view["parent"].is_null())
                 .map(|spec| KeptSpec {
                     id: text(&spec["ref"]),
-                    path: String::new(),
+                    path: relative(root, spec["source"]["file"].as_str().unwrap_or_default()),
                     title: text(&spec["title"]),
                     scenarios: listed("views").filter(|view| view["view"] == "rule" && view["parent"] == spec["ref"]).count(),
                 })

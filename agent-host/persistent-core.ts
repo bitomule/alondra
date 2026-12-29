@@ -1,3 +1,4 @@
+// implements: fake-hosts/contract
 // implements: mcp-sign-in/codex-listener
 import { randomBytes } from 'node:crypto';
 import { createServer, type Server, type Socket } from 'node:net';

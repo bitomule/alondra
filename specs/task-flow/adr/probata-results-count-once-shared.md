@@ -1,6 +1,6 @@
 +++
 title = "A Probata result counts for a delivery once origin holds it"
-component = "task-flow"
+component = "probata-delivery"
 +++
 
 ## Context

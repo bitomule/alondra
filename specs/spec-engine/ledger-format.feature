@@ -1,5 +1,5 @@
-@spec:spec-engine.ledger-format
-@decision:spec-cli/project-format-sets-the-ledger-format
+@spec:spec-engine-ledger.ledger-format
+@decision:spec-cli/project-format-sets-the-ledger-format @bazel
 Feature: The ledger is written in the format the project reads
   The "format" of "alondra.toml" says which ledger the branch's own engine reads. Format 1 holds one
   fingerprint per entry, a string for a suite and one table per kind for a scenario or a section.
@@ -13,13 +13,13 @@ Feature: The ledger is written in the format the project reads
   Releases from 0.3.86 wrote them back as repeated tables, which is not TOML: the engine does not
   read such a file, and its message says how to repair it.
 
-  @id:format-1-suite @unit
+  @id:format-1-suite
   Scenario: A suite recorded in a project of format 1
     Given a project whose "alondra.toml" has "format = 1" and a component "billing" with a suite "unit"
     When the suite is recorded as passed at "sha256:<B>"
     Then the engine hands back the path "specs/ledger/billing/suites/unit.toml" and the bytes inputs = "sha256:<B>" and a line break
 
-  @id:format-1-scenario @unit
+  @id:format-1-scenario
   Scenario: A scenario recorded in a project of format 1
     Given a project whose "alondra.toml" has "format = 1" and the scenario "billing.refunds/full"
     When its adequacy is recorded as "met"
@@ -28,13 +28,13 @@ Feature: The ledger is written in the format the project reads
     And line 2 is `inputs = "<the adequacy fingerprint>"`
     And line 3 is `verdict = "met"`
 
-  @id:format-1-rewrites-a-longer-entry @unit
+  @id:format-1-rewrites-a-longer-entry
   Scenario: Recording in a project of format 1 onto an entry of format 2
     Given a project whose "alondra.toml" has "format = 1" and the entry of "billing/unit" holds inputs = ["sha256:<B>", "sha256:<A>"]
     When the suite is recorded as passed at "sha256:<C>"
     Then its bytes are inputs = "sha256:<C>" and a line break
 
-  @id:recording-keeps-the-other-kind @unit
+  @id:recording-keeps-the-other-kind
   Scenario Outline: Recording one kind keeps every record of the other kind
     Given a project whose "alondra.toml" has "format = <format>"
     And the entry of the judged scenario "billing.refunds/audited" holds three "<other>" records written as a list, each header in double square brackets
@@ -49,20 +49,20 @@ Feature: The ledger is written in the format the project reads
       | 2      | adequacy | judged   |
       | 2      | judgment | adequate |
 
-  @id:format-1-single-record-is-one-table @unit
+  @id:format-1-single-record-is-one-table
   Scenario: A list of one record that is not being recorded goes back to a table
     Given a project whose "alondra.toml" has "format = 1"
     And the entry of the judged scenario "billing.refunds/audited" holds one "judged" record written as a list, its header in double square brackets
     When its adequacy is recorded as "met"
     Then the entry holds one "[adequate]" table and then that record as one "[judged]" table
 
-  @id:format-2-project-writes-lists @unit
+  @id:format-2-project-writes-lists
   Scenario: A suite recorded in a project of format 2
     Given a project whose "alondra.toml" has "format = 2" and a component "billing" with a suite "unit"
     When the suite is recorded as passed at "sha256:<B>"
     Then its bytes are inputs = ["sha256:<B>"] and a line break
 
-  @id:repeated-table-says-how-to-repair @unit
+  @id:repeated-table-says-how-to-repair
   Scenario Outline: A ledger file that repeats a table says how to repair it
     Given a ledger file that writes the table "[<kind>]" twice, with two different records
     When the project is loaded
@@ -76,7 +76,7 @@ Feature: The ledger is written in the format the project reads
       | judged    |
       | reference |
 
-  @id:format-1-reader-reads-what-is-written @unit
+  @id:format-1-reader-reads-what-is-written
   Scenario: The reader of format 1 reads every entry written in a project of format 1
     Given the reader of format 1 exactly as the engine had it before format 2 existed, kept as a fixture
     And a project whose "alondra.toml" has "format = 1"

@@ -1,6 +1,6 @@
 +++
 title = "A task keeps its working slot until it ends or waits for another task"
-component = "task-flow"
+component = "kept-slot"
 +++
 
 ## Context

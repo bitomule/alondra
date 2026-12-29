@@ -1,7 +1,7 @@
 +++
 id = "a-nodes-wait-is-a-dependency"
 title = "A wait a node declares is a dependency of its task, which only Alondra or whoever manages tasks ends"
-component = "task-flow"
+component = "task-waits"
 status = "proposed"
 date = "2026-12-25"
 supersedes = []

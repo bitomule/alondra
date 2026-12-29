@@ -1,4 +1,4 @@
-@spec:task-flow.delivery-evidence
+@spec:delivery-coverage.delivery-evidence @bazel
 Feature: A delivery keeps what it showed of its specs, whoever presents it
   The card of a final delivery shows the specs the work is about as they were on the
   delivered commit: each scenario, the state of its validations and what was judged.
@@ -8,7 +8,7 @@ Feature: A delivery keeps what it showed of its specs, whoever presents it
   request. A delivery that was stored without it gets it later from the delivered
   commit and the validations Alondra saved.
 
-  @id:every-deliverer @unit
+  @id:every-deliverer
   Scenario Outline: Whoever presents the delivery
     Given a task with specs whose delivered commit has every validation recorded and met
     When its final delivery is presented by <deliverer>
@@ -22,7 +22,7 @@ Feature: A delivery keeps what it showed of its specs, whoever presents it
       | the agent of a task without stages whose specs were approved                                                  |
       | Alondra, which delivers the open pull request of the task                                                     |
 
-  @id:recovered-from-saved-validations @unit
+  @id:recovered-from-saved-validations
   Scenario: A delivery stored without its evidence gets it back
     Given a final delivery with nothing kept of its specs, whose delivered commit Alondra read when it was presented
     And a task whose worktree was removed after its pull request merged
@@ -30,14 +30,14 @@ Feature: A delivery keeps what it showed of its specs, whoever presents it
     Then it keeps for that delivery what the delivered commit shows, read from the project's repository and compared with the base of that reading
     And each judgment is the one saved for the task at that commit's fingerprint
 
-  @id:kept-once @unit
+  @id:kept-once
   Scenario: Evidence already kept is never read or written again
     Given a final delivery whose evidence is kept
     When Alondra starts
     Then that delivery's commit is not read
     And its kept evidence is unchanged
 
-  @id:unreadable-delivery @unit
+  @id:unreadable-delivery
   Scenario: A commit Alondra cannot read
     Given a final delivery with nothing kept of its specs whose delivered commit cannot be read
     When Alondra tries to keep its evidence

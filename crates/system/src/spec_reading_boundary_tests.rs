@@ -80,12 +80,12 @@ fn used(code: &str) -> (BTreeSet<String>, BTreeSet<String>) {
     (modules, crates)
 }
 
-// spec: spec-reading/boundary/uses-no-code-of-the-parts-that-read-through-it [unit]
+// spec: spec-reading/boundary/uses-no-code-of-the-parts-that-read-through-it
 #[test]
 fn reading_specs_uses_no_code_of_the_parts_that_read_through_it() {
     let sources = sources();
     let reading: BTreeMap<_, _> = sources.iter().filter(|(_, source)| owned(source)).collect();
-    for module in ["git_run", "probata_reading", "spec_worktree"] {
+    for module in ["git_run", "probata_changes", "probata_reading", "spec_worktree"] {
         assert!(reading.contains_key(&module.to_owned()), "{module} is part of the reading of specs");
     }
     let mut crates = BTreeSet::new();

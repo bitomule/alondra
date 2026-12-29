@@ -22,7 +22,7 @@ fn rows(conn: &Connection) -> Vec<(String, i64, i64, i64)> {
     query.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).unwrap().collect::<Result<_, _>>().unwrap()
 }
 
-// spec: antigravity/token-spend/each-turn-adds [unit]
+// spec: antigravity-turns/token-spend/each-turn-adds
 #[test]
 fn the_tokens_of_each_turn_are_added_to_the_task() {
     let conn = connection();
@@ -31,7 +31,7 @@ fn the_tokens_of_each_turn_are_added_to_the_task() {
     assert_eq!(rows(&conn), [("antigravity/gemini-4-neon".to_owned(), 19519, 115, 15278)]);
 }
 
-// spec: antigravity/token-spend/thinking-counts-once [unit]
+// spec: antigravity-turns/token-spend/thinking-counts-once
 #[test]
 fn thinking_tokens_count_once_as_output() {
     for output in [75, 15] {
@@ -40,7 +40,7 @@ fn thinking_tokens_count_once_as_output() {
     }
 }
 
-// spec: antigravity/token-spend/each-model-apart [unit]
+// spec: antigravity-turns/token-spend/each-model-apart
 #[test]
 fn a_task_that_changes_model_keeps_each_ones_tokens() {
     let conn = connection();
@@ -49,7 +49,7 @@ fn a_task_that_changes_model_keeps_each_ones_tokens() {
     assert_eq!(rows(&conn), [("antigravity/claude-opus-5-6".to_owned(), 20, 2, 0), ("antigravity/gemini-4-neon".to_owned(), 10, 1, 0)]);
 }
 
-// spec: antigravity/token-spend/read-twice-counts-once [unit]
+// spec: antigravity-turns/token-spend/read-twice-counts-once
 #[test]
 fn a_turn_read_again_after_a_restart_counts_once() {
     let conn = connection();
@@ -58,7 +58,7 @@ fn a_turn_read_again_after_a_restart_counts_once() {
     assert_eq!(rows(&conn), [("antigravity/gemini-4-neon".to_owned(), 10, 1, 0)]);
 }
 
-// spec: antigravity/token-spend/nothing-said [unit]
+// spec: antigravity-turns/token-spend/nothing-said
 #[test]
 fn a_turn_with_no_usable_count_adds_nothing() {
     let conn = connection();

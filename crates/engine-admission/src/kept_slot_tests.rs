@@ -83,7 +83,7 @@ fn asks_the_orchestrator(domain: &DomainRuntime) {
     end_turn(domain, "t-a");
 }
 
-// spec: task-flow/kept-slot/alondra-works-for-it [unit]
+// spec: kept-slot/kept-slot/alondra-works-for-it
 #[test]
 fn a_task_alondra_does_something_for_keeps_its_slot() {
     let waits_for_ci = |domain: &DomainRuntime| {
@@ -104,7 +104,7 @@ fn a_task_alondra_does_something_for_keeps_its_slot() {
     }
 }
 
-// spec: task-flow/kept-slot/user-wait-lends-the-slot [unit]
+// spec: kept-slot/kept-slot/user-wait-lends-the-slot
 #[test]
 fn a_task_that_waits_for_the_user_lends_its_slot() {
     let asks = |domain: &DomainRuntime| finish(domain, "t-a", BASE);
@@ -127,7 +127,7 @@ fn a_task_that_waits_for_the_user_lends_its_slot() {
     }
 }
 
-// spec: task-flow/kept-slot/stopped-task-lends-the-slot [unit]
+// spec: kept-slot/kept-slot/stopped-task-lends-the-slot
 #[test]
 fn a_task_nobody_can_move_lends_its_slot() {
     let fails = |domain: &DomainRuntime, failure: SdkApiFailure| {
@@ -158,7 +158,7 @@ fn a_task_nobody_can_move_lends_its_slot() {
     }
 }
 
-// spec: task-flow/kept-slot/answered-task-goes-on-at-once [unit]
+// spec: kept-slot/kept-slot/answered-task-goes-on-at-once
 #[test]
 fn a_task_the_user_answers_goes_on_at_once_ahead_of_everything() {
     let (_home, domain) = one_lends_and_one_borrows();
@@ -212,7 +212,7 @@ fn an_answered_task_whose_slot_is_not_the_oldest_goes_on_too() {
 
 /// Two tasks still wait for the user with older slots: the answered one, whose turn ends in a step of
 /// Alondra's, keeps its slot, and the last to enter gives it back.
-// spec: task-flow/kept-slot/borrower-gives-the-slot-back [unit]
+// spec: kept-slot/kept-slot/borrower-gives-the-slot-back
 #[test]
 fn the_last_to_enter_gives_its_slot_back_whoever_else_lends_one() {
     let (_home, domain) = world();
@@ -241,7 +241,7 @@ fn the_last_to_enter_gives_its_slot_back_whoever_else_lends_one() {
     assert!(owns(&domain, "t-a"));
 }
 
-// spec: task-flow/kept-slot/resumed-task-goes-on-at-once [unit]
+// spec: kept-slot/kept-slot/resumed-task-goes-on-at-once
 #[test]
 fn a_task_the_user_resumes_goes_on_at_once() {
     let (_home, domain) = world();
@@ -261,7 +261,7 @@ fn a_task_the_user_resumes_goes_on_at_once() {
     assert_eq!(domain.admission().snapshot(&*domain, BASE + MIN).unwrap().working, 2);
 }
 
-// spec: task-flow/kept-slot/return-waits-for-memory-and-disk [unit]
+// spec: kept-slot/kept-slot/return-waits-for-memory-and-disk
 #[test]
 fn an_answered_task_whose_host_rested_waits_only_for_memory() {
     let (_home, domain) = one_lends_and_one_borrows();
@@ -281,7 +281,7 @@ fn an_answered_task_whose_host_rested_waits_only_for_memory() {
     assert!(!waits());
 }
 
-// spec: task-flow/kept-slot/borrower-gives-the-slot-back [unit]
+// spec: kept-slot/kept-slot/borrower-gives-the-slot-back
 #[test]
 fn the_task_that_worked_meanwhile_gives_the_slot_back_at_its_next_pause() {
     let (_home, domain) = both_work();
@@ -294,7 +294,7 @@ fn the_task_that_worked_meanwhile_gives_the_slot_back_at_its_next_pause() {
     assert_eq!(running_reason(&domain, "t-b"), Some(RunningReason::Turn));
 }
 
-// spec: task-flow/kept-slot/borrower-gives-the-slot-back [unit]
+// spec: kept-slot/kept-slot/borrower-gives-the-slot-back
 #[test]
 fn the_task_that_worked_meanwhile_gives_the_slot_back_when_its_turn_ends_on_a_question_too() {
     let (_home, domain) = both_work();
@@ -306,7 +306,7 @@ fn the_task_that_worked_meanwhile_gives_the_slot_back_when_its_turn_ends_on_a_qu
     assert!(owns(&domain, "t-a"));
 }
 
-// spec: task-flow/kept-slot/borrower-is-not-cut [unit]
+// spec: kept-slot/kept-slot/borrower-is-not-cut
 #[test]
 fn nothing_the_borrower_runs_is_cut() {
     let (_home, domain) = both_work();
@@ -324,7 +324,7 @@ fn nothing_the_borrower_runs_is_cut() {
     assert!(!owns(&domain, "t-b"));
 }
 
-// spec: task-flow/kept-slot/borrower-keeps-it-while-the-loan-lasts [unit]
+// spec: kept-slot/kept-slot/borrower-keeps-it-while-the-loan-lasts
 #[test]
 fn the_borrower_keeps_the_slot_while_the_lender_still_waits() {
     let (_home, domain) = one_lends_and_one_borrows();
@@ -340,8 +340,8 @@ fn the_borrower_keeps_the_slot_while_the_lender_still_waits() {
     assert!(may_take_turn(&domain, "t-b", BASE + MIN));
 }
 
-// spec: task-flow/kept-slot/task-wait-frees-the-slot [unit]
-// spec: task-flow/kept-slot/ended-task-wait-queues [unit]
+// spec: kept-slot/kept-slot/task-wait-frees-the-slot
+// spec: kept-slot/kept-slot/ended-task-wait-queues
 #[test]
 fn a_task_that_waits_for_another_frees_its_slot_and_queues_when_the_wait_ends() {
     let (_home, domain) = world();
@@ -364,7 +364,7 @@ fn a_task_that_waits_for_another_frees_its_slot_and_queues_when_the_wait_ends() 
     assert_eq!(running_reason(&domain, "t-a"), Some(RunningReason::Turn));
 }
 
-// spec: task-flow/kept-slot/restart-keeps-the-slot [unit]
+// spec: kept-slot/kept-slot/restart-keeps-the-slot
 #[test]
 fn a_restart_takes_no_slot_away() {
     let (_home, domain) = world();
@@ -442,7 +442,7 @@ fn work_with_two_waiting(domain: &DomainRuntime, count: usize) {
     }
 }
 
-// spec: task-flow/slot/over-the-limit-reads-apart [unit]
+// spec: task-slot/slot/over-the-limit-reads-apart
 #[test]
 fn the_tasks_beyond_the_limit_are_told_apart_from_the_slots_taken() {
     use GoesOn::{AfterAPause, AfterAnAnswer};
@@ -501,7 +501,7 @@ fn the_cause_of_the_excess_lasts_while_there_is_one() {
 
 /// The gate keeps a message for a task whose question waits for the user, and says so to the clock
 /// that gives up hosts which take nothing: its host was handed none of it.
-// spec: session-recovery/bounded-recovery/kept-message-is-no-silence [unit]
+// spec: session-recovery/bounded-recovery/kept-message-is-no-silence
 #[test]
 fn a_message_kept_until_the_user_answers_waits_for_its_turn() {
     let (_home, domain) = world();

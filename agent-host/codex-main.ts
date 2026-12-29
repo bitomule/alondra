@@ -1,3 +1,4 @@
+// implements: fake-hosts/contract
 // implements: edit-notice/providers
 import { fstatSync, readFileSync } from 'node:fs';
 import { loadBootstrap } from './bootstrap.js';

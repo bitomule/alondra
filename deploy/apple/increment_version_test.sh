@@ -31,7 +31,7 @@ build=$(sed -n 's/^ *build_number = "\(.*\)".*/\1/p' "$shared")
 version=$(sed -n 's/^ *version = "\(.*\)".*/\1/p' "$shared")
 tag="v$version-$((build + 1))"
 
-# spec: apple-beta/build-number/raised-with-its-tag [unit]
+# spec: apple-beta/build-number/raised-with-its-tag
 accepted=$(repo accepted)
 make -s -C "$accepted" increment-version >/dev/null
 git -C "$accepted" rev-parse -q --verify "refs/tags/$tag" >/dev/null \

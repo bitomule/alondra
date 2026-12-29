@@ -52,7 +52,7 @@ pub(crate) struct Budgets {
 mod tests {
     use super::*;
 
-    // spec: relay/account-limits/change-budget [unit]
+    // spec: relay/account-limits/change-budget
     #[test]
     fn a_bucket_empties_after_its_burst_and_refills_for_one_account_only() {
         let budget = Budget::default();

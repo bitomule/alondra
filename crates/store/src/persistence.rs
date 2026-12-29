@@ -98,6 +98,11 @@ impl<T> Replay<T> {
         Ok(())
     }
 
+    /// Lets go of what was read of the events so far, once each has been checked.
+    pub(super) fn forget_entries(&mut self) {
+        self.entries.clear();
+    }
+
     pub(super) fn revision(&self) -> Revision {
         self.aggregate.revision()
     }

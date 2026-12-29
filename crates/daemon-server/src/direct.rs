@@ -1,3 +1,4 @@
+// implements: direct-connection
 //! The direct listener: phones and terminals on the same Wi-Fi or tailnet reach this Mac
 //! without the relay. It carries the same end-to-end envelopes as the relay, so plain HTTP on
 //! a hostile network exposes nothing. It is its own router on its own port: the loopback API
@@ -299,5 +300,4 @@ pub async fn run(direct: Arc<Direct>, sandbox: bool) {
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod tests;

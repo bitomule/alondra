@@ -474,7 +474,7 @@ fn v_on_a_stored_file_fetches_it_to_open() {
     assert!(app.flash.as_ref().is_some_and(|flash| flash.text.contains("build.zip")));
 }
 
-// spec: node-content/terminal/attachment-opens-or-shows [unit]
+// spec: node-content/terminal/attachment-opens-or-shows
 #[test]
 fn a_file_opens_with_its_app_or_shows_in_the_finder_as_its_line_says() {
     let video = Some(alondra_view_model::AttachmentKind::Video);
@@ -492,7 +492,7 @@ fn a_file_opens_with_its_app_or_shows_in_the_finder_as_its_line_says() {
     }
 }
 
-// spec: node-content/terminal/reader-plain [unit]
+// spec: node-content/terminal/reader-plain
 #[test]
 fn the_reader_draws_no_control_character_an_agent_wrote() {
     let written = "Fine\u{1b}[2J\u{1b}]0;spoof\u{7} and \u{9b}31mred";

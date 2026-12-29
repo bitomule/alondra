@@ -45,7 +45,7 @@ class CredentialHelperTest(unittest.TestCase):
             env=self.env,
         )
 
-    # spec: ci/buildbuddy/helper-reads-the-file [unit]
+    # spec: ci/buildbuddy/helper-reads-the-file
     def test_get_returns_the_keychain_key_as_the_buildbuddy_header(self):
         self.key_file.write_text("AbC123xyz\n")
         result = self.run_helper("get")
@@ -62,7 +62,7 @@ class CredentialHelperTest(unittest.TestCase):
         self.assertEqual(result.stdout, "")
         self.assertIn("no Keychain item 'buildbuddy-api-key'", result.stderr)
 
-    # spec: ci/buildbuddy/helper-reads-the-file [unit]
+    # spec: ci/buildbuddy/helper-reads-the-file
     def test_get_returns_the_key_of_the_file_a_runner_names(self):
         self.key_file.write_text("KeychainKey\n")
         runner_file = Path(self.directory.name) / "runner-key"
@@ -72,7 +72,7 @@ class CredentialHelperTest(unittest.TestCase):
         self.assertEqual(json.loads(result.stdout), {"headers": {"x-buildbuddy-api-key": ["AbC123xyz"]}})
         self.assertEqual((result.returncode, result.stderr), (0, ""))
 
-    # spec: ci/buildbuddy/helper-reads-the-file [unit]
+    # spec: ci/buildbuddy/helper-reads-the-file
     def test_a_file_without_a_key_is_refused_and_never_printed(self):
         self.key_file.write_text("KeychainKey\n")
         runner_file = Path(self.directory.name) / "runner-key"

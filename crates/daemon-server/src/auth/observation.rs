@@ -1,3 +1,4 @@
+// implements: local-api
 //! Optional, instance-local counts of signed HTTP middleware work. Declared clients are not identities.
 use alondra_core::clock;
 use crate::locks::Poisonable as _;
@@ -260,7 +261,6 @@ pub(super) fn configured() -> Observation {
 pub(super) fn configured() -> Observation { Observation::default() }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod tests {
     use super::*;
 

@@ -1,3 +1,4 @@
+// implements: node-content
 //! Bounded, device-owned attachment transfers inside the encrypted service channel.
 use alondra_core::clock;
 use alondra_core::clock::Instant;
@@ -363,7 +364,6 @@ fn download(home: &Path, b: Download) -> Result<Value> {
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod tests {
     use super::*;
     use alondra_engine_ports::stored_files::hex_digest;

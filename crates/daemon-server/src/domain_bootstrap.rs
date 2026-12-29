@@ -1478,7 +1478,6 @@ fn storage() -> Response {
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod tests {
     use crate::engine_tests::Kernel as _;
     use alondra_engine_admission::AdmissionOf as _;
@@ -1802,7 +1801,7 @@ mod tests {
         assert!(local_decision_only(&loopback, &headers(&[("host", "evil.example:47800"), ("content-type", "application/json")])).is_some());
     }
 
-    // spec: local-api/requests/unsigned-addressed-here [unit]
+    // spec: local-api/requests/unsigned-addressed-here
     #[tokio::test]
     async fn unsigned_local_routes_answer_only_requests_addressed_to_this_mac() {
         use axum::extract::connect_info::MockConnectInfo;
@@ -3248,5 +3247,4 @@ mod tests {
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod vertical_tests;

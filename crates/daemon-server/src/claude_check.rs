@@ -162,7 +162,6 @@ async fn check(plugin: Option<&Path>, programs: &Arc<Programs>) -> Status {
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod tests {
     use super::*;
 

@@ -1,4 +1,4 @@
-// implements: task-flow
+// implements: probata-delivery
 //! What the Probata library reads of a commit of a task, in words of Alondra's own: the engine
 //! that links the library answers with these, and nothing else of Alondra knows it.
 
@@ -148,6 +148,7 @@ impl ProbataCheck {
 pub struct ProbataProblem {
     pub path: String,
     pub line: usize,
+    pub code: String,
     pub message: String,
 }
 

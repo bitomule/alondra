@@ -1,3 +1,5 @@
+depends = ["host-state"]
+
 # A recorded conversation of Claude, JSON lines that cannot carry a comment. The scenario that plays
 # it names its rule.
 exempt = [

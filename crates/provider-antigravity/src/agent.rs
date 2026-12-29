@@ -110,7 +110,7 @@ mod tests {
     use alondra_agent_protocol::{Body, Error, Frame, Hello, HostExpectation};
     use alondra_provider_host::NativeProvider;
 
-    // spec: antigravity/turns/task-host-needs-decisions-and-no-orchestrator-host [unit]
+    // spec: antigravity-turns/turns/task-host-needs-decisions-and-no-orchestrator-host
     #[test]
     fn a_task_host_must_carry_decisions_and_no_orchestrator_host_is_attached() {
         let spec = Antigravity::HOST;

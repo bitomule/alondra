@@ -120,7 +120,7 @@ fn assert_same(root: &Path, code: i32) {
     assert_eq!(alone.1, inside.1);
 }
 
-// spec: spec-cli/same-commands/validate-gives-the-same-report [unit]
+// spec: spec-cli/same-commands/validate-gives-the-same-report
 #[test]
 fn both_commands_print_the_same_report_and_end_with_the_same_code_when_everything_is_valid() {
     let root = repository(&boundary(""));
@@ -132,7 +132,7 @@ fn both_commands_print_the_same_report_and_end_with_the_same_code_when_everythin
     assert_same(&root, 0);
 }
 
-// spec: spec-cli/same-commands/validate-gives-the-same-report [unit]
+// spec: spec-cli/same-commands/validate-gives-the-same-report
 #[test]
 fn both_commands_print_the_same_report_and_end_with_the_same_code_when_a_suite_is_not_recorded() {
     let root = repository(&boundary(""));
@@ -140,7 +140,7 @@ fn both_commands_print_the_same_report_and_end_with_the_same_code_when_a_suite_i
     assert_same(&root, 1);
 }
 
-// spec: spec-cli/same-commands/validate-gives-the-same-report [unit]
+// spec: spec-cli/same-commands/validate-gives-the-same-report
 #[test]
 fn both_commands_print_the_same_report_and_end_with_the_same_code_when_a_boundary_has_an_unknown_key() {
     let root = repository(&boundary("surprise = true\n"));
@@ -186,7 +186,7 @@ fn merge_ledger(run: fn(&Path, &[&str]) -> (i32, String), folder: &Path, [common
     run(folder, &["merge-ledger", common, ours, theirs, LEDGER_ENTRY])
 }
 
-// spec: spec-cli/merge-driver/driver-writes-the-joined-entry [unit]
+// spec: spec-cli/merge-driver/driver-writes-the-joined-entry
 #[test]
 fn the_driver_writes_the_joined_entry_over_our_version() {
     let (folder, files) = versions(&suite_line(&['c']));
@@ -197,7 +197,7 @@ fn the_driver_writes_the_joined_entry_over_our_version() {
     assert_eq!(std::fs::read_to_string(&files[1]).unwrap(), suite_line(&['b', 'c']));
 }
 
-// spec: spec-cli/merge-driver/driver-leaves-an-unreadable-side [unit]
+// spec: spec-cli/merge-driver/driver-leaves-an-unreadable-side
 #[test]
 fn the_driver_refuses_a_side_it_cannot_read_and_leaves_our_version_as_it_was() {
     let (folder, files) = versions("inputs = [\n");
@@ -209,7 +209,7 @@ fn the_driver_refuses_a_side_it_cannot_read_and_leaves_our_version_as_it_was() {
     assert_eq!(std::fs::read_to_string(&files[1]).unwrap(), suite_line(&['b']));
 }
 
-// spec: spec-cli/merge-driver/same-from-both-commands [unit]
+// spec: spec-cli/merge-driver/same-from-both-commands
 #[test]
 fn both_commands_join_the_same_way() {
     let (folder, alone_files) = versions(&suite_line(&['c', 'a']));
@@ -248,7 +248,7 @@ fn committed(root: &Path, files: &[(&str, String)], message: &str) {
     git(root, &["commit", "--quiet", "-m", message]);
 }
 
-// spec: spec-cli/merge-driver/git-merge-does-not-stop-on-the-ledger [unit]
+// spec: spec-cli/merge-driver/git-merge-does-not-stop-on-the-ledger
 #[test]
 fn two_branches_that_each_recorded_the_same_suite_merge_without_a_conflict() {
     let driver = spec_binary_path();
@@ -293,7 +293,7 @@ fn configured(root: &Path) -> String {
     String::from_utf8_lossy(&output.stdout).trim().to_owned()
 }
 
-// spec: spec-cli/merge-driver/register-writes-the-program-it-was-given [unit]
+// spec: spec-cli/merge-driver/register-writes-the-program-it-was-given
 #[test]
 fn registering_writes_the_program_it_was_given_into_the_clone_configuration() {
     // The test's own executable is the one program a test may run; its `--help` ends with 0 like `spec merge-ledger --help` does.
@@ -306,7 +306,7 @@ fn registering_writes_the_program_it_was_given_into_the_clone_configuration() {
     assert_eq!(configured(&root), format!("{} spec merge-ledger %O %A %B %P", alondra.display()));
 }
 
-// spec: spec-cli/merge-driver/register-refuses-a-program-that-does-not-exist [unit]
+// spec: spec-cli/merge-driver/register-refuses-a-program-that-does-not-exist
 #[test]
 fn registering_refuses_a_program_that_does_not_exist_and_keeps_the_registered_driver() {
     let root = clone_with_git();
@@ -319,7 +319,7 @@ fn registering_refuses_a_program_that_does_not_exist_and_keeps_the_registered_dr
     assert_eq!(configured(&root), "/usr/bin/true spec merge-ledger %O %A %B %P");
 }
 
-// spec: spec-cli/merge-driver/register-refuses-a-program-without-merge-ledger [unit]
+// spec: spec-cli/merge-driver/register-refuses-a-program-without-merge-ledger
 #[test]
 fn registering_refuses_a_program_that_cannot_join_ledger_entries() {
     let root = clone_with_git();
@@ -332,7 +332,7 @@ fn registering_refuses_a_program_that_cannot_join_ledger_entries() {
     assert_eq!(configured(&root), "");
 }
 
-// spec: spec-cli/merge-driver/doctor-warns-of-a-driver-that-does-not-exist [unit]
+// spec: spec-cli/merge-driver/doctor-warns-of-a-driver-that-does-not-exist
 #[test]
 fn a_registered_ledger_driver_whose_program_does_not_exist_is_a_warning_with_its_repair() {
     let driver = "/nonexistent/alondra spec merge-ledger %O %A %B %P";
@@ -346,14 +346,14 @@ fn a_registered_ledger_driver_whose_program_does_not_exist_is_a_warning_with_its
     assert!(quoted.detail.contains("/Users/ana/my tools/alondra"), "{}", quoted.detail);
 }
 
-// spec: spec-cli/merge-driver/doctor-warns-of-a-driver-that-does-not-exist [unit]
+// spec: spec-cli/merge-driver/doctor-warns-of-a-driver-that-does-not-exist
 #[test]
 fn the_ledger_driver_check_is_absent_without_a_driver_or_when_its_program_exists() {
     assert!(ledger_driver_check(None, |_| false).is_none());
     assert!(ledger_driver_check(Some("/opt/alondra spec merge-ledger %O %A %B %P"), |_| true).is_none());
 }
 
-// spec: spec-cli/merge-driver/doctor-warns-of-a-driver-that-does-not-exist [unit]
+// spec: spec-cli/merge-driver/doctor-warns-of-a-driver-that-does-not-exist
 #[test]
 fn doctor_reads_the_driver_of_the_clone_it_runs_in() {
     let missing = clone_with_git();
@@ -405,7 +405,7 @@ fn read_by_format_1(root: &Path) -> Vec<(String, alondra_spec_format_1_reader::R
         .collect()
 }
 
-// spec: spec-cli/same-commands/neither-program-records-a-judgment [unit]
+// spec: spec-cli/same-commands/neither-program-records-a-judgment
 #[test]
 fn the_standalone_program_records_no_judgment() {
     let clone = clone_with_a_judgment();
@@ -417,7 +417,7 @@ fn the_standalone_program_records_no_judgment() {
     assert!(!clone.join("specs/ledger").exists());
 }
 
-// spec: spec-cli/declared-format/run-on-a-checkout-of-format-1 [unit]
+// spec: spec-cli/declared-format/run-on-a-checkout-of-format-1
 #[test]
 fn a_suite_run_on_a_branch_made_before_format_2_writes_format_1() {
     let root = checkout_of_format_1();
@@ -433,7 +433,7 @@ fn a_suite_run_on_a_branch_made_before_format_2_writes_format_1() {
     assert_eq!(reported(&root, "billing/unit", "suite"), "valid");
 }
 
-// spec: spec-cli/declared-format/record-on-a-checkout-of-format-1 [unit]
+// spec: spec-cli/declared-format/record-on-a-checkout-of-format-1
 #[test]
 fn a_judgment_recorded_on_a_branch_made_before_format_2_writes_one_table() {
     let root = checkout_of_format_1();
@@ -472,7 +472,7 @@ fn a_recorded_judgment_keeps_the_entry_that_holds_both_kinds_readable() {
     }
 }
 
-// spec: spec-cli/declared-format/merge-driver-on-a-checkout-of-format-1 [unit]
+// spec: spec-cli/declared-format/merge-driver-on-a-checkout-of-format-1
 #[test]
 fn the_merge_driver_in_a_checkout_of_format_1_keeps_both_fingerprints() {
     let one = |value: char| format!("inputs = \"{}\"\n", fingerprint(value));
@@ -541,7 +541,7 @@ fn ledger_entry(root: &Path, component: &str, suite: &str) -> String {
     std::fs::read_to_string(root.join(format!("specs/ledger/{component}/suites/{suite}.toml"))).unwrap_or_else(|_| panic!("no entry for {component}/{suite}"))
 }
 
-// spec: spec-cli/run-pending/same-command-runs-once [unit]
+// spec: spec-cli/run-pending/same-command-runs-once
 #[test]
 fn suites_with_exactly_the_same_command_share_one_run() {
     let root = two_components((&["shared"], 30), &["shared", "contract"], (&["shared"], 30));
@@ -559,7 +559,7 @@ fn suites_with_exactly_the_same_command_share_one_run() {
     assert_ne!(ledger_entry(&root, "accounts", "unit"), ledger_entry(&root, "billing", "unit"), "each suite keeps its own fingerprint");
 }
 
-// spec: spec-cli/run-pending/shared-command-failure-printed-once [unit]
+// spec: spec-cli/run-pending/shared-command-failure-printed-once
 #[test]
 fn a_shared_command_that_fails_is_reported_for_each_suite_and_printed_once() {
     let root = two_components((&["fail-shared"], 30), &["contract"], (&["fail-shared"], 30));
@@ -574,7 +574,7 @@ fn a_shared_command_that_fails_is_reported_for_each_suite_and_printed_once() {
     assert!(!ledger_of(&root, "unit").exists());
 }
 
-// spec: spec-cli/run-pending/runs-only-what-is-not-validated [unit]
+// spec: spec-cli/run-pending/runs-only-what-is-not-validated
 #[test]
 fn only_the_suites_not_validated_run() {
     let root = repository(&suites_boundary(&[("unit", &["unit"]), ("contract", &["contract"])]));
@@ -590,7 +590,7 @@ fn only_the_suites_not_validated_run() {
     assert_eq!(reported(&root, "billing/contract", "suite"), "valid");
 }
 
-// spec: spec-cli/run-pending/each-suite-runs-its-own-command [unit]
+// spec: spec-cli/run-pending/each-suite-runs-its-own-command
 #[test]
 fn every_suite_not_validated_runs_its_own_command_one_after_another() {
     let root = repository(&suites_boundary(&[("one", &["a"]), ("two", &["fail-b"])]));
@@ -616,7 +616,7 @@ fn checkout_with_a_pending_suite() -> test_support::Directory {
     root
 }
 
-// spec: spec-cli/run-pending/commit-holds-only-the-ledger [unit]
+// spec: spec-cli/run-pending/commit-holds-only-the-ledger
 #[test]
 fn committing_holds_only_the_ledger_entries_it_wrote() {
     let root = checkout_with_a_pending_suite();
@@ -640,7 +640,7 @@ fn with_origin(root: &Path, upstream: &str) -> std::path::PathBuf {
     origin
 }
 
-// spec: spec-cli/run-pending/commit-pushes-to-the-same-branch [unit]
+// spec: spec-cli/run-pending/commit-pushes-to-the-same-branch
 #[test]
 fn the_commit_is_pushed_to_an_upstream_of_the_same_name() {
     let root = checkout_with_a_pending_suite();
@@ -656,7 +656,7 @@ fn the_commit_is_pushed_to_an_upstream_of_the_same_name() {
     assert_eq!(git(&origin, &["log", "-1", "--format=%s", "work"]).trim(), "Record a suite in the specs ledger");
 }
 
-// spec: spec-cli/run-pending/commit-pushes-to-the-same-branch [unit]
+// spec: spec-cli/run-pending/commit-pushes-to-the-same-branch
 #[test]
 fn the_commit_is_not_pushed_to_an_upstream_of_another_name() {
     let root = checkout_with_a_pending_suite();
@@ -743,7 +743,7 @@ fn object_of(folder: &Path, path: &str) -> String {
     git(folder, &["rev-parse", &format!("HEAD:{path}")]).trim().to_owned()
 }
 
-// spec: spec-cli/digest-cache/unchanged-file-takes-the-remembered-digest [unit]
+// spec: spec-cli/digest-cache/unchanged-file-takes-the-remembered-digest
 #[test]
 fn a_file_git_holds_unchanged_takes_the_remembered_digest_without_being_read() {
     let clone = clone_with_a_judgment();
@@ -761,7 +761,7 @@ fn a_file_git_holds_unchanged_takes_the_remembered_digest_without_being_read() {
     assert_eq!(judged_state(&linked), "stale");
 }
 
-// spec: spec-cli/digest-cache/changed-file-is-read [unit]
+// spec: spec-cli/digest-cache/changed-file-is-read
 #[test]
 fn a_file_changed_since_git_stored_it_is_read_from_the_disk() {
     let clone = clone_with_a_judgment();
@@ -776,7 +776,7 @@ fn a_file_changed_since_git_stored_it_is_read_from_the_disk() {
     assert_eq!(code, 0, "{out}");
 }
 
-// spec: spec-cli/digest-cache/hashed-objects-are-remembered [unit]
+// spec: spec-cli/digest-cache/hashed-objects-are-remembered
 #[test]
 fn a_command_remembers_the_digest_of_each_unchanged_file_it_hashed() {
     let clone = clone_with_a_judgment();
@@ -788,7 +788,7 @@ fn a_command_remembers_the_digest_of_each_unchanged_file_it_hashed() {
     assert!(text.lines().any(|remembered| remembered == line), "{text}");
 }
 
-// spec: spec-cli/digest-cache/record-runs-no-bazel [unit]
+// spec: spec-cli/digest-cache/record-runs-no-bazel
 #[test]
 fn recording_a_verdict_needs_no_bazel_on_path() {
     let clone = clone_with_a_judgment();
@@ -814,9 +814,7 @@ fn records_the_judgment_of_the_clone_it_is_given() {
 
 const PROBATA_SETTINGS: &str = "format = 1\n\n[specs]\nenabled = true\nengine = 'probata'\n";
 
-const PROBATA_METHODS: &str = r#"[method.unit]
-
-[runner.unit]
+const PROBATA_METHODS: &str = r#"[runner.unit]
 path = "probata-runner"
 inputs = ["src/billing/refund.txt"]
 "#;
@@ -896,7 +894,7 @@ fn probata_repository_with(refund: &str, methods: &str, feature: &str, tested: &
     std::fs::create_dir_all(&*root).unwrap();
     git(&root, &["init", "--quiet", "--initial-branch=main"]);
     std::os::unix::fs::symlink(std::env::current_exe().unwrap(), root.join(RUNNER_NAME)).unwrap();
-    let marks: String = tested.iter().enumerate().map(|(at, rule)| format!("// spe{}: billing/{rule} [unit]\n#[test]\nfn refunds_{at}() {{}}\n", "c")).collect();
+    let marks: String = tested.iter().enumerate().map(|(at, rule)| format!("// spe{}: billing/{rule}\n#[test]\nfn refunds_{at}() {{}}\n", "c")).collect();
     committed(
         &root,
         &[
@@ -924,7 +922,6 @@ fn probata_items(report: &serde_json::Value) -> Vec<(String, String, String)> {
 }
 
 const PROBATA_LEDGER: &str = "refs/probata/ledger";
-const PROBATA_UNIT_ENTRY: &str = "billing/methods/refund-what-is-left/unit.json";
 
 /// The files of the Probata ledger of `root`: none when nothing was recorded.
 fn probata_ledger(root: &Path) -> Vec<String> {
@@ -932,6 +929,12 @@ fn probata_ledger(root: &Path) -> Vec<String> {
         return vec![];
     }
     git(root, &["ls-tree", "-r", "--name-only", PROBATA_LEDGER]).lines().map(str::to_owned).collect()
+}
+
+/// The components with a line in the Probata ledger of `root`: every test of each passed.
+fn passed_components(root: &Path) -> Vec<String> {
+    let lines = |file: &String| git(root, &["show", &format!("{PROBATA_LEDGER}:{file}")]);
+    probata_ledger(root).iter().filter(|file| file.starts_with("_components-2/")).flat_map(|file| lines(file).lines().map(|line| line.split(' ').next().unwrap().to_owned()).collect::<Vec<_>>()).collect()
 }
 
 /// The version of Probata `Cargo.lock` pins.
@@ -946,7 +949,7 @@ fn verdict(root: &Path, entry: &str) -> String {
     entry["entries"][0]["verdict"].as_str().unwrap().to_owned()
 }
 
-// spec: spec-cli/probata-projects/validate-lists-what-is-left [unit]
+// spec: spec-cli/probata-projects/validate-lists-what-is-left
 #[test]
 fn validate_lists_what_is_left_of_a_probata_project() {
     let root = probata_repository("ok");
@@ -961,7 +964,7 @@ fn validate_lists_what_is_left_of_a_probata_project() {
     assert!(items.iter().any(|(kind, subject, state)| (kind.as_str(), subject.as_str(), state.as_str()) == ("test", "billing/refund-what-is-left", "missing")), "{report}");
 }
 
-// spec: spec-cli/probata-projects/run-records-a-pass [unit]
+// spec: spec-cli/probata-projects/run-records-a-pass
 #[test]
 fn run_records_the_pass_of_a_probata_check() {
     let root = probata_repository("ok");
@@ -969,7 +972,7 @@ fn run_records_the_pass_of_a_probata_check() {
     let (code, out) = inside(&root, &["run", "billing"]);
 
     assert_eq!(code, 0, "{out}");
-    assert_eq!(verdict(&root, PROBATA_UNIT_ENTRY), "met");
+    assert_eq!(passed_components(&root), ["billing"]);
     let (code, report) = probata_report(&root);
     assert_eq!((code, report["status"].as_str()), (0, Some("clean")), "{report}");
     assert!(probata_items(&report).is_empty(), "{report}");
@@ -993,14 +996,14 @@ fn probata_repository_with_shipping(label: &str) -> test_support::Directory {
             ("specs/shipping/shipping.feature", SHIPPING_FEATURE.to_owned()),
             ("src/shipping/label.txt", format!("{label}\n")),
             ("src/shipping/label.rs", "// implements: shipping/label-carries-address\npub fn label() {}\n".to_owned()),
-            ("tests/label_test.rs", format!("// spe{}: shipping/label-carries-address [unit]\n#[test]\nfn labels() {{}}\n", "c")),
+            ("tests/label_test.rs", format!("// spe{}: shipping/label-carries-address\n#[test]\nfn labels() {{}}\n", "c")),
         ],
         "shipping",
     );
     root
 }
 
-// spec: spec-cli/probata-projects/run-one-component-runs-only-it [unit]
+// spec: spec-cli/probata-projects/run-one-component-runs-only-it
 #[test]
 fn running_one_probata_component_runs_only_that_component() {
     let root = probata_repository_with_shipping("ok");
@@ -1008,15 +1011,14 @@ fn running_one_probata_component_runs_only_that_component() {
     let (code, out) = inside(&root, &["run", "billing"]);
 
     assert_eq!(code, 0, "{out}");
-    assert_eq!(verdict(&root, PROBATA_UNIT_ENTRY), "met");
-    assert_eq!(probata_ledger(&root), [PROBATA_UNIT_ENTRY], "{out}");
+    assert_eq!((passed_components(&root), probata_ledger(&root).len()), (vec!["billing".to_owned()], 1), "{out}");
     let (_, report) = probata_report(&root);
     let items = probata_items(&report);
     assert!(items.iter().any(|(kind, subject, _)| (kind.as_str(), subject.as_str()) == ("test", "shipping/label-carries-address")), "{report}");
     assert!(!items.iter().any(|(kind, subject, _)| (kind.as_str(), subject.as_str()) == ("test", "billing/refund-what-is-left")), "{report}");
 }
 
-// spec: spec-cli/probata-projects/run-one-component-ends-with-its-own-result [unit]
+// spec: spec-cli/probata-projects/run-one-component-ends-with-its-own-result
 #[test]
 fn another_probata_component_that_fails_does_not_change_the_exit_code() {
     let root = probata_repository_with_shipping("broken");
@@ -1024,10 +1026,10 @@ fn another_probata_component_that_fails_does_not_change_the_exit_code() {
     let (code, out) = inside(&root, &["run", "billing"]);
 
     assert_eq!(code, 0, "{out}");
-    assert_eq!(probata_ledger(&root), [PROBATA_UNIT_ENTRY], "{out}");
+    assert_eq!((passed_components(&root), probata_ledger(&root).len()), (vec!["billing".to_owned()], 1), "{out}");
 }
 
-// spec: spec-cli/probata-projects/failed-run-is-recorded-unmet [unit]
+// spec: spec-cli/probata-projects/failed-run-is-recorded-unmet
 #[test]
 fn a_failed_probata_run_is_recorded_unmet() {
     let root = probata_repository("broken");
@@ -1036,7 +1038,7 @@ fn a_failed_probata_run_is_recorded_unmet() {
 
     assert_eq!(code, 1, "{out}");
     assert!(out.contains("billing/refund-what-is-left") && out.contains("refund.txt holds broken"), "{out}");
-    assert_eq!(verdict(&root, PROBATA_UNIT_ENTRY), "unmet");
+    assert!(probata_ledger(&root).is_empty(), "a failure stays in its clone: {out}");
     let (code, report) = probata_report(&root);
     assert_eq!(code, 1, "{report}");
     assert!(probata_items(&report).iter().any(|(kind, subject, state)| (kind.as_str(), subject.as_str(), state.as_str()) == ("test", "billing/refund-what-is-left", "unmet")), "{report}");
@@ -1050,7 +1052,7 @@ fn adequacy() -> LedgerJudgment {
     reasoned("billing/refund-what-is-left", RecordKind::Adequate, "The test refunds 12 of 12 EUR left", Some("Refunding 13 EUR"))
 }
 
-// spec: spec-cli/probata-projects/adequacy-is-answered-not-recorded [unit]
+// spec: spec-cli/probata-projects/adequacy-is-answered-not-recorded
 #[test]
 fn the_adequacy_of_a_probata_rule_is_answered_and_not_recorded() {
     let root = probata_repository("ok");
@@ -1068,7 +1070,7 @@ fn the_adequacy_of_a_probata_rule_is_answered_and_not_recorded() {
     assert_eq!((code, report["status"].as_str()), (0, Some("clean")), "{report}");
 }
 
-// spec: spec-cli/probata-projects/run-shares-the-ledger [unit]
+// spec: spec-cli/probata-projects/run-shares-the-ledger
 #[test]
 fn running_shares_the_pass_with_the_remote_and_leaves_the_branch_alone() {
     let remote = test_support::Directory::new();
@@ -1081,7 +1083,7 @@ fn running_shares_the_pass_with_the_remote_and_leaves_the_branch_alone() {
     let (code, out) = inside(&root, &["run", "billing"]);
 
     assert_eq!(code, 0, "{out}");
-    assert_eq!(probata_ledger(&remote), [PROBATA_UNIT_ENTRY]);
+    assert_eq!(passed_components(&remote), ["billing"]);
     assert_eq!(git(&root, &["rev-parse", "HEAD"]), head);
 }
 
@@ -1115,7 +1117,7 @@ fn cloned_with_ledger_of(producer: test_support::Directory, recorded: &[&str]) -
     ClonedLedger { clone, remote, _producer: producer }
 }
 
-// spec: spec-cli/probata-projects/validate-brings-the-remote-ledger [unit]
+// spec: spec-cli/probata-projects/validate-brings-the-remote-ledger
 #[test]
 fn validating_a_clone_that_never_fetched_the_ledger_counts_what_the_remote_holds() {
     let cloned = cloned_with_ledger_of(probata_repository("ok"), &["run", "billing"]);
@@ -1130,7 +1132,7 @@ fn validating_a_clone_that_never_fetched_the_ledger_counts_what_the_remote_holds
     assert_eq!(git(&cloned.remote, &["rev-parse", PROBATA_LEDGER]), remote_ledger, "validating never writes the remote");
 }
 
-// spec: spec-cli/probata-projects/validate-lists-a-missing-pass-of-the-remote [unit]
+// spec: spec-cli/probata-projects/validate-lists-a-missing-pass-of-the-remote
 #[test]
 fn validating_still_lists_the_pass_the_remote_ledger_lacks() {
     let cloned = cloned_with_ledger_of(probata_repository_with_shipping("ok"), &["run", "shipping"]);
@@ -1143,7 +1145,7 @@ fn validating_still_lists_the_pass_the_remote_ledger_lacks() {
     assert!(items.iter().all(|(_, subject, _)| !subject.starts_with("shipping/")), "what the remote holds counts: {report}");
 }
 
-// spec: spec-cli/probata-projects/validate-without-the-remote-keeps-going [unit]
+// spec: spec-cli/probata-projects/validate-without-the-remote-keeps-going
 #[test]
 fn validating_without_the_remote_lists_what_the_clone_holds_and_says_so_once() {
     let cloned = cloned_with_ledger_of(probata_repository("ok"), &["run", "billing"]);
@@ -1156,7 +1158,7 @@ fn validating_without_the_remote_lists_what_the_clone_holds_and_says_so_once() {
     assert_eq!(error.matches("could not read the ledger").count(), 1, "{error}");
 }
 
-// spec: spec-cli/probata-projects/validate-without-the-remote-keeps-going [unit]
+// spec: spec-cli/probata-projects/validate-without-the-remote-keeps-going
 #[test]
 fn validating_offline_makes_no_call_to_the_remote() {
     let cloned = cloned_with_ledger_of(probata_repository("ok"), &["run", "billing"]);
@@ -1183,20 +1185,19 @@ const REFUNDS_PARENT: &str = "
       Then the whole amount is paid
 ";
 
-/// Billing's rule asking for the judgment method `review`, judged by `by`.
+/// Billing's rule asking for a judgment too, by `by`: an agent or a person.
 fn repository_reviewed_by(by: &str) -> test_support::Directory {
-    let methods = format!("{PROBATA_METHODS}\n[method.review]\njudged = \"{by}\"\n");
-    let feature = BILLING_FEATURE.replace("@unit\n", "@unit @review\n").replace("    When a buyer", "    Criteria: the refund screen shows what is left\n    When a buyer");
-    probata_repository_with("ok", &methods, &feature, &["refund-what-is-left"])
+    let feature = BILLING_FEATURE.replace("@unit\n", &format!("@unit @{by}\n")).replace("    When a buyer", "    Criteria: the refund screen shows what is left\n    When a buyer");
+    probata_repository_with("ok", PROBATA_METHODS, &feature, &["refund-what-is-left"])
 }
 
-const PROBATA_REVIEW_ENTRY: &str = "billing/methods/refund-what-is-left/review.json";
+const PROBATA_REVIEW_ENTRY: &str = "billing/methods/refund-what-is-left/agent.json";
 
-fn record_review(root: &Path) -> (bool, String) {
-    recorded(root, &reasoned("billing/refund-what-is-left [review]", RecordKind::Judged, "The refund screen shows what is left", None))
+fn record_review(root: &Path, judge: &str) -> (bool, String) {
+    recorded(root, &reasoned(&format!("billing/refund-what-is-left [{judge}]"), RecordKind::Judged, "The refund screen shows what is left", None))
 }
 
-// spec: spec-cli/probata-projects/record-composition-cleans-the-parent [unit]
+// spec: spec-cli/probata-projects/record-composition-cleans-the-parent
 #[test]
 fn recording_the_composition_of_a_probata_parent_rule_cleans_it() {
     let root = probata_repository_with("ok", PROBATA_METHODS, &format!("{BILLING_FEATURE}{REFUNDS_PARENT}"), &["refund-what-is-left", "refunds/refund-what-is-left", "refunds/refund-in-full"]);
@@ -1214,19 +1215,18 @@ fn recording_the_composition_of_a_probata_parent_rule_cleans_it() {
     assert!(!probata_items(&report).iter().any(|(_, subject, _)| subject == "billing/refunds"), "{report}");
 }
 
-// spec: node-calls/validation-batch/probata-judgments-are-written-to-the-ledger [unit]
+// spec: node-calls/validation-batch/probata-judgments-are-written-to-the-ledger
 #[test]
 fn a_validation_call_writes_a_probata_judgment_and_composition_that_validate_stops_listing() {
-    let methods = format!("{PROBATA_METHODS}\n[method.review]\njudged = \"agent\"\n");
-    let reviewed = BILLING_FEATURE.replace("@unit\n", "@unit @review\n").replace("    When a buyer", "    Criteria: the refund screen shows what is left\n    When a buyer");
-    let root = probata_repository_with("ok", &methods, &format!("{reviewed}{REFUNDS_PARENT}"), &["refund-what-is-left", "refunds/refund-what-is-left", "refunds/refund-in-full"]);
+    let reviewed = BILLING_FEATURE.replace("@unit\n", "@unit @agent\n").replace("    When a buyer", "    Criteria: the refund screen shows what is left\n    When a buyer");
+    let root = probata_repository_with("ok", PROBATA_METHODS, &format!("{reviewed}{REFUNDS_PARENT}"), &["refund-what-is-left", "refunds/refund-what-is-left", "refunds/refund-in-full"]);
     let (code, out) = inside(&root, &["run", "billing"]);
     assert_eq!(code, 0, "{out}");
     let (_, report) = probata_report(&root);
     assert_eq!(probata_items(&report).len(), 2, "{report}");
     let judged = |subject: &str, kind, nearest_wrong: Option<&str>| reasoned(subject, kind, "Both refunds cover what was paid", nearest_wrong);
 
-    for judgment in [judged("billing/refund-what-is-left [review]", RecordKind::Judged, None), judged("billing/refunds", RecordKind::Composition, Some("Refunding twice"))] {
+    for judgment in [judged("billing/refund-what-is-left [agent]", RecordKind::Judged, None), judged("billing/refunds", RecordKind::Composition, Some("Refunding twice"))] {
         let (written, out) = recorded(&root, &judgment);
         assert!(written, "{}: {out}", judgment.subject);
     }
@@ -1237,7 +1237,7 @@ fn a_validation_call_writes_a_probata_judgment_and_composition_that_validate_sto
     assert_eq!((code, report["status"].as_str()), (0, Some("clean")), "{report}");
 }
 
-// spec: spec-cli/probata-projects/record-a-judged-method [unit]
+// spec: spec-cli/probata-projects/record-a-judged-method
 #[test]
 fn recording_the_judgment_of_a_method_an_agent_judges() {
     let root = repository_reviewed_by("agent");
@@ -1246,7 +1246,7 @@ fn recording_the_judgment_of_a_method_an_agent_judges() {
     let (_, report) = probata_report(&root);
     assert_eq!(probata_items(&report), [("judgment".to_owned(), "billing/refund-what-is-left".to_owned(), "missing".to_owned())], "{report}");
 
-    let (written, out) = record_review(&root);
+    let (written, out) = record_review(&root, "agent");
 
     assert!(written, "{out}");
     assert_eq!(verdict(&root, PROBATA_REVIEW_ENTRY), "met");
@@ -1254,19 +1254,19 @@ fn recording_the_judgment_of_a_method_an_agent_judges() {
     assert_eq!((code, report["status"].as_str()), (0, Some("clean")), "{report}");
 }
 
-// spec: spec-cli/probata-projects/record-refuses-the-wrong-judge [unit]
+// spec: spec-cli/probata-projects/record-refuses-the-wrong-judge
 #[test]
 fn an_agents_judgment_of_a_method_a_person_judges_is_not_written() {
     let root = repository_reviewed_by("person");
 
-    let (written, out) = record_review(&root);
+    let (written, out) = record_review(&root, "person");
 
     assert!(!written, "{out}");
     assert!(out.contains("judged by person"), "{out}");
     assert!(probata_ledger(&root).is_empty(), "{out}");
 }
 
-// spec: spec-cli/probata-projects/run-commit-has-nothing-to-commit [unit]
+// spec: spec-cli/probata-projects/run-commit-has-nothing-to-commit
 #[test]
 fn run_commit_on_a_probata_project_records_and_commits_nothing() {
     let root = probata_repository("ok");
@@ -1277,12 +1277,12 @@ fn run_commit_on_a_probata_project_records_and_commits_nothing() {
 
     assert_eq!(code, 0, "{out}");
     assert!(out.contains("Nothing to commit") && out.contains(PROBATA_LEDGER), "{out}");
-    assert_eq!(verdict(&root, PROBATA_UNIT_ENTRY), "met");
+    assert_eq!(passed_components(&root), ["billing"]);
     assert_eq!(git(&root, &["rev-parse", "HEAD"]), head);
     assert_eq!(git(&root, &["status", "--porcelain"]).trim(), "M notes.txt");
 }
 
-// spec: spec-cli/probata-projects/unreadable-spec [unit]
+// spec: spec-cli/probata-projects/unreadable-spec
 #[test]
 fn a_probata_spec_that_does_not_read_is_unreadable() {
     let root = probata_repository("ok");
@@ -1297,7 +1297,7 @@ fn a_probata_spec_that_does_not_read_is_unreadable() {
     assert_eq!(problem["line"], BILLING_FEATURE.lines().count() + 2, "{report}");
 }
 
-// spec: spec-cli/probata-projects/built-in-only-commands-say-so [unit]
+// spec: spec-cli/probata-projects/built-in-only-commands-say-so
 #[test]
 fn the_commands_of_the_built_in_engine_say_so_on_a_probata_project() {
     let root = probata_repository("ok");
@@ -1349,8 +1349,8 @@ fn without_spec(path: &str) -> (String, String, String) {
     ("file".to_owned(), path.to_owned(), "uncovered".to_owned())
 }
 
-// spec: spec-cli/changed-files/uncovered-is-listed [unit]
-// spec: spec-cli/changed-files/text-says-how-to-go-on [unit]
+// spec: spec-cli/changed-files/uncovered-is-listed
+// spec: spec-cli/changed-files/text-says-how-to-go-on
 #[test]
 fn a_changed_file_no_spec_covers_is_left_to_validate() {
     let (root, base) = changed_files_repository();
@@ -1364,12 +1364,12 @@ fn a_changed_file_no_spec_covers_is_left_to_validate() {
     let (code, text) = inside(&root, &["validate", "--base", &base]);
     assert_eq!(code, 1);
     assert!(text.lines().any(|line| line.split_whitespace().eq(["uncovered", "file", "tools/report.py"])), "{text}");
-    assert!(text.contains(concat!("`implem", "ents: <component>`")) && text.contains(concat!("`sp", "ec: <component>/<rule> [<method>]`")), "{text}");
+    assert!(text.contains(concat!("`implem", "ents: <component>`")) && text.contains(concat!("`sp", "ec: <component>/<rule>`")), "{text}");
     assert!(!text.contains("clean"), "{text}");
 }
 
-// spec: spec-cli/changed-files/covered-files-pass [unit]
-// spec: spec-cli/changed-files/only-what-changes [unit]
+// spec: spec-cli/changed-files/covered-files-pass
+// spec: spec-cli/changed-files/only-what-changes
 #[test]
 fn a_changed_file_the_project_answers_for_is_not_listed() {
     let mark = concat!("// implem", "ents: billing\npub fn tax() {}\n");
@@ -1392,8 +1392,8 @@ fn a_changed_file_the_project_answers_for_is_not_listed() {
     }
 }
 
-// spec: spec-cli/changed-files/touching-asks-for-its-spec [unit]
-// spec: spec-cli/changed-files/work-not-committed-counts [unit]
+// spec: spec-cli/changed-files/touching-asks-for-its-spec
+// spec: spec-cli/changed-files/work-not-committed-counts
 #[test]
 fn touching_a_file_without_a_spec_asks_for_one_committed_or_not() {
     let (root, base) = changed_files_repository();
@@ -1404,7 +1404,7 @@ fn touching_a_file_without_a_spec_asks_for_one_committed_or_not() {
     assert_eq!(against(&root, &base), (1, vec![without_spec("tools/old.py"), without_spec("tools/report.py")]));
 }
 
-// spec: spec-cli/changed-files/base-moved-on [unit]
+// spec: spec-cli/changed-files/base-moved-on
 #[test]
 fn what_the_base_gained_later_is_not_the_branchs() {
     let (root, _) = changed_files_repository();
@@ -1415,8 +1415,8 @@ fn what_the_base_gained_later_is_not_the_branchs() {
     assert_eq!(against(&root, "main"), (0, vec![]));
 }
 
-// spec: spec-cli/changed-files/default-base [unit]
-// spec: spec-cli/changed-files/nothing-to-compare-with [unit]
+// spec: spec-cli/changed-files/default-base
+// spec: spec-cli/changed-files/nothing-to-compare-with
 #[test]
 fn without_a_base_it_compares_with_the_default_branch_of_origin_or_says_it_has_none() {
     let (root, base) = changed_files_repository();
@@ -1433,7 +1433,7 @@ fn without_a_base_it_compares_with_the_default_branch_of_origin_or_says_it_has_n
     assert_eq!((code, probata_items(&report)), (1, vec![without_spec("tools/report.py")]), "{report}");
 }
 
-// spec: spec-cli/changed-files/unknown-base [unit]
+// spec: spec-cli/changed-files/unknown-base
 #[test]
 fn a_base_git_cannot_find_is_an_error() {
     let (root, _) = changed_files_repository();
@@ -1456,7 +1456,7 @@ fn a_base_is_refused_in_a_project_of_the_other_engine() {
 }
 
 const LEGACY_IMPLEMENTS: &str = concat!("// implem", "ents: billing/refund-what-is-left\n");
-const LEGACY_TESTS: &str = concat!("// sp", "ec: billing/refund-what-is-left [unit]\n#[test]\nfn legacy() {}\n");
+const LEGACY_TESTS: &str = concat!("// sp", "ec: billing/refund-what-is-left\n#[test]\nfn legacy() {}\n");
 
 /// The Probata checkout of billing and shipping where `component` exempts `file`, which holds `text`.
 fn probata_repository_exempting(component: &str, file: &str, text: &str) -> test_support::Directory {
@@ -1470,7 +1470,7 @@ fn probata_repository_exempting(component: &str, file: &str, text: &str) -> test
     root
 }
 
-// spec: spec-cli/exempt-marks/refused-with-file-component-and-rule [unit]
+// spec: spec-cli/exempt-marks/refused-with-file-component-and-rule
 #[test]
 fn an_exempt_file_that_carries_a_mark_is_refused() {
     let examples = [("billing", "src/billing/legacy.rs", LEGACY_IMPLEMENTS), ("shipping", "src/billing/legacy.rs", LEGACY_IMPLEMENTS), ("billing", "tests/legacy_test.rs", LEGACY_TESTS)];
@@ -1486,7 +1486,7 @@ fn an_exempt_file_that_carries_a_mark_is_refused() {
     }
 }
 
-// spec: spec-cli/exempt-marks/run-and-record-refuse-too [unit]
+// spec: spec-cli/exempt-marks/run-and-record-refuse-too
 #[test]
 fn what_writes_the_ledger_refuses_an_exempt_mark_too() {
     let writers: [fn(&Path) -> (bool, String); 2] = [
@@ -1507,7 +1507,7 @@ fn what_writes_the_ledger_refuses_an_exempt_mark_too() {
     }
 }
 
-// spec: spec-cli/exempt-marks/exempt-file-without-marks [unit]
+// spec: spec-cli/exempt-marks/exempt-file-without-marks
 #[test]
 fn an_exempt_file_without_marks_is_left_as_it_was() {
     let root = probata_repository_exempting("billing", "docs/billing.md", "# Billing\n");

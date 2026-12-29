@@ -23,7 +23,7 @@ A pull request waiting for your review stays as the node pushed it, even when it
 Before pushing, Alondra records the update of the pull request (from the head it holds to the head it will push). When GitHub reports the new head, the delivery, your acceptance and the authorization to merge move to it instead of being taken away; a head nobody announced still takes them away. The record is planned, pushed, then settled or dropped, one per pull request, and survives a restart: after one, Alondra reads GitHub and either carries on from the pushed head or drops what was never pushed.
 
 ## What counts as changed after validation
-<!-- section: task-flow.changes-from-the-base-overview explains: task-flow.changes-from-the-base -->
+<!-- section: approved-specs.changes-from-the-base-overview explains: approved-specs.changes-from-the-base -->
 
 A validator delivers only what its round received. A file the branch got from its base does not count as a change after validation: the commit the implementer handed over had it as at the fork, and the new commit has it as on the base. A file the task changed, or set back to the base's text after validation, still counts.
 

@@ -20,7 +20,7 @@ final class SpecMapCardTests: XCTestCase {
         }
     }
 
-    // spec: spec-map-apps/cards/plan-shows-its-summary [unit]
+    // spec: spec-map-apps/cards/plan-shows-its-summary
     func testAPlanCardHoldsItsTextAndTheSummaryOfItsSpecsButNoMap() async throws {
         for app in SpecMapReader.App.allCases {
             let reader = try await SpecMapReader.open(app, SpecMapMac())
@@ -31,7 +31,7 @@ final class SpecMapCardTests: XCTestCase {
         }
     }
 
-    // spec: spec-map-apps/cards/button-opens-the-first-change [unit]
+    // spec: spec-map-apps/cards/button-opens-the-first-change
     func testSeeTheSpecsOpensTheMapOnTheNodeTheDaemonSelected() async throws {
         for hidden in [false, true] {
             let phoneMac = try SpecMapMac(), deskMac = try SpecMapMac()
@@ -70,7 +70,7 @@ final class SpecMapCardTests: XCTestCase {
         }
     }
 
-    // spec: spec-map-apps/cards/other-cards-open-their-map [unit]
+    // spec: spec-map-apps/cards/other-cards-open-their-map
     func testEachCardOpensItsOwnMapOnItsOwnNode() async throws {
         let cards: [(SpecMapMac.View, node: String, stage: String, asks: Bool)] = [
             (.delivery, "Part of an order", "Delivered · commit 0123456", true),
@@ -93,7 +93,7 @@ final class SpecMapCardTests: XCTestCase {
         }
     }
 
-    // spec: spec-map-apps/cards/task-detail-opens-the-map [unit]
+    // spec: spec-map-apps/cards/task-detail-opens-the-map
     func testTheDetailOfATaskOpensTheSameMap() async throws {
         for app in SpecMapReader.App.allCases {
             let reader = try await SpecMapReader.open(app, SpecMapMac(.task))
@@ -104,7 +104,7 @@ final class SpecMapCardTests: XCTestCase {
         }
     }
 
-    // spec: spec-map-apps/cards/other-projects-look-as-before [unit]
+    // spec: spec-map-apps/cards/other-projects-look-as-before
     func testACardWithoutAMapLooksAsBefore() async throws {
         for name in ["card-delivery-plan", "card-delivery", "card-plan-specs"] {
             // The example holds every client's sections; one that does not announce the map of the previous engine gets none of the ones meant for it.

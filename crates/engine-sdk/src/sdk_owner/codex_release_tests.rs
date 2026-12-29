@@ -86,8 +86,8 @@ fn started_executables(slice: &Slice) -> Vec<String> {
         .collect()
 }
 
-// spec: program-updates/installing/resting-session-does-not-wait [unit]
-// spec: program-updates/codex-versions/goes-on-after-the-update [unit]
+// spec: program-updates/installing/resting-session-does-not-wait
+// spec: program-updates/codex-versions/goes-on-after-the-update
 #[tokio::test(flavor = "multi_thread")]
 async fn a_resting_codex_node_is_closed_for_the_update_and_goes_on_in_the_new_codex() {
     let mut slice = Slice::new();
@@ -117,7 +117,7 @@ async fn a_resting_codex_node_is_closed_for_the_update_and_goes_on_in_the_new_co
     assert_eq!(resumed[0]["params"]["threadId"], "00000000-0000-4000-8000-000000000001");
 }
 
-// spec: program-updates/installing/what-counts-as-a-turn [unit]
+// spec: program-updates/installing/what-counts-as-a-turn
 #[test]
 fn a_codex_node_that_answers_counts_as_a_turn_under_way() {
     let slice = Slice::new();
@@ -131,7 +131,7 @@ fn a_codex_node_that_answers_counts_as_a_turn_under_way() {
     driver.stop().unwrap();
 }
 
-// spec: program-updates/installing/what-counts-as-a-turn [unit]
+// spec: program-updates/installing/what-counts-as-a-turn
 #[test]
 fn a_codex_node_waiting_for_a_permission_counts_until_its_turn_ends() {
     let slice = Slice::new();
@@ -146,7 +146,7 @@ fn a_codex_node_waiting_for_a_permission_counts_until_its_turn_ends() {
     driver.stop().unwrap();
 }
 
-// spec: program-updates/installing/what-counts-as-a-turn [unit]
+// spec: program-updates/installing/what-counts-as-a-turn
 #[test]
 fn a_command_a_codex_node_left_running_counts_until_it_ends() {
     let slice = Slice::new();

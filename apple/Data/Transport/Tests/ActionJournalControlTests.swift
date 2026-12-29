@@ -76,6 +76,18 @@ private actor JournalControlPeer: OperationAPI {
         #expect(await peer.requests.allSatisfy(\.isActionJournalControl))
     }
 
+    @Test func aDeliveryFailureTravelsAsAControlMessageWithNothingButItsFourFields() async throws {
+        let peer = JournalControlPeer(replies: [.completed(status: 200, body: Data("{}".utf8))])
+        try await api(peer).reportDeliveryFailure(DeliveryFailure(client: .ios, stage: .send, cause: "Some «Error» at /Users/ana", code: -1005))
+        let request = try #require(await peer.requests.first)
+        #expect(request.isActionJournalControl)
+        #expect(request.path == "/delivery-failures")
+        let sent = try #require(request.body)
+        let body = try #require(try JSONSerialization.jsonObject(with: sent) as? [String: Any])
+        #expect(Set(body.keys) == ["client", "stage", "cause", "code"])
+        #expect(body["cause"] as? String == "Some__Error__at__Users_ana", "only what the Mac accepts as an error's name")
+    }
+
     @Test func delayedOrEmptyRetirementMessagesNeverForgetCompletedRanges() throws {
         let full = ActionJournalAcknowledgment(dataEpoch: "epoch", generation: 7, ranges: [.init(first: 2, last: 1_000_000)])
         let empty = ActionJournalAcknowledgment(dataEpoch: "epoch", generation: 7, ranges: [])

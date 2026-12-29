@@ -6,7 +6,7 @@ import XCTest
 /// Moving through the map: the stack of screens of the iPhone and the tree of the Mac.
 @MainActor
 final class SpecMapMovingTests: XCTestCase {
-    // spec: spec-map-apps/map/iphone-stack [unit]
+    // spec: spec-map-apps/map/iphone-stack
     func testOnTheIPhoneEachLevelIsAScreenOverTheOneBefore() async throws {
         let phone = try await SpecMapReader.open(.iPhone, SpecMapMac(), at: .map)
         phone.backToTheSummary()
@@ -29,7 +29,7 @@ final class SpecMapMovingTests: XCTestCase {
         XCTAssertEqual(phone.screens.last, "Two refunds at the same time")
     }
 
-    // spec: spec-map-apps/map/iphone-reaches-every-node [unit]
+    // spec: spec-map-apps/map/iphone-reaches-every-node
     func testTheSummaryOfTheIPhoneLeadsToEveryGroup() async throws {
         let phone = try await SpecMapReader.open(.iPhone, SpecMapMac(), at: .map)
         phone.backToTheSummary()
@@ -50,7 +50,7 @@ final class SpecMapMovingTests: XCTestCase {
         }
     }
 
-    // spec: spec-map-apps/map/mac-sidebar [unit]
+    // spec: spec-map-apps/map/mac-sidebar
     func testOnTheMacTheTreeIsInTheSidebarAndItsNodeInTheDetail() async throws {
         let mac = try await SpecMapReader.open(.mac, SpecMapMac(), at: .map)
         XCTAssertEqual(mac.tree, ["Summary", "Components", "  billing", "    Refunds", "    Receipts", "    Partial refunds", "Decisions", "  A refund never exceeds what is left", "Files", "Rest of the project"], "open and closed as the daemon sent it")
@@ -74,7 +74,7 @@ final class SpecMapMovingTests: XCTestCase {
         XCTAssertEqual(mac.selected, "billing", "left goes to what holds a closed node")
     }
 
-    // spec: spec-map-apps/map/rest-of-the-project [unit]
+    // spec: spec-map-apps/map/rest-of-the-project
     func testTheComponentsTheTaskDoesNotTouchComeLastAndClosed() async throws {
         let phone = try await SpecMapReader.open(.iPhone, SpecMapMac(), at: .map)
         phone.backToTheSummary()
@@ -94,14 +94,14 @@ final class SpecMapMovingTests: XCTestCase {
         XCTAssertEqual(Array(mac.tree.suffix(3)), ["  shipping", "    Parcels", "    Returns"])
     }
 
-    // spec: spec-map-apps/map/unknown-block [unit]
+    // spec: spec-map-apps/map/unknown-block
     func testABlockTheAppDoesNotKnowKeepsItsPlaceBetweenTheOthers() throws {
         let json = #"{"stage":"s","summary":"l","selected":"a","nodes":[{"id":"a","kind":"spec","title":"A","blocks":[{"type":"text","text":"Before"},{"type":"hologram","depth":3},{"type":"text","text":"After"}]}]}"#
         let map = try JSONDecoder().decode(SpecMap.self, from: Data(json.utf8))
         XCTAssertEqual(map.content(of: map.nodes[0]).blocks, [.text("Before", mark: nil), .unsupported, .text("After", mark: nil)])
     }
 
-    // spec: spec-map-apps/map/moving-asks-nothing [unit]
+    // spec: spec-map-apps/map/moving-asks-nothing
     func testMovingThroughTheMapAsksTheDaemonForNothing() async throws {
         for app in SpecMapReader.App.allCases {
             let mac = try SpecMapMac()
@@ -121,7 +121,7 @@ final class SpecMapMovingTests: XCTestCase {
         }
     }
 
-    // spec: spec-map-apps/map/selection-survives-a-new-map [unit]
+    // spec: spec-map-apps/map/selection-survives-a-new-map
     func testANewMapKeepsTheReaderWhereTheyWere() async throws {
         let changes: [(change: (SpecMapMac) -> Void, screens: [String])] = [
             ({ $0.rename(SpecMapMac.atOnce, "Two refunds together") }, ["Summary", "billing", "Partial refunds", "Two refunds together"]),
@@ -146,7 +146,7 @@ final class SpecMapMovingTests: XCTestCase {
         }
     }
 
-    // spec: spec-map-apps/map/actions-of-a-node [unit]
+    // spec: spec-map-apps/map/actions-of-a-node
     func testANodeOffersOnlyWhatTheDaemonAllows() async throws {
         for app in SpecMapReader.App.allCases {
             let mac = try SpecMapMac()
@@ -161,7 +161,7 @@ final class SpecMapMovingTests: XCTestCase {
         }
     }
 
-    // spec: spec-map-apps/map/actions-of-a-node [unit]
+    // spec: spec-map-apps/map/actions-of-a-node
     func testTheLevelIsChosenInItsMenuAndSentOnce() async throws {
         for app in SpecMapReader.App.allCases {
             let mac = try SpecMapMac()

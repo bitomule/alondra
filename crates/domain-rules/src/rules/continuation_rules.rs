@@ -1,4 +1,4 @@
-// implements: task-flow
+// implements: task-ownership
 //! A task the orchestrator creates to continue another takes over its work in the same step: its
 //! open worktrees, its checklist and its open pull requests.
 use super::*;

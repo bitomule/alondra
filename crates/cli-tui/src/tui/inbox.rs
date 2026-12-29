@@ -280,6 +280,51 @@ impl App {
         self.press_card_action(action, option, &selected, epoch)
     }
 
+    pub(super) fn follow_link(&mut self, link: &alondra_view_model::Link) {
+        match link {
+            alondra_view_model::Link::Url { url } => {
+                if safe_github_url(url) || alondra_core::codex_login::verification_url(url) {
+                    super::open_with_mac(url);
+                } else {
+                    self.fail(tr!(
+                        "Only GitHub and Codex verification links can be opened from this view",
+                        "Solo se pueden abrir enlaces de GitHub y de verificación de Codex desde esta vista"
+                    ));
+                }
+            }
+            alondra_view_model::Link::View { key } => match alondra_view_model::spec_editor::preview_task(key) {
+                Some(task) => self.open_spec_preview(task),
+                None => self.navigate_view(key),
+            },
+            alondra_view_model::Link::Unsupported
+            | alondra_view_model::Link::Local { local: alondra_view_model::LocalLink::Unsupported } => {
+                self.fail(super::view_render::update_to_use());
+            }
+            alondra_view_model::Link::Local { local } => match local {
+                alondra_view_model::LocalLink::Unsupported => {
+                    self.fail(super::view_render::update_to_use())
+                }
+                alondra_view_model::LocalLink::Attach { .. } => {
+                    self.fail(tr!(
+                        "Alondra no longer opens a node's terminal: its detail has its state and its cards",
+                        "Alondra ya no abre el terminal de un nodo: su detalle tiene su estado y sus tarjetas"
+                    ));
+                }
+                alondra_view_model::LocalLink::McpSignIn { card, server } => self.mcp_connect(card, server),
+                alondra_view_model::LocalLink::McpReconnect { card } => self.mcp_reconnect(card),
+                alondra_view_model::LocalLink::SpecEditor { task, path, line } => self.open_spec_editor(task, path, *line, false),
+                alondra_view_model::LocalLink::CrashReport { failure } => self.open_crash_report(failure),
+                alondra_view_model::LocalLink::AccountAdd { .. } | alondra_view_model::LocalLink::AccountSignIn { .. } => {}
+                alondra_view_model::LocalLink::OpenPath { path } => {
+                    self.flash(trf!(
+                        "Local file reference: {path}",
+                        "Referencia de archivo local: {path}"
+                    ));
+                }
+            },
+        }
+    }
+
     pub(super) fn run_view_action(
         &mut self,
         action: &alondra_view_model::Action,
@@ -287,6 +332,18 @@ impl App {
         selected: &Key,
         epoch: String,
     ) -> Flow {
+        if let Some(then) = option.and_then(|option| option.then.as_deref()) {
+            let mut next = action.clone();
+            next.options = then.options.clone();
+            next.description = Some(then.title.clone());
+            next.option_id = None;
+            self.card_menu = Some(super::view_render::option_menu(&next));
+            return Flow::Go;
+        }
+        if let Some(link) = option.and_then(|option| option.link.as_ref()) {
+            self.follow_link(link);
+            return Flow::Go;
+        }
         if action.id.is_empty() || !action.enabled {
             return self.run_view_action_confirmed(action, option, selected, epoch);
         }
@@ -319,44 +376,7 @@ impl App {
         if action.id.is_empty()
             && let Some(link) = action.link.as_ref()
         {
-            match link {
-                alondra_view_model::Link::Url { url } => {
-                    if safe_github_url(url) || alondra_core::codex_login::verification_url(url) {
-                        super::open_with_mac(url);
-                    } else {
-                        self.fail(tr!(
-                            "Only GitHub and Codex verification links can be opened from this view",
-                            "Solo se pueden abrir enlaces de GitHub y de verificación de Codex desde esta vista"
-                        ));
-                    }
-                }
-                alondra_view_model::Link::View { key } => self.navigate_view(key),
-                alondra_view_model::Link::Unsupported
-                | alondra_view_model::Link::Local { local: alondra_view_model::LocalLink::Unsupported } => {
-                    self.fail(super::view_render::update_to_use());
-                }
-                alondra_view_model::Link::Local { local } => match local {
-                    alondra_view_model::LocalLink::Unsupported => {
-                        self.fail(super::view_render::update_to_use())
-                    }
-                    alondra_view_model::LocalLink::Attach { .. } => {
-                        self.fail(tr!(
-                            "Alondra no longer opens a node's terminal: its detail has its state and its cards",
-                            "Alondra ya no abre el terminal de un nodo: su detalle tiene su estado y sus tarjetas"
-                        ));
-                    }
-                    alondra_view_model::LocalLink::McpSignIn { card, server } => self.mcp_connect(card, server),
-                    alondra_view_model::LocalLink::McpReconnect { card } => self.mcp_reconnect(card),
-                    alondra_view_model::LocalLink::CrashReport { failure } => self.open_crash_report(failure),
-                    alondra_view_model::LocalLink::AccountAdd { .. } | alondra_view_model::LocalLink::AccountSignIn { .. } => {}
-                    alondra_view_model::LocalLink::OpenPath { path } => {
-                        self.flash(trf!(
-                            "Local file reference: {path}",
-                            "Referencia de archivo local: {path}"
-                        ));
-                    }
-                },
-            }
+            self.follow_link(link);
             return Flow::Go;
         }
         if !action.enabled {
@@ -423,18 +443,20 @@ impl App {
             }
             alondra_view_model::Input::Unsupported => self.fail(super::view_render::update_to_use()),
             alondra_view_model::Input::None => {
-                let request = crate::client::Client::action_body(&epoch, &action.id, option_id.as_deref(), serde_json::json!({}));
+                let fields = self.fields_of(action);
+                let input = if fields.is_empty() { serde_json::json!({}) } else { serde_json::json!({ "fields": fields }) };
+                let request = crate::client::Client::action_body(&epoch, &action.id, option_id.as_deref(), input);
                 self.submit_view_request(request, Some(acting));
             }
         }
         Flow::Go
     }
 
-    /// What a request for a change is about: the node selected on the map, by its id and its title.
+    /// What a request for a change, or a command the map holds once, is about: the node selected on the map, by its id and its title.
     fn fields_of(&self, action: &alondra_view_model::Action) -> std::collections::BTreeMap<String, String> {
         use alondra_view_model::action_id::{ActionId, Verb};
         let asks = ActionId::parse(&action.id).is_ok_and(|id| id.verb == Verb::RequestedChange && id.extra.as_deref() == Some("ask"));
-        let Some(shell) = self.shell.as_ref().filter(|_| asks) else { return Default::default() };
+        let Some(shell) = self.shell.as_ref().filter(|_| asks || super::spec_map::on_selected(action)) else { return Default::default() };
         let Some(view) = self.card_view.as_ref().filter(|view| view.key == shell.key) else { return Default::default() };
         let node = shell.map(view).and_then(|map| shell.map.node(map));
         node.map(|node| [("element".to_owned(), node.id.clone()), ("title".to_owned(), node.title.clone())].into()).unwrap_or_default()

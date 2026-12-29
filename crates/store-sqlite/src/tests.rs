@@ -1,4 +1,4 @@
-// implements: task-flow
+// implements: finished-checks
 use super::*;
 pub use crate::testing::{Fixture, agent, execute, seeded};
 use crate::testing::envelope;
@@ -945,7 +945,7 @@ fn work_declared_after_the_merge_survives_a_restart_and_leaves_no_row_once_it_en
     assert_eq!((count(&store, "task_post_merge_work"), count(&store, "task_post_merge_turns")), (0, 0));
 }
 
-// spec: task-flow/finished-checks/restart-neither-loses-nor-repeats [unit]
+// spec: finished-checks/finished-checks/restart-neither-loses-nor-repeats
 #[test]
 fn what_alondra_read_and_told_of_a_pull_requests_checks_survives_a_restart() {
     use alondra_domain_model::{ChecksNews, ChecksRun, MergeVerdict};
@@ -1010,7 +1010,7 @@ fn admit(store: &mut DomainStore, provider: alondra_core::accounts::Provider) {
     }).unwrap();
 }
 
-// spec: task-flow/codex-cut/wait-survives-a-restart [unit]
+// spec: codex-cut/codex-cut/wait-survives-a-restart
 #[test]
 fn the_wait_of_a_turn_codex_cut_and_its_counts_survive_a_restart() {
     let fixture = Fixture::new();
@@ -1608,7 +1608,7 @@ fn store_with_an_accepted_merge(fixture: &Fixture) -> DomainStore {
     store
 }
 
-// spec: merge-queue/lapsed-merge/a-go-ahead-that-is-taken-away-keeps-why [unit]
+// spec: merge-queue/lapsed-merge/a-go-ahead-that-is-taken-away-keeps-why
 #[test]
 fn why_an_accepted_merge_was_taken_away_is_the_same_after_a_restart() {
     use alondra_domain_model::{MergeFailure, MergeLapse};
@@ -1628,7 +1628,7 @@ fn why_an_accepted_merge_was_taken_away_is_the_same_after_a_restart() {
     }
 }
 
-// spec: merge-queue/lapsed-merge/a-go-ahead-that-is-taken-away-keeps-why [unit]
+// spec: merge-queue/lapsed-merge/a-go-ahead-that-is-taken-away-keeps-why
 #[test]
 fn a_merge_stored_before_its_reason_was_kept_reads_as_having_none_and_keeps_it_from_then_on() {
     let fixture = Fixture::new();

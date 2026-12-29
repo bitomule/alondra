@@ -115,6 +115,7 @@ public actor LoopbackSession: OperationAPI {
         let answer = try await perform(read)
         if case let .completed(status, body) = answer {
             switch APIError.from(status: status, body: body) {
+            case .outcomeUnknown(reason: .notFound) where status == 404: return .absent
             case .inProgress, .outcomeUnknown: return .completed(status: status, body: body)
             default: break
             }

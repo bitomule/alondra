@@ -1,4 +1,4 @@
-// implements: spec-engine
+// implements: spec-engine-ledger
 use serde::Deserialize;
 
 use crate::fingerprint::{self, is_fingerprint, of_bytes};

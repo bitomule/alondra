@@ -1,5 +1,5 @@
 @spec:session-recovery.bounded-recovery
-@decision:recovery-never-repeats-without-end
+@decision:recovery-never-repeats-without-end @bazel
 Feature: The recovery of a session never repeats without end
   A host is silent only when it was handed an input and wrote nothing for it. A message Alondra
   keeps back, because a question of the task waits for the user, was never handed: its host is
@@ -14,7 +14,7 @@ Feature: The recovery of a session never repeats without end
   lost again is a failed takeover, counted like any other, and never another look with no end. Each
   attempt is written in the log of Alondra with its number and its cause.
 
-  @id:kept-message-is-no-silence @unit
+  @id:kept-message-is-no-silence
   Scenario: A message kept back while a question waits for the user ends no host
     Given task "t1" whose session "s1" asked the user the blocking question "Which account?" and rests with its host alive
     And the message "Add the test" from the orchestrator is kept for "t1" until the user answers
@@ -22,7 +22,7 @@ Feature: The recovery of a session never repeats without end
     Then the same host is alive and 0 failures in a row are counted
     And when the user answers "Work", session "s1" gets "Add the test" and "Work" exactly once each
 
-  @id:earlier-session-question-is-the-wait @unit
+  @id:earlier-session-question-is-the-wait
   Scenario: A new session that rests on the question an earlier session asked is not told to go on
     Given session "a" of task "t1" asked the user the blocking question "Which account?"
     And session "a" ended and session "b" holds task "t1", whose pull request #7 is open and not presented
@@ -30,7 +30,7 @@ Feature: The recovery of a session never repeats without end
     Then "t1" waits for the user on "Which account?"
     And session "b" is told nothing until the user answers
 
-  @id:new-sessions-are-bounded @unit
+  @id:new-sessions-are-bounded
   Scenario Outline: New sessions in a row stop after 2
     Given task "t1" whose session cannot go on, and whose every new session completes the turn it starts with
     And <what happens next>
@@ -45,20 +45,20 @@ Feature: The recovery of a session never repeats without end
       | every host that resumes one of its sessions writes nothing for its message  |
       | the transcript of each of its sessions is gone when a host has to resume it |
 
-  @id:later-turn-sets-the-count-back @unit
+  @id:later-turn-sets-the-count-back
   Scenario: A later turn of a new session sets the count back
     Given task "t1" in its second new session in a row
     When that session gives the result of a turn a later message started
     Then 0 new sessions in a row are counted
     And when 3 hosts in a row that resume that session fail, a new session starts
 
-  @id:count-reads-back @unit
+  @id:count-reads-back
   Scenario: The count of new sessions survives a restart and older state reads as 0
     Given task "t1" stored with 1 new session in a row, and task "t2" stored by version 0.3.112
     When Alondra starts
     Then "t1" has 1 new session in a row and "t2" has 0
 
-  @id:adopted-host-lost-again @unit
+  @id:adopted-host-lost-again
   Scenario Outline: A live host found lost again is a failed takeover
     Given task "t1" whose live host is ended each time Alondra takes it over because <why>, and is found live again right after
     When Alondra takes "t1" over

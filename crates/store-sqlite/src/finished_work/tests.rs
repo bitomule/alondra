@@ -81,7 +81,7 @@ fn refused<T: std::fmt::Debug>(answer: Result<T, DomainError>) -> (String, Strin
     (error.code.to_string(), error.message.to_string())
 }
 
-// spec: finished-work/search/what-is-searched [unit]
+// spec: finished-work/search/what-is-searched
 #[test]
 fn results_come_from_ended_work_and_from_nothing_still_open() {
     let world = World::new();
@@ -102,7 +102,7 @@ fn results_come_from_ended_work_and_from_nothing_still_open() {
     assert_eq!(world.all("marmot").into_iter().collect::<BTreeSet<_>>(), expected);
 }
 
-// spec: finished-work/search/how-words-match [unit]
+// spec: finished-work/search/how-words-match
 #[test]
 fn a_result_holds_every_word_whatever_its_case_accents_and_order() {
     let world = World::with_task();
@@ -114,7 +114,7 @@ fn a_result_holds_every_word_whatever_its_case_accents_and_order() {
     }
 }
 
-// spec: finished-work/search/what-a-result-says [unit]
+// spec: finished-work/search/what-a-result-says
 #[test]
 fn every_kind_of_result_says_where_when_how_and_who() {
     let world = World::new();
@@ -140,7 +140,7 @@ fn every_kind_of_result_says_where_when_how_and_who() {
     assert_eq!(said, expected);
 }
 
-// spec: finished-work/search/which-results-come-first [unit]
+// spec: finished-work/search/which-results-come-first
 #[test]
 fn titles_come_before_bodies_and_the_newest_before_the_oldest_in_each() {
     let world = World::with_task();
@@ -152,7 +152,7 @@ fn titles_come_before_bodies_and_the_newest_before_the_oldest_in_each() {
     assert_eq!(world.references("marmot"), expected);
 }
 
-// spec: finished-work/search/what-is-searched/each-part-of-finished-work-is-found-by-its-own-words [unit]
+// spec: finished-work/search/what-is-searched/each-part-of-finished-work-is-found-by-its-own-words
 #[test]
 fn each_part_of_finished_work_is_found_by_its_own_words() {
     let question = || Card::question("card", "Which one?");
@@ -180,7 +180,7 @@ fn each_part_of_finished_work_is_found_by_its_own_words() {
     }
 }
 
-// spec: finished-work/search/what-is-searched/what-is-not-finished-work-is-not-found [unit]
+// spec: finished-work/search/what-is-searched/what-is-not-finished-work-is-not-found
 #[test]
 fn what_is_not_finished_work_is_not_found() {
     let marmot = || Card::question("card", "The marmot?");
@@ -204,7 +204,7 @@ fn what_is_not_finished_work_is_not_found() {
     }
 }
 
-// spec: finished-work/search/what-is-searched/a-reopened-task-leaves-the-results-until-it-ends-again [unit]
+// spec: finished-work/search/what-is-searched/a-reopened-task-leaves-the-results-until-it-ends-again
 #[test]
 fn a_reopened_task_leaves_the_results_until_it_ends_again() {
     let world = World::with_task();
@@ -216,7 +216,7 @@ fn a_reopened_task_leaves_the_results_until_it_ends_again() {
     assert_eq!(world.search("marmot").total, 1);
 }
 
-// spec: finished-work/search/how-words-match/case-and-accents-make-no-difference [unit]
+// spec: finished-work/search/how-words-match/case-and-accents-make-no-difference
 #[test]
 fn case_and_accents_make_no_difference() {
     for (title, words) in [
@@ -229,7 +229,7 @@ fn case_and_accents_make_no_difference() {
     }
 }
 
-// spec: finished-work/search/how-words-match/a-word-finds-the-words-that-start-with-it [unit]
+// spec: finished-work/search/how-words-match/a-word-finds-the-words-that-start-with-it
 #[test]
 fn a_word_finds_the_words_that_start_with_it() {
     let world = World::with_task();
@@ -239,7 +239,7 @@ fn a_word_finds_the_words_that_start_with_it() {
     assert_eq!(world.references("worktree"), ["task:t1", "task:t0"]);
 }
 
-// spec: finished-work/search/how-words-match/every-word-has-to-be-in-the-same-request-title-delivery-or-decision [unit]
+// spec: finished-work/search/how-words-match/every-word-has-to-be-in-the-same-request-title-delivery-or-decision
 #[test]
 fn every_word_has_to_be_in_the_same_entry() {
     let world = World::with_task();
@@ -248,7 +248,7 @@ fn every_word_has_to_be_in_the_same_entry() {
     assert_eq!(world.references("conflict ledger"), ["delivery:both"]);
 }
 
-// spec: finished-work/search/how-words-match/signs-are-never-read-as-search-commands [unit]
+// spec: finished-work/search/how-words-match/signs-are-never-read-as-search-commands
 #[test]
 fn signs_are_never_read_as_search_commands() {
     let world = World::with_task();
@@ -259,7 +259,7 @@ fn signs_are_never_read_as_search_commands() {
     }
 }
 
-// spec: finished-work/search/how-words-match/a-search-without-a-usable-text-is-refused [unit]
+// spec: finished-work/search/how-words-match/a-search-without-a-usable-text-is-refused
 #[test]
 fn a_search_without_a_usable_text_is_refused() {
     let world = World::with_task();
@@ -270,7 +270,7 @@ fn a_search_without_a_usable_text_is_refused() {
     assert!(world.page(&"ñ".repeat(200), 0, 10).is_ok());
 }
 
-// spec: finished-work/search/what-a-result-says/a-result-carries-its-source [unit]
+// spec: finished-work/search/what-a-result-says/a-result-carries-its-source
 #[test]
 fn a_result_carries_its_source() {
     let world = World::new();
@@ -287,7 +287,7 @@ fn a_result_carries_its_source() {
     assert_eq!(texts(&world.open("delivery:result").unwrap(), "body"), ["Less backoff"]);
 }
 
-// spec: finished-work/search/what-a-result-says/a-result-says-how-its-work-ended [unit]
+// spec: finished-work/search/what-a-result-says/a-result-says-how-its-work-ended
 #[test]
 fn a_result_says_how_its_work_ended() {
     for (sql, ended) in [
@@ -303,7 +303,7 @@ fn a_result_says_how_its_work_ended() {
     }
 }
 
-// spec: finished-work/search/what-a-result-says/the-date-of-a-result-is-when-it-happened [unit]
+// spec: finished-work/search/what-a-result-says/the-date-of-a-result-is-when-it-happened
 #[test]
 fn the_date_of_a_result_is_when_it_happened() {
     let world = World::new();
@@ -318,7 +318,7 @@ fn the_date_of_a_result_is_when_it_happened() {
     assert_eq!(dates, expected.into_iter().map(|(reference, hour)| (reference.to_owned(), format!("2026-11-01T{hour}:00:00Z"))).collect());
 }
 
-// spec: finished-work/search/what-a-result-says/a-decision-says-who-made-it [unit]
+// spec: finished-work/search/what-a-result-says/a-decision-says-who-made-it
 #[test]
 fn a_decision_says_who_made_it() {
     for (recipient, responder, by) in [("user", "ana", "user"), ("orchestrator", "alondra-orchestrator", "orchestrator"), ("agent", "node", "agent"), ("user", "alondra", "alondra"), ("orchestrator", "alondra", "alondra")] {
@@ -329,7 +329,7 @@ fn a_decision_says_who_made_it() {
     }
 }
 
-// spec: finished-work/search/what-a-result-says/the-fragment-shows-the-words-where-they-were-found [unit]
+// spec: finished-work/search/what-a-result-says/the-fragment-shows-the-words-where-they-were-found
 #[test]
 fn the_fragment_shows_the_words_where_they_were_found() {
     for filler in ["abcde fghi ", "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz-", "ñandú 🦙\n\n"] {
@@ -343,7 +343,7 @@ fn the_fragment_shows_the_words_where_they_were_found() {
     }
 }
 
-// spec: finished-work/search/which-results-come-first/titles-first-then-the-newest [unit]
+// spec: finished-work/search/which-results-come-first/titles-first-then-the-newest
 #[test]
 fn titles_first_then_the_newest() {
     let day = |day: i64| START + (day - 1) * 24 * HOUR;
@@ -355,7 +355,7 @@ fn titles_first_then_the_newest() {
     assert_eq!(world.references("marmot"), ["task:late", "task:early", "delivery:new", "delivery:old"]);
 }
 
-// spec: finished-work/search/which-results-come-first/results-come-in-pages [unit]
+// spec: finished-work/search/which-results-come-first/results-come-in-pages
 #[test]
 fn results_come_in_pages() {
     let world = World::with_task();
@@ -377,7 +377,7 @@ fn results_come_in_pages() {
     assert_eq!(DEFAULT_RESULTS, 10);
 }
 
-// spec: finished-work/search/which-results-come-first/a-limit-over-20-is-refused [unit]
+// spec: finished-work/search/which-results-come-first/a-limit-over-20-is-refused
 #[test]
 fn a_limit_over_20_is_refused() {
     let world = World::with_task();
@@ -386,7 +386,7 @@ fn a_limit_over_20_is_refused() {
     }
 }
 
-// spec: finished-work/reading/a-decision-opens-with-what-was-asked-and-what-was-answered [unit]
+// spec: finished-work/reading/a-decision-opens-with-what-was-asked-and-what-was-answered
 #[test]
 fn a_decision_opens_with_what_was_asked_and_what_was_answered() {
     let world = World::with_task();
@@ -403,7 +403,7 @@ fn a_decision_opens_with_what_was_asked_and_what_was_answered() {
     assert_eq!((opened.source.answered_by.as_deref(), opened.source.date.as_str(), opened.next), (Some("user"), "2026-11-01T05:00:00Z", None));
 }
 
-// spec: finished-work/reading/a-delivery-opens-with-its-body-its-plan-and-what-the-user-asked-to-change [unit]
+// spec: finished-work/reading/a-delivery-opens-with-its-body-its-plan-and-what-the-user-asked-to-change
 #[test]
 fn a_delivery_opens_with_its_body_its_plan_and_what_the_user_asked_to_change() {
     let world = World::with_task();
@@ -420,7 +420,7 @@ fn a_delivery_opens_with_its_body_its_plan_and_what_the_user_asked_to_change() {
     }
 }
 
-// spec: finished-work/reading/a-task-and-a-request-open-with-what-they-hold [unit]
+// spec: finished-work/reading/a-task-and-a-request-open-with-what-they-hold
 #[test]
 fn a_task_and_a_request_open_with_what_they_hold() {
     let world = World::with_task();
@@ -435,7 +435,7 @@ fn a_task_and_a_request_open_with_what_they_hold() {
     assert_eq!(texts(&request, "task"), ["task · The task · cancelled"]);
 }
 
-// spec: finished-work/reading/a-long-text-comes-in-pages-that-join-into-the-whole [unit]
+// spec: finished-work/reading/a-long-text-comes-in-pages-that-join-into-the-whole
 #[test]
 fn a_long_text_comes_in_pages_that_join_into_the_whole() {
     let mut body: String = "Año 🦙 niño\n".chars().cycle().take(40_000).collect();
@@ -455,7 +455,7 @@ fn a_long_text_comes_in_pages_that_join_into_the_whole() {
     assert_eq!((plan.as_str(), pages > 4), ("- [ ] The plan", true));
 }
 
-// spec: finished-work/reading/a-text-alondra-shortened-long-ago-says-so [unit]
+// spec: finished-work/reading/a-text-alondra-shortened-long-ago-says-so
 #[test]
 fn a_text_alondra_shortened_long_ago_says_so() {
     let world = World::with_task();
@@ -464,7 +464,7 @@ fn a_text_alondra_shortened_long_ago_says_so() {
     assert_eq!((world.open("delivery:cut").unwrap().shortened, world.open("delivery:whole").unwrap().shortened), (true, false));
 }
 
-// spec: finished-work/reading/work-that-is-open-again-does-not-open [unit]
+// spec: finished-work/reading/work-that-is-open-again-does-not-open
 #[test]
 fn work_that_is_open_again_does_not_open() {
     let world = World::with_task();
@@ -476,7 +476,7 @@ fn work_that_is_open_again_does_not_open() {
     }
 }
 
-// spec: finished-work/reading/searching-and-opening-change-nothing-of-the-work [unit]
+// spec: finished-work/reading/searching-and-opening-change-nothing-of-the-work
 #[test]
 fn searching_and_opening_change_nothing_of_the_work() {
     let world = World::with_task();
@@ -498,7 +498,7 @@ fn searching_and_opening_change_nothing_of_the_work() {
     assert!(!world.history.exists("SELECT 1 FROM interaction_reads"), "the result is still unread");
 }
 
-// spec: finished-work/index/a-missing-or-unusable-index-is-made-again-by-the-next-search [unit]
+// spec: finished-work/index/a-missing-or-unusable-index-is-made-again-by-the-next-search
 #[test]
 fn a_missing_or_unusable_index_is_made_again_by_the_next_search() {
     let world = World::new();
@@ -525,7 +525,7 @@ fn a_missing_or_unusable_index_is_made_again_by_the_next_search() {
     }
 }
 
-// spec: finished-work/index/a-search-sees-what-ended-just-before-it [unit]
+// spec: finished-work/index/a-search-sees-what-ended-just-before-it
 #[test]
 fn a_search_sees_what_ended_just_before_it() {
     let world = World::with_task();
@@ -537,7 +537,7 @@ fn a_search_sees_what_ended_just_before_it() {
     assert_eq!(world.search("marmot").total, 2, "a card answered after the task ended");
 }
 
-// spec: finished-work/index/only-what-changed-is-indexed-again [unit]
+// spec: finished-work/index/only-what-changed-is-indexed-again
 #[test]
 fn only_what_changed_is_indexed_again() {
     let world = World::new();
@@ -557,7 +557,7 @@ fn only_what_changed_is_indexed_again() {
     assert_eq!(of(before.difference(&after).collect()), ["request:new".to_owned()].into(), "every other entry is the one it was");
 }
 
-// spec: finished-work/index/nothing-is-indexed-until-someone-searches [unit]
+// spec: finished-work/index/nothing-is-indexed-until-someone-searches
 #[test]
 fn nothing_is_indexed_until_someone_searches() {
     use crate::testing::execute;
@@ -581,7 +581,7 @@ fn nothing_is_indexed_until_someone_searches() {
     assert_eq!(world.search("marmot").total, 100, "and the first search finds them all");
 }
 
-// spec: finished-work/index/two-first-searches-at-once-give-the-same-results [unit]
+// spec: finished-work/index/two-first-searches-at-once-give-the-same-results
 #[test]
 fn two_first_searches_at_once_give_the_same_results() {
     let world = World::new();
@@ -604,7 +604,7 @@ fn two_first_searches_at_once_give_the_same_results() {
     assert_eq!((&one, &other), (&after, &after));
 }
 
-// spec: finished-work/index/an-index-that-cannot-be-written-stops-only-the-search [unit]
+// spec: finished-work/index/an-index-that-cannot-be-written-stops-only-the-search
 #[test]
 fn an_index_that_cannot_be_written_stops_only_the_search() {
     let world = World::new();
@@ -615,7 +615,7 @@ fn an_index_that_cannot_be_written_stops_only_the_search() {
     assert!(store.load().unwrap().tasks.contains_key(&"task-1".into()), "the task is created");
 }
 
-// spec: finished-work/index/only-the-user-s-account-can-read-the-index-file [unit]
+// spec: finished-work/index/only-the-user-s-account-can-read-the-index-file
 #[test]
 fn only_the_users_account_can_read_the_index_file() {
     let world = World::with_task();
@@ -623,7 +623,7 @@ fn only_the_users_account_can_read_the_index_file() {
     assert_eq!(std::fs::metadata(&world.work.index).unwrap().permissions().mode() & 0o777, 0o600);
 }
 
-// spec: finished-work/index/a-history-of-the-real-size-is-found-whole [unit]
+// spec: finished-work/index/a-history-of-the-real-size-is-found-whole
 #[test]
 fn a_history_of_the_real_size_is_found_whole() {
     let world = World::new();
@@ -636,7 +636,7 @@ fn a_history_of_the_real_size_is_found_whole() {
     }
 }
 
-// spec: finished-work/usage/the-count-does-not-go-with-the-index [unit]
+// spec: finished-work/usage/the-count-does-not-go-with-the-index
 #[test]
 fn the_count_does_not_go_with_the_index() {
     let world = World::with_task();

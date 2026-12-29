@@ -1,5 +1,5 @@
-@spec:task-flow.slot
-@decision:a-task-slot-is-one-state-of-the-task
+@spec:task-slot.slot
+@decision:a-task-slot-is-one-state-of-the-task @bazel
 Feature: A task's working slot is one state of the task, and every screen reads it
   Whose a slot is, and which tasks wait for one, is a single state of the task, changed only by the
   task's state machine. A task stores since when its slot is its own; whether it uses the slot or
@@ -16,7 +16,7 @@ Feature: A task's working slot is one state of the task, and every screen reads 
   When more tasks work than the limit, the slots read as all taken and the tasks beyond the limit are
   told apart, with why they work: no text ever reads more slots taken than there are.
 
-  @id:turn-means-queued @unit
+  @id:turn-means-queued
   Scenario: A task that reads "waits for its turn" is in the queue and gets a free slot
     Given the limit of working tasks is 3 and 1 task works
     And task "t-a" whose host was released after its turn ended with a continuation still owed
@@ -24,7 +24,7 @@ Feature: A task's working slot is one state of the task, and every screen reads 
     Then "t-a" gets a slot and its node takes its turn
     And while a slot is free every task that reads "espera su turno" gets one in the same decision
 
-  @id:lapsed-task-wait-queues @unit
+  @id:lapsed-task-wait-queues
   Scenario: A task whose awaited task is cancelled is queued without any message from the user
     Given the limit of working tasks is 3 and 1 task works
     And task "t-a" that waits for task "t-b"
@@ -32,7 +32,7 @@ Feature: A task's working slot is one state of the task, and every screen reads 
     Then "t-a" is queued with the cancellation of "t-b" as its input
     And "t-a" gets a slot and its node takes its turn with that input
 
-  @id:host-ends-before-its-turn @unit
+  @id:host-ends-before-its-turn
   Scenario: A host that ends before taking its turn is recorded dead in the same step and its task goes on in its slot
     Given the limit of working tasks is 1 and task "t-a" was granted the slot for its turn
     And task "t-b" waits for a slot
@@ -41,14 +41,14 @@ Feature: A task's working slot is one state of the task, and every screen reads 
     And "t-a" still owns its slot and its next host takes that input without waiting for its turn
     And the gate counts 1 of 1 working and "t-b" gets no slot
 
-  @id:old-host-exit-frees-nothing @unit
+  @id:old-host-exit-frees-nothing
   Scenario: The exit of a replaced host does not free the slot of the host that replaced it
     Given task "t-a" whose host 2 holds its slot after host 1 was replaced
     When the exit of host 1 is observed
     Then "t-a" holds its slot through host 2
     And the gate counts "t-a" as 1 working task
 
-  @id:user-wait-is-not-queued @unit
+  @id:user-wait-is-not-queued
   Scenario: A message recorded for a task that waits for the user neither queues it nor counts it as working
     Given the limit of working tasks is 3
     And task "t-a" that owns a slot, waits for the user's answer to its question card and has no live host
@@ -57,7 +57,7 @@ Feature: A task's working slot is one state of the task, and every screen reads 
     And "t-a" still owns its slot
     And the task list header counts "t-a" once, among the tasks waiting for the user
 
-  @id:commands-are-working @unit
+  @id:commands-are-working
   Scenario: A task whose command runs while its node rests is shown working with what it runs
     Given the limit of working tasks is 3
     And task "t-a" whose node rests with nothing in its host
@@ -66,14 +66,14 @@ Feature: A task's working slot is one state of the task, and every screen reads 
     Then each shows "t-a" among "Trabajando" with "ejecutando sh .scratch/all2.sh"
     And the gate counts "t-a" as 1 working task, the same count the task list header shows
 
-  @id:commands-while-waiting-for-a-task @unit
+  @id:commands-while-waiting-for-a-task
   Scenario: A task that waits for another task while its command runs is working until the command ends
     Given task "t-a" that waits for task "t-b" while its command "bazelisk test //crates/core:core_test" runs
     When the task list shows "t-a"
     Then it shows "t-a" among "Trabajando" with "ejecutando bazelisk test //crates/core:core_test"
     And after the command ends and the turn that reads its outcome ends, "t-a" reads that it waits for "t-b" and holds no slot
 
-  @id:next-is-the-first-position @unit
+  @id:next-is-the-first-position
   Scenario: The task the gate names next is the one shown in position 1
     Given the limit of working tasks is 1 and task "t-x" works
     And tasks "t-a" and "t-b" wait for a slot in that order
@@ -83,7 +83,7 @@ Feature: A task's working slot is one state of the task, and every screen reads 
     And "t-a" reads "1.º de 2 · 1 de 1 huecos ocupados" and "t-b" reads "2.º de 2 · 1 de 1 huecos ocupados"
     And "t-p" shows no position
 
-  @id:every-queued-task-shows-its-position @unit
+  @id:every-queued-task-shows-its-position
   Scenario: A delivered task that cleans up before closing shows its position in the queue
     Given the limit of working tasks is 1 and task "t-x" works
     And task "t-d", whose delivery was accepted and whose cleanup command waits for a slot, is first in the queue
@@ -92,7 +92,7 @@ Feature: A task's working slot is one state of the task, and every screen reads 
     Then "t-d" reads "1.º de 2" beside what it does before closing
     And "t-a" reads "2.º de 2"
 
-  @id:queue-listed-in-its-order @unit
+  @id:queue-listed-in-its-order
   Scenario: The tasks in the queue are listed in the order of their position, ahead of the other waits
     Given task "t-d", delivered and with its cleanup command waiting for a slot, is first in the queue
     And tasks "t-a" and "t-b" are second and third in the queue
@@ -101,7 +101,7 @@ Feature: A task's working slot is one state of the task, and every screen reads 
     Then "t-d", "t-a" and "t-b" are listed in that order
     And "t-w" is listed after the three
 
-  @id:one-group-in-the-log @unit
+  @id:one-group-in-the-log
   Scenario: The gate's log names each task in one group
     Given the limit of working tasks is 1
     And task "t-a" owns the slot and its command runs while its question card waits for the user
@@ -112,7 +112,7 @@ Feature: A task's working slot is one state of the task, and every screen reads 
     And the only task it names as waiting on the user is "t-c"
     And it names "t-b" as the next task
 
-  @id:over-the-limit-reads-apart @unit
+  @id:over-the-limit-reads-apart
   Scenario Outline: Tasks beyond the limit are read apart from the slots taken
     Given the limit of working tasks is 5 and <what happened>, so that <working> tasks work
     And task "t-q" is first of 2 in the queue
@@ -129,14 +129,14 @@ Feature: A task's working slot is one state of the task, and every screen reads 
       | 1 task went on after an answer and 1 after a pause while 5 worked       | 7       | 2 más hasta que hagan una pausa     | 2 more until their next pause      |
       | Alondra restarted while 6 worked, the sixth back from the user's answer | 6       | 1 más hasta que haga una pausa      | 1 more until its next pause        |
 
-  @id:over-the-limit-in-english @unit
+  @id:over-the-limit-in-english
   Scenario: The tasks beyond the limit are read apart in English too
     Given the limit of working tasks is 5 and the user answered 1 task that lent its slot while 5 worked
     And task "t-q" is first of 2 in the queue
     When the detail of "t-q" is shown in English
     Then "t-q" reads "1st of 2 · 5 of 5 slots taken · 1 more back from your answer"
 
-  @id:one-state-everywhere @unit
+  @id:one-state-everywhere
   Scenario: Every history keeps the gate, the reasons and the screens in agreement
     Given histories generated with hosts that exit before taking their input, replaced hosts, messages to tasks that wait for the user, awaited tasks that are cancelled, commands that run while the node rests or while a card waits for the user, answers and resumed pauses with every slot taken, changes of the limit, delivered tasks that clean up before closing and restarts of Alondra
     When each step of each history is applied
@@ -150,7 +150,7 @@ Feature: A task's working slot is one state of the task, and every screen reads 
     And the gate's log names no task both as working and as waiting on the user
     And no row and no line of the gate's log reads more slots taken than the limit
 
-  @id:restart-reconciles @unit
+  @id:restart-reconciles
   Scenario: A start of Alondra records in one step the hosts that are gone and takes no slot away
     Given Alondra stopped while tasks "t-a" and "t-b" owned slots and a turn of each ran
     And when it starts again only the host process of "t-a" is alive
@@ -159,7 +159,7 @@ Feature: A task's working slot is one state of the task, and every screen reads 
     And "t-a" and "t-b" still own their slots
     And the next host of "t-b" takes that turn without waiting for its turn in the queue
 
-  @id:stored-grants-read @unit
+  @id:stored-grants-read
   Scenario: The admission state written by version 0.3.102 is read into the task's slot state
     Given the admission file written by version 0.3.102 grants a slot to task "t-a", which has no live host, no running command and waits for the user
     And that file lists task "t-b" as waiting for its turn since 15:43:02

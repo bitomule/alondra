@@ -26,7 +26,9 @@ pub mod launch_worktree;
 pub mod ledger_driver;
 pub mod local_network;
 pub mod machine;
+pub mod own_memory;
 pub mod plugins;
+mod probata_changes;
 mod probata_reading;
 pub mod rehearsal;
 #[cfg(target_os = "macos")]
@@ -369,8 +371,8 @@ mod tests {
         CLAUDE_HOME.get().cloned().unwrap_or_default()
     }
 
-    // spec: antigravity/key-file/one-rule-for-daemon-and-host [unit]
-    // spec: antigravity/key-file/refused-file-reads-as-no-key [unit]
+    // spec: antigravity-keys/key-file/one-rule-for-daemon-and-host
+    // spec: antigravity-keys/key-file/refused-file-reads-as-no-key
     #[test]
     fn the_macs_accounts_keep_the_contract_the_doubles_keep() {
         let scratch = crate::test_support::Directory::new();

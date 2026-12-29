@@ -1,61 +1,25 @@
+// implements: fake-hosts/real-hosts/no-case-of-the-removed-tests-is-lost
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, watch, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, watch, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { CodexSession, codexPolicy, alondraMcpEnvironment, signInReturn } from './codex-session.js';
-import { signIn } from './persistent-core.js';
+import { CodexSession, codexPolicy, alondraMcpEnvironment } from './codex-session.js';
 import { InputNotOffered } from './host-session.js';
-import { failedAdoptedHost } from './codex-host-failure.mjs';
+import { failedAdoptedHost, stoppedAfterNativeDeath } from './codex-host-failure.mjs';
 import { codexVetoCases } from './codex-veto-cases.mjs';
 import { NODE_VETO_HOOK_ARGUMENT } from './codex-veto.js';
 import { INSTALLED_PROGRAM_REFUSAL, WALK_REFUSAL } from './node-veto.js';
+import { fixture, method, workerProfile } from './codex-session-fixture.mjs';
 import './edit-notice-codex-cases.mjs';
-
-function fixture(t, options = {}) {
-  const home = mkdtempSync(join(tmpdir(), 'alondra-codex-'));
-  const transcript = join(home, 'transcript');
-  const accountFile=join(home,'native-account-report.json');
-  if(options.account)writeFileSync(accountFile,JSON.stringify(options.account));
-  const events = []; const waiting = [];
-  const config = {
-    executable: resolve('agent-host/fake-codex.py'), cwd: home,
-    env: { HOME: home, PATH: '/usr/bin:/bin', ALONDRA_HOME: home, ALONDRA_DOMAIN_CAPABILITY: 'fixture-capability', ALONDRA_DOMAIN_PROTOCOL: '2', ALONDRA_SESSION_ID: 'fixture-node', ALONDRA_PROVIDER: 'codex', ...(options.config?.orchestrator ? { ALONDRA_ORCHESTRATOR: '1', ALONDRA_ORCHESTRATOR_EXECUTION: 'fixture-run' } : {}), ALONDRA_FAKE_ACCOUNT_FILE: accountFile, ALONDRA_FAKE_TRANSCRIPT: transcript, ALONDRA_FAKE_ARGV: join(home, 'argv'), ...(options.env ?? {}) },
-    sessionId: '00000000-0000-4000-8000-000000000002',
-    stateDirectory: join(home, 'execution'),
-    observe(observation) {
-      events.push(observation);
-      options.onObserve?.(observation);
-      for (const waiter of waiting.splice(0)) waiter();
-      return events.length;
-    },
-    ...options.config,
-  };
-  mkdirSync(config.stateDirectory,{recursive:true,mode:0o700});
-  const session = new CodexSession(config);
-  const childClosed = new Promise((resolve) => session.child.once('close', resolve));
-  t.after(async () => {
-    try {
-      session.close();
-      if (options.nativeFailure) {
-        if (session.child.exitCode === null && session.child.signalCode === null) session.child.kill('SIGKILL');
-        await childClosed;
-      } else await session.finished;
-    } finally { rmSync(home, { recursive: true, force: true }); }
-  });
-  const next = async (predicate) => {
-    for (;;) {
-      const found = events.find(predicate);
-      if (found) return found;
-      await new Promise((resolve) => waiting.push(resolve));
-    }
-  };
-  return { session, home, config, accountFile, events, next, messages: () => readFileSync(transcript, 'utf8').trim().split('\n').map(JSON.parse) };
-}
-const method = (name) => (event) => event.type === 'sdk' && event.payload.method === name;
+import './codex-host-state-cases.mjs';
+import './codex-lost-signal-cases.mjs';
+import './codex-mcp-sign-in-cases.mjs';
+import './codex-node-environment-cases.mjs';
+import './codex-program-updates-cases.mjs';
 
 test('an adopted persistent Codex host ends its native command group and retains exit evidence', failedAdoptedHost);
 
@@ -66,6 +30,8 @@ test('a normally ended adopted Codex host keeps its owner lane through terminal 
 test('advancing terminal ACKs renew shutdown inactivity while duplicates do not', (t) => failedAdoptedHost(t, 'codex-ack-progress-fixture.mjs', { normal: true, acknowledge: true, progress: true }));
 
 test('failed-session cleanup keeps ownership through blocked output and a journal-close error', (t) => failedAdoptedHost(t, 'codex-failed-cleanup-fixture.mjs', { cleanupProof: true }));
+
+test('stopping a Codex host after its native died drains the unread acceptance and final evidence in order and ends the host', { timeout: 60000 }, stoppedAfterNativeDeath);
 
 test('native evidence already written before exit drains before the exit observation', async (t) => {
   const f = fixture(t, { nativeFailure: true, env: { ALONDRA_FAKE_MODE: 'hold', ALONDRA_FAKE_FINAL_TEXT: 'Final native evidence' } });
@@ -185,27 +151,6 @@ test('raw native final item is authoritative and input acceptance precedes early
   assert.equal(mapping.threadId, '00000000-0000-4000-8000-000000000001');
 });
 
-// spec: task-flow/lost-signal/hosts-name-decisions-by-epoch [unit]
-test('same native request is shown once and only exact epoch/item/request can answer it', async (t) => {
-  const f = fixture(t, { env: { ALONDRA_FAKE_MODE: 'question' } });
-  f.session.offer('00000000-0000-4000-8000-000000000003', 'Ask');
-  const asked = await f.next((event) => event.type === 'decision_requested');
-  const epoch = f.events.indexOf(asked) + 1;
-  const request = { request_id: asked.request_id, epoch, kind: asked.kind, tool_use_id: asked.tool_use_id, asked: asked.payload };
-  const answer = { behavior: 'allow', updated_input: { answers: { language: { answers: ['English'] } } } };
-  assert.equal(f.session.respond({ ...request, epoch: epoch + 1 }, answer), false);
-  assert.equal(f.session.respond({ ...request, request_id: 'string:77' }, answer), false);
-  assert.equal(f.session.respond(request, answer), true);
-  assert.deepEqual(f.session.state().open_decisions, [String(epoch)], 'an answer still on its way to Codex keeps its decision open');
-  assert.equal(f.session.respond(request, answer), false);
-  await f.next((event) => event.type === 'decision_settled' && event.epoch === epoch);
-  assert.deepEqual(f.session.state().open_decisions, [], 'a settled decision is no longer open');
-  await f.next(method('turn/completed'));
-  assert.equal(f.events.filter((event) => event.type === 'decision_requested').length, 1);
-  const response = f.messages().find((message) => message.id === 77 && message.result);
-  assert.deepEqual(response.result, { answers: { language: { answers: ['English'] } } });
-});
-
 test('orchestrator policy removes inherited MCP and all mutating native tool families', async (t) => {
   const profile = { model: 'fixture-model', tools: [], disallowed_tools: [], plugins: [], mcp_servers: { alondra: { command: '/safe/alondra', args: ['orchestrator-mcp'] } }, settings: { codex: { developerInstructions: 'Persistent role instructions', config: { 'features.image_generation': true, 'features.imagegenext': true, 'features.code_mode': true, 'features.code_mode_only': true, 'features.code_mode_host': true, 'features.code_mode_tool_search': true, 'features.code_mode_only_strict_3p_tools': true, 'features.code_mode_host_grpc': true, 'features.code_mode_prewarm': true, 'features.sleep_tool': true, 'features.multi_agent_v2': { enabled: true, disable_native_tools: false } } } } };
   const f = fixture(t, { config: { orchestrator: profile } });
@@ -236,93 +181,6 @@ test('same account model and effort apply on next turn while role instructions s
   assert.equal(first.model, 'first'); assert.equal(next.model, 'second');
   assert.equal(next.effort, 'high'); assert.equal(next.developerInstructions, undefined);
   assert.equal(first.collaborationMode.mode, 'plan'); assert.equal(next.collaborationMode.mode, 'default');
-});
-
-const workerPermissions = {
-  extends: ':workspace',
-  filesystem: { ':tmpdir': 'read', ':slash_tmp': 'read', ':workspace_roots': { '.claude': 'read', '.mcp.json': 'read' } },
-  network: { enabled: false },
-};
-
-// spec: node-environment/codex-permissions/worktree-profile [unit]
-test('a node\'s new and resumed conversations open with its permission profile and no sandbox settings', async (t) => {
-  const f = fixture(t, { config: { worker: workerProfile('Work on the task') } });
-  await f.session.ready;
-  f.session.close(); await f.session.finished;
-  const later = new CodexSession({ ...f.config, resume: true, processGeneration: 'resumed' });
-  try { await later.ready; } finally { later.close(); await later.finished; }
-  const opened = f.messages().filter((message) => ['thread/start', 'thread/resume'].includes(message.method));
-  assert.deepEqual(opened.map((message) => message.method), ['thread/start', 'thread/resume']);
-  for (const { params } of opened) {
-    assert.equal(params.permissions, 'alondra-worker');
-    assert.equal('sandbox' in params, false);
-    assert.deepEqual(params.config['permissions.alondra-worker'], workerPermissions);
-  }
-});
-
-// spec: node-environment/codex-permissions/each-turn-names-its-profile [unit]
-for (const [mode, permissions, approvalPolicy, approvalsReviewer] of [
-  ['default', 'alondra-worker', 'on-request', 'auto_review'],
-  ['plan', ':read-only', 'on-request', 'auto_review'],
-  ['dontAsk', 'alondra-worker', 'never', 'user'],
-]) test(`a node's turn in the mode ${mode} names the permissions ${permissions}`, async (t) => {
-  const f = fixture(t, { config: { worker: workerProfile('Work on the task') } });
-  await f.session.setPermissionMode(mode);
-  f.session.offer('00000000-0000-4000-8000-000000000003', 'Go on');
-  await f.next(method('alondra/inputAccepted'));
-  const { params } = f.messages().find((message) => message.method === 'turn/start');
-  assert.deepEqual([params.permissions, params.approvalPolicy, params.approvalsReviewer], [permissions, approvalPolicy, approvalsReviewer]);
-  assert.equal('sandboxPolicy' in params, false);
-});
-
-// spec: node-environment/codex-permissions/managed-profiles [unit]
-test('a node keeps the sandbox settings when the managed requirements leave its profile out', async (t) => {
-  const f = fixture(t, { account: { configRequirements: { requirements: { allowedPermissionProfiles: { ':workspace': true } } } }, config: { worker: workerProfile('Work on the task') } });
-  f.session.offer('00000000-0000-4000-8000-000000000003', 'Go on');
-  await f.next(method('alondra/inputAccepted'));
-  const start = f.messages().find((message) => message.method === 'thread/start').params;
-  assert.equal(start.sandbox, 'workspace-write');
-  assert.equal('permissions' in start || 'permissions.alondra-worker' in start.config, false);
-  const turn = f.messages().find((message) => message.method === 'turn/start').params;
-  assert.deepEqual(turn.sandboxPolicy, { type: 'workspaceWrite', writableRoots: [f.home], networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true });
-  assert.equal('permissions' in turn, false);
-});
-
-// spec: node-environment/codex-permissions/the-reviewer-decides-every-command-handed-to-alondra [unit]
-for (const [limits, account, opened] of [
-  ['the permission profile alondra-worker', {}, { permissions: 'alondra-worker' }],
-  ['the sandbox workspace-write', { configRequirements: { requirements: { allowedPermissionProfiles: { ':workspace': true } } } }, { sandbox: 'workspace-write' }],
-]) test(`a node held by ${limits} asks before it hands Alondra a command`, async (t) => {
-  const f = fixture(t, { account, config: { worker: workerProfile('Work on the task') } });
-  await f.session.ready;
-  const { params } = f.messages().find((message) => message.method === 'thread/start');
-  assert.deepEqual({ ...params, ...opened }, params);
-  const { default_tools_approval_mode: others, tools } = params.config['mcp_servers.alondra'];
-  assert.equal(others, 'approve');
-  assert.deepEqual(tools, { run_command: { approval_mode: 'prompt' }, spec_run: { approval_mode: 'prompt' } });
-});
-
-// spec: node-environment/codex-permissions/approved-plan-can-write [unit]
-test('a native plan approves into the next default turn only after its exact card answer', async (t) => {
-  const f = fixture(t, { env: { ALONDRA_FAKE_MODE: 'plan' }, config: { worker: { model: 'fixture-model', plugins: [], settings: { codex: { mcp_servers: { alondra: { command: '/safe/alondra', args: ['mcp-node'] } } } }, disallowed_tools: [] } } });
-  await f.session.setPermissionMode('plan');
-  f.session.offer('00000000-0000-4000-8000-000000000003', 'Plan this change');
-  const plan = await f.next((event) => event.type === 'decision_requested' && event.kind === 'plan');
-  assert.equal(f.messages().filter((message) => message.method === 'turn/start').length, 1);
-  const request = { request_id: plan.request_id, epoch: f.events.indexOf(plan) + 1, kind: 'plan', tool_use_id: plan.tool_use_id, asked: plan.payload };
-  assert.deepEqual(f.session.state().open_decisions, [String(request.epoch)], 'the host names an open decision by the epoch Alondra gave it');
-  assert.equal(f.session.respond({ ...request, epoch: request.epoch + 1 }, { behavior: 'allow', updated_input: {} }), false);
-  assert.equal(f.session.respond(request, { behavior: 'allow', updated_input: {} }), true);
-  assert.equal(f.session.respond(request, { behavior: 'allow', updated_input: {} }), false);
-  const continued = await f.next(method('alondra/planContinuationAccepted'));
-  assert.deepEqual(f.session.state().open_decisions, [], 'a plan its continuation took up is no longer open');
-  assert.equal(continued.payload.params.epoch, request.epoch);
-  const turns = f.messages().filter((message) => message.method === 'turn/start');
-  assert.equal(turns.length, 2);
-  assert.equal(turns[0].params.collaborationMode.mode, 'plan');
-  assert.equal(turns[1].params.collaborationMode.mode, 'default');
-  assert.deepEqual(turns.map((turn) => turn.params.permissions), [':read-only', 'alondra-worker']);
-  assert.equal(f.events.filter((event) => event.type === 'decision_requested' && event.kind === 'plan').length, 1);
 });
 
 for (const answerNewestFirst of [false, true]) {
@@ -409,19 +267,23 @@ test('ambiguous inherited MCP names fail closed before creating a native thread 
 });
 
 const apiAccount={accountRead:{account:{type:'apiKey'},requiresOpenaiAuth:true},authStatus:{authMethod:'apikey',authToken:null,requiresOpenaiAuth:true}};
+
 const managedAccount=(workspace='fixture-workspace')=>({accountRead:{account:{type:'chatgpt',email:'first@example.test',planType:'plus'},requiresOpenaiAuth:true},authStatus:{authMethod:'chatgpt',authToken:null,requiresOpenaiAuth:true},rateLimits:{accountId:workspace,ordinaryUsageAllowed:true,rateLimits:{},rateLimitsByLimitId:null}});
+
 test('API key without its exact original grant is refused before any native thread or input',async(t)=>{
   const f=fixture(t,{account:apiAccount});f.session.offer('00000000-0000-4000-8000-000000000091','Must not incur billable inference');
   const refusal=await f.next((event)=>method('alondra/inputRefused')(event)||method('turn/completed')(event));assert.equal(refusal.payload.params.code,'paid_authorization_required');assert.equal(refusal.payload.params.nativeSubmitted,false);
   assert(!f.messages().some((request)=>['thread/start','thread/resume','turn/start'].includes(request.method)));assert(!f.events.some(method('alondra/inputAccepted')));assert(!f.events.some(method('alondra/transportFailed')));
   assert(f.messages().filter((request)=>request.method==='getAuthStatus').every((request)=>request.params.includeToken===false && request.params.refreshToken===false));
 });
+
 test('each native turn rechecks mode and same-email workspace before submission',async(t)=>{
   const f=fixture(t,{account:managedAccount()});f.session.offer('00000000-0000-4000-8000-000000000092','First authorized input');await f.next(method('turn/completed'));
   writeFileSync(f.accountFile,JSON.stringify(managedAccount('different-workspace')));f.session.offer('00000000-0000-4000-8000-000000000093','Do not transfer this session');
   const refusal=await f.next((event)=>method('alondra/inputRefused')(event)||(method('alondra/inputAccepted')(event)&&event.payload.params.inputId.endsWith('93')));assert.equal(refusal.payload.params.code,'native_account_identity_changed');assert.equal(f.messages().filter((request)=>request.method==='turn/start').length,1);
   assert.equal(JSON.parse(readFileSync(join(f.home,'execution','native-auth-account.json'),'utf8')).workspaceId,'fixture-workspace');
 });
+
 test('a same-process API key requires an exact paid grant and cannot resume as an unverified new process',async(t)=>{
   const profile={plugins:[],settings:{codex:{nativeAccountPolicy:{paidAccountId:'default'},mcp_servers:{alondra:{command:'/unused-fixture-mcp'}}}},disallowed_tools:[]};
   const f=fixture(t,{account:apiAccount,config:{worker:profile,accountId:'default'}});f.session.offer('00000000-0000-4000-8000-000000000094','Explicitly authorized paid input');await f.next(method('turn/completed'));
@@ -431,6 +293,7 @@ test('a same-process API key requires an exact paid grant and cannot resume as a
   try {await refused;await rejected;
   assert(second.some((event)=>method('alondra/inputRefused')(event)&&event.payload.params.code==='native_api_key_resume_unverifiable'));assert(!f.messages().some((request)=>request.method==='thread/resume'));}finally{rejected.catch(()=>{});later.close();await later.finished;}
 });
+
 test('no-auth and external authentication do not inherit subscription permission',async(t)=>{
   for(const account of [{accountRead:{account:null,requiresOpenaiAuth:false},authStatus:{authMethod:null,requiresOpenaiAuth:false}}, {...managedAccount(),authStatus:{authMethod:'chatgptAuthTokens',authToken:null,requiresOpenaiAuth:true}}]){
     const f=fixture(t,{account});f.session.offer('00000000-0000-4000-8000-000000000097','Unsupported credential mode');const result=await f.next((event)=>method('alondra/inputRefused')(event)||method('alondra/inputAccepted')(event));assert(method('alondra/inputRefused')(result));assert(!f.messages().some((request)=>request.method==='turn/start'));
@@ -451,6 +314,7 @@ test('managed authentication uses the actual account schema and tolerates missin
     assert.equal(f.events.some(method('alondra/inputRefused')),false);assert(f.messages().some((request)=>request.method==='turn/start'));
   }
 });
+
 test('optional workspace missing-known-missing transitions never upgrade original proof or reject the same managed session',async(t)=>{
   for (const initial of [null,'fixture-workspace']) {
     const f=fixture(t,{account:managedAccount(initial)});f.session.offer('00000000-0000-4000-8000-000000000100','Original managed input');await f.next(method('turn/completed'));
@@ -469,26 +333,18 @@ test('each native submission records its causal start before acceptance and publ
   const starting=f.events.findIndex(method('alondra/inputStarting'));const accepted=f.events.findIndex(method('alondra/inputAccepted'));assert(starting>=0 && starting<accepted);assert.equal(f.events[starting].payload.params.inputId,'00000000-0000-4000-8000-000000000090');assert(!('prompt' in f.events[starting].payload.params));
 });
 
-// spec: task-flow/host-state/codex-host-reports-its-state [unit]
-test('a Codex host reports its state as an input opens a turn, the turn completes and the process exits',async(t)=>{
-  const f=fixture(t);const input='00000000-0000-4000-8000-000000000091';
-  f.session.offer(input,'Reported input');await f.next(method('turn/completed'));
-  const states=()=>f.events.filter((event)=>event.type==='host_state');
-  assert(states().some((state)=>state.native==='running'&&state.turn_open&&state.offered_inputs.includes(input)),'an offered input is a turn the host reports open');
-  const completed=f.events.findIndex(method('turn/completed'));
-  assert.deepEqual(f.events.slice(completed).find((event)=>event.type==='host_state'),{type:'host_state',turn_open:false,native:'running',outstanding_inputs:[],offered_inputs:[input],open_decisions:[],idle:true},'a completed turn leaves the host idle');
-  f.session.close();await f.session.finished;
-  assert.equal(f.session.state().native,'exited','an exit is said by process_exited, and by the next state asked for');
-});
-
 const nativeThread = '00000000-0000-4000-8000-000000000001';
+
 function nativeMessage(f, name, params) {
   f.session.child.stdout.emit('data', Buffer.from(JSON.stringify({ method: name, params }) + '\n'));
 }
+
 function rawCellItem(f, turnId, item, threadId = nativeThread) {
   nativeMessage(f, 'rawResponseItem/completed', { threadId, turnId, item });
 }
+
 function nativeHeader(status) { return [{ type: 'input_text', text: `${status}\nWall time 0.1 seconds\nOutput:\n` }]; }
+
 const codeCellEvents = (f) => f.events.filter((event) => event.type === 'sdk' && String(event.payload.method).startsWith('alondra/codeCell'));
 
 // Codex keeps a yielded script after its turn and advances it only in a later turn, so a paused
@@ -523,8 +379,6 @@ test('a child with a paused script settles once its turn and background terminal
   assert.equal(quiescent.payload.params.childThreadId, child);
   assert.deepEqual(codeCellEvents(f), []);
 });
-
-const workerProfile = (instructions) => ({ model: 'fixture-model', plugins: [], disallowed_tools: [], settings: { codex: { developerInstructions: instructions, mcp_servers: { alondra: { command: '/safe/alondra', args: ['mcp-node'] } } } } });
 
 // Production, 0.3.9: every Codex node stopped after the release, because each saved thread was
 // refused for having been started under the previous release's instructions.
@@ -654,6 +508,7 @@ test('an input offered during a turn is confirmed as queued, and the one offered
 
 // The Node binary itself: process.execPath is rules_js's launcher, which needs the test's environment.
 const nodeVeto = [realpathSync(process.env.JS_BINARY__NODE_BINARY ?? process.execPath), realpathSync(resolve('agent-host/codex.cjs')), NODE_VETO_HOOK_ARGUMENT];
+
 const vetoMcp = { alondra: { command: '/safe/alondra', args: ['mcp-node'] } };
 
 test('a Codex worker receives the veto\'s denial before its tool runs', async (t) => {
@@ -672,7 +527,7 @@ test('a Codex worker receives the veto\'s denial before its tool runs', async (t
   assert.equal(f.messages().find((message) => message.method === 'thread/start').params.config['features.hooks'], true, 'the veto runs even when the profile turns hooks off');
 });
 
-// spec: node-veto/hook/an-agent-of-any-host-that-runs-the-installed-program-writes-nothing [unit]
+// spec: node-veto/hook/an-agent-of-any-host-that-runs-the-installed-program-writes-nothing
 test('a Codex worker that runs the installed program writes nothing', async (t) => {
   const programs = mkdtempSync(join(tmpdir(), 'codex-programs-'));
   t.after(() => rmSync(programs, { recursive: true, force: true }));
@@ -699,52 +554,4 @@ test('the orchestrator and a worker without a veto command start without the hoo
     assert(!f.messages().some((message) => message.method === 'hooks/list'));
     assert.equal(f.messages().find((message) => message.method === 'thread/start').params.config.hooks, undefined);
   }
-});
-
-// spec: program-updates/codex-versions/recorded-with-a-current-codex [unit]
-test('the command a current Codex may not run reaches the user as a permission card', () => {
-  const recording = readFileSync(resolve('crates/provider-codex/fixtures/native/current/asks-permission.jsonl'), 'utf8');
-  const asked = recording.trim().split('\n').filter((line) => !line.startsWith('#')).map((line) => JSON.parse(line)).find((line) => line.request);
-  const seen = [];
-  const host = { config: { observe: (event) => { seen.push(event); return 1; } }, asked: new Map(), answered: new Map() };
-  CodexSession.prototype.request.call(host, { id: 0, method: asked.request, params: asked.params });
-  assert.equal(seen.length, 1);
-  assert.equal(seen[0].type, 'decision_requested');
-  assert.equal(seen[0].kind, 'permission');
-  assert.equal(seen[0].payload.tool, 'exec_command');
-  assert.equal(seen[0].payload.input.command, "/bin/zsh -lc 'rm notes.txt'");
-});
-
-// Codex 0.163 listens for the browser's return on 127.0.0.1 inside its own process and answers the
-// sign-in with the provider's page alone: the page's redirect_uri and state are all that say where.
-// spec: mcp-sign-in/codex-listener/host-reports-listener [unit]
-test('the Codex host reports the port and state its sign-in page comes back to', async (t) => {
-  const f = fixture(t);
-  await f.session.ready;
-  const answer = signIn(await f.session.mcpAuthenticate('linear'));
-  assert.deepEqual(answer, { outcome: 'browser', url: 'https://auth.example.com/authorize?response_type=code&client_id=fixture&state=s1&redirect_uri=http%3A%2F%2F127.0.0.1%3A49300%2Fcallback%2FAbCdEfGhIjKl', callback_port: 49300, state: 's1' });
-  assert.deepEqual(f.messages().find((message) => message.method === 'mcpServer/oauth/login').params, { threadId: '00000000-0000-4000-8000-000000000001', name: 'linear' });
-  const page = (back, state = 's1') => `https://auth.example.com/authorize?state=${state}&redirect_uri=${encodeURIComponent(back)}`;
-  assert.deepEqual(signInReturn(page('http://127.0.0.1:49300/callback')), { callbackPort: 49300, state: 's1' }, 'a provider that names itself comes back to /callback');
-  assert.deepEqual(signInReturn(page('http://localhost:49301/callback/AbCdEfGhIjKl')), { callbackPort: 49301, state: 's1' });
-});
-
-// spec: mcp-sign-in/codex-listener/page-not-back-to-this-mac [unit]
-test('a Codex sign-in page that comes back elsewhere reports no listener', async (t) => {
-  const elsewhere = 'https://auth.example.com/authorize?state=s1&redirect_uri=' + encodeURIComponent('https://example.com/callback');
-  const f = fixture(t, { account: { oauthPage: elsewhere } });
-  await f.session.ready;
-  assert.deepEqual(signIn(await f.session.mcpAuthenticate('linear')), { outcome: 'browser', url: elsewhere });
-  const page = (back, state = 's1') => `https://auth.example.com/authorize?${state ? `state=${state}&` : ''}redirect_uri=${encodeURIComponent(back)}`;
-  for (const [refused, why] of [
-    [page('https://127.0.0.1:49300/callback'), 'https'],
-    [page('http://example.com:49300/callback'), 'another host'],
-    [page('http://127.0.0.1/callback'), 'no port'],
-    [page('http://127.0.0.1:49300/other'), 'another path'],
-    [page('http://127.0.0.1:49300/callback/a/b'), 'two segments'],
-    [page('http://127.0.0.1:49300/callback?x=1'), 'a query of its own'],
-    [page('http://127.0.0.1:49300/callback', ''), 'no state'],
-    ['https://auth.example.com/authorize?state=s1', 'no redirect_uri'],
-    ['not a page', 'not an address'],
-  ]) assert.equal(signInReturn(refused), undefined, why);
 });

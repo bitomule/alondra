@@ -7,7 +7,7 @@ Feature: Ended work in two folded groups, newest first
   requests at a time. Each group lists first the request that ended last, a request ending when
   its last task ended, and each row shows that moment.
 
-  @id:two-folded-groups @unit
+  @id:two-folded-groups @bazel
   Scenario: Delivered and Cancelled come folded after Active
     Given the ended requests
       | request | tasks                |
@@ -20,13 +20,13 @@ Feature: Ended work in two folded groups, newest first
     And "finished" is titled "Delivered", counts 2, is folded, holds no rows and has the more key "tasks?section=finished&after=0" with 2 remaining
     And "cancelled" is titled "Cancelled", counts 2, is folded, holds no rows and has the more key "tasks?section=cancelled&after=0" with 2 remaining
 
-  @id:titles-in-spanish @unit
+  @id:titles-in-spanish @bazel
   Scenario: The two groups in Spanish
     Given one delivered and one cancelled request
     When the view "tasks" is built in Spanish
     Then "finished" is titled "Entregadas" and "cancelled" is titled "Canceladas"
 
-  @id:group-of-a-request @unit
+  @id:group-of-a-request @bazel
   Scenario Outline: A request goes to Delivered when one of its ended tasks was delivered
     Given a request with <tasks>
     When the views "tasks?section=finished&after=0" and "tasks?section=cancelled&after=0" are built
@@ -41,7 +41,7 @@ Feature: Ended work in two folded groups, newest first
       | a running task and a delivered one    | finished  |
       | a running task and a cancelled one    | cancelled |
 
-  @id:newest-ended-first @unit
+  @id:newest-ended-first @bazel
   Scenario: Each group lists the request that ended last first
     Given the delivered requests
       | request | asked            | last task ended  |
@@ -51,13 +51,13 @@ Feature: Ended work in two folded groups, newest first
     When the view "tasks?section=finished&after=0" is built
     Then its request rows are r-old, r-new and r-mid, in that order
 
-  @id:ended-is-the-last-task @unit
+  @id:ended-is-the-last-task @bazel
   Scenario: A request ends when its last task ends, and its row shows that moment
     Given a delivered request asked at 2026-11-20 10:00 whose tasks ended at 2026-11-29 10:00 and 2026-11-29 12:00
     When the view "tasks?section=finished&after=0" is built
     Then the request's row carries the relative time 2026-11-29 12:00
 
-  @id:no-recorded-end @unit
+  @id:no-recorded-end @bazel
   Scenario: A request with no recorded end goes by when it was asked
     Given a delivered request "r-x" asked at 2026-11-10 10:00 whose tasks have no recorded state change
     And a delivered request "r-y" whose last task ended at 2026-11-09 10:00
@@ -65,13 +65,13 @@ Feature: Ended work in two folded groups, newest first
     Then "r-x" is listed before "r-y"
     And the row of "r-x" carries the relative time 2026-11-10 10:00
 
-  @id:same-moment-by-id @unit
+  @id:same-moment-by-id @bazel
   Scenario: Requests that ended at the same moment go by their id
     Given the delivered requests "r-b" and "r-a", both ended at 2026-11-29 12:00
     When the view "tasks?section=finished&after=0" is built
     Then "r-a" is listed before "r-b"
 
-  @id:pages-of-twenty @unit
+  @id:pages-of-twenty @bazel
   Scenario Outline: Each group opens 20 requests at a time
     Given 45 requests in "<section>"
     When the view "tasks?section=<section>&after=<after>" is built
@@ -84,12 +84,12 @@ Feature: Ended work in two folded groups, newest first
       | finished  | 40    | 41    | 45   | absent                                              |
       | cancelled | 20    | 21    | 40   | "tasks?section=cancelled&after=40" with 5 remaining |
 
-  @id:unknown-group @unit
+  @id:unknown-group @bazel
   Scenario: A page of a group that does not exist is refused
     When the view "tasks?section=delivered&after=0" is asked
     Then it is refused as an invalid view key
 
-  @id:clear-from-either-group @unit
+  @id:clear-from-either-group @bazel
   Scenario: Clearing ended work is offered from either group
     Given one delivered and one cancelled request, and clearing ended work is allowed
     When the view "tasks" is built
@@ -101,7 +101,7 @@ Feature: Ended work in two folded groups, newest first
     When the view "tasks?section=finished&after=0" is built for the terminal, the iPhone and the Mac
     Then each encoded view is at most 761856 bytes
 
-  @id:clients-show-both-groups @look
+  @id:clients-show-both-groups @capture
   Scenario: The terminal, the iPhone and the Mac show Delivered and Cancelled, newest at the top
     Evidence: docs/captures/task-lists/*.png
     Criteria: each shows the two folded groups with their counts

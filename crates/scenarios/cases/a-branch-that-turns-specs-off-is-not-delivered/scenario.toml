@@ -1,3 +1,4 @@
+# implements: task-flow
 # implements: spec-summaries
 name = "a branch that turns specs off in alondra.toml is refused on its pull request's commit, even with the worktree back on main"
 max_virtual = "3h"
@@ -54,7 +55,7 @@ max = "5m"
 
 [[step]]
 do = "press"
-presentation = "decision-t1-1-6"
+presentation = "decision-t1-1-10"
 action = "accept"
 screen = "home"
 

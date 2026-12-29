@@ -34,6 +34,7 @@ fn program_items(context: &RenderContext<'_>, shown: &ProgramRow) -> Vec<Item> {
     if let Some(action) = shown.action {
         let (verb, label, style) = match action {
             ProgramAction::Update => (Verb::ProgramUpdate, updates::update_button(lang), Style::Primary),
+            ProgramAction::Retry => (Verb::ProgramUpdate, updates::retry_button(lang), Style::Primary),
             ProgramAction::Cancel => (Verb::ProgramCancel, updates::cancel_button(lang), Style::Secondary),
         };
         row.actions.extend(common::action(verb, id, context.domain.revision, label, style));

@@ -3,7 +3,7 @@
 How a task's lifecycle notices a node stuck on an event it could not apply, and recovers it.
 
 ## A node stuck on what Alondra could not apply
-<!-- section: task-flow.contradiction-overview explains: task-flow.contradiction, decision:a-stopped-node-is-never-closed -->
+<!-- section: node-contradiction.contradiction-overview explains: node-contradiction.contradiction, decision:a-stopped-node-is-never-closed -->
 
 Every state of a task's lifecycle names the event that ends it, so Alondra never decides that a
 node is stuck because time passed. A node is stuck when its lifecycle and what its provider
@@ -27,7 +27,7 @@ still unsettled, Alondra settles it itself and tells the node to go on. Only tur
 orchestrator ending move it forward, never elapsed time.
 
 ## A host that says its own state
-<!-- section: task-flow.host-state-overview explains: task-flow.host-state -->
+<!-- section: host-state.host-state-overview explains: host-state.host-state -->
 
 A provider's host also says what it holds, as a fact like any other: whether a turn runs, how far
 its native process got (not started, running, its stream ended, exited, or it failed to start), the

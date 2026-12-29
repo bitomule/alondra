@@ -1,5 +1,5 @@
-# spec: merge-queue/expired-suites/expired-suite-runs-without-the-node [unit]
-# spec: merge-queue/expired-suites/only-expired-suites-run [unit]
+# spec: merge-queue/expired-suites/expired-suite-runs-without-the-node
+# spec: merge-queue/expired-suites/only-expired-suites-run
 name = "two pull requests change different code, both are accepted one after the other: the second is brought up to date with the first already in, Alondra runs the one test whose result expired, the one that reads both changes, and merges it without waking any node"
 max_virtual = "3h"
 
@@ -32,11 +32,15 @@ text = "format = 2\n\n[specs]\nenabled = true\nengine = 'probata'\nignore = ['to
 
 [[step.base]]
 path = "specs/probata.toml"
-text = "[method.unit]\n\n[runner.unit]\npath = \"tools/runner.py\"\n\n[method.invoice]\n\n[runner.invoice]\npath = \"tools/runner.py\"\ninputs = [\"src/shipping.rs\"]\n"
+text = "[runner.unit]\npath = \"tools/runner.py\"\n\n[runner.invoice]\npath = \"tools/runner.py\"\ninputs = [\"src/refund.rs\", \"src/shipping.rs\"]\n"
 
 [[step.base]]
 path = "specs/billing/billing.feature"
-text = "Feature: Billing\n\n  @unit\n  Scenario: Refund what is left\n    When part of an order is refunded\n    Then the amount is right\n\n  @invoice\n  Scenario: Invoice adds both\n    When an order is invoiced\n    Then the amount is right\n"
+text = "Feature: Billing\n\n  @unit\n  Scenario: Refund what is left\n    When part of an order is refunded\n    Then the amount is right\n"
+
+[[step.base]]
+path = "specs/invoices/invoices.feature"
+text = "Feature: Invoices\n\n  @invoice\n  Scenario: Invoice adds both\n    When an order is invoiced\n    Then the amount is right\n"
 
 [[step.base]]
 path = "specs/shipping/shipping.feature"
@@ -44,7 +48,7 @@ text = "Feature: Shipping\n\n  @unit\n  Scenario: Charge by weight\n    When an 
 
 [[step.base]]
 path = "tools/runner.py"
-text = "#!/usr/bin/python3\nimport json, os, sys\nrequest = json.loads(sys.stdin.readline())\nids = [check[\"id\"] for check in request[\"checks\"]]\nreads = {\"billing/refund-what-is-left[unit]\": [\"src/refund.rs\"], \"shipping/charge-by-weight[unit]\": [\"src/shipping.rs\"], \"billing/invoice-adds-both[invoice]\": [\"src/refund.rs\", \"src/shipping.rs\"]}\nif request[\"request\"] != \"run\":\n    print(json.dumps({\"protocol\": \"probata.methods/1\", \"tasks\": [{\"id\": i, \"satisfies\": [i], \"inputs\": reads[i], \"payload\": {}} for i in ids]}))\n    sys.exit()\nwith open(\"../ran.log\", \"a\") as log:\n    log.writelines(os.path.basename(os.getcwd()) + \" \" + i + \"\\n\" for i in sorted(ids))\nprint(json.dumps({\"protocol\": \"probata.methods/1\", \"results\": [{\"id\": i, \"passed\": True, \"detail\": \"passed\"} for i in ids]}))\n"
+text = "#!/usr/bin/python3\nimport json, os, sys\nrequest = json.loads(sys.stdin.readline())\nids = [check[\"id\"] for check in request[\"checks\"]]\nreads = {\"billing/refund-what-is-left[unit]\": [\"src/refund.rs\"], \"shipping/charge-by-weight[unit]\": [\"src/shipping.rs\"], \"invoices/invoice-adds-both[invoice]\": [\"src/refund.rs\", \"src/shipping.rs\"]}\nif request[\"request\"] != \"run\":\n    print(json.dumps({\"protocol\": \"probata.methods/1\", \"tasks\": [{\"id\": i, \"satisfies\": [i], \"inputs\": reads[i], \"payload\": {}} for i in ids]}))\n    sys.exit()\nwith open(\"../ran.log\", \"a\") as log:\n    log.writelines(os.path.basename(os.getcwd()) + \" \" + i + \"\\n\" for i in sorted(ids))\nprint(json.dumps({\"protocol\": \"probata.methods/1\", \"results\": [{\"id\": i, \"passed\": True, \"detail\": \"passed\"} for i in ids]}))\n"
 
 [[step.base]]
 path = "src/refund.rs"
@@ -56,15 +60,15 @@ text = "// implements: shipping\nfn charge() {}\n"
 
 [[step.base]]
 path = "tests/refund_test.rs"
-text = "// spec: billing/refund-what-is-left [unit]\nfn checks() {}\n"
+text = "// spec: billing/refund-what-is-left\nfn checks() {}\n"
 
 [[step.base]]
 path = "tests/invoice_test.rs"
-text = "// spec: billing/invoice-adds-both [invoice]\nfn checks() {}\n"
+text = "// spec: invoices/invoice-adds-both\nfn checks() {}\n"
 
 [[step.base]]
 path = "tests/shipping_test.rs"
-text = "// spec: shipping/charge-by-weight [unit]\nfn checks() {}\n"
+text = "// spec: shipping/charge-by-weight\nfn checks() {}\n"
 
 [[step]]
 do = "commit"
@@ -218,7 +222,7 @@ state = "merged"
 check = "worktree_file"
 task = "t2"
 path = "../ran.log"
-text = "t1 billing/invoice-adds-both[invoice]\nt1 billing/refund-what-is-left[unit]\nt1 shipping/charge-by-weight[unit]\nt2 billing/invoice-adds-both[invoice]\nt2 billing/refund-what-is-left[unit]\nt2 shipping/charge-by-weight[unit]\nt2 billing/invoice-adds-both[invoice]\n"
+text = "t1 invoices/invoice-adds-both[invoice]\nt1 billing/refund-what-is-left[unit]\nt1 shipping/charge-by-weight[unit]\nt2 invoices/invoice-adds-both[invoice]\nt2 billing/refund-what-is-left[unit]\nt2 shipping/charge-by-weight[unit]\nt2 invoices/invoice-adds-both[invoice]\n"
 
 [[step.expect]]
 check = "node_told"

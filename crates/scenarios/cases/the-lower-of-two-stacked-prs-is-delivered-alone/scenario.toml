@@ -1,4 +1,4 @@
-# spec: task-flow/own-stack/goes-on-with-the-rest [unit]
+# spec: delivered-prs/own-stack/goes-on-with-the-rest
 name = "two stacked pull requests of a task: its node delivers only the lower one by its commit, the user merges it, and the task goes on until it delivers and merges the one above"
 max_virtual = "1h"
 

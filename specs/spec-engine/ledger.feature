@@ -1,6 +1,6 @@
-@spec:spec-engine.ledger
+@spec:spec-engine-ledger.ledger
 @decision:ledger-holds-fingerprints-only
-@decision:ledger-entries-keep-recent-fingerprints
+@decision:spec-engine/ledger-entries-keep-recent-fingerprints @bazel
 Feature: The ledger records what was validated, and nothing else
   The ledger is the folder "ledger" inside the specs folder. It keeps one
   small TOML file per suite, per scenario and per reference section, so two branches only collide when they validate the same thing.
@@ -12,32 +12,32 @@ Feature: The ledger records what was validated, and nothing else
   This is format 2 of the ledger, the one a project whose "alondra.toml" has "format = 2" writes;
   a project of "format = 1" writes format 1, as "spec-engine.ledger-format" says.
 
-  @id:suite-entry @unit
+  @id:suite-entry
   Scenario: The entry of a suite that passed
     Given a component "billing" with a suite "unit" in a project whose specs folder is "specs"
     When the suite is recorded as passed
     Then the engine hands back the path "specs/ledger/billing/suites/unit.toml"
     And its bytes are one line, inputs = ["<the fingerprint of the suite>"], ending in a line break
 
-  @id:suite-entry-keeps-earlier-fingerprints @unit
+  @id:suite-entry-keeps-earlier-fingerprints
   Scenario: A suite recorded again at a new fingerprint keeps the earlier ones after it
     Given the entry of the suite "billing/unit" holds inputs = ["sha256:<B>", "sha256:<A>"]
     When the suite is recorded as passed at the fingerprint "sha256:<C>"
     Then its bytes are inputs = ["sha256:<C>", "sha256:<B>", "sha256:<A>"] and a line break
 
-  @id:same-fingerprint-moves-first @unit
+  @id:same-fingerprint-moves-first
   Scenario: Recording a fingerprint the entry already holds moves it first without repeating it
     Given the entry of the suite "billing/unit" holds inputs = ["sha256:<B>", "sha256:<A>"]
     When the suite is recorded as passed at the fingerprint "sha256:<A>"
     Then its bytes are inputs = ["sha256:<A>", "sha256:<B>"] and a line break
 
-  @id:ninth-fingerprint-drops-the-oldest @unit
+  @id:ninth-fingerprint-drops-the-oldest
   Scenario: An entry keeps the 8 newest fingerprints
     Given the entry of the suite "billing/unit" holds 8 fingerprints, the oldest being "sha256:<A>"
     When the suite is recorded as passed at a ninth fingerprint "sha256:<I>"
     Then the entry holds 8 fingerprints, "sha256:<I>" first, and "sha256:<A>" is no longer in it
 
-  @id:scenario-entry @unit
+  @id:scenario-entry
   Scenario: The entry of a scenario
     Given the scenario "billing.refunds/full" of the component "billing"
     When its adequacy is recorded as "met"
@@ -47,19 +47,19 @@ Feature: The ledger records what was validated, and nothing else
     And line 2 is `inputs = "<the adequacy fingerprint>"`
     And line 3 is `verdict = "met"`
 
-  @id:verdict-belongs-to-its-fingerprint @unit
+  @id:verdict-belongs-to-its-fingerprint
   Scenario: A new verdict at a new fingerprint goes first and keeps the earlier verdicts
     Given the entry of "billing.refunds/full" holds one "[ [adequate] ]" record at "sha256:<A>" with verdict "met"
     When its adequacy is recorded as "unmet" at "sha256:<B>"
     Then the entry holds two "[ [adequate] ]" records: first "sha256:<B>" with verdict "unmet", then "sha256:<A>" with verdict "met"
 
-  @id:second-verdict-keeps-the-first @unit
+  @id:second-verdict-keeps-the-first
   Scenario: Recording the judgment of a scenario that already has its adequacy
     Given a scenario tagged "@judged:capture" whose entry already holds "[ [adequate] ]" records
     When its judgment is recorded as "met" with the evidence bytes of "refund.png"
     Then the new bytes keep every "[ [adequate] ]" record unchanged and add a "[ [judged] ]" record with inputs, verdict and an "evidence" list holding the fingerprint of those bytes
 
-  @id:valid-when-current-fingerprint-is-held @unit
+  @id:valid-when-current-fingerprint-is-held
   Scenario Outline: An entry is valid when it holds the current fingerprint
     Given the current fingerprint of the suite "billing/unit" is "sha256:{B}"
     And its entry holds inputs = <held>
@@ -72,7 +72,7 @@ Feature: The ledger records what was validated, and nothing else
       | ["sha256:<C>", "sha256:<B>", "sha256:<A>"] | valid |
       | ["sha256:<C>", "sha256:<A>"]               | stale |
 
-  @id:verdict-at-the-current-fingerprint-decides @unit
+  @id:verdict-at-the-current-fingerprint-decides
   Scenario Outline: The verdict that counts is the one recorded at the current fingerprint
     Given the current adequacy fingerprint of "billing.refunds/full" is "sha256:{B}"
     And its entry holds the records <records>
@@ -85,7 +85,7 @@ Feature: The ledger records what was validated, and nothing else
       | "sha256:<C>" met, then "sha256:<B>" unmet        | unmet |
       | "sha256:<C>" met, then "sha256:<A>" met          | stale |
 
-  @id:judgment-needs-its-evidence @unit
+  @id:judgment-needs-its-evidence
   Scenario Outline: A judgment that needs evidence cannot be recorded without it
     Given a scenario tagged "<tag>"
     When its judgment is recorded with <evidence>
@@ -100,7 +100,7 @@ Feature: The ledger records what was validated, and nothing else
       | @judged:video   | a file named "refund.mp4"   | recorded          |
       | @judged         | no evidence                 | recorded          |
 
-  @id:evidence-kinds-by-extension @unit
+  @id:evidence-kinds-by-extension
   Scenario Outline: Which files are captures and which are videos
     Given an evidence file named "<name>"
     When its kind is asked for
@@ -118,37 +118,37 @@ Feature: The ledger records what was validated, and nothing else
       | a.txt       | none    |
       | a.PNG       | none    |
 
-  @id:unmet-verdict-is-recorded @unit
+  @id:unmet-verdict-is-recorded
   Scenario: A verdict that the scenario is not met
     Given the scenario "billing.refunds/full"
     When its adequacy is recorded as "unmet"
     Then the entry holds a record with verdict = "unmet" and the report shows the scenario as "unmet"
 
-  @id:reference-entry @unit
+  @id:reference-entry
   Scenario: The entry of a reference section
     Given a reference section "billing.overview"
     When it is recorded as "met"
     Then the engine hands back the path "specs/ledger/reference/billing.overview.toml" holding one "[ [reference] ]" record with its fingerprint and verdict
 
-  @id:reads-entries-written-by-format-1 @unit
+  @id:reads-entries-written-by-format-1
   Scenario: Entries written by an earlier build still read
     Given the ledger files kept as fixtures of format 1, each holding one fingerprint as a string and one table per kind
     When a project that contains them is loaded
     Then every entry is read as holding that one fingerprint with the verdict written in it
 
-  @id:format-1-entry-recorded-again @unit
+  @id:format-1-entry-recorded-again
   Scenario: Recording onto an entry written by an earlier build writes the current format
     Given a project whose "alondra.toml" has "format = 2" and the format 1 fixture of a suite entry holding inputs = "sha256:<A>"
     When the suite is recorded as passed at "sha256:<B>"
     Then its bytes are inputs = ["sha256:<B>", "sha256:<A>"] and a line break
 
-  @id:reads-entries-written-by-format-2 @unit
+  @id:reads-entries-written-by-format-2
   Scenario: Entries written by this build read back the same
     Given the ledger files kept as fixtures of format 2, holding several fingerprints per entry
     When a project that contains them is loaded
     Then every record is read with its fingerprint and verdict, in the order written
 
-  @id:unreadable-entry-is-a-problem @unit
+  @id:unreadable-entry-is-a-problem
   Scenario Outline: A ledger file the engine cannot trust
     Given a ledger file that <defect>
     When the project is loaded
@@ -163,7 +163,7 @@ Feature: The ledger records what was validated, and nothing else
       | holds 9 fingerprints for one kind              |
       | holds the same fingerprint twice for one kind  |
 
-  @id:judged-entry-needs-its-evidence @unit
+  @id:judged-entry-needs-its-evidence
   Scenario Outline: A judged entry written by hand without evidence
     Given a scenario tagged "<tag>" and a ledger file whose "[ [judged] ]" record holds its current fingerprint, verdict "met" and no "evidence"
     When the project is loaded
@@ -175,25 +175,25 @@ Feature: The ledger records what was validated, and nothing else
       | @judged:video   | loading fails with "evidence_required" naming that ledger file |
       | @judged         | the project loads and the judgment is "valid"                  |
 
-  @id:oversized-entry-is-a-problem @unit
+  @id:oversized-entry-is-a-problem
   Scenario: A ledger file beyond the size limit
     Given a ledger file of 65536 bytes, and another of 65537 bytes
     When a project that contains each is loaded
     Then the first loads and the second fails with "too_large" naming that ledger file
 
-  @id:entry-of-nothing-is-ignored @unit
+  @id:entry-of-nothing-is-ignored
   Scenario: An entry left behind by a scenario that no longer exists
     Given a ledger file for the scenario "billing.refunds/gone" and no such scenario
     When the project is loaded and reported
     Then the project loads and the report lists that path under "leftover"
 
-  @id:recording-unknown-subject-is-a-problem @unit
+  @id:recording-unknown-subject-is-a-problem
   Scenario: Recording a verdict for something that does not exist
     Given a project with no scenario "billing.refunds/gone"
     When its adequacy is recorded
     Then the engine answers "unknown_subject" and hands back nothing
 
-  @id:judgment-of-plain-scenario-is-a-problem @unit
+  @id:judgment-of-plain-scenario-is-a-problem
   Scenario: Recording a judgment for a scenario that is not judged
     Given a scenario with no "@judged" tag
     When its judgment is recorded

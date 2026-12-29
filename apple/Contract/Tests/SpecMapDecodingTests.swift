@@ -45,7 +45,7 @@ final class SpecMapDecodingTests: XCTestCase {
         XCTAssertEqual(requested.first?.orphaned, false)
     }
 
-    // spec: spec-map-apps/map/spec-diff [unit]
+    // spec: spec-map-apps/map/spec-diff
     func testAChangedSpecKeepsTheDiffOfItsFileLineByLine() throws {
         let map = try XCTUnwrap(document("task-specs-spec-map-plan").specMap)
         let diff = try XCTUnwrap(map.node("spec:billing/refunds")?.diff)
@@ -65,7 +65,7 @@ final class SpecMapDecodingTests: XCTestCase {
         XCTAssertNil(map.node("scenario:billing/refunds/in-part")?.state)
     }
 
-    // spec: spec-map-apps/map/unknown-block [unit]
+    // spec: spec-map-apps/map/unknown-block
     func testWhatANewerDaemonAddsLeavesTheRestOfTheMap() throws {
         let json = #"""
         {"type":"spec_map","stage":"s","summary":"l","selected":"a","nodes":[{"id":"a","kind":"chapter","title":"A","blocks":[

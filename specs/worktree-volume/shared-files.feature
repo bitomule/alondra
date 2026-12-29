@@ -1,4 +1,4 @@
-@spec:worktree-volume.shared-files
+@spec:worktree-volume.shared-files @bazel
 Feature: A new worktree shares on disk the files it has in common with another open one
   When Alondra makes a worktree it looks, among the open checkouts of the same repository on the
   same volume, for the one closest to the commit asked for, and clones the files both have equal
@@ -7,7 +7,6 @@ Feature: A new worktree shares on disk the files it has in common with another o
   match or is missing. Sharing only saves space. When it is not possible the worktree is made as
   without it.
 
-  @unit
   Scenario Outline: A new worktree shares the files it has in common with the closest open one
     Given a repository with a file of 4 MB, open worktree "near" that has it as the commit asked for does, and open worktree "far" that has another version of it
     When Alondra makes <worktree>
@@ -20,7 +19,6 @@ Feature: A new worktree shares on disk the files it has in common with another o
       | the worktree of a subagent of a task                    |
       | again a worktree it released while its task waited      |
 
-  @unit
   Scenario: A worktree that shares files is exactly the commit asked for
     Given an open worktree with a changed file of the same length, a staged change, a deleted file, a file with other permissions, an untracked file and an ignored file
     When Alondra makes another worktree that shares its files
@@ -28,13 +26,11 @@ Feature: A new worktree shares on disk the files it has in common with another o
     And the new worktree holds only the files of the commit and "git status" in it lists nothing
     And the "post-checkout" hook of the repository ran once in it
 
-  @unit
   Scenario: Worktrees that share files stay independent
     Given two worktrees that share a file
     When the file changes in one of them and then the worktree the other was cloned from is deleted
     Then the file of the other keeps the content of its commit
 
-  @unit
   Scenario Outline: Without anything to share the worktree is made in full
     Given a repository where <obstacle>
     When Alondra makes a worktree
@@ -48,7 +44,6 @@ Feature: A new worktree shares on disk the files it has in common with another o
       | the closest worktree is deleted while its files are cloned           |
       | git converts the files when it writes them, as with CRLF line ends   |
 
-  @unit
   Scenario: The space a deletion frees counts only what comes back to the disk
     Given two worktrees that share a file of 4 MB, each with 1 MB of its own
     When Alondra deletes one and then the other

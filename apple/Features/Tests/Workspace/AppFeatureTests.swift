@@ -309,6 +309,24 @@ final class AppFeatureTests: XCTestCase {
 
     @MainActor
     func testAnAnswerFromACardScreenTheMacNoLongerHasStaysOutAndSaysTheCardIsGone() async throws {
+        let store = try await answerOnItsScreen(withText: nil)
+        await store.receive(\.triage.delegate.answerNotSent, OutcomeStyle.cardGone)
+        XCTAssertEqual(store.state.triage.orderedIDs, ["c-2"], "the Mac no longer asks it: it does not come back")
+        XCTAssertEqual(store.state.notice?.event, .failure(OutcomeStyle.cardGone))
+    }
+
+    // spec: app-resend/delivery/the-text-of-an-answer-to-a-card-that-is-no-longer-open-is-not-lost
+    @MainActor
+    func testATextFromACardScreenTheMacNoLongerHasWaitsInTheInboxWithoutASecondNotice() async throws {
+        let store = try await answerOnItsScreen(withText: "Ship it on Friday")
+        await store.receive(\.triage.delegate.textKept, OutcomeStyle.cardGoneWithText)
+        XCTAssertEqual(store.state.triage.orderedIDs, ["c-2"], "the Mac no longer asks it: it does not come back")
+        XCTAssertEqual(store.state.triage.unsent.items.map(\.text), ["Ship it on Friday"])
+        XCTAssertNil(store.state.notice, "the inbox already says it, beside the text")
+    }
+
+    @MainActor
+    private func answerOnItsScreen(withText text: String?) async throws -> TestStoreOf<AppFeature> {
         let cards = ["c-1", "c-2"]
         var state = AppFeature.State()
         state.triage.screen.document = try Fixtures.home(queue: cards)
@@ -319,15 +337,13 @@ final class AppFeatureTests: XCTestCase {
         await store.send(.open(.inbox, key("card:c-1")))
         let id = try XCTUnwrap(store.state.inboxPath.ids.first)
         let request = ActionRequest(commandId: "c", dataEpoch: try XCTUnwrap(store.state.triage.screen.document).dataEpoch, client: .ios, lang: "en",
-                                    actionId: "accept:c-1@1", input: ActionInput(text: "Ship it on Friday"))
+                                    actionId: "accept:c-1@1", input: ActionInput(text: text))
 
         await store.send(.inboxPath(.element(id: id, action: .cardDetail(.delegate(.handOff(request))))))
         await store.receive(\.triage.handedOff)
         await store.receive(\.handOffAnswered)
         await store.receive(\.triage.handOffSettled)
-        await store.receive(\.triage.delegate.answerNotSent, OutcomeStyle.cardGone)
-        XCTAssertEqual(store.state.triage.orderedIDs, ["c-2"], "the Mac no longer asks it: it does not come back")
-        XCTAssertEqual(store.state.notice?.event, .failure(OutcomeStyle.cardGone))
+        return store
     }
 
     @MainActor
@@ -415,7 +431,7 @@ final class AppFeatureTests: XCTestCase {
         return store
     }
 
-    // spec: phone-connection/saved-data/mark-goes-when-current [unit]
+    // spec: phone-connection/saved-data/mark-goes-when-current
     @MainActor
     func testACardAlreadySettledLeavesBeforeTheSavedMarkDoes() async throws {
         let settled = Fixtures.questionID, waiting = Fixtures.informationID
@@ -432,7 +448,7 @@ final class AppFeatureTests: XCTestCase {
         XCTAssertNil(store.state.savedSince)
     }
 
-    // spec: phone-connection/saved-data/mark-goes-with-nothing-new [unit]
+    // spec: phone-connection/saved-data/mark-goes-with-nothing-new
     @MainActor
     func testTheSavedMarkGoesWithTheFirstAnswerWhenNothingChanged() async throws {
         let store = try await storeWithSavedQueue([Fixtures.questionID])
@@ -441,7 +457,7 @@ final class AppFeatureTests: XCTestCase {
         XCTAssertNil(store.state.savedSince)
     }
 
-    // spec: phone-connection/saved-data/the-mark-goes-over-a-queue-opened-from-a-notification [unit]
+    // spec: phone-connection/saved-data/the-mark-goes-over-a-queue-opened-from-a-notification
     @MainActor
     func testTheSavedMarkGoesWithTheFirstAnswerOverAQueueOpenedFromANotification() async throws {
         let card = Fixtures.questionID
@@ -463,7 +479,7 @@ final class AppFeatureTests: XCTestCase {
         XCTAssertEqual(store.state.savedSince, Self.answeredAt, "the saved time is that of the last answer")
     }
 
-    // spec: phone-connection/saved-data/the-mark-goes-over-a-queue-opened-from-a-notification [unit]
+    // spec: phone-connection/saved-data/the-mark-goes-over-a-queue-opened-from-a-notification
     @MainActor
     func testAQueueOpenedFromANotificationIsTheOnlyOneFollowed() async throws {
         let card = Fixtures.questionID

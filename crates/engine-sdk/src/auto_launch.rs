@@ -1,3 +1,4 @@
+// implements: task-flow
 //! Starting a task as soon as it is ready: every task not started yet is launched by Alondra itself
 //! with the launch plan it was created with, when the admission gate has room for it, by priority then
 //! by how long it has had its plan; the mission of a task that waited on others carries what they
@@ -247,5 +248,4 @@ pub use crate::engine_fixtures::launches as fixtures;
 #[cfg(test)]
 #[cfg(feature = "whole-engine")]
 #[cfg(not(feature = "codex"))]
-#[cfg(not(feature = "real-hosts"))]
 mod tests;

@@ -1,5 +1,5 @@
 @spec:ci.buildbuddy
-@decision:ci-secrets-live-in-protected-environments
+@decision:ci-secrets-live-in-protected-environments @bazel
 Feature: GitHub Actions reads the remote cache and reports to BuildBuddy
   Three workflows use BuildBuddy: the check of a pull request, the warming of the remote cache on
   main and the release. The check of a pull request reads the remote cache and never writes to it, so
@@ -11,7 +11,7 @@ Feature: GitHub Actions reads the remote cache and reports to BuildBuddy
   of Bazel's options, which Bazel prints and reports. A pull request from a fork gets no key: it runs
   the same command as a build that knows nothing of BuildBuddy.
 
-  @id:check-with-key @unit
+  @id:check-with-key
   Scenario: With the key the check reads the cache and reports
     Given the file "BUILDBUDDY_API_KEY_FILE" names holds a key and "COMMIT_SHA" is "0123456789abcdef0123456789abcdef01234567"
     When the check builds "//crates/alondra:alondra-spec"
@@ -19,7 +19,7 @@ Feature: GitHub Actions reads the remote cache and reports to BuildBuddy
     And then "bazelisk shutdown", which waits for the report to be sent and whose exit code is ignored
     And the key file is gone when the check ends, whether the build passed or failed
 
-  @id:check-without-key @unit
+  @id:check-without-key
   Scenario Outline: Without the key the check builds as it always did
     Given the file "BUILDBUDDY_API_KEY_FILE" names is <state>
     When the check builds "//crates/alondra:alondra-spec"
@@ -30,7 +30,7 @@ Feature: GitHub Actions reads the remote cache and reports to BuildBuddy
       | absent |
       | empty  |
 
-  @id:check-survives-buildbuddy @unit
+  @id:check-survives-buildbuddy
   Scenario Outline: A check that BuildBuddy fails builds without it
     Given the file "BUILDBUDDY_API_KEY_FILE" names holds a key and the first build exits <code>
     When the check builds "//crates/alondra:alondra-spec"
@@ -45,34 +45,34 @@ Feature: GitHub Actions reads the remote cache and reports to BuildBuddy
       | 39   |
       | 45   |
 
-  @id:check-keeps-a-real-failure @unit
+  @id:check-keeps-a-real-failure
   Scenario: A build that does not compile is not tried again
     Given the file "BUILDBUDDY_API_KEY_FILE" names holds a key and the first build exits 1
     When the check builds "//crates/alondra:alondra-spec"
     Then it runs one build and exits 1
 
-  @id:report-never-fails @unit
+  @id:report-never-fails
   Scenario: A report that cannot be sent never fails a build
     Given the repository's ".bazelrc"
     When the configuration "report" is read
     Then it sets "--bes_backend=grpcs://remote.buildbuddy.io" with "--bes_upload_mode=fully_async" and "--bes_timeout=60s"
     And it sets "--experimental_build_event_upload_strategy=local", so no file is uploaded with the report
 
-  @id:report-names-the-build @unit
+  @id:report-names-the-build
   Scenario: A report says it comes from CI and from which repository
     Given the repository's ".bazelrc"
     When the configuration "report" is read
     Then its build metadata is exactly "ROLE=CI", "REPO_URL=https://github.com/bitomule/alondra" and "DISABLE_COMMIT_STATUS_REPORTING=true"
     And no configuration outside "report" sets a "--bes_backend" other than the empty one of "ci"
 
-  @id:pull-request-never-writes @unit
+  @id:pull-request-never-writes
   Scenario: The configuration of a pull request cannot write to the cache
     Given the repository's ".bazelrc"
     When the configuration "pull-request" is read with every configuration it names
     Then it reads "grpcs://remote.buildbuddy.io" as its remote cache and sets "--config=report"
     And the last value of "remote_upload_local_results" is false
 
-  @id:key-is-never-an-option @unit
+  @id:key-is-never-an-option
   Scenario: The key is never one of Bazel's options
     Given the workflows under ".github/workflows", the repository's ".bazelrc" and a release job with "BUILDBUDDY_API_KEY" set
     When the options and the environment each one gives Bazel are read
@@ -80,7 +80,7 @@ Feature: GitHub Actions reads the remote cache and reports to BuildBuddy
     And the key comes from "--credential_helper=remote.buildbuddy.io=%workspace%/tools/buildbuddy-credential-helper.sh"
     And "BUILDBUDDY_API_KEY" is not in that environment
 
-  @id:helper-reads-the-file @unit
+  @id:helper-reads-the-file
   Scenario: The credential helper reads the key of a runner from its file
     Given "BUILDBUDDY_API_KEY_FILE" names a file that holds the key "AbC123xyz"
     When Bazel asks "tools/buildbuddy-credential-helper.sh" for the credentials of "https://remote.buildbuddy.io"
@@ -88,20 +88,20 @@ Feature: GitHub Actions reads the remote cache and reports to BuildBuddy
     And when that file is absent or holds no key it exits 1, with a message that does not repeat what the file holds
     And without "BUILDBUDDY_API_KEY_FILE" it reads the key from the Keychain, as before
 
-  @id:main-fills-the-linux-cache @unit
+  @id:main-fills-the-linux-cache
   Scenario: Main leaves in the cache what the check of a pull request builds
     Given ".github/workflows/warm-remote-cache.yml" and ".github/workflows/ci.yml"
     When their jobs are read
     Then a job "linux" of the first runs on the machine of the job "CI", in the environment "cache-warm"
     And it runs "bazelisk build --config=ci --config=warming --config=report" on the target the check builds, with the commit as "COMMIT_SHA"
 
-  @id:main-reports @unit
+  @id:main-reports
   Scenario: Main reports what it builds and tests
     Given ".github/workflows/warm-remote-cache.yml"
     When the Bazel commands of its jobs are read
     Then each "build" and each "test" passes "--config=report" and "--build_metadata=COMMIT_SHA=$GITHUB_SHA"
 
-  @id:release-reports @unit
+  @id:release-reports
   Scenario Outline: A release reports what it builds and tests when it has the key
     Given "GITHUB_ACTIONS" is "true", "GITHUB_SHA" is the release commit and "BUILDBUDDY_API_KEY" is <key>
     When the release job calls Bazel

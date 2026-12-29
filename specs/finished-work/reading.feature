@@ -1,5 +1,4 @@
-@unit
-@spec:finished-work.reading
+@spec:finished-work.reading @bazel
 Feature: A result opens whole
   A result shows a fragment. Its reference opens the whole delivery, decision, request or task, as
   Alondra keeps it, and changes nothing.

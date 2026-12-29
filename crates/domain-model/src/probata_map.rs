@@ -1,4 +1,4 @@
-// implements: task-flow
+// implements: kept-components
 //! What Probata reads of the specs of a task, kept with it when they are proposed and when they
 //! are delivered, so a card shows what was proposed or delivered without reading the worktree.
 use crate::specs::SpecContent;

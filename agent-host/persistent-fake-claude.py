@@ -1,4 +1,5 @@
 #!/usr/bin/python3
+# implements: fake-hosts/contract
 # implements: node-veto
 import hashlib
 import json

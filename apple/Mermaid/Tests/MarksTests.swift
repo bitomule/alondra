@@ -1,8 +1,8 @@
-// spec: diagram-marks/apps/boxes [unit]
-// spec: diagram-marks/apps/symbol-once [unit]
-// spec: diagram-marks/apps/arrows [unit]
-// spec: diagram-marks/apps/own-colours [unit]
-// spec: diagram-marks/apps/unmarked-as-before [unit]
+// spec: diagram-marks/apps/boxes
+// spec: diagram-marks/apps/symbol-once
+// spec: diagram-marks/apps/arrows
+// spec: diagram-marks/apps/own-colours
+// spec: diagram-marks/apps/unmarked-as-before
 @testable import AlondraMermaid
 import Testing
 

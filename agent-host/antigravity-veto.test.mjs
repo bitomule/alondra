@@ -1,4 +1,4 @@
-// implements: antigravity
+// implements: antigravity-permissions
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { antigravityRefusal } from './antigravity-veto.js';

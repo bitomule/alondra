@@ -23,7 +23,7 @@ runs for it in an account folder Alondra keeps, send what the node changed to th
 API, to check a Gemini API key when it is saved and once a day.
 
 ## Accounts, access and the key
-<!-- section: antigravity.accounts-and-keys explains: antigravity.accounts, antigravity.key-file, antigravity.key, decision:antigravity-key-in-a-private-file, decision:antigravity-key-change-reaches-running-nodes -->
+<!-- section: antigravity.accounts-and-keys explains: antigravity-accounts.accounts, antigravity-keys.key-file, antigravity-keys.key, decision:antigravity-key-in-a-private-file, decision:antigravity-key-change-reaches-running-nodes -->
 
 An Antigravity account reaches Google in one of four ways, its access: `google` (agy's own Google
 sign-in), `enterprise` (a Gemini Enterprise sign-in with a project and a location), `api_key` (a
@@ -48,7 +48,7 @@ host, with the new key, in the same session. The decision
 will stop the nodes running on the account at once.
 
 ## Checking an account, its models and its usage
-<!-- section: antigravity.checks explains: antigravity.account-check, antigravity.models, antigravity.usage, antigravity.quota, decision:antigravity-quota-holds-its-group, decision:antigravity-refused-key-signs-the-account-out, decision:antigravity-one-version-rule -->
+<!-- section: antigravity.checks explains: antigravity-accounts.account-check, antigravity-sessions.models, antigravity-usage.usage, antigravity-usage.quota, decision:antigravity-quota-holds-its-group, decision:antigravity-refused-key-signs-the-account-out, decision:antigravity-one-version-rule -->
 
 The account check runs `agy --version` and then `agy acp` without a prompt: it initializes, signs
 in with the account's key when the access takes one, opens a session to read the models and
@@ -92,7 +92,7 @@ with no reset. An account with no usage reading (Gemini Enterprise and those bil
 its task again 30 minutes later; a Google-signed-in one waits for its next reading.
 
 ## A node's session
-<!-- section: antigravity.sessions explains: antigravity.host-opening, antigravity.sessions, antigravity.permissions, antigravity.sandbox, antigravity.turns, decision:antigravity-forgotten-session-goes-on-from-files, decision:antigravity-blocked-tools-hold-the-account, decision:antigravity-nodes-run-in-agys-sandbox -->
+<!-- section: antigravity-sessions.sessions explains: antigravity-host.host-opening, antigravity-sessions.sessions, antigravity-permissions.permissions, antigravity-sandbox.sandbox, antigravity-turns.turns, decision:antigravity-forgotten-session-goes-on-from-files, decision:antigravity-blocked-tools-hold-the-account, decision:antigravity-nodes-run-in-agys-sandbox -->
 
 The host checks the `agy` it started before it offers any input, builds agy's environment from the
 account alone (inherited Google credentials are always removed), gives agy Alondra's MCP server so
@@ -169,8 +169,9 @@ no other host until the user signs in and tries again.
 
 The conformance transcripts and the fake `agy` the tests run are written by hand; beside them, the
 recordings of real `agy` sessions (with synthetic paths and ids) are played as they were. These facts about
-a real `agy` were measured: upstream errors from Google, including a refused key, arrive as the text
-of a turn that ends with `end_turn`, not as an error; `authenticate` with `gemini-api-key` accepts
+a real `agy` were measured: the text of a turn arrives as `agent_message_chunk` updates; upstream
+errors from Google, including a refused key, arrive as that text, in a turn that ends with
+`end_turn`, not as an error; `authenticate` with `gemini-api-key` accepts
 any key, and refuses with -32602 when no key reaches it; `authenticate` with `agent-platform`
 refuses at once with -32602 when `GOOGLE_CLOUD_PROJECT` is missing, a quota project or a key not
 being enough, and with -32603 when no Application Default Credentials are found, even with a key;

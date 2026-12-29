@@ -160,7 +160,7 @@ mod tests {
 
 }
 
-// spec: program-updates/codex-versions/from-the-minimum-on [unit]
+// spec: program-updates/codex-versions/from-the-minimum-on
 #[cfg(test)]
 #[test]
 fn codex_is_supported_from_its_minimum_release_on() {

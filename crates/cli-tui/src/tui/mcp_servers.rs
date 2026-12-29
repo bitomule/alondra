@@ -395,7 +395,7 @@ impl McpServers {
             return;
         }
         let line = match action.id.split(':').next() {
-            Some("program_update") => tr!("Updating…", "Actualizando…"),
+            Some("program_update") => tr!("Preparing the update…", "Preparando la actualización…"),
             Some("program_cancel") => tr!("Cancelling…", "Cancelando…"),
             Some("programs_check") => tr!("Checking…", "Comprobando…"),
             _ => tr!("Saving…", "Guardando…"),
@@ -806,8 +806,10 @@ impl App {
         if let Some(screen) = self.mcp_servers.as_mut() {
             screen.press(&row, &action);
         }
+        // A program's row already says what became of the press.
+        let told_in_row = action.id.starts_with("program");
         let flow = self.press_card_action(action, None, &Key(row), epoch);
-        if self.optimistic.unconfirmed_count() > sending && self.flash.as_ref().map(|flash| flash.at) == flashed {
+        if !told_in_row && self.optimistic.unconfirmed_count() > sending && self.flash.as_ref().map(|flash| flash.at) == flashed {
             self.pending(format!("{label}…"));
         }
         flow

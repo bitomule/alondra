@@ -600,7 +600,7 @@ fn agy_command_in(task: &str, epoch: u64, command: &str) -> Command {
         prompt: DecisionPrompt::Card { body: format!("```\n{command}\n```"), options, card } }
 }
 
-// spec: antigravity/sandbox/allowed-in-the-task-is-answered-by-the-host [unit]
+// spec: antigravity-sandbox/sandbox/allowed-in-the-task-is-answered-by-the-host
 #[test]
 fn an_antigravity_command_allowed_in_the_task_is_answered_by_alondra_only_when_the_same_command_comes_again() {
     let mut s = world();

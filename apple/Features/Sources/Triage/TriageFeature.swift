@@ -43,6 +43,10 @@ public struct TriageFeature: Sendable {
         public var setAside: SetAsideAnswers?
         /// What was written on cards no longer drawn, and why it did not go, until the card is drawn again.
         public var drafts: [String: Draft] = [:]
+        /// What was written on cards the Mac no longer has.
+        public var unsent = UnsentTexts()
+        /// Answers that came back before the first queue, which says where each text goes.
+        var returnedEarly: [ReturnedAnswer] = []
         public var setAsideCards: SetAsideCards? {
             setAside?.cardsLine(queue: screen.document?.sections.first { $0.id == "queue" }?.cardIds)
         }
@@ -148,6 +152,13 @@ public struct TriageFeature: Sendable {
         case handOffUndelivered(ActionRequest, SendFailure)
         case undeliveredChanged(Set<String>)
         case setAsideDismissed
+        /// An answer no screen was following came back: its text returns to its card, or is kept apart.
+        case answerReturned(ReturnedAnswer)
+        /// The card a kept text was written on has said why: the text shows where it is now.
+        case keptTextArrived
+        /// The card a text was going to does not wait either.
+        case replacementGone(String)
+        case unsentClosed(String)
         case answeredExpired(String)
         /// The Mac has not confirmed the answer to this card in time: it waits again, and the app says so.
         case answerOverdue(String)
@@ -163,6 +174,8 @@ public struct TriageFeature: Sendable {
             case answerNotConfirmed(String)
             /// An answer from a card's own screen did not go, and its card cannot come back: why.
             case answerNotSent(String)
+            /// The card of an answer sent from its own screen is gone and its text waits in the queue's screen.
+            case textKept(String)
         }
     }
 
@@ -177,7 +190,7 @@ public struct TriageFeature: Sendable {
 
     @Dependency(\.continuousClock) var clock
     @Dependency(\.viewsClient) var viewsClient
-    private enum CancelID: Hashable { case stamp, swipe, answered(String), undelivered, confirmation(String) }
+    private enum CancelID: Hashable { case stamp, swipe, answered(String), undelivered, returned, replacement(String), confirmation(String) }
     public static var loadFailure: String { String(localized: "Couldn’t load this from your Mac. Try again.") }
 
     public static func commits(translation: Double, predicted: Double) -> Bool {
@@ -190,7 +203,7 @@ public struct TriageFeature: Sendable {
             switch action {
             case .task:
                 state.setAside = viewsClient.setAsideAnswers()
-                return .merge([.send(.screen(.task)), state.stampShowing ? stampTimer() : .none, watchUndelivered()] + state.cards.ids.map {
+                return .merge([.send(.screen(.task)), state.stampShowing ? stampTimer() : .none, watchUndelivered(), watchReturned()] + state.cards.ids.map {
                     .send(.cards(.element(id: $0, action: .screen(.task))))
                 })
             case .disappeared:
@@ -223,11 +236,15 @@ public struct TriageFeature: Sendable {
                 state.answered.subtract(gone)
                 state.drafts = state.drafts.filter { listed.contains($0.key) }
                 let forgotten: Effect<Action> = .merge(gone.map { .cancel(id: CancelID.answered($0)) })
+                let front = state.returnedEarly.compactMap { place($0, &state) }.first
+                state.returnedEarly = []
+                let checks = state.unsent.checkDestinations(notIn: listed, viewsClient: viewsClient,
+                                                            cancelID: { CancelID.replacement($0) }, gone: Action.replacementGone)
                 if state.stampShowing {
                     state.newerQueueWaiting = true
-                    return forgotten
+                    return .merge(forgotten, checks)
                 }
-                return .merge(forgotten, showQueue(&state))
+                return .merge(forgotten, checks, showQueue(&state, front: front))
             case .screen:
                 return .none
             case .next:
@@ -279,7 +296,12 @@ public struct TriageFeature: Sendable {
             case .cards(.element(id: _, action: .actions(.settled(let request, applied: true)))):
                 return settle(request, applied: true, &state)
             case .cards(.element(id: _, action: .actions(.answered(let request, let reply)))) where reply.outcome != .applied:
+                _ = state.unsent.keep(request, reply)
                 return giveBack(request, error: nil, gone: reply.outcome == .noLongerAvailable, &state)
+            case .cards(.element(id: let id, action: .actions(.delegate(.failed)))) where state.unsent.keeps(textOf: id):
+                return .send(.keptTextArrived)
+            case .keptTextArrived:
+                return showKept(&state)
             case .cards(.element(id: _, action: .actions(.undelivered(let request, _)))):
                 return giveBack(request, error: nil, gone: false, &state)
             case .cards(.element(id: let id, action: .actions(.answered(_, let reply)))):
@@ -288,6 +310,10 @@ public struct TriageFeature: Sendable {
                 return bringBack(id, &state)
             case .handOffSettled(let request, let reply):
                 guard reply.outcome != .applied else { return settle(request, applied: true, &state) }
+                if state.unsent.keep(request, reply) {
+                    return .merge(giveBack(request, error: nil, gone: true, &state), showKept(&state),
+                                  .send(.delegate(.textKept(OutcomeStyle(reply, answering: request).message))))
+                }
                 let gone = reply.outcome == .noLongerAvailable && state.optimistic.target(of: request) != nil
                 return .merge(giveBack(request, error: OutcomeStyle(reply).message, gone: gone, &state),
                               gone ? .send(.delegate(.answerNotSent(OutcomeStyle.cardGone))) : .none)
@@ -310,6 +336,19 @@ public struct TriageFeature: Sendable {
                 let late = LateNotice.answer(card?.need ?? card?.title)
                 return .merge(showQueue(&state, front: id),
                               .run { [viewsClient] send in await send(.delegate(.answerNotConfirmed(await viewsClient.lateNotice(late)))) })
+            case .answerReturned(let answer):
+                guard state.screen.document != nil else {
+                    state.returnedEarly.append(answer)
+                    return .none
+                }
+                let front = place(answer, &state)
+                return .merge(.send(.screen(.retry)), state.stampShowing ? .none : showQueue(&state, front: front))
+            case .replacementGone(let card):
+                state.unsent.strand(card)
+                return .none
+            case .unsentClosed(let id):
+                state.unsent.close(id)
+                return .none
             case .setAsideDismissed:
                 state.setAside = nil
                 return .run { [viewsClient] _ in viewsClient.dismissSetAsideAnswers() }
@@ -342,8 +381,13 @@ public struct TriageFeature: Sendable {
 
     private func showQueue(_ state: inout State, front: String? = nil) -> Effect<Action> {
         guard let document = state.screen.document else { return .none }
-        let previousID = front ?? state.currentID
         let listed = document.sections.first { $0.id == "queue" }?.cardIds ?? []
+        let moved = state.unsent.arrive(listed: listed)
+        for (card, item) in moved {
+            let written = state.cards[id: card]?.reply ?? state.drafts[card]?.reply ?? ""
+            restore(card, text: UnsentTexts.adding(item.text, to: written), error: OutcomeStyle.cardReplaced, &state)
+        }
+        let previousID = moved.first?.card ?? front ?? state.currentID
         let ids = listed.filter {
             !state.optimistic.hides($0, undelivered: state.undelivered) && !state.answered.contains($0)
         }
@@ -407,7 +451,11 @@ public struct TriageFeature: Sendable {
     /// the front with what was written and why. One the Mac no longer has stays out, and the reply
     /// says so; the next queue the daemon draws decides whether it still waits.
     private func giveBack(_ request: ActionRequest, error: String?, gone: Bool, _ state: inout State) -> Effect<Action> {
-        guard let target = state.optimistic.target(of: request) else { return .none }
+        guard let target = state.optimistic.target(of: request) else {
+            guard !gone, let error, let card = request.writtenCard, let text = request.writtenText else { return .none }
+            let front = write(text, sentBy: request, on: card, error: error, &state)
+            return .merge(.send(.screen(.retry)), state.stampShowing ? .none : showQueue(&state, front: front))
+        }
         let shown = state.screen.document?.version
         let wasOverdue = state.optimistic.isOverdue(target)
         guard state.optimistic.settle(request, applied: false, shown: shown) != nil || wasOverdue else { return .none }
@@ -419,6 +467,42 @@ public struct TriageFeature: Sendable {
         restore(target, text: request.input.text, error: error, &state)
         let listed = state.screen.document?.sections.first { $0.id == "queue" }?.cardIds ?? []
         return .merge(stopTimer, .send(.screen(.retry)), listed.contains(target) ? showQueue(&state, front: target) : .none)
+    }
+
+    /// Puts the text of an answer that came back where it can be seen, and says which card goes to the front.
+    private func place(_ answer: ReturnedAnswer, _ state: inout State) -> String? {
+        guard let card = answer.request.writtenCard, let text = answer.request.writtenText else { return nil }
+        switch answer.ending {
+        case .replied(let reply):
+            if state.unsent.keep(answer.request, reply) { return nil }
+            return write(text, sentBy: answer.request, on: card, error: OutcomeStyle(reply).message, &state)
+        case .undelivered(let failure):
+            return write(text, sentBy: answer.request, on: card, error: SendFailure(failure).message, &state)
+        }
+    }
+
+    /// Writes the text back on its card with why it did not go, and names the card; without it in the
+    /// queue the text is kept apart.
+    private func write(_ text: String, sentBy request: ActionRequest, on card: String, error: String, _ state: inout State) -> String? {
+        guard state.screen.document?.sections.first(where: { $0.id == "queue" })?.cardIds?.contains(card) == true else {
+            state.unsent.keep(text, of: card, sentBy: request)
+            return nil
+        }
+        let written = state.cards[id: card]?.reply ?? state.drafts[card]?.reply ?? ""
+        restore(card, text: UnsentTexts.adding(text, to: written), error: error, &state)
+        return card
+    }
+
+    /// A text kept apart shows at once: on its new card when the queue already lists it.
+    private func showKept(_ state: inout State) -> Effect<Action> {
+        state.stampShowing ? .none : showQueue(&state)
+    }
+
+    private func watchReturned() -> Effect<Action> {
+        .run { [viewsClient] send in
+            for await answer in viewsClient.returnedAnswers() { await send(.answerReturned(answer)) }
+        }
+        .cancellable(id: CancelID.returned, cancelInFlight: true)
     }
 
     private func restore(_ id: String, text: String?, error: String?, _ state: inout State) {

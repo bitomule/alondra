@@ -281,7 +281,7 @@ mod tests {
         "r".repeat((tokens * 3 - header) as usize)
     }
 
-    // spec: stage-handover/budget/unknown-window-holds-100000 [unit]
+    // spec: stage-handover/budget/unknown-window-holds-100000
     #[test]
     fn a_model_with_no_known_window_takes_a_context_of_up_to_100000_tokens() {
         let records = records_of(99_000);
@@ -292,7 +292,7 @@ mod tests {
         assert!(!prepared.destination_window_known);
     }
 
-    // spec: stage-handover/budget/unknown-window-refuses-beyond [unit]
+    // spec: stage-handover/budget/unknown-window-refuses-beyond
     #[test]
     fn a_packet_beyond_100000_tokens_does_not_fit_a_model_with_no_known_window() {
         let packet = "p".repeat(3 * 100_000 + 1);
@@ -301,7 +301,7 @@ mod tests {
             Err(HandoffError::CriticalContextTooLarge { needed: 100_001, available: 100_000 }));
     }
 
-    // spec: stage-handover/budget/known-window-budget [unit]
+    // spec: stage-handover/budget/known-window-budget
     #[test]
     fn a_model_with_a_known_window_takes_its_window_less_the_answer_reserve_and_the_continuing_message() {
         let known = HandoffBudget { destination_context_tokens: Some(10_000), reserved_tokens: HANDOFF_RESERVED_TOKENS };

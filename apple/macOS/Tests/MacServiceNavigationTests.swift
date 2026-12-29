@@ -732,6 +732,58 @@ struct MacAnsweringTests {
         #expect(store.state.returnReasons["a"] == "It already moved on")
     }
 
+    private nonisolated func gone(replacedBy: String? = nil) throws -> ActionResponse {
+        let next = replacedBy.map { #","replaced_by":"\#($0)""# } ?? ""
+        return try JSONDecoder().decode(ActionResponse.self, from: Data(#"{"protocol":1,"outcome":"no_longer_available"\#(next)}"#.utf8))
+    }
+
+    private func replyButton() throws -> AlondraContract.Action {
+        try decodeAction(#"{"id":"reply:a@1","label":"Reply","style":"primary","presentation":"button","input":{"kind":"text","required":true,"multiline":true},"attachments":false,"enabled":true,"resolves_card":true}"#)
+    }
+
+    // spec: app-resend/delivery/the-text-of-an-answer-to-a-card-that-is-no-longer-open-is-not-lost
+    @Test
+    func theTextOfAnAnswerToAReplacedCardIsWrittenOnTheNewOneAndNotSent() async throws {
+        let daemon = Daemon { _ in try gone(replacedBy: "c") }
+        let store = try answering(daemon)
+        await store.send(.sendReply(try replyButton(), text: "Try the second build"))
+        await store.skipReceivedActions(strict: false)
+        #expect(store.state.returnedTexts["c"] == nil, "the sidebar does not list it yet")
+
+        await store.send(.viewLoaded("sidebar", .document(try sidebar(version: "v2", waiting: ["b", "c"]))))
+        await store.skipReceivedActions(strict: false)
+        #expect(store.state.selection == .viewKey("card:c"))
+        #expect(store.state.returnedTexts["c"]?.text == "Try the second build")
+        #expect(store.state.returnReasons["c"] == "This card was replaced by a newer one. Your text is in it: read it and send it again.")
+        #expect(store.state.unsent.items.isEmpty)
+        #expect(daemon.requests.count == 1)
+    }
+
+    // spec: app-resend/delivery/the-text-of-an-answer-to-a-card-that-is-no-longer-open-is-not-lost
+    @Test
+    func theTextOfAnAnswerToAWithdrawnCardStaysInANoticeUntilItIsClosed() async throws {
+        let store = try answering(Daemon { _ in try gone() })
+        await store.send(.sendReply(try replyButton(), text: "Try the second build"))
+        await store.skipReceivedActions(strict: false)
+        await store.send(.viewLoaded("sidebar", .document(try sidebar(version: "v2", waiting: ["b"]))))
+        await store.skipReceivedActions(strict: false)
+        let notice = try #require(store.state.unsent.items.first)
+        #expect(notice.text == "Try the second build")
+        await store.send(.unsentClosed(notice.id))
+        #expect(store.state.unsent.items.isEmpty)
+    }
+
+    // spec: app-resend/delivery/an-answer-this-device-cannot-keep-says-why-and-leaves-the-text-on-the-card
+    @Test
+    func anAnswerThisMacCannotKeepIsInItsFieldAgainWithWhy() async throws {
+        let store = try makeStore(waiting: ["a", "b"], selected: "card:a", load: unchangedSidebar)
+        store.dependencies.viewsClient.prepare = { _ in throw ViewActionIntentError.unreadableStore }
+        await store.send(.sendReply(try replyButton(), text: "Try the second build"))
+        await store.skipReceivedActions(strict: false)
+        #expect(store.state.returnedTexts["a"]?.text == "Try the second build")
+        #expect(store.state.returnReasons["a"] == "Alondra couldn’t save your answer on this device. Nothing was sent; your text is still here.")
+    }
+
     @Test
     func cancellingTheChangedQuestionKeepsWhatWasBeingAnsweredOpen() async throws {
         let store = try makeStore(waiting: ["a", "b"], selected: "card:a")

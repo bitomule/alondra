@@ -1,4 +1,4 @@
-// implements: task-flow
+// implements: running-reason
 //! What a node is told, and the facts of a session that end with it. A message Alondra writes for
 //! an Agent reaches it as the text `render` makes; the session's end revokes its bearer.
 use alondra_engine_ports::Runtime;
@@ -441,12 +441,12 @@ mod tests {
         });
         let Scope::Task { task_id } = task_scope() else { unreachable!() };
         let mut state = (*domain.state()).clone();
-        state.tasks.get_mut(&task_id).unwrap().validation.push_judgment_card(AskedJudgment { card: "judge".into(), subject: "billing/refund-screen [look]".into(), inputs: "sha256:look".into(), answered: Some(JudgmentAnswer::Met), commit: String::new(), owed: None });
+        state.tasks.get_mut(&task_id).unwrap().validation.push_judgment_card(AskedJudgment { card: "judge".into(), subject: "billing/refund-screen [capture]".into(), inputs: "sha256:look".into(), answered: Some(JudgmentAnswer::Met), commit: String::new(), owed: None });
 
         let told = render(domain.home(), &state, &outbox_message(&domain, "judge", "agent"));
 
         assert!(told.starts_with("Answer to your card judge (The total is whole): It holds"), "{told}");
-        assert!(told.contains("Alondra recorded billing/refund-screen [look] as met") && told.contains("writes it to the ledger itself") && !told.contains("alondra spec"), "{told}");
+        assert!(told.contains("Alondra recorded billing/refund-screen [capture] as met") && told.contains("writes it to the ledger itself") && !told.contains("alondra spec"), "{told}");
     }
 
     #[test]

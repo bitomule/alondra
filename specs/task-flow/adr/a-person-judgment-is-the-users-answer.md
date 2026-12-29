@@ -1,6 +1,6 @@
 +++
 title = "The judgment of a person is the user's answer to a card, never an agent's word"
-component = "task-flow"
+component = "validation-verdicts"
 +++
 
 ## Context

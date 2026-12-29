@@ -158,7 +158,7 @@ pub(crate) fn png(w: u32, h: u32) -> Vec<u8> {
 mod tests {
     use super::*;
 
-    // spec: node-content/terminal/attachment-opens-or-shows [unit]
+    // spec: node-content/terminal/attachment-opens-or-shows
     #[test]
     fn only_a_type_the_mac_only_shows_opens_with_its_app() {
         for shown in ["Notes.terminal", "Link.webloc", "Link.inetloc", "Doc.fileloc", "x.command", "page.html", "pic.svg", "a.png.", "a.png ", "no-extension", "Tool.app", "build.zip"] {
@@ -169,7 +169,7 @@ mod tests {
         }
     }
 
-    // spec: node-content/terminal/attachment-opens-or-shows [unit]
+    // spec: node-content/terminal/attachment-opens-or-shows
     #[test]
     fn the_line_of_a_file_says_whether_it_opens_or_shows_in_the_finder() {
         crate::i18n::set_for_this_thread(crate::i18n::Lang::En);

@@ -26,7 +26,7 @@ fn value_of(rows: &[(String, String)], label: &str) -> String {
     rows.iter().find(|(name, _)| name == label).unwrap_or_else(|| panic!("{label} in {rows:?}")).1.clone()
 }
 
-// spec: new-request-composer/labels/pr-handling [unit]
+// spec: new-request-composer/labels/pr-handling
 #[test]
 fn the_field_for_pull_requests_is_in_the_users_language() {
     for (lang, choice, shown) in [
@@ -40,7 +40,7 @@ fn the_field_for_pull_requests_is_in_the_users_language() {
     }
 }
 
-// spec: new-request-composer/labels/empty-field-agrees [unit]
+// spec: new-request-composer/labels/empty-field-agrees
 #[test]
 fn an_empty_field_agrees_with_its_name() {
     for (lang, field, shown) in [

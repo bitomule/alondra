@@ -1,6 +1,6 @@
 @spec:task-specs-screen.probata-map
-@decision:a-large-map-says-once-what-stays-the-same
-@decision:spec-cards-open-on-their-summary
+@decision:a-probata-map-is-read-and-edited
+@decision:spec-cards-open-on-their-summary @bazel
 Feature: The map of a Probata project holds what Probata reads
   In a project whose specs Probata reads, the specs opened from the plan card, from the card of a
   change of specs, from the final delivery and from the task's detail are one map: a summary, the
@@ -17,21 +17,22 @@ Feature: The map of a Probata project holds what Probata reads
   change alters that Probata's views do not show, such as that prose or the settings of the methods,
   is read in the group of files and in the diff of each spec, so nothing is approved unseen.
 
-  Specs are never edited from this map: the user asks for a change on any of its nodes. A project of
-  the previous engine keeps the editor it had, in every client.
+  A client without the editor of Probata specs only reads this map and asks for changes on its nodes;
+  what the editor adds is in "task-specs-screen.edits-on-the-map". A project of the previous engine
+  keeps the editor it had, in every client.
 
   Background:
     Given a Probata project with the component "billing", which depends on "ledger"
     And "billing" has the spec "Refunds" with the scenarios "Refund in full" and "Refund in part", and the spec "Receipts" with the scenario "Receipt by email"
     And a plan that waits, whose specs have a summary, which adds to "billing" the spec "Partial refunds" with the scenarios "Part of an order" and "Two refunds at the same time" and the decision "A refund never exceeds what is left", changes "Refund in full" and removes "Refund in part"
 
-  @id:tree @unit
+  @id:tree
   Scenario: The map follows the tree Probata gives
     When the specs of the plan's card are opened by a client that announces "probata_map"
     Then the nodes of its map are, in order: "Summary"; the group "Components" with "billing", which holds each of its specs with its scenarios under it, in the order Probata lists them; the group "Decisions" with "A refund never exceeds what is left"; the group "Files" with each changed file; and the group "Rest of the project" with "ledger"
     And "Summary" is the selected node, the components it touches and the group "Decisions" start open, and the other specs, the group "Files" and the group "Rest of the project" start closed
 
-  @id:summary @unit
+  @id:summary
   Scenario Outline: The summary says the stage and Probata's counts
     When the plan's map is built in <language>
     Then the stage of its map reads "<stage>"
@@ -42,7 +43,7 @@ Feature: The map of a Probata project holds what Probata reads
       | English  | Plan waiting for approval | Specs and scenarios: 3 new, 1 changed, 1 removed · Decisions: 1 new                 |
       | Spanish  | Plan por aprobar          | Specs y escenarios: 3 nuevos, 1 cambiado, 1 eliminado · Decisiones: 1 nueva         |
 
-  @id:marks @unit
+  @id:marks
   Scenario Outline: A scenario says how it changed with a mark and a word
     Given Probata marks a scenario of the plan as "<change>"
     When its node is built
@@ -57,7 +58,7 @@ Feature: The map of a Probata project holds what Probata reads
       | removed   | −    | removed   | eliminado   |
       | unchanged | ·    | unchanged | sin cambios |
 
-  @id:spec-says-what-is-under-it @unit
+  @id:spec-says-what-is-under-it
   Scenario Outline: A spec says what changes in its scenarios
     Given Probata marks a spec as "<own>" and, of its scenarios, <under>
     When the map is built
@@ -74,7 +75,7 @@ Feature: The map of a Probata project holds what Probata reads
       | new       | two as "new"                       | +    | new                      | nueva                        |
       | removed   | two as "removed"                   | −    | removed                  | eliminada                    |
 
-  @id:component-says-what-is-under-it @unit
+  @id:component-says-what-is-under-it
   Scenario Outline: A component says what changes in its specs and scenarios
     Given Probata marks a component as "<own>" and, of its specs and scenarios together, <under>
     When the map is built
@@ -88,7 +89,7 @@ Feature: The map of a Probata project holds what Probata reads
       | changed   | three as "new", one as "removed"                   | ~    | changed; inside: 3 new, 1 removed | cambiado; dentro: 3 nuevos, 1 eliminado |
       | new       | two as "new"                                       | +    | new; inside: 2 new                | nuevo; dentro: 2 nuevos                 |
 
-  @id:counts-agree @unit
+  @id:counts-agree
   Scenario Outline: The components of the summary add up to the count of the whole change
     Given the plan also adds to the component "shipping" the spec "Parcels" with the scenario "One parcel"
     When the map of <card> is built in Spanish
@@ -101,19 +102,19 @@ Feature: The map of a Probata project holds what Probata reads
       | the plan's card                   |
       | the final delivery that builds it |
 
-  @id:component-node @unit
+  @id:component-node
   Scenario: A component shows what it depends on and its specs
     When the node "billing" of the map is built
     Then it holds "Depends on" with "ledger", and one line per spec with its title, its mark and its word, each leading to the node of that spec
     And it holds no line of what the component owns, what it regenerates or its suites
 
-  @id:spec-node @unit
+  @id:spec-node
   Scenario: A spec shows the decisions it rests on and its scenarios
     Given the spec "Partial refunds" rests on the decision "A refund never exceeds what is left"
     When its node is built
     Then it holds its title, its reference "billing/partial-refunds", its mark, the decision by its title leading to the node of that decision, and one line per scenario with its title and its mark
 
-  @id:scenario-node @unit
+  @id:scenario-node
   Scenario: A scenario shows its steps and its examples
     Given "Part of an order" has two "Given" steps, the first with a data table, one "When", two "Then" and a table of examples with the columns "paid" and "refunded" and 3 rows, and its spec has a background of one step
     When its node is built in Spanish
@@ -121,7 +122,7 @@ Feature: The map of a Probata project holds what Probata reads
     And it holds the examples as a table with those 2 columns and 3 rows
     And it holds the methods that verify it
 
-  @id:changed-scenario @unit
+  @id:changed-scenario
   Scenario: A changed scenario shows what it held before and what it holds now
     Given the plan changes the "Then" of "Refund in full" from "the customer receives 30 EUR" to "the customer receives 30 EUR and a receipt"
     When its node is built in Spanish
@@ -129,7 +130,7 @@ Feature: The map of a Probata project holds what Probata reads
     And what Probata does not give as changed is shown once, with no «Antes»
     And no single step carries a mark
 
-  @id:moved-scenario @unit
+  @id:moved-scenario
   Scenario Outline: A moved or renamed scenario says what it was
     Given Probata marks a scenario as "<change>" and gives <was>
     When its node is built in English
@@ -140,7 +141,7 @@ Feature: The map of a Probata project holds what Probata reads
       | renamed | its previous title "Refund the whole order" |
       | moved   | its previous reference "orders/refund-all"  |
 
-  @id:moved-decision @unit
+  @id:moved-decision
   Scenario Outline: A decision that changes component says where it was
     Given Probata marks the decision "A refund never exceeds what is left" as "moved" and gives its previous reference "orders/never-exceeds"
     When the map is built in <language>
@@ -152,23 +153,23 @@ Feature: The map of a Probata project holds what Probata reads
       | English  | moved  | Before | Decisions: 1 moved   |
       | Spanish  | movida | Antes  | Decisiones: 1 movida |
 
-  @id:removed-scenario @unit
+  @id:removed-scenario
   Scenario: A removed scenario still shows what it said
     When the node of "Refund in part" is built
     Then it holds the mark "−" and the steps it had
 
-  @id:assets @unit
+  @id:assets
   Scenario: The diagrams and mockups of a scenario are part of its node
     Given "Part of an order" lists as assets "specs/billing/refund-flow.mmd", which the plan adds, and "specs/billing/refund-sheet.png", which the project already had
     When its node is built after the task's worktree is gone
     Then it holds the diagram as its Mermaid text and the mockup as an image, both as they were when the plan was proposed
 
-  @id:decision-node @unit
+  @id:decision-node
   Scenario: A decision reads as prose
     When the node of "A refund never exceeds what is left" is built
     Then it holds its title, its status, its mark, its body as Markdown text, and the specs and scenarios that rest on it, each leading to its node
 
-  @id:files @unit
+  @id:files
   Scenario: Every changed file can be read
     Given the plan also changes "specs/probata.toml" and only the prose of the spec "Receipts"
     When the group "Files" of its map is built
@@ -176,7 +177,7 @@ Feature: The map of a Probata project holds what Probata reads
     And a new or a removed file holds its whole text
     And a changed file holds only the lines it loses, each after "-", the lines it gains, each after "+", and up to three unchanged lines around them, with "⋯" where lines are left out
 
-  @id:delivery-states @unit
+  @id:delivery-states
   Scenario Outline: In a delivery each scenario says the state Probata gives it
     Given a final delivery at the commit "0123456", where Probata gives "Part of an order" the state "<state>"
     When the map of the delivery's card is built
@@ -191,7 +192,7 @@ Feature: The map of a Probata project holds what Probata reads
       | not verified | not verified | sin verificar |
       | manual       | manual       | manual        |
 
-  @id:delivery-reasons @unit
+  @id:delivery-reasons
   Scenario: In a delivery a scenario says why it stands so and where it lives in the code
     Given a final delivery where Probata gives "Two refunds at the same time" the state "stale" with its reason, the test "tests/refund_test.rs" and the implementation file "src/billing/refund.rs"
     When the map of the delivery's card is built
@@ -199,7 +200,7 @@ Feature: The map of a Probata project holds what Probata reads
     And its spec holds the state Probata gives the spec, and starts open because that state is not "passed"
     And a removed scenario holds no state
 
-  @id:task-detail @unit
+  @id:task-detail
   Scenario Outline: The task's detail opens the same map
     Given a task of that project whose <state>
     When the view "task_specs:{task}" is built for a client that announces "probata_map"
@@ -211,13 +212,13 @@ Feature: The map of a Probata project holds what Probata reads
       | plan was approved                                      | the approved specs                      |
       | plan was approved, and then a change to its specs too  | the approved specs with that change in  |
 
-  @id:read-only @unit
-  Scenario: Nothing is edited from the map
-    When the map of the plan that waits is built
+  @id:read-only
+  Scenario: Nothing is edited from the map in a client without the editor
+    When the map of the plan that waits is built for a client that announces "probata_map" and not "spec_editor"
     Then no node holds "Edit", "Add" or "Take out of the plan"
     And the node "Summary" holds "Change the level" while the plan waits, and no longer once it is approved
 
-  @id:stored-before @unit
+  @id:stored-before
   Scenario Outline: What was stored before the map shows its files as text
     Given <stored> by a version of Alondra that kept no map
     When its specs are opened by a client that announces "probata_map"
@@ -229,12 +230,12 @@ Feature: The map of a Probata project holds what Probata reads
       | a final delivery stored                         |
       | the approved specs of a completed task stored   |
 
-  @id:only-for-clients-that-draw-it @unit
+  @id:only-for-clients-that-draw-it
   Scenario: A client that does not draw the map gets the files as text
     When the specs of the plan's card are opened by a client that does not announce "probata_map"
     Then it holds no map, and its section "Specs" holds each new or removed file as its whole text and each changed file as its changed lines
 
-  @id:previous-engine @unit
+  @id:previous-engine
   Scenario Outline: A project Probata does not read holds no Probata map
     Given a plan card of <project>
     When it is built for a client that announces "probata_map" and not "spec_map"
@@ -245,7 +246,7 @@ Feature: The map of a Probata project holds what Probata reads
       | a project whose specs the previous engine reads | its section "Specs" holds "Edit the specs"     |
       | a project without specs                         | no section "Specs"                             |
 
-  @id:dependency-marks @unit
+  @id:dependency-marks
   Scenario: A change of dependencies is drawn and marked
     Given Probata says "billing" depends on "ledger" and "payments" and before depended on "ledger" and "orders"
     When the nodes "Summary" and "billing" of the map are built
@@ -253,13 +254,13 @@ Feature: The map of a Probata project holds what Probata reads
     And its arrow from "billing" to "payments" is labelled "+" and its arrow from "billing" to "orders" is labelled "−"
     And its arrow from "billing" to "ledger" has no label and no box is marked
 
-  @id:dependency-marks-new-component @unit
+  @id:dependency-marks-new-component
   Scenario: A new component's dependencies are all new
     Given a plan that adds the component "shipping", which depends on "ledger"
     When the node "shipping" of the map is built
     Then it holds a Mermaid flowchart with one arrow from "shipping" to "ledger" labelled "+"
 
-  @id:dependency-diagram-only-on-change @unit
+  @id:dependency-diagram-only-on-change
   Scenario: Without a change of dependencies the map has no dependency diagram
     Given a plan that changes a scenario of "billing" and no dependency
     When its map is built

@@ -108,8 +108,8 @@ fn moved_prompt(from: &Path, to: &Path) -> String {
     format!("from {} to {}", from.display(), to.display())
 }
 
-// spec: worktree-volume/existing-worktrees/moves-when-the-turn-ends [unit]
-// spec: worktree-volume/existing-worktrees/conversation-goes-on-there [unit]
+// spec: worktree-volume/existing-worktrees/moves-when-the-turn-ends
+// spec: worktree-volume/existing-worktrees/conversation-goes-on-there
 #[tokio::test(flavor = "multi_thread")]
 async fn a_worktree_moves_once_its_turn_ends_and_the_conversation_goes_on_there() {
     let mut world = with_folder();
@@ -127,12 +127,15 @@ async fn a_worktree_moves_once_its_turn_ends_and_the_conversation_goes_on_there(
     world.slice.domain.add_sdk_owner(Owner::spawn(driver));
 
     let mut changed = world.slice.domain.subscribe();
-    while !lifecycle(&*world.slice.domain).host_released() {
-        assert_eq!(world.look(&mut moves).await, 0, "its agent process closes first");
+    let moved = loop {
+        let moved = world.look(&mut moves).await;
+        if moved != 0 {
+            break moved;
+        }
         let _ = tokio::time::timeout(std::time::Duration::from_millis(20), changed.changed()).await;
-    }
-    until_released(&world.slice.domain, &[TASK]).await;
-    assert_eq!(world.look(&mut moves).await, 1);
+    };
+    assert_eq!(moved, 1);
+    assert!(lifecycle(&*world.slice.domain).host_released(), "its agent process closes first");
     let to = world.own_there();
     assert_eq!(std::fs::read_to_string(to.join("draft.txt")).unwrap(), "draft");
     assert!(is_gone(&from));
@@ -151,7 +154,7 @@ async fn a_worktree_moves_once_its_turn_ends_and_the_conversation_goes_on_there(
     world.slice.domain.stop_sdk_owners();
 }
 
-// spec: worktree-volume/existing-worktrees/moves-when-the-turn-ends [unit]
+// spec: worktree-volume/existing-worktrees/moves-when-the-turn-ends
 #[tokio::test(flavor = "multi_thread")]
 async fn a_task_whose_work_after_the_merge_waits_moves_and_one_that_only_cleans_up_stays() {
     use alondra_domain_model::{CardSpec, DeliveryTarget};
@@ -178,7 +181,7 @@ async fn a_task_whose_work_after_the_merge_waits_moves_and_one_that_only_cleans_
     }
 }
 
-// spec: worktree-volume/existing-worktrees/message-during-the-move-waits [unit]
+// spec: worktree-volume/existing-worktrees/message-during-the-move-waits
 #[tokio::test(flavor = "multi_thread")]
 async fn a_message_that_arrives_during_the_move_is_read_in_the_new_folder() {
     let mut world = with_folder();
@@ -217,7 +220,7 @@ async fn a_message_that_arrives_during_the_move_is_read_in_the_new_folder() {
     world.slice.domain.stop_sdk_owners();
 }
 
-// spec: worktree-volume/existing-worktrees/tried-again-on-the-next-change [unit]
+// spec: worktree-volume/existing-worktrees/tried-again-on-the-next-change
 #[tokio::test(flavor = "multi_thread")]
 async fn a_failed_move_waits_for_a_change_of_its_task() {
     let world = with_folder();
@@ -236,7 +239,7 @@ async fn a_failed_move_waits_for_a_change_of_its_task() {
     assert!(world.there("t-a").join("draft.txt").is_file() && is_gone(&from));
 }
 
-// spec: worktree-volume/existing-worktrees/failed-copy-keeps-the-original [unit]
+// spec: worktree-volume/existing-worktrees/failed-copy-keeps-the-original
 #[tokio::test(flavor = "multi_thread")]
 async fn a_task_that_ends_during_the_copy_keeps_the_original_and_its_conversation() {
     let mut world = with_folder();
@@ -254,7 +257,7 @@ async fn a_task_that_ends_during_the_copy_keeps_the_original_and_its_conversatio
     assert!(alondra_engine_ports::claude_history::available(&world.slice.backend.native_environment, &session, &from));
 }
 
-// spec: worktree-volume/existing-worktrees/restart-in-the-middle [unit]
+// spec: worktree-volume/existing-worktrees/restart-in-the-middle
 #[tokio::test(flavor = "multi_thread")]
 async fn the_next_daemon_deletes_the_original_the_last_one_left() {
     let world = with_folder();
@@ -269,7 +272,7 @@ async fn the_next_daemon_deletes_the_original_the_last_one_left() {
     assert!(restarted.store.lock().unwrap().worktree_moves_with_original().unwrap().is_empty());
 }
 
-// spec: worktree-volume/existing-worktrees/subagent-worktrees-move [unit]
+// spec: worktree-volume/existing-worktrees/subagent-worktrees-move
 #[tokio::test(flavor = "multi_thread")]
 async fn the_worktrees_of_a_tasks_subagents_move_beside_its_own() {
     let world = with_folder();
@@ -290,7 +293,7 @@ async fn the_worktrees_of_a_tasks_subagents_move_beside_its_own() {
     assert_eq!(world.worktree("t-a", &gone).unwrap().end, Some(WorktreeEnd::Removed));
 }
 
-// spec: worktree-volume/existing-worktrees/room-is-checked-first [unit]
+// spec: worktree-volume/existing-worktrees/room-is-checked-first
 #[tokio::test(flavor = "multi_thread")]
 async fn a_worktree_that_would_leave_the_volume_low_is_not_copied() {
     let world = with_folder();
@@ -308,7 +311,7 @@ async fn a_worktree_that_would_leave_the_volume_low_is_not_copied() {
     assert_eq!(world.look(&mut moves).await, 1);
 }
 
-// spec: worktree-volume/existing-worktrees/one-at-a-time [unit]
+// spec: worktree-volume/existing-worktrees/one-at-a-time
 #[tokio::test(flavor = "multi_thread")]
 async fn each_worktree_is_copied_once_the_one_before_has_moved() {
     let world = with_folder();
@@ -326,7 +329,7 @@ async fn each_worktree_is_copied_once_the_one_before_has_moved() {
     assert!(folders.iter().all(|folder| Path::new(folder).starts_with(&world.root.path) && Path::new(folder).join("draft.txt").is_file()), "{folders:?}");
 }
 
-// spec: worktree-volume/existing-worktrees/released-worktree-comes-back-inside [unit]
+// spec: worktree-volume/existing-worktrees/released-worktree-comes-back-inside
 #[tokio::test(flavor = "multi_thread")]
 async fn a_released_worktree_is_made_again_in_the_folder_and_resumes_its_session() {
     let mut world = with_folder();
@@ -350,7 +353,7 @@ async fn a_released_worktree_is_made_again_in_the_folder_and_resumes_its_session
     world.slice.domain.stop_sdk_owners();
 }
 
-// spec: worktree-volume/existing-worktrees/left-where-it-is [unit]
+// spec: worktree-volume/existing-worktrees/left-where-it-is
 #[tokio::test(flavor = "multi_thread")]
 async fn what_is_not_alondras_to_move_or_cannot_move_now_stays() {
     use alondra_domain_model::command_runs::CommandToRun;
@@ -384,7 +387,7 @@ async fn what_is_not_alondras_to_move_or_cannot_move_now_stays() {
     }
 }
 
-// spec: worktree-volume/existing-worktrees/nothing-moves-without-a-folder [unit]
+// spec: worktree-volume/existing-worktrees/nothing-moves-without-a-folder
 #[tokio::test(flavor = "multi_thread")]
 async fn without_a_folder_every_worktree_stays_in_its_repository() {
     let world = with_folder();
@@ -393,7 +396,7 @@ async fn without_a_folder_every_worktree_stays_in_its_repository() {
     assert!(from.join("draft.txt").is_file() && from.parent().unwrap().ends_with(".claude/worktrees"));
 }
 
-// spec: worktree-volume/existing-worktrees/trust-follows [unit]
+// spec: worktree-volume/existing-worktrees/trust-follows
 #[tokio::test(flavor = "multi_thread")]
 async fn the_trust_of_the_old_folder_is_given_to_the_new_one() {
     let world = with_folder();

@@ -1,5 +1,5 @@
-# spec: task-flow/finished-checks/told-after-the-running-turn [unit]
-# spec: task-flow/finished-checks/row-says-the-failure [unit]
+# spec: finished-checks/finished-checks/told-after-the-running-turn
+# spec: finished-checks/finished-checks/row-says-the-failure
 name = "the checks of a pull request fail while its node works and pass after its next push: the node is told of each end once, across a restart of the daemon, its row says that it fixes them, and it presents the pull request"
 max_virtual = "2h"
 

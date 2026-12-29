@@ -1,3 +1,4 @@
+// implements: fake-hosts/contract
 import { fstatSync } from 'node:fs';
 import { loadBootstrap } from './bootstrap.js';
 import { PersistentHost } from './persistent.js';

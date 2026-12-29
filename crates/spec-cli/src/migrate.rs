@@ -9,7 +9,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use alondra_spec_engine::{Component, EvidenceKind, Files, Kind, LoadedSpec, Project, Promise, Scenario, Status, Step, Verdict, matches, part_path};
 use serde_json::{Value, json};
 
-const BAZEL_TEST: &str = "bazel/test";
 /// The extensions the methods of a migrated project use, installed by the migration where the
 /// project has none: path, text and whether it runs.
 const BAZEL_EXTENSION: [(&str, &str, bool); 3] = [
@@ -21,15 +20,12 @@ const ALL_TESTS_EXTENSION: [(&str, &str, bool); 2] = [
     ("extensions/all-tests/extension.json", include_str!("../../../extensions/all-tests/extension.json"), false),
     ("extensions/all-tests/probata-all-tests", include_str!("../../../extensions/all-tests/probata-all-tests"), true),
 ];
-const BAZEL_RUNNER: &str = "extensions/bazel/probata-bazel";
-const ALL_TESTS_RUN: &str = "all-tests/run";
-const ALL_TESTS_RUNNER: &str = "extensions/all-tests/probata-all-tests";
 pub(crate) const PROBATA_TOML: &str = "probata.toml";
-pub(crate) const UNIT: &str = "unit";
+pub(crate) const BAZEL: &str = "bazel";
 pub(crate) const ALL_TESTS: &str = "all-tests";
-pub(crate) const REVIEW: &str = "review";
-pub(crate) const LOOK: &str = "look";
-pub(crate) const DEMO: &str = "demo";
+pub(crate) const AGENT: &str = "agent";
+pub(crate) const CAPTURE: &str = "capture";
+pub(crate) const VIDEO: &str = "video";
 pub(crate) const SURFACE_BOUNDARY: &str = "surface";
 pub(crate) const SURFACE_OPERATION: &str = "public-surface";
 
@@ -159,10 +155,10 @@ pub(crate) fn migrate(project: &Project, files: &dyn Files) -> Migration {
     let components = project.components();
     let rest = components.iter().find(|component| component.owns_rest).map(|component| component.id.clone());
     let homes = Homes::new(project, rest.as_deref());
-    let mut methods = Methods::new(project, &mut migration.report);
+    let methods = Methods::new(project, &mut migration.report);
     let mut cited: BTreeMap<String, BTreeSet<&'static str>> = BTreeMap::new();
     for marker in project.markers() {
-        cited.entry(marker.scenario.clone()).or_default().insert(methods.of_test(&marker.path).unwrap_or(UNIT));
+        cited.entry(marker.scenario.clone()).or_default().insert(methods.of_test(&marker.path).unwrap_or(BAZEL));
     }
     let mut depends: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut parts = BTreeSet::new();
@@ -232,19 +228,12 @@ pub(crate) fn migrate(project: &Project, files: &dyn Files) -> Migration {
         }
     }
 
-    for rule in &migration.report.rules {
-        for method in rule["methods"].as_array().into_iter().flatten().filter_map(Value::as_str) {
-            if let Some(known) = [UNIT, ALL_TESTS, REVIEW, LOOK, DEMO].into_iter().find(|known| *known == method) {
-                methods.used.insert(known);
-            }
-        }
-    }
     rewrite_marks(project, files, &methods, &splits, &mut migration);
     mark_implementations(project, files, &methods, &mut migration);
 
     let specs_dir = project.settings().specs.dir.clone();
-    migration.writes.insert(format!("{specs_dir}/{PROBATA_TOML}"), probata_toml(&methods.used, &methods.targets(project), &methods.timeouts).into_bytes());
-    for (method, extension) in [(UNIT, &BAZEL_EXTENSION[..]), (ALL_TESTS, &ALL_TESTS_EXTENSION[..])] {
+    migration.writes.insert(format!("{specs_dir}/{PROBATA_TOML}"), probata_toml(&methods.targets(project), &methods.timeouts).into_bytes());
+    for (method, extension) in [(BAZEL, &BAZEL_EXTENSION[..]), (ALL_TESTS, &ALL_TESTS_EXTENSION[..])] {
         if !methods.timeouts.contains_key(method) || files.read(extension[0].0).is_some() {
             continue;
         }
@@ -277,13 +266,12 @@ fn folder_of(path: &str) -> &str {
     path.rsplit_once('/').map(|(folder, _)| folder).unwrap_or("")
 }
 
-/// Which method proves a scenario: `all-tests` for the tests of the suite that runs every test,
-/// `unit` for the tests of any other suite, a judgment method for a judged scenario.
+/// What proves a scenario: the extension `all-tests` for the tests of the suite that runs every
+/// test, `bazel` for the tests of any other suite, a judgment for a judged scenario.
 struct Methods {
     suites: Vec<(Vec<String>, &'static str)>,
     labels: Vec<(Vec<String>, Vec<String>)>,
     timeouts: BTreeMap<&'static str, u32>,
-    used: BTreeSet<&'static str>,
 }
 
 fn concrete_label(argument: &str) -> bool {
@@ -297,12 +285,12 @@ impl Methods {
         let mut timeouts: BTreeMap<&'static str, u32> = BTreeMap::new();
         for component in project.components() {
             for suite in &component.suites {
-                let method = if suite.run.iter().any(|argument| argument == "//...") { ALL_TESTS } else { UNIT };
+                let method = if suite.run.iter().any(|argument| argument == "//...") { ALL_TESTS } else { BAZEL };
                 suites.push((suite.tests.clone(), method));
                 let timeout = timeouts.entry(method).or_default();
                 *timeout = (*timeout).max(suite.timeout_minutes);
                 let mut entry = json!({ "suite": format!("{}/{}", component.id, suite.id), "method": method, "run": suite.run });
-                if method == UNIT {
+                if method == BAZEL {
                     let concrete: Vec<String> = suite.run.iter().filter(|argument| concrete_label(argument)).cloned().collect();
                     let patterns: Vec<&String> = suite.run.iter().filter(|argument| argument.starts_with("//") && !concrete_label(argument)).collect();
                     let flags: Vec<&String> = suite.run.iter().skip(2).filter(|argument| argument.starts_with('-')).collect();
@@ -318,7 +306,7 @@ impl Methods {
                 report.suites.push(entry);
             }
         }
-        Self { suites, labels, timeouts, used: BTreeSet::new() }
+        Self { suites, labels, timeouts }
     }
 
     /// Each marked test file with the concrete test targets of every suite whose tests it is part of.
@@ -347,9 +335,9 @@ impl Methods {
 
 fn judged_method(scenario: &Scenario) -> Option<&'static str> {
     scenario.judgment.as_ref().map(|judgment| match judgment.evidence {
-        EvidenceKind::None => REVIEW,
-        EvidenceKind::Capture => LOOK,
-        EvidenceKind::Video => DEMO,
+        EvidenceKind::None => AGENT,
+        EvidenceKind::Capture => CAPTURE,
+        EvidenceKind::Video => VIDEO,
     })
 }
 
@@ -819,11 +807,11 @@ fn component_toml(component: &Component, components: &[Component], cited: &BTree
     out
 }
 
-fn probata_toml(used: &BTreeSet<&'static str>, targets: &BTreeSet<(String, String)>, timeouts: &BTreeMap<&'static str, u32>) -> String {
-    let mut out = format!("[method.{UNIT}]\nuses = \"{BAZEL_TEST}\"\n\n[method.{ALL_TESTS}]\nuses = \"{ALL_TESTS_RUN}\"\n");
-    if !targets.is_empty() || timeouts.contains_key(UNIT) {
-        out.push_str(&format!("\n[runner.{UNIT}]\npath = {}\n", toml_string(BAZEL_RUNNER)));
-        if let Some(minutes) = timeouts.get(UNIT) {
+fn probata_toml(targets: &BTreeSet<(String, String)>, timeouts: &BTreeMap<&'static str, u32>) -> String {
+    let mut out = String::new();
+    if !targets.is_empty() || timeouts.contains_key(BAZEL) {
+        out.push_str(&format!("[runner.{BAZEL}]\n"));
+        if let Some(minutes) = timeouts.get(BAZEL) {
             out.push_str(&format!("timeout = \"{minutes}min\"\n"));
         }
         if !targets.is_empty() {
@@ -835,12 +823,8 @@ fn probata_toml(used: &BTreeSet<&'static str>, targets: &BTreeSet<(String, Strin
         }
     }
     if let Some(minutes) = timeouts.get(ALL_TESTS) {
-        out.push_str(&format!("\n[runner.{ALL_TESTS}]\npath = {}\ntimeout = \"{minutes}min\"\n", toml_string(ALL_TESTS_RUNNER)));
-    }
-    for (method, judged) in [(REVIEW, "agent"), (LOOK, "capture"), (DEMO, "video")] {
-        if used.contains(method) {
-            out.push_str(&format!("\n[method.{method}]\njudged = \"{judged}\"\n"));
-        }
+        let separator = if out.is_empty() { "" } else { "\n" };
+        out.push_str(&format!("{separator}[runner.{ALL_TESTS}]\ntimeout = \"{minutes}min\"\n"));
     }
     out
 }
@@ -881,7 +865,7 @@ fn rewrite_marks(project: &Project, files: &dyn Files, methods: &Methods, splits
         let Some(bytes) = migration.writes.get(path).cloned().or_else(|| files.read(path)) else { continue };
         let text = String::from_utf8_lossy(&bytes).into_owned();
         let mut lines: Vec<String> = text.split_inclusive('\n').map(str::to_owned).collect();
-        let method = methods.of_test(path).unwrap_or(UNIT);
+        let method = methods.of_test(path).unwrap_or(BAZEL);
         for marker in markers {
             let Some(line) = lines.get_mut(marker.line.saturating_sub(1)) else { continue };
             let Some((spec, scenario)) = marker.scenario.split_once('/') else { continue };
@@ -894,7 +878,7 @@ fn rewrite_marks(project: &Project, files: &dyn Files, methods: &Methods, splits
                 let one_mark_per_line = format!("\n{}", &line[..start]);
                 let replacement = match targets.is_empty() {
                     true => String::from("(reserved scenario removed)"),
-                    false => targets.iter().map(|target| format!("{target} [{method}]")).collect::<Vec<_>>().join(&one_mark_per_line),
+                    false => targets.join(&one_mark_per_line),
                 };
                 line.replace_range(start..start + marker.scenario.len(), &replacement);
             }
@@ -1024,7 +1008,7 @@ pub(crate) fn judgments(project: &Project, report: &Report) -> (Vec<Carried>, Ve
                 None if records.is_empty() => Some("never judged"),
                 None => Some("stale: what it looked at changed since it was judged"),
                 Some(record) if record.verdict != Some(Verdict::Met) => Some("judged unmet"),
-                Some(_) if method == REVIEW => Some("Probata's judgment also reads the code that implements the rule, which this one did not look at"),
+                Some(_) if method == AGENT => Some("Probata's judgment also reads the code that implements the rule, which this one did not look at"),
                 Some(_) if rewritten.contains(from.as_str()) => Some("the migration rewrote its text"),
                 Some(_) => None,
             };

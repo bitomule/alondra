@@ -1,26 +1,24 @@
-# Bazel runner for Probata methods
+# Bazel runner for Probata
 <!-- implements: spec-cli/migrate/installs-extensions -->
 
 Install this folder as extensions/bazel. The versioned extension.json declares
-the bazel/test capability. Declare `[method.unit]` with `uses = "bazel/test"` in `probata.toml`.
+the bazel/test capability. With no other extension installed there is nothing to declare: it
+runs the tests of every rule. With another one, tag its rules or features `@bazel`.
+`[runner.bazel]` in `probata.toml` holds its settings, all optional.
 The adapter discovers direct test sources, filegroups and Rust test crates.
 A test wrapper can opt in to discovering data files with the Bazel tag
 `probata-data-tests`. The host asks the evidence operation to assess the
-observed summaries before crediting checks. The remaining examples describe
-the legacy direct runner interface.
+observed summaries before crediting checks.
 
 ## Discover test targets
 
 A project with ordinary test rules needs no mapping table. Given a mark
-for a declared method, the runner uses Bazel's own graph to find the test
+of a rule it runs, the runner uses Bazel's own graph to find the test
 targets that list the marked file in `srcs`, or name it as their
 `entry_point` (`js_test`).
 
 ```toml
-[method.cli]
-
-[runner.cli]
-path = "extensions/bazel/probata-bazel"
+[runner.bazel]
 selectors = ["**/BUILD.bazel", "MODULE.bazel*"]
 ```
 
@@ -37,8 +35,7 @@ that group as fixtures. This declaration selects the harness for those
 files while ordinary shell tests still use their own `srcs`.
 
 ```toml
-[runner.cli]
-path = "extensions/bazel/probata-bazel"
+[runner.bazel]
 data = ["//:extensions_test"]
 selectors = ["**/BUILD.bazel", "MODULE.bazel*", "tools/extensions_test.sh"]
 ```
@@ -57,10 +54,7 @@ branches. A plain query sees possible branches before configuration.
 For example, Probata compiles its Rust tests from its library crate.
 
 ```toml
-[method.unit]
-
-[runner.unit]
-path = "extensions/bazel/probata-bazel"
+[runner.bazel]
 targets = ["//:probata_test"]
 ```
 
@@ -70,15 +64,14 @@ paths or directories ending in `/` and concrete labels. Every marked file
 must match at least one row. All matching rows apply.
 
 ```toml
-[runner.cli]
-path = "extensions/bazel/probata-bazel"
+[runner.bazel]
 targets = [
   ["tools/fmt_contract.sh", "//:fmt_contract_test"],
   ["tests/", "//:integration_test"],
 ]
 ```
 
-Choose one runner per method. Combining `data` with `targets` is an error.
+Combining `data` with `targets` is an error.
 Patterns and suite aliases may expand to labels with different names,
 so they cannot supply the required per-target summaries.
 
@@ -87,7 +80,7 @@ so they cannot supply the required per-target summaries.
 - `command: ["bazelisk"]` sets the program and startup arguments for both
   queries and tests. `test: ["--config=testing"]` supplies test flags only.
   Declare BUILD files and other files that choose which tests run in
-  `selectors`. Changes to these files reopen the checks of the method. Use
+  `selectors`. Changes to these files reopen its checks. Use
   `inputs` for helpers and fixtures that only affect execution. Discovery
   runs during verification. The host uses fingerprints
   to decide whether verification is necessary before it queries Bazel.
@@ -97,7 +90,7 @@ so they cannot supply the required per-target summaries.
   is recorded per target in `.probata/runs/bazel-targets.json`. A later run
   executes only the targets whose fingerprint changed, so after a rebase that
   changes one package only its targets and their dependents repeat. A target
-  that several checks or methods share runs once. Failed, flaky or refused
+  that several checks share runs once. Failed, flaky or refused
   runs record nothing. The evidence lists every fingerprint and the reused targets.
 - One `bazel test` runs the sorted union of all targets needed by the batch.
   Bazel handles caching and parallel execution.
@@ -117,7 +110,7 @@ They use a local fake Bazel executable and require no Bazel installation.
 
 ## Time limits
 
-The capability declares `"limits": ["execution"]`: a method's `timeout` limits
+The capability declares `"limits": ["execution"]`: its `timeout` limits
 how long the tests run, not how long Bazel waits for its turn. A queued Bazel
 invocation writes no event to its report, so the clock starts at the report's
 first event. Tests still running when the limit is over are interrupted, and
@@ -127,11 +120,7 @@ and a report without its end or without any event records nothing. The host's
 `hang` setting bounds the whole call, queue included.
 
 ```toml
-[method.unit]
-uses = "bazel/test"
-
-[runner.unit]
-path = "extensions/bazel/probata-bazel"
+[runner.bazel]
 timeout = "20min"
 hang = "6h"
 ```

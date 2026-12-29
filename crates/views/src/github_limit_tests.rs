@@ -36,7 +36,7 @@ fn on_the_macs_zone(name: &str) {
     assert!(child.status.success() && out.contains("1 passed"), "{out}{}", String::from_utf8_lossy(&child.stderr));
 }
 
-// spec: github-reads/status-line/line-during-the-limit [unit]
+// spec: github-reads/status-line/line-during-the-limit
 #[test]
 fn the_header_says_until_when_github_limits_reads_on_the_macs_clock_and_no_card_comes_with_it() {
     if std::env::var("TZ").as_deref() != Ok(MAC_ZONE) {
@@ -52,7 +52,7 @@ fn the_header_says_until_when_github_limits_reads_on_the_macs_clock_and_no_card_
     });
 }
 
-// spec: github-reads/status-line/line-goes-at-the-reset [unit]
+// spec: github-reads/status-line/line-goes-at-the-reset
 #[test]
 fn the_line_goes_once_github_lets_calls_through() {
     VirtualRuntime::new(REFUSED_AT).unwrap().block_on(async {

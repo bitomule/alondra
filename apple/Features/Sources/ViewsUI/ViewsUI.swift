@@ -304,16 +304,30 @@ public struct MarkdownView: View {
     /// Text set back from the ink, as a card's reasons are; headings keep the ink.
     public var secondary = false
     public init(markdown: Markdown, secondary: Bool = false) { self.markdown = markdown; self.secondary = secondary }
+    // implements: card-reading/huge-content/opening-a-long-card-builds-only-what-is-near-the-screen
+    /// A text with more parts or bytes than this builds each part as the reader comes to it.
+    private static let partsBuiltAtOnce = 60
+    private static let bytesBuiltAtOnce = 40_000
+    private static let spacing: CGFloat = 8
+
     public var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(MarkdownParser.segments(from: markdown.text)) { segment in
-                switch segment {
-                case let .block(block): MarkdownLine(block: block)
-                case let .table(rows): MarkdownTable(rows: rows)
-                }
+        let segments = MarkdownParser.segments(from: markdown.text)
+        Group {
+            if segments.count > Self.partsBuiltAtOnce || markdown.text.utf8.count > Self.bytesBuiltAtOnce {
+                LazyVStack(alignment: .leading, spacing: Self.spacing) { content(segments) }
+            } else {
+                VStack(alignment: .leading, spacing: Self.spacing) { content(segments) }
             }
-            if markdown.truncated { Text("Content is truncated.").font(.caption).foregroundStyle(.secondary) }
         }.foregroundStyle(secondary ? AnyShapeStyle(.secondary) : AnyShapeStyle(ViewPalette.ink))
+    }
+    @ViewBuilder private func content(_ segments: [MarkdownSegment]) -> some View {
+        ForEach(segments) { segment in
+            switch segment {
+            case let .block(block): MarkdownLine(block: block).joinedToNextPiece(block, spacing: Self.spacing)
+            case let .table(rows): MarkdownTable(rows: rows)
+            }
+        }
+        if markdown.truncated { Text("Content is truncated.").font(.caption).foregroundStyle(.secondary) }
     }
 }
 private struct MarkdownLine: View {
@@ -328,7 +342,7 @@ private struct MarkdownLine: View {
             case .listItem(.task(let done)): listRow { Image(systemName: done ? "checkmark.square.fill" : "square").foregroundStyle(done ? ViewPalette.sage : .secondary) }
             case .quote: HStack(alignment: .top, spacing: 12) { Capsule().fill(ViewPalette.slate.opacity(0.5)).frame(width: 3); Text(block.content).font(.body.italic()).foregroundStyle(.secondary) }.fixedSize(horizontal: false, vertical: true)
             case .code(let language) where MermaidBlockView.handles(language: language): MermaidBlockView(source: block.plainText)
-            case .code(let language): CodeBlock(source: block.plainText, language: language) { HighlightedCode(code: block.plainText, language: language).font(.system(.callout, design: .monospaced)) }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(ViewPalette.night.opacity(0.7), in: .rect(cornerRadius: 12))
+            case .code(let language): CodeBlock(source: block.plainText, language: language).padding(14).frame(maxWidth: .infinity, alignment: .leading).background(ViewPalette.night.opacity(0.7), in: .rect(cornerRadius: 12))
             case .tableRow: EmptyView()
             case .rule: Rectangle().fill(ViewPalette.hairline).frame(height: 1)
             case let .image(url, alt): MarkdownImage(url: url, alt: alt)
@@ -336,12 +350,20 @@ private struct MarkdownLine: View {
         }.padding(.leading, CGFloat(block.depth) * 18)
     }
     private func headingFont(_ level: Int) -> Font { switch level { case 1: .system(.title, design: .serif, weight: .semibold); case 2: .system(.title2, design: .serif, weight: .semibold); case 3: .system(.title3, design: .serif, weight: .semibold); default: .headline } }
-    private func listRow<Marker: View>(@ViewBuilder marker: () -> Marker) -> some View { HStack(alignment: .firstTextBaseline, spacing: 10) { marker().frame(minWidth: 18, alignment: .leading); Text(block.content).font(.body).lineSpacing(3) } }
+    private func listRow<Marker: View>(@ViewBuilder marker: () -> Marker) -> some View { HStack(alignment: .firstTextBaseline, spacing: 10) { marker().opacity(block.piece == 0 ? 1 : 0).accessibilityHidden(block.piece > 0).frame(minWidth: 18, alignment: .leading); Text(block.content).font(.body).lineSpacing(3) } }
 }
 
 private struct MarkdownTable: View {
     let rows: [MarkdownBlock]
     var body: some View {
+        if rows.isLongTable {
+            LongTable(rows: rows, cell: { _, cell in cell }, below: { _ in EmptyView() }, card: { _, row in card(row) })
+                .padding(.leading, CGFloat(rows.first?.depth ?? 0) * 18)
+        } else {
+            whole
+        }
+    }
+    private var whole: some View {
         ViewThatFits(in: .horizontal) {
             Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
                 ForEach(rows) { block in
@@ -353,15 +375,16 @@ private struct MarkdownTable: View {
             }.padding(6).background(ViewPalette.night.opacity(0.5), in: .rect(cornerRadius: 12))
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(rows.filter { $0.tableRow?.isHeader == false || rows.count == 1 }) { block in
-                    if let row = block.tableRow {
-                        VStack(alignment: .leading, spacing: 8) { ForEach(row.cells.indices, id: \.self) { index in VStack(alignment: .leading, spacing: 2) { if let header = row.header[safe: index] { Text(header).font(.caption.weight(.semibold)).foregroundStyle(.secondary) }; Text(row.cells[index]).font(.subheadline) } } }.padding(12).frame(maxWidth: .infinity, alignment: .leading).background(ViewPalette.night.opacity(0.5), in: .rect(cornerRadius: 12))
-                    }
+                    if let row = block.tableRow { card(row) }
                 }
             }
         }.padding(.leading, CGFloat(rows.first?.depth ?? 0) * 18)
     }
     private func alignment(_ alignment: MarkdownBlock.ColumnAlignment) -> HorizontalAlignment { switch alignment { case .leading: .leading; case .center: .center; case .trailing: .trailing } }
     private func textAlignment(_ alignment: MarkdownBlock.ColumnAlignment) -> TextAlignment { switch alignment { case .leading: .leading; case .center: .center; case .trailing: .trailing } }
+    private func card(_ row: MarkdownBlock.TableRow) -> some View {
+        VStack(alignment: .leading, spacing: 8) { ForEach(row.cells.indices, id: \.self) { index in VStack(alignment: .leading, spacing: 2) { if let header = row.header[safe: index] { Text(header).font(.caption.weight(.semibold)).foregroundStyle(.secondary) }; Text(row.cells[index]).font(.subheadline) } } }.padding(12).frame(maxWidth: .infinity, alignment: .leading).background(ViewPalette.night.opacity(0.5), in: .rect(cornerRadius: 12))
+    }
 }
 private extension Array where Element == AttributedString { subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil } }
 

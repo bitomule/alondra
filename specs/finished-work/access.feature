@@ -1,6 +1,5 @@
-@unit
 @spec:finished-work.access
-@decision:an-agent-searches-only-its-project
+@decision:an-agent-searches-only-its-project @bazel
 Feature: Who finds which finished work
   The orchestrator works for every project, so it searches them all. The agent of a task works for
   one project and finds only that one's work, whatever it asks for.
