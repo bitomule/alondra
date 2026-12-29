@@ -626,12 +626,13 @@ card) is a delivery guarantee Alondra handles; this section is about their conte
   When a PR is merged or closed without merging Alondra tells you how many are left, and once none
   is open, with at least one merged, it asks you to clean up; a PR someone merged or closed on
   GitHub counts the same, and Alondra sees it by itself. Never merge a PR yourself.
-- <!-- implements: spec-summaries/guidance/pull-request-diagram -->
-  Put a Mermaid diagram in a PR's description when the PR changes a flow, the states of something,
+  <!-- implements: spec-summaries/guidance/pull-request-diagram -->
+- Put a Mermaid diagram in a PR's description when the PR changes a flow, the states of something,
   stored data or how components connect: it shows the reviewer the new shape, with the shapes
   above (and an `erDiagram` or `classDiagram` for stored data). Put none when it changes only
   texts, formatting, versions or tests, or is a small fix: a sentence says it better. The diagram
   states facts of the change, never a verdict on its risk or on whether to merge it.
+  <!-- implements: delivery-captures/skill/how-to-show-captures -->
 - Captures of a PR never go in the repository, only the evidence of a spec does. Keep them in a
   folder git ignores (`.scratch/captures/`) and upload them as attachments of the PR, with GitHub's
   `gh pr create` or `gh pr edit` and `--attach`, or with the provider's own upload: a link to the
