@@ -767,3 +767,64 @@ fn a_probata_commit_is_read_in_the_checkout_that_holds_it_and_in_no_other() {
     let unread = GitBranchRefresher.expired(&fixture.main, &new).expect_err("the other checkout is at another commit");
     assert!(unread.contains(&elsewhere[..7]), "{unread}");
 }
+
+/// The task's branch above a squash-merged one, in a Probata project, replayed and pushed: the head
+/// its folder stays at, and the new one.
+fn probata_task_restacked(fixture: &Fixture) -> (String, String) {
+    let below = fixture.remote_head("task");
+    let above = fixture.on_task("Say how refunds round", &[("NOTES.md", Some("Refunds round down\n"))]);
+    fixture.on_main(&[("tests/refund_test.rs", Some(&format!("{PROBATA_TEST}fn more() {{}}\n")))]);
+    let request = fixture.stacked_request(&below);
+    let planned = GitBranchRefresher.plan(&request);
+    GitBranchRefresher.publish(&request, ready(&planned)).expect("pushed with a lease");
+    (above, ready(&planned).new_head.clone())
+}
+
+// spec: branch-update/stacked-pr/a-rebased-pull-request-that-probata-reads-is-read-in-its-own-worktree-moved-to-the-rebased-head [unit]
+#[test]
+fn a_replayed_probata_branch_is_read_in_its_worktree_moved_to_the_new_head() {
+    let fixture = probata_task_validated();
+    let other = fixture.task.with_file_name("other");
+    run(&fixture.task, &["worktree", "add", "--quiet", "-b", "other", other.to_str().unwrap()]);
+    let elsewhere = [&fixture.main, &other].map(|folder| run(folder, &["rev-parse", "HEAD"]));
+    let (above, new) = probata_task_restacked(&fixture);
+    let main = fixture.remote_head("main");
+
+    GitBranchRefresher.follow(&fixture.task, &above, &new).expect("the worktree is clean at the replaced head");
+
+    assert_eq!(GitBranchRefresher.expired(&fixture.task, &new), Ok(Owed::default()));
+    assert_eq!(fixture.worktree_head(), new);
+    assert!(fixture.worktree_clean());
+    assert_eq!(run(&fixture.task, &["symbolic-ref", "--short", "HEAD"]), "task");
+    assert_eq!(run(&fixture.task, &["rev-parse", &format!("refs/remotes/alondra-replaced/{above}")]), above, "what it left is kept");
+    assert_eq!([run(&fixture.main, &["rev-parse", "HEAD"]), run(&other, &["rev-parse", "HEAD"])], [main, elsewhere[1].clone()]);
+    GitBranchRefresher.follow(&fixture.task, &above, &new).expect("it is there already");
+}
+
+// spec: branch-update/stacked-pr/a-worktree-with-uncommitted-changes-keeps-them-when-its-pull-request-is-rebased [unit]
+#[test]
+fn a_worktree_with_uncommitted_changes_keeps_them_and_does_not_follow() {
+    let fixture = probata_task_validated();
+    let (above, new) = probata_task_restacked(&fixture);
+    change(&fixture.task, &[("README.md", Some("Billing, in progress\n"))]);
+
+    assert_eq!(GitBranchRefresher.follow(&fixture.task, &above, &new), Err(ProbataUnread::NotClean(vec!["README.md".into()])));
+
+    assert_eq!(fixture.worktree_head(), above);
+    assert_eq!(std::fs::read_to_string(fixture.task.join("README.md")).unwrap(), "Billing, in progress\n");
+}
+
+// spec: branch-update/stacked-pr/a-worktree-with-commits-after-the-pull-request-s-head-stays-at-them-when-it-is-rebased [unit]
+#[test]
+fn a_worktree_with_commits_after_the_replaced_head_does_not_follow() {
+    let fixture = probata_task_validated();
+    let (above, new) = probata_task_restacked(&fixture);
+    change(&fixture.task, &[("README.md", Some("Billing, later\n"))]);
+    run(&fixture.task, &["commit", "--quiet", "-am", "Later"]);
+    let later = fixture.worktree_head();
+
+    assert_eq!(GitBranchRefresher.follow(&fixture.task, &above, &new), Err(ProbataUnread::NotCheckedOut { head: later.clone() }));
+
+    assert_eq!(fixture.worktree_head(), later);
+    assert_eq!(run(&fixture.task, &["rev-parse", "refs/heads/task"]), later);
+}
