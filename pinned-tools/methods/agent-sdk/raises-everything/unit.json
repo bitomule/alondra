@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "fe5ddac05bfefd2c9a295964319364a6",
+      "fingerprint": "d47c3a278c390aff29f3bf196aee2240",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -10,6 +10,11 @@
           "role": "implementation",
           "id": "tools/agent_sdk.py",
           "digest": "dc04c993352536411a304f6b5fe369ad"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/sourcekit-bsp.sh",
+          "digest": "a522414d75732fee77aefbd3f67b9693"
         },
         {
           "role": "implementation",
@@ -37,6 +42,11 @@
           "digest": "55aae31487af476e3c1e96ec47e5c063"
         }
       ]
+    },
+    {
+      "fingerprint": "fe5ddac05bfefd2c9a295964319364a6",
+      "verdict": "met",
+      "evidence": []
     }
   ]
 }
