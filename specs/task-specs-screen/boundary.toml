@@ -1,1 +1,1 @@
-depends = ["kept-components", "requested-changes", "tui-images"]
+depends = ["kept-components", "requested-changes", "task-flow", "tui-images"]

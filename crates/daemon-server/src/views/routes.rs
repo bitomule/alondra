@@ -165,6 +165,12 @@ pub(super) async fn respond(
     let Some(key) = view_key(&base_key, &options) else {
         return error_lang(language, "invalid_input", "invalid view parameter");
     };
+    if let Some((task, part)) = alondra_view_model::spec_editor::files_of_key(&base_key) {
+        if !capabilities.contains("spec_editor") {
+            return error_lang(language, "not_found", "view not found");
+        }
+        return spec_files(client, task, part, options.focus).await;
+    }
     let read = client.domain.read();
     let live = super::live::gather(client, &read, language, std::slice::from_ref(&key), true, false).await;
     if key == "issue_picker?refresh=1" {
@@ -237,6 +243,21 @@ pub(super) fn answer(
         bytes,
     )
         .into_response()
+}
+
+/// One part of the spec files of a task, as the editor reads them.
+async fn spec_files(client: &client_routes::Client, task: &str, part: usize, first: Option<String>) -> Response {
+    let shared = client.shared();
+    let task = alondra_domain_model::TaskId(task.to_owned());
+    let read = client.read_work.run(move || {
+        let port = shared.domain.ports().spec_worktrees().ok_or_else(|| DomainError::new("not_found", "This task has no specs to edit"))?;
+        let images = alondra_engine_ports::kept_images::HomeImages::new(shared.domain.home());
+        crate::spec_editor::part(&*port, &images, &shared.domain.state(), &task, first.as_deref(), part, super::VIEW_BUDGET_BYTES)
+    }).await.expect("spec files worker failed");
+    match read {
+        Ok(files) => Json(files).into_response(),
+        Err(refused) => crate::domain_api::domain_error(refused),
+    }
 }
 
 /// `key` as the log tells it: whole, without the words the user searched for.
@@ -353,6 +374,16 @@ fn view_key(base: &str, options: &ViewOptions) -> Option<String> {
         effort,
     } = options;
     let clean = |value: &str| value.len() <= 256 && !value.chars().any(char::is_control);
+    if alondra_view_model::spec_editor::files_of_key(base).is_some() {
+        if [section, after, project, q, refresh, period, compare, model, effort].iter().any(|option| option.is_some()) {
+            return None;
+        }
+        return match focus {
+            Some(path) if clean(path) => Some(format!("{base}?{}", url::form_urlencoded::Serializer::new(String::new()).append_pair("focus", path).finish())),
+            None => Some(base.into()),
+            _ => None,
+        };
+    }
     if base == alondra_view_model::metrics::KEY {
         if [focus, section, after, q, refresh].iter().any(|option| option.is_some()) {
             return None;

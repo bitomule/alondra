@@ -194,7 +194,7 @@ fn without_details(mut map: SpecMap, room: usize, notice: usize) -> Result<(Spec
 fn heading(node: &MapNode) -> MapNode {
     MapNode {
         id: node.id.clone(), parent: node.parent.clone(), kind: node.kind, title: short_title(&node.title), mark: node.mark.clone(), note: node.note.clone(),
-        state: node.state.clone(), open: true, blocks: vec![], actions: vec![], diff: None,
+        state: node.state.clone(), open: true, blocks: vec![], actions: vec![], diff: None, shortened: None,
     }
 }
 

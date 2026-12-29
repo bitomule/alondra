@@ -745,7 +745,7 @@ fn an_implementer_cannot_deliver_while_a_change_of_the_specs_is_open() {
     let unchanged = Repo::new(ledger_for(&Repo::new(base()), &sha('0')));
     let mut task = task(ExecutionRole::Implementer);
     task.specs.amendments.push(alondra_domain_model::SpecAmendment { id: "a1".into(), reason: "Refund in two steps".into(), state: alondra_domain_model::AmendmentState::Requested,
-        files: SpecFiles::new(), before: BTreeMap::new(), check: None, card: None, words: None, summary: None });
+        files: SpecFiles::new(), before: BTreeMap::new(), check: None, card: None, words: None, summary: None, by_user: None });
     assert_eq!(check(&unchanged, state_with(task)), Ok(DeliveryCheck::SpecChangeOpen));
 }
 

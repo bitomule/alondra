@@ -23,7 +23,7 @@ fn rule(reference: &str, title: &str, change: &str) -> Value {
     json!({ "view": "rule", "ref": reference, "id": id, "component": "billing", "title": title, "parent": parent, "rests_on": [], "background": [], "given": [], "examples": null, "properties": {}, "change": change })
 }
 
-fn scenario(reference: &str, title: &str, change: &str, when: &str, then: &str) -> Value {
+pub(super) fn scenario(reference: &str, title: &str, change: &str, when: &str, then: &str) -> Value {
     let mut found = rule(reference, title, change);
     found["given"] = json!([{ "text": "a paid order of 30 EUR" }]);
     found["properties"] = json!({ "when": when, "then": then });
@@ -74,7 +74,7 @@ fn image() -> StoredImage {
     StoredImage { file: "files/images/abc.png".into(), fingerprint: "sha256:abc".into(), bytes: 10, width: 1170, height: 2532 }
 }
 
-fn file(path: &str, before: Option<&str>, text: Option<&str>) -> ProbataFile {
+pub(super) fn file(path: &str, before: Option<&str>, text: Option<&str>) -> ProbataFile {
     ProbataFile { path: path.into(), before: before.map(str::to_owned), text: text.map(str::to_owned) }
 }
 
@@ -104,7 +104,7 @@ fn map_of(rules: Vec<Value>) -> ProbataMap {
     }
 }
 
-fn map() -> ProbataMap {
+pub(super) fn map() -> ProbataMap {
     map_of(rules())
 }
 
@@ -790,7 +790,7 @@ pub(super) fn changing_to(read: ProbataMap, lang: Lang) -> DomainState {
     let (files, check) = proposal(Some(read));
     state.tasks.get_mut(&"t-1".into()).unwrap().specs.amended(SpecAmendment {
         id: "a1".into(), reason: "Refund in two steps".into(), state: AmendmentState::Proposed,
-        files, before: check.before.clone(), check: Some(Box::new(check)), card: Some("i-2".into()), words: None, summary: Some(summary(lang)),
+        files, before: check.before.clone(), check: Some(Box::new(check)), card: Some("i-2".into()), words: None, summary: Some(summary(lang)), by_user: None,
     });
     asking(&mut state, SpecCard::Amendment { task: "t-1".into(), id: "a1".into() });
     state

@@ -132,9 +132,13 @@ type Plan = JoinHandle<Result<Vec<Outcome>>>;
 
 fn authored(report: &mut Report, fakes: &Fakes, user: &User) -> Result<Session> {
     report.step("the repository lets Probata read its specs", || project(fakes))?;
-    let mut script = task_script("req-probata", TASK, "Refund part of an order");
+    let (title, wanted) = match card_language().as_str() {
+        "es" => ("Devolver parte de un pedido", "Devolver solo parte del pedido"),
+        _ => ("Refund part of an order", "Refund part of an order only"),
+    };
+    let mut script = task_script("req-probata", TASK, title);
     script.tasks[0].staged = true;
-    request(report, fakes, user, &script, "Let customers get part of an order refunded")?;
+    request(report, fakes, user, &script, wanted)?;
     launched(report, fakes, TASK)
 }
 
@@ -189,8 +193,12 @@ fn planned(report: &mut Report, fakes: &Fakes, user: &User) -> Result<(Session, 
         {"path": BOUNDARY, "text": order},
     ]);
     turn(report, fakes, &author, "the author proposes the plan's specs and its first turn ends", vec![call("propose_specs", json!({"task_id": TASK, "level": "light", "files": specs, "summary": summary}))])?;
+    let written = match card_language().as_str() {
+        "es" => "# Plan de devoluciones\n\n- [ ] Devolver una parte del pedido",
+        _ => "# Refund plan\n\n- [ ] Refund part of an order",
+    };
     let (theirs, session) = (fakes.clone(), author.clone());
-    let plan = std::thread::spawn(move || native::order(&theirs, &session, &Order { steps: vec![Step::OwnTurn { said: "Plan".into() }, Step::LeavePlanMode { points: 1, plan: None }], end_turn: false }));
+    let plan = std::thread::spawn(move || native::order(&theirs, &session, &Order { steps: vec![Step::OwnTurn { said: "Plan".into() }, Step::LeavePlanMode { points: 1, plan: Some(written.into()) }], end_turn: false }));
     let card = wait(report, "the author's plan waits in Inbox", || card_in_inbox(user, &format!("decision-{TASK}-")))?;
     report.snapshot("card-probata-plan", &user.view(&format!("card:{card}"))?)?;
     Ok((author, plan, card))
