@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "dde7b6a711604803719542381fb91336",
+      "fingerprint": "3e9df7beb2f0f19d6fd2ce72f84964cd",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/validation.rs",
-          "digest": "0feb7bcf26e53d1ddb8ea5edfeae7715"
+          "digest": "e802cfd91df7fde61e6a01eed2b2c0a5"
         },
         {
           "role": "implementation",
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-rules/src/rules/validation_rules.rs",
-          "digest": "cce31f16ca9db6f97c131eeccd265ba0"
+          "digest": "f3184ed27ff21ea53017f4201d8465c8"
         },
         {
           "role": "implementation",
@@ -34,12 +34,12 @@
         {
           "role": "implementation",
           "id": "crates/scenarios/cases/an-implementer-whose-ledger-holds-every-result-delivers-without-a-round/scenario.toml",
-          "digest": "e062d0dd72bb5020cd83f82caca29e8f"
+          "digest": "f6efe990ee31c56865103b9a119206c0"
         },
         {
           "role": "implementation",
           "id": "crates/scenarios/cases/spec-validation-by-a-new-agent-and-a-gate-no-cheat-passes/scenario.toml",
-          "digest": "40cad769eba249e64b0e02d49236410d"
+          "digest": "b49a7ceebb898fea4424650980fbc0ea"
         },
         {
           "role": "implementation",
@@ -67,6 +67,11 @@
           "digest": "a6fb28b7d8ef5d55ffd14f544bff3d6a"
         }
       ]
+    },
+    {
+      "fingerprint": "dde7b6a711604803719542381fb91336",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "16fdd2980ffe10786e62cb5b66795c03",
