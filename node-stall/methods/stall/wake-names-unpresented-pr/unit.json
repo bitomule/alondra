@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "8221264dcf24722bda7099fe09e5ff08",
+      "fingerprint": "dad15057fb0a3f92e1025b91cf4c583b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "crates/domain-model/src/model.rs",
-          "digest": "bad64c9b0034919ef652daeae4352e16"
+          "digest": "67b279a651d5a00daae1f31bf087dfc5"
         },
         {
           "role": "implementation",
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "crates/scenarios/cases/a-node-whose-plan-was-sent-back-is-reminded-while-the-disk-is-short/scenario.toml",
-          "digest": "8e7db651cc51774783793e61320e931f"
+          "digest": "c451245a917b3c251668ee71835fd941"
         },
         {
           "role": "meaning",
@@ -54,9 +54,14 @@
         {
           "role": "test",
           "id": "crates/scenarios/cases/a-stopped-node-told-of-its-unpresented-pr-presents-it-and-the-merge-closes-its-task/scenario.toml",
-          "digest": "1fa793d7d7b1392ec3e260edf97c1fde"
+          "digest": "fe202a78f57140cbef3b27104ed10b45"
         }
       ]
+    },
+    {
+      "fingerprint": "8221264dcf24722bda7099fe09e5ff08",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "7cf055c6df5384985ac594e3f0fe2d00",

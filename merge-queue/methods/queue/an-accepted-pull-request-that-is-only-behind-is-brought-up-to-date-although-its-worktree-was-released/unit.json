@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e897a5e26911f80aed5c3d33762d541b",
+      "fingerprint": "7befa078060edd5b7f3bec171f9beabf",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -18,8 +18,23 @@
         },
         {
           "role": "implementation",
+          "id": "apple/Features/Tests/TaskDetail/AcceptedPullRequestTests.swift",
+          "digest": "0c6056ca4a9a39494d2d23b0bf318acb"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Testing/MacSnapshots/Tests/MacAcceptedPullRequestSnapshotTests.swift",
+          "digest": "131af4e2a00a3ba8d944f31fe0b472bd"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Testing/Snapshots/Tests/AcceptedPullRequestSnapshotTests.swift",
+          "digest": "3e1decf8513de9fec597a5ebd183a8ff"
+        },
+        {
+          "role": "implementation",
           "id": "crates/engine-github/src/domain_merges.rs",
-          "digest": "6868be7df580df52ab93ea71c5b3a099"
+          "digest": "35debe1598c0efbeb049cae0850a0cfa"
         },
         {
           "role": "implementation",
@@ -29,7 +44,12 @@
         {
           "role": "implementation",
           "id": "crates/engine-github/src/merge_queue_tests.rs",
-          "digest": "a84ce6ebccd22723ac91e67bd1fff428"
+          "digest": "ce0110411ab2197315511a14168ddbc0"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/src/update_tries.rs",
+          "digest": "804cbc21df0afb4ffa8f099e9f206896"
         },
         {
           "role": "implementation",
@@ -52,9 +72,14 @@
           "digest": "bf75706092911e4a4b27d61c0edcefda"
         },
         {
+          "role": "implementation",
+          "id": "crates/views/src/failed_update.rs",
+          "digest": "6dd574914a9acfbfd057053e600ecd19"
+        },
+        {
           "role": "meaning",
           "id": "rule",
-          "digest": "8cefef1e7047429e52b1f3e4345806bd"
+          "digest": "93f33360bd01359182de5d33427e255f"
         },
         {
           "role": "method",
@@ -69,7 +94,7 @@
         {
           "role": "test",
           "id": "crates/engine-github/src/merge_queue_tests.rs",
-          "digest": "a84ce6ebccd22723ac91e67bd1fff428"
+          "digest": "ce0110411ab2197315511a14168ddbc0"
         },
         {
           "role": "test",
@@ -77,6 +102,11 @@
           "digest": "a001af429033cf7f13f5ada190ac3339"
         }
       ]
+    },
+    {
+      "fingerprint": "e897a5e26911f80aed5c3d33762d541b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "16c11f2f3715acc1fa27c630e1423fc7",

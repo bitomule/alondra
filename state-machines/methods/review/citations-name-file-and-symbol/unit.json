@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6cccd6bbb34dad64196189e5dd14c208",
+      "fingerprint": "461580bab987eb4c40d0f3f245f7b5e2",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "docs/architecture/state-machines.md",
-          "digest": "815dea46ee13b71224011e9a75831c0f"
+          "digest": "80fc45defc5a7963ae86669773feb2e5"
         },
         {
           "role": "implementation",
@@ -47,6 +47,11 @@
           "digest": "74a30586f8b3d11b666aa93bf5aa059b"
         }
       ]
+    },
+    {
+      "fingerprint": "6cccd6bbb34dad64196189e5dd14c208",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "67eb1f99a13a554c21ed5fbf9ed60a31",
@@ -356,11 +361,6 @@
     {
       "fingerprint": "c0f0c9949227fb1d645b5c58f5742007",
       "verdict": "unmet",
-      "evidence": []
-    },
-    {
-      "fingerprint": "c91bcb23eeff9eae12f5c844caa186f0",
-      "verdict": "met",
       "evidence": []
     }
   ]

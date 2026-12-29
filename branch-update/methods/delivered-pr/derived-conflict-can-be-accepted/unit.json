@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "43a814f73e25e4db51767d6a497772ab",
+      "fingerprint": "f617685f66f0c68a24100c63e5a9ab08",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/push_gate.rs",
-          "digest": "5fda783a30e71ca5bf9a4d25ab87d493"
+          "digest": "2b5d67e014c6bf99063ec271e2fda3c2"
         },
         {
           "role": "implementation",
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-doubles/src/branch_refresh.rs",
-          "digest": "2fdf1f256cf053b2bb1776d0dd1809f2"
+          "digest": "989f4cbfec73cc3d3940f717e5a5092f"
         },
         {
           "role": "implementation",
@@ -34,17 +34,17 @@
         {
           "role": "implementation",
           "id": "crates/engine-github/src/branch_refresh_flow.rs",
-          "digest": "a64cb20212d95bff2c6dc8239f009931"
+          "digest": "69c0ab073b9401e8d50e5e75f55eebe9"
         },
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/branch_refresh.rs",
-          "digest": "cb32d9398b1996f5b392fda335e59ab9"
+          "digest": "069fa81b52823e6fa50bff3b1adb770a"
         },
         {
           "role": "implementation",
           "id": "crates/system/src/branch_refresh.rs",
-          "digest": "b33a53df3b6213eaa13fef985050b4b2"
+          "digest": "433317bbc3e7e0eeb86311b105cbb350"
         },
         {
           "role": "implementation",
@@ -74,24 +74,29 @@
         {
           "role": "test",
           "id": "crates/engine-github/src/branch_refresh_flow_tests.rs",
-          "digest": "979e4aabdda5a5048a88c772eaad5318"
+          "digest": "892ed78f3d7976a03da65e4dcede4b34"
         },
         {
           "role": "test",
           "id": "crates/scenarios/cases/a-delivered-pull-request-that-comes-to-conflict-only-in-ledgers-once-its-folder-is-released-can-be-accepted/scenario.toml",
-          "digest": "24364bc47b15d32ebe8ae4aee65bde4d"
+          "digest": "d2712e86b697c65a2e8dd21ca91912f0"
         },
         {
           "role": "test",
           "id": "crates/scenarios/cases/a-presented-pull-request-whose-only-conflicts-are-ledgers-is-delivered-as-is/scenario.toml",
-          "digest": "6e0317886dd192279d87b1ea48e5ffcd"
+          "digest": "5c1806e3c3b6e3c0f463a85d50b7609d"
         },
         {
           "role": "test",
           "id": "crates/system/src/branch_refresh_tests.rs",
-          "digest": "f53f2d6e05470754de2fe786de81b32f"
+          "digest": "d565380cc34bcbb8e11c65a01a3e418d"
         }
       ]
+    },
+    {
+      "fingerprint": "43a814f73e25e4db51767d6a497772ab",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a350018c37832b1667711e17dc54b1d3",

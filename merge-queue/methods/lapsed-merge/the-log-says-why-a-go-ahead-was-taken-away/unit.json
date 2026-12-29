@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d3c3a42101706925e5e7d7fb605c4dfa",
+      "fingerprint": "9027fb53872c3ae61c3ac009f592a767",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -15,6 +15,21 @@
           "role": "contract",
           "id": "specs/spec-engine/surface.txt",
           "digest": "ea7b74c2101b1db38857ada33783fce8"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Features/Tests/TaskDetail/AcceptedPullRequestTests.swift",
+          "digest": "0c6056ca4a9a39494d2d23b0bf318acb"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Testing/MacSnapshots/Tests/MacAcceptedPullRequestSnapshotTests.swift",
+          "digest": "131af4e2a00a3ba8d944f31fe0b472bd"
+        },
+        {
+          "role": "implementation",
+          "id": "apple/Testing/Snapshots/Tests/AcceptedPullRequestSnapshotTests.swift",
+          "digest": "3e1decf8513de9fec597a5ebd183a8ff"
         },
         {
           "role": "implementation",
@@ -34,22 +49,27 @@
         {
           "role": "implementation",
           "id": "crates/engine-github/src/domain_merges.rs",
-          "digest": "6715ae116201d4b284094ee4fbc083bc"
+          "digest": "35debe1598c0efbeb049cae0850a0cfa"
         },
         {
           "role": "implementation",
           "id": "crates/engine-github/src/merge_queue.rs",
-          "digest": "8e9e1435ee729ea23ab501c01abea1f3"
+          "digest": "5a1e263e092406a162094e83ab407b7a"
         },
         {
           "role": "implementation",
           "id": "crates/engine-github/src/merge_queue_tests.rs",
-          "digest": "781a50bb2defd1e3d3e8fba20a020373"
+          "digest": "ce0110411ab2197315511a14168ddbc0"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-github/src/update_tries.rs",
+          "digest": "804cbc21df0afb4ffa8f099e9f206896"
         },
         {
           "role": "implementation",
           "id": "crates/engine-kernel/src/domain_runtime.rs",
-          "digest": "76f438f3ab108b42368a514e77bc6fa4"
+          "digest": "c12f083476c3af019e4ceb156348e531"
         },
         {
           "role": "implementation",
@@ -72,6 +92,11 @@
           "digest": "bf75706092911e4a4b27d61c0edcefda"
         },
         {
+          "role": "implementation",
+          "id": "crates/views/src/failed_update.rs",
+          "digest": "6dd574914a9acfbfd057053e600ecd19"
+        },
+        {
           "role": "meaning",
           "id": "rule",
           "digest": "f6632c01d18b1981b9f29544fc43e041"
@@ -92,6 +117,11 @@
           "digest": "f7da5906ebfc18a4a0576593c8e225d1"
         }
       ]
+    },
+    {
+      "fingerprint": "d3c3a42101706925e5e7d7fb605c4dfa",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "860def6ffaf85daae9e032906925e9b5",

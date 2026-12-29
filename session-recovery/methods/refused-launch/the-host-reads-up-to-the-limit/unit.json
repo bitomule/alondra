@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e9b967eed40e969c81ccac4b1669444e",
+      "fingerprint": "00ffbd80ee098267f3e56038b8ecc700",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -10,16 +10,6 @@
           "role": "implementation",
           "id": "agent-host/bootstrap.ts",
           "digest": "953a08a1b535401c30a92dfdddc8a942"
-        },
-        {
-          "role": "implementation",
-          "id": "agent-host/codex-host-failure.mjs",
-          "digest": "8ea2b40fbc6f757ab48110e09ac48dd1"
-        },
-        {
-          "role": "implementation",
-          "id": "agent-host/persistent-main.test.mjs",
-          "digest": "2660df476b5093829ab455e48927b1cd"
         },
         {
           "role": "implementation",
@@ -38,23 +28,8 @@
         },
         {
           "role": "implementation",
-          "id": "crates/daemon-engine/src/domain_transport/fixtures.rs",
-          "digest": "bddda790c4c4edafe4bc1cd802b5cea5"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/daemon-engine/src/host_fixtures_tests.rs",
-          "digest": "e02f3410ab0ac8de16d00eafa9c9e5aa"
-        },
-        {
-          "role": "implementation",
           "id": "crates/daemon-engine/src/start_failures.rs",
           "digest": "4d616021bbdeda09febf06317bdfe985"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/daemon-engine/src/wiring/provider_reads_tests.rs",
-          "digest": "cbbfde745e3182fc2bb05bf25a8af478"
         },
         {
           "role": "implementation",
@@ -94,7 +69,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-doubles/src/agent_host.rs",
-          "digest": "7b80e0d94e97d654f3ae14cc4cf552d0"
+          "digest": "1896b8b00f5e85825890fc6cfea6b1c4"
         },
         {
           "role": "implementation",
@@ -169,7 +144,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-orchestrator/src/orchestrator_sdk/tests.rs",
-          "digest": "5e5c5eeeab8b59953ad6db69e02f142c"
+          "digest": "20e30b7bd83a9cac686b9cdfe2f96a25"
         },
         {
           "role": "implementation",
@@ -183,13 +158,8 @@
         },
         {
           "role": "implementation",
-          "id": "crates/engine-sdk/Cargo.toml",
-          "digest": "8bb13bae8782491af667b64ec748feed"
-        },
-        {
-          "role": "implementation",
           "id": "crates/engine-sdk/src/account_move/tests.rs",
-          "digest": "1bb96ae6cddf658ccb1b5e4e87373518"
+          "digest": "72820f40d4e7e4410ac23b2ffcfa9fee"
         },
         {
           "role": "implementation",
@@ -198,33 +168,8 @@
         },
         {
           "role": "implementation",
-          "id": "crates/engine-sdk/src/engine_fixtures.rs",
-          "digest": "4a38c094523139c42fa06f3224f03bdb"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/engine-sdk/src/engine_fixtures/model_hosts.rs",
-          "digest": "360af28af4dcd01eddc7de8880d9f85a"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/engine-sdk/src/engine_tests.rs",
-          "digest": "e9dadfc6886a73f485f1b2b6c34d0409"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/engine-sdk/src/model_fixture.rs",
-          "digest": "02992981c66547cfc79214a9db9452d3"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/engine-sdk/src/model_fixture/launch_fixture.rs",
-          "digest": "c8de077f8cd4bab64a71bcfb5b35eb88"
-        },
-        {
-          "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner.rs",
-          "digest": "72f0f42f351b753a93590aa98fa8473d"
+          "digest": "7952c7cda2fde919fd4af52673c85b4b"
         },
         {
           "role": "implementation",
@@ -234,7 +179,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/journal_damage_tests.rs",
-          "digest": "eee8dab6e067588ef5b1fb0f2693f780"
+          "digest": "a76a15e15a6ff30cd250f27b2de39423"
         },
         {
           "role": "implementation",
@@ -249,7 +194,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/stage_host_failure_tests.rs",
-          "digest": "a88fedd7fa5d5e95623ec9aed78e8ccb"
+          "digest": "4ba35f8ec938b9e50cae22d003171060"
         },
         {
           "role": "implementation",
@@ -259,12 +204,12 @@
         {
           "role": "implementation",
           "id": "crates/provider-claude/model/fake_claude_host.rs",
-          "digest": "986864d6398ad6afb6728c4b6e7b0aed"
+          "digest": "eedd95ce08218f991cbc217cc5a0c071"
         },
         {
           "role": "implementation",
           "id": "crates/provider-claude/model/fake_orchestrator.rs",
-          "digest": "86adf731bc2bf1e98f7511110f3a4699"
+          "digest": "600711954c2399ec6f4f5ce44660e132"
         },
         {
           "role": "implementation",
@@ -273,33 +218,8 @@
         },
         {
           "role": "implementation",
-          "id": "crates/provider-claude/src/host_contract/claude_tests.rs",
-          "digest": "ed40d0d2a171418a4d52335862dc49ae"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/provider-codex/model/fake_codex_native.rs",
-          "digest": "45698aab5f2ecab2d3e7d713e3c8de42"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/provider-codex/src/host_contract/codex_tests.rs",
-          "digest": "f9d169162a009f495f3da813ad1cfa81"
-        },
-        {
-          "role": "implementation",
           "id": "crates/provider-contract/src/lib.rs",
           "digest": "34975bb1a678a87d48057479a1c68652"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/provider-host/host_contract/contract.rs",
-          "digest": "8aa76c11dcf0fe2255ea037d903b7baf"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/provider-host/model/host_transport.rs",
-          "digest": "541a1dd66e6e56d2d38b61e0f76fd44b"
         },
         {
           "role": "implementation",
@@ -314,12 +234,7 @@
         {
           "role": "implementation",
           "id": "crates/provider-host/src/batch.rs",
-          "digest": "e1a7deb8ead11d1c032564218e53c754"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/provider-host/src/lib.rs",
-          "digest": "fac1fe01801924d147f771c37194ce03"
+          "digest": "e25e6e4eb7ed35334e1dddac05a94009"
         },
         {
           "role": "implementation",
@@ -354,32 +269,12 @@
         {
           "role": "implementation",
           "id": "crates/views/src/tasks.rs",
-          "digest": "991b18398602f261362f1ad4132c11a0"
+          "digest": "d61041ba253712effc276ee854330bfe"
         },
         {
           "role": "implementation",
           "id": "docs/architecture/cards.md#Card types and their contracts",
           "digest": "bad9bbe94ffd6434819144bbc739e825"
-        },
-        {
-          "role": "implementation",
-          "id": "tests/native/claude/README.md",
-          "digest": "f7fbd5dbfc4d1fa8c9352fee897dfe26"
-        },
-        {
-          "role": "implementation",
-          "id": "tests/native/claude/accounts-client.mjs",
-          "digest": "3828273cee0c1a38279baf169c527684"
-        },
-        {
-          "role": "implementation",
-          "id": "tests/native/claude/client.mjs",
-          "digest": "b1fc11eb512de836972a920d47ac2f09"
-        },
-        {
-          "role": "implementation",
-          "id": "tests/native/claude/mcp-client.mjs",
-          "digest": "008ac433a4cafe8589b0115d01a43752"
         },
         {
           "role": "meaning",
@@ -407,6 +302,11 @@
           "digest": "03be2a78e834dd78b511bfd1b196ba05"
         }
       ]
+    },
+    {
+      "fingerprint": "e9b967eed40e969c81ccac4b1669444e",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "49469d78bdb56d4215a430ce636abd01",

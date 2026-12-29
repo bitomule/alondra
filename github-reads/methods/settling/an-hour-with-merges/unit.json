@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "11fc55423f569b1ddbec68df0cf8bf7c",
+      "fingerprint": "468e2ee590aebe4ac4bb61f29a87ed05",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -44,7 +44,7 @@
         {
           "role": "implementation",
           "id": "crates/alondrad/src/assemble.rs",
-          "digest": "7d1ae264c0dd417db9ce1e63ed53550e"
+          "digest": "66300deb67790c7f92c7783f0ab7d144"
         },
         {
           "role": "implementation",
@@ -59,12 +59,12 @@
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/draw.rs",
-          "digest": "228165c8afbee3dbb44ac667c63ab6b3"
+          "digest": "782d58bc88fa2e70d43160691ac29314"
         },
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/tests/shots.rs",
-          "digest": "ae914ed9a1eff82c6de2bd5a0c672761"
+          "digest": "20bb90407d1391372cfb5ea2bf4a3cc6"
         },
         {
           "role": "implementation",
@@ -74,12 +74,12 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/client_routes.rs",
-          "digest": "0ba114fc755e08dce569efd96c5c0a0f"
+          "digest": "4a5ce4e333ac38a71aac01dd11fb70c8"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/client_routes/pr_details.rs",
-          "digest": "d1d0649acd1943732b57df06f47e3587"
+          "digest": "2f04355be39cc78a6d521c8c81d4d73c"
         },
         {
           "role": "implementation",
@@ -89,17 +89,17 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/components.rs",
-          "digest": "34d53b8c8e54d01f92d19a01950a4e05"
+          "digest": "39b0f4855dc52867ecbcb57aa743c80a"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/feed.rs",
-          "digest": "db30d7f05e4c0c131353d1f68c91be4e"
+          "digest": "7338594d5cf6461583aa821cea886c41"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/live.rs",
-          "digest": "1933bf511cbdb12c0c6f030bb031b57c"
+          "digest": "eb892b3c716fce91f8d94ba5195ed425"
         },
         {
           "role": "implementation",
@@ -119,7 +119,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-github/src/domain_merges/tests.rs",
-          "digest": "6797c2e1a1a330b9e667e6f10770f8af"
+          "digest": "c07ec36245d3334e15daa60efeb7611a"
         },
         {
           "role": "implementation",
@@ -134,12 +134,12 @@
         {
           "role": "implementation",
           "id": "crates/engine-github/src/github_world.rs",
-          "digest": "932ff811144ef2ef95f278b6dbd5e24c"
+          "digest": "4efb7c88af03309fe8db861ceb108461"
         },
         {
           "role": "implementation",
           "id": "crates/engine-github/src/lib.rs",
-          "digest": "13c2a737e336a3b0449499ad7526a1b8"
+          "digest": "3352c2b3a353bc7dd6ec82a1ebd78f38"
         },
         {
           "role": "implementation",
@@ -154,7 +154,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/github.rs",
-          "digest": "c8351f16bfc633f5e9fe0b3e04989a5d"
+          "digest": "c0f15402ea808367fa2b3293360fc552"
         },
         {
           "role": "implementation",
@@ -179,12 +179,12 @@
         {
           "role": "implementation",
           "id": "crates/github-gh/src/batch.rs",
-          "digest": "99685120cec38fea6f1da68c608e76b5"
+          "digest": "60bcee546485a2d729e0332fbf888156"
         },
         {
           "role": "implementation",
           "id": "crates/github-gh/src/cli.rs",
-          "digest": "3b850fe8dd38a434d76a885bf6dcc800"
+          "digest": "45de393deffb133c7b8620467a79e719"
         },
         {
           "role": "implementation",
@@ -199,7 +199,7 @@
         {
           "role": "implementation",
           "id": "crates/github-gh/src/merges.rs",
-          "digest": "9ff07065ccf956511333979d65923c1a"
+          "digest": "be98f4618fce470d18fd4b480346a3c6"
         },
         {
           "role": "implementation",
@@ -224,7 +224,7 @@
         {
           "role": "implementation",
           "id": "crates/scenarios/src/runner.rs",
-          "digest": "20af6bc606601f283909d087b78128f5"
+          "digest": "d89789fe16729fcc3750a2eab32681b9"
         },
         {
           "role": "implementation",
@@ -239,7 +239,7 @@
         {
           "role": "implementation",
           "id": "crates/view-model/src/live.rs",
-          "digest": "30cab98ba03ace9a347e12d038bf7e84"
+          "digest": "1d2522a4e5bc6d134ac6cd00275885b9"
         },
         {
           "role": "implementation",
@@ -267,6 +267,11 @@
           "digest": "a5c51fbcdc65665bff8a1252775d455e"
         }
       ]
+    },
+    {
+      "fingerprint": "11fc55423f569b1ddbec68df0cf8bf7c",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "05c559a2fb6045a7aa9487cd475ef38e",

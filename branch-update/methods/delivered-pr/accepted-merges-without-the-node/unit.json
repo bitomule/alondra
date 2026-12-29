@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "7d4e8beb9762d78dd7e361cc3e964b20",
+      "fingerprint": "f94d94e1d52f24ce1fd8321139546f3a",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/push_gate.rs",
-          "digest": "5fda783a30e71ca5bf9a4d25ab87d493"
+          "digest": "2b5d67e014c6bf99063ec271e2fda3c2"
         },
         {
           "role": "implementation",
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-doubles/src/branch_refresh.rs",
-          "digest": "2fdf1f256cf053b2bb1776d0dd1809f2"
+          "digest": "989f4cbfec73cc3d3940f717e5a5092f"
         },
         {
           "role": "implementation",
@@ -34,17 +34,17 @@
         {
           "role": "implementation",
           "id": "crates/engine-github/src/branch_refresh_flow.rs",
-          "digest": "a64cb20212d95bff2c6dc8239f009931"
+          "digest": "69c0ab073b9401e8d50e5e75f55eebe9"
         },
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/branch_refresh.rs",
-          "digest": "cb32d9398b1996f5b392fda335e59ab9"
+          "digest": "069fa81b52823e6fa50bff3b1adb770a"
         },
         {
           "role": "implementation",
           "id": "crates/system/src/branch_refresh.rs",
-          "digest": "b33a53df3b6213eaa13fef985050b4b2"
+          "digest": "433317bbc3e7e0eeb86311b105cbb350"
         },
         {
           "role": "implementation",
@@ -69,19 +69,24 @@
         {
           "role": "test",
           "id": "crates/engine-github/src/branch_refresh_flow_tests.rs",
-          "digest": "979e4aabdda5a5048a88c772eaad5318"
+          "digest": "892ed78f3d7976a03da65e4dcede4b34"
         },
         {
           "role": "test",
           "id": "crates/github-gh/src/signal_tests.rs",
-          "digest": "a492f540a3173d2ebda039b939456be0"
+          "digest": "6c6265fc6b1dc843afa101562e18de70"
         },
         {
           "role": "test",
           "id": "crates/scenarios/cases/an-accepted-pull-request-whose-only-conflicts-are-ledgers-is-merged-without-the-node/scenario.toml",
-          "digest": "0a020fb4ad6f720222e8f561c7be2a01"
+          "digest": "10ff8feb182547d12ae0f18db0cc09e8"
         }
       ]
+    },
+    {
+      "fingerprint": "7d4e8beb9762d78dd7e361cc3e964b20",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "970446e4b3046fe7959d6f537d462ab0",
@@ -390,11 +395,6 @@
     },
     {
       "fingerprint": "ca859809c51b7fe3d4fe9aad90c6f1c9",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "4226b4873e0bbe67dfd4d93ec8e904a8",
       "verdict": "met",
       "evidence": []
     }
