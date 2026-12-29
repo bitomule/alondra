@@ -272,3 +272,208 @@ fn the_list_of_known_failures_only_shrinks() {
     assert_eq!(against_known(&found, ""), ["new failure host_lost es: option without description: Deny"]);
     assert!(against_known(&found, "# today\nhost_lost es: option without description\n").is_empty());
 }
+
+/// A plan Claude Code holds, carded under its task's own title as the daemon does.
+fn held_plan(body: &str) -> (DomainState, String) {
+    use alondra_domain_model::{CardKind, ContentKind as Content};
+    let title = fixture().tasks[&alondra_domain_model::TaskId::from("t-1")].title.clone();
+    let mut state = held_fixture(alondra_domain_model::Hold::Plan,
+        spec(CardKind::Review, "Review the plan", "").titled(&title).needing("Review the plan").content(Content::Plan, body));
+    state.interactions.get_mut(&"i-1".into()).unwrap().blocking = true;
+    (state, title)
+}
+
+const HELD_PLAN: &str = "## Context\n\nValidation records every test.\nIt is slow.\n\n## Work\n\n- [ ] **Record** only judgments\n- [ ] Cover it with tests\n";
+
+const OPENING: &str = "Long code is shown shortened.\n\nToday it opens blank.";
+
+fn face(body: &str, lang: Lang) -> Card {
+    let (state, _) = held_plan(body);
+    card_of(&render(&state, &LiveSnapshot::default(), Client::Ios, lang, "card:i-1", "")).clone()
+}
+
+fn approves(card: &Card) -> bool {
+    card.actions.iter().any(|action| action.id.starts_with("accept:"))
+}
+
+fn choosing(count: usize) -> String {
+    let chosen: String = (1..=count).map(|n| format!("> - Choice {n}\n")).collect();
+    format!("{OPENING}\n\n> [!IMPORTANT]\n{chosen}\n- [ ] Shorten long code\n- [ ] Measure it\n")
+}
+
+// spec: card-reading/plan-face/face-says-the-plan [unit]
+#[test]
+fn a_plan_card_says_what_changes_and_why_on_its_face() {
+    let body = format!("{OPENING}\n\n| Before | After |\n|---|---|\n| Blank | Shown |\n\n- [ ] Shorten long code\n- [ ] Measure it\n");
+    let card = face(&body, Lang::En);
+    assert_eq!(card.why.as_deref(), Some(OPENING));
+    assert!(approves(&card), "{:?}", card.actions);
+}
+
+// spec: card-reading/plan-face/face-says-the-summary [unit]
+#[test]
+fn a_plan_card_with_specs_says_the_headline_and_why_of_their_summary() {
+    let mut state = spec_map_tests::planned();
+    let mut summary = alondra_domain_model::spec_summary::SpecSummary::plain("Validation records only judgments");
+    summary.why = "It records every test today".into();
+    state.tasks.get_mut(&"t-1".into()).unwrap().specs.draft.as_mut().unwrap().summary = Some(summary);
+    let plan = state.interactions.get_mut(&"i-1".into()).unwrap();
+    plan.body = "- [ ] Record only judgments\n".into();
+    plan.card = spec(alondra_domain_model::CardKind::Review, "Review the plan", "").content(alondra_domain_model::ContentKind::Plan, "- [ ] Record only judgments\n");
+    let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "card:i-1", "");
+    let card = card_of(&view);
+    assert_eq!(card.why.as_deref(), Some("Validation records only judgments\n\nIt records every test today"));
+    assert!(approves(card), "{:?}", card.actions);
+}
+
+// spec: card-reading/plan-face/the-longest-summary-is-whole-on-the-face [unit]
+#[test]
+fn the_longest_summary_is_whole_on_the_face() {
+    let (what, why) = ("a".repeat(400), "b".repeat(400));
+    let card = face(&format!("{what}\n\n{why}\n\n- [ ] One\n"), Lang::En);
+    assert_eq!(card.why, Some(format!("{what}\n\n{why}")));
+}
+
+// spec: card-reading/plan-face/the-face-counts-what-the-agent-chose-without-asking [unit]
+// spec: card-reading/plan-face/a-plan-that-names-no-choice-has-no-such-line [unit]
+#[test]
+fn a_plan_card_counts_what_its_agent_chose_without_asking() {
+    for (count, lang, line) in [
+        (1, Lang::En, "1 thing I chose without asking you"),
+        (4, Lang::En, "4 things I chose without asking you"),
+        (1, Lang::Es, "1 cosa que elegí sin preguntarte"),
+        (4, Lang::Es, "4 cosas que elegí sin preguntarte"),
+    ] {
+        let card = face(&choosing(count), lang);
+        assert_eq!(card.chosen.as_deref(), Some(line));
+        assert_eq!(card.why.as_deref(), Some(OPENING));
+    }
+    assert_eq!(face(HELD_PLAN, Lang::En).chosen, None);
+}
+
+// spec: card-reading/plan-face/a-plan-with-no-opening-paragraph-says-all-its-points-on-its-face [unit]
+#[test]
+fn a_plan_with_no_opening_paragraph_says_all_its_points() {
+    for marker in ["- [ ] ", "1. "] {
+        let points: Vec<String> = (1..=8).map(|n| format!("{n}{}", "p".repeat(149))).collect();
+        let body: String = points.iter().map(|point| format!("{marker}{point}\n")).collect();
+        let card = face(&body, Lang::En);
+        assert_eq!(card.why, Some(points.iter().map(|point| format!("- {point}")).collect::<Vec<_>>().join("\n")));
+        assert!(approves(&card), "{:?}", card.actions);
+    }
+}
+
+const LONG_PLAN: &str = "Long code is shown shortened.\n\nToday it opens blank.\n\n| Before | After |\n|---|---|\n| Blank | Shown |\n\n> [!IMPORTANT]\n> - Long means over 100 lines\n> - The card shows 30 lines\n\n## What will be done\n\n- [ ] Shorten long code\n- [ ] Measure it\n\n## How\n\nWith one walk of the text.\n\n## Limits\n\n- Nothing else changes\n";
+
+// spec: card-reading/plan-detail/nothing-is-said-twice [unit]
+#[test]
+fn the_choices_box_says_its_title_once() {
+    let plan = LONG_PLAN.replace("> - Long means", "> **Lo que elegí sin preguntarte:**\n> - Long means");
+    let (state, _) = held_plan(&plan);
+    let view = render(&state, &LiveSnapshot::default(), Client::Mac, Lang::Es, "card:i-1", "");
+    let choices = view.sections.iter().find(|section| section.id == "plan_choices").expect("the choices");
+    let shown = serde_json::to_string(choices).unwrap();
+    assert_eq!(shown.matches("Lo que elegí sin preguntarte").count(), 1, "{shown}");
+    assert!(shown.contains("Long means over 100 lines"), "{shown}");
+}
+
+// spec: card-reading/plan-detail/the-parts-come-in-one-order [unit]
+// spec: card-reading/plan-detail/nothing-is-said-twice [unit]
+// spec: card-reading/plan-detail/the-details-are-folded-under-their-own-headings [unit]
+#[test]
+fn the_opened_plan_card_tells_one_story_in_order_and_once_in_every_client() {
+    let (state, _) = held_plan(LONG_PLAN);
+    for client in [Client::Tui, Client::Ios, Client::Mac] {
+        let view = render(&state, &LiveSnapshot::default(), client, Lang::En, "card:i-1", "");
+        let ids: Vec<&str> = view.sections.iter().map(|section| section.id.as_str()).filter(|id| !["history", "context"].contains(id)).collect();
+        assert_eq!(ids, ["card", "content", "plan_choices", "plan_work", "plan_detail_1", "plan_detail_2"], "{client:?}");
+        let folded: Vec<(&str, Option<&str>)> = view.sections.iter().filter(|section| section.collapsed).filter(|section| section.id != "history")
+            .map(|section| (section.id.as_str(), section.title.as_deref())).collect();
+        assert_eq!(folded, [("plan_detail_1", Some("How")), ("plan_detail_2", Some("Limits"))], "{client:?}");
+        if client != Client::Ios {
+            let whole = serde_json::to_string(&view.sections).unwrap();
+            for said in ["Long code is shown shortened.", "Long means over 100 lines", "Shorten long code", "With one walk of the text."] {
+                assert_eq!(whole.matches(said).count(), 1, "{said} {client:?}: {whole}");
+            }
+            assert!(!whole.contains("[!IMPORTANT]"), "{whole}");
+        }
+    }
+}
+
+// spec: card-reading/plan-detail/what-the-agent-chose-has-its-own-title-in-the-reader-s-language [unit]
+#[test]
+fn what_the_agent_chose_has_its_title_in_the_readers_language() {
+    let (state, _) = held_plan(LONG_PLAN);
+    for (lang, title) in [(Lang::En, "What I chose without asking you"), (Lang::Es, "Lo que elegí sin preguntarte")] {
+        let view = render(&state, &LiveSnapshot::default(), Client::Mac, lang, "card:i-1", "");
+        let choices = view.sections.iter().find(|section| section.id == "plan_choices").expect("the choices");
+        assert_eq!(choices.title.as_deref(), Some(title));
+        assert!(!serde_json::to_string(&view).unwrap().contains("[!IMPORTANT]"), "{view:?}");
+    }
+}
+
+// spec: card-reading/plan-detail/a-change-is-asked-for-on-any-part-of-the-plan [unit]
+#[test]
+fn every_part_of_an_opened_plan_takes_comments_in_every_client() {
+    let (state, _) = held_plan(LONG_PLAN);
+    for client in [Client::Tui, Client::Ios, Client::Mac] {
+        let view = render(&state, &LiveSnapshot::default(), client, Lang::En, "card:i-1", "");
+        let reply = card_of(&view).reply.as_ref().expect("asks for changes");
+        assert!(reply.comments.is_some(), "{client:?}: {reply:?}");
+        for id in ["content", "plan_choices", "plan_work", "plan_detail_1"] {
+            let section = view.sections.iter().find(|section| section.id == id).expect(id);
+            assert!(section.items.iter().all(|item| matches!(item, Item::Markdown(markdown) if markdown.commentable)), "{client:?} {id}");
+        }
+    }
+}
+
+// spec: card-reading/plan-detail/every-point-is-whole [unit]
+#[test]
+fn every_point_of_an_opened_plan_is_whole() {
+    let points: Vec<String> = (1..=8).map(|n| format!("{n}{}", "p".repeat(199))).collect();
+    let body: String = points.iter().map(|point| format!("- [ ] {point}\n")).collect();
+    let (state, _) = held_plan(&format!("{OPENING}\n\n{body}"));
+    let view = render(&state, &LiveSnapshot::default(), Client::Mac, Lang::En, "card:i-1", "");
+    let work = serde_json::to_string(view.sections.iter().find(|section| section.id == "plan_work").expect("the work")).unwrap();
+    assert!(points.iter().all(|point| work.contains(point.as_str())), "{work}");
+}
+
+// spec: card-reading/plan-detail/a-plan-that-names-no-choice-has-no-part-for-them [unit]
+#[test]
+fn a_plan_that_names_no_choice_has_no_part_for_them() {
+    let (state, _) = held_plan(&format!("{OPENING}\n\n| Before | After |\n|---|---|\n| Blank | Shown |\n\n## What will be done\n\n- [ ] Shorten long code\n"));
+    let view = render(&state, &LiveSnapshot::default(), Client::Mac, Lang::En, "card:i-1", "");
+    let ids: Vec<&str> = view.sections.iter().map(|section| section.id.as_str()).filter(|id| ["content", "plan_choices", "plan_work"].contains(id)).collect();
+    assert_eq!(ids, ["content", "plan_work"]);
+}
+
+// spec: card-reading/plan-detail/a-plan-stored-before-reads-whole [unit]
+#[test]
+fn a_plan_stored_before_reads_whole_and_can_be_approved() {
+    let (state, _) = held_plan("- [ ] Shorten long code\n\n## Limits\n\nNothing else changes.\n");
+    let view = render(&state, &LiveSnapshot::default(), Client::Mac, Lang::En, "card:i-1", "");
+    let whole = serde_json::to_string(&view.sections[1..]).unwrap();
+    assert!(whole.contains("Shorten long code") && whole.contains("Nothing else changes."), "{whole}");
+    assert!(view.sections.iter().any(|section| section.collapsed && section.title.as_deref() == Some("Limits")), "{view:?}");
+    assert!(approves(card_of(&view)), "{view:?}");
+}
+
+// spec: card-reading/plan-face/nothing-to-approve [unit]
+#[test]
+fn a_plan_with_nothing_to_read_offers_no_approval() {
+    let (state, _) = held_plan("## Context\n\n```\ncode\n```\n");
+    let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "card:i-1", "");
+    let card = card_of(&view);
+    assert!(card.actions.iter().all(|action| !action.id.starts_with("accept:")), "{:?}", card.actions);
+}
+
+// spec: card-reading/plan-face/task-named-once [unit]
+#[test]
+fn a_plan_card_names_its_task_once() {
+    let (state, title) = held_plan(HELD_PLAN);
+    let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "card:i-1", "");
+    let card = card_of(&view);
+    assert_eq!(card.title, title);
+    assert!(!card.meta.as_deref().unwrap_or_default().contains(&title), "{:?}", card.meta);
+    assert!(card.state.is_none(), "it blocks only its own task: {:?}", card.state);
+}

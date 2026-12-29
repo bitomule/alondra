@@ -1,4 +1,5 @@
 use super::*;
+use crate::probata_changes::changes;
 
 // spec: merge-queue/queue/component-of-a-changed-file [unit]
 #[test]
