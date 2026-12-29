@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "8fea830b8409c1594e5024aaea9eaf10",
+      "fingerprint": "595edc99d736a4aa4cd921972a39ec43",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -64,7 +64,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/spec_commands.rs",
-          "digest": "5ba2a07f5758656a3d7d85fc0042b12f"
+          "digest": "ff8d3ecc29f0c0c746811dda6d7fdd6e"
         },
         {
           "role": "implementation",
@@ -162,6 +162,11 @@
           "digest": "145634b4c678ef5fdc5629fe73aec4ae"
         }
       ]
+    },
+    {
+      "fingerprint": "8fea830b8409c1594e5024aaea9eaf10",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "0a38cddc8156f270d7caab18ba8e95dc",
