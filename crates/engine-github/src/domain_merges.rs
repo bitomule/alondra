@@ -12,8 +12,8 @@ use alondra_domain_model::Millis;
 use alondra_daemon_support::locks::Poisonable as _;
 use alondra_core::clock;
 use alondra_core::clock::Instant;
-use crate::branch_refresh_flow::{Restack, bring_up_to_date, hand_back_expired, hand_back_tests, left_by_the_update, make_folder_again, observe_status, read_new_head, recorded, restack_onto};
-use crate::merge_queue::{Runs, Touched, touched};
+use crate::branch_refresh_flow::{Restack, bring_up_to_date, hand_back_expired, hand_back_tests, folder_of, left_by_the_update, make_folder_again, observe_status, read_new_head, recorded, restack_onto, updated_to};
+use crate::merge_queue::{Runs, Stands, Touched, touched};
 use alondra_engine_ports::branch_refresh::{Outcome, Owed};
 use alondra_engine_ports::suite_runs::{FailedTest, Ran, RunRequest, SuiteRuns, Unmet};
 use crate::domain_github::{GhFailure, execute_system, pr_url};
@@ -195,6 +195,15 @@ enum Step {
     Settled,
 }
 
+/// What bringing a pull request up to date leaves the step that merges it to do.
+enum Refreshed {
+    Ended(Step),
+    /// It holds its base and its ledger lacks nothing, or it conflicts and nothing could be done.
+    GoesOn,
+    /// It merges at the head the node pushed, for this reason.
+    AsPushed(String),
+}
+
 struct Trouble {
     count: u32,
     since: Instant,
@@ -202,7 +211,8 @@ struct Trouble {
 }
 
 const NON_TRANSIENT_FAILURES_BEFORE_CARD: u32 = 3;
-/// Tries of `gh pr merge` that fail transiently before the delivery goes back to its node.
+/// Tries of `gh pr merge` that fail transiently, or of bringing the pull request up to date, before
+/// the delivery goes back to its node.
 const TRANSIENT_MERGE_TRIES: u32 = 6;
 const FIRST_MERGE_RETRY: Duration = Duration::from_secs(30);
 
@@ -226,6 +236,8 @@ pub struct Merger {
     pub first_retry: Duration,
     waited: BTreeMap<PrId, Instant>,
     transient: BTreeMap<PrId, Retry>,
+    /// The tries of bringing each PR up to date that failed in a row.
+    updates: BTreeMap<PrId, Retry>,
     trouble: BTreeMap<PrId, Trouble>,
     /// `gh pr merge` refused for lack of access while reads work: cleared only by a merge.
     merge_trouble: BTreeMap<PrId, Trouble>,
@@ -261,7 +273,7 @@ impl Default for Merger {
 
 impl Merger {
     pub fn with(poll: Duration, give_up: Duration) -> Self {
-        Self { poll, give_up, first_retry: FIRST_MERGE_RETRY, waited: BTreeMap::new(), transient: BTreeMap::new(),
+        Self { poll, give_up, first_retry: FIRST_MERGE_RETRY, waited: BTreeMap::new(), transient: BTreeMap::new(), updates: BTreeMap::new(),
             trouble: BTreeMap::new(), merge_trouble: BTreeMap::new(), queued: BTreeSet::new(), action: BTreeMap::new(), review: BTreeMap::new(),
             said: BTreeMap::new(), held: BTreeMap::new(), pressed: BTreeMap::new(), bypass_refused: BTreeSet::new(), runs: Runs::default(), tested: BTreeSet::new(), unshared: BTreeMap::new(), touched: BTreeMap::new(), replayed_at: BTreeMap::new() }
     }
@@ -272,11 +284,16 @@ impl Merger {
         let mut waiting = self.replay_undecided(domain, github, &due).await?;
         let open: BTreeSet<_> = due.iter().map(|item| item.pr.id.clone()).collect();
         self.forget_all_but(domain, &open);
+        let mut accepted_in: BTreeMap<String, usize> = BTreeMap::new();
+        for item in &due {
+            *accepted_in.entry(repository_of(&item.pr)).or_default() += 1;
+        }
         let mut ahead: Vec<(PrId, String, Touched)> = vec![];
         for item in due {
             let now = clock::instant();
-            let changes = self.touched_by(domain, &item).await;
-            let repository = format!("{}/{}", item.pr.host, item.pr.repository);
+            let repository = repository_of(&item.pr);
+            let alone = accepted_in.get(&repository) == Some(&1);
+            let changes = self.touched_by(domain, &item, alone).await;
             let blocked = ahead.iter().any(|(_, other, earlier)| *other == repository && earlier.overlaps(&changes));
             ahead.push((item.pr.id.clone(), repository, changes));
             if blocked {
@@ -296,7 +313,7 @@ impl Merger {
             if new_order || answered || resumed {
                 self.waited.remove(&item.pr.id);
             }
-            if self.transient.get(&item.pr.id).is_some_and(|retry| now < retry.at)
+            if [&self.transient, &self.updates].iter().any(|tries| tries.get(&item.pr.id).is_some_and(|retry| now < retry.at))
                 || self.waited.get(&item.pr.id).is_some_and(|at| now.duration_since(*at) < self.poll)
             {
                 waiting = true;
@@ -306,6 +323,7 @@ impl Merger {
                 true => github_reads::afresh(self.step(domain, github, &item)).await?,
                 false => self.step(domain, github, &item).await?,
             };
+            self.touched.retain(|(id, _), changes| *id != item.pr.id || changes.stands != Stands::UntilLookedAt);
             self.said.insert(item.pr.id.clone(), said_of(&domain.state(), &item));
             match step {
                 Step::Wait => {
@@ -329,12 +347,12 @@ impl Merger {
 
     /// The components `item` changes, kept for the head it was read at. What cannot be read overlaps
     /// every other pull request; with no way to read specs at all, none.
-    async fn touched_by(&mut self, domain: &dyn Runtime, item: &Due) -> Touched {
+    async fn touched_by(&mut self, domain: &dyn Runtime, item: &Due, alone: bool) -> Touched {
         let key = (item.pr.id.clone(), item.head.clone());
-        if let Some(known) = self.touched.get(&key) {
+        if let Some(known) = self.touched.get(&key).filter(|known| alone || known.stands != Stands::WhileAlone) {
             return known.clone();
         }
-        let read = read_touched(domain, item).await;
+        let read = read_touched(domain, item, alone).await;
         self.touched.insert(key, read.clone());
         read
     }
@@ -344,7 +362,7 @@ impl Merger {
         let now = clock::instant();
         let wall = alondra_core::clock::now_millis();
         let limits = self.held.values().map(|until| Duration::from_millis(until.saturating_sub(wall).max(0) as u64));
-        self.transient.values().filter(|retry| retry.at > now).map(|retry| retry.at - now).chain(limits).fold(self.poll, Duration::min)
+        self.transient.values().chain(self.updates.values()).filter(|retry| retry.at > now).map(|retry| retry.at - now).chain(limits).fold(self.poll, Duration::min)
     }
 
     async fn retarget_stack(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, key: &ProviderPrKey, status: Status) -> Result<Ready> {
@@ -456,7 +474,7 @@ impl Merger {
         }
         match outcome {
             Restack::NotStacked => Ok(None),
-            Restack::Done(Outcome::Declined(reason)) => {
+            Restack::Done(Outcome::AsPushed(reason) | Outcome::Unavailable(reason) | Outcome::OwnWork(reason)) => {
                 log!("{} is not replayed onto {default}: {reason}", item.pr.id);
                 Ok(None)
             }
@@ -473,7 +491,7 @@ impl Merger {
                 hand_back_expired(domain, &item.pr.id, &head, &what)?;
                 Ok(Some(Step::Settled))
             }
-            Restack::Conflicts(files) => {
+            Restack::Conflicts(files) | Restack::Done(Outcome::Conflicts(files)) => {
                 let below = domain.state().merged_below(&item.pr, default);
                 let own = below.first().map(|below| format!(" Keep only your own commits: git rebase --onto origin/{default} {below}.")).unwrap_or_default();
                 let update = domain.state().branch_update;
@@ -634,9 +652,11 @@ impl Merger {
                 }
             };
         }
-        if let Some(step) = self.brought_up_to_date(domain, github, item, &status).await? {
-            return Ok(step);
-        }
+        let as_pushed = match self.brought_up_to_date(domain, github, item, &status).await? {
+            Refreshed::Ended(step) => return Ok(step),
+            Refreshed::GoesOn => None,
+            Refreshed::AsPushed(reason) => Some(reason),
+        };
         if status.merge_state == MergeState::Conflicting {
             self.clear_action(domain, pr);
             let update = domain.state().branch_update;
@@ -774,7 +794,8 @@ impl Merger {
                     let _ = domain.withdraw_problem(&card);
                 }
                 let past = if bypass { ", past its rules" } else { "" };
-                log!("asked GitHub to merge {} at {}{past}", pr_url(&pr.host, &pr.repository, pr.number), item.head);
+                let as_pushed = as_pushed.map(|reason| format!("; it was not brought up to date because {reason}")).unwrap_or_default();
+                log!("asked GitHub to merge {} at {}{past}{as_pushed}", pr_url(&pr.host, &pr.repository, pr.number), item.head);
                 self.confirm(domain, github, pr).await
             }
             Err(failure) => {
@@ -811,45 +832,73 @@ impl Merger {
     }
 
     /// A pull request that conflicts only in derived files is brought up to date by Alondra itself,
-    /// and one it already updated is settled: `None` when nothing was done and the step goes on.
-    /// An accepted pull request of a project the queue serves is brought up to date before it
-    /// merges also when nothing conflicts, so the commit that enters the base is the one its ledger
-    /// certifies. What the ledger lacks then is settled here: Alondra runs the tests in the
-    /// background, and what someone has to judge goes back to the node.
-    async fn brought_up_to_date(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, status: &Status) -> Result<Option<Step>> {
+    /// and one it already updated is settled. An accepted pull request of a project the queue serves is
+    /// brought up to date before it merges also when nothing conflicts, so the commit that enters the
+    /// base is the one its ledger certifies. What the ledger lacks then is settled here: Alondra runs
+    /// the tests in the background, and what someone has to judge goes back to the node. What keeps it
+    /// from being brought up to date never lets it through: it is tried again or goes back.
+    async fn brought_up_to_date(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, status: &Status) -> Result<Refreshed> {
+        let pr = &item.pr;
         if let Some(step) = self.job_running(domain, item, status).await? {
-            return Ok(Some(step));
+            return Ok(Refreshed::Ended(step));
         }
-        let _in_worktree = domain.ports().branch_update_claims().job(&item.pr.id);
-        let outcome = match left_by_the_update(domain, &item.pr, status).await {
-            Some(outcome) => outcome,
-            None => {
-                let queued = self.touched.get(&(item.pr.id.clone(), item.head.clone())).is_some_and(|changes| changes.queued);
-                if !queued && domain.state().live_refresh(&item.pr.id).is_none() && status.merge_state != MergeState::Conflicting {
-                    return Ok(None);
-                }
-                bring_up_to_date(domain, github, &item.pr, status).await?
-            }
+        let _in_worktree = domain.ports().branch_update_claims().job(&pr.id);
+        let conflicting = status.merge_state == MergeState::Conflicting;
+        let queued = self.touched.get(&(pr.id.clone(), item.head.clone())).is_some_and(|changes| changes.queued);
+        let outcome = match queued || conflicting || domain.state().live_refresh(&pr.id).is_some() {
+            true => bring_up_to_date(domain, github, pr, status).await?,
+            false => match left_by_the_update(domain, pr, status).await {
+                Some(outcome) => outcome,
+                None if updated_to(&domain.state(), pr) => return Ok(Refreshed::GoesOn),
+                None => return Ok(Refreshed::AsPushed("Probata does not read the specs of its project".into())),
+            },
         };
-        match outcome {
-            Outcome::Declined(reason) => {
-                log!("{} was not brought up to date: {reason}", item.pr.id);
-                Ok(None)
-            }
-            Outcome::Pending => Ok(Some(Step::Wait)),
+        let (base, how) = (&status.base, domain.state().branch_update.summary(&status.base));
+        if !matches!(outcome, Outcome::Unavailable(_) | Outcome::Pending) {
+            self.updates.remove(&pr.id);
+        }
+        let reason = match outcome {
+            Outcome::Pending => return Ok(Refreshed::Ended(Step::Wait)),
             Outcome::Unreadable { head, what } => {
-                self.clear_action(domain, &item.pr);
-                hand_back_expired(domain, &item.pr.id, &head, &what)?;
-                Ok(Some(Step::Settled))
+                self.clear_action(domain, pr);
+                hand_back_expired(domain, &pr.id, &head, &what)?;
+                return Ok(Refreshed::Ended(Step::Settled));
             }
             Outcome::Settled { head, updated, owed } => {
-                let step = self.owed_at(domain, item, status, head, updated, owed).await?;
-                if step.is_none() {
-                    read_new_head(domain, &item.pr.id).await;
-                }
-                Ok(step)
+                return Ok(match self.owed_at(domain, item, status, head, updated, owed).await? {
+                    Some(step) => Refreshed::Ended(step),
+                    None => {
+                        read_new_head(domain, &pr.id).await;
+                        Refreshed::GoesOn
+                    }
+                });
             }
-        }
+            Outcome::AsPushed(reason) if !conflicting => return Ok(Refreshed::AsPushed(reason)),
+            Outcome::AsPushed(reason) | Outcome::Unavailable(reason) | Outcome::OwnWork(reason) if conflicting => {
+                log!("{} was not brought up to date: {reason}", pr.id);
+                return Ok(Refreshed::GoesOn);
+            }
+            Outcome::Conflicts(files) if conflicting => {
+                log!("{} was not brought up to date: files that are not derived conflict: {}", pr.id, files.join(", "));
+                return Ok(Refreshed::GoesOn);
+            }
+            Outcome::Unavailable(reason) => {
+                let failures = self.updates.get(&pr.id).map_or(0, |retry| retry.failures) + 1;
+                if failures < TRANSIENT_MERGE_TRIES {
+                    let wait = merge_retry_wait(self.first_retry, failures);
+                    log!("bringing {} up to date failed, trying again in {} s: {reason}", pr.id, wait.as_secs());
+                    self.updates.insert(pr.id.clone(), Retry { failures, at: clock::instant() + wait });
+                    return Ok(Refreshed::Ended(Step::Retry));
+                }
+                self.updates.remove(&pr.id);
+                format!("it could not be brought up to date with {base} after {failures} tries: {reason}")
+            }
+            Outcome::AsPushed(reason) | Outcome::OwnWork(reason) => format!("it could not be brought up to date with {base} because {reason}"),
+            Outcome::Conflicts(files) => format!("it has conflicts with {base} in {}: {how}", files.join(", ")),
+        };
+        self.clear_action(domain, pr);
+        hand_back(domain, item, &reason)?;
+        Ok(Refreshed::Ended(Step::Settled))
     }
 
     /// What the ledger lacks at `head`, where the PR now is: nothing lets the merge go on; tests are
@@ -902,11 +951,12 @@ impl Merger {
             return Ok(None);
         };
         let in_worktree = domain.ports().branch_update_claims().job(&pr.id);
-        make_folder_again(domain, pr).await;
+        let made = make_folder_again(domain, pr).await;
         self.touched.remove(&(pr.id.clone(), head.clone()));
-        let Some(worktree) = domain.ports().spec_worktrees().and_then(|port| port.own(&domain.state(), &pr.task_id)) else {
+        let Some(worktree) = folder_of(domain, pr).await else {
             self.clear_action(domain, pr);
-            hand_back_tests(domain, &pr.id, &head, &format!("Alondra could not run the tests left after its branch was brought up to date with {base}: the task has no worktree."))?;
+            let why = made.err().map(|error| format!(" ({error})")).unwrap_or_default();
+            hand_back_tests(domain, &pr.id, &head, &format!("Alondra could not run the tests left after its branch was brought up to date with {base}: the task has no worktree{why}."))?;
             return Ok(Some(Step::Settled));
         };
         self.runs.start(&pr.id, runner, RunRequest { worktree, head }, in_worktree, job);
@@ -1095,6 +1145,7 @@ impl Merger {
         self.said.remove(pr);
         self.held.remove(pr);
         self.transient.remove(pr);
+        self.updates.remove(pr);
         self.queued.remove(pr);
         self.bypass_refused.remove(pr);
         self.runs.forget(pr);
@@ -1109,7 +1160,7 @@ impl Merger {
     }
 
     fn forget_all_but(&mut self, domain: &dyn Runtime, due: &BTreeSet<PrId>) {
-        let known: BTreeSet<PrId> = self.waited.keys().chain(self.pressed.keys()).chain(self.said.keys()).chain(self.held.keys()).chain(self.transient.keys()).chain(self.queued.iter())
+        let known: BTreeSet<PrId> = self.waited.keys().chain(self.pressed.keys()).chain(self.said.keys()).chain(self.held.keys()).chain(self.transient.keys()).chain(self.updates.keys()).chain(self.queued.iter())
             .chain(self.bypass_refused.iter()).chain(self.trouble.keys()).chain(self.merge_trouble.keys())
             .chain(self.action.keys()).chain(self.review.keys()).chain(self.touched.keys().map(|(id, _)| id)).chain(self.tested.iter().map(|(id, _)| id))
             .chain(self.unshared.keys().map(|(id, _)| id)).chain(self.runs.pr_ids()).cloned().collect();
@@ -1125,34 +1176,64 @@ impl Merger {
     }
 
     pub fn tracked(&self) -> usize {
-        self.waited.len() + self.pressed.len() + self.transient.len() + self.queued.len() + self.bypass_refused.len() + self.trouble.len()
+        self.waited.len() + self.pressed.len() + self.transient.len() + self.updates.len() + self.queued.len() + self.bypass_refused.len() + self.trouble.len()
             + self.merge_trouble.len() + self.action.len() + self.review.len() + self.runs.len() + self.touched.len() + self.tested.len() + self.unshared.len()
     }
 }
 
+fn repository_of(pr: &PullRequest) -> String {
+    format!("{}/{}", pr.host, pr.repository)
+}
+
 /// The components the pull request of `item` changes against its base, read where the task's
-/// worktree holds it. A project the queue does not serve has nothing to order; one that cannot be
-/// read overlaps every other.
-async fn read_touched(domain: &dyn Runtime, item: &Due) -> Touched {
-    use alondra_engine_ports::spec_reading::uses_probata;
+/// worktree holds it, made again when Alondra released it and there is another to compare it with. A
+/// project the queue does not serve has nothing to order; one that cannot be read overlaps every
+/// other, and is served unless what was read of its delivery says Probata does not read its specs.
+async fn read_touched(domain: &dyn Runtime, item: &Due, alone: bool) -> Touched {
+    use alondra_engine_ports::spec_reading::{of_own_repository, uses_probata};
     let Some(port) = domain.ports().spec_worktrees() else { return Touched::default() };
-    let Some(worktree) = port.own(&domain.state(), &item.pr.task_id) else { return Touched::unknown() };
-    let (head, base) = (item.head.clone(), format!("origin/{}", item.pr.base));
-    let read = clock::spawn_blocking(move || -> Result<Touched, (bool, String)> {
-        let files = port.commit(&worktree, &head).map_err(|why| (false, why))?;
-        if !uses_probata(&*files) {
-            return Ok(Touched::default());
+    let pr = &item.pr;
+    let state = domain.state();
+    let mut folder = folder_of(domain, pr).await;
+    let root = folder.clone().or_else(|| alondra_engine_ports::spec_worktrees::repository(domain.ports(), &state, &pr.task_id).filter(|root| of_own_repository(&*port, root, pr)));
+    let known_unserved = state.tasks.get(&pr.task_id).and_then(|task| task.validation.reading_of(&item.head, false)).is_some_and(|reading| reading.shared_ledger.is_none());
+    let served = match root {
+        None => Err("the task has no worktree".into()),
+        Some(root) => {
+            let (port, head) = (port.clone(), item.head.clone());
+            let read = clock::spawn_blocking(move || port.commit(&root, &head).map(|files| uses_probata(&*files)));
+            match clock::timeout(crate::branch_refresh_flow::LIMIT, read).await {
+                Ok(Ok(read)) => read,
+                Ok(Err(_)) | Err(_) => Err("it took too long".into()),
+            }
         }
-        let found = port.probata_changes(&worktree, &head, &base).map_err(|unread| (true, unread.to_string()))?;
-        Ok(touched(found))
-    });
-    match clock::timeout(crate::branch_refresh_flow::LIMIT, read).await {
-        Ok(Ok(Ok(touched))) => touched,
-        Ok(Ok(Err((queued, reason)))) => {
+    };
+    match served {
+        Ok(false) => return Touched::default(),
+        Ok(true) => {}
+        Err(reason) => {
             log!("what {} changes could not be read: {reason}", item.pr.id);
-            Touched { queued, ..Touched::unknown() }
+            return Touched::unknown(!known_unserved, Stands::UntilLookedAt);
         }
-        Ok(Err(_)) | Err(_) => Touched::unknown(),
+    }
+    if folder.is_none() {
+        if alone {
+            return Touched::unknown(true, Stands::WhileAlone);
+        }
+        let _in_worktree = domain.ports().branch_update_claims().job(&pr.id);
+        let _ = make_folder_again(domain, pr).await;
+        folder = folder_of(domain, pr).await;
+    }
+    let Some(folder) = folder else { return Touched::unknown(true, Stands::UntilLookedAt) };
+    let (head, base) = (item.head.clone(), format!("origin/{}", pr.base));
+    let read = clock::spawn_blocking(move || port.probata_changes(&folder, &head, &base));
+    match clock::timeout(crate::branch_refresh_flow::LIMIT, read).await {
+        Ok(Ok(Ok(found))) => touched(found),
+        Ok(Ok(Err(unread))) => {
+            log!("what {} changes could not be read: {unread}", item.pr.id);
+            Touched::unknown(true, Stands::UntilLookedAt)
+        }
+        Ok(Err(_)) | Err(_) => Touched::unknown(true, Stands::UntilLookedAt),
     }
 }
 

@@ -5,13 +5,25 @@ specs under `specs/merge-queue/` are the source of truth; where this page disagr
 spec wins.
 
 ## The order pull requests enter in
-<!-- section: merge-queue.queue-overview explains: merge-queue.queue, decision:alondra-merges-through-its-own-queue, decision:a-pull-request-is-brought-up-to-date-only-to-merge -->
+<!-- section: merge-queue.queue-overview explains: merge-queue.queue, decision:an-accepted-pull-request-merges-only-up-to-date, decision:a-pull-request-is-brought-up-to-date-only-to-merge -->
 
-Once you accept a pull request, Alondra brings it up to date with the default branch before merging it, also when it is only behind and nothing conflicts, so what enters the default branch is a commit whose every check holds a valid result. The only exception is a pull request Alondra cannot bring up to date: one stacked on another or targeting a branch other than the default one, or one whose task worktree is missing, dirty or at another commit, or whose update or push failed. That one is merged at the head the node pushed when nothing conflicts, and goes back to the node when something does. A pull request is brought up to date only then: while it waits for your review it stays as the node pushed it. Two pull requests overlap when a component one changes is the same as, or depends on, a component the other changes. Those that do not overlap are merged without waiting for each other; those that overlap enter in the order you accepted them, so the second is brought up to date with the first already in. The order survives a restart. GitHub is asked to merge each pull request only at the head Alondra checked, so a commit pushed in between is never merged unchecked.
+Once you accept a pull request, Alondra brings it up to date with the default branch before merging it, also when it is only behind and nothing conflicts, so what enters the default branch is a commit whose every check holds a valid result. If Alondra released the task's worktree while you reviewed, it makes it again to do so; a pull request that already holds the latest default branch, with nothing left to validate, is merged without it.
+
+What keeps Alondra from bringing a pull request up to date never lets it through:
+
+| What happens | What Alondra does |
+|---|---|
+| The worktree cannot be made again, the default branch cannot be read, the update cannot be built or its push is refused | Tries 6 times over about 15 minutes, then sends the pull request back to the node with the reason |
+| The worktree has uncommitted changes, or is at a commit the pull request does not have | Sends it back at once and leaves the worktree as it is |
+| The worktree is clean at an earlier commit of the pull request, or at one Alondra replaced | Moves it to the update and goes on |
+| Bringing it up to date conflicts in files that are not derived | Sends it back with the files |
+| It targets a branch other than the default one | Merges it at the head the node pushed when nothing conflicts, and sends it back when something does |
+
+A pull request merged without being brought up to date has the reason in the daemon's log. A pull request is brought up to date only then: while it waits for your review it stays as the node pushed it. Two pull requests overlap when a component one changes is the same as, or depends on, a component the other changes. When several of a repository wait, Alondra makes a released worktree again to tell whether they overlap. Those that do not overlap are merged without waiting for each other; those that overlap enter in the order you accepted them, so the second is brought up to date with the first already in. The order survives a restart. GitHub is asked to merge each pull request only at the head Alondra checked, so a commit pushed in between is never merged unchecked.
 
 A changed file belongs to the components its marks name (`implements:` in code, `spec:` in tests), before or after the change. A file without marks belongs to the component of its specs folder, or to those whose checks read it. A file `ignore` names belongs to none, and a file nothing places makes its pull request wait its turn with every other.
 
-A project whose specs Alondra's own engine still reads does not use this queue: its pull requests are merged as before, until it moves to Probata.
+A project whose specs Probata does not read does not use this queue: its pull requests are merged as before.
 
 ## The tests Alondra runs itself
 <!-- section: merge-queue.expired-suites-overview explains: merge-queue.expired-suites -->

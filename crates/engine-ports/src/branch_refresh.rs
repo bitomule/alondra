@@ -26,6 +26,11 @@ pub struct RefreshRequest {
     /// The heads of the merged pull requests below this one. With any, only the commits they do not
     /// hold are replayed onto `base`, and the worktree is neither read nor moved.
     pub merged_below: Vec<String>,
+    /// The worktree is on the branch of the pull request, so one that is clean at a commit `head`
+    /// holds, or at `replaced`, has nothing of its own and is moved to the update.
+    pub catches_up: bool,
+    /// The commit Alondra replaced with `head`, when it did.
+    pub replaced: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -47,6 +52,8 @@ pub enum Planned {
     NotDerived { conflicted: Vec<String> },
     /// The branch carries nothing of the merged pull requests below it.
     NotStacked,
+    /// The worktree holds work the pull request does not have, as this says; nothing was changed.
+    OwnWork(String),
     /// Why nothing could be built; nothing was changed.
     Unavailable(String),
 }
@@ -72,8 +79,15 @@ pub trait BranchRefresher: Send + Sync {
 /// What bringing an accepted pull request up to date with its base came to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
-    /// Nothing was changed: the conflict, if there is one, goes back as it always did.
-    Declined(String),
+    /// Alondra does not bring this pull request up to date, and this is why: it stays at the head the
+    /// node pushed.
+    AsPushed(String),
+    /// It could not be brought up to date this time; trying again may work.
+    Unavailable(String),
+    /// The task's worktree holds work the pull request does not have, which only the node can settle.
+    OwnWork(String),
+    /// These files conflict and are not derived: nothing was changed.
+    Conflicts(Vec<String>),
     /// The update may be pushed, and GitHub does not report its head yet.
     Pending,
     /// The branch holds the base at `head`, which is the head the node pushed or the one Alondra's
