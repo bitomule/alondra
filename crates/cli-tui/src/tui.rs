@@ -3583,7 +3583,7 @@ impl App {
                             }
                             parts.extend(card.attachments.iter().map(Part::attachment));
                         }
-                        alondra_view_model::Item::Notice(notice) if section.id == "specs" => text.push_str(&format!("\n\n! {}", notice.text)),
+                        alondra_view_model::Item::Notice(notice) if matches!(section.id.as_str(), "specs" | "summary") => text.push_str(&format!("\n\n! {}", notice.text)),
                         item @ (alondra_view_model::Item::SpecSheet(_) | alondra_view_model::Item::DecisionSheet(_)) => {
                             read.push(Part::Text(std::mem::take(&mut text)));
                             read.push(Part::Sheet(Box::new(item.clone())));

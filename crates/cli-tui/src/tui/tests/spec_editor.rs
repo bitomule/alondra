@@ -863,6 +863,28 @@ fn a_choice_with_a_second_question_sends_only_the_answer_to_it() {
     assert_eq!(sent(&app).len(), 1, "Esc on the second question sends nothing");
 }
 
+// spec: task-specs-screen/edits-on-the-map/edited-by-the-user [unit]
+#[test]
+fn the_card_read_whole_says_over_the_summary_that_the_user_edited_the_specs() {
+    let mut value = plan_value(plan_map(Lang::Es), Lang::Es);
+    let edited = "Has editado estas specs después de este resumen";
+    let summary = json!({"id": "summary", "items": [
+        {"type": "notice", "text": edited, "tone": "info"},
+        {"type": "markdown", "text": "Se puede devolver parte de un pedido", "truncated": false, "commentable": true},
+    ]});
+    let sections = value["sections"].as_array_mut().unwrap();
+    sections.truncate(1);
+    sections.push(summary);
+    value.as_object_mut().unwrap().remove("tabs");
+    let mut app = super::screens::card_screen(plan_view_of(value), Lang::Es);
+    press(&mut app, KeyCode::Enter);
+    for (width, height) in [(160, 45), (80, 24)] {
+        let screen = rendered(&mut app, width, height);
+        let at = |text: &str| screen.find(text).unwrap_or_else(|| panic!("lacks «{text}» at {width}x{height}:\n{screen}"));
+        assert!(at(edited) < at("Se puede devolver parte de un pedido"), "{screen}");
+    }
+}
+
 // spec: task-specs-screen/edits-on-the-map/preview [unit]
 #[test]
 fn applying_or_discarding_leaves_the_preview() {
