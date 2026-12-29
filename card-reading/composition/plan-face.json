@@ -2,6 +2,68 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "e7a59cffb6f3ee43f9e8d04611799eb3",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "card-reading/plan-face/a-plan-that-names-no-choice-has-no-such-line",
+          "digest": "2462bf612f1ec7eaf9eac0458b7078a2307f8e4812e89c32f6a6601b8c7dc7a6"
+        },
+        {
+          "role": "child",
+          "id": "card-reading/plan-face/a-plan-with-no-opening-paragraph-says-all-its-points-on-its-face",
+          "digest": "925823e5ca41d1085b2f40c29e8d28bfd3c179cd090cfdef69362131201bd411"
+        },
+        {
+          "role": "child",
+          "id": "card-reading/plan-face/face-says-the-plan",
+          "digest": "7375c074ce4a50c19d3673e3300771855deff3c8a20a126bd5cbf4a26bdae8e2"
+        },
+        {
+          "role": "child",
+          "id": "card-reading/plan-face/face-says-the-summary",
+          "digest": "d82c2f6eed4f6deec21f403e9ceab5cd42d76101206cb23a259eef7dddd6e558"
+        },
+        {
+          "role": "child",
+          "id": "card-reading/plan-face/nothing-to-approve",
+          "digest": "2a4d33eee8af7421a1f6dd04216384df23a60d144aa7ab63668d45f6b4b19ad3"
+        },
+        {
+          "role": "child",
+          "id": "card-reading/plan-face/task-named-once",
+          "digest": "6584fb3a5b4d5892f48eeb8049dc88395c0f99535b4772c295aa00ab4ea73015"
+        },
+        {
+          "role": "child",
+          "id": "card-reading/plan-face/the-face-counts-what-the-agent-chose-without-asking",
+          "digest": "e119adf349e769757fc8b5907a6610151bc55e749e9f66c49d5eb32152b77a15"
+        },
+        {
+          "role": "child",
+          "id": "card-reading/plan-face/the-iphone-keeps-the-button-to-the-specs-for-the-opened-card",
+          "digest": "f7e55e1accbce21ed4ec9ae1e32afeb70dadce5bc6c2fa19d465467bccf0f6e4"
+        },
+        {
+          "role": "child",
+          "id": "card-reading/plan-face/the-iphone-never-cuts-a-sentence-of-the-summary",
+          "digest": "163096dcd0475ac3f72ad14e0cb12c56836255f819f5d7f553630f118bf7fe67"
+        },
+        {
+          "role": "child",
+          "id": "card-reading/plan-face/the-longest-summary-is-whole-on-the-face",
+          "digest": "011e479e707f3bc26316b2f899853659316e46fa424fc2c8f089ed18e40af9f6"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    },
+    {
       "fingerprint": "728cf51671b191f963e50d86087ebcbf",
       "verdict": "met",
       "evidence": []
