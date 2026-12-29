@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "4388274d9ee4141ed0bf7765663999d9",
+      "fingerprint": "a34db8ac92003e8b4d7ffec0a283004c",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -29,7 +29,7 @@
         {
           "role": "code",
           "id": "plugin/skills/spec-design/SKILL.md#Designing the specs of a plan > 4. Send them with the plan",
-          "digest": "e9a07c851c235eab3f645c8c1b2bbd91"
+          "digest": "c9405a054a620e1e7205326d100db0e2"
         },
         {
           "role": "criteria",
@@ -47,6 +47,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "4388274d9ee4141ed0bf7765663999d9",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "fb7186f75d0a65d93d05f846aa60cb87",
