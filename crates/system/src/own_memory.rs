@@ -33,7 +33,7 @@ pub fn read() -> io::Result<OwnMemory> {
 
 #[cfg(test)]
 mod tests {
-    // spec: daemon-memory/hourly-line/the-memory-it-gives-is-the-one-macos-charges-the-process [unit]
+    // spec: daemon-memory/hourly-line/the-memory-it-gives-is-the-one-macos-charges-the-process
     #[test]
     fn what_the_process_allocates_and_frees_shows_in_its_memory() {
         const HELD: u64 = 64 * 1024 * 1024;
