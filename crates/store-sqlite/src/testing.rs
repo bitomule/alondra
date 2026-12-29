@@ -1,3 +1,4 @@
+// implements: daemon-memory/whole-reads
 //! What the tests of the engine's crates build on: narrow access to the store's internals and the
 //! domain databases they start from.
 use super::*;

@@ -1,3 +1,4 @@
+// implements: daemon-memory
 //! What the store keeps only for a while after its commit. A command's body and its receipt are
 //! read while the same command can still arrive again, which is minutes; they are kept a week. The
 //! audit row stays for as long as the domain, with only the command's kind: the time of every
