@@ -73,7 +73,6 @@ Feature: A stacked pull request is rebased onto the default branch once the one 
     Then the delivery and the acceptance are at the pushed head
     And pull request 3 is merged once at that head
 
-  @unit
   Scenario: A rebased pull request that Probata reads is read in its own worktree moved to the rebased head
     Given Probata reads the specs of "owner/lib" and every check holds a valid result, shared with "origin", at the rebased head
     And the task's worktree of pull request 3 is clean at the head the node pushed
@@ -85,7 +84,6 @@ Feature: A stacked pull request is rebased onto the default branch once the one 
     And the main checkout and the task's other worktrees are at the commits they were at
     And pull request 3 is merged at the rebased head and the node got no message
 
-  @unit
   Scenario: A worktree with uncommitted changes keeps them when its pull request is rebased
     Given Probata reads the specs of "owner/lib"
     And the task's worktree of pull request 3 is at the head the node pushed, with an uncommitted change in "README.md"
@@ -94,14 +92,12 @@ Feature: A stacked pull request is rebased onto the default branch once the one 
     Then that worktree is at the commit it was at and "README.md" holds the uncommitted change
     And pull request 3 stays open and the node is told that "README.md" is not committed in the worktree
 
-  @unit
   Scenario: A worktree with commits after the pull request's head stays at them when it is rebased
     Given the task's worktree of pull request 3 is at a commit the node made after the head it pushed
     When pull request 2 is squash-merged into "main"
     And Alondra looks at pull request 3 to merge it
     Then that worktree and its branch are at the commit the node made
 
-  @unit
   Scenario: A restart after the push still reads the rebased head in the worktree moved to it
     Given Alondra pushed the rebase of pull request 3 and the daemon stopped before it moved the task's worktree
     And the task's worktree of pull request 3 is clean at the head the node pushed

@@ -688,7 +688,7 @@ fn followed_and_read(worktree: &str) -> [Visit; 2] {
     [Visit::Followed { worktree: worktree.into(), from: "2".repeat(40), to: PUSHED.into() }, Visit::Read { worktree: worktree.into(), commit: PUSHED.into() }]
 }
 
-// spec: branch-update/stacked-pr/a-rebased-pull-request-that-probata-reads-is-read-in-its-own-worktree-moved-to-the-rebased-head [unit]
+// spec: branch-update/stacked-pr/a-rebased-pull-request-that-probata-reads-is-read-in-its-own-worktree-moved-to-the-rebased-head
 #[tokio::test]
 async fn a_replayed_pull_request_is_read_in_the_worktree_on_its_branch_and_no_other_worktree_moves() {
     let (_home, domain, github, git) = restackable(builds_pushed());
@@ -706,7 +706,7 @@ async fn a_replayed_pull_request_is_read_in_the_worktree_on_its_branch_and_no_ot
     assert!(feedback_of(&domain, "d-down").is_empty());
 }
 
-// spec: branch-update/stacked-pr/a-rebased-pull-request-that-probata-reads-is-read-in-its-own-worktree-moved-to-the-rebased-head [unit]
+// spec: branch-update/stacked-pr/a-rebased-pull-request-that-probata-reads-is-read-in-its-own-worktree-moved-to-the-rebased-head
 #[tokio::test]
 async fn a_replayed_pull_request_whose_branch_no_worktree_has_is_read_in_the_one_at_the_replaced_head() {
     let (_home, domain, github, git) = restackable(builds_pushed());
@@ -718,7 +718,7 @@ async fn a_replayed_pull_request_whose_branch_no_worktree_has_is_read_in_the_one
     assert_eq!(git.visits()[..2], followed_and_read("/worktree/down"));
 }
 
-// spec: branch-update/stacked-pr/a-worktree-with-uncommitted-changes-keeps-them-when-its-pull-request-is-rebased [unit]
+// spec: branch-update/stacked-pr/a-worktree-with-uncommitted-changes-keeps-them-when-its-pull-request-is-rebased
 #[tokio::test]
 async fn a_replayed_pull_request_whose_worktree_has_uncommitted_changes_goes_back_naming_them() {
     let (_home, domain, github, git) = restackable(builds_pushed());
@@ -734,7 +734,7 @@ async fn a_replayed_pull_request_whose_worktree_has_uncommitted_changes_goes_bac
     assert!(handed_back[0].contains("changes in no commit: README.md"), "{}", handed_back[0]);
 }
 
-// spec: branch-update/stacked-pr/a-restart-after-the-push-still-reads-the-rebased-head-in-the-worktree-moved-to-it [unit]
+// spec: branch-update/stacked-pr/a-restart-after-the-push-still-reads-the-rebased-head-in-the-worktree-moved-to-it
 #[tokio::test]
 async fn after_a_restart_the_worktree_follows_the_pushed_replay_before_it_is_read() {
     let (_home, domain, github, git) = restackable(Planned::NotStacked);

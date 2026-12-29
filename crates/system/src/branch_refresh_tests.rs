@@ -780,7 +780,7 @@ fn probata_task_restacked(fixture: &Fixture) -> (String, String) {
     (above, ready(&planned).new_head.clone())
 }
 
-// spec: branch-update/stacked-pr/a-rebased-pull-request-that-probata-reads-is-read-in-its-own-worktree-moved-to-the-rebased-head [unit]
+// spec: branch-update/stacked-pr/a-rebased-pull-request-that-probata-reads-is-read-in-its-own-worktree-moved-to-the-rebased-head
 #[test]
 fn a_replayed_probata_branch_is_read_in_its_worktree_moved_to_the_new_head() {
     let fixture = probata_task_validated();
@@ -801,7 +801,7 @@ fn a_replayed_probata_branch_is_read_in_its_worktree_moved_to_the_new_head() {
     GitBranchRefresher.follow(&fixture.task, &above, &new).expect("it is there already");
 }
 
-// spec: branch-update/stacked-pr/a-worktree-with-uncommitted-changes-keeps-them-when-its-pull-request-is-rebased [unit]
+// spec: branch-update/stacked-pr/a-worktree-with-uncommitted-changes-keeps-them-when-its-pull-request-is-rebased
 #[test]
 fn a_worktree_with_uncommitted_changes_keeps_them_and_does_not_follow() {
     let fixture = probata_task_validated();
@@ -814,7 +814,7 @@ fn a_worktree_with_uncommitted_changes_keeps_them_and_does_not_follow() {
     assert_eq!(std::fs::read_to_string(fixture.task.join("README.md")).unwrap(), "Billing, in progress\n");
 }
 
-// spec: branch-update/stacked-pr/a-worktree-with-commits-after-the-pull-request-s-head-stays-at-them-when-it-is-rebased [unit]
+// spec: branch-update/stacked-pr/a-worktree-with-commits-after-the-pull-request-s-head-stays-at-them-when-it-is-rebased
 #[test]
 fn a_worktree_with_commits_after_the_replaced_head_does_not_follow() {
     let fixture = probata_task_validated();
