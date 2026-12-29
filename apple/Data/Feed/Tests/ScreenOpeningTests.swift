@@ -20,7 +20,7 @@ struct ScreenOpeningTests {
         return FeedSession(transport: api, client: .ios, lang: "en", openings: openings)
     }
 
-    // spec: phone-connection/measurements/a-screen-that-opens-leaves-the-time-of-each-part [unit]
+    // spec: phone-connection/measurements/a-screen-that-opens-leaves-the-time-of-each-part
     @Test func aScreenAskedToTheMacLeavesTheTimeOfEachPart() async throws {
         let openings = openings
         let session = session(openings)
@@ -42,7 +42,7 @@ struct ScreenOpeningTests {
                                .decode: .zero, .draw: .milliseconds(7)])
     }
 
-    // spec: phone-connection/measurements/a-screen-that-opens-leaves-the-time-of-each-part [unit]
+    // spec: phone-connection/measurements/a-screen-that-opens-leaves-the-time-of-each-part
     @Test func aScreenWithSavedContentLeavesItsReadAndItsDrawingEvenIfTheMacAnswersMeanwhile() async throws {
         let openings = openings
         let session = session(openings)
@@ -60,7 +60,7 @@ struct ScreenOpeningTests {
                                                  parts: [.savedRead: .milliseconds(9), .draw: .milliseconds(280 + 4)])])
     }
 
-    // spec: phone-connection/measurements/a-screen-that-opens-leaves-the-time-of-each-part [unit]
+    // spec: phone-connection/measurements/a-screen-that-opens-leaves-the-time-of-each-part
     @Test func theMeasurementOfAScreenHoldsNoTextOfItAndNoNameOfTheMac() async throws {
         let openings = openings
         let session = session(openings)
@@ -138,7 +138,7 @@ struct ScreenOpeningTests {
         #expect(opened.all.isEmpty)
     }
 
-    // spec: phone-connection/measurements/the-measurements-shared-before-are-still-read [unit]
+    // spec: phone-connection/measurements/the-measurements-shared-before-are-still-read
     @Test func aFileFromBeforeThePartsKeepsItsRequestsAndTheirTotalTime() async throws {
         let file = try TestFiles.directory().appending(path: "connection-measurements.jsonl")
         let lines = [80, 120, 400].map {

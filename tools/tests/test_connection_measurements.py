@@ -70,7 +70,7 @@ class ConnectionMeasurementsTest(unittest.TestCase):
         self.assertEqual(screens[1]["median_ms"], 200)
         self.assertIn("payload_too_large", measurements.screen_table(screens))
 
-    # spec: phone-connection/measurements/a-screen-that-opens-leaves-the-time-of-each-part [unit]
+    # spec: phone-connection/measurements/a-screen-that-opens-leaves-the-time-of-each-part
     def test_shows_the_time_of_each_part_of_the_screens_that_opened(self):
         def opened(ms, source, **parts):
             return {**row(ms, kind="screen", screen="card"), "source": source, "parts": parts}
@@ -93,7 +93,7 @@ class ConnectionMeasurementsTest(unittest.TestCase):
                                             "70/150", "15/20", "10/10", "25/30"])
         self.assertEqual(table[2].split()[:5], ["card", "saved", "1", "40/40", "15/15"])
 
-    # spec: phone-connection/measurements/the-measurements-shared-before-are-still-read [unit]
+    # spec: phone-connection/measurements/the-measurements-shared-before-are-still-read
     def test_a_file_from_before_the_parts_counts_its_requests_without_them(self):
         path = self.write([row(ms, screen="home") for ms in (80, 120, 400)])
         rows = measurements.load([path])

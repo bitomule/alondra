@@ -675,7 +675,7 @@ struct IrohCarrierTests {
         #expect(f.dialer.dials == 0)
     }
 
-    // spec: phone-connection/measurements/a-screen-that-opens-leaves-the-time-of-each-part [unit]
+    // spec: phone-connection/measurements/a-screen-that-opens-leaves-the-time-of-each-part
     @Test func aReadLeavesTheTimeOfEachPartAndOnlyTheOneThatWaitedHasThoseOfTheConnection() async throws {
         let f = try await Fixture()
         let request = try f.read()

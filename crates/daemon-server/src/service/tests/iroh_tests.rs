@@ -840,7 +840,7 @@ fn a_relay_that_was_connected_and_is_not_any_more_is_logged_as_lost() {
     assert_eq!(relay_change(Some(&was_connected), false, Some("denied")), Some(RelayChange::Refused("denied")));
 }
 
-// spec: direct-connection/hello/the-mac-takes-requests-without-waiting-to-hear-that-its-answer-arrived [unit]
+// spec: direct-connection/hello/the-mac-takes-requests-without-waiting-to-hear-that-its-answer-arrived
 #[tokio::test]
 async fn a_request_is_answered_though_nothing_confirms_that_the_hello_s_answer_arrived() {
     let f = Fixture::with_limits(Limits { hello: PATIENT, unconfirmed: true, ..Limits::default() }).await;
@@ -866,7 +866,7 @@ async fn uses_relay(service: &Service, relay: Option<&str>) {
         .unwrap_or_else(|_| panic!("the endpoint uses {:?} instead of {expected:?}", service.iroh_dial().relay));
 }
 
-// spec: direct-connection/restart/the-iroh-relay-of-the-last-run-is-used-until-the-relay-names-one [unit]
+// spec: direct-connection/restart/the-iroh-relay-of-the-last-run-is-used-until-the-relay-names-one
 #[tokio::test]
 async fn a_start_uses_the_iroh_relay_of_the_last_run_until_the_relay_names_one() {
     // Nothing listens there, so the endpoint reaches nobody outside this Mac.
@@ -886,7 +886,7 @@ async fn a_start_uses_the_iroh_relay_of_the_last_run_until_the_relay_names_one()
     }
 }
 
-// spec: direct-connection/restart/a-saved-address-that-cannot-be-read-is-as-if-there-were-none [unit]
+// spec: direct-connection/restart/a-saved-address-that-cannot-be-read-is-as-if-there-were-none
 #[tokio::test]
 async fn a_start_whose_saved_iroh_relay_is_not_an_address_uses_the_one_the_relay_names() {
     let f = Fixture::new().await;

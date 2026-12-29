@@ -324,7 +324,7 @@ fn starting(home: &std::path::Path, service: &str) -> (Arc<crate::domain_runtime
     (domain, daemon, hold)
 }
 
-// spec: direct-connection/restart/the-mac-connects-to-the-relay-while-it-takes-its-nodes-back [unit]
+// spec: direct-connection/restart/the-mac-connects-to-the-relay-while-it-takes-its-nodes-back
 #[tokio::test]
 async fn the_relay_gets_the_connection_while_the_nodes_are_still_being_taken_back() {
     let home = crate::test_support::Directory::new();
@@ -374,7 +374,7 @@ fn exchange(port: u16, request: &[u8]) -> Option<Vec<u8>> {
     Some(answer.split_off(body))
 }
 
-// spec: app-serving/screens/a-screen-is-answered-while-other-work-goes-on [unit]
+// spec: app-serving/screens/a-screen-is-answered-while-other-work-goes-on
 #[test]
 fn a_screen_is_answered_while_the_mac_s_own_work_keeps_all_its_threads_busy() {
     const THREADS: usize = 2;

@@ -76,7 +76,7 @@ impl Fixture {
     }
 }
 
-// spec: app-serving/screens/a-screen-is-answered-while-other-work-goes-on [unit]
+// spec: app-serving/screens/a-screen-is-answered-while-other-work-goes-on
 #[tokio::test]
 async fn a_screen_is_answered_while_the_mac_s_own_work_reads_the_database() {
     let f = Fixture::asking(&["card-1"]);
@@ -84,7 +84,7 @@ async fn a_screen_is_answered_while_the_mac_s_own_work_reads_the_database() {
     f.screens_answer("the Mac's own work reads").await;
 }
 
-// spec: app-serving/screens/a-screen-is-answered-while-other-work-goes-on [unit]
+// spec: app-serving/screens/a-screen-is-answered-while-other-work-goes-on
 #[tokio::test]
 async fn a_screen_is_answered_while_the_mac_s_own_work_writes_to_the_database() {
     let f = Fixture::asking(&["card-1"]);
@@ -92,7 +92,7 @@ async fn a_screen_is_answered_while_the_mac_s_own_work_writes_to_the_database() 
     f.screens_answer("the Mac's own work writes").await;
 }
 
-// spec: app-serving/screens/a-screen-is-answered-while-other-work-goes-on [unit]
+// spec: app-serving/screens/a-screen-is-answered-while-other-work-goes-on
 #[tokio::test]
 async fn a_screen_is_answered_while_as_many_nodes_as_are_answered_at_a_time_read() {
     let f = Fixture::asking(&["card-1"]);
@@ -110,7 +110,7 @@ async fn a_screen_is_answered_while_as_many_nodes_as_are_answered_at_a_time_read
     f.screens_answer("the nodes read").await;
 }
 
-// spec: app-serving/screens/a-screen-shows-what-was-last-stored-when-it-was-asked-for [unit]
+// spec: app-serving/screens/a-screen-shows-what-was-last-stored-when-it-was-asked-for
 #[tokio::test]
 async fn a_card_answered_from_the_phone_is_gone_from_the_home_it_asks_for_next() {
     let f = Fixture::asking(&["card-1", "card-2"]);
@@ -123,7 +123,7 @@ async fn a_card_answered_from_the_phone_is_gone_from_the_home_it_asks_for_next()
     assert!(!lists(&after, "card-1") && lists(&after, "card-2"), "{after}");
 }
 
-// spec: app-serving/actions/an-answer-goes-before-the-changes-of-the-nodes-that-wait [unit]
+// spec: app-serving/actions/an-answer-goes-before-the-changes-of-the-nodes-that-wait
 #[tokio::test]
 async fn an_answer_is_stored_right_after_the_change_being_stored_and_before_the_nodes_that_waited() {
     let f = Fixture::asking(&["card-1"]);
@@ -156,7 +156,7 @@ async fn an_answer_is_stored_right_after_the_change_being_stored_and_before_the_
     assert_eq!(f.answered("card-1").as_deref(), Some("yes"));
 }
 
-// spec: app-serving/actions/an-answer-does-not-wait-for-a-merge-that-is-still-going-on [unit]
+// spec: app-serving/actions/an-answer-does-not-wait-for-a-merge-that-is-still-going-on
 #[tokio::test]
 async fn an_answer_is_stored_while_the_merge_pressed_before_it_waits_for_github() {
     let f = Fixture::new();
@@ -189,7 +189,7 @@ async fn an_answer_is_stored_while_the_merge_pressed_before_it_waits_for_github(
     assert_eq!(merged["body"]["outcome"], "applied", "{merged}");
 }
 
-// spec: app-serving/actions/two-actions-on-the-same-card-are-done-in-the-order-they-arrived [unit]
+// spec: app-serving/actions/two-actions-on-the-same-card-are-done-in-the-order-they-arrived
 #[tokio::test]
 async fn the_second_action_on_a_card_begins_after_the_first_ends() {
     let mut f = Fixture::asking(&["card-1", "card-2"]);
@@ -221,7 +221,7 @@ async fn the_second_action_on_a_card_begins_after_the_first_ends() {
     assert_eq!(f.answered("card-1").as_deref(), Some("yes"));
 }
 
-// spec: app-serving/actions/taking-an-action-reads-no-action-taken-before [unit]
+// spec: app-serving/actions/taking-an-action-reads-no-action-taken-before
 #[tokio::test]
 async fn taking_an_action_does_not_walk_the_requests_answered_before() {
     const BEFORE: usize = 20_000;
@@ -245,7 +245,7 @@ async fn taking_an_action_does_not_walk_the_requests_answered_before() {
     assert!((1..BEFORE).contains(&steps), "SQLite ran {steps} instructions over {BEFORE} requests answered before, most in {:?}", statements.last());
 }
 
-// spec: app-serving/actions/a-request-that-finds-no-room-is-told-the-mac-is-busy-and-is-done-once [unit]
+// spec: app-serving/actions/a-request-that-finds-no-room-is-told-the-mac-is-busy-and-is-done-once
 #[tokio::test]
 async fn an_answer_that_finds_no_room_is_told_busy_and_sent_again_is_done_once() {
     let f = Fixture::asking(&["card-1"]);
@@ -264,7 +264,7 @@ async fn an_answer_that_finds_no_room_is_told_busy_and_sent_again_is_done_once()
     }
 }
 
-// spec: app-serving/actions/status-400-is-only-for-a-request-that-is-wrong [unit]
+// spec: app-serving/actions/status-400-is-only-for-a-request-that-is-wrong
 #[tokio::test]
 async fn only_a_wrong_request_is_answered_400() {
     let f = Fixture::asking(&["card-1"]);

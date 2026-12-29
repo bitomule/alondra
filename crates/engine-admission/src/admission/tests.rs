@@ -1722,7 +1722,7 @@ fn a_task_of_a_program_being_updated_waits_and_the_other_programs_go_on() {
     assert_eq!(ask(&domain, "codex", now + IN_FLIGHT), Ok(()), "the held turn starts once nothing is updated");
 }
 
-// spec: app-serving/screens/a-screen-is-answered-while-other-work-goes-on [unit]
+// spec: app-serving/screens/a-screen-is-answered-while-other-work-goes-on
 #[test]
 fn a_screen_reads_the_gate_while_its_holder_waits_for_the_store() {
     let (_home, domain) = world();

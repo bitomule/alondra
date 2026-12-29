@@ -26,7 +26,7 @@ final class AppFeatureTests: XCTestCase {
 
     // MARK: Measurements
 
-    // spec: phone-connection/measurements/a-screen-that-opens-leaves-the-time-of-each-part [unit]
+    // spec: phone-connection/measurements/a-screen-that-opens-leaves-the-time-of-each-part
     @MainActor
     func testEveryWayToOpenAScreenStartsItsMeasurement() async {
         let opened = LockIsolated<[ScreenObservation]>([])

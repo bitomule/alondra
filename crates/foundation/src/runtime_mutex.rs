@@ -339,7 +339,7 @@ mod tests {
         assert!(user_waited().is_none(), "what is no work of the user is not measured");
     }
 
-    // spec: app-serving/actions/answers-keep-their-pace-while-nodes-write-without-a-pause [unit]
+    // spec: app-serving/actions/answers-keep-their-pace-while-nodes-write-without-a-pause
     #[test]
     fn an_answer_waits_less_than_two_seconds_while_twenty_nodes_write_without_a_pause() {
         const CHANGE_MS: u64 = 100;

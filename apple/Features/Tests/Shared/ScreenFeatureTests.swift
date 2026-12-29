@@ -33,7 +33,7 @@ final class ScreenFeatureTests: XCTestCase {
         await store.finish()
     }
 
-    // spec: phone-connection/measurements/a-screen-that-opens-leaves-the-time-of-each-part [unit]
+    // spec: phone-connection/measurements/a-screen-that-opens-leaves-the-time-of-each-part
     @MainActor
     func testAScreenIsMeasuredOnceItsFirstFrameWithContentIsDrawn() async throws {
         let opened = LockIsolated<[ScreenObservation]>([])

@@ -101,7 +101,7 @@ mod tests {
     use alondra_core::clock::{self, VirtualRuntime};
     use std::time::Duration;
 
-    // spec: app-serving/screens/the-log-says-what-a-slow-screen-waited-for [unit]
+    // spec: app-serving/screens/the-log-says-what-a-slow-screen-waited-for
     #[test]
     fn a_screen_that_waits_a_second_for_its_turn_leaves_one_line_that_says_so_and_no_text() {
         for (waited, logged) in [
