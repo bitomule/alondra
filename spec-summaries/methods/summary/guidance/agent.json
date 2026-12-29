@@ -2,6 +2,11 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "ac80f61b4b7103948290c5e278226ef5",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "53701fd0981309f0ea2f35a8ab563890",
       "verdict": "met",
       "evidence": []
