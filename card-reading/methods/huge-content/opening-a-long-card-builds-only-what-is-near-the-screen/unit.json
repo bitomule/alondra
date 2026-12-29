@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b6b4c8dd0637bb147d2e31a313bea8fe",
+      "fingerprint": "065e12d457886c1bf53d84486d2355b7",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -54,7 +54,7 @@
         {
           "role": "implementation",
           "id": "apple/Features/Sources/CardDetail/CardDetailFeature.swift",
-          "digest": "ee7b7c17af3fe4be99f12d97fc212a57"
+          "digest": "88b1ff76c23cfe9ee8600e989b7aa463"
         },
         {
           "role": "implementation",
@@ -79,7 +79,7 @@
         {
           "role": "implementation",
           "id": "apple/Testing/Fixtures/CardFixtures.swift",
-          "digest": "b556263e7eaf21c08eb55b7179e86871"
+          "digest": "c708ea6168e1ae678125996063b69859"
         },
         {
           "role": "implementation",
@@ -124,7 +124,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/Triage/Card/CardFit.swift",
-          "digest": "5f49ee523b8a6d43e81b8a7cd587b0fe"
+          "digest": "48ac74b1abc9cc3cea89730591f54c40"
         },
         {
           "role": "implementation",
@@ -134,7 +134,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/Triage/Card/CardSummary.swift",
-          "digest": "53e588a73ce3d87affe679601e92993a"
+          "digest": "eaf3107c09fa91fe8f719783786b0ea0"
         },
         {
           "role": "implementation",
@@ -169,17 +169,22 @@
         {
           "role": "implementation",
           "id": "apple/macOS/Workspace/MacCardView.swift",
-          "digest": "503926bcb1c59463b2805ad8566095e7"
+          "digest": "95b64e04a25e4a322a7b35a3e48c2588"
         },
         {
           "role": "implementation",
           "id": "apple/macOS/Workspace/MacSectionView.swift",
-          "digest": "ecfb33f5204bb12f163f6144b25b0d2e"
+          "digest": "2647115e18d4bf3351d18336d60c5cdf"
         },
         {
           "role": "implementation",
           "id": "crates/cli-tui/src/tui/tests/card_gallery.rs",
           "digest": "43f119531da3544b6c6e6575bba260c2"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/domain-model/src/plan_parts.rs",
+          "digest": "6c98eb56d6412bebbcdbb8082d12bf72"
         },
         {
           "role": "implementation",
@@ -212,6 +217,11 @@
           "digest": "5935a70391f363fa0d3332fa66cf1631"
         }
       ]
+    },
+    {
+      "fingerprint": "b6b4c8dd0637bb147d2e31a313bea8fe",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "6ad9f58088126556e860c887182654d4",

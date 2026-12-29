@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "626a786299af73d5080aaf7b5e308858",
+      "fingerprint": "757f845210fee5d1a642d5228928ff55",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/core/src/usage_pace_card.rs",
-          "digest": "d2c298fc5934d1422a09d44b2c665be2"
+          "digest": "6916f2c00db4bb30ebf159d0cbbabe70"
         },
         {
           "role": "implementation",
@@ -89,9 +89,14 @@
         {
           "role": "test",
           "id": "crates/scenarios/cases/role-change-waits-for-the-account-limit-reset/scenario.toml",
-          "digest": "481364822ce43329c5826c1b13c8537a"
+          "digest": "88d13bb85846c7b7c8e281951799d8ef"
         }
       ]
+    },
+    {
+      "fingerprint": "626a786299af73d5080aaf7b5e308858",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "c2c7467e5441450405257a266a9e44bb",
@@ -400,11 +405,6 @@
     },
     {
       "fingerprint": "b7b9e4f96ee7434adf065ebc70ed1926",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "1be9b61a61900957e9df822a90d76e8d",
       "verdict": "met",
       "evidence": []
     }

@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9982d1169652a99b7950894082a4bcb1",
+      "fingerprint": "1c0a2cc11ceef83ff1c10fc56a93a447",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/core/src/usage_pace_card.rs",
-          "digest": "d2c298fc5934d1422a09d44b2c665be2"
+          "digest": "6916f2c00db4bb30ebf159d0cbbabe70"
         },
         {
           "role": "implementation",
@@ -92,6 +92,11 @@
           "digest": "37413d3e50f219d22b216e9a697a7e6c"
         }
       ]
+    },
+    {
+      "fingerprint": "9982d1169652a99b7950894082a4bcb1",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "dd2e29d869317832e7b4fdad040e8a20",
@@ -400,11 +405,6 @@
     },
     {
       "fingerprint": "f0711989d56cdb5a28c7b67bde01c4fc",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "2184d638f04895424f170f5c1e0bbfd0",
       "verdict": "met",
       "evidence": []
     }

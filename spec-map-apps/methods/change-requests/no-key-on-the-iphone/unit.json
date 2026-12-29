@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e5cc8de9324df56c1721e47da39934e7",
+      "fingerprint": "92bb9f9048294e0c51ba758947238d19",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -199,7 +199,7 @@
         {
           "role": "implementation",
           "id": "apple/Testing/Fixtures/SpecMapMac.swift",
-          "digest": "8c958273e0cd9305b85ee7803991c92c"
+          "digest": "58747c70f5fb63a078d4c651e6a9a2b5"
         },
         {
           "role": "implementation",
@@ -284,9 +284,14 @@
         {
           "role": "test",
           "id": "crates/views/src/probata_map_tests.rs",
-          "digest": "27e37cb3c6369534901ea948113b4be4"
+          "digest": "a5e409e6e3c6f9d63837262b7d50c6b2"
         }
       ]
+    },
+    {
+      "fingerprint": "e5cc8de9324df56c1721e47da39934e7",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "027431302247c58eb34d6398bc266391",

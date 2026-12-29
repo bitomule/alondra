@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "2200bfcb769167b5dcaa22ab8b1afde2",
+      "fingerprint": "be33b2f1fc0685b2518c9eda0d01a10f",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -144,7 +144,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/CardDetail/CardDetailView.swift",
-          "digest": "84642d2727c1eade97794968fa8a734c"
+          "digest": "3479f9320ba5c86c30e1eef0fbeb80ae"
         },
         {
           "role": "implementation",
@@ -174,7 +174,7 @@
         {
           "role": "implementation",
           "id": "apple/iOS/UI/Sources/Triage/Card/CardBody.swift",
-          "digest": "ba99f31eada2bcc342fd4610ac1b2eb1"
+          "digest": "e932f5f0492eb86796fa6df7ed073945"
         },
         {
           "role": "implementation",
@@ -207,16 +207,6 @@
           "digest": "f918721846504fc8f818f767c8268f07"
         },
         {
-          "role": "implementation",
-          "id": "crates/daemon-server/src/device_expiry.rs",
-          "digest": "68da2ae43c73e7511527ff7c8dd410da"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/daemon-server/src/device_usage.rs",
-          "digest": "908f766d533af86b9f5b0bf3f600fd02"
-        },
-        {
           "role": "meaning",
           "id": "rule",
           "digest": "0403992eb026192840f99dff78cec35c"
@@ -237,6 +227,11 @@
           "digest": "b0d07bee0018d7b47441cf2b0e324e60"
         }
       ]
+    },
+    {
+      "fingerprint": "2200bfcb769167b5dcaa22ab8b1afde2",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "fa7a8064973d55580d0651eef032f75c",

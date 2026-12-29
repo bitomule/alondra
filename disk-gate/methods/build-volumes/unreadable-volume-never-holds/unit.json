@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "bea915d95476b13690b8238dc134dee2",
+      "fingerprint": "2a0cdfc5556cb65fd7ce30fb956a5d34",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/core/src/machine_incident.rs",
-          "digest": "5a8343045de1ee0e8333e252f4717715"
+          "digest": "91136e78ff9b91217c91d33e15074f97"
         },
         {
           "role": "implementation",
@@ -102,6 +102,11 @@
           "digest": "5c4abdfd85b99b0f39a3c07f47641dc2"
         }
       ]
+    },
+    {
+      "fingerprint": "bea915d95476b13690b8238dc134dee2",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "6ff8f760a21ddff7f72c541ba4562db2",
@@ -410,11 +415,6 @@
     },
     {
       "fingerprint": "331fceea8f340823c14fbf9471fefaa2",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "f5a7a5b26dbc468ef8f9ee82cd24ff05",
       "verdict": "met",
       "evidence": []
     }
