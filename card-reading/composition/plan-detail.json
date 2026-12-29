@@ -2,81 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "3b6ab1ff08a211fba9e43a61c47a37bb",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "a37fd6a286dd2c7b6da5fb3138a22e8c",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "card-reading/plan-detail/a-callout-with-no-list-or-a-second-one-stays-in-the-text-of-the-plan",
-          "digest": "092633ec6ae38afbb0ecdffd9a5b90e809f9df6efe5b140254f0cbe8a29d9afe"
-        },
-        {
-          "role": "child",
-          "id": "card-reading/plan-detail/a-change-is-asked-for-on-any-part-of-the-plan",
-          "digest": "ff190ba17875549e860233e6f666f0a2a60bb94281728b5c5854ecd4b967b0e5"
-        },
-        {
-          "role": "child",
-          "id": "card-reading/plan-detail/a-plan-in-phases-folds-only-what-follows-its-last-point",
-          "digest": "3e8fd964d0a39712a8299ae4fc426186a2418232b62c54211d9e8e0eb1786730"
-        },
-        {
-          "role": "child",
-          "id": "card-reading/plan-detail/a-plan-stored-before-reads-whole",
-          "digest": "f5c0879daa1ceefb8dda46b5d122a686ee5fe53bfa85a5932eac7c4c5c93d813"
-        },
-        {
-          "role": "child",
-          "id": "card-reading/plan-detail/a-plan-that-names-no-choice-has-no-part-for-them",
-          "digest": "7c15e4761e19acc000ba4449a31222eb91851edef7b0b01f6c95961835b2c212"
-        },
-        {
-          "role": "child",
-          "id": "card-reading/plan-detail/every-point-is-whole",
-          "digest": "ae8a51bad6ba1128f9cbf8596e79c1888a57f10e857873bf162d72a2c33d672a"
-        },
-        {
-          "role": "child",
-          "id": "card-reading/plan-detail/nothing-is-said-twice",
-          "digest": "26d7e5174e73582beb5402cde19c6d00c32e3368fecd959514da1ad429a80daa"
-        },
-        {
-          "role": "child",
-          "id": "card-reading/plan-detail/the-details-are-folded-under-their-own-headings",
-          "digest": "eec2510c2813a003f2eb11d5352d3112bb344507523113a17ab487a07b51427b"
-        },
-        {
-          "role": "child",
-          "id": "card-reading/plan-detail/the-hint-on-how-to-ask-for-a-change-stays-with-the-buttons",
-          "digest": "99fbbd1d269a4499ad6bf65280bd45dbe3b544fd0e5bea15f17414ea0b90c33f"
-        },
-        {
-          "role": "child",
-          "id": "card-reading/plan-detail/the-parts-come-in-one-order",
-          "digest": "36ba44c8000855c7fe99ed406ee528b39ee1bcaa4ae76f4dbcd3122abe9a8d2f"
-        },
-        {
-          "role": "child",
-          "id": "card-reading/plan-detail/the-plan-and-the-delivery-read-well-in-the-three-clients",
-          "digest": "3eca7085e370a1ec20e7a94df7c031ee78f22915b6102c363d94b16ab790bb29"
-        },
-        {
-          "role": "child",
-          "id": "card-reading/plan-detail/what-the-agent-chose-has-its-own-title-in-the-reader-s-language",
-          "digest": "629f7915da517733333878331854b4fbb64b7e9546eeca8f8b112a45a4240953"
-        },
-        {
-          "role": "child",
-          "id": "card-reading/plan-detail/with-specs-their-summary-opens-the-card",
-          "digest": "cf037478a6fe6fb64b645a97daec84b0651734ebd15736fd4f47338a31f3292c"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "5751bc4c4525fbb0b35c250426245065744da7c9b96a439f4c26383fc04efc93"
-        }
-      ]
+      "evidence": []
     }
   ]
 }
