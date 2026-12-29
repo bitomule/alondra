@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "6647ada41ff713409c7ea2d089ce7dd6",
+      "fingerprint": "09a649f459de95621fefcd90e48b59bd",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "code",
           "id": "crates/daemon-server/src/delivery_captures.rs",
-          "digest": "54b584b557acaade322aeca683ee385b"
+          "digest": "8d01881a84a778ceb4e9aa008c4404ca"
         },
         {
           "role": "code",
@@ -27,6 +27,11 @@
           "digest": "a8f795a9e5445f20b67b725911a73f87"
         },
         {
+          "role": "code",
+          "id": "plugin/skills/alondra/SKILL.md#Alondra > Your PR",
+          "digest": "02d21b474c2b32029e6544edb6e05a7d"
+        },
+        {
           "role": "criteria",
           "id": "rule",
           "digest": "a28596eb3ab89baa796262064406de1b"
@@ -42,6 +47,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "6647ada41ff713409c7ea2d089ce7dd6",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a1a6663417b72b2491c9ca5e191651a7",
