@@ -1,3 +1,4 @@
+// implements: direct-connection/restart
 //! The phone of a scenario on the Mac's side: the service a paired phone talks to, with its push
 //! destination registered through the same encrypted request the app sends, so a push has
 //! somewhere to go and a scenario sees the ones that leave.

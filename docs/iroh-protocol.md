@@ -3,6 +3,7 @@
 What a client (the CLI and the apps) speaks to `alondrad`'s iroh endpoint. The daemon side is `crates/daemon-server/src/iroh_endpoint.rs`.
 
 ## Finding the Mac
+<!-- implements: direct-connection/restart -->
 
 - **Endpoint ID**: the Mac's iroh public key, 64 lowercase hex characters. A client learns it
   from the pairing QR (`mac_iroh_endpoint`, phones only), from `GET /direct/hello`

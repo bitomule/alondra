@@ -37,6 +37,7 @@ impl JournalFiles for Counted {
     }
 }
 
+// spec: app-serving/screens/a-screen-is-answered-while-other-work-goes-on
 #[test]
 fn the_runtime_opens_its_writer_and_its_two_readers_through_the_journal_it_is_given() {
     let home = crate::test_support::Directory::new();
