@@ -1,3 +1,4 @@
+// implements: antigravity-nodes
 //! A node on Antigravity, with every Antigravity host played by the Antigravity host model: launch,
 //! the key of an API key account, interrupt, stop, adoption by a new daemon, a host replaced after
 //! it ended, and a key removed while the node runs.
