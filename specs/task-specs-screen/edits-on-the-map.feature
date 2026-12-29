@@ -119,7 +119,15 @@ Feature: The specs of a Probata project are edited, previewed and applied from t
     Given an edit in which "Refund in full" has no "Then" and a decision is cited that does not exist
     When the preview of the edit is built
     Then it holds one line per error with its file, its line and what Probata says, each opening the editor there
+    And what Probata says of the first ends in "needs a `then`" in English and in «le falta un `then`» in Spanish, the same sentence the editor shows
+    And in Spanish an error Alondra has no Spanish for reads «Probata señala un error en esta línea», with its code
     And its button to apply is disabled with "Correct the 2 errors first" in English and «Corrige antes los 2 errores» in Spanish
+
+  @id:apply-refused-with-errors @unit
+  Scenario: Applying an edit with errors is refused in the user's language
+    Given an edit in which "Refund in full" has no "Then", and the terminal in Spanish
+    When Alondra refuses to apply it because Probata cannot read it
+    Then the terminal shows in Spanish that the edit cannot be applied, with "specs/billing/refunds.feature", the line of the error and «le falta un `then`»
 
   @id:apply-asks-what-happens @unit
   Scenario Outline: Applying says first what it does

@@ -10,8 +10,10 @@ Feature: The terminal edits the spec files of a Probata project
   Probata completes and explains ".feature" files. The ".toml" files and the decisions get colours
   and problems. Diagrams and mockups are not edited here: a change to them is asked of the agent.
 
-  Probata writes its problems, its explanations and what each completion is only in English. The
-  terminal shows them as Probata wrote them in every language, and puts its own texts in the user's.
+  Probata writes its problems, its explanations and what each completion is only in English. Alondra
+  puts them in the user's language, so everything on screen is in it. Two things stay as they are in
+  every language: what the author of the specs wrote, such as titles, steps, names and ids, and the
+  words of the language of the specs, such as "Rests on:", "then" and "@unit".
 
   Background:
     Given a Probata project whose methods are "unit" and "look", with "specs/billing/refunds.feature" and the decision "hold-payments" of "billing"
@@ -109,17 +111,39 @@ Feature: The terminal edits the spec files of a Probata project
     Then the line under the text says what Probata says of it: that it is a decision, its title and its status
 
   @id:words-of-probata @unit
-  Scenario Outline: What Probata says is shown as Probata wrote it
-    Given the terminal in Spanish
+  Scenario Outline: What Probata says is shown in the user's language
+    Given the terminal in <language>
     When <moment>
-    Then <words> on screen is the text Probata gives, in English and unchanged
-    And the header, the notices and the row of keys are in Spanish
+    Then the screen shows <words>
+    And the header, the notices and the row of keys are in <language>
 
     Examples:
-      | moment                                                    | words                          |
-      | the list of completions is open after "@" over a scenario | what each completion is        |
-      | the cursor is on a scenario whose "Then" was deleted      | the message of the problem     |
-      | the cursor is on "@decision:hold-payments"                | the explanation under the text |
+      | language | moment                                                                 | words                                                                                       |
+      | Spanish  | the list of completions is open after "@" over a scenario              | «método de verificación» beside "unit", and «palabra clave» beside "decision:"              |
+      | English  | the list of completions is open after "@" over a scenario              | "verification method" beside "unit", and "keyword" beside "decision:"                       |
+      | Spanish  | the cursor is on the scenario "partial-refunds/part", without a "Then" | «a la regla `partial-refunds/part` le falta un `then`»                                      |
+      | English  | the cursor is on the scenario "partial-refunds/part", without a "Then" | "rule `partial-refunds/part` needs a `then`"                                                |
+      | Spanish  | the cursor is on "@decision:hold-payments"                             | that it is a «Decisión», "billing/hold-payments", «aceptada» and its title as it is written |
+      | English  | the cursor is on "@decision:hold-payments"                             | what Probata gives: "ADR", "billing/hold-payments", "accepted" and its title                |
+
+  @id:every-sentence-of-probata @unit
+  Scenario: Every sentence of the Probata the terminal links has its Spanish
+    Given an example of each sentence with which that version of Probata reports a problem, says what a completion is or explains a name
+    When each is put in Spanish
+    Then each gives a Spanish sentence of its own, with the names, the ids and the words of the language of the specs that the English one holds
+    And in a problem that carries the English error of the reader of ".feature" files, of ".toml" files or of the disk, the Spanish one says that the file cannot be read there, without that error
+
+  @id:sentence-without-spanish @unit
+  Scenario Outline: A sentence without its Spanish is never shown in English
+    Given the terminal in Spanish and <sentence> that Alondra has no Spanish for
+    When the editor shows it
+    Then the user sees <shown>
+
+    Examples:
+      | sentence                                     | shown                                                                                       |
+      | a problem of Probata with the code "P113"    | its line marked and «Probata señala un error en esta línea (P113)» under the text           |
+      | what Probata says a completion is            | the completion in the list with its name alone, and it can be chosen as any other           |
+      | an explanation of the name under the cursor  | «Probata no tiene una explicación en español de este nombre», and Ctrl+G goes to where it is |
 
   @id:definition @unit
   Scenario: Going to a definition and back
@@ -213,7 +237,7 @@ Feature: The terminal edits the spec files of a Probata project
   Scenario: The editor and the preview read well in the real terminal
     Evidence: docs/captures/tui-spec-editor/*.png
     Criteria: each capture shows the real terminal with an invented project, with no text cut or overlapped
-    Criteria: every text of Alondra is in the language of the capture; what Probata says and the text of the spec files are shown as they were written, in English also in the Spanish captures
+    Criteria: every text is in the language of the capture, what Probata says included; only the text of the spec files, with the names, the ids and the words of their language, is shown as it was written
     Criteria: the file, the state of the edit, the problems and the keys that matter now can be found at a glance
     Criteria: a problem and a change are told by a mark or a word, never only by a colour
     Given the terminal against the sandbox daemon, in English and in Spanish, in light and in dark, at 160 and at 80 columns
