@@ -381,6 +381,8 @@ class SdkWorldTests(Fixture):
             u.delivered_node(world, 't-delivered', 'Write the weekly notes', '0.3.104', ())
         [delivery] = [call for line in spoken['calls'].splitlines() if (call := json.loads(line)['params'])['name'] == 'present_result']
         self.assertEqual(delivery['arguments']['language'], u.LANGUAGE)
+        self.assertEqual(delivery['arguments']['summary']['language'], u.LANGUAGE)
+        self.assertTrue(delivery['arguments']['summary']['blocks'], 'a daemon refuses a final result without its summary')
 
     def test_the_daemon_of_a_case_starts_nodes_whatever_the_macs_load(self):
         world = u.SdkWorld(self.rehearsal, self.work / 'case', None)
