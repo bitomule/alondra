@@ -265,7 +265,11 @@ fn the_preview_of_an_edit_with_errors_lists_them() {
             .filter_map(|item| match item { Item::Row(row) => Some(row), _ => None }).collect();
         assert_eq!(rows.iter().map(|row| row.title.clone()).collect::<Vec<_>>(), [format!("{REFUNDS}:12"), format!("{REFUNDS}:4")]);
         assert_eq!(rows.iter().filter_map(|row| row.subtitle.as_deref()).collect::<Vec<_>>(), said);
-        assert!(rows.iter().all(|row| matches!(row.link, Some(Link::Local { local: LocalLink::SpecEditor { .. } }))));
+        let opened: Vec<_> = rows.iter().map(|row| match &row.link {
+            Some(Link::Local { local: LocalLink::SpecEditor { task, path, line } }) => (task.as_str(), path.as_str(), *line),
+            other => panic!("{} opens {other:?}", row.title),
+        }).collect();
+        assert_eq!(opened, [("t-1", REFUNDS, 12), ("t-1", REFUNDS, 4)]);
     }
 }
 
