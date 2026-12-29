@@ -132,7 +132,7 @@ fn veto_refusals() -> Vec<(String, String)> {
         .collect()
 }
 
-// spec: node-calls/agent-texts/what-an-agent-reads-from-alondra-names-tools-and-no-command-of-alondra [unit]
+// spec: node-calls/agent-texts/what-an-agent-reads-from-alondra-names-tools-and-no-command-of-alondra
 #[test]
 fn what_an_agent_reads_names_tools_and_no_command_of_alondra() {
     let programs = Programs::of(&alondra_cli::args::Cli::command());

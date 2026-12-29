@@ -34,7 +34,7 @@ fn read(name: &str) -> String {
     std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
 }
 
-// spec: spec-cli/boundary/depends-only-on-the-spec-engine [unit]
+// spec: spec-cli/boundary/depends-only-on-the-spec-engine
 #[test]
 fn the_spec_engine_is_the_only_crate_of_the_workspace_it_uses() {
     assert_eq!(manifest_dependencies(&read("Cargo.toml")), ["alondra-spec-engine"]);

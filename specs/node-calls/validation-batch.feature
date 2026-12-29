@@ -9,14 +9,14 @@ Feature: Several validation results in one call
   writes each judgment into the project's ledger, in a Probata project too, and its answer names
   every judgment it could not write and why.
 
-  @id:batch-records-every-item @unit
+  @id:batch-records-every-item @bazel
   Scenario: A list of three results is recorded in one call
     Given round 1 of a task's validation is open on commit "c1"
     When the validator records in one call "billing/unit" (suite) met, "billing.partial/part" (adequate) met with its reasoning and nearest wrong, and "billing.partial/screen" (judged) unmet with its reasoning
     Then the call is answered with "3 validations recorded"
     And the round holds exactly those three records, each with its own verdict
 
-  @id:one-wrong-item-refuses-the-batch @unit
+  @id:one-wrong-item-refuses-the-batch @bazel
   Scenario: One wrong item refuses the whole list and names every wrong item
     Given round 1 of a task's validation is open on commit "c1"
     When the validator records in one call "billing/unit" (suite) met, "billing.partial/part" (adequate) met without a nearest wrong, and "billing.nothing/here" (judged) met with its reasoning
@@ -24,14 +24,14 @@ Feature: Several validation results in one call
     And the refusal names item 2 "billing.partial/part" with field "nearest_wrong" and item 3 "billing.nothing/here" with code "unknown_subject"
     And the round holds no record of "billing/unit", "billing.partial/part" or "billing.nothing/here"
 
-  @id:one-reading-per-batch @unit
+  @id:one-reading-per-batch @bazel
   Scenario: The commit is read once for the whole list
     Given round 1 of a task's validation is open on commit "c1" with 20 scenarios listed
     When the validator records the 20 of them in one call
     Then git read the files of "c1" once
     And the round holds 20 records
 
-  @id:list-limits @unit
+  @id:list-limits @bazel
   Scenario Outline: A list outside its limits is refused whole
     Given round 1 of a task's validation is open on commit "c1"
     When the validator records a list of <items>
@@ -44,14 +44,14 @@ Feature: Several validation results in one call
       | 101 results                                        | results holds 1 to 100 items                   |
       | 2 results for "billing/unit" (suite)               | item 2 repeats item 1: billing/unit (suite)    |
 
-  @id:single-form-still-records @unit
+  @id:single-form-still-records @bazel
   Scenario: A single record with its fields at the top level is recorded as before
     Given round 1 of a task's validation is open on commit "c1"
     When the validator records "billing/unit" (suite) as met without a list
     Then the call is answered as a single record is today
     And the round holds one record of "billing/unit" (suite), met
 
-  @id:cut-batch-is-recorded-once @unit
+  @id:cut-batch-is-recorded-once @bazel
   Scenario: A list whose call was cut is recorded once
     Given round 1 of a task's validation is open on commit "c1", which git reads slower than the 20 seconds Alondra answers within
     And the validator recorded a list of 3 results and was answered "validation_pending"
@@ -60,7 +60,7 @@ Feature: Several validation results in one call
     Then the second send is answered with "3 validations recorded"
     And the round holds exactly one record of each of the three
 
-  @id:guide-records-together @review
+  @id:guide-records-together @agent
   Scenario: The validator's guide tells it to record a spec's or suite's results together
     Criteria: they tell it to judge every scenario of a spec or suite first and record their results in one call of record_validation with `results`
     Criteria: they tell it that record_validation writes the ledger entry of each judgment and composition into its checkout, also in a Probata project, and that it writes none itself
@@ -71,21 +71,21 @@ Feature: Several validation results in one call
     And they tell it that record_validation writes the ledger entry of each judgment and composition into its checkout, also in a Probata project, and that it writes none itself
     And no line of the spec-validation skill still tells it to record each result in a call of its own
 
-  @id:judgments-are-written-to-the-ledger @unit
+  @id:judgments-are-written-to-the-ledger @bazel
   Scenario: The ledger entry of each judgment is written by the same call
     Given round 1 of a task's validation is open on commit "c1"
     When the validator records in one call "billing/unit" (suite) met, "billing.partial/part" (adequate) met, and "billing.partial/screen" (judged) unmet
     Then Alondra records the three results
     And the validator's checkout holds the ledger entries of "billing.partial/part" and "billing.partial/screen" and none for "billing/unit", whose entry comes from running it
 
-  @id:probata-judgments-are-written-to-the-ledger @unit
+  @id:probata-judgments-are-written-to-the-ledger @bazel
   Scenario: In a Probata project the same call writes its judgments and compositions
     Given a Probata project where the judgment "billing/refund-what-is-left [review]" and the composition of "billing/refunds" are the only checks left
     When the validator records in one call "billing/refund-what-is-left [review]" (judged) met with its reasoning and "billing/refunds" (composition) met with its reasoning and nearest wrong
     Then "refs/probata/ledger" holds verdict "met" for both, each with its reasoning, and the composition with its nearest wrong
     And "alondra spec validate --json" then ends with 0 with "status" "clean" and no items
 
-  @id:the-answer-names-what-was-not-written @unit
+  @id:the-answer-names-what-was-not-written @bazel
   Scenario Outline: The answer names every judgment that was not written and why
     Given round 1 of a task's validation is open on commit "c1" of a Probata project
     When the validator records in one call "billing/refund-what-is-left [review]" (judged) met with its reasoning and <other>
@@ -98,7 +98,7 @@ Feature: Several validation results in one call
       | "billing/refunds" (composition) met with its reasoning and no nearest wrong  | billing/refunds | what Probata says is missing         |
       | "billing/refunds" (composition) met with no reasoning                        | billing/refunds | that a judgment needs its reasoning  |
 
-  @id:an-incomplete-judgment-is-named @unit
+  @id:an-incomplete-judgment-is-named @bazel
   Scenario: A judgment that could not run has no ledger entry and the answer says so
     Given round 1 of a task's validation is open on commit "c1"
     When the validator records "billing.partial/screen" (judged) as "incomplete" with why

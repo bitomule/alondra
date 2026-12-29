@@ -997,7 +997,7 @@ extension RoutedSessionTests {
             pause: { _ in await f.mac.runClock(aheadBy: clock.advance(600_000)) })
     }
 
-    // spec: app-resend/delivery/sealed-again [unit]
+    // spec: app-resend/delivery/sealed-again
     @Test func aReadResentAfterSuspensionIsSealedAgainBeforeItLeaves() async throws {
         let f = try await Fixture()
         await f.mac.failRequests(1)
@@ -1008,7 +1008,7 @@ extension RoutedSessionTests {
         #expect(await f.mac.lateRefusals == 0, "no expired envelope ever reached the Mac")
     }
 
-    // spec: app-resend/delivery/maybe-arrived [unit]
+    // spec: app-resend/delivery/maybe-arrived
     @Test func aMutationThatMayHaveArrivedIsNeverSentExpiredNorUnderNewBytes() async throws {
         let f = try await Fixture()
         await f.mac.failRequests(1)
@@ -1017,7 +1017,7 @@ extension RoutedSessionTests {
         #expect(await f.mac.lateRefusals == 0)
     }
 
-    // spec: app-resend/delivery/sealed-again [unit]
+    // spec: app-resend/delivery/sealed-again
     @Test func aMutationNoSendCouldHaveDeliveredIsSealedAgainAndRunsOnce() async throws {
         let f = try await Fixture(saved: [lan, tailnetIP])
         await f.mac.answer(on: lan.host, with: 503)

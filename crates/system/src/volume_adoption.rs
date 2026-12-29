@@ -95,7 +95,7 @@ mod tests {
         }
     }
 
-    // spec: worktree-volume/placement/volume-is-used-without-a-setting [unit]
+    // spec: worktree-volume/placement/volume-is-used-without-a-setting
     #[test]
     fn without_a_configured_folder_the_existing_volume_becomes_the_place_for_new_worktrees() {
         let fixture = crate::test_support::Directory::new();
@@ -112,7 +112,7 @@ mod tests {
         assert_eq!(*again.ran.borrow(), 0, "a configured folder is used without asking the system");
     }
 
-    // spec: worktree-volume/placement/no-volume-keeps-the-repository [unit]
+    // spec: worktree-volume/placement/no-volume-keeps-the-repository
     #[test]
     fn a_mac_without_the_volume_gets_no_folder_and_keeps_its_options_untouched() {
         let fixture = crate::test_support::Directory::new();

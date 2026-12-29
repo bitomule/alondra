@@ -1672,7 +1672,7 @@ fn a_task_whose_admitted_resume_has_not_asked_for_its_turn_yet_does_not_wait_for
     assert!(resume_awaiting_its_turn(&inner, &state, &task, now).is_none(), "once its turn took the slot, that turn is what counts");
 }
 
-// spec: program-updates/installing/held-turn-says-why [unit]
+// spec: program-updates/installing/held-turn-says-why
 #[test]
 fn a_task_of_a_program_being_updated_waits_and_the_other_programs_go_on() {
     use alondra_core::accounts::{AccountKey, Provider};

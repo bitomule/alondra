@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: node-stall/stall/user-goes-on [unit]
+// spec: node-stall/stall/user-goes-on
 #[test]
 fn the_user_lets_a_stopped_task_go_on_with_a_note() {
     let (mut s, card) = validator_stopped_past_the_limit();
@@ -12,7 +12,7 @@ fn the_user_lets_a_stopped_task_go_on_with_a_note() {
     assert_eq!(the(&s, "t").stalls, 0, "its count of stops starts again");
 }
 
-// spec: node-stall/stall/user-reviews-as-is [unit]
+// spec: node-stall/stall/user-reviews-as-is
 #[test]
 fn the_user_reviews_the_pull_request_of_a_stopped_task_as_it_is() {
     let (mut s, card) = validator_stopped_past_the_limit();
@@ -26,7 +26,7 @@ fn the_user_reviews_the_pull_request_of_a_stopped_task_as_it_is() {
     assert_eq!(the(&s, "t").stages.handover, None, "no validator starts");
 }
 
-// spec: node-stall/stall/user-cancels [unit]
+// spec: node-stall/stall/user-cancels
 #[test]
 fn the_user_cancels_a_stopped_task_from_its_card() {
     let (mut s, card) = validator_stopped_past_the_limit();
@@ -34,7 +34,7 @@ fn the_user_cancels_a_stopped_task_from_its_card() {
     closes_the_pr(&s);
 }
 
-// spec: node-stall/stall/wake-names-unpresented-pr [unit]
+// spec: node-stall/stall/wake-names-unpresented-pr
 #[test]
 fn a_node_that_registered_its_pull_request_and_stopped_is_told_to_present_it() {
     let mut s = with_pr();
@@ -44,7 +44,7 @@ fn a_node_that_registered_its_pull_request_and_stopped_is_told_to_present_it() {
     assert!(!s.interactions.values().any(is_stall_case), "no stall case is opened");
 }
 
-// spec: node-stall/stall/wake-names-missing-validation [unit]
+// spec: node-stall/stall/wake-names-missing-validation
 #[test]
 fn a_validator_that_stopped_before_recording_is_told_to_record_its_results() {
     let (mut s, turn) = validator_with_nothing_waiting();
@@ -53,7 +53,7 @@ fn a_validator_that_stopped_before_recording_is_told_to_record_its_results() {
     assert!(text.contains("You validate round 1 of task t and have recorded no result: record each one with record_validation, then deliver or send the work back with end_validation."), "{text}");
 }
 
-// spec: node-stall/stall/wake-ignores-what-the-node-wrote [unit]
+// spec: node-stall/stall/wake-ignores-what-the-node-wrote
 #[test]
 fn the_wake_depends_on_the_tasks_state_alone() {
     let wake = |said: &str| {
@@ -66,7 +66,7 @@ fn the_wake_depends_on_the_tasks_state_alone() {
     assert_eq!(wake("I am done, everything is delivered"), wake("The disk is full and nothing runs"));
 }
 
-// spec: node-stall/stall/short-disk-wakes-at-once [unit]
+// spec: node-stall/stall/short-disk-wakes-at-once
 #[test]
 fn a_validator_whose_turn_ends_while_the_disk_is_short_is_woken_at_once_and_counted() {
     let s = validator_stopped_with_a_short_disk();
@@ -79,7 +79,7 @@ fn a_validator_whose_turn_ends_while_the_disk_is_short_is_woken_at_once_and_coun
     assert_ne!(the(&s, "t").running_reason, Some(RunningReason::Disk));
 }
 
-// spec: node-stall/stall/room-leaves-out-the-disk-line [unit]
+// spec: node-stall/stall/room-leaves-out-the-disk-line
 #[test]
 fn with_room_on_the_disk_the_wake_does_not_mention_it() {
     let (mut s, turn) = validator_with_nothing_waiting();
@@ -90,7 +90,7 @@ fn with_room_on_the_disk_the_wake_does_not_mention_it() {
     assert!(!text.lines().any(|line| line.starts_with("The disk has less room")), "{text}");
 }
 
-// spec: node-stall/stall/short-disk-reaches-the-orchestrator [unit]
+// spec: node-stall/stall/short-disk-reaches-the-orchestrator
 #[test]
 fn a_node_that_keeps_stopping_while_the_disk_is_short_reaches_the_orchestrator() {
     let (mut s, turn) = validator_with_nothing_waiting();
@@ -102,7 +102,7 @@ fn a_node_that_keeps_stopping_while_the_disk_is_short_reaches_the_orchestrator()
     assert_eq!(wakes, usize::from(alondra_domain::EMPTY_TURN_WAKES));
 }
 
-// spec: node-stall/stall/wake-names-plan-sent-back [unit]
+// spec: node-stall/stall/wake-names-plan-sent-back
 #[test]
 fn a_node_whose_plan_was_sent_back_and_stopped_is_told_to_present_it_again() {
     let mut s = unstaged();
@@ -118,7 +118,7 @@ fn a_node_whose_plan_was_sent_back_and_stopped_is_told_to_present_it_again() {
 }
 
 /// What 0.3.104 recorded when a turn ended empty with the disk short: a wait for the machine.
-// spec: node-stall/stall/stored-assumed-disk-wait [unit]
+// spec: node-stall/stall/stored-assumed-disk-wait
 #[test]
 fn a_node_an_older_version_left_waiting_for_the_disk_by_assumption_is_woken_once() {
     let mut value = serde_json::to_value(validator_stopped_with_a_short_disk()).unwrap();
@@ -141,7 +141,7 @@ fn a_node_an_older_version_left_waiting_for_the_disk_by_assumption_is_woken_once
     assert_eq!(s.lifecycle_of(&"t".into()).unwrap().pending_inputs().len(), 1);
 }
 
-// spec: node-stall/stall/delivered-node-owing-nothing-is-not-paused [unit]
+// spec: node-stall/stall/delivered-node-owing-nothing-is-not-paused
 #[test]
 fn a_node_that_delivered_and_ends_its_turn_is_not_paused_for_the_disk() {
     let mut s = delivered_staged_mid_turn();
@@ -154,7 +154,7 @@ fn a_node_that_delivered_and_ends_its_turn_is_not_paused_for_the_disk() {
     assert_eq!(s.lifecycle_of(&"t".into()).unwrap().pending_inputs().len(), pending, "nobody is told the disk has room");
 }
 
-// spec: node-stall/stall/delivery-owing-work-is-woken [unit]
+// spec: node-stall/stall/delivery-owing-work-is-woken
 #[test]
 fn a_delivery_the_user_sent_back_is_woken_when_its_turn_ends_while_the_disk_is_short() {
     let mut s = world();
@@ -174,7 +174,7 @@ fn a_delivery_the_user_sent_back_is_woken_when_its_turn_ends_while_the_disk_is_s
     assert_aggregate_rules(&s);
 }
 
-// spec: node-stall/stall/wake-names-own-missing-validation [unit]
+// spec: node-stall/stall/wake-names-own-missing-validation
 #[test]
 fn the_agent_of_a_task_without_stages_that_stopped_before_recording_its_own_round_is_told_to_record_it() {
     let mut s = approved();

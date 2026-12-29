@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: merge-queue/queue/component-of-a-changed-file [unit]
+// spec: merge-queue/queue/component-of-a-changed-file
 #[test]
 fn the_component_of_a_changed_file_comes_from_what_the_project_says_of_it() {
     let project = Project::new();
@@ -13,7 +13,7 @@ fn the_component_of_a_changed_file_comes_from_what_the_project_says_of_it() {
         write(&project.root, path, &text);
     }
     let base = commit(&project.root, "Three components");
-    let label_test = format!("// {}shipping/label-carries-the-address [unit]\nfn label() {{}}\n", "spec: ");
+    let label_test = format!("// {}shipping/label-carries-the-address\nfn label() {{}}\n", "spec: ");
     let cases: [(&str, Option<String>, &[&str], bool); 8] = [
         ("src/tax.rs", Some(code("billing/refund-what-is-left")), &["billing"], false),
         ("tests/label_test.rs", Some(label_test), &["shipping"], false),

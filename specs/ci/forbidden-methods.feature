@@ -1,5 +1,5 @@
 @spec:ci.forbidden-methods
-@decision:clippy-runs-in-the-build
+@decision:clippy-runs-in-the-build @bazel
 Feature: A forbidden method fails the Bazel build
   "clippy.toml" lists the methods this repository forbids. Clippy, the Rust lint tool, is part of
   every "bazel build" and "bazel test" through the aspect of rules_rust, so what uses a forbidden
@@ -9,33 +9,33 @@ Feature: A forbidden method fails the Bazel build
   not require the rest of clippy nor a build without rustc warnings; "--config=clippy" reports those
   and nothing requires it.
 
-  @id:a-build-runs-clippy @unit
+  @id:a-build-runs-clippy
   Scenario: An ordinary build runs clippy
     Given the repository's ".bazelrc"
     When the lines of "build" without a configuration are read
     Then they add "--aspects=@rules_rust//rust:defs.bzl%rust_clippy_aspect"
     And they add "--output_groups=+clippy_checks"
 
-  @id:a-test-runs-clippy @unit
+  @id:a-test-runs-clippy
   Scenario: A test run keeps clippy
     Given the repository's ".bazelrc"
     When the lines of "test", with and without a configuration, are read
     Then none changes clippy's aspect, its flags or the output groups
 
-  @id:only-the-forbidden-methods-are-required @unit
+  @id:only-the-forbidden-methods-are-required
   Scenario: The required lint is the forbidden methods alone
     Given the repository's ".bazelrc"
     When the lines of "build" without a configuration are read
     Then clippy runs with "-Aclippy::all,-Dclippy::disallowed_methods" and the list of "clippy.toml"
 
-  @id:clippy-results-are-cached @unit
+  @id:clippy-results-are-cached
   Scenario: What clippy already looked at may come from a cache
     Given the repository's ".bazelrc"
     When the settings of clippy's actions are read
     Then "--modify_execution_info" removes "no-cache" from the actions "^Clippy$"
     And no line of "build" without a configuration gives clippy incremental state
 
-  @id:the-full-lint-stays-informative @unit
+  @id:the-full-lint-stays-informative
   Scenario: The full lint reports every warning and is required nowhere
     Given the repository's ".bazelrc"
     When "--config=clippy" is read

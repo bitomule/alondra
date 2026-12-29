@@ -583,7 +583,7 @@ fn a_claude_node_refuses_a_transcript_of_another_provider() {
     }
 }
 
-// spec: outside-world/isolation/a-leak-fails-the-scenario [unit]
+// spec: outside-world/isolation/a-leak-fails-the-scenario
 #[test]
 fn a_program_the_daemon_runs_is_a_leak() {
     let result = run_with(&scenario(SMALL), None, |_| {
@@ -595,7 +595,7 @@ fn a_program_the_daemon_runs_is_a_leak() {
     }
 }
 
-// spec: outside-world/isolation/a-leak-fails-the-scenario [unit]
+// spec: outside-world/isolation/a-leak-fails-the-scenario
 #[test]
 fn a_host_the_daemon_looks_up_is_a_leak() {
     let result = run_with(&scenario(SMALL), None, |_| {
@@ -609,7 +609,7 @@ fn a_host_the_daemon_looks_up_is_a_leak() {
 }
 
 /// `TEST_TMPDIR` is the test's too, but outside the folder a scenario's world lives in.
-// spec: outside-world/isolation/git-only-on-its-own-repositories [unit]
+// spec: outside-world/isolation/git-only-on-its-own-repositories
 #[test]
 fn git_on_a_repository_the_scenario_did_not_make_is_a_leak() {
     let outside = tempfile::tempdir_in(std::env::var_os("TEST_TMPDIR").unwrap()).unwrap();
@@ -632,7 +632,7 @@ fn git_on_a_repository_the_scenario_did_not_make_is_a_leak() {
     .expect("a folder of no repository is no leak");
 }
 
-// spec: outside-world/isolation/hosts-end-with-the-scenario [unit]
+// spec: outside-world/isolation/hosts-end-with-the-scenario
 #[test]
 fn the_hosts_of_a_scenario_that_ends_well_end_with_it() {
     let working = format!("{SMALL}\n[[step]]\ndo = \"node\"\ntask = \"t1\"\n\n[[step]]\ndo = \"rest\"\nmax = \"5m\"\n");
@@ -647,7 +647,7 @@ fn the_hosts_of_a_scenario_that_ends_well_end_with_it() {
 
 /// The run fails right after a restart, while the host the first daemon started was left running for
 /// the next one to adopt.
-// spec: outside-world/isolation/hosts-end-with-the-scenario [unit]
+// spec: outside-world/isolation/hosts-end-with-the-scenario
 #[test]
 fn the_hosts_of_a_scenario_that_fails_end_with_it() {
     let failing = format!("{SMALL}\n[[step]]\ndo = \"node\"\ntask = \"t1\"\n\n[[step]]\ndo = \"rest\"\nmax = \"5m\"\n\n[[step]]\ndo = \"restart\"\n\n[[step]]\ndo = \"checkpoint\"\nname = \"failing\"\nscreens = [\"home\"]\n\n[[step.expect]]\ncheck = \"task_state\"\ntask = \"t1\"\nstate = \"done\"\n");
@@ -662,7 +662,7 @@ fn the_hosts_of_a_scenario_that_fails_end_with_it() {
 }
 
 /// A panic skips the teardown of the run: only what the run wrote down ends the host it started.
-// spec: outside-world/isolation/hosts-end-with-the-scenario [unit]
+// spec: outside-world/isolation/hosts-end-with-the-scenario
 #[test]
 fn the_hosts_of_a_scenario_that_panics_end_with_it() {
     let folder = test_support::Directory::for_unix_socket();

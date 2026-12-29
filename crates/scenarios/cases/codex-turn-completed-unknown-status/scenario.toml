@@ -1,4 +1,4 @@
-# spec: node-contradiction/contradiction/codex-unknown-status [unit]
+# spec: node-contradiction/contradiction/codex-unknown-status
 name = "a codex turn that completes with a status Alondra cannot read is closed and the node woken, with no card"
 max_virtual = "30m"
 

@@ -31,7 +31,7 @@ fn at(lines: &[String], line: &str) -> usize {
     lines.iter().position(|said| said == line).unwrap_or_else(|| panic!("no line «{line}» in {lines:#?}"))
 }
 
-// spec: tui-help-gauges/bars/name-bar-and-reading [unit]
+// spec: tui-help-gauges/bars/name-bar-and-reading
 #[test]
 fn each_bar_of_the_mac_has_its_name_its_bar_and_its_reading() {
     let app = with_gauges(mac(), crate::i18n::Lang::En);
@@ -51,7 +51,7 @@ fn each_bar_of_the_mac_has_its_name_its_bar_and_its_reading() {
     }
 }
 
-// spec: tui-help-gauges/bars/says-when-the-header-shows-them [unit]
+// spec: tui-help-gauges/bars/says-when-the-header-shows-them
 #[test]
 fn the_section_says_the_header_needs_a_wide_terminal() {
     let cases = [
@@ -63,7 +63,7 @@ fn the_section_says_the_header_needs_a_wide_terminal() {
     }
 }
 
-// spec: tui-help-gauges/bars/follows-the-status [unit]
+// spec: tui-help-gauges/bars/follows-the-status
 #[test]
 fn the_help_reads_what_the_status_reads_now() {
     let mut app = with_gauges(mac(), crate::i18n::Lang::En);
@@ -77,7 +77,7 @@ fn the_help_reads_what_the_status_reads_now() {
     assert!(screen.contains("▰▰▰▰ 90%"), "{screen}");
 }
 
-// spec: tui-help-gauges/bars/no-readings [unit]
+// spec: tui-help-gauges/bars/no-readings
 #[test]
 fn with_no_bar_of_the_mac_there_is_no_section_for_them() {
     let lines = help(&with_gauges(vec![], crate::i18n::Lang::En));

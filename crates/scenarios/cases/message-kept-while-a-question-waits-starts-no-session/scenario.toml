@@ -1,4 +1,4 @@
-# spec: session-recovery/bounded-recovery/kept-message-is-no-silence [unit]
+# spec: session-recovery/bounded-recovery/kept-message-is-no-silence
 name = "a message for a task that waits for the user's answer is kept for an hour with one host and one session, and reaches it with the answer"
 max_virtual = "3h"
 

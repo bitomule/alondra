@@ -92,7 +92,7 @@ mod tests {
         }
     }
 
-    // spec: mcp-sign-in/codex-listener/return-with-callback-id [unit]
+    // spec: mcp-sign-in/codex-listener/return-with-callback-id
     #[test]
     fn a_return_to_codex_s_callback_with_its_id_keeps_that_path() {
         assert_eq!(

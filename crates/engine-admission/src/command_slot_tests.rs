@@ -118,7 +118,7 @@ pub(super) fn running_reason(domain: &DomainRuntime, id: &str) -> Option<Running
     domain.state().unwrap().tasks[&TaskId::from(id)].running_reason
 }
 
-// spec: command-runs/slot/command-holds-the-slot [unit]
+// spec: command-runs/slot/command-holds-the-slot
 #[test]
 fn a_task_whose_node_ended_its_turn_on_a_command_keeps_its_slot() {
     let (_home, domain) = world();
@@ -164,7 +164,7 @@ fn with_four_slots_and_nine_open_tasks_the_header_counts_four_working() {
         "the header counts the 4 tasks that use a slot as working, t-8 too while its command runs: {activity:?}");
 }
 
-// spec: command-runs/slot/several-commands-one-slot [unit]
+// spec: command-runs/slot/several-commands-one-slot
 #[test]
 fn a_task_with_a_turn_and_four_commands_running_takes_one_slot() {
     let (_home, domain) = world();
@@ -180,7 +180,7 @@ fn a_task_with_a_turn_and_four_commands_running_takes_one_slot() {
     assert_eq!(header(&domain), 1);
 }
 
-// spec: command-runs/slot/paused-node-command-holds-the-slot [unit]
+// spec: command-runs/slot/paused-node-command-holds-the-slot
 #[test]
 fn a_command_that_runs_while_its_node_is_paused_holds_the_slot_until_it_ends() {
     let (_home, domain) = world();
@@ -199,7 +199,7 @@ fn a_command_that_runs_while_its_node_is_paused_holds_the_slot_until_it_ends() {
     assert_eq!(working(&domain), 0, "once its command ends, a paused node holds no slot");
 }
 
-// spec: command-runs/slot/stored-running-command-counts [unit]
+// spec: command-runs/slot/stored-running-command-counts
 #[test]
 fn a_command_recorded_as_running_by_version_0_3_99_counts_once_read() {
     let stored = r#"{"id":"call-1","commands":[{"arguments":["bazelisk","build","//crates/core"],"time_limit_minutes":120,"started":{"boot":"boot-1","at_ms":5}}]}"#;
@@ -219,7 +219,7 @@ fn a_command_recorded_as_running_by_version_0_3_99_counts_once_read() {
     assert_eq!(ReadIndex::build(&reopened.state().unwrap()).slots().len(), 1);
 }
 
-// spec: command-runs/slot/outcome-turn-keeps-the-slot [unit]
+// spec: command-runs/slot/outcome-turn-keeps-the-slot
 #[test]
 fn the_turn_that_reads_a_commands_outcome_takes_its_slot_without_queueing() {
     let (_home, domain) = world();
@@ -250,8 +250,8 @@ fn the_turn_that_reads_a_commands_outcome_takes_its_slot_without_queueing() {
     assert!(!may_take_turn(&domain, "t-c", BASE + 2 * MIN));
 }
 
-// spec: command-runs/slot/command-waits-for-a-slot [unit]
-// spec: command-runs/slot/command-waits-for-a-slot-2 [unit]
+// spec: command-runs/slot/command-waits-for-a-slot
+// spec: command-runs/slot/command-waits-for-a-slot-2
 #[test]
 fn a_command_of_a_task_that_holds_no_slot_waits_for_its_turn() {
     let (_home, domain) = world();
@@ -279,7 +279,7 @@ fn a_command_of_a_task_that_holds_no_slot_waits_for_its_turn() {
     assert_eq!(working_tasks(&*domain, &domain.state().unwrap()), BTreeSet::from([TaskId::from("t-b"), TaskId::from("t-c")]));
 }
 
-// spec: command-runs/slot/started-work-goes-first [unit]
+// spec: command-runs/slot/started-work-goes-first
 #[test]
 fn a_waiting_command_of_a_started_task_goes_before_a_new_start_of_its_priority() {
     let (_home, domain) = world();
@@ -302,7 +302,7 @@ fn a_waiting_command_of_a_started_task_goes_before_a_new_start_of_its_priority()
     assert!(may_run(&domain, "t-a", BASE + 2 * MIN), "the waiting command of started task t-a gets it");
 }
 
-// spec: command-runs/slot/started-work-goes-first [unit]
+// spec: command-runs/slot/started-work-goes-first
 #[test]
 fn a_new_start_of_higher_priority_goes_before_a_waiting_command() {
     let (_home, domain) = world();
@@ -325,7 +325,7 @@ fn a_new_start_of_higher_priority_goes_before_a_waiting_command() {
     assert_eq!(domain.admission().ask(&*domain, high, BASE + 2 * MIN), Ok(()), "the start of high priority task t-h gets it");
 }
 
-// spec: command-runs/slot/lower-limit-cuts-nothing [unit]
+// spec: command-runs/slot/lower-limit-cuts-nothing
 #[test]
 fn lowering_the_limit_cuts_no_running_command_and_holds_new_work() {
     let (_home, domain) = world();
@@ -429,7 +429,7 @@ fn tally(domain: &DomainRuntime, id: &str) -> Option<Tally> {
     ReadIndex::build(&domain.state().unwrap()).task(&id.into()).unwrap().tally()
 }
 
-// spec: command-runs/slot/command-after-the-merge-waits [unit]
+// spec: command-runs/slot/command-after-the-merge-waits
 #[test]
 fn a_command_handed_over_after_the_merge_waits_for_a_slot_in_the_queue_of_the_turns() {
     for left in LEFT {
@@ -445,7 +445,7 @@ fn a_command_handed_over_after_the_merge_waits_for_a_slot_in_the_queue_of_the_tu
     }
 }
 
-// spec: command-runs/slot/command-after-the-merge-starts [unit]
+// spec: command-runs/slot/command-after-the-merge-starts
 #[test]
 fn a_command_handed_over_after_the_merge_starts_before_a_new_task_of_its_priority_and_counts() {
     for left in LEFT {
@@ -468,7 +468,7 @@ fn a_command_handed_over_after_the_merge_starts_before_a_new_task_of_its_priorit
     }
 }
 
-// spec: command-runs/slot/message-after-the-merge-goes-first [unit]
+// spec: command-runs/slot/message-after-the-merge-goes-first
 #[test]
 fn a_message_for_the_node_of_a_merged_task_does_not_wait_for_its_command() {
     for left in LEFT {
@@ -492,7 +492,7 @@ fn a_message_for_the_node_of_a_merged_task_does_not_wait_for_its_command() {
     }
 }
 
-// spec: command-runs/slot/message-after-the-merge-goes-first [unit]
+// spec: command-runs/slot/message-after-the-merge-goes-first
 #[test]
 fn a_message_for_a_merged_task_whose_host_rested_waits_only_for_memory() {
     for left in LEFT {
@@ -512,7 +512,7 @@ fn a_message_for_a_merged_task_whose_host_rested_waits_only_for_memory() {
     }
 }
 
-// spec: command-runs/slot/stored-command-after-the-merge-starts [unit]
+// spec: command-runs/slot/stored-command-after-the-merge-starts
 #[test]
 fn a_command_version_0_3_106_stored_and_never_started_starts_once() {
     let (_home, domain) = world();
@@ -581,7 +581,7 @@ fn asks_the_user(domain: &DomainRuntime, id: &str) {
     });
 }
 
-// spec: task-slot/slot/turn-means-queued [unit]
+// spec: task-slot/slot/turn-means-queued
 #[test]
 fn a_task_that_reads_waits_for_its_turn_is_queued_and_gets_a_free_slot() {
     let (_home, domain) = world();
@@ -606,7 +606,7 @@ fn a_task_that_reads_waits_for_its_turn_is_queued_and_gets_a_free_slot() {
     assert_eq!(working(&domain), 3);
 }
 
-// spec: task-slot/slot/lapsed-task-wait-queues [unit]
+// spec: task-slot/slot/lapsed-task-wait-queues
 #[test]
 fn a_task_whose_awaited_task_is_cancelled_is_queued_and_takes_its_turn_with_the_cancellation() {
     let (_home, domain) = world();
@@ -641,7 +641,7 @@ fn a_task_whose_awaited_task_is_cancelled_is_queued_and_takes_its_turn_with_the_
         "the input its turn takes is what Alondra told it when t-b was cancelled");
 }
 
-// spec: task-slot/slot/host-ends-before-its-turn [unit]
+// spec: task-slot/slot/host-ends-before-its-turn
 #[test]
 fn a_host_that_exits_before_taking_its_input_is_recorded_gone_and_its_task_goes_on_in_its_slot() {
     let (_home, domain) = world();
@@ -663,7 +663,7 @@ fn a_host_that_exits_before_taking_its_input_is_recorded_gone_and_its_task_goes_
     assert!(may_take_turn(&domain, "t-a", BASE + 2 * MIN), "its next host takes the input without waiting for its turn");
 }
 
-// spec: task-slot/slot/old-host-exit-frees-nothing [unit]
+// spec: task-slot/slot/old-host-exit-frees-nothing
 #[test]
 fn the_exit_of_a_replaced_host_frees_nothing() {
     let (_home, domain) = world();
@@ -681,7 +681,7 @@ fn the_exit_of_a_replaced_host_frees_nothing() {
     assert_eq!(header(&domain), 1);
 }
 
-// spec: task-slot/slot/user-wait-is-not-queued [unit]
+// spec: task-slot/slot/user-wait-is-not-queued
 #[test]
 fn a_message_for_a_task_that_waits_for_the_user_neither_queues_it_nor_counts_it() {
     let (_home, domain) = world();
@@ -704,7 +704,7 @@ fn a_message_for_a_task_that_waits_for_the_user_neither_queues_it_nor_counts_it(
 }
 
 /// The daemon's gate log of 23 December, 11:14, named two tasks both as working and as waiting on the user.
-// spec: task-slot/slot/one-group-in-the-log [unit]
+// spec: task-slot/slot/one-group-in-the-log
 #[test]
 fn the_log_names_a_task_whose_command_runs_with_its_card_open_only_as_working() {
     let (_home, domain) = world();
@@ -727,7 +727,7 @@ fn the_log_names_a_task_whose_command_runs_with_its_card_open_only_as_working() 
     assert_eq!(line, "the admission gate holds 1 waiting (next t-b waiting for its turn, Normal): 1 of 1 working (t-a); waiting on the user, not counted: t-c");
 }
 
-// spec: task-slot/slot/next-is-the-first-position [unit]
+// spec: task-slot/slot/next-is-the-first-position
 #[test]
 fn the_task_the_log_names_next_has_the_first_place_and_one_the_user_paused_has_none() {
     let (_home, domain) = world();
@@ -771,7 +771,7 @@ fn the_task_the_log_names_next_is_the_first_place_the_screens_show() {
         [("t-p", 1, 3), ("t-a", 2, 3), ("t-b", 3, 3)], "the task the user paused has no place");
 }
 
-// spec: task-slot/slot/stored-grants-read [unit]
+// spec: task-slot/slot/stored-grants-read
 #[test]
 fn the_admission_file_of_0_3_102_gives_no_slot_and_keeps_the_time_a_turn_waits_since() {
     let (home, domain) = world();

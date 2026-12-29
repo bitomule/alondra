@@ -209,7 +209,7 @@ mod tests {
         Finished { arrival: Arrival::new(Route::IrohRelay, 10), total: std::time::Duration::ZERO, observed: &observed, response_bytes: 0 }.log();
     }
 
-    // spec: app-resend/reads/the-line-of-a-request-in-the-mac-s-log-says-which-kind-of-app-made-it [unit]
+    // spec: app-resend/reads/the-line-of-a-request-in-the-mac-s-log-says-which-kind-of-app-made-it
     #[tokio::test]
     async fn the_line_names_the_kind_of_app_and_no_device() {
         let cases = [("&client=ios", "ios"), ("&client=mac", "mac"), ("&client=tui", "tui"), ("&client=device-1", "unknown"), ("", "unknown")];

@@ -1,6 +1,6 @@
 @spec:spec-map-apps.cards
 @decision:task-specs-screen/spec-cards-open-on-their-summary
-@decision:task-specs-screen/a-probata-map-holds-only-what-probata-reads
+@decision:task-specs-screen/a-probata-map-holds-only-what-probata-reads @bazel
 Feature: In the apps a card about specs says what changes and leads to its map
   In a project whose specs Probata reads, a card about a task's specs holds no tab and no map on the
   iPhone and the Mac. A plan card opens with the author's summary and shows the count line after the
@@ -16,7 +16,7 @@ Feature: In the apps a card about specs says what changes and leads to its map
   Background:
     Given a plan card that waits for approval, whose map has the component "billing" with the spec "Refunds", its changed scenario "Refund in full" and the new spec "Partial refunds", and has "Refund in full" as its selected node
 
-  @id:announces-the-map @unit
+  @id:announces-the-map
   Scenario Outline: The app announces the map of Probata projects only to a daemon that offers it
     Given the <app> connected to a daemon whose capabilities <offer>
     When it asks for the view of a card
@@ -29,7 +29,7 @@ Feature: In the apps a card about specs says what changes and leads to its map
       | iPhone app | include "spec_map" and not "probata_map" | announces neither                                        |
       | Mac app    | include "spec_map" and not "probata_map" | announces neither                                        |
 
-  @id:plan-shows-its-summary @unit
+  @id:plan-shows-its-summary
   Scenario Outline: A plan card opens with the summary of its specs
     Given the count line of its map is "Specs and scenarios: 3 new, 1 changed, 1 removed · Decisions: 1 new" and the headline of its summary is "A customer can get part of an order back"
     When it is opened in the <app>
@@ -41,7 +41,7 @@ Feature: In the apps a card about specs says what changes and leads to its map
       | iPhone app |
       | Mac app    |
 
-  @id:button-opens-the-first-change @unit
+  @id:button-opens-the-first-change
   Scenario Outline: "See the specs" opens the map on the node the daemon selected
     Given that card open in the <app>, whose specs have a summary, so its map has "Summary" as its selected node
     When "See the specs" is chosen
@@ -52,7 +52,7 @@ Feature: In the apps a card about specs says what changes and leads to its map
       | iPhone app | the screen "Summary" is shown, with the author's summary above the groups of the map, and going back shows the card |
       | Mac app    | "Summary" is selected in the sidebar, and the author's summary is shown beside it                                   |
 
-  @id:other-cards-open-their-map @unit
+  @id:other-cards-open-their-map
   Scenario Outline: A delivery, a change and a lasting decision lead to their own map
     Given <card>
     When it is opened in the iPhone app or the Mac app and "See the specs" is chosen
@@ -65,13 +65,13 @@ Feature: In the apps a card about specs says what changes and leads to its map
       | a card that asks to approve a change to the approved scenario "Refund in full"                                 | "Refund in full"          | no node of it offers "Request a change"                                  |
       | a card that asks to accept the lasting decision "A refund never exceeds what is left"                          | the node of that decision | no node of it offers "Request a change"                                  |
 
-  @id:task-detail-opens-the-map @unit
+  @id:task-detail-opens-the-map
   Scenario: The detail of a task opens the same map
     Given a task of that project whose plan was approved
     When "See the specs" is chosen in its detail, in the iPhone app or the Mac app
     Then the map of the approved specs opens on "Refund in full", the first thing that changes, and no node of it offers an action
 
-  @id:other-projects-look-as-before @unit
+  @id:other-projects-look-as-before
   Scenario Outline: A card of a project without this map looks as before
     Given <card>
     When it is opened in the iPhone app or the Mac app

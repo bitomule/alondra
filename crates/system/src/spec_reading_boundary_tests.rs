@@ -80,7 +80,7 @@ fn used(code: &str) -> (BTreeSet<String>, BTreeSet<String>) {
     (modules, crates)
 }
 
-// spec: spec-reading/boundary/uses-no-code-of-the-parts-that-read-through-it [unit]
+// spec: spec-reading/boundary/uses-no-code-of-the-parts-that-read-through-it
 #[test]
 fn reading_specs_uses_no_code_of_the_parts_that_read_through_it() {
     let sources = sources();

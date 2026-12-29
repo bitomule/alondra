@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: task-ownership/continuation/no-change-of-role-while-continued [unit]
+// spec: task-ownership/continuation/no-change-of-role-while-continued
 #[tokio::test]
 async fn the_look_for_owed_changes_of_role_skips_a_continued_original() {
     let slice = Slice::new();

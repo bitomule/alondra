@@ -16,7 +16,7 @@ mod spec_proposals_tests;
 mod validation_verdicts_tests;
 
 const BY_PROBATA: &str = "format = 2\n\n[specs]\nenabled = true\nengine = 'probata'\nignore = ['Cargo.lock']\n";
-const METHODS: &str = "[method.unit]\n\n[runner.unit]\npath = 'tools/runner.sh'\n";
+const METHODS: &str = "[runner.unit]\npath = 'tools/runner.sh'\n";
 const BILLING: &str = "specs/billing/billing.feature";
 const REFUNDS: &str = "Feature: Billing\n\n  @unit @review\n  Scenario: Refund what is left\n    Given a paid order of 30 EUR with 18 EUR refunded\n    When the rest is refunded\n    Then the customer receives 12 EUR\n";
 const TEST_FILE: &str = "tests/refund_test.rs";
@@ -225,8 +225,8 @@ fn approved_file(s: &DomainState, path: &str) -> Option<specs::SpecContent> {
 }
 
 const PROBATA: &str = "specs/probata.toml";
-const SCREEN: &str = "\n[method.screen]\n";
-const SPEED: &str = "[method.speed]\n\n";
+const SCREEN: &str = "\n[runner.screen]\n";
+const SPEED: &str = "[runner.speed]\n\n";
 
 /// A task whose user approved the method `screen` in `PROBATA`, with a change of specs its
 /// author `a3` has to draft, in a worktree up to date with a `main` that holds `methods`.

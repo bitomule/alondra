@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: probata-delivery/probata-delivery/the-card-shows-the-rules [unit]
+// spec: probata-delivery/probata-delivery/the-card-shows-the-rules
 #[test]
 fn the_delivery_of_a_probata_project_shows_each_rule_with_its_test_and_what_was_judged() {
     let mut state = delivered(true);

@@ -1481,7 +1481,7 @@ fn only_a_login_item_turned_off_is_reported_and_only_a_person_fixes_it() {
     assert!(matches!(&c.fix, Some(Fix::Person(way)) if way.contains("Allow in the Background")), "{:?}", c.fix);
 }
 
-// spec: antigravity-accounts/account-check/doctor-checks-agy [unit]
+// spec: antigravity-accounts/account-check/doctor-checks-agy
 #[test]
 fn the_doctor_checks_that_agy_is_installed_and_recent_enough_once_antigravity_is_connected() {
     let check = |printed: Option<&str>| {
@@ -1508,7 +1508,7 @@ fn the_doctor_checks_that_agy_is_installed_and_recent_enough_once_antigravity_is
     assert!(diagnose(&env).iter().all(|outcome| outcome.id != "antigravity"), "nothing is checked of a provider not connected");
 }
 
-// spec: task-close/orphan-worktrees/unrecorded-worktree-kept-and-listed [unit]
+// spec: task-close/orphan-worktrees/unrecorded-worktree-kept-and-listed
 #[test]
 fn doctor_lists_each_worktree_no_task_recorded_with_its_path() {
     let home = crate::test_support::Directory::new();
@@ -1546,7 +1546,7 @@ fn with_claude(version: &str, catalog: String) -> Fake {
     sys
 }
 
-// spec: model-catalog/program-versions/doctor-names-what-is-missing [unit]
+// spec: model-catalog/program-versions/doctor-names-what-is-missing
 #[test]
 fn the_doctor_names_the_models_an_old_claude_code_does_not_offer() {
     let sys = with_claude("2.1.352", two_models_of_claude_2_1_354());
@@ -1560,7 +1560,7 @@ fn the_doctor_names_the_models_an_old_claude_code_does_not_offer() {
     english();
 }
 
-// spec: model-catalog/program-versions/doctor-with-every-model [unit]
+// spec: model-catalog/program-versions/doctor-with-every-model
 #[test]
 fn a_claude_code_with_every_model_passes_naming_none() {
     let sys = with_claude("2.1.354", two_models_of_claude_2_1_354());
@@ -1570,7 +1570,7 @@ fn a_claude_code_with_every_model_passes_naming_none() {
     assert_eq!((claude.status, claude.detail.as_str()), (Status::Pass, "2.1.354 (Claude Code)"));
 }
 
-// spec: model-catalog/program-versions/below-the-minimum-first [unit]
+// spec: model-catalog/program-versions/below-the-minimum-first
 #[test]
 fn a_claude_code_alondra_cannot_use_says_only_that() {
     let sys = with_claude("2.1.320", two_models_of_claude_2_1_354());
@@ -1582,7 +1582,7 @@ fn a_claude_code_alondra_cannot_use_says_only_that() {
     assert!(outcomes.iter().all(|outcome| !outcome.detail.contains("2.1.354")), "{outcomes:#?}");
 }
 
-// spec: model-catalog/program-versions/codex-is-updated-for-its-models [unit]
+// spec: model-catalog/program-versions/codex-is-updated-for-its-models
 #[test]
 fn a_model_that_needs_a_later_codex_is_had_by_updating_it_with_alondra() {
     let mut sys = Fake::healthy();
@@ -1610,7 +1610,7 @@ fn a_codex_below_the_minimum_fails_naming_both_releases() {
     assert_eq!(codex.fix, Some(Fix::Manual("alondra update".into())));
 }
 
-// spec: model-catalog/program-versions/only-connected-providers [unit]
+// spec: model-catalog/program-versions/only-connected-providers
 #[test]
 fn the_doctor_says_nothing_of_the_models_of_a_provider_not_connected() {
     let mut sys = Fake::healthy();

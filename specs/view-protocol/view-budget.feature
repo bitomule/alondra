@@ -12,7 +12,7 @@ Feature: What a screen may cost is checked before a change merges
     Then the median of each view is at most 750 million instructions and that of each action at most 1000 million
     And a family of views with no measured key fails the check
 
-  @id:reopened-by-what-it-measures @unit
+  @id:reopened-by-what-it-measures @bazel
   Scenario: A change to the code the budget measures asks for the budget again
     Given the crates of this repository that "//crates/views:views_budget_test" builds on
     When they are compared with the inputs the method "speed" declares in "specs/probata.toml"

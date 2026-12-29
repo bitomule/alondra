@@ -4,8 +4,8 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 import { FAKE, input, method, notOffered, CASES, namedAssumptions, fixture, keyFolder } from './antigravity-session-fixture.mjs';
 
-// spec: antigravity-host/host-opening/refused-option-fails-opening [unit]
-// spec: antigravity/conformance/fake-agy-only-does-what-agy-does [unit]
+// spec: antigravity-host/host-opening/refused-option-fails-opening
+// spec: antigravity/conformance/fake-agy-only-does-what-agy-does
 test('a session/set_mode agy refuses fails the opening session', { timeout: 30000 }, async (t) => {
   // assumption: agy refuses `session/set_mode` for a mode it does not offer with -32602.
   const f = fixture(t, { settings: { initial_mode: 'plan' }, env: { ALONDRA_FAKE_AGY_MODES: 'default,accept-edits' } });
@@ -16,7 +16,7 @@ test('a session/set_mode agy refuses fails the opening session', { timeout: 3000
   assert.equal(f.messages().some((message) => message.method === 'session/prompt'), false);
 });
 
-// spec: antigravity/conformance/fake-agy-only-does-what-agy-does [unit]
+// spec: antigravity/conformance/fake-agy-only-does-what-agy-does
 // Each test of the host checks, as its fixture ends, that it names exactly the claims the fake made for it.
 test('each assumption the fake agy marks is named inside a test that relies on it, and no test names one the fake does not mark', () => {
   const made = new Set([...readFileSync(FAKE, 'utf8').matchAll(/assume\("([^"]+)"\)/g)].map((match) => match[1]));
@@ -29,7 +29,7 @@ test('each assumption the fake agy marks is named inside a test that relies on i
   for (const assumption of named) assert.ok(made.has(assumption), `a test names "${assumption}", which the fake does not mark`);
 });
 
-// spec: antigravity/conformance/fake-agy-only-does-what-agy-does [unit]
+// spec: antigravity/conformance/fake-agy-only-does-what-agy-does
 test('agy takes any API key at authenticate, as a real agy does', { timeout: 30000 }, async (t) => {
   const { key } = keyFolder(t, 'fixture-key-google-refuses');
   const f = fixture(t, { settings: { access: 'api_key', key_file: key } });

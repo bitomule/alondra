@@ -328,8 +328,8 @@ mod held_turns {
         gate_look(slice).await;
     }
 
-    // spec: running-reason/held-input/no-host-while-held [unit]
-    // spec: running-reason/held-input/held-message-handed-on-turn [unit]
+    // spec: running-reason/held-input/no-host-while-held
+    // spec: running-reason/held-input/held-message-handed-on-turn
     #[tokio::test(flavor = "multi_thread")]
     async fn a_message_for_a_task_memory_holds_starts_no_host_and_is_handed_once_on_its_turn() {
         let slice = Slice::new();
@@ -358,7 +358,7 @@ mod held_turns {
         slice.domain.stop_sdk_owners();
     }
 
-    // spec: running-reason/held-input/unhanded-input-keeps-the-host [unit]
+    // spec: running-reason/held-input/unhanded-input-keeps-the-host
     #[test]
     fn a_host_holding_a_message_it_has_not_handed_is_not_closed() {
         let slice = Slice::new();
@@ -373,7 +373,7 @@ mod held_turns {
         driver.stop().unwrap();
     }
 
-    // spec: running-reason/held-input/message-during-release [unit]
+    // spec: running-reason/held-input/message-during-release
     #[tokio::test(flavor = "multi_thread")]
     async fn a_message_told_while_the_host_closes_is_handed_once_by_the_next_host() {
         let slice = Slice::new();
@@ -398,8 +398,8 @@ mod held_turns {
         replacement.stop().unwrap();
     }
 
-    // spec: disk-gate/room-wakes/resting-task-wakes-on-room [unit]
-    // spec: disk-gate/room-wakes/no-room-no-host [unit]
+    // spec: disk-gate/room-wakes/resting-task-wakes-on-room
+    // spec: disk-gate/room-wakes/no-room-no-host
     #[tokio::test(flavor = "multi_thread")]
     async fn a_task_resting_on_the_disk_gets_a_host_only_when_a_reading_finds_room() {
         let slice = Slice::new();
@@ -421,7 +421,7 @@ mod held_turns {
         slice.domain.stop_sdk_owners();
     }
 
-    // spec: disk-gate/room-wakes/pending-message-replaces-the-line [unit]
+    // spec: disk-gate/room-wakes/pending-message-replaces-the-line
     #[tokio::test(flavor = "multi_thread")]
     async fn a_task_resting_on_the_disk_with_a_message_pending_is_handed_that_message_and_no_extra_line() {
         let slice = Slice::new();
@@ -434,7 +434,7 @@ mod held_turns {
         slice.domain.stop_sdk_owners();
     }
 
-    // spec: disk-gate/room-wakes/restart-keeps-the-disk-wait [unit]
+    // spec: disk-gate/room-wakes/restart-keeps-the-disk-wait
     #[tokio::test(flavor = "multi_thread")]
     async fn a_restart_keeps_the_wait_for_the_disk() {
         let slice = Slice::new();
@@ -461,7 +461,7 @@ mod held_turns {
     }
 }
 
-// spec: node-stall/stall/node-says-the-disk-stopped-it [unit]
+// spec: node-stall/stall/node-says-the-disk-stopped-it
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_node_that_says_the_disk_stopped_it_waits_for_the_disk_and_the_same_node_resumes() {

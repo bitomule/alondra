@@ -13,7 +13,7 @@ import json, sys, time
 request = json.loads(sys.stdin.readline())
 ids = [check["id"] for check in request["checks"]]
 if request["request"] != "run":
-    print(json.dumps({"protocol": "probata.methods/1", "tasks": [{"id": "all", "satisfies": ids, "inputs": ["src/refund.rs"], "payload": {}}]}))
+    print(json.dumps({"protocol": "probata.methods/1", "tasks": [{"id": "all", "satisfies": ids, "inputs": [], "payload": {}}]}))
     sys.exit()
 with open("../ran.log", "a") as log:
     log.write(",".join(ids) + "\n")
@@ -54,8 +54,8 @@ fn origin(project: &Project, pattern: &str) -> String {
     git(&project.root, &["ls-remote", "origin", pattern])
 }
 
-// spec: merge-queue/expired-suites/expired-suite-runs-without-the-node [unit]
-// spec: merge-queue/boundary/runs-only-in-the-task-worktree [unit]
+// spec: merge-queue/expired-suites/expired-suite-runs-without-the-node
+// spec: merge-queue/boundary/runs-only-in-the-task-worktree
 #[test]
 fn a_pending_test_runs_in_the_worktree_and_its_pass_reaches_origin_with_nothing_to_commit() {
     let project = passing();
@@ -71,31 +71,30 @@ fn a_pending_test_runs_in_the_worktree_and_its_pass_reaches_origin_with_nothing_
     assert_eq!(git(&project.root, &["status", "--porcelain"]), "");
 }
 
-// spec: merge-queue/expired-suites/only-expired-suites-run [unit]
+// spec: merge-queue/expired-suites/only-expired-suites-run
 #[test]
 fn a_check_that_already_holds_a_pass_is_not_run_again() {
     let project = passing();
-    let mark = format!("// {}billing/refund-twice [unit]\nfn twice() {{}}\n", "spec: ");
-    record(&project.root, "met");
+    let mark = format!("// {}shipping/label-carries-address\nfn labels() {{}}\n", "spec: ");
+    record(&project.root);
     git(&project.root, &["push", "-q", "origin", &format!("{LEDGER}:{LEDGER}")]);
-    let feature = std::fs::read_to_string(project.root.join("specs/billing/billing.feature")).unwrap();
-    write(&project.root, "specs/billing/billing.feature", &format!("{feature}\n  @unit\n  Scenario: Refund twice\n    When the rest is refunded\n    Then nothing is left\n"));
-    write(&project.root, "tests/twice_test.rs", &mark);
-    commit(&project.root, "Another rule");
+    write(&project.root, "specs/shipping/shipping.feature", "Feature: Shipping\n\n  @unit\n  Scenario: Label carries address\n    When a parcel leaves\n    Then its label carries the address\n");
+    write(&project.root, "tests/label_test.rs", &mark);
+    commit(&project.root, "Another component");
 
     assert_eq!(run(&project), Ran::Tested(vec![]));
 
-    assert_eq!(asked(&project), ["billing/refund-twice[unit]"]);
+    assert_eq!(asked(&project), ["shipping/label-carries-address[unit]"]);
 }
 
-// spec: merge-queue/expired-suites/failed-suite-goes-back [unit]
+// spec: merge-queue/expired-suites/failed-suite-goes-back
 #[test]
 fn a_test_that_fails_is_named_with_what_its_runner_said() {
     let project = project("passed, detail = False, 'refunds::partial failed'");
     assert_eq!(failed(run(&project)), FailedTest { check: CHECK.into(), why: Unmet::Failed, detail: "refunds::partial failed".into() });
 }
 
-// spec: merge-queue/expired-suites/timed-out-suite-goes-back [unit]
+// spec: merge-queue/expired-suites/timed-out-suite-goes-back
 #[test]
 fn a_runner_still_running_after_its_time_limit_is_stopped() {
     let project = project("time.sleep(60)");
@@ -108,7 +107,7 @@ fn a_runner_still_running_after_its_time_limit_is_stopped() {
     assert!(failed.check.starts_with("unit") && failed.why == Unmet::TimedOut && failed.detail.starts_with("no answer within 2s"), "{failed:?}");
 }
 
-// spec: merge-queue/expired-suites/unstartable-suite-goes-back [unit]
+// spec: merge-queue/expired-suites/unstartable-suite-goes-back
 #[test]
 fn a_runner_whose_program_is_not_there_is_named() {
     let project = passing();
@@ -125,7 +124,7 @@ fn a_runner_whose_program_is_not_there_is_named() {
     assert!(said.contains("runner.sh"), "{said}");
 }
 
-// spec: merge-queue/expired-suites/results-reach-origin-later [unit]
+// spec: merge-queue/expired-suites/results-reach-origin-later
 #[test]
 fn results_origin_refused_are_shared_later_without_running_anything() {
     let project = passing();

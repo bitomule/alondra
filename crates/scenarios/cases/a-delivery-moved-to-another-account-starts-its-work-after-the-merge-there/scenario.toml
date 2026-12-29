@@ -1,4 +1,4 @@
-# spec: merged-delivery/merged-delivery/merged-delivery-has-a-way-out [unit]
+# spec: merged-delivery/merged-delivery/merged-delivery-has-a-way-out
 name = "a task the user moves off an account with no quota left while its delivery waits for them, with work its node left for after the merge, asks nothing about the session it left, and once the delivery is accepted and merged that work starts on the account it moved to instead of the task closing for ever"
 max_virtual = "2h"
 

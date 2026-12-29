@@ -1,5 +1,4 @@
-@unit
-@spec:finished-work.usage
+@spec:finished-work.usage @bazel
 Feature: How much the search is used
   To decide later whether the apps should have the search, Alondra counts its use by day and by who
   used it: the orchestrator or an agent. It keeps no searched word and no result.

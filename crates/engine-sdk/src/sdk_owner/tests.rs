@@ -2587,7 +2587,7 @@ fn model_permission_mode_and_mcp_status_controls_reach_claude_and_the_status_is_
 // an input: the answer of the control it took waited unread, Connect gave up, and the sign-in
 // reached the domain only when the resting host closed again. A replacement's answer to a control
 // is read as it comes.
-// spec: mcp-sign-in/woken-host/answer-read-before-input [unit]
+// spec: mcp-sign-in/woken-host/answer-read-before-input
 #[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_host_taken_back_for_a_control_has_its_answer_read_before_any_input() {
@@ -3668,7 +3668,7 @@ async fn a_message_to_a_task_whose_execution_no_owner_holds_takes_it_over_and_re
 // its hosts over, and a message that arrived in between read as «this Alondra has no Agent SDK
 // host»: the task was given up for a host that was about to be taken over. The message now waits for
 // that takeover and reaches the same session.
-// spec: session-recovery/host-outcome/message-before-the-takeover [unit]
+// spec: session-recovery/host-outcome/message-before-the-takeover
 #[tokio::test(flavor = "multi_thread")]
 async fn a_message_that_arrives_before_the_start_takes_the_hosts_over_waits_for_it_and_reaches_the_session() {
     let slice = Slice::new();
@@ -3695,7 +3695,7 @@ async fn a_message_that_arrives_before_the_start_takes_the_hosts_over_waits_for_
 // start read the task as one whose first host never started, and was refused («Unsupported»). The
 // cut replacement is now undone: the archived folder comes back, with the options of the launch and
 // what it had already counted, and a host resumes the same session.
-// spec: session-recovery/host-outcome/cut-replacement-goes-on [unit]
+// spec: session-recovery/host-outcome/cut-replacement-goes-on
 #[tokio::test(flavor = "multi_thread")]
 async fn a_replacement_cut_before_its_host_started_goes_on_in_the_same_session_after_a_restart() {
     let slice = Slice::new();
@@ -3730,7 +3730,7 @@ async fn a_replacement_cut_before_its_host_started_goes_on_in_the_same_session_a
 // announced its session, so the task counted as one whose session never opened. Every host after it
 // started the session again, and Claude refused each: «Session ID … is already in use». The next
 // host now resumes the session.
-// spec: session-recovery/host-outcome/session-cut-before-it-opened [unit]
+// spec: session-recovery/host-outcome/session-cut-before-it-opened
 #[test]
 fn a_session_cut_after_claude_wrote_its_transcript_and_before_it_opened_is_resumed() {
     let slice = Slice::new();
@@ -3756,7 +3756,7 @@ fn a_session_cut_after_claude_wrote_its_transcript_and_before_it_opened_is_resum
 // 2026-12-24: 124 hosts of a task ended with «its last errors: none» while each had journaled, after
 // its Claude exited, the line that said why. The takeover that reads that journal now logs the line
 // and records it in the end of the host. Here Claude refuses because it keeps an empty transcript.
-// spec: session-recovery/host-outcome/end-names-its-cause [unit]
+// spec: session-recovery/host-outcome/end-names-its-cause
 #[test]
 fn the_end_of_a_host_says_what_its_claude_wrote_before_it_exited() {
     alondra_core::clock::VirtualRuntime::new(1_766_570_000_000).unwrap().block_on(end_that_names_its_cause());
@@ -4744,7 +4744,7 @@ fn an_adopted_host_without_a_process_is_ended_at_adoption() {
     slice.kill_host_and_daemon(replaced);
 }
 
-// spec: session-recovery/bounded-recovery/adopted-host-lost-again [unit]
+// spec: session-recovery/bounded-recovery/adopted-host-lost-again
 #[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_host_that_always_answers_with_its_process_gone_leaves_the_task_unable_to_start() {

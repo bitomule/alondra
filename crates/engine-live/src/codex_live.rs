@@ -167,7 +167,7 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    // spec: program-updates/codex-versions/recorded-with-a-current-codex [unit]
+    // spec: program-updates/codex-versions/recorded-with-a-current-codex
     #[test]
     fn a_current_codex_shows_the_edit_and_the_command_while_they_are_made() {
         let recording = include_str!("../../provider-codex/fixtures/native/current/edits-and-runs.jsonl");

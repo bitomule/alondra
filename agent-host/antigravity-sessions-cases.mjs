@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { SESSION, input, method, notOffered, fixture, request, responseTo, prompts } from './antigravity-session-fixture.mjs';
 
-// spec: antigravity-sessions/sessions/signed-out-resume-refused [unit]
+// spec: antigravity-sessions/sessions/signed-out-resume-refused
 test('a stored session of a signed-out account is refused, not replaced', { timeout: 30000 }, async (t) => {
   // assumption: agy refuses to resume a session of an account that is not signed in with -32000, as it refuses `session/new`.
   const f = fixture(t);
@@ -21,7 +21,7 @@ test('a stored session of a signed-out account is refused, not replaced', { time
   assert.equal(messages.filter((message) => message.method === 'session/new').length, 1);
 });
 
-// spec: antigravity-sessions/sessions/later-host-resumes [unit]
+// spec: antigravity-sessions/sessions/later-host-resumes
 test('a later host resumes the stored session silently, without instructions or handoff', { timeout: 30000 }, async (t) => {
   const f = fixture(t, { worker: { handoff_context: 'Handoff for a session that could not resume' } });
   await f.session.offer(input(3), 'Start');
@@ -47,7 +47,7 @@ test('a later host resumes the stored session silently, without instructions or 
   assert.deepEqual(prompts(messages).at(-1).params.prompt, [{ type: 'text', text: 'Go on' }]);
 });
 
-// spec: antigravity-sessions/sessions/not-resumed-elsewhere [unit]
+// spec: antigravity-sessions/sessions/not-resumed-elsewhere
 for (const [name, change] of [
   ['another account', { accountId: 'work', settings: { account_folder: '/Users/ana/.alondra/provider-accounts/antigravity/work' } }],
   ['another access', { settings: { access: 'enterprise' } }],
@@ -77,7 +77,7 @@ for (const [name, change] of [
   });
 }
 
-// spec: antigravity-sessions/sessions/kept-once-instructions-sent [unit]
+// spec: antigravity-sessions/sessions/kept-once-instructions-sent
 test('a new session is kept only once the prompt carrying its instructions is sent, and a resume without one takes the handoff', { timeout: 30000 }, async (t) => {
   const f = fixture(t, { env: { ALONDRA_FAKE_AGY_SYSTEM_PROMPT: '0' }, worker: { handoff_context: 'Context of the conversation so far' } });
   await f.next(method('alondra/sessionReady'));
@@ -95,8 +95,8 @@ test('a new session is kept only once the prompt carrying its instructions is se
   assert.equal(JSON.parse(readFileSync(mapping, 'utf8')).acpSessionId, 'fixture-acp-session-2');
 });
 
-// spec: antigravity-sessions/sessions/interrupt-cancels-the-turn [unit]
-// spec: antigravity-permissions/permissions/interrupt-cancels-pending-request [unit]
+// spec: antigravity-sessions/sessions/interrupt-cancels-the-turn
+// spec: antigravity-permissions/permissions/interrupt-cancels-pending-request
 test('interrupting cancels the turn and its pending permission, and agy ends the prompt cancelled', { timeout: 30000 }, async (t) => {
   // assumption: agy reports its usage with `usage_update` before it answers a prompt that does not end with `end_turn`.
   // assumption: agy ends a prompt with the stop reason `cancelled` once it receives `session/cancel`.
@@ -132,7 +132,7 @@ test('interrupting cancels the turn and its pending permission, and agy ends the
   }
 });
 
-// spec: antigravity-sessions/sessions/force-stop-kills-agy [unit]
+// spec: antigravity-sessions/sessions/force-stop-kills-agy
 test('when agy does not honour a cancel, force stop kills it after it ignores SIGTERM', { timeout: 30000 }, async (t) => {
   const f = fixture(t, { script: [[{ ignoreTerm: true }, { message: 'Busy' }, { hold: { ignoreCancel: true } }]] });
   await f.session.offer(input(3), 'Start something long');
@@ -151,7 +151,7 @@ test('when agy does not honour a cancel, force stop kills it after it ignores SI
   assert.equal(existsSync(temporary), false, 'the host removes its TMPDIR when the session ends');
 });
 
-// spec: antigravity-sessions/sessions/agy-dies-mid-turn [unit]
+// spec: antigravity-sessions/sessions/agy-dies-mid-turn
 test('agy dying mid-turn cancels the pending decision and reports the lost transport after its last evidence', { timeout: 30000 }, async (t) => {
   const f = fixture(t, { env: { ALONDRA_FAKE_AGY_EXIT_ON: 'session/set_config_option' }, script: [[{ message: 'Last words' }, { permission: {} }, { end: 'end_turn' }]] });
   await f.session.offer(input(3), 'Crash');
@@ -174,7 +174,7 @@ test('agy dying mid-turn cancels the pending decision and reports the lost trans
   assert.throws(() => f.session.offer(input(4), 'After'), notOffered('native_process_exited'));
 });
 
-// spec: antigravity-sessions/sessions/prompt-error-keeps-no-text [unit]
+// spec: antigravity-sessions/sessions/prompt-error-keeps-no-text
 test('a prompt agy answers with an error reports its code and structured data, never its message', { timeout: 30000 }, async (t) => {
   // assumption: agy answers a prompt with a JSON-RPC error carrying structured `data`, such as a used-up quota in the shape a test gives it.
   const data = { status: 'RESOURCE_EXHAUSTED', httpStatus: 429, retryDelay: '30s' };
@@ -194,7 +194,7 @@ test('a prompt agy answers with an error reports its code and structured data, n
   assert.equal(ended.payload.params.inputId, input(5));
 });
 
-// spec: antigravity-sessions/sessions/stored-file-must-be-private [unit]
+// spec: antigravity-sessions/sessions/stored-file-must-be-private
 test('a stored session file with the wrong mode is refused, never resumed or replaced', { timeout: 30000 }, async (t) => {
   const f = fixture(t);
   await f.next(method('alondra/sessionReady'));

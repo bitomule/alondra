@@ -65,7 +65,7 @@ the daemon. The tests that start the real daemon several times are `manual` targ
 that a release's tests name (`RELEASE_ONLY_TESTS` in `deploy/brew/local-release.py`);
 `bazelisk test //crates/alondrad:codex_adoption_process_test` runs them on request.
 A test that needs the local Mac's hardware (`//crates/views:views_budget_test` counts CPU instructions,
-which a GitHub runner does not allow) is `manual` and has a method of its own in `specs/probata.toml`
+which a GitHub runner does not allow) is `manual` and has a runner of its own in `specs/probata.toml`
 (`speed`): no wildcard and no CI runs it, `alondra spec run` runs it on a Mac when a file of the crates
 it measures changed, and a release refuses a commit whose ledger lacks its result.
 

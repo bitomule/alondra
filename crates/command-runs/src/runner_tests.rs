@@ -72,7 +72,7 @@ fn starts_a_child_and_waits() {
     child.wait().unwrap();
 }
 
-// spec: command-runs/run-and-wake/command-passes [unit]
+// spec: command-runs/run-and-wake/command-passes
 #[test]
 fn a_command_that_ends_well_reports_exit_0_the_end_of_its_output_and_where_the_rest_is() {
     let dir = fixture();
@@ -86,7 +86,7 @@ fn a_command_that_ends_well_reports_exit_0_the_end_of_its_output_and_where_the_r
     assert!(fs::read_to_string(dir.join(&output)).unwrap().contains("every test passed"));
 }
 
-// spec: command-runs/run-and-wake/command-fails [unit]
+// spec: command-runs/run-and-wake/command-fails
 #[test]
 fn a_command_that_fails_reports_its_code_its_last_200_lines_and_keeps_its_whole_output() {
     let dir = fixture();
@@ -114,7 +114,7 @@ fn the_end_of_an_output_longer_than_16_kb_is_cut_to_its_last_16_kb() {
     assert!(kept.ends_with("x\nlast line"), "{}", &kept[kept.len() - 20..]);
 }
 
-// spec: command-runs/run-and-wake/time-limit [unit]
+// spec: command-runs/run-and-wake/time-limit
 #[test]
 fn a_command_still_running_at_its_time_limit_is_stopped_with_every_process_it_started() {
     let dir = fixture();
@@ -135,7 +135,7 @@ fn a_command_still_running_at_its_time_limit_is_stopped_with_every_process_it_st
     assert!(!is_running(child), "the process the command started still runs");
 }
 
-// spec: command-runs/run-and-wake/cannot-start [unit]
+// spec: command-runs/run-and-wake/cannot-start
 #[test]
 fn a_program_that_does_not_exist_cannot_start_and_says_why() {
     let dir = fixture();
@@ -148,7 +148,7 @@ fn a_program_that_does_not_exist_cannot_start_and_says_why() {
     assert!(reason.contains("No such file"), "{reason}");
 }
 
-// spec: command-runs/run-and-wake/task-closed-stops-commands [unit]
+// spec: command-runs/run-and-wake/task-closed-stops-commands
 #[test]
 fn stopping_a_command_stops_every_process_it_started() {
     let dir = fixture();
@@ -163,7 +163,7 @@ fn stopping_a_command_stops_every_process_it_started() {
     assert!(!is_running(child), "the process the command started still runs");
 }
 
-// spec: command-runs/run-and-wake/alondra-restarts [unit]
+// spec: command-runs/run-and-wake/alondra-restarts
 #[test]
 fn a_later_run_of_alondra_stops_what_an_earlier_one_recorded() {
     let dir = fixture();

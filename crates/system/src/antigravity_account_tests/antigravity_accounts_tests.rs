@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: antigravity-accounts/accounts/named-account-has-a-private-folder [unit]
+// spec: antigravity-accounts/accounts/named-account-has-a-private-folder
 #[test]
 fn a_named_account_gets_a_private_folder_linked_to_the_users_configuration() {
     let root = Directory::new();
@@ -29,7 +29,7 @@ fn a_named_account_gets_a_private_folder_linked_to_the_users_configuration() {
     assert!(gemini.join("GEMINI.md").exists() && gemini.join("skills").is_dir(), "removing the account never removes what its links point to");
 }
 
-// spec: antigravity-accounts/accounts/linked-account-folder-is-refused [unit]
+// spec: antigravity-accounts/accounts/linked-account-folder-is-refused
 #[test]
 fn a_linked_account_folder_is_refused() {
     let root = Directory::new();
@@ -45,7 +45,7 @@ fn a_linked_account_folder_is_refused() {
     assert!(fs::symlink_metadata(home.join("provider-accounts/antigravity/work")).is_err(), "removing the account removes the link");
 }
 
-// spec: antigravity-accounts/account-check/states-of-a-check [unit]
+// spec: antigravity-accounts/account-check/states-of-a-check
 #[test]
 fn the_check_reports_signed_out_too_old_missing_and_another_agent() {
     let fake = Fake::new();
@@ -62,7 +62,7 @@ fn the_check_reports_signed_out_too_old_missing_and_another_agent() {
 
 /// The check itself, run on an agy giving each version and name of `fixtures/antigravity-agents.json`,
 /// reaches the result the host's tests reach on the same rows.
-// spec: antigravity-accounts/account-check/the-check-and-the-host-accept-the-same-agy [unit]
+// spec: antigravity-accounts/account-check/the-check-and-the-host-accept-the-same-agy
 #[test]
 fn the_check_run_on_each_shared_agy_reaches_the_hosts_result() {
     let rules: Value = serde_json::from_str(include_str!("../../../core/fixtures/antigravity-agents.json")).unwrap();
@@ -81,8 +81,8 @@ fn the_check_run_on_each_shared_agy_reaches_the_hosts_result() {
     }
 }
 
-// spec: antigravity-accounts/account-check/key-account-signs-in-with-its-own-key [unit]
-// spec: antigravity-accounts/account-check/only-sign-in-required-is-signed-out [unit]
+// spec: antigravity-accounts/account-check/key-account-signs-in-with-its-own-key
+// spec: antigravity-accounts/account-check/only-sign-in-required-is-signed-out
 #[test]
 fn a_key_account_authenticates_with_its_own_key_alone() {
     let fake = Fake::new();

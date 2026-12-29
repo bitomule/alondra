@@ -14,7 +14,7 @@ Feature: A validator rejects a test that does not prove its rule, and never reco
     And a round of a task at "c1" that lists exactly "billing/refund-what-is-left [review]" as "judged"
     And "billing/refund-what-is-left [unit]" holds a pass at its fingerprint on "c1" shared with "origin"
 
-  @id:nobody-records-a-pass @unit
+  @id:nobody-records-a-pass @bazel
   Scenario Outline: A pass is never recorded in Alondra
     When the validator records "billing/refund-what-is-left [unit]" (check) as "<verdict>" with a reasoning, <form>
     Then it is refused with "<code>", naming "billing/refund-what-is-left [unit]" and "pass_from_the_ledger"
@@ -27,13 +27,13 @@ Feature: A validator rejects a test that does not prove its rule, and never reco
       | incomplete | alone                                                                            | pass_from_the_ledger |
       | met        | in a list with "billing/refund-what-is-left [review]" (judged) "met" and its reasoning | invalid_batch        |
 
-  @id:a-rejection-says-why @unit
+  @id:a-rejection-says-why @bazel
   Scenario: A rejection needs its reasoning
     When the validator records "billing/refund-what-is-left [unit]" (check) as "unmet" without a reasoning
     Then it is refused with "invalid_input" on the field "reasoning"
     And the task holds no record of it
 
-  @id:a-rejected-test-sends-the-work-back @unit
+  @id:a-rejected-test-sends-the-work-back @bazel
   Scenario: Rejecting a test the round does not list sends the work back
     Given the validator recorded "billing/refund-what-is-left [review]" as "met"
     When it records "billing/refund-what-is-left [unit]" (check) as "unmet" with the reasoning "It only refunds the whole order"
@@ -41,12 +41,12 @@ Feature: A validator rejects a test that does not prove its rule, and never reco
     And presenting the pull request at "c1" is refused with "validation_unmet" naming "billing/refund-what-is-left [unit]"
     And after "end_validation" the round ends as failed, and whoever does the work is told "billing/refund-what-is-left [unit]" with that reasoning
 
-  @id:a-rejection-stays-out-of-the-ledger @unit
+  @id:a-rejection-stays-out-of-the-ledger @bazel
   Scenario: A rejection writes nothing to Probata's ledger
     When the validator records "billing/refund-what-is-left [unit]" (check) as "unmet" with its reasoning
     Then "refs/probata/ledger" is as it was, with the pass of that test
 
-  @id:a-rejected-test-is-listed-again @unit
+  @id:a-rejected-test-is-listed-again @bazel
   Scenario Outline: A rejected test is listed again although it passes
     Given the round at "c1" ended as failed with "billing/refund-what-is-left [unit]" rejected
     And <commit>, where every check holds a valid result in the ledger
@@ -58,14 +58,14 @@ Feature: A validator rejects a test that does not prove its rule, and never reco
       | the worktree is still at "c1"                        |
       | the worktree is at "c2", which changes that test     |
 
-  @id:a-rejected-test-holds-the-delivery @unit
+  @id:a-rejected-test-holds-the-delivery @bazel
   Scenario: A rejected test holds the delivery until it is judged
     Given the round at "c1" ended as failed with "billing/refund-what-is-left [unit]" rejected
     And every check of "c1" holds a valid result in the ledger, shared with "origin"
     When the agent presents the pull request at "c1" without another round
     Then it is refused with "validation_required" naming "billing/refund-what-is-left [unit]" and "ready_for_validation"
 
-  @id:judged-good-with-its-reasoning @unit
+  @id:judged-good-with-its-reasoning @bazel
   Scenario Outline: A rejected test is recorded as good with its reasoning
     Given <round>
     When the validator records "billing/refund-what-is-left [unit]" (check) as "met" without a reasoning
@@ -79,7 +79,7 @@ Feature: A validator rejects a test that does not prove its rule, and never reco
       | a later round at "c2" that lists the rejected test as pending                |
       | the round at "c1", still open, where the validator rejected the test by mistake |
 
-  @id:a-removed-test-is-not-asked @unit
+  @id:a-removed-test-is-not-asked @bazel
   Scenario: A rejected test whose rule is gone is no longer asked
     Given the round at "c1" ended as failed with "billing/refund-what-is-left [unit]" rejected
     And "c2" no longer has the scenario "Refund what is left", as the user approved, and every check of "c2" holds a valid result shared with "origin"
@@ -87,14 +87,14 @@ Feature: A validator rejects a test that does not prove its rule, and never reco
     Then it is refused with "nothing_to_validate"
     And the pull request at "c2" is presented as its final result
 
-  @id:a-round-of-an-earlier-version @unit
+  @id:a-round-of-an-earlier-version @bazel
   Scenario: A round an earlier version opened does not wait for its tests
     Given a task stored by version 0.3.105 with an open round that lists "billing/refund-what-is-left [unit]" as "check" and "billing/refund-what-is-left [review]" as "judged", both pending
     When the validator records "billing/refund-what-is-left [review]" as "met" and presents the pull request
     Then the result is presented when the ledger holds a pass of the test at its fingerprint
     And it is refused with "validation_pending" naming "billing/refund-what-is-left [unit]" and "spec_run" when it holds none
 
-  @id:the-guide-says-what-is-recorded @review
+  @id:the-guide-says-what-is-recorded @agent
   Scenario: The validator is told to read the tests of the work and record only a rejection
     Criteria: they say to read each test the work adds or changes and compare it with its rule
     Criteria: they say that a pass is never recorded, that a test that proves its rule needs no record, and that one that does not is recorded as "check" "unmet" with its reasoning

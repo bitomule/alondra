@@ -1,5 +1,5 @@
 @spec:github-reads.pace
-@decision:a-press-goes-first-and-github-sets-the-pace
+@decision:a-press-goes-first-and-github-sets-the-pace @bazel
 Feature: What the user pressed reads GitHub first, and a read that fails is not repeated at once
   The background work that keeps screens up to date (the PR watcher, the rounds of the merge
   verdicts, the change signal, the details the apps show, the pull request sizes and the open-PR
@@ -9,28 +9,28 @@ Feature: What the user pressed reads GitHub first, and a read that fails is not 
   the same read at the same moment share it. Rate limits are waited out as "github-reads.rate-limit"
   says, a press included.
 
-  @id:a-press-overtakes-the-background @unit
+  @id:a-press-overtakes-the-background
   Scenario: A press reads GitHub without waiting for the background reads
     Given one background read is running and 3 more wait their turn
     When the user presses merge on "owner/site#7" and the press needs to read GitHub
     Then the read of the press starts while the first background read is still running
     And the 3 background reads start after it
 
-  @id:a-press-is-first-after-a-limit @unit
+  @id:a-press-is-first-after-a-limit
   Scenario: The first call after a rate limit is the one the user waits for
     Given GitHub's rate limit holds every call for 10 minutes, 4 repositories wait to be read again and the user pressed merge on "owner/site#7" during it
     When the time GitHub gave comes
     Then no "gh" started before that time
     And the first call after it is about "owner/site#7"
 
-  @id:background-one-at-a-time @unit
+  @id:background-one-at-a-time
   Scenario: Background reads go one at a time
     Given 4 repositories whose pull requests all changed at the same moment
     When the background reads them
     Then at no moment are two background calls to GitHub running
     And each of the 4 repositories is read
 
-  @id:failed-read-waits-longer-each-time @unit
+  @id:failed-read-waits-longer-each-time
   Scenario Outline: A background read GitHub answers with an error is repeated after growing waits
     Given GitHub answers every grouped read of "owner/site" with <error> and no rate limit
     When one hour passes with nothing else changing in "owner/site"
@@ -42,14 +42,14 @@ Feature: What the user pressed reads GitHub first, and a read that fails is not 
       | HTTP 502 |
       | HTTP 404 |
 
-  @id:a-press-does-not-wait-for-a-failed-read @unit
+  @id:a-press-does-not-wait-for-a-failed-read
   Scenario: A press asks GitHub at once although the background waits after a failure
     Given the background waits 16 minutes to read "owner/site" again after HTTP 502
     When the user presses merge on "owner/site#7" and GitHub answers again
     Then "owner/site" is read with no wait after the press
     And the background goes back to its usual pace for "owner/site"
 
-  @id:same-read-is-shared @unit
+  @id:same-read-is-shared
   Scenario: Two parts that need the same read at the same moment share one call
     Given nothing current is kept of "owner/site"
     When the PR watcher and the merge verdicts ask for its pull requests before GitHub answers either

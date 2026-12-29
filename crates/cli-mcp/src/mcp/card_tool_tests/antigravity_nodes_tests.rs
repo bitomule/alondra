@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: antigravity-nodes/nodes/blocked-tools-hold-the-task-and-the-account [unit]
+// spec: antigravity-nodes/nodes/blocked-tools-hold-the-task-and-the-account
 #[test]
 fn the_node_tells_its_tools_started_until_the_daemon_answers() {
     for answer in [Daemon::Answers(r#"{"ok":true}"#), Daemon::Refuses(r#"{"code":"forbidden","message":"A current node capability is required"}"#)] {

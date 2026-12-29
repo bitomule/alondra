@@ -3082,7 +3082,7 @@ fn a_merge_github_does_not_allow_yet_shows_the_merge_disabled_and_says_why_on_ev
         assert!(card(&state, client, Lang::En).contains("PR #12 can't merge yet: it needs a review on GitHub; check build is failing."), "{client:?}");
         assert!(card(&state, client, Lang::Es).contains("La PR #12 aún no se puede mergear: falta una revisión en GitHub; el check build falla."), "{client:?}");
     }
-    // spec: github-reads/merge-order/button-offered-while-unknown [unit]
+    // spec: github-reads/merge-order/button-offered-while-unknown
     for unsaid in [None, Some(MergeVerdict::Unknown)] {
         set(&mut state, unsaid);
         for lang in [Lang::En, Lang::Es] {
@@ -11240,7 +11240,7 @@ fn a_running_task_waiting_for_the_user_under_a_closed_request_is_listed_as_worki
     }
 }
 
-// spec: antigravity-apps/apps/accounts-show-access-key-and-sign-in [unit]
+// spec: antigravity-apps/apps/accounts-show-access-key-and-sign-in
 #[test]
 fn antigravity_accounts_show_their_access_key_and_sign_in_and_never_the_key() {
     use alondra_core::accounts::{AccountBilling, AccountId, AccountState, AccountStatus, AntigravityStatus, Provider};
@@ -11329,7 +11329,7 @@ fn an_antigravity_account_with_a_node_running_on_it_can_still_be_turned_off_from
 
 /// The key field of the account settings in the apps: an API key account with a key and one without, and a
 /// Cloud project account without one.
-// spec: antigravity-apps/apps/key-views-match-goldens [unit]
+// spec: antigravity-apps/apps/key-views-match-goldens
 #[test]
 fn antigravity_key_views_match_goldens() {
     use alondra_core::accounts::{AccountId, AccountKey, AccountState, AccountStatus, AntigravityStatus, Provider};
@@ -11425,7 +11425,7 @@ fn both(spanish: &str, english: &str) -> (Option<String>, Option<String>) {
     (Some(spanish.to_owned()), Some(english.to_owned()))
 }
 
-// spec: model-catalog/estimated-cost/codex-task [unit]
+// spec: model-catalog/estimated-cost/codex-task
 #[test]
 fn a_cost_alondra_worked_out_is_marked_as_estimated() {
     assert_eq!(cost_said(None, Some(3_800_000), 0), both("3,80 $ · estimado", "$3.80 · estimated"));
@@ -11433,20 +11433,20 @@ fn a_cost_alondra_worked_out_is_marked_as_estimated() {
     assert_eq!(cost_said(None, None, 0), (None, None));
 }
 
-// spec: model-catalog/estimated-cost/part-of-the-cost [unit]
+// spec: model-catalog/estimated-cost/part-of-the-cost
 #[test]
 fn a_task_of_several_models_says_which_part_is_estimated_or_missing() {
     assert_eq!(cost_said(Some(210), Some(1_100_000), 0), both("3,20 $ · 1,10 $ estimados", "$3.20 · $1.10 estimated"));
     assert_eq!(cost_said(Some(210), None, 1_200_000), both("2,10 $ · 1,2 M tokens sin precio", "$2.10 · 1.2M tokens with no price"));
 }
 
-// spec: model-catalog/prices/no-price-is-not-zero [unit]
+// spec: model-catalog/prices/no-price-is-not-zero
 #[test]
 fn tokens_of_a_model_nobody_priced_are_not_a_cost_of_zero() {
     assert_eq!(cost_said(None, None, 1_200_000), both("1,2 M tokens · sin precio", "1.2M tokens · no price"));
 }
 
-// spec: model-catalog/estimated-cost/each-stage [unit]
+// spec: model-catalog/estimated-cost/each-stage
 #[test]
 fn each_execution_of_a_task_in_stages_marks_its_own_estimate() {
     let (state, mut live) = stages_state();
@@ -11470,7 +11470,7 @@ fn held_plan(body: &str) -> (DomainState, String) {
 
 const HELD_PLAN: &str = "## Context\n\nValidation records every test.\nIt is slow.\n\n## Work\n\n- [ ] **Record** only judgments\n- [ ] Cover it with tests\n";
 
-// spec: card-reading/plan-face/face-says-the-plan [unit]
+// spec: card-reading/plan-face/face-says-the-plan
 #[test]
 fn a_plan_card_says_its_plan_on_its_face() {
     let (state, _) = held_plan(HELD_PLAN);
@@ -11483,7 +11483,7 @@ fn a_plan_card_says_its_plan_on_its_face() {
     }
 }
 
-// spec: card-reading/plan-face/face-says-the-summary [unit]
+// spec: card-reading/plan-face/face-says-the-summary
 #[test]
 fn a_plan_card_with_specs_says_the_headline_of_their_summary() {
     let mut state = spec_map_tests::planned();
@@ -11498,7 +11498,7 @@ fn a_plan_card_with_specs_says_the_headline_of_their_summary() {
     assert!(card.actions.iter().any(|action| action.id.starts_with("accept:")), "{:?}", card.actions);
 }
 
-// spec: card-reading/plan-face/five-points [unit]
+// spec: card-reading/plan-face/five-points
 #[test]
 fn a_long_plan_card_lists_five_points_and_counts_the_rest() {
     let points: String = (1..=8).map(|n| format!("- [ ] Point {n}\n")).collect();
@@ -11507,7 +11507,7 @@ fn a_long_plan_card_lists_five_points_and_counts_the_rest() {
     assert_eq!(card_of(&view).why.as_deref(), Some("- Point 1\n- Point 2\n- Point 3\n- Point 4\n- Point 5\n- y 3 más"));
 }
 
-// spec: card-reading/plan-face/numbered-points [unit]
+// spec: card-reading/plan-face/numbered-points
 #[test]
 fn a_plan_written_as_a_numbered_list_says_its_points() {
     let (state, _) = held_plan("1. Split the lexer\n2) Add tests");
@@ -11517,7 +11517,7 @@ fn a_plan_written_as_a_numbered_list_says_its_points() {
     assert!(card.actions.iter().any(|action| action.id.starts_with("accept:")), "{:?}", card.actions);
 }
 
-// spec: card-reading/plan-face/long-text-is-cut [unit]
+// spec: card-reading/plan-face/long-text-is-cut
 #[test]
 fn a_plan_card_cuts_long_prose_and_long_points() {
     let (state, _) = held_plan(&format!("{}\n\n- [ ] {}\n", "a".repeat(400), "b".repeat(150)));
@@ -11528,7 +11528,7 @@ fn a_plan_card_cuts_long_prose_and_long_points() {
     assert_eq!(point, format!("{}…", "b".repeat(99)));
 }
 
-// spec: card-reading/plan-face/nothing-to-approve [unit]
+// spec: card-reading/plan-face/nothing-to-approve
 #[test]
 fn a_plan_with_nothing_to_read_offers_no_approval() {
     let (state, _) = held_plan("## Context\n\n```\ncode\n```\n");
@@ -11537,7 +11537,7 @@ fn a_plan_with_nothing_to_read_offers_no_approval() {
     assert!(card.actions.iter().all(|action| !action.id.starts_with("accept:")), "{:?}", card.actions);
 }
 
-// spec: card-reading/plan-face/task-named-once [unit]
+// spec: card-reading/plan-face/task-named-once
 #[test]
 fn a_plan_card_names_its_task_once() {
     let (state, title) = held_plan(HELD_PLAN);

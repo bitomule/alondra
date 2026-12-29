@@ -105,7 +105,7 @@ impl Fixture {
     }
 }
 
-// spec: github-reads/delivery-reads/one-read-for-every-check [unit]
+// spec: github-reads/delivery-reads/one-read-for-every-check
 #[tokio::test]
 async fn http_a_final_delivery_of_two_pull_requests_of_one_repository_asks_github_once() {
     let mut fixture = Fixture::start().await;
@@ -125,7 +125,7 @@ async fn http_a_final_delivery_of_two_pull_requests_of_one_repository_asks_githu
     fixture.finish().await;
 }
 
-// spec: github-reads/delivery-reads/branch-rules-asked-once [unit]
+// spec: github-reads/delivery-reads/branch-rules-asked-once
 #[tokio::test]
 async fn http_a_final_delivery_github_blocks_asks_for_each_rule_of_its_base_once() {
     let mut fixture = Fixture::start().await;
@@ -141,7 +141,7 @@ async fn http_a_final_delivery_github_blocks_asks_for_each_rule_of_its_base_once
     fixture.finish().await;
 }
 
-// spec: github-reads/delivery-reads/rule-the-plan-lacks-asked-once [unit]
+// spec: github-reads/delivery-reads/rule-the-plan-lacks-asked-once
 #[tokio::test]
 async fn http_a_final_delivery_asks_once_for_the_protection_the_plan_of_the_repository_lacks() {
     let mut fixture = Fixture::start().await;
@@ -157,7 +157,7 @@ async fn http_a_final_delivery_asks_once_for_the_protection_the_plan_of_the_repo
     fixture.finish().await;
 }
 
-// spec: github-reads/delivery-reads/nothing-read-before-counts [unit]
+// spec: github-reads/delivery-reads/nothing-read-before-counts
 #[tokio::test]
 async fn http_each_presentation_reads_github_anew_whatever_the_watcher_or_an_earlier_one_read() {
     let mut fixture = Fixture::start().await;

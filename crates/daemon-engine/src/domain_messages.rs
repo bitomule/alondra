@@ -418,10 +418,10 @@ mod tests {
         serde_json::from_value(value).unwrap()
     }
 
-    // spec: running-reason/held-input/send-names-the-disk [unit]
-    // spec: running-reason/held-input/send-names-memory [unit]
-    // spec: running-reason/held-input/send-names-usage [unit]
-    // spec: running-reason/held-input/send-asks-only-when-paused-by-user [unit]
+    // spec: running-reason/held-input/send-names-the-disk
+    // spec: running-reason/held-input/send-names-memory
+    // spec: running-reason/held-input/send-names-usage
+    // spec: running-reason/held-input/send-asks-only-when-paused-by-user
     #[test]
     fn a_message_for_a_waiting_task_is_answered_with_the_wait_it_is_kept_for() {
         use alondra_domain_model::*;

@@ -1,7 +1,7 @@
 use super::*;
 
-// spec: node-calls/spec-tools/the-spec-tools-work-in-another-worktree-of-the-task [unit]
-// spec: node-calls/spec-tools/the-spec-tools-refuse-a-folder-that-is-not-of-the-task [unit]
+// spec: node-calls/spec-tools/the-spec-tools-work-in-another-worktree-of-the-task
+// spec: node-calls/spec-tools/the-spec-tools-refuse-a-folder-that-is-not-of-the-task
 #[tokio::test]
 async fn spec_validate_reads_only_the_worktrees_of_the_task() {
     let (fixture, root) = working(json!({})).await;

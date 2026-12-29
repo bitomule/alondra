@@ -1,4 +1,4 @@
-@spec:node-environment.codex-permissions
+@spec:node-environment.codex-permissions @bazel
 Feature: A Codex node's commands leave the agent settings of its worktree as they are
   A Codex node runs its commands under a permission profile that Alondra sends with its
   conversation. They write in the worktree and nowhere else, without network. The files that
@@ -8,7 +8,7 @@ Feature: A Codex node's commands leave the agent settings of its worktree as the
   without the profile, as an approved one does, so the reviewer decides it before Alondra gets it. The
   orchestrator is not covered here: it keeps its own read-only session without commands.
 
-  @id:worktree-profile @unit
+  @id:worktree-profile
   Scenario Outline: A Codex node's conversation opens with Alondra's profile
     Given a Codex node whose conversation <conversation>
     When its session opens
@@ -21,7 +21,7 @@ Feature: A Codex node's commands leave the agent settings of its worktree as the
       | is new         | thread/start  |
       | already exists | thread/resume |
 
-  @id:each-turn-names-its-profile @unit
+  @id:each-turn-names-its-profile
   Scenario Outline: Each turn names the profile of the node's mode
     Given a Codex node in the mode "<mode>"
     When a turn starts
@@ -34,20 +34,19 @@ Feature: A Codex node's commands leave the agent settings of its worktree as the
       | plan    | :read-only     | on-request | auto_review |
       | dontAsk | alondra-worker | never      | user        |
 
-  @id:approved-plan-can-write @unit
+  @id:approved-plan-can-write
   Scenario: The turn after an approved plan can write in the worktree again
     Given a Codex node that presented a plan in a turn with the permissions ":read-only"
     When the user approves the plan
     Then the next "turn/start" selects the permissions "alondra-worker"
 
-  @id:managed-profiles @unit
+  @id:managed-profiles
   Scenario: An organization that lists the allowed profiles keeps the node on the sandbox settings
     Given a Codex whose managed requirements list allowed permission profiles without "alondra-worker"
     When a Codex node's session opens and a turn starts
     Then "thread/start" carries the sandbox "workspace-write" and no permissions
     And "turn/start" carries a "workspaceWrite" sandbox policy limited to the worktree, without network, and no permissions
 
-  @unit
   Scenario Outline: The reviewer decides every command handed to Alondra
     Rests on: the-reviewer-decides-the-commands-handed-to-alondra
     Given a Codex node whose commands are held by <limits>
@@ -60,7 +59,6 @@ Feature: A Codex node's commands leave the agent settings of its worktree as the
       | the permission profile alondra-worker |
       | the sandbox workspace-write           |
 
-  @unit
   Scenario: The tools that hand a command to Alondra say it runs without the node's limits
     Given the tools of Alondra's MCP server for a node
     When their descriptions are read

@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: antigravity-sessions/sessions/force-stop-ends-agys-group [unit]
+// spec: antigravity-sessions/sessions/force-stop-ends-agys-group
 #[test]
 fn a_force_stop_ends_agy_and_a_process_it_started_that_ignores_sigterm() {
     // assumption: a process agy starts stays in agy's process group.
@@ -32,7 +32,7 @@ fn a_force_stop_ends_agy_and_a_process_it_started_that_ignores_sigterm() {
     assert_assumed(&record, "a_force_stop_ends_agy_and_a_process_it_started_that_ignores_sigterm");
 }
 
-// spec: antigravity-sessions/models/unoffered-level-refuses-the-launch [unit]
+// spec: antigravity-sessions/models/unoffered-level-refuses-the-launch
 #[test]
 fn a_launch_whose_model_does_not_offer_the_asked_level_is_refused_before_any_host() {
     let slice = Slice::new();
@@ -51,19 +51,19 @@ fn a_launch_whose_model_does_not_offer_the_asked_level_is_refused_before_any_hos
     assert!(std::fs::read_dir(&slice.backend.state_root).map_or(true, |mut hosts| hosts.next().is_none()), "no host folder was made");
 }
 
-// spec: antigravity-sessions/sessions/a-session-agy-forgot-starts-with-the-handoff [unit]
+// spec: antigravity-sessions/sessions/a-session-agy-forgot-starts-with-the-handoff
 #[test]
 fn a_session_agy_forgot_after_its_host_died_starts_with_the_handoff() {
     a_session_agy_forgot_starts_with_the_handoff(Forgotten::HostDied);
 }
 
-// spec: antigravity-sessions/sessions/a-session-agy-forgot-starts-with-the-handoff [unit]
+// spec: antigravity-sessions/sessions/a-session-agy-forgot-starts-with-the-handoff
 #[test]
 fn a_session_agy_forgot_after_a_new_daemon_took_over_starts_with_the_handoff() {
     a_session_agy_forgot_starts_with_the_handoff(Forgotten::NewDaemonTookOver);
 }
 
-// spec: antigravity-sessions/sessions/a-large-task-starts-after-agy-forgot [unit]
+// spec: antigravity-sessions/sessions/a-large-task-starts-after-agy-forgot
 #[test]
 fn a_task_with_a_long_history_starts_its_host_after_agy_forgot_its_session() {
     let line = "Every change of the year, one by one. ";
@@ -81,7 +81,7 @@ fn a_task_with_a_long_history_starts_its_host_after_agy_forgot_its_session() {
     assert!(handoff.contains("END OF THE FIRST DRAFT") && handoff.len() < 3_000 * 3 + 4_096, "the handoff keeps only the end of the last answer: {} bytes", handoff.len());
 }
 
-// spec: antigravity-sessions/sessions/a-large-task-starts-after-agy-forgot [unit]
+// spec: antigravity-sessions/sessions/a-large-task-starts-after-agy-forgot
 #[test]
 fn an_answer_of_600_kb_in_one_chunk_is_kept_and_its_end_reaches_the_next_session() {
     let draft = "La versión \"final\" lista cada cambio:\n";
@@ -90,7 +90,7 @@ fn an_answer_of_600_kb_in_one_chunk_is_kept_and_its_end_reaches_the_next_session
     assert!(first.contains("END OF THE ONLY CHUNK"), "the next session gets the end of the node's last answer: {first}");
 }
 
-// spec: antigravity-sessions/sessions/the-handoff-files-are-private [unit]
+// spec: antigravity-sessions/sessions/the-handoff-files-are-private
 #[test]
 fn the_files_the_handoff_names_are_readable_only_by_the_macs_user() {
     use std::os::unix::fs::PermissionsExt;

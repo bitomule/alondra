@@ -10,7 +10,7 @@ Feature: What the Antigravity integration depends on
   Alondra through the provider port the engine drives, the host protocol every
   agent host speaks, and the accounts, usage and views every provider shares.
 
-  @id:reaches-google-only-through-agy @review
+  @id:reaches-google-only-through-agy @agent
   Scenario: Nothing in the integration calls a Google endpoint itself
     Criteria: the only programs it starts are "agy" (as "agy --version", "agy acp" and "agy -p /usage") and the Antigravity host
     Criteria: it makes no network call to Google itself

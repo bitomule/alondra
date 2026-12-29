@@ -36,8 +36,8 @@ fn beside(dir: &Path) -> Vec<String> {
     names
 }
 
-// spec: task-close/broken-worktree/found-files-are-kept [unit]
-// spec: task-close/broken-worktree/released-folder-made-again-by-a-program [unit]
+// spec: task-close/broken-worktree/found-files-are-kept
+// spec: task-close/broken-worktree/released-folder-made-again-by-a-program
 #[tokio::test]
 async fn a_released_folder_another_program_made_again_is_a_worktree_again_with_every_file_found_in_it() {
     for (file, text, status, place) in [
@@ -74,7 +74,7 @@ async fn an_empty_folder_is_made_a_worktree_again() {
     assert_eq!(beside(&dir), ["t"]);
 }
 
-// spec: task-close/broken-worktree/lost-git-file [unit]
+// spec: task-close/broken-worktree/lost-git-file
 #[tokio::test]
 async fn a_worktree_that_lost_its_git_file_keeps_its_uncommitted_changes() {
     let root = crate::test_support::Directory::new();
@@ -101,7 +101,7 @@ async fn a_worktree_whose_git_file_names_its_record_by_a_relative_path_is_whole(
     assert!(!GIT.is_broken(&dir));
 }
 
-// spec: task-close/broken-worktree/restart-mid-repair [unit]
+// spec: task-close/broken-worktree/restart-mid-repair
 #[tokio::test]
 async fn what_was_set_aside_goes_back_whenever_the_daemon_stopped() {
     for made_again in [false, true] {
@@ -121,7 +121,7 @@ async fn what_was_set_aside_goes_back_whenever_the_daemon_stopped() {
     }
 }
 
-// spec: task-close/broken-worktree/other-folders-untouched [unit]
+// spec: task-close/broken-worktree/other-folders-untouched
 #[tokio::test]
 async fn a_folder_that_is_not_where_alondra_keeps_worktrees_is_left_as_it_is() {
     let root = crate::test_support::Directory::new();
@@ -138,7 +138,7 @@ async fn a_folder_that_is_not_where_alondra_keeps_worktrees_is_left_as_it_is() {
     }
 }
 
-// spec: task-close/idle-worktree-release/deletion-cut-short [unit]
+// spec: task-close/idle-worktree-release/deletion-cut-short
 #[tokio::test]
 async fn what_an_earlier_deletion_left_does_not_stop_the_next_one() {
     let root = crate::test_support::Directory::new();

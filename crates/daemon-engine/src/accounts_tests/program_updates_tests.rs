@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: program-updates/installing/nothing-else-starts-it [unit]
+// spec: program-updates/installing/nothing-else-starts-it
 #[test]
 fn a_codex_being_replaced_is_started_by_no_account_check_or_usage_read() {
     use alondra_core::program_updates::{Program, Ran, Record};

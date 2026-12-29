@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: task-ownership/continuation/takes-open-prs [unit]
+// spec: task-ownership/continuation/takes-open-prs
 #[test]
 fn a_continuation_takes_the_open_pull_requests_of_its_original_with_their_history() {
     let mut s = with_pr();
@@ -23,7 +23,7 @@ fn a_continuation_takes_the_open_pull_requests_of_its_original_with_their_histor
     assert_eq!(s.pr_task_history[&PrId::from(PR)], BTreeSet::from([TaskId::from("t"), TaskId::from("t2")]));
 }
 
-// spec: task-ownership/continuation/refused-moves-nothing [unit]
+// spec: task-ownership/continuation/refused-moves-nothing
 #[test]
 fn a_refused_continuation_moves_nothing() {
     let mut s = with_pr();
@@ -35,7 +35,7 @@ fn a_refused_continuation_moves_nothing() {
     assert_eq!(s, before);
 }
 
-// spec: task-ownership/continuation/delivery-open-is-settled-first [unit]
+// spec: task-ownership/continuation/delivery-open-is-settled-first
 #[test]
 fn a_continuation_waits_until_the_user_settles_the_delivery_of_its_original() {
     let mut s = with_pr();
@@ -49,7 +49,7 @@ fn a_continuation_waits_until_the_user_settles_the_delivery_of_its_original() {
     assert_eq!(owner(&s), TaskId::from("t"));
 }
 
-// spec: task-ownership/continuation/a-merged-delivery-with-work-left-says-who-takes-what-it-lacks [unit]
+// spec: task-ownership/continuation/a-merged-delivery-with-work-left-says-who-takes-what-it-lacks
 #[test]
 fn a_continuation_of_merged_work_is_told_the_task_itself_takes_what_it_lacks() {
     let mut s = merged_delivery();
@@ -61,7 +61,7 @@ fn a_continuation_of_merged_work_is_told_the_task_itself_takes_what_it_lacks() {
     assert!(!refused.message.contains("waits for the user's review"), "{}", refused.message);
 }
 
-// spec: task-ownership/continuation/cancel-by-orchestrator [unit]
+// spec: task-ownership/continuation/cancel-by-orchestrator
 #[test]
 fn the_orchestrator_cancels_the_original_and_no_card_is_raised() {
     let mut s = continued();
@@ -71,7 +71,7 @@ fn the_orchestrator_cancels_the_original_and_no_card_is_raised() {
     assert_eq!((owner(&s), s.pull_requests[&PrId::from(PR)].state), (TaskId::from("t2"), PrState::Open));
 }
 
-// spec: task-ownership/continuation/cancel-by-user [unit]
+// spec: task-ownership/continuation/cancel-by-user
 #[test]
 fn the_user_cancels_the_original_and_its_pull_request_stays_open_with_the_continuation() {
     let mut s = continued();
@@ -81,7 +81,7 @@ fn the_user_cancels_the_original_and_its_pull_request_stays_open_with_the_contin
     assert!(s.tasks.values().all(|task| !matches!(task.open_pr, Some(OpenPrPending::Close { .. }))), "nothing asks to close it on GitHub");
 }
 
-// spec: task-ownership/continuation/never-starts-again [unit]
+// spec: task-ownership/continuation/never-starts-again
 #[test]
 fn the_original_never_gets_a_new_agent_while_its_continuation_is_not_finished() {
     let mut s = continued();
@@ -99,7 +99,7 @@ fn the_original_never_gets_a_new_agent_while_its_continuation_is_not_finished() 
     assert!(s.lifecycle_of(&"t".into()).unwrap().execution().is_none(), "nothing runs it");
 }
 
-// spec: task-ownership/continuation/running-original-cannot-take-it-back [unit]
+// spec: task-ownership/continuation/running-original-cannot-take-it-back
 #[test]
 fn a_running_original_cannot_register_the_pull_request_again() {
     let mut s = continued();
@@ -111,7 +111,7 @@ fn a_running_original_cannot_register_the_pull_request_again() {
     assert_eq!(owner(&s), TaskId::from("t2"));
 }
 
-// spec: task-ownership/continuation/sweep-sees-the-continuation [unit]
+// spec: task-ownership/continuation/sweep-sees-the-continuation
 #[test]
 fn the_sweep_counts_the_continuation_as_the_owner_of_the_branch_it_inherited() {
     let mut s = continued();
@@ -124,7 +124,7 @@ fn the_sweep_counts_the_continuation_as_the_owner_of_the_branch_it_inherited() {
     assert_eq!((owner(&s), s.pull_requests[&PrId::from(PR)].state), (TaskId::from("t2"), PrState::Open));
 }
 
-// spec: task-ownership/continuation/older-continuation-moves-on-cancel [unit]
+// spec: task-ownership/continuation/older-continuation-moves-on-cancel
 #[test]
 fn a_continuation_an_older_version_recorded_takes_the_pull_request_when_the_original_is_cancelled() {
     for actor in [orchestrator(), user()] {
@@ -138,8 +138,8 @@ fn a_continuation_an_older_version_recorded_takes_the_pull_request_when_the_orig
     }
 }
 
-// spec: task-ownership/continuation/validated-work-is-delivered [unit]
-// spec: task-ownership/continuation/validated-work-is-delivered-2 [unit]
+// spec: task-ownership/continuation/validated-work-is-delivered
+// spec: task-ownership/continuation/validated-work-is-delivered-2
 #[test]
 fn work_the_original_validated_is_delivered_by_the_task_that_continues_it() {
     let mut s = approved();
@@ -151,7 +151,7 @@ fn work_the_original_validated_is_delivered_by_the_task_that_continues_it() {
     delivered(&s);
 }
 
-// spec: task-ownership/continuation/whole-chain-counts [unit]
+// spec: task-ownership/continuation/whole-chain-counts
 #[test]
 fn validations_count_along_the_whole_chain_of_continuations() {
     let mut s = approved();
@@ -163,7 +163,7 @@ fn validations_count_along_the_whole_chain_of_continuations() {
     delivered(&s);
 }
 
-// spec: task-ownership/continuation/records-of-any-task-count [unit]
+// spec: task-ownership/continuation/records-of-any-task-count
 #[test]
 fn a_valid_entry_a_task_it_does_not_continue_recorded_counts_too() {
     let mut s = approved();
@@ -174,7 +174,7 @@ fn a_valid_entry_a_task_it_does_not_continue_recorded_counts_too() {
     delivered(&s);
 }
 
-// spec: task-ownership/continuation/stored-continuation-delivers [unit]
+// spec: task-ownership/continuation/stored-continuation-delivers
 #[test]
 fn a_continuation_stored_by_version_0_3_72_delivers_what_its_original_validated() {
     let mut s = approved();
@@ -189,7 +189,7 @@ fn a_continuation_stored_by_version_0_3_72_delivers_what_its_original_validated(
     delivered(&read);
 }
 
-// spec: task-ownership/continuation/pr-registered-after-continuation-moves-on-cancel [unit]
+// spec: task-ownership/continuation/pr-registered-after-continuation-moves-on-cancel
 #[test]
 fn a_pull_request_the_original_registered_after_it_was_continued_moves_on_cancel() {
     for canceller in [orchestrator(), user()] {
@@ -223,7 +223,7 @@ fn a_pull_request_the_original_registered_after_it_was_continued_moves_on_cancel
     }
 }
 
-// spec: task-ownership/continuation/no-change-of-role-while-continued [unit]
+// spec: task-ownership/continuation/no-change-of-role-while-continued
 #[test]
 fn a_staged_original_never_changes_role_while_a_task_continues_it() {
     let mut s = owes_validator();
@@ -234,7 +234,7 @@ fn a_staged_original_never_changes_role_while_a_task_continues_it() {
     assert_eq!(the(&s, "t").pending_selection, None);
 }
 
-// spec: task-ownership/card-owner/listed-by-the-next-session [unit]
+// spec: task-ownership/card-owner/listed-by-the-next-session
 #[test]
 fn the_session_that_holds_the_task_now_lists_the_card_an_earlier_session_wrote() {
     let s = taken_over(false);
@@ -243,7 +243,7 @@ fn the_session_that_holds_the_task_now_lists_the_card_an_earlier_session_wrote()
     assert_eq!(open_ids(&s, node("c"), "t"), Vec::<String>::new(), "a session of another task reads none of them");
 }
 
-// spec: task-ownership/card-owner/withdrawn-then-delivered [unit]
+// spec: task-ownership/card-owner/withdrawn-then-delivered
 #[test]
 fn the_session_that_holds_the_task_now_withdraws_the_earlier_card_and_delivers() {
     let mut s = taken_over(false);
@@ -260,7 +260,7 @@ fn the_session_that_holds_the_task_now_withdraws_the_earlier_card_and_delivers()
     assert_aggregate_rules(&s);
 }
 
-// spec: task-ownership/card-owner/replaced-by-the-next-session [unit]
+// spec: task-ownership/card-owner/replaced-by-the-next-session
 #[test]
 fn the_session_that_holds_the_task_now_replaces_the_earlier_card() {
     let mut s = taken_over(false);
@@ -269,7 +269,7 @@ fn the_session_that_holds_the_task_now_replaces_the_earlier_card() {
     assert_eq!(open_ids(&s, node("b"), "t"), vec!["new"]);
 }
 
-// spec: task-ownership/card-owner/held-to-the-card-rules [unit]
+// spec: task-ownership/card-owner/held-to-the-card-rules
 #[test]
 fn the_session_that_holds_the_task_now_is_held_to_the_rules_of_the_earlier_card() {
     let mut s = taken_over(true);
@@ -284,7 +284,7 @@ fn the_session_that_holds_the_task_now_is_held_to_the_rules_of_the_earlier_card(
     assert_eq!(refused.code, "clarification_pending", "{refused}");
 }
 
-// spec: task-ownership/card-owner/only-the-tasks-node [unit]
+// spec: task-ownership/card-owner/only-the-tasks-node
 #[test]
 fn only_the_node_of_the_cards_task_acts_on_a_nodes_card() {
     let mut s = taken_over(false);
@@ -305,7 +305,7 @@ fn only_the_node_of_the_cards_task_acts_on_a_nodes_card() {
     }
 }
 
-// spec: task-ownership/card-owner/waits-on-the-orchestrator [unit]
+// spec: task-ownership/card-owner/waits-on-the-orchestrator
 #[test]
 fn the_session_that_holds_the_task_now_waits_on_the_question_an_earlier_session_asked_the_orchestrator() {
     let rests_after = |blocking: bool| {

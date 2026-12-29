@@ -15,7 +15,7 @@ use crate::{fake::{Fakes, native::{self, Order, Outcome, Session}, script::Step}
 
 const TASK: &str = "t-probata";
 const SETTINGS: &str = "format = 2\n\n[specs]\nenabled = true\nengine = 'probata'\nignore = [\"README.md\"]\n";
-const METHODS: &str = "[method.unit]\n\n[runner.unit]\npath = \"tools/unit.sh\"\n\n[method.look]\njudged = \"capture\"\nby = \"person\"\n";
+const METHODS: &str = "[runner.unit]\npath = \"tools/unit.sh\"\n\n[judge.capture]\nby = \"person\"\n";
 const BOUNDARY: &str = "specs/billing/refunds.toml";
 const BILLING: &str = "depends = [\"ledger\"]\n\n[machine.Order]\nverify = [\"unit\"]\nstates = [\"placed*\", \"paid\", \"refunded!\", \"cancelled!\"]\ntransitions = [\n  { event = \"pay\", from = \"placed\", to = \"paid\" },\n  { event = \"cancel\", from = \"placed\", to = \"cancelled\" },\n  { event = \"refund\", from = \"paid\", to = \"refunded\" },\n]\n";
 const LEDGER: &str = "[boundary.posting]\ntitle = \"Entries\"\nconsumers = [\"billing\"]\noperations = [\"post\"]\nevents = [\"posted\"]\ndata = [\"entries\"]\ncompatibility = \"Fields are only added\"\n";
@@ -34,14 +34,14 @@ const IN_PART: &str = "\n  @unit @id:in-part\n  Scenario: Refund in part\n    Gi
 const REFUNDS_HEAD: &str = "@spec:billing.refunds\nFeature: Refunds\n  What a customer gets back.\n";
 const PARTIAL_HEAD: &str = "@spec:billing.partial-refunds\n@decision:never-exceeds\nFeature: Partial refunds\n  Any amount up to what is left of the order comes back.\n\n  Background:\n    Given the shop is open\n";
 const PART: &str = "\n  @unit @id:part\n  Scenario: Refund part of an order\n    Assets: specs/billing/refund-flow.mmd\n\n    Given a paid order of 30 EUR\n      | item | price |\n      | Lamp | 20    |\n      | Bulb | 10    |\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n    And 20 EUR are left to refund\n";
-const SHEET: &str = "\n  @look @id:sheet\n  Scenario: The refund sheet shows what is left\n    Criteria: What is left is the first thing one reads\n    Evidence: captures/refund-sheet.png\n\n    Given a paid order of 30 EUR with 10 EUR refunded\n    When the refund sheet opens\n    Then it shows \"20.00 EUR left\"\n";
+const SHEET: &str = "\n  @capture @id:sheet\n  Scenario: The refund sheet shows what is left\n    Criteria: What is left is the first thing one reads\n    Evidence: captures/refund-sheet.png\n\n    Given a paid order of 30 EUR with 10 EUR refunded\n    When the refund sheet opens\n    Then it shows \"20.00 EUR left\"\n";
 const AT_ONCE: &str = "\n  @unit @id:at-once\n  Scenario: Two refunds at the same time\n    Given a paid order of 30 EUR\n    When two refunds of 20 EUR arrive together\n    Then only one is paid\n";
 const ADR: &str = "+++\ntitle = \"A refund never exceeds what is left\"\ncomponent = \"billing\"\n+++\n\n## Context\n\nSupport refunded an order twice by hand and paid more than it took.\n\n## Decision\n\nEvery refund is checked against what is left of its order, and refused when it asks for more.\n";
 const DIAGRAM: &str = "flowchart LR\n  Order --> Refund\n  Refund --> Receipt\n";
 const CAPTURE: &str = "captures/refund-sheet.png";
-const TESTS: &str = "// spec: billing/Order/pay [unit]\nfn a_placed_order_is_paid() {}\n\n// spec: billing/Order/cancel [unit]\nfn a_placed_order_is_cancelled() {}\n\n// spec: billing/Order/refund [unit]\nfn a_paid_order_is_refunded() {}\n\n// spec: billing/Order/refund-part [unit]\nfn a_paid_order_is_refunded_in_part() {}\n\n// spec: billing/refunds/more-than-left [unit]\nfn refuses_more_than_what_is_left() {}\n\n// spec: billing/refunds/in-full [unit]\nfn refunds_in_full_with_a_receipt() {}\n\n// spec: billing/partial-refunds/part [unit]\nfn refunds_part_of_an_order() {}\n";
-const BEFORE_TESTS: &str = "// spec: billing/Order/pay [unit]\nfn a_placed_order_is_paid() {}\n\n// spec: billing/Order/cancel [unit]\nfn a_placed_order_is_cancelled() {}\n\n// spec: billing/Order/refund [unit]\nfn a_paid_order_is_refunded() {}\n\n// spec: billing/refunds/more-than-left [unit]\nfn refuses_more_than_what_is_left() {}\n\n// spec: billing/refunds/in-full [unit]\nfn refunds_in_full() {}\n";
-const OTHER_TESTS: &str = "// spec: ledger/entries/post [unit]\nfn posts_an_entry() {}\n\n// spec: shipping/parcels/send [unit]\nfn sends_a_parcel() {}\n";
+const TESTS: &str = "// spec: billing/Order/pay\nfn a_placed_order_is_paid() {}\n\n// spec: billing/Order/cancel\nfn a_placed_order_is_cancelled() {}\n\n// spec: billing/Order/refund\nfn a_paid_order_is_refunded() {}\n\n// spec: billing/Order/refund-part\nfn a_paid_order_is_refunded_in_part() {}\n\n// spec: billing/refunds/more-than-left\nfn refuses_more_than_what_is_left() {}\n\n// spec: billing/refunds/in-full\nfn refunds_in_full_with_a_receipt() {}\n\n// spec: billing/partial-refunds/part\nfn refunds_part_of_an_order() {}\n";
+const BEFORE_TESTS: &str = "// spec: billing/Order/pay\nfn a_placed_order_is_paid() {}\n\n// spec: billing/Order/cancel\nfn a_placed_order_is_cancelled() {}\n\n// spec: billing/Order/refund\nfn a_paid_order_is_refunded() {}\n\n// spec: billing/refunds/more-than-left\nfn refuses_more_than_what_is_left() {}\n\n// spec: billing/refunds/in-full\nfn refunds_in_full() {}\n";
+const OTHER_TESTS: &str = "// spec: ledger/entries/post\nfn posts_an_entry() {}\n\n// spec: shipping/parcels/send\nfn sends_a_parcel() {}\n";
 const BEFORE: &str = "// implements: billing\npub struct Order { paid: u32 }\n";
 const AFTER: &str = "// implements: billing\npub struct Order { paid: u32, refunded: u32 }\n\nimpl Order {\n    pub fn left(&self) -> u32 {\n        self.paid - self.refunded\n    }\n}\n";
 /// A runner of Probata's methods protocol that passes every unit check.
@@ -242,11 +242,11 @@ fn asked(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User, (au
     wait(report, "its delivery is refused while a person has not judged the refund sheet", || {
         let outcome = native::order(fakes, &validator, &Order { steps: vec![deliver(&head)], end_turn: false })?.pop().context("no outcome")?;
         ensure!(!outcome.ok, "the delivery was taken: {}", outcome.text);
-        let settled = outcome.text.contains("validation_pending") && outcome.text.contains("billing/partial-refunds/sheet [look]");
+        let settled = outcome.text.contains("validation_pending") && outcome.text.contains("billing/partial-refunds/sheet [capture]");
         ensure!(settled || ["delivery_review_pending", "github_unreachable", "pr_mismatch", "pr_description_unreadable"].iter().any(|code| outcome.text.contains(code)), "{}", outcome.text);
         Ok((settled.then_some(()), outcome.text))
     })?;
-    let ask = json!({"interaction_id": "judge-sheet", "scope": {"kind": "task", "task_id": TASK}, "recipient": {"kind": "user"}, "language": card_language(), "blocking": true, "judges": "billing/partial-refunds/sheet [look]",
+    let ask = json!({"interaction_id": "judge-sheet", "scope": {"kind": "task", "task_id": TASK}, "recipient": {"kind": "user"}, "language": card_language(), "blocking": true, "judges": "billing/partial-refunds/sheet [capture]",
         "why": if card_language() == "es" { "La hoja de devolución es nueva y solo una persona puede decir si se lee bien." } else { "The refund sheet is new, and only a person can say whether it reads well." }});
     turn(report, fakes, &validator, "the validator asks the user to judge it", vec![call("ask", ask)])?;
     let card = wait(report, "the card that asks for the judgment waits in Inbox", || card_in_inbox(user, "judge-sheet"))?;
@@ -279,7 +279,7 @@ fn delivered(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User,
     report.step("`origin` is back, without the judgment", || {
         std::fs::rename(&away, &remote)?;
         let held = ledger(fakes)?;
-        ensure!(!held.contains("sheet/look.json"), "{held}");
+        ensure!(!held.contains("sheet/capture.json"), "{held}");
         Ok(())
     })?;
     let head = head(&validator)?;
@@ -292,7 +292,7 @@ fn delivered(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User,
     })?;
     report.step("the delivery wrote the judgment to the ledger, once", || {
         let held = ledger(fakes)?;
-        let path = held.lines().find(|path| path.ends_with("sheet/look.json")).with_context(|| format!("origin holds {held:?}"))?;
+        let path = held.lines().find(|path| path.ends_with("sheet/capture.json")).with_context(|| format!("origin holds {held:?}"))?;
         let writes = crate::fake::git(&fakes.remote(), &["log", "--format=%h", "refs/probata/ledger", "--", path])?;
         ensure!(writes.lines().count() == 1, "it was written {writes:?}");
         Ok(())

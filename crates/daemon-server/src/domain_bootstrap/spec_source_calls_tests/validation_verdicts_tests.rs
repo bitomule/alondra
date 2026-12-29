@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: validation-verdicts/person-judgment/alondra-writes-the-answer-to-the-ledger [unit]
+// spec: validation-verdicts/person-judgment/alondra-writes-the-answer-to-the-ledger
 #[tokio::test]
 async fn the_answer_of_the_user_is_written_to_the_ledger_with_no_call_of_the_agent() {
     for (option, met) in [("holds", true), ("does_not_hold", false)] {
@@ -15,7 +15,7 @@ async fn the_answer_of_the_user_is_written_to_the_ledger_with_no_call_of_the_age
     }
 }
 
-// spec: validation-verdicts/person-judgment/a-judgment-that-could-not-be-written-is-written-the-next-time-it-is-needed [unit]
+// spec: validation-verdicts/person-judgment/a-judgment-that-could-not-be-written-is-written-the-next-time-it-is-needed
 #[tokio::test]
 async fn an_owed_judgment_is_written_when_the_agent_asks_for_validation_or_delivers() {
     let calls = [json!({"kind":"ready_for_validation", "task_id":TASK}),
@@ -47,7 +47,7 @@ async fn an_owed_judgment_is_written_when_the_agent_asks_for_validation_or_deliv
     }
 }
 
-// spec: validation-verdicts/person-judgment/a-judgment-is-not-written-over-files-the-user-did-not-see [unit]
+// spec: validation-verdicts/person-judgment/a-judgment-is-not-written-over-files-the-user-did-not-see
 #[tokio::test]
 async fn the_agent_is_told_that_the_judgment_is_kept_and_why_it_is_not_in_the_ledger() {
     let (fixture, ledger) = asking_a_judgment().await;

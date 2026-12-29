@@ -289,7 +289,7 @@ async fn codex_offered(kind: Kind) -> (Fixture, Arc<Programs>) {
 
 const CODEX_CASK: Kind = Kind::Cask("codex");
 
-// spec: program-updates/versions/asks-where-the-install-gets-it [unit]
+// spec: program-updates/versions/asks-where-the-install-gets-it
 #[tokio::test]
 async fn each_kind_of_install_asks_where_it_gets_its_versions() {
     let manifest = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json";
@@ -318,7 +318,7 @@ async fn each_kind_of_install_asks_where_it_gets_its_versions() {
     }
 }
 
-// spec: program-updates/versions/only-installed-programs [unit]
+// spec: program-updates/versions/only-installed-programs
 #[tokio::test]
 async fn a_program_that_is_not_installed_is_neither_asked_for_nor_shown() {
     let fixture = Fixture::with(Program::ClaudeCode, Kind::Own, "2.1.354");
@@ -329,7 +329,7 @@ async fn a_program_that_is_not_installed_is_neither_asked_for_nor_shown() {
     assert_eq!(shown, [Program::ClaudeCode]);
 }
 
-// spec: program-updates/versions/unknown-install [unit]
+// spec: program-updates/versions/unknown-install
 #[tokio::test]
 async fn an_install_alondra_does_not_know_is_left_to_the_user() {
     let fixture = Fixture::with(Program::Codex, Kind::Script, "0.163.0");
@@ -342,7 +342,7 @@ async fn an_install_alondra_does_not_know_is_left_to_the_user() {
     assert_eq!(service.press(Program::Codex, T0), Pressed::NothingToInstall);
 }
 
-// spec: program-updates/versions/cannot-know-the-newest [unit]
+// spec: program-updates/versions/cannot-know-the-newest
 #[tokio::test]
 async fn a_check_that_fails_keeps_the_last_version_known() {
     for (error, reason) in [
@@ -367,7 +367,7 @@ async fn a_check_that_fails_keeps_the_last_version_known() {
     }
 }
 
-// spec: program-updates/versions/updated-by-hand [unit]
+// spec: program-updates/versions/updated-by-hand
 #[tokio::test]
 async fn a_program_updated_by_hand_stops_being_offered() {
     for moment in ["screen", "task", "check"] {
@@ -388,7 +388,7 @@ async fn a_program_updated_by_hand_stops_being_offered() {
     }
 }
 
-// spec: program-updates/versions/asks-without-personal-data [unit]
+// spec: program-updates/versions/asks-without-personal-data
 #[tokio::test]
 async fn a_request_carries_only_the_version_of_alondra_and_what_it_accepts() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -417,7 +417,7 @@ async fn a_request_carries_only_the_version_of_alondra_and_what_it_accepts() {
     assert_eq!(get(&format!("http://{address}/large")).await, Err(CheckError::TooLarge));
 }
 
-// spec: program-updates/installing/what-runs-for-each-install [unit]
+// spec: program-updates/installing/what-runs-for-each-install
 #[tokio::test]
 async fn each_kind_of_install_has_one_command_and_waits_only_when_it_replaces_the_program() {
     for (program, kind, waits, args) in [
@@ -455,7 +455,7 @@ async fn each_kind_of_install_has_one_command_and_waits_only_when_it_replaces_th
     }
 }
 
-// spec: program-updates/installing/beside-the-one-in-use [unit]
+// spec: program-updates/installing/beside-the-one-in-use
 #[tokio::test]
 async fn an_install_beside_the_one_in_use_holds_no_turn() {
     let (mut fixture, service) = codex_offered(Kind::Own).await;
@@ -469,7 +469,7 @@ async fn an_install_beside_the_one_in_use_holds_no_turn() {
     settled(&service, Program::Codex).await;
 }
 
-// spec: program-updates/installing/waits-for-the-turns [unit]
+// spec: program-updates/installing/waits-for-the-turns
 #[tokio::test]
 async fn an_install_that_replaces_the_program_waits_for_its_turns_and_holds_new_ones() {
     let (fixture, service) = codex_offered(CODEX_CASK).await;
@@ -489,7 +489,7 @@ async fn an_install_that_replaces_the_program_waits_for_its_turns_and_holds_new_
     assert!(!fixture.held());
 }
 
-// spec: program-updates/installing/cancel-while-it-waits [unit]
+// spec: program-updates/installing/cancel-while-it-waits
 #[tokio::test]
 async fn only_an_update_that_has_not_begun_is_cancelled() {
     let (mut fixture, service) = codex_offered(CODEX_CASK).await;
@@ -512,7 +512,7 @@ async fn only_an_update_that_has_not_begun_is_cancelled() {
     settled(&service, Program::Codex).await;
 }
 
-// spec: program-updates/installing/another-window-uses-it [unit]
+// spec: program-updates/installing/another-window-uses-it
 #[tokio::test]
 async fn a_window_of_the_users_own_is_respected() {
     for turns_first in [0, 1] {
@@ -531,7 +531,7 @@ async fn a_window_of_the_users_own_is_respected() {
     }
 }
 
-// spec: program-updates/installing/pressed-twice [unit]
+// spec: program-updates/installing/pressed-twice
 #[tokio::test]
 async fn asking_again_never_makes_a_second_update() {
     let (mut fixture, service) = codex_offered(CODEX_CASK).await;
@@ -549,7 +549,7 @@ async fn asking_again_never_makes_a_second_update() {
     assert_eq!(fixture.runs(), [Program::Codex]);
 }
 
-// spec: program-updates/installing/one-at-a-time [unit]
+// spec: program-updates/installing/one-at-a-time
 #[tokio::test]
 async fn two_programs_are_updated_one_after_the_other() {
     let (mut fixture, service) = codex_offered(CODEX_CASK).await;
@@ -571,7 +571,7 @@ async fn two_programs_are_updated_one_after_the_other() {
     assert_eq!(fixture.runs(), [Program::Codex, Program::Antigravity]);
 }
 
-// spec: program-updates/installing/restart-in-the-middle [unit]
+// spec: program-updates/installing/restart-in-the-middle
 #[tokio::test]
 async fn a_restart_neither_repeats_an_update_nor_leaves_it_hanging() {
     let (fixture, service) = codex_offered(CODEX_CASK).await;
@@ -617,7 +617,7 @@ async fn a_restart_neither_repeats_an_update_nor_leaves_it_hanging() {
     }
 }
 
-// spec: program-updates/installing/unreadable-record [unit]
+// spec: program-updates/installing/unreadable-record
 #[tokio::test]
 async fn a_record_cut_in_half_holds_nothing_and_is_filled_again() {
     let fixture = Fixture::with(Program::Codex, CODEX_CASK, "0.163.0");
@@ -630,7 +630,7 @@ async fn a_record_cut_in_half_holds_nothing_and_is_filled_again() {
     assert_eq!(row(&service, Program::Codex, Lang::En).available.as_deref(), Some("0.180.0"));
 }
 
-// spec: program-updates/installing/says-from-and-to [unit]
+// spec: program-updates/installing/says-from-and-to
 #[tokio::test]
 async fn an_update_ends_by_asking_the_program_and_reads_the_models_again() {
     let (fixture, service) = codex_offered(CODEX_CASK).await;
@@ -650,7 +650,7 @@ async fn an_update_ends_by_asking_the_program_and_reads_the_models_again() {
     assert_eq!(*fixture.engine.read_again.lock().unwrap(), [Program::Codex]);
 }
 
-// spec: program-updates/installing/says-why-it-failed [unit]
+// spec: program-updates/installing/says-why-it-failed
 #[tokio::test]
 async fn an_update_that_fails_says_why_and_is_offered_again() {
     for (ran, answers, said) in [
@@ -671,7 +671,7 @@ async fn an_update_that_fails_says_why_and_is_offered_again() {
     }
 }
 
-// spec: program-updates/installing/checked-again-before-it-runs [unit]
+// spec: program-updates/installing/checked-again-before-it-runs
 #[tokio::test]
 async fn what_was_offered_is_checked_again_just_before_it_runs() {
     let (fixture, service) = codex_offered(CODEX_CASK).await;
@@ -686,7 +686,7 @@ async fn what_was_offered_is_checked_again_just_before_it_runs() {
     assert_eq!(row(&service, Program::Codex, Lang::En).text, "0.181.0 is not offered: it cannot resume a session");
 }
 
-// spec: program-updates/installing/below-the-minimum-as-before [unit]
+// spec: program-updates/installing/below-the-minimum-as-before
 #[tokio::test]
 async fn a_claude_code_below_the_minimum_updates_once_pressed_or_not() {
     for pressed in [true, false] {
@@ -705,7 +705,7 @@ async fn a_claude_code_below_the_minimum_updates_once_pressed_or_not() {
     }
 }
 
-// spec: program-updates/automatic/off-by-default [unit]
+// spec: program-updates/automatic/off-by-default
 #[tokio::test]
 async fn nothing_is_installed_until_the_user_turns_it_on() {
     let (fixture, service) = codex_offered(CODEX_CASK).await;
@@ -714,7 +714,7 @@ async fn nothing_is_installed_until_the_user_turns_it_on() {
     assert!(fixture.runs().is_empty());
 }
 
-// spec: program-updates/automatic/apart-from-alondras-own [unit]
+// spec: program-updates/automatic/apart-from-alondras-own
 #[tokio::test]
 async fn the_switch_of_programs_and_the_one_of_alondra_do_not_touch_each_other() {
     for (alondra, programs) in [(true, false), (false, true)] {
@@ -730,7 +730,7 @@ async fn the_switch_of_programs_and_the_one_of_alondra_do_not_touch_each_other()
     }
 }
 
-// spec: program-updates/installing/nothing-else-starts-it [unit]
+// spec: program-updates/installing/nothing-else-starts-it
 #[tokio::test]
 async fn looking_at_the_programs_does_not_start_the_one_being_replaced() {
     let (mut fixture, service) = codex_offered(CODEX_CASK).await;
@@ -744,7 +744,7 @@ async fn looking_at_the_programs_does_not_start_the_one_being_replaced() {
     settled(&service, Program::Codex).await;
 }
 
-// spec: program-updates/automatic/a-day-after-it-is-seen [unit]
+// spec: program-updates/automatic/a-day-after-it-is-seen
 #[tokio::test]
 async fn a_version_waits_a_day_since_this_mac_first_saw_it() {
     let due = T0 + AUTOMATIC_AFTER_MS;
@@ -783,7 +783,7 @@ async fn a_version_waits_a_day_since_this_mac_first_saw_it() {
     assert_eq!(fixture.runs(), [Program::Codex]);
 }
 
-// spec: program-updates/automatic/a-moment-without-turns [unit]
+// spec: program-updates/automatic/a-moment-without-turns
 #[tokio::test]
 async fn an_automatic_update_holds_nobody_until_it_installs() {
     let (mut fixture, service) = codex_offered(CODEX_CASK).await;
@@ -801,7 +801,7 @@ async fn an_automatic_update_holds_nobody_until_it_installs() {
     assert!(!fixture.held());
 }
 
-// spec: program-updates/automatic/beside-needs-no-moment [unit]
+// spec: program-updates/automatic/beside-needs-no-moment
 #[tokio::test]
 async fn an_automatic_update_beside_the_one_in_use_does_not_wait() {
     let fixture = Fixture::with(Program::ClaudeCode, Kind::Own, "2.1.354");
@@ -817,7 +817,7 @@ async fn an_automatic_update_beside_the_one_in_use_does_not_wait() {
     assert_eq!(fixture.host.mac().runs[0].1.args, ["update"]);
 }
 
-// spec: program-updates/automatic/never-a-failing-version [unit]
+// spec: program-updates/automatic/never-a-failing-version
 #[tokio::test]
 async fn a_version_marked_during_the_wait_is_not_installed() {
     let (fixture, service) = codex_offered(CODEX_CASK).await;
@@ -828,7 +828,7 @@ async fn a_version_marked_during_the_wait_is_not_installed() {
     assert_eq!(row(&service, Program::Codex, Lang::En).text, "0.180.0 is not offered: it cannot resume a session");
 }
 
-// spec: program-updates/automatic/tried-once [unit]
+// spec: program-updates/automatic/tried-once
 #[tokio::test]
 async fn a_version_that_failed_is_not_tried_again_on_its_own() {
     let (fixture, service) = codex_offered(CODEX_CASK).await;
@@ -849,7 +849,7 @@ async fn a_version_that_failed_is_not_tried_again_on_its_own() {
     assert_eq!(fixture.runs(), [Program::Codex, Program::Codex]);
 }
 
-// spec: program-updates/automatic/another-window-waits [unit]
+// spec: program-updates/automatic/another-window-waits
 #[tokio::test]
 async fn a_window_of_the_users_own_puts_an_automatic_update_off_in_silence() {
     let (fixture, service) = codex_offered(CODEX_CASK).await;
@@ -866,7 +866,7 @@ async fn a_window_of_the_users_own_puts_an_automatic_update_off_in_silence() {
     assert_eq!(fixture.runs(), [Program::Codex]);
 }
 
-// spec: program-updates/automatic/switched-off-while-it-waits [unit]
+// spec: program-updates/automatic/switched-off-while-it-waits
 #[tokio::test]
 async fn turning_it_off_drops_what_waited() {
     let (fixture, service) = codex_offered(CODEX_CASK).await;
@@ -941,7 +941,7 @@ impl Fixture {
     }
 }
 
-// spec: program-updates/copies/the-same-copy-everywhere [unit]
+// spec: program-updates/copies/the-same-copy-everywhere
 #[tokio::test]
 async fn the_copy_a_task_starts_is_the_one_shown_and_updated() {
     for (program, used, other, newest) in [
@@ -1000,7 +1000,7 @@ fn notices(view: &alondra_view_model::View) -> Vec<String> {
         .collect()
 }
 
-// spec: program-updates/copies/settings-says-nothing [unit]
+// spec: program-updates/copies/settings-says-nothing
 #[tokio::test]
 async fn settings_shows_one_row_whatever_other_copies_there_are() {
     let fixture = Fixture::with(Program::ClaudeCode, Kind::Own, "2.1.333");
@@ -1026,7 +1026,7 @@ enum Standing {
     Installing,
 }
 
-// spec: settings-screen/programs/each-state-of-a-program [unit]
+// spec: settings-screen/programs/each-state-of-a-program
 #[tokio::test]
 async fn the_row_says_where_the_program_is_and_offers_only_what_can_be_done() {
     use Standing::*;
@@ -1078,7 +1078,7 @@ async fn the_row_says_where_the_program_is_and_offers_only_what_can_be_done() {
     }
 }
 
-// spec: settings-screen/programs/when-it-was-checked [unit]
+// spec: settings-screen/programs/when-it-was-checked
 #[tokio::test]
 async fn the_screen_says_when_it_last_looked_and_one_check_runs_at_a_time() {
     let fixture = Fixture::with(Program::Codex, CODEX_CASK, "0.163.0");
@@ -1100,7 +1100,7 @@ async fn the_screen_says_when_it_last_looked_and_one_check_runs_at_a_time() {
     assert!(!service.snapshot(Lang::En, T0).checking);
 }
 
-// spec: settings-screen/programs/switch [unit]
+// spec: settings-screen/programs/switch
 #[tokio::test]
 async fn the_automatic_mode_has_a_switch_that_says_what_it_does() {
     let fixture = Fixture::with(Program::Codex, CODEX_CASK, "0.163.0");
@@ -1148,7 +1148,7 @@ async fn press_from_the_iphone(mac: &Phone, action_id: &str, data_epoch: &str) {
     crate::views::actions::execute_action(&*mac.domain, &mac.client, &mac.home, "test-device", request, None, || Ok(())).await.unwrap();
 }
 
-// spec: settings-screen/programs/from-an-iphone [unit]
+// spec: settings-screen/programs/from-an-iphone
 #[tokio::test]
 async fn the_iphone_names_only_the_program_of_the_mac_it_has_open() {
     use alondra_view_model::action_id::{ActionId, Verb};
@@ -1175,7 +1175,7 @@ async fn the_iphone_names_only_the_program_of_the_mac_it_has_open() {
     assert_eq!((mac.fixture.runs(), other.fixture.runs()), (vec![Program::Codex], vec![]));
 }
 
-// spec: program-updates/versions/failing-version-installed [unit]
+// spec: program-updates/versions/failing-version-installed
 #[tokio::test]
 async fn settings_warns_of_a_failing_version_that_is_installed_and_holds_nothing() {
     let fixture = Fixture::with(Program::Codex, CODEX_CASK, "0.181.0");
@@ -1192,7 +1192,7 @@ async fn settings_warns_of_a_failing_version_that_is_installed_and_holds_nothing
     assert!(!fixture.held(), "a task starts on it");
 }
 
-// spec: program-updates/versions/one-quiet-line [unit]
+// spec: program-updates/versions/one-quiet-line
 #[tokio::test]
 async fn one_quiet_line_says_what_can_be_updated() {
     let (fixture, service) = codex_offered(CODEX_CASK).await;

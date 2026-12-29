@@ -18,13 +18,13 @@ mod task_specs_screen_tests;
 mod validation_verdicts_tests;
 
 const SETTINGS: &str = "format = 2\n\n[specs]\nenabled = true\nengine = 'probata'\nignore = ['Cargo.lock']\n";
-const METHODS: &str = "[method.unit]\n\n[runner.unit]\npath = \"tools/runner.sh\"\ninputs = [\"state/\"]\n";
+const METHODS: &str = "[runner.unit]\npath = \"tools/runner.sh\"\ninputs = [\"state/\"]\n";
 const BILLING: &str = "Feature: Billing\n\n  @unit\n  Scenario: Refund what is left\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n";
 const REFUND_TWICE: &str = "\n  @unit\n  Scenario: Refund twice\n    When the rest is refunded\n    Then nothing is left\n";
-const TEST_MARK: &str = concat!("// ", "spec: billing/refund-what-is-left [unit]\nfn refunds() {}\n");
+const TEST_MARK: &str = concat!("// ", "spec: billing/refund-what-is-left\nfn refunds() {}\n");
 const CODE_MARK: &str = concat!("// ", "implements: billing\nfn refund() {}\n");
 const CHECK: &str = "billing/refund-what-is-left [unit]";
-const ENTRY: &str = "billing/methods/refund-what-is-left/unit.json";
+const COMPONENT: &str = "billing";
 const LEDGER: &str = "refs/probata/ledger";
 /// The worktree, commit and base a reading in a process of its own reads, set only by the test
 /// that starts that process.
@@ -118,15 +118,24 @@ fn found(reading: &ProbataReading) -> ProbataCheck {
     reading.checks.iter().find(|check| check.subject == CHECK).cloned().unwrap_or_else(|| panic!("{reading:?}"))
 }
 
-/// Records `verdict` for the check of the fixture in the clone at `root`, at its fingerprint there.
-pub(crate) fn record(root: &Path, verdict: &str) {
+/// The state of the component of the fixture in the clone at `root`.
+fn state_at(root: &Path) -> String {
     let workspace = probata::read(&Source::Folder, &[root.join("specs")], root).unwrap();
-    let check = workspace.checks(root).unwrap().into_iter().find(|check| named(check) == CHECK).unwrap();
-    let address = ledger::address(root, ENTRY);
-    let mut entry = ledger::read_judged(&address).unwrap();
-    ledger::add_judgement(&mut entry, ledger::Judgement { fingerprint: check.fingerprint.unwrap(), verdict: verdict.into(), evidence: vec![], inputs: check.inputs, model: None });
-    ledger::write_entry(&address, &entry).unwrap();
-    ledger::store::open(root).unwrap().save().unwrap();
+    workspace.checks(root).unwrap().into_iter().find(|check| named(check) == CHECK).unwrap().fingerprint.unwrap()
+}
+
+/// Records in the clone at `root` that the tests of the fixture pass as they are there.
+pub(crate) fn record(root: &Path) {
+    let store = ledger::store::open(root).unwrap();
+    ledger::lines::add(&store, COMPONENT, &state_at(root), None).unwrap();
+    store.save().unwrap();
+}
+
+/// Records in the clone at `root` that a test of the fixture fails as it is there.
+fn record_failure(root: &Path) {
+    let store = ledger::store::open(root).unwrap();
+    ledger::lines::remove(&store, COMPONENT, &state_at(root)).unwrap();
+    store.save().unwrap();
 }
 
 /// Every file under `dir` with its bytes, git's own folders left out.
@@ -141,7 +150,7 @@ fn tree(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     files
 }
 
-// spec: spec-reading/probata-commits/same-fingerprint-as-the-command [unit]
+// spec: spec-reading/probata-commits/same-fingerprint-as-the-command
 #[test]
 fn the_service_reads_a_check_at_the_fingerprint_the_command_records() {
     let project = Project::new();
@@ -151,12 +160,11 @@ fn the_service_reads_a_check_at_the_fingerprint_the_command_records() {
 
     assert_eq!(check.state, ProbataState::Valid);
     assert_eq!(check.kind, ProbataKind::Test);
-    let entry: serde_json::Value = serde_json::from_str(&git(&project.root, &["show", &format!("{LEDGER}:{ENTRY}")])).unwrap();
-    assert_eq!(entry["entries"][0]["fingerprint"].as_str(), check.fingerprint.as_deref());
-    assert!(check.fingerprint.is_some());
+    let line = git(&project.root, &["show", &format!("{LEDGER}:{}", ledger::lines::key(COMPONENT))]);
+    assert_eq!(line, format!("{COMPONENT} {}", check.fingerprint.unwrap()));
 }
 
-// spec: spec-reading/probata-commits/only-the-commit-of-the-worktree [unit]
+// spec: spec-reading/probata-commits/only-the-commit-of-the-worktree
 #[test]
 fn a_worktree_that_is_not_exactly_at_the_commit_is_not_read() {
     let project = Project::new();
@@ -173,7 +181,7 @@ fn a_worktree_that_is_not_exactly_at_the_commit_is_not_read() {
     assert_eq!(read(&project.root, &second, Some(&project.base)), Err(ProbataUnread::NotCheckedOut { head: third }));
 }
 
-// spec: spec-reading/probata-commits/changed-while-it-is-read [unit]
+// spec: spec-reading/probata-commits/changed-while-it-is-read
 #[test]
 fn a_worktree_that_changes_while_it_is_read_is_not_taken() {
     let project = Project::new();
@@ -181,7 +189,7 @@ fn a_worktree_that_changes_while_it_is_read_is_not_taken() {
     assert_eq!(read, Err(ProbataUnread::NotClean(vec!["tests/refund_test.rs".into()])));
 }
 
-// spec: spec-reading/probata-commits/no-other-copy [unit]
+// spec: spec-reading/probata-commits/no-other-copy
 #[test]
 fn reading_leaves_the_worktrees_and_every_file_as_they_were() {
     let project = Project::new();
@@ -225,11 +233,11 @@ fn a_changed_file_is_uncovered_when_the_project_says_nothing_of_it() {
     assert_eq!(reading.uncovered, ["tools/report.py"]);
 }
 
-// spec: spec-reading/probata-commits/says-what-origin-lacks [unit]
+// spec: spec-reading/probata-commits/says-what-origin-lacks
 #[test]
 fn a_result_origin_does_not_hold_is_not_shared() {
     let project = Project::new();
-    record(&project.root, "met");
+    record(&project.root);
     let check = project.check();
     assert_eq!((check.state, check.shared), (ProbataState::Valid, Some(false)));
 
@@ -237,24 +245,27 @@ fn a_result_origin_does_not_hold_is_not_shared() {
     assert_eq!(project.check().shared, Some(true));
 }
 
-// spec: spec-reading/probata-commits/the-two-ledgers-are-joined [unit]
+// spec: spec-reading/probata-commits/the-two-ledgers-are-joined
 #[test]
-fn a_failure_recorded_in_another_clone_wins_over_a_pass_of_this_one() {
+fn a_failure_recorded_in_another_clone_takes_away_the_pass_of_this_one() {
     let project = Project::new();
+    record(&project.root);
+    git(&project.root, &["push", "-q", "origin", &format!("{LEDGER}:{LEDGER}")]);
+    assert_eq!(project.check().state, ProbataState::Valid);
     let other = project.dir.join("other");
     git(&project.dir, &["clone", "-q", "origin.git", "other"]);
-    record(&other, "unmet");
+    git(&other, &["fetch", "-q", "origin", &format!("{LEDGER}:{LEDGER}")]);
+    record_failure(&other);
     git(&other, &["push", "-q", "origin", &format!("{LEDGER}:{LEDGER}")]);
     ledger::store::close(&other);
-    record(&project.root, "met");
 
-    assert_eq!(project.check().state, ProbataState::Unmet);
+    assert_eq!(project.check().state, ProbataState::Pending);
 }
 
 #[test]
 fn a_ledger_origin_does_not_give_is_said_and_the_states_are_those_of_the_clone() {
     let project = Project::new();
-    record(&project.root, "met");
+    record(&project.root);
     git(&project.root, &["remote", "set-url", "origin", project.dir.join("gone.git").to_str().unwrap()]);
     let reading = project.read();
     assert!(reading.ledger_unread.is_some());
@@ -280,16 +291,17 @@ fn an_origin_that_does_not_answer_leaves_the_ledger_unread_once_the_limit_passes
     listener.join().unwrap();
 }
 
-// spec: spec-reading/probata-commits/reading-only-reads [unit]
+// spec: spec-reading/probata-commits/reading-only-reads
 #[test]
 fn reading_starts_no_runner_and_moves_no_reference() {
     let project = Project::with_runner("#!/bin/sh\n: > ran.txt\n");
     let (origin, other) = (project.dir.join("origin.git"), project.dir.join("other"));
     git(&project.dir, &["clone", "-q", "origin.git", "other"]);
-    record(&other, "unmet");
+    write(&other, "tests/refund_test.rs", &format!("{TEST_MARK}fn other() {{}}\n"));
+    record(&other);
     git(&other, &["push", "-q", "origin", &format!("{LEDGER}:{LEDGER}")]);
     ledger::store::close(&other);
-    record(&project.root, "met");
+    record(&project.root);
     write(&project.root, "tests/refund_test.rs", &format!("{TEST_MARK}fn more() {{}}\n"));
     commit(&project.root, "Test more");
     let references = |dir: &Path| git(dir, &["for-each-ref", "--format=%(refname) %(objectname)", "refs/heads", LEDGER]);
@@ -302,7 +314,7 @@ fn reading_starts_no_runner_and_moves_no_reference() {
     assert_eq!((references(project.root.as_path()), references(origin.as_path())), before);
 }
 
-// spec: spec-reading/probata-commits/each-reading-sees-the-ledger-of-now [unit]
+// spec: spec-reading/probata-commits/each-reading-sees-the-ledger-of-now
 #[test]
 fn a_result_recorded_after_a_reading_is_seen_by_the_next_one() {
     let project = Project::new();
@@ -356,8 +368,8 @@ fn a_proposal_is_read_over_the_commit_and_nothing_is_written() {
 
 const OLD_DECISION: &str = "+++\ntitle = \"Refund everything\"\ncomponent = \"billing\"\n+++\n\n## Context\n\nOrders are small.\n\n## Decision\n\nA refund gives everything back.\n\n## Consequences\n\nNo partial refunds.\n\n## Confirmation\n\nA test.\n";
 
-const JUDGED: &str = "[method.unit]\n\n[runner.unit]\npath = \"tools/runner.sh\"\ninputs = [\"state/\"]\n\n[method.tone]\njudged = \"agent\"\n\n[method.look]\njudged = \"capture\"\nby = \"person\"\n";
-const PARTS: &str = "@spec:billing.parts\nFeature: Refunds in parts\n\n  @unit @tone @id:part\n  Scenario: Part of an order\n    Criteria: it is polite\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n\n  @look @id:sheet\n  Scenario: The refund sheet\n    Criteria: the total shows\n    Evidence: shots/sheet.png\n    When 10 EUR are refunded\n    Then the sheet shows 10 EUR\n";
+const JUDGED: &str = "[runner.unit]\npath = \"tools/runner.sh\"\ninputs = [\"state/\"]\n\n[judge.capture]\nby = \"person\"\n";
+const PARTS: &str = "@spec:billing.parts\nFeature: Refunds in parts\n\n  @unit @agent @id:part\n  Scenario: Part of an order\n    Criteria: it is polite\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n\n  @capture @id:sheet\n  Scenario: The refund sheet\n    Criteria: the total shows\n    Evidence: shots/sheet.png\n    When 10 EUR are refunded\n    Then the sheet shows 10 EUR\n";
 
 #[test]
 fn an_updated_branch_gives_back_the_checks_the_base_reopened() {
@@ -462,8 +474,8 @@ fn git_commands(project: &Project) -> Vec<String> {
 /// the ledger is read.
 fn git_processes(rules: usize) -> usize {
     let project = Project::new();
-    let pages: String = (0..rules).map(|i| format!("\n  @look\n  Scenario: Page {i}\n    Criteria: The page reads well\n    Evidence: shots/*.png\n    When a buyer opens page {i}\n    Then it reads well\n")).collect();
-    write(&project.root, "specs/probata.toml", &format!("{METHODS}\n[method.look]\njudged = \"capture\"\n"));
+    let pages: String = (0..rules).map(|i| format!("\n  @capture\n  Scenario: Page {i}\n    Criteria: The page reads well\n    Evidence: shots/*.png\n    When a buyer opens page {i}\n    Then it reads well\n")).collect();
+    write(&project.root, "specs/probata.toml", METHODS);
     write(&project.root, "specs/pages/pages.feature", &format!("Feature: Pages\n{pages}"));
     write(&project.root, "shots/page.png", "a page");
     commit(&project.root, "Pages");
@@ -480,7 +492,7 @@ fn a_reading_starts_as_many_git_processes_for_many_checks_as_for_one() {
 #[test]
 fn a_ledger_the_clone_already_holds_is_not_fetched_again() {
     let project = Project::new();
-    record(&project.root, "met");
+    record(&project.root);
     git(&project.root, &["push", "-q", "origin", &format!("{LEDGER}:{LEDGER}")]);
     let fetches = || git_commands(&project).iter().filter(|command| command.contains(" fetch ")).count();
     assert_eq!(fetches(), 1, "the clone does not hold what origin has yet");
@@ -502,15 +514,15 @@ fn a_reading_lists_the_checks_of_its_commit_and_never_those_of_its_base() {
     }
 }
 
-const SCREEN: &str = "billing/refund-screen [look]";
-const SCREEN_ENTRY: &str = "billing/methods/refund-screen/look.json";
+const SCREEN: &str = "billing/refund-screen [capture]";
+const SCREEN_ENTRY: &str = "billing/methods/refund-screen/capture.json";
 
 /// The fixture with one more rule, which a person judges from a capture.
 fn with_a_screen() -> Project {
     let project = Project::new();
-    write(&project.root, "specs/probata.toml", &format!("{METHODS}\n[method.look]\njudged = \"capture\"\nby = \"person\"\n"));
+    write(&project.root, "specs/probata.toml", &format!("{METHODS}\n[judge.capture]\nby = \"person\"\n"));
     write(&project.root, "specs/billing/billing.feature",
-        &format!("{BILLING}\n  @look\n  Scenario: Refund screen\n    Criteria: The total is whole\n    Evidence: captures/*.png\n    When the refund is shown\n    Then it shows 12 EUR\n"));
+        &format!("{BILLING}\n  @capture\n  Scenario: Refund screen\n    Criteria: The total is whole\n    Evidence: captures/*.png\n    When the refund is shown\n    Then it shows 12 EUR\n"));
     write(&project.root, "captures/refund.png", "the first capture");
     commit(&project.root, "A screen");
     project

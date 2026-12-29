@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: specs-without-stages/specs-without-stages/refusal-names-the-way-out [unit]
+// spec: specs-without-stages/specs-without-stages/refusal-names-the-way-out
 #[test]
 fn the_delivery_of_a_task_without_stages_that_changed_a_spec_is_refused_with_the_way_out() {
     const REFUNDS: &str = "specs/billing/refunds.feature";
@@ -21,7 +21,7 @@ fn the_delivery_of_a_task_without_stages_that_changed_a_spec_is_refused_with_the
     assert!(!staged.message.contains("propose_specs"), "an implementer of a staged task asks for a change instead: {}", staged.message);
 }
 
-// spec: specs-without-stages/suites-before-validation/refused-while-a-suite-has-no-pass [unit]
+// spec: specs-without-stages/suites-before-validation/refused-while-a-suite-has-no-pass
 #[test]
 fn a_commit_without_a_pass_of_a_suite_is_stamped_with_that_suite() {
     let repo = Repo::new(base());
@@ -32,7 +32,7 @@ fn a_commit_without_a_pass_of_a_suite_is_stamped_with_that_suite() {
     assert_eq!(unpassed, ["billing/unit"]);
 }
 
-// spec: specs-without-stages/suites-before-validation/every-suite-named-at-once [unit]
+// spec: specs-without-stages/suites-before-validation/every-suite-named-at-once
 #[test]
 fn a_commit_is_stamped_with_every_suite_without_a_pass_at_once() {
     let two_suites = format!("{BOUNDARY}\n[[suite]]\nid = \"wide\"\nrun = [\"true\"]\ntests = [\"crates/billing/wide/*.rs\"]\n");
@@ -44,7 +44,7 @@ fn a_commit_is_stamped_with_every_suite_without_a_pass_at_once() {
     assert_eq!(stamped(&repo).0, ["billing/wide"]);
 }
 
-// spec: specs-without-stages/suites-before-validation/stale-run-is-refused [unit]
+// spec: specs-without-stages/suites-before-validation/stale-run-is-refused
 #[test]
 fn a_pass_recorded_before_a_file_of_the_suite_changed_does_not_count() {
     let repo = Repo::new(base());
@@ -59,7 +59,7 @@ fn a_pass_recorded_before_a_file_of_the_suite_changed_does_not_count() {
     assert_eq!(unpassed, ["billing/unit"]);
 }
 
-// spec: specs-without-stages/suites-before-validation/accepted-with-every-suite-passed [unit]
+// spec: specs-without-stages/suites-before-validation/accepted-with-every-suite-passed
 #[test]
 fn a_commit_with_every_suite_passed_opens_a_round_of_only_what_is_not_valid() {
     let repo = Repo::new(base());
@@ -73,7 +73,7 @@ fn a_commit_with_every_suite_passed_opens_a_round_of_only_what_is_not_valid() {
         "the passed suite is valid and is not listed again");
 }
 
-// spec: specs-without-stages/specs-without-stages/unvalidated-legacy-refused [unit]
+// spec: specs-without-stages/specs-without-stages/unvalidated-legacy-refused
 #[test]
 fn a_pull_request_commit_alondra_cannot_read_refuses_a_task_that_already_reads_as_a_project_with_specs() {
     let (repo, mut state) = changing(base(), &[file("crates/billing/src/lib.rs")], false);

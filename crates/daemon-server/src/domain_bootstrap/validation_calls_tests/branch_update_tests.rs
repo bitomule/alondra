@@ -1,7 +1,7 @@
 use super::*;
 
-// spec: branch-update/delivered-pr/conflict-merging-would-not-resolve-is-the-nodes [unit]
-// spec: branch-update/presented-pr/conflict-merging-would-not-resolve-refused [unit]
+// spec: branch-update/delivered-pr/conflict-merging-would-not-resolve-is-the-nodes
+// spec: branch-update/presented-pr/conflict-merging-would-not-resolve-refused
 #[tokio::test]
 async fn http_a_conflict_that_merging_would_not_resolve_refuses_the_presentation() {
     for (place, code) in [("release", "pr_conflicts"), (STACKED, "pr_conflicts"), ("main", "validation_required")] {
@@ -17,7 +17,7 @@ async fn http_a_conflict_that_merging_would_not_resolve_refuses_the_presentation
     }
 }
 
-// spec: branch-update/delivered-pr/conflict-merging-would-not-resolve-is-the-nodes [unit]
+// spec: branch-update/delivered-pr/conflict-merging-would-not-resolve-is-the-nodes
 #[tokio::test]
 async fn a_conflict_that_merging_would_not_resolve_takes_the_delivery_back_to_its_node() {
     for (place, handed_back) in [("release", 1), (STACKED, 1), ("main", 0)] {
@@ -37,7 +37,7 @@ async fn a_conflict_that_merging_would_not_resolve_takes_the_delivery_back_to_it
     }
 }
 
-// spec: branch-update/delivered-pr/derived-conflict-can-be-accepted [unit]
+// spec: branch-update/delivered-pr/derived-conflict-can-be-accepted
 #[tokio::test]
 async fn a_delivery_that_goes_back_for_its_conflict_takes_back_no_other_whose_conflict_merging_resolves() {
     let mut fixture = Fixture::start().await;

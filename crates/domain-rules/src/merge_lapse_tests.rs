@@ -41,7 +41,7 @@ fn go_ahead(s: &DomainState) -> (bool, Option<MergeLapse>) {
     (authorization.valid, authorization.lapse.clone())
 }
 
-// spec: merge-queue/lapsed-merge/a-go-ahead-that-is-taken-away-keeps-why [unit]
+// spec: merge-queue/lapsed-merge/a-go-ahead-that-is-taken-away-keeps-why
 #[test]
 fn a_go_ahead_something_else_takes_away_keeps_why() {
     let checks_failed = MergeFailure { number: 17, reason: "its checks failed".into() };
@@ -70,7 +70,7 @@ fn a_go_ahead_something_else_takes_away_keeps_why() {
     assert_eq!(go_ahead(&staged), (false, Some(MergeLapse::NewBase)));
 }
 
-// spec: merge-queue/lapsed-merge/a-go-ahead-that-is-taken-away-keeps-why [unit]
+// spec: merge-queue/lapsed-merge/a-go-ahead-that-is-taken-away-keeps-why
 #[test]
 fn a_go_ahead_the_user_takes_back_or_gives_again_keeps_no_reason() {
     let mut again = accepted();

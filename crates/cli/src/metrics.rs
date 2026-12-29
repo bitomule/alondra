@@ -156,7 +156,7 @@ mod tests {
         assert_eq!(back, sample(), "`--json` reads back into the same report");
     }
 
-    // spec: metrics-report/estimated-costs/json-gains-a-field [unit]
+    // spec: metrics-report/estimated-costs/json-gains-a-field
     #[test]
     fn json_says_the_estimated_part_and_keeps_its_fields() {
         let mut row = task(1, 0);
@@ -229,7 +229,7 @@ mod tests {
         render(report)
     }
 
-    // spec: metrics-report/model-versions/grouped-by-exact-version [unit]
+    // spec: metrics-report/model-versions/grouped-by-exact-version
     #[test]
     fn rows_by_model_name_the_exact_version_and_the_json_keeps_its_id() {
         let mut tasks = vec![versioned(1, "opus", Some("claude-opus-5-6"), DOLLAR), versioned(1, "claude/opus", Some("claude-opus-5-5"), DOLLAR)];
@@ -245,7 +245,7 @@ mod tests {
         assert_eq!(names, ["claude-opus-5-5", "claude-opus-5-6"]);
     }
 
-    // spec: metrics-report/model-versions/version-not-recorded [unit]
+    // spec: metrics-report/model-versions/version-not-recorded
     #[test]
     fn a_task_with_no_measured_session_says_its_version_was_not_recorded() {
         for (launched, english, spanish) in [
@@ -261,7 +261,7 @@ mod tests {
         }
     }
 
-    // spec: metrics-report/model-versions/only-one-model [unit]
+    // spec: metrics-report/model-versions/only-one-model
     #[test]
     fn the_model_flag_keeps_one_version_or_a_whole_family() {
         let tasks = vec![versioned(1, "opus", Some("claude-opus-5-5"), DOLLAR), versioned(1, "opus", Some("claude-opus-5-6"), DOLLAR),
@@ -272,7 +272,7 @@ mod tests {
         }
     }
 
-    // spec: metrics-report/model-versions/one-version-beside-another [unit]
+    // spec: metrics-report/model-versions/one-version-beside-another
     #[test]
     fn one_version_is_set_beside_another_over_the_same_30_days() {
         let tasks = vec![versioned(1, "opus", Some("claude-opus-5-6"), 2 * DOLLAR), versioned(20, "opus", Some("claude-opus-5-6"), 2 * DOLLAR),
@@ -293,7 +293,7 @@ mod tests {
         }
     }
 
-    // spec: metrics-report/model-versions/either-side-of-a-date [unit]
+    // spec: metrics-report/model-versions/either-side-of-a-date
     #[test]
     fn a_family_is_compared_on_either_side_of_a_date() {
         let split = alondra_core::metrics::report::day_millis("2026-12-21").unwrap();

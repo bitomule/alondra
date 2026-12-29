@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: spec-proposals/specs-from-the-worktree/tools-say-it [unit]
+// spec: spec-proposals/specs-from-the-worktree/tools-say-it
 #[test]
 fn the_spec_tools_say_the_limit_and_that_a_source_holds_a_text() {
     let catalog = tools(Role::Node, "Ana");

@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: delivery-coverage/delivery-evidence/every-deliverer [unit]
+// spec: delivery-coverage/delivery-evidence/every-deliverer
 #[test]
 fn whoever_presents_a_validated_delivery_its_card_keeps_what_was_validated() {
     let repo = Repo::new(base());
@@ -26,7 +26,7 @@ fn whoever_presents_a_validated_delivery_its_card_keeps_what_was_validated() {
     assert!(recover_pass(&repo, &NoImages, &by_alondra, false, &mut tried).is_empty(), "each is tried once while Alondra runs");
 }
 
-// spec: delivery-coverage/delivery-evidence/recovered-from-saved-validations [unit]
+// spec: delivery-coverage/delivery-evidence/recovered-from-saved-validations
 #[test]
 fn a_delivery_stored_without_its_evidence_gets_it_back_once_its_worktree_is_gone() {
     let repo = Repo::new(base());
@@ -56,7 +56,7 @@ fn a_delivery_stored_without_its_evidence_gets_it_back_once_its_worktree_is_gone
     assert_shows_what_was_validated(&validated);
 }
 
-// spec: delivery-coverage/delivery-evidence/kept-once [unit]
+// spec: delivery-coverage/delivery-evidence/kept-once
 #[test]
 fn a_delivery_whose_evidence_is_kept_is_never_read_again() {
     let repo = Repo::new(base());
@@ -73,7 +73,7 @@ fn a_delivery_whose_evidence_is_kept_is_never_read_again() {
     assert!(recover_pass(&repo, &NoImages, &on_disk, true, &mut BTreeSet::new()).is_empty(), "the kept evidence of a task whose details are on disk only is not read again");
 }
 
-// spec: delivery-coverage/delivery-evidence/unreadable-delivery [unit]
+// spec: delivery-coverage/delivery-evidence/unreadable-delivery
 #[test]
 fn a_commit_that_cannot_be_read_says_which_delivery_and_why_and_keeps_nothing() {
     let repo = Repo::new(base());
@@ -99,7 +99,7 @@ fn a_commit_that_cannot_be_read_says_which_delivery_and_why_and_keeps_nothing() 
     assert!(said.starts_with("result-1 of t: ") && said.ends_with("the database cannot be read"), "{said}");
 }
 
-// spec: delivery-coverage/files-outside-the-task/rest-file-inside-when-the-rest-is-the-tasks [unit]
+// spec: delivery-coverage/files-outside-the-task/rest-file-inside-when-the-rest-is-the-tasks
 #[test]
 fn a_file_of_the_rest_is_inside_a_task_of_the_rest_owner() {
     let repo = with_a_rest_owner("");
@@ -109,7 +109,7 @@ fn a_file_of_the_rest_is_inside_a_task_of_the_rest_owner() {
     assert_eq!(told, ["crates/billing/src/lib.rs"]);
 }
 
-// spec: delivery-coverage/files-outside-the-task/rest-file-outside-for-another-component [unit]
+// spec: delivery-coverage/files-outside-the-task/rest-file-outside-for-another-component
 #[test]
 fn a_file_of_the_rest_is_outside_a_task_of_another_component() {
     let repo = with_a_rest_owner("");
@@ -123,7 +123,7 @@ fn a_file_of_the_rest_is_outside_a_task_of_another_component() {
     assert_eq!(told, ["tools/report.py"]);
 }
 
-// spec: delivery-coverage/files-outside-the-task/input-of-the-task-is-inside [unit]
+// spec: delivery-coverage/files-outside-the-task/input-of-the-task-is-inside
 #[test]
 fn a_file_a_component_of_the_task_names_as_an_input_is_inside() {
     let named = with_a_rest_owner("\"Cargo.toml\"");
@@ -133,7 +133,7 @@ fn a_file_a_component_of_the_task_names_as_an_input_is_inside() {
     assert_eq!(told_outside(&unnamed, validating(&["billing/unit"]), &edited(&["Cargo.toml"])), ["Cargo.toml"], "only naming it puts it inside");
 }
 
-// spec: delivery-coverage/files-outside-the-task/spec-files-are-inside [unit]
+// spec: delivery-coverage/files-outside-the-task/spec-files-are-inside
 #[test]
 fn the_files_of_the_specs_are_inside_every_task() {
     let repo = with_a_rest_owner("");
@@ -153,8 +153,8 @@ fn the_files_of_the_specs_are_inside_every_task() {
     assert_eq!(told, ["tools/report.py"], "the list is filled by the same hand-over");
 }
 
-// spec: delivery-coverage/uncovered-files/uncovered-refused [unit]
-// spec: delivery-coverage/uncovered-files/every-task-of-the-project [unit]
+// spec: delivery-coverage/uncovered-files/uncovered-refused
+// spec: delivery-coverage/uncovered-files/every-task-of-the-project
 #[test]
 fn a_commit_that_changes_a_file_no_component_names_is_read_with_it_uncovered_in_every_kind_of_task() {
     for staged in [true, false] {
@@ -164,7 +164,7 @@ fn a_commit_that_changes_a_file_no_component_names_is_read_with_it_uncovered_in_
     }
 }
 
-// spec: delivery-coverage/uncovered-files/covered-by-another-component [unit]
+// spec: delivery-coverage/uncovered-files/covered-by-another-component
 #[test]
 fn a_file_another_component_owns_is_covered() {
     let accounts = |text: &str| text.replace("billing", "accounts");
@@ -187,7 +187,7 @@ fn a_file_another_component_owns_is_covered() {
     assert_eq!(refused.code, "files_without_spec", "a file no component owns still holds it: {}", refused.message);
 }
 
-// spec: delivery-coverage/uncovered-files/ignored-files-pass-and-count [unit]
+// spec: delivery-coverage/uncovered-files/ignored-files-pass-and-count
 #[test]
 fn files_the_settings_ignore_pass_and_are_counted_without_being_named() {
     let ignoring = base().with("alondra.toml", &format!("{SETTINGS}ignore = [\".musts/**\"]\n"));
@@ -205,8 +205,8 @@ fn files_the_settings_ignore_pass_and_are_counted_without_being_named() {
     assert_eq!((shown.ignored, shown.outside), (530, vec![]));
 }
 
-// spec: delivery-coverage/uncovered-files/project-without-specs [unit]
-// spec: specs-without-stages/specs-without-stages/project-without-specs-unchanged [unit]
+// spec: delivery-coverage/uncovered-files/project-without-specs
+// spec: specs-without-stages/specs-without-stages/project-without-specs-unchanged
 #[test]
 fn a_project_without_settings_has_no_file_without_a_spec() {
     let (repo, state) = changing(Tree(BTreeMap::new()).with("README.md", "x\n"), &[file("tools/report.py")], false);
@@ -218,7 +218,7 @@ fn a_project_without_settings_has_no_file_without_a_spec() {
     assert_eq!(check(&repo, state), Ok(DeliveryCheck::NotGated));
 }
 
-// spec: delivery-coverage/uncovered-files/many-uncovered [unit]
+// spec: delivery-coverage/uncovered-files/many-uncovered
 #[test]
 fn many_uncovered_files_are_kept_by_count_and_named_twenty_at_a_time() {
     let files: Vec<(String, &str)> = (0..45).map(|n| file(&format!("tools/file-{n:02}.py"))).collect();
@@ -233,7 +233,7 @@ fn many_uncovered_files_are_kept_by_count_and_named_twenty_at_a_time() {
     assert!(said.message.contains(&paths[..20].join(", ")) && said.message.contains("and 25 more") && !said.message.contains("file-20.py"), "{}", said.message);
 }
 
-// spec: delivery-coverage/uncovered-files/ignoring-needs-approval [unit]
+// spec: delivery-coverage/uncovered-files/ignoring-needs-approval
 #[test]
 fn a_branch_that_adds_an_ignore_pattern_is_refused_as_a_change_of_specs() {
     let repo = Repo::new(base());
@@ -249,7 +249,7 @@ fn a_branch_that_adds_an_ignore_pattern_is_refused_as_a_change_of_specs() {
     assert!(refusal.message.contains("alondra.toml"), "{}", refusal.message);
 }
 
-// spec: delivery-coverage/uncovered-files/ignoring-needs-approval [unit]
+// spec: delivery-coverage/uncovered-files/ignoring-needs-approval
 #[test]
 fn a_branch_that_adds_an_ignore_pattern_the_user_never_approved_is_refused_as_a_change_of_specs() {
     let repo = Repo::new(base());
@@ -265,7 +265,7 @@ fn a_branch_that_adds_an_ignore_pattern_the_user_never_approved_is_refused_as_a_
     assert!(refusal.message.contains("alondra.toml"), "{}", refusal.message);
 }
 
-// spec: delivery-coverage/delivery-evidence/every-deliverer [unit]
+// spec: delivery-coverage/delivery-evidence/every-deliverer
 #[test]
 fn a_result_on_an_earlier_commit_of_the_merged_history_shows_what_was_merged() {
     let repo = Repo::new(base());

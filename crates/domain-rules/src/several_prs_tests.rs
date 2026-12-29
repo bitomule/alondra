@@ -568,7 +568,7 @@ fn carried(mut s: DomainState, targets: Vec<DeliveryTarget>) -> Vec<PrId> {
     carried
 }
 
-// spec: delivered-prs/own-stack/one-not-above-is-taken [unit]
+// spec: delivered-prs/own-stack/one-not-above-is-taken
 #[test]
 fn naming_the_lowest_of_a_stack_leaves_out_only_the_ones_above_it() {
     let mut s = stacked_prs();
@@ -577,7 +577,7 @@ fn naming_the_lowest_of_a_stack_leaves_out_only_the_ones_above_it() {
     assert_eq!(carried(s, vec![pr(LOWEST, FIRST_HEAD)]), [LOWEST.into(), "github.com/owner/app#3".into()]);
 }
 
-// spec: delivered-prs/own-stack/the-one-below-is-taken [unit]
+// spec: delivered-prs/own-stack/the-one-below-is-taken
 #[test]
 fn naming_the_one_above_delivers_the_one_below_too() {
     assert_eq!(carried(stacked_prs(), vec![pr(ABOVE, CLOUD_HEAD)]), [LOWEST.into(), ABOVE.into()]);
@@ -586,13 +586,13 @@ fn naming_the_one_above_delivers_the_one_below_too() {
     assert_eq!(carried(s, vec![pr(LOWEST, FIRST_HEAD), pr("github.com/owner/app#3", "3333333333333333333333333333333333333333")]).len(), 3, "and every one between two it names");
 }
 
-// spec: delivered-prs/own-stack/no-commit-takes-all [unit]
+// spec: delivered-prs/own-stack/no-commit-takes-all
 #[test]
 fn a_pull_request_target_without_its_commit_takes_the_whole_stack() {
     assert_eq!(carried(stacked_prs(), vec![pr(LOWEST, "")]), [LOWEST.into(), ABOVE.into()]);
 }
 
-// spec: delivered-prs/own-stack/goes-on-with-the-rest [unit]
+// spec: delivered-prs/own-stack/goes-on-with-the-rest
 #[test]
 fn the_task_goes_on_with_the_pull_requests_it_left_out() {
     let mut s = stacked_prs();
@@ -612,7 +612,7 @@ fn the_task_goes_on_with_the_pull_requests_it_left_out() {
     assert!(s.finished(&s.tasks[&TASK.into()]));
 }
 
-// spec: delivered-prs/own-stack/notice-counts-the-open-ones [unit]
+// spec: delivered-prs/own-stack/notice-counts-the-open-ones
 #[test]
 fn closing_a_pull_request_never_delivered_says_how_many_are_still_open() {
     let mut s = stacked_prs();

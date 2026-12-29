@@ -223,7 +223,7 @@ class BetaTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             return beta.publish(notes)
 
-    # spec: apple-beta/with-each-release/last-beta [unit]
+    # spec: apple-beta/with-each-release/last-beta
     def test_the_last_beta_is_the_newest_one_both_platforms_have_in_every_group(self):
         for platforms, state, last in ((BOTH, "VALID", 72), ({"IOS": GROUPS}, "VALID", 71), ({"IOS": GROUPS, "MAC_OS": ()}, "VALID", 71),
                                        ({"IOS": GROUPS[:1], "MAC_OS": GROUPS}, "VALID", 71), (BOTH, "INVALID", 71)):
@@ -232,7 +232,7 @@ class BetaTests(unittest.TestCase):
                 self.world.states[(72, "MAC_OS")] = state
                 self.assertEqual(beta.last_beta(beta.uploaded_builds(), set(GROUPS)), beta.Beta((0, 3, 0), last))
 
-    # spec: apple-beta/with-each-release/what-counts-as-a-change [unit]
+    # spec: apple-beta/with-each-release/what-counts-as-a-change
     def test_a_beta_is_due_when_something_the_apps_are_made_of_changed(self):
         cases = {
             "iPhone source": (["apple/iOS/Sources/Inbox.swift"], [], True),
@@ -262,20 +262,20 @@ class BetaTests(unittest.TestCase):
                     self.world.change("A change", written, gone)
                 self.assertIs(self.decision().due, due)
 
-    # spec: apple-beta/with-each-release/unknown-origin-is-due [unit]
+    # spec: apple-beta/with-each-release/unknown-origin-is-due
     def test_a_last_beta_without_its_tag_makes_a_beta_due(self):
         del self.world.tags["v0.3.0-71"]
         decision = self.decision()
         self.assertTrue(decision.due)
         self.assertIn("no tag v0.3.0-71", decision.reason)
 
-    # spec: apple-beta/with-each-release/published-after-the-release [unit]
+    # spec: apple-beta/with-each-release/published-after-the-release
     def test_a_due_beta_reaches_both_platforms_in_both_groups_and_is_named(self):
         self.world.commit("Show the inbox faster (#7)", paths=["apple/iOS/Sources/Inbox.swift"])
         self.assertEqual(self.publish(), "Beta 0.3.0 (72) is on TestFlight for iPhone and Mac")
         self.assertEqual(self.world.uploads[72], BOTH)
 
-    # spec: apple-beta/with-each-release/nothing-changed [unit]
+    # spec: apple-beta/with-each-release/nothing-changed
     def test_without_changes_nothing_is_raised_built_or_uploaded(self):
         self.world.commit("Speed up the daemon (#8)", paths=["crates/core/src/lib.rs"])
         before = list(self.world.main)
@@ -284,7 +284,7 @@ class BetaTests(unittest.TestCase):
         self.assertEqual({call[1:3] for call in self.world.ran("asc")}, {("builds", "list")})
         self.assertEqual({call[1] for call in self.world.ran("bazelisk")}, {"query"})
 
-    # spec: apple-beta/with-each-release/number-above-apple [unit]
+    # spec: apple-beta/with-each-release/number-above-apple
     def test_the_number_goes_above_apple_and_reaches_main_with_its_tag_before_the_script_runs(self):
         self.world.change("Lower number", {"tools/shared.bzl": versions(69)})
         self.world.uploads = {70: BOTH}
@@ -298,7 +298,7 @@ class BetaTests(unittest.TestCase):
         self.assertIn("--no-tags", clone)
         self.assertFalse(Path(clone[-1]).is_relative_to(self.checkout), "Bazel would read the clone as packages of the checkout")
 
-    # spec: apple-beta/with-each-release/main-moves-meanwhile [unit]
+    # spec: apple-beta/with-each-release/main-moves-meanwhile
     def test_a_merge_that_lands_meanwhile_raises_the_number_again_on_the_new_main(self):
         self.world.commit("Show the inbox faster (#7)", paths=["apple/iOS/Sources/Inbox.swift"])
         self.world.merges_meanwhile = 2
@@ -306,7 +306,7 @@ class BetaTests(unittest.TestCase):
         self.assertEqual([title for title, _ in self.world.main[-3:]], ["Another merge", "Another merge", "🔖 Release 0.3.0 (72)"])
         self.assertEqual(self.world.uploads[72], BOTH)
 
-    # spec: apple-beta/with-each-release/main-moves-meanwhile [unit]
+    # spec: apple-beta/with-each-release/main-moves-meanwhile
     def test_after_three_failed_pushes_nothing_is_built(self):
         self.world.commit("Show the inbox faster (#7)", paths=["apple/iOS/Sources/Inbox.swift"])
         self.world.merges_meanwhile = 3
@@ -314,7 +314,7 @@ class BetaTests(unittest.TestCase):
             self.publish()
         self.assertEqual((self.world.events, self.world.ran("bash")), ([], []))
 
-    # spec: apple-beta/with-each-release/notes-from-the-releaser [unit]
+    # spec: apple-beta/with-each-release/notes-from-the-releaser
     def test_the_given_notes_go_out_in_every_language(self):
         self.world.commit("Show the inbox faster (#7)", paths=["apple/iOS/Sources/Inbox.swift"])
         notes = self.root / "notes"
@@ -323,7 +323,7 @@ class BetaTests(unittest.TestCase):
         self.assertEqual(self.world.events[-1][2], notes.read_text())
         self.assertEqual(set(self.world.notes["IOS-72"]), {"en-US", "de-DE", "es-MX"})
 
-    # spec: apple-beta/with-each-release/notes-from-the-releaser [unit]
+    # spec: apple-beta/with-each-release/notes-from-the-releaser
     def test_notes_that_are_missing_or_empty_are_refused(self):
         empty = self.root / "empty"
         empty.write_text("[en-US]\n\n[es-MX]\n")
@@ -331,7 +331,7 @@ class BetaTests(unittest.TestCase):
             with self.assertRaisesRegex(beta.BetaError, path.name):
                 beta.read_notes(path)
 
-    # spec: apple-beta/with-each-release/notes-from-titles [unit]
+    # spec: apple-beta/with-each-release/notes-from-titles
     def test_without_notes_the_titles_of_the_app_changes_go_out(self):
         self.world.commit("Show the inbox faster (#7)", paths=["apple/iOS/Sources/Inbox.swift"])
         self.world.commit("Speed up the daemon (#8)", paths=["crates/core/src/lib.rs"])
@@ -343,7 +343,7 @@ class BetaTests(unittest.TestCase):
         self.assertLessEqual(len(notes) - len("[en-US]\n"), beta.NOTES_LIMIT)
         self.assertEqual(set(notes.splitlines()[1:]), {"- " + "x" * 100})
 
-    # spec: apple-beta/with-each-release/failed-beta-keeps-the-release [unit]
+    # spec: apple-beta/with-each-release/failed-beta-keeps-the-release
     def test_each_failure_says_what_is_missing(self):
         reasons = {"build": "the build failed", "iphone-upload": "the iPhone app was not uploaded",
                    "mac-upload": "the Mac app was not uploaded", "mac-groups": "the Mac app did not reach its groups",
@@ -356,7 +356,7 @@ class BetaTests(unittest.TestCase):
                     self.publish()
                 self.assertEqual(str(failure.exception), reason)
 
-    # spec: apple-beta/with-each-release/failed-beta-keeps-the-release [unit]
+    # spec: apple-beta/with-each-release/failed-beta-keeps-the-release
     def test_a_language_without_notes_is_named(self):
         self.world.commit("Show the inbox faster (#7)", paths=["apple/iOS/Sources/Inbox.swift"])
         self.world.lost_locale = "de-DE"
@@ -364,7 +364,7 @@ class BetaTests(unittest.TestCase):
             self.publish("[en-US]\n- Faster inbox\n[de-DE]\n- Schnellerer Eingang\n")
         self.assertEqual(str(failure.exception), "the notes in de-DE are missing")
 
-    # spec: apple-beta/with-each-release/failed-beta-keeps-the-release [unit]
+    # spec: apple-beta/with-each-release/failed-beta-keeps-the-release
     def test_without_an_answer_from_app_store_connect_nothing_is_raised(self):
         self.world.unanswered = 3
         with self.assertRaises(beta.BetaError) as failure, contextlib.redirect_stderr(io.StringIO()):
@@ -379,7 +379,7 @@ class BetaTests(unittest.TestCase):
             self.assertEqual(self.publish(), "Beta 0.3.0 (72) is on TestFlight for iPhone and Mac")
         self.assertEqual(errors.getvalue().splitlines(), ["App Store Connect, attempt 1 of 3: refused", "App Store Connect, attempt 2 of 3: refused"])
 
-    # spec: apple-beta/with-each-release/failed-beta-is-tried-again [unit]
+    # spec: apple-beta/with-each-release/failed-beta-is-tried-again
     def test_a_beta_that_stopped_halfway_goes_out_again_with_a_new_number(self):
         self.world.commit("Show the inbox faster (#7)", paths=["apple/iOS/Sources/Inbox.swift"])
         self.world.script_stops_at = "mac-upload"
@@ -390,7 +390,7 @@ class BetaTests(unittest.TestCase):
         self.assertEqual(self.publish(), "Beta 0.3.0 (73) is on TestFlight for iPhone and Mac")
         self.assertEqual(self.world.uploads[73], BOTH)
 
-    # spec: apple-beta/with-each-release/one-beta-at-a-time [unit]
+    # spec: apple-beta/with-each-release/one-beta-at-a-time
     def test_a_second_beta_is_refused_while_one_runs(self):
         self.world.commit("Show the inbox faster (#7)", paths=["apple/iOS/Sources/Inbox.swift"])
         said = io.StringIO()
@@ -403,7 +403,7 @@ class BetaTests(unittest.TestCase):
         self.publish()
         self.assertEqual(self.world.uploads[72], BOTH)
 
-    # spec: apple-beta/with-each-release/status-only-reads [unit]
+    # spec: apple-beta/with-each-release/status-only-reads
     def test_the_status_says_what_a_beta_would_bring_and_changes_nothing(self):
         self.world.commit("Show the inbox faster (#7)", paths=["apple/iOS/Sources/Inbox.swift"])
         before = list(self.world.main)

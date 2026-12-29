@@ -39,7 +39,7 @@ mod tests {
         std::fs::write(&path, path.to_str().unwrap()).unwrap();
     }
 
-    // spec: worktree-volume/existing-worktrees/conversation-files-follow [unit]
+    // spec: worktree-volume/existing-worktrees/conversation-files-follow
     #[test]
     fn the_files_of_a_session_follow_its_worktree_and_no_others() {
         for new in ["/Volumes/Worktrees/tasks/repo/t1".to_owned(), format!("/Volumes/{}/repo/t1", "long".repeat(60))] {

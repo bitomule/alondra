@@ -1,10 +1,10 @@
 @spec:spec-summaries.agents-words
-@decision:spec-cards-speak-plainly
+@decision:spec-cards-speak-plainly @bazel
 Feature: A summary of specs says that it is the agent's explanation
   What an agent tells about the specs on a card is its own reading of them, not a fact of the specs.
   Alondra says so on the card, so nobody takes one for the other.
 
-  @id:marked @unit
+  @id:marked
   Scenario Outline: The summary of a card is marked
     Given <card> with a summary
     When its card is built in <language>
@@ -19,7 +19,7 @@ Feature: A summary of specs says that it is the agent's explanation
       | a proposed lasting decision      | Spanish  | Explicación del agente, no sale de las specs      |
       | a plan whose task proposed specs | Spanish  | Explicación del agente, no sale de las specs      |
 
-  @id:no-summary @unit
+  @id:no-summary
   Scenario: A card without a summary holds no such line
     Given a change stored before summaries existed
     When its card is built in English

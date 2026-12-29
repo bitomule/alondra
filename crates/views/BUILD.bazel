@@ -112,7 +112,7 @@ rust_library(
 # the fixture's source and the JSON library out of its compile. The count does not depend on the
 # load, but the run still slows down when the Mac's queue is full: the limit is "moderate" (300 s).
 # It needs a Mac that counts instructions (not a GitHub runner), so it stays `manual`: no wildcard runs
-# it, and `alondra spec run` does, through the method `speed` of `specs/probata.toml`.
+# it, and `alondra spec run` does, through the runner `speed` of `specs/probata.toml`.
 opt_test_of(
     rust_test,
     name = "views_budget_test",

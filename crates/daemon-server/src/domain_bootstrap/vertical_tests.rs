@@ -701,7 +701,7 @@ async fn http_presenting_a_pr_github_cannot_report_creates_no_card_or_push() {
     fixture.finish().await;
 }
 
-// spec: github-reads/no-card/delivery-refused-names-the-reset [unit]
+// spec: github-reads/no-card/delivery-refused-names-the-reset
 #[tokio::test]
 async fn http_a_delivery_githubs_limit_holds_back_is_refused_naming_when_github_reads_again() {
     let mut fixture = Fixture::start().await;
@@ -725,9 +725,9 @@ async fn http_a_delivery_githubs_limit_holds_back_is_refused_naming_when_github_
     fixture.finish().await;
 }
 
-// spec: github-reads/delivery-wait/held-delivery-waits [unit]
-// spec: github-reads/delivery-wait/woken-once-on-the-first-good-read [unit]
-// spec: github-reads/delivery-wait/delivery-ends-the-wait [unit]
+// spec: github-reads/delivery-wait/held-delivery-waits
+// spec: github-reads/delivery-wait/woken-once-on-the-first-good-read
+// spec: github-reads/delivery-wait/delivery-ends-the-wait
 #[tokio::test]
 async fn http_a_delivery_githubs_limit_holds_back_waits_for_github_and_presented_again_is_read_anew() {
     use crate::client_routes::PrView as _;
@@ -760,7 +760,7 @@ async fn http_a_delivery_githubs_limit_holds_back_waits_for_github_and_presented
     fixture.finish().await;
 }
 
-// spec: github-reads/delivery-wait/held-delivery-waits [unit]
+// spec: github-reads/delivery-wait/held-delivery-waits
 #[tokio::test]
 async fn http_a_delivery_whose_public_review_githubs_limit_holds_back_waits_for_github() {
     let mut fixture = Fixture::start().await;
@@ -781,7 +781,7 @@ async fn http_a_delivery_whose_public_review_githubs_limit_holds_back_waits_for_
     fixture.finish().await;
 }
 
-// spec: github-reads/delivery-wait/other-failures-do-not-wait [unit]
+// spec: github-reads/delivery-wait/other-failures-do-not-wait
 #[tokio::test]
 async fn http_a_delivery_refused_for_another_failure_of_github_does_not_wait_for_it() {
     let mut fixture = Fixture::start().await;

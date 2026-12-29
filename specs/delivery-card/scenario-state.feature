@@ -6,14 +6,14 @@ Feature: Each scenario of a delivery reads as its title and its state
   judged it, or nothing validated it yet, so what rests on an opinion is never read as
   a fact. Scenarios that are not validated come first, so what needs a look is on top.
 
-  @id:every-scenario-folded @unit
+  @id:every-scenario-folded @bazel
   Scenario: Every scenario starts folded
     Given a final delivery whose validation shows 26 scenarios, 3 of them not validated
     When its card is drawn
     Then each of the 26 scenarios is folded, showing its title and its state
     And its steps, tests and judgments are shown only once it is unfolded
 
-  @id:state-words @unit
+  @id:state-words @bazel
   Scenario Outline: The state of a scenario
     Given a final delivery with <scenario>
     When its card is drawn in <language>
@@ -30,13 +30,13 @@ Feature: Each scenario of a delivery reads as its title and its state
       | a scenario the validator is checking now                       | Spanish  | Validando ahora         |
       | a @judged:capture scenario whose capture Alondra does not keep | Spanish  | Evidencia no disponible |
 
-  @id:not-validated-first @unit
+  @id:not-validated-first @bazel
   Scenario: What is not validated comes first
     Given a spec whose scenarios in file order are "a" validated, "b" not validated, "c" by judgment and "d" not validated
     When its card is drawn
     Then the scenarios come in the order "b", "d", "c", "a"
 
-  @id:folded-header-in-every-client @look
+  @id:folded-header-in-every-client @capture
   Scenario: The folded scenario reads well in the TUI, the iPhone and the Mac
     Evidence: specs/delivery-card/captures/*.png
     Criteria: the summary is the first thing below the card in each capture

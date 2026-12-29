@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: pr-records/round-of-a-pull-request/a-result-is-read-and-written-from-the-worktree-of-its-round [unit]
+// spec: pr-records/round-of-a-pull-request/a-result-is-read-and-written-from-the-worktree-of-its-round
 #[tokio::test]
 async fn an_agent_is_told_the_worktree_of_the_pull_request_it_validates() {
     let mut fixture = Fixture::start().await;

@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: antigravity-nodes/nodes/turn-through-host-and-agy [unit]
+// spec: antigravity-nodes/nodes/turn-through-host-and-agy
 #[test]
 fn an_antigravity_node_runs_its_turn_through_the_real_host_and_agy() {
     let slice = Slice::new();
@@ -29,7 +29,7 @@ fn an_antigravity_node_runs_its_turn_through_the_real_host_and_agy() {
     assert_assumed(&record, "an_antigravity_node_runs_its_turn_through_the_real_host_and_agy");
 }
 
-// spec: antigravity-nodes/nodes/interrupt-cancels-the-prompt [unit]
+// spec: antigravity-nodes/nodes/interrupt-cancels-the-prompt
 #[test]
 fn an_interrupt_cancels_the_prompt_and_ends_the_turn() {
     // assumption: agy ends a prompt with the stop reason `cancelled` once it receives `session/cancel`.
@@ -47,7 +47,7 @@ fn an_interrupt_cancels_the_prompt_and_ends_the_turn() {
     assert_assumed(&record, "an_interrupt_cancels_the_prompt_and_ends_the_turn");
 }
 
-// spec: antigravity-nodes/nodes/force-stop-ends-host-and-agy [unit]
+// spec: antigravity-nodes/nodes/force-stop-ends-host-and-agy
 #[test]
 fn stopping_a_node_ends_its_host_and_agy() {
     let slice = Slice::new();
@@ -62,7 +62,7 @@ fn stopping_a_node_ends_its_host_and_agy() {
     assert_assumed(&record, "stopping_a_node_ends_its_host_and_agy");
 }
 
-// spec: antigravity-nodes/nodes/restarted-daemon-adopts-the-host [unit]
+// spec: antigravity-nodes/nodes/restarted-daemon-adopts-the-host
 #[test]
 fn a_new_daemon_adopts_the_running_host_without_a_second_agy_or_prompt() {
     // assumption: agy ends a prompt with the stop reason `cancelled` once it receives `session/cancel`.
@@ -88,7 +88,7 @@ fn a_new_daemon_adopts_the_running_host_without_a_second_agy_or_prompt() {
     assert_assumed(&record, "a_new_daemon_adopts_the_running_host_without_a_second_agy_or_prompt");
 }
 
-// spec: antigravity-nodes/nodes/dead-agy-resumes-the-session [unit]
+// spec: antigravity-nodes/nodes/dead-agy-resumes-the-session
 #[test]
 fn a_turn_whose_agy_died_resumes_the_same_session_in_a_new_host() {
     let slice = Slice::new();
@@ -112,7 +112,7 @@ fn a_turn_whose_agy_died_resumes_the_same_session_in_a_new_host() {
 
 /// An API key reaches only the agy of its account, from its file, through its environment: no
 /// file Alondra writes holds it.
-// spec: antigravity-nodes/nodes/key-reaches-only-its-agy [unit]
+// spec: antigravity-nodes/nodes/key-reaches-only-its-agy
 #[test]
 fn an_api_key_reaches_only_its_accounts_agy_and_no_file_alondra_writes() {
     let slice = Slice::new();
@@ -144,7 +144,7 @@ fn an_api_key_reaches_only_its_accounts_agy_and_no_file_alondra_writes() {
 
 /// The user removes the key while a node of the account works: its file goes, and the host that
 /// takes the node over after its agy ended starts no agy without a key, nor with the one removed.
-// spec: antigravity-nodes/nodes/removed-key-starts-no-later-agy [unit]
+// spec: antigravity-nodes/nodes/removed-key-starts-no-later-agy
 #[test]
 fn a_key_removed_while_a_node_runs_reaches_no_later_agy() {
     let slice = Slice::new();
@@ -183,8 +183,8 @@ fn a_key_removed_while_a_node_runs_reaches_no_later_agy() {
 /// An agy that never starts Alondra's tools ends its first turn as usual: the task stops on its card
 /// and the account takes no more nodes. «Try again» starts another agy in the same session, whose
 /// tools do start: the account takes nodes again.
-// spec: antigravity-nodes/nodes/blocked-tools-hold-the-task-and-the-account [unit]
-// spec: antigravity-nodes/nodes/trying-again-gives-the-account-back [unit]
+// spec: antigravity-nodes/nodes/blocked-tools-hold-the-task-and-the-account
+// spec: antigravity-nodes/nodes/trying-again-gives-the-account-back
 #[test]
 fn an_agy_without_alondras_tools_stops_its_task_until_another_agy_starts_them() {
     // assumption: agy accepts in `session/new` an MCP server its organization does not allow, never starts it and reports no error.
@@ -208,7 +208,7 @@ fn an_agy_without_alondras_tools_stops_its_task_until_another_agy_starts_them() 
     assert_assumed(&record, "an_agy_without_alondras_tools_stops_its_task_until_another_agy_starts_them");
 }
 
-// spec: antigravity-nodes/nodes/late-notice-lifts-the-hold [unit]
+// spec: antigravity-nodes/nodes/late-notice-lifts-the-hold
 #[test]
 fn tools_that_start_after_the_turn_ended_send_the_task_on_in_the_same_agy() {
     // assumption: agy accepts in `session/new` an MCP server its organization does not allow, never starts it and reports no error.
@@ -225,7 +225,7 @@ fn tools_that_start_after_the_turn_ended_send_the_task_on_in_the_same_agy() {
     assert_assumed(&record, "tools_that_start_after_the_turn_ended_send_the_task_on_in_the_same_agy");
 }
 
-// spec: antigravity-nodes/nodes/notice-survives-a-restart [unit]
+// spec: antigravity-nodes/nodes/notice-survives-a-restart
 #[test]
 fn a_new_daemon_that_adopts_an_agy_with_its_tools_never_stops_the_task_for_them() {
     // assumption: agy starts the MCP servers of its session as the session opens, before its first turn ends.

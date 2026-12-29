@@ -1,4 +1,4 @@
-# spec: host-state/host-state/held-input-vanished [unit]
+# spec: host-state/host-state/held-input-vanished
 name = "a message the host was handed and lost before its turn goes again with the same text, with no card"
 max_virtual = "30m"
 

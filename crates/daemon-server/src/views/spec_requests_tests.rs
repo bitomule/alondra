@@ -1,4 +1,4 @@
-// spec: task-specs-screen/requested-changes/send-together [unit]
+// spec: task-specs-screen/requested-changes/send-together
 #[tokio::test]
 async fn sending_the_requested_changes_answers_the_card_once_with_all_of_them_and_leaves_none() {
     let (home, domain, client) = action_home();
@@ -29,7 +29,7 @@ async fn sending_the_requested_changes_answers_the_card_once_with_all_of_them_an
     assert_eq!(feedback_of(&*domain).len(), 1, "sending again answers nothing");
 }
 
-// spec: task-specs-screen/requested-changes/passage-of-the-text [unit]
+// spec: task-specs-screen/requested-changes/passage-of-the-text
 #[tokio::test]
 async fn a_passage_of_more_than_200_characters_waits_cut_to_its_first_200() {
     let (home, domain, client, _) = waiting_plan_home();
@@ -42,7 +42,7 @@ async fn a_passage_of_more_than_200_characters_waits_cut_to_its_first_200() {
     assert_eq!(change.text, "Split this point in two");
 }
 
-// spec: task-specs-screen/requested-changes/approve-asks-first [unit]
+// spec: task-specs-screen/requested-changes/approve-asks-first
 #[tokio::test]
 async fn approving_with_unsent_changes_sends_them_instead_or_approves_dropping_them() {
     for (option, stamp) in [("send", "Cambios solicitados"), ("drop", "Aprobado")] {
@@ -145,7 +145,7 @@ fn taking_button(domain: &dyn alondra_engine_ports::Runtime, key: &str, announce
         .unwrap_or_else(|| panic!("{key} has no button that takes the delivery"))
 }
 
-// spec: task-specs-screen/requested-changes/delivery-asks-first [unit]
+// spec: task-specs-screen/requested-changes/delivery-asks-first
 #[test]
 fn taking_a_final_delivery_as_good_with_unsent_changes_asks_first() {
     for (numbers, plan, label, send, drop) in [
@@ -165,7 +165,7 @@ fn taking_a_final_delivery_as_good_with_unsent_changes_asks_first() {
     }
 }
 
-// spec: task-specs-screen/requested-changes/delivery-choice [unit]
+// spec: task-specs-screen/requested-changes/delivery-choice
 #[tokio::test]
 async fn the_choice_on_a_final_delivery_sends_the_changes_or_drops_them() {
     for (numbers, plan) in [(0, false), (1, false), (0, true)] {
@@ -194,7 +194,7 @@ async fn the_choice_on_a_final_delivery_sends_the_changes_or_drops_them() {
     }
 }
 
-// spec: task-specs-screen/requested-changes/every-pull-request-asks [unit]
+// spec: task-specs-screen/requested-changes/every-pull-request-asks
 #[test]
 fn the_merge_button_of_every_pull_request_asks_while_changes_wait() {
     let (_home, domain, _, cards) = delivery_with_changes(2, false);

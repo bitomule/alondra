@@ -135,7 +135,7 @@ fn two_pull_requests_of_a_task_are_validated_and_delivered_without_moving_its_ma
     task.assert_main_worktree_unmoved();
 }
 
-// spec: pr-records/round-of-a-pull-request/the-round-of-the-named-pull-request-opens-on-the-commit-of-its-worktree [unit]
+// spec: pr-records/round-of-a-pull-request/the-round-of-the-named-pull-request-opens-on-the-commit-of-its-worktree
 #[test]
 fn the_round_of_the_named_pull_request_opens_on_the_commit_of_its_worktree() {
     let mut task = Stacked::new();
@@ -150,7 +150,7 @@ fn the_round_of_the_named_pull_request_opens_on_the_commit_of_its_worktree() {
     task.assert_main_worktree_unmoved();
 }
 
-// spec: pr-records/round-of-a-pull-request/a-result-is-read-and-written-from-the-worktree-of-its-round [unit]
+// spec: pr-records/round-of-a-pull-request/a-result-is-read-and-written-from-the-worktree-of-its-round
 #[test]
 fn a_result_is_read_and_written_from_the_worktree_of_its_round() {
     let mut task = Stacked::new();
@@ -170,7 +170,7 @@ fn a_round_of_the_main_worktrees_pull_request_is_written_from_the_nodes_own_fold
     assert_eq!(task.elsewhere(), None);
 }
 
-// spec: pr-records/round-of-a-pull-request/a-round-with-every-check-met-gives-way-to-the-round-of-another-pull-request [unit]
+// spec: pr-records/round-of-a-pull-request/a-round-with-every-check-met-gives-way-to-the-round-of-another-pull-request
 #[test]
 fn a_round_with_every_check_met_gives_way_to_the_round_of_another_pull_request() {
     let mut task = Stacked::new();
@@ -184,7 +184,7 @@ fn a_round_with_every_check_met_gives_way_to_the_round_of_another_pull_request()
     assert_eq!((second.number, second.state, second.pr.as_ref(), second.head.as_str()), (2, RoundState::Validating, Some(&id(PRINTER)), task.c2.as_str()));
 }
 
-// spec: pr-records/round-of-a-pull-request/a-round-with-something-left-does-not-give-way [unit]
+// spec: pr-records/round-of-a-pull-request/a-round-with-something-left-does-not-give-way
 #[test]
 fn a_round_with_something_left_does_not_give_way() {
     for verdict in [None, Some(ValidationVerdict::Unmet)] {
@@ -203,7 +203,7 @@ fn a_round_with_something_left_does_not_give_way() {
     }
 }
 
-// spec: pr-records/round-of-a-pull-request/both-pull-requests-are-delivered-together-whichever-was-validated-last [unit]
+// spec: pr-records/round-of-a-pull-request/both-pull-requests-are-delivered-together-whichever-was-validated-last
 #[test]
 fn both_pull_requests_are_delivered_together_whichever_was_validated_last() {
     for order in [[PARSER, PRINTER], [PRINTER, PARSER]] {
@@ -237,7 +237,7 @@ fn a_file_changed_after_the_round_of_its_pull_request_still_holds_the_delivery()
     }
 }
 
-// spec: pr-records/round-of-a-pull-request/a-pull-request-the-task-cannot-validate-is-refused-and-opens-no-round [unit]
+// spec: pr-records/round-of-a-pull-request/a-pull-request-the-task-cannot-validate-is-refused-and-opens-no-round
 #[test]
 fn a_pull_request_the_task_cannot_validate_is_refused_and_opens_no_round() {
     let mut task = Stacked::new();
@@ -251,7 +251,7 @@ fn a_pull_request_the_task_cannot_validate_is_refused_and_opens_no_round() {
     }
 }
 
-// spec: pr-records/round-of-a-pull-request/a-round-stored-before-rounds-named-their-pull-request-still-reads [unit]
+// spec: pr-records/round-of-a-pull-request/a-round-stored-before-rounds-named-their-pull-request-still-reads
 #[test]
 fn a_round_stored_before_rounds_named_their_pull_request_still_reads() {
     let mut task = Stacked::new();

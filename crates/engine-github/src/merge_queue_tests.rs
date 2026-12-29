@@ -431,7 +431,7 @@ const BILLING: &str = "crates/billing/src/lib.rs";
 const SHIPPING: &str = "crates/shipping/src/lib.rs";
 const INVOICES: &str = "crates/invoices/src/lib.rs";
 
-// spec: merge-queue/queue/behind-is-brought-up-to-date-before-merging [unit]
+// spec: merge-queue/queue/behind-is-brought-up-to-date-before-merging
 #[tokio::test]
 async fn an_accepted_pull_request_that_is_only_behind_is_brought_up_to_date_and_merged_at_its_new_head() {
     let world = world(None, Duration::ZERO);
@@ -451,7 +451,7 @@ async fn an_accepted_pull_request_that_is_only_behind_is_brought_up_to_date_and_
     assert!(feedback(&world.domain).is_empty() && problems(&world.domain).is_empty());
 }
 
-// spec: merge-queue/queue/up-to-date-is-merged-as-is [unit]
+// spec: merge-queue/queue/up-to-date-is-merged-as-is
 #[tokio::test]
 async fn an_accepted_pull_request_that_already_holds_the_default_branch_is_merged_at_the_head_the_node_pushed() {
     let world = world(None, Duration::ZERO);
@@ -531,7 +531,7 @@ fn assert_no_update_left(world: &World, obstacle: Obstacle) {
     assert!(world.domain.state().unwrap().live_refresh(&PrId::from("pr")).is_none(), "{obstacle:?}");
 }
 
-// spec: merge-queue/queue/not-updatable-merges-as-pushed [unit]
+// spec: merge-queue/queue/not-updatable-merges-as-pushed
 #[tokio::test]
 async fn a_pull_request_that_cannot_be_brought_up_to_date_and_conflicts_with_nothing_is_merged_as_the_node_pushed_it() {
     for obstacle in [Obstacle::DirtyWorktree, Obstacle::WorktreeElsewhere, Obstacle::NoWorktree, Obstacle::ReleasedWorktree, Obstacle::PushRefused] {
@@ -547,7 +547,7 @@ async fn a_pull_request_that_cannot_be_brought_up_to_date_and_conflicts_with_not
     }
 }
 
-// spec: merge-queue/queue/not-updatable-merges-as-pushed [unit]
+// spec: merge-queue/queue/not-updatable-merges-as-pushed
 #[tokio::test]
 async fn a_worktree_released_after_the_queue_first_looked_is_not_made_again_when_nothing_conflicts() {
     let world = not_updatable(Obstacle::DirtyWorktree, MergeState::Computing);
@@ -570,7 +570,7 @@ async fn a_worktree_released_after_the_queue_first_looked_is_not_made_again_when
     assert_eq!(state.tasks[&TaskId::from("t")].worktrees.values().map(|worktree| worktree.end).collect::<Vec<_>>(), [Some(WorktreeEnd::ReleasedWhileIdle)]);
 }
 
-// spec: merge-queue/queue/other-branch-merges-as-pushed [unit]
+// spec: merge-queue/queue/other-branch-merges-as-pushed
 #[tokio::test]
 async fn a_pull_request_into_another_branch_that_conflicts_with_nothing_is_merged_as_the_node_pushed_it() {
     let world = not_updatable(Obstacle::OtherBase, MergeState::Other);
@@ -584,7 +584,7 @@ async fn a_pull_request_into_another_branch_that_conflicts_with_nothing_is_merge
     assert!(feedback(&world.domain).is_empty() && problems(&world.domain).is_empty());
 }
 
-// spec: merge-queue/queue/released-worktree-is-made-again-for-a-conflict [unit]
+// spec: merge-queue/queue/released-worktree-is-made-again-for-a-conflict
 #[tokio::test]
 async fn an_accepted_pull_request_that_conflicts_only_in_derived_files_is_merged_from_its_worktree_made_again() {
     let world = not_updatable(Obstacle::ReleasedWorktree, MergeState::Conflicting);
@@ -630,7 +630,7 @@ async fn delivered_again_at_the_updated_head() -> World {
     world
 }
 
-// spec: merge-queue/queue/a-pull-request-delivered-again-with-nothing-left-to-validate-is-merged-although-its-worktree-was-released [unit]
+// spec: merge-queue/queue/a-pull-request-delivered-again-with-nothing-left-to-validate-is-merged-although-its-worktree-was-released
 #[tokio::test]
 async fn a_pull_request_delivered_again_at_the_updated_head_is_merged_with_its_worktree_released() {
     let world = delivered_again_at_the_updated_head().await;
@@ -657,7 +657,7 @@ async fn released_before_the_updated_head_was_read() -> World {
     world
 }
 
-// spec: merge-queue/queue/a-worktree-released-before-the-updated-head-was-read-is-made-again-to-read-it [unit]
+// spec: merge-queue/queue/a-worktree-released-before-the-updated-head-was-read-is-made-again-to-read-it
 #[tokio::test]
 async fn an_updated_head_is_read_in_the_worktree_made_again_and_never_in_the_main_checkout() {
     let world = released_before_the_updated_head_was_read().await;
@@ -678,7 +678,7 @@ async fn an_updated_head_is_read_in_the_worktree_made_again_and_never_in_the_mai
     assert!(feedback(&world.domain).is_empty());
 }
 
-// spec: merge-queue/queue/an-updated-head-with-no-worktree-to-read-it-in-goes-back-to-the-node-saying-so [unit]
+// spec: merge-queue/queue/an-updated-head-with-no-worktree-to-read-it-in-goes-back-to-the-node-saying-so
 #[tokio::test]
 async fn an_updated_head_with_no_worktree_to_read_it_in_goes_back_saying_so() {
     let world = released_before_the_updated_head_was_read().await;
@@ -692,7 +692,7 @@ async fn an_updated_head_with_no_worktree_to_read_it_in_goes_back_saying_so() {
     assert!(world.git.readings().is_empty() && world.merged().is_empty());
 }
 
-// spec: merge-queue/queue/not-updatable-with-conflict-goes-back [unit]
+// spec: merge-queue/queue/not-updatable-with-conflict-goes-back
 #[tokio::test]
 async fn a_pull_request_that_cannot_be_brought_up_to_date_and_conflicts_goes_back_to_the_node() {
     for obstacle in [Obstacle::DirtyWorktree, Obstacle::WorktreeElsewhere, Obstacle::NoWorktree, Obstacle::ReleasedWorktree, Obstacle::PushRefused, Obstacle::OtherBase] {
@@ -715,7 +715,7 @@ async fn a_pull_request_that_cannot_be_brought_up_to_date_and_conflicts_goes_bac
     }
 }
 
-// spec: merge-queue/queue/merged-only-at-the-head-it-checked [unit]
+// spec: merge-queue/queue/merged-only-at-the-head-it-checked
 #[tokio::test]
 async fn the_merge_request_names_the_head_alondra_checked_and_a_head_pushed_after_it_is_not_merged() {
     let world = world(None, Duration::ZERO);
@@ -735,7 +735,7 @@ async fn the_merge_request_names_the_head_alondra_checked_and_a_head_pushed_afte
     assert_eq!(world.github.statuses.lock().unwrap()[&7].as_ref().unwrap().state, PrState::Open);
 }
 
-// spec: merge-queue/queue/disjoint-merge-without-waiting [unit]
+// spec: merge-queue/queue/disjoint-merge-without-waiting
 #[tokio::test]
 async fn pull_requests_that_do_not_overlap_are_merged_while_the_test_of_another_still_runs() {
     let gate = open_gate();
@@ -761,7 +761,7 @@ async fn pull_requests_that_do_not_overlap_are_merged_while_the_test_of_another_
     assert_eq!(world.merged()[1], (7, UPDATED.to_owned()));
 }
 
-// spec: merge-queue/queue/same-component-in-acceptance-order [unit]
+// spec: merge-queue/queue/same-component-in-acceptance-order
 #[tokio::test]
 async fn pull_requests_that_change_the_same_component_enter_in_the_order_they_were_accepted() {
     let world = world(None, Duration::ZERO);
@@ -785,7 +785,7 @@ async fn pull_requests_that_change_the_same_component_enter_in_the_order_they_we
     assert_eq!(world.suites.requests()[0].head, UPDATED);
 }
 
-// spec: merge-queue/queue/dependent-component-in-acceptance-order [unit]
+// spec: merge-queue/queue/dependent-component-in-acceptance-order
 #[tokio::test]
 async fn a_pull_request_that_changes_a_component_depending_on_another_waits_for_it() {
     let world = world(None, Duration::ZERO);
@@ -804,7 +804,7 @@ async fn a_pull_request_that_changes_a_component_depending_on_another_waits_for_
     assert!(!world.events().iter().any(|event| event == "plan t8 after 0 merged"), "{:?}", world.events());
 }
 
-// spec: merge-queue/queue/order-survives-a-restart [unit]
+// spec: merge-queue/queue/order-survives-a-restart
 #[tokio::test]
 async fn after_a_restart_the_pull_request_accepted_first_is_still_merged_first() {
     let world = world(None, Duration::ZERO);
@@ -820,7 +820,7 @@ async fn after_a_restart_the_pull_request_accepted_first_is_still_merged_first()
     assert_eq!(world.merged().first().map(|(number, _)| *number), Some(8), "{:?}", world.merged());
 }
 
-// spec: merge-queue/queue/other-engine-merges-as-before [unit]
+// spec: merge-queue/queue/other-engine-merges-as-before
 #[tokio::test]
 async fn a_project_of_the_other_engine_is_merged_at_the_head_the_node_pushed_without_being_brought_up_to_date() {
     let world = world(None, Duration::ZERO);
@@ -837,8 +837,8 @@ async fn a_project_of_the_other_engine_is_merged_at_the_head_the_node_pushed_wit
     assert!(world.domain.state().unwrap().branch_refreshes.is_empty(), "no branch update is recorded");
 }
 
-// spec: merge-queue/expired-suites/expired-suite-runs-without-the-node [unit]
-// spec: merge-queue/boundary/runs-only-in-the-task-worktree [unit]
+// spec: merge-queue/expired-suites/expired-suite-runs-without-the-node
+// spec: merge-queue/boundary/runs-only-in-the-task-worktree
 #[tokio::test]
 async fn an_expired_test_is_run_without_the_node_and_the_pull_request_is_merged_at_the_same_head() {
     let world = world(None, Duration::ZERO);
@@ -883,28 +883,28 @@ async fn back_to_the_node(ran: Ran, after: Owed) -> (World, String) {
     (world, body)
 }
 
-// spec: merge-queue/expired-suites/failed-suite-goes-back [unit]
+// spec: merge-queue/expired-suites/failed-suite-goes-back
 #[tokio::test]
 async fn a_failed_test_goes_back_to_the_node_with_what_its_runner_said() {
     let (_world, told) = back_to_the_node(not_passed(UNIT, Unmet::Failed, "refunds::partial failed"), owes_test(UNIT)).await;
     assert!(told.contains("billing/refund-in-part [unit] failed after its branch was brought up to date with main") && told.contains("refunds::partial failed"), "{told}");
 }
 
-// spec: merge-queue/expired-suites/timed-out-suite-goes-back [unit]
+// spec: merge-queue/expired-suites/timed-out-suite-goes-back
 #[tokio::test]
 async fn a_test_that_ran_out_of_time_goes_back_to_the_node_naming_its_method() {
     let (_world, told) = back_to_the_node(not_passed("unit/tests", Unmet::TimedOut, "no answer within 1800s: stopped"), owes_test(UNIT)).await;
     assert!(told.contains("tests of the method unit ran out of their time limit after its branch was brought up to date with main"), "{told}");
 }
 
-// spec: merge-queue/expired-suites/unstartable-suite-goes-back [unit]
+// spec: merge-queue/expired-suites/unstartable-suite-goes-back
 #[tokio::test]
 async fn a_test_whose_runner_cannot_start_goes_back_to_the_node_naming_the_program() {
     let (_world, told) = back_to_the_node(not_passed("unit", Unmet::NotRun, "cannot run extensions/unit: No such file"), owes_test(UNIT)).await;
     assert!(told.contains("tests of the method unit could not be run") && told.contains("extensions/unit"), "{told}");
 }
 
-// spec: merge-queue/expired-suites/expired-judgment-goes-back [unit]
+// spec: merge-queue/expired-suites/expired-judgment-goes-back
 #[tokio::test]
 async fn what_someone_has_to_judge_goes_back_to_the_node_after_the_tests_ran() {
     for named in ["billing/refund-in-part [review]", "billing/refund-screen [look]", "billing/refunds"] {
@@ -914,7 +914,7 @@ async fn what_someone_has_to_judge_goes_back_to_the_node_after_the_tests_ran() {
     }
 }
 
-// spec: merge-queue/expired-suites/results-reach-origin-later [unit]
+// spec: merge-queue/expired-suites/results-reach-origin-later
 #[tokio::test]
 async fn results_that_did_not_reach_origin_are_shared_again_without_running_the_tests_again() {
     let world = world(None, Duration::ZERO);
@@ -935,7 +935,7 @@ async fn results_that_did_not_reach_origin_are_shared_again_without_running_the_
     assert_only_told_to_clean_up(&world);
 }
 
-// spec: merge-queue/expired-suites/results-never-reach-origin [unit]
+// spec: merge-queue/expired-suites/results-never-reach-origin
 #[tokio::test]
 async fn results_that_never_reach_origin_send_the_pull_request_back_after_six_tries() {
     let world = world(None, Duration::ZERO);
@@ -957,7 +957,7 @@ async fn results_that_never_reach_origin_send_the_pull_request_back_after_six_tr
     assert!(told.contains(UNIT) && told.contains("did not reach origin") && told.contains("permission denied"), "{told}");
 }
 
-// spec: merge-queue/expired-suites/one-suite-command-at-a-time [unit]
+// spec: merge-queue/expired-suites/one-suite-command-at-a-time
 #[tokio::test]
 async fn the_tests_of_two_pull_requests_run_one_after_the_other() {
     let world = world(None, Duration::from_millis(80));
@@ -980,7 +980,7 @@ async fn the_tests_of_two_pull_requests_run_one_after_the_other() {
     assert_eq!(runs, ["start t", "end t", "start t8", "end t8"], "the tests of the one accepted first run first");
 }
 
-// spec: merge-queue/expired-suites/moved-branch-is-not-overwritten [unit]
+// spec: merge-queue/expired-suites/moved-branch-is-not-overwritten
 #[tokio::test]
 async fn a_branch_that_moved_while_its_tests_ran_is_neither_merged_nor_overwritten() {
     let gate = open_gate();
@@ -1003,7 +1003,7 @@ async fn a_branch_that_moved_while_its_tests_ran_is_neither_merged_nor_overwritt
     assert!(world.merged().is_empty());
 }
 
-// spec: merge-queue/expired-suites/restart-during-a-run [unit]
+// spec: merge-queue/expired-suites/restart-during-a-run
 #[tokio::test]
 async fn after_a_restart_in_the_middle_of_a_run_the_tests_run_again_and_the_merge_waits_for_them() {
     let gate = open_gate();
@@ -1044,7 +1044,7 @@ async fn stopped_during_a_run(gate: Arc<Gate>) -> World {
     world
 }
 
-// spec: merge-queue/expired-suites/released-worktree-is-made-again-to-run-them [unit]
+// spec: merge-queue/expired-suites/released-worktree-is-made-again-to-run-them
 #[tokio::test]
 async fn a_folder_released_before_its_tests_ran_is_made_again_to_run_them() {
     let gate = open_gate();
@@ -1064,7 +1064,7 @@ async fn a_folder_released_before_its_tests_ran_is_made_again_to_run_them() {
     assert_only_told_to_clean_up(&world);
 }
 
-// spec: merge-queue/expired-suites/no-worktree-goes-back [unit]
+// spec: merge-queue/expired-suites/no-worktree-goes-back
 #[tokio::test]
 async fn expired_tests_with_no_folder_to_run_in_go_back_to_the_node() {
     let gate = open_gate();
@@ -1081,7 +1081,7 @@ async fn expired_tests_with_no_folder_to_run_in_go_back_to_the_node() {
     assert_eq!(world.suites.requests().len(), 1, "only the run the daemon stopped in");
 }
 
-// spec: task-close/idle-worktree-release/branch-update-keeps-folder [unit]
+// spec: task-close/idle-worktree-release/branch-update-keeps-folder
 #[tokio::test]
 async fn the_folder_is_kept_while_the_tests_an_update_left_expired_run() {
     let gate = open_gate();

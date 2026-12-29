@@ -125,7 +125,7 @@ mod tests {
         assert_eq!(refusal(&command, Lang::Es), None);
     }
 
-    // spec: spec-summaries/result/language [unit]
+    // spec: spec-summaries/result/language
     #[test]
     fn the_summary_of_a_result_is_in_the_users_language() {
         for card_language in [Some(Lang::Es), None] {

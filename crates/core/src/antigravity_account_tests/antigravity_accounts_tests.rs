@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: antigravity-accounts/accounts/access-sets-its-own-environment [unit]
+// spec: antigravity-accounts/accounts/access-sets-its-own-environment
 #[test]
 fn every_launch_drops_the_inherited_credentials_and_sets_only_the_accounts_own() {
     let folder = Path::new("/Users/ana/.alondra/provider-accounts/antigravity/work");
@@ -31,7 +31,7 @@ fn every_launch_drops_the_inherited_credentials_and_sets_only_the_accounts_own()
     }
 }
 
-// spec: antigravity-accounts/accounts/service-account-file-only-with-adc [unit]
+// spec: antigravity-accounts/accounts/service-account-file-only-with-adc
 #[test]
 fn a_cloud_account_names_its_service_account_file_only_with_adc() {
     let settings = Settings { access: Access::CloudProject, project: Some("demo".into()), location: None, credentials_file: Some("/Users/ana/keys/sa.json".into()) };
@@ -45,7 +45,7 @@ fn a_cloud_account_names_its_service_account_file_only_with_adc() {
     assert_eq!(acp.args, ["--gemini-dir", "/tmp/a"]);
 }
 
-// spec: antigravity-accounts/accounts/sign-in-command-shown [unit]
+// spec: antigravity-accounts/accounts/sign-in-command-shown
 #[test]
 fn each_access_has_its_sign_in_command() {
     let google = Settings::of(Access::Google);
@@ -61,7 +61,7 @@ fn each_access_has_its_sign_in_command() {
     assert_eq!(crate::accounts::sign_in_command(Provider::Antigravity, None), "agy acp --login");
 }
 
-// spec: antigravity-accounts/accounts/settings-refuse-what-the-access-does-not-take [unit]
+// spec: antigravity-accounts/accounts/settings-refuse-what-the-access-does-not-take
 #[test]
 fn settings_refuse_what_their_access_does_not_take() {
     assert!(Settings::of(Access::Google).check().is_ok());
@@ -74,7 +74,7 @@ fn settings_refuse_what_their_access_does_not_take() {
     assert!(Settings { project: Some("demo".into()), location: Some("global".into()), credentials_file: Some("/Users/ana/sa.json".into()), ..Settings::of(Access::CloudProject) }.check().is_ok());
 }
 
-// spec: antigravity-accounts/accounts/pay-per-use-follows-the-access [unit]
+// spec: antigravity-accounts/accounts/pay-per-use-follows-the-access
 #[test]
 fn billing_follows_the_access_unless_the_user_sets_it() {
     for (access, paid) in [(Access::Google, false), (Access::Enterprise, false), (Access::ApiKey, true), (Access::CloudProject, true)] {
@@ -83,7 +83,7 @@ fn billing_follows_the_access_unless_the_user_sets_it() {
     }
 }
 
-// spec: antigravity-accounts/accounts/older-options-still-read [unit]
+// spec: antigravity-accounts/accounts/older-options-still-read
 #[test]
 fn the_section_decodes_without_antigravity_and_round_trips_with_it() {
     let old: AccountsConfig = toml::from_str::<toml::Table>("[accounts]\nconnected = [\"claude\"]\n").unwrap()["accounts"].clone().try_into().unwrap();
@@ -100,7 +100,7 @@ fn the_section_decodes_without_antigravity_and_round_trips_with_it() {
     assert!(crate::options::OptionsFile::parse(&text.replace("access = \"api_key\"", "access = \"api_key\"\nkey = \"secret\"")).is_err(), "a key never goes in options.toml");
 }
 
-// spec: antigravity-accounts/accounts/api-key-account-is-always-named [unit]
+// spec: antigravity-accounts/accounts/api-key-account-is-always-named
 #[test]
 fn adding_an_account_keeps_its_access_and_an_api_key_one_is_always_named() {
     let config = AccountsConfig::fresh();
@@ -120,7 +120,7 @@ fn adding_an_account_keeps_its_access_and_an_api_key_one_is_always_named() {
     assert!(default_key.check().is_err(), "the default account is agy's own sign-in");
 }
 
-// spec: antigravity-accounts/accounts/named-account-has-a-private-folder [unit]
+// spec: antigravity-accounts/accounts/named-account-has-a-private-folder
 #[test]
 fn a_named_account_has_a_private_folder_of_its_own() {
     let home = Path::new("/Users/ana/.alondra");
@@ -132,7 +132,7 @@ fn a_named_account_has_a_private_folder_of_its_own() {
     assert_eq!(AccountKey::parse_wire("antigravity/work").unwrap(), key);
 }
 
-// spec: antigravity-accounts/account-check/supported-versions [unit]
+// spec: antigravity-accounts/account-check/supported-versions
 #[test]
 fn versions_below_the_minimum_are_refused() {
     assert_eq!(Version::parse("1.5.14\n"), Some(Version(1, 5, 14)));
@@ -144,7 +144,7 @@ fn versions_below_the_minimum_are_refused() {
     assert_eq!(Version::parse("no version"), None);
 }
 
-// spec: antigravity-accounts/accounts/last-account-on [unit]
+// spec: antigravity-accounts/accounts/last-account-on
 #[test]
 fn an_antigravity_account_stays_on_as_the_last_one_that_runs_nodes() {
     let mut alone = AccountsConfig::fresh();
@@ -159,7 +159,7 @@ fn an_antigravity_account_stays_on_as_the_last_one_that_runs_nodes() {
 
 /// The account check and the Antigravity host accept the same agy: `fixtures/antigravity-agents.json`
 /// holds the versions and names, and the host's tests read it too.
-// spec: antigravity-accounts/account-check/the-check-and-the-host-accept-the-same-agy [unit]
+// spec: antigravity-accounts/account-check/the-check-and-the-host-accept-the-same-agy
 #[test]
 fn the_check_and_the_host_accept_the_same_agy() {
     let rules: serde_json::Value = serde_json::from_str(include_str!("../../fixtures/antigravity-agents.json")).unwrap();

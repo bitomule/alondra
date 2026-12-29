@@ -6,8 +6,8 @@ import test from 'node:test';
 import { AntigravitySession, ANTIGRAVITY_CAPABILITIES, ANTIGRAVITY_VERSION, alondraMcpEnvironment, antigravityEnvironment, parseAgyVersion, agyVersionSupported, readKeyFile } from './antigravity-session.js';
 import { ROOT, SESSION, input, KEY, MCP_COMMAND, method, notOffered, fixture, prompts, keyFolder, credentials } from './antigravity-session-fixture.mjs';
 
-// spec: antigravity-host/host-opening/announces-itself [unit]
-// spec: antigravity-host/host-opening/minimum-version [unit]
+// spec: antigravity-host/host-opening/announces-itself
+// spec: antigravity-host/host-opening/minimum-version
 test('the host announces its own version and capabilities and agy versions are read strictly', () => {
   assert.equal(ANTIGRAVITY_VERSION, 'antigravity-acp-1');
   assert.deepEqual([...ANTIGRAVITY_CAPABILITIES], ['streaming_input', 'exact_decisions', 'owner_attach', 'commit_ack', 'interrupt', 'force_stop', 'set_model', 'set_permission_mode']);
@@ -23,12 +23,12 @@ test('the host announces its own version and capabilities and agy versions are r
   assert.equal(agyVersionSupported([0, 9, 99]), false);
 });
 
-// spec: antigravity-host/host-opening/starts-agy-acp-and-initializes [unit]
-// spec: antigravity-host/host-opening/session-ready-says-what-opened [unit]
-// spec: antigravity-host/host-opening/no-mcp-controls [unit]
-// spec: antigravity-sessions/sessions/prompt-turn-sequence [unit]
-// spec: antigravity-sessions/sessions/session-stored-privately [unit]
-// spec: antigravity-sessions/sessions/close-is-orderly [unit]
+// spec: antigravity-host/host-opening/starts-agy-acp-and-initializes
+// spec: antigravity-host/host-opening/session-ready-says-what-opened
+// spec: antigravity-host/host-opening/no-mcp-controls
+// spec: antigravity-sessions/sessions/prompt-turn-sequence
+// spec: antigravity-sessions/sessions/session-stored-privately
+// spec: antigravity-sessions/sessions/close-is-orderly
 test('a node opens a new session, streams its prompt and observes the contract sequence', { timeout: 30000 }, async (t) => {
   // assumption: agy reports a step's reasoning as `agent_thought_chunk` updates before its answer.
   // assumption: agy runs a `run_command` whose `BypassSandbox` is false without asking, reports it `in_progress`, then `completed` with its output and exit code in `rawOutput` and the output again as text content.
@@ -87,8 +87,8 @@ test('a node opens a new session, streams its prompt and observes the contract s
   assert.equal(f.events.filter((event) => event.type === 'process_exited').length, 1);
 });
 
-// spec: antigravity-host/host-opening/versions-read-from-initialize [unit]
-// spec: antigravity-host/host-opening/refused-version-sends-nothing-else [unit]
+// spec: antigravity-host/host-opening/versions-read-from-initialize
+// spec: antigravity-host/host-opening/refused-version-sends-nothing-else
 for (const [version, code] of [['1.5.11', 'native_version_unsupported'], ['unknown', 'native_version_unreadable'], ['', 'native_version_unreadable']]) {
   test(`agy reporting version "${version}" is refused with ${code} before any input is offered`, { timeout: 30000 }, async (t) => {
     const f = fixture(t, { env: { ALONDRA_FAKE_AGY_VERSION: version } });
@@ -107,7 +107,7 @@ for (const [version, code] of [['1.5.11', 'native_version_unsupported'], ['unkno
   });
 }
 
-// spec: antigravity-host/host-opening/another-agent-is-incompatible [unit]
+// spec: antigravity-host/host-opening/another-agent-is-incompatible
 for (const [name, env] of [['another agent', { ALONDRA_FAKE_AGY_AGENT_NAME: 'Other Agent' }], ['another protocol', { ALONDRA_FAKE_AGY_PROTOCOL: '2' }], ['no session resume', { ALONDRA_FAKE_AGY_NO_RESUME: '1' }]]) {
   test(`an agy with ${name} is refused as incompatible`, { timeout: 30000 }, async (t) => {
     const f = fixture(t, { env });
@@ -118,7 +118,7 @@ for (const [name, env] of [['another agent', { ALONDRA_FAKE_AGY_AGENT_NAME: 'Oth
   });
 }
 
-// spec: antigravity-host/host-opening/signed-out-account-blocks [unit]
+// spec: antigravity-host/host-opening/signed-out-account-blocks
 test('a signed-out account refuses the input as never offered and blocks the account', { timeout: 30000 }, async (t) => {
   const f = fixture(t, { env: { ALONDRA_FAKE_AGY_AUTH: 'signed_out' } });
   await assert.rejects(f.session.offer(input(3), 'Never sent'), notOffered('authentication_required'));
@@ -137,7 +137,7 @@ test('a signed-out account refuses the input as never offered and blocks the acc
 
 // Each example is its own test, so each gets its own deadline and its own fake agy process: the work
 // is spawning that process and two prompts over a pipe, and it is not shared between examples.
-// spec: antigravity-host/host-opening/instructions-placement [unit]
+// spec: antigravity-host/host-opening/instructions-placement
 for (const [title, advertised, meta, text] of [
   ['in session/new _meta when agy advertises appending to its system prompt', '1', { antigravity: { systemPrompt: { append: 'Node instructions' } } }, 'Fix the parser'],
   ['ahead of the first prompt when agy does not advertise it', '0', undefined, 'Node instructions\n\nFix the parser'],
@@ -154,8 +154,8 @@ for (const [title, advertised, meta, text] of [
   });
 }
 
-// spec: antigravity-host/host-opening/alondra-mcp-server-given [unit]
-// spec: antigravity-host/host-opening/no-mcp-server-no-session [unit]
+// spec: antigravity-host/host-opening/alondra-mcp-server-given
+// spec: antigravity-host/host-opening/no-mcp-server-no-session
 test('the Alondra MCP server is given with the role environment, and a node without it never opens a session', { timeout: 30000 }, async (t) => {
   const f = fixture(t, { env: { GEMINI_API_KEY: 'inherited-key-must-not-pass', ALONDRA_PORT: '47811', ALONDRA_UNKNOWN: 'not forwarded' } });
   await f.next(method('alondra/sessionReady'));
@@ -174,8 +174,8 @@ test('the Alondra MCP server is given with the role environment, and a node with
   assert.equal(missing.messages().some((message) => message.method === 'session/new'), false);
 });
 
-// spec: antigravity-host/host-opening/nodes-only [unit]
-// spec: antigravity-host/host-opening/role-environment-never-orchestrator [unit]
+// spec: antigravity-host/host-opening/nodes-only
+// spec: antigravity-host/host-opening/role-environment-never-orchestrator
 test('the role environment names the antigravity provider and never an orchestrator', () => {
   const env = { ALONDRA_HOME: '/Users/ana/.alondra', ALONDRA_DOMAIN_CAPABILITY: 'fixture-capability', ALONDRA_DOMAIN_PROTOCOL: '2', ALONDRA_SESSION_ID: 'node', ALONDRA_PROVIDER: 'antigravity', GEMINI_API_KEY: KEY };
   const config = { worker: { settings: {} }, env, stateDirectory: '/Users/ana/.alondra/hosts/execution', sessionId: SESSION };
@@ -194,8 +194,8 @@ const inherited = { HOME: '/Users/ana', PATH: '/usr/bin:/bin', GEMINI_API_KEY: '
 
 const environmentFor = (antigravity, accountId = 'work') => antigravityEnvironment({ env: inherited, accountId, stateDirectory: '/Users/ana/.alondra/hosts/execution', worker: { settings: { antigravity } } }, '/Users/ana/.alondra/hosts/execution/native-tmp-1');
 
-// spec: antigravity-host/host-opening/environment-of-each-access [unit]
-// spec: antigravity-host/host-opening/environment-always-set [unit]
+// spec: antigravity-host/host-opening/environment-of-each-access
+// spec: antigravity-host/host-opening/environment-always-set
 test('each access builds its own environment and inherits no Google credential', (t) => {
   const { key } = keyFolder(t);
   const folder = '/Users/ana/.alondra/provider-accounts/antigravity/work';
@@ -214,7 +214,7 @@ test('each access builds its own environment and inherits no Google credential',
   assert.throws(() => environmentFor({ access: 'other' }), /native_initialization_failed/);
 });
 
-// spec: antigravity-host/host-opening/host-reads-the-key-file [unit]
+// spec: antigravity-host/host-opening/host-reads-the-key-file
 test('a key file is read only when it is a private regular file of the user', (t) => {
   const { folder, key } = keyFolder(t);
   assert.equal(readKeyFile(key), KEY);
@@ -231,7 +231,7 @@ test('a key file is read only when it is a private regular file of the user', (t
   assert.throws(() => readKeyFile(folder), /native_initialization_failed/);
 });
 
-// spec: antigravity-host/host-opening/named-account-runs-on-its-folder [unit]
+// spec: antigravity-host/host-opening/named-account-runs-on-its-folder
 test('a named Google account runs agy on its own folder and file storage', { timeout: 30000 }, async (t) => {
   const account = '/Users/ana/.alondra/provider-accounts/antigravity/work';
   const f = fixture(t, { config: { accountId: 'work' }, settings: { account_folder: account }, env: { GEMINI_API_KEY: 'inherited-key-must-not-pass', GOOGLE_CLOUD_PROJECT: 'inherited-project', GEMINI_HOME: '/Users/ana/.gemini' } });
@@ -247,7 +247,7 @@ test('a named Google account runs agy on its own folder and file storage', { tim
   assert.equal(start.cwd, realpathSync(f.home));
 });
 
-// spec: antigravity-host/host-opening/api-key-reaches-only-agy [unit]
+// spec: antigravity-host/host-opening/api-key-reaches-only-agy
 test('an API key reaches only agy\'s environment, never an observation, the MCP server or agy\'s input', { timeout: 30000 }, async (t) => {
   const { key } = keyFolder(t);
   const account = '/Users/ana/.alondra/provider-accounts/antigravity/paid';
@@ -265,7 +265,7 @@ test('an API key reaches only agy\'s environment, never an observation, the MCP 
   assert.equal(readFileSync(join(f.home, 'hosts', 'native-sessions', SESSION), 'utf8').includes(KEY), false);
 });
 
-// spec: antigravity-host/host-opening/missing-key-refused-before-agy-starts [unit]
+// spec: antigravity-host/host-opening/missing-key-refused-before-agy-starts
 test('an API key account without its key is refused as signed out before agy starts', { timeout: 30000 }, async (t) => {
   const { folder } = keyFolder(t);
   const f = fixture(t, { settings: { access: 'api_key', key_file: join(folder, 'missing') } });
@@ -279,7 +279,7 @@ test('an API key account without its key is refused as signed out before agy sta
   assert.deepEqual(f.events.at(-1), { type: 'process_exited', exit_code: null, signal: null });
 });
 
-// spec: antigravity-host/host-opening/private-tmpdir [unit]
+// spec: antigravity-host/host-opening/private-tmpdir
 test('agy runs with a private TMPDIR of the host that is removed when the session fails', { timeout: 30000 }, async (t) => {
   const f = fixture(t, { env: { ALONDRA_FAKE_AGY_AUTH: 'signed_out' } });
   await assert.rejects(f.session.offer(input(3), 'Never sent'), notOffered('authentication_required'));
@@ -291,7 +291,7 @@ test('agy runs with a private TMPDIR of the host that is removed when the sessio
   assert.equal(existsSync(temporary), false);
 });
 
-// spec: antigravity-host/host-opening/tmpdir-left-behind-is-not-fatal [unit]
+// spec: antigravity-host/host-opening/tmpdir-left-behind-is-not-fatal
 test('a TMPDIR the host cannot empty never keeps the end of the session from being reported', { timeout: 30000 }, async (t) => {
   const f = fixture(t, { env: { ALONDRA_FAKE_AGY_LOCKED_TMPDIR: '1' } });
   await f.next(method('alondra/sessionReady'));
@@ -313,8 +313,8 @@ test('a TMPDIR the host cannot empty never keeps the end of the session from bei
   }
 });
 
-// spec: antigravity-host/host-opening/model-then-thinking-level [unit]
-// spec: antigravity-sessions/models/levels-and-efforts [unit]
+// spec: antigravity-host/host-opening/model-then-thinking-level
+// spec: antigravity-sessions/models/levels-and-efforts
 test('the model is applied before the thinking level, and a later model change applies both again', { timeout: 30000 }, async (t) => {
   // assumption: agy falls back to the thinking level `medium` when a new model does not offer the one it had.
   // assumption: agy offers a model whose thinking levels include one with the value `extra`.
@@ -334,7 +334,7 @@ test('the model is applied before the thinking level, and a later model change a
   assert.deepEqual(options().slice(3), [set('model', 'fixture-model-extra'), set('thought_level', 'extra')], 'xhigh falls back to an extra level');
 });
 
-// spec: antigravity-host/host-opening/refused-option-fails-opening [unit]
+// spec: antigravity-host/host-opening/refused-option-fails-opening
 test('a session/set_config_option agy refuses fails the opening session', { timeout: 30000 }, async (t) => {
   // assumption: agy refuses a model or a thinking level it does not offer with -32602.
   const f = fixture(t, { worker: { model: 'fixture-model-unknown' } });
@@ -363,7 +363,7 @@ async function recorded(f, name) {
   return failed;
 }
 
-// spec: antigravity-host/host-opening/opening-timeout-names-step [unit]
+// spec: antigravity-host/host-opening/opening-timeout-names-step
 for (const [silentOn, step, options] of [
   ['initialize', 'initialize', {}], ['session/new', 'session_new', {}],
   ['authenticate', 'authenticate', { settings: { access: 'cloud_project', project: 'fixture-project' } }],
@@ -405,7 +405,7 @@ async function refusedAtSignIn(f) {
   assert.equal(f.messages().some((message) => message.method === 'session/new' || message.method === 'session/prompt'), false);
 }
 
-// spec: antigravity-host/host-opening/cloud-project-signs-in-with-project-location-and-credentials [unit]
+// spec: antigravity-host/host-opening/cloud-project-signs-in-with-project-location-and-credentials
 test('a Cloud project account without a key and with a project, a location and a credentials file signs in with agent-platform: the turn runs', { timeout: 30000 }, async (t) => {
   // assumption: agy accepts `agent-platform` once it finds Application Default Credentials, without opening a browser sign-in.
   const f = fixture(t, { settings: cloudProject(t, { location: 'us-central1' }) });
@@ -415,7 +415,7 @@ test('a Cloud project account without a key and with a project, a location and a
   signedInWithAgentPlatform(f, 'us-central1');
 });
 
-// spec: antigravity-host/host-opening/cloud-project-signs-in-with-project-location-and-credentials [unit]
+// spec: antigravity-host/host-opening/cloud-project-signs-in-with-project-location-and-credentials
 test('a Cloud project account without a key and with a project and a credentials file, but no location signs in with agent-platform: agy refuses it', { timeout: 30000 }, async (t) => {
   // assumption: agy refuses `agent-platform` with -32602 when `GOOGLE_CLOUD_LOCATION` is missing, as its error text says.
   const f = fixture(t, { settings: cloudProject(t, {}) });
@@ -423,7 +423,7 @@ test('a Cloud project account without a key and with a project and a credentials
   signedInWithAgentPlatform(f, undefined);
 });
 
-// spec: antigravity-host/host-opening/cloud-project-signs-in-with-project-location-and-credentials [unit]
+// spec: antigravity-host/host-opening/cloud-project-signs-in-with-project-location-and-credentials
 test('a Cloud project account without a key and with a project and a location, but no default credentials found signs in with agent-platform: agy refuses it', { timeout: 30000 }, async (t) => {
   const f = fixture(t, { settings: cloudProject(t, { location: 'us-central1', credentials_file: '/Users/ana/no-such-service-account.json' }) });
   await refusedAtSignIn(f);

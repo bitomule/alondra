@@ -41,7 +41,7 @@ fn viewed(capabilities: &str) -> View {
     view
 }
 
-// spec: spec-summaries/card/no-file-sheets [unit]
+// spec: spec-summaries/card/no-file-sheets
 #[test]
 fn the_change_card_holds_the_summary_and_no_file() {
     for capabilities in ["spec_map", "probata_map", ""] {
@@ -66,7 +66,7 @@ fn the_row_that_opens_the_summary_is_labelled_in_the_users_language() {
     assert_eq!(row(Lang::Es), "Qué cambia y por qué");
 }
 
-// spec: spec-summaries/card/plan-card [unit]
+// spec: spec-summaries/card/plan-card
 #[test]
 fn a_plan_card_shows_the_whole_summary_of_its_specs_and_no_path() {
     let mut state = amended_plan(0);
@@ -116,7 +116,7 @@ fn section_holding(view: &View, text: &str) -> usize {
     view.sections.iter().skip(1).position(|section| serde_json::to_string(section).unwrap().contains(text)).unwrap_or_else(|| panic!("no {text}: {view:?}"))
 }
 
-// spec: spec-summaries/result/opens-the-card [unit]
+// spec: spec-summaries/result/opens-the-card
 #[test]
 fn the_card_of_a_result_opens_with_its_summary() {
     let mut pr = pr_fixture();
@@ -137,7 +137,7 @@ fn the_card_of_a_result_opens_with_its_summary() {
     }
 }
 
-// spec: spec-summaries/result/proposed-plan [unit]
+// spec: spec-summaries/result/proposed-plan
 #[test]
 fn a_result_that_proposes_a_plan_shows_its_summary_and_then_the_plan() {
     let mut state = resulting(fixture(), Some(faster_search()));
@@ -148,7 +148,7 @@ fn a_result_that_proposes_a_plan_shows_its_summary_and_then_the_plan() {
     assert!(!serde_json::to_string(&view.sections[2..]).unwrap().contains("A search answers in half the time"), "{view:?}");
 }
 
-// spec: spec-summaries/result/stored-before [unit]
+// spec: spec-summaries/result/stored-before
 #[test]
 fn a_result_stored_before_summaries_reads_as_it_did() {
     let mut state = resulting(fixture(), None);
@@ -164,7 +164,7 @@ fn a_result_stored_before_summaries_reads_as_it_did() {
     assert!(serde_json::to_string(&view).unwrap().contains("\"accept:"), "{view:?}");
 }
 
-// spec: spec-summaries/agents-words/marked [unit]
+// spec: spec-summaries/agents-words/marked
 #[test]
 fn a_plan_card_opens_by_saying_whose_words_its_summary_is_and_counts_after_the_plan() {
     let mut state = amended_plan(0);

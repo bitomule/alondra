@@ -599,7 +599,7 @@ async fn an_author_that_rested_before_its_change_of_role_started_hands_the_imple
     slice.domain.stop_sdk_owners();
 }
 
-// spec: stage-handover/packet/record-by-path [unit]
+// spec: stage-handover/packet/record-by-path
 #[tokio::test]
 async fn the_implementer_starts_from_the_tasks_record_without_a_word_of_the_authors_conversation() {
     let slice = Slice::new();
@@ -670,8 +670,8 @@ async fn handed_over_nth(slice: &Slice, nth: usize) {
     changes.until("the publication of the change of role's end", || slice.domain.read().state().revision >= ended).await;
 }
 
-// spec: stage-handover/packet/large-task-hands-over [unit]
-// spec: stage-handover/packet/uncommitted-specs-in-task-folder [unit]
+// spec: stage-handover/packet/large-task-hands-over
+// spec: stage-handover/packet/uncommitted-specs-in-task-folder
 #[tokio::test]
 async fn a_task_whose_plan_and_specs_outgrew_the_old_packet_hands_over_to_its_implementer() {
     let slice = Slice::new();
@@ -732,7 +732,7 @@ async fn a_task_whose_plan_and_specs_outgrew_the_old_packet_hands_over_to_its_im
     slice.domain.stop_sdk_owners();
 }
 
-// spec: stage-handover/packet/retry-after-size-refusal [unit]
+// spec: stage-handover/packet/retry-after-size-refusal
 #[tokio::test]
 async fn trying_again_a_handover_refused_for_its_size_starts_the_implementer() {
     let slice = Slice::new();
@@ -785,7 +785,7 @@ fn implementer_said(slice: &Slice, said: &str) {
         rusqlite::params![TASK, said]).unwrap();
 }
 
-// spec: stage-handover/validator/starts-with-a-huge-record [unit]
+// spec: stage-handover/validator/starts-with-a-huge-record
 #[tokio::test]
 async fn a_task_whose_record_no_model_holds_starts_its_validator() {
     let told = "Use cents, not floats. ";
@@ -839,8 +839,8 @@ async fn left_mostly_unrun(slice: &Slice) -> Vec<ValidationItem> {
     items
 }
 
-// spec: stage-handover/validator/earlier-reasons-left-out [unit]
-// spec: stage-handover/packet/shared-explanation-once [unit]
+// spec: stage-handover/validator/earlier-reasons-left-out
+// spec: stage-handover/packet/shared-explanation-once
 #[tokio::test]
 async fn an_explanation_of_1633_checks_never_reaches_the_next_validator_and_reaches_the_implementer_once() {
     let slice = Slice::new();
@@ -867,7 +867,7 @@ async fn an_explanation_of_1633_checks_never_reaches_the_next_validator_and_reac
     slice.domain.stop_sdk_owners();
 }
 
-// spec: stage-handover/validator/stuck-validator-tries-again [unit]
+// spec: stage-handover/validator/stuck-validator-tries-again
 #[tokio::test]
 async fn trying_again_a_validator_refused_for_its_size_starts_it() {
     let slice = Slice::new();
@@ -890,7 +890,7 @@ async fn trying_again_a_validator_refused_for_its_size_starts_it() {
     slice.domain.stop_sdk_owners();
 }
 
-// spec: stage-handover/validator/conversation-refused [unit]
+// spec: stage-handover/validator/conversation-refused
 #[tokio::test]
 async fn a_validator_is_refused_the_conversation_the_implementer_reads() {
     let slice = Slice::new();
@@ -915,7 +915,7 @@ async fn a_validator_is_refused_the_conversation_the_implementer_reads() {
 #[derive(Debug, Clone, Copy)]
 enum StartsAgain { OnAnotherAccount, PastItsCache, WithoutItsSession }
 
-// spec: stage-handover/validator/every-start-the-same [unit]
+// spec: stage-handover/validator/every-start-the-same
 #[tokio::test(flavor = "multi_thread")]
 async fn a_validator_that_starts_again_gets_the_packet_of_its_round() {
     use super::release_tests::session_recovery_tests::{lose_the_transcript, work_account_too};
@@ -980,7 +980,7 @@ async fn a_validator_that_starts_again_gets_the_packet_of_its_round() {
     }
 }
 
-// spec: stage-handover/validator/every-start-the-same [unit]
+// spec: stage-handover/validator/every-start-the-same
 #[tokio::test]
 async fn a_validator_whose_provider_forgot_its_session_is_told_only_its_packet() {
     let slice = <Slice>::with_request_body(Default::default(), "domain.sqlite", "Use cents, not floats");
@@ -992,7 +992,7 @@ async fn a_validator_whose_provider_forgot_its_session_is_told_only_its_packet()
     slice.domain.stop_sdk_owners();
 }
 
-// spec: stage-handover/budget/reported-window-used [unit]
+// spec: stage-handover/budget/reported-window-used
 #[tokio::test]
 async fn the_window_claude_reports_is_kept_for_the_model_the_task_asked_for() {
     use alondra_engine_ports::node_reports::LiveReports as _;
@@ -1112,7 +1112,7 @@ fn register_pr(slice: &Slice, head: &str) {
     });
 }
 
-// spec: stage-handover/fresh-session/sent-back-new-implementer [unit]
+// spec: stage-handover/fresh-session/sent-back-new-implementer
 #[tokio::test]
 async fn work_a_validator_sent_back_starts_a_new_implementer_session_with_the_failed_validations_whole() {
     let slice = Slice::new();
@@ -1140,7 +1140,7 @@ async fn work_a_validator_sent_back_starts_a_new_implementer_session_with_the_fa
     slice.domain.stop_sdk_owners();
 }
 
-// spec: stage-handover/fresh-session/returned-after-delivery-new-implementer [unit]
+// spec: stage-handover/fresh-session/returned-after-delivery-new-implementer
 #[tokio::test]
 async fn work_that_comes_back_after_its_implementer_delivered_it_starts_a_new_implementer_session() {
     let back = "Name the release in the title";
@@ -1169,7 +1169,7 @@ async fn work_that_comes_back_after_its_implementer_delivered_it_starts_a_new_im
     }
 }
 
-// spec: stage-handover/fresh-session/moved-head-new-validator [unit]
+// spec: stage-handover/fresh-session/moved-head-new-validator
 #[tokio::test]
 async fn a_validator_whose_delivered_pull_request_moved_is_replaced_by_a_new_session_on_the_new_commit() {
     let slice = Slice::new();
@@ -1199,7 +1199,7 @@ async fn a_validator_whose_delivered_pull_request_moved_is_replaced_by_a_new_ses
     slice.domain.stop_sdk_owners();
 }
 
-// spec: stage-handover/fresh-session/unstaged-returned-new-session [unit]
+// spec: stage-handover/fresh-session/unstaged-returned-new-session
 #[tokio::test(flavor = "multi_thread")]
 async fn delivered_work_that_comes_back_to_a_task_without_stages_starts_a_new_session_from_its_records() {
     use crate::sdk_owner::step_fixtures::release::{enable, tell};
@@ -1273,7 +1273,7 @@ async fn deliver(slice: &Slice, id: &str, message: &str) {
     crate::sdk_owner::step_fixtures::release::gate_look(slice).await;
 }
 
-// spec: stage-handover/fresh-session/same-round-same-session [unit]
+// spec: stage-handover/fresh-session/same-round-same-session
 #[tokio::test(flavor = "multi_thread")]
 async fn inside_a_round_answers_messages_and_a_resume_after_a_pause_reach_the_same_session() {
     use crate::sdk_owner::step_fixtures::release::{close_resting_hosts, tell};

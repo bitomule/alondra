@@ -254,7 +254,7 @@ fn an_observation_the_adapter_refuses_is_discarded_with_why_and_the_next_one_set
 
 /// An observation discarded whole that held the end of the running turn is not lost with it: the
 /// lifecycle records the end it could not apply and ends its open turn.
-// spec: node-contradiction/contradiction/discarded-observation-ends-the-turn [unit]
+// spec: node-contradiction/contradiction/discarded-observation-ends-the-turn
 #[test]
 fn a_discarded_observation_that_ended_the_running_turn_still_ends_it() {
     super::wired();
@@ -368,7 +368,7 @@ fn a_worktree_reported_while_git_cannot_be_launched_is_recorded_once_git_runs() 
     assert_eq!(recovered.worktrees[&path].origin, WorktreeOrigin::Entered);
 }
 
-// spec: task-slot/slot/restart-reconciles [unit]
+// spec: task-slot/slot/restart-reconciles
 #[tokio::test(flavor = "multi_thread")]
 async fn a_start_of_alondra_records_the_hosts_that_are_gone_and_takes_no_slot_away() {
     use crate::admission::{Limit, Tuning};

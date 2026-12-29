@@ -835,7 +835,7 @@ fn initial_native_policy_rejection_keeps_original_mission_for_explicit_same_acco
 // «Try again» on the card of a refused account, pressed after the port answers and before the start
 // takes its hosts over: the takeover of that start tries the account again, as the button says,
 // instead of reading the refusal the ended host left.
-// spec: session-recovery/host-outcome/try-again-before-the-takeover [unit]
+// spec: session-recovery/host-outcome/try-again-before-the-takeover
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn try_again_pressed_before_the_start_takes_the_hosts_over_tries_the_account_again() {
@@ -2473,7 +2473,7 @@ async fn moved_with_a_record_of(tokens:usize,catalog:Option<u64>,reported:Option
     (slice,request,prompt)
 }
 
-// spec: stage-handover/budget/reported-window-used [unit]
+// spec: stage-handover/budget/reported-window-used
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_moved_task_takes_its_whole_record_when_a_session_reported_a_window_that_holds_it(){
@@ -2493,14 +2493,14 @@ async fn starts_from_a_file_with_its_record(catalog:Option<u64>,reported:Option<
     slice.domain.stop_sdk_owners();
 }
 
-// spec: stage-handover/budget/record-that-does-not-fit [unit]
+// spec: stage-handover/budget/record-that-does-not-fit
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_moved_task_whose_record_does_not_fit_finds_it_whole_in_a_file(){
     starts_from_a_file_with_its_record(Some(200_000),None).await;
 }
 
-// spec: stage-handover/budget/record-over-one-message [unit]
+// spec: stage-handover/budget/record-over-one-message
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_moved_task_whose_record_is_too_long_for_one_message_finds_it_whole_in_a_file(){
@@ -2635,7 +2635,7 @@ async fn a_moved_task_waiting_for_its_start_gets_no_relaunch_card(){
 
 /// Taking over a host that says its native process was lost ended it and looked again by calling
 /// itself, with no limit, until the stack of the daemon overflowed.
-// spec: session-recovery/bounded-recovery/adopted-host-lost-again [unit]
+// spec: session-recovery/bounded-recovery/adopted-host-lost-again
 #[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_host_that_always_says_its_native_process_was_lost_leaves_the_task_unable_to_start() {

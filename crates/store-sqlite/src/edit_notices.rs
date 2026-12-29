@@ -61,7 +61,7 @@ mod tests {
         store.claim_edit_notices("t", "s", agent, &[component.to_owned()], at).unwrap().len()
     }
 
-    // spec: edit-notice/record/kept-per-task [unit]
+    // spec: edit-notice/record/kept-per-task
     #[test]
     fn every_notice_given_is_recorded_once_in_its_task() {
         let fixture = crate::testing::Fixture::new();
@@ -92,7 +92,7 @@ mod tests {
         store.conn.query_row("SELECT count(*) FROM edit_notices", [], |row| row.get(0)).unwrap()
     }
 
-    // spec: edit-notice/record/outlives-the-session [unit]
+    // spec: edit-notice/record/outlives-the-session
     #[test]
     fn the_record_stays_as_long_as_the_other_figures_of_its_task() {
         let fixture = crate::testing::Fixture::new();

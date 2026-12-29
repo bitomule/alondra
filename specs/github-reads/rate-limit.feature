@@ -1,6 +1,6 @@
 @spec:github-reads.rate-limit
 @decision:a-github-limit-holds-its-own-budget
-@decision:a-press-goes-first-and-github-sets-the-pace
+@decision:a-press-goes-first-and-github-sets-the-pace @bazel
 Feature: A GitHub rate limit pauses the calls of its budget until the time GitHub gives
   GitHub refuses calls for two kinds of limit: the account's hourly budgets (the primary limits)
   and bursts (the secondary limits). Both are passing: the same call works once GitHub lets it
@@ -16,42 +16,42 @@ Feature: A GitHub rate limit pauses the calls of its budget until the time GitHu
   GraphQL calls are held, since REST has a budget of its own. It never asks GitHub's rate limit
   endpoint, which can report another counter than the one that refused.
 
-  @id:graphql-budget-spent @unit
+  @id:graphql-budget-spent
   Scenario: A GraphQL answer with no points left is the primary limit until GitHub's reset
     Given GitHub answers a read with HTTP 200, the header "Date: Tue, 01 Dec 2026 15:18:11 GMT", "X-Ratelimit-Remaining: 0", "X-Ratelimit-Reset" at 15:20:17 GMT and the error "API rate limit already exceeded for user ID 1."
     When the daemon reads that answer
     Then the read is refused for the primary limit
     And every GraphQL call to GitHub is held for 126 seconds, counted from GitHub's "Date", whatever the Mac's clock says
 
-  @id:rest-budget-spent @unit
+  @id:rest-budget-spent
   Scenario: A REST answer 403 with no requests left is the primary limit until its reset
     Given GitHub answers a call with HTTP 403, "X-Ratelimit-Remaining: 0", "X-Ratelimit-Resource: core" and "X-Ratelimit-Reset" 300 seconds after its "Date"
     When the daemon reads that answer
     Then the call is refused for the primary limit
     And every REST call to GitHub is held for 300 seconds
 
-  @id:last-call-holds-its-budget @unit
+  @id:last-call-holds-its-budget
   Scenario: An answer that worked with the last call of its budget holds that budget until its reset
     Given GitHub answers a grouped read with HTTP 200, the data of the pull requests, no error, "X-Ratelimit-Resource: graphql", "X-Ratelimit-Remaining: 0" and "X-Ratelimit-Reset" 300 seconds after its "Date"
     When the daemon reads that answer
     Then the pull requests are recorded as GitHub reported them
     And every GraphQL call to GitHub is held for 300 seconds and REST calls go on
 
-  @id:secondary-with-retry-after @unit
+  @id:secondary-with-retry-after
   Scenario: A secondary limit waits the seconds of its Retry-After
     Given GitHub answers a call with HTTP 403, "Retry-After: 30", "X-Ratelimit-Remaining: 4200" and the message "You have exceeded a secondary rate limit"
     When the daemon reads that answer
     Then the call is refused for a secondary limit
     And every call to GitHub, REST, GraphQL and search, is held for 30 seconds
 
-  @id:secondary-without-a-time @unit
+  @id:secondary-without-a-time
   Scenario: A secondary limit without a time follows GitHub's guidance and doubles while it repeats
     Given GitHub refuses six calls in a row for a secondary limit with no "Retry-After" and no reset
     When the daemon reads each refusal
     Then it holds every call to GitHub for 1, 2, 4, 8, 16 and 16 minutes
     And after GitHub goes a whole wait without refusing, the next secondary limit without a time holds them for 1 minute
 
-  @id:refused-only-in-words @unit
+  @id:refused-only-in-words
   Scenario: A call gh refuses only in words holds the calls of its budget for GitHub's minute, doubled while it repeats
     Given "gh pr close" exits 1 printing "GraphQL: API rate limit already exceeded for user ID 1."
     When the daemon reads that failure
@@ -60,14 +60,14 @@ Feature: A GitHub rate limit pauses the calls of its budget until the time GitHu
     And every GraphQL call to GitHub is held for 1 minute
     And if the first call after that minute is refused the same way, every GraphQL call is held for 2 minutes, then 4, 8 and at most 16
 
-  @id:an-unrelated-answer-keeps-the-backoff @unit
+  @id:an-unrelated-answer-keeps-the-backoff
   Scenario: A call that works does not restart the wait of a read GitHub keeps refusing
     Given "gh repo view" exits 1 printing "GraphQL: API rate limit already exceeded for user ID 1." each time it runs
     And another GraphQL call works at the end of every wait
     When the daemon runs "gh repo view" again at the end of each wait, four times
     Then every GraphQL call is held for 1, 2, 4 and 8 minutes
 
-  @id:other-refusals-are-not-limits @unit
+  @id:other-refusals-are-not-limits
   Scenario Outline: A refusal that is not a rate limit stays what it is
     Given GitHub answers a call with <answer>
     When the daemon reads that answer
@@ -79,14 +79,14 @@ Feature: A GitHub rate limit pauses the calls of its budget until the time GitHu
       | HTTP 403, "X-Ratelimit-Remaining: 4999" and "Must have admin rights to the rate limit settings"    |
       | HTTP 200, "X-Ratelimit-Remaining: 3000" and an error of type "NOT_FOUND"                          |
 
-  @id:no-call-while-held @unit
+  @id:no-call-while-held
   Scenario: No gh starts while the calls of its budget are held, and the first one starts at the reset
     Given GitHub refused a GraphQL read at 15:18:11 for the primary limit with its reset at 15:20:17
     When the PR watcher, the merger and the PR details of the apps try to read GitHub through GraphQL until 15:20:16
     Then no "gh" process starts before 15:20:17
     And the PR watcher reads GitHub again at 15:20:17
 
-  @id:verdicts-wait-for-the-reset @unit
+  @id:verdicts-wait-for-the-reset
   Scenario: A merge verdict refused for the limit asks GitHub nothing more until the reset
     Given 3 presented pull requests in "owner/site", each with GitHub's verdict for its head
     And GitHub refuses the read of their merge verdicts at 15:18:11 for the primary limit, with its reset at 15:20:17
@@ -95,7 +95,7 @@ Feature: A GitHub rate limit pauses the calls of its budget until the time GitHu
     And the 3 pull requests keep the verdict they had before the refusal
     And the first change of the domain after 15:20:17 reads the 3 pull requests again, in one call
 
-  @id:budgets-held-apart @unit
+  @id:budgets-held-apart
   Scenario: A spent REST budget does not hold the GraphQL read of a delivery
     Given GitHub refused a REST call at 15:18:11 with HTTP 403, "X-Ratelimit-Remaining: 0", "X-Ratelimit-Resource: core" and its reset 858 seconds later
     And GitHub's GraphQL budget has 3426 points left
@@ -103,14 +103,14 @@ Feature: A GitHub rate limit pauses the calls of its budget until the time GitHu
     Then "gh" starts for that read and the daemon gets owner/site#7 as GitHub reports it
     And every REST call to GitHub stays held until 858 seconds after 15:18:11
 
-  @id:one-pull-request-read-gives-the-reset @unit
+  @id:one-pull-request-read-gives-the-reset
   Scenario: The read of one pull request learns the time GitHub gives, not a guessed minute
     Given GitHub answers the read of one pull request owner/site#7 with HTTP 200, "X-Ratelimit-Remaining: 0", "X-Ratelimit-Resource: graphql", "X-Ratelimit-Reset" 126 seconds after its "Date" and the error "API rate limit already exceeded for user ID 1."
     When a node presents owner/site#7 and the daemon reads it
     Then every GraphQL call to GitHub is held for 126 seconds
     And the first read of owner/site#7 after those 126 seconds starts "gh"
 
-  @id:delivery-reads-over-rest-while-graphql-is-held @unit
+  @id:delivery-reads-over-rest-while-graphql-is-held
   Scenario: A node's delivery is confirmed over REST while the GraphQL calls are held
     Given GitHub refused a GraphQL read at 15:18:11 for the primary limit, with its reset at 15:20:17
     And GitHub's REST budget has requests left
@@ -119,7 +119,7 @@ Feature: A GitHub rate limit pauses the calls of its budget until the time GitHu
     And the result is presented, with no checks or merge details of the pull request
     And no GraphQL call starts before 15:20:17
 
-  @id:accepted-merge-goes-through-rest-while-graphql-is-held @unit
+  @id:accepted-merge-goes-through-rest-while-graphql-is-held
   Scenario: A merge the user accepted is done over REST while the GraphQL calls are held
     Given the user accepted the merge of owner/site#7 and GitHub's GraphQL calls are held for two hours
     And GitHub's REST budget has requests left

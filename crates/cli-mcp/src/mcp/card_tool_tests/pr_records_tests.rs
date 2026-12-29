@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: pr-records/round-of-a-pull-request/a-result-is-read-and-written-from-the-worktree-of-its-round [unit]
+// spec: pr-records/round-of-a-pull-request/a-result-is-read-and-written-from-the-worktree-of-its-round
 #[test]
 fn a_judgment_is_written_to_the_ledger_from_the_worktree_alondra_validates_the_round_in() {
     let call = json!({"task_id":"t-1","subject":"billing/refund-what-is-left [review]","check":"judged","verdict":"met","reasoning":"It gives back 12 EUR"});

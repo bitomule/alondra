@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: model-catalog/program-versions/read-again-on-a-new-version [unit]
+// spec: model-catalog/program-versions/read-again-on-a-new-version
 #[test]
 fn a_new_claude_code_makes_alondra_read_the_models_again() {
     let claude = InstalledClaude::new();
@@ -12,7 +12,7 @@ fn a_new_claude_code_makes_alondra_read_the_models_again() {
     assert_eq!(claude.offered(), ["opus", "sonnet"]);
 }
 
-// spec: model-catalog/program-versions/same-version-starts-nothing [unit]
+// spec: model-catalog/program-versions/same-version-starts-nothing
 #[test]
 fn the_same_claude_code_is_not_started_to_read_models_again() {
     let claude = InstalledClaude::new();
@@ -25,7 +25,7 @@ fn the_same_claude_code_is_not_started_to_read_models_again() {
     assert_eq!(claude.reads() - read, 0);
 }
 
-// spec: model-catalog/program-versions/failed-read-is-tried-again [unit]
+// spec: model-catalog/program-versions/failed-read-is-tried-again
 #[test]
 fn a_model_read_that_fails_keeps_the_models_and_runs_again() {
     let claude = InstalledClaude::new();
@@ -41,7 +41,7 @@ fn a_model_read_that_fails_keeps_the_models_and_runs_again() {
     assert_eq!(claude.offered(), ["opus", "sonnet"]);
 }
 
-// spec: model-catalog/program-versions/read-again-on-a-new-version [unit]
+// spec: model-catalog/program-versions/read-again-on-a-new-version
 #[test]
 fn a_new_codex_brings_its_models_on_the_next_check() {
     let f = fixture();
@@ -65,7 +65,7 @@ fn a_new_codex_brings_its_models_on_the_next_check() {
     assert_eq!(offered(&domain, Provider::Codex), ["fixture-model", "fixture-model-2"]);
 }
 
-// spec: model-catalog/program-versions/read-again-on-a-new-version [unit]
+// spec: model-catalog/program-versions/read-again-on-a-new-version
 #[test]
 fn a_new_agy_makes_alondra_read_the_models_again() {
     use alondra_core::antigravity_account::Check;

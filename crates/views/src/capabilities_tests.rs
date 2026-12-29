@@ -90,7 +90,7 @@ const PROTOCOL_OWNED: [(&str, &str); 4] = [
     ("crates/views/src/lib.rs", include_str!("lib.rs")),
 ];
 
-// spec: view-protocol/boundary/reaches-nothing-outside [unit]
+// spec: view-protocol/boundary/reaches-nothing-outside
 #[test]
 fn the_protocol_never_reaches_the_disk_the_network_a_program_or_a_thread() {
     for (path, source) in PROTOCOL_OWNED {

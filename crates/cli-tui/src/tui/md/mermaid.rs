@@ -532,7 +532,7 @@ mod tests {
         );
     }
 
-    // spec: task-specs-screen/diagrams/signs-in-titles [unit]
+    // spec: task-specs-screen/diagrams/signs-in-titles
     #[test]
     fn a_code_is_drawn_as_the_sign_it_stands_for() {
         let drawn = draw_uncached("flowchart LR\n  n0[\"Refund #34;in full#34; #91;EUR#93; #124; 100 #37;#59; end\"] -->|a #58; b| n1[\"#1 of 2\"]", 200).unwrap().lines.join("\n");
@@ -543,7 +543,7 @@ mod tests {
         assert!(states.contains("on \"hold\"") && states.contains("retry [fails]"), "{states}");
     }
 
-    // spec: task-specs-screen/diagrams/components [unit]
+    // spec: task-specs-screen/diagrams/components
     #[test]
     fn what_an_arrow_says_is_on_it_and_not_beside_another() {
         let links = "flowchart LR\n  n0[\"billing\"]\n  n1[\"ledger\"]\n  n0 -->|depends on| n1\n  n0 -->|Entries#58; post, posted, entries| n1";
@@ -553,7 +553,7 @@ mod tests {
         }
     }
 
-    // spec: task-specs-screen/diagrams/machine-node [unit]
+    // spec: task-specs-screen/diagrams/machine-node
     #[test]
     fn an_arrow_that_goes_back_ends_at_the_name_of_its_state() {
         let machine = "stateDiagram-v2\n  state \"placed\" as n0\n  state \"paid\" as n1\n  state \"sent\" as n2\n  [*] --> n0\n  n0 --> n1 : pay\n  n1 --> n1 : refund-part #91;money is left#93;\n  n1 --> n2 : send\n  n2 --> n0 : return\n  n2 --> [*]";
@@ -565,7 +565,7 @@ mod tests {
         }
     }
 
-    // spec: task-specs-screen/diagrams/too-large [unit]
+    // spec: task-specs-screen/diagrams/too-large
     #[test]
     fn a_text_too_long_for_the_width_is_folded_inside_its_box() {
         let tree = "flowchart LR\n  n0[\"billing\"]\n  n1[\"+ Partial refunds\"]\n  n2[\"+ The refund sheet #34;always#34; shows what is left of the order · new\"]\n  n0 --> n1\n  n1 --> n2";
@@ -582,7 +582,7 @@ mod tests {
         assert_eq!((draw_uncached(&long, 200).is_ok(), draw_folded(&long, 200)), (true, Err(Refusal::TooLarge)));
     }
 
-    // spec: diagram-marks/terminal/colour-only-reinforces [unit]
+    // spec: diagram-marks/terminal/colour-only-reinforces
     #[test]
     fn a_folded_diagram_paints_its_marked_boxes_and_arrows() {
         let marks = "\n  classDef added fill:#fff\n  classDef changed fill:#fff\n  classDef removed fill:#fff";
@@ -622,7 +622,7 @@ mod tests {
         (text, coloured)
     }
 
-    // spec: diagram-marks/terminal/symbols [unit]
+    // spec: diagram-marks/terminal/symbols
     #[test]
     fn a_marked_diagram_of_each_kind_is_drawn_with_its_symbols() {
         let classes = "classDef added fill:#fff\nclassDef changed fill:#fff\nclassDef removed fill:#fff\n";
@@ -639,7 +639,7 @@ mod tests {
         }
     }
 
-    // spec: diagram-marks/terminal/arrow-symbols [unit]
+    // spec: diagram-marks/terminal/arrow-symbols
     #[test]
     fn a_marked_arrow_shows_its_symbol() {
         let (text, coloured) = drawn("flowchart TD\nclassDef removed fill:#fff\nA -->|−| B\nlinkStyle 0 stroke:#f00");
@@ -647,7 +647,7 @@ mod tests {
         assert_eq!(coloured, vec![("−".to_string(), Color::Red)]);
     }
 
-    // spec: diagram-marks/terminal/colour-only-reinforces [unit]
+    // spec: diagram-marks/terminal/colour-only-reinforces
     #[test]
     fn colour_only_reinforces_the_symbols() {
         let source = "flowchart TD\nclassDef added fill:#fff\nA[+ Alpha]:::added --> B[~ Beta]:::changed\nB --> C[- Gamma]:::removed";
@@ -659,7 +659,7 @@ mod tests {
         assert_eq!(coloured, expected.map(|(text, colour)| (text.to_string(), colour)).to_vec());
     }
 
-    // spec: diagram-marks/terminal/unmarked-as-before [unit]
+    // spec: diagram-marks/terminal/unmarked-as-before
     #[test]
     fn a_diagram_without_marks_is_drawn_as_before() {
         let source = "flowchart TD\nclassDef warning fill:#f00\nA:::warning -->|+ 1 retry| B";

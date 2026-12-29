@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { askNotice } from './edit-notice.js';
 
-// spec: edit-notice/never-holds/fails [unit]
+// spec: edit-notice/never-holds/fails
 test('a daemon that does not answer leaves the call as it was and a line in the log', async (t) => {
   const lines = [];
   t.mock.method(process.stderr, 'write', (line) => { lines.push(line); return true; });

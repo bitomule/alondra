@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: probata-delivery/probata-delivery/an-update-that-reopens-checks [unit]
+// spec: probata-delivery/probata-delivery/an-update-that-reopens-checks
 #[test]
 fn a_delivery_whose_update_reopened_a_check_goes_back_naming_it() {
     let mut s = asked();
@@ -20,7 +20,7 @@ fn a_delivery_whose_update_reopened_a_check_goes_back_naming_it() {
     assert!(told(&s).iter().any(|told| told.contains(LEFT)) || handover(&s).is_some_and(|owed| owed.cause == HandoverCause::WorkReturned), "the task goes back to its work");
 }
 
-// spec: probata-delivery/probata-delivery/older-tasks-still-read [unit]
+// spec: probata-delivery/probata-delivery/older-tasks-still-read
 #[test]
 fn validations_stored_by_version_0_3_97_read_with_the_same_kind_state_and_fingerprint() {
     let kinds = [("suite", ValidationKind::Suite), ("adequate", ValidationKind::Adequate), ("judged", ValidationKind::Judged), ("reference", ValidationKind::Reference)];

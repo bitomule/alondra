@@ -1,11 +1,11 @@
 @spec:daemon-memory.measure
-@decision:ended-tasks-live-on-disk
+@decision:ended-tasks-live-on-disk @bazel
 Feature: Measuring the daemon's memory on a copy of a HOME
   The daemon can say how much memory its domain takes on a given HOME, and in what, without
   starting anything. It works on a private copy, as the database check does, so it can run on a
   copy of a real HOME while the real daemon keeps running.
 
-  @id:measure-a-home-copy @unit
+  @id:measure-a-home-copy
   Scenario: The measurement prints the live heap of the opened domain, by part
     Given a stopped copy of a HOME with 2,300 tasks, 60 of them running
     When "alondrad --measure-memory <home>" runs on it
@@ -13,7 +13,7 @@ Feature: Measuring the daemon's memory on a copy of a HOME
     And it exits with status 0 without starting nodes, listeners or workers
     And the database files of the copy are byte-identical afterwards
 
-  @id:realistic-home-shape @unit
+  @id:realistic-home-shape
   Scenario: The realistic HOME the checks build has the shape of a real one
     Given the realistic HOME the memory checks build
     When its domain database is read

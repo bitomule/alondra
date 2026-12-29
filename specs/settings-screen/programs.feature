@@ -5,7 +5,7 @@ Feature: Settings shows each program, its version and how to update it
   available, its button and how the last update ended, and the switch of the automatic mode. It
   belongs to the Mac it is opened for.
 
-  @id:each-state-of-a-program @unit
+  @id:each-state-of-a-program @bazel
   Scenario Outline: The row says where the program is and offers only what can be done
     Given Codex 0.163.0 installed and <state>
     When the screen is built
@@ -20,14 +20,14 @@ Feature: Settings shows each program, its version and how to update it
       | an update that waits for the one of Antigravity | Updates after Antigravity              | Se actualiza después de Antigravity             | Cancel or Cancelar   |
       | an update being installed                       | Updating…                              | Actualizando…                                   | none                 |
 
-  @id:when-it-was-checked @unit
+  @id:when-it-was-checked @bazel
   Scenario: The screen says when it last looked and can look now
     Given the last check 12 minutes ago
     When the screen is built in English and the user presses "Check now"
     Then it read "Checked 12 minutes ago"
     And one check runs, however many times it is pressed while it runs
 
-  @id:switch @unit
+  @id:switch @bazel
   Scenario: The automatic mode has its switch and says what it does
     Given a Mac where nobody has touched it
     When the screen is built in English and in Spanish
@@ -35,7 +35,7 @@ Feature: Settings shows each program, its version and how to update it
     And its footer says that it waits 24 hours, never cuts a turn, and that Alondra's own updates are apart
     And once turned on it stays on after the daemon restarts
 
-  @id:from-an-iphone @unit
+  @id:from-an-iphone @bazel
   Scenario: The iPhone chooses only the program
     Given a paired iPhone with the screen of a Mac open
     When it presses Update on Codex
@@ -43,14 +43,14 @@ Feature: Settings shows each program, its version and how to update it
     And a request that names any other program is refused and nothing runs
     And a second Mac paired with the same iPhone updates nothing
 
-  @id:instant-answer @unit
+  @id:instant-answer @bazel
   Scenario: Pressing answers at once
     Given the screen open and a daemon that has not answered yet
     When the user presses Update
     Then the row changes at once and the button cannot be pressed again
     And if the daemon refuses it, the row goes back to what it was and says why
 
-  @id:looks-right-everywhere @look
+  @id:looks-right-everywhere @capture
   Scenario: The screen reads well in the terminal, the iPhone and the Mac
     Evidence: docs/captures/programs/*.png
     Criteria: every capture of the screen shows each installed program with its version and, when there is one, its new version and its button

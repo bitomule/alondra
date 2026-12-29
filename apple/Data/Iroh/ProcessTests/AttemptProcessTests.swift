@@ -11,7 +11,7 @@ import Testing
 struct AttemptProcessTests {
     /// On mobile data the phone made six attempts to connect once, and the ones it had given
     /// up on finished their handshake after the one it kept.
-    // spec: phone-connection/connect/given-up-attempt-ends [unit]
+    // spec: phone-connection/connect/given-up-attempt-ends
     @Test func theMacSeesOnlyTheAttemptThatIsStillWanted() async throws {
         let phone = try await Phone(attemptTimeouts: [.milliseconds(700), .milliseconds(700)])
         defer { phone.stop() }
@@ -30,7 +30,7 @@ struct AttemptProcessTests {
         await phone.carrier.shutdown()
     }
 
-    // spec: phone-connection/connect/return-starts-fresh [unit]
+    // spec: phone-connection/connect/return-starts-fresh
     @Test func comingBackConnectsFromANewSocketWithTheSameIdentity() async throws {
         let phone = try await Phone(attemptTimeouts: [.seconds(4)])
         defer { phone.stop() }

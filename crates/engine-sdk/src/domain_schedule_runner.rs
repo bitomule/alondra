@@ -925,7 +925,7 @@ mod tests {
         assert!(!prompt.contains("`report`"), "the old tool does not exist for this session: {prompt}");
     }
 
-    // spec: node-calls/agent-texts/start-text-names-usable-tools [unit]
+    // spec: node-calls/agent-texts/start-text-names-usable-tools
     #[test]
     fn the_text_a_node_starts_with_names_only_tools_a_node_can_use() {
         let resolved = OptionsFile::default().resolve(None, &BTreeMap::new()).unwrap();
@@ -1683,7 +1683,7 @@ mod tests {
         assert!(fixture.domain.store().lock_or_exit("the domain store").launch_refusals().unwrap().iter().all(|(id, ..)| *id != task));
     }
 
-    // spec: worktree-volume/placement/volume-is-used-without-a-setting [unit]
+    // spec: worktree-volume/placement/volume-is-used-without-a-setting
     #[tokio::test(flavor = "multi_thread")]
     async fn a_task_launched_with_the_volume_present_and_no_setting_works_in_the_volume() {
         let fixture = Fixture::new();
@@ -1703,7 +1703,7 @@ mod tests {
         assert_eq!(options_at(&fixture.home).unwrap().worktrees_root.map(|root| root.path), Some(volume.canonicalize().unwrap()), "the volume is saved as the setting");
     }
 
-    // spec: worktree-volume/placement/unusable-volume-makes-the-task-wait [unit]
+    // spec: worktree-volume/placement/unusable-volume-makes-the-task-wait
     #[tokio::test(flavor = "multi_thread")]
     async fn a_task_launched_with_a_volume_that_cannot_be_used_waits_and_leaves_the_repository_alone() {
         let fixture = Fixture::new();
@@ -1720,7 +1720,7 @@ mod tests {
         assert!(!project.join(".claude/worktrees").exists(), "nothing was made in the repository");
     }
 
-    // spec: worktree-volume/placement/no-volume-keeps-the-repository [unit]
+    // spec: worktree-volume/placement/no-volume-keeps-the-repository
     #[tokio::test(flavor = "multi_thread")]
     async fn a_task_launched_without_a_volume_keeps_its_worktree_in_the_repository() {
         let fixture = Fixture::new();

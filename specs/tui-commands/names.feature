@@ -1,9 +1,9 @@
-@spec:tui-commands.names
+@spec:tui-commands.names @bazel
 Feature: Commands in the user's language
   Every screen the command line opens has a Spanish name and an English one, and both work in
   either language. The help lists the names of the user's language only, so it never mixes the two.
 
-  @id:both-names-open-the-screen @unit
+  @id:both-names-open-the-screen
   Scenario Outline: The Spanish and the English name open the same screen
     Given the TUI in <language>
     When the user types ":<name>" and presses Enter
@@ -21,7 +21,7 @@ Feature: Commands in the user's language
       | English  | inbox     | Inbox     |
       | English  | tareas    | Tasks     |
 
-  @id:help-in-one-language @unit
+  @id:help-in-one-language
   Scenario Outline: The help lists the commands of one language
     Given the TUI in <language>
     When the help is shown

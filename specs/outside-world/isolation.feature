@@ -1,5 +1,5 @@
 @spec:outside-world.isolation
-@decision:the-daemon-reaches-outside-through-one-door
+@decision:the-daemon-reaches-outside-through-one-door @bazel
 Feature: Nothing in a scenario reaches the real Mac, GitHub or the network unseen
   A scenario runs the whole daemon against a Mac, a GitHub and providers that are not real. The
   daemon runs every program ("gh", "git", "claude", the Mac's tools) and reaches every host through
@@ -8,14 +8,14 @@ Feature: Nothing in a scenario reaches the real Mac, GitHub or the network unsee
   holds the commands the scenario plays itself, "git" on the repositories the scenario made, and the
   loopback. The processes a scenario starts end with it, however it ends.
 
-  @id:production-code-uses-the-door @unit
+  @id:production-code-uses-the-door
   Scenario: The daemon's code has no other way out
     Given the production code of the daemon's crates
     When the guard reads it
     Then it names every place that runs a program, builds an HTTP client or opens a socket without the door
     And it names none in this repository
 
-  @id:isolated-until-it-ends @unit
+  @id:isolated-until-it-ends
   Scenario: While an isolated world is alive, no thread of the process gets out
     Given a process with no isolated world, where a program runs and a host is reachable
     When an isolated world is alive and the daemon runs "gh pr view 7" and connects to "api.github.com"
@@ -24,7 +24,7 @@ Feature: Nothing in a scenario reaches the real Mac, GitHub or the network unsee
     And "127.0.0.1", "localhost" and "[::1]" stay reachable
     And once the isolated world is gone, a program runs again
 
-  @id:a-leak-fails-the-scenario @unit
+  @id:a-leak-fails-the-scenario
   Scenario Outline: What a scenario lets out makes it fail by name
     Given a scenario whose steps all succeed
     When the daemon <reaches out> during the run
@@ -35,20 +35,20 @@ Feature: Nothing in a scenario reaches the real Mac, GitHub or the network unsee
       | runs the program /usr/bin/true  | process /usr/bin/true   |
       | looks up the host example.invalid | network example.invalid |
 
-  @id:git-only-on-its-own-repositories @unit
+  @id:git-only-on-its-own-repositories
   Scenario: Git on a repository the scenario did not make is a leak
     Given a scenario whose steps all succeed and a git repository outside the scenario's temporary folder
     When the daemon runs "git status" in that repository
     Then git does not run and the scenario fails with a leak that says "process git status"
     And "git status" in a folder of no repository answers as git does there, with exit code 128, and is no leak
 
-  @id:an-hour-after-a-merge @unit
+  @id:an-hour-after-a-merge
   Scenario: An hour passes after a merge without a call to the real GitHub
     Given a scenario whose delivered pull request Alondra merged
     When 70 virtual minutes pass, more than the hour between two sweeps of the open pull requests
     Then the scenario ends well, with no leak written down
 
-  @id:hosts-end-with-the-scenario @unit
+  @id:hosts-end-with-the-scenario
   Scenario Outline: The processes of a scenario end with it
     Given a scenario that started a host process
     When the scenario <ends>

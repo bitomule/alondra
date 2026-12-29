@@ -16,7 +16,7 @@ def differences(tagged, listed):
 
 
 class ManualTests(unittest.TestCase):
-    # spec: manual-tests/manual-tests/manual-tests-are-listed [unit]
+    # spec: manual-tests/manual-tests/manual-tests-are-listed
     def test_the_tests_tagged_manual_are_the_listed_ones(self):
         tagged = targets(Path(os.environ["MANUAL_TESTS"]).read_text())
         listed = targets(Path(os.environ["MANUAL_TESTS_LIST"]).read_text())
@@ -24,11 +24,11 @@ class ManualTests(unittest.TestCase):
         self.assertIn("//crates/alondrad:codex_adoption_process_test", listed)
         self.assertIn("//crates/engine-sdk:engine_sdk_host_test", listed)
 
-    # spec: manual-tests/manual-tests/a-new-manual-test-is-reported [unit]
+    # spec: manual-tests/manual-tests/a-new-manual-test-is-reported
     def test_a_test_tagged_manual_that_the_list_does_not_name_is_reported(self):
         self.assertEqual(differences(["//tools:example_test"], []), ['//tools:example_test is tagged "manual" and missing from the list'])
 
-    # spec: manual-tests/manual-tests/a-listed-test-that-runs-is-reported [unit]
+    # spec: manual-tests/manual-tests/a-listed-test-that-runs-is-reported
     def test_a_listed_test_that_is_no_longer_tagged_manual_is_reported(self):
         self.assertEqual(differences([], ["//tools:example_test"]), ['//tools:example_test is listed but not tagged "manual"'])
 

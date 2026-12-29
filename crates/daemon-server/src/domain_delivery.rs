@@ -1144,7 +1144,7 @@ mod tests {
             .iter().any(|item| item.message_id == user[0].id && item.state == "handed"));
     }
 
-    // spec: phone-push/low-priority-and-retry/retry-schedule [unit]
+    // spec: phone-push/low-priority-and-retry/retry-schedule
     #[test]
     fn a_push_the_relay_could_not_hand_to_apple_is_retried_after_30_seconds_2_minutes_and_5_minutes_within_10() {
         let seconds = |waited| apns_retry_in(Duration::from_secs(waited)).map(|wait| wait.as_secs());
@@ -1155,7 +1155,7 @@ mod tests {
         assert_eq!(seconds(301), None, "the last wait would end after the 10 minutes a push is worth");
     }
 
-    // spec: phone-push/low-priority-and-retry/busy-relay-delivers-once [unit]
+    // spec: phone-push/low-priority-and-retry/busy-relay-delivers-once
     #[tokio::test]
     async fn a_busy_relay_answer_is_retried_and_the_card_reaches_the_phone_once() {
         use axum::response::IntoResponse as _;
@@ -1209,7 +1209,7 @@ mod tests {
         server.abort();
     }
 
-    // spec: phone-push/low-priority-and-retry/unknown-outcome-not-repeated [unit]
+    // spec: phone-push/low-priority-and-retry/unknown-outcome-not-repeated
     #[tokio::test]
     async fn a_send_the_relay_never_answered_is_not_repeated() {
         let (_service_directory, mut service, _) = crate::service::tests::push_fixture();

@@ -5,7 +5,7 @@ use anyhow::Result;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 const SETTINGS: &str = "format = 2\n\n[specs]\nenabled = true\nengine = 'probata'\n";
-const METHODS: &str = "[method.unit]\n\n[runner.unit]\npath = \"tools/runner.sh\"\ninputs = [\"state/\", \"src/\"]\n\n[method.review]\njudged = \"agent\"\n";
+const METHODS: &str = "[runner.unit]\npath = \"tools/runner.sh\"\ninputs = [\"state/\", \"src/\"]\n";
 const DECISION: &str = "+++\ntitle = \"Refund what is left\"\ncomponent = \"refunds\"\n+++\n\n## Context\n\nA refund has a limit.\n\n## Decision\n\nWhat is left is the limit.\n\n## Consequences\n\nNone.\n\n## Confirmation\n\nThe rules.\n";
 const CODE: &str = concat!("// ", "implements: refunds\nfn refund() {}\n");
 const INVOICES: &str = concat!("// ", "implements: invoices\nfn invoice() {}\n");
@@ -54,7 +54,7 @@ impl NoticeLog for Log {
 fn feature(component: &str, scenarios: &[(&str, &str, &str)]) -> String {
     let mut text = format!("@spec:{component}.rules\nFeature: {component}\n  What {component} do.\n");
     for (id, tags, title) in scenarios {
-        let criteria = if tags.contains("@review") { "    Criteria: it holds\n" } else { "" };
+        let criteria = if tags.contains("@agent") { "    Criteria: it holds\n" } else { "" };
         text.push_str(&format!("\n  @id:{id} {tags}\n  Scenario: {title}\n{criteria}    Given an order\n    When it is read\n    Then it holds\n"));
     }
     text
@@ -63,7 +63,7 @@ fn feature(component: &str, scenarios: &[(&str, &str, &str)]) -> String {
 const REFUND_RULES: [(&str, &str, &str); 3] = [
     ("limit", "@unit @decision:refund-what-is-left", "A refund never exceeds what is left"),
     ("twice", "@unit", "A second refund takes the rest"),
-    ("reason", "@review", "A refund says its reason"),
+    ("reason", "@agent", "A refund says its reason"),
 ];
 
 /// A project whose specs Probata reads, committed and pushed to its remote base.
@@ -146,8 +146,8 @@ fn about(notice: &Option<String>, component: &str) -> bool {
     notice.as_deref().is_some_and(|text| text.contains(&format!("\"{component}\"")))
 }
 
-// spec: edit-notice/changes/shell-command [unit]
-// spec: edit-notice/changes/failed-command [unit]
+// spec: edit-notice/changes/shell-command
+// spec: edit-notice/changes/failed-command
 #[test]
 fn a_file_a_shell_command_writes_counts_whatever_it_exits_with() {
     let project = Project::new();
@@ -155,7 +155,7 @@ fn a_file_a_shell_command_writes_counts_whatever_it_exits_with() {
     assert!(about(&project.ran(|root| Project::append(root, "src/refunds.rs")), "refunds"));
 }
 
-// spec: edit-notice/changes/edit-that-fails [unit]
+// spec: edit-notice/changes/edit-that-fails
 #[test]
 fn an_edit_that_leaves_the_file_as_it_was_says_nothing() {
     let project = Project::new();
@@ -164,7 +164,7 @@ fn an_edit_that_leaves_the_file_as_it_was_says_nothing() {
     assert_eq!(failed, Answer::default());
     assert!(about(&project.edit("src/refunds.rs"), "refunds"));
 }
-// spec: edit-notice/changes/committed-by-command [unit]
+// spec: edit-notice/changes/committed-by-command
 #[test]
 fn a_command_that_changes_a_file_and_commits_it_counts() {
     let project = Project::new();
@@ -176,7 +176,7 @@ fn a_command_that_changes_a_file_and_commits_it_counts() {
     assert!(about(&notice, "refunds"), "{notice:?}");
 }
 
-// spec: edit-notice/changes/brought-by-git [unit]
+// spec: edit-notice/changes/brought-by-git
 #[test]
 fn what_a_rebase_brings_does_not_count() {
     let project = Project::new();
@@ -192,7 +192,7 @@ fn what_a_rebase_brings_does_not_count() {
     assert!(about(&project.ran(|root| Project::append(root, "src/refunds.rs")), "refunds"));
 }
 
-// spec: edit-notice/changes/already-changed [unit]
+// spec: edit-notice/changes/already-changed
 #[test]
 fn what_was_changed_before_the_session_does_not_count() {
     let project = Project::new();
@@ -202,7 +202,7 @@ fn what_was_changed_before_the_session_does_not_count() {
     assert!(about(&notice, "invoices") && !about(&notice, "refunds"), "{notice:?}");
 }
 
-// spec: edit-notice/changes/reading [unit]
+// spec: edit-notice/changes/reading
 #[test]
 fn a_command_that_only_reads_says_nothing() {
     let project = Project::new();
@@ -210,7 +210,7 @@ fn a_command_that_only_reads_says_nothing() {
     assert_eq!(project.ran(|root| { std::fs::read(root.join("src/refunds.rs")).unwrap(); }), None);
 }
 
-// spec: edit-notice/changes/new-file [unit]
+// spec: edit-notice/changes/new-file
 #[test]
 fn a_new_file_counts_by_what_it_says_it_implements() {
     let project = Project::new();
@@ -219,7 +219,7 @@ fn a_new_file_counts_by_what_it_says_it_implements() {
     assert!(about(&project.edit("src/refund_notes.rs"), "refunds"));
 }
 
-// spec: edit-notice/changes/nothing-to-say [unit]
+// spec: edit-notice/changes/nothing-to-say
 #[test]
 fn where_probata_has_nothing_to_say_neither_does_alondra() {
     let project = Project::new();
@@ -237,7 +237,7 @@ fn where_probata_has_nothing_to_say_neither_does_alondra() {
     assert_eq!(project.ask(NoticeEvent::Edited { files: vec![outside] }, None), Answer::default());
 }
 
-// spec: edit-notice/changes/other-checkout [unit]
+// spec: edit-notice/changes/other-checkout
 #[test]
 fn a_file_of_another_checkout_follows_that_checkouts_specs() {
     let project = Project::new();
@@ -251,14 +251,14 @@ fn a_file_of_another_checkout_follows_that_checkouts_specs() {
     assert!(answer.notice.as_deref().is_some_and(|text| text.contains("4 rules")), "{answer:?}");
 }
 
-// spec: edit-notice/content/small-part [unit]
+// spec: edit-notice/content/small-part
 #[test]
 fn a_part_that_fits_is_listed_whole() {
     let project = Project::new();
-    let tests = [concat!("// ", "spec: refunds/rules/limit [unit]\n"), concat!("// ", "spec: refunds/rules/twice [unit]\n")].concat();
+    let tests = [concat!("// ", "spec: refunds/rules/limit\n"), concat!("// ", "spec: refunds/rules/twice\n")].concat();
     write(&project.root, "tests/refunds_test.rs", &tests);
     let notice = project.edit("src/refunds.rs").unwrap();
-    for held in ["src/refunds.rs", "\"refunds\": 3 rules", "A refund never exceeds what is left", "A second refund takes the rest", "A refund says its reason", "Refund what is left", "re-opens 3 checks: 2 unit, 1 review", "spec_rules with the file or a rule"] {
+    for held in ["src/refunds.rs", "\"refunds\": 3 rules", "A refund never exceeds what is left", "A second refund takes the rest", "A refund says its reason", "Refund what is left", "re-opens 3 checks: 2 unit, 1 agent", "spec_rules with the file or a rule"] {
         assert!(notice.contains(held), "{held} is missing from {notice}");
     }
 }
@@ -272,12 +272,12 @@ fn feature_of(component: &str, rules: &[(String, String, String)]) -> String {
     feature(component, &rules)
 }
 
-// spec: edit-notice/content/file-rules-first [unit]
+// spec: edit-notice/content/file-rules-first
 #[test]
 fn the_rules_the_file_names_go_first() {
     let rules: Vec<_> = numbered(10).into_iter().map(|(id, _, title)| (id, "@unit".to_owned(), title)).collect();
     let project = Project::with(&[("specs/refunds/refunds.feature", &feature_of("refunds", &rules))]);
-    let marks = concat!("// ", "spec: refunds/rules/r007 [unit]\n// ", "spec: refunds/rules/r009 [unit]\n");
+    let marks = concat!("// ", "spec: refunds/rules/r007\n// ", "spec: refunds/rules/r009\n");
     write(&project.root, "src/refunds.rs", &format!("{CODE}{marks}"));
     let notice = project.edit("src/refunds.rs").unwrap();
     let listed: Vec<&str> = notice.lines().filter(|line| line.contains("Rule number")).collect();
@@ -294,7 +294,7 @@ fn left_out(notice: &str, noun: &str) -> usize {
         .and_then(|line| line.split_whitespace().nth(3)).and_then(|n| n.parse().ok()).unwrap_or(0)
 }
 
-// spec: edit-notice/content/large-part [unit]
+// spec: edit-notice/content/large-part
 #[test]
 fn a_part_that_does_not_fit_says_how_many_are_left_out() {
     let rules = numbered(537);
@@ -306,7 +306,7 @@ fn a_part_that_does_not_fit_says_how_many_are_left_out() {
     let mut files: Vec<(&str, &str)> = decisions.iter().map(|(path, text)| (path.as_str(), text.as_str())).collect();
     files.push(("specs/refunds/refunds.feature", &feature));
     let project = Project::with(&files);
-    write(&project.root, "src/refunds.rs", &format!("{CODE}{}{}", concat!("// ", "spec: refunds/rules/r500 [unit]\n"), concat!("// ", "spec: refunds/rules/r501 [unit]\n")));
+    write(&project.root, "src/refunds.rs", &format!("{CODE}{}{}", concat!("// ", "spec: refunds/rules/r500\n"), concat!("// ", "spec: refunds/rules/r501\n")));
     let notice = project.edit("src/refunds.rs").unwrap();
     assert!(notice.len() <= 4096, "{}", notice.len());
     assert!(notice.contains("Rule number 500") && notice.contains("Rule number 501") && notice.contains("re-opens") && notice.contains("spec_rules"), "{notice}");
@@ -320,11 +320,11 @@ fn a_part_that_does_not_fit_says_how_many_are_left_out() {
     assert!(rests.len() + "\nRests on:".len() <= 1024, "{}", rests.len());
 }
 
-// spec: edit-notice/content/several-parts [unit]
+// spec: edit-notice/content/several-parts
 #[test]
 fn a_file_of_several_parts_gets_one_notice() {
     let project = Project::new();
-    let marks = [concat!("// ", "spec: refunds/rules/twice [unit]\n"), concat!("// ", "spec: invoices/rules/total [unit]\n"), concat!("// ", "spec: invoices/rules/paid [unit]\n")].concat();
+    let marks = [concat!("// ", "spec: refunds/rules/twice\n"), concat!("// ", "spec: invoices/rules/total\n"), concat!("// ", "spec: invoices/rules/paid\n")].concat();
     write(&project.root, "src/both.rs", &marks);
     let notice = project.edit("src/both.rs").unwrap();
     assert!(notice.len() <= 4096 && notice.contains("\"refunds\"") && notice.contains("\"invoices\""), "{notice}");
@@ -332,18 +332,18 @@ fn a_file_of_several_parts_gets_one_notice() {
     assert!(listed.len() > 3 && listed[..3].iter().all(|line| line.ends_with("(named by the file)")), "{notice}");
 }
 
-// spec: edit-notice/content/very-long-title [unit]
+// spec: edit-notice/content/very-long-title
 #[test]
 fn a_title_too_long_to_fit_is_counted_not_cut() {
     let title = "long ".repeat(1000);
     let project = Project::with(&[("specs/refunds/refunds.feature", &feature("refunds", &[("long", "@unit", title.trim())]))]);
-    write(&project.root, "src/refunds.rs", &format!("{CODE}{}", concat!("// ", "spec: refunds/rules/long [unit]\n")));
+    write(&project.root, "src/refunds.rs", &format!("{CODE}{}", concat!("// ", "spec: refunds/rules/long\n")));
     let notice = project.edit("src/refunds.rs").unwrap();
     assert!(notice.len() <= 4096 && !notice.contains("long long"), "{notice}");
     assert_eq!(left_out(&notice, "rule"), 1, "{notice}");
 }
 
-// spec: edit-notice/once/same-part-once [unit]
+// spec: edit-notice/once/same-part-once
 #[test]
 fn a_second_change_of_the_same_part_says_nothing() {
     let project = Project::new();
@@ -352,17 +352,17 @@ fn a_second_change_of_the_same_part_says_nothing() {
     assert_eq!(project.edit("src/refund_limits.rs"), None);
 }
 
-// spec: edit-notice/once/another-part [unit]
+// spec: edit-notice/once/another-part
 #[test]
 fn another_part_has_its_own_notice() {
     let project = Project::new();
     project.edit("src/refunds.rs").unwrap();
-    write(&project.root, "src/both.rs", &[concat!("// ", "spec: refunds/rules/twice [unit]\n"), concat!("// ", "spec: invoices/rules/total [unit]\n")].concat());
+    write(&project.root, "src/both.rs", &[concat!("// ", "spec: refunds/rules/twice\n"), concat!("// ", "spec: invoices/rules/total\n")].concat());
     let notice = project.edit("src/both.rs");
     assert!(about(&notice, "invoices") && !about(&notice, "refunds"), "{notice:?}");
 }
 
-// spec: edit-notice/once/two-at-once [unit]
+// spec: edit-notice/once/two-at-once
 #[test]
 fn two_changes_at_the_same_time_give_one_notice() {
     let project = Project::new();
@@ -375,7 +375,7 @@ fn two_changes_at_the_same_time_give_one_notice() {
     assert_eq!(notices.iter().filter(|answer| answer.notice.is_some()).count(), 1, "{notices:?}");
 }
 
-// spec: edit-notice/once/each-subagent [unit]
+// spec: edit-notice/once/each-subagent
 #[test]
 fn each_subagent_gets_its_own_notice() {
     let project = Project::new();
@@ -386,7 +386,7 @@ fn each_subagent_gets_its_own_notice() {
     assert_eq!(project.log.records().iter().filter(|(agent, _)| agent.is_empty()).count(), 1);
 }
 
-// spec: edit-notice/once/after-compaction [unit]
+// spec: edit-notice/once/after-compaction
 #[test]
 fn a_compacted_conversation_gets_the_notice_again() {
     let project = Project::new();
@@ -397,7 +397,7 @@ fn a_compacted_conversation_gets_the_notice_again() {
     assert_eq!(project.log.records().len(), 2, "both notices stay recorded");
 }
 
-// spec: edit-notice/once/after-resume [unit]
+// spec: edit-notice/once/after-resume
 #[test]
 fn a_resumed_session_and_a_restarted_daemon_repeat_nothing() {
     let mut project = Project::new();
@@ -408,7 +408,7 @@ fn a_resumed_session_and_a_restarted_daemon_repeat_nothing() {
     assert_eq!(project.edit("src/refunds.rs"), None, "the daemon restarted");
 }
 
-// spec: edit-notice/once/next-stage [unit]
+// spec: edit-notice/once/next-stage
 #[test]
 fn the_agent_of_the_next_stage_gets_its_own() {
     let mut project = Project::new();
@@ -437,9 +437,9 @@ fn read_ended(project: &Project) {
     drop(locked(&turn));
 }
 
-// spec: edit-notice/never-holds/slow [unit]
-// spec: edit-notice/never-holds/slow-comes-later [unit]
-// spec: edit-notice/record/only-given [unit]
+// spec: edit-notice/never-holds/slow
+// spec: edit-notice/never-holds/slow-comes-later
+// spec: edit-notice/record/only-given
 #[test]
 fn a_slow_notice_is_left_for_the_next_change_of_the_part() {
     assert_eq!(Notices::default().0.limit, Duration::from_secs(3));
@@ -457,8 +457,8 @@ fn a_slow_notice_is_left_for_the_next_change_of_the_part() {
     assert_eq!(project.edit("src/refunds.rs"), None);
 }
 
-// spec: edit-notice/never-holds/fails [unit]
-// spec: edit-notice/never-holds/tries-again [unit]
+// spec: edit-notice/never-holds/fails
+// spec: edit-notice/never-holds/tries-again
 #[test]
 fn a_notice_that_cannot_be_made_is_logged_and_tried_again() {
     let project = Project::new();
@@ -476,7 +476,7 @@ fn a_notice_that_cannot_be_made_is_logged_and_tried_again() {
     assert!(answer.problem.as_deref().is_some_and(|line| line.contains("session-1") && line.contains("git")), "{answer:?}");
 }
 
-// spec: edit-notice/never-holds/known-files [unit]
+// spec: edit-notice/never-holds/known-files
 #[test]
 fn changing_a_known_file_again_reads_no_specs() {
     let project = Project::new();
@@ -490,7 +490,7 @@ fn changing_a_known_file_again_reads_no_specs() {
     assert_eq!(project.reads.load(Ordering::SeqCst), read);
 }
 
-// spec: edit-notice/never-holds/one-reading [unit]
+// spec: edit-notice/never-holds/one-reading
 #[test]
 fn agents_that_change_one_checkout_at_once_share_a_reading() {
     let project = Project::new();
@@ -505,10 +505,15 @@ fn agents_that_change_one_checkout_at_once_share_a_reading() {
     assert_eq!(project.reads.load(Ordering::SeqCst), 1);
 }
 
+/// Every file under `root` with its bytes, but Probata's cache of the marks it read.
 fn everything(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     let mut found = BTreeMap::new();
     let mut pending = vec![root.to_path_buf()];
+    let cache = root.join(".git/probata/cache");
     while let Some(path) = pending.pop() {
+        if path == cache {
+            continue;
+        }
         if path.is_dir() {
             pending.extend(std::fs::read_dir(&path).unwrap().map(|entry| entry.unwrap().path()));
         } else {
@@ -518,7 +523,7 @@ fn everything(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     found
 }
 
-// spec: edit-notice/never-holds/read-only [unit]
+// spec: edit-notice/never-holds/read-only
 #[test]
 fn making_a_notice_changes_nothing_of_the_checkout() {
     use std::os::unix::fs::PermissionsExt;
@@ -560,13 +565,13 @@ fn rule(reference: &str) -> DetailQuery {
     DetailQuery { rule: Some(reference.into()), ..DetailQuery::default() }
 }
 
-// spec: edit-notice/detail/file [unit]
+// spec: edit-notice/detail/file
 #[test]
 fn a_file_gives_the_rules_of_its_parts() {
     let partial = "\n  @id:partial @unit\n  Scenario Outline: A partial refund leaves the rest\n    Given an order of <amount>\n    When <refunded> is refunded\n    Then it holds\n\n    Examples:\n      | amount | refunded |\n      | 9731   | 4219     |\n";
     let rules = feature("refunds", &REFUND_RULES) + partial;
     let project = Project::with(&[("specs/refunds/refunds.feature", &rules), ("specs/refunds/adr/refund-what-is-left.md", DECISION)]);
-    write(&project.root, "src/refunds.rs", &format!("{CODE}{}", concat!("// ", "spec: refunds/rules/twice [unit]\n")));
+    write(&project.root, "src/refunds.rs", &format!("{CODE}{}", concat!("// ", "spec: refunds/rules/twice\n")));
     let answer = detail(&project, file("src/refunds.rs")).unwrap();
     let text = answer["detail"].as_str().unwrap();
     for held in ["refunds/rules/limit", "refunds/rules/twice", "refunds/rules/reason", "A refund never exceeds what is left", "an order", "What is left is the limit.", "A change re-opens"] {
@@ -579,7 +584,7 @@ fn a_file_gives_the_rules_of_its_parts() {
     assert!(text.find("refunds/rules/twice").unwrap() < text.find("refunds/rules/limit").unwrap(), "the rule the file names goes first: {text}");
 }
 
-// spec: edit-notice/detail/rule [unit]
+// spec: edit-notice/detail/rule
 #[test]
 fn a_rule_gives_that_rule_alone() {
     let project = Project::new();
@@ -594,8 +599,8 @@ fn long_project() -> Project {
     Project::with(&[("specs/refunds/refunds.feature", &feature_of("refunds", &rules))])
 }
 
-// spec: edit-notice/detail/pages [unit]
-// spec: edit-notice/detail/changed-between-pages [unit]
+// spec: edit-notice/detail/pages
+// spec: edit-notice/detail/changed-between-pages
 #[test]
 fn a_long_answer_comes_in_pages() {
     let project = long_project();
@@ -621,7 +626,7 @@ fn a_long_answer_comes_in_pages() {
     assert!(refused.message.contains("first page"), "{}", refused.message);
 }
 
-// spec: edit-notice/detail/uncovered [unit]
+// spec: edit-notice/detail/uncovered
 #[test]
 fn a_file_no_spec_covers_says_so() {
     let answer = detail(&Project::new(), file("README.md")).unwrap();
@@ -629,7 +634,7 @@ fn a_file_no_spec_covers_says_so() {
     assert!(answer["detail"].as_str().unwrap().contains("No spec covers"));
 }
 
-// spec: edit-notice/detail/refusals [unit]
+// spec: edit-notice/detail/refusals
 #[test]
 fn a_question_it_cannot_answer_is_refused_with_its_reason() {
     let project = Project::new();
@@ -646,7 +651,7 @@ fn a_question_it_cannot_answer_is_refused_with_its_reason() {
     assert_eq!(refused(file("src/refunds.rs")), "specs_off");
 }
 
-// spec: edit-notice/detail/does-not-count [unit]
+// spec: edit-notice/detail/does-not-count
 #[test]
 fn asking_for_the_detail_does_not_replace_the_notice() {
     let project = Project::new();
@@ -655,7 +660,7 @@ fn asking_for_the_detail_does_not_replace_the_notice() {
     assert!(about(&project.edit("src/refunds.rs"), "refunds"));
 }
 
-// spec: edit-notice/providers/antigravity-system-account [unit]
+// spec: edit-notice/providers/antigravity-system-account
 #[test]
 fn a_change_held_for_later_is_told_when_collected() {
     let project = Project::new();

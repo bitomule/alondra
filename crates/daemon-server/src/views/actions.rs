@@ -3028,10 +3028,10 @@ for line in sys.stdin:
         assert_eq!(applied(Verb::Reply, Lang::En, "Reply sent", 7, 200, json!({"delivery_state": "handed"}))["stamp"], "Reply sent");
     }
 
-    // spec: running-reason/held-input/send-names-the-disk [unit]
-    // spec: running-reason/held-input/send-names-memory [unit]
-    // spec: running-reason/held-input/send-names-usage [unit]
-    // spec: running-reason/held-input/send-asks-only-when-paused-by-user [unit]
+    // spec: running-reason/held-input/send-names-the-disk
+    // spec: running-reason/held-input/send-names-memory
+    // spec: running-reason/held-input/send-names-usage
+    // spec: running-reason/held-input/send-asks-only-when-paused-by-user
     #[test]
     fn a_kept_message_names_the_wait_of_its_task() {
         for (reaches, lang, stamp) in [
@@ -4635,7 +4635,7 @@ for line in sys.stdin:
         }
     }
 
-    // spec: github-reads/merge-order/block-is-asked-again-before-refusing [unit]
+    // spec: github-reads/merge-order/block-is-asked-again-before-refusing
     #[tokio::test]
     async fn a_merge_pressed_on_a_blocked_pull_request_asks_github_once_before_it_is_answered() {
         use alondra_domain_model::{MergeBlocker, MergeVerdict};

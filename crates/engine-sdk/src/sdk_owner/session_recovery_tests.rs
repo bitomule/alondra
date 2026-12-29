@@ -136,7 +136,7 @@ fn started_a_new_session(slice: &Slice, before: &str) {
     assert!(last["resume"].is_null() && last["session"].as_str() != Some(before), "a new session, not the old one resumed: {starts:?}");
 }
 
-// spec: session-recovery/launch-check/both-present-resumes [unit]
+// spec: session-recovery/launch-check/both-present-resumes
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_session_whose_folder_and_transcript_are_there_is_resumed() {
@@ -150,9 +150,9 @@ async fn a_session_whose_folder_and_transcript_are_there_is_resumed() {
     assert_eq!(fresh_session(&slice), None);
 }
 
-// spec: session-recovery/launch-check/folder-missing-recreated-from-branch [unit]
-// spec: session-recovery/launch-check/folder-missing-transcript-missing [unit]
-// spec: session-recovery/launch-check/every-launch-checks [unit]
+// spec: session-recovery/launch-check/folder-missing-recreated-from-branch
+// spec: session-recovery/launch-check/folder-missing-transcript-missing
+// spec: session-recovery/launch-check/every-launch-checks
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_folder_deleted_while_the_node_rests_is_made_again_and_the_task_goes_on_in_a_new_session_without_a_card() {
@@ -170,7 +170,7 @@ async fn a_folder_deleted_while_the_node_rests_is_made_again_and_the_task_goes_o
     assert!(open_card(&slice.domain, alondra_domain_model::SESSION_ENDED_PREFIX).is_none());
 }
 
-// spec: session-recovery/launch-check/folder-missing-transcript-missing [unit]
+// spec: session-recovery/launch-check/folder-missing-transcript-missing
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_folder_and_a_transcript_deleted_together_start_one_new_session_that_names_the_folder() {
@@ -189,7 +189,7 @@ async fn a_folder_and_a_transcript_deleted_together_start_one_new_session_that_n
     opens_with_the_handover(slice.prompts().last().unwrap(), TOLD);
 }
 
-// spec: session-recovery/launch-check/transcript-missing-new-session [unit]
+// spec: session-recovery/launch-check/transcript-missing-new-session
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_task_whose_folder_is_there_and_whose_transcript_is_gone_starts_a_new_session_with_the_handover() {
@@ -204,8 +204,8 @@ async fn a_task_whose_folder_is_there_and_whose_transcript_is_gone_starts_a_new_
     opens_with_the_handover(slice.prompts().last().unwrap(), TOLD);
 }
 
-// spec: session-recovery/launch-check/transcript-missing-new-session [unit]
-// spec: session-recovery/launch-check/transcript-of-another-folder [unit]
+// spec: session-recovery/launch-check/transcript-missing-new-session
+// spec: session-recovery/launch-check/transcript-of-another-folder
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_transcript_written_from_another_folder_is_not_the_tasks_transcript() {
@@ -254,8 +254,8 @@ async fn a_host_that_ended_with_its_folder_gone_does_not_read_as_a_missing_sessi
     restarted.stop_sdk_owners();
 }
 
-// spec: session-recovery/never-starts/resumed-never-starts-goes-anew [unit]
-// spec: session-recovery/never-starts/delivered-resting-task [unit]
+// spec: session-recovery/never-starts/resumed-never-starts-goes-anew
+// spec: session-recovery/never-starts/delivered-resting-task
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_resumed_session_claude_never_starts_in_is_replaced_by_a_new_one_without_a_card() {
@@ -274,7 +274,7 @@ async fn a_resumed_session_claude_never_starts_in_is_replaced_by_a_new_one_witho
     assert!(std::fs::read_to_string(records).unwrap().contains(&mission), "the records the new session reads name its mission");
 }
 
-// spec: session-recovery/never-starts/new-session-never-starts-cannot-start [unit]
+// spec: session-recovery/never-starts/new-session-never-starts-cannot-start
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_new_session_claude_never_starts_in_either_is_the_orchestrators_case() {
@@ -300,7 +300,7 @@ async fn a_new_session_claude_never_starts_in_either_is_the_orchestrators_case()
     assert_eq!(slice.hosts.model().hosts_of(TASK).len(), 1 + 2 * each, "{each} hosts of the resumed session and {each} of the new one after the first");
 }
 
-// spec: session-recovery/never-starts/cannot-start-tries-again [unit]
+// spec: session-recovery/never-starts/cannot-start-tries-again
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_task_whose_new_session_never_opened_gets_a_host_when_it_is_tried_again() {
@@ -329,7 +329,7 @@ async fn a_task_whose_new_session_never_opened_gets_a_host_when_it_is_tried_agai
     assert!(!handed[1..].contains(&true), "it is told once: {prompts:?}");
 }
 
-// spec: session-recovery/launch-check/two-launches-one-recovery [unit]
+// spec: session-recovery/launch-check/two-launches-one-recovery
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_try_again_and_the_owners_replacement_at_once_recreate_the_folder_and_start_one_new_session() {
@@ -365,7 +365,7 @@ async fn a_try_again_and_the_owners_replacement_at_once_recreate_the_folder_and_
     assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none(), "the user has no card");
 }
 
-// spec: session-recovery/launch-check/restart-mid-recovery [unit]
+// spec: session-recovery/launch-check/restart-mid-recovery
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn the_recovery_outlives_a_restart() {
@@ -395,8 +395,8 @@ async fn the_recovery_outlives_a_restart() {
     assert!(directory.join(".git").is_file(), "the folder made before the restart is the one the session starts in");
 }
 
-// spec: session-recovery/launch-check/every-launch-checks [unit]
-// spec: session-recovery/old-cards/waiting-task-with-deleted-folder-starts [unit]
+// spec: session-recovery/launch-check/every-launch-checks
+// spec: session-recovery/old-cards/waiting-task-with-deleted-folder-starts
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_first_host_whose_folder_was_deleted_while_the_task_waited_starts_in_a_folder_made_again() {
@@ -415,7 +415,7 @@ async fn a_first_host_whose_folder_was_deleted_while_the_task_waited_starts_in_a
     slice.domain.stop_sdk_owners();
 }
 
-// spec: session-recovery/launch-check/every-launch-checks [unit]
+// spec: session-recovery/launch-check/every-launch-checks
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn the_takeover_after_a_restart_makes_a_deleted_folder_again_before_any_host_starts_in_a_new_session() {
@@ -436,7 +436,7 @@ async fn the_takeover_after_a_restart_makes_a_deleted_folder_again_before_any_ho
     started_a_new_session(&slice, &session);
 }
 
-// spec: session-recovery/launch-check/every-launch-checks [unit]
+// spec: session-recovery/launch-check/every-launch-checks
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_launch_that_carries_the_session_to_another_account_makes_a_deleted_folder_again_before_the_host_starts() {
@@ -455,7 +455,7 @@ async fn a_launch_that_carries_the_session_to_another_account_makes_a_deleted_fo
     drop(carried);
 }
 
-// spec: session-recovery/launch-check/folder-missing-branch-only-on-remote [unit]
+// spec: session-recovery/launch-check/folder-missing-branch-only-on-remote
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_folder_whose_branch_only_the_remote_has_is_made_again_from_the_remote_branch() {
@@ -471,7 +471,7 @@ async fn a_folder_whose_branch_only_the_remote_has_is_made_again_from_the_remote
     assert_eq!(fresh_session(&slice), Some(FreshSessionCause::WorktreeRecreatedFromBranch), "from the remote's copy of the branch, not from the base");
 }
 
-// spec: session-recovery/never-starts/full-disk-waits [unit]
+// spec: session-recovery/never-starts/full-disk-waits
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_folder_that_cannot_be_made_again_for_want_of_disk_waits_for_room_without_a_card() {
@@ -495,7 +495,7 @@ async fn a_folder_that_cannot_be_made_again_for_want_of_disk_waits_for_room_with
     started_a_new_session(&slice, &session);
 }
 
-// spec: session-recovery/launch-check/never-resumes-blind [unit]
+// spec: session-recovery/launch-check/never-resumes-blind
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_task_that_never_finished_a_turn_starts_a_new_session_from_its_records_instead_of_resuming_one_that_cannot_open() {
@@ -528,7 +528,7 @@ async fn a_task_that_never_finished_a_turn_starts_a_new_session_from_its_records
     assert!(std::fs::read_to_string(&records).unwrap().contains(mission), "the records file holds the mission");
 }
 
-// spec: session-recovery/launch-check/never-resumes-blind [unit]
+// spec: session-recovery/launch-check/never-resumes-blind
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn while_a_change_of_session_is_under_way_no_host_resumes_the_session_that_cannot_open() {
@@ -546,8 +546,8 @@ async fn while_a_change_of_session_is_under_way_no_host_resumes_the_session_that
     started_a_new_session(&slice, &session);
 }
 
-// spec: session-recovery/launch-check/never-resumes-blind [unit]
-// spec: session-recovery/never-starts/new-session-cancelled-cannot-start [unit]
+// spec: session-recovery/launch-check/never-resumes-blind
+// spec: session-recovery/never-starts/new-session-cancelled-cannot-start
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn after_an_aborted_new_session_the_next_launch_starts_another_with_the_handover() {
@@ -570,7 +570,7 @@ async fn after_an_aborted_new_session_the_next_launch_starts_another_with_the_ha
     }
 }
 
-// spec: session-recovery/never-starts/new-session-cancelled-cannot-start [unit]
+// spec: session-recovery/never-starts/new-session-cancelled-cannot-start
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_new_session_cancelled_before_any_host_starts_is_the_orchestrators_case_and_nothing_asks_for_it_again() {
@@ -597,7 +597,7 @@ async fn a_new_session_cancelled_before_any_host_starts_is_the_orchestrators_cas
     assert_eq!(slice.starts().len(), before, "no host started: {:?}", slice.starts());
 }
 
-// spec: session-recovery/host-outcome/what-counts [unit]
+// spec: session-recovery/host-outcome/what-counts
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_replacement_whose_owner_fails_is_stopped_and_replaced_as_one_more_failure() {
@@ -622,7 +622,7 @@ async fn a_replacement_whose_owner_fails_is_stopped_and_replaced_as_one_more_fai
 
 /// Alondra died, so its owner recorded nothing, and starts again while the task's host process still
 /// holds its lock and no owner attached.
-// spec: session-recovery/host-outcome/unknown-liveness-frees-nothing [unit]
+// spec: session-recovery/host-outcome/unknown-liveness-frees-nothing
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_host_alondra_cannot_reach_yet_keeps_its_slot_and_its_folder_and_no_other_host_starts() {
@@ -663,7 +663,7 @@ async fn a_host_alondra_cannot_reach_yet_keeps_its_slot_and_its_folder_and_no_ot
     slice.domain.stop_sdk_owners();
 }
 
-// spec: session-recovery/host-outcome/missing-session-goes-anew [unit]
+// spec: session-recovery/host-outcome/missing-session-goes-anew
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_host_that_exits_because_its_session_is_gone_goes_on_in_a_new_one_at_once() {
@@ -691,8 +691,8 @@ async fn a_host_that_exits_because_its_session_is_gone_goes_on_in_a_new_one_at_o
 }
 
 /// The host's process died with the daemon, which recorded nothing of it.
-// spec: session-recovery/host-outcome/gone-process-is-dead [unit]
-// spec: session-recovery/host-outcome/exit-without-result-is-a-failure [unit]
+// spec: session-recovery/host-outcome/gone-process-is-dead
+// spec: session-recovery/host-outcome/exit-without-result-is-a-failure
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_host_whose_process_is_gone_is_dead_when_alondra_starts_and_counts_as_a_failure() {
@@ -722,7 +722,7 @@ async fn a_host_whose_process_is_gone_is_dead_when_alondra_starts_and_counts_as_
 }
 
 /// A card as version 0.3.102 left it: the task stopped, and cancelling was all it offered.
-// spec: session-recovery/host-outcome/old-stop-cards-close [unit]
+// spec: session-recovery/host-outcome/old-stop-cards-close
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_task_an_earlier_release_stopped_on_its_lost_folder_gets_one_and_a_new_session_after_the_update() {
@@ -793,7 +793,7 @@ fn running(slice: &Slice) -> (String, Option<String>, String) {
     (effective.model.model, effective.reasoning_effort, effective.catalog_revision)
 }
 
-// spec: session-recovery/launch-check/catalog-read-again-keeps-model [unit]
+// spec: session-recovery/launch-check/catalog-read-again-keeps-model
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_resting_task_whose_catalog_changed_starts_its_new_session_with_the_same_model() {
@@ -811,7 +811,7 @@ async fn a_resting_task_whose_catalog_changed_starts_its_new_session_with_the_sa
     assert_eq!(running(&slice), (model, effort.clone(), "read-again".into()));
 }
 
-// spec: session-recovery/launch-check/catalog-read-while-preparing [unit]
+// spec: session-recovery/launch-check/catalog-read-while-preparing
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_catalog_that_changes_while_a_new_session_is_prepared_does_not_stop_it() {
@@ -829,8 +829,8 @@ async fn a_catalog_that_changes_while_a_new_session_is_prepared_does_not_stop_it
     assert_eq!(running(&slice), (model, effort.clone(), "read-while-preparing".into()));
 }
 
-// spec: session-recovery/never-starts/model-gone-cannot-start-at-once [unit]
-// spec: session-recovery/never-starts/model-offered-again-tries-again [unit]
+// spec: session-recovery/never-starts/model-gone-cannot-start-at-once
+// spec: session-recovery/never-starts/model-offered-again-tries-again
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_model_the_account_no_longer_offers_stops_the_new_session_at_once_and_keeps_the_model() {
@@ -867,7 +867,7 @@ async fn a_model_the_account_no_longer_offers_stops_the_new_session_at_once_and_
     assert_eq!(running(&slice), (model, effort.clone(), "with-it-back".into()));
 }
 
-// spec: session-recovery/never-starts/stopped-on-changed-catalog-recovers [unit]
+// spec: session-recovery/never-starts/stopped-on-changed-catalog-recovers
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_task_an_earlier_release_stopped_on_a_changed_catalog_starts_by_itself_after_the_update() {
@@ -913,8 +913,8 @@ fn no_host_resumed(slice: &Slice, session: &str) {
     assert!(slice.starts().iter().skip(1).all(|start| start["resume"].as_str() != Some(session)), "no host resumed {session}: {:?}", slice.starts());
 }
 
-// spec: session-recovery/refused-launch/refused-launch-goes-anew [unit]
-// spec: session-recovery/refused-launch/empty-startup-data-is-refused-too [unit]
+// spec: session-recovery/refused-launch/refused-launch-goes-anew
+// spec: session-recovery/refused-launch/empty-startup-data-is-refused-too
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_launch_refused_for_its_startup_data_goes_on_in_a_new_session_without_a_card() {
@@ -936,8 +936,8 @@ async fn a_launch_refused_for_its_startup_data_goes_on_in_a_new_session_without_
     }
 }
 
-// spec: session-recovery/refused-launch/refused-new-session-card [unit]
-// spec: session-recovery/refused-launch/refused-card-move-option-moves [unit]
+// spec: session-recovery/refused-launch/refused-new-session-card
+// spec: session-recovery/refused-launch/refused-card-move-option-moves
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_new_session_whose_launch_is_refused_too_stops_on_one_card_and_its_other_account_starts_it_anew_there() {
@@ -975,7 +975,7 @@ async fn a_new_session_whose_launch_is_refused_too_stops_on_one_card_and_its_oth
     assert!(handover.starts_with("Alondra task context") && input.ends_with(TOLD), "the handover comes first: {first_input}");
 }
 
-// spec: session-recovery/refused-launch/unreachable-host-counts-as-a-failure [unit]
+// spec: session-recovery/refused-launch/unreachable-host-counts-as-a-failure
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_host_that_starts_and_never_answers_counts_once_and_another_takes_the_task_without_a_card() {
@@ -1000,7 +1000,7 @@ async fn a_host_that_starts_and_never_answers_counts_once_and_another_takes_the_
     assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none() && cannot_start(&slice.domain).is_none());
 }
 
-// spec: session-recovery/refused-launch/two-launches-one-new-session [unit]
+// spec: session-recovery/refused-launch/two-launches-one-new-session
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_try_again_and_the_owners_replacement_refused_at_once_start_one_new_session() {
@@ -1036,7 +1036,7 @@ async fn a_try_again_and_the_owners_replacement_refused_at_once_start_one_new_se
     assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none(), "the user has no card");
 }
 
-// spec: session-recovery/refused-launch/restart-after-refused-launch [unit]
+// spec: session-recovery/refused-launch/restart-after-refused-launch
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_restart_between_the_refused_launch_and_its_new_session_starts_one_new_session() {
@@ -1061,7 +1061,7 @@ async fn a_restart_between_the_refused_launch_and_its_new_session_starts_one_new
     no_host_resumed(&slice, &session);
 }
 
-// spec: session-recovery/refused-launch/old-try-again-card-goes-anew [unit]
+// spec: session-recovery/refused-launch/old-try-again-card-goes-anew
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn try_again_on_the_card_the_previous_version_left_for_a_refused_launch_starts_a_new_session() {
@@ -1128,7 +1128,7 @@ async fn closes_with_no_new_host(slice: &Slice, hosts: usize) {
     assert!(open_card(&slice.domain, alondra_domain_model::HOST_LOST_PREFIX).is_none(), "the user is asked nothing about it");
 }
 
-// spec: task-close/cancelled-task/cancel-during-takeover [unit]
+// spec: task-close/cancelled-task/cancel-during-takeover
 // A takeover asked for while the task was open waited its turn, the user cancelled the task, and
 // the takeover then started a host only for the close to kill it, which left «Send crash report»
 // on the cancelled task.
@@ -1150,7 +1150,7 @@ async fn a_takeover_whose_task_is_cancelled_while_it_waits_its_turn_starts_no_ho
     closes_with_no_new_host(&slice, hosts).await;
 }
 
-// spec: task-close/cancelled-task/cancel-during-takeover [unit]
+// spec: task-close/cancelled-task/cancel-during-takeover
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_takeover_whose_task_is_cancelled_after_it_reserved_its_owner_starts_no_host() {
@@ -1172,7 +1172,7 @@ async fn a_takeover_whose_task_is_cancelled_after_it_reserved_its_owner_starts_n
     closes_with_no_new_host(&slice, hosts).await;
 }
 
-// spec: task-close/cancelled-task/cancel-during-takeover [unit]
+// spec: task-close/cancelled-task/cancel-during-takeover
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn an_owner_whose_task_is_cancelled_as_it_replaces_its_ended_host_starts_no_other() {
@@ -1217,8 +1217,8 @@ fn no_card(slice: &Slice) {
     assert!(cannot_start(&slice.domain).is_none(), "nor has the orchestrator a case");
 }
 
-// spec: session-recovery/lost-folder/inherited-folder-recreated [unit]
-// spec: session-recovery/lost-folder/message-reaches-the-next-host [unit]
+// spec: session-recovery/lost-folder/inherited-folder-recreated
+// spec: session-recovery/lost-folder/message-reaches-the-next-host
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_message_to_a_task_whose_inherited_folder_was_deleted_reaches_a_new_session_in_that_folder() {
@@ -1237,7 +1237,7 @@ async fn a_message_to_a_task_whose_inherited_folder_was_deleted_reaches_a_new_se
     no_card(&slice);
 }
 
-// spec: session-recovery/lost-folder/new-folder-on-the-volume [unit]
+// spec: session-recovery/lost-folder/new-folder-on-the-volume
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_folder_git_cannot_make_again_is_replaced_by_one_on_the_volume_and_the_task_goes_on_there() {
@@ -1268,7 +1268,7 @@ async fn a_folder_git_cannot_make_again_is_replaced_by_one_on_the_volume_and_the
     no_card(&slice);
 }
 
-// spec: session-recovery/lost-folder/merged-starts-from-default-branch [unit]
+// spec: session-recovery/lost-folder/merged-starts-from-default-branch
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_lost_folder_whose_pull_request_is_merged_comes_back_from_main_and_its_session_is_told_so() {
@@ -1295,7 +1295,7 @@ async fn a_lost_folder_whose_pull_request_is_merged_comes_back_from_main_and_its
     assert!(prompts.iter().any(|prompt| prompt.contains("/synthetic/notes/pull/7 (merged)")), "the handover says it is merged: {prompts:?}");
 }
 
-// spec: session-recovery/lost-folder/folder-back-is-used [unit]
+// spec: session-recovery/lost-folder/folder-back-is-used
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_folder_that_came_back_before_the_next_launch_is_the_one_the_host_starts_in() {
@@ -1381,7 +1381,7 @@ async fn new_sessions_run_out(lose: fn(&Slice, &Path, &str), cause: FreshSession
 
 /// 2026-12-25: each new session gave the result of the turn it started with, which set every count
 /// back, so a task whose sessions never went on got one every 15 minutes with nothing to stop it.
-// spec: session-recovery/bounded-recovery/new-sessions-are-bounded [unit]
+// spec: session-recovery/bounded-recovery/new-sessions-are-bounded
 #[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_task_whose_resumed_sessions_write_nothing_gets_two_new_ones_and_then_cannot_start() {
@@ -1389,7 +1389,7 @@ fn a_task_whose_resumed_sessions_write_nothing_gets_two_new_ones_and_then_cannot
         .block_on(new_sessions_run_out(|slice, _, _| slice.hosts.model().mute_resumed_sessions(TASK), FreshSessionCause::ResumedSessionNeverStarted));
 }
 
-// spec: session-recovery/bounded-recovery/new-sessions-are-bounded [unit]
+// spec: session-recovery/bounded-recovery/new-sessions-are-bounded
 #[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_task_that_loses_the_transcript_of_each_session_gets_two_new_ones_and_then_cannot_start() {

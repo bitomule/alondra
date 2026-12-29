@@ -37,8 +37,8 @@ the code: what it says is compared by a test, or generated.
 <!-- section: spec-cli.probata-overview explains: spec-cli.probata-projects, decision:probata-is-the-spec-engine -->
 
 A project can have its specs read by Probata: its `alondra.toml` says `engine = 'probata'` in
-`[specs]`. The specs are Gherkin `.feature` files, and `probata.toml` says which methods prove a
-scenario and what runs them. The spec commands then read and run, and `record_validation` records, through the Probata
+`[specs]`. The specs are Gherkin `.feature` files, and `probata.toml` holds the settings of the
+extension that runs their tests. The spec commands then read and run, and `record_validation` records, through the Probata
 library Alondra is built with, and still end with 0, 1 or 2. `validate --json` adds the engine and
 its version to the report. The ledger is the git ref `refs/probata/ledger`: it never shows in a
 branch or a pull request, and `run` and `record_validation` fetch it and push it to the remote by themselves,

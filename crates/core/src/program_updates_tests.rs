@@ -38,7 +38,7 @@ fn codex_row(record: &Record, installed: &str, catalog: &Catalog, lang: Lang) ->
     row(record, Program::Codex, installed, true, record.next(Program::Codex, 0, false), catalog, lang)
 }
 
-// spec: program-updates/versions/offered-only-when-newer [unit]
+// spec: program-updates/versions/offered-only-when-newer
 #[test]
 fn only_a_newer_release_is_offered() {
     for (installed, newest, offered) in [
@@ -54,7 +54,7 @@ fn only_a_newer_release_is_offered() {
     assert!(newer_release("0.181.0", "0.181.0-alpha.18"));
 }
 
-// spec: program-updates/versions/homebrew-build-number [unit]
+// spec: program-updates/versions/homebrew-build-number
 #[test]
 fn the_build_number_homebrew_adds_is_not_part_of_the_version() {
     let request = request(Program::Antigravity, &cask("antigravity-cli"), Channel::Latest, Arch::AppleSilicon).unwrap();
@@ -63,7 +63,7 @@ fn the_build_number_homebrew_adds_is_not_part_of_the_version() {
     assert_eq!(offer(Program::Antigravity, "1.6.4", Some(&newest), &empty()), Offer::UpToDate);
 }
 
-// spec: program-updates/versions/names-the-models-it-brings [unit]
+// spec: program-updates/versions/names-the-models-it-brings
 #[test]
 fn the_notice_names_the_models_the_new_version_brings() {
     let catalog = catalog(&[("GPT-9 Nova", "0.170.0"), ("GPT-9 Mini", "0.180.0"), ("GPT-6.1 Sol", "0.160.0")], &[]);
@@ -73,7 +73,7 @@ fn the_notice_names_the_models_the_new_version_brings() {
     assert_eq!(row.text, "0.163.0 · 0.180.0 disponible, con GPT-9 Nova y GPT-9 Mini");
 }
 
-// spec: program-updates/versions/failing-version-is-not-offered [unit]
+// spec: program-updates/versions/failing-version-is-not-offered
 #[test]
 fn a_version_marked_as_failing_is_not_offered_and_the_row_says_why() {
     let catalog = catalog(&[], &[("0.181.0", "it cannot resume a session")]);

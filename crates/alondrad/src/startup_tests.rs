@@ -279,7 +279,7 @@ fn offline_github() -> assemble::GithubSeams {
     assemble::GithubSeams::of(Arc::new(alondra_engine_doubles::github::Offline))
 }
 
-// spec: node-veto/refusals/hosts-before-the-veto [unit]
+// spec: node-veto/refusals/hosts-before-the-veto
 #[test]
 fn a_host_of_a_release_before_the_node_veto_is_not_adopted() {
     use alondra_provider_host::{HostSpec, NativeProvider};

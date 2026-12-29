@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: github-reads/delivery-reads/commits-read-alongside [unit]
+// spec: github-reads/delivery-reads/commits-read-alongside
 #[tokio::test]
 async fn http_the_commits_of_a_delivery_are_read_while_github_is_asked_whether_it_merges() {
     let mut fixture = Fixture::start().await;

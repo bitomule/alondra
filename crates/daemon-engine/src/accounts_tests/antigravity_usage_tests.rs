@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: antigravity-usage/usage/usage-read-while-nodes-run [unit]
+// spec: antigravity-usage/usage/usage-read-while-nodes-run
 #[test]
 fn a_google_accounts_usage_is_read_again_in_the_round_after_a_node_ran_on_it() {
     use alondra_core::antigravity_account::UsageOutcome;

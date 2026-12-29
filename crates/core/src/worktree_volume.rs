@@ -312,7 +312,7 @@ mod tests {
         assert_eq!(existing(&Fake::default().inventory(&[("Data", "other")])).unwrap(), None);
     }
 
-    // spec: worktree-volume/placement/volume-is-used-without-a-setting [unit]
+    // spec: worktree-volume/placement/volume-is-used-without-a-setting
     #[test]
     fn adopting_a_mounted_volume_creates_the_folder_sets_it_and_leaves_time_machine_and_spotlight_done() {
         let folder = format!("{MOUNT}/{FOLDER}");
@@ -337,7 +337,7 @@ mod tests {
         assert!(files.0.borrow().is_empty(), "nothing is written for a volume that is not mounted");
     }
 
-    // spec: worktree-volume/placement/volume-is-used-without-a-setting [unit]
+    // spec: worktree-volume/placement/volume-is-used-without-a-setting
     #[test]
     fn a_failed_exclusion_or_index_is_reported_and_the_volume_is_still_adopted() {
         let folder = format!("{MOUNT}/{FOLDER}");

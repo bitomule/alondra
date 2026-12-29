@@ -177,14 +177,14 @@ fn titled(title: &str, message: &str) -> CardText {
     }
 }
 
-// spec: card-reading/check/same-words-twice [unit]
+// spec: card-reading/check/same-words-twice
 #[test]
 fn four_words_repeated_in_two_parts_fail_the_check() {
     let card = titled("The task stopped and Alondra could not resume it", "Alondra could not resume this task. Try again, or cancel the task.");
     assert_eq!(reported(&card), ["same words twice: title and message: alondra could not resume"]);
 }
 
-// spec: card-reading/check/option-text-in-body [unit]
+// spec: card-reading/check/option-text-in-body
 #[test]
 fn an_option_written_again_in_the_body_fails_the_check() {
     let description = "Alondra starts its session again where it left off";
@@ -197,7 +197,7 @@ fn an_option_written_again_in_the_body_fails_the_check() {
     assert_eq!(reported(&card), ["same words twice: body and option Try again: alondra starts its session"]);
 }
 
-// spec: card-reading/check/cut-text [unit]
+// spec: card-reading/check/cut-text
 #[test]
 fn a_cut_title_or_subject_fails_the_check() {
     let title = CardText { title: "Prueba desechable de un nodo en An…".into(), ..CardText::default() };
@@ -206,7 +206,7 @@ fn a_cut_title_or_subject_fails_the_check() {
     assert_eq!(reported(&subject), ["cut text: subject"]);
 }
 
-// spec: card-reading/check/option-without-description [unit]
+// spec: card-reading/check/option-without-description
 #[test]
 fn an_option_without_its_own_description_fails_the_check() {
     for description in [None, Some("Deny"), Some("  ")] {
@@ -215,7 +215,7 @@ fn an_option_without_its_own_description_fails_the_check() {
     }
 }
 
-// spec: card-reading/check/generic-line [unit]
+// spec: card-reading/check/generic-line
 #[test]
 fn a_line_that_reads_the_same_on_every_card_of_its_kind_fails_the_check() {
     let problem = |title: &str| CardText {
@@ -230,7 +230,7 @@ fn a_line_that_reads_the_same_on_every_card_of_its_kind_fails_the_check() {
     assert!(generic_lines([("host_lost", &alone)]).is_empty(), "a line one card type shows is its own");
 }
 
-// spec: card-reading/check/clean-card-passes [unit]
+// spec: card-reading/check/clean-card-passes
 #[test]
 fn a_card_in_order_passes() {
     let (retry, cancel) = ("Alondra opens its session again where it left off", "The task ends and stops working");
@@ -252,7 +252,7 @@ fn a_card_in_order_passes() {
     assert!(reported(&card).is_empty(), "{:?}", reported(&card));
 }
 
-// spec: card-reading/check/node-words-are-its-own [unit]
+// spec: card-reading/check/node-words-are-its-own
 #[test]
 fn the_words_of_a_node_are_not_read_for_repeats() {
     let card = CardText {
@@ -263,7 +263,7 @@ fn the_words_of_a_node_are_not_read_for_repeats() {
     assert!(reported(&card).iter().all(|failure| !failure.starts_with(SAME_WORDS)), "{:?}", reported(&card));
 }
 
-// spec: card-reading/check/known-failures-only-shrink [unit]
+// spec: card-reading/check/known-failures-only-shrink
 #[test]
 fn the_list_of_known_failures_only_shrinks() {
     let none = BTreeMap::new();

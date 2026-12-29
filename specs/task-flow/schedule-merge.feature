@@ -1,4 +1,4 @@
-@spec:merged-delivery.schedule-merge
+@spec:merged-delivery.schedule-merge @bazel
 Feature: Only the user chooses how the work of a schedule or a request merges
   How a pull request merges, after the user's review or automatically once its checks pass, is a
   setting of the user, with a general value and one for each project that needs another. A schedule
@@ -9,7 +9,7 @@ Feature: Only the user chooses how the work of a schedule or a request merges
   edits follows the setting whatever it had before. In a request the orchestrator creates, automatic
   merge is refused too.
 
-  @id:created-schedule-follows-the-setting @unit
+  @id:created-schedule-follows-the-setting
   Scenario Outline: A schedule the orchestrator creates follows the user's setting for its project
     Given the user's general merge setting is "<general>" and the one for project "Parcel" is "<project>"
     When the orchestrator creates a schedule for "Parcel" without the option "pr"
@@ -22,7 +22,7 @@ Feature: Only the user chooses how the work of a schedule or a request merges
       | review     | auto_merge |
       | auto_merge | review     |
 
-  @id:edited-schedule-follows-the-setting @unit
+  @id:edited-schedule-follows-the-setting
   Scenario Outline: A schedule the orchestrator edits follows the user's setting for its project
     Given the user's merge setting for project "Parcel" is "<project>"
     And a schedule for "Parcel" stored with the option "pr" set to "<before>"
@@ -35,7 +35,7 @@ Feature: Only the user chooses how the work of a schedule or a request merges
       | auto_merge | review     |
       | review     | auto_merge |
 
-  @id:explicit-choice-is-refused @unit
+  @id:explicit-choice-is-refused
   Scenario Outline: The orchestrator names a merge choice for a schedule
     Given the user's merge setting for project "Parcel" is "<project>"
     When the orchestrator creates a schedule for "Parcel", and edits a stored one, with the option "pr" set to "<asked>"
@@ -50,14 +50,14 @@ Feature: Only the user chooses how the work of a schedule or a request merges
       | review     | auto_merge |
       | review     | review     |
 
-  @id:tool-offers-no-merge-choice @unit
+  @id:tool-offers-no-merge-choice
   Scenario: The orchestrator's tool offers no merge choice
     Given the MCP server of the orchestrator
     When the orchestrator lists its tools
     Then the options of schedule_create are described with the example "effort: normal"
     And neither "pr:", "review" nor "auto_merge" appears in the schema of schedule_create
 
-  @id:request-automatic-merge-is-refused @unit
+  @id:request-automatic-merge-is-refused
   Scenario: The orchestrator asks for automatic merge in a request
     Given no request exists
     When the orchestrator creates a request with automatic merge

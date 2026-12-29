@@ -23,7 +23,7 @@ async function claude(t, name, calls, options = {}) {
 
 const added = (event) => ({ hookSpecificOutput: { hookEventName: event, additionalContext: NOTICE } });
 
-// spec: edit-notice/providers/with-the-outcome [unit]
+// spec: edit-notice/providers/with-the-outcome
 test('Claude reads the notice with the outcome of its edit and of its commands', async (t) => {
   const { fake, host, answered } = await claude(t, 'edit', [
     call('PostToolUse', 'Edit', { file_path: '/repo/src/refunds.rs' }),
@@ -38,8 +38,8 @@ test('Claude reads the notice with the outcome of its edit and of its commands',
   assert.equal(fake.asked.filter((said) => said.event === 'started' && said.cwd === cwd).length, 1);
 });
 
-// spec: edit-notice/once/each-subagent [unit]
-// spec: edit-notice/once/after-compaction [unit]
+// spec: edit-notice/once/each-subagent
+// spec: edit-notice/once/after-compaction
 test("Claude says which subagent changed a file and when a conversation was compacted", async (t) => {
   const { fake } = await claude(t, 'subagent', [
     call('PostToolUse', 'Write', { file_path: '/repo/src/refunds.rs' }, { agent_id: 'a', agent_type: 'worker' }),
@@ -49,7 +49,7 @@ test("Claude says which subagent changed a file and when a conversation was comp
   assert.deepEqual(fake.changes().map(({ event, agent }) => [event, agent]), [['edited', 'a'], ['compacted', 'a'], ['compacted', undefined]]);
 });
 
-// spec: edit-notice/providers/orchestrator [unit]
+// spec: edit-notice/providers/orchestrator
 test("Claude's orchestrator has no hook of the notice", async (t) => {
   const batch = wire('attach-orchestrator');
   const profile = { model: 'opus', tools: ['Read', 'Bash'], disallowed_tools: [], mcp_servers: {}, plugins: [], settings: {} };

@@ -2,7 +2,7 @@ use super::tests::{configured_root, repository, sh};
 use super::{isolate_in, recreate, reopen_in};
 use std::path::Path;
 
-// spec: worktree-volume/placement/every-worktree-stays-in-the-folder [unit]
+// spec: worktree-volume/placement/every-worktree-stays-in-the-folder
 #[tokio::test]
 async fn worktrees_root_keeps_creation_reopening_and_reconstruction_inside_the_folder() {
     let (root, repo) = repository("always-inside");

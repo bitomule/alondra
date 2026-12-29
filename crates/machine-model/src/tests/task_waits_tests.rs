@@ -3,7 +3,7 @@ use super::*;
 proptest! {
     #![proptest_config(Histories::WithADependency.config())]
 
-    // spec: task-waits/wait-is-a-dependency/no-unseen-or-finished-wait [unit]
+    // spec: task-waits/wait-is-a-dependency/no-unseen-or-finished-wait
     #[test]
     fn no_history_leaves_a_task_waiting_for_what_is_over_or_unseen(history in history_with_a_dependency()) {
         Histories::WithADependency.judged_beforehand();

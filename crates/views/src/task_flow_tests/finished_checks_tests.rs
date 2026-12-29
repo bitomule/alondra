@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: finished-checks/finished-checks/row-says-the-failure [unit]
+// spec: finished-checks/finished-checks/row-says-the-failure
 #[test]
 fn the_row_says_that_the_checks_failed_and_who_fixes_them() {
     for (numbers, reason, spanish, english) in [
@@ -16,7 +16,7 @@ fn the_row_says_that_the_checks_failed_and_who_fixes_them() {
     }
 }
 
-// spec: finished-checks/finished-checks/row-stops-saying-it [unit]
+// spec: finished-checks/finished-checks/row-stops-saying-it
 #[test]
 fn the_row_stops_saying_that_the_checks_failed_once_it_is_no_longer_so() {
     use alondra_domain_model::{ChecksNews, ChecksRun};

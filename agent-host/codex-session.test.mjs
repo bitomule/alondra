@@ -524,7 +524,7 @@ test('a Codex worker receives the veto\'s denial before its tool runs', async (t
   assert.equal(f.messages().find((message) => message.method === 'thread/start').params.config['features.hooks'], true, 'the veto runs even when the profile turns hooks off');
 });
 
-// spec: node-veto/hook/an-agent-of-any-host-that-runs-the-installed-program-writes-nothing [unit]
+// spec: node-veto/hook/an-agent-of-any-host-that-runs-the-installed-program-writes-nothing
 test('a Codex worker that runs the installed program writes nothing', async (t) => {
   const programs = mkdtempSync(join(tmpdir(), 'codex-programs-'));
   t.after(() => rmSync(programs, { recursive: true, force: true }));

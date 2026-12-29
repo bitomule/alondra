@@ -15,14 +15,14 @@ proptest! {
         holds(&history, |verdicts| &verdicts.working)?;
     }
 
-    // spec: kept-slot/kept-slot/same-count-everywhere [unit]
+    // spec: kept-slot/kept-slot/same-count-everywhere
     #[test]
     fn the_counts_agree_at_every_step(history in history()) {
         Histories::Plain.judged_beforehand();
         holds(&history, |verdicts| &verdicts.counts)?;
     }
 
-    // spec: kept-slot/kept-slot/over-the-limit-only-by-a-return [unit]
+    // spec: kept-slot/kept-slot/over-the-limit-only-by-a-return
     #[test]
     fn no_slot_goes_over_the_limit_to_a_task_that_owns_none(history in history()) {
         Histories::Plain.judged_beforehand();
@@ -35,7 +35,7 @@ proptest! {
         holds(&history, |verdicts| &verdicts.unchanged)?;
     }
 
-    // spec: running-reason/declared-wait/never-running-without-a-reason [unit]
+    // spec: running-reason/declared-wait/never-running-without-a-reason
     #[test]
     fn no_history_leaves_a_running_task_without_a_reason(history in history()) {
         Histories::Plain.judged_beforehand();
@@ -114,7 +114,7 @@ proptest! {
         holds(&history, |verdicts| &verdicts.closing)?;
     }
 
-    // spec: node-stall/no-carry-on-cards/no-history-asks-only-to-go-on [unit]
+    // spec: node-stall/no-carry-on-cards/no-history-asks-only-to-go-on
     #[test]
     fn no_card_asks_the_user_only_to_carry_on(history in world::history_with_failed_turns()) {
         Histories::WithFailedTurns.judged_beforehand();
@@ -131,21 +131,21 @@ proptest! {
 proptest! {
     #![proptest_config(Histories::WithCommandsAndWaits.config())]
 
-    // spec: running-reason/declared-wait/never-running-without-a-reason [unit]
+    // spec: running-reason/declared-wait/never-running-without-a-reason
     #[test]
     fn no_task_handing_commands_or_waiting_for_others_runs_without_a_reason(history in world::history_with_commands_and_waits()) {
         Histories::WithCommandsAndWaits.judged_beforehand();
         holds(&history, |verdicts| &verdicts.reasons)?;
     }
 
-    // spec: kept-slot/kept-slot/same-count-everywhere [unit]
+    // spec: kept-slot/kept-slot/same-count-everywhere
     #[test]
     fn the_counts_agree_with_commands_and_waits(history in world::history_with_commands_and_waits()) {
         Histories::WithCommandsAndWaits.judged_beforehand();
         holds(&history, |verdicts| &verdicts.counts)?;
     }
 
-    // spec: kept-slot/kept-slot/over-the-limit-only-by-a-return [unit]
+    // spec: kept-slot/kept-slot/over-the-limit-only-by-a-return
     #[test]
     fn no_slot_goes_over_the_limit_with_commands_and_waits(history in world::history_with_commands_and_waits()) {
         Histories::WithCommandsAndWaits.judged_beforehand();

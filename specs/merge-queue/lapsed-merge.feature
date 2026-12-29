@@ -1,4 +1,4 @@
-@spec:merge-queue.lapsed-merge
+@spec:merge-queue.lapsed-merge @bazel
 Feature: A merge the user accepted that stops standing keeps the reason
   The user's go-ahead to merge a pull request stands until the pull request is merged. When
   something other than the user takes it away before that, Alondra keeps the reason with it, so
@@ -8,7 +8,6 @@ Feature: A merge the user accepted that stops standing keeps the reason
   pull request that merged, keep no reason. The ones older versions stored without a reason are
   read as having none.
 
-  @unit
   Scenario Outline: A go-ahead that is taken away keeps why
     Given the user accepted pull request 7 and it is not merged yet
     When <event>
@@ -24,7 +23,6 @@ Feature: A merge the user accepted that stops standing keeps the reason
       | pull request 8 of the same delivery is not decided yet and its node asks the user a blocking question | "back to work"                                   |
       | the user accepts it again                                                                             | none                                             |
 
-  @unit
   Scenario: The log says why a go-ahead was taken away
     Given the user accepted pull request 7 of "owner/repo"
     When someone pushes a commit to its branch that Alondra did not announce

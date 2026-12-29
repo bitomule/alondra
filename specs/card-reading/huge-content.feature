@@ -1,5 +1,5 @@
 @spec:card-reading.huge-content
-@unit
+@bazel
 Feature: A huge card opens at once and hides nothing without saying so
   A node can send a card with thousands of lines of code, a paragraph of hundreds of kilobytes or a
   table of thousands of rows. The iPhone and Mac apps draw such a card in pieces, so no part of it

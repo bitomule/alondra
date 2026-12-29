@@ -1,10 +1,10 @@
-@spec:local-api.requests
+@spec:local-api.requests @bazel
 Feature: Which requests the local API answers
   Alondra's own programs on this Mac use the local API without signing, because they address this
   Mac itself. Every other request comes from a paired device and is signed. A request that is
   neither is refused, and a request that names no paired device is refused before its body is read.
 
-  @id:unsigned-addressed-here @unit
+  @id:unsigned-addressed-here
   Scenario Outline: An unsigned request is answered only when it is addressed to this Mac
     Given a paired device "Phone"
     When a program on this Mac sends <request> without a signature to the host <host>
@@ -23,7 +23,7 @@ Feature: Which requests the local API answers
       | GET /daemon                   | mac.tailnet.example   | 403    | still paired   |
       | DELETE /devices/<its id>      | other.example:47800   | 403    | still paired   |
 
-  @id:forwarded-is-not-local @unit
+  @id:forwarded-is-not-local
   Scenario Outline: A request a proxy forwarded is not a request of this Mac
     Given a request that reaches the local API from 127.0.0.1
     When it carries the header <header>
@@ -35,7 +35,7 @@ Feature: Which requests the local API answers
       | Forwarded       |
       | X-Real-IP       |
 
-  @id:refused-before-its-body @unit
+  @id:refused-before-its-body
   Scenario Outline: A request that names no paired device is refused before its body is read
     Given a forwarded request that announces a body of 4194304 bytes and sends none of it
     When it names <device>
@@ -47,7 +47,7 @@ Feature: Which requests the local API answers
       | no device                  |
       | a device that is not paired |
 
-  @id:signed-by-its-device @unit
+  @id:signed-by-its-device
   Scenario Outline: A request of a paired device is answered only when its signature is valid
     Given a paired device "iPhone"
     When a forwarded request names "iPhone" and is <signed>

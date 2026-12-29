@@ -62,7 +62,7 @@ final class ServerSettingsFeatureTests: XCTestCase {
         return (try Fixtures.document("programs-ios"), store)
     }
 
-    // spec: settings-screen/programs/instant-answer [unit]
+    // spec: settings-screen/programs/instant-answer
     func testUpdateChangesTheRowAndDisablesItsButtonBeforeTheMacAnswers() async throws {
         let gate = Gate()
         let (document, store) = try programs(reply: {
@@ -81,7 +81,7 @@ final class ServerSettingsFeatureTests: XCTestCase {
         XCTAssertEqual(store.state.shown(codex), codex, "the Mac's view has the last word")
     }
 
-    // spec: settings-screen/programs/instant-answer [unit]
+    // spec: settings-screen/programs/instant-answer
     func testARefusedUpdatePutsTheRowBackAndSaysWhy() async throws {
         let (document, store) = try programs(reply: {
             try Fixtures.response(#"{"protocol":1,"outcome":"rejected","message":"This action is no longer available"}"#)

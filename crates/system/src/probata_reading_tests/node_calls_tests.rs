@@ -1,7 +1,7 @@
 use super::*;
 
-// spec: node-calls/spec-tools/spec-validate-lists-what-is-left [unit]
-// spec: node-calls/spec-tools/spec-validate-on-a-worktree-with-everything-validated [unit]
+// spec: node-calls/spec-tools/spec-validate-lists-what-is-left
+// spec: node-calls/spec-tools/spec-validate-on-a-worktree-with-everything-validated
 #[test]
 fn what_the_tool_validates_lists_what_is_left_and_writes_nothing() {
     let project = Project::new();
@@ -20,7 +20,7 @@ fn what_the_tool_validates_lists_what_is_left_and_writes_nothing() {
     assert_eq!(report["items"], serde_json::json!([]));
 }
 
-// spec: node-calls/spec-tools/spec-validate-names-what-it-cannot-read [unit]
+// spec: node-calls/spec-tools/spec-validate-names-what-it-cannot-read
 #[test]
 fn what_the_tool_cannot_read_is_named_by_file_and_line() {
     let project = Project::new();
@@ -33,7 +33,7 @@ fn what_the_tool_cannot_read_is_named_by_file_and_line() {
     assert_eq!((problem["path"].as_str(), problem["line"].as_u64()), (Some("specs/billing/billing.feature"), Some(4)), "{report}");
 }
 
-// spec: node-calls/spec-tools/spec-validate-carries-the-warnings-of-alondra-s-own-engine [unit]
+// spec: node-calls/spec-tools/spec-validate-carries-the-warnings-of-alondra-s-own-engine
 #[test]
 fn what_the_tool_validates_in_a_project_of_alondras_engine_carries_the_lint_warnings() {
     let dir = Directory::new();

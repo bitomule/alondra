@@ -10,25 +10,25 @@ Feature: Every Done, Problem and Permission card has a capture in each client
   task title can be. The gallery draws that catalog in the TUI, on iPhone and on Mac, in light and
   dark, so a change to any card shows before and after on every client.
 
-  @id:catalog-holds-every-type @unit
+  @id:catalog-holds-every-type @bazel
   Scenario: The catalog holds every card type of the three families in both languages
     Given the card types of kind problem, the cards of a node that stopped, the done notices and the permission cards
     When the card catalog is built
     Then it holds the detail of each of those types in English and in Spanish
 
-  @id:new-type-joins-the-catalog @unit
+  @id:new-type-joins-the-catalog @bazel
   Scenario: A card type of the three families missing from the catalog fails with its name
     Given a card type of kind problem that the catalog does not build
     When the card catalog is built
     Then the build fails naming that card type
 
-  @id:longest-task-title @unit
+  @id:longest-task-title @bazel
   Scenario: The catalog names its tasks with the longest title a task can have
     Given a task titled with 80 characters, the most a task title holds
     When the catalog builds a card about that task
     Then the detail of that card holds the 80 characters whole
 
-  @id:captures-in-three-clients @look
+  @id:captures-in-three-clients @capture
   Scenario: Each card of the catalog is captured in the TUI, on iPhone and on Mac
     Evidence: docs/captures/card-gallery/*.png
     Criteria: there is one sheet of captures per client, appearance and language, twelve in all, and each sheet holds every card of the catalog

@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: requested-changes/changes-requested/leaves-review [unit]
+// spec: requested-changes/changes-requested/leaves-review
 #[test]
 fn requesting_changes_takes_the_task_out_of_review() {
     let mut s = delivered_for_review();
@@ -13,7 +13,7 @@ fn requesting_changes_takes_the_task_out_of_review() {
     assert_aggregate_rules(&s);
 }
 
-// spec: requested-changes/changes-requested/works-behind-its-own-command [unit]
+// spec: requested-changes/changes-requested/works-behind-its-own-command
 #[test]
 fn a_command_the_node_left_running_for_the_changes_keeps_the_task_working() {
     let mut s = delivered_for_review();
@@ -32,7 +32,7 @@ fn a_command_the_node_left_running_for_the_changes_keeps_the_task_working() {
     assert_aggregate_rules(&s);
 }
 
-// spec: requested-changes/changes-requested/presents-again-returns-to-review [unit]
+// spec: requested-changes/changes-requested/presents-again-returns-to-review
 #[test]
 fn presenting_again_puts_the_task_back_in_review_with_the_new_delivery() {
     let mut s = delivered_for_review();

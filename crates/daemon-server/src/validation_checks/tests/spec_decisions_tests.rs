@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: spec-decisions/approval-notice/refused-while-unwritten [unit]
+// spec: spec-decisions/approval-notice/refused-while-unwritten
 #[test]
 fn ready_for_validation_waits_until_the_approved_files_are_written() {
     let repo = Repo::new(base());
@@ -16,8 +16,8 @@ fn ready_for_validation_waits_until_the_approved_files_are_written() {
     assert!(refused.message.contains("specs/billing/partial.feature") && refused.message.contains("End your turn"), "{}", refused.message);
 }
 
-// spec: spec-decisions/spec-decision-wait/no-delivery-while-waiting [unit]
-// spec: spec-decisions/spec-decision-wait/no-delivery-while-waiting-2 [unit]
+// spec: spec-decisions/spec-decision-wait/no-delivery-while-waiting
+// spec: spec-decisions/spec-decision-wait/no-delivery-while-waiting-2
 #[test]
 fn a_delivery_whose_branch_holds_the_drafted_change_waits_for_the_users_decision() {
     let repo = Repo::new(base());

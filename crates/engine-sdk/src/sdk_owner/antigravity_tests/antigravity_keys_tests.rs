@@ -2,8 +2,8 @@ use super::*;
 
 /// Google refuses the account's key during a turn: the task waits on the sign-in card, and once
 /// another key is saved and the user presses «I signed in», a new agy gets that key.
-// spec: antigravity-keys/signed-out/a-key-refused-during-a-turn-holds-the-task [unit]
-// spec: antigravity-keys/signed-out/new-key-lets-the-task-go-on [unit]
+// spec: antigravity-keys/signed-out/a-key-refused-during-a-turn-holds-the-task
+// spec: antigravity-keys/signed-out/new-key-lets-the-task-go-on
 #[test]
 fn a_task_whose_key_google_refused_goes_on_in_a_new_agy_with_the_next_key() {
     // assumption: agy logs a session's steps in the table `steps` of `conversations/<session>.db`, with status 3, the prompt's input as `step_type` 14 and Google's errors as `step_type` 17 whose payload holds the error's text, `*` and its `google.rpc.ErrorInfo` as JSON.

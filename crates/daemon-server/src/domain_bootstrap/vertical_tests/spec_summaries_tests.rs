@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: spec-summaries/result/required [unit]
+// spec: spec-summaries/result/required
 #[tokio::test]
 async fn http_a_final_result_without_a_summary_goes_back_to_its_agent() {
     for work in ["a report", "an open pull request", "a report that proposes a plan", "the corrected result of a card the user asked about"] {
@@ -43,7 +43,7 @@ async fn http_a_final_result_without_a_summary_goes_back_to_its_agent() {
     }
 }
 
-// spec: spec-summaries/result/not-needed [unit]
+// spec: spec-summaries/result/not-needed
 #[tokio::test]
 async fn http_what_reaches_no_review_card_needs_no_summary() {
     for (is_final, nothing_to_review) in [(false, false), (true, true)] {
@@ -61,7 +61,7 @@ async fn http_what_reaches_no_review_card_needs_no_summary() {
     }
 }
 
-// spec: spec-summaries/result/older-session [unit]
+// spec: spec-summaries/result/older-session
 #[tokio::test]
 async fn http_an_agent_whose_tools_are_older_than_alondra_can_still_deliver() {
     let mut fixture = Fixture::start().await;

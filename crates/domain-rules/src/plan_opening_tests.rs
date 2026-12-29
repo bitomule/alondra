@@ -44,7 +44,7 @@ fn asks_for_the_opening(message: &str) -> bool {
     ["what changes", "why", "at least one block"].iter().all(|part| message.contains(part))
 }
 
-// spec: spec-summaries/plan/refused [unit]
+// spec: spec-summaries/plan/refused
 #[test]
 fn a_plan_without_its_opening_goes_back_to_its_agent() {
     let long = "a".repeat(401);
@@ -64,13 +64,13 @@ fn a_plan_without_its_opening_goes_back_to_its_agent() {
     }
 }
 
-// spec: spec-summaries/plan/block-after-the-checklist [unit]
+// spec: spec-summaries/plan/block-after-the-checklist
 #[test]
 fn a_block_after_the_first_point_does_not_open_the_plan() {
     assert!(asks_for_the_opening(&denied(&format!("The parser changes.\n\nIt is slow.\n\n{POINTS}\n{TABLE}\n"))));
 }
 
-// spec: spec-summaries/plan/accepted [unit]
+// spec: spec-summaries/plan/accepted
 #[test]
 fn a_plan_with_its_opening_reaches_the_user_word_for_word() {
     let (what, why) = ("a".repeat(400), "b".repeat(400));
@@ -88,7 +88,7 @@ fn a_plan_with_its_opening_reaches_the_user_word_for_word() {
     }
 }
 
-// spec: spec-summaries/plan/words-not-read [unit]
+// spec: spec-summaries/plan/words-not-read
 #[test]
 fn the_words_of_the_opening_are_never_read() {
     for (first, second) in [("Blue circles.", "Tall trees."), ("El analizador cambia.", "Es lento."), ("The parser changes.", "It is slow.")] {
@@ -99,14 +99,14 @@ fn the_words_of_the_opening_are_never_read() {
     }
 }
 
-// spec: spec-summaries/plan/both-missing [unit]
+// spec: spec-summaries/plan/both-missing
 #[test]
 fn a_plan_with_neither_opening_nor_checklist_hears_both_at_once() {
     let message = denied("Add the parser and test it.");
     assert!(asks_for_the_opening(&message) && message.contains("no checklist"), "{message}");
 }
 
-// spec: spec-summaries/plan/specs-open-it [unit]
+// spec: spec-summaries/plan/specs-open-it
 #[test]
 fn the_summary_of_the_proposed_specs_opens_the_plan() {
     let mut s = running(true);
@@ -115,7 +115,7 @@ fn the_summary_of_the_proposed_specs_opens_the_plan() {
     assert_eq!(shown(&s), POINTS);
 }
 
-// spec: spec-summaries/plan/specs-without-summary [unit]
+// spec: spec-summaries/plan/specs-without-summary
 #[test]
 fn specs_with_no_summary_leave_the_opening_to_the_plan() {
     let mut none = running(true);
@@ -131,7 +131,7 @@ fn specs_with_no_summary_leave_the_opening_to_the_plan() {
     }
 }
 
-// spec: spec-summaries/plan/stored-before [unit]
+// spec: spec-summaries/plan/stored-before
 #[test]
 fn a_plan_that_waited_before_this_rule_is_read_and_approved_as_it_was() {
     let mut s = without_specs();
