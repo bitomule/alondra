@@ -389,108 +389,11 @@ def window_id(pid):
         os.remove(path)
 
 
-def show_review(pid):
-    """Widens the window, selects the pull request in the sidebar and opens its changes, as a person would with the pointer."""
-    script = f"""
-tell application "System Events"
-    tell (first process whose unix id is {pid})
-        set frontmost to true
-        set position of window 1 to {{40, 40}}
-        set size of window 1 to {{1400, 900}}
-        delay 1
-        set primed to entire contents of window 1
-        delay 1
-        set rowFound to false
-        set cardShown to false
-        set seenRows to ""
-        repeat with attempt from 1 to 6
-            repeat with pane in groups of splitter group 1 of group 1 of window 1
-                try
-                    set sidebarRows to rows of outline 1 of scroll area 1 of pane
-                    repeat with sidebarRow in sidebarRows
-                        try
-                            set seenRows to seenRows & (name of static text 1 of UI element 1 of sidebarRow) & " // "
-                        end try
-                        try
-                            if (name of static text 1 of UI element 1 of sidebarRow) contains "{REVIEW_MARK}" then
-                                if attempt mod 2 is 1 then
-                                    select sidebarRow
-                                else
-                                    set rowPosition to position of sidebarRow
-                                    set rowSize to size of sidebarRow
-                                    click at {{(item 1 of rowPosition) + (item 1 of rowSize) / 2, (item 2 of rowPosition) + (item 2 of rowSize) / 2}}
-                                end if
-                                set rowFound to true
-                                exit repeat
-                            end if
-                        end try
-                    end repeat
-                end try
-            end repeat
-            if not rowFound then
-                repeat with toolbarButton in buttons of toolbar 1 of window 1
-                    try
-                        if (description of toolbarButton) contains "idebar" or (description of toolbarButton) contains "barra lateral" then
-                            perform action "AXPress" of toolbarButton
-                            exit repeat
-                        end if
-                    end try
-                end repeat
-            end if
-            delay 2
-            set past to false
-            set seenDetail to ""
-            set els to entire contents of window 1
-            repeat with i from 1 to count of els
-                set e to item i of els
-                set r to ""
-                try
-                    set r to role of e
-                end try
-                if r is "AXSplitter" then set past to true
-                if past and r is "AXStaticText" then
-                    try
-                        set seenDetail to seenDetail & (name of e) & " // "
-                        if (name of e) contains "{REVIEW_MARK}" then set cardShown to true
-                    end try
-                end if
-            end repeat
-            if cardShown then exit repeat
-        end repeat
-        if not cardShown then error "the pull request's card never showed; row found: " & rowFound & "; rows: " & seenRows & "; detail: " & seenDetail
-        delay 2
-        set els to entire contents of window 1
-        set past to false
-        set seenHeading to false
-        repeat with i from 1 to count of els
-            set e to item i of els
-            set r to ""
-            try
-                set r to role of e
-            end try
-            if r is "AXSplitter" then set past to true
-            if past and r is "AXHeading" then set seenHeading to true
-            if past and seenHeading and r is "AXButton" then
-                perform action "AXPress" of e
-                exit repeat
-            end if
-        end repeat
-    end tell
-end tell
-delay 3
-"""
-    done = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
-    if done.returncode != 0:
-        raise AssertionError(f"the Mac app's window could not be driven: {done.stderr}")
-
-
-def keep_changes_sheet(path):
-    """The pull request's changes are a sheet over the window; the shot keeps the sheet, not the window behind it,
-    whose meters show the live load of the Mac that shoots."""
+def cut_toolbar(path):
+    """The window's toolbar shows the live load and free disk of the Mac that shoots."""
     image = Image.open(path)
     width, height = image.size
-    edge = 12
-    image.crop((round(width * 0.105) + edge, round(height * 0.055) + edge, round(width * 0.895) - edge, height - edge)).save(path)
+    image.crop((0, 104, width, height)).save(path)
 
 
 def shoot_mac(archive, sandbox, out, scratch):
@@ -502,9 +405,11 @@ def shoot_mac(archive, sandbox, out, scratch):
     for language in LANGUAGES:
         for appearance in APPEARANCES:
             style = ["-AppleInterfaceStyle", "Dark"] if appearance == "dark" else ["-NSRequiresAquaSystemAppearance", "YES"]
-            env = dict(os.environ, ALONDRA_SANDBOX="1", ALONDRA_PORT=sandbox.port)
-            process = subprocess.Popen([executable, "-AppleLanguages", f"({language})", "-AppleLocale", LANGUAGES[language], *style],
-                                       env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            env = dict(os.environ, ALONDRA_SANDBOX="1", ALONDRA_PORT=sandbox.port, ALONDRA_SHOW_ROW=REVIEW_MARK)
+            log = os.path.join(scratch, f"mac-{language}-{appearance}.log")
+            with open(log, "w") as output:
+                process = subprocess.Popen([executable, "-AppleLanguages", f"({language})", "-AppleLocale", LANGUAGES[language], *style],
+                                           env=env, stdout=output, stderr=subprocess.DEVNULL)
             try:
                 deadline, window = time.time() + TIMEOUT, ""
                 while not window and time.time() < deadline:
@@ -512,11 +417,16 @@ def shoot_mac(archive, sandbox, out, scratch):
                     window = window_id(process.pid)
                 if not window:
                     raise AssertionError("the Mac app never opened a window")
-                time.sleep(4)
-                show_review(process.pid)
+                time.sleep(10)
+                with open(log) as output:
+                    if "ALONDRA_ROW_SHOWN" not in output.read():
+                        raise AssertionError(f"the Mac app never showed the row of {REVIEW_MARK}")
+                # An inactive window draws its sidebar dimmed.
+                subprocess.run(["open", bundle], check=True)
+                time.sleep(3)
                 path = os.path.join(out, f"mac-review-{language}-{appearance}.png")
                 subprocess.run(["screencapture", "-x", "-o", f"-l{window}", path], check=True)
-                keep_changes_sheet(path)
+                cut_toolbar(path)
             finally:
                 process.terminate()
                 process.wait()

@@ -25,8 +25,8 @@ Your agents run on your Mac; Alondra Cloud connects your devices. Teams are comi
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/mac-review-dark.png">
-    <img src="docs/images/mac-review-light.png" alt="The Mac app: the changes of a pull request, file by file" width="64%">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/captures/readme/mac-review-dark.png">
+    <img src="docs/captures/readme/mac-review-light.png" alt="The Mac app: a pull request card, with its checks and the buttons to accept it or ask for changes" width="64%">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/iphone-card-dark.png">

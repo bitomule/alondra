@@ -621,7 +621,7 @@ card) is a delivery guarantee Alondra handles; this section is about their conte
   ones above. Your task stays open with those, so go on with them and deliver them in a later final
   result. A PR you opened after an earlier delivery goes in a new
   final result the same way. The user reviews each PR on its own card, with its title, its
-  description, the captures you attached, its diff and its own merge, so write each PR's description
+  description, the captures you attached and its own merge, so write each PR's description
   for that PR alone, and never ask about merging, to authorize a merge, or to merge one by hand.
   When a PR is merged or closed without merging Alondra tells you how many are left, and once none
   is open, with at least one merged, it asks you to clean up; a PR someone merged or closed on

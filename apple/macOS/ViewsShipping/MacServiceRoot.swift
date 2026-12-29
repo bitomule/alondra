@@ -1,6 +1,7 @@
 // implements: app-resend
 import AlondraDesign
 import AlondraAttachments
+import AlondraContract
 import AlondraFeatures
 import AlondraMacWorkspace
 import AlondraAccount
@@ -114,6 +115,35 @@ private struct DemoAccountView: View {
     }
 }
 
+/// The captures of the sandbox open a row at launch, because driving the window needs an accessibility grant.
+@MainActor
+private enum SandboxCapture {
+    static func show(in store: StoreOf<MacAppFeature>) {
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["ALONDRA_SANDBOX"] == "1", let title = environment["ALONDRA_SHOW_ROW"],
+              let document = store.macPresentation.sidebarDocument,
+              let key = key(ofRowTitled: title, in: rows(in: document)),
+              store.macPresentation.selection != .viewKey(key) else { return }
+        NSApplication.shared.windows.first(where: \.isVisible)?.setFrame(NSRect(x: 40, y: 40, width: 1400, height: 900), display: true)
+        store.send(.macPresentation(.select(.viewKey(key))))
+        FileHandle.standardOutput.write(Data("\(shownMark)\n".utf8))
+    }
+
+    private static let shownMark = "ALONDRA_ROW_SHOWN"
+
+    private static func rows(in document: ViewDocument) -> [Row] {
+        document.sections.flatMap(\.items).compactMap { if case .row(let row) = $0 { row } else { nil } }
+    }
+
+    private static func key(ofRowTitled title: String, in rows: [Row]) -> String? {
+        for row in rows {
+            if ([row.title] + row.badges.map(\.text)).contains(where: { $0.contains(title) }), case .view(let key)? = row.link { return key }
+            if let key = key(ofRowTitled: title, in: row.children) { return key }
+        }
+        return nil
+    }
+}
+
 /// Scene dependency assembly; authentication and I/O are process-owned by the account.
 @MainActor @Observable
 private final class MacServiceWindowContext {
@@ -171,6 +201,9 @@ private struct MacServiceWindow: View {
                         guard let card else { return }
                         store.send(.macPresentation(.select(.viewKey("card:\(card)"))))
                         notices.openedCard = nil
+                    }
+                    .onChange(of: store.macPresentation.sidebarDocument?.version, initial: true) {
+                        SandboxCapture.show(in: store)
                     }
             } else {
                 ProgressView("Opening workspace…")
