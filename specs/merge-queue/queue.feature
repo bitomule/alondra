@@ -9,9 +9,12 @@ Feature: Accepted pull requests enter the default branch through Alondra's queue
   already holds the head of the default branch, and that the delivery left with nothing to
   validate, is merged without it. The worktree used is the one of the task that has the branch of
   the pull request. What keeps Alondra from bringing a pull request up to date never lets it
-  through: a worktree that cannot be made again, a default branch that cannot be read, an update
-  that cannot be built or a refused push is tried 6 times, with the waits of a merge GitHub fails,
-  and then the pull request goes back to the node with the reason. A worktree with uncommitted
+  through: after a worktree that cannot be made again, a default branch that cannot be read, an
+  update that cannot be built or a refused push, it is tried again only when something happens that
+  can change the answer, never because time passed: the default branch gains a commit, the checks of
+  the pull request end, GitHub answers again after a request it did not answer, the daemon starts or
+  the user presses Retry. The task shows meanwhile why it waits. After 6 failed tries the pull
+  request goes back to the node with the reason. A worktree with uncommitted
   changes or at a commit the pull request does not hold sends it back at once, and stays as it is.
   A pull request that targets a branch other than the default one, and carries nothing that merged
   into it, is merged at the head the node pushed when nothing conflicts, and goes back when
@@ -104,11 +107,21 @@ Feature: Accepted pull requests enter the default branch through Alondra's queue
       | an earlier commit of the branch of "N"                               |
       | the commit Alondra replaced with "N" when the one below 7 was merged |
 
+  Scenario: Each pull request of a task is brought up to date in the worktree that has its branch
+    Given task "t1" delivered pull request 7 from the branch "refunds" of its first worktree and pull request 9 from the branch "labels" of its second one
+    And the user accepted only pull request 9, which is behind "main" and conflicts with nothing
+    And every check holds a valid result, shared with "origin", on the updated branch
+    When Alondra looks at pull request 9 to merge it
+    Then pull request 9 is merged at a new head that holds the head of "main"
+    And the second worktree is at that new head
+    And the first worktree stays at the commit it was at, on the branch "refunds"
+    And the node got no message that pull request 9 could not be brought up to date
+
   Scenario Outline: What keeps failing to bring an accepted pull request up to date sends it back after 6 tries
     Given task "t1" delivered pull request 7 at head "N", and the user accepted it
     And pull request 7 is behind "main" and GitHub reports no conflict between them
     And <failure> every time
-    When Alondra has looked at pull request 7 to merge it 5 times
+    When Alondra has tried to bring pull request 7 up to date 5 times, each after "main" gained a commit
     Then pull request 7 is open at "N", its acceptance stands and the node got no message
     And after the sixth time pull request 7 is not merged and no update of it is left to finish
     And the node is told once that pull request 7 could not be brought up to date with "main" after 6 tries and that <reason>
@@ -121,11 +134,39 @@ Feature: Accepted pull requests enter the default branch through Alondra's queue
       | building the update takes longer than 5 minutes                   | planning the update did not finish           |
       | "origin" refuses the push of the updated branch with "denied"     | git said "denied"                            |
 
+  Scenario Outline: A failed try to bring an accepted pull request up to date is repeated when something happens
+    Given task "t1" delivered pull request 7 at head "N", and the user accepted it
+    And pull request 7 is behind "main" and the first try to bring it up to date failed
+    When <event>
+    Then Alondra tries once more to bring pull request 7 up to date
+
+    Examples:
+      | event                                                           |
+      | "main" gains a commit                                           |
+      | the checks of pull request 7 end                                |
+      | GitHub answers a request after one it did not answer            |
+      | the daemon starts again                                         |
+      | the user presses Retry on the task                              |
+
+  Scenario: A failed try to bring an accepted pull request up to date is not repeated because time passed
+    Given task "t1" delivered pull request 7 at head "N", and the user accepted it
+    And pull request 7 is behind "main" and the first try to bring it up to date failed
+    When 24 hours pass and nothing else happens
+    Then Alondra tried to bring pull request 7 up to date exactly once
+    And its acceptance stands and the node got no message
+
+  Scenario: A task whose accepted pull request could not be brought up to date says why and offers to try again
+    Given the user accepted pull request 7 of task "t1", and 2 tries to bring it up to date with "main" failed, the last one because git said "could not read from remote"
+    When the user opens task "t1" on the iPhone, the Mac or the terminal
+    Then the task says that pull request 7 could not be brought up to date with "main", that it was try 2 of 6 and that git said "could not read from remote"
+    And it offers the button Retry
+    And the user got no card and no notification about it
+
   Scenario: A failure that passes lets the pull request merge without the node
     Given task "t1" delivered pull request 7 at head "N", and the user accepted it
     And pull request 7 is behind "main" and the fetch of "main" fails the first 5 times
     And every check holds a valid result, shared with "origin", on the updated branch
-    When Alondra looks at pull request 7 to merge it a sixth time
+    When Alondra tries to bring pull request 7 up to date a sixth time
     Then pull request 7 is merged at a new head that holds the head of "main"
     And the node got no message about the merge and the user got no card
 
