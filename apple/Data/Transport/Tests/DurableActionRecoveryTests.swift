@@ -182,6 +182,14 @@ private func recoveryBody(large: Bool) -> Data {
         await session.deactivate()
     }
 
+    @Test func anEncryptedLookupTheMacHasNoRecordOfIsAbsent() async throws {
+        let reply = HTTPReply(status: 404, body: Data(#"{"kind":"outcome_unknown","reason":"not_found"}"#.utf8))
+        let session = try await RecoveringDirectPeer(lookupReply: reply).session(directory: TestFiles.directory())
+        #expect(try await session.perform(request()) == .unknown)
+        #expect(try await session.lookup(request()) == .absent)
+        await session.deactivate()
+    }
+
     @Test(arguments: ["id", "digest", "epoch", "offset", "total"])
     func aFreshAnswerCannotAttestToAnotherOperationOrEpoch(mismatch: String) async throws {
         let directory = try TestFiles.directory()

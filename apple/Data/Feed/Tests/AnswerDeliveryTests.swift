@@ -30,10 +30,18 @@ private actor UnreliableMac: ViewTransport {
     private var runningLookups: Int
     private let runningLookupError: APIError
     private let onSend: @Sendable (Int) -> Void
+    private var journalErrors: [any Error]
+    private var reportErrors: [any Error]
+    private let reply: String
+    private(set) var reports: [DeliveryFailure] = []
+    private(set) var journalReads = 0
 
     init(submits: [Leg] = [.delivered], resends: [Leg] = [], lookupsReachable: [Bool] = [],
          refusal: (any Error)? = nil, runningLookups: Int = 0, runningLookupError: APIError = .inProgress,
+         journalErrors: [any Error] = [], reportErrors: [any Error] = [],
+         reply: String = #"{"protocol":1,"outcome":"applied","stamp":"Answered","revision":2}"#,
          onSend: @escaping @Sendable (Int) -> Void = { _ in }) {
+        self.journalErrors = journalErrors; self.reportErrors = reportErrors; self.reply = reply
         self.submits = submits; self.resends = resends; self.lookupsReachable = lookupsReachable
         self.refusal = refusal; self.onSend = onSend
         self.runningLookups = runningLookups
@@ -44,8 +52,14 @@ private actor UnreliableMac: ViewTransport {
     func fetchChanges(client: ViewClient, lang: String, wait: UInt, cursor: String?, views: [OpenViewVersion]) async throws -> ViewFeed {
         throw FeedError.unknownCommand
     }
+    func reportDeliveryFailure(_ failure: DeliveryFailure) async throws {
+        if !reportErrors.isEmpty { throw reportErrors.removeFirst() }
+        reports.append(failure)
+    }
     func actionJournal(dataEpoch: String) async throws -> ActionJournalState? {
-        try JSONDecoder().decode(ActionJournalState.self, from: Data(
+        journalReads += 1
+        if !journalErrors.isEmpty { throw journalErrors.removeFirst() }
+        return try JSONDecoder().decode(ActionJournalState.self, from: Data(
             #"{"protocol":1,"data_epoch":"\#(dataEpoch)","generation":1,"max_pending":128,"max_ranges":129,"max_sequence":9007199254740991}"#.utf8))
     }
     func acknowledgeActions(_ acknowledgment: ActionJournalAcknowledgment) async throws {}
@@ -90,8 +104,7 @@ private actor UnreliableMac: ViewTransport {
     private func run(_ request: ActionRequest) throws -> ActionResponse {
         if let recorded = records[request.commandId] { return recorded }
         applied.append(request)
-        let response = try ContractCodec.decode(ActionResponse.self, from: Data(
-            #"{"protocol":1,"outcome":"applied","stamp":"Answered","revision":2}"#.utf8))
+        let response = try ContractCodec.decode(ActionResponse.self, from: Data(reply.utf8))
         records[request.commandId] = response
         return response
     }
@@ -306,5 +319,108 @@ private actor UnreliableMac: ViewTransport {
         #expect(relaunched.undelivered.current.isEmpty)
         await settle(first)
         await settle(relaunched)
+    }
+
+    // spec: app-resend/delivery/a-connection-cut-while-an-answer-is-prepared-waits-for-the-next-event [unit]
+    @Test func aCutWhileTheAnswerIsPreparedWaitsAndTheAnswerGoesOnce() async throws {
+        let mac = UnreliableMac(journalErrors: [CancellationError(), URLError(.cancelled)])
+        let sender = ViewActionSender(transport: mac, intents: try await store(TestFiles.directory()))
+
+        let response = try await woken(sender) {
+            try await sender.deliver(try await sender.prepare(answer()))
+        }
+
+        #expect(response.outcome == .applied)
+        #expect(await mac.journalReads == 3)
+        #expect(await mac.applied.map(\.input.text) == ["Ship it"])
+        await sender.drainFailureReports()
+        #expect(await mac.reports.isEmpty, "a cut that was waited out is not a failure")
+        await settle(sender)
+    }
+
+    @Test func anAnswerThePersonCancelsWhileItIsPreparedIsNotSentNorReported() async throws {
+        let mac = UnreliableMac(journalErrors: Array(repeating: URLError(.notConnectedToInternet), count: 1_000))
+        let sender = ViewActionSender(transport: mac, intents: try await store(TestFiles.directory()))
+        let preparation = Task { try await sender.prepare(answer()) }
+        while await mac.journalReads == 0 { await Task.yield() }
+        preparation.cancel()
+        await #expect(throws: CancellationError.self) { try await preparation.value }
+        #expect(await mac.sent.isEmpty)
+        #expect(await mac.reports.isEmpty)
+        await settle(sender)
+    }
+
+    // spec: app-resend/delivery/the-mac-s-log-says-why-an-app-could-not-deliver-an-answer [unit]
+    @Test func whyAnAnswerFailedReachesTheMacOnceItAnswersAndHoldsNothingThePersonWrote() async throws {
+        let refused = APIError.forbidden(kind: nil, detail: "Ship it", reasons: [])
+        let mac = UnreliableMac(refusal: refused, journalErrors: [ViewActionIntentError.unreadableStore],
+                                reportErrors: [URLError(.notConnectedToInternet), URLError(.notConnectedToInternet)])
+        let sender = ViewActionSender(transport: mac, intents: try await store(TestFiles.directory()))
+        await #expect(throws: ViewActionIntentError.unreadableStore) { try await sender.prepare(answer()) }
+        await sender.drainFailureReports()
+        let prepared = try await sender.prepare(answer())
+        await #expect(throws: refused) { try await sender.deliver(prepared) }
+        await sender.drainFailureReports()
+        #expect(await mac.reports.isEmpty, "the Mac was out of reach")
+
+        await sender.retryNow()
+        await sender.drainFailureReports()
+
+        let reports = await mac.reports
+        #expect(reports.map(\.stage) == [.prepare, .send])
+        #expect(reports.map(\.client) == [.ios, .ios])
+        #expect(reports.map(\.cause) == ["AlondraFeed.ViewActionIntentError", "AlondraTransport.APIError"])
+        await settle(sender)
+    }
+
+    @Test func onlyTheLatestFailuresWaitAndAMacThatTakesNoneEndsThem() async throws {
+        let unreadable = Array(repeating: ViewActionIntentError.unreadableStore, count: 25)
+        let away = UnreliableMac(journalErrors: unreadable, reportErrors: Array(repeating: URLError(.notConnectedToInternet), count: 25))
+        let sender = ViewActionSender(transport: away, intents: try await store(TestFiles.directory()))
+        for _ in unreadable {
+            _ = try? await sender.prepare(answer())
+            await sender.drainFailureReports()
+        }
+        await sender.retryNow()
+        await sender.drainFailureReports()
+        #expect(await away.reports.count == 20)
+        await settle(sender)
+
+        let older = UnreliableMac(journalErrors: [ViewActionIntentError.unreadableStore], reportErrors: [APIError.unexpected(status: 404)])
+        let second = ViewActionSender(transport: older, intents: try await store(TestFiles.directory()))
+        _ = try? await second.prepare(answer())
+        await second.drainFailureReports()
+        await second.retryNow()
+        await second.drainFailureReports()
+        #expect(await older.reports.isEmpty)
+        await settle(second)
+    }
+
+    // spec: app-resend/delivery/the-text-of-an-answer-to-a-card-that-is-no-longer-open-is-not-lost [unit]
+    @Test(arguments: [true, false])
+    func onlyAnAnswerNoScreenFollowsGivesItsTextBackHere(followed: Bool) async throws {
+        let directory = try TestFiles.directory()
+        let gone = #"{"protocol":1,"outcome":"no_longer_available","replaced_by":"question-2"}"#
+        let mac = UnreliableMac(reply: gone)
+        let sender = ViewActionSender(transport: mac, intents: try await store(directory))
+        let prepared = try await sender.prepare(answer())
+        if followed {
+            _ = try await sender.deliver(prepared)
+        } else {
+            await sender.resumeDeliveries(dataEpoch: "epoch")
+            await woken(sender) { await sender.drainDeliveries() }
+        }
+        let marker = ReturnedAnswer(request: answer("20000000-0000-4000-8000-000000000001"), ending: .undelivered(URLError(.cancelled)))
+        sender.returned.add(marker)
+        var back = sender.returned.stream().makeAsyncIterator()
+        let first = try #require(await back.next())
+        if followed {
+            #expect(first == marker, "the screen that sent it heard it")
+        } else {
+            #expect(first.request.input.text == "Ship it")
+            guard case .replied(let reply) = first.ending else { Issue.record("the Mac answered"); return }
+            #expect(reply.replacedBy == "question-2")
+        }
+        await settle(sender)
     }
 }

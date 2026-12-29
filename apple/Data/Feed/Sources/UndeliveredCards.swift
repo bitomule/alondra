@@ -1,4 +1,6 @@
+// implements: app-resend
 import AlondraContract
+import Foundation
 import Synchronization
 
 /// The cards whose answer this device holds and the Mac has not confirmed yet, so a queue drawn
@@ -41,8 +43,18 @@ public final class UndeliveredCards: Sendable {
 
 public extension ActionRequest {
     /// The card an answer takes out of the queue: the subject of its action, `verb:subject@revision`.
-    var answeredCard: String? {
-        guard resolvesItsCard, let colon = actionId.firstIndex(of: ":"),
+    var answeredCard: String? { resolvesItsCard ? subject : nil }
+
+    /// The card a text was written on: the one it answers, or the one it replies to.
+    var writtenCard: String? { resolvesItsCard || actionId.hasPrefix("reply:") ? subject : nil }
+
+    /// What the person wrote with it, when it holds words.
+    var writtenText: String? {
+        input.text.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+    }
+
+    private var subject: String? {
+        guard let colon = actionId.firstIndex(of: ":"),
               let at = actionId[colon...].firstIndex(of: "@") else { return nil }
         let subject = actionId[actionId.index(after: colon)..<at]
         return subject.isEmpty ? nil : String(subject)

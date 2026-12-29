@@ -378,6 +378,8 @@ struct Context<'a> {
     /// The repository of each pull request opened in another repository than the scenario's.
     pr_repositories: BTreeMap<u64, String>,
     commands: u64,
+    /// The cards the user has open, each with the view that showed it and its reply.
+    opened: BTreeMap<String, (Value, Value)>,
     spent: Duration,
     budget: Duration,
     outcome: Outcome,
@@ -509,6 +511,7 @@ async fn execute(
         unrecorded: BTreeMap::new(),
         pr_repositories: BTreeMap::new(),
         commands: 0,
+        opened: BTreeMap::new(),
         spent: Duration::ZERO,
         budget,
         outcome: Outcome { checkpoints: Vec::new(), timings: Timings::default() },
@@ -927,7 +930,9 @@ impl Context<'_> {
                     return Err(Self::failed(index, format!("the refusal says {unwanted:?}: {said}")));
                 }
             }
-            Step::Ask { task, id, title, body } => {
+            Step::Ask { task, id, title, body, replaces } => {
+                let mut card = CardSpec::derived(CardKind::Provide, title);
+                card.replaces = replaces.as_deref().map(Into::into);
                 self.node_command(index, task, "/questions", None, Command::AskQuestion {
                     attachments: Vec::new(),
                     interaction_id: id.clone().into(),
@@ -936,7 +941,7 @@ impl Context<'_> {
                     body: body.clone(),
                     blocking: true,
                     options: Vec::new(),
-                    card: CardSpec::derived(CardKind::Provide, title),
+                    card,
                 }).await?;
             }
             Step::StackReady { task, presentation, pr } => {
@@ -1063,13 +1068,26 @@ impl Context<'_> {
                 self.refusable(index, orchestrator(), refused.as_deref(), Command::SettleStall { case_id, task_id, outcome })?;
                 self.settle().await?;
             }
-            Step::Reply { card, text } => {
+            Step::OpenCard { card } => {
+                let opened = self.replying(card).await?;
+                self.opened.insert(card.clone(), opened);
+            }
+            Step::Reply { card, text, replaced_by } => {
                 let (client, lang) = ("ios", "en");
-                let view = self.view("home", client, lang).await?;
-                let Some(action) = find_reply(&view, card) else {
-                    return Err(ScenarioError::ActionMissing { presentation: card.to_owned(), action: "reply".into(), view: checkpoint::render(&view) });
+                let (view, action) = match self.opened.remove(card) {
+                    Some(opened) => opened,
+                    None => self.replying(card).await?,
                 };
-                self.send_action(index, &view, &action, "reply", typed_input(Some(text)), client, lang).await?;
+                match replaced_by {
+                    None => self.send_action(index, &view, &action, "reply", typed_input(Some(text)), client, lang).await.map(drop)?,
+                    Some(newer) => {
+                        let (_, response) = self.post_action(index, &view, &action, typed_input(Some(text)), client, lang).await?;
+                        let answer = response.json();
+                        if answer["outcome"] != "no_longer_available" || answer["replaced_by"] != newer.as_str() {
+                            return Err(ScenarioError::ActionRefused { action: format!("reply to {card}, replaced by {newer}"), code: response.status, body: response.body });
+                        }
+                    }
+                }
                 self.settle().await?;
             }
             Step::Node { task, account, model, stages, in_worktree } => self.start_claude_node(index, task, account, model.as_deref(), *stages, *in_worktree).await?,
@@ -2356,8 +2374,25 @@ impl Context<'_> {
         self.send_action(index, &view, &action, option, typed_input(typed), client, lang).await.map(drop)
     }
 
+    /// The home as the user reads it now, and the reply it offers on `card`.
+    async fn replying(&self, card: &str) -> Result<(Value, Value), ScenarioError> {
+        let view = self.view("home", "ios", "en").await?;
+        match find_reply(&view, card) {
+            Some(action) => Ok((view, action)),
+            None => Err(ScenarioError::ActionMissing { presentation: card.to_owned(), action: "reply".into(), view: checkpoint::render(&view) }),
+        }
+    }
+
     /// Sends the action as the app does and answers the id of the command that carried it.
     async fn send_action(&mut self, index: usize, view: &Value, action: &Value, verb: &str, input: Value, client: &str, lang: &str) -> Result<String, ScenarioError> {
+        let (command_id, response) = self.post_action(index, view, action, input, client, lang).await?;
+        if response.status >= 300 || response.json()["outcome"] != "applied" {
+            return Err(ScenarioError::ActionRefused { action: verb.to_owned(), code: response.status, body: response.body });
+        }
+        Ok(command_id)
+    }
+
+    async fn post_action(&mut self, index: usize, view: &Value, action: &Value, input: Value, client: &str, lang: &str) -> Result<(String, crate::http::Response), ScenarioError> {
         self.commands += 1;
         let command_id = format!("00000000-0000-4000-8000-{:012x}", self.commands);
         let body = json!({
@@ -2370,10 +2405,7 @@ impl Context<'_> {
             "input": input,
         });
         let response = self.phone.post("/actions", &body).await.map_err(|e| Self::failed(index, e))?;
-        if response.status >= 300 || response.json()["outcome"] != "applied" {
-            return Err(ScenarioError::ActionRefused { action: verb.to_owned(), code: response.status, body: response.body });
-        }
-        Ok(command_id)
+        Ok((command_id, response))
     }
 
     async fn checkpoint(&mut self, _index: usize, checkpoint: &Checkpoint) -> Result<(), ScenarioError> {
