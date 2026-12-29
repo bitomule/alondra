@@ -13,6 +13,7 @@ mod branch_update_tests;
 mod kept_components_tests;
 mod probata_delivery_tests;
 mod spec_proposals_tests;
+mod task_specs_screen_tests;
 mod validation_verdicts_tests;
 
 const BY_PROBATA: &str = "format = 2\n\n[specs]\nenabled = true\nengine = 'probata'\nignore = ['Cargo.lock']\n";
@@ -258,7 +259,7 @@ fn merged_with_the_method(repo: &Repo, s: &mut DomainState) {
 fn methods_read(repo: &Repo, s: &mut DomainState) -> String {
     *repo.proposal.lock().unwrap() = Some(|commit, changes| {
         let read = Overlay { base: commit, changes, images: &NoImages }.read(PROBATA).unwrap();
-        vec![ProbataProblem { path: PROBATA.into(), line: 1, message: String::from_utf8(read).unwrap() }]
+        vec![ProbataProblem { path: PROBATA.into(), line: 1, code: "P113".into(), message: String::from_utf8(read).unwrap() }]
     });
     let changes = SpecFiles::from([(BILLING.to_owned(), Some(REFUNDS.into()))]);
     let read = spec_checks::read_with(repo, &NoImages, s, &TASK.into(), &changes).unwrap().problems.remove(0).message;

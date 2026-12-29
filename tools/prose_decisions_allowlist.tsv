@@ -299,9 +299,25 @@ crates/views/src/permission_card.rs	let title = full.strip_prefix("⚠️ destru
 crates/daemon-server/src/edit_notices.rs	headers.get("authorization").and_then(|value| value.to_str().ok()).and_then(|value| value.strip_prefix("Bearer "))	security-parse	reads the token of the Bearer scheme of the Authorization header
 agent-host/antigravity-session.ts	catch (error) { process.stderr.write(`edit notice: session ${this.config.sessionId}: the hook was not written: ${error instanceof Error ? error.message : String(error)}\n`); }	log	the error goes to the log line of the hook that was not written; nothing is decided from it
 agent-host/edit-notice.ts	const reason = error instanceof Error ? error.message : String(error);	log	the error is the reason of the log line; nothing is decided from it
+crates/cli-tui/src/tui/spec_editor.rs	c.to_lowercase().next().unwrap_or(c)	user-search	case folding of what the user types in the search of the editor
+crates/cli-tui/src/tui/spec_editor.rs	let query = self.picker.as_ref().map(|picker| picker.query.to_lowercase()).unwrap_or_default();	user-search	what the user types to find a spec file
+crates/cli-tui/src/tui/spec_editor.rs	.filter(|(_, file)| file.path.to_lowercase().contains(&query))	user-search	what the user types to find a spec file
+crates/cli-tui/src/tui/spec_editor.rs	let typed: String = file.before_cursor().chars().skip(list.start).collect::<String>().to_lowercase();	user-search	what the user types to narrow the completions
+crates/cli-tui/src/tui/spec_editor.rs	list.items.iter().filter(|(label, _)| label.to_lowercase().contains(&typed)).collect()	user-search	what the user types to narrow the completions
+crates/daemon-server/src/spec_commands.rs	if handle(&format!("component:{id}")) == target {	own-grammar	compares the handle Alondra built for a node of the map
+crates/daemon-server/src/spec_commands.rs	if handle(&format!("{kind}:{id}/{}", rule.id)) == target {	own-grammar	compares the handle Alondra built for a node of the map
+crates/daemon-server/src/spec_commands.rs	if let Some(decision) = component.decisions.iter().find(|decision| handle(&format!("decision:{id}/{}", decision.id)) == target) {	own-grammar	compares the handle Alondra built for a node of the map
+crates/daemon-server/src/spec_commands.rs	let toml = self.texts.iter().any(|(path, text)| path.ends_with(".md") && text.starts_with("+++"));	format	TOML front matter of a decision file, as Probata documents it
+crates/daemon-server/src/views/actions.rs	match option.and_then(|option| option.strip_prefix(DISCARD)) {	own-grammar	option ids of a button Alondra builds
 crates/cli-tui/src/tui/md/marks.rs	if text.ends_with([']', ')', '}']) {	format	finds the box before a ::: in the Mermaid source the terminal draws
 crates/cli-tui/src/tui/md/marks.rs	if text.starts_with(symbol) {	format	a Mermaid label that already carries its mark symbol gets no second one
 crates/cli-tui/src/tui/md/mermaid.rs	let (says, to) = match rest.strip_prefix('|').and_then(|rest| rest.split_once("| ")) {	format	the label Mermaid writes between bars on an arrow of the diagram the terminal draws
 crates/cli-tui/src/tui/md/mermaid.rs	None => match rest.trim().split_once(" : ") {	format	the label Mermaid writes after a colon on an arrow of a state diagram the terminal draws
 crates/system/src/shared_files.rs	settings.insert(name.to_ascii_lowercase(), value.to_ascii_lowercase());	format	git config --list -z: names and booleans of git settings compare without case
 crates/system/src/shared_files.rs	let checked: Vec<&Vec<u8>> = plain.iter().filter(|path| every_text || text.contains(*path)).collect();	format	a file path looked up in the set of paths git check-attr -z marks as text
+crates/daemon-server/src/spec_commands.rs	Some(key.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase())	format	key of a spec's description line, which Probata reads in any case
+crates/view-model/src/probata_words.rs	if let Some(title) = detail.strip_prefix("decision: ") {	display	puts a sentence of Probata in Spanish to show it: nothing else depends on it
+crates/view-model/src/probata_words.rs	if let Some((kind, boundary)) = detail.split_once(" of boundary ") {	display	puts a sentence of Probata in Spanish to show it: nothing else depends on it
+crates/view-model/src/probata_words.rs	let (kind, named) = head.strip_prefix("**")?.split_once("** ")?;	display	puts a sentence of Probata in Spanish to show it: nothing else depends on it
+crates/view-model/src/probata_words.rs	if let Some(path) = detail.strip_prefix("Runner: ") {	display	puts a sentence of Probata in Spanish to show it: nothing else depends on it
+crates/view-model/src/probata_words.rs	let mut rest = text.strip_prefix(parts.next()?)?;	display	puts a sentence of Probata in Spanish to show it: nothing else depends on it

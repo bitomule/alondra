@@ -55,7 +55,7 @@ pub(super) fn rest_nodes(rest: &[RestComponent], listed: &BTreeSet<String>, lang
         return vec![];
     }
     let unchanged = || Some(MapMark::of(SheetChange::Unchanged, t!(lang, "unchanged", "sin cambios")));
-    let node = |id: String, parent: Option<String>, kind, title: String, mark, note| MapNode { id, parent, kind, title, mark, note, state: None, open: false, blocks: vec![], actions: vec![], diff: None };
+    let node = |id: String, parent: Option<String>, kind, title: String, mark, note| MapNode { id, parent, kind, title, mark, note, state: None, open: false, blocks: vec![], actions: vec![], diff: None, shortened: None };
     let mut nodes = vec![node("rest".into(), None, MapKind::Group, t!(lang, "Rest of the project", "Resto del proyecto").into(), None, None)];
     for component in rest {
         let key = format!("component:{}", component.id);
@@ -290,6 +290,7 @@ pub(super) fn level_options(current: Option<SpecLevel>, lang: Lang) -> Vec<Actio
         input: super::Input::None,
         key: None,
         link: None,
+        then: None,
     }).collect()
 }
 
@@ -370,7 +371,7 @@ impl Builder<'_, '_> {
     }
 
     fn node(&self, id: impl Into<String>, parent: Option<&str>, kind: MapKind, title: impl Into<String>) -> MapNode {
-        MapNode { id: id.into(), parent: parent.map(str::to_owned), kind, title: title.into(), mark: None, note: None, state: None, open: false, blocks: vec![], actions: vec![], diff: None }
+        MapNode { id: id.into(), parent: parent.map(str::to_owned), kind, title: title.into(), mark: None, note: None, state: None, open: false, blocks: vec![], actions: vec![], diff: None, shortened: None }
     }
 
     fn run(&mut self) -> SpecMap {
@@ -744,6 +745,7 @@ impl Builder<'_, '_> {
         action.presentation = Presentation::Menu;
         action.options = choices.into_iter().enumerate().map(|(n, (label, link))| ActionOption {
             id: format!("choice-{n}"), label, description: None, style: Style::Plain, input: super::Input::None, key: None, link: Some(link),
+            then: None,
         }).collect();
         vec![action]
     }
