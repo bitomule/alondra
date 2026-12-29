@@ -2,13 +2,19 @@ import SwiftUI
 
 public struct MarkdownSegmentView: View {
     public let segment: MarkdownSegment
+    /// The space the stack that holds it leaves between two segments.
+    public let spacing: CGFloat
 
-    public init(segment: MarkdownSegment) { self.segment = segment }
+    public init(segment: MarkdownSegment, spacing: CGFloat = 6) {
+        self.segment = segment
+        self.spacing = spacing
+    }
 
     public var body: some View {
         switch segment {
         case .block(let block):
             MarkdownBlockView(block: block)
+                .joinedToNextPiece(block, spacing: spacing)
         case .table(let rows):
             TableBlock(rows: rows)
         }
@@ -16,6 +22,8 @@ public struct MarkdownSegmentView: View {
 }
 
 public struct MarkdownBlockView: View {
+    static let lineSpacing: CGFloat = 3
+
     public let block: MarkdownBlock
 
     public init(block: MarkdownBlock) { self.block = block }
@@ -37,7 +45,7 @@ public struct MarkdownBlockView: View {
         case .paragraph:
             Text(block.content)
                 .font(.body)
-                .lineSpacing(3)
+                .lineSpacing(Self.lineSpacing)
         case .listItem(.bullet):
             listRow {
                 Circle().fill(Palette.dawn).frame(width: 6, height: 6).padding(.top, 8)
@@ -64,10 +72,7 @@ public struct MarkdownBlockView: View {
         case .code(let language) where MermaidBlockView.handles(language: language):
             MermaidBlockView(source: block.plainText)
         case .code(let language):
-            CodeBlock(source: block.plainText, language: language) {
-                HighlightedCode(code: block.plainText, language: language)
-                    .font(.mono(.callout))
-            }
+            CodeBlock(source: block.plainText, language: language)
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Palette.night.opacity(0.7), in: .rect(cornerRadius: 12))
@@ -92,11 +97,21 @@ public struct MarkdownBlockView: View {
     private func listRow<Marker: View>(@ViewBuilder marker: () -> Marker) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             marker()
+                .opacity(block.piece == 0 ? 1 : 0)
+                .accessibilityHidden(block.piece > 0)
                 .frame(minWidth: 18, alignment: .leading)
             Text(block.content)
                 .font(.body)
-                .lineSpacing(3)
+                .lineSpacing(Self.lineSpacing)
         }
+    }
+}
+
+extension View {
+    // implements: card-reading/huge-content/a-paragraph-of-300-kb-is-drawn-whole-and-stays-one-passage
+    /// Leaves between a piece of a huge text and the next one only the space between two lines.
+    public func joinedToNextPiece(_ block: MarkdownBlock, spacing: CGFloat) -> some View {
+        padding(.bottom, block.continues ? MarkdownBlockView.lineSpacing - spacing : 0)
     }
 }
 
@@ -119,9 +134,15 @@ public struct TableBlock<Cell: View, Below: View, Card: View>: View {
     }
 
     public var body: some View {
-        ViewThatFits(in: .horizontal) {
-            grid
-            cards
+        Group {
+            if rows.isLongTable {
+                LongTable(rows: rows, cell: cell, below: below) { block, row in card(block, TableRowCardView(card: TableRowCard(row))) }
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    grid
+                    cards
+                }
+            }
         }
         .padding(.leading, CGFloat(rows.first?.depth ?? 0) * 18)
     }
@@ -164,6 +185,10 @@ extension TableBlock where Cell == TableCell, Below == EmptyView, Card == TableR
 }
 
 public struct TableCell: View {
+    private static let widestText: CGFloat = 260
+    private static let sideMargin: CGFloat = 8
+    static let widest = widestText + 2 * sideMargin
+
     public let text: AttributedString
     public let alignment: MarkdownBlock.ColumnAlignment
     public let isHeader: Bool
@@ -178,8 +203,8 @@ public struct TableCell: View {
         Text(text)
             .font(isHeader ? .subheadline.weight(.semibold) : .subheadline)
             .multilineTextAlignment(textAlignment)
-            .frame(maxWidth: 260, alignment: Alignment(horizontal: horizontalAlignment, vertical: .top))
-            .padding(.horizontal, 8)
+            .frame(maxWidth: Self.widestText, alignment: Alignment(horizontal: horizontalAlignment, vertical: .top))
+            .padding(.horizontal, Self.sideMargin)
             .padding(.vertical, 4)
             .gridColumnAlignment(horizontalAlignment)
     }
@@ -192,7 +217,7 @@ public struct TableCell: View {
         }
     }
 
-    private var horizontalAlignment: HorizontalAlignment {
+    var horizontalAlignment: HorizontalAlignment {
         switch alignment {
         case .leading: .leading
         case .center: .center

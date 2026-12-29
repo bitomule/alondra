@@ -2,11 +2,6 @@
 import AlondraMermaid
 import Foundation
 import SwiftUI
-#if canImport(UIKit)
-import UIKit
-#elseif canImport(AppKit)
-import AppKit
-#endif
 
 /// A ` ```mermaid ` block drawn as a diagram. Until it is laid out, and whenever it cannot be drawn,
 /// it shows the code block it has always been, the latter with a notice saying why.
@@ -103,24 +98,14 @@ public struct MermaidBlockView: View {
     private func code(header: AnyView) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             header
-            CodeBlock(source: source, language: "mermaid") {
-                HighlightedCode(code: source, language: "mermaid")
-                    .font(.mono(.callout))
-            }
+            CodeBlock(source: source, language: "mermaid")
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.night.opacity(0.7), in: .rect(cornerRadius: 12))
     }
 
-    private func copy() {
-        #if canImport(UIKit)
-        UIPasteboard.general.string = source
-        #elseif canImport(AppKit)
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(source, forType: .string)
-        #endif
-    }
+    private func copy() { Clipboard.copy(source) }
 }
 
 private struct NoticeLine: View {
