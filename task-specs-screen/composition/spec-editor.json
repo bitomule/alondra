@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "fde58ab464b3cc4bc39271384e23268b",
+      "fingerprint": "2ca841f12a45eaa2d6675f3867466c4e",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -53,6 +53,11 @@
         },
         {
           "role": "child",
+          "id": "task-specs-screen/spec-editor/every-sentence-of-probata",
+          "digest": "eaa8d2eb477ec313c4f6136677e89813738f77fc970136ef56c6e1e08726e4f6"
+        },
+        {
+          "role": "child",
           "id": "task-specs-screen/spec-editor/explanation",
           "digest": "3188f611e15607e46a60e5af2142193fe8e5edde148a81306fb9cff253c34234"
         },
@@ -99,12 +104,17 @@
         {
           "role": "child",
           "id": "task-specs-screen/spec-editor/reads-well",
-          "digest": "3e1e26dfdc4205a5a7e7d01749fda8a2ef6b7c1dd947a3e99f4ce72ab475bba7"
+          "digest": "ec637dfc1fdf2bac2b54458fec4e9505086a45a3af6ac2c7b987b29ff54f8135"
         },
         {
           "role": "child",
           "id": "task-specs-screen/spec-editor/save-that-does-not-arrive",
           "digest": "c6e106bf3c6817fe20571781a79f02c0dbbc55b53d6d3d668e7ce202d30ec7cb"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/spec-editor/sentence-without-spanish",
+          "digest": "5a2a202ad696cc644d8d419fadfed641c3938a081e8b628a9ed4b46657902e22"
         },
         {
           "role": "child",
@@ -119,7 +129,7 @@
         {
           "role": "child",
           "id": "task-specs-screen/spec-editor/words-of-probata",
-          "digest": "fd689500692dca9db1aa1aac66a989599760e2269e229f80e9bd8e3cd7359eb5"
+          "digest": "2d3cbf4caaeb077d22cd5c02630f9d1790cbf410a387cc32b2a1bcb4b89b895f"
         },
         {
           "role": "child",
@@ -132,6 +142,11 @@
           "digest": "5345cad82e380b41c469ade95fba2bf7ae8e9b5d3c2e8d32f0213a0b4c934bad"
         }
       ]
+    },
+    {
+      "fingerprint": "fde58ab464b3cc4bc39271384e23268b",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "9ac0537dae3e745a074414680d8ef0d2",
