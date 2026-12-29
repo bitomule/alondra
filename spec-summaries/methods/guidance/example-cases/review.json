@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "5bfb565cc7127f1b6c80b0df17721a88",
+      "fingerprint": "50afcaa289c6a7f1fba58b3ddfa9df44",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -59,7 +59,7 @@
         {
           "role": "code",
           "id": "crates/provider-codex/model/fake_codex_native.rs",
-          "digest": "621305681d6dd3a7c201e4917206e403"
+          "digest": "45698aab5f2ecab2d3e7d713e3c8de42"
         },
         {
           "role": "code",
@@ -267,6 +267,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "5bfb565cc7127f1b6c80b0df17721a88",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "1813bab31c34bae85d53a2fcb7d2c85a",
