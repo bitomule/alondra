@@ -1,3 +1,4 @@
+# implements: task-flow
 # implements: spec-summaries
 name = "an implementer whose suite holds no pass on its commit cannot ask for validation, and once it passes the round opens and the validator still runs it"
 max_virtual = "3h"
@@ -54,7 +55,7 @@ max = "5m"
 
 [[step]]
 do = "press"
-presentation = "decision-t1-1-6"
+presentation = "decision-t1-1-10"
 action = "accept"
 screen = "home"
 

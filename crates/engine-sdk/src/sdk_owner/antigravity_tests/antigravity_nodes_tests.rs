@@ -1,246 +1,196 @@
+// implements: fake-hosts/real-hosts/no-case-of-the-removed-tests-is-lost
 use super::*;
 
 // spec: antigravity-nodes/nodes/turn-through-host-and-agy
 #[test]
-fn an_antigravity_node_runs_its_turn_through_the_real_host_and_agy() {
-    let slice = Slice::new();
-    let record = configured(&slice, &default_account(), Access::Google, serde_json::json!([]));
-    let mut driver = launch(&slice, &default_account());
+fn a_node_on_the_default_google_account_runs_its_turn_through_the_host() {
+    let slice = Slice::new(&default_account(), Access::Google);
+    let mut driver = slice.launch(&default_account());
     slice.settle(&mut driver);
     let state = slice.domain.state().unwrap();
     assert_eq!(state.tasks[&TaskId::from(TASK)].provider, Provider::Antigravity);
     assert_eq!(driver.worker.binding().driver(), "antigravity-acp");
-    assert!(received(&record, "authenticate").is_empty(), "a Google account uses the sign-in agy keeps");
-    let opened = received(&record, "session/new");
-    assert_eq!(opened.len(), 1);
-    assert_eq!(opened[0]["params"]["mcpServers"][0]["name"], "alondra", "the node reaches Alondra through its MCP server");
-    assert!(opened[0]["params"]["_meta"]["antigravity"]["systemPrompt"]["append"].as_str().is_some_and(|text| text.contains(NODE_GUIDE)), "the node's instructions go in the session");
-    let prompts = received(&record, "session/prompt");
-    assert_eq!(prompts[0]["params"]["prompt"][0]["text"], "Write the release notes through Antigravity");
-    assert!(received(&record, "session/set_config_option").iter().any(|request| request["params"]["configId"] == "thought_level" && request["params"]["value"] == "high"), "the task's effort is the session's thinking level");
-    let started = &recorded(&record, "starts.jsonl")[0];
-    assert_eq!(started["values"]["AGY_CLI_DISABLE_AUTO_UPDATE"], "1");
-    assert!(started["values"].get("GEMINI_HOME").is_none(), "the default account is agy's own");
-    assert_eq!(started["argv"], serde_json::json!(["acp", "--sandbox"]));
-    let public: Vec<String> = slice.observer().prepare("SELECT content FROM task_context_items WHERE task_id=?1 AND source='assistant'").unwrap()
-        .query_map([TASK], |row| row.get(0)).unwrap().map(Result::unwrap).collect();
-    assert!(public.iter().any(|text| text.contains("Hello from Antigravity")), "what agy answered is the node's answer: {public:?}");
+    let started = &slice.model.starts()[0];
+    assert_eq!(started["account"], default_account().as_str());
+    assert_eq!(started["access"], "google");
+    assert!(started["gemini_home"].is_null(), "the default account is agy's own");
+    let opened = &slice.model.sessions()[0];
+    assert!(opened["instructions"].as_str().is_some_and(|text| text.contains(NODE_GUIDE.trim())), "the node's instructions open the session: {opened}");
+    assert_eq!(opened["mcp_servers"][0]["name"], "alondra", "the node reaches Alondra through its MCP server");
+    assert_eq!(opened["thinking_level"], "high", "the task's effort is the session's thinking level");
+    let prompts = slice.model.prompts();
+    assert_eq!(prompts.iter().filter(|prompt| *prompt == INPUT).count(), 1, "the input is offered once: {prompts:?}");
+    let answers = slice.answers_in_context();
+    assert!(answers.iter().any(|said| said.contains(ANSWER)), "what the host answered is the node's answer in the task's context: {answers:?}");
     driver.stop().unwrap();
-    assert_assumed(&record, "an_antigravity_node_runs_its_turn_through_the_real_host_and_agy");
+}
+
+/// An API key reaches the host only as the path of its account's key file: nothing the daemon
+/// sends holds it, and no file but that one under Alondra's home.
+// spec: antigravity-nodes/nodes/key-reaches-only-its-agy
+#[test]
+fn an_api_key_accounts_key_reaches_the_host_only_through_its_key_file() {
+    let slice = Slice::new(&studio(), Access::ApiKey);
+    let mut driver = slice.launch(&studio());
+    slice.settle(&mut driver);
+    driver.stop().unwrap();
+    let folder = slice.account_folder(&studio());
+    let started = &slice.model.starts()[0];
+    assert_eq!(started["account"], "studio");
+    assert_eq!(started["access"], "api_key");
+    assert_eq!(started["gemini_home"], folder.display().to_string());
+    assert_eq!(started["gemini_key_sha256"], key_digest(KEY), "the host read the key of the account's file");
+    let sent: Vec<Vec<u8>> = slice.model.received();
+    assert!(!sent.is_empty());
+    assert!(sent.iter().all(|bytes| !bytes.windows(KEY.len()).any(|window| window == KEY.as_bytes())), "nothing the daemon sent the host holds the key");
+    assert_eq!(Slice::files_holding(&slice.home, &slice.key_file(&studio()), KEY), Vec::<PathBuf>::new(), "the key is in no journal, lock, log or state of Alondra's");
 }
 
 // spec: antigravity-nodes/nodes/interrupt-cancels-the-prompt
 #[test]
-fn an_interrupt_cancels_the_prompt_and_ends_the_turn() {
-    // assumption: agy ends a prompt with the stop reason `cancelled` once it receives `session/cancel`.
-    // assumption: agy reports its usage with `usage_update` before it answers a prompt that does not end with `end_turn`.
-    let slice = Slice::new();
-    let record = configured(&slice, &default_account(), Access::Google, hold());
-    let mut driver = launch(&slice, &default_account());
-    slice.until_working(&mut driver);
+fn interrupting_a_node_cancels_its_prompt_and_ends_its_turn() {
+    let (slice, mut driver) = working(&default_account(), Access::Google);
     slice.run(&user(), "interrupt", Command::InterruptTurn { agent_id: driver.agent().clone() });
     driver.step(&|| false).unwrap();
     slice.settle(&mut driver);
-    assert_eq!(received(&record, "session/cancel").len(), 1, "agy is asked to cancel the prompt it runs");
-    assert_ne!(Slice::lifecycle(&*slice.domain).activity(), ActivityView::Working, "the cancelled prompt ended the turn");
+    assert_eq!(slice.model.interrupts(), 1, "the host is asked once to interrupt the prompt it runs");
+    assert_ne!(lifecycle(&*slice.domain).activity(), ActivityView::Working, "the cancelled prompt ended the turn");
     driver.stop().unwrap();
-    assert_assumed(&record, "an_interrupt_cancels_the_prompt_and_ends_the_turn");
 }
 
 // spec: antigravity-nodes/nodes/force-stop-ends-host-and-agy
 #[test]
-fn stopping_a_node_ends_its_host_and_agy() {
-    let slice = Slice::new();
-    let record = configured(&slice, &default_account(), Access::Google, hold());
-    let mut driver = launch(&slice, &default_account());
-    slice.until_working(&mut driver);
-    let group = driver.worker.host_group().unwrap();
-    let processes = alondra_process_group::members(group).unwrap();
-    assert!(processes.len() >= 2, "the host and its agy run in one group");
+fn stopping_a_node_ends_its_host() {
+    let (slice, mut driver) = working(&default_account(), Access::Google);
+    let host = host_process(&driver);
+    let state_dir = slice.model.hosts_of(TASK)[0].bootstrap.state_dir.clone();
     driver.stop().unwrap();
-    assert!(processes.iter().all(|process| !alondra_process_group::alive(process).unwrap()), "nothing of the node runs after it stopped");
-    assert_assumed(&record, "stopping_a_node_ends_its_host_and_agy");
+    assert!(!slice.hosts.stops(&state_dir).is_empty(), "the host was told to stop");
+    assert!(!slice.model.runs(host), "the host ended");
+    assert_eq!(slice.hosts.live(), Vec::<PathBuf>::new(), "the node holds no host afterwards");
 }
 
 // spec: antigravity-nodes/nodes/restarted-daemon-adopts-the-host
 #[test]
-fn a_new_daemon_adopts_the_running_host_without_a_second_agy_or_prompt() {
-    // assumption: agy ends a prompt with the stop reason `cancelled` once it receives `session/cancel`.
-    // assumption: agy reports its usage with `usage_update` before it answers a prompt that does not end with `end_turn`.
-    let slice = Slice::new();
-    let record = configured(&slice, &default_account(), Access::Google, hold());
-    let mut driver = launch(&slice, &default_account());
-    slice.until_working(&mut driver);
-    let group = driver.worker.host_group().unwrap();
+fn a_restarted_daemon_takes_over_the_running_host() {
+    let (slice, driver) = working(&default_account(), Access::Google);
+    let host = host_process(&driver);
     drop(driver);
     let restarted = slice.restart();
-    let mut adopted = adopt(restarted.clone(), &slice.backend, TASK.into(), Some(&slice.plugin)).unwrap();
-    assert_eq!(adopted.worker.stopper().and_then(|stopper| stopper.process_group()), Some(group), "the same host goes on");
-    let state = restarted.state().unwrap();
-    restarted.execute_fixture(&user(), envelope(&state, "interrupt-adopted", Command::InterruptTurn { agent_id: adopted.agent().clone() })).unwrap();
+    let mut adopted = crate::sdk_owner::adopt(restarted.clone(), &slice.backend, TASK.into(), Some(&slice.plugin)).unwrap();
+    assert_eq!(adopted.worker.host_group(), Some(i32::try_from(host).unwrap()), "the new daemon drives the same host");
+    Slice::run_on(&restarted, &user(), "interrupt-adopted", Command::InterruptTurn { agent_id: adopted.agent().clone() });
     adopted.step(&|| false).unwrap();
     slice.settle(&mut adopted);
-    assert_eq!(received(&record, "session/cancel").len(), 1, "the new daemon drives the agy that runs the prompt");
-    assert_ne!(Slice::lifecycle(&*restarted).activity(), ActivityView::Working, "the adopted turn ended on the interrupt");
-    assert_eq!(received(&record, "initialize").len(), 1, "adoption starts no second agy");
-    assert_eq!(received(&record, "session/prompt").len(), 1, "a handed input is never sent again");
+    assert_eq!(slice.model.interrupts(), 1, "the host the new daemon drives runs the prompt");
+    assert_eq!(slice.model.hosts_of(TASK).len(), 1, "no second host started");
+    assert_eq!(slice.model.prompts(), [INPUT], "the turn's input was offered once: no input was sent again");
     adopted.stop().unwrap();
-    assert_assumed(&record, "a_new_daemon_adopts_the_running_host_without_a_second_agy_or_prompt");
 }
 
 // spec: antigravity-nodes/nodes/dead-agy-resumes-the-session
 #[test]
-fn a_turn_whose_agy_died_resumes_the_same_session_in_a_new_host() {
-    let slice = Slice::new();
-    let record = configured(&slice, &default_account(), Access::Google, serde_json::json!([[{"message": "Working on it"}, {"hold": {}}], [{"message": "Back where I was"}, {"end": "end_turn"}]]));
-    let mut driver = launch(&slice, &default_account());
-    until_working(&slice, &mut driver, &record);
-    let agy = recorded(&record, "starts.jsonl")[0]["pid"].as_i64().unwrap() as i32;
-    // SAFETY: the test signals only the fake agy its own node started, by the pid that agy recorded.
-    assert_eq!(unsafe { libc::kill(agy, libc::SIGKILL) }, 0, "{}", std::io::Error::last_os_error());
-    let error = loop {
-        if let Err(error) = driver.observe() { break error; }
-    };
-    assert!(driver.host_to_replace(), "the host that lost its agy is replaced: {error}");
+fn a_node_whose_agy_died_mid_turn_goes_on_with_a_new_host() {
+    let (slice, mut driver) = working(&default_account(), Access::Google);
+    let host = host_process(&driver);
+    slice.model.kill_native(host);
+    assert!(slice.model.runs(host), "the host outlives its agy and reports how it ended");
+    let ended = until_host_ended(&mut driver);
+    assert!(ended.contains("native process exited"), "the daemon reads the host's report of agy's exit: {ended}");
+    slice.model.set_turns(Turns::Answered);
     let mut resumed = driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).unwrap();
-    drive_until(&slice, &mut resumed, &record, |slice, _| crate::sdk_owner::codex_tests::turns_started(&slice.domain) >= 2);
-    assert_eq!(received(&record, "session/resume")[0]["params"]["sessionId"], "fixture-acp-session-1", "the new host resumes the session the first one opened");
-    assert_eq!(received(&record, "session/new").len(), 1, "no second session opens");
+    slice.drive_until(&mut resumed, |slice, _| turns_started(slice) >= 2);
+    let hosts = slice.model.hosts_of(TASK);
+    assert_eq!(hosts.len(), 2);
+    assert_eq!(hosts[1].session, hosts[0].session, "the new host is started for the same node");
+    assert_eq!(hosts[1].bootstrap.state_dir, hosts[0].bootstrap.state_dir, "in the same state folder");
+    let sessions = slice.model.sessions();
+    assert_eq!((sessions[1]["session"].as_str(), sessions[1]["resumed"].as_bool()), (Some(ACP_SESSION), Some(true)), "the session the first host opened is kept there: {sessions:?}");
     resumed.stop().unwrap();
-    assert_assumed(&record, "a_turn_whose_agy_died_resumes_the_same_session_in_a_new_host");
 }
 
-/// An API key reaches only the agy of its account, from its file, through its environment: no
-/// file Alondra writes holds it.
-// spec: antigravity-nodes/nodes/key-reaches-only-its-agy
-#[test]
-fn an_api_key_reaches_only_its_accounts_agy_and_no_file_alondra_writes() {
-    let slice = Slice::new();
-    let studio = AccountId::parse("studio").unwrap();
-    let record = configured(&slice, &studio, Access::ApiKey, serde_json::json!([]));
-    let mut driver = launch(&slice, &studio);
-    drive_until(&slice, &mut driver, &record, |_, driver| driver.pending_permits() == 0 && !driver.waits_for_host());
-    let folder = alondra_core::accounts::provider_folder(&slice._home, &AccountKey::new(Provider::Antigravity, studio.clone())).unwrap();
-    assert_eq!(received(&record, "authenticate")[0]["params"]["methodId"], "gemini-api-key");
-    let started = &recorded(&record, "starts.jsonl")[0];
-    assert_eq!(started["geminiKeySha256"], key_digest(KEY), "agy gets the key of its account's file in its environment");
-    assert!(started["googleKeySha256"].is_null(), "and no Agent Platform key");
-    assert_eq!(started["values"]["GEMINI_HOME"], folder.display().to_string());
-    assert_eq!(started["argv"], serde_json::json!(["acp", "--gemini-dir", folder.display().to_string(), "--sandbox"]));
-    driver.stop().unwrap();
-    let key_file = folder.join(alondra_core::antigravity_account::KEY_FILE);
-    let mut holders = Vec::new();
-    let mut folders = vec![slice._home.to_path_buf()];
-    while let Some(next) = folders.pop() {
-        for entry in std::fs::read_dir(&next).unwrap().filter_map(Result::ok) {
-            let (path, kind) = (entry.path(), entry.file_type().unwrap());
-            if kind.is_dir() { folders.push(path); }
-            else if kind.is_file() && path != key_file && std::fs::read(&path).is_ok_and(|bytes| bytes.windows(KEY.len()).any(|window| window == KEY.as_bytes())) { holders.push(path); }
-        }
-    }
-    assert_eq!(holders, Vec::<PathBuf>::new(), "the key is in no journal, lock, log, state or record of Alondra's");
-    assert_assumed(&record, "an_api_key_reaches_only_its_accounts_agy_and_no_file_alondra_writes");
-}
-
-/// The user removes the key while a node of the account works: its file goes, and the host that
-/// takes the node over after its agy ended starts no agy without a key, nor with the one removed.
+/// The key goes while a node of the account works: the host that replaces the one that ended is
+/// handed the turn's input and refuses it as signed out, as the real host does for an account
+/// without its key file.
 // spec: antigravity-nodes/nodes/removed-key-starts-no-later-agy
 #[test]
-fn a_key_removed_while_a_node_runs_reaches_no_later_agy() {
-    let slice = Slice::new();
-    let studio = AccountId::parse("studio").unwrap();
-    let account = AccountKey::new(Provider::Antigravity, studio.clone());
-    let record = configured(&slice, &studio, Access::ApiKey, hold());
-    let mut driver = launch(&slice, &studio);
-    until_working(&slice, &mut driver, &record);
-    let file = alondra_core::accounts::provider_folder(&slice._home, &account).unwrap().join(alondra_core::antigravity_account::KEY_FILE);
-    alondra_daemon_engine::accounts::set_credential_authorized(&*slice.domain, &slice._home, &user(), &account, None, || Ok(())).unwrap();
-    let agy = recorded(&record, "starts.jsonl")[0]["pid"].as_i64().unwrap() as i32;
-    // SAFETY: the test signals only the fake agy its own node started, by the pid that agy recorded.
-    assert_eq!(unsafe { libc::kill(agy, libc::SIGKILL) }, 0, "{}", std::io::Error::last_os_error());
-    let error = loop {
-        if let Err(error) = driver.observe() { break error; }
-    };
-    assert!(driver.host_to_replace(), "the host that lost its agy is replaced: {error}");
+fn after_a_key_is_removed_no_later_host_of_the_account_runs_a_turn() {
+    let (slice, mut driver) = working(&studio(), Access::ApiKey);
+    let file = slice.key_file(&studio());
+    let account = AccountKey::new(Provider::Antigravity, studio());
+    slice.domain.ports().accounts().set_antigravity_key(&slice.home, &account, None).unwrap();
+    slice.run(&user(), "remove-the-key", Command::RecordAccountCredential { account: account.clone(), set: false });
+    slice.model.kill_native(host_process(&driver));
+    until_host_ended(&mut driver);
     let mut replaced = driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).unwrap();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
-    loop {
+    while slice.model.hosts_of(TASK).get(1).is_none_or(|host| host.alive()) {
         let stepped = if replaced.pending_permits() > 0 { replaced.step(&|| false) } else { replaced.step(&|| true) };
-        if stepped.is_err() || recorded(&record, "starts.jsonl").len() > 1 { break; }
-        assert!(std::time::Instant::now() < deadline, "the new host neither ended nor started agy; agy received {:?}", recorded(&record, "messages.jsonl"));
+        if stepped.is_err() { break; }
+        assert!(std::time::Instant::now() < deadline, "the new host neither refused nor ended: lifecycle {:?}", slice.journal());
     }
     let _ = replaced.stop();
-    let starts = recorded(&record, "starts.jsonl");
-    assert_eq!(starts.len(), 1, "no agy started after the key went: {starts:?}");
-    let journal: Vec<String> = slice.domain.state().unwrap().lifecycle_journal.get(&TaskId::from(TASK)).into_iter().flatten()
-        .map(|entry| serde_json::to_value(entry).unwrap()["kind"].as_str().unwrap_or_default().to_owned()).collect();
-    assert!(journal.iter().any(|kind| kind == "handoff_resent"), "the new host was handed the turn's input: {journal:?}");
-    assert_eq!(received(&record, "session/prompt").len(), 1, "no agy got the turn's input again");
+    assert!(slice.journal().iter().any(|kind| kind == "handoff_resent"), "the new host was handed the turn's input: {:?}", slice.journal());
+    assert_eq!(slice.model.failures().get(1).cloned().flatten().as_deref(), Some("authentication_required"), "the new host refused it as signed out");
+    assert_eq!(slice.model.starts().len(), 1, "no agy started without the key");
+    assert_eq!(slice.model.prompts(), [INPUT], "no host ran the turn again");
     assert!(!file.exists());
-    assert_assumed(&record, "a_key_removed_while_a_node_runs_reaches_no_later_agy");
 }
 
-/// An agy that never starts Alondra's tools ends its first turn as usual: the task stops on its card
-/// and the account takes no more nodes. «Try again» starts another agy in the same session, whose
-/// tools do start: the account takes nodes again.
 // spec: antigravity-nodes/nodes/blocked-tools-hold-the-task-and-the-account
 // spec: antigravity-nodes/nodes/trying-again-gives-the-account-back
 #[test]
 fn an_agy_without_alondras_tools_stops_its_task_until_another_agy_starts_them() {
     // assumption: agy accepts in `session/new` an MCP server its organization does not allow, never starts it and reports no error.
     // assumption: agy starts the MCP servers of its session as the session opens, before its first turn ends.
-    let slice = Slice::new();
-    let record = configured_behaving(&slice, &default_account(), Access::Google, serde_json::json!([]), &[("ALONDRA_FAKE_AGY_MCP", "second_start")]);
-    let mut driver = launch(&slice, &default_account());
-    drive_until(&slice, &mut driver, &record, |slice, _| tools_card(&slice.domain).is_some());
+    let slice = Slice::new(&default_account(), Access::Google);
+    slice.tools_from.store(2, Ordering::SeqCst);
+    let mut driver = slice.launch(&default_account());
+    slice.drive_until(&mut driver, |slice, _| tools_card(&slice.domain).is_some());
     assert_eq!(account_state(&slice.domain, &default_account()), alondra_core::accounts::AccountState::PolicyRefused);
-    assert_eq!(received(&record, "session/prompt").len(), 1, "nothing is tried again by itself");
+    assert_eq!(slice.model.prompts().len(), 1, "nothing is tried again by itself");
     crate::sdk_owner::fixtures::answer(&slice.domain, &tools_card(&slice.domain).unwrap(), alondra_domain_model::TRY_TOOLS_AGAIN);
-    drive_until(&slice, &mut driver, &record, |_, driver| driver.host_to_replace());
+    slice.drive_until(&mut driver, |_, driver| driver.host_to_replace());
     let mut again = driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).unwrap();
-    until_tools_start(&slice, &mut again, &record);
-    drive_until(&slice, &mut again, &record, |slice, _| turn_ended(&slice.domain, 2));
+    slice.drive_until(&mut again, |slice, _| turn_ended(&slice.domain, 2));
     assert_eq!(tools_card(&slice.domain), None);
     assert_eq!(account_state(&slice.domain, &default_account()), alondra_core::accounts::AccountState::SignedIn);
-    assert_eq!(received(&record, "session/resume")[0]["params"]["sessionId"], "fixture-acp-session-1", "the task goes on in the same session");
-    assert_eq!(recorded(&record, "starts.jsonl").len(), 2);
+    let sessions = slice.model.sessions();
+    assert_eq!((sessions[1]["session"].as_str(), sessions[1]["resumed"].as_bool()), (Some(ACP_SESSION), Some(true)), "the task goes on in the same session");
+    assert_eq!(slice.model.starts().len(), 2);
     again.stop().unwrap();
-    assert_assumed(&record, "an_agy_without_alondras_tools_stops_its_task_until_another_agy_starts_them");
 }
 
 // spec: antigravity-nodes/nodes/late-notice-lifts-the-hold
 #[test]
 fn tools_that_start_after_the_turn_ended_send_the_task_on_in_the_same_agy() {
     // assumption: agy accepts in `session/new` an MCP server its organization does not allow, never starts it and reports no error.
-    let slice = Slice::new();
-    let record = configured_behaving(&slice, &default_account(), Access::Google, serde_json::json!([]), &[("ALONDRA_FAKE_AGY_MCP", "never")]);
-    let mut driver = launch(&slice, &default_account());
-    drive_until(&slice, &mut driver, &record, |slice, _| tools_card(&slice.domain).is_some());
-    tools_started(&slice.domain);
+    let slice = Slice::new(&default_account(), Access::Google);
+    slice.tools_from.store(usize::MAX, Ordering::SeqCst);
+    let mut driver = slice.launch(&default_account());
+    slice.drive_until(&mut driver, |slice, _| tools_card(&slice.domain).is_some());
+    slice.tools_started(&slice.domain);
     assert_eq!(tools_card(&slice.domain), None, "the card is withdrawn");
-    drive_until(&slice, &mut driver, &record, |slice, _| turn_ended(&slice.domain, 2));
+    slice.drive_until(&mut driver, |slice, _| turn_ended(&slice.domain, 2));
     assert_eq!(tools_card(&slice.domain), None, "and does not come back");
-    assert_eq!(recorded(&record, "starts.jsonl").len(), 1, "the agy that started them late goes on");
+    assert_eq!(slice.model.starts().len(), 1, "the agy that started them late goes on");
     driver.stop().unwrap();
-    assert_assumed(&record, "tools_that_start_after_the_turn_ended_send_the_task_on_in_the_same_agy");
 }
 
 // spec: antigravity-nodes/nodes/notice-survives-a-restart
 #[test]
 fn a_new_daemon_that_adopts_an_agy_with_its_tools_never_stops_the_task_for_them() {
     // assumption: agy starts the MCP servers of its session as the session opens, before its first turn ends.
-    let slice = Slice::new();
-    let record = configured_behaving(&slice, &default_account(), Access::Google, serde_json::json!([]), &[("ALONDRA_FAKE_AGY_MCP", "starts")]);
-    let mut driver = launch(&slice, &default_account());
-    until_tools_start(&slice, &mut driver, &record);
-    drive_until(&slice, &mut driver, &record, |slice, _| turn_ended(&slice.domain, 1));
+    let slice = Slice::new(&default_account(), Access::Google);
+    let mut driver = slice.launch(&default_account());
+    slice.drive_until(&mut driver, |slice, _| turn_ended(&slice.domain, 1));
     drop(driver);
     let restarted = slice.restart();
-    let mut adopted = adopt(restarted.clone(), &slice.backend, TASK.into(), Some(&slice.plugin)).unwrap();
-    drive_until(&slice, &mut adopted, &record, |_, _| turn_ended(&restarted, 2));
+    let mut adopted = crate::sdk_owner::adopt(restarted.clone(), &slice.backend, TASK.into(), Some(&slice.plugin)).unwrap();
+    slice.tools_from.store(usize::MAX, Ordering::SeqCst);
+    slice.drive_until(&mut adopted, |_, _| turn_ended(&restarted, 2));
     assert_eq!(tools_card(&restarted), None);
     assert_ne!(account_state(&restarted, &default_account()), alondra_core::accounts::AccountState::PolicyRefused);
-    assert_eq!(recorded(&record, "mcp.jsonl").len(), 1, "agy started them once");
+    assert_eq!(slice.model.starts().len(), 1, "the new daemon drives the agy that had them");
     adopted.stop().unwrap();
-    assert_assumed(&record, "a_new_daemon_that_adopts_an_agy_with_its_tools_never_stops_the_task_for_them");
 }

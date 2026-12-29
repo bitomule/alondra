@@ -132,7 +132,6 @@ pub(crate) fn evidence(domain: &dyn Runtime, state: &DomainState, task: &TaskId)
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod tests {
     use super::*;
     use alondra_domain_model::*;

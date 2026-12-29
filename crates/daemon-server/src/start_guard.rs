@@ -1,3 +1,4 @@
+// implements: program-updates
 //! Under launchd, a daemon that cannot start is restarted every 10 seconds forever. Starts are
 //! counted in HOME until one serves; from the third failure in a row on, a failed start waits
 //! before exiting, and returns early once the binary is replaced so a fix is picked up at once.
@@ -57,7 +58,6 @@ pub fn became_true(mut check: impl FnMut() -> bool) -> impl FnMut() -> bool {
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod tests {
     use super::*;
 

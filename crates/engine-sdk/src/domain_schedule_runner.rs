@@ -880,7 +880,6 @@ pub async fn run(
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod fixture;
 
 #[cfg(test)]
@@ -1772,5 +1771,4 @@ mod tests {
 #[cfg(test)]
 #[cfg(feature = "whole-engine")]
 #[cfg(not(feature = "codex"))]
-#[cfg(not(feature = "real-hosts"))]
 mod engine_tests;

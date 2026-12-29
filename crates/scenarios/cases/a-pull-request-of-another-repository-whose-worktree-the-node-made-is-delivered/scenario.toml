@@ -1,3 +1,4 @@
+# implements: task-flow
 # implements: spec-summaries
 name = "a pull request of another repository whose worktree the node made itself is delivered once it names that worktree"
 max_virtual = "3h"
@@ -34,7 +35,7 @@ max = "5m"
 
 [[step]]
 do = "press"
-presentation = "decision-t1-1-6"
+presentation = "decision-t1-1-10"
 action = "accept"
 screen = "home"
 

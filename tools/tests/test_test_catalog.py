@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: ci
 """The test catalog tells a test that moved from one that was lost or stopped running."""
 import importlib.util
 import unittest
@@ -10,7 +11,7 @@ catalog = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(catalog)
 
 ENGINE = "//crates/engine-sdk:engine_sdk_test"
-ROOT = "//crates/alondrad:codex_adoption_process_test"
+ROOT = "//crates/alondrad:alondrad_test"
 
 
 def rows(*lines):

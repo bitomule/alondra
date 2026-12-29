@@ -1,3 +1,4 @@
+// implements: fake-hosts/contract
 import type { OrchestratorProfile, WorkerProfile } from './bootstrap.js';
 import type { Decision, DecisionKind } from './frame.js';
 

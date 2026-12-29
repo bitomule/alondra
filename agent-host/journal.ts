@@ -1,3 +1,4 @@
+// implements: fake-hosts/contract
 import { appendFileSync, closeSync, constants, existsSync, fstatSync, fsyncSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { commandDigest, encode, parsePayload, MAX_FRAME_BYTES, type Frame } from './frame.js';

@@ -127,12 +127,15 @@ async fn a_worktree_moves_once_its_turn_ends_and_the_conversation_goes_on_there(
     world.slice.domain.add_sdk_owner(Owner::spawn(driver));
 
     let mut changed = world.slice.domain.subscribe();
-    while !lifecycle(&*world.slice.domain).host_released() {
-        assert_eq!(world.look(&mut moves).await, 0, "its agent process closes first");
+    let moved = loop {
+        let moved = world.look(&mut moves).await;
+        if moved != 0 {
+            break moved;
+        }
         let _ = tokio::time::timeout(std::time::Duration::from_millis(20), changed.changed()).await;
-    }
-    until_released(&world.slice.domain, &[TASK]).await;
-    assert_eq!(world.look(&mut moves).await, 1);
+    };
+    assert_eq!(moved, 1);
+    assert!(lifecycle(&*world.slice.domain).host_released(), "its agent process closes first");
     let to = world.own_there();
     assert_eq!(std::fs::read_to_string(to.join("draft.txt")).unwrap(), "draft");
     assert!(is_gone(&from));

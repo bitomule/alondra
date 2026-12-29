@@ -242,7 +242,7 @@ async fn one_host_takes_the_change(slice: &Slice, starts_before: usize) {
     let task = TaskId::from(TASK);
     let mut changed = slice.domain.subscribe();
     let ended = async {
-        while !(stage_steps(slice).iter().any(|step| step == "done") && WAITING.iter().all(|text| slice.prompts().iter().any(|prompt| prompt.contains(text)))) {
+        while !(super::stage_tests::handed(&slice.database, &slice.domain) && WAITING.iter().all(|text| slice.prompts().iter().any(|prompt| prompt.contains(text)))) {
             crate::provider_transition::pass(&runtime(&slice.domain)).await;
             let _ = tokio::time::timeout(std::time::Duration::from_millis(100), changed.changed()).await;
         }
@@ -260,7 +260,6 @@ async fn one_host_takes_the_change(slice: &Slice, starts_before: usize) {
 }
 
 // spec: finished-checks/alondra-step/change-of-agent-nobody-takes
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_change_of_role_whose_host_closes_before_its_first_input_is_taken_by_one_other_host() {
     let slice = Slice::new();
@@ -271,7 +270,6 @@ async fn a_change_of_role_whose_host_closes_before_its_first_input_is_taken_by_o
 }
 
 // spec: finished-checks/alondra-step/stored-stuck-tasks-go-on
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_change_of_role_stored_with_no_host_since_is_taken_when_alondra_starts() {
     let slice = Slice::new();

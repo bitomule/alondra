@@ -1,3 +1,4 @@
+// implements: view-protocol
 //! Byte attribution during the snapshot's single JSON serialization, for opt-in observation.
 use alondra_view_model::LiveSnapshot;
 use serde::Serialize;
@@ -145,7 +146,6 @@ impl Formatter for Components<'_> {
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod tests {
     use super::*;
     use serde_json::json;

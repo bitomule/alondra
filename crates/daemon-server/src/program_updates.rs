@@ -609,6 +609,5 @@ impl Programs {
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 #[path = "program_updates_tests.rs"]
 mod tests;

@@ -1,3 +1,4 @@
+// implements: node-content
 //! The orchestrator's bounded, read-only project tools. Every component is opened relative to
 //! an already-open directory with O_NOFOLLOW, including during enumeration.
 use anyhow::{Context, Result, ensure};
@@ -217,7 +218,6 @@ pub fn execute(root: &Path, query: Query) -> Result<Value> {
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod tests {
     use super::*;
     use crate::test_support::Directory;

@@ -21,7 +21,6 @@ test('a session/set_mode agy refuses fails the opening session', { timeout: 3000
 test('each assumption the fake agy marks is named inside a test that relies on it, and no test names one the fake does not mark', () => {
   const made = new Set([...readFileSync(FAKE, 'utf8').matchAll(/assume\("([^"]+)"\)/g)].map((match) => match[1]));
   const bodies = CASES.flatMap((file) => readFileSync(file, 'utf8').split(/^(?=\s*test\()/m).slice(1));
-  // The daemon's own tests of a real host run the fake too, and check what it made for them the same way.
   const engine = readdirSync(resolve('crates/engine-sdk/src/sdk_owner/antigravity_tests')).map((file) => readFileSync(resolve('crates/engine-sdk/src/sdk_owner/antigravity_tests', file), 'utf8')).join('\n');
   const named = new Set([...bodies.flatMap(namedAssumptions), ...namedAssumptions(engine)]);
   assert.ok(made.size > 0, 'the fake marks what it assumes where it does it');

@@ -1,4 +1,5 @@
 #!/usr/bin/python3
+# implements: fake-hosts/contract
 """A native Claude stand-in for an orchestrator batch run through the SDK host.
 
 It initializes like `claude --restricted` with Alondra's orchestrator MCP server connected,

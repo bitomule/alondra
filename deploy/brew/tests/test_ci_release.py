@@ -127,8 +127,8 @@ class CiReleaseTests(Job):
         self.assertIn('version "0.4.0"', formula)
         self.assertIn(f'sha256 "{digest}"', formula)
         self.assertEqual([call for call in world.commands('git') if call[1] in ('push', 'tag')], [], 'the tag goes through the API')
-        tested = [label for call in world.commands('bazelisk') if 'test' in call for label in call if label in local.RELEASE_ONLY_TESTS]
-        self.assertEqual(tested, list(local.RELEASE_ONLY_TESTS))
+        tested = [label for call in world.commands('bazelisk') if 'test' in call for label in call if label == local.WRAPPER_TEST]
+        self.assertEqual(tested, [local.WRAPPER_TEST])
 
     # spec: ci/release-from-ci/ci-publishes-the-release
     def test_only_the_tag_is_written_with_the_token_of_the_source_repository(self):
@@ -143,8 +143,7 @@ class CiReleaseTests(Job):
 
     # spec: ci/release-from-ci/nothing-leaves-before-the-rehearsal
     def test_a_release_that_fails_its_tests_or_its_rehearsal_leaves_nothing_behind(self):
-        failing = local.RELEASE_ONLY_TESTS[1]
-        self.assertEqual(failing, '//crates/engine-sdk:engine_sdk_host_test')
+        failing = local.WRAPPER_TEST
 
         def without_fresh_sdk(record):
             del record['cases']['fresh-sdk']
@@ -177,7 +176,7 @@ class CiReleaseTests(Job):
         self.job()
         held = lambda environment: {name for name in EVERY_SECRET if name in environment}
         tests = [environment for argv, environment in self.world.environments if argv[0] == 'bazelisk' and 'test' in argv]
-        self.assertEqual(len(tests), 1 + len(local.RELEASE_ONLY_TESTS))
+        self.assertEqual(len(tests), 1)
         [rehearsal] = [environment for argv, environment in self.world.environments if argv[0] == sys.executable]
         self.assertEqual([held(environment) for environment in tests], [set()] * len(tests))
         self.assertEqual(held(rehearsal), {'GH_TOKEN'})
@@ -389,7 +388,7 @@ class CiReleaseTests(Job):
                 self.assertEqual((len(world.signed), len(world.notarized)), (signed, notarized))
                 self.assertEqual([call for call in calls if call[0] in ('bash', 'xcrun', 'codesign', 'security')], [])
                 self.assertEqual([call for call in calls if call[0] == 'bazelisk' and set(call) & (set(local.RELEASE_TARGETS.values()) - {local.SPEC_VALIDATOR})], [])
-                self.assertEqual([label for call in calls if 'test' in call for label in call if label in local.RELEASE_ONLY_TESTS], list(local.RELEASE_ONLY_TESTS))
+                self.assertEqual([label for call in calls if 'test' in call for label in call if label == local.WRAPPER_TEST], [local.WRAPPER_TEST])
                 [rehearsal] = [call for call in calls if call[0] == sys.executable]
                 rehearsed = pathlib.Path(rehearsal[rehearsal.index('--new') + 1])
                 self.assertEqual(rehearsed.read_bytes(), uploaded[ARCHIVE])
@@ -557,7 +556,7 @@ class CiReleaseTests(Job):
         self.assertEqual(self.smoked, [ARCHIVE])
         [rehearsal] = world.commands(sys.executable)
         self.assertIn('--ad-hoc', rehearsal)
-        self.assertEqual([label for call in world.calls if 'test' in call for label in call if label in local.RELEASE_ONLY_TESTS], list(local.RELEASE_ONLY_TESTS))
+        self.assertEqual([label for call in world.calls if 'test' in call for label in call if label == local.WRAPPER_TEST], [local.WRAPPER_TEST])
         self.assertTrue((output / ARCHIVE).is_file())
         self.assertFalse(json.loads((output / release.MANIFEST).read_text())['notarized'])
         seconds = json.loads((output / ci.TIMINGS).read_text())

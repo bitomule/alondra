@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: ci
 """The layer rule over the whole Rust graph (docs/architecture/layers.md).
 
 Fails when a production rust_library or rust_binary is declared without a role macro, when a package
@@ -19,15 +20,12 @@ import xml.etree.ElementTree as ElementTree
 EXCEPTION_CEILING = 0
 
 # The number of packages in ROOT_TEST_CONSUMERS, which only goes down too.
-ROOT_TEST_CONSUMER_CEILING = 2
+ROOT_TEST_CONSUMER_CEILING = 1
 
 # Tests split from the crates they do not need, so an edit of those does not rerun them, with those
 # crates (docs/architecture/build-graph.md).
 TESTS_KEPT_APART = {
     "//crates/daemon-engine:daemon_engine_test": [
-        "//crates/provider-antigravity:provider_antigravity",
-    ],
-    "//crates/daemon-server:daemon_server_host_test": [
         "//crates/provider-antigravity:provider_antigravity",
     ],
     "//crates/daemon-server:daemon_server_test": [

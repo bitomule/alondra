@@ -5,7 +5,6 @@ use super::fixtures::*;
 // spec: node-stall/no-carry-on-cards/service-restart-resumes
 // 2026-11-23, after `alondra update` to 0.3.68 restarted the service: a task whose node was
 // working got «was interrupted when its session closed: tell it how to go on».
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_node_working_when_the_service_restarts_goes_on_in_its_session_without_a_card() {
     let slice = Slice::new();
@@ -30,7 +29,6 @@ fn a_node_working_when_the_service_restarts_goes_on_in_its_session_without_a_car
 }
 
 // spec: merged-delivery/merged-delivery/merged-delivery-has-a-way-out
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_node_cut_during_its_work_after_the_merge_is_retaken_when_the_orchestrator_settles_its_case() {
     let slice = Slice::new();

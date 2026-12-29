@@ -43,10 +43,10 @@
             "tone": "warning"
           },
           "icon": "warning",
-          "id": "decision-t1-1-12",
+          "id": "decision-t1-1-16",
           "kind": "authorize",
           "link": {
-            "key": "card:decision-t1-1-12",
+            "key": "card:decision-t1-1-16",
             "kind": "view"
           },
           "meta": "Clean up and resolve the merge",
@@ -100,10 +100,10 @@
             "tone": "warning"
           },
           "icon": "warning",
-          "id": "decision-t2-1-6",
+          "id": "decision-t2-1-10",
           "kind": "authorize",
           "link": {
-            "key": "card:decision-t2-1-6",
+            "key": "card:decision-t2-1-10",
             "kind": "view"
           },
           "meta": "Review the merge",
@@ -137,7 +137,7 @@
               "attachments": false,
               "description": "It runs this once; next time it asks again",
               "enabled": true,
-              "id": "ans:decision-t1-1-12@<revision>",
+              "id": "ans:decision-t1-1-16@<revision>",
               "input": {
                 "kind": "none"
               },
@@ -154,7 +154,7 @@
               "attachments": false,
               "description": "This command, run from the task's worktree, stops asking until the task ends. Any other command, path or branch asks again.",
               "enabled": true,
-              "id": "ans:decision-t1-1-12@<revision>",
+              "id": "ans:decision-t1-1-16@<revision>",
               "input": {
                 "kind": "none"
               },
@@ -171,7 +171,7 @@
               "attachments": false,
               "description": "It does not run; the node looks for another way",
               "enabled": true,
-              "id": "ans:decision-t1-1-12@<revision>",
+              "id": "ans:decision-t1-1-16@<revision>",
               "input": {
                 "kind": "none"
               },
@@ -217,10 +217,10 @@
             "tone": "warning"
           },
           "icon": "warning",
-          "id": "decision-t1-1-12",
+          "id": "decision-t1-1-16",
           "kind": "authorize",
           "link": {
-            "key": "card:decision-t1-1-12",
+            "key": "card:decision-t1-1-16",
             "kind": "view"
           },
           "meta": "Clean up and resolve the merge",
@@ -228,7 +228,7 @@
           "reply": {
             "attachments": true,
             "enabled": true,
-            "id": "reply:decision-t1-1-12@<revision>",
+            "id": "reply:decision-t1-1-16@<revision>",
             "input": {
               "kind": "text",
               "multiline": true,

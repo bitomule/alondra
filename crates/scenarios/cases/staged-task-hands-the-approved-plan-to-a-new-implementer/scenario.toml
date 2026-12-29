@@ -1,3 +1,4 @@
+# implements: task-flow
 # implements: spec-summaries
 name = "a task in stages starts as its author; once the user approves the author's plan, the author ends its turn without building it, and a new implementer takes the task over in a new session instead of the author's conversation"
 max_virtual = "2h"
@@ -61,7 +62,7 @@ answer = "none"
 
 [[step]]
 do = "press"
-presentation = "decision-t1-1-6"
+presentation = "decision-t1-1-10"
 action = "accept"
 screen = "home"
 
