@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "bd9d3be537bcc92591ca3b682d7286a1",
+      "fingerprint": "d9ccb286f2a21d98a574469969cb0806",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -208,6 +208,11 @@
         },
         {
           "role": "implementation",
+          "id": "crates/github-gh/src/rest.rs",
+          "digest": "f1a4af10bade21aee923938bd8976fc7"
+        },
+        {
+          "role": "implementation",
           "id": "crates/github-gh/src/signal.rs",
           "digest": "0e07c760e2e85715e205517d07d55106"
         },
@@ -267,6 +272,11 @@
           "digest": "a5c51fbcdc65665bff8a1252775d455e"
         }
       ]
+    },
+    {
+      "fingerprint": "bd9d3be537bcc92591ca3b682d7286a1",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "3671898986242ae5bbfb59a4294ca867",
@@ -575,11 +585,6 @@
     },
     {
       "fingerprint": "5b5029a7826cb45d84fa31654c451717",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "e73266efc7c1cabaf39027fd15f89144",
       "verdict": "met",
       "evidence": []
     }
