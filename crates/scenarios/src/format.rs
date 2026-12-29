@@ -239,8 +239,9 @@ pub enum Step {
         /// A PR whose commit on GitHub now the refusal names.
         #[serde(default)] naming_head: Option<u64> },
     /// The node of `task` asks the user `body` on the card `id`, to answer in writing, and waits
-    /// on it: the turn that ends next ends on that question.
-    Ask { task: String, id: String, title: String, body: String },
+    /// on it: the turn that ends next ends on that question. With `replaces`, the card takes the
+    /// place of that open one.
+    Ask { task: String, id: String, title: String, body: String, #[serde(default)] replaces: Option<String> },
     /// The node of `task` tells the pull request is ready for others to stack on.
     StackReady { task: String, presentation: String, pr: u64 },
     /// The task starts on Codex: the daemon launches its node as it does in production, and the
@@ -417,8 +418,13 @@ pub enum Step {
     /// with `text`, the instruction the node gets; with `close`, the close an older version
     /// offered. With `refused`, the daemon must turn it down with that code.
     SettleStall { task: String, #[serde(default)] text: Option<String>, #[serde(default)] close: Option<String>, #[serde(default)] refused: Option<String> },
+    /// The user opens the card `card` of the home and keeps it open: the next `reply` to it is sent
+    /// from what it showed then, whatever became of the card since.
+    OpenCard { card: String },
     /// The user writes `text` in the reply field of the card `card` of the home, as the app does.
-    Reply { card: String, text: String },
+    /// With `replaced_by`, the daemon must answer that the card is no longer available and name the
+    /// card that waits instead.
+    Reply { card: String, text: String, #[serde(default)] replaced_by: Option<String> },
     /// Files of the daemon's home are written as another process of the Mac writes them, each
     /// whole at once: every `path` is relative to the home and stays inside it.
     WriteHome { #[serde(rename = "file")] files: Vec<HomeFile> },

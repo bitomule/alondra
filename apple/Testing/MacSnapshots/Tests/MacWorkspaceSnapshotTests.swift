@@ -413,6 +413,14 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         assertWindow(size: CGSize(width: 900, height: 720)) { MacServiceDetail(presentation: store) }
     }
 
+    func test_card_thatReplacedAnotherHoldsTheTextWrittenOnIt() throws {
+        let store = try presentation(detail: "card-pr-mac") {
+            $0.returnReasons["hf-weekly-2026-09-30"] = OutcomeStyle.cardReplaced
+            $0.returnedTexts["hf-weekly-2026-09-30"] = ReturnedText(id: "c-1", text: "Try the second build")
+        }
+        assertWindow(size: CGSize(width: 900, height: 720), variants: [.light]) { MacServiceDetail(presentation: store) }
+    }
+
     func test_card_pullRequestBackSaysWhy_spanish() throws {
         let store = try presentation(detail: "card-pr-es-mac", spanish: true) {
             $0.returnReasons["hf-weekly-2026-09-30"] = "No se pudo contactar con tu Mac. No se envió nada; inténtalo de nuevo."
@@ -614,6 +622,14 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
                     .frame(maxWidth: 640).padding(16)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
+        }
+    }
+
+    func test_theTextOfAWithdrawnCardCanBeCopied() {
+        assertWindow(size: CGSize(width: 680, height: 120), variants: [.light]) {
+            UnsentTextBanner(text: "Try the second build") {}
+                .frame(maxWidth: 640).padding(16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
     }
 

@@ -1,3 +1,4 @@
+// implements: app-resend
 import AlondraContract
 import AlondraFeed
 import Foundation
@@ -34,6 +35,7 @@ enum DemoWorkspace {
             perform: { _ in try response() },
             retryNow: {},
             undeliveredCards: { AsyncStream { $0.finish() } },
+            returnedAnswers: { AsyncStream { $0.finish() } },
             setAsideAnswers: { nil },
             dismissSetAsideAnswers: {},
             fetchContent: { reference in

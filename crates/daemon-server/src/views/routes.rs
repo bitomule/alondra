@@ -20,6 +20,21 @@ pub(crate) fn router() -> Router<Arc<DomainDaemon>> {
         .route("/operation-results/{id}", get(super::action_results::read))
         .route("/operation-journal", get(super::action_results::descriptor))
         .route("/operation-journal/ack", post(super::action_results::acknowledge))
+        .route(crate::app_requests::DELIVERY_FAILURES, post(delivery_failed))
+}
+
+async fn delivery_failed(
+    State(state): State<Arc<DomainDaemon>>,
+    signed: Option<Extension<Signed>>,
+    Json(report): Json<serde_json::Value>,
+) -> Response {
+    if crate::domain_bootstrap::signed_device(state.client().home(), &signed).is_none() {
+        return error("forbidden", "signed user device required");
+    }
+    match crate::app_requests::record_delivery_failure(report) {
+        Ok(()) => Json(json!({})).into_response(),
+        Err(_) => error("invalid_input", "invalid delivery failure"),
+    }
 }
 
 async fn local(
@@ -195,8 +210,12 @@ pub(super) fn answer(
         return unchanged(&view.cursor, &view.data_epoch, service);
     }
     view.service = Some(service);
-    let Ok((bytes, left_out)) = within_budget(&mut view, super::VIEW_BUDGET_BYTES) else {
-        return error_lang(language, "storage_unavailable", "view serialization failed");
+    let (bytes, left_out) = match within_budget(&mut view, super::VIEW_BUDGET_BYTES) {
+        Ok(fitted) => fitted,
+        Err(error) => {
+            log!("view {} could not be written as JSON: {:?} at line {}", logged(key), error.classify(), error.line());
+            return error_lang(language, "storage_unavailable", "view serialization failed");
+        }
     };
     if !left_out.is_empty() {
         let cards = left_out.join(",");

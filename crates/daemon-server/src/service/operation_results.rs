@@ -1,3 +1,4 @@
+// implements: app-resend
 use super::*;
 use alondra_view_model::action_outcome::{UnknownReason, in_progress_body, unknown_body};
 use p256::elliptic_curve::sec1::ToSec1Point;
@@ -153,6 +154,13 @@ impl Service {
             .get(sender)
             .context("operation journal device is not approved")?;
         let approved = self.approved_device(sender, &device, transport)?;
+        if request.path == crate::app_requests::DELIVERY_FAILURES {
+            let recorded = crate::app_requests::record_delivery_failure(request.body.clone().unwrap_or_default());
+            return Ok(match recorded {
+                Ok(()) => json!({"status":200,"body":{}}),
+                Err(_) => json!({"status":422,"body":{"error":"invalid_input"}}),
+            });
+        }
         let epoch = self
             .domain
             .as_ref()
@@ -333,11 +341,13 @@ impl Service {
         let physical = self.journal.accept_jobs.clone().acquire_owned().await?;
         let result = self.journal.off_runtime(move |journal| {
             let _physical = physical;
+            let running = || inflight.lock_or_recover("the work in flight").contains_key(&(sender_owned.clone(), id.clone()));
+            // Read before the journal: an action that ends in between then has its row.
+            let taken_in = running();
             let c = journal.db()?;
             let stored: Option<(String, Option<Vec<u8>>, Option<Vec<u8>>, Option<Vec<u8>>)> = c.query_row(
                 "SELECT state,response,recovery_digest,recovery_binding FROM service_receipts WHERE sender=?1 AND request_id=?2 AND (response IS NULL OR length(response)<=?3)",
                 params![sender_owned,id,i64::try_from(MAX_RELAY_RESPONSE)?], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?))).optional()?;
-            let running = || inflight.lock_or_recover("the work in flight").contains_key(&(sender_owned.clone(), id.clone()));
             Ok(match stored {
                 Some((state, Some(bytes), Some(prior_digest), Some(prior_binding)))
                     if state == "completed" && prior_digest == digest && prior_binding == binding => Stored::Reply(bytes),
@@ -348,7 +358,9 @@ impl Service {
                     "retired" => UnknownReason::Expired,
                     _ => UnknownReason::Unrecorded,
                 }),
-                _ => Stored::Unknown(UnknownReason::NotFound),
+                Some(_) => Stored::Unknown(UnknownReason::Changed),
+                None if taken_in || running() => Stored::Running,
+                None => Stored::Unknown(UnknownReason::NotFound),
             })
         }).await?;
         approved.recheck()?;
