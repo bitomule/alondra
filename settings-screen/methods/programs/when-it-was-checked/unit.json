@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9daf0682cb073979221e7f6ae5e676e8",
+      "fingerprint": "e3c34edc7fc2bcc4171f7cf12e73e93b",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -64,9 +64,14 @@
         {
           "role": "test",
           "id": "crates/daemon-server/src/program_updates_tests.rs",
-          "digest": "94b4b6145d0a948c4ccf0c02fb683cad"
+          "digest": "f8bb873691307f3c455271297f7d8998"
         }
       ]
+    },
+    {
+      "fingerprint": "9daf0682cb073979221e7f6ae5e676e8",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "22c7c435917f73e80ce5fb94d557a846",
