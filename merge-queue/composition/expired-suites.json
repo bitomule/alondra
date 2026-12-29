@@ -2,74 +2,74 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e0cde0ab1401ab19dbf939f678781f57",
+      "fingerprint": "bb34eaab6c719933fe455e3df3ce9294",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "child",
           "id": "merge-queue/expired-suites/expired-judgment-goes-back",
-          "digest": "d5fa1bbd5b2716abe607c2792246bcca25ce863d7b6fbc44887fafdff34b301d"
+          "digest": "bd6a6cf80f92b36e899c6f8cccb348c5a424e68a4a390629a46f0b7b17809233"
         },
         {
           "role": "child",
           "id": "merge-queue/expired-suites/expired-suite-runs-without-the-node",
-          "digest": "84234c6f1fdecb319906cf088f89abe87a29b5ff5ea07f5000b68070fea7398f"
+          "digest": "d539c1b363c6dbe484e388db9fbc8854e7a0442e654a83b2f0c28218f337a046"
         },
         {
           "role": "child",
           "id": "merge-queue/expired-suites/failed-suite-goes-back",
-          "digest": "857b38ffaea49132a1f52f1a1ec3d9a3a42508cb68d938d231cd440194a0f3b0"
+          "digest": "98e2df4972fc146a809ca0a6c21f488c9876dcc84fba6dae2533534fdf35b078"
         },
         {
           "role": "child",
           "id": "merge-queue/expired-suites/moved-branch-is-not-overwritten",
-          "digest": "0a4b8d207b037e8d206213c195e5c6fe185a35a0949734fd1f2ca13ac4f58362"
+          "digest": "ef0c225dd2a5216312ea74f00d31b45dac51ae8aaefef0aa72af8f323e9de067"
         },
         {
           "role": "child",
           "id": "merge-queue/expired-suites/no-worktree-goes-back",
-          "digest": "c2c6dea5237c1eb997ae8983c7c642aecb21ee2cd826f73c5ddd9bf4f421bc0e"
+          "digest": "66e0d94ad58519cccf96103b74969dd496bd2efb901f75d82dcd0257949af181"
         },
         {
           "role": "child",
           "id": "merge-queue/expired-suites/one-suite-command-at-a-time",
-          "digest": "79a805b6070de3ad2670fe033692d5d2c9b53f12f481d175c6cc9196d639e229"
+          "digest": "8736b150e8afc0130b697e3e4180c81af2fa07f6aa470574b08a5c758be66af8"
         },
         {
           "role": "child",
           "id": "merge-queue/expired-suites/only-expired-suites-run",
-          "digest": "66883a1b46752153eac316e3060bdc3a62c71890fa32524e64cba32c79ae8da7"
+          "digest": "41ae00833f1cc81c3cd84bfd10a17aff16cfa6bf26fc29a46c5a77221dd0fb96"
         },
         {
           "role": "child",
           "id": "merge-queue/expired-suites/released-worktree-is-made-again-to-run-them",
-          "digest": "987bfdf2653cb8a3e0c5a77bed8263fdbdf0d08a00534a3b232db7d5332adc09"
+          "digest": "ab10147950f3fd819686373edaa94d7dedb76e03f0a631f6c3ee49f1f194067c"
         },
         {
           "role": "child",
           "id": "merge-queue/expired-suites/restart-during-a-run",
-          "digest": "ebec2ac52654d9b2831d89756d7995d0c37ab221346a4d599fa2e33d0dd63d5f"
+          "digest": "c32e0a3c5c7c073359449040e2b15368b4c0415713f3ec8864ac3f2f96ab34f0"
         },
         {
           "role": "child",
           "id": "merge-queue/expired-suites/results-never-reach-origin",
-          "digest": "54ff5a12ede5bf2e067e958178264c350309878e3e60462cba2eb7c2d0f0dcef"
+          "digest": "1834ac0b4c8b4c2ef6c3e0c543e0398412f7490d09af02342580bc0cb20445d1"
         },
         {
           "role": "child",
           "id": "merge-queue/expired-suites/results-reach-origin-later",
-          "digest": "f6b3011c72cff4e185c6a3644f611f41cce3b8d7a0bb49b332fad11455b2bc85"
+          "digest": "fe90cfd314a991687354005473ef3afe315c835636462acc2f2b54a7b378688f"
         },
         {
           "role": "child",
           "id": "merge-queue/expired-suites/timed-out-suite-goes-back",
-          "digest": "57012faf74f00708269d1b0c23e72c4abfa93275771494bf651d4307c9f6684a"
+          "digest": "92ff351719a60ca68e43cad9c71f1b718503d240a7315bab353c77cee956ec3a"
         },
         {
           "role": "child",
           "id": "merge-queue/expired-suites/unstartable-suite-goes-back",
-          "digest": "5fceae71685a0d8551b386170993c8f3486ecbe0e239ee928c28a3524a02b4bc"
+          "digest": "60904caafdf67ef5495ceb589997efc7f945faa235c865596f91370c452d0440"
         },
         {
           "role": "parent",
@@ -77,6 +77,11 @@
           "digest": "6ca8861bc667d7d85d50d30794b33c7ae18253ef04e4d2b9c9a3fdc652002550"
         }
       ]
+    },
+    {
+      "fingerprint": "e0cde0ab1401ab19dbf939f678781f57",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d381469c27ef7f138319b0416bb9cbff",
