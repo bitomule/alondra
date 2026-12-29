@@ -1,0 +1,78 @@
+# spec: app-resend/delivery/the-text-of-an-answer-to-a-card-that-is-no-longer-open-is-not-lost [unit]
+name = "an answer to a card another one replaced is told which card waits now, changes nothing, and the same text answers the new card"
+max_virtual = "1h"
+
+[[step]]
+do = "request"
+text = "Check the new build on the phone"
+task = "t1"
+title = "Check the new build"
+
+[[step]]
+do = "node"
+task = "t1"
+
+[[step]]
+do = "ask"
+task = "t1"
+id = "first-build"
+title = "Try build 41"
+body = "Open build 41 on the phone and say what you see."
+
+[[step]]
+do = "open_card"
+card = "first-build"
+
+[[step]]
+do = "ask"
+task = "t1"
+id = "second-build"
+title = "Try build 42"
+body = "Open build 42 on the phone and say what you see."
+replaces = "first-build"
+
+[[step]]
+do = "reply"
+card = "first-build"
+text = "The list is empty"
+replaced_by = "second-build"
+
+[[step]]
+do = "checkpoint"
+name = "the-new-card-still-waits"
+screens = ["home"]
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "Try build 42"
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "Try build 41"
+present = false
+
+[[step]]
+do = "reply"
+card = "second-build"
+text = "The list is empty"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "answered-once"
+screens = ["home", "task:t1"]
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "Try build 42"
+present = false

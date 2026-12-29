@@ -16,6 +16,8 @@ public protocol ViewTransport: Sendable {
     func fetchChanges(client: ViewClient, lang: String, wait: UInt, cursor: String?, views: [OpenViewVersion], capabilities: [String]) async throws -> ViewFeed
     func actionJournal(dataEpoch: String) async throws -> ActionJournalState?
     func acknowledgeActions(_ acknowledgment: ActionJournalAcknowledgment) async throws
+    /// Tells the Mac why an answer failed on this device, for its log.
+    func reportDeliveryFailure(_ failure: DeliveryFailure) async throws
     func recoverAction(_ request: ActionRequest, body: Data) async throws -> ActionResponse?
     func submitAction(_ request: ActionRequest, body: Data) async throws -> ActionResponse
     /// What the Mac holds for an action already sent, telling apart "nothing finished" from no answer.
@@ -38,6 +40,7 @@ public extension ViewTransport {
     }
     func actionJournal(dataEpoch: String) async throws -> ActionJournalState? { nil }
     func acknowledgeActions(_ acknowledgment: ActionJournalAcknowledgment) async throws { throw OperationError.invalidEndpoint }
+    func reportDeliveryFailure(_ failure: DeliveryFailure) async throws {}
     func recoverAction(_ request: ActionRequest, body: Data) async throws -> ActionResponse? { nil }
     func lookupAction(_ request: ActionRequest, body: Data) async throws -> Recorded<ActionResponse> {
         guard let response = try await recoverAction(request, body: body) else { return .unknown }
@@ -387,6 +390,13 @@ public actor ViewActionSender {
     private let signal = RetrySignal()
     public nonisolated let undelivered = UndeliveredCards()
     public nonisolated let setAside: SetAsideNotice
+    public nonisolated let returned = ReturnedAnswers()
+    /// Deliveries a caller waits for: that caller hears how they end.
+    private var followed: Set<String> = []
+    /// Why answers failed here, until the Mac has them: only the latest, and only while the app runs.
+    private var failures: [DeliveryFailure] = []
+    private var failureReport: Task<Void, Never>?
+    private static let maxFailures = 20
     private var pending: [String: Pending] { didSet { publishUndelivered() } }
     private var deliveries: [String: Task<ActionResponse, any Error>] = [:]
     private var activeEpoch: String?
@@ -438,13 +448,22 @@ public actor ViewActionSender {
         while true {
             let wakes = signal.generation
             do { return try await journalState(dataEpoch: dataEpoch) }
-            catch where ActionDeliveryDisposition(error) == .retry && !(error is CancellationError) {}
+            catch where ActionDeliveryDisposition(error) == .retry {}
+            // A transport that closes mid-request also throws CancellationError; only this task's own ends it.
             try checkDelivering()
             await signal.wait(since: wakes)
         }
     }
 
     public func prepare(_ request: ActionRequest) async throws -> ActionRequest {
+        do { return try await prepareIntent(request) }
+        catch {
+            record(error, of: request, stage: .prepare)
+            throw error
+        }
+    }
+
+    private func prepareIntent(_ request: ActionRequest) async throws -> ActionRequest {
         try Task.checkCancellation()
         guard let intents else { return request }
         if ActionOperationID(rawValue: request.commandId) != nil { return request }
@@ -529,7 +548,7 @@ public actor ViewActionSender {
         do {
             guard let descriptor = try await journalState(dataEpoch: request.dataEpoch) else { return try await send(request) }
             generation = descriptor.generation
-        } catch where ActionDeliveryDisposition(error) == .retry && !(error is CancellationError) {
+        } catch where ActionDeliveryDisposition(error) == .retry && !Task.isCancelled {
             let known = try await intents.acknowledgmentRanges()
             guard known.generation > 0, known.dataEpoch == request.dataEpoch else { throw AnswerNotSent() }
             generation = known.generation
@@ -542,6 +561,7 @@ public actor ViewActionSender {
         do {
             return try await attemptDelivery(&current)
         } catch where ActionDeliveryDisposition(error) == .final {
+            self.record(error, of: request, stage: .send)
             await discard(current)
             throw error
         } catch {
@@ -556,6 +576,7 @@ public actor ViewActionSender {
     public func deliver(_ request: ActionRequest) async throws -> ActionResponse {
         try Task.checkCancellation()
         let key = request.deliveryCorrelationID
+        followed.insert(key)
         if let running = deliveries[key] { return try await running.value }
         let task = try startDelivery(Pending(request: request, body: ContractCodec.encode(request)))
         return try await task.value
@@ -572,6 +593,7 @@ public actor ViewActionSender {
     /// waiting answer goes now.
     public func retryNow() {
         signal.fire()
+        reportFailures()
     }
 
     /// Answers left from an earlier launch go on by themselves.
@@ -587,7 +609,13 @@ public actor ViewActionSender {
         stopped = true
         for task in deliveries.values { task.cancel() }
         deliveries.removeAll()
+        failureReport?.cancel()
         signal.fire()
+    }
+
+    // Tests wait for the reports that follow a failed answer.
+    func drainFailureReports() async {
+        await failureReport?.value
     }
 
     // Tests wait for deliveries started without a caller.
@@ -608,6 +636,49 @@ public actor ViewActionSender {
     }
 
     private func keepDelivering(_ start: Pending, key: String, failedSince: Int?) async throws -> ActionResponse {
+        defer { followed.remove(key) }
+        do {
+            let response = try await deliverUntilAnswered(start, key: key, failedSince: failedSince)
+            if response.outcome != .applied { giveBack(start.request, key: key, .replied(response)) }
+            return response
+        } catch {
+            record(error, of: start.request, stage: .send)
+            if !stopped, !Task.isCancelled { giveBack(start.request, key: key, .undelivered(error)) }
+            throw error
+        }
+    }
+
+    private func giveBack(_ request: ActionRequest, key: String, _ ending: ReturnedAnswer.Ending) {
+        guard !followed.contains(key), request.writtenText != nil else { return }
+        returned.add(ReturnedAnswer(request: request, ending: ending))
+    }
+
+    private func record(_ error: any Error, of request: ActionRequest, stage: DeliveryFailure.Stage) {
+        guard !stopped, !Task.isCancelled, let failure = DeliveryFailure(error, client: request.client, stage: stage) else { return }
+        failures.append(failure)
+        failures.removeFirst(max(0, failures.count - Self.maxFailures))
+        reportFailures()
+    }
+
+    /// Goes at once and again whenever the Mac may answer. A Mac that does not take reports, as an
+    /// older one, never gets them.
+    private func reportFailures() {
+        guard failureReport == nil, !failures.isEmpty, !stopped else { return }
+        failureReport = Task {
+            defer { failureReport = nil }
+            while let failure = failures.first {
+                do { try await transport.reportDeliveryFailure(failure) }
+                catch where ActionDeliveryDisposition(error) == .retry { return }
+                catch {
+                    failures.removeAll()
+                    return
+                }
+                if failures.first == failure { failures.removeFirst() }
+            }
+        }
+    }
+
+    private func deliverUntilAnswered(_ start: Pending, key: String, failedSince: Int?) async throws -> ActionResponse {
         defer { deliveries[key] = nil }
         var current = start
         var attempt = 1

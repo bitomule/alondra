@@ -39,6 +39,11 @@ public struct TriageView: View {
                 .padding(.horizontal, 16).padding(.bottom, 10)
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
+            ForEach(store.unsent.items) { item in
+                UnsentTextBanner(text: item.text) { store.send(.unsentClosed(item.id), animation: .smooth) }
+                    .padding(.horizontal, 16).padding(.bottom, 10)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
             if let usage = store.status?.usageExhausted {
                 UsageExhaustedBanner(usage)
                     .padding(.horizontal, 16).padding(.bottom, 10)

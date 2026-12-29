@@ -1,3 +1,4 @@
+// implements: app-resend
 use alondra_core::operation_id::{MAX_OPERATION_COUNTER, OperationId};
 use anyhow::{Context, Result};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -514,7 +515,7 @@ pub(crate) fn query_epoch(path: &str) -> Option<String> {
 }
 pub(crate) fn control(method: &str, path: &str, has_body: bool) -> bool {
     method == "GET" && !has_body && query_epoch(path).is_some()
-        || method == "POST" && has_body && path == "/operation-journal/ack"
+        || method == "POST" && has_body && matches!(path, "/operation-journal/ack" | crate::app_requests::DELIVERY_FAILURES)
 }
 
 #[cfg(test)]

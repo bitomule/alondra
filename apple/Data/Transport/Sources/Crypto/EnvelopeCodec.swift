@@ -1,3 +1,4 @@
+// implements: app-resend
 import CryptoKit
 import Foundation
 
@@ -112,6 +113,7 @@ public struct EnvelopeCodec: Sendable {
             let answer = try await read(request)
             if case let .completed(status, body) = answer {
                 switch APIError.from(status: status, body: body) {
+                case .outcomeUnknown(reason: .notFound) where index == 0 && status == 404: return .absent
                 case .inProgress, .outcomeUnknown: return .completed(status: status, body: body)
                 default: break
                 }

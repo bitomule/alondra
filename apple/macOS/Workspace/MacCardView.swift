@@ -12,6 +12,8 @@ struct MacCardView: View {
     var excludedActionIDs: Set<String> = []
     /// Why the card is back: the last answer to it did not go through.
     var returnReason: String?
+    /// What was written in an answer that did not go: it is in the field again.
+    var returnedText: ReturnedText?
     var onAction: (AlondraContract.Action) -> Void
     var onReply: (AlondraContract.Action, String) -> Void
     var onLink: (AlondraContract.Link) -> Void
@@ -71,6 +73,9 @@ struct MacCardView: View {
                 MacShortcuts(buttons: buttons, moreOpen: $moreOpen, onAction: press, reply: card.reply != nil ? { replyFocused = true } : nil)
                     .disabled(replyFocused)
             }
+        }
+        .onChange(of: returnedText, initial: true) { _, returned in
+            if let returned { reply = UnsentTexts.adding(returned.text, to: reply) }
         }
         .onChange(of: replyFocused) { _, focused in typing(focused) }
         .onDisappear { typing(false) }
