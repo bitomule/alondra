@@ -551,7 +551,7 @@ impl SpecWorktrees for GitSpecWorktrees {
     }
 
     fn probata_changes(&self, root: &Path, commit: &str, base: &str) -> Result<ProbataChanges, ProbataUnread> {
-        crate::probata_reading::changes(root, commit, base)
+        crate::probata_changes::changes(root, commit, base)
     }
 
     fn probata_proposal(&self, root: &Path, changes: &SpecFiles) -> Result<Vec<ProbataProblem>, String> {
