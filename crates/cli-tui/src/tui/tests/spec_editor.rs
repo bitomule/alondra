@@ -793,13 +793,13 @@ fn the_editor_fits_the_terminal_with_problems_a_long_line_and_a_list_open() {
         });
         assert_eq!(problems(&app).len(), 3, "{:?}", problems(&app));
         type_text(&mut app, " [[");
-        let listed = offered(&app)[0].clone();
+        assert!(offered(&app).contains(&"refunds/full".to_owned()), "{:?}", offered(&app));
         let said = format!("! {}", app.spec.editor.as_ref().unwrap().problems[0].said());
         assert!(said.contains("needs a `then`"), "{said}");
         let screen = rendered(&mut app, width, height);
         let cursor_row = screen.lines().find(|row| row.contains("Scenario: Refund in full [[")).unwrap_or_else(|| panic!("{screen}"));
         assert!(cursor_row.contains("6 "), "{screen}");
-        for wanted in [listed.as_str(), "3 errors", "Esc", said.as_str()] {
+        for wanted in ["refunds/full  rule", "3 errors", "Esc", said.as_str()] {
             assert!(screen.contains(wanted), "lacks «{wanted}» at {width}x{height}:\n{screen}");
         }
     }
