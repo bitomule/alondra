@@ -126,7 +126,7 @@ fn the_delivery_keeps_each_rule_with_its_steps_its_test_and_what_was_judged() {
     assert_eq!((spec.id.as_str(), spec.path.as_str()), ("billing", BILLING));
     let [rule] = &spec.scenarios[..] else { panic!("one rule is shown: {shown:?}") };
     assert_eq!((rule.title.as_str(), rule.steps.as_slice()), ("Refund what is left", &["When the rest is refunded".to_owned()][..]));
-    assert_eq!(rule.states, [("check:unit".to_owned(), "valid".to_owned()), ("judged:review".to_owned(), "valid".to_owned())]);
+    assert_eq!(rule.states, [("check:unit".to_owned(), "valid".to_owned()), ("judged:agent".to_owned(), "valid".to_owned())]);
     assert_eq!(rule.tests.iter().map(|test| test.path.as_str()).collect::<Vec<_>>(), [TEST_FILE], "the test that proves it");
     assert_eq!(rule.verdicts.iter().map(|verdict| (verdict.kind, verdict.reasoning.as_deref())).collect::<Vec<_>>(), [(ValidationKind::Judged, Some("The refund screen shows what is left"))]);
 }

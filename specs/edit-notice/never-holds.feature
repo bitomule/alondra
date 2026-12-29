@@ -54,5 +54,5 @@ Feature: The notice never holds back an agent
   @id:read-only
   Scenario: Making a notice changes nothing in the project
     When an agent gets a notice
-    Then every file, the index and the refs of its checkout are the same as before it was made
+    Then every file, the index and the refs of its checkout are the same as before it was made, but for the cache Probata keeps inside ".git"
     And the only programs started for it are git commands that read the checkout

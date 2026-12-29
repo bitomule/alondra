@@ -66,6 +66,7 @@ import Foundation
         case actions(ActionFeature.Action)
         case reconnected(McpSignInFeature.Failure?)
         case confirmed(commandID: String, ViewDocument)
+        case unread(commandID: String)
         case signIn(PresentationAction<McpSignInFeature.Action>)
         case accountOpened(String), accountDetailPresented(AlondraContract.Row?)
         case fromAccountDetail(AccountDetailCommand), accountDetailClosed
@@ -261,7 +262,8 @@ import Foundation
                 return .none
             case .actions(.delegate(.completed(let message))):
                 if state.orderDraft?.saving != true { state.error = nil }
-                state.notice = message
+                // A program's row already says what became of the press; a notice would outlive it.
+                if state.actions.action?.command.flatMap(PressedProgram.Command.init(rawValue:)) == nil { state.notice = message }
                 return .none
             case .actions(.delegate(.failed(let message))):
                 state.error = message
@@ -293,7 +295,11 @@ import Foundation
                 return .run { [viewsClient, key = state.key] send in
                     guard case .document(let document) = try await viewsClient.load(key, nil) else { return }
                     await send(.confirmed(commandID: request.commandId, document))
-                } catch: { _, _ in }
+                } catch: { _, send in await send(.unread(commandID: request.commandId)) }
+            case .unread(let commandID):
+                // The next reading has the last word, even if it says what the screen already showed.
+                for (row, press) in state.pressed where press.commandID == commandID { state.pressed[row]?.version = nil }
+                return .none
             case let .confirmed(commandID, document):
                 guard state.pressed.contains(where: { $0.value.commandID == commandID }) else { return .none }
                 state.pressed = state.pressed.filter { $0.value.commandID != commandID }
@@ -365,7 +371,7 @@ struct PressedProgram: Equatable, Sendable {
     let command: Command
     let on: Bool
     let commandID: String
-    let version: String?
+    var version: String?
     var accepted = false
 
     init?(_ action: WireAction, commandID: String, version: String?) {
@@ -378,7 +384,7 @@ struct PressedProgram: Equatable, Sendable {
 
     func applied(to row: AlondraContract.Row) -> AlondraContract.Row {
         switch command {
-        case .update: row.pending(subtitle: String(localized: "Updating…"))
+        case .update: row.pendingWithoutActions(subtitle: String(localized: "Preparing the update…"))
         case .cancel: row.pending(subtitle: String(localized: "Cancelling…"))
         case .check: row.pending(subtitle: String(localized: "Checking…"))
         case .automatic:

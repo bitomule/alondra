@@ -16,7 +16,7 @@ Feature: Alondra runs the tests that bringing a pull request up to date expired
 
   Background:
     Given a project whose "alondra.toml" has "engine = 'probata'" in "[specs]"
-    And "specs/probata.toml" gives the runner of the method "unit" the setting "timeout = '30min'"
+    And "specs/probata.toml" gives the runner "unit" the setting "timeout = '30min'"
     And task "t1" delivered pull request 7 from branch "refunds" in its own clean worktree, and the user accepted it
     And Alondra brought pull request 7 up to date with "main" at head "H", where "billing/refund-in-part [unit]" holds no result at its fingerprint
 
@@ -48,14 +48,14 @@ Feature: Alondra runs the tests that bringing a pull request up to date expired
     When Alondra looks at pull request 7 to merge it
     Then the runner is stopped
     And pull request 7 is not merged and "refunds" stays at "H"
-    And the node is told that the tests of the method "unit" ran out of their time limit after its branch was brought up to date with "main"
+    And the node is told that the tests of the runner "unit" ran out of their time limit after its branch was brought up to date with "main"
 
   @id:unstartable-suite-goes-back
   Scenario: An expired test whose runner cannot start goes back to the node
     Given the program of the runner of "unit" does not exist in the task's worktree
     When Alondra looks at pull request 7 to merge it
     Then pull request 7 is not merged
-    And the node is told that the tests of the method "unit" could not be run, naming that program
+    And the node is told that the tests of the runner "unit" could not be run, naming that program
 
   @id:released-worktree-is-made-again-to-run-them
   Scenario: A worktree released before its expired tests ran is made again to run them
@@ -84,8 +84,8 @@ Feature: Alondra runs the tests that bringing a pull request up to date expired
 
     Examples:
       | check                                                      | named                             |
-      | the judgment of an agent "billing/refund-in-part [review]" | "billing/refund-in-part [review]" |
-      | the judgment of a person "billing/refund-screen [look]"    | "billing/refund-screen [look]"    |
+      | the judgment of an agent "billing/refund-in-part [agent]" | "billing/refund-in-part [agent]" |
+      | the judgment of a person "billing/refund-screen [capture]"    | "billing/refund-screen [capture]"    |
       | the composition of the parent rule "billing/refunds"       | "billing/refunds"                 |
 
   @id:results-reach-origin-later

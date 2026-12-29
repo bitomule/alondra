@@ -19,7 +19,7 @@ Feature: Specs of a Probata project are proposed and approved with the plan
   whole file it was when the user approved it.
 
   Background:
-    Given a task in a Probata project whose commit has "specs/probata.toml" with the method "unit"
+    Given a task in a Probata project whose commit has "specs/probata.toml" with the runner "unit"
 
   @id:a-proposal-probata-reads
   Scenario Outline: A proposal Probata reads is kept for the user
@@ -46,7 +46,7 @@ Feature: Specs of a Probata project are proposed and approved with the plan
 
   @id:approved-and-merged-is-read-from-main
   Scenario Outline: An approved file already merged is read as "main" has it now
-    Given the user approved "specs/probata.toml" with the method "screen" and the task's pull request with it merged
+    Given the user approved "specs/probata.toml" with the runner "screen" and the task's pull request with it merged
     And "main" then <later change> and the task's commit is up to date with it
     When its agent proposes only "specs/billing/billing.feature"
     Then Probata reads "specs/probata.toml" exactly as the commit has it
@@ -54,20 +54,20 @@ Feature: Specs of a Probata project are proposed and approved with the plan
 
     Examples:
       | later change                                         |
-      | added the method "speed" right after "screen"        |
-      | replaced the method "screen" with the method "speed" |
+      | added the runner "speed" right after "screen"        |
+      | replaced the runner "screen" with the runner "speed" |
 
   @id:approved-and-not-merged-is-still-applied
   Scenario: An approved file not merged yet is applied over what "main" added
-    Given the user approved "specs/probata.toml" with the method "screen", which no commit has yet
-    And the task's commit has the method "speed", which "main" added to the start of that file since
+    Given the user approved "specs/probata.toml" with the runner "screen", which no commit has yet
+    And the task's commit has the runner "speed", which "main" added to the start of that file since
     When its agent proposes only "specs/billing/billing.feature"
-    Then Probata reads "specs/probata.toml" with the methods "unit", "screen" and "speed"
+    Then Probata reads "specs/probata.toml" with the runners "unit", "screen" and "speed"
     And the call is accepted
 
   @id:the-card-shows-the-text
   Scenario: The specs of the plan show what each file changes
-    Given an accepted proposal of "specs/billing/billing.feature", which is new, and "specs/probata.toml", which adds one method
+    Given an accepted proposal of "specs/billing/billing.feature", which is new, and "specs/probata.toml", which adds one runner
     When the user opens the specs from the card of the plan
     Then they show the whole text of the new file, and of "specs/probata.toml" the lines it adds with up to three lines around them
     And the card offers to approve the plan and to request changes, and no button to edit a spec

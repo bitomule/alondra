@@ -63,7 +63,7 @@ fn the_card_of_a_persons_judgment_holds_the_rule_and_the_capture_of_the_commit()
         }
         assert_eq!(JudgedRule::options(lang).into_iter().map(|option| option.label).collect::<Vec<_>>(), options);
     }
-    assert_eq!((asked_of(LEFT), asked_of("billing/no-such-rule [look]")), (None, None), "what an agent says of a check no person judges is never kept");
+    assert_eq!((asked_of(LEFT), asked_of("billing/no-such-rule [capture]")), (None, None), "what an agent says of a check no person judges is never kept");
 }
 
 // spec: validation-verdicts/person-judgment/the-delivery-waits

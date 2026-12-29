@@ -10,8 +10,8 @@ Feature: A validator rejects a test that does not prove its rule, and never reco
   in which a test is recorded as good by hand.
 
   Background:
-    Given a Probata project with the component "billing" and the scenario "Refund what is left" tagged "@unit @review"
-    And a round of a task at "c1" that lists exactly "billing/refund-what-is-left [review]" as "judged"
+    Given a Probata project with the component "billing" and the scenario "Refund what is left" tagged "@unit @agent"
+    And a round of a task at "c1" that lists exactly "billing/refund-what-is-left [agent]" as "judged"
     And "billing/refund-what-is-left [unit]" holds a pass at its fingerprint on "c1" shared with "origin"
 
   @id:nobody-records-a-pass @bazel
@@ -19,13 +19,13 @@ Feature: A validator rejects a test that does not prove its rule, and never reco
     When the validator records "billing/refund-what-is-left [unit]" (check) as "<verdict>" with a reasoning, <form>
     Then it is refused with "<code>", naming "billing/refund-what-is-left [unit]" and "pass_from_the_ledger"
     And the refusal says that the pass comes from Probata's ledger and that only a test that does not prove its rule is recorded, as "unmet"
-    And the task holds no record of either check and "billing/refund-what-is-left [review]" is still pending
+    And the task holds no record of either check and "billing/refund-what-is-left [agent]" is still pending
 
     Examples:
       | verdict    | form                                                                             | code                 |
       | met        | alone                                                                            | pass_from_the_ledger |
       | incomplete | alone                                                                            | pass_from_the_ledger |
-      | met        | in a list with "billing/refund-what-is-left [review]" (judged) "met" and its reasoning | invalid_batch        |
+      | met        | in a list with "billing/refund-what-is-left [agent]" (judged) "met" and its reasoning | invalid_batch        |
 
   @id:a-rejection-says-why @bazel
   Scenario: A rejection needs its reasoning
@@ -35,7 +35,7 @@ Feature: A validator rejects a test that does not prove its rule, and never reco
 
   @id:a-rejected-test-sends-the-work-back @bazel
   Scenario: Rejecting a test the round does not list sends the work back
-    Given the validator recorded "billing/refund-what-is-left [review]" as "met"
+    Given the validator recorded "billing/refund-what-is-left [agent]" as "met"
     When it records "billing/refund-what-is-left [unit]" (check) as "unmet" with the reasoning "It only refunds the whole order"
     Then the round holds "billing/refund-what-is-left [unit]" as "unmet"
     And presenting the pull request at "c1" is refused with "validation_unmet" naming "billing/refund-what-is-left [unit]"
@@ -89,8 +89,8 @@ Feature: A validator rejects a test that does not prove its rule, and never reco
 
   @id:a-round-of-an-earlier-version @bazel
   Scenario: A round an earlier version opened does not wait for its tests
-    Given a task stored by version 0.3.105 with an open round that lists "billing/refund-what-is-left [unit]" as "check" and "billing/refund-what-is-left [review]" as "judged", both pending
-    When the validator records "billing/refund-what-is-left [review]" as "met" and presents the pull request
+    Given a task stored by version 0.3.105 with an open round that lists "billing/refund-what-is-left [unit]" as "check" and "billing/refund-what-is-left [agent]" as "judged", both pending
+    When the validator records "billing/refund-what-is-left [agent]" as "met" and presents the pull request
     Then the result is presented when the ledger holds a pass of the test at its fingerprint
     And it is refused with "validation_pending" naming "billing/refund-what-is-left [unit]" and "spec_run" when it holds none
 

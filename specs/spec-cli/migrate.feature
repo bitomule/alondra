@@ -3,13 +3,13 @@
 Feature: The specs of Alondra's engine become a Probata project
   "alondra spec migrate" rewrites the specs of Alondra's own engine, in the working tree, as a
   project Probata reads. The ".feature" files stay Gherkin and keep their ids: each scenario gets
-  the method tag of the suite whose tests mark it, a judged scenario gets a judgment method with
+  the tag of what runs the suite whose tests mark it, a judged scenario gets a judgment tag with
   its criteria, a reserved scenario leaves, and a scenario Probata would read differently (two
   actions, no action, a check before its action, a doc string, "[[" or a placeholder that is not a
   column) is rewritten and reported. The text of a doc string stays, one step per line; when a
   line cannot be kept exactly, nothing is migrated and the scenario is named. Each "boundary.toml"
   becomes the TOML of its component, each decision an ADR of the component that cites it most, each
-  test mark names the new rule and its method, and each file one component claims gets an
+  test mark names the new rule, and each file one component claims gets an
   "implements:" line. A judgment carries to Probata's ledger only when it is valid, met and looked
   at what the new judgment looks at. It starts only from specs with nothing left to validate, unless
   it converts a branch, writes no commit, and leaves a report of where everything went.
@@ -41,11 +41,11 @@ Feature: The specs of Alondra's engine become a Probata project
     And the report lists "billing.refunds/hidden-case" among the reserved scenarios removed
 
   @id:judged-method
-  Scenario: A judged scenario takes a judgment method with its criteria
+  Scenario: A judged scenario takes a judgment tag with its criteria
     Given the scenario "looks-right" is tagged "@judged" and its Then step is "its receipt names the order and the amount"
     When the checkout is migrated
-    Then "looks-right" is tagged "@review" with the line "Criteria: its receipt names the order and the amount"
-    And "specs/probata.toml" declares the method "review" judged by an agent
+    Then "looks-right" is tagged "@agent" with the line "Criteria: its receipt names the order and the amount"
+    And "specs/probata.toml" says nothing of judgments, which need no declaration
 
   @id:decision-to-most-cited
   Scenario: A decision goes to the component that cites it most and the others depend on it
@@ -75,10 +75,10 @@ Feature: The specs of Alondra's engine become a Probata project
     And the report says "cart" was renamed "cart-decision"
 
   @id:marks-name-rule-and-method
-  Scenario: Test marks name the rule and the method of their suite
+  Scenario: Test marks name the rule alone
     Given the test "crates/shop/tests/cart.rs" carries "// spec: shop.cart/pay" and belongs to the suite "unit" of "shop"
     When the checkout is migrated
-    Then it carries "// spec: shop/cart/pay [unit]"
+    Then it carries "// spec: shop/cart/pay"
 
   @id:implements-lines
   Scenario: Each file one component claims says so and a shared file stays with the rest
@@ -145,7 +145,7 @@ Feature: The specs of Alondra's engine become a Probata project
   Scenario: Only a valid met judgment of a capture keeps its verdict
     Given the capture scenario "printed-receipt" was judged met on its current capture, "emailed-receipt" was never judged and "looks-right" was judged met by an agent
     When the judgments to carry are computed
-    Then only "printed-receipt" carries, to "billing/shots/printed-receipt" with the method "look"
+    Then only "printed-receipt" carries, to "billing/shots/printed-receipt" as a judgment of a "capture"
     And "emailed-receipt" is left as "never judged" and "looks-right" because Probata's judgment also reads the code
 
   @id:changed-capture-not-carried
@@ -177,8 +177,8 @@ Feature: The specs of Alondra's engine become a Probata project
   Scenario: Each marked test runs the targets its suite ran
     Given the suite "unit" of "shop" runs "//crates/shop:shop_test" and claims "crates/shop/tests/*.rs"
     When the checkout is migrated
-    Then the runner of the method "unit" in "specs/probata.toml" runs "extensions/bazel/probata-bazel" with the row "crates/shop/tests/cart.rs" to "//crates/shop:shop_test"
-    And it has the longest time limit of those suites, and the method "all-tests" the 240 minutes of the suite of "legacy"
+    Then "[runner.bazel]" in "specs/probata.toml" has the row "crates/shop/tests/cart.rs" to "//crates/shop:shop_test"
+    And it has the longest time limit of those suites, and "[runner.all-tests]" the 240 minutes of the suite of "legacy"
     And no row names a test of the suite that runs every test
 
   @id:suite-targets-not-carried
@@ -188,7 +188,7 @@ Feature: The specs of Alondra's engine become a Probata project
     Then the report lists the suite "shop/unit" with "//crates/shop/..." as a pattern and "--test_arg=cart" as a flag it could not carry
 
   @id:installs-extensions
-  Scenario: The migration installs the extensions its methods use and keeps the project's own
+  Scenario: The migration installs the extensions its tests use and keeps the project's own
     Given the checkout has its own "extensions/all-tests/extension.json" and no "extensions/bazel"
     When the checkout is migrated
     Then it writes the extension "extensions/bazel" with "probata-bazel" executable

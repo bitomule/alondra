@@ -10,7 +10,7 @@ async fn the_answer_of_the_user_is_written_to_the_ledger_with_no_call_of_the_age
         press(&fixture, option);
         until(&fixture, || owed(&fixture) == 0).await;
 
-        assert_eq!(*ledger.written.lock().unwrap(), [PersonJudgment { subject: "billing/refund-screen [look]".into(), inputs: "shown".into(), met, reasoning: "The total is cut".into() }], "{option}");
+        assert_eq!(*ledger.written.lock().unwrap(), [PersonJudgment { subject: "billing/refund-screen [capture]".into(), inputs: "shown".into(), met, reasoning: "The total is cut".into() }], "{option}");
         writing.abort();
     }
 }
@@ -58,7 +58,7 @@ async fn the_agent_is_told_that_the_judgment_is_kept_and_why_it_is_not_in_the_le
     until(&fixture, || told(&fixture).contains("not in the ledger yet")).await;
 
     let said = told(&fixture);
-    assert!(said.contains("billing/refund-screen [look] is kept for commit 0123456789 and is not in the ledger yet: the files it reads in the worktree are not the ones the card showed"), "{said}");
+    assert!(said.contains("billing/refund-screen [capture] is kept for commit 0123456789 and is not in the ledger yet: the files it reads in the worktree are not the ones the card showed"), "{said}");
     assert!(ledger.written.lock().unwrap().is_empty());
     assert_eq!(owed(&fixture), 1);
     writing.abort();

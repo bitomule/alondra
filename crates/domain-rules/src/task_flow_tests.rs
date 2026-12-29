@@ -1078,8 +1078,8 @@ fn delivered_work_that_comes_back_to_a_task_without_stages_owes_a_new_session_un
 // ---- A project whose specs Probata reads ----
 
 const LEFT: &str = "billing/refund-what-is-left [unit]";
-const REVIEW: &str = "billing/refund-what-is-left [review]";
-const LOOK: &str = "billing/refund-screen [look]";
+const REVIEW: &str = "billing/refund-what-is-left [agent]";
+const LOOK: &str = "billing/refund-screen [capture]";
 
 fn probata_items() -> Vec<ValidationItem> {
     vec![item(LEFT, ValidationKind::Check), item(REVIEW, ValidationKind::Judged), item(LOOK, ValidationKind::Person)]

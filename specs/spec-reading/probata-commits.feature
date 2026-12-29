@@ -11,16 +11,16 @@ Feature: The service reads a commit of a Probata project in the task's own workt
 
   Background:
     Given a repository whose "alondra.toml" has "engine = 'probata'" in "[specs]"
-    And "specs/probata.toml" declares the method "unit" and its runner
+    And "specs/probata.toml" declares the runner "unit"
     And "specs/billing/billing.feature" is the component "billing" with the scenario "Refund what is left" tagged "@unit"
-    And "tests/refund_test.rs" carries "// spec: billing/refund-what-is-left [unit]"
+    And "tests/refund_test.rs" carries "// spec: billing/refund-what-is-left"
 
   @id:same-fingerprint-as-the-command
   Scenario: The service and the command give a check the same fingerprint
     Given a clean worktree at commit "c2" where "alondra spec run" recorded "billing/refund-what-is-left [unit]"
     When the service reads "c2"
     Then the check is valid
-    And the fingerprint it gives that check is the one "billing/methods/refund-what-is-left/unit.json" holds in "refs/probata/ledger"
+    And the fingerprint it gives that check is the one the line of "billing" holds in "refs/probata/ledger"
 
   @id:only-the-commit-of-the-worktree
   Scenario Outline: A worktree that is not exactly at the commit is not read
@@ -57,10 +57,10 @@ Feature: The service reads a commit of a Probata project in the task's own workt
     And the reading lists "billing/refund-what-is-left [unit]" as not shared
 
   @id:the-two-ledgers-are-joined
-  Scenario: A failure recorded in another clone wins over a pass of this one
-    Given the clone's ledger holds "met" for "billing/refund-what-is-left [unit]" and the ledger of "origin" holds "unmet" for it at the same fingerprint
+  Scenario: A failure recorded in another clone takes away the pass both shared
+    Given the clone's ledger and the one of "origin" hold a pass of "billing/refund-what-is-left [unit]", and its test then fails in another clone at the same fingerprint, which takes the pass out of "origin"
     When the service reads that commit
-    Then the state of the check is "unmet"
+    Then the check is listed as pending
 
   @id:reading-only-reads
   Scenario: Reading starts no runner and moves no reference

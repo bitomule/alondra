@@ -46,7 +46,7 @@ Feature: An agent checks and runs the specs with Alondra's tools
     Given nothing is recorded for "billing/refund-what-is-left" and its test passes
     When the agent calls "spec_run" and ends its turn
     Then the agent is woken once with a message that names "spec_run" and "exit 0"
-    And "billing/methods/refund-what-is-left/unit.json" in "refs/probata/ledger", here and in "origin", equals the entry "alondra spec run" writes for the same commit, apart from its time
+    And the line of "billing" in "refs/probata/ledger", here and in "origin", equals the one "alondra spec run" writes for the same commit
 
   Scenario: spec_run narrowed to a component
     Given checks of "billing" and of "shipping" are pending and their tests pass

@@ -612,7 +612,7 @@ async fn delivered_again_at_the_updated_head() -> World {
     world.first(&[BILLING]);
     world.accept_first();
     world.update_to("t", UPDATED);
-    world.git.owes("t", UPDATED, owes_judgment("billing/refund-in-part [review]"));
+    world.git.owes("t", UPDATED, owes_judgment("billing/refund-in-part [agent]"));
     rounds(&world, &mut now(), 2).await;
     assert_eq!(feedback(&world.domain).len(), 1);
     world.git.owes("t", UPDATED, Owed::default());
@@ -894,20 +894,20 @@ async fn a_failed_test_goes_back_to_the_node_with_what_its_runner_said() {
 #[tokio::test]
 async fn a_test_that_ran_out_of_time_goes_back_to_the_node_naming_its_method() {
     let (_world, told) = back_to_the_node(not_passed("unit/tests", Unmet::TimedOut, "no answer within 1800s: stopped"), owes_test(UNIT)).await;
-    assert!(told.contains("tests of the method unit ran out of their time limit after its branch was brought up to date with main"), "{told}");
+    assert!(told.contains("tests of the runner unit ran out of their time limit after its branch was brought up to date with main"), "{told}");
 }
 
 // spec: merge-queue/expired-suites/unstartable-suite-goes-back
 #[tokio::test]
 async fn a_test_whose_runner_cannot_start_goes_back_to_the_node_naming_the_program() {
     let (_world, told) = back_to_the_node(not_passed("unit", Unmet::NotRun, "cannot run extensions/unit: No such file"), owes_test(UNIT)).await;
-    assert!(told.contains("tests of the method unit could not be run") && told.contains("extensions/unit"), "{told}");
+    assert!(told.contains("tests of the runner unit could not be run") && told.contains("extensions/unit"), "{told}");
 }
 
 // spec: merge-queue/expired-suites/expired-judgment-goes-back
 #[tokio::test]
 async fn what_someone_has_to_judge_goes_back_to_the_node_after_the_tests_ran() {
-    for named in ["billing/refund-in-part [review]", "billing/refund-screen [look]", "billing/refunds"] {
+    for named in ["billing/refund-in-part [agent]", "billing/refund-screen [capture]", "billing/refunds"] {
         let (world, told) = back_to_the_node(passed(), owes_judgment(named)).await;
         assert_eq!(world.suites.requests().len(), 1, "the test ran before the judgment went back");
         assert!(told.contains(named) && told.contains(UPDATED) && told.contains("there is nothing to commit") && !told.contains(UNIT), "{told}");

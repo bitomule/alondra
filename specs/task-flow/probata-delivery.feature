@@ -7,7 +7,7 @@ Feature: A task of a Probata project is validated and delivered
   specs: the work reaches a validator with its tests passed, each check of the round is listed at the
   fingerprint Alondra reads of the commit, a verdict of the validator is taken only with the worktree
   at that commit, and the delivery goes out only when nothing is left. What changes is what is listed
-  and where the results live. A test or a judgment is named by its rule and its method,
+  and where the results live. A test or a judgment is named by its rule and what proves it,
   "billing/refund-what-is-left [unit]", and a composition by its parent rule alone,
   "billing/refunds". Probata lists tests to pass, judgments of an agent and the composition of a
   parent rule, and never adequacy; what a person judges is the subject of
@@ -21,18 +21,18 @@ Feature: A task of a Probata project is validated and delivered
   read in the worktree that is at it.
 
   Background:
-    Given a Probata project with the component "billing" and the scenario "Refund what is left" tagged "@unit @review"
-    And "specs/probata.toml" declares the method "unit" with its runner and the method "review" judged by "agent"
+    Given a Probata project with the component "billing" and the scenario "Refund what is left" tagged "@unit @agent"
+    And "specs/probata.toml" declares the runner "unit", and the judgments are of "agent"
     And a task of that project whose commit "c1" has the test of "billing/refund-what-is-left [unit]"
 
   @id:a-round-lists-its-checks @bazel
   Scenario: A round lists what the ledger does not hold valid on the commit
     Given "billing/refund-what-is-left [unit]" holds a pass at its fingerprint on "c1" and the branch adds its test
     And "billing/refund-in-full [unit]" holds a pass at its fingerprint on "c1" that another task's validation shared
-    And the judgment "billing/refund-what-is-left [review]" has no record
+    And the judgment "billing/refund-what-is-left [agent]" has no record
     When the agent calls "ready_for_validation"
     Then a round opens at "c1"
-    And it lists exactly "billing/refund-what-is-left [review]" as "judged", at the fingerprint Alondra read of "c1"
+    And it lists exactly "billing/refund-what-is-left [agent]" as "judged", at the fingerprint Alondra read of "c1"
 
   @id:the-composition-of-a-parent-is-listed @bazel
   Scenario: The composition of a parent rule is one more judgment
@@ -49,15 +49,15 @@ Feature: A task of a Probata project is validated and delivered
 
   @id:a-check-without-fingerprint @bazel
   Scenario: A judgment that reads something missing holds the round back by name
-    Given the judgment "billing/refund-what-is-left [review]" has no record and Probata gives it no fingerprint because a file it reads is missing
+    Given the judgment "billing/refund-what-is-left [agent]" has no record and Probata gives it no fingerprint because a file it reads is missing
     When the agent calls "ready_for_validation"
-    Then it is refused with "check_unrecordable" naming "billing/refund-what-is-left [review]"
+    Then it is refused with "check_unrecordable" naming "billing/refund-what-is-left [agent]"
     And the refusal says that something the check reads is missing, to restore it, commit, and call "ready_for_validation" again
     And no round is opened
 
   @id:a-rule-without-its-test @bazel
   Scenario: A rule whose test mark was deleted holds the round back
-    Given commit "c1" deletes the line "// spec: billing/refund-what-is-left [unit]"
+    Given commit "c1" deletes the line "// spec: billing/refund-what-is-left"
     When the agent calls "ready_for_validation"
     Then it is refused with "specs_uncovered" naming "billing/refund-what-is-left [unit]"
 
@@ -105,14 +105,14 @@ Feature: A task of a Probata project is validated and delivered
   @id:a-judgment-never-recorded @bazel
   Scenario: A judgment without a record holds the delivery by name
     Given the round at "c1" has "billing/refund-what-is-left [unit]" recorded "met" and shared with "origin"
-    And the judgment "billing/refund-what-is-left [review]" has no record, in the task or in the ledger
+    And the judgment "billing/refund-what-is-left [agent]" has no record, in the task or in the ledger
     When the validator presents the pull request at "c1"
-    Then it is refused with "validation_pending" naming only "billing/refund-what-is-left [review]"
+    Then it is refused with "validation_pending" naming only "billing/refund-what-is-left [agent]"
 
   @id:a-result-counts-whoever-recorded-it @bazel
   Scenario: A valid result counts whoever recorded it
     Given the branch adds the rule "Refund what is left" and its test
-    And the ledger holds a pass of "billing/refund-what-is-left [unit]" and "met" for "billing/refund-what-is-left [review]", each at its fingerprint on "c1" and shared with "origin"
+    And the ledger holds a pass of "billing/refund-what-is-left [unit]" and "met" for "billing/refund-what-is-left [agent]", each at its fingerprint on "c1" and shared with "origin"
     And no validator of the task recorded either of them: "alondra spec run" and "probata judge" wrote them outside any round
     When the agent calls "ready_for_validation"
     Then it is refused with "nothing_to_validate" and no round opens
@@ -122,14 +122,14 @@ Feature: A task of a Probata project is validated and delivered
   Scenario: Results another task recorded count for a branch that adds a rule of its own
     Given the ledger holds a valid result at its fingerprint on "c1", shared with "origin", for every other check of the project, recorded by other tasks
     And the branch adds the scenario "Refund twice" and "src/twice.rs" carrying "// implements: billing/refund-twice", a rule the base does not have
-    And the judgment "billing/refund-twice [review]" has no record
+    And the judgment "billing/refund-twice [agent]" has no record
     When the agent calls "ready_for_validation"
-    Then a round opens at "c1" listing exactly "billing/refund-twice [review]" as "judged"
+    Then a round opens at "c1" listing exactly "billing/refund-twice [agent]" as "judged"
     And once the agent records it as "met", the pull request at "c1" is presented as its final result
 
   @id:recorded-at-the-commit-of-the-round @bazel
   Scenario Outline: A verdict is recorded only with the worktree at the validated commit
-    Given the round at "c1" lists "billing/refund-what-is-left [review]" as pending
+    Given the round at "c1" lists "billing/refund-what-is-left [agent]" as pending
     And <difference>
     When the validator records it as "met" with "record_validation"
     Then it is refused with "<code>" naming "<named>"
@@ -180,7 +180,7 @@ Feature: A task of a Probata project is validated and delivered
     Given the round at "c1" has every check recorded "met"
     And the push of "refs/probata/ledger" failed, so "origin" holds none of them
     When the validator presents the pull request at "c1"
-    Then it is refused with "ledger_not_shared" naming "billing/refund-what-is-left [unit]" and "billing/refund-what-is-left [review]"
+    Then it is refused with "ledger_not_shared" naming "billing/refund-what-is-left [unit]" and "billing/refund-what-is-left [agent]"
     And the refusal says to call "spec_run", which shares them again, and to ask the user when GitHub gives no permission
 
   @id:origin-cannot-be-read @bazel
@@ -200,9 +200,9 @@ Feature: A task of a Probata project is validated and delivered
   @id:an-update-that-reopens-checks @bazel
   Scenario: Bringing in the base sends back only the judgment it reopened
     Given a pull request the user accepted
-    And the base changed a file the judgment "billing/refund-what-is-left [review]" reads, and every test holds a pass on the updated branch
+    And the base changed a file the judgment "billing/refund-what-is-left [agent]" reads, and every test holds a pass on the updated branch
     When Alondra brings the branch up to date with its base to merge it
-    Then the task goes back naming exactly "billing/refund-what-is-left [review]", with nothing to commit
+    Then the task goes back naming exactly "billing/refund-what-is-left [agent]", with nothing to commit
 
   @id:older-tasks-still-read @bazel
   Scenario: Validations stored by earlier versions still read

@@ -19,14 +19,14 @@ Feature: A task validates each of its pull requests without switching branches
     And its open pull request "owner/app#6" goes from the branch "printer" to "parser", and its second worktree is on "printer" at commit "c2"
 
   Scenario: The round of the named pull request opens on the commit of its worktree
-    Given Probata lists the judgment "billing/refund-what-is-left [review]" as not validated on "c2"
+    Given Probata lists the judgment "billing/refund-what-is-left [agent]" as not validated on "c2"
     When its agent calls "ready_for_validation" with the pull request "owner/app#6"
     Then a round opens on "c2" for "owner/app#6" and lists that judgment at its fingerprint on "c2"
     And the main worktree is still at "c1"
 
   Scenario: A result is read and written from the worktree of its round
     Given the open round is of "owner/app#6" on "c2", and the main worktree is at "c1"
-    When its agent records the judgment "billing/refund-what-is-left [review]" as met
+    When its agent records the judgment "billing/refund-what-is-left [agent]" as met
     Then it is recorded at its fingerprint on "c2"
     And its ledger entry is written from the second worktree
 
@@ -37,9 +37,9 @@ Feature: A task validates each of its pull requests without switching branches
     And round 2 opens on "c2" for "owner/app#6"
 
   Scenario Outline: A round with something left does not give way
-    Given round 1 is of "owner/app#5" and its judgment "billing/refund-in-full [review]" is <state>
+    Given round 1 is of "owner/app#5" and its judgment "billing/refund-in-full [agent]" is <state>
     When its agent calls "ready_for_validation" with the pull request "owner/app#6"
-    Then it is refused with "validation_open" naming "billing/refund-in-full [review]"
+    Then it is refused with "validation_open" naming "billing/refund-in-full [agent]"
     And round 1 is still open on "c1"
 
     Examples:

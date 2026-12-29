@@ -122,7 +122,8 @@ pub trait Host {
     fn update(&self, command: &UpdateCommand, log: &Path, started: &mut dyn FnMut(u32)) -> Ran;
     /// Every process of the Mac; none when that cannot be told.
     fn processes(&self) -> Option<Vec<Process>>;
-    fn running(&self, pid: u32) -> bool;
+    /// When the process with this number started; none when there is no such process of the user.
+    fn born(&self, pid: u32) -> Option<u64>;
     fn claude_settings(&self) -> Option<String>;
 }
 
@@ -301,11 +302,16 @@ impl Host for ProcessHost {
         Some(processes)
     }
 
-    fn running(&self, pid: u32) -> bool {
-        let Some(pid) = i32::try_from(pid).ok().filter(|pid| *pid > 0) else { return false };
-        // SAFETY: signal 0 only asks whether the process exists.
-        let found = unsafe { libc::kill(pid, 0) } == 0;
-        found || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+    fn born(&self, pid: u32) -> Option<u64> {
+        let pid = i32::try_from(pid).ok().filter(|pid| *pid > 0)?;
+        let mut info = std::mem::MaybeUninit::<libc::proc_bsdinfo>::zeroed();
+        let size = std::mem::size_of::<libc::proc_bsdinfo>() as libc::c_int;
+        // SAFETY: the buffer is exactly the size given.
+        let read = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, info.as_mut_ptr().cast(), size) };
+        // SAFETY: a full read filled every field.
+        (read == size).then(|| unsafe { info.assume_init() })
+            .filter(|info| info.pbi_status != libc::SZOMB)
+            .map(|info| info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec)
     }
 
     fn claude_settings(&self) -> Option<String> {

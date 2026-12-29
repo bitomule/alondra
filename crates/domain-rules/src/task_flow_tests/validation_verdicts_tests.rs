@@ -181,7 +181,7 @@ fn an_answer_about_an_older_capture_records_nothing_in_the_new_round() {
 fn a_card_judges_only_a_pending_check_that_asks_for_a_person() {
     let mut s = probata_validating();
     let before = s.interactions.len();
-    for (check, read) in [(LEFT, true), ("billing/no-such-rule [look]", false)] {
+    for (check, read) in [(LEFT, true), ("billing/no-such-rule [capture]", false)] {
         let refused = exec(&mut s, node("c"), ask_judgment("judge-1", check, read)).unwrap_err();
         assert_eq!(refused.code, "not_a_person_judgment");
         assert!(refused.message.contains(check), "{}", refused.message);

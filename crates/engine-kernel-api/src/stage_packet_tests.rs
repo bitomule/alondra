@@ -437,7 +437,7 @@ fn in_a_project_probata_reads_the_packets_commit_nothing_of_the_ledger() {
 
     assert!(implementer.contains("call spec_run without a component on the final commit you hand over") && implementer.contains("there is nothing to commit"), "{implementer}");
     assert!(!implementer.contains("commit the ledger entries"), "{implementer}");
-    let person = ValidationItem { subject: "billing/refund-screen [look]".into(), kind: ValidationKind::Person, inputs: "sha256:look".into() };
+    let person = ValidationItem { subject: "billing/refund-screen [capture]".into(), kind: ValidationKind::Person, inputs: "sha256:look".into() };
     let agent = assigned(&s, "t-refund");
     must(&mut s, agent, Command::ReadyForValidation { pull_request: None, task_id: "t-refund".into(), head: HEAD.into(), items: vec![person], scope: vec![], unpassed: vec![] });
     let validator = packet(&s, "t-refund", ExecutionRole::Validator);
@@ -650,7 +650,7 @@ fn a_validator_that_takes_over_a_round_gets_how_many_checks_are_left_and_not_why
 fn a_long_list_of_checks_is_named_up_to_100_with_the_judgments_first() {
     let mut s = implementing();
     let mut items: Vec<ValidationItem> = (0..4_996).map(|at| listed(format!("billing/rule-{at} [unit]"), ValidationKind::Suite)).collect();
-    items.extend((0..4).map(|at| listed(format!("billing/screen-{at} [look]"), ValidationKind::Judged)));
+    items.extend((0..4).map(|at| listed(format!("billing/screen-{at} [capture]"), ValidationKind::Judged)));
     validating(&mut s, HEAD, items, 3);
 
     let packet = packet(&s, "t-refund", ExecutionRole::Validator);

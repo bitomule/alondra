@@ -125,13 +125,13 @@ async fn a_probata_task_whose_update_reopened_a_check_goes_back_naming_it_with_n
         rejected: vec![], repository: None, merged: None, shared_ledger: Some(alondra_domain_model::delivery_validation::SharedLedger::default()) };
     command(&world.domain, Actor::System, "probata-reading", Command::RecordCommitReading { task_id: "t".into(), reading });
     world.git.plans(builds_pushed());
-    world.git.expires(Ok(Owed { judgments: vec!["billing/refund-what-is-left [review]".into()], ..Default::default() }));
+    world.git.expires(Ok(Owed { judgments: vec!["billing/refund-what-is-left [agent]".into()], ..Default::default() }));
     let mut merger = now();
     rounds(&world, &mut merger, 3).await;
     assert!(world.github.merged.lock().unwrap().is_empty());
     let handed_back = feedback(&world.domain);
     assert_eq!(handed_back.len(), 1, "{handed_back:?}");
-    assert!(handed_back[0].contains("billing/refund-what-is-left [review]") && handed_back[0].contains(PUSHED), "{}", handed_back[0]);
+    assert!(handed_back[0].contains("billing/refund-what-is-left [agent]") && handed_back[0].contains(PUSHED), "{}", handed_back[0]);
     assert!(handed_back[0].contains("spec_run") && handed_back[0].contains("there is nothing to commit"), "{}", handed_back[0]);
     assert!(!handed_back[0].contains("commit the ledger"), "{}", handed_back[0]);
 }

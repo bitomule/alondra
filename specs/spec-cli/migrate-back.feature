@@ -5,7 +5,7 @@ Feature: Going back to Alondra's engine after a migration
   tree, while going back is still possible. It migrates the parent of that commit again to know what
   the migration wrote: a file nobody changed since gets its bytes from before the migration, and a
   file the migration created leaves. A spec changed since gets its unchanged scenarios back as they
-  were, and what changed after the migration is converted to the old form: method tags out,
+  were, and what changed after the migration is converted to the old form: runner and judgment tags out,
   decisions named without their component, test marks in the old form and "implements:" lines out.
   An ADR goes back among the decisions with its name before the migration and the text it has now.
   What it converted is listed.
@@ -21,7 +21,7 @@ Feature: Going back to Alondra's engine after a migration
 
   @id:later-rule-old-form
   Scenario: A rule written after the migration goes back to the old form
-    Given the rule "late" tagged "@unit" was added to "specs/billing/refunds.feature" after the migration, with a test marked "// spec: billing/refunds/late [unit]"
+    Given the rule "late" tagged "@unit" was added to "specs/billing/refunds.feature" after the migration, with a test marked "// spec: billing/refunds/late"
     When the migration is undone
     Then "specs/billing/refunds.feature" is its text before the migration followed by the scenario "late" tagged only "@id:late"
     And the test is marked "// spec: billing.refunds/late"
@@ -35,7 +35,7 @@ Feature: Going back to Alondra's engine after a migration
 
   @id:marks-back
   Scenario: Marks go back to the old form and implements lines leave
-    Given a file carries "// implements: billing" and "// spec: billing/refunds/twice [unit]" and "// spec: billing/refunds/twice-2 [unit]"
+    Given a file carries "// implements: billing" and "// spec: billing/refunds/twice" and "// spec: billing/refunds/twice-2"
     When its marks are taken back
     Then it carries "// spec: billing.refunds/twice" and no "implements:" line
 

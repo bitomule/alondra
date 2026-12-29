@@ -53,14 +53,14 @@ Feature: A presented pull request is delivered without being brought up to date
 
   @id:presenting-again-is-delivered
   Scenario: Presenting again after recording the judgment the merge queue asked for is delivered
-    Given the merge queue brought pull request 7 up to date with "main" at head "Q" and sent it back to the node to judge "billing/refund-in-part [review]" again
+    Given the merge queue brought pull request 7 up to date with "main" at head "Q" and sent it back to the node to judge "billing/refund-in-part [agent]" again
     And the node recorded only that judgment as "met", shared with "origin", and committed nothing
     When the node presents pull request 7 at "Q" as its final result
     Then the task is for the user's review with pull request 7 at "Q"
 
   @id:recorded-judgment-with-more-listed-refused
   Scenario: Presenting after the asked judgment is refused while anything else is left
-    Given the merge queue brought pull request 7 up to date with "main" at head "Q" and sent it back to the node to judge "billing/refund-in-part [review]" again
+    Given the merge queue brought pull request 7 up to date with "main" at head "Q" and sent it back to the node to judge "billing/refund-in-part [agent]" again
     And the node recorded only that judgment as "met", shared with "origin"
     And another clone recorded "unmet" for "billing/refund-in-part [unit]" at its fingerprint on "Q"
     When the node presents pull request 7 at "Q" as its final result
@@ -69,9 +69,9 @@ Feature: A presented pull request is delivered without being brought up to date
   @id:expired-are-listed
   Scenario: A judgment that expired in the update and was not recorded again is named
     Given the merge queue brought pull request 7 up to date with "main" at head "Q"
-    And "billing/refund-in-part [review]" holds no result at its fingerprint on "Q"
+    And "billing/refund-in-part [agent]" holds no result at its fingerprint on "Q"
     When the node presents pull request 7 at "Q" as its final result
-    Then the presentation is refused with "validation_pending" naming exactly "billing/refund-in-part [review]"
+    Then the presentation is refused with "validation_pending" naming exactly "billing/refund-in-part [agent]"
 
   @id:real-conflict-refused-as-before
   Scenario: A conflict in a file that is not derived is refused as before

@@ -15,5 +15,5 @@ Feature: What a screen may cost is checked before a change merges
   @id:reopened-by-what-it-measures @bazel
   Scenario: A change to the code the budget measures asks for the budget again
     Given the crates of this repository that "//crates/views:views_budget_test" builds on
-    When they are compared with the inputs the method "speed" declares in "specs/probata.toml"
+    When they are compared with the inputs the runner "speed" declares in "specs/probata.toml"
     Then every one of them is an input, so a change to any of their files leaves the check without a valid result

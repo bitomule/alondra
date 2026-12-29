@@ -215,7 +215,7 @@ async fn asking_a_judgment_of(named: Option<&str>) -> (Fixture, Arc<Ledger>, Pat
             host: "github.com".into(), repository: "owner/app".into(), number, head: number.to_string().repeat(40), base: base.into(),
             allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: Some(branch.into()), worktree: None });
     }
-    let asked = alondra_domain_model::person_judgment::JudgedRule { subject: "billing/refund-screen [look]".into(), inputs: "shown".into(),
+    let asked = alondra_domain_model::person_judgment::JudgedRule { subject: "billing/refund-screen [capture]".into(), inputs: "shown".into(),
         title: "The refund screen shows what is left".into(), steps: vec!["Then it shows 12 EUR".into()], criteria: None, evidence: vec![] };
     execute(&fixture, Actor::Agent { agent_id: "agent-a".into() }, Command::ReadyForValidation { task_id: TASK.into(), pull_request: named.map(str::to_owned), head: "0123456789abcdef0123456789abcdef01234567".into(),
         items: vec![alondra_domain_model::ValidationItem { subject: asked.subject.clone(), kind: alondra_domain_model::ValidationKind::Person, inputs: asked.inputs.clone() }],

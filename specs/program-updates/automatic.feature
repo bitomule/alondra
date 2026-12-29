@@ -51,7 +51,7 @@ Feature: The automatic mode installs a new version without being asked
   Scenario: A version that failed is not tried again on its own
     Given the switch on and an automatic update to Codex 0.180.0 that failed
     When 7 days pass and the daemon restarts
-    Then no updater has run again and the row still says why it failed and offers Update
+    Then no updater has run again and the row still says why it failed and offers Retry
     And 0.181.0 is tried 24 hours after it is seen
 
   @id:another-window-waits

@@ -144,7 +144,7 @@ Feature: Accepted pull requests enter the default branch through Alondra's queue
     Examples:
       | file                                                                                | components                       |
       | "src/refund.rs", which carries "// implements: billing/refund-in-part"              | only "billing"                   |
-      | "tests/label_test.rs", which carries "// spec: shipping/label-carries-address [unit]" | only "shipping"                |
+      | "tests/label_test.rs", which carries "// spec: shipping/label-carries-address" | only "shipping"                |
       | "src/old.rs", which it deletes and which carried "// implements: billing"           | only "billing"                   |
       | "specs/invoices/totals.feature"                                                     | only "invoices"                  |
       | "fixtures/rates.json", without marks, which only the checks of "billing" read       | only "billing"                   |

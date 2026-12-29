@@ -9,7 +9,7 @@ Feature: An exempt file says nothing
 
   Background:
     Given a git checkout whose "alondra.toml" has "format = 1" and a "[specs]" table with "enabled = true" and "engine = 'probata'"
-    And "specs/probata.toml" declares the method "unit" and its runner
+    And "specs/probata.toml" declares the runner "unit"
     And "specs/billing/billing.feature" is the component "billing" with the scenario "Refund what is left" tagged "@unit"
     And "specs/shipping/shipping.feature" is the component "shipping"
 
@@ -24,7 +24,7 @@ Feature: An exempt file says nothing
       | component | file                  | mark                                             |
       | billing   | src/billing/legacy.rs | // implements: billing/refund-what-is-left       |
       | shipping  | src/billing/legacy.rs | // implements: billing/refund-what-is-left       |
-      | billing   | tests/legacy_test.rs  | // spec: billing/refund-what-is-left [unit]      |
+      | billing   | tests/legacy_test.rs  | // spec: billing/refund-what-is-left      |
 
   @id:run-and-record-refuse-too
   Scenario Outline: What writes the ledger refuses it too

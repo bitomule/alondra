@@ -351,7 +351,7 @@ fn an_ask_with_several_questions_is_one_group_of_questions_each_with_its_own_opt
 
 #[test]
 fn an_ask_that_names_a_check_of_a_person_carries_no_card_of_the_agent() {
-    const LOOK: &str = "billing/refund-screen [look]";
+    const LOOK: &str = "billing/refund-screen [capture]";
     let mut args = with(json!({"judges":LOOK,"why":"The capture changed","blocking":true}));
     args.as_object_mut().unwrap().remove("title");
     let envelope = domain_envelope("ask", &args, "epoch", "id").unwrap();
@@ -903,8 +903,8 @@ fn every_judgment_that_was_not_written_is_named_after_the_others_are_written() {
     let call = json!({"task_id":"t-1","results":[
         {"subject":"billing/refunds","check":"composition","verdict":"met","reasoning":"Both cover it"},
         {"subject":"billing/totals","check":"composition","verdict":"met"},
-        {"subject":"billing/refund-what-is-left [review]","check":"judged","verdict":"met","reasoning":"It shows what is left"},
-        {"subject":"billing/receipt [review]","check":"judged","verdict":"incomplete","reasoning":"No capture"}]});
+        {"subject":"billing/refund-what-is-left [agent]","check":"judged","verdict":"met","reasoning":"It shows what is left"},
+        {"subject":"billing/receipt [agent]","check":"judged","verdict":"incomplete","reasoning":"No capture"}]});
     let mut written = vec![];
 
     let error = write_judgments_to_ledger(&call, None, &mut |_, judgment, said| match judgment.subject.as_str() {
@@ -913,8 +913,8 @@ fn every_judgment_that_was_not_written_is_named_after_the_others_are_written() {
         subject => { written.push(subject.to_owned()); Ok(true) }
     }).unwrap_err().to_string();
 
-    assert_eq!(written, ["billing/refund-what-is-left [review]"]);
-    for said in ["billing/refunds: name the nearest wrong behaviour", "billing/totals: git could not list the files", "send the same record_validation again", "billing/receipt [review], because it is incomplete"] {
+    assert_eq!(written, ["billing/refund-what-is-left [agent]"]);
+    for said in ["billing/refunds: name the nearest wrong behaviour", "billing/totals: git could not list the files", "send the same record_validation again", "billing/receipt [agent], because it is incomplete"] {
         assert!(error.contains(said), "{said}: {error}");
     }
 }

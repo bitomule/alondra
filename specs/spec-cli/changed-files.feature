@@ -27,7 +27,7 @@ Feature: Validating a Probata project lists the changed files no spec covers
     Given the branch adds "tools/report.py" with no comment that names a component or a rule
     When "alondra spec validate --base b1" runs there
     Then it ends with 1 and prints a line with "uncovered", "file" and "tools/report.py"
-    And it says to name in the file what it implements with "implements: <component>" or what it tests with "spec: <component>/<rule> [<method>]"
+    And it says to name in the file what it implements with "implements: <component>" or what it tests with "spec: <component>/<rule>"
 
   @id:covered-files-pass
   Scenario Outline: A changed file the project answers for is not listed

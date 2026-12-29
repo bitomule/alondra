@@ -80,17 +80,17 @@ Feature: Several validation results in one call
 
   @id:probata-judgments-are-written-to-the-ledger @bazel
   Scenario: In a Probata project the same call writes its judgments and compositions
-    Given a Probata project where the judgment "billing/refund-what-is-left [review]" and the composition of "billing/refunds" are the only checks left
-    When the validator records in one call "billing/refund-what-is-left [review]" (judged) met with its reasoning and "billing/refunds" (composition) met with its reasoning and nearest wrong
+    Given a Probata project where the judgment "billing/refund-what-is-left [agent]" and the composition of "billing/refunds" are the only checks left
+    When the validator records in one call "billing/refund-what-is-left [agent]" (judged) met with its reasoning and "billing/refunds" (composition) met with its reasoning and nearest wrong
     Then "refs/probata/ledger" holds verdict "met" for both, each with its reasoning, and the composition with its nearest wrong
     And "alondra spec validate --json" then ends with 0 with "status" "clean" and no items
 
   @id:the-answer-names-what-was-not-written @bazel
   Scenario Outline: The answer names every judgment that was not written and why
     Given round 1 of a task's validation is open on commit "c1" of a Probata project
-    When the validator records in one call "billing/refund-what-is-left [review]" (judged) met with its reasoning and <other>
+    When the validator records in one call "billing/refund-what-is-left [agent]" (judged) met with its reasoning and <other>
     Then the call fails saying the validations are recorded in Alondra and naming "<named>" with <reason> as not written
-    And the ledger entry of "billing/refund-what-is-left [review]" is written
+    And the ledger entry of "billing/refund-what-is-left [agent]" is written
     And it says to fix it and send the same record_validation again
 
     Examples:

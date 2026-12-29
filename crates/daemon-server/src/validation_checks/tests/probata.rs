@@ -18,12 +18,12 @@ mod validation_verdicts_tests;
 const BY_PROBATA: &str = "format = 2\n\n[specs]\nenabled = true\nengine = 'probata'\nignore = ['Cargo.lock']\n";
 const METHODS: &str = "[runner.unit]\npath = 'tools/runner.sh'\n";
 const BILLING: &str = "specs/billing/billing.feature";
-const REFUNDS: &str = "Feature: Billing\n\n  @unit @review\n  Scenario: Refund what is left\n    Given a paid order of 30 EUR with 18 EUR refunded\n    When the rest is refunded\n    Then the customer receives 12 EUR\n";
+const REFUNDS: &str = "Feature: Billing\n\n  @unit @agent\n  Scenario: Refund what is left\n    Given a paid order of 30 EUR with 18 EUR refunded\n    When the rest is refunded\n    Then the customer receives 12 EUR\n";
 const TEST_FILE: &str = "tests/refund_test.rs";
 const LEFT: &str = "billing/refund-what-is-left [unit]";
-const REVIEW: &str = "billing/refund-what-is-left [review]";
+const REVIEW: &str = "billing/refund-what-is-left [agent]";
 const FULL: &str = "billing/refund-in-full [unit]";
-const LOOK: &str = "billing/refund-screen [look]";
+const LOOK: &str = "billing/refund-screen [capture]";
 const CAPTURE: &str = "captures/refund.png";
 
 fn project() -> Tree {
@@ -109,8 +109,8 @@ fn every_check_of_a_large_project() -> ProbataReading {
     of((0..2100).map(|n| one(&format!("billing/rule-{n} [unit]"), ProbataKind::Test, ProbataState::Valid)).chain([review(ProbataState::Valid)]).collect())
 }
 
-const TWICE: &str = "billing/refund-twice [review]";
-const TWICE_SCENARIO: &str = "\n  @review\n  Scenario: Refund twice\n    Given a paid order of 30 EUR with 30 EUR refunded\n    When it is refunded again\n    Then nothing is refunded\n";
+const TWICE: &str = "billing/refund-twice [agent]";
+const TWICE_SCENARIO: &str = "\n  @agent\n  Scenario: Refund twice\n    Given a paid order of 30 EUR with 30 EUR refunded\n    When it is refunded again\n    Then nothing is refunded\n";
 const TWICE_CODE: &str = concat!("// ", "implements: billing/refund-twice\npub fn refund_twice() {}\n");
 
 /// The user approved the feature the branch holds, with the scenario it adds.

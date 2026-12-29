@@ -5,7 +5,7 @@ const OWN: &str = "/worktree";
 const SECOND: &str = "/second";
 const PARSER: &str = "owner/app#5";
 const PRINTER: &str = "owner/app#6";
-const IN_FULL: &str = "billing/refund-in-full [review]";
+const IN_FULL: &str = "billing/refund-in-full [agent]";
 
 fn in_full(state: ProbataState) -> ProbataCheck { one(IN_FULL, ProbataKind::Judgment, state) }
 
