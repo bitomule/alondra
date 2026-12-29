@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "944995493fd96880cb79710dfae1ef4d",
+      "fingerprint": "4beb8e53a97d5bc2e75c18241b2cf5df",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -20,6 +20,11 @@
           "role": "child",
           "id": "task-specs-screen/edits-on-the-map/apply-disabled",
           "digest": "9d0aeb677c01a3857bb00c960068531b0b6b66d1913786542e0b09d567386dfe"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/edits-on-the-map/apply-refused-with-errors",
+          "digest": "28e81567effaec8da82a18ce19cc2877d5e430a3b5e5910f4814a8b8f4d9b148"
         },
         {
           "role": "child",
@@ -74,7 +79,7 @@
         {
           "role": "child",
           "id": "task-specs-screen/edits-on-the-map/preview-with-errors",
-          "digest": "2fd98d0ed6b15b9b3c96a0bdc72e2785669f93413a7dc572b142ae16231f6538"
+          "digest": "8718095e0b89d06b2b36f4df8a61c6306a514e444d1d7c6dc73f746a4e46b9c7"
         },
         {
           "role": "child",
@@ -107,6 +112,11 @@
           "digest": "4e501028ee966155d0359aa022192432c39f6d6e133847c3f3e5dfb36f3e84b2"
         }
       ]
+    },
+    {
+      "fingerprint": "944995493fd96880cb79710dfae1ef4d",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "6ffae06728307bbfaacf860d7e2aac0f",
