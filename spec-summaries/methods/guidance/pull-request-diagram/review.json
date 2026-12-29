@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "0b6882c5d842d353c6db96bc0a86e3f5",
+      "fingerprint": "0ab6d9eafd94c3a4788d2dde6a3caacd",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,7 +24,7 @@
         {
           "role": "code",
           "id": "crates/daemon-server/Cargo.toml",
-          "digest": "a68d18c0ec44917ea8fb882a7986527e"
+          "digest": "b9f38245ca0fe3346b613231fc6dfc51"
         },
         {
           "role": "code",
@@ -114,17 +114,22 @@
         {
           "role": "code",
           "id": "crates/system/src/probata_reading.rs",
-          "digest": "13d5b0ed7fd9d1adbb4e54288dc803cb"
+          "digest": "e55b7d55e2ead65094aa66e308e9176d"
         },
         {
           "role": "code",
           "id": "crates/views/src/card.rs",
-          "digest": "b9c01e76241d0abe746e02e2e47e7414"
+          "digest": "95a9fc0f05284323567539273f90b07c"
         },
         {
           "role": "code",
           "id": "crates/views/src/spec_summary.rs",
           "digest": "d28a3d169d2034eb7eeb5da29ba79c96"
+        },
+        {
+          "role": "code",
+          "id": "plugin/skills/alondra/SKILL.md#Alondra > Your PR",
+          "digest": "02d21b474c2b32029e6544edb6e05a7d"
         },
         {
           "role": "code",
@@ -177,6 +182,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "0b6882c5d842d353c6db96bc0a86e3f5",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ec113ce7e8b86a8e9ddfe81b619e3510",
