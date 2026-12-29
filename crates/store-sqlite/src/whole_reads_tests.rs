@@ -59,7 +59,7 @@ const NOTES: &[Note] = &[
     }),
 ];
 
-// spec: daemon-memory/whole-reads/the-next-command-after-a-note-beside-the-domain-reads-nothing-again [unit]
+// spec: daemon-memory/whole-reads/the-next-command-after-a-note-beside-the-domain-reads-nothing-again
 #[test]
 fn a_command_after_a_note_beside_the_domain_reads_nothing_again() {
     for (name, note) in NOTES {
@@ -75,7 +75,7 @@ fn a_command_after_a_note_beside_the_domain_reads_nothing_again() {
     }
 }
 
-// spec: daemon-memory/whole-reads/the-next-command-after-an-undone-change-reads-nothing-again [unit]
+// spec: daemon-memory/whole-reads/the-next-command-after-an-undone-change-reads-nothing-again
 #[test]
 fn a_command_after_an_undone_change_reads_nothing_again() {
     let (_fixture, mut store) = open();
@@ -101,7 +101,7 @@ fn a_command_after_an_undone_change_reads_nothing_again() {
     assert_eq!(*kept, crate::testing::load(&store.conn).unwrap());
 }
 
-// spec: daemon-memory/whole-reads/a-domain-changed-on-disk-by-something-else-is-read-again [unit]
+// spec: daemon-memory/whole-reads/a-domain-changed-on-disk-by-something-else-is-read-again
 #[test]
 fn a_domain_changed_behind_the_store_is_read_again_even_after_a_note() {
     let (_fixture, mut store) = open();
@@ -113,7 +113,7 @@ fn a_domain_changed_behind_the_store_is_read_again_even_after_a_note() {
     assert_eq!(reads, 1);
 }
 
-// spec: daemon-memory/whole-reads/a-domain-changed-on-disk-by-something-else-is-read-again [unit]
+// spec: daemon-memory/whole-reads/a-domain-changed-on-disk-by-something-else-is-read-again
 #[test]
 fn a_domain_changed_by_another_connection_is_read_again_even_after_a_note() {
     let (fixture, mut store) = open();
@@ -126,7 +126,7 @@ fn a_domain_changed_by_another_connection_is_read_again_even_after_a_note() {
     assert_eq!(reads, 1);
 }
 
-// spec: daemon-memory/whole-reads/a-domain-changed-on-disk-by-something-else-is-read-again [unit]
+// spec: daemon-memory/whole-reads/a-domain-changed-on-disk-by-something-else-is-read-again
 #[test]
 fn an_attachment_moved_outside_a_command_is_read_again_even_after_a_note() {
     let (_fixture, mut store) = open();

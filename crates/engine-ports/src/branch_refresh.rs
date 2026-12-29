@@ -3,7 +3,9 @@
 //! record such as the spec ledger, which takes the base's version and is validated again where it
 //! no longer holds. Building the update changes no reference; publishing pushes it with a lease on
 //! the head that was read and then moves the task's clean worktree to it.
-use alondra_domain_model::BranchUpdate;
+use crate::node_reports::LiveChanges;
+use alondra_domain_model::{BranchUpdate, PrId, UpdateObstacle};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// The attribute a repository's `.gitattributes` on its base sets on a path that is derived.
@@ -26,6 +28,11 @@ pub struct RefreshRequest {
     /// The heads of the merged pull requests below this one. With any, only the commits they do not
     /// hold are replayed onto `base`, and the worktree is neither read nor moved.
     pub merged_below: Vec<String>,
+    /// The worktree is on the branch of the pull request, so one that is clean at a commit `head`
+    /// holds, or at `replaced`, has nothing of its own and is moved to the update.
+    pub catches_up: bool,
+    /// The commit Alondra replaced with `head`, when it did.
+    pub replaced: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -47,6 +54,8 @@ pub enum Planned {
     NotDerived { conflicted: Vec<String> },
     /// The branch carries nothing of the merged pull requests below it.
     NotStacked,
+    /// The worktree holds work the pull request does not have, as this says; nothing was changed.
+    OwnWork(String),
     /// Why nothing could be built; nothing was changed.
     Unavailable(String),
 }
@@ -72,8 +81,15 @@ pub trait BranchRefresher: Send + Sync {
 /// What bringing an accepted pull request up to date with its base came to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
-    /// Nothing was changed: the conflict, if there is one, goes back as it always did.
-    Declined(String),
+    /// Alondra does not bring this pull request up to date, and this is why: it stays at the head the
+    /// node pushed.
+    AsPushed(String),
+    /// It could not be brought up to date this time; trying again may work.
+    Unavailable(UpdateObstacle),
+    /// The task's worktree holds work the pull request does not have, which only the node can settle.
+    OwnWork(String),
+    /// These files conflict and are not derived: nothing was changed.
+    Conflicts(Vec<String>),
     /// The update may be pushed, and GitHub does not report its head yet.
     Pending,
     /// The branch holds the base at `head`, which is the head the node pushed or the one Alondra's
@@ -81,6 +97,45 @@ pub enum Outcome {
     Settled { head: String, updated: bool, owed: Owed },
     /// Alondra updated the branch to `head` and could not read its ledger there: `what` says so.
     Unreadable { head: String, what: String },
+}
+
+/// The last try to bring an accepted pull request up to date with `base`, which failed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FailedUpdate {
+    pub base: String,
+    /// How many tries failed in a row, of the `of` there are before it goes back to its node.
+    pub tries: u32,
+    pub of: u32,
+    pub why: UpdateObstacle,
+}
+
+/// The accepted pull requests whose last try to be brought up to date failed, for the screens. The
+/// daemon tries again when it starts, so nothing of this outlives it.
+#[derive(Default)]
+pub struct FailedUpdates {
+    failed: std::sync::Mutex<BTreeMap<PrId, FailedUpdate>>,
+    changed: LiveChanges,
+}
+
+impl FailedUpdates {
+    pub fn record(&self, pr: &PrId, failed: FailedUpdate) {
+        self.failed.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(pr.clone(), failed);
+        self.changed.publish();
+    }
+
+    pub fn clear(&self, pr: &PrId) {
+        if self.failed.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(pr).is_some() {
+            self.changed.publish();
+        }
+    }
+
+    pub fn all(&self) -> BTreeMap<PrId, FailedUpdate> {
+        self.failed.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+    }
+
+    pub fn subscribe(&self) -> tokio::sync::watch::Receiver<()> {
+        self.changed.subscribe()
+    }
 }
 
 /// What the spec engine lists as not validated at a commit, split by what Alondra can do about it.

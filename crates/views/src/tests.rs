@@ -27,6 +27,8 @@ mod disk_gate_tests;
 mod metrics_report_tests;
 #[path = "settings_screen_tests.rs"]
 mod settings_screen_tests;
+#[path = "failed_update_tests.rs"]
+mod failed_update_tests;
 #[path = "merge_message_tests.rs"]
 mod merge_message_tests;
 #[path = "delivery_card_tests.rs"]

@@ -94,6 +94,9 @@ pub struct LiveSnapshot {
     /// What a task never started waits for before Alondra starts it by itself, by task id.
     #[serde(default)]
     pub start_waits: BTreeMap<String, LiveStartWait>,
+    /// The accepted pull requests whose last try to be brought up to date failed, by pull request id.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub failed_updates: BTreeMap<String, LiveFailedUpdate>,
     #[serde(default)]
     pub pacing: Option<LivePacing>,
     /// The rules «allow always» added on this Mac that its repos' settings still have.
@@ -173,6 +176,16 @@ pub enum LiveStartWait {
     Room,
     /// Its last start failed; Alondra tries again at this time of day.
     Retry { at: String },
+}
+
+/// The last try to bring an accepted pull request up to date with `base`, which failed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LiveFailedUpdate {
+    pub base: String,
+    /// How many tries failed in a row, of the `of` there are before it goes back to its node.
+    pub tries: u32,
+    pub of: u32,
+    pub why: alondra_domain_model::UpdateObstacle,
 }
 
 /// How many nodes work against the limit, how the Mac is, and the place of every queued task.

@@ -87,7 +87,8 @@ impl GhCli {
 
 fn status_of(value: &Value) -> Result<Status, GhFailure> {
     let facts = alondra_engine_ports::github::pr_facts(value).map_err(GhFailure::Unreadable)?;
-    Ok(Status { state: facts.state, head: facts.head, head_ref: value["headRefName"].as_str().unwrap_or_default().to_owned(), base: facts.base, checks: rollup(value), passed: passed(value),
+    Ok(Status { state: facts.state, head: facts.head, head_ref: value["headRefName"].as_str().unwrap_or_default().to_owned(), base: facts.base,
+        base_head: value["baseRef"]["target"]["oid"].as_str().map(str::to_owned), checks: rollup(value), passed: passed(value),
         merge_state: merge_state(value), review_required: value["reviewDecision"].as_str() == Some("REVIEW_REQUIRED"), identity: facts.identity })
 }
 
@@ -106,6 +107,9 @@ impl PrMerger for GhCli {
     }
     fn changes(&self, pr: &PullRequest) -> u64 {
         self.changes.generation(&pr.host, &pr.repository)
+    }
+    fn answered_again(&self, pr: &PullRequest) -> u64 {
+        self.reads.answers.again(&pr.host)
     }
     fn branch_pushed(&self, pr: &PullRequest) {
         self.changes.bump(&pr.host, &pr.repository);

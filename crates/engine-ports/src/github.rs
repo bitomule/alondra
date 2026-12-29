@@ -365,6 +365,8 @@ pub struct Status {
     /// The name of the branch the PR comes from.
     pub head_ref: String,
     pub base: String,
+    /// The commit `base` is at. `None` from a short reading, which does not tell the checks either.
+    pub base_head: Option<String>,
     pub checks: Checks,
     /// The names of the checks that succeeded or need nothing more.
     pub passed: BTreeSet<String>,
@@ -397,6 +399,8 @@ pub trait PrMerger: Send + Sync + 'static {
     fn branch_pushed(&self, pr: &PullRequest) { let _ = pr; }
     /// A number that goes up each time something changed in the repository of `pr`.
     fn changes(&self, pr: &PullRequest) -> u64 { let _ = pr; 0 }
+    /// A number that goes up each time the GitHub of `pr` answers a request after one it did not answer.
+    fn answered_again(&self, pr: &PullRequest) -> u64 { let _ = pr; 0 }
     /// Every change takes the key the caller read at the PR's current address in this same round:
     /// an address that answers with another pull request is [`GhFailure::IdentityMismatch`] and
     /// changes nothing.
@@ -454,6 +458,7 @@ impl PrMerger for Arc<dyn PrMerger> {
     fn default_branch<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, String> { (**self).default_branch(pr) }
     fn branch_pushed(&self, pr: &PullRequest) { (**self).branch_pushed(pr) }
     fn changes(&self, pr: &PullRequest) -> u64 { (**self).changes(pr) }
+    fn answered_again(&self, pr: &PullRequest) -> u64 { (**self).answered_again(pr) }
     fn retarget<'a>(&'a self, pr: &'a PullRequest, expected: &'a ProviderPrKey, base: &'a str) -> Pending<'a, ()> { (**self).retarget(pr, expected, base) }
     fn status<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, Status> { (**self).status(pr) }
     fn merge<'a>(&'a self, pr: &'a PullRequest, expected: &'a ProviderPrKey, head: &'a str, method: MergeMethod) -> Pending<'a, ()> {
@@ -482,6 +487,7 @@ impl<T: PrMerger> PrMerger for Arc<T> {
     fn default_branch<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, String> { (**self).default_branch(pr) }
     fn branch_pushed(&self, pr: &PullRequest) { (**self).branch_pushed(pr) }
     fn changes(&self, pr: &PullRequest) -> u64 { (**self).changes(pr) }
+    fn answered_again(&self, pr: &PullRequest) -> u64 { (**self).answered_again(pr) }
     fn retarget<'a>(&'a self, pr: &'a PullRequest, expected: &'a ProviderPrKey, base: &'a str) -> Pending<'a, ()> { (**self).retarget(pr, expected, base) }
     fn status<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, Status> { (**self).status(pr) }
     fn merge<'a>(&'a self, pr: &'a PullRequest, expected: &'a ProviderPrKey, head: &'a str, method: MergeMethod) -> Pending<'a, ()> {

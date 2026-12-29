@@ -27,7 +27,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, PoisonError, RwLock};
 
 #[derive(Default)]
-pub struct Registry(RwLock<HashMap<TypeId, Box<dyn Any + Send + Sync>>>, crate::branch_refresh::Claims);
+pub struct Registry(RwLock<HashMap<TypeId, Box<dyn Any + Send + Sync>>>, crate::branch_refresh::Claims, crate::branch_refresh::FailedUpdates);
 
 impl Registry {
     /// Makes `port` the implementation of `P`, in place of any before it.
@@ -43,6 +43,11 @@ impl Registry {
     /// The pull requests whose branch is being brought up to date: one caller at a time each.
     pub fn branch_update_claims(&self) -> &crate::branch_refresh::Claims {
         &self.1
+    }
+
+    /// The accepted pull requests that could not be brought up to date the last time.
+    pub fn failed_updates(&self) -> &crate::branch_refresh::FailedUpdates {
+        &self.2
     }
 
     /// The Mac's git and task worktrees.

@@ -23,6 +23,7 @@ public struct TaskDetailView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 24) {
                         header(detail)
+                        notices(detail)
                         activity(detail)
                         needs(detail)
                         waiting(detail)
@@ -159,6 +160,46 @@ public struct TaskDetailView: View {
                 .font(.mono(.footnote))
                 .foregroundStyle(Palette.sky)
                 .lineLimit(3)
+            }
+        }
+    }
+
+    @ViewBuilder private func notices(_ detail: TaskDetail) -> some View {
+        let retries = detail.mergeRetries.filter { !store.optimistic.hides($0.id) }
+        if !detail.notices.isEmpty || !retries.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(detail.notices.enumerated(), id: \.offset) { _, notice in
+                    let tint = TaskStyle.tint(tone: notice.tone)
+                    Label {
+                        Text(verbatim: notice.text)
+                            .foregroundStyle(Palette.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(tint)
+                    }
+                    .font(.subheadline)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+                    .background(tint.opacity(0.12), in: .rect(cornerRadius: 18, style: .continuous))
+                    .accessibilityElement(children: .combine)
+                }
+                ForEach(retries, id: \.id) { retry($0) }
+            }
+        }
+    }
+
+    @ViewBuilder private func retry(_ action: WireAction) -> some View {
+        if action.options.isEmpty {
+            ActionButton(title: action.label, symbol: Self.symbol(for: action), tint: Self.tint(for: action)) {
+                store.send(.perform(action))
+            }
+        } else {
+            Menu {
+                ForEach(action.options, id: \.id) { option in
+                    Button(option.label) { store.send(.choose(action, option)) }
+                }
+            } label: {
+                ActionButtonLabel(title: action.label, symbol: Self.symbol(for: action), tint: Self.tint(for: action))
             }
         }
     }
@@ -495,7 +536,7 @@ public struct TaskDetailView: View {
 
     private static func symbol(for action: WireAction) -> String {
         switch action.command {
-        case "relaunch": "arrow.triangle.2.circlepath"
+        case "relaunch", "merge": "arrow.triangle.2.circlepath"
         case "interrupt", "force_stop": "stop.circle"
         case "resume": "play.circle"
         case "pause": "pause.circle"
@@ -506,7 +547,7 @@ public struct TaskDetailView: View {
 
     private static func tint(for action: WireAction) -> Color {
         switch action.command {
-        case "relaunch": Palette.sage
+        case "relaunch", "merge": Palette.sage
         case "interrupt", "force_stop": Palette.ember
         case "resume": Palette.sky
         case "cancel": Palette.rose

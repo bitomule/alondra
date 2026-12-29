@@ -63,6 +63,8 @@ public struct TaskDetail: Equatable, Sendable {
     public let runTime: RunTime?
     public let request: Reference?
     public let now: Reference?
+    /// What holds the task up although nobody has to answer it, such as an accepted pull request not up to date yet.
+    public let notices: [Notice]
     /// What the node reports while it works: the tool it runs, what it left in the background, its
     /// last turn, context and cost.
     public let readings: [Fact]
@@ -104,6 +106,8 @@ public struct TaskDetail: Equatable, Sendable {
         actions.first { if case .view(let key) = $0.link { key.hasPrefix("task_selection:") } else { false } }
     }
     public var message: WireAction? { action("msg") }
+    /// Retry for each accepted pull request that could not be brought up to date.
+    public var mergeRetries: [WireAction] { actions.filter { $0.command == "merge" } }
     /// Interrupt, or Force stop once Claude accepted the interrupt and its turn still runs.
     public var interrupt: WireAction? { action("interrupt") ?? action("force_stop") }
 
@@ -148,6 +152,7 @@ public extension TaskDetail {
             },
             request: facts.first { $0.kind == .request }.map { Reference(text: $0.value, link: $0.link) },
             now: now,
+            notices: items("now").compactMap { if case .notice(let notice) = $0 { notice } else { nil } },
             readings: factsOf("readings"),
             activity: activities("activity"),
             needs: Section(title: section("needs")?.title, elements: markdown("needs")),

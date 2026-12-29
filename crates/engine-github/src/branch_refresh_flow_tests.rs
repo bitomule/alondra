@@ -13,17 +13,25 @@ use std::sync::Arc;
 const PUSHED: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const UNIT: &str = "specs/ledger/billing/suites/unit.toml";
 
-/// A worktree that only says it exists, or that it was released: reading a commit of it fails, and any other reading would reach a method that panics.
+/// A project that turns no specs on.
+struct NoSpecs;
+
+impl alondra_domain_model::specs::Files for NoSpecs {
+    fn paths(&self) -> Vec<String> { vec![] }
+    fn read(&self, _: &str) -> Option<Vec<u8>> { None }
+}
+
+/// A worktree of a project without specs that only says it exists, or that it was released: any other reading would reach a method that panics.
 #[derive(Default)]
 struct OwnWorktree { released: bool }
 impl SpecWorktrees for OwnWorktree {
     fn own(&self, _: &DomainState, _: &TaskId) -> Option<std::path::PathBuf> { (!self.released).then(|| "/worktree".into()) }
     fn repository(&self, _: &DomainState, _: &TaskId) -> Option<std::path::PathBuf> { Some("/repository".into()) }
-    fn all(&self, _: &DomainState, _: &TaskId) -> Vec<std::path::PathBuf> { unimplemented!() }
+    fn all(&self, _: &DomainState, _: &TaskId) -> Vec<std::path::PathBuf> { vec![] }
     fn head(&self, _: &std::path::Path) -> Result<alondra_engine_ports::spec_worktrees::SpecSource, String> { unimplemented!() }
     fn base(&self, _: &std::path::Path) -> Result<alondra_engine_ports::spec_worktrees::SpecSource, String> { unimplemented!() }
-    fn head_commit(&self, _: &std::path::Path) -> Result<String, String> { unimplemented!() }
-    fn commit(&self, _: &std::path::Path, _: &str) -> Result<alondra_engine_ports::spec_worktrees::SpecSource, String> { Err("this world reads no commits".into()) }
+    fn head_commit(&self, _: &std::path::Path) -> Result<String, String> { Err("this world reads no commits".into()) }
+    fn commit(&self, _: &std::path::Path, _: &str) -> Result<alondra_engine_ports::spec_worktrees::SpecSource, String> { Ok(Box::new(NoSpecs)) }
     fn base_commit(&self, _: &std::path::Path, _: &str) -> Result<String, String> { unimplemented!() }
     fn merge_base(&self, _: &std::path::Path, _: &str, _: &str) -> Result<String, String> { Err("this world reads no commits".into()) }
     fn changed(&self, _: &std::path::Path, _: &str, _: &str) -> Result<Vec<String>, String> { Err("this world reads no commits".into()) }
@@ -289,7 +297,7 @@ async fn a_conflict_stays_while_the_tasks_worktree_has_changes_or_is_at_another_
     use alondra_engine_ports::branch_refresh::{DIRTY_WORKTREE, WORKTREE_ELSEWHERE};
     for unusable in [DIRTY_WORKTREE, WORKTREE_ELSEWHERE] {
         let (_home, domain, github) = presented("unusable", false);
-        let (verdict, asked) = accepting(&domain, &github, "pr", vec![Planned::Unavailable(unusable.into())]).await;
+        let (verdict, asked) = accepting(&domain, &github, "pr", vec![Planned::OwnWork(unusable.into())]).await;
         assert_eq!((verdict, asked.iter().map(|request| request.released).collect::<Vec<_>>()), (conflicts(), vec![false]), "{unusable}");
     }
 }
@@ -472,7 +480,7 @@ async fn an_update_settled_once_the_tasks_folder_is_released_still_says_what_exp
 #[tokio::test]
 async fn a_restart_before_the_push_drops_the_update_and_goes_on_as_before() {
     let world = conflicting("before-push");
-    world.git.plans(Planned::Unavailable("the worktree is not at the pull request's head".into()));
+    world.git.plans(Planned::OwnWork("the worktree is not at the pull request's head".into()));
     command(&world.domain, Actor::System, "plan", Command::RecordBranchRefresh { pr_id: "pr".into(), from_head: HEAD.into(), to_head: PUSHED.into() });
     let mut merger = now();
     rounds(&world, &mut merger, 2).await;
@@ -499,7 +507,7 @@ async fn a_pull_request_stacked_on_one_still_open_is_not_brought_up_to_date() {
     let pr = domain.state().unwrap().pull_requests[&PrId::from("pr-down")].clone();
     let status = github.status(&pr).await.unwrap();
     let outcome = crate::branch_refresh_flow::bring_up_to_date(&*domain, &*github, &pr, &status).await.unwrap();
-    assert_eq!(outcome, alondra_engine_ports::branch_refresh::Outcome::Declined("the pull request is stacked on another".into()));
+    assert_eq!(outcome, alondra_engine_ports::branch_refresh::Outcome::AsPushed("the pull request is stacked on another".into()));
     now().merge_due(&*domain, &*github).await.unwrap();
     assert!(git.planned_requests().is_empty() && domain.state().unwrap().branch_refreshes.is_empty());
     assert!(github.merged.lock().unwrap().is_empty());

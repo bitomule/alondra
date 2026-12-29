@@ -1,6 +1,6 @@
 @spec:daemon-memory.whole-reads
 @decision:ended-tasks-live-on-disk
-@unit
+@bazel
 Feature: The whole domain is read from disk only when it changed there
   The daemon keeps the domain in memory and reads all of it again only when another connection, or
   a migration, changed it on disk. Notes the daemon keeps beside the domain, and changes it undid,

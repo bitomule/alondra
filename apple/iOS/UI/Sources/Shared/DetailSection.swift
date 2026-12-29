@@ -68,13 +68,23 @@ struct ActionButton: View {
 
     var body: some View {
         Button(action: action) {
-            Label(title, systemImage: symbol)
-                .font(.body.weight(.semibold))
-                .frame(maxWidth: .infinity, minHeight: 50)
-                .foregroundStyle(tint)
-                .background(tint.opacity(0.12), in: .rect(cornerRadius: 18, style: .continuous))
-                .contentShape(.rect)
+            ActionButtonLabel(title: title, symbol: symbol, tint: tint)
         }
         .buttonStyle(PressStyle())
+    }
+}
+
+struct ActionButtonLabel: View {
+    let title: String
+    let symbol: String
+    let tint: Color
+
+    var body: some View {
+        Label(title, systemImage: symbol)
+            .font(.body.weight(.semibold))
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .foregroundStyle(tint)
+            .background(tint.opacity(0.12), in: .rect(cornerRadius: 18, style: .continuous))
+            .contentShape(.rect)
     }
 }
