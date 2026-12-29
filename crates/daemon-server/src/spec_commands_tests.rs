@@ -140,6 +140,86 @@ fn renaming_a_decision_or_its_component_rewrites_every_form_of_citation() {
     }
 }
 
+const TITLED: &str = "specs/billing/billing.feature";
+const TITLED_FEATURE: &str = "# not a tag: @spec:other.name\n@unit\nFeature: Billing\n  What is charged.\n\n  Scenario: Charge\n    When it is sold\n    Then it is charged\n\n  # written by hand\n  Scenario: Refund\n    When it comes back\n    Then it is paid back, unlike [[charge]]\n\n  Rule: Holds\n\n    Scenario: Hold\n      When it is ordered\n      Then it is held\n\n  Rule: Fees\n\n    Scenario: Fee\n      When it is late\n      Then it costs more\n";
+
+/// A project whose component "billing" is named by the title of its features, in two languages.
+fn titled() -> Texts {
+    [
+        (PROJECT, "[method.unit]\nuses = \"bazel/test\"\n"),
+        (TITLED, TITLED_FEATURE),
+        ("specs/billing/cobros.feature", "# language: es\n@unit\nCaracterística: Billing\n\n  Escenario: Cobro doble\n    Cuando se vende dos veces\n    Entonces se cobra dos veces\n"),
+        ("specs/billing/adr/on-time.md", "---\ntitle: Paid on time\ncomponent: billing\n---\n\nText.\n"),
+        ("specs/shipping/shipping.toml", "depends = [\"billing\"]\n"),
+        (SHIPPING, "@unit\n@decision:billing/on-time\nFeature: Shipping\n\n  Scenario: Ship\n    When it ships, as [[ billing/charge ]] and [[billing/cobro-doble]] say\n    Then it arrives\n"),
+    ].into_iter().map(|(path, text)| (path.to_owned(), text.to_owned())).collect()
+}
+
+/// What Probata reads of `texts` once `done` is in them, which has to be without errors.
+fn read_after(mut texts: Texts, done: &Done) -> probata::model::Model {
+    for (path, text) in &done.changes {
+        match text {
+            Some(text) => texts.insert(path.clone(), text.clone()),
+            None => texts.remove(path),
+        };
+    }
+    let (model, found) = probata::analyze(&texts.into_iter().collect::<Vec<_>>());
+    let errors: Vec<_> = found.iter().filter(|found| found.severity == probata::diag::Severity::Error).map(ToString::to_string).collect();
+    assert!(errors.is_empty(), "{errors:#?}");
+    model
+}
+
+fn unchanged() -> Done {
+    Done { changes: Default::default(), open: preview("components") }
+}
+
+// spec: task-specs-screen/edits-on-the-map/rename [unit]
+#[test]
+fn renaming_a_component_named_by_its_title_changes_the_title() {
+    assert!(read_after(titled(), &unchanged()).components.contains_key("billing"));
+    let done = run("specs", &titled(), "rename", &handle("component:billing"), "", "Payments").unwrap();
+    assert_eq!(done.open, preview("component:payments"));
+    assert_eq!(written(&done, "specs/payments/billing.feature"), TITLED_FEATURE.replace("Feature: Billing", "Feature: Payments"));
+    assert!(written(&done, "specs/payments/cobros.feature").contains("\nCaracterística: Payments\n"));
+    assert!(written(&done, SHIPPING).contains("[[ payments/charge ]] and [[payments/cobro-doble]]"));
+    let model = read_after(titled(), &done);
+    assert_eq!(model.components.keys().collect::<Vec<_>>(), ["payments", "shipping"]);
+    let payments = &model.components["payments"];
+    assert_eq!((payments.rules.len(), payments.decisions.len()), (7, 1));
+    let recased = run("specs", &titled(), "rename", &handle("component:billing"), "", "BILLING").unwrap();
+    assert_eq!(written(&recased, TITLED), TITLED_FEATURE.replace("Feature: Billing", "Feature: BILLING"));
+    assert_eq!(recased.open, preview("component:billing"));
+}
+
+// spec: task-specs-screen/edits-on-the-map/take-out [unit]
+#[test]
+fn taking_a_scenario_out_of_a_component_named_by_its_title_keeps_the_rest_of_the_file() {
+    for (id, piece) in [
+        ("refund", "  # written by hand\n  Scenario: Refund\n    When it comes back\n    Then it is paid back, unlike [[charge]]\n\n"),
+        ("holds", "  Rule: Holds\n\n    Scenario: Hold\n      When it is ordered\n      Then it is held\n\n"),
+    ] {
+        let node = format!("spec:billing/{id}");
+        let done = run("specs", &titled(), "out", &handle(&node), "", "").unwrap();
+        assert_eq!(written(&done, TITLED), TITLED_FEATURE.replace(piece, ""), "{id}");
+        assert_eq!((done.changes.len(), &done.open), (1, &preview(&node)));
+        read_after(titled(), &done);
+    }
+}
+
+// spec: task-specs-screen/edits-on-the-map/add-inside [unit]
+#[test]
+fn adding_to_a_rule_of_a_component_named_by_its_title_writes_inside_that_rule() {
+    for (node, title, before) in [("spec:billing/holds", "Fee", "  Rule: Fees\n"), ("spec:billing/charge", "Hold", "  # written by hand\n")] {
+        let done = run("specs", &titled(), "add", &handle(node), "scenario", title).unwrap();
+        let text = TITLED_FEATURE.replace(before, &format!("  Scenario: {title}\n    When\n    Then\n\n{before}"));
+        assert_eq!(written(&done, TITLED), text, "{node}");
+        let when = text.lines().position(|line| line == "    When").unwrap() as u32 + 1;
+        assert_eq!(done.open, editor(TITLED, when));
+    }
+    let taken = run("specs", &titled(), "add", &handle("spec:billing/charge"), "scenario", "Refund");
+    assert_eq!(taken.unwrap_err(), Refused::Taken);
+}
+
 // spec: task-specs-screen/edits-on-the-map/rename-refused [unit]
 #[test]
 fn a_name_that_cannot_be_is_refused() {

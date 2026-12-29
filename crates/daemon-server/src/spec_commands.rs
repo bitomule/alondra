@@ -7,6 +7,7 @@ use alondra_domain_model::specs::handle;
 use alondra_view_model::spec_editor::SpecOpen;
 use probata::model::{Model, Rule};
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 use toml::de::{DeTable, DeValue};
 use toml::Spanned;
 
@@ -104,38 +105,55 @@ fn retitled(text: &str, line: u32, title: &str) -> String {
     with_line(text, line, |old| old.find(':').map_or_else(|| old.to_owned(), |colon| format!("{} {title}", &old[..=colon])))
 }
 
-/// Whether the rule whose title is at `line` is named by a tag rather than by its title.
-fn tagged(text: &str, line: u32) -> bool {
+/// The line, counted from 1, of the title of the feature `text` is, in any language of Gherkin.
+fn feature_line(text: &str) -> u32 {
+    let above = text.lines().map(str::trim).take_while(|line| line.is_empty() || line.starts_with('@') || line.starts_with('#'));
+    above.count() as u32 + 1
+}
+
+/// Whether the title at `line` has one of the tags `names` above it.
+fn tagged(text: &str, line: u32, names: &[&str]) -> bool {
     let lines: Vec<&str> = text.lines().collect();
     lines[..(line as usize).saturating_sub(1).min(lines.len())].iter().rev().map(|line| line.trim())
         .take_while(|line| line.is_empty() || line.starts_with('@') || line.starts_with('#'))
-        .any(|line| line.split_whitespace().any(|tag| tag.starts_with("@id:") || tag.starts_with("@spec:")))
+        .filter(|line| line.starts_with('@'))
+        .any(|line| line.split_whitespace().any(|tag| names.iter().any(|name| tag.starts_with(name))))
 }
 
-fn starts_block(line: &str) -> bool {
-    ["Scenario:", "Scenario Outline:", "Rule:"].iter().any(|keyword| line.trim_start().starts_with(keyword))
+fn starts_block(line: &str, keywords: &[&str]) -> bool {
+    keywords.iter().any(|keyword| line.trim_start().starts_with(keyword))
 }
 
-/// `text` without the rule whose title is at `line`, its tags and comments.
-fn without_rule(text: &str, line: u32) -> String {
+/// The first line of what is above the title at `at`, both counted from 0: its tags and comments.
+fn block_start(lines: &[&str], at: usize) -> usize {
+    let above = lines[..at].iter().rev().take_while(|line| line.trim_start().starts_with(['@', '#'])).count();
+    at - above
+}
+
+/// The lines of `rule`, one of `rules`, in `text`, counted from 0: its tags and comments, itself and
+/// the rules inside it.
+fn block_of(text: &str, rule: &Rule, rules: &[Rule]) -> Range<usize> {
+    let lines: Vec<&str> = text.lines().collect();
+    let at = (rule.loc.line as usize).saturating_sub(1).min(lines.len().saturating_sub(1));
+    let inside = format!("{}/", rule.id);
+    let keywords: &[&str] = if rule.has_children { &["Rule:"] } else { &["Scenario:", "Scenario Outline:", "Rule:"] };
+    let written = (at + 1..lines.len()).find(|next| starts_block(lines[*next], keywords));
+    let read = rules.iter().filter(|other| other.loc.file == rule.loc.file && !other.id.starts_with(&inside))
+        .map(|other| (other.loc.line as usize).saturating_sub(1)).filter(|next| (at + 1..lines.len()).contains(next)).min();
+    let end = written.into_iter().chain(read).min().map_or(lines.len(), |next| block_start(&lines, next));
+    block_start(&lines, at)..end
+}
+
+/// `text` without its lines `block`.
+fn without_block(text: &str, block: Range<usize>) -> String {
     let lines: Vec<&str> = text.split_inclusive('\n').collect();
-    let above = |at: usize| {
-        let mut start = at;
-        while start > 0 && matches!(lines[start - 1].trim_start().chars().next(), Some('@' | '#')) {
-            start -= 1;
-        }
-        start
-    };
-    let at = (line as usize).saturating_sub(1).min(lines.len().saturating_sub(1));
-    let start = above(at);
-    let end = lines.iter().enumerate().skip(at + 1).find(|(_, line)| starts_block(line)).map_or(lines.len(), |(next, _)| above(next));
-    let mut kept: Vec<&str> = lines[..start].to_vec();
-    if end == lines.len() {
+    let mut kept: Vec<&str> = lines[..block.start].to_vec();
+    if block.end == lines.len() {
         while kept.last().is_some_and(|line| line.trim().is_empty()) {
             kept.pop();
         }
     }
-    kept.extend(&lines[end..]);
+    kept.extend(&lines[block.end..]);
     kept.concat()
 }
 
@@ -147,7 +165,8 @@ fn rewrite_references(text: &str, rewrite: impl Fn(&str) -> Option<String>) -> S
         out.push_str(&rest[..open + 2]);
         rest = &rest[open + 2..];
         let Some(close) = rest.find("]]") else { break };
-        out.push_str(&rewrite(&rest[..close]).unwrap_or_else(|| rest[..close].to_owned()));
+        let name = rest[..close].trim();
+        out.push_str(&rewrite(name).map_or_else(|| rest[..close].to_owned(), |new| rest[..close].replacen(name, &new, 1)));
         rest = &rest[close..];
     }
     out.push_str(rest);
@@ -299,6 +318,12 @@ impl<'a> Project<'a> {
         self.texts.get(path).map(String::as_str).unwrap_or_default()
     }
 
+    /// Whether `rule` is the whole feature of its file, not a scenario or a `Rule` of a feature that
+    /// is a component.
+    fn is_file(&self, rule: &Rule) -> bool {
+        rule.loc.line == feature_line(self.text(&rule.loc.file))
+    }
+
     /// The files of the component `id`: what declares it and its decisions.
     fn files_of(&self, id: &str) -> BTreeSet<String> {
         let Some(component) = self.model.components.get(id) else { return BTreeSet::new() };
@@ -338,11 +363,20 @@ impl<'a> Project<'a> {
                 self.decision(id, title, &format!("{folder}/adr/any.md"), None)
             }
             (Node::Rule { component, rule }, "scenario") => {
-                if self.model.components[component].rules.iter().any(|other| other.id == format!("{}/{slug}", rule.id)) {
+                let rules = &self.model.components[component].rules;
+                let id = if self.is_file(rule) || rule.has_children { format!("{}/{slug}", rule.id) } else { slug };
+                if rules.iter().any(|other| other.id == id) {
                     return Err(Refused::Taken);
                 }
                 let path = rule.loc.file.clone();
                 let mut text = self.text(&path).to_owned();
+                let end = block_of(&text, rule, rules).end;
+                if !self.is_file(rule) && end < text.lines().count() {
+                    let (above, below): (Vec<_>, Vec<_>) = text.split_inclusive('\n').enumerate().partition(|(at, _)| *at < end);
+                    let join = |lines: Vec<(usize, &str)>| lines.into_iter().map(|(_, line)| line).collect::<String>();
+                    let text = format!("{}  Scenario: {title}\n    When\n    Then\n\n{}", join(above), join(below));
+                    return Ok(Done { changes: [(path.clone(), Some(text))].into(), open: SpecOpen::Editor { path, line: end as u32 + 2 } });
+                }
                 if !text.ends_with('\n') {
                     text.push('\n');
                 }
@@ -376,7 +410,7 @@ impl<'a> Project<'a> {
         match node {
             Node::Rule { component, rule } => self.rename_rule(component, rule, title, &slug),
             Node::Decision { component, id, file, .. } => self.rename_decision(component, id, file, title, &slug),
-            Node::Component(id) => self.rename_component(id, &slug),
+            Node::Component(id) => self.rename_component(id, title, &slug),
             Node::Components => Err(Refused::Gone),
         }
     }
@@ -390,7 +424,7 @@ impl<'a> Project<'a> {
         let kind = if rule.parent.is_none() { "spec" } else { "scenario" };
         let mut changes = Changes::new();
         let text = retitled(self.text(&path), rule.loc.line, title);
-        let id = if tagged(self.text(&path), rule.loc.line) {
+        let id = if tagged(self.text(&path), rule.loc.line, &["@id:", "@spec:"]) {
             rule.id.clone()
         } else {
             rule.id.rsplit_once('/').map_or_else(|| slug.to_owned(), |(above, _)| format!("{above}/{slug}"))
@@ -441,11 +475,9 @@ impl<'a> Project<'a> {
         Ok(Done { changes, open: SpecOpen::Preview { node: format!("decision:{to_full}") } })
     }
 
-    fn rename_component(&self, from: &str, to: &str) -> Result<Done, Refused> {
-        if from == to {
-            return Ok(Done { changes: Changes::new(), open: SpecOpen::Preview { node: format!("component:{to}") } });
-        }
-        if self.model.components.contains_key(to) {
+    /// The component is named by the `@spec:` tag of its features, or by the title of one without it.
+    fn rename_component(&self, from: &str, title: &str, to: &str) -> Result<Done, Refused> {
+        if from != to && self.model.components.contains_key(to) {
             return Err(Refused::Taken);
         }
         let moved = self.files_of(from);
@@ -467,6 +499,8 @@ impl<'a> Project<'a> {
                 old.clone()
             };
             let feature = path.ends_with(".feature");
+            let titled = feature_line(&named);
+            let named = if feature && moved.contains(path) && !tagged(&named, titled, &["@spec:"]) { retitled(&named, titled, title) } else { named };
             let lines: String = named.split_inclusive('\n').map(|line| {
                 if feature && line.trim_start().starts_with('@') {
                     rewrite_words(line, &|word| word.strip_prefix("@spec:").and_then(rewrite).map(|new| format!("@spec:{new}")))
@@ -494,7 +528,7 @@ impl<'a> Project<'a> {
         let (changes, node) = match node {
             Node::Component(id) => (gone(self.files_of(id)), format!("component:{id}")),
             Node::Decision { component, id, file, .. } => (gone([file.to_owned()].into()), format!("decision:{component}/{id}")),
-            Node::Rule { component, rule } if rule.parent.is_none() => {
+            Node::Rule { component, rule } if self.is_file(rule) => {
                 let file = rule.loc.file.clone();
                 let beside = format!("{}.toml", file.trim_end_matches(".feature"));
                 let paths = [file, beside].into_iter().filter(|path| self.texts.contains_key(path)).collect();
@@ -502,8 +536,10 @@ impl<'a> Project<'a> {
             }
             Node::Rule { component, rule } => {
                 let path = rule.loc.file.clone();
-                let text = without_rule(self.text(&path), rule.loc.line);
-                ([(path, Some(text))].into(), format!("scenario:{component}/{}", rule.id))
+                let text = self.text(&path);
+                let text = without_block(text, block_of(text, rule, &self.model.components[component].rules));
+                let kind = if rule.parent.is_none() { "spec" } else { "scenario" };
+                ([(path, Some(text))].into(), format!("{kind}:{component}/{}", rule.id))
             }
             Node::Components => return Err(Refused::Gone),
         };
