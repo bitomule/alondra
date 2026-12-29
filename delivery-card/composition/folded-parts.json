@@ -2,36 +2,14 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "98fb4c9691d78844ba962793e231eda8",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "7f66dcc671b32532d98adb95fc6a30be",
       "verdict": "met",
-      "evidence": [],
-      "inputs": [
-        {
-          "role": "child",
-          "id": "delivery-card/folded-parts/a-folded-part-opens-in-every-client",
-          "digest": "cc028d149270a6ec3d96360a0c10c78fb45e98f8d334b9202dbfc7c6dc4d2e95"
-        },
-        {
-          "role": "child",
-          "id": "delivery-card/folded-parts/the-approved-plan-is-open-only-when-a-point-is-pending",
-          "digest": "edcf0b03d62f998d16cfa26eac0690794401087e5d92538dc6dbb3f2e2c4799a"
-        },
-        {
-          "role": "child",
-          "id": "delivery-card/folded-parts/the-specs-are-open-only-when-something-in-them-needs-a-look",
-          "digest": "44ab90a825041f6e3b090894cb7d6678de475a11409d0155fb0ee6c2c0900ce1"
-        },
-        {
-          "role": "child",
-          "id": "delivery-card/folded-parts/where-the-report-is-kept-and-the-history-are-folded-at-the-end",
-          "digest": "511271ffd151ae1ead0c32d1f69054b7d2243eb132aac0a9e0161a39205df003"
-        },
-        {
-          "role": "parent",
-          "id": "rule",
-          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
-        }
-      ]
+      "evidence": []
     }
   ]
 }
