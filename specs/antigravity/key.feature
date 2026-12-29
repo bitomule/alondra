@@ -1,5 +1,5 @@
-@spec:antigravity.key
-@decision:antigravity-key-in-a-private-file
+@spec:antigravity-keys.key
+@decision:antigravity-apps/antigravity-key-in-a-private-file
 @decision:antigravity-key-change-reaches-running-nodes
 Feature: Setting, replacing and removing an account's key
   The user gives a named "api_key" or "cloud_project" account its key from

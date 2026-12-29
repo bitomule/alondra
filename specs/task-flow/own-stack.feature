@@ -1,4 +1,4 @@
-@spec:task-flow.own-stack
+@spec:delivered-prs.own-stack
 @decision:a-task-delivers-every-pull-request-it-opens
 Feature: A task delivers a stack of its own pull requests, whole or from the bottom
   A task may stack its pull requests: each one targets the branch of the one below it, and the

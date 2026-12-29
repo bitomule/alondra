@@ -1,6 +1,6 @@
 +++
 title = "A validator only rejects a test: its pass comes from Probata's ledger"
-component = "task-flow"
+component = "validation-verdicts"
 +++
 
 ## Context

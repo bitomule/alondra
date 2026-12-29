@@ -1,4 +1,4 @@
-@spec:task-flow.pr-branch-advance
+@spec:pr-records.pr-branch-advance
 Feature: A pull request whose branch moved is still the same pull request
   A task's record of a pull request keeps the branch the pull request comes from. Alondra learns
   it from the first good read of the pull request on GitHub and keeps it; a branch the node

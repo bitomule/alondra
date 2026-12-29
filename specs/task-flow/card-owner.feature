@@ -1,4 +1,4 @@
-@spec:task-flow.card-owner
+@spec:task-ownership.card-owner
 @decision:a-node-card-belongs-to-its-task
 Feature: A card a task's node writes belongs to the task
   A task may run in several sessions one after another: a new session after a refused launch, a

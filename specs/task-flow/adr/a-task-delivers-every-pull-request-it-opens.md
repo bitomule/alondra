@@ -1,6 +1,6 @@
 +++
 title = "A task delivers every pull request it opens, in any repository"
-component = "task-flow"
+component = "delivered-prs"
 +++
 
 ## Context

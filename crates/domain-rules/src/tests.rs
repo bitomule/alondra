@@ -1289,7 +1289,7 @@ fn closed_request_prevents_reopening_its_terminal_task() {
 fn orchestrator() -> Actor {
     Actor::Orchestrator { generation: 0 }
 }
-// spec: task-flow/schedule-merge/request-automatic-merge-is-refused [unit]
+// spec: merged-delivery/schedule-merge/request-automatic-merge-is-refused [unit]
 #[test]
 fn only_the_user_chooses_automatic_merge_for_a_request() {
     let mut s = fixture();
@@ -4385,7 +4385,7 @@ fn recording_the_end_of_a_node_the_task_no_longer_has_changes_nothing() {
     assert_eq!(s.tasks[&"t".into()].agent_id, Some("b".into()), "the new node was not unassigned");
 }
 
-// spec: task-flow/stacked-delivery/stacked-task-card-at-once [unit]
+// spec: delivered-prs/stacked-delivery/stacked-task-card-at-once [unit]
 #[test]
 fn a_delivery_stacked_on_an_open_pr_is_a_card_and_a_push_at_once_and_never_a_second_push() {
     let mut s = fixture();

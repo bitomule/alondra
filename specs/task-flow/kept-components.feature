@@ -1,4 +1,4 @@
-@spec:task-flow.kept-components
+@spec:kept-components.kept-components
 @decision:a-task-keeps-the-components-its-specs-touch
 Feature: A task keeps the components its specs touch
   Each time a task's specs are proposed, edited or changed, Alondra keeps with them, for each

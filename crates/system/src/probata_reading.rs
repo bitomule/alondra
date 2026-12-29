@@ -322,7 +322,7 @@ pub(crate) fn problems(root: &Path, workspace: &Workspace, proposed: bool) -> Ve
 }
 
 /// The proposed files Probata does not read, but for the diagrams: a plan may bring any of them.
-// implements: task-flow
+// implements: probata-delivery
 fn unread_files(workspace: &Workspace) -> impl Iterator<Item = &probata::diag::Diagnostic> {
     workspace.diags.iter().filter(|found| found.code == NOT_A_SPEC && !found.file.ends_with(".mmd"))
 }
@@ -543,7 +543,7 @@ const MAP_ASSETS: usize = 64;
 
 /// What Probata reads of the components the change `ask` names touches: their views marked against
 /// its base, the states of its head when asked, their assets and every changed spec file.
-// implements: task-flow
+// implements: probata-delivery
 pub(crate) fn map(root: &Path, ask: &ProbataMapAsk) -> Result<ProbataMapRead, String> {
     let settings = settings(&Commit::of(root, &ask.head)?)?;
     let folder: [PathBuf; 1] = [root.join(&settings.specs.dir)];

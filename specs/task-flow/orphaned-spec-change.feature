@@ -1,4 +1,4 @@
-@spec:task-flow.orphaned-spec-change
+@spec:spec-decisions.orphaned-spec-change
 Feature: A proposed change of specs whose card closed unanswered never blocks the task
   A change of the specs the author drafted waits for the user on its card. If that card is
   closed without an answer, nobody can decide the change any more, so it must not hold the

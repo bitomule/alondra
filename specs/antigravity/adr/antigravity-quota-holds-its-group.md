@@ -1,6 +1,6 @@
 +++
 title = "A used-up Antigravity quota holds the task until its group resets"
-component = "antigravity"
+component = "antigravity-usage"
 +++
 
 ## Context

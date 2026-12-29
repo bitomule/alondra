@@ -1,4 +1,4 @@
-// implements: task-flow/task-wait
+// implements: task-waits/task-wait
 //! Work a node runs after its PR merged can wait for another Task's work to land. The wait names
 //! that Task or its pull request, so it is a dependency Alondra resolves: the task waits on that
 //! Task, and its node is woken once, with what landed, by the command that landed it.

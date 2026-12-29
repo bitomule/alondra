@@ -1,5 +1,5 @@
 @spec:task-specs-screen.requested-changes
-@decision:task-flow/requested-changes-wait-in-alondra
+@decision:requested-changes/requested-changes-wait-in-alondra
 @decision:spec-cards-open-on-their-summary
 Feature: Changes asked for on the map wait together until they are sent
   While a plan or a final delivery waits for the user, any node of its map, and any passage of the

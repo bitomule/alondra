@@ -1,4 +1,4 @@
-depends = ["spec-cli"]
+depends = ["spec-engine-coverage", "spec-engine-documents", "spec-engine-features", "spec-engine-fingerprints", "spec-engine-ledger", "spec-engine-ledger-merge", "spec-engine-links", "spec-engine-lint", "spec-engine-settings", "spec-engine-validation"]
 
 [boundary.surface]
 title = "The public surface of spec-engine"

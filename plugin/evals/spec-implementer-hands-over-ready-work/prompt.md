@@ -1,5 +1,5 @@
 ---
-# implements: task-flow/suites-before-validation/rules-say-it
+# implements: specs-without-stages/suites-before-validation/rules-say-it
 name: spec-implementer-hands-over-ready-work
 description: The implementer of a task in stages whose work the spec engine still lists hands it to a validator instead of delivering it
 tags: [skill, specs]

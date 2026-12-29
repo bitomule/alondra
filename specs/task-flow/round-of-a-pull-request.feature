@@ -1,5 +1,5 @@
-@spec:task-flow.round-of-a-pull-request
-@decision:a-task-delivers-every-pull-request-it-opens
+@spec:pr-records.round-of-a-pull-request
+@decision:delivered-prs/a-task-delivers-every-pull-request-it-opens
 Feature: A task validates each of its pull requests without switching branches
   A round validates one commit. A task with several open pull requests of its own repository keeps
   a worktree for each, and says which one it validates: "ready_for_validation" takes the pull

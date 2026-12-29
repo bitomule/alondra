@@ -1,4 +1,4 @@
-// implements: antigravity/key-file/same-credential-variables
+// implements: antigravity-keys/key-file/same-credential-variables
 // implements: worktree-volume
 #[cfg(test)]
 #[path = "../../test_support.rs"]

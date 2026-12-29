@@ -1,5 +1,5 @@
-@spec:spec-engine.ledger-merge
-@decision:ledger-entries-keep-recent-fingerprints
+@spec:spec-engine-ledger-merge.ledger-merge
+@decision:spec-engine/ledger-entries-keep-recent-fingerprints
 Feature: Two versions of a ledger entry join into one
   Two branches that each recorded the same entry have two versions of it. The engine joins them
   into one that keeps the fingerprints of both, so neither branch loses what it validated and git

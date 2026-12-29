@@ -1,4 +1,4 @@
-@spec:task-flow.approved-specs-across-prs
+@spec:approved-specs.approved-specs-across-prs
 @decision:an-approved-spec-change-is-compared-by-its-lines
 Feature: An approved spec file is asked only of the pull request that carries it
   A task may split its work into several pull requests of its repository, or merge one and go on

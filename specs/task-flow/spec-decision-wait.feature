@@ -1,4 +1,4 @@
-@spec:task-flow.spec-decision-wait
+@spec:spec-decisions.spec-decision-wait
 @decision:a-spec-decision-is-a-wait-for-the-user
 Feature: A decision on the specs the user has still to make is a wait for the user
   A card on the specs of a task (a change of its approved specs, a decision proposed for

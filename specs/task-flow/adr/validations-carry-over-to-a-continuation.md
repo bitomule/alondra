@@ -1,6 +1,6 @@
 +++
 title = "What a validator recorded counts for the tasks that continue its task"
-component = "task-flow"
+component = "probata-delivery"
 +++
 
 ## Context

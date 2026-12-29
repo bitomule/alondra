@@ -1,4 +1,4 @@
-@spec:spec-engine.feature-format
+@spec:spec-engine-features.feature-format
 @decision:gherkin-syntax-without-a-runner
 @decision:own-gherkin-reader
 Feature: A spec is one feature file in a strict subset of Gherkin

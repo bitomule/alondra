@@ -1,4 +1,4 @@
-@spec:task-flow.suites-before-validation
+@spec:specs-without-stages.suites-before-validation
 @decision:spec-engine/suites-pass-before-validation
 Feature: Work reaches a validator only with its suites passed on its commit
   A round of validation costs a new agent that judges what is not valid on the commit. A suite

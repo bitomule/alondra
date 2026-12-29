@@ -1,4 +1,4 @@
-@spec:task-flow.other-repository
+@spec:delivered-prs.other-repository
 Feature: Validating a task with pull requests in another repository
   The ledger of a task's branch is compared with a base of the task's own repository, the one its
   worktree belongs to: a commit of another repository does not exist there. A pull request is of

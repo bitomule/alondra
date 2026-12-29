@@ -4,6 +4,8 @@ description: How the validator of a task in stages, or the agent of a task witho
 ---
 
 # Validating a task against its specs
+<!-- implements: validation-verdicts/rejected-test/the-guide-says-what-is-recorded -->
+<!-- implements: probata-delivery/probata-delivery/the-skill-says-it -->
 
 You check a task's work in a repository whose `alondra.toml` turns specs on. In a task in stages
 another agent implemented it, and you judge it with no stake in it. In a task without stages the
@@ -172,7 +174,7 @@ tests or specs, do not deliver it: `end_validation` naming those files, and the 
 them. Never commit code, tests or specs yourself, before or after a delivery.
 
 ### When the merged work lacks something
-<!-- implements: task-flow/merged-delivery -->
+<!-- implements: merged-delivery/merged-delivery -->
 
 After your delivery is merged you may still find something missing, such as a test, while you prove
 the points of the plan left for after the merge. The way back is the same, although your round was

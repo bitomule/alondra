@@ -1,3 +1,4 @@
+// implements: account-usage
 use crate::domain_runtime::DomainRuntime;
 use super::*;
 use alondra_engine_kernel_api::accounts_file::options_file;
@@ -5,6 +6,19 @@ use crate::test_support::Directory;
 use alondra_core::accounts::{Distribution, Policy, ProviderAccount};
 use std::os::unix::fs::PermissionsExt as _;
 use super::fixtures::*;
+
+#[path = "accounts_tests/antigravity_accounts_tests.rs"]
+mod antigravity_accounts_tests;
+#[path = "accounts_tests/antigravity_keys_tests.rs"]
+mod antigravity_keys_tests;
+#[path = "accounts_tests/antigravity_usage_tests.rs"]
+mod antigravity_usage_tests;
+#[path = "accounts_tests/model_catalog_tests.rs"]
+mod model_catalog_tests;
+#[path = "accounts_tests/program_updates_tests.rs"]
+mod program_updates_tests;
+#[path = "accounts_tests/usage_hold_tests.rs"]
+mod usage_hold_tests;
 
 fn fixture() -> Fixture {
     fixture_with(
@@ -295,7 +309,6 @@ fn an_account_open_tasks_run_on_is_not_removed() {
     assert!(!f.user_home.join("logouts").exists(), "never signed out");
 }
 
-
 #[test]
 fn the_default_account_can_be_disabled_while_another_stays_on_but_never_the_last_one() {
     let f = fixture();
@@ -344,7 +357,6 @@ fn known_native_denials_filter_automatic_codex_before_choosing_a_compatible_clau
     intent.native_tool_denials=Some(vec![]);
     assert_eq!(select_for_launch(&domain,&f.home,&intent,100).unwrap().account.provider,Provider::Codex);
 }
-
 
 fn probe_account(email: &str) -> AccountStatus {
     AccountStatus { antigravity: None, provider: Provider::Claude, id: AccountId::default_account(), name: "Personal".into(), state: AccountState::SignedIn,
@@ -409,7 +421,6 @@ fn a_native_probe_cannot_publish_across_an_unimported_options_file_edit() {
     assert!(publish_probe(&domain, &f.home, fence, vec![probe_catalog()]).is_err());
     assert!(domain.read().state().model_catalogs.is_empty());
 }
-
 
 fn probe_usage(provider: Provider, at: i64, exhausted: bool) -> Command {
     Command::RecordAccountUsage { provider, account: AccountId::default_account(), reading: alondra_core::usage::UsageReading {
@@ -485,7 +496,6 @@ fn native_workspace_identity_survives_the_existing_account_store_without_a_paral
     assert_eq!(reopened.read().state().accounts, [account]);
 }
 
-
 #[test]
 fn absent_native_workspace_never_proves_existing_session_identity() {
     let native = NativeAuthAccount { auth_method: "chatgpt".into(), email: Some("first@example.test".into()), workspace_id: None };
@@ -494,7 +504,6 @@ fn absent_native_workspace_never_proves_existing_session_identity() {
     assert!(!native.matches(&report), "matching absence is not positive workspace proof");
     assert!(report.signed_in && report.supported_authentication(), "optional identity is independent from first-node authentication");
 }
-
 
 #[tokio::test]
 async fn a_stale_model_catalog_retries_the_account_check_until_models_are_ready() {
@@ -577,274 +586,6 @@ fn connecting_claude_on_a_fresh_install_gives_the_orchestrator_a_model_claude_ad
     assert_eq!(kept[&Provider::Claude][&ModelProfile::Orchestrator], chosen, "a later connection keeps the user's choice");
 }
 
-// spec: antigravity/account-check/startup-check-runs-no-agy [unit]
-// spec: antigravity/account-check/key-account-signs-in-with-its-own-key [unit]
-// spec: antigravity/account-check/key-account-without-key-starts-no-agy [unit]
-// spec: antigravity/account-check/new-key-checks-again [unit]
-// spec: antigravity/account-check/checked-account-is-not-checked-again [unit]
-// spec: antigravity/account-check/check-now [unit]
-// spec: antigravity/usage/checked-account-records-its-usage [unit]
-// spec: antigravity/accounts/orchestrator-never-on-antigravity [unit]
-// spec: antigravity/accounts/node-runs-on-the-account-it-names [unit]
-#[test]
-fn antigravity_accounts_are_checked_with_their_models_and_usage_only_when_due_and_run_no_node() {
-    use alondra_core::antigravity_account::{Access, Check, CheckReport, Settings, Unavailable, UsageOutcome, Version};
-    use alondra_core::model_selection::{ModelProfile, TaskSelection};
-    let f = fixture();
-    let bin = f.user_home.parent().unwrap().join("agy-bin");
-    std::fs::create_dir_all(&bin).unwrap();
-    std::fs::write(bin.join("agy"), "#!/bin/sh\nexit 1\n").unwrap();
-    std::fs::set_permissions(bin.join("agy"), std::fs::Permissions::from_mode(0o700)).unwrap();
-    let domain = Arc::new(crate::wiring::open(&f.home).unwrap());
-    domain.enable_sdk(crate::sdk_backend::SdkBackend { provider: Provider::Claude, origin: None,
-        node: f.claude.executable.clone(), node_sha256: String::new(), host: f.claude.executable.clone(), host_sha256: String::new(),
-        native: f.claude.executable.clone(), native_sha256: String::new(), host_environment: BTreeMap::new(),
-        native_environment: BTreeMap::from([("HOME".into(), f.user_home.display().to_string()), ("PATH".into(), format!("{}:/usr/bin:/bin", bin.display())), ("GEMINI_API_KEY".into(), "AIza-inherited".into())]),
-        confinement: None, state_root: f.home.join("hosts"), io_timeout_seconds: 30, installed_native: false, release: crate::sdk_backend::this_release() });
-    let doubles = alondra_engine_doubles::accounts::of(domain.ports());
-    let mut config = AccountsConfig::fresh();
-    config.connect(Provider::Antigravity);
-    let config = config.changed(Provider::Antigravity, &AccountChange::Add { name: "Studio".into(), antigravity: Some(Settings::of(Access::ApiKey)) }).unwrap();
-    std::fs::write(alondra_core::options::path_in(&f.home), config.to_toml()).unwrap();
-    let studio = AccountKey::new(Provider::Antigravity, AccountId::parse("studio").unwrap());
-    let folder = doubles.prepare_antigravity(&f.home, &studio, &f.user_home.join(".gemini")).unwrap().unwrap();
-    let usage = alondra_core::antigravity_account::parse_usage(&serde_json::json!({"groups": [{"name": "All Models", "buckets": [
-        {"id": "gemini-4-neon-high", "remaining_fraction": 0.4, "reset_time": "2030-01-01T00:00:00Z"},
-        {"id": "claude-opus-max", "remaining_fraction": 0, "reset_time": "2030-01-02T00:00:00Z"}]}]})).unwrap();
-    doubles.answer_antigravity_usage(None, Ok(UsageOutcome::Read(usage)));
-
-    let status = |state: &alondra_domain_model::DomainState, key: &AccountKey| state.accounts.iter().find(|status| status.provider == key.provider && status.id == key.account).cloned().unwrap();
-    let studio_probes = |probes: &[alondra_core::antigravity_account::Probe]| probes.iter().filter(|probe| probe.launch.environment.get("GEMINI_HOME").map(PathBuf::from) == Some(folder.clone())).count();
-    begin_initial_check(&*domain);
-    assert_eq!(check_current(&*domain, &f.home), alondra_engine_ports::native_probe::Outcome::Finished);
-    assert!(doubles.antigravity_probes().is_empty(), "the check after startup, which every launch waits for, runs no agy");
-    assert!(require_initial_check(&*domain).is_ok(), "and lets launches go once Claude and Codex are known");
-    assert_eq!(status(&domain.read().state().clone(), &studio).state, AccountState::Unchecked);
-    assert_eq!(check_current(&*domain, &f.home), alondra_engine_ports::native_probe::Outcome::Finished);
-    assert_eq!(status(&domain.read().state().clone(), &studio).state, AccountState::SignedOut, "an API key account with no key is signed out");
-    assert_eq!(studio_probes(&doubles.antigravity_probes()), 0, "and no agy starts to learn it");
-    doubles.set_antigravity_key(&f.home, &studio, Some(&alondra_core::antigravity_account::Secret::new("AIza-fixture".into()))).unwrap();
-    assert_eq!(check_current(&*domain, &f.home), alondra_engine_ports::native_probe::Outcome::Finished);
-    let state = domain.read().state().clone();
-    let native = AccountKey::native(Provider::Antigravity);
-    assert_eq!(status(&state, &native).state, AccountState::SignedIn);
-    assert_eq!(status(&state, &studio).billing, AccountBilling::PayPerUse, "an API key is billed per use");
-    assert!(status(&state, &studio).antigravity.unwrap().key_set, "the screens learn that a key is set");
-    assert!(state.model_catalogs.iter().any(|catalog| catalog.account == native && catalog.models[0].model == "fixture-gemini"));
-    let measured = state.account_usage.iter().find(|usage| usage.provider == Provider::Antigravity && usage.account.is_default()).unwrap();
-    assert_eq!(measured.windows.len(), 2, "one window per pool");
-    assert!(!measured.plan_exhausted(0), "a pool that ran out leaves the others working");
-    assert!(!state.account_usage.iter().any(|usage| usage.provider == Provider::Antigravity && usage.account == studio.account), "an API key has no usage reading");
-    assert_eq!(studio_probes(&doubles.antigravity_probes()), 1, "a new key checks the account again, which is never read for usage");
-    for probe in doubles.antigravity_probes().iter().filter(|probe| probe.launch.environment.get("GEMINI_HOME").map(PathBuf::from) == Some(folder.clone())) {
-        assert_eq!(probe.launch.args, ["--gemini-dir".to_owned(), folder.display().to_string()], "a named account is checked in its own folder; the system layer prepends acp");
-    }
-    let keys = doubles.antigravity_probes().iter().map(|probe| (probe.launch.environment.get("GEMINI_HOME").map(PathBuf::from) == Some(folder.clone()), probe.launch.environment.get("GEMINI_API_KEY").cloned())).collect::<Vec<_>>();
-    assert!(keys.iter().any(|(studio, _)| !studio), "the default account was checked too");
-    for (studio, key) in keys {
-        assert_eq!(key.as_deref(), studio.then_some("AIza-fixture"), "a key account's agy gets its own key, and the default account's none, not even one inherited");
-    }
-    let mut named = TaskSelection::automatic(ModelProfile::Implementation);
-    named.account = Some(studio.clone());
-    named.paid_account_grant = Some(studio.clone());
-    let chosen = select_for_launch(&*domain, &f.home, &named, 100).unwrap();
-    assert_eq!((&chosen.account, chosen.selection.model.model.as_str()), (&studio, "fixture-gemini"), "a node runs on the Antigravity account it names");
-    let automatic = select_for_launch(&*domain, &f.home, &TaskSelection::automatic(ModelProfile::Implementation), 100).unwrap();
-    assert_eq!(automatic.account, native, "left to choose, the node would run on the default account");
-
-    let started = doubles.antigravity_probes().len();
-    assert_eq!(check_current(&*domain, &f.home), alondra_engine_ports::native_probe::Outcome::Finished);
-    assert_eq!(doubles.antigravity_probes().len(), started, "an account checked today starts no agy again");
-
-    crate::antigravity_accounts::forget(&f.home, &native);
-    let options = alondra_core::options::path_in(&f.home);
-    doubles.during_next_antigravity_check(move || {
-        use std::io::Write as _;
-        std::fs::OpenOptions::new().append(true).open(&options).unwrap().write_all(b"\n# concurrent settings edit\n").unwrap();
-    });
-    let round = |expected: alondra_engine_ports::native_probe::Outcome| {
-        let before = doubles.antigravity_probes().len();
-        assert_eq!(check_current(&*domain, &f.home), expected);
-        doubles.antigravity_probes().len() - before
-    };
-    let discarded = round(alondra_engine_ports::native_probe::Outcome::Stale);
-    assert!(discarded > 0, "the round the settings edit made stale checked the account");
-    assert_eq!(round(alondra_engine_ports::native_probe::Outcome::Finished), discarded, "a round the domain never recorded is run again in full");
-    assert_eq!(round(alondra_engine_ports::native_probe::Outcome::Finished), 0, "a recorded round is not run again");
-    doubles.answer_antigravity(Some(&folder), CheckReport { version: Some(Version(1, 1, 22)), check: Check::Unavailable(Unavailable::TooOld) });
-    check_now(&*domain, &f.home);
-    assert!(doubles.antigravity_probes().len() > started, "asking for a check checks again");
-    let state = domain.read().state().clone();
-    let studio_status = status(&state, &studio);
-    assert_eq!(studio_status.state, AccountState::Unavailable);
-    assert_eq!(studio_status.antigravity.unwrap().unavailable, Some(Unavailable::TooOld));
-
-    let mut pinned = TaskSelection::automatic(ModelProfile::Implementation);
-    pinned.account = Some(native.clone());
-    let chosen = select_for_launch(&*domain, &f.home, &pinned, 100).unwrap();
-    assert_eq!((&chosen.account, chosen.selection.model.model.as_str()), (&native, "fixture-gemini"), "a node runs on the Antigravity account it names");
-    let orchestrator = select_for_launch(&*domain, &f.home, &TaskSelection::automatic(ModelProfile::Orchestrator), 100).unwrap_err();
-    assert_eq!(orchestrator.code, "account_unavailable", "the orchestrator never runs on Antigravity");
-}
-
-// spec: antigravity/usage/usage-read-while-nodes-run [unit]
-#[test]
-fn a_google_accounts_usage_is_read_again_in_the_round_after_a_node_ran_on_it() {
-    use alondra_core::antigravity_account::UsageOutcome;
-    let f = fixture();
-    let bin = f.user_home.parent().unwrap().join("agy-bin");
-    std::fs::create_dir_all(&bin).unwrap();
-    std::fs::write(bin.join("agy"), "#!/bin/sh\nexit 1\n").unwrap();
-    std::fs::set_permissions(bin.join("agy"), std::fs::Permissions::from_mode(0o700)).unwrap();
-    let domain = Arc::new(crate::wiring::open(&f.home).unwrap());
-    domain.enable_sdk(crate::sdk_backend::SdkBackend { provider: Provider::Claude, origin: None,
-        node: f.claude.executable.clone(), node_sha256: String::new(), host: f.claude.executable.clone(), host_sha256: String::new(),
-        native: f.claude.executable.clone(), native_sha256: String::new(), host_environment: BTreeMap::new(),
-        native_environment: BTreeMap::from([("HOME".into(), f.user_home.display().to_string()), ("PATH".into(), format!("{}:/usr/bin:/bin", bin.display()))]),
-        confinement: None, state_root: f.home.join("hosts"), io_timeout_seconds: 30, installed_native: false, release: crate::sdk_backend::this_release() });
-    let doubles = alondra_engine_doubles::accounts::of(domain.ports());
-    let mut config = AccountsConfig::fresh();
-    config.connect(Provider::Antigravity);
-    let config = config.changed(Provider::Antigravity, &AccountChange::Add { name: "Lab".into(), antigravity: None }).unwrap();
-    std::fs::write(alondra_core::options::path_in(&f.home), config.to_toml()).unwrap();
-    let (native, lab) = (AccountKey::native(Provider::Antigravity), AccountKey::new(Provider::Antigravity, AccountId::parse("lab").unwrap()));
-    let lab_folder = doubles.prepare_antigravity(&f.home, &lab, &f.user_home.join(".gemini")).unwrap().unwrap();
-    let usage = alondra_core::antigravity_account::parse_usage(&serde_json::json!({"groups": [{"name": "All Models", "buckets": [
-        {"id": "gemini-4-neon-high", "remaining_fraction": 0.4, "reset_time": "2030-01-01T00:00:00Z"},
-        {"id": "claude-opus-max", "remaining_fraction": 0.9, "reset_time": "2030-01-02T00:00:00Z"}]}]})).unwrap();
-    doubles.answer_antigravity_usage(None, Ok(UsageOutcome::Read(usage.clone())));
-    doubles.answer_antigravity_usage(Some(&lab_folder), Ok(UsageOutcome::Read(usage)));
-    begin_initial_check(&*domain);
-    assert_eq!(check_current(&*domain, &f.home), alondra_engine_ports::native_probe::Outcome::Finished);
-    assert_eq!(check_current(&*domain, &f.home), alondra_engine_ports::native_probe::Outcome::Finished);
-    let state = domain.read().state().clone();
-    let read_at = |key: &AccountKey| state.account_usage.iter().find(|usage| usage.provider == key.provider && usage.account == key.account).and_then(alondra_core::usage::AccountUsage::measured_at).unwrap();
-    let (native_read, lab_read) = (read_at(&native), read_at(&lab));
-    let probes_of = |key: &AccountKey| doubles.antigravity_probes().iter().filter(|probe| {
-        let home = probe.launch.environment.get("GEMINI_HOME").map(PathBuf::from);
-        if key.account.is_default() { home.is_none() } else { home.as_ref() == Some(&lab_folder) }
-    }).count();
-    let (known, before_native, before_lab) = (state.accounts.clone(), probes_of(&native), probes_of(&lab));
-
-    crate::antigravity_accounts::turn_ended(&f.home, &native, native_read + 60_000);
-    crate::antigravity_accounts::turn_ended(&f.home, &lab, lab_read - 1);
-    let poll = native_read + 10 * 60_000;
-    let (statuses, found, checked) = crate::antigravity_accounts::observe(&*domain, &f.home, &config, &known, poll, true);
-    assert!(checked.is_empty(), "the poll checks no account again: both were checked today");
-    assert!(statuses.iter().all(|status| status.state == AccountState::SignedIn));
-    assert_eq!(probes_of(&native) - before_native, 1, "agy -p /usage runs for the account a node ran on after its reading");
-    let recorded: Vec<_> = found.iter().filter_map(|command| match command {
-        Command::RecordAccountUsage { account, reading, at, .. } => Some((account.clone(), reading.windows.len(), *at)),
-        _ => None,
-    }).collect();
-    assert_eq!(recorded, vec![(native.account.clone(), 2, poll)], "and its windows are recorded again, as read at the poll");
-    assert_eq!(probes_of(&lab) - before_lab, 0, "an account no node ran on since its last reading waits for its daily check");
-
-    let (_, again, _) = crate::antigravity_accounts::observe(&*domain, &f.home, &config, &known, poll + 10 * 60_000, true);
-    assert!(again.is_empty() && probes_of(&native) - before_native == 1, "a turn already read for is not read for again");
-    crate::antigravity_accounts::turn_ended(&f.home, &native, poll + 60_000);
-    let (_, startup, _) = crate::antigravity_accounts::observe(&*domain, &f.home, &config, &known, poll + 20 * 60_000, false);
-    assert!(startup.is_empty(), "the round after startup, which may run no agy, reads nothing");
-}
-
-// spec: antigravity/key/key-goes-only-with-the-written-change [unit]
-// spec: antigravity/key/re-added-account-starts-without-a-key [unit]
-#[test]
-fn an_antigravity_key_goes_only_with_the_change_that_drops_it_and_a_re_added_account_starts_without_one() {
-    use alondra_core::antigravity_account::{Access, Secret, Settings};
-    use alondra_engine_ports::accounts::Accounts as _;
-    let f = fixture();
-    let accounts = alondra_engine_doubles::accounts::Accounts::default();
-    let shared = f.user_home.join(".gemini");
-    let mut fresh = AccountsConfig::fresh();
-    fresh.connect(Provider::Antigravity);
-    let current = fresh.changed(Provider::Antigravity, &AccountChange::Add { name: "Studio".into(), antigravity: Some(Settings::of(Access::ApiKey)) }).unwrap()
-        .changed(Provider::Antigravity, &AccountChange::Add { name: "Lab".into(), antigravity: None }).unwrap();
-    let (studio, lab) = (AccountKey::new(Provider::Antigravity, AccountId::parse("studio").unwrap()), AccountKey::new(Provider::Antigravity, AccountId::parse("lab").unwrap()));
-    for key in [&studio, &lab] { accounts.prepare_antigravity(&f.home, key, &shared).unwrap(); }
-    accounts.set_antigravity_key(&f.home, &studio, Some(&Secret::new("AIza-fixture".into()))).unwrap();
-    let mut next = current.changed(Provider::Antigravity, &AccountChange::Remove { account: lab.account.clone() }).unwrap();
-    next.antigravity.iter_mut().find(|account| account.id == studio.account).unwrap().access = Access::Google;
-
-    let refused = prepare_account_changes(&accounts, &f.home, &f.user_home, None, None, &current, &next, std::slice::from_ref(&lab));
-    assert!(matches!(refused, Err(Refused::InUse(_))), "an account open tasks run on stays");
-    assert!(accounts.antigravity_key_set(&f.home, &studio), "a refused change keeps the key of the account it would have changed");
-
-    let leftovers = prepare_account_changes(&accounts, &f.home, &f.user_home, None, None, &current, &next, &[]).unwrap();
-    assert!(accounts.antigravity_key_set(&f.home, &studio), "the key stays until the file holds the change");
-    cleanup_account_folders(&accounts, &f.home, &leftovers);
-    assert!(!accounts.antigravity_key_set(&f.home, &studio), "an access that keeps no key leaves none behind");
-
-    let without = current.changed(Provider::Antigravity, &AccountChange::Remove { account: studio.account.clone() }).unwrap();
-    accounts.set_antigravity_key(&f.home, &studio, Some(&Secret::new("AIza-fixture".into()))).unwrap();
-    let again = without.changed(Provider::Antigravity, &AccountChange::Add { name: "Studio".into(), antigravity: Some(Settings::of(Access::ApiKey)) }).unwrap();
-    assert!(again.antigravity.iter().any(|account| account.id == studio.account), "the same name takes the same id back");
-    prepare_account_changes(&accounts, &f.home, &f.user_home, None, None, &without, &again, &[]).unwrap();
-    assert!(!accounts.antigravity_key_set(&f.home, &studio), "an account added again starts from an empty folder, never with the key a failed removal left");
-}
-
-/// A Gemini API key and an Agent Platform key are not the same key: an account that changes from
-/// one access to the other drops its key with the change, and keeps it while its access stays.
-// spec: antigravity/key/access-change-drops-the-key [unit]
-#[test]
-fn an_antigravity_key_goes_when_the_account_moves_between_api_key_and_cloud_project() {
-    use alondra_core::antigravity_account::{Access, Secret, Settings};
-    use alondra_engine_ports::accounts::Accounts as _;
-    let f = fixture();
-    let accounts = alondra_engine_doubles::accounts::Accounts::default();
-    let mut fresh = AccountsConfig::fresh();
-    fresh.connect(Provider::Antigravity);
-    let studio = AccountKey::new(Provider::Antigravity, AccountId::parse("studio").unwrap());
-    let with = |config: &AccountsConfig, access: Access| {
-        let mut config = config.clone();
-        config.antigravity.iter_mut().find(|account| account.id == studio.account).unwrap().access = access;
-        config
-    };
-    let api_key = fresh.changed(Provider::Antigravity, &AccountChange::Add { name: "Studio".into(), antigravity: Some(Settings::of(Access::ApiKey)) }).unwrap();
-    accounts.prepare_antigravity(&f.home, &studio, &f.user_home.join(".gemini")).unwrap();
-    for (from, to, kept) in [(Access::ApiKey, Access::CloudProject, false), (Access::CloudProject, Access::ApiKey, false), (Access::ApiKey, Access::ApiKey, true), (Access::CloudProject, Access::CloudProject, true)] {
-        accounts.set_antigravity_key(&f.home, &studio, Some(&Secret::new("AIza-fixture".into()))).unwrap();
-        let leftovers = prepare_account_changes(&accounts, &f.home, &f.user_home, None, None, &with(&api_key, from), &with(&api_key, to), &[]).unwrap();
-        cleanup_account_folders(&accounts, &f.home, &leftovers);
-        assert_eq!(accounts.antigravity_key_set(&f.home, &studio), kept, "{from:?} to {to:?}");
-    }
-}
-
-/// The key is written before its change is committed; when the domain refuses the change, the
-/// folder gets back what it held, so no node or check runs on a key the domain never recorded.
-// spec: antigravity/key/domain-refusal-rolls-back [unit]
-#[test]
-fn a_key_change_the_domain_refuses_leaves_the_folder_as_it_was() {
-    use alondra_core::antigravity_account::{Access, Secret, Settings};
-    use alondra_engine_ports::accounts::Accounts as _;
-    let f = fixture();
-    let domain = Arc::new(crate::wiring::open(&f.home).unwrap());
-    let doubles = alondra_engine_doubles::accounts::of(domain.ports());
-    let mut config = AccountsConfig::fresh();
-    config.connect(Provider::Antigravity);
-    let config = config.changed(Provider::Antigravity, &AccountChange::Add { name: "Studio".into(), antigravity: Some(Settings::of(Access::ApiKey)) }).unwrap();
-    std::fs::write(alondra_core::options::path_in(&f.home), config.to_toml()).unwrap();
-    let studio = AccountKey::new(Provider::Antigravity, AccountId::parse("studio").unwrap());
-    doubles.prepare_antigravity(&f.home, &studio, &f.user_home.join(".gemini")).unwrap();
-    begin_initial_check(&*domain);
-    assert_eq!(check_current(&*domain, &f.home), alondra_engine_ports::native_probe::Outcome::Finished);
-    let user = Actor::User { user_id: "device:test".into() };
-    let key = || doubles.antigravity_key(&f.home, &studio).unwrap().map(|key| key.expose().to_owned());
-    // Only the user changes an account's settings: the domain refuses the same change from the system.
-    let refused = |secret: Option<&str>| set_credential_authorized(&*domain, &f.home, &Actor::System, &studio, secret.map(|secret| Secret::new(secret.into())), || Ok(()));
-
-    assert!(matches!(refused(Some("AIza-never-recorded")), Err(ChangeRefused::Domain(_))));
-    assert_eq!(key(), None, "a refused key is not left behind");
-    set_credential_authorized(&*domain, &f.home, &user, &studio, Some(Secret::new("AIza-recorded".into())), || Ok(())).unwrap();
-    assert_eq!(key().as_deref(), Some("AIza-recorded"));
-    assert!(matches!(refused(Some("AIza-never-recorded")), Err(ChangeRefused::Domain(_))));
-    assert_eq!(key().as_deref(), Some("AIza-recorded"), "a refused replacement puts the recorded key back");
-    assert!(matches!(refused(None), Err(ChangeRefused::Domain(_))));
-    assert_eq!(key().as_deref(), Some("AIza-recorded"), "a refused removal keeps it");
-    let state = domain.read().state().clone();
-    assert!(state.accounts.iter().find(|status| status.id == studio.account).unwrap().antigravity.as_ref().unwrap().key_set);
-}
-
 const SIGN_OUT_NOW: i64 = 1_000;
 
 fn personal() -> AccountKey { AccountKey::native(Provider::Claude) }
@@ -900,84 +641,6 @@ fn sign_in_of_personal(domain: &DomainRuntime, state: AccountState) {
 
 fn new_task() -> alondra_core::model_selection::TaskSelection {
     alondra_core::model_selection::TaskSelection::automatic(alondra_core::model_selection::ModelProfile::Implementation)
-}
-
-// spec: usage-hold/signed-out-account-keeps-its-work/new-work-waits-for-the-signed-out-account [unit]
-#[test]
-fn new_work_the_distribution_gives_to_a_signed_out_account_waits_for_its_sign_in() {
-    let f = fixture(); let domain = personal_and_work(&f);
-    left(&domain, &personal(), 0.46); left(&domain, &work_key(), 0.28);
-    assert_eq!(select_for_launch(&domain, &f.home, &new_task(), SIGN_OUT_NOW).unwrap().account, personal(), "the distribution prefers Personal");
-    sign_in_of_personal(&domain, AccountState::SignedOut);
-    let refused = select_for_launch(&domain, &f.home, &new_task(), SIGN_OUT_NOW).unwrap_err();
-    assert_eq!(refused.code, "account_signed_out");
-    assert!(refused.message.contains("Personal"), "{}", refused.message);
-    record_account_command(&domain, Command::RecordAccounts { accounts: vec![claude_status(&personal(), "Personal", AccountState::SignedIn),
-        claude_status(&work_key(), "Work", AccountState::SignedIn)], reserve: alondra_core::usage::default_reserve() });
-    let models_unread = select_for_launch(&domain, &f.home, &new_task(), SIGN_OUT_NOW).unwrap_err();
-    assert_eq!(models_unread.code, "account_check_in_progress", "signed in again with its models not read yet, the work still waits for Personal");
-    assert!(models_unread.message.contains("Personal"), "{}", models_unread.message);
-    offers_the_fixture_model(&domain, personal());
-    assert_eq!(select_for_launch(&domain, &f.home, &new_task(), SIGN_OUT_NOW).unwrap().account, personal());
-}
-
-// spec: usage-hold/signed-out-account-keeps-its-work/new-work-goes-where-the-distribution-sends-it [unit]
-#[test]
-fn new_work_the_distribution_gives_to_another_account_starts_there() {
-    let f = fixture(); let domain = personal_and_work(&f);
-    left(&domain, &personal(), 0.20); left(&domain, &work_key(), 0.70);
-    sign_in_of_personal(&domain, AccountState::SignedOut);
-    assert_eq!(select_for_launch(&domain, &f.home, &new_task(), SIGN_OUT_NOW).unwrap().account, work_key());
-}
-
-// spec: usage-hold/signed-out-account-keeps-its-work/task-with-a-conversation-waits [unit]
-#[test]
-fn a_task_whose_conversation_runs_on_a_signed_out_account_waits_for_it() {
-    let f = fixture(); let domain = personal_and_work(&f);
-    left(&domain, &personal(), 0.20); left(&domain, &work_key(), 0.70);
-    sign_in_of_personal(&domain, AccountState::SignedOut);
-    let refused = select_for_node(&domain, &f.home, &new_task(), Some(&personal()), None, SIGN_OUT_NOW).unwrap_err();
-    assert_eq!(refused.code, "account_signed_out");
-    assert!(refused.message.contains("Personal"), "{}", refused.message);
-}
-
-// spec: usage-hold/signed-out-account-keeps-its-work/orchestrator-waits-for-its-account [unit]
-#[test]
-fn the_orchestrator_waits_for_the_sign_in_of_the_account_its_conversation_runs_on() {
-    let f = fixture(); let domain = personal_and_work(&f);
-    let orchestrator = alondra_core::model_selection::TaskSelection::automatic(alondra_core::model_selection::ModelProfile::Orchestrator);
-    left(&domain, &personal(), 0.20); left(&domain, &work_key(), 0.70);
-    sign_in_of_personal(&domain, AccountState::SignedOut);
-    let refused = <crate::wiring::Engine as alondra_engine_ports::orchestrator::OrchestratorEngine>::select_account(
-        &crate::wiring::Engine, &domain, &f.home, &orchestrator, Some(&personal()), SIGN_OUT_NOW).unwrap_err();
-    assert_eq!(refused.code, "account_signed_out");
-    assert!(refused.message.contains("Personal"), "{}", refused.message);
-    sign_in_of_personal(&domain, AccountState::SignedIn);
-    let chosen = <crate::wiring::Engine as alondra_engine_ports::orchestrator::OrchestratorEngine>::select_account(
-        &crate::wiring::Engine, &domain, &f.home, &orchestrator, Some(&personal()), SIGN_OUT_NOW).unwrap();
-    assert_eq!(chosen.account, personal());
-}
-
-// spec: usage-hold/signed-out-account-keeps-its-work/never-measured-account-holds-no-work [unit]
-#[test]
-fn a_signed_out_account_never_measured_holds_no_work() {
-    let f = fixture(); let domain = personal_and_work(&f);
-    left(&domain, &work_key(), 0.28);
-    sign_in_of_personal(&domain, AccountState::SignedOut);
-    assert_eq!(select_for_launch(&domain, &f.home, &new_task(), SIGN_OUT_NOW).unwrap().account, work_key());
-    record_account_command(&domain, Command::RecordDistribution { policy: Policy::Chain, move_when_exhausted: false });
-    assert_eq!(select_for_launch(&domain, &f.home, &new_task(), SIGN_OUT_NOW).unwrap().account, work_key(), "Personal comes first in the user's order");
-}
-
-// spec: usage-hold/signed-out-account-keeps-its-work/used-up-account-holds-no-work [unit]
-#[test]
-fn a_signed_out_account_whose_week_is_used_up_holds_no_work() {
-    let f = fixture(); let domain = personal_and_work(&f);
-    week_used_up(&domain, &personal()); left(&domain, &work_key(), 0.28);
-    sign_in_of_personal(&domain, AccountState::SignedOut);
-    assert_eq!(select_for_launch(&domain, &f.home, &new_task(), SIGN_OUT_NOW).unwrap().account, work_key());
-    record_account_command(&domain, Command::RecordDistribution { policy: Policy::Chain, move_when_exhausted: false });
-    assert_eq!(select_for_launch(&domain, &f.home, &new_task(), SIGN_OUT_NOW).unwrap().account, work_key(), "Personal comes first in the user's order");
 }
 
 struct InstalledClaude {
@@ -1049,141 +712,10 @@ fn offered(domain: &DomainRuntime, provider: Provider) -> Vec<String> {
         .flat_map(|catalog| catalog.models.iter().map(|model| model.model.clone())).collect()
 }
 
-// spec: model-catalog/program-versions/read-again-on-a-new-version [unit]
-#[test]
-fn a_new_claude_code_makes_alondra_read_the_models_again() {
-    let claude = InstalledClaude::new();
-    claude.install("2.1.352", &["opus"]);
-    claude.check();
-    assert_eq!(claude.offered(), ["opus"]);
-    claude.install("2.1.354", &["opus", "sonnet"]);
-    claude.check();
-    assert_eq!(claude.offered(), ["opus", "sonnet"]);
-}
-
-// spec: model-catalog/program-versions/same-version-starts-nothing [unit]
-#[test]
-fn the_same_claude_code_is_not_started_to_read_models_again() {
-    let claude = InstalledClaude::new();
-    claude.install("2.1.354", &["opus"]);
-    claude.check();
-    let read = claude.reads();
-    for _ in 0..6 {
-        claude.check();
-    }
-    assert_eq!(claude.reads() - read, 0);
-}
-
-// spec: model-catalog/program-versions/failed-read-is-tried-again [unit]
-#[test]
-fn a_model_read_that_fails_keeps_the_models_and_runs_again() {
-    let claude = InstalledClaude::new();
-    claude.install("2.1.352", &["opus"]);
-    claude.check();
-    claude.install("2.1.354", &["opus", "sonnet"]);
-    let failing = claude.f.user_home.join("reads-fail");
-    std::fs::write(&failing, "").unwrap();
-    claude.check();
-    assert_eq!(claude.offered(), ["opus"]);
-    std::fs::remove_file(failing).unwrap();
-    claude.check();
-    assert_eq!(claude.offered(), ["opus", "sonnet"]);
-}
-
 fn enable_programs(domain: &Arc<DomainRuntime>, f: &Fixture, provider: Provider, path: &str) {
     domain.enable_sdk(crate::sdk_backend::SdkBackend { provider, origin: None,
         node: f.claude.executable.clone(), node_sha256: String::new(), host: f.claude.executable.clone(), host_sha256: String::new(),
         native: f.claude.executable.clone(), native_sha256: String::new(), host_environment: BTreeMap::new(),
         native_environment: BTreeMap::from([("HOME".into(), f.user_home.display().to_string()), ("PATH".into(), path.into())]),
         confinement: None, state_root: f.home.join("hosts"), io_timeout_seconds: 30, installed_native: false, release: crate::sdk_backend::this_release() });
-}
-
-// spec: model-catalog/program-versions/read-again-on-a-new-version [unit]
-#[test]
-fn a_new_codex_brings_its_models_on_the_next_check() {
-    let f = fixture();
-    let domain = Arc::new(crate::wiring::open(&f.home).unwrap());
-    enable_programs(&domain, &f, Provider::Codex, "/usr/bin:/bin");
-    let doubles = alondra_engine_doubles::accounts::of(domain.ports());
-    let mut config = AccountsConfig::fresh();
-    config.connect(Provider::Codex);
-    std::fs::write(alondra_core::options::path_in(&f.home), config.to_toml()).unwrap();
-    let mut report = alondra_engine_doubles::accounts::codex_fixture();
-    doubles.answer_codex(None, Ok(report.clone()));
-    check(&*domain, &f.home);
-    assert_eq!(offered(&domain, Provider::Codex), ["fixture-model"]);
-    let mut added = report.catalog.models[0].clone();
-    added.model = "fixture-model-2".into();
-    added.is_default = false;
-    report.catalog.models.push(added);
-    report.catalog.revision = "after-the-update".into();
-    doubles.answer_codex(None, Ok(report));
-    check(&*domain, &f.home);
-    assert_eq!(offered(&domain, Provider::Codex), ["fixture-model", "fixture-model-2"]);
-}
-
-// spec: model-catalog/program-versions/read-again-on-a-new-version [unit]
-#[test]
-fn a_new_agy_makes_alondra_read_the_models_again() {
-    use alondra_core::antigravity_account::Check;
-    let f = fixture();
-    let bin = f.user_home.parent().unwrap().join("agy-bin");
-    std::fs::create_dir_all(&bin).unwrap();
-    let agy = bin.join("agy");
-    std::fs::write(&agy, "#!/bin/sh\nexit 1\n").unwrap();
-    std::fs::set_permissions(&agy, std::fs::Permissions::from_mode(0o700)).unwrap();
-    let installed_at = |seconds| std::fs::File::options().write(true).open(&agy).unwrap()
-        .set_modified(std::time::UNIX_EPOCH + Duration::from_secs(seconds)).unwrap();
-    installed_at(1_000_000);
-    let domain = Arc::new(crate::wiring::open(&f.home).unwrap());
-    enable_programs(&domain, &f, Provider::Claude, &format!("{}:/usr/bin:/bin", bin.display()));
-    let doubles = alondra_engine_doubles::accounts::of(domain.ports());
-    let mut config = AccountsConfig::fresh();
-    config.connect(Provider::Antigravity);
-    std::fs::write(alondra_core::options::path_in(&f.home), config.to_toml()).unwrap();
-    check(&*domain, &f.home);
-    assert_eq!(offered(&domain, Provider::Antigravity), ["fixture-gemini"]);
-    let mut updated = alondra_engine_doubles::accounts::antigravity_fixture();
-    if let Check::SignedIn { models, .. } = &mut updated.check {
-        let mut added = models[0].clone();
-        added.model = "fixture-gemini-2".into();
-        added.is_default = false;
-        models.push(added);
-    }
-    doubles.answer_antigravity(None, updated);
-    installed_at(2_000_000);
-    check(&*domain, &f.home);
-    assert_eq!(offered(&domain, Provider::Antigravity), ["fixture-gemini", "fixture-gemini-2"]);
-}
-
-// spec: program-updates/installing/nothing-else-starts-it [unit]
-#[test]
-fn a_codex_being_replaced_is_started_by_no_account_check_or_usage_read() {
-    use alondra_core::program_updates::{Program, Ran, Record};
-    let f = fixture();
-    let domain = Arc::new(crate::wiring::open(&f.home).unwrap());
-    enable_programs(&domain, &f, Provider::Codex, "/usr/bin:/bin");
-    let doubles = alondra_engine_doubles::accounts::of(domain.ports());
-    let mut config = AccountsConfig::fresh();
-    config.connect(Provider::Codex);
-    std::fs::write(alondra_core::options::path_in(&f.home), config.to_toml()).unwrap();
-    let catalog = alondra_core::model_catalog::shipped();
-    let mut record = Record::default();
-    record.checked(Program::Codex, Ok("0.180.0".into()), 0);
-    record.press(Program::Codex, "0.163.0", &catalog, true, 0);
-    record.begin(Program::Codex, "0.163.0", &catalog, 0);
-    record.save(&f.home).unwrap();
-    let key = AccountKey::native(Provider::Codex);
-    let read_usage = || Codex::of(&*domain).unwrap().probe_matching(&f.home, &key, 1, |_| true);
-
-    check(&*domain, &f.home);
-    assert!(read_usage().is_err());
-    assert!(doubles.codex_probes().is_empty(), "codex is not started while brew replaces it");
-
-    record.finished(Program::Codex, &Ran::Succeeded, Some("0.180.0"), 1);
-    record.save(&f.home).unwrap();
-    check(&*domain, &f.home);
-    assert_eq!(doubles.codex_probes().len(), 1, "the account is checked once brew ends");
-    assert!(read_usage().is_ok());
-    assert_eq!(doubles.codex_probes().len(), 2);
 }

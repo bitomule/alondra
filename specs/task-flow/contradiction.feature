@@ -1,5 +1,5 @@
-@spec:task-flow.contradiction
-@decision:a-stopped-node-is-never-closed
+@spec:node-contradiction.contradiction
+@decision:host-state/a-stopped-node-is-never-closed
 Feature: A node stuck on what Alondra could not apply recovers by facts, never by time
   What a node's provider reported and Alondra could not apply (a turn end the domain refused,
   an observation discarded whole, a provider result the adapter could not read, a lost

@@ -1,6 +1,6 @@
 +++
 title = "Merged work is not asked for again, and what it lacks goes to an implementer"
-component = "task-flow"
+component = "merged-delivery"
 +++
 
 ## Context

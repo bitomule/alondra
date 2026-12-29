@@ -1,6 +1,6 @@
 +++
 title = "A node whose Antigravity session cannot be resumed goes on from the task's files, as a new session after a reset does"
-component = "antigravity"
+component = "antigravity-sessions"
 supersedes = "antigravity-handoff-when-resume-fails"
 +++
 

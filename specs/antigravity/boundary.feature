@@ -15,7 +15,7 @@ Feature: What the Antigravity integration depends on
     Criteria: the only programs it starts are "agy" (as "agy --version", "agy acp" and "agy -p /usage") and the Antigravity host
     Criteria: it makes no network call to Google itself
     Criteria: the only network call it makes itself is the change notice, sent to "/agents/edit-notice" of the Alondra daemon on 127.0.0.1
-    Given the code the component owns and the change notice its host sends
+    Given the code of "antigravity" and of its parts: [[antigravity-accounts/accounts]], [[antigravity-apps/apps]], [[antigravity-host/host-opening]], [[antigravity-keys/key]], [[antigravity-nodes/nodes]], [[antigravity-permissions/permissions]], [[antigravity-sandbox/sandbox]], [[antigravity-sessions/sessions]], [[antigravity-turns/turns]], [[antigravity-usage/usage]] and the change notice its host sends
     When every process it starts and every network call it makes is listed
     Then the only programs it starts are "agy" (as "agy --version", "agy acp" and "agy -p /usage") and the Antigravity host
     And it makes no network call to Google itself

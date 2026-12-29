@@ -1,5 +1,5 @@
 // implements: task-close
-// implements: task-flow
+// implements: host-state
 //! A node that rests holds no process, its session goes on when its task has something to do, and a
 //! node with anything of the task in its host keeps it.
 use crate::domain_runtime::DomainRuntime;

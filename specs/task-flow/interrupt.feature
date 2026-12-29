@@ -1,4 +1,4 @@
-@spec:task-flow.interrupt
+@spec:node-stall.interrupt
 Feature: The orchestrator interrupts the agent a task runs now
   The orchestrator interrupts the turn of the agent that works on a task, which runs through
   the Agent SDK, as every stage of a task in stages does. An agent whose stage already ended

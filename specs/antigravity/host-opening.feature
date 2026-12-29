@@ -1,4 +1,4 @@
-@spec:antigravity.host-opening
+@spec:antigravity-host.host-opening
 Feature: The Antigravity host opens agy for one node
   Each node on an Antigravity account runs in an Antigravity host: a process
   of Alondra's that starts "agy acp" as its only child and speaks the Agent

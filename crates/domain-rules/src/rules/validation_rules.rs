@@ -1,4 +1,4 @@
-// implements: task-flow
+// implements: validation-rounds
 use super::*;
 use alondra_domain_model::person_judgment::{self, AskedJudgment, JudgedRule, JudgmentAnswer, OwedJudgment};
 use alondra_domain_model::spec_card::{self, SpecCard, VALIDATION_PREFIX};

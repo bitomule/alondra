@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-# implements: task-flow/codex-cut
+# implements: codex-cut/codex-cut
 # implements: mcp-sign-in/codex-listener
 import json, os, sys, subprocess, threading
 import hashlib, re, shlex, signal

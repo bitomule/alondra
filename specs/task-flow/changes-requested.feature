@@ -1,4 +1,4 @@
-@spec:task-flow.changes-requested
+@spec:requested-changes.changes-requested
 Feature: A delivery the user sent back for changes no longer waits for the user
   A user who requests changes on a delivered result, from the app or the terminal, makes the delivery
   stop counting as waiting for their review. The task is running, and it reads as working for as

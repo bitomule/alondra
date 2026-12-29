@@ -402,7 +402,7 @@ fn work(state: &mut Checkpoint, kind: &str, update: &Value, facts: &mut Vec<Obse
     Ok(())
 }
 
-// implements: antigravity/sessions/a-large-task-starts-after-agy-forgot
+// implements: antigravity-sessions/sessions/a-large-task-starts-after-agy-forgot
 /// Drops the start of `answer` until what is left fits: the next session reads how it ended.
 fn keep_end(answer: &mut String) {
     let mut bytes = 0;
@@ -504,15 +504,19 @@ fn failed_outcome(error: &Value) -> Result<TurnOutcome, AdapterError> {
 }
 
 #[cfg(test)]
+#[path = "normalizer_recordings_tests.rs"]
+mod recordings_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use alondra_foundation::{AgentId, ConversationId, ExecutionStamp, HostId, InstanceId, TaskId};
     use serde_json::json;
 
-    fn batch() -> OrderedObservation {
+    pub(super) fn batch() -> OrderedObservation {
         OrderedObservation { owner_generation: 1, execution: ExecutionStamp::new(TaskId("task".into()), AgentId("agent".into()), ConversationId::new("conversation").unwrap(), InstanceId::new("instance").unwrap(), HostId::new("alondra-sdk").unwrap(), 1).unwrap(), cursor: 1, evidence: vec![1] }
     }
-    fn input(id: &str) -> Result<InputId, AdapterError> {
+    pub(super) fn input(id: &str) -> Result<InputId, AdapterError> {
         match id {
             "60000000-0000-4000-8000-000000000001" => Ok(InputId::new("input-1").unwrap()),
             _ => Err(AdapterError::UnknownInput),
@@ -548,7 +552,7 @@ mod tests {
         facts
     }
 
-    // spec: antigravity/turns/session-updates-open-no-turn [unit]
+    // spec: antigravity-turns/turns/session-updates-open-no-turn [unit]
     #[test]
     fn each_session_update_kind_of_a_turn() {
         let mut state = session();
@@ -568,7 +572,7 @@ mod tests {
         assert_eq!(step(&mut state, "session/update", update(json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Again"}}))), ["TurnStarted", "ModelAnswered"], "the next turn answers again");
     }
 
-    // spec: antigravity/turns/stop-reasons [unit]
+    // spec: antigravity-turns/turns/stop-reasons [unit]
     #[test]
     fn each_stop_reason_ends_its_turn() {
         for (reason, outcome) in [
@@ -586,10 +590,10 @@ mod tests {
         }
     }
 
-    // spec: antigravity/quota/used-up-quota-ends-the-turn-rate-limited [unit]
-    // spec: antigravity/quota/turn-without-usage-and-no-quota-error-tries-again [unit]
-    // spec: antigravity/quota/turn-with-usage-is-completed [unit]
-    // spec: antigravity/quota/only-this-turns-steps-are-read [unit]
+    // spec: antigravity-usage/quota/used-up-quota-ends-the-turn-rate-limited [unit]
+    // spec: antigravity-usage/quota/turn-without-usage-and-no-quota-error-tries-again [unit]
+    // spec: antigravity-usage/quota/turn-with-usage-is-completed [unit]
+    // spec: antigravity-usage/quota/only-this-turns-steps-are-read [unit]
     #[test]
     fn a_turn_without_usage_of_the_model_ends_as_a_rate_limit() {
         let rate_limit = |resets_at: Option<u64>| TurnOutcome::ApiFailed(ApiFailure { error: "rate_limit".into(), status: Some(429), resets_at, ..Default::default() });
@@ -612,33 +616,7 @@ mod tests {
         }
     }
 
-    /// The context each recording of a real agy leaves the task: the frames of its session, folded in turn.
-    fn recorded_context(text: &str) -> Vec<(String, Option<i64>)> {
-        let mut state = Checkpoint { initialized: true, session: Some("40000000-0000-4000-8000-000000000001".into()), process: "process-1".into(), ..Checkpoint::default() };
-        let mut context = vec![];
-        for line in text.lines() {
-            let value: Value = serde_json::from_str(line).unwrap();
-            let Some(payload) = value.pointer("/frame/payload").filter(|_| value.pointer("/frame/type") == Some(&json!("sdk"))) else { continue };
-            let method = string(payload, "method").unwrap_or("");
-            if method == "alondra/sessionReady" {
-                continue;
-            }
-            fold(&batch(), &mut state, method, payload.get("params").unwrap_or(&Value::Null), &mut vec![], &mut context, input).unwrap();
-        }
-        context.into_iter().filter(|item| item.source == ContextSource::ToolResult).map(|item| (item.content, item.exit_code)).collect()
-    }
-
-    // spec: antigravity/conformance/real-agy-recordings [unit]
-    #[test]
-    fn a_real_command_s_output_is_kept_with_its_exit_code_and_a_denied_call_keeps_none() {
-        let recordings = crate::conformance_tests::RECORDINGS;
-        let commands = recorded_context(recordings.iter().find(|(name, _)| *name == "agy-mcp-tool-and-bypass-command").unwrap().1);
-        assert!(commands.contains(&("«command output»".into(), Some(1))), "the command agy ran outside the sandbox exited 1: {commands:?}");
-        let denied = recorded_context(recordings.iter().find(|(name, _)| *name == "agy-edit-outside-denied").unwrap().1);
-        assert!(denied.is_empty(), "the denied edit keeps no result: {denied:?}");
-    }
-
-    // spec: antigravity/turns/prompt-without-stop-reason-fails-its-turn [unit]
+    // spec: antigravity-turns/turns/prompt-without-stop-reason-fails-its-turn [unit]
     #[test]
     fn a_prompt_ended_without_a_usable_stop_reason_fails_its_turn() {
         for reason in [None, Some(String::new()), Some("r".repeat(65))] {
@@ -656,7 +634,7 @@ mod tests {
         }
     }
 
-    // spec: antigravity/turns/late-update-after-a-prompt-ended-opens-no-turn [unit]
+    // spec: antigravity-turns/turns/late-update-after-a-prompt-ended-opens-no-turn [unit]
     #[test]
     fn a_tool_call_update_after_its_prompt_ended_opens_no_turn() {
         let mut state = session();
@@ -668,7 +646,7 @@ mod tests {
         assert_eq!(step(&mut state, "session/update", update(json!({"sessionUpdate": "user_message_chunk", "content": {"type": "text", "text": "Scheduled check"}}))), ["TurnUnprompted"], "a message of agy's own still opens one");
     }
 
-    // spec: antigravity/turns/error-before-any-update-drops-the-input [unit]
+    // spec: antigravity-turns/turns/error-before-any-update-drops-the-input [unit]
     #[test]
     fn a_prompt_answered_with_an_error_before_any_update_drops_its_input() {
         let mut state = session();
@@ -678,7 +656,7 @@ mod tests {
         assert!(state.prompt.is_none());
     }
 
-    // spec: antigravity/turns/errors-by-their-structured-data [unit]
+    // spec: antigravity-turns/turns/errors-by-their-structured-data [unit]
     #[test]
     fn errors_with_and_without_structured_data() {
         let outcome = |error: Value| failed_outcome(&error).unwrap();
@@ -705,7 +683,7 @@ mod tests {
         }
     }
 
-    // spec: antigravity/turns/api-failure-before-any-update-is-a-failed-turn [unit]
+    // spec: antigravity-turns/turns/api-failure-before-any-update-is-a-failed-turn [unit]
     #[test]
     fn a_model_api_failure_before_any_update_is_a_failed_turn_not_a_dropped_input() {
         for (data, error) in [(json!({"code": 429, "status": "RESOURCE_EXHAUSTED"}), "rate_limit"), (json!({"code": 401}), "authentication_failed"), (json!({"code": 503}), "api_error")] {
@@ -719,7 +697,7 @@ mod tests {
         }
     }
 
-    // spec: antigravity/turns/error-before-any-update-drops-the-input [unit]
+    // spec: antigravity-turns/turns/error-before-any-update-drops-the-input [unit]
     #[test]
     fn a_prompt_held_is_consumed_dropped_or_left_uncertain() {
         // Consumed: answered with a stop reason, even with nothing said first.
@@ -740,7 +718,7 @@ mod tests {
         assert!(uncertain.prompt.is_none());
     }
 
-    // spec: antigravity/turns/prompt-of-a-dead-process [unit]
+    // spec: antigravity-turns/turns/prompt-of-a-dead-process [unit]
     #[test]
     fn a_prompt_answered_after_the_process_died_is_the_last_host_s() {
         let mut state = session();
@@ -754,7 +732,7 @@ mod tests {
         assert!(matches!(answered, Err(AdapterError::InvalidObservation)), "the answer of another prompt while one is open: {answered:?}");
     }
 
-    // spec: antigravity/turns/turn-agy-opens-by-itself [unit]
+    // spec: antigravity-turns/turns/turn-agy-opens-by-itself [unit]
     #[test]
     fn a_turn_agy_opens_by_itself_ends_when_its_model_call_reports_usage() {
         let mut state = session();
@@ -768,7 +746,7 @@ mod tests {
 
     /// No pull request is taken from a command's text or output; a closed one only tells the
     /// task to read its pull requests again.
-    // spec: antigravity/turns/pull-requests-only-from-a-successful-close [unit]
+    // spec: antigravity-turns/turns/pull-requests-only-from-a-successful-close [unit]
     #[test]
     fn no_pull_request_is_taken_from_a_commands_text_or_output() {
         let finished = |command: &str, exit: i64, output: &str| {
@@ -794,7 +772,7 @@ mod tests {
         assert!(!finished("gh pr close 6", 1, output).contains(&Observation::PullRequestsChanged), "a failed close changed nothing");
     }
 
-    // spec: antigravity/turns/updates-of-another-session-ignored [unit]
+    // spec: antigravity-turns/turns/updates-of-another-session-ignored [unit]
     #[test]
     fn updates_of_another_session_are_not_this_task_s() {
         let mut state = session();
@@ -808,7 +786,7 @@ mod tests {
         assert!(!of_this_session(&state, &chunk(json!("session-1"))), "nothing is routed before a session opens");
     }
 
-    // spec: antigravity/turns/reconciled-work-is-antigravitys [unit]
+    // spec: antigravity-turns/turns/reconciled-work-is-antigravitys [unit]
     #[test]
     fn a_reconciled_antigravity_work_is_noticed_as_antigravity_s() {
         let named = |work: &str| alondra_provider_contract::reconciled_continuation(&alondra_foundation::WorkId::new(work).unwrap()).as_str().to_owned();

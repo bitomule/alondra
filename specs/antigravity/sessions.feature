@@ -1,4 +1,4 @@
-@spec:antigravity.sessions
+@spec:antigravity-sessions.sessions
 @decision:antigravity-forgotten-session-goes-on-from-files
 Feature: A node's agy session lasts across hosts and turns
   The host keeps, for each node, which agy session it opened, in a private

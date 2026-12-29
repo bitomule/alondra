@@ -218,8 +218,8 @@ mod tests {
         }
     }
 
-    // spec: antigravity/sandbox/leaving-the-sandbox-asks-the-user [unit]
-    // spec: antigravity/sandbox/file-outside-asks-with-its-path [unit]
+    // spec: antigravity-sandbox/sandbox/leaving-the-sandbox-asks-the-user [unit]
+    // spec: antigravity-sandbox/sandbox/file-outside-asks-with-its-path [unit]
     #[test]
     fn an_antigravity_card_names_agy_s_tool_with_its_summary_or_its_file() {
         let command = json!({"command": "gh pr create --fill", "description": "Open the pull request"});
