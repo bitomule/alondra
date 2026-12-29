@@ -1,5 +1,5 @@
 @spec:daemon-memory.hourly-line
-@unit
+@bazel
 Feature: The log says every hour what the whole daemon takes
   The ceilings of the domain are measured by tests on an invented HOME. What a daemon takes on a
   Mac in use, after hours of work, shows only in the daemon itself, so it writes it in its own log
