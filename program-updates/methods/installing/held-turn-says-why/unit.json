@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "d7b23211dd93f8daf26958d9f7ef7afc",
+      "fingerprint": "de09d64b021e31b3183564a3624331b1",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -15,11 +15,6 @@
           "role": "implementation",
           "id": "apple/Features/Sources/Settings/ProgramsSettingsLine.swift",
           "digest": "e4a344a5cfd80c69584dc50a17eeeceb"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/alondrad/src/preflight.rs",
-          "digest": "734d2cefabb26a5be2a6e824a558a54e"
         },
         {
           "role": "implementation",
@@ -73,18 +68,8 @@
         },
         {
           "role": "implementation",
-          "id": "crates/daemon-server/src/legacy_home.rs",
-          "digest": "ac3b172e50441499c1e94f5c43d79f82"
-        },
-        {
-          "role": "implementation",
           "id": "crates/daemon-server/src/program_updates.rs",
-          "digest": "a3ecaaaca494dfd91914b38e26fae549"
-        },
-        {
-          "role": "implementation",
-          "id": "crates/daemon-server/src/start_guard.rs",
-          "digest": "58a6f503276b11e2ba670a1851fd46ab"
+          "digest": "69b65cd60e5ee7290f6f2c8838b9d93c"
         },
         {
           "role": "implementation",
@@ -124,7 +109,7 @@
         {
           "role": "implementation",
           "id": "crates/provider-codex/BUILD.bazel",
-          "digest": "3b8c683495ea9feb8d9429a4cb9b33ef"
+          "digest": "60f06f0969d9d32c9533cf4b0602f96d"
         },
         {
           "role": "implementation",
@@ -169,7 +154,7 @@
         {
           "role": "test",
           "id": "crates/engine-admission/src/admission/tests.rs",
-          "digest": "23517a425d85c81a6ab6f4997065e47e"
+          "digest": "f629118c8184be1a47da04013d2ce69b"
         },
         {
           "role": "test",
@@ -177,6 +162,11 @@
           "digest": "3f4f99f1b7a474edc4bf7cb67b48bdf4"
         }
       ]
+    },
+    {
+      "fingerprint": "d7b23211dd93f8daf26958d9f7ef7afc",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "0d6b2eecfc460c6aa05ac7a95bd75119",
