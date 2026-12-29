@@ -1,4 +1,4 @@
 antigravity-apps aad3aeec0fad6bc2b027b5b8
-running-reason f4a80e21a4165b2f4804976a d3facfcfe9619ba952097864
-spec-decisions 4d5ba913706a360847afd67b
+running-reason c039a6ad6acc7fa737d6563d f4a80e21a4165b2f4804976a d3facfcfe9619ba952097864
+spec-decisions 32ea4bb8bcc2a35847910f7d 4d5ba913706a360847afd67b
 tui-shell e453bade1e4ea33bb7278da8
