@@ -47,7 +47,7 @@ mod tests {
         OwnMemory { charged: charged * MB, peak: 700 * MB, in_use: 150 * MB }
     }
 
-    // spec: daemon-memory/hourly-line/the-log-gives-the-memory-of-the-daemon-at-its-start-and-every-hour [unit]
+    // spec: daemon-memory/hourly-line/the-log-gives-the-memory-of-the-daemon-at-its-start-and-every-hour
     #[test]
     fn the_log_says_at_the_start_and_every_hour_what_the_daemon_takes() {
         let time = alondra_foundation::clock::VirtualRuntime::new(0).unwrap();
