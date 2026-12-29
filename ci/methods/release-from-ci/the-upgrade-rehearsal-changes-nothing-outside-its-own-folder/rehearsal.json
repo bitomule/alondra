@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "fc08948c526c9af17e378b2394f92024",
+      "fingerprint": "3c7de6db5a96d297818fe4a83ef0f285",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "Makefile",
-          "digest": "8d5b86748b2c2561af230f66f41a928b"
+          "digest": "8aa272fc73e98cb35b8506d21719dd00"
         },
         {
           "role": "implementation",
@@ -64,7 +64,7 @@
         {
           "role": "implementation",
           "id": "deploy/brew/local-release.py",
-          "digest": "af93f2172d4d1bf7c6a16fd7bfe42f33"
+          "digest": "282a1cd804eb154ccfcc087c65e78c1a"
         },
         {
           "role": "implementation",
@@ -134,32 +134,32 @@
         {
           "role": "implementation",
           "id": "tools/tests/real_host_cases/adoption.tsv",
-          "digest": "c7413bd49991b08a7387204eaf88a39b"
+          "digest": "02846de73dc2c461dff0dfdbb38e3320"
         },
         {
           "role": "implementation",
           "id": "tools/tests/real_host_cases/antigravity.tsv",
-          "digest": "d91b7ab3d6c1374d5f9ac0f0c655c403"
+          "digest": "5d63428bee4ca72ac27e78804c8b4c14"
         },
         {
           "role": "implementation",
           "id": "tools/tests/real_host_cases/claude.tsv",
-          "digest": "73c4fd0c7db133f7cf5def8dc766d417"
+          "digest": "4ea535ae77ea1b1da2ab5857f46f939d"
         },
         {
           "role": "implementation",
           "id": "tools/tests/real_host_cases/codex.tsv",
-          "digest": "c432a4af820bb04e99b6c30bb2b0af89"
+          "digest": "03ff102bf99dfffa5c9c6d4bb9964f8f"
         },
         {
           "role": "implementation",
           "id": "tools/tests/real_host_cases/harness.tsv",
-          "digest": "a63c64f2dc900c0bdf5207546bec51e8"
+          "digest": "6f93566bbdcac2a29ecae16a0c87c02b"
         },
         {
           "role": "implementation",
           "id": "tools/tests/removed_cases.tsv",
-          "digest": "df3f7ae64f57325b9e9d623d36f35e72"
+          "digest": "93153e5ba1d3ca22c282717f512cf14d"
         },
         {
           "role": "implementation",
@@ -207,6 +207,11 @@
           "digest": "b0c40d29634d983bff366f263fecc2b9"
         }
       ]
+    },
+    {
+      "fingerprint": "fc08948c526c9af17e378b2394f92024",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "b9d8c56a49ae6f341183d6ff65474846",
