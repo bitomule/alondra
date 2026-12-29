@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "6e0f6684c64684f199da5e0c162be378",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "daemon-memory/hourly-line/the-log-gives-the-memory-of-the-daemon-at-its-start-and-every-hour",
+          "digest": "872421af5a40fd1893f5ea4d3e8689a1c55087dd0f39b2f30c47ede2274007e3"
+        },
+        {
+          "role": "child",
+          "id": "daemon-memory/hourly-line/the-memory-it-gives-is-the-one-macos-charges-the-process",
+          "digest": "3de6ec14e4e3fd4cf677664e982d71a9df2b89c291f82227a282a55990aaa3e6"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "e96ef87427b956afef8d207dd60fa95d52940a5097cce3512859dc697d5ba8da"
+        }
+      ]
+    }
+  ]
+}
