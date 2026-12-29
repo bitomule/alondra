@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "5fe67c8e5a45ff1f1cc113a67f7941d4",
+      "fingerprint": "b7cdfab9d61d8cc378ff43be67f80cc5",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "agent-host/codex-main.ts",
-          "digest": "b8402aed92f80b99185f4c7dea0b6bc7"
+          "digest": "8a1cc8dbb460e2b079276fc0acf9a484"
         },
         {
           "role": "implementation",
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "agent-host/session.ts",
-          "digest": "71a4893979cdbe3b6a172d48f570b8ee"
+          "digest": "d3dfb6fceb3f0cc587e818211e820cfa"
         },
         {
           "role": "implementation",
@@ -58,8 +58,8 @@
         },
         {
           "role": "test",
-          "id": "agent-host/antigravity-session.test.mjs",
-          "digest": "a2688bd6ae62d718753f5cfb75367bb4"
+          "id": "agent-host/antigravity-edit-notice-cases.mjs",
+          "digest": "0f9475c8bb668b1988a497468a29d50a"
         },
         {
           "role": "test",
@@ -67,6 +67,11 @@
           "digest": "198b432cd14ba5496c3f8e94dcd2a0b1"
         }
       ]
+    },
+    {
+      "fingerprint": "5fe67c8e5a45ff1f1cc113a67f7941d4",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "4e03874ec434b95a0923b709fd022a27",

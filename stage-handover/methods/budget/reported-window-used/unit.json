@@ -2,19 +2,19 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "8c07765880b18bfa87ad94d57f5402bf",
+      "fingerprint": "ea788ca6f5fa1ac7737d960511e97e8d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/daemon-engine/src/wiring.rs",
-          "digest": "d27ce65c0e03e47156d286ff5bceb77b"
+          "digest": "e716fe86e8c81afeb642cb205ebb5750"
         },
         {
           "role": "implementation",
           "id": "crates/domain-model/src/stages.rs",
-          "digest": "e489c351aa9eef4eca2ea5f8a905aa52"
+          "digest": "617566bb2672e8b279cf7d3052b6a8fa"
         },
         {
           "role": "implementation",
@@ -24,7 +24,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-kernel-api/src/stage_packet.rs",
-          "digest": "8dd08599abffc54c25af8be5156cf41a"
+          "digest": "7d764f861310958afeb6ab3c1fa98283"
         },
         {
           "role": "implementation",
@@ -39,7 +39,7 @@
         {
           "role": "implementation",
           "id": "crates/scenarios/cases/a-validator-takes-what-it-could-not-run-to-the-implementer/scenario.toml",
-          "digest": "59fa632d5a0e7315329368d9ba039bcb"
+          "digest": "69f0a0f5c17f634ce5c4315f2d0b56c6"
         },
         {
           "role": "meaning",
@@ -59,14 +59,19 @@
         {
           "role": "test",
           "id": "crates/engine-sdk/src/sdk_owner/codex_tests.rs",
-          "digest": "86ed7730247df7583982b5b7efd1492c"
+          "digest": "1bdb374126164d9bfde8a2545603b192"
         },
         {
           "role": "test",
           "id": "crates/engine-sdk/src/sdk_owner/stage_tests.rs",
-          "digest": "f0bd4a59bf9254fb4d4f79a4d36f5e92"
+          "digest": "905f5a5eff3473deace4d7867b3baae7"
         }
       ]
+    },
+    {
+      "fingerprint": "8c07765880b18bfa87ad94d57f5402bf",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "7dc3bd405327c4ffa7ccfb5742a9d19e",

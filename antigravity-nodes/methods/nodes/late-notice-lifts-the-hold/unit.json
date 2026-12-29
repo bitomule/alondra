@@ -2,10 +2,15 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "16337b3ce077774b1007c3ef0ff703fb",
+      "fingerprint": "23d9b97862bcca2367c4761ee18b55f5",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "implementation",
+          "id": "agent-host/antigravity-nodes-cases.mjs",
+          "digest": "fee382a41d2cd43a49310db4ba03a9b1"
+        },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/node_tools.rs",
@@ -19,7 +24,12 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/antigravity_fixtures.rs",
-          "digest": "606febd6582908248dfb08610055f767"
+          "digest": "76113cb0b4af1da3ee7d0a8591e36e90"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/sdk_owner/antigravity_tests.rs",
+          "digest": "ebebdd78d0da8233202b1a116f8860ff"
         },
         {
           "role": "implementation",
@@ -49,9 +59,14 @@
         {
           "role": "test",
           "id": "crates/engine-sdk/src/sdk_owner/antigravity_tests/antigravity_nodes_tests.rs",
-          "digest": "8181220391fdb8d00e14ce78e9627364"
+          "digest": "fd72665763ae8bd03fa51682ef1cd823"
         }
       ]
+    },
+    {
+      "fingerprint": "16337b3ce077774b1007c3ef0ff703fb",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "f08bbdfa95c2e072733267123403d3b5",

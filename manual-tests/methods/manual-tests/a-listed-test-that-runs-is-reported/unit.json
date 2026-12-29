@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a24a23148941314f08c47098e8fb4a67",
+      "fingerprint": "3f0019dd8940a6b633e626560416f2e0",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,9 +34,14 @@
         {
           "role": "test",
           "id": "tools/tests/test_tools_tests_checked.py",
-          "digest": "d7af36fd93fdd233026304a9eba99a32"
+          "digest": "8c4789ed195d9707bf8c4df942927182"
         }
       ]
+    },
+    {
+      "fingerprint": "a24a23148941314f08c47098e8fb4a67",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "d3c07b4ba88ca7ba75358f9446ba7bb5",

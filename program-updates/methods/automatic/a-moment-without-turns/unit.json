@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "15eb830a7e5528bdbd8ccb2a98cbaa51",
+      "fingerprint": "4b70c2c11cb00da0a13030b48de73988",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "agent-host/session.ts",
-          "digest": "71a4893979cdbe3b6a172d48f570b8ee"
+          "digest": "d3dfb6fceb3f0cc587e818211e820cfa"
         },
         {
           "role": "implementation",
@@ -172,6 +172,11 @@
           "digest": "f8bb873691307f3c455271297f7d8998"
         }
       ]
+    },
+    {
+      "fingerprint": "15eb830a7e5528bdbd8ccb2a98cbaa51",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "14fd101d4376e34c004190b4cc052734",

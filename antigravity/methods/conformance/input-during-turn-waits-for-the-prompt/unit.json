@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "bfe839ffaa77d03179554ba548d3328c",
+      "fingerprint": "6aea2a484d2b678900bf3914fd715b78",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,12 +14,12 @@
         {
           "role": "implementation",
           "id": "agent-host/antigravity-session.test.mjs",
-          "digest": "4ae67eaf809210f97c6ccf2e6ec48387"
+          "digest": "ff24c863ef2e467a915b19c06130e112"
         },
         {
           "role": "implementation",
           "id": "crates/provider-antigravity/model/fake_antigravity_host.rs",
-          "digest": "cc1cb24f48e45caa9f2d90b6cba7bc65"
+          "digest": "3448732402bd441973a4f3ab9de931ed"
         },
         {
           "role": "implementation",
@@ -87,6 +87,11 @@
           "digest": "cfaa289c1759c17c2ab2d3bc289ee0f0"
         }
       ]
+    },
+    {
+      "fingerprint": "bfe839ffaa77d03179554ba548d3328c",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "eb93c42a76b8d26ed51c9c07e3dbbd9a",
@@ -395,11 +400,6 @@
     },
     {
       "fingerprint": "ec47fd56bd211fc465435e1835ccf9aa",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "5cf111665b68c285e1d0cdfd01a6c132",
       "verdict": "met",
       "evidence": []
     }

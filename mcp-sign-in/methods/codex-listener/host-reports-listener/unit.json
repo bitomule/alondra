@@ -2,24 +2,24 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "279effbaf14b22bb3ae8e8a158092475",
+      "fingerprint": "7f03f89c4bc0c86455895b7c1eb115e6",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "agent-host/codex-session.ts",
-          "digest": "4c160b87946b5459463d8dafe74b74ba"
+          "digest": "82f19680c615b52c71d2f39da285d1da"
         },
         {
           "role": "implementation",
           "id": "agent-host/fake-codex.py",
-          "digest": "71965968d1a1206118a066f3edc05925"
+          "digest": "ee5384eebd28618c74123d47b6be91c3"
         },
         {
           "role": "implementation",
           "id": "agent-host/persistent-core.ts",
-          "digest": "0fa9c2d44fb8cccae2f0e589683647db"
+          "digest": "8af9548c3ebe6225fbf90ca9f4d6537c"
         },
         {
           "role": "implementation",
@@ -62,6 +62,11 @@
           "digest": "52f164bf27ec91b41774fd1f30856cfd"
         }
       ]
+    },
+    {
+      "fingerprint": "279effbaf14b22bb3ae8e8a158092475",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "6db9d7c16fd3875b43023908841c7af5",

@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "292968f30b5ca7e0fedea88ace0eb110",
+      "fingerprint": "e4397bc8692bb0882303dde9819713e0",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -207,6 +207,16 @@
           "digest": "f918721846504fc8f818f767c8268f07"
         },
         {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/device_expiry.rs",
+          "digest": "68da2ae43c73e7511527ff7c8dd410da"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/device_usage.rs",
+          "digest": "908f766d533af86b9f5b0bf3f600fd02"
+        },
+        {
           "role": "meaning",
           "id": "rule",
           "digest": "45fa1b3bcfaee485c8c3a485fbf76dcb"
@@ -232,6 +242,11 @@
           "digest": "554a1c3e0ca7d8962f64b8dc5456ff39"
         }
       ]
+    },
+    {
+      "fingerprint": "292968f30b5ca7e0fedea88ace0eb110",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "c0a4461117883956703e0d1f26d4131c",

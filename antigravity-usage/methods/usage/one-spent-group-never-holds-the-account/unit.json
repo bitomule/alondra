@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "b149595b187d912ccdb231773de82c75",
+      "fingerprint": "3b6534aa42674e307362e7f6296143e3",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,9 +24,14 @@
         {
           "role": "test",
           "id": "crates/engine-sdk/src/sdk_owner/antigravity_tests/antigravity_usage_tests.rs",
-          "digest": "a527f043933af1b38ae3040deb85db6f"
+          "digest": "defbf55e600b421b9e1878dbb6d4c0e0"
         }
       ]
+    },
+    {
+      "fingerprint": "b149595b187d912ccdb231773de82c75",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "56b57dbbedd85d6665622b848f1bb148",

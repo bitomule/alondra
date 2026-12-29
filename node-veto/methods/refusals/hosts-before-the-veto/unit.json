@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "fd4175e33c9bf7d1631cf95b3b1b7129",
+      "fingerprint": "27818c51968cacc7f8545df11650de13",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "agent-host/persistent-fake-claude.py",
-          "digest": "d000de321d7a795c7612dba0d41e74af"
+          "digest": "a16f58aff8f35091c9b0cefb86b0771b"
         },
         {
           "role": "implementation",
@@ -39,7 +39,7 @@
         {
           "role": "implementation",
           "id": "crates/engine-sdk/src/sdk_owner/tests.rs",
-          "digest": "04d326abb099f6a374426bff7478f432"
+          "digest": "778e3544b8cab0954b626dae31ab570e"
         },
         {
           "role": "implementation",
@@ -77,6 +77,11 @@
           "digest": "a5c48157fed1c81928a4547a4d6a42ab"
         }
       ]
+    },
+    {
+      "fingerprint": "fd4175e33c9bf7d1631cf95b3b1b7129",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "1b9d9b6991259c1c4a50b409e1e927c3",

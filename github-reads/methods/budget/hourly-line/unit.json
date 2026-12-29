@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "3772cf4fbfe3bd1e11c5ba9ede692013",
+      "fingerprint": "e3228e9a5317a4beb726bb9481302825",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -74,12 +74,12 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/client_routes.rs",
-          "digest": "4a5ce4e333ac38a71aac01dd11fb70c8"
+          "digest": "0ba114fc755e08dce569efd96c5c0a0f"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/client_routes/pr_details.rs",
-          "digest": "2f04355be39cc78a6d521c8c81d4d73c"
+          "digest": "d1d0649acd1943732b57df06f47e3587"
         },
         {
           "role": "implementation",
@@ -89,17 +89,17 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/components.rs",
-          "digest": "49fbfc74a03f4d8ff300bcdcb898da57"
+          "digest": "34d53b8c8e54d01f92d19a01950a4e05"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/feed.rs",
-          "digest": "d6bee7de88cba9e93881740159245fb5"
+          "digest": "db30d7f05e4c0c131353d1f68c91be4e"
         },
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/live.rs",
-          "digest": "67cdbd59f20ef2c820849b357e36c8bd"
+          "digest": "1933bf511cbdb12c0c6f030bb031b57c"
         },
         {
           "role": "implementation",
@@ -272,6 +272,11 @@
           "digest": "f6e5e9e49cd8a13b23ab4a7cc8a4544e"
         }
       ]
+    },
+    {
+      "fingerprint": "3772cf4fbfe3bd1e11c5ba9ede692013",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "602e62b55c1029cd130c7a3488294a2e",
@@ -580,11 +585,6 @@
     },
     {
       "fingerprint": "88ccfd2611ef85f5c7c5d5b8891c953b",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "51a9a4bffbd933d027f981a6adb8bedb",
       "verdict": "met",
       "evidence": []
     }

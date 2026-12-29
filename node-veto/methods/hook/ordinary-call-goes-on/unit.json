@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "12ce86866026eacaa6eafab37a9fa106",
+      "fingerprint": "03bea56c81c1a9320bebff30345ea1b6",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "agent-host/persistent-fake-claude.py",
-          "digest": "d000de321d7a795c7612dba0d41e74af"
+          "digest": "a16f58aff8f35091c9b0cefb86b0771b"
         },
         {
           "role": "meaning",
@@ -37,6 +37,11 @@
           "digest": "fc5a3e98463eea3183d4191ef3f9cb6d"
         }
       ]
+    },
+    {
+      "fingerprint": "12ce86866026eacaa6eafab37a9fa106",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "3dd7d50e066710312f607a6cc8e532b9",

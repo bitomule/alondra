@@ -2,10 +2,25 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "857337e5501743a996628016d89fd61a",
+      "fingerprint": "4d0c78cd7c428eadc45cb3ea87deb197",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "implementation",
+          "id": "Makefile",
+          "digest": "8aa272fc73e98cb35b8506d21719dd00"
+        },
+        {
+          "role": "implementation",
+          "id": "docs/running-tests.md#Running the tests",
+          "digest": "5869042da87beb1cd703ddac18f4e3ea"
+        },
+        {
+          "role": "implementation",
+          "id": "tests/sandbox/BUILD.bazel",
+          "digest": "cf4ee8f626c385cd852b2930c813f2ba"
+        },
         {
           "role": "meaning",
           "id": "rule",
@@ -24,9 +39,14 @@
         {
           "role": "test",
           "id": "tools/tests/test_tools_tests_checked.py",
-          "digest": "d7af36fd93fdd233026304a9eba99a32"
+          "digest": "8c4789ed195d9707bf8c4df942927182"
         }
       ]
+    },
+    {
+      "fingerprint": "857337e5501743a996628016d89fd61a",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "466d8f17e47950ec3dea4b6fbc6be443",

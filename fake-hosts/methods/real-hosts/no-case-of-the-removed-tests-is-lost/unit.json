@@ -2,10 +2,95 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "5ca15272c71bff2eec460c7dd8476c23",
+      "fingerprint": "cc007a1931a720ddc1ec8589841c97e0",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "implementation",
+          "id": "agent-host/antigravity-session.test.mjs",
+          "digest": "ff24c863ef2e467a915b19c06130e112"
+        },
+        {
+          "role": "implementation",
+          "id": "agent-host/antigravity-sessions-cases.mjs",
+          "digest": "c2737ae0c8c3ee76273bc86e30b60f88"
+        },
+        {
+          "role": "implementation",
+          "id": "agent-host/codex-session.test.mjs",
+          "digest": "c58d6abcdaf01a5858ae949ac2dd41fd"
+        },
+        {
+          "role": "implementation",
+          "id": "agent-host/persistent-main.test.mjs",
+          "digest": "2660df476b5093829ab455e48927b1cd"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-engine/src/host_fixtures_tests.rs",
+          "digest": "e02f3410ab0ac8de16d00eafa9c9e5aa"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/engine_tests/sdk_owner_tests.rs",
+          "digest": "779e9e6a4ce84aaaecfa99da1d7a46f5"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/engine_tests/pauses_tests.rs",
+          "digest": "79195819a62e276e64c7282de887fc4b"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/sdk_owner/antigravity_tests/antigravity_nodes_tests.rs",
+          "digest": "fd72665763ae8bd03fa51682ef1cd823"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/sdk_owner/antigravity_tests/antigravity_usage_tests.rs",
+          "digest": "defbf55e600b421b9e1878dbb6d4c0e0"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/sdk_owner/codex_tests.rs",
+          "digest": "1bdb374126164d9bfde8a2545603b192"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/engine-sdk/src/sdk_owner/tests.rs",
+          "digest": "778e3544b8cab0954b626dae31ab570e"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/tests/real_host_cases/adoption.tsv",
+          "digest": "02846de73dc2c461dff0dfdbb38e3320"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/tests/real_host_cases/antigravity.tsv",
+          "digest": "5d63428bee4ca72ac27e78804c8b4c14"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/tests/real_host_cases/claude.tsv",
+          "digest": "4ea535ae77ea1b1da2ab5857f46f939d"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/tests/real_host_cases/codex.tsv",
+          "digest": "03ff102bf99dfffa5c9c6d4bb9964f8f"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/tests/real_host_cases/harness.tsv",
+          "digest": "6f93566bbdcac2a29ecae16a0c87c02b"
+        },
+        {
+          "role": "implementation",
+          "id": "tools/tests/removed_cases.tsv",
+          "digest": "93153e5ba1d3ca22c282717f512cf14d"
+        },
         {
           "role": "meaning",
           "id": "rule",
@@ -24,9 +109,14 @@
         {
           "role": "test",
           "id": "tools/tests/test_tools_tests_checked.py",
-          "digest": "d7af36fd93fdd233026304a9eba99a32"
+          "digest": "8c4789ed195d9707bf8c4df942927182"
         }
       ]
+    },
+    {
+      "fingerprint": "5ca15272c71bff2eec460c7dd8476c23",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "3e02d330f36ddbefc05aea1b4f37d1a3",

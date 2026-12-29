@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "296ad5cd69c969bbe1873081a163c077",
+      "fingerprint": "26b6edfa0f31d39c82ef914ebfaedcab",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "agent-host/persistent-fake-claude.py",
-          "digest": "d000de321d7a795c7612dba0d41e74af"
+          "digest": "a16f58aff8f35091c9b0cefb86b0771b"
         },
         {
           "role": "meaning",
@@ -39,7 +39,7 @@
         {
           "role": "test",
           "id": "agent-host/codex-session.test.mjs",
-          "digest": "f92d4d883744fe68702990cfe755c838"
+          "digest": "c58d6abcdaf01a5858ae949ac2dd41fd"
         },
         {
           "role": "test",
@@ -47,6 +47,11 @@
           "digest": "fc5a3e98463eea3183d4191ef3f9cb6d"
         }
       ]
+    },
+    {
+      "fingerprint": "296ad5cd69c969bbe1873081a163c077",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a64c2efa994cda868fbc61ad95603542",

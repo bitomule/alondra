@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "8bea8aa6f3e9ad18f508cbde992e55f8",
+      "fingerprint": "d427a04a075323844c36cb0db933addb",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -19,7 +19,7 @@
         {
           "role": "implementation",
           "id": "crates/provider-claude/model/fake_claude_host.rs",
-          "digest": "eedd95ce08218f991cbc217cc5a0c071"
+          "digest": "5bca6fd1dd43cbbad17de795b72795b6"
         },
         {
           "role": "implementation",
@@ -64,7 +64,7 @@
         {
           "role": "implementation",
           "id": "tools/e2e-doc-review.py",
-          "digest": "d10b791d03d9ce381fb65853e240c129"
+          "digest": "4b0b689be5832137c6585fccd8ebc470"
         },
         {
           "role": "implementation",
@@ -94,7 +94,7 @@
         {
           "role": "implementation",
           "id": "tools/e2e_turn_end_wait.py",
-          "digest": "778fc33550fd9381730285bdd5775f73"
+          "digest": "dc4baa7d200015cee2a2638d5acae3e7"
         },
         {
           "role": "implementation",
@@ -119,7 +119,7 @@
         {
           "role": "implementation",
           "id": "tools/test_execs.tsv",
-          "digest": "e4df8bae88d1bf0ee649f33bb407898e"
+          "digest": "a45a0cd865ffcadbf01a0b5a0bbc47b6"
         },
         {
           "role": "implementation",
@@ -167,6 +167,11 @@
           "digest": "e39975fe6ddbba6bdfc6536792fd5035"
         }
       ]
+    },
+    {
+      "fingerprint": "8bea8aa6f3e9ad18f508cbde992e55f8",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "cebfa4a1b452d74ee12a85cbcd1aecc3",
@@ -475,11 +480,6 @@
     },
     {
       "fingerprint": "beaa63c2727b04d64b5e8c628e6054f0",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "dbd5ae829ef5b56962f10280403d38cf",
       "verdict": "met",
       "evidence": []
     }

@@ -2,10 +2,15 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "a57fd9afcb5002a34cf18f89b7f1e608",
+      "fingerprint": "4378e3f285b87c95d915964d957f551d",
       "verdict": "met",
       "evidence": [],
       "inputs": [
+        {
+          "role": "implementation",
+          "id": "deploy/brew/local-release.py",
+          "digest": "282a1cd804eb154ccfcc087c65e78c1a"
+        },
         {
           "role": "meaning",
           "id": "rule",
@@ -24,9 +29,14 @@
         {
           "role": "test",
           "id": "tools/tests/test_tools_tests_checked.py",
-          "digest": "d7af36fd93fdd233026304a9eba99a32"
+          "digest": "8c4789ed195d9707bf8c4df942927182"
         }
       ]
+    },
+    {
+      "fingerprint": "a57fd9afcb5002a34cf18f89b7f1e608",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "446d8150c72198a59fe7d14b3df81b93",
