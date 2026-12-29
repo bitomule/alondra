@@ -127,6 +127,7 @@ pub(crate) fn start_clock(client: &Arc<crate::client_routes::Client>) {
         let mut read = initial_client.domain.read();
         let mut hook_changes = initial_client.api.live.hooks_changes(&*initial_client.domain);
         let mut report_changes = initial_client.api.live.reports_changes(&*initial_client.domain);
+        let mut update_changes = initial_client.domain.ports().failed_updates().subscribe();
         let observation = initial_client.view_observation.clone();
         drop(initial_client);
         let mut last = None;
@@ -136,6 +137,7 @@ pub(crate) fn start_clock(client: &Arc<crate::client_routes::Client>) {
                 &mut domain_changes,
                 &mut hook_changes,
                 &mut report_changes,
+                &mut update_changes,
                 observation.clone(),
             ).await else { break };
             let Some(client) = weak.upgrade() else { break };
@@ -152,6 +154,7 @@ async fn next_sample(
     domain_changes: &mut watch::Receiver<u64>,
     hook_changes: &mut watch::Receiver<()>,
     report_changes: &mut watch::Receiver<()>,
+    update_changes: &mut watch::Receiver<()>,
     observation: Observation,
 ) -> Option<bool> {
     tokio::select! {
@@ -159,6 +162,7 @@ async fn next_sample(
         changed = domain_changes.changed() => changed.ok().map(|()| { observation.add(Metric::SamplerDomain, 1); true }),
         changed = hook_changes.changed() => changed.ok().map(|()| { observation.add(Metric::SamplerHooks, 1); false }),
         changed = report_changes.changed() => changed.ok().map(|()| { observation.add(Metric::SamplerReports, 1); false }),
+        changed = update_changes.changed() => changed.ok().map(|()| false),
     }
 }
 
@@ -1023,9 +1027,10 @@ mod tests {
         report_changes: &mut watch::Receiver<()>,
     ) -> std::task::Poll<Option<bool>> {
         use std::future::Future;
+        let (_updates, mut update_changes) = watch::channel(());
         let mut pending = Box::pin(next_sample(
             std::future::pending(), domain_changes,
-            hook_changes, report_changes, Observation::default(),
+            hook_changes, report_changes, &mut update_changes, Observation::default(),
         ));
         pending.as_mut().poll(&mut std::task::Context::from_waker(std::task::Waker::noop()))
     }

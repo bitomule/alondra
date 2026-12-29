@@ -45,6 +45,7 @@ mod merge_queue_tests;
 pub mod open_pr_sweep;
 pub mod pr_identity;
 pub mod pr_snapshots;
+mod update_tries;
 #[cfg(test)]
 mod github_reads_tests;
 pub use alondra_engine_ports::pr_images;

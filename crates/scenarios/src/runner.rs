@@ -903,6 +903,9 @@ impl Context<'_> {
                         targets.extend(records.into_iter().map(|(pr_id, head)| DeliveryTarget::PullRequest { pr_id, head }));
                     }
                 }
+                if refused.is_none() {
+                    self.read_without_specs(index, task, &targets)?;
+                }
                 targets.extend(text.iter().map(|text| DeliveryTarget::Text { text: text.clone() }));
                 let evidence: Vec<alondra_domain_model::Evidence> = scenarios.iter()
                     .map(|scenario| alondra_domain_model::Evidence { kind: alondra_domain_model::EvidenceKind::Scenario, value: scenario.clone(), detail: None })
@@ -1907,6 +1910,24 @@ impl Context<'_> {
         git(&["add", "-A"])?;
         git(&["commit", "-q", "--allow-empty", "-m", message])?;
         git(&["push", "-q", "origin", "main"])
+    }
+
+    /// Records what Alondra reads of a delivery in a project without specs, for each commit of
+    /// `targets` the scenario only named: no worktree holds it, so Alondra cannot read it itself.
+    fn read_without_specs(&mut self, index: usize, task: &str, targets: &[DeliveryTarget]) -> Result<(), ScenarioError> {
+        for target in targets {
+            let DeliveryTarget::PullRequest { head, .. } = target else { continue };
+            if self.origins.contains_key(task) || self.git_output(index, task, &["cat-file", "-e", head]).is_ok() || self.others.keys().any(|(holder, _)| holder == task) {
+                continue;
+            }
+            let reading = alondra_domain_model::CommitReading {
+                commit: head.clone(), worktree: false, specs: false, owed: vec![], rejected: vec![], problems: vec![], since: None, changed: vec![],
+                base: Some(head.clone()), tip: None, pr_base: None, default_branch: None, spec_changes: vec![], uncovered: vec![], uncovered_count: 0,
+                repository: None, shared_ledger: None, merged: None,
+            };
+            self.command(index, Actor::System, Command::RecordCommitReading { task_id: task.to_owned().into(), reading })?;
+        }
+        Ok(())
     }
 
     fn git_output(&self, index: usize, task: &str, args: &[&str]) -> Result<String, ScenarioError> {

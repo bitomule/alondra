@@ -20,7 +20,7 @@ fn open_pr(number: u64) -> serde_json::Value {
 fn one_query_asks_for_every_pull_request_with_what_says_which_one_it_is_and_the_merge_settings() {
     let query = query(&[7, 8]);
     for asked in ["p7:pullRequest(number:7)", "p8:pullRequest(number:8)", "mergeCommitAllowed", "squashMergeAllowed", "rebaseMergeAllowed",
-        "fullDatabaseId", " id ", " url ", "headRefName", "baseRefOid", "statusCheckRollup"] {
+        "fullDatabaseId", " id ", " url ", "headRefName", "baseRefOid", "baseRef{target{oid}}", "statusCheckRollup"] {
         assert!(query.contains(asked), "{asked} in {query}");
     }
 }

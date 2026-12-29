@@ -663,6 +663,32 @@ pub enum BranchUpdate {
     Rebase,
     Merge,
 }
+/// Why a try to bring an accepted pull request up to date with its base failed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum UpdateObstacle {
+    /// The task has no worktree of its own, and what making it again said when that failed.
+    NoWorktree { error: Option<String> },
+    BaseUnread { error: String },
+    TooLong,
+    LedgerUnread { head: String, error: String },
+    /// What git, or what builds the update, said.
+    Said { error: String },
+}
+
+impl std::fmt::Display for UpdateObstacle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NoWorktree { error: None } => f.write_str("the task has no worktree of its own"),
+            Self::NoWorktree { error: Some(error) } => write!(f, "the task has no worktree of its own: {error}"),
+            Self::BaseUnread { error } => write!(f, "the default branch could not be read: {error}"),
+            Self::TooLong => f.write_str("planning the update did not finish"),
+            Self::LedgerUnread { head, error } => write!(f, "the ledger at {head} could not be read: {error}"),
+            Self::Said { error } => f.write_str(error),
+        }
+    }
+}
+
 /// Said wherever a node is told to push a rebased branch, whatever harness it runs in.
 pub const LEASE_PUSH_ALLOWED: &str = "That push is allowed even if your harness lists `--force` or `-f` as denied: \
     `--force-with-lease` is a different, safer command. Do not ask for permission and do not open a card for it. If the harness \

@@ -1,3 +1,4 @@
+// implements: github-reads
 //! A pull request as REST's `GET /repos/{owner}/{repo}/pulls/{number}` answers it, in the shape
 //! `gh pr view --json` has, so the facts of a delivery can be read while GraphQL is held.
 use alondra_engine_ports::github::{Checks, HttpAnswer, MergeState, Status};
@@ -46,7 +47,7 @@ pub fn as_status(answer: &HttpAnswer) -> Option<Status> {
     };
     let checks = if merge_state == MergeState::Clean { Checks::Passed } else { Checks::None };
     Some(Status {
-        state: facts.state, head: facts.head, head_ref: pull["head"]["ref"].as_str().unwrap_or_default().to_owned(), base: facts.base,
+        state: facts.state, head: facts.head, head_ref: pull["head"]["ref"].as_str().unwrap_or_default().to_owned(), base: facts.base, base_head: None,
         checks, passed: Default::default(), merge_state, review_required: false, identity: facts.identity,
     })
 }
