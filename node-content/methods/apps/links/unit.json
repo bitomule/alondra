@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "4e0529ead5ed569d917fbdbb6a3e2106",
+      "fingerprint": "ad95b3788613557714ad893cd7d73fa9",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -10,6 +10,16 @@
           "role": "implementation",
           "id": "apple/Design/Sources/MarkdownBlocks.swift",
           "digest": "ac1a44baf706c8a98a04f485a80580b6"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/scoped_reads.rs",
+          "digest": "1dd288ef34b9450dca9e271c9bcb354e"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/daemon-server/src/service_files.rs",
+          "digest": "7405672d22e4d271e5140d2bef8e9168"
         },
         {
           "role": "meaning",
@@ -32,6 +42,11 @@
           "digest": "85d3dcc836c7d2f1755f168848812bfb"
         }
       ]
+    },
+    {
+      "fingerprint": "4e0529ead5ed569d917fbdbb6a3e2106",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "3b1ca695b1b0b2a908baffa8afbceb8a",

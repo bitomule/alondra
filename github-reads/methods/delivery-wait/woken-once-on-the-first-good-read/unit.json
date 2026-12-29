@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9a330539ecfd57f978feb73dbc93823e",
+      "fingerprint": "740683c3ea524abd60229cab3b394204",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -14,7 +14,7 @@
         {
           "role": "implementation",
           "id": "apple/Contract/Sources/ViewModels.swift",
-          "digest": "e42e54e18900b46091539fe2e16c3389"
+          "digest": "b7f8701ac00e94b172c891051ee37bcd"
         },
         {
           "role": "implementation",
@@ -74,7 +74,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/client_routes.rs",
-          "digest": "04f47ad6784501be367123adf6ff72d8"
+          "digest": "0ba114fc755e08dce569efd96c5c0a0f"
         },
         {
           "role": "implementation",
@@ -277,6 +277,11 @@
           "digest": "fbc0f0f5a3dc0dcbcc4dd326ba22104f"
         }
       ]
+    },
+    {
+      "fingerprint": "9a330539ecfd57f978feb73dbc93823e",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ee80ae2070da06874204fab179fea27d",
@@ -585,11 +590,6 @@
     },
     {
       "fingerprint": "2217a87cbfd9297f5eae4f3998ed16cd",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "66496d23c6868c57b5fa43b6fbd54156",
       "verdict": "met",
       "evidence": []
     }

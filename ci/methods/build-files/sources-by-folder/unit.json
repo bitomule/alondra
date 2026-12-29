@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "56f79eda20678dc38660222a457f92bc",
+      "fingerprint": "4df432acd622dca99168084935086c7c",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -59,7 +59,7 @@
         {
           "role": "implementation",
           "id": "apple/Testing/Snapshots/BUILD.bazel",
-          "digest": "9618bb567033ec066794444911cecb57"
+          "digest": "7b870ebf83292d0495f45408b7e8fb24"
         },
         {
           "role": "implementation",
@@ -252,6 +252,11 @@
           "digest": "47622ada51e140b55733128aaf53ae01"
         }
       ]
+    },
+    {
+      "fingerprint": "56f79eda20678dc38660222a457f92bc",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "ec391e9fe1d0e736838c8f18dd55f4cf",
