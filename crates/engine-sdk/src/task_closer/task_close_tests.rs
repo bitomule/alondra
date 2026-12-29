@@ -2021,7 +2021,6 @@ async fn a_close_that_waits_for_a_change_of_session_that_is_aborted_closes_the_t
 // A close whose request to clean up went to a new session no host could start failed every time,
 // because nobody could take the task over, and its third failure left the user a card.
 // spec: task-close/session-change/close-after-the-change-is-aborted [unit]
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_close_whose_new_session_no_host_can_start_closes_the_task_without_a_card() {
     use crate::sdk_owner::SdkOwners as _;

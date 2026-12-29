@@ -248,6 +248,7 @@ test('a named Google account runs agy on its own folder and file storage', { tim
 });
 
 // spec: antigravity-host/host-opening/api-key-reaches-only-agy [unit]
+// spec: antigravity-nodes/nodes/key-reaches-only-its-agy [unit]
 test('an API key reaches only agy\'s environment, never an observation, the MCP server or agy\'s input', { timeout: 30000 }, async (t) => {
   const { key } = keyFolder(t);
   const account = '/Users/ana/.alondra/provider-accounts/antigravity/paid';
@@ -255,6 +256,8 @@ test('an API key reaches only agy\'s environment, never an observation, the MCP 
   await f.session.offer(input(3), 'Use the key');
   await f.next(method('alondra/promptEnded'));
   const [start] = f.starts();
+  assert.deepEqual(start.argv, ['acp', '--gemini-dir', account, '--sandbox']);
+  assert.equal(start.values.GEMINI_HOME, account);
   assert.equal(start.geminiKeyMatches, true);
   assert.equal(start.googleKeyMatches, null);
   assert.equal(start.values.AGY_ACP_FORCE_FILE_STORAGE, undefined);

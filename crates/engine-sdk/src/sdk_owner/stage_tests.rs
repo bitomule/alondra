@@ -94,7 +94,7 @@ fn committed(database: &std::path::Path) -> u64 {
 /// Whether the change of role is done as the daemon sees it. A connection of its own sees a commit
 /// before the domain publishes it, so the change is done once its last step is committed and the
 /// published state holds every command committed with it.
-fn handed(database: &std::path::Path, domain: &DomainRuntime) -> bool {
+pub(super) fn handed(database: &std::path::Path, domain: &DomainRuntime) -> bool {
     let published = domain.read().state().revision;
     finished(database) && committed(database) <= published
 }

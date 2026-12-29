@@ -256,12 +256,10 @@ def make_archives(ver, source, output, held, credentials, timings):
 
 
 def run_release_tests():
-    """One call per target, so a failure names its test."""
-    for label in (local.WRAPPER_TEST, *local.RELEASE_ONLY_TESTS):
-        try:
-            local.bazel('test', local.TEST_WRAPPER, label)
-        except subprocess.CalledProcessError:
-            raise RuntimeError(f'The test {label} did not pass') from None
+    try:
+        local.bazel('test', local.TEST_WRAPPER, local.WRAPPER_TEST)
+    except subprocess.CalledProcessError:
+        raise RuntimeError(f'The test {local.WRAPPER_TEST} did not pass') from None
 
 
 def release_job(ver, dry_run, output, timings, held):

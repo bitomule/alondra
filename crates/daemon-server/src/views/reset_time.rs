@@ -1,3 +1,4 @@
+// implements: view-protocol
 use alondra_core::Millis;
 use alondra_view_model::Lang;
 
@@ -103,7 +104,6 @@ pub(crate) fn five_hour_reset(
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod tests {
     use super::*;
 

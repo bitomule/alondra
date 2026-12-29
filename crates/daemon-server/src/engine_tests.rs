@@ -2,40 +2,23 @@
 // implements: worktree-volume
 //! Tests of the engine that go through alondrad's routes, views or delivery. The engine crate
 //! cannot see those, so these run here, on the fixtures the engine's crates expose: on the doubled
-//! hosts the host models play, or with the feature real-hosts on the real hosts, for the few that
-//! need a real Agent SDK host or a fake native Claude.
-#[cfg(not(feature = "real-hosts"))]
+//! hosts the host models play.
 mod acceptance_catalog_tests;
-#[cfg(not(feature = "real-hosts"))]
 mod admission_tests;
-#[cfg(not(feature = "real-hosts"))]
 mod approval_revocation_tests;
-#[cfg(not(feature = "real-hosts"))]
 mod delivery_captures_arrival_tests;
-#[cfg(not(feature = "real-hosts"))]
 mod domain_github_tests;
-#[cfg(not(feature = "real-hosts"))]
 mod domain_orchestrator_tools_tests;
-#[cfg(not(feature = "real-hosts"))]
 mod domain_transport_tests;
-#[cfg(not(feature = "real-hosts"))]
 mod launch_plans_tests;
-#[cfg(not(feature = "real-hosts"))]
 mod load_bench_tests;
-#[cfg(not(feature = "real-hosts"))]
 mod orchestrator_accounts_tests;
-#[cfg(not(feature = "real-hosts"))]
 mod orchestrator_inbox_tests;
-#[cfg(not(feature = "real-hosts"))]
 mod pauses_tests;
-#[cfg(not(feature = "real-hosts"))]
 mod retention_tests;
 mod sdk_owner_tests;
-#[cfg(not(feature = "real-hosts"))]
 mod subagent_worktrees_tests;
-#[cfg(not(feature = "real-hosts"))]
 mod task_list_tests;
-#[cfg(not(feature = "real-hosts"))]
 mod usage_pause_tests;
 
 /// The SQLite-backed fixtures of an SDK node's owner, which the engine's tests share.
@@ -52,15 +35,9 @@ pub(crate) mod engine_fixtures;
 
 /// What plays the hosts of `engine_fixtures::owner::Slice` and the launches the fixtures record:
 /// the models, or real processes in the target that runs them.
-#[cfg(not(feature = "real-hosts"))]
 pub(crate) use engine_fixtures::model_hosts::ModelHosts as SliceHosts;
-#[cfg(feature = "real-hosts")]
-pub(crate) use engine_fixtures::owner::ProcessHosts as SliceHosts;
 
-#[cfg(not(feature = "real-hosts"))]
 pub(crate) use crate::model_fixture::SdkLaunches;
-#[cfg(feature = "real-hosts")]
-pub(crate) use engine_fixtures::owner::SdkLaunches;
 
 /// A summary in the language of the Mac that runs the tests, the one the daemon asks for.
 pub(crate) fn plain_summary(line: &str) -> alondra_domain_model::spec_summary::SpecSummary {
@@ -85,9 +62,6 @@ pub(crate) fn open_at(home: &std::path::Path, database: &std::path::Path, files:
     alondra_engine_orchestrator::wire(runtime.ports());
     alondra_engine_doubles::machine::wire(runtime.ports(), alondra_engine_ports::watcher::claude_home);
     alondra_engine_doubles::github::wire(runtime.ports());
-    #[cfg(feature = "real-hosts")]
-    alondra_agent_runtime::wire(runtime.ports(), Default::default());
-    #[cfg(not(feature = "real-hosts"))]
     alondra_engine_doubles::agent_host::wire(runtime.ports());
     alondra_engine_admission::for_tests(&runtime);
     Ok(runtime)
@@ -128,13 +102,11 @@ pub(crate) fn open_on(home: &std::path::Path, files: &dyn alondra_engine_ports::
 /// The orchestrator of a daemon home through the SDK, on the doubled hosts of its runtime, which the
 /// orchestrator model of the Claude host model plays as the fake orchestrator Claude plays them.
 /// What a test reads or sets of Claude, it reads or sets on the model; the rest is the fixture's.
-#[cfg(not(feature = "real-hosts"))]
 pub(crate) struct PlayedOrchestrator {
     fixture: alondra_engine_orchestrator::domain_orchestrator::testing::Fixture,
     model: alondra_claude_host_model::OrchestratorModel,
 }
 
-#[cfg(not(feature = "real-hosts"))]
 impl PlayedOrchestrator {
     /// The orchestrator of `domain`, opened by this crate's `open_at` at the daemon home `home`;
     /// its backend and plugins live in `root`, which it keeps until it is dropped. No doubled host
@@ -165,7 +137,6 @@ impl PlayedOrchestrator {
     }
 }
 
-#[cfg(not(feature = "real-hosts"))]
 impl std::ops::Deref for PlayedOrchestrator {
     type Target = alondra_engine_orchestrator::domain_orchestrator::testing::Fixture;
 
@@ -176,7 +147,6 @@ impl std::ops::Deref for PlayedOrchestrator {
 
 /// Ends every host; a test whose hosts were asked something the model does not play fails, unless
 /// it fails already.
-#[cfg(not(feature = "real-hosts"))]
 impl Drop for PlayedOrchestrator {
     fn drop(&mut self) {
         self.model.close();

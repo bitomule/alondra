@@ -1,3 +1,4 @@
+// implements: daemon-memory
 //! launchd starts agents with a soft limit of 256 open files. Every SDK host the daemon owns holds
 //! several sockets, so with a few dozen nodes the daemon ran out of descriptors and could no
 //! longer open its databases: every write answered 503.
@@ -29,7 +30,6 @@ fn soft_limit(soft: libc::rlim_t, hard: libc::rlim_t) -> libc::rlim_t {
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod tests {
     use super::{soft_limit, CEILING};
 

@@ -11,7 +11,7 @@ Feature: A test left out of the whole run is a listed one
   Scenario: The tests left out are the listed ones
     Given the test targets of "//..." whose BUILD gives them the tag "manual"
     When they are compared with the list kept beside the test
-    Then both hold the same targets, among them "//crates/alondrad:codex_adoption_process_test" and "//crates/engine-sdk:engine_sdk_host_test"
+    Then both hold the same targets, among them "//crates/views:views_budget_test" and "//tests/native/claude:accounts_test"
 
   @id:a-new-manual-test-is-reported @unit
   Scenario: A test tagged manual that the list does not name

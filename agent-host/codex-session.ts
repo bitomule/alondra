@@ -1,3 +1,4 @@
+// implements: fake-hosts/contract
 // implements: node-environment/codex-permissions
 // implements: mcp-sign-in/codex-listener
 import { askNotice, HOOK_TIMEOUT_SECONDS } from './edit-notice.js';

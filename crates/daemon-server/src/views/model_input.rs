@@ -1,3 +1,4 @@
+// implements: view-protocol
 use alondra_core::accounts::AccountKey;
 use alondra_core::model_selection::{ModelCandidate, ModelKey, RoleModelPolicy, TaskSelection};
 use serde_json::{Map, Value};
@@ -66,7 +67,6 @@ pub(super) fn task(fields: &Map<String, Value>, mut intent: TaskSelection, curre
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod tests {
     use super::*;
     use alondra_core::accounts::Provider;

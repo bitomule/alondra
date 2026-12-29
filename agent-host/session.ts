@@ -1,3 +1,4 @@
+// implements: fake-hosts/contract
 // implements: edit-notice/providers
 // implements: program-updates
 import { query, type CanUseTool, type ElicitationResult, type HookCallback, type OnElicitation, type Options, type Query, type SDKUserMessage, type PermissionResult, type SpawnOptions, type SpawnedProcess } from '@anthropic-ai/claude-agent-sdk/core';

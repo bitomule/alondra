@@ -32,7 +32,7 @@ Feature: GitHub Actions makes a whole release, and the maintainer only approves 
 
     Examples:
       | failure                                                       |
-      | the test "//crates/engine-sdk:engine_sdk_host_test" fails     |
+      | the test "//tools:test_wrapper_test" fails                    |
       | the case "sdk-upgrade" of the upgrade rehearsal fails         |
       | the rehearsal's result lacks the case "fresh-sdk"             |
       | the rehearsal's result names an archive of another sha256     |

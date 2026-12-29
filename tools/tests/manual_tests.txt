@@ -1,23 +1,10 @@
-# implements: manual-tests/manual-tests
+# implements: manual-tests
 //agent-host:codex_native_cells_test
 //agent-host:codex_native_test
-//apple/Mermaid:AlondraMermaidSignposts
 //bazel/incremental/tests:test_fixture
-//crates/alondrad:codex_adoption_process_test
-//crates/engine-sdk:engine_sdk_host_test
-//crates/memory-budget:command_time_test_at_opt
-//crates/memory-budget:memory_budget_test_at_opt
 //crates/views:views_budget_test
-//crates/views:views_budget_test_at_opt
 //tests/native/claude:accounts_test
 //tests/native/claude:mcp_sign_in_test
 //tests/native/claude:text_roundtrip_test
 # Run by hand by whoever changes what a Codex node's commands may do: tests/native/codex/README.md
 //tests/native/codex:permissions_test
-//tests/sandbox:allow_always
-//tests/sandbox:demo_world
-//tests/sandbox:doc_review
-//tests/sandbox:journeys
-//tests/sandbox:scenarios
-//tests/sandbox:sdk_journey
-//tests/sandbox:seed

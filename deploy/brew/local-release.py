@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# implements: fake-hosts/real-hosts/the-tests-on-real-hosts-do-not-come-back
 # implements: ci/release-from-ci
 """A whole release on the maintainer's Mac, the reserve for a day GitHub Actions cannot make one
 (ci-release.py); never exports signing keys or starts hosted jobs."""
@@ -46,9 +47,6 @@ Cache = collections.namedtuple('Cache', 'configs last reports environment', defa
 # What a release on this Mac compiles goes to the remote cache, so the next one starts from it.
 CACHE = Cache(configs=('--config=upload',))
 REPORTED = ('build', 'test')
-# End-to-end tests, which no wildcard runs: a release names them. They start the real daemon or the
-# real hosts and their fake native Claude and Codex.
-RELEASE_ONLY_TESTS = ('//crates/alondrad:codex_adoption_process_test', '//crates/engine-sdk:engine_sdk_host_test')
 # The repository's test wrapper and its guard, whatever --run_under the user's own bazelrc sets, and
 # the test that fails when the tests ran under another one.
 TEST_WRAPPER = '--run_under=//tools:test_tmpdir'
@@ -148,7 +146,7 @@ def unvalidated_suites():
 def release_checks():
     for command in unvalidated_suites():
         run(*command)
-    bazel('test', TEST_WRAPPER, '//deploy/brew/...', WRAPPER_TEST, *RELEASE_ONLY_TESTS)
+    bazel('test', TEST_WRAPPER, '//deploy/brew/...', WRAPPER_TEST)
 
 
 def local_guard():
