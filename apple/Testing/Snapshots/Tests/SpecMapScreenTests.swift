@@ -151,6 +151,103 @@ final class SpecMapScreenTests: XCTestCase {
         assertSays(texts, ["Now", "New words.", "Before", "Old words."])
     }
 
+    private static let billing = "component:billing"
+    private static let billingLines = [
+        (0, "billing"), (0, "~ Refunds"), (1, "~ Refund in full · changed"), (1, "− Refund in part · removed"), (0, "· Receipts"), (1, "1 unchanged scenario"),
+        (0, "+ Partial refunds"), (1, "+ Part of an order · new"), (1, "+ Two refunds at the same time · new"),
+    ]
+    private static let mermaid = ["flowchart", "-->", "Mermaid", "Code", "Show code", "Copy code"]
+
+    // spec: spec-map-apps/diagrams/a-diagram-drawn-from-the-specs-says-where-it-comes-from
+    func test_aGeneratedDiagramReadsWhereItComesFromUnderItsTitle() async throws {
+        for (language, spanish) in languages {
+            let said = try await node(Self.billing, SpecMapMac(spanish: spanish), language)
+            let title = try XCTUnwrap(said.firstIndex(of: spanish ? "Specs de «billing»" : "Specs of “billing”"), "\(said)")
+            XCTAssertEqual(said[title + 1], spanish ? "Generado de las specs" : "Generated from the specs")
+            XCTAssertEqual(said[title - 2], spanish ? "Lista" : "List", "\(said)")
+        }
+    }
+
+    // spec: spec-map-apps/diagrams/one-button-changes-between-the-drawing-and-the-list
+    func test_theButtonOfAGeneratedDiagramChangesBetweenItsDrawingAndItsList() async throws {
+        let screen = try SpecMapScreens.node(Self.billing, SpecMapMac())
+        let window = try reader.open { NavigationStack { screen } }
+        defer { window.isHidden = true }
+        func offersNoMermaid(_ said: [String], line: UInt = #line) {
+            assertNeverSays(said, Self.mermaid, line: line)
+            let actions = ScreenReader.elements(in: window).flatMap { $0.accessibilityCustomActions ?? [] }.map(\.name)
+            XCTAssertEqual(actions.filter(Self.mermaid.contains), [], line: line)
+        }
+        let drawn = try await reader.read(window)
+        assertNeverSays(drawn.filter { !$0.contains(" → ") }, ["Refund in full · changed"])
+        offersNoMermaid(drawn)
+
+        let listed = try await reader.press("List", in: window)
+        let button = try XCTUnwrap(listed.firstIndex(of: "Diagram"), "\(listed)")
+        XCTAssertEqual(Array(listed[(button + 1)...].prefix(10)), Self.billingLines.map(\.1) + ["Specs of “billing”"], "the 9 lines take the place of the drawing")
+        assertNeverSays(listed, ["└"])
+        offersNoMermaid(listed)
+        let lines = Array(ScreenReader.elements(in: window).drop { $0.accessibilityLabel != "Diagram" }.dropFirst().prefix(9))
+        let edges = Set(Self.billingLines.map(\.0)).sorted().map { depth in Set(zip(Self.billingLines, lines).filter { $0.0.0 == depth }.map { $0.1.accessibilityFrame.minX.rounded() }) }
+        XCTAssertEqual(edges.map(\.count), [1, 1], "the lines of one level start together")
+        XCTAssertLessThan(try XCTUnwrap(edges[0].first), try XCTUnwrap(edges[1].first))
+
+        let redrawn = try await reader.press("Diagram", in: window)
+        XCTAssertEqual(redrawn, drawn)
+    }
+
+    // spec: spec-map-apps/diagrams/a-diagram-wider-than-the-screen-opens-drawn
+    func test_aGeneratedDiagramWiderThanTheScreenOpensDrawnAndMovesInsideItsBlock() async throws {
+        let code = "flowchart LR\n" + (0..<14).map { "  n\($0)[\"Refund number \($0)\"] --> n\($0 + 1)[\"Refund number \($0 + 1)\"]" }.joined(separator: "\n")
+        let size = UIFontMetrics(forTextStyle: .subheadline).scaledValue(for: 14).rounded()
+        guard case .diagram(let layout, _) = await MermaidRenderCache.shared.rendering(.init(source: code, size: size)) else { return XCTFail("it is not drawn") }
+        let store = try SpecMapScreens.specs(SpecMapMac())
+        let node = MapNode(id: "spec:a", kind: .spec, title: "A", blocks: [.diagram(MapDiagram(title: "Specs of “billing”", code: code, origin: "Generated from the specs", list: ["billing"]))])
+        let window = try reader.open(height: 852) { SpecNodeContent(store: store, node: node) { _ in } }
+        defer { window.isHidden = true }
+        assertSays(try await reader.read(window), ["List", "Flowchart", "Specs of “billing”"])
+
+        func scrolls(_ view: UIView) -> [UIScrollView] { ((view as? UIScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrolls) }
+        let drawing = try XCTUnwrap(scrolls(window).first { $0.contentSize.width > $0.bounds.width }, "nothing moves sideways")
+        XCTAssertGreaterThanOrEqual(drawing.contentSize.width, 3 * window.bounds.width)
+        XCTAssertGreaterThanOrEqual(drawing.contentSize.width / layout.size.width * size, 10.99, "the size of its text")
+        XCTAssertTrue(drawing.isScrollEnabled)
+        XCTAssertTrue(window.bounds.contains(drawing.convert(drawing.bounds, to: window)), "it stays inside its block")
+
+        let rest = ["List", "Specs of “billing”"]
+        let before = try rest.map { try reader.element($0, in: window).accessibilityFrame }
+        XCTAssertTrue(window.bounds.contains(before[0]), "the button is whole: \(before[0])")
+        drawing.setContentOffset(CGPoint(x: drawing.contentSize.width - drawing.bounds.width, y: 0), animated: false)
+        _ = try await reader.read(window)
+        XCTAssertGreaterThan(drawing.contentOffset.x, 0)
+        XCTAssertEqual(try rest.map { try reader.element($0, in: window).accessibilityFrame }, before, "the rest of the node stays")
+    }
+
+    // spec: spec-map-apps/diagrams/a-diagram-that-cannot-be-drawn-opens-as-its-list
+    func test_aGeneratedDiagramThatCannotBeDrawnOpensAsItsList() async throws {
+        for (language, code, words) in SpecMapMac.undrawable {
+            let diagram = MapDiagram(title: "Specs", code: code, origin: "Generated", list: ["billing", "└ ~ Refunds"])
+            assertNeverSays(try await blocks([.diagram(diagram)], language == "es" ? .spanish : .english), Self.mermaid)
+            _ = await MermaidRenderCache.shared.rendering(.init(source: code, size: UIFontMetrics(forTextStyle: .subheadline).scaledValue(for: 14).rounded()))
+            let said = try await blocks([.diagram(diagram)], language == "es" ? .spanish : .english)
+            XCTAssertEqual(Array(said.suffix(5)), [words, "billing", "~ Refunds", "Specs", "Generated"])
+            assertNeverSays(said, Self.mermaid + ["Código", "List"])
+            XCTAssertFalse(said.contains("Diagram") || said.contains("Diagrama"), "a button to a drawing there is not: \(said)")
+        }
+    }
+
+    // spec: spec-map-apps/diagrams/a-diagram-without-a-list-keeps-its-code
+    func test_aDiagramWithoutAListKeepsItsCode() async throws {
+        let code = "flowchart LR\n  a[Refund asked] --> b[Refund paid]"
+        let cited = try await node(SpecMapMac.part, SpecMapMac(illustrated: true))
+        let older = try await blocks([.diagram(MapDiagram(title: "Specs of “billing”", code: code))])
+        for said in [cited, older] {
+            assertSays(said, ["Code", "Flowchart"])
+            assertNeverSays(said, ["Generated from the specs"])
+            XCTAssertFalse(said.contains("List"))
+        }
+    }
+
     // spec: spec-map-apps/map/node-content
     func test_aWideTableMovesInsideItsBlock() throws {
         let columns = (1...12).map { "a column number \($0)" }

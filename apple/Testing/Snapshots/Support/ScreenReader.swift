@@ -27,12 +27,23 @@ final class ScreenReader {
     /// What it says of every element of the view, top to bottom, once it stops changing. The screen is
     /// as tall as `height`, so nothing is left out for being below the fold.
     func read<Content: View>(height: CGFloat = 4000, language: SnapshotLanguage = .english, @ViewBuilder _ content: () -> Content) async throws -> [String] {
+        let window = try open(height: height, language: language, content)
+        defer { window.isHidden = true }
+        return try await read(window)
+    }
+
+    /// The view in a window of its own, for a test that touches it between two readings and then hides it.
+    func open<Content: View>(height: CGFloat = 4000, language: SnapshotLanguage = .english, @ViewBuilder _ content: () -> Content) throws -> UIWindow {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 393, height: height)
         window.rootViewController = UIHostingController(rootView: content().environment(\.locale, language.locale).transaction { $0.disablesAnimations = true })
         window.makeKeyAndVisible()
-        defer { window.isHidden = true }
+        return window
+    }
+
+    /// What it says once it stops changing.
+    func read(_ window: UIWindow) async throws -> [String] {
         var said: [String] = [], stable = 0
         for _ in 0..<200 where stable < 4 {
             try await Task.sleep(for: .milliseconds(50))
@@ -46,6 +57,15 @@ final class ScreenReader {
 
     private static func spoken(_ element: NSObject) -> String {
         [element.accessibilityLabel, element.accessibilityValue].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    func element(_ label: String, in window: UIWindow, line: UInt = #line) throws -> NSObject {
+        try XCTUnwrap(Self.elements(in: window).first { $0.accessibilityLabel == label }, "nothing says «\(label)»", line: line)
+    }
+
+    func press(_ label: String, in window: UIWindow, line: UInt = #line) async throws -> [String] {
+        XCTAssertTrue(try element(label, in: window, line: line).accessibilityActivate(), "«\(label)» cannot be pressed", line: line)
+        return try await read(window)
     }
 
     static func elements(in object: NSObject) -> [NSObject] {

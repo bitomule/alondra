@@ -36,7 +36,9 @@ public struct MermaidPhrase: Sendable, Equatable {
     static func syntaxError(line: Int) -> MermaidPhrase { MermaidPhrase("This diagram has an error on line %lld; showing its code", .number(line)) }
     static let unsupported = MermaidPhrase("This kind of diagram isn't drawn here yet")
     static let tooLarge = MermaidPhrase("Diagram too large to draw here")
+    static let undrawable = MermaidPhrase("This diagram can't be drawn here")
     public static let code = MermaidPhrase("Code")
+    public static let list = MermaidPhrase("List")
     public static let diagram = MermaidPhrase("Diagram")
     public static let showCode = MermaidPhrase("Show code")
     public static let copyCode = MermaidPhrase("Copy code")
