@@ -90,12 +90,12 @@ pub async fn run(domain: Arc<dyn Runtime>, sessions: Arc<dyn Sessions>, timing: 
             Err(error) => log!("could not delete the folders of ended hosts: {error}"),
         }
     }
-    domain.engine().lock_open_worktrees().await;
-    if let Err(error) = domain.engine().sweep_ended_worktrees().await {
+    clock::real_time(domain.engine().lock_open_worktrees()).await;
+    if let Err(error) = clock::real_time(domain.engine().sweep_ended_worktrees()).await {
         log!("could not release the worktrees of ended tasks: {error:#}");
     }
     let mut waiting = release_waiting(&domain, HashSet::new(), true).await;
-    if let Err(error) = domain.engine().sweep_worktree_shells().await {
+    if let Err(error) = clock::real_time(domain.engine().sweep_worktree_shells()).await {
         log!("could not delete what ended tasks left of their worktrees: {error:#}");
     }
     if let Err(error) = clock::real_time(domain.engine().sweep_orphan_worktrees()).await {

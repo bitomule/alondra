@@ -761,6 +761,28 @@ async fn a_clean_worktree_is_removed_once_the_other_programs_lock_is_gone() {
     }
 }
 
+// spec: task-close/orphan-worktrees/lock-gone-clean-removed
+#[test]
+fn no_virtual_time_passes_while_the_start_waits_for_git_to_remove_a_worktree() {
+    clock::VirtualRuntime::new(T0).unwrap().block_on(async {
+        let world = World::done_left_locked().await;
+        git::unlock_by_other(&world.own);
+        let repo = world.root.join("repo");
+        let asked = git::listings(&repo);
+        let answer = git::hold_next_listing(&repo);
+        let closer = tokio::spawn(crate::task_closer::run(world.rig.domain.clone(), world.rig.sessions.clone(), Timing::new(thirty_minutes())));
+        while git::listings(&repo) == asked {
+            tokio::task::yield_now().await;
+        }
+        assert_ne!(clock::working(), 0, "the clock waits for the start while git has not answered");
+        answer.send(()).unwrap();
+        clock::sleep(Duration::from_secs(1)).await;
+        assert!(!world.own.exists(), "the start removed the worktree before the clock moved");
+        closer.abort();
+        let _ = closer.await;
+    });
+}
+
 // spec: task-close/orphan-worktrees/lock-gone-unsaved-asks
 #[tokio::test]
 async fn a_worktree_with_unsaved_work_goes_to_the_card_once_the_lock_is_gone() {
