@@ -148,11 +148,19 @@ pub fn recorded(record: &Path, file: &str) -> Vec<serde_json::Value> {
         .filter_map(|line| line.strip_suffix('\n')).map(|line| serde_json::from_str(line).unwrap()).collect()
 }
 
-/// Checks that the test `test` of `antigravity_tests.rs` names, with `// assumption:` comments in its
+/// The files that hold the Antigravity cases.
+const CASES: [&str; 4] = [
+    include_str!("antigravity_tests/antigravity_keys_tests.rs"),
+    include_str!("antigravity_tests/antigravity_nodes_tests.rs"),
+    include_str!("antigravity_tests/antigravity_sessions_tests.rs"),
+    include_str!("antigravity_tests/antigravity_usage_tests.rs"),
+];
+
+/// Checks that the test `test` of `CASES` names, with `// assumption:` comments in its
 /// body, exactly the claims the fake agy recorded for it that were never measured on a real agy.
 pub fn assert_assumed(record: &Path, test: &str) {
-    let source = include_str!("antigravity_tests.rs");
-    let body = &source[source.find(&format!("fn {test}(")).expect("the test is in antigravity_tests.rs")..];
+    let declaration = format!("fn {test}(");
+    let body = CASES.iter().find_map(|source| source.find(&declaration).map(|at| &source[at..])).expect("the test is in one of the files of CASES");
     let body = &body[..body[1..].find("\n#[test]").map_or(body.len(), |at| at + 1)];
     let named: std::collections::BTreeSet<String> = body.lines().filter_map(|line| line.trim().strip_prefix("// assumption: ")).map(|claim| claim.trim().to_owned()).collect();
     let made: std::collections::BTreeSet<String> = recorded(record, "assumptions.jsonl").into_iter().filter_map(|claim| claim.as_str().map(str::to_owned)).collect();
