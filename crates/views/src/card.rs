@@ -573,8 +573,9 @@ fn plan_sections(item: &InboxItem, context: &RenderContext<'_>) -> Option<Vec<su
         sections.push(part("content".into(), None, parts.opening));
     }
     if let Some(choices) = parts.choices {
-        let title = t!(lang, "What I chose without asking you", "Lo que elegí sin preguntarte").into();
-        sections.push(super::Section { style: Some(super::SectionStyle::Callout), ..part("plan_choices".into(), Some(title), choices.markdown) });
+        let title: String = t!(lang, "What I chose without asking you", "Lo que elegí sin preguntarte").into();
+        let list = without_heading(&choices.markdown, &title).to_owned();
+        sections.push(super::Section { style: Some(super::SectionStyle::Callout), ..part("plan_choices".into(), Some(title), list) });
     }
     if !parts.work.is_empty() {
         sections.push(part("plan_work".into(), None, parts.work));
@@ -583,6 +584,15 @@ fn plan_sections(item: &InboxItem, context: &RenderContext<'_>) -> Option<Vec<su
         super::Section { collapsed: true, ..part(format!("plan_detail_{}", n + 1), Some(detail.title), detail.markdown) }
     }));
     Some(sections)
+}
+
+/// The choices without a first line that only says the title of their box again.
+fn without_heading<'a>(markdown: &'a str, title: &str) -> &'a str {
+    let said = |text: &str| text.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+    match markdown.split_once('\n') {
+        Some((first, rest)) if said(first) == said(title) => rest.trim_start(),
+        _ => markdown,
+    }
 }
 
 fn list_text(line: &str) -> Option<&str> {

@@ -11583,6 +11583,18 @@ const LONG_PLAN: &str = "Long code is shown shortened.\n\nToday it opens blank.\
 
 // spec: card-reading/plan-detail [unit]
 #[test]
+fn the_choices_box_says_its_title_once() {
+    let plan = LONG_PLAN.replace("> - Long means", "> **Lo que elegí sin preguntarte:**\n> - Long means");
+    let (state, _) = held_plan(&plan);
+    let view = render(&state, &LiveSnapshot::default(), Client::Mac, Lang::Es, "card:i-1", "");
+    let choices = view.sections.iter().find(|section| section.id == "plan_choices").expect("the choices");
+    let shown = serde_json::to_string(choices).unwrap();
+    assert_eq!(shown.matches("Lo que elegí sin preguntarte").count(), 1, "{shown}");
+    assert!(shown.contains("Long means over 100 lines"), "{shown}");
+}
+
+// spec: card-reading/plan-detail [unit]
+#[test]
 fn the_opened_plan_card_tells_one_story_in_order_and_once_in_every_client() {
     let (state, _) = held_plan(LONG_PLAN);
     for client in [Client::Tui, Client::Ios, Client::Mac] {
