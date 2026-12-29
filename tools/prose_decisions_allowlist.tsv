@@ -307,7 +307,6 @@ crates/cli-tui/src/tui/spec_editor.rs	list.items.iter().filter(|(label, _)| labe
 crates/daemon-server/src/spec_commands.rs	if handle(&format!("component:{id}")) == target {	own-grammar	compares the handle Alondra built for a node of the map
 crates/daemon-server/src/spec_commands.rs	if handle(&format!("{kind}:{id}/{}", rule.id)) == target {	own-grammar	compares the handle Alondra built for a node of the map
 crates/daemon-server/src/spec_commands.rs	if let Some(decision) = component.decisions.iter().find(|decision| handle(&format!("decision:{id}/{}", decision.id)) == target) {	own-grammar	compares the handle Alondra built for a node of the map
-crates/daemon-server/src/spec_commands.rs	if self.model.components[component].rules.iter().any(|other| other.id == format!("{}/{slug}", rule.id)) {	own-grammar	the id Probata gives a scenario under its rule
 crates/daemon-server/src/spec_commands.rs	let toml = self.texts.iter().any(|(path, text)| path.ends_with(".md") && text.starts_with("+++"));	format	TOML front matter of a decision file, as Probata documents it
 crates/daemon-server/src/views/actions.rs	match option.and_then(|option| option.strip_prefix(DISCARD)) {	own-grammar	option ids of a button Alondra builds
 crates/cli-tui/src/tui/md/marks.rs	if text.ends_with([']', ')', '}']) {	format	finds the box before a ::: in the Mermaid source the terminal draws
