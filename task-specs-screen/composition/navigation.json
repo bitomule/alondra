@@ -2,6 +2,123 @@
   "format": 1,
   "entries": [
     {
+      "fingerprint": "e6da06d7695baba8ba1e5eda9fa7e851",
+      "verdict": "met",
+      "evidence": [],
+      "inputs": [
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/announces-the-map",
+          "digest": "f1adad99b72a4a1d092f42c87812b536cf55d48eccbd450b42836e3454adcc3d"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/before-and-now",
+          "digest": "68d6e902ef1610e591437bfc8f09c20d5b05e88cbd64d046f0462c701b25ee31"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/captures",
+          "digest": "17ef06b290854036ab9cc85d4aa6577a5d0254ad081ee9328d24aba0817a4cef"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/delivery-states",
+          "digest": "fe5620fb32953b130fae7400a33834abd98181ff431eef7c2219847e5a8cbcd6"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/diagrams-drawn",
+          "digest": "7aa448fe734ac2168618935968a7d2ce3287ce20581ceb97efd48c476504e120"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/diff-tab",
+          "digest": "b6d5892386a063a0ad4638b63bf272863274b2617f0b94af345578e7b6d9d3ba"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/every-node-reachable",
+          "digest": "c8799ea2d327837c212ae8a83bd173c1a15cf815d4a57867072d15b51b79c08b"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/folded-in-the-card-pane",
+          "digest": "3957831dda671cef3d5735bbf87b2dc33083637b8ed4f1e8a2a227dcfe0e4bdf"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/layout",
+          "digest": "00195e741b180985f330bf5a9b24cfe087e35811255d3b82e5ad688270d40026"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/marks-with-words",
+          "digest": "0fb207437f8027370ec6601e47b5b274e231f603cc78ba8d59e4e9f4726f9cf4"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/mockup-as-image",
+          "digest": "4757cda8514beff95cfac360dcb171eb2f89f844ea15394792148c1d7caeb6cb"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/mockup-as-line",
+          "digest": "eb6b8445f2294f94035c61914c1d980f312116a18b57ae816c7196455a4965d2"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/moving-asks-nothing",
+          "digest": "3bdbb6e3b8362787933c3dc58335388c5b170c3194dc65cfb4bf5ffaa728be52"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/narrow",
+          "digest": "6fcdf69605ef9e7d2f4b9088ee413e8a253dd8b7f43b64bccf4e6eacd0250ae0"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/no-blind-approval-in-terminal",
+          "digest": "283d77eb7451dc9a0ca9366973835dfec675c87a8257bd120ce5e2c1285bb95e"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/open-and-close",
+          "digest": "04c5bb3b922d9a4c5d311419eb6f07ec73a9386bfaa081e78c7eeee93bc567ae"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/plan-card-in-terminal",
+          "digest": "0b49593e4cfb228272fbff75eb1c9c4c36692ff4783b8291e582e8d4bed35623"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/search",
+          "digest": "c8cda713d427a63ee8d483be54cbc4457311aa5024e6d5cf0adb2ee69adf6cb5"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/search-without-results",
+          "digest": "f49304267a64ad35ac705af407061a37c86cfc32cf47d0f381925fd28ce967e9"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/selection-survives-a-new-map",
+          "digest": "d2978051e88f080d0951929d84f35749192c3577f34b636ee413cb5b02cbbb47"
+        },
+        {
+          "role": "child",
+          "id": "task-specs-screen/navigation/walks-the-rest-of-the-project",
+          "digest": "f5d7c28858cc86b3a71cbc31d4d6de0b00b7b34c181d13865eacee400404e4a1"
+        },
+        {
+          "role": "parent",
+          "id": "rule",
+          "digest": "4fd50584413ccfced8c4368cdf1d318ed8e4e639f50aff698b45845806ebabaa"
+        }
+      ]
+    },
+    {
       "fingerprint": "340db69f8681e75fcf7864da969ff4d4",
       "verdict": "met",
       "evidence": []
