@@ -14,7 +14,8 @@ use alondra_core::clock;
 use alondra_core::clock::Instant;
 use crate::branch_refresh_flow::{Restack, bring_up_to_date, hand_back_expired, hand_back_tests, folder_of, left_by_the_update, make_folder_again, observe_status, read_new_head, recorded, restack_onto, updated_to};
 use crate::merge_queue::{Runs, Stands, Touched, touched};
-use alondra_engine_ports::branch_refresh::{Outcome, Owed};
+use crate::update_tries::{Seen, UpdateTries};
+use alondra_engine_ports::branch_refresh::{FailedUpdate, Outcome, Owed};
 use alondra_engine_ports::suite_runs::{FailedTest, Ran, RunRequest, SuiteRuns, Unmet};
 use crate::domain_github::{GhFailure, execute_system, pr_url};
 use crate::pr_identity::{identify, read_start};
@@ -204,6 +205,11 @@ enum Refreshed {
     AsPushed(String),
 }
 
+/// What this look at the pull request found of what starts another try to bring it up to date.
+fn seen(github: &impl PrMerger, item: &Due, status: &Status) -> Seen {
+    Seen::of(item.authorization.as_ref(), status, github.answered_again(&item.pr))
+}
+
 struct Trouble {
     count: u32,
     since: Instant,
@@ -211,9 +217,10 @@ struct Trouble {
 }
 
 const NON_TRANSIENT_FAILURES_BEFORE_CARD: u32 = 3;
-/// Tries of `gh pr merge` that fail transiently, or of bringing the pull request up to date, before
-/// the delivery goes back to its node.
+/// Tries of `gh pr merge` that fail transiently before the delivery goes back to its node.
 const TRANSIENT_MERGE_TRIES: u32 = 6;
+/// Tries of bringing the pull request up to date before the delivery goes back to its node.
+const UPDATE_TRIES: u32 = 6;
 const FIRST_MERGE_RETRY: Duration = Duration::from_secs(30);
 
 /// The wait before retrying a merge that failed transiently `failures` times: 30 s doubling,
@@ -237,7 +244,7 @@ pub struct Merger {
     waited: BTreeMap<PrId, Instant>,
     transient: BTreeMap<PrId, Retry>,
     /// The tries of bringing each PR up to date that failed in a row.
-    updates: BTreeMap<PrId, Retry>,
+    updates: UpdateTries,
     trouble: BTreeMap<PrId, Trouble>,
     /// `gh pr merge` refused for lack of access while reads work: cleared only by a merge.
     merge_trouble: BTreeMap<PrId, Trouble>,
@@ -273,7 +280,7 @@ impl Default for Merger {
 
 impl Merger {
     pub fn with(poll: Duration, give_up: Duration) -> Self {
-        Self { poll, give_up, first_retry: FIRST_MERGE_RETRY, waited: BTreeMap::new(), transient: BTreeMap::new(), updates: BTreeMap::new(),
+        Self { poll, give_up, first_retry: FIRST_MERGE_RETRY, waited: BTreeMap::new(), transient: BTreeMap::new(), updates: UpdateTries::default(),
             trouble: BTreeMap::new(), merge_trouble: BTreeMap::new(), queued: BTreeSet::new(), action: BTreeMap::new(), review: BTreeMap::new(),
             said: BTreeMap::new(), held: BTreeMap::new(), pressed: BTreeMap::new(), bypass_refused: BTreeSet::new(), runs: Runs::default(), tested: BTreeSet::new(), unshared: BTreeMap::new(), touched: BTreeMap::new(), replayed_at: BTreeMap::new() }
     }
@@ -313,7 +320,7 @@ impl Merger {
             if new_order || answered || resumed {
                 self.waited.remove(&item.pr.id);
             }
-            if [&self.transient, &self.updates].iter().any(|tries| tries.get(&item.pr.id).is_some_and(|retry| now < retry.at))
+            if self.transient.get(&item.pr.id).is_some_and(|retry| now < retry.at)
                 || self.waited.get(&item.pr.id).is_some_and(|at| now.duration_since(*at) < self.poll)
             {
                 waiting = true;
@@ -362,7 +369,7 @@ impl Merger {
         let now = clock::instant();
         let wall = alondra_core::clock::now_millis();
         let limits = self.held.values().map(|until| Duration::from_millis(until.saturating_sub(wall).max(0) as u64));
-        self.transient.values().chain(self.updates.values()).filter(|retry| retry.at > now).map(|retry| retry.at - now).chain(limits).fold(self.poll, Duration::min)
+        self.transient.values().filter(|retry| retry.at > now).map(|retry| retry.at - now).chain(limits).fold(self.poll, Duration::min)
     }
 
     async fn retarget_stack(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, key: &ProviderPrKey, status: Status) -> Result<Ready> {
@@ -465,6 +472,9 @@ impl Merger {
     /// Replays a pull request whose lower one merged before its base moves; `None` when there was
     /// nothing to replay or it could not be done.
     async fn replayed(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, key: &ProviderPrKey, status: &Status, default: &str) -> Result<Option<Step>> {
+        if self.updates.wait(&item.pr.id, &seen(github, item, status)) {
+            return Ok(None);
+        }
         let outcome = restack_onto(domain, github, &item.pr, status, default).await?;
         if matches!(outcome, Restack::Done(Outcome::Settled { .. } | Outcome::Unreadable { .. }) | Restack::Conflicts(_))
             && status.base != default
@@ -474,7 +484,11 @@ impl Merger {
         }
         match outcome {
             Restack::NotStacked => Ok(None),
-            Restack::Done(Outcome::AsPushed(reason) | Outcome::Unavailable(reason) | Outcome::OwnWork(reason)) => {
+            Restack::Done(Outcome::AsPushed(reason) | Outcome::OwnWork(reason)) => {
+                log!("{} is not replayed onto {default}: {reason}", item.pr.id);
+                Ok(None)
+            }
+            Restack::Done(Outcome::Unavailable(reason)) => {
                 log!("{} is not replayed onto {default}: {reason}", item.pr.id);
                 Ok(None)
             }
@@ -842,8 +856,12 @@ impl Merger {
         if let Some(step) = self.job_running(domain, item, status).await? {
             return Ok(Refreshed::Ended(step));
         }
-        let _in_worktree = domain.ports().branch_update_claims().job(&pr.id);
         let conflicting = status.merge_state == MergeState::Conflicting;
+        let seen = seen(github, item, status);
+        if !conflicting && self.updates.wait(&pr.id, &seen) {
+            return Ok(Refreshed::Ended(Step::Wait));
+        }
+        let _in_worktree = domain.ports().branch_update_claims().job(&pr.id);
         let queued = self.touched.get(&(pr.id.clone(), item.head.clone())).is_some_and(|changes| changes.queued);
         let outcome = match queued || conflicting || domain.state().live_refresh(&pr.id).is_some() {
             true => bring_up_to_date(domain, github, pr, status).await?,
@@ -855,7 +873,7 @@ impl Merger {
         };
         let (base, how) = (&status.base, domain.state().branch_update.summary(&status.base));
         if !matches!(outcome, Outcome::Unavailable(_) | Outcome::Pending) {
-            self.updates.remove(&pr.id);
+            self.updated(domain, &pr.id);
         }
         let reason = match outcome {
             Outcome::Pending => return Ok(Refreshed::Ended(Step::Wait)),
@@ -874,7 +892,11 @@ impl Merger {
                 });
             }
             Outcome::AsPushed(reason) if !conflicting => return Ok(Refreshed::AsPushed(reason)),
-            Outcome::AsPushed(reason) | Outcome::Unavailable(reason) | Outcome::OwnWork(reason) if conflicting => {
+            Outcome::AsPushed(reason) | Outcome::OwnWork(reason) if conflicting => {
+                log!("{} was not brought up to date: {reason}", pr.id);
+                return Ok(Refreshed::GoesOn);
+            }
+            Outcome::Unavailable(reason) if conflicting => {
                 log!("{} was not brought up to date: {reason}", pr.id);
                 return Ok(Refreshed::GoesOn);
             }
@@ -883,14 +905,13 @@ impl Merger {
                 return Ok(Refreshed::GoesOn);
             }
             Outcome::Unavailable(reason) => {
-                let failures = self.updates.get(&pr.id).map_or(0, |retry| retry.failures) + 1;
-                if failures < TRANSIENT_MERGE_TRIES {
-                    let wait = merge_retry_wait(self.first_retry, failures);
-                    log!("bringing {} up to date failed, trying again in {} s: {reason}", pr.id, wait.as_secs());
-                    self.updates.insert(pr.id.clone(), Retry { failures, at: clock::instant() + wait });
-                    return Ok(Refreshed::Ended(Step::Retry));
+                let failures = self.updates.failed(&pr.id, seen);
+                if failures < UPDATE_TRIES {
+                    log!("bringing {} up to date with {base} failed, try {failures} of {UPDATE_TRIES}; the next one waits for something to happen: {reason}", pr.id);
+                    domain.ports().failed_updates().record(&pr.id, FailedUpdate { base: base.clone(), tries: failures, of: UPDATE_TRIES, why: reason });
+                    return Ok(Refreshed::Ended(Step::Wait));
                 }
-                self.updates.remove(&pr.id);
+                self.updated(domain, &pr.id);
                 format!("it could not be brought up to date with {base} after {failures} tries: {reason}")
             }
             Outcome::AsPushed(reason) | Outcome::OwnWork(reason) => format!("it could not be brought up to date with {base} because {reason}"),
@@ -1138,6 +1159,12 @@ impl Merger {
         raise_trouble(domain, pr, failure, true, trouble, self.give_up);
     }
 
+    /// No failed try to bring `pr` up to date stands any more.
+    fn updated(&mut self, domain: &dyn Runtime, pr: &PrId) {
+        self.updates.forget(pr);
+        domain.ports().failed_updates().clear(pr);
+    }
+
     /// Everything kept about a PR that is no longer due, with the cards raised for it.
     fn forget(&mut self, domain: &dyn Runtime, pr: &PrId) {
         self.waited.remove(pr);
@@ -1145,7 +1172,7 @@ impl Merger {
         self.said.remove(pr);
         self.held.remove(pr);
         self.transient.remove(pr);
-        self.updates.remove(pr);
+        self.updated(domain, pr);
         self.queued.remove(pr);
         self.bypass_refused.remove(pr);
         self.runs.forget(pr);
@@ -1160,7 +1187,7 @@ impl Merger {
     }
 
     fn forget_all_but(&mut self, domain: &dyn Runtime, due: &BTreeSet<PrId>) {
-        let known: BTreeSet<PrId> = self.waited.keys().chain(self.pressed.keys()).chain(self.said.keys()).chain(self.held.keys()).chain(self.transient.keys()).chain(self.updates.keys()).chain(self.queued.iter())
+        let known: BTreeSet<PrId> = self.waited.keys().chain(self.pressed.keys()).chain(self.said.keys()).chain(self.held.keys()).chain(self.transient.keys()).chain(self.updates.pr_ids()).chain(self.queued.iter())
             .chain(self.bypass_refused.iter()).chain(self.trouble.keys()).chain(self.merge_trouble.keys())
             .chain(self.action.keys()).chain(self.review.keys()).chain(self.touched.keys().map(|(id, _)| id)).chain(self.tested.iter().map(|(id, _)| id))
             .chain(self.unshared.keys().map(|(id, _)| id)).chain(self.runs.pr_ids()).cloned().collect();
@@ -1423,6 +1450,8 @@ pub struct FakeGithub {
     /// Runs when a merge is asked, before GitHub compares the head it names with the PR's: someone pushing then.
     pub before_merge: std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>,
     pub reads: std::sync::atomic::AtomicUsize,
+    /// How many times this GitHub answered again after a request it did not answer.
+    pub answered_again: std::sync::atomic::AtomicU64,
     pub on_read: std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>,
     /// PRs the queue merges between Alondra's status read and its queue check.
     pub merged_by_queue: std::sync::Mutex<BTreeSet<u64>>,
@@ -1457,14 +1486,14 @@ pub struct FakeGithub {
 impl FakeGithub {
     pub fn new() -> Self {
         Self { statuses: Default::default(), merges: Default::default(), queue: Default::default(),
-            merged: Default::default(), merge_requests: Default::default(), before_merge: Default::default(), reads: Default::default(), on_read: Default::default(), merged_by_queue: Default::default(),
+            merged: Default::default(), merge_requests: Default::default(), before_merge: Default::default(), reads: Default::default(), answered_again: Default::default(), on_read: Default::default(), merged_by_queue: Default::default(),
             drafts: Default::default(), readies: Default::default(), calls: Default::default(),
             required: Default::default(), bypassable: Default::default(), verdicts: Default::default(), refused_as: Default::default(), merged_anyway: Default::default(),
             no_access: Default::default(), default_base: std::sync::Mutex::new(Ok("main".into())),
             retargets: Default::default(), after_retarget: Default::default(), on_draft: Default::default(), on_default: Default::default(), rest_statuses: Default::default(), pushed: Default::default() }
     }
     pub fn open(&self, number: u64, head: &str, checks: Checks) {
-        self.statuses.lock_or_recover("a test's fixture").insert(number, Ok(Status { state: PrState::Open, head: head.into(), head_ref: String::new(), base: "main".into(), checks,
+        self.statuses.lock_or_recover("a test's fixture").insert(number, Ok(Status { state: PrState::Open, head: head.into(), head_ref: String::new(), base: "main".into(), base_head: Some("b".repeat(40)), checks,
             passed: BTreeSet::new(), merge_state: MergeState::Clean, review_required: false, identity: None }));
     }
     /// An open PR whose `mergeStateStatus` is BLOCKED.
@@ -1532,6 +1561,9 @@ impl FakeGithub {
 }
 
 impl PrMerger for FakeGithub {
+    fn answered_again(&self, _: &PullRequest) -> u64 {
+        self.answered_again.load(std::sync::atomic::Ordering::SeqCst)
+    }
     fn branch_pushed(&self, pr: &PullRequest) {
         self.pushed.lock_or_recover("a test's fixture").push(pr.number);
     }

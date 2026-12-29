@@ -6,7 +6,7 @@ use crate::verdict::{Gate, gate};
 use serde_json::Value;
 
 /// What `gh pr view --json` reads of a pull request, the details the apps show included.
-const PR_FIELDS: &str = "state headRefOid headRefName baseRefName baseRefOid mergeable mergeStateStatus fullDatabaseId id url \
+const PR_FIELDS: &str = "state headRefOid headRefName baseRefName baseRefOid baseRef{target{oid}} mergeable mergeStateStatus fullDatabaseId id url \
     title body additions deletions changedFiles isDraft isInMergeQueue reviewDecision viewerCanMergeAsAdmin \
     commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{__typename \
     ...on StatusContext{context state targetUrl createdAt} \

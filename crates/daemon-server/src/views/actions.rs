@@ -4764,6 +4764,36 @@ for line in sys.stdin:
         assert_eq!(github.merged.lock().unwrap().len(), 1, "pressing again merged it without waiting for the next poll");
     }
 
+    // spec: merge-queue/queue/a-task-whose-accepted-pull-request-could-not-be-brought-up-to-date-says-why-and-offers-to-try-again [unit]
+    // spec: merge-queue/queue/a-failed-try-to-bring-an-accepted-pull-request-up-to-date-is-repeated-when-something-happens [unit]
+    #[tokio::test]
+    async fn retry_on_the_task_authorizes_the_merge_again() {
+        use alondra_view_model::Item;
+        let (home, domain, client) = action_home();
+        presented_pr(&*domain);
+        let accept = ActionId::new(Verb::Accept, "result", domain.state().revision, None).unwrap();
+        act(&home, &*domain, &client, FIRST, accept, None, None).await;
+        let authorized = || domain.state().merge_authorizations.values().filter(|a| a.valid).map(|a| a.id.clone()).collect::<Vec<_>>();
+        let first = authorized();
+        domain.ports().failed_updates().record(&"pr".into(), alondra_engine_ports::branch_refresh::FailedUpdate { base: "main".into(), tries: 2, of: 6,
+            why: alondra_domain_model::UpdateObstacle::TooLong });
+
+        let read = domain.read();
+        let live = crate::views::live::gather(&client, &read, Lang::En, &["task:task".to_owned()], true, false).await;
+        let view = alondra_views::build("task:task", alondra_view_model::RenderContext {
+            domain: read.state(), index: read.index(), live: &live, client: alondra_view_model::Client::Ios, lang: Lang::En,
+            transport: alondra_view_model::Transport::Loopback, cursor: "cursor", rendered_at: "2026-11-01T10:00:00Z",
+        }).unwrap();
+        let retry = view.sections.iter().flat_map(|section| &section.items)
+            .filter_map(|item| match item { Item::Actions(bar) => Some(&bar.actions), _ => None }).flatten()
+            .find(|action| action.label == "Retry").expect("the task offers Retry");
+        let pressed = act(&home, &*domain, &client, SECOND, ActionId::parse(&retry.id).unwrap(), retry.option_id.as_deref(), None).await;
+
+        assert_eq!(pressed["outcome"], "applied", "{pressed}");
+        assert_eq!((first.len(), authorized().len()), (1, 1));
+        assert_ne!(authorized(), first, "a new authorization starts another try");
+    }
+
     #[tokio::test]
     async fn merging_from_an_old_card_whose_pr_got_new_commits_is_refused_not_offered_again() {
         let (home, domain, client) = action_home();

@@ -320,6 +320,9 @@ fn tui_shots() {
         std::fs::write(out.join(format!("14-merge-waits-for-identity-{name}.html")), html).unwrap();
         let html = page(&mut task_on_another_model(lang));
         std::fs::write(out.join(format!("9-task-model-{name}.html")), html).unwrap();
+        let mut not_updated = task_with_a_failed_update(lang);
+        std::fs::write(out.join(format!("31-task-update-failed-{name}.html")), page(&mut not_updated)).unwrap();
+        std::fs::write(out.join(format!("31-task-update-failed-light-{name}.html")), light_page(&mut not_updated)).unwrap();
         let html = page(&mut task_in_stages(lang));
         std::fs::write(out.join(format!("15-task-stages-{name}.html")), html).unwrap();
         let unknown = alondra_views::unknown_outcome(alondra_views::action_outcome::UnknownReason::Interrupted, view_lang);
@@ -380,6 +383,14 @@ fn task_on_another_model(lang: crate::i18n::Lang) -> App {
     app.view_navigation.push(key.into());
     let fixture = if lang == crate::i18n::Lang::Es { "task-model-es-tui.json" } else { "task-model-tui.json" };
     app.on_msg(Msg::ViewCard { key: key.into(), result: Ok(serde_json::from_value(view_fixture(fixture)).unwrap()) });
+    app
+}
+
+fn task_with_a_failed_update(lang: crate::i18n::Lang) -> App {
+    let mut app = tasks(lang);
+    app.view_navigation.push("task:t".into());
+    let fixture = if lang == crate::i18n::Lang::Es { "task-update-failed-es-tui.json" } else { "task-update-failed-tui.json" };
+    app.on_msg(Msg::ViewCard { key: "task:t".into(), result: Ok(serde_json::from_value(view_fixture(fixture)).unwrap()) });
     app
 }
 

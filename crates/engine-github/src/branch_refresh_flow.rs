@@ -10,7 +10,7 @@ use crate::domain_github::execute_system;
 use alondra_engine_ports::github::Status;
 use crate::domain_store::StoreError;
 use alondra_core::clock;
-use alondra_domain_model::{BranchRefreshState, Command, DeliveryTarget, DomainState, Instruction, MergeFailure, PrId, PrState, PullRequest, WorktreeEnd};
+use alondra_domain_model::{BranchRefreshState, Command, DeliveryTarget, DomainState, Instruction, MergeFailure, PrId, PrState, PullRequest, UpdateObstacle, WorktreeEnd};
 use crate::domain_github::pr_url;
 use alondra_engine_ports::Runtime;
 use alondra_engine_ports::domain_api::RemoteBranches;
@@ -26,7 +26,7 @@ use std::time::Duration;
 /// How long git may take to plan or to push one update.
 pub const LIMIT: Duration = Duration::from_secs(300);
 
-const NO_WORKTREE: &str = "the task has no worktree of its own";
+const NO_WORKTREE: UpdateObstacle = UpdateObstacle::NoWorktree { error: None };
 
 /// Whether merging `pr` resolves its conflicts, all in derived files, told by planning what
 /// `bring_up_to_date` would do, from the project's repository while the task's folder is released.
@@ -109,7 +109,7 @@ pub async fn bring_up_to_date(domain: &dyn Runtime, github: &impl PrMerger, pr: 
     let default = match github.default_branch(pr).await {
         Ok(default) => default,
         Err(reason) if reason.rate_limited() => return Ok(Outcome::Pending),
-        Err(reason) => return Ok(Outcome::Unavailable(format!("the default branch could not be read: {reason}"))),
+        Err(reason) => return Ok(Outcome::Unavailable(UpdateObstacle::BaseUnread { error: reason.to_string() })),
     };
     match restack(domain, github, pr, status, &default).await? {
         Restack::NotStacked => {}
@@ -120,10 +120,14 @@ pub async fn bring_up_to_date(domain: &dyn Runtime, github: &impl PrMerger, pr: 
         return Ok(Outcome::AsPushed(why));
     }
     match update(domain, github, pr, status, &default, vec![]).await? {
-        Restack::NotStacked => Ok(Outcome::Unavailable("the branch is not stacked".into())),
+        Restack::NotStacked => Ok(Outcome::Unavailable(said("the branch is not stacked"))),
         Restack::Done(outcome) => Ok(outcome),
         Restack::Conflicts(files) => Ok(Outcome::Conflicts(files)),
     }
+}
+
+fn said(error: impl Into<String>) -> UpdateObstacle {
+    UpdateObstacle::Said { error: error.into() }
 }
 
 /// What replaying a stacked pull request came to.
@@ -191,7 +195,7 @@ async fn pushed(domain: &dyn Runtime, state: &DomainState, pr: &PullRequest, hea
 }
 
 async fn update<G: PrMerger + ?Sized>(domain: &dyn Runtime, github: &G, pr: &PullRequest, status: &Status, base: &str, merged_below: Vec<String>) -> Result<Restack> {
-    let unavailable = |why: &str| Ok(Restack::Done(Outcome::Unavailable(why.to_owned())));
+    let unavailable = |why: UpdateObstacle| Ok(Restack::Done(Outcome::Unavailable(why)));
     let (Some(refresher), Some(port)) = (domain.ports().branch_refresher(), domain.ports().spec_worktrees()) else {
         return Ok(Restack::Done(Outcome::AsPushed("Alondra has no way to update branches".into())));
     };
@@ -207,7 +211,7 @@ async fn update<G: PrMerger + ?Sized>(domain: &dyn Runtime, github: &G, pr: &Pul
     }
     if folder.is_none() {
         if let Err(error) = make_folder_again(domain, pr).await {
-            return unavailable(&format!("{NO_WORKTREE}: {error}"));
+            return unavailable(UpdateObstacle::NoWorktree { error: Some(error) });
         }
         folder = folder_of(domain, pr).await;
     }
@@ -230,8 +234,8 @@ async fn planned(domain: &dyn Runtime, refresher: &Arc<dyn BranchRefresher>, pr:
         Ok(Ok(Planned::NotDerived { conflicted })) => Restack::Conflicts(conflicted),
         Ok(Ok(Planned::NotStacked)) => Restack::NotStacked,
         Ok(Ok(Planned::OwnWork(reason))) => Restack::Done(Outcome::OwnWork(reason)),
-        Ok(Ok(Planned::Unavailable(reason))) => Restack::Done(Outcome::Unavailable(reason)),
-        Ok(Err(_)) | Err(_) => Restack::Done(Outcome::Unavailable("planning the update did not finish".into())),
+        Ok(Ok(Planned::Unavailable(reason))) => Restack::Done(Outcome::Unavailable(said(reason))),
+        Ok(Err(_)) | Err(_) => Restack::Done(Outcome::Unavailable(UpdateObstacle::TooLong)),
     })
 }
 
@@ -307,7 +311,7 @@ pub(crate) async fn left_by_the_update(domain: &dyn Runtime, pr: &PullRequest, s
 /// reports the pushed head, settles it.
 async fn publish_recorded<G: PrMerger + ?Sized>(domain: &dyn Runtime, github: &G, pr: &PullRequest, refresher: &Arc<dyn BranchRefresher>, request: RefreshRequest, refresh: Refresh) -> Result<Outcome> {
     if !recorded(execute_system(domain, Command::RecordBranchRefresh { pr_id: pr.id.clone(), from_head: pr.head.clone(), to_head: refresh.new_head.clone() }))? {
-        return Ok(Outcome::Unavailable("the update could not be recorded".into()));
+        return Ok(Outcome::Unavailable(said("the update could not be recorded")));
     }
     let publisher = refresher.clone();
     let publishing = (request, refresh.clone());
@@ -317,7 +321,7 @@ async fn publish_recorded<G: PrMerger + ?Sized>(domain: &dyn Runtime, github: &G
         Ok(Ok(Ok(()))) => {}
         Ok(Ok(Err(reason))) => {
             recorded(execute_system(domain, Command::DropBranchRefresh { pr_id: pr.id.clone() }))?;
-            return Ok(Outcome::Unavailable(reason));
+            return Ok(Outcome::Unavailable(said(reason)));
         }
         Ok(Err(_)) | Err(_) => return Ok(Outcome::Pending),
     }
@@ -392,7 +396,7 @@ async fn owed_at(domain: &dyn Runtime, state: &DomainState, pr_id: &PrId, head: 
     let settled = |owed| Outcome::Settled { head: head.to_owned(), updated, owed };
     let unread = |reason: String| match updated {
         true => Outcome::Unreadable { head: head.to_owned(), what: format!("Alondra could not read which ledger entries expired there ({reason}).") },
-        false => Outcome::Unavailable(format!("the ledger at {head} could not be read: {reason}")),
+        false => Outcome::Unavailable(UpdateObstacle::LedgerUnread { head: head.to_owned(), error: reason }),
     };
     let Some(refresher) = domain.ports().branch_refresher() else { return settled(Default::default()) };
     let Some(pr) = state.pull_requests.get(pr_id) else { return settled(Default::default()) };

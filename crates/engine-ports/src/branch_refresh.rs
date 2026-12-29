@@ -3,7 +3,9 @@
 //! record such as the spec ledger, which takes the base's version and is validated again where it
 //! no longer holds. Building the update changes no reference; publishing pushes it with a lease on
 //! the head that was read and then moves the task's clean worktree to it.
-use alondra_domain_model::BranchUpdate;
+use crate::node_reports::LiveChanges;
+use alondra_domain_model::{BranchUpdate, PrId, UpdateObstacle};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// The attribute a repository's `.gitattributes` on its base sets on a path that is derived.
@@ -83,7 +85,7 @@ pub enum Outcome {
     /// node pushed.
     AsPushed(String),
     /// It could not be brought up to date this time; trying again may work.
-    Unavailable(String),
+    Unavailable(UpdateObstacle),
     /// The task's worktree holds work the pull request does not have, which only the node can settle.
     OwnWork(String),
     /// These files conflict and are not derived: nothing was changed.
@@ -95,6 +97,45 @@ pub enum Outcome {
     Settled { head: String, updated: bool, owed: Owed },
     /// Alondra updated the branch to `head` and could not read its ledger there: `what` says so.
     Unreadable { head: String, what: String },
+}
+
+/// The last try to bring an accepted pull request up to date with `base`, which failed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FailedUpdate {
+    pub base: String,
+    /// How many tries failed in a row, of the `of` there are before it goes back to its node.
+    pub tries: u32,
+    pub of: u32,
+    pub why: UpdateObstacle,
+}
+
+/// The accepted pull requests whose last try to be brought up to date failed, for the screens. The
+/// daemon tries again when it starts, so nothing of this outlives it.
+#[derive(Default)]
+pub struct FailedUpdates {
+    failed: std::sync::Mutex<BTreeMap<PrId, FailedUpdate>>,
+    changed: LiveChanges,
+}
+
+impl FailedUpdates {
+    pub fn record(&self, pr: &PrId, failed: FailedUpdate) {
+        self.failed.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(pr.clone(), failed);
+        self.changed.publish();
+    }
+
+    pub fn clear(&self, pr: &PrId) {
+        if self.failed.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(pr).is_some() {
+            self.changed.publish();
+        }
+    }
+
+    pub fn all(&self) -> BTreeMap<PrId, FailedUpdate> {
+        self.failed.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+    }
+
+    pub fn subscribe(&self) -> tokio::sync::watch::Receiver<()> {
+        self.changed.subscribe()
+    }
 }
 
 /// What the spec engine lists as not validated at a commit, split by what Alondra can do about it.

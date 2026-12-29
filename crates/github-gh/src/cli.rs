@@ -58,6 +58,35 @@ pub(crate) struct Reads {
     pub etags: std::sync::Mutex<std::collections::HashMap<String, String>>,
     /// What each listing and base branch said last, by the path it was asked at.
     pub seen: std::sync::Mutex<std::collections::HashMap<String, String>>,
+    pub answers: Answers,
+}
+
+/// Whether each GitHub answers, and how many times it did again after a request it did not answer.
+#[derive(Default)]
+pub(crate) struct Answers(std::sync::Mutex<std::collections::HashMap<String, (bool, u64)>>);
+
+impl Answers {
+    pub fn again(&self, host: &str) -> u64 {
+        let host = alondra_domain_model::normalize_pr_host(host);
+        self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get(&host).map_or(0, |(_, again)| *again)
+    }
+
+    /// Takes in how a request to `host` ended. An error of GitHub's own servers is no answer; one that
+    /// never left the Mac, held by a rate limit or for lack of a sign-in, says nothing.
+    fn heard(&self, host: &str, asked: &Result<HttpAnswer, GhFailure>) {
+        let answered = match asked {
+            Ok(answer) => answer.status < 500,
+            Err(GhFailure::TimedOut(_)) => false,
+            Err(GhFailure::Exit(code, _)) if *code != Some(4) => false,
+            Err(_) => return,
+        };
+        let mut hosts = self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let (silent, again) = hosts.entry(host.to_owned()).or_default();
+        if answered && *silent {
+            *again += 1;
+        }
+        *silent = !answered;
+    }
 }
 
 impl Reads {
@@ -65,7 +94,7 @@ impl Reads {
         Self { batches: Memo::new(changes.clone()), statuses: Memo::new(changes.clone()), drafts: Memo::new(changes.clone()),
             default_branches: Memo::new(changes.clone()), required: Memo::new(changes.clone()), bypassable: Memo::new(changes.clone()),
             reviews: Memo::new(changes.clone()), permissions: Memo::new(changes.clone()),
-            rules: Memo::new(changes.clone()), etags: Default::default(), seen: Default::default(), failed: Default::default(), sharing: Default::default() }
+            rules: Memo::new(changes.clone()), etags: Default::default(), seen: Default::default(), failed: Default::default(), sharing: Default::default(), answers: Default::default() }
     }
 }
 
@@ -430,6 +459,12 @@ impl GhCli {
     /// A failure is `gh` failing before GitHub answered, or GitHub refusing it for a rate limit,
     /// which holds every call until the time GitHub gave.
     pub async fn api(&self, args: &[&str], limit: Duration) -> Result<HttpAnswer, GhFailure> {
+        let asked = self.call_api(args, limit).await;
+        self.reads.answers.heard(&host_of(args), &asked);
+        asked
+    }
+
+    async fn call_api(&self, args: &[&str], limit: Duration) -> Result<HttpAnswer, GhFailure> {
         let args: Vec<&str> = ["api", "--include"].into_iter().chain(args.iter().copied()).collect();
         let budget = Budget::of_command(&args);
         let output = self.output(&args, None, limit).await?;

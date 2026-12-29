@@ -299,7 +299,7 @@ async fn an_auto_merge_waits_for_the_task_that_reviews_it_and_merges_once_it_app
 #[tokio::test]
 async fn an_auto_merge_goes_through_the_claims_checks() {
     let (_home, domain, github) = presented("auto-base", true);
-    github.statuses.lock().unwrap().insert(7, Ok(Status { state: PrState::Open, head: HEAD.into(), head_ref: String::new(), base: "develop".into(), checks: Checks::Passed, passed: BTreeSet::new(), merge_state: MergeState::Clean, review_required: false, identity: None }));
+    github.statuses.lock().unwrap().insert(7, Ok(Status { state: PrState::Open, head: HEAD.into(), head_ref: String::new(), base: "develop".into(), base_head: None, checks: Checks::Passed, passed: BTreeSet::new(), merge_state: MergeState::Clean, review_required: false, identity: None }));
     assert!(now().merge_due(&*domain, &github).await.unwrap());
     assert!(github.merged.lock().unwrap().is_empty(), "GitHub's base differs from the registered one: the claim refuses");
     assert_eq!(domain.state().unwrap().merge_authorizations.values().next().unwrap().attempt, MergeAttemptState::Unclaimed);
@@ -461,7 +461,7 @@ async fn an_accepted_merge_goes_through_rest_while_graphql_is_held() {
     github.open(7, HEAD, Checks::Passed);
     let held = GhFailure::RateLimited(alondra_engine_ports::github_limit::RateLimit::primary("API rate limit exceeded for user ID 1."));
     github.statuses.lock().unwrap().insert(7, Err(held));
-    let rest = Status { state: PrState::Open, head: HEAD.into(), head_ref: String::new(), base: "main".into(), checks: Checks::Passed,
+    let rest = Status { state: PrState::Open, head: HEAD.into(), head_ref: String::new(), base: "main".into(), base_head: None, checks: Checks::Passed,
         passed: BTreeSet::new(), merge_state: MergeState::Clean, review_required: false, identity: None };
     accept(&domain);
     let mut merger = now();

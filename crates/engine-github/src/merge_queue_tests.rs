@@ -51,6 +51,8 @@ struct Worktrees {
     without_settings: AtomicBool,
     missing: AtomicBool,
     unreadable: AtomicBool,
+    /// The worktrees of a task that has several, each with the branch it has checked out.
+    on_branches: Mutex<BTreeMap<PathBuf, String>>,
 }
 
 fn worktree_of(task: &str) -> PathBuf {
@@ -67,7 +69,8 @@ impl SpecWorktrees for Worktrees {
         (!released && !self.missing.load(Ordering::SeqCst)).then_some(path)
     }
     fn repository(&self, state: &DomainState, task: &TaskId) -> Option<PathBuf> { self.own(state, task).or_else(|| Some(MAIN_CHECKOUT.into())) }
-    fn all(&self, _: &DomainState, _: &TaskId) -> Vec<PathBuf> { vec![] }
+    fn all(&self, _: &DomainState, _: &TaskId) -> Vec<PathBuf> { lock(&self.on_branches).keys().cloned().collect() }
+    fn checked_out_branch(&self, root: &Path) -> Option<String> { lock(&self.on_branches).get(root).cloned() }
     fn head(&self, _: &Path) -> Result<SpecSource, String> { unimplemented!() }
     fn base(&self, _: &Path) -> Result<SpecSource, String> { unimplemented!() }
     fn head_commit(&self, _: &Path) -> Result<String, String> { Err("this world does not say where a worktree is".into()) }
@@ -327,7 +330,7 @@ fn world(gate: Option<Arc<Gate>>, hold: Duration) -> World {
     let events: Events = Arc::default();
     let git = Arc::new(Git { github: github.clone(), events: events.clone(), state: Mutex::default(), on_released_plan: Mutex::default(), too_long: open_gate() });
     let suites = Arc::new(Suites::new(git.clone(), events.clone(), gate, hold));
-    let worktrees = Arc::new(Worktrees { changes: Mutex::default(), other_engine: AtomicBool::new(false), without_settings: AtomicBool::new(false), missing: AtomicBool::new(false), unreadable: AtomicBool::new(false) });
+    let worktrees = Arc::new(Worktrees { changes: Mutex::default(), other_engine: AtomicBool::new(false), without_settings: AtomicBool::new(false), missing: AtomicBool::new(false), unreadable: AtomicBool::new(false), on_branches: Mutex::default() });
     domain.ports().provide::<dyn SpecWorktrees>(worktrees.clone());
     domain.ports().provide::<dyn BranchRefresher>(git.clone());
     domain.ports().provide::<dyn SuiteRuns>(suites.clone());
@@ -726,6 +729,42 @@ async fn a_worktree_that_may_be_on_the_branch_of_another_pull_request_of_the_tas
     assert_eq!(requests.iter().map(|request| request.catches_up).collect::<Vec<_>>(), [false]);
 }
 
+// spec: merge-queue/queue/each-pull-request-of-a-task-is-brought-up-to-date-in-the-worktree-that-has-its-branch
+#[tokio::test]
+async fn the_second_pull_request_of_a_task_is_updated_in_its_own_worktree() {
+    let world = world(None, Duration::ZERO);
+    world.first(&[BILLING]);
+    let node = || Actor::Agent { agent_id: "a".into() };
+    command(&world.domain, node(), "pr-9", Command::RegisterPr {
+        task_id: "t".into(), pr_id: "pr9".into(), host: "github.com".into(), repository: "owner/repo".into(),
+        number: 9, head: OTHER.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: Some("labels".into()), worktree: None,
+    });
+    let reading = CommitReading { commit: OTHER.into(), ..world.domain.state().unwrap().tasks[&TaskId::from("t")].validation.reading(HEAD).unwrap().clone() };
+    command(&world.domain, Actor::System, "reading-9", Command::RecordCommitReading { task_id: "t".into(), reading });
+    let seventh = DeliveryTarget::PullRequest { pr_id: "pr".into(), head: HEAD.into() };
+    let ninth = DeliveryTarget::PullRequest { pr_id: "pr9".into(), head: OTHER.into() };
+    command(&world.domain, node(), "present-9", Command::PresentResult {
+        checklist: vec![], attachments: vec![], task_id: "t".into(), interaction_id: "d9".into(), body: "Both ready".into(),
+        targets: vec![seventh, ninth], is_final: true, nothing_to_review: false, card: CardSpec::delivery("Review the change", &[], true),
+    });
+    observe_verdict(&world.domain, "pr9", OTHER, MergeVerdict::mergeable());
+    world.github.open(9, OTHER, Checks::Passed);
+    world.describe(9, "t-labels", "labels", &[SHIPPING]);
+    *lock(&world.worktrees.on_branches) = BTreeMap::from([(worktree_of("t"), "refunds".to_owned()), (worktree_of("t-labels"), "labels".to_owned())]);
+    world.git.plans("t", Planned::OwnWork(WORKTREE_ELSEWHERE.into()));
+    world.update_to("t-labels", SECOND_UPDATED);
+    command(&world.domain, user(), "accept-9", Command::AuthorizeMerge { authorization_id: "auth-9".into(),
+        presentation_id: "d9".into(), pr_id: "pr9".into(), expected_head: OTHER.into(), method: MergeMethod::Squash, despite_pending_message: false });
+
+    rounds(&world, &mut now(), ROUNDS).await;
+
+    assert_eq!(world.merged(), [(9, SECOND_UPDATED.to_owned())], "{:?}", feedback(&world.domain));
+    let requests: Vec<_> = lock(&world.git.state).requests.iter().filter(|request| request.head_ref == "labels").cloned().collect();
+    assert!(!requests.is_empty() && requests.iter().all(|request| request.worktree == worktree_of("t-labels") && request.catches_up), "{requests:?}");
+    assert_eq!(world.git.publications().iter().map(|(request, _)| request.worktree.clone()).collect::<Vec<_>>(), [worktree_of("t-labels")]);
+    assert!(feedback(&world.domain).is_empty());
+}
+
 #[derive(Debug, Clone, Copy)]
 enum Failure {
     NotMadeAgain,
@@ -775,12 +814,16 @@ fn what_keeps_an_accepted_pull_request_from_being_updated_is_tried_six_times_and
             let _ends = OpensAtTheEnd(world.git.too_long.clone());
             let mut merger = now();
 
-            rounds_out_of_time(&world, &mut merger, TRIES - 1).await;
+            for _ in 1..TRIES {
+                main_gains_a_commit(&world);
+                rounds_out_of_time(&world, &mut merger, 1).await;
+            }
 
             assert!(world.merged().is_empty() && accepted(&world.domain), "{failure:?}");
             assert!(feedback(&world.domain).is_empty() && told(&world.domain).is_empty(), "{failure:?}: {:?}", feedback(&world.domain));
             assert_eq!(status_of_seven(&world), (PrState::Open, HEAD.to_owned()));
 
+            main_gains_a_commit(&world);
             rounds_out_of_time(&world, &mut merger, 1).await;
             assert_back_once(&world, "it could not be brought up to date with main after 6 tries: ");
             rounds(&world, &mut merger, ROUNDS).await;
@@ -789,17 +832,109 @@ fn what_keeps_an_accepted_pull_request_from_being_updated_is_tried_six_times_and
     }
 }
 
-// spec: merge-queue/queue/what-keeps-failing-to-bring-an-accepted-pull-request-up-to-date-sends-it-back-after-6-tries
+#[derive(Clone, Copy, Debug)]
+enum Happens {
+    MainGainsACommit,
+    ChecksEnd,
+    GithubAnswersAgain,
+    DaemonStarts,
+    UserPressesRetry,
+}
+
+// spec: merge-queue/queue/a-failed-try-to-bring-an-accepted-pull-request-up-to-date-is-repeated-when-something-happens
 #[tokio::test]
-async fn a_failed_update_is_not_tried_again_before_its_wait_is_over() {
+async fn each_thing_that_can_change_the_answer_starts_one_more_try() {
+    for happens in [Happens::MainGainsACommit, Happens::ChecksEnd, Happens::GithubAnswersAgain, Happens::DaemonStarts, Happens::UserPressesRetry] {
+        let mut world = failing(Failure::Fetch);
+        checks(&world, Checks::Pending);
+        let mut merger = now();
+        rounds(&world, &mut merger, ROUNDS).await;
+        assert_eq!(fetches(&world), 1, "{happens:?}");
+
+        match happens {
+            Happens::MainGainsACommit => main_gains_a_commit(&world),
+            Happens::ChecksEnd => checks(&world, Checks::Passed),
+            Happens::GithubAnswersAgain => _ = world.github.answered_again.fetch_add(1, Ordering::SeqCst),
+            Happens::DaemonStarts => {
+                world = world.restart();
+                merger = now();
+            }
+            Happens::UserPressesRetry => authorize(&world, "retry"),
+        }
+        rounds(&world, &mut merger, ROUNDS).await;
+
+        assert_eq!(fetches(&world), 2, "{happens:?}");
+        assert!(accepted(&world.domain) && feedback(&world.domain).is_empty(), "{happens:?}");
+    }
+}
+
+// spec: merge-queue/queue/a-failed-try-to-bring-an-accepted-pull-request-up-to-date-is-not-repeated-because-time-passed
+#[test]
+fn a_day_in_which_nothing_happens_starts_no_other_try() {
+    alondra_core::clock::VirtualRuntime::new(1_000_000).unwrap().block_on(async {
+        let world = failing(Failure::Fetch);
+        let mut merger = Merger::default();
+        for _ in 0..24 * 60 {
+            rounds(&world, &mut merger, 1).await;
+            alondra_core::clock::advance(Duration::from_secs(60)).await;
+        }
+
+        assert_eq!(fetches(&world), 1);
+        assert!(accepted(&world.domain) && feedback(&world.domain).is_empty() && told(&world.domain).is_empty());
+    });
+}
+
+// spec: merge-queue/queue/a-task-whose-accepted-pull-request-could-not-be-brought-up-to-date-says-why-and-offers-to-try-again
+#[tokio::test]
+async fn the_screens_are_told_which_try_failed_and_why_until_it_no_longer_stands() {
     let world = failing(Failure::Fetch);
+    let failed = || world.domain.ports().failed_updates().all();
+    let mut changes = world.domain.ports().failed_updates().subscribe();
     let mut merger = now();
-    merger.first_retry = Duration::from_secs(30);
 
-    rounds(&world, &mut merger, 4).await;
+    tries(&world, &mut merger, 2).await;
 
-    assert_eq!(lock(&world.git.state).requests.len(), 1);
-    assert!(merger.pause() <= Duration::from_secs(30));
+    let standing = failed().remove(&PrId::from("pr")).unwrap();
+    assert_eq!((standing.base.as_str(), standing.tries, standing.of), ("main", 2, 6));
+    assert_eq!(standing.why.to_string(), "git fetch failed: could not read from remote");
+    assert!(changes.has_changed().unwrap() && problems(&world.domain).is_empty());
+
+    changes.mark_unchanged();
+    tries(&world, &mut merger, 4).await;
+    assert!(failed().is_empty() && changes.has_changed().unwrap());
+    assert_back_once(&world, "after 6 tries");
+}
+
+fn fetches(world: &World) -> usize {
+    lock(&world.git.state).requests.len()
+}
+
+fn checks(world: &World, now: Checks) {
+    if let Some(Ok(status)) = lock(&world.github.statuses).get_mut(&7) {
+        status.checks = now;
+    }
+}
+
+fn main_gains_a_commit(world: &World) {
+    if let Some(Ok(status)) = lock(&world.github.statuses).get_mut(&7) {
+        let gained = status.base_head.as_deref().map_or(0, |tip| u64::from_str_radix(&tip[24..], 16).unwrap_or(0)) + 1;
+        status.base_head = Some(format!("{gained:040x}"));
+    }
+}
+
+/// Tries to bring pull request 7 up to date `count` times, each after main gained a commit.
+async fn tries(world: &World, merger: &mut Merger, count: usize) {
+    for _ in 0..count {
+        main_gains_a_commit(world);
+        rounds(world, merger, 1).await;
+    }
+}
+
+fn authorize(world: &World, id: &str) {
+    let state = world.domain.state().unwrap();
+    let presentation_id = state.tasks[&TaskId::from("t")].final_presentation.clone().unwrap();
+    command(&world.domain, user(), id, Command::AuthorizeMerge { authorization_id: id.into(), presentation_id,
+        pr_id: "pr".into(), expected_head: HEAD.into(), method: MergeMethod::Squash, despite_pending_message: false });
 }
 
 // spec: merge-queue/queue/other-engine-merges-as-before
@@ -818,7 +953,7 @@ async fn only_a_delivery_read_without_specs_merges_as_pushed_when_its_commit_can
         }
         command(&world.domain, Actor::System, "read-at-delivery", Command::RecordCommitReading { task_id: "t".into(), reading });
 
-        rounds(&world, &mut now(), TRIES).await;
+        tries(&world, &mut now(), TRIES).await;
 
         match read_at_delivery {
             true => assert_eq!(world.merged(), [(7, HEAD.to_owned())]),
@@ -839,8 +974,9 @@ async fn a_failure_that_passes_before_the_sixth_try_lets_the_pull_request_merge(
     world.update_to("t", UPDATED);
     let mut merger = now();
 
-    rounds(&world, &mut merger, TRIES - 1).await;
+    tries(&world, &mut merger, TRIES - 1).await;
     assert!(world.merged().is_empty() && world.git.publications().is_empty());
+    main_gains_a_commit(&world);
     rounds(&world, &mut merger, 2).await;
 
     assert_eq!(world.merged(), [(7, UPDATED.to_owned())]);

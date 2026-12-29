@@ -2328,7 +2328,7 @@ fn merge_of(item: &InboxItem, interaction: &Interaction, pr: &PullRequest, head:
 
 /// The merge of `pr` at `head`. While the task has not answered a message of the user, the
 /// button asks first and, confirmed, merges anyway: its id is the user's word that they knew.
-fn merge_button(subject: &str, interaction: &Interaction, pr: &PullRequest, head: &str, context: &RenderContext<'_>) -> Option<Action> {
+pub(super) fn merge_button(subject: &str, interaction: &Interaction, pr: &PullRequest, head: &str, context: &RenderContext<'_>) -> Option<Action> {
     let lang = context.lang;
     let unanswered = context.domain.pending_user_message(interaction, &FeedbackTarget::PullRequest { pr_id: pr.id.clone(), head: head.to_owned() });
     let extra = merge_extra(head, &interaction.id.0);

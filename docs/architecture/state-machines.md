@@ -6147,7 +6147,9 @@ truth = ["memory", "sqlite:branch_update"]
   same as, or depends on, a component the other changes (`merge_queue::Touched`, read from the Probata project: the marks
   of a changed file, the specs folder it is in and what the checks read, cached per PR and head). A PR with a file nothing
   places, or whose changes cannot be read, overlaps every other. Per
-  PR it keeps `waited`, `transient` (retries 30 s x 2^n, 6 attempts), `trouble`/`merge_trouble` (plus a problem card),
+  PR it keeps `waited`, `transient` (retries 30 s x 2^n, 6 attempts), `updates` (the failed tries of bringing it up to date, with what was seen
+  then: the next one starts only when the authorization, the tip of the base, the end of the checks or GitHub answering
+  again differ, never by time, 6 attempts; `update_tries.rs`, shown on the task through `FailedUpdates`), `trouble`/`merge_trouble` (plus a problem card),
   `queued` (GitHub's merge queue), `action` (the "act on the checks" card), `pressed`, `bypass_refused` and
   `replayed_at` (the head of each undecided PR that needs no more replay)
   (`crates/engine-github/src/domain_merges.rs::merge_retry_wait`), and `runs` (`merge_queue::Runs`): at most one job
