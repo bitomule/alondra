@@ -250,7 +250,7 @@ final class CardDetailFeatureTests: XCTestCase {
         XCTAssertEqual(comments.map(\.quote), [first.plainText, last.plainText])
     }
 
-    // spec: card-reading/plan-detail/a-change-is-asked-for-on-any-part-of-the-plan [unit]
+    // spec: card-reading/plan-detail/a-change-is-asked-for-on-any-part-of-the-plan
     @MainActor
     func testACommentOnAnyPartOfAPlanIsSentWithTheWordsItWasWrittenOn() async throws {
         let feed = FeedStub()

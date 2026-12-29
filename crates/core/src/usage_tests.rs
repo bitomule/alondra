@@ -290,7 +290,7 @@ fn the_pace_card_names_a_five_hour_limit_and_a_sign_out_and_invents_no_time() {
     assert_eq!(card.why(Lang::Es, 240), "Principal: en su límite de 5 h · Principal: sin sesión");
 }
 
-// spec: card-reading/whole-lists/the-opened-card-lists-every-name [unit]
+// spec: card-reading/whole-lists/the-opened-card-lists-every-name
 #[test]
 fn a_pace_card_too_long_for_its_face_counts_the_accounts_and_lists_them_all_inside() {
     let lines = vec![line(AccountStand::CanWork, Some(30.0), None, Some((16.0, 15.0))); 8];
@@ -633,7 +633,7 @@ fn a_provider_stands_as_its_best_account_and_the_whole_as_its_worst_provider() {
     assert!(worst(&[per_use]).is_none(), "only accounts paid per use: nothing to show");
 }
 
-// spec: antigravity-usage/usage/usage-gauge-shows-antigravity [unit]
+// spec: antigravity-usage/usage/usage-gauge-shows-antigravity
 #[test]
 fn codex_windows_count_as_its_week_and_its_session_by_how_long_they_last() {
     let codex = AccountStatus { provider: Provider::Codex, ..status("codex", AccountState::SignedIn, AccountBilling::Subscription { plan: None, weight: None }) };

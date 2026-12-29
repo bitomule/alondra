@@ -411,7 +411,7 @@ mod tests {
         assert_eq!(contexts.used(&task), None, "a compaction leaves the size unknown until the next answer");
     }
 
-    // spec: stage-handover/budget/reported-window-of-another-account [unit]
+    // spec: stage-handover/budget/reported-window-of-another-account
     #[test]
     fn a_window_reported_on_another_account_or_for_another_model_is_not_used() {
         let contexts = Contexts::default();
@@ -422,7 +422,7 @@ mod tests {
         assert_eq!(contexts.reported_window(&account("claude/work"), "haiku"), None);
     }
 
-    // spec: stage-handover/budget/reported-window-kept [unit]
+    // spec: stage-handover/budget/reported-window-kept
     #[test]
     fn the_last_window_reported_outlives_the_daemon() {
         let home = crate::test_support::Directory::new();

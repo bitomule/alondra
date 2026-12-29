@@ -32,7 +32,7 @@ project. A client that does not announce the capability `spec_map` keeps getting
 before.
 
 ## Very large changes
-<!-- section: task-specs-screen.large-maps-overview explains: task-specs-screen.large-maps, task-specs-screen.probata-map, decision:a-large-map-says-once-what-stays-the-same -->
+<!-- section: task-specs-screen.large-maps-overview explains: task-specs-screen.large-maps, task-specs-screen.probata-map, decision:a-probata-map-is-read-and-edited -->
 
 In a project Probata reads, a changed file shows the lines that change with three lines around them,
 and a new or removed one is shown whole. A screen holds at most 744 KB. When the map of a change
@@ -41,8 +41,11 @@ title and where they were, without their steps or their text, and a scenario tha
 with its spec leaves where it was to the spec. The components with what they depend on and ask of
 each other are drawn once, in the summary. What changes is always shown in full. In such a map
 the iPhone and the Mac offer "Request a change" on the summary, on the components of the change and
-on what changes; in the terminal it can be asked for on any element. A change that does not fit
-even so is refused when the agent proposes it, and it proposes it in parts.
+on what changes; in the terminal it can be asked for on any element. The
+terminal also edits any of them: the map holds the actions to edit once, and the row of keys shows
+the ones the selected element admits. A change that does not fit even so is refused when the agent
+proposes it, and it proposes it in parts; an edit of yours that does not fit is refused when
+applied, and its preview lists its files instead of a map.
 
 ## The diagrams of a Probata map
 <!-- section: task-specs-screen.diagrams-overview explains: task-specs-screen.diagrams -->
@@ -83,8 +86,10 @@ A card about a task's specs holds no map. A plan card opens with the author's su
 after the plan, one line with the counts of the map; with the buttons of the card, one to the specs: "Edit the specs" where they are
 edited by hand, "See the specs" in a project Probata reads. The card of a change to approved specs
 and of a lasting decision show their summary and "See the specs", and a final delivery offers it
-under its rows per spec; in the terminal, f lists it first, above each spec. A waiting card also says how many requested changes are unsent and sends
-them. In a project without specs, or for a plan whose level is none, there is no button.
+under its rows per spec; in the terminal, f lists it first, above each spec. A waiting card also says
+how many requested changes are unsent and sends them. In a project without specs, or for a plan whose level is none, there is no button. While an
+edit of the specs waits (below), the plan card and the final delivery card say so and offer to see
+it or discard it.
 
 ## Editing from the map
 <!-- section: task-specs-screen.editing-overview explains: task-specs-screen.editing -->
@@ -93,7 +98,69 @@ While the plan waits, the specs are edited from the map itself. Each node offers
 with a key: e edits it (a spec or a scenario, or one of its diagrams and mockups, chosen from a
 short menu when there is more than one), a adds inside it, x takes it out of the plan after
 asking, and N changes the level from the summary. The forms are the editor's; the separate list of
-what to edit is gone. Once the plan is approved, no node of the map can be edited.
+what to edit is gone. Once the plan is approved, no node of the map can be edited. A project
+Probata reads is edited differently, as the next two sections say.
+
+## Commands on a Probata map
+<!-- section: task-specs-screen.edits-on-the-map-overview explains: task-specs-screen.edits-on-the-map, decision:a-probata-map-is-read-and-edited -->
+
+In a project Probata reads, the map is edited from the plan until the task ends, by a client that
+announces `spec_editor` (the terminal; the iPhone and Mac apps have no editor). What a node offers
+follows the file it comes from:
+
+| Key | Command | Where |
+|---|---|---|
+| e | Open its file in the editor | a component, spec, scenario, decision or file |
+| a | Add the smallest new piece and open the editor on it | the components group, a component, a spec |
+| R | Rename it and its references in the specs | a component, spec, scenario, or a decision the task adds |
+| R | Replace with a new decision that supersedes it | a decision the project already had |
+| x | Take it out, after asking | a component, spec, scenario, or a decision the task adds |
+
+Every command writes into one edit of the task that Alondra keeps apart from its specs until the
+user applies or discards it. The preview (v from a card or the map that says an edit waits) is a
+map of what the edit changes, with the diff of each file, or one line per error that opens the
+editor there. It applies with p, after saying what applying will do, and discards with X. When the
+edit cannot be applied yet, the button is disabled and says why.
+
+## The terminal editor of spec files
+<!-- section: task-specs-screen.spec-editor-overview explains: task-specs-screen.spec-editor, decision:a-probata-map-is-read-and-edited -->
+
+The editor shows one spec file with line numbers and colours, and under it the problem of the
+cursor's line or the explanation of the name there. It checks, completes and explains with the
+Probata library the terminal links, over the whole project with the user's text laid over it, in a
+thread of its own: writing never waits and sends nothing to Alondra. Completion and explanations
+exist for `.feature` files; `.toml` files and decisions get colours and problems. A file over
+128 KiB is only read. Diagrams and mockups are not edited here.
+
+Probata writes only in English and takes no language, so Alondra holds the Spanish of each of its
+sentences (`crates/view-model/src/probata_words.rs`), which the editor, the preview and the refusal
+to apply share. Names, titles, steps and the words of the language, such as `then`, stay as they
+are. A problem without its Spanish shows its code, never the English sentence. Moving to another
+Probata means reading its sentences again: a test fails until `SENTENCES_OF` names that version.
+
+| Keys | What they do |
+|---|---|
+| Arrows, Home, End, PgUp, PgDn, Ctrl+Home, Ctrl+End | Move |
+| Enter, Tab, Backspace, Del, Ctrl+K | New line with the same indent, two spaces, delete, delete the line |
+| Ctrl+Z, Ctrl+Y | Undo, redo |
+| Ctrl+F | Find; Enter goes to the next one |
+| Ctrl+Space | List what can be written here; arrows choose, Enter or Tab writes it |
+| Ctrl+G, Ctrl+B | Go to the definition and back |
+| Ctrl+N | Next problem |
+| Ctrl+O | Open another spec file |
+| Ctrl+P | Save and see the preview |
+| Esc | Close a list or a search, else save and go back |
+| Ctrl+C | Save and quit |
+| F1 | These keys |
+
+The text reaches Alondra only on leaving the editor or asking for the preview. A save that does not
+arrive is kept and sent again, and quitting before it arrives asks first. When another terminal
+saved the same file meanwhile, the editor asks which text to keep (1 or 2). What was written since
+the last save is lost if the terminal is killed.
+
+The terminal and the daemon each say which Probata they link (`PROBATA_VERSION`). When they differ,
+the editor still writes and colours, turns off problems, completion and explanations, says so, and
+leaves the reading to the preview.
 
 ## Opening a task's specs from its detail
 <!-- section: task-specs-screen.from-task-detail-overview explains: task-specs-screen.from-task-detail -->

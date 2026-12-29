@@ -79,7 +79,7 @@ class CheckBuild(unittest.TestCase):
              patch.dict(os.environ, {"BUILDBUDDY_API_KEY_FILE": str(self.key), "COMMIT_SHA": COMMIT}):
             return check_build.build([TARGET])
 
-    # spec: ci/buildbuddy/check-with-key [unit]
+    # spec: ci/buildbuddy/check-with-key
     def test_with_the_key_it_reads_the_cache_reports_and_leaves_no_key(self):
         self.assertEqual(self.build(0), 0)
         self.assertEqual(self.calls, [WITH_BUILDBUDDY, SHUTDOWN])
@@ -87,7 +87,7 @@ class CheckBuild(unittest.TestCase):
         self.assertEqual(self.build(1), 1)
         self.assertFalse(self.key.exists())
 
-    # spec: ci/buildbuddy/check-without-key [unit]
+    # spec: ci/buildbuddy/check-without-key
     def test_without_the_key_it_builds_as_it_always_did(self):
         for key in (None, ""):
             for code in (0, 1, 34):
@@ -95,7 +95,7 @@ class CheckBuild(unittest.TestCase):
                     self.assertEqual(self.build(code, key=key), code)
                     self.assertEqual(self.calls, [ALONE])
 
-    # spec: ci/buildbuddy/check-survives-buildbuddy [unit]
+    # spec: ci/buildbuddy/check-survives-buildbuddy
     def test_what_buildbuddy_fails_is_built_without_it(self):
         for code in (32, 34, 38, 39, 45):
             for second in (0, 1):
@@ -104,21 +104,21 @@ class CheckBuild(unittest.TestCase):
                     self.assertEqual(self.calls, [WITH_BUILDBUDDY, SHUTDOWN, ALONE])
                     self.assertIn(f"BuildBuddy failed (exit {code}): building without it", self.output.getvalue())
 
-    # spec: ci/buildbuddy/check-keeps-a-real-failure [unit]
+    # spec: ci/buildbuddy/check-keeps-a-real-failure
     def test_a_build_that_does_not_compile_is_not_tried_again(self):
         self.assertEqual(self.build(1), 1)
         self.assertEqual([call for call in self.calls if "build" in call], [WITH_BUILDBUDDY])
 
 
 class Configurations(unittest.TestCase):
-    # spec: ci/buildbuddy/report-never-fails [unit]
+    # spec: ci/buildbuddy/report-never-fails
     def test_a_report_is_sent_in_the_background_and_uploads_no_file(self):
         report = configuration("report")
         for option in ("--bes_backend=grpcs://remote.buildbuddy.io", "--bes_upload_mode=fully_async", "--bes_timeout=60s",
                        "--experimental_build_event_upload_strategy=local"):
             self.assertEqual([other for other in report if other.partition("=")[0] == option.partition("=")[0]], [option])
 
-    # spec: ci/buildbuddy/report-names-the-build [unit]
+    # spec: ci/buildbuddy/report-names-the-build
     def test_a_report_says_it_comes_from_ci_and_from_which_repository(self):
         metadata = [option.partition("=")[2] for option in configuration("report") if option.startswith("--build_metadata=")]
         self.assertEqual(sorted(metadata), ["DISABLE_COMMIT_STATUS_REPORTING=true",
@@ -126,7 +126,7 @@ class Configurations(unittest.TestCase):
         backends = {(command, option) for command, option in rc_lines() if option.startswith("--bes_backend")}
         self.assertEqual(backends, {("common:ci", "--bes_backend="), ("common:report", "--bes_backend=grpcs://remote.buildbuddy.io")})
 
-    # spec: ci/buildbuddy/pull-request-never-writes [unit]
+    # spec: ci/buildbuddy/pull-request-never-writes
     def test_a_pull_request_reads_the_cache_and_cannot_write_to_it(self):
         options = configuration("pull-request")
         self.assertIn("--remote_cache=grpcs://remote.buildbuddy.io", options)
@@ -134,7 +134,7 @@ class Configurations(unittest.TestCase):
         uploads = [option for option in options if "remote_upload_local_results" in option]
         self.assertEqual(uploads[-1], "--noremote_upload_local_results")
 
-    # spec: ci/buildbuddy/key-is-never-an-option [unit]
+    # spec: ci/buildbuddy/key-is-never-an-option
     def test_the_key_comes_from_the_credential_helper_and_never_from_an_option(self):
         self.assertNotRegex((ROOT / ".bazelrc").read_text(), r"--(remote|remote_cache|bes)_header")
         for name in ("pull-request", "warming"):
@@ -142,7 +142,7 @@ class Configurations(unittest.TestCase):
 
 
 class Workflows(unittest.TestCase):
-    # spec: ci/buildbuddy/key-is-never-an-option [unit]
+    # spec: ci/buildbuddy/key-is-never-an-option
     def test_no_workflow_gives_bazel_the_key_in_an_option_or_a_variable(self):
         for workflow in WORKFLOWS:
             self.assertNotRegex((ROOT / ".github/workflows" / workflow).read_text(), r"--(remote|remote_cache|bes)_header")
@@ -153,7 +153,7 @@ class Workflows(unittest.TestCase):
         [build] = [step for step in jobs("ci.yml")["CI"]["steps"] if "check_build.py" in step.get("run", "")]
         self.assertEqual(set(build["env"]), {"BUILDBUDDY_API_KEY_FILE", "COMMIT_SHA"})
 
-    # spec: ci/buildbuddy/main-fills-the-linux-cache [unit]
+    # spec: ci/buildbuddy/main-fills-the-linux-cache
     def test_main_builds_on_linux_what_the_check_builds(self):
         linux, check = jobs("warm-remote-cache.yml")["linux"], jobs("ci.yml")["CI"]
         self.assertEqual((linux["runs-on"], linux["environment"]), (check["runs-on"], "cache-warm"))
@@ -162,7 +162,7 @@ class Workflows(unittest.TestCase):
                                  "--build_metadata=COMMIT_SHA=$GITHUB_SHA", TARGET])
         self.assertIn(f"python3 tools/ci/check_build.py {TARGET}", [step.get("run") for step in check["steps"]])
 
-    # spec: ci/buildbuddy/main-reports [unit]
+    # spec: ci/buildbuddy/main-reports
     def test_main_reports_every_build_and_test_and_waits_for_the_report(self):
         for name, job in jobs("warm-remote-cache.yml").items():
             commands = [arguments for arguments, _ in bazel_commands(job)]

@@ -256,7 +256,7 @@ fn uploads(names: &[String]) -> String {
     names.iter().enumerate().map(|(n, name)| upload(name, n)).collect()
 }
 
-// spec: delivery-captures/gate/uploads-attached [unit]
+// spec: delivery-captures/gate/uploads-attached
 #[tokio::test]
 async fn a_delivery_attaching_the_39_uploaded_images_is_stored_with_them_in_the_descriptions_order() {
     let shots = names(39);
@@ -268,7 +268,7 @@ async fn a_delivery_attaching_the_39_uploaded_images_is_stored_with_them_in_the_
     assert_eq!(world.stored_attachments("delivery"), shots);
 }
 
-// spec: delivery-captures/gate/upload-not-attached [unit]
+// spec: delivery-captures/gate/upload-not-attached
 #[tokio::test]
 async fn an_uploaded_image_the_delivery_does_not_attach_refuses_it_and_stores_no_card() {
     let world = World::new(Some(&upload("home-en-dark.png", 1)));
@@ -278,7 +278,7 @@ async fn an_uploaded_image_the_delivery_does_not_attach_refuses_it_and_stores_no
     assert_eq!(world.cards(), before);
 }
 
-// spec: delivery-captures/gate/upload-without-name [unit]
+// spec: delivery-captures/gate/upload-without-name
 #[tokio::test]
 async fn an_upload_with_an_empty_alt_text_is_refused_on_arrival_with_its_position() {
     let body = format!("{}{}{}", upload("a.png", 1), upload("b.png", 2), upload("", 3));
@@ -290,7 +290,7 @@ async fn an_upload_with_an_empty_alt_text_is_refused_on_arrival_with_its_positio
     assert_eq!(world.cards(), before);
 }
 
-// spec: delivery-captures/gate/repository-file-refused [unit]
+// spec: delivery-captures/gate/repository-file-refused
 #[tokio::test]
 async fn a_capture_linked_from_the_repository_is_refused_on_arrival_whichever_the_link() {
     for link in [
@@ -308,7 +308,7 @@ async fn a_capture_linked_from_the_repository_is_refused_on_arrival_whichever_th
     }
 }
 
-// spec: delivery-captures/gate/spec-evidence-allowed [unit]
+// spec: delivery-captures/gate/spec-evidence-allowed
 #[tokio::test]
 async fn the_evidence_a_spec_of_the_task_keeps_may_stay_in_the_repository() {
     let feature = "@spec:billing.captures\nFeature: Refunds\n\n  @id:refund @judged:capture @evidence:specs/billing/captures/*.png\n  Scenario: The sheet shows the refund\n    Then it shows 20 EUR\n";
@@ -324,7 +324,7 @@ async fn the_evidence_a_spec_of_the_task_keeps_may_stay_in_the_repository() {
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
 }
 
-// spec: delivery-captures/gate/spec-evidence-allowed [unit]
+// spec: delivery-captures/gate/spec-evidence-allowed
 #[tokio::test]
 async fn the_evidence_a_spec_probata_reads_keeps_may_stay_in_the_repository() {
     let settings = "format = 1\n\n[specs]\nengine = \"probata\"\nenabled = true\n";
@@ -343,7 +343,7 @@ async fn the_evidence_a_spec_probata_reads_keeps_may_stay_in_the_repository() {
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
 }
 
-// spec: delivery-captures/gate/other-images-ignored [unit]
+// spec: delivery-captures/gate/other-images-ignored
 #[tokio::test]
 async fn a_badge_is_accepted_on_arrival_and_the_card_holds_no_capture() {
     let world = World::new(Some("![build](https://img.shields.io/badge/build-passing-green.svg)"));
@@ -352,7 +352,7 @@ async fn a_badge_is_accepted_on_arrival_and_the_card_holds_no_capture() {
     assert!(world.stored_attachments("delivery").is_empty());
 }
 
-// spec: delivery-captures/gate/not-an-image [unit]
+// spec: delivery-captures/gate/not-an-image
 #[tokio::test]
 async fn an_attached_capture_whose_content_is_text_is_refused_on_arrival() {
     let world = World::new(Some(&upload("home.png", 1)));
@@ -362,7 +362,7 @@ async fn an_attached_capture_whose_content_is_text_is_refused_on_arrival() {
     assert_eq!(world.cards(), before);
 }
 
-// spec: delivery-captures/gate/a-capture-attached-from-the-task-s-worktree [unit]
+// spec: delivery-captures/gate/a-capture-attached-from-the-task-s-worktree
 #[tokio::test]
 async fn a_jpeg_attached_from_the_tasks_worktree_is_accepted_and_the_card_keeps_alondras_copy() {
     let world = World::new(Some(&upload("home.jpg", 1)));
@@ -376,7 +376,7 @@ async fn a_jpeg_attached_from_the_tasks_worktree_is_accepted_and_the_card_keeps_
     assert!(kept[0].content_reference.starts_with("files/"), "{}", kept[0].content_reference);
 }
 
-// spec: delivery-captures/gate/an-attached-capture-that-cannot-be-read [unit]
+// spec: delivery-captures/gate/an-attached-capture-that-cannot-be-read
 #[tokio::test]
 async fn a_capture_that_cannot_be_read_is_refused_with_why() {
     use std::os::unix::fs::PermissionsExt as _;
@@ -402,7 +402,7 @@ async fn a_capture_that_cannot_be_read_is_refused_with_why() {
     assert_eq!(world.cards(), before);
 }
 
-// spec: delivery-captures/gate/too-large [unit]
+// spec: delivery-captures/gate/too-large
 #[tokio::test]
 async fn a_capture_of_ten_megabytes_and_a_byte_is_refused_on_arrival_by_the_captures_gate() {
     let world = World::new(Some(&upload("home.png", 1)));
@@ -413,7 +413,7 @@ async fn a_capture_of_ten_megabytes_and_a_byte_is_refused_on_arrival_by_the_capt
     assert_eq!(world.cards(), before);
 }
 
-// spec: delivery-captures/gate/at-most-100 [unit]
+// spec: delivery-captures/gate/at-most-100
 #[tokio::test]
 async fn a_hundred_captures_arrive_and_a_hundred_and_one_are_refused() {
     let accepted = World::new(Some(&uploads(&names(100))));
@@ -428,7 +428,7 @@ async fn a_hundred_captures_arrive_and_a_hundred_and_one_are_refused() {
     assert_eq!(refused.cards(), before);
 }
 
-// spec: delivery-captures/gate/provider-without-uploads [unit]
+// spec: delivery-captures/gate/provider-without-uploads
 #[tokio::test]
 async fn names_without_images_make_the_card_hold_the_files_in_the_attached_order() {
     let world = World::new(Some("Seen in Alondra: home-en-light.png, home-es-dark.png"));
@@ -438,7 +438,7 @@ async fn names_without_images_make_the_card_hold_the_files_in_the_attached_order
     assert_eq!(world.stored_attachments("delivery"), ["home-es-dark.png", "home-en-light.png"]);
 }
 
-// spec: delivery-captures/gate/description-unreadable [unit]
+// spec: delivery-captures/gate/description-unreadable
 #[tokio::test]
 async fn a_provider_that_does_not_answer_refuses_the_delivery_on_arrival_and_stores_no_card() {
     let world = World::new(None);
@@ -447,7 +447,7 @@ async fn a_provider_that_does_not_answer_refuses_the_delivery_on_arrival_and_sto
     assert_eq!(world.cards(), before);
 }
 
-// spec: delivery-captures/gate/every-problem-at-once [unit]
+// spec: delivery-captures/gate/every-problem-at-once
 #[tokio::test]
 async fn a_delivery_with_several_problems_is_refused_once_with_all_of_them_and_stores_no_card() {
     let body = format!("{}{}![a](docs/captures/a.png)\n{}", upload("home-en-dark.png", 1), upload("", 2), upload("notes.png", 3));
@@ -467,7 +467,7 @@ async fn a_delivery_with_several_problems_is_refused_once_with_all_of_them_and_s
     assert_eq!(world.cards(), before);
 }
 
-// spec: github-reads/delivery-wait/held-delivery-waits [unit]
+// spec: github-reads/delivery-wait/held-delivery-waits
 #[tokio::test]
 async fn a_description_githubs_limit_holds_back_makes_the_task_wait_for_github() {
     let world = World::new(None);
@@ -483,7 +483,7 @@ async fn a_description_githubs_limit_holds_back_makes_the_task_wait_for_github()
     assert_eq!(state.tasks[&"task".into()].github_wait.as_ref().map(|wait| wait.delivery.0.as_str()), Some("delivery"));
 }
 
-// spec: delivery-captures/gate/reads-once [unit]
+// spec: delivery-captures/gate/reads-once
 #[tokio::test]
 async fn the_description_is_read_once_and_drawing_the_card_asks_the_provider_for_nothing() {
     use alondra_views::{Client, RenderContext, Transport, build, live::LiveSnapshot, text::Lang};

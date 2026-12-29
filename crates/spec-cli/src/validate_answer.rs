@@ -39,7 +39,7 @@ mod tests {
         (0..rules).map(|rule| json!({"subject": format!("{component}/rule-{rule}"), "component": component, "kind": "check", "state": "missing"})).collect()
     }
 
-    // spec: node-calls/spec-tools/spec-validate-keeps-a-long-list-short [unit]
+    // spec: node-calls/spec-tools/spec-validate-keeps-a-long-list-short
     #[test]
     fn a_long_list_keeps_its_first_hundred_items_and_counts_the_rest() {
         let mut items = left("billing", 250);
@@ -52,7 +52,7 @@ mod tests {
         assert!(answer["omitted"].as_str().unwrap().starts_with("150 more") && answer["omitted"].as_str().unwrap().contains("component"), "{answer}");
     }
 
-    // spec: node-calls/spec-tools/spec-validate-narrowed-to-a-component [unit]
+    // spec: node-calls/spec-tools/spec-validate-narrowed-to-a-component
     #[test]
     fn a_component_lists_and_counts_only_its_items() {
         let items: Vec<Value> = left("billing", 2).into_iter().chain(left("shipping", 3)).collect();

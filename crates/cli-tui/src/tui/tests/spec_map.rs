@@ -147,7 +147,7 @@ fn lines_with<'a>(screen: &'a str, needle: &str) -> Vec<&'a str> {
     screen.lines().filter(|line| line.contains(needle)).collect()
 }
 
-// spec: task-specs-screen/navigation/announces-the-map [unit]
+// spec: task-specs-screen/navigation/announces-the-map
 #[test]
 fn the_terminal_announces_that_it_draws_the_map_when_the_daemon_supports_it() {
     let service: views::Service = serde_json::from_value(json!({"version": "1", "views_protocol": {"min": 1, "max": 1}, "capabilities": ["probata_map", "spec_fields", "something_newer"]})).unwrap();
@@ -159,7 +159,7 @@ fn the_terminal_announces_that_it_draws_the_map_when_the_daemon_supports_it() {
     assert!(!without.contains("probata_map"), "{without}");
 }
 
-// spec: task-specs-screen/navigation/layout [unit]
+// spec: task-specs-screen/navigation/layout
 #[test]
 fn the_map_at_160_columns_shows_its_header_summary_tree_and_the_detail_of_the_summary() {
     let mut app = opened(Lang::Es);
@@ -188,7 +188,7 @@ fn the_keys_row_at_80_columns_keeps_the_keys_that_ask_for_changes_and_send_them(
     assert!(row.contains("c Pedir un cambio"), "{row}");
 }
 
-// spec: task-specs-screen/navigation/marks-with-words [unit]
+// spec: task-specs-screen/navigation/marks-with-words
 #[test]
 fn every_line_of_the_tree_says_how_its_node_changed_in_words_without_colours() {
     let mut app = opened(Lang::Es);
@@ -202,7 +202,7 @@ fn every_line_of_the_tree_says_how_its_node_changed_in_words_without_colours() {
     assert!(changed.contains('~') && changed.contains("cambiado"), "{changed}");
 }
 
-// spec: task-specs-screen/navigation/moving-asks-nothing [unit]
+// spec: task-specs-screen/navigation/moving-asks-nothing
 #[test]
 fn moving_through_the_map_asks_the_daemon_for_nothing_and_the_detail_follows_the_selection() {
     let mut app = opened(Lang::Es);
@@ -230,7 +230,7 @@ fn moving_through_the_map_asks_the_daemon_for_nothing_and_the_detail_follows_the
     assert!(app.shell.is_some());
 }
 
-// spec: task-specs-screen/navigation/open-and-close [unit]
+// spec: task-specs-screen/navigation/open-and-close
 #[test]
 fn specs_open_and_close_in_the_tree_with_l_j_and_h() {
     let mut app = opened(Lang::Es);
@@ -271,7 +271,7 @@ pub(super) fn go_to(app: &mut App, title: &str) {
     press(app, KeyCode::Esc);
 }
 
-// spec: task-specs-screen/navigation/selection-survives-a-new-map [unit]
+// spec: task-specs-screen/navigation/selection-survives-a-new-map
 #[test]
 fn the_selection_survives_a_new_version_of_the_map() {
     for (gone, kept) in [
@@ -289,8 +289,8 @@ fn the_selection_survives_a_new_version_of_the_map() {
     }
 }
 
-// spec: task-specs-screen/navigation/search [unit]
-// spec: task-specs-screen/navigation/search-without-results [unit]
+// spec: task-specs-screen/navigation/search
+// spec: task-specs-screen/navigation/search-without-results
 #[test]
 fn slash_finds_a_node_by_its_title_n_goes_to_the_next_and_esc_keeps_the_selection() {
     let mut app = opened(Lang::Es);
@@ -317,7 +317,7 @@ fn slash_finds_a_node_by_its_title_n_goes_to_the_next_and_esc_keeps_the_selectio
     assert_eq!(selected(&app), kept, "the selection does not move");
 }
 
-// spec: task-specs-screen/navigation/narrow [unit]
+// spec: task-specs-screen/navigation/narrow
 #[test]
 fn below_100_columns_the_tree_and_the_detail_take_turns() {
     let mut app = opened(Lang::Es);
@@ -338,7 +338,7 @@ fn below_100_columns_the_tree_and_the_detail_take_turns() {
     assert_eq!(selected(&app), "spec:billing.partial");
 }
 
-// spec: task-specs-screen/navigation/diagrams-drawn [unit]
+// spec: task-specs-screen/navigation/diagrams-drawn
 #[test]
 fn a_diagram_in_the_detail_is_drawn_as_boxes_and_an_arrow_not_as_mermaid_text() {
     let mut app = opened(Lang::Es);
@@ -370,7 +370,7 @@ fn unwrapped(screen: &str) -> String {
     detail.flat_map(str::split_whitespace).collect::<Vec<_>>().join(" ")
 }
 
-// spec: task-specs-screen/diagrams/too-large [unit]
+// spec: task-specs-screen/diagrams/too-large
 #[test]
 fn a_diagram_that_does_not_fit_is_read_as_a_list() {
     let boxes = |n: usize| (0..n).map(|i| format!("  n{i}[\"~ The refund of order number {i} · changed\"]\n")).collect::<String>();
@@ -393,7 +393,7 @@ fn a_diagram_that_does_not_fit_is_read_as_a_list() {
     }
 }
 
-// spec: task-specs-screen/diagrams/signs-in-titles [unit]
+// spec: task-specs-screen/diagrams/signs-in-titles
 #[test]
 fn a_title_with_signs_is_drawn_as_it_is_written_and_the_diagram_has_no_error() {
     let title = "Refund \"in full\" [EUR] | 100 %; end -> {a} & (b)";
@@ -404,7 +404,7 @@ fn a_title_with_signs_is_drawn_as_it_is_written_and_the_diagram_has_no_error() {
     assert!(!screen.contains("error") && !screen.contains("no cabe"), "{screen}");
 }
 
-// spec: task-specs-screen/navigation/every-node-reachable [unit]
+// spec: task-specs-screen/navigation/every-node-reachable
 #[test]
 fn every_node_of_a_large_map_can_be_selected_in_the_order_of_the_tree_and_there_is_no_f() {
     let mut map = plan_map(Lang::Es);
@@ -446,7 +446,7 @@ fn every_node_of_a_large_map_can_be_selected_in_the_order_of_the_tree_and_there_
     assert!(!draw::footer_keys(&app).iter().any(|(key, _)| key == "f"), "the keys row offers no f");
 }
 
-// spec: task-specs-screen/navigation/folded-in-the-card-pane [unit]
+// spec: task-specs-screen/navigation/folded-in-the-card-pane
 #[test]
 fn the_inbox_shows_the_specs_of_a_plan_folded_and_says_enter_opens_them() {
     let mut value = plan_value(plan_map(Lang::Es), Lang::Es);
@@ -469,7 +469,7 @@ fn the_inbox_shows_the_specs_of_a_plan_folded_and_says_enter_opens_them() {
     assert!(!screen.contains("Elegir qué editar"), "{screen}");
 }
 
-// spec: task-specs-screen/probata-map/read-only [unit]
+// spec: task-specs-screen/probata-map/read-only
 #[test]
 fn the_level_is_the_one_thing_the_summary_changes() {
     let mut app = opened(Lang::Es);
@@ -496,7 +496,7 @@ fn the_level_is_the_one_thing_the_summary_changes() {
     }
 }
 
-// spec: task-specs-screen/navigation/before-and-now [unit]
+// spec: task-specs-screen/navigation/before-and-now
 #[test]
 fn a_changed_scenario_reads_as_before_above_now_at_every_width() {
     let mut map = plan_map(Lang::Es);
@@ -522,7 +522,7 @@ fn a_changed_scenario_reads_as_before_above_now_at_every_width() {
     }
 }
 
-// spec: task-specs-screen/navigation/mockup-as-line [unit]
+// spec: task-specs-screen/navigation/mockup-as-line
 #[test]
 fn without_graphics_a_mockup_is_a_line_that_o_opens() {
     let mut map = plan_map(Lang::Es);
@@ -561,7 +561,7 @@ fn delivery_map() -> Value {
     map
 }
 
-// spec: task-specs-screen/navigation/delivery-states [unit]
+// spec: task-specs-screen/navigation/delivery-states
 #[test]
 fn a_deliverys_map_says_each_state_in_words_and_holds_its_files_and_tests() {
     let mut app = card_screen(plan_view_with(delivery_map(), Lang::Es), Lang::Es);
@@ -576,7 +576,7 @@ fn a_deliverys_map_says_each_state_in_words_and_holds_its_files_and_tests() {
     assert!(unchanged.contains("pasado  · sin cambios"), "the state and the mark of what did not change are not doubled by a separator: {unchanged}");
 }
 
-// spec: task-specs-screen/navigation/mockup-as-image [unit]
+// spec: task-specs-screen/navigation/mockup-as-image
 #[test]
 fn with_graphics_a_mockup_is_its_line_followed_by_the_image_drawn_whole() {
     const ROUTE: &str = "/files?path=files/images/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png";
@@ -613,7 +613,7 @@ fn with_graphics_a_mockup_is_its_line_followed_by_the_image_drawn_whole() {
     assert!(rows[first].contains("\x1b_G"), "the command is on the first row of the image");
 }
 
-// spec: task-specs-screen/probata-map/task-detail [unit]
+// spec: task-specs-screen/probata-map/task-detail
 #[test]
 fn a_button_to_the_tasks_specs_opens_the_map_with_the_summary_selected() {
     let mut view = plan_view(Lang::Es);
@@ -653,7 +653,7 @@ fn approve_asks_first(lang: Lang) -> App {
     app
 }
 
-// spec: task-specs-screen/requested-changes/approve-asks-first [unit]
+// spec: task-specs-screen/requested-changes/approve-asks-first
 #[test]
 fn esc_on_the_approve_menu_sends_nothing_and_each_choice_sends_its_own_option() {
     let mut app = approve_asks_first(Lang::Es);
@@ -676,7 +676,7 @@ fn esc_on_the_approve_menu_sends_nothing_and_each_choice_sends_its_own_option() 
     }
 }
 
-// spec: task-specs-screen/requested-changes/approve-asks-first [unit]
+// spec: task-specs-screen/requested-changes/approve-asks-first
 #[test]
 fn the_approve_menu_is_drawn_below_the_map_with_its_question_and_both_options() {
     let mut app = approve_asks_first(Lang::Es);
@@ -716,7 +716,7 @@ fn a_mark_with_room_is_whole_in_the_tree_and_beside_the_title() {
     assert_eq!(screen.matches("~ 1 nuevo, 1 cambiado").count(), 2, "{screen}");
 }
 
-// spec: task-specs-screen/requested-changes/shown-on-its-node [unit]
+// spec: task-specs-screen/requested-changes/shown-on-its-node
 #[test]
 fn on_a_narrow_tree_the_notes_give_way_before_the_title_of_a_node_with_a_requested_change_is_cut() {
     let mut map = plan_map(Lang::Es);
@@ -732,8 +732,8 @@ fn on_a_narrow_tree_the_notes_give_way_before_the_title_of_a_node_with_a_request
     assert!(line.iter().any(|line| line.contains("✎ pedido") && !line.contains("validado por")), "the state gives way, the title and the pencil stay:\n{screen}");
 }
 
-// spec: task-specs-screen/requested-changes/shown-on-its-node [unit]
-// spec: task-specs-screen/requested-changes/marked-in-the-tree [unit]
+// spec: task-specs-screen/requested-changes/shown-on-its-node
+// spec: task-specs-screen/requested-changes/marked-in-the-tree
 #[test]
 fn the_tree_line_of_a_node_with_a_requested_change_holds_the_pencil_and_its_word() {
     let mut map = plan_map(Lang::Es);
@@ -823,7 +823,7 @@ fn part_opened_with_f(app: &mut App) -> String {
     rendered(app, 160, 40)
 }
 
-// spec: view-protocol/large-cards/terminal-opens-parts-of-a-map [unit]
+// spec: view-protocol/large-cards/terminal-opens-parts-of-a-map
 #[test]
 fn f_opens_the_parts_of_a_map_that_goes_on() {
     let mut view = plan_view_with(plan_map(Lang::En), Lang::En);
@@ -866,7 +866,7 @@ fn go_to_refunds(app: &mut App) {
     assert_eq!(selected(app), "spec:billing.refund");
 }
 
-// spec: task-specs-screen/navigation/diff-tab [unit]
+// spec: task-specs-screen/navigation/diff-tab
 #[test]
 fn a_changed_spec_has_a_diff_tab_beside_its_detail() {
     let mut app = specs_screen(changed_map());
@@ -891,7 +891,7 @@ fn a_changed_spec_has_a_diff_tab_beside_its_detail() {
     assert_eq!(requests(&app), before, "the tabs sent something");
 }
 
-// spec: task-specs-screen/navigation/diff-tab [unit]
+// spec: task-specs-screen/navigation/diff-tab
 #[test]
 fn below_100_columns_the_diff_tabs_come_with_the_detail() {
     let mut app = specs_screen(changed_map());
@@ -907,7 +907,7 @@ fn below_100_columns_the_diff_tabs_come_with_the_detail() {
     assert!(diff.contains("+     When 20 EUR are refunded"), "{diff}");
 }
 
-// spec: task-specs-screen/navigation/walks-the-rest-of-the-project [unit]
+// spec: task-specs-screen/navigation/walks-the-rest-of-the-project
 #[test]
 fn the_rest_of_the_project_is_walked_like_the_rest_of_the_map() {
     let mut app = specs_screen(changed_map());
@@ -945,7 +945,7 @@ fn plan_card(change: impl FnOnce(&mut Value)) -> views::View {
     serde_json::from_value(value).unwrap()
 }
 
-// spec: task-specs-screen/navigation/plan-card-in-terminal [unit]
+// spec: task-specs-screen/navigation/plan-card-in-terminal
 #[test]
 fn a_plan_card_says_its_plan_above_its_buttons_and_names_its_task_once() {
     let view = plan_card(|card| {
@@ -969,7 +969,7 @@ fn a_plan_card_says_its_plan_above_its_buttons_and_names_its_task_once() {
     }
 }
 
-// spec: task-specs-screen/navigation/no-blind-approval-in-terminal [unit]
+// spec: task-specs-screen/navigation/no-blind-approval-in-terminal
 #[test]
 fn a_plan_card_with_no_approval_cannot_be_approved_from_the_terminal() {
     let view = plan_card(|card| {

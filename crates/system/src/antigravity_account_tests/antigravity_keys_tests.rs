@@ -1,9 +1,9 @@
 use super::*;
 
-// spec: antigravity-keys/key-file/written-whole-and-private [unit]
-// spec: antigravity-keys/key/invalid-key-is-refused [unit]
-// spec: antigravity-keys/key/default-account-keeps-no-key [unit]
-// spec: antigravity-keys/key/removing-the-account-removes-its-key [unit]
+// spec: antigravity-keys/key-file/written-whole-and-private
+// spec: antigravity-keys/key/invalid-key-is-refused
+// spec: antigravity-keys/key/default-account-keeps-no-key
+// spec: antigravity-keys/key/removing-the-account-removes-its-key
 #[test]
 fn the_key_is_kept_in_a_0600_file_replaced_whole_whatever_the_umask() {
     let root = Directory::new();
@@ -49,7 +49,7 @@ fn the_key_is_kept_in_a_0600_file_replaced_whole_whatever_the_umask() {
     assert!(!path.exists(), "removing the account removes its key");
 }
 
-// spec: antigravity-keys/key-file/links-are-never-followed [unit]
+// spec: antigravity-keys/key-file/links-are-never-followed
 #[test]
 fn a_linked_or_shared_key_file_is_never_read_or_written_through() {
     let root = Directory::new();
@@ -74,7 +74,7 @@ fn a_linked_or_shared_key_file_is_never_read_or_written_through() {
     assert!(key(&home, &work()).is_err(), "a key others can read is refused");
 }
 
-// spec: antigravity-keys/key-file/never-printed [unit]
+// spec: antigravity-keys/key-file/never-printed
 #[test]
 fn a_secret_never_prints() {
     let secret = Secret::new("AIza-visible".into());

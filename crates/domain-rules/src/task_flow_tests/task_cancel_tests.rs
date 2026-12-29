@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: task-cancel/cancel/cancel-in-validation [unit]
+// spec: task-cancel/cancel/cancel-in-validation
 #[test]
 fn the_orchestrators_cancel_of_a_staged_task_in_validation_ends_it_and_closes_its_pull_request() {
     let mut s = in_validation();
@@ -14,7 +14,7 @@ fn the_orchestrators_cancel_of_a_staged_task_in_validation_ends_it_and_closes_it
     assert_eq!(user_cards(&s), cards, "no card reaches the user");
 }
 
-// spec: task-cancel/cancel/validated-pr-closed [unit]
+// spec: task-cancel/cancel/validated-pr-closed
 #[test]
 fn an_open_pull_request_already_validated_is_closed_and_never_delivered_by_a_cancel() {
     let mut s = validated();
@@ -23,7 +23,7 @@ fn an_open_pull_request_already_validated_is_closed_and_never_delivered_by_a_can
     assert_eq!(delivery_cards(&s), 0);
 }
 
-// spec: task-cancel/cancel/owed-change-dropped [unit]
+// spec: task-cancel/cancel/owed-change-dropped
 #[test]
 fn a_cancel_drops_the_change_of_role_the_task_owes_or_started() {
     for started in [false, true] {
@@ -40,7 +40,7 @@ fn a_cancel_drops_the_change_of_role_the_task_owes_or_started() {
     }
 }
 
-// spec: task-cancel/cancel/second-cancel-refused [unit]
+// spec: task-cancel/cancel/second-cancel-refused
 #[test]
 fn a_second_cancel_while_the_node_closes_is_refused_and_changes_nothing() {
     let mut s = in_validation();
@@ -50,7 +50,7 @@ fn a_second_cancel_while_the_node_closes_is_refused_and_changes_nothing() {
     assert_eq!(s, cancelled);
 }
 
-// spec: task-cancel/cancel/delivered-pr-refused [unit]
+// spec: task-cancel/cancel/delivered-pr-refused
 #[test]
 fn a_cancel_of_a_task_whose_pull_request_waits_for_the_user_is_refused() {
     let mut s = delivered_staged();
@@ -59,7 +59,7 @@ fn a_cancel_of_a_task_whose_pull_request_waits_for_the_user_is_refused() {
     assert_eq!(s, delivered);
 }
 
-// spec: task-cancel/cancel/unanswered-user-message-refused [unit]
+// spec: task-cancel/cancel/unanswered-user-message-refused
 #[test]
 fn a_cancel_with_a_message_of_the_user_unanswered_is_refused() {
     let mut s = in_validation();
@@ -69,7 +69,7 @@ fn a_cancel_with_a_message_of_the_user_unanswered_is_refused() {
     assert_eq!(s, told, "no change of role is owed that was not before");
 }
 
-// spec: task-cancel/cancel/stored-delivery-cancelled [unit]
+// spec: task-cancel/cancel/stored-delivery-cancelled
 #[test]
 fn a_close_an_older_version_left_delivering_is_cancelled() {
     let mut s = in_validation();
@@ -80,7 +80,7 @@ fn a_close_an_older_version_left_delivering_is_cancelled() {
     closes_the_pr(&read);
 }
 
-// spec: task-cancel/cancel/stall-close-in-validation [unit]
+// spec: task-cancel/cancel/stall-close-in-validation
 #[test]
 fn closing_the_case_of_a_stopped_validator_is_refused_and_changes_nothing() {
     let mut s = in_validation();
@@ -93,7 +93,7 @@ fn closing_the_case_of_a_stopped_validator_is_refused_and_changes_nothing() {
     assert_eq!(s, before, "the task, its pull request and the case are unchanged");
 }
 
-// spec: task-cancel/cancel/alondra-closes-past-limit [unit]
+// spec: task-cancel/cancel/alondra-closes-past-limit
 #[test]
 fn past_the_limit_of_stops_alondra_cancels_nothing_and_the_task_waits_for_the_user() {
     let (s, card) = validator_stopped_past_the_limit();
@@ -118,7 +118,7 @@ fn past_the_limit_of_stops_alondra_cancels_nothing_and_the_task_waits_for_the_us
     assert!(!the(&stored, "t").over() && the(&stored, "t").open_pr.is_none());
 }
 
-// spec: task-cancel/cancel/stall-close-after-delivery [unit]
+// spec: task-cancel/cancel/stall-close-after-delivery
 #[test]
 fn a_node_that_stops_past_the_limit_while_its_delivery_waits_leaves_that_card_alone() {
     let mut s = delivered_staged();

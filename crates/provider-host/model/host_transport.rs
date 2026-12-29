@@ -1,3 +1,5 @@
+// implements: fake-hosts/contract
+// implements: session-recovery
 //! The daemon↔host transport every host model speaks, as the persistent host speaks it: the hello
 //! and challenge, the daemon's proof and the host's, the journal of events the daemon has not
 //! acknowledged, and one receipt per command, sent again for a copy of it. The host keeps that
@@ -22,7 +24,7 @@ use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
 /// The exit of a process SIGKILL ended.
 const KILLED: i32 = 9;
@@ -178,6 +180,53 @@ fn framed(payload: &[u8]) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
+/// What a host reports of its session in `host_state`: whether a turn runs, how far its native
+/// process got, the inputs it holds and the last ones it was handed, and whether the provider said
+/// it is idle.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Session {
+    pub turn_open: bool,
+    pub native: &'static str,
+    pub outstanding: Vec<String>,
+    pub offered: Vec<String>,
+    pub idle: bool,
+}
+
+impl Default for Session {
+    fn default() -> Self {
+        Self { turn_open: false, native: "unstarted", outstanding: Vec::new(), offered: Vec::new(), idle: false }
+    }
+}
+
+/// How many of the inputs it was handed a host names in its state.
+const OFFERED_KEPT: usize = 64;
+
+impl Session {
+    /// The native process got further; it never goes back.
+    pub fn native_is(&mut self, native: &'static str) {
+        const ORDER: [&str; 4] = ["unstarted", "running", "stream_ended", "exited"];
+        let rank = |native: &str| ORDER.iter().position(|stage| *stage == native);
+        if rank(native) > rank(self.native) {
+            self.native = native;
+        }
+    }
+
+    /// An input reaches the host: a turn is open until its result.
+    pub fn offer(&mut self, input: &str) {
+        self.outstanding.push(input.to_owned());
+        self.remember(input);
+        self.turn_open = true;
+    }
+
+    /// The host was handed `input`, which it names among the last it was handed.
+    pub fn remember(&mut self, input: &str) {
+        self.offered.push(input.to_owned());
+        if self.offered.len() > OFFERED_KEPT {
+            self.offered.remove(0);
+        }
+    }
+}
+
 /// A host's side of the wire: the lane to the attached daemon, every event it has not acknowledged
 /// and the receipt of every command.
 #[derive(Default)]
@@ -192,15 +241,40 @@ pub struct Wire {
     journal: VecDeque<(u64, Frame)>,
     pub cursor: u64,
     pub acknowledged: u64,
+    /// The cursor of the last event that is not a `host_state`: a daemon with nothing to wait for
+    /// leaves the state its host reports on every attach unread until its next input.
+    last_said: u64,
     receipts: BTreeMap<String, Frame>,
     /// The host closed: it ends once the daemon acknowledged its last event.
     pub closing: bool,
     pub ended: bool,
+    /// The host announced `host_state`: it reports its session when a daemon attaches and each time
+    /// it changes.
+    reports_state: bool,
+    pub session: Session,
+    reported: Option<(Session, Vec<String>)>,
 }
 
 impl Wire {
-    fn at(base: u64, folder: &Path) -> Self {
-        Self { cursor: base, acknowledged: base, outbox: Outbox::open(folder), ..Self::default() }
+    fn at(base: u64, folder: &Path, reports_state: bool) -> Self {
+        Self { cursor: base, acknowledged: base, outbox: Outbox::open(folder), reports_state, ..Self::default() }
+    }
+
+    /// Journals the host's state under the next cursor, whatever the last one reported was.
+    fn report_always(&mut self, bootstrap: &Bootstrap, open_decisions: Vec<String>) -> Result<(), String> {
+        let session = &self.session;
+        let observation = json!({"type": "host_state", "turn_open": session.turn_open, "native": session.native, "outstanding_inputs": session.outstanding,
+            "offered_inputs": session.offered, "open_decisions": open_decisions, "idle": session.idle});
+        self.reported = Some((session.clone(), open_decisions));
+        self.event(bootstrap, observation)
+    }
+
+    /// Reports the host's state when it differs from the last one reported.
+    pub fn report_state(&mut self, bootstrap: &Bootstrap, open_decisions: Vec<String>) -> Result<(), String> {
+        if !self.reports_state || self.reported.as_ref().is_some_and(|(session, decisions)| *session == self.session && *decisions == open_decisions) {
+            return Ok(());
+        }
+        self.report_always(bootstrap, open_decisions)
     }
 
     /// The host cuts its connections and stays up, as the persistent host destroys its owner's
@@ -270,17 +344,21 @@ impl Wire {
 
     /// Whether a daemon is attached and has acknowledged every event.
     pub fn committed(&self) -> bool {
-        self.lane.is_some() && self.acknowledged >= self.cursor
+        self.lane.is_some() && self.acknowledged >= self.last_said
     }
 
     /// Journals an observation under the next cursor and sends it on the lane, if one is open.
     pub fn event(&mut self, bootstrap: &Bootstrap, observation: Value) -> Result<(), String> {
         let cursor = self.cursor + 1;
+        let is_state = observation["type"] == "host_state";
         let frame = json!({"protocol_version": PROTOCOL_VERSION, "body": {"type": "event", "fence": bootstrap.fence, "execution": bootstrap.execution,
             "cursor": cursor, "observation": observation}});
         let frame: Frame = serde_json::from_value(frame).map_err(|error| format!("the host wrote an event that is not a frame: {error}"))?;
         self.keep(&frame)?;
         self.cursor = cursor;
+        if !is_state {
+            self.last_said = cursor;
+        }
         self.journal.push_back((cursor, frame.clone()));
         self.send(&frame);
         Ok(())
@@ -372,6 +450,29 @@ pub struct Host<P> {
     secret: [u8; 32],
     capabilities: &'static [&'static str],
     pub state: Mutex<HostState<P>>,
+    serving: Mutex<Serving>,
+    /// A connection the host served is closed.
+    closed: Condvar,
+}
+
+/// The connections a host serves now, each until the thread that serves it closed its end.
+#[derive(Default)]
+struct Serving {
+    last: u64,
+    open: BTreeSet<u64>,
+}
+
+/// One connection a host serves, closed by the time this drops.
+struct OpenConnection<'a, P> {
+    host: &'a Host<P>,
+    connection: u64,
+}
+
+impl<P> Drop for OpenConnection<'_, P> {
+    fn drop(&mut self) {
+        lock(&self.host.serving).open.remove(&self.connection);
+        self.host.closed.notify_all();
+    }
 }
 
 impl<P> Host<P> {
@@ -379,7 +480,7 @@ impl<P> Host<P> {
     pub fn new(identity: Identity, (bootstrap, secret): (Bootstrap, [u8; 32]), capabilities: &'static [&'static str], process: Box<dyn Process>, starting: Arc<AtomicU64>, play: P) -> Self {
         starting.fetch_add(1, Ordering::SeqCst);
         let Identity { task, account, session, capability, resumes, process_id } = identity;
-        let wire = Wire::at(bootstrap.journal_base.unwrap_or_default(), &bootstrap.state_dir);
+        let wire = Wire::at(bootstrap.journal_base.unwrap_or_default(), &bootstrap.state_dir, capabilities.contains(&crate::protocol::HOST_STATE));
         Self {
             task,
             account,
@@ -396,6 +497,8 @@ impl<P> Host<P> {
             secret,
             capabilities,
             state: Mutex::new(HostState { wire, play }),
+            serving: Mutex::default(),
+            closed: Condvar::new(),
         }
     }
 
@@ -414,6 +517,11 @@ impl<P> Host<P> {
     /// writes nothing, and only a kill ends it.
     pub fn freeze(&self) {
         self.frozen.store(true, Ordering::SeqCst);
+    }
+
+    /// The host's process goes on, as SIGCONT resumes it.
+    pub fn thaw(&self) {
+        self.frozen.store(false, Ordering::SeqCst);
     }
 
     pub fn frozen(&self) -> bool {
@@ -474,6 +582,26 @@ impl<P> Host<P> {
         true
     }
 
+    fn open_connection(&self) -> OpenConnection<'_, P> {
+        let mut serving = lock(&self.serving);
+        serving.last += 1;
+        let connection = serving.last;
+        serving.open.insert(connection);
+        OpenConnection { host: self, connection }
+    }
+
+    /// The host closes every connection it holds and lives on. It returns once the threads that
+    /// serve them closed their ends too: on macOS a socket shut down still takes what its peer
+    /// writes until its last descriptor closes. Never called from a thread that serves one.
+    pub fn cut_connections(&self) {
+        let cut = lock(&self.serving).open.clone();
+        lock(&self.state).wire.cut();
+        let mut serving = lock(&self.serving);
+        while !cut.is_disjoint(&serving.open) {
+            serving = self.closed.wait(serving).unwrap_or_else(std::sync::PoisonError::into_inner);
+        }
+    }
+
     fn handshake(&self, reader: &mut FramedReader<UnixStream>, writer: &mut FramedWriter<UnixStream>) -> Result<(), String> {
         let b = &self.bootstrap;
         let wire = |error: crate::protocol::Error| error.to_string();
@@ -524,12 +652,21 @@ pub trait Model {
     fn troubled(&self, why: String);
     /// The host answers `command`, which it never answered before.
     fn command(&self, host: &Host<Self::Play>, state: &mut HostState<Self::Play>, command: Command);
+    /// The decisions the host's native process waits on, which `host_state` names.
+    fn open_decisions(&self, _: &Self::Play) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 /// Serves one daemon's connection to `host`: the attach, what it had not acknowledged, then every
 /// frame it sends, until it goes. It returns once the connection closes. A frozen host leaves the
 /// connection open and unread.
 pub fn serve<M: Model>(model: &M, host: &Arc<Host<M::Play>>, stream: UnixStream) {
+    let _open = host.open_connection();
+    serve_until_closed(model, host, stream);
+}
+
+fn serve_until_closed<M: Model>(model: &M, host: &Arc<Host<M::Play>>, stream: UnixStream) {
     let mut reading = Reading { host, to_the_end: false };
     if host.frozen() {
         return;
@@ -547,6 +684,12 @@ pub fn serve<M: Model>(model: &M, host: &Arc<Host<M::Play>>, stream: UnixStream)
     let connection;
     {
         let mut state = lock(&host.state);
+        if state.wire.reports_state && !state.wire.closing {
+            let decisions = model.open_decisions(&state.play);
+            if let Err(why) = state.wire.report_always(&host.bootstrap, decisions) {
+                model.troubled(format!("the host of {}: {why}", host.task));
+            }
+        }
         let wire = &mut state.wire;
         let unacknowledged: Vec<Frame> = wire.journal.iter().filter(|(cursor, _)| *cursor > wire.acknowledged).map(|(_, frame)| frame.clone()).collect();
         connection = wire.attach(writer);
@@ -708,6 +851,7 @@ mod tests {
 
     fn attach(host: &Arc<Host<()>>, ticks: &Arc<Ticks>, moved: &mpsc::Receiver<()>) -> Daemon {
         let (stream, host_end) = UnixStream::pair().unwrap();
+        assert!(host.hold(&host_end));
         let (served_host, model) = (host.clone(), ticks.clone());
         let served = std::thread::spawn(move || serve(&*model, &served_host, host_end));
         let mut reader = FramedReader::new(stream.try_clone().unwrap());
@@ -767,5 +911,21 @@ mod tests {
         assert!(lane_open(&host), "the connection that ended is not the one the lane belongs to");
         adopting.goes();
         assert!(!lane_open(&host));
+    }
+
+    /// Many connections, because the write that finds one half closed only does so when it comes
+    /// before the serving thread wakes.
+    #[test]
+    fn a_daemon_that_writes_after_the_host_cut_its_connection_finds_it_gone() {
+        for _ in 0..200 {
+            let (sender, moved) = mpsc::channel();
+            let (host, ticks) = (host(), Arc::new(Ticks(Mutex::new(sender))));
+            let mut daemon = attach(&host, &ticks, &moved);
+            host.cut_connections();
+            let written = daemon.stream.write(&[0]).map_err(|error| error.kind());
+            assert_eq!(written, Err(io::ErrorKind::BrokenPipe), "the cut left the host's end open");
+            daemon.served.join().unwrap();
+            assert!(host.alive(), "the host lives on");
+        }
     }
 }

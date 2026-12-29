@@ -77,7 +77,7 @@ fn long(bytes: usize, line: impl Fn(usize) -> String) -> String {
     text
 }
 
-// spec: view-protocol/large-cards/one-part-when-it-fits [unit]
+// spec: view-protocol/large-cards/one-part-when-it-fits
 #[test]
 fn a_screen_is_divided_only_when_it_does_not_fit() {
     let holder = weight(&report(String::new()));
@@ -90,7 +90,7 @@ fn a_screen_is_divided_only_when_it_does_not_fit() {
     }
 }
 
-// spec: view-protocol/large-cards/nothing-is-lost [unit]
+// spec: view-protocol/large-cards/nothing-is-lost
 #[test]
 fn a_text_breaks_between_its_paragraphs() {
     let text = long(1_000_000, |n| format!("Paragraph {n} says \"one\" thing.\nIt ends here {n}.\n\n"));
@@ -100,7 +100,7 @@ fn a_text_breaks_between_its_paragraphs() {
     for part in &parts { assert!(part.starts_with("Paragraph "), "{}", &part[..40]); }
 }
 
-// spec: view-protocol/large-cards/nothing-is-lost [unit]
+// spec: view-protocol/large-cards/nothing-is-lost
 #[test]
 fn a_block_of_code_closes_and_opens_again_in_the_next_part() {
     let code = long(1_000_000, |n| format!("    let step_{n} = refund(order, {n});\n"));
@@ -115,7 +115,7 @@ fn a_block_of_code_closes_and_opens_again_in_the_next_part() {
     assert_eq!(held, lines(&code));
 }
 
-// spec: view-protocol/large-cards/nothing-is-lost [unit]
+// spec: view-protocol/large-cards/nothing-is-lost
 #[test]
 fn a_table_repeats_its_header_in_every_part() {
     let header = "| Order | Refund |\n| --- | ---: |\n";
@@ -126,7 +126,7 @@ fn a_table_repeats_its_header_in_every_part() {
     assert_eq!(held, lines(&rows));
 }
 
-// spec: view-protocol/large-cards/nothing-is-lost [unit]
+// spec: view-protocol/large-cards/nothing-is-lost
 #[test]
 fn a_line_without_a_break_never_parts_a_letter() {
     let composed = "áéíóúñ".repeat(1_000_000 / 12);
@@ -139,7 +139,7 @@ fn a_line_without_a_break_never_parts_a_letter() {
     }
 }
 
-// spec: view-protocol/large-cards/several-long-sections [unit]
+// spec: view-protocol/large-cards/several-long-sections
 #[test]
 fn several_long_sections_share_the_parts_under_their_titles() {
     let plan = long(700_000, |n| format!("Paragraph {n} of the plan.\n\n"));
@@ -197,7 +197,7 @@ fn cases(parts: &[View]) -> Vec<String> {
         .filter_map(|item| match item { Item::SpecSheet(sheet) => Some(sheet), _ => None }).flat_map(|sheet| sheet.all_scenarios()).map(|scenario| scenario.id.clone()).collect()
 }
 
-// spec: view-protocol/large-cards/other-screens-of-a-card [unit]
+// spec: view-protocol/large-cards/other-screens-of-a-card
 #[test]
 fn a_spec_breaks_between_its_scenarios() {
     let text = |n: usize| format!("the refund {n} is paid. ").repeat(400);
@@ -206,7 +206,7 @@ fn a_spec_breaks_between_its_scenarios() {
     assert_eq!(cases(&parts), (1..100).map(|n| format!("billing/{n}")).collect::<Vec<_>>());
 }
 
-// spec: view-protocol/large-cards/cannot-be-divided [unit]
+// spec: view-protocol/large-cards/cannot-be-divided
 #[test]
 fn a_scenario_too_large_for_any_part_is_named_and_the_others_are_shown() {
     let holder = weight(&scenario(0, String::new()));
@@ -240,8 +240,8 @@ fn notice(node: &crate::MapNode) -> Option<(&str, &str)> {
     node.blocks.iter().find_map(|block| match block { MapBlock::Notice { text, link: Some(Link::View { key }), .. } => Some((text.as_str(), key.as_str())), _ => None })
 }
 
-// spec: view-protocol/large-cards/elements-of-a-map [unit]
-// spec: view-protocol/large-cards/other-screens-of-a-card [unit]
+// spec: view-protocol/large-cards/elements-of-a-map
+// spec: view-protocol/large-cards/other-screens-of-a-card
 #[test]
 fn a_map_keeps_every_element_and_says_where_the_detail_of_the_heaviest_went() {
     let view = map("task_specs:t-1", (0..100).map(|n| element(n, if n % 10 == 0 { 4500 } else { 300 })).collect());
@@ -275,7 +275,7 @@ fn reached(map: &crate::SpecMap) -> bool {
         && map.node(&map.selected).is_some()
 }
 
-// spec: view-protocol/large-cards/elements-of-a-map [unit]
+// spec: view-protocol/large-cards/elements-of-a-map
 #[test]
 fn every_part_of_a_map_is_reached_from_its_summary() {
     let ids = |n: usize| format!("scenario:{n}");
@@ -334,14 +334,14 @@ fn every_long_item_is_divided_without_losing_a_piece() {
     }
 }
 
-// spec: view-protocol/large-cards/cannot-be-divided [unit]
+// spec: view-protocol/large-cards/cannot-be-divided
 #[test]
 fn a_letter_larger_than_a_part_keeps_what_follows_it() {
     let letter = report(format!("a{}\n\nThe end.", "\u{301}".repeat(500_000)));
     assert!(joined(&divided(letter), "content").concat().ends_with("The end."));
 }
 
-// spec: view-protocol/large-cards/cannot-be-divided [unit]
+// spec: view-protocol/large-cards/cannot-be-divided
 #[test]
 fn a_table_whose_columns_leave_no_room_for_a_row_keeps_what_follows_it() {
     let mut table = element(0, 0);
@@ -380,7 +380,7 @@ fn a_button_explained_at_length_keeps_its_label_and_its_text_goes_to_the_parts()
     assert_eq!(said.matches("It is paid back today.").count(), 50_000);
 }
 
-// spec: view-protocol/large-cards/spanish-words [unit]
+// spec: view-protocol/large-cards/spanish-words
 #[test]
 fn the_parts_speak_the_language_of_the_reader() {
     let parts = divide(report("palabra ".repeat(125_000)), BUDGET, Lang::Es);

@@ -24,7 +24,7 @@ import Testing
         (0..<lines).map { line in String("\(line) " + String(repeating: "é", count: characters)).prefix(characters) }.joined(separator: "\n")
     }
 
-    // spec: card-reading/huge-content/long-code-shows-its-start-and-a-button-that-names-its-size [unit]
+    // spec: card-reading/huge-content/long-code-shows-its-start-and-a-button-that-names-its-size
     @Test(arguments: codeCases)
     func aCardShowsTheStartOfLongCode(_ testCase: CodeCase) throws {
         let source = Self.code(lines: testCase.lines, characters: testCase.characters)
@@ -40,7 +40,7 @@ import Testing
         #expect(preview.components(separatedBy: "\n") == expected)
     }
 
-    // spec: card-reading/huge-content/code-over-50-kb-is-drawn-in-one-colour [unit]
+    // spec: card-reading/huge-content/code-over-50-kb-is-drawn-in-one-colour
     @Test(arguments: [(50_000, true), (50_001, false)])
     func onlyCodeOfUpTo50KBIsColoured(bytes: Int, coloured: Bool) {
         let code = String(String(repeating: "let row = 1\n", count: bytes / 12 + 1).prefix(bytes))
@@ -48,7 +48,7 @@ import Testing
         #expect((CodeColourKey(code: code, fence: "swift", dark: false) != nil) == coloured)
     }
 
-    // spec: card-reading/huge-content/a-paragraph-of-300-kb-is-drawn-whole-and-stays-one-passage [unit]
+    // spec: card-reading/huge-content/a-paragraph-of-300-kb-is-drawn-whole-and-stays-one-passage
     @Test func aHugeParagraphIsCutToBeDrawnAndStaysOnePassage() throws {
         let sentence = "The release waits for the archive, the notes and the last check of the cards. "
         let text = String(String(repeating: sentence, count: 4_000).prefix(299_999)) + "."

@@ -310,7 +310,7 @@ fn feedback(domain: &DomainRuntime) -> Vec<String> {
     }
 }
 
-// spec: github-reads/no-card/no-card-while-limited [unit]
+// spec: github-reads/no-card/no-card-while-limited
 #[test]
 fn forty_minutes_of_spent_budget_open_no_card_hand_nothing_back_and_count_no_failure() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -343,7 +343,7 @@ fn forty_minutes_of_spent_budget_open_no_card_hand_nothing_back_and_count_no_fai
     });
 }
 
-// spec: github-reads/no-card/merge-after-the-reset [unit]
+// spec: github-reads/no-card/merge-after-the-reset
 #[test]
 fn a_merge_refused_for_the_limit_spends_none_of_its_tries_and_merges_after_the_reset() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -367,7 +367,7 @@ fn a_merge_refused_for_the_limit_spends_none_of_its_tries_and_merges_after_the_r
     });
 }
 
-// spec: github-reads/no-card/real-failures-still-count [unit]
+// spec: github-reads/no-card/real-failures-still-count
 #[tokio::test]
 async fn a_pull_request_github_cannot_report_for_another_reason_still_raises_its_card() {
     let (_fixture, domain) = open("real-failures");
@@ -383,7 +383,7 @@ async fn a_pull_request_github_cannot_report_for_another_reason_still_raises_its
     assert_eq!(raised[0].card.title.as_deref(), Some("Alondra cannot read PR owner/repo#7 on GitHub"));
 }
 
-// spec: github-reads/no-card/open-card-closes-on-a-read [unit]
+// spec: github-reads/no-card/open-card-closes-on-a-read
 #[tokio::test]
 async fn a_card_raised_before_a_restart_closes_on_the_first_good_read() {
     let (_fixture, domain) = open("card-before-restart");
@@ -401,7 +401,7 @@ async fn a_card_raised_before_a_restart_closes_on_the_first_good_read() {
     assert_eq!(problems(&domain), vec![], "the restarted daemon withdraws the card it never counted");
 }
 
-// spec: github-reads/budget/one-call-per-repository [unit]
+// spec: github-reads/budget/one-call-per-repository
 #[tokio::test]
 async fn one_round_costs_one_call_per_repository_and_records_each_pull_request_as_github_reported_it() {
     let (_fixture, domain) = open("one-call-per-repository");
@@ -429,7 +429,7 @@ async fn one_round_costs_one_call_per_repository_and_records_each_pull_request_a
     }
 }
 
-// spec: github-reads/budget/an-hour-of-following [unit]
+// spec: github-reads/budget/an-hour-of-following
 #[test]
 fn an_hour_of_following_25_pull_requests_with_the_apps_showing_their_details_stays_within_120_calls() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -491,7 +491,7 @@ async fn ended(domain: &DomainRuntime, github: &Counting, ended: TaskState) {
     }
     command(domain, Actor::System, "node-end", Command::RecordNodeEnd { task_id: "t".into(), end: NodeEnd::Closed, agent_id: None });
 }
-// spec: github-reads/budget/ended-task-not-read [unit]
+// spec: github-reads/budget/ended-task-not-read
 #[test]
 fn a_pull_request_of_an_ended_task_is_not_read_for_an_hour() {
     for end in [TaskState::Done, TaskState::Cancelled] {
@@ -516,7 +516,7 @@ fn a_pull_request_of_an_ended_task_is_not_read_for_an_hour() {
     }
 }
 
-// spec: github-reads/budget/owed-close-still-read [unit]
+// spec: github-reads/budget/owed-close-still-read
 #[tokio::test]
 async fn a_pull_request_alondra_still_has_to_close_is_read_until_it_is_closed() {
     let (_fixture, domain) = open("owed-close");
@@ -534,7 +534,7 @@ async fn a_pull_request_alondra_still_has_to_close_is_read_until_it_is_closed() 
     assert_eq!(observer.reads(), reads, "never read again after its close");
 }
 
-// spec: github-reads/budget/hourly-line [unit]
+// spec: github-reads/budget/hourly-line
 #[test]
 fn every_hour_the_log_says_what_github_cost_by_part_of_the_daemon_and_by_pull_request() {
     assert_eq!(crate::github_calls::hourly_line(&Default::default(), 0), "GitHub calls in the last hour: 0; 0 pull requests followed");
@@ -572,7 +572,7 @@ fn every_hour_the_log_says_what_github_cost_by_part_of_the_daemon_and_by_pull_re
     });
 }
 
-// spec: github-reads/budget/hourly-line [unit]
+// spec: github-reads/budget/hourly-line
 #[test]
 fn each_loop_of_the_daemon_counts_its_calls_to_github_as_its_own() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -603,7 +603,7 @@ fn each_loop_of_the_daemon_counts_its_calls_to_github_as_its_own() {
     });
 }
 
-// spec: github-reads/rate-limit/refused-only-in-words [unit]
+// spec: github-reads/rate-limit/refused-only-in-words
 #[test]
 fn a_close_gh_refuses_only_in_words_counts_no_failure_of_the_pull_request() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -625,7 +625,7 @@ fn a_close_gh_refuses_only_in_words_counts_no_failure_of_the_pull_request() {
     });
 }
 
-// spec: github-reads/budget/missing-pr-in-a-batch [unit]
+// spec: github-reads/budget/missing-pr-in-a-batch
 #[tokio::test]
 async fn a_pull_request_github_no_longer_has_is_recorded_missing_and_the_others_as_github_reported_them() {
     let (_fixture, domain) = open("missing-in-a-batch");
@@ -655,7 +655,7 @@ async fn a_pull_request_github_no_longer_has_is_recorded_missing_and_the_others_
     assert_eq!(recorded(9), (PrState::Open, HEAD.to_owned(), Some(1)), "9 recorded as missing");
 }
 
-// spec: github-reads/rate-limit/no-call-while-held [unit]
+// spec: github-reads/rate-limit/no-call-while-held
 #[test]
 fn the_pr_watcher_reads_again_at_the_reset_github_gave_not_at_its_next_round() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -707,7 +707,7 @@ fn verdicts(domain: &DomainRuntime) -> Vec<(PrId, String, MergeVerdict)> {
     domain.state().unwrap().merge_verdicts.iter().map(|(id, observed)| (id.clone(), observed.head.clone(), observed.verdict.clone())).collect()
 }
 
-// spec: github-reads/budget/verdicts-one-call-per-repository [unit]
+// spec: github-reads/budget/verdicts-one-call-per-repository
 #[tokio::test]
 async fn the_merge_verdicts_of_presented_pull_requests_cost_one_call_per_repository() {
     let (_fixture, domain) = open("verdicts-per-repository");
@@ -745,7 +745,7 @@ async fn the_merge_verdicts_of_presented_pull_requests_cost_one_call_per_reposit
     assert_eq!(recorded, expected, "GitHub's verdict of each of the 8 for its head: #3 in conflict, #42 unknown as GitHub has another head");
 }
 
-// spec: github-reads/budget/unknown-verdict-not-asked-on-every-change [unit]
+// spec: github-reads/budget/unknown-verdict-not-asked-on-every-change
 #[test]
 fn a_verdict_github_cannot_give_is_not_asked_again_on_every_change_of_the_domain() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -798,7 +798,7 @@ fn the_verdicts_loop_sets_no_timer_while_no_pull_request_is_presented() {
     });
 }
 
-// spec: github-reads/rate-limit/verdicts-wait-for-the-reset [unit]
+// spec: github-reads/rate-limit/verdicts-wait-for-the-reset
 #[test]
 fn a_merge_verdict_refused_for_the_limit_asks_github_nothing_more_until_the_reset() {
     VirtualRuntime::new(EPOCH - 60_000).unwrap().block_on(async {
@@ -865,7 +865,7 @@ impl alondra_engine_ports::github_reads::ReadChanges for Signal {
     }
 }
 
-// spec: github-reads/events/github-sets-the-pace [unit]
+// spec: github-reads/events/github-sets-the-pace
 #[test]
 fn each_followed_repository_is_asked_no_sooner_than_the_interval_github_gave() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -885,7 +885,7 @@ fn each_followed_repository_is_asked_no_sooner_than_the_interval_github_gave() {
     });
 }
 
-// spec: github-reads/events/no-signal-while-limited [unit]
+// spec: github-reads/events/no-signal-while-limited
 #[test]
 fn nothing_is_asked_of_github_while_a_limit_holds_and_every_repository_is_read_again_when_it_ends() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -908,7 +908,7 @@ fn nothing_is_asked_of_github_while_a_limit_holds_and_every_repository_is_read_a
     });
 }
 
-// spec: github-reads/events/hourly-line-counts-not-modified-apart [unit]
+// spec: github-reads/events/hourly-line-counts-not-modified-apart
 #[test]
 fn the_hourly_line_counts_the_answers_that_cost_nothing_apart() {
     let calls = alondra_engine_ports::github_limit::CallCount {
@@ -1025,7 +1025,7 @@ fn run_virtual<F: std::future::Future>(test: F) -> F::Output {
     VirtualRuntime::new(EPOCH).unwrap().block_on(test)
 }
 
-// spec: github-reads/settling/asked-until-github-answers [unit]
+// spec: github-reads/settling/asked-until-github-answers
 #[test]
 fn the_series_ends_with_githubs_answer() {
     run_virtual(async {
@@ -1041,7 +1041,7 @@ fn the_series_ends_with_githubs_answer() {
     });
 }
 
-// spec: github-reads/settling/gives-up-after-five [unit]
+// spec: github-reads/settling/gives-up-after-five
 #[test]
 fn the_series_ends_after_five_questions_without_an_answer() {
     run_virtual(async {
@@ -1052,7 +1052,7 @@ fn the_series_ends_after_five_questions_without_an_answer() {
     });
 }
 
-// spec: github-reads/settling/nobody-waits-nobody-asks [unit]
+// spec: github-reads/settling/nobody-waits-nobody-asks
 #[test]
 fn nothing_is_asked_when_no_delivered_pull_request_waits() {
     run_virtual(async {
@@ -1069,7 +1069,7 @@ fn nothing_is_asked_when_no_delivered_pull_request_waits() {
     });
 }
 
-// spec: github-reads/settling/a-change-starts-the-series-again [unit]
+// spec: github-reads/settling/a-change-starts-the-series-again
 #[test]
 fn another_merge_during_the_series_starts_it_again() {
     run_virtual(async {
@@ -1085,7 +1085,7 @@ fn another_merge_during_the_series_starts_it_again() {
     });
 }
 
-// spec: github-reads/settling/an-order-keeps-asking [unit]
+// spec: github-reads/settling/an-order-keeps-asking
 #[test]
 fn a_pressed_merge_is_asked_about_each_minute_after_the_series() {
     run_virtual(async {
@@ -1102,7 +1102,7 @@ fn a_pressed_merge_is_asked_about_each_minute_after_the_series() {
     });
 }
 
-// spec: github-reads/merge-order/pressed-while-github-works-it-out [unit]
+// spec: github-reads/merge-order/pressed-while-github-works-it-out
 #[test]
 fn a_merge_pressed_while_github_works_it_out_is_done_without_another_press() {
     run_virtual(async {
@@ -1117,7 +1117,7 @@ fn a_merge_pressed_while_github_works_it_out_is_done_without_another_press() {
     });
 }
 
-// spec: github-reads/merge-order/out-of-date-answer-is-asked-at-once [unit]
+// spec: github-reads/merge-order/out-of-date-answer-is-asked-at-once
 #[test]
 fn an_answer_that_went_out_of_date_is_asked_again_at_the_press() {
     run_virtual(async {
@@ -1132,7 +1132,7 @@ fn an_answer_that_went_out_of_date_is_asked_again_at_the_press() {
     });
 }
 
-// spec: github-reads/merge-order/never-merged-before-github-answers [unit]
+// spec: github-reads/merge-order/never-merged-before-github-answers
 #[test]
 fn github_is_asked_to_merge_only_after_it_says_the_pull_request_can_merge() {
     for auto_merge in [false, true] {
@@ -1165,7 +1165,7 @@ fn github_is_asked_to_merge_only_after_it_says_the_pull_request_can_merge() {
     }
 }
 
-// spec: github-reads/merge-order/conflict-found-after-the-press [unit]
+// spec: github-reads/merge-order/conflict-found-after-the-press
 #[test]
 fn a_conflict_github_finds_after_the_press_goes_back_to_the_node() {
     run_virtual(async {
@@ -1179,7 +1179,7 @@ fn a_conflict_github_finds_after_the_press_goes_back_to_the_node() {
     });
 }
 
-// spec: github-reads/merge-order/order-survives-a-restart [unit]
+// spec: github-reads/merge-order/order-survives-a-restart
 #[test]
 fn a_waiting_order_survives_a_restart() {
     run_virtual(async {
@@ -1199,7 +1199,7 @@ fn a_waiting_order_survives_a_restart() {
     });
 }
 
-// spec: github-reads/merge-order/two-presses-one-merge [unit]
+// spec: github-reads/merge-order/two-presses-one-merge
 #[test]
 fn two_presses_while_github_works_it_out_make_one_merge() {
     run_virtual(async {
@@ -1324,7 +1324,7 @@ exit $status
     }
 }
 
-// spec: github-reads/settling/an-hour-with-merges [unit]
+// spec: github-reads/settling/an-hour-with-merges
 #[test]
 fn an_hour_with_five_merges_stays_within_sixty_calls() {
     run_virtual(async {
@@ -1406,7 +1406,7 @@ fn an_hour_with_five_merges_stays_within_sixty_calls() {
     });
 }
 
-// spec: github-reads/pace/a-press-is-first-after-a-limit [unit]
+// spec: github-reads/pace/a-press-is-first-after-a-limit
 #[test]
 fn the_merger_reads_a_pressed_pull_request_first_when_the_limit_ends() {
     run_virtual(async {

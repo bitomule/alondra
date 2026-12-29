@@ -836,7 +836,7 @@ A task without stages has one agent, you, and your mission says so when its proj
 user approves them on the plan's card and you go on in the same task, committing the files
 Alondra writes. A delivery refused with `files_without_spec` lists changed files no spec covers. In a
 project whose `alondra.toml` has `engine = 'probata'`, name in each file what it implements
-(`implements: <component>`) or tests (`spec: <component>/<rule> [<method>]`) in a comment; a
+(`implements: <component>`) or tests (`spec: <component>/<rule>`) in a comment; a
 behaviour no rule states needs one, which is a change of specs. With Alondra's own engine, cover
 each one in a component's `boundary.toml` with the scenarios that say what it does, also a change
 of specs. Either way a generated file goes in `ignore`, in the `[specs]` table of `alondra.toml`,

@@ -1,10 +1,10 @@
 @spec:tui-quit.keys
-@decision:q-goes-back-and-quits-only-from-the-lists
+@decision:q-goes-back-and-quits-only-from-the-lists @bazel
 Feature: q goes back, and leaves the TUI only from the Inbox or Tasks
   q does what Esc does wherever there is something on top of the Inbox or Tasks. Only from those
   two lists does it leave the TUI.
 
-  @id:goes-back @unit
+  @id:goes-back
   Scenario Outline: q closes what is on top
     Given the TUI shows <on top>
     When the user presses q
@@ -27,7 +27,7 @@ Feature: q goes back, and leaves the TUI only from the Inbox or Tasks
       | the detail of a card with the focus        | the focus on the list            |
       | a screen opened from a link of a card      | the screen before it             |
 
-  @id:quits-from-the-lists @unit
+  @id:quits-from-the-lists
   Scenario Outline: q leaves the TUI from a list
     Given the TUI shows <list> with the focus on the list and nothing on top
     When the user presses q
@@ -38,7 +38,7 @@ Feature: q goes back, and leaves the TUI only from the Inbox or Tasks
       | the Inbox |
       | Tasks     |
 
-  @id:quit-from-anywhere @unit
+  @id:quit-from-anywhere
   Scenario Outline: Some ways out leave from any screen
     Given the TUI shows <screen>
     When the user <action>
@@ -51,7 +51,7 @@ Feature: q goes back, and leaves the TUI only from the Inbox or Tasks
       | a document | runs the command ":quit"        |
       | a document | runs the command ":qa"          |
 
-  @id:colon-q-is-q @unit
+  @id:colon-q-is-q
   Scenario Outline: The command ":q" does what the q key does
     Given the TUI shows <screen>
     When the user runs the command ":q"
@@ -63,14 +63,14 @@ Feature: q goes back, and leaves the TUI only from the Inbox or Tasks
       | a document | the TUI keeps running and the document closes |
       | the Inbox  | the TUI exits                                 |
 
-  @id:letter-when-typing @unit
+  @id:letter-when-typing
   Scenario: In a text box q is a letter
     Given the user is writing a new request
     When the user types "q"
     Then the text box holds "q"
     And the TUI keeps running
 
-  @id:help-says-what-q-does @unit
+  @id:help-says-what-q-does
   Scenario: The help says what q does on each screen
     Given the TUI in Spanish on Metrics
     When the help is shown

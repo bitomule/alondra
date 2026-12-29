@@ -1,20 +1,5 @@
-[method.unit]
-uses = "bazel/test"
-
-[runner.unit]
-path = "extensions/bazel/probata-bazel"
+[runner.bazel]
 timeout = "90min"
-
-[method.rehearsal]
-uses = "bazel/test"
-
-[runner.rehearsal]
-path = "extensions/bazel/probata-bazel"
-timeout = "30min"
-targets = ["//deploy/brew:upgrade_rehearsal_test"]
-
-[method.speed]
-uses = "bazel/test"
 
 [runner.speed]
 path = "extensions/bazel/probata-bazel"
@@ -36,17 +21,8 @@ inputs = [
   "crates/views/**",
 ]
 
-[method.apps]
-uses = "bazel/test"
-
 [runner.apps]
 path = "extensions/bazel/probata-bazel"
 timeout = "30min"
 targets = ["//apple:ios_app_build_test", "//apple:mac_app_build_test"]
 inputs = ["apple/**", "fixtures/views/**"]
-
-[method.review]
-judged = "agent"
-
-[method.look]
-judged = "capture"

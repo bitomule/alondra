@@ -1150,7 +1150,7 @@ fn a_review_sends_every_comment_written_even_after_its_send_field_was_closed_onc
     }
 }
 
-// spec: card-reading/plan-detail/a-change-is-asked-for-on-any-part-of-the-plan [unit]
+// spec: card-reading/plan-detail/a-change-is-asked-for-on-any-part-of-the-plan
 #[test]
 fn a_comment_on_any_part_of_a_plan_is_sent_with_its_words() {
     let mut value = super::parity::view_fixture("card-delivery-plan.json");
@@ -2013,8 +2013,8 @@ fn open_fold(app: &mut App, section: &str) -> String {
     rendered(app, 120, 90)
 }
 
-// spec: card-reading/plan-detail/the-details-are-folded-under-their-own-headings [unit]
-// spec: card-reading/plan-detail/nothing-is-said-twice [unit]
+// spec: card-reading/plan-detail/the-details-are-folded-under-their-own-headings
+// spec: card-reading/plan-detail/nothing-is-said-twice
 #[test]
 fn an_opened_plan_folds_its_details_and_says_each_thing_once_in_the_terminal() {
     let mut app = opened_in_the_reader("card-plan-story-tui.json");
@@ -2032,7 +2032,7 @@ fn an_opened_plan_folds_its_details_and_says_each_thing_once_in_the_terminal() {
     }
 }
 
-// spec: delivery-card/folded-parts/a-folded-part-opens-in-every-client [unit]
+// spec: delivery-card/folded-parts/a-folded-part-opens-in-every-client
 #[test]
 fn a_folded_specs_part_opens_in_the_terminal_and_f_offers_the_specs() {
     let mut app = opened_in_the_reader("card-delivery-folded-tui.json");

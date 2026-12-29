@@ -82,7 +82,7 @@ fn a_host_without_the_capability_is_refused_as_a_conflict_through_any_context() 
 
 // Connect answers before the apps give up on its reply, with room for the trip through the relay
 // or iroh: a longer wait made the first press do nothing.
-// spec: mcp-sign-in/connect-while-opening/still-opening-answer [unit]
+// spec: mcp-sign-in/connect-while-opening/still-opening-answer
 #[test]
 fn connect_answers_well_before_the_apps_give_up_on_its_reply() {
     assert_eq!(ANSWER, Duration::from_secs(12));

@@ -73,7 +73,7 @@ fn keys() -> Vec<(String, Client)> {
     .collect()
 }
 
-// spec: view-protocol/view-budget/every-view-fits [speed]
+// spec: view-protocol/view-budget/every-view-fits
 #[test]
 fn every_family_of_views_is_measured() {
     let measured: HashSet<Family> = keys().iter().map(|(key, _)| Family::of(key).expect("a key a view answers")).collect();
@@ -81,7 +81,7 @@ fn every_family_of_views_is_measured() {
     assert!(missing.is_empty(), "views::build renders families the budget does not measure: {missing:?}");
 }
 
-// spec: view-protocol/view-budget/every-view-fits [speed]
+// spec: view-protocol/view-budget/every-view-fits
 #[test]
 fn every_view_renders_a_real_size_domain_cold_within_the_budget() {
     let mut state = real_size();
@@ -157,7 +157,7 @@ fn actions(state: &mut DomainState) -> Vec<(&'static str, Actor, Command)> {
     ]
 }
 
-// spec: view-protocol/view-budget/every-view-fits [speed]
+// spec: view-protocol/view-budget/every-view-fits
 #[test]
 fn every_action_of_the_user_fits_its_budget_on_a_live_size_domain() {
     let mut state = sized(LIVE_SCALE);
@@ -351,13 +351,13 @@ fn assert_within_view_bytes(state: DomainState, key: &str, clients: &[Client]) {
     }
 }
 
-// spec: task-lists/finished-sections/page-within-budget [speed]
+// spec: task-lists/finished-sections/page-within-budget
 #[test]
 fn the_heaviest_page_of_delivered_fits_the_view_budget() {
     assert_within_view_bytes(delivered_work(20, 15), "tasks?section=finished&after=0", &[Client::Tui, Client::Ios, Client::Mac]);
 }
 
-// spec: task-lists/search/search-within-budget [speed]
+// spec: task-lists/search/search-within-budget
 #[test]
 fn the_largest_search_fits_the_view_budget() {
     assert_within_view_bytes(delivered_work(2200, 1), "search?q=tarea", &[Client::Tui, Client::Mac]);

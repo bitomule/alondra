@@ -1,3 +1,4 @@
+// implements: fake-hosts/real-hosts/no-case-of-the-removed-tests-is-lost
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, watch, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,7 +9,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { CodexSession, codexPolicy, alondraMcpEnvironment } from './codex-session.js';
 import { InputNotOffered } from './host-session.js';
-import { failedAdoptedHost } from './codex-host-failure.mjs';
+import { failedAdoptedHost, stoppedAfterNativeDeath } from './codex-host-failure.mjs';
 import { codexVetoCases } from './codex-veto-cases.mjs';
 import { NODE_VETO_HOOK_ARGUMENT } from './codex-veto.js';
 import { INSTALLED_PROGRAM_REFUSAL, WALK_REFUSAL } from './node-veto.js';
@@ -29,6 +30,8 @@ test('a normally ended adopted Codex host keeps its owner lane through terminal 
 test('advancing terminal ACKs renew shutdown inactivity while duplicates do not', (t) => failedAdoptedHost(t, 'codex-ack-progress-fixture.mjs', { normal: true, acknowledge: true, progress: true }));
 
 test('failed-session cleanup keeps ownership through blocked output and a journal-close error', (t) => failedAdoptedHost(t, 'codex-failed-cleanup-fixture.mjs', { cleanupProof: true }));
+
+test('stopping a Codex host after its native died drains the unread acceptance and final evidence in order and ends the host', { timeout: 60000 }, stoppedAfterNativeDeath);
 
 test('native evidence already written before exit drains before the exit observation', async (t) => {
   const f = fixture(t, { nativeFailure: true, env: { ALONDRA_FAKE_MODE: 'hold', ALONDRA_FAKE_FINAL_TEXT: 'Final native evidence' } });
@@ -524,7 +527,7 @@ test('a Codex worker receives the veto\'s denial before its tool runs', async (t
   assert.equal(f.messages().find((message) => message.method === 'thread/start').params.config['features.hooks'], true, 'the veto runs even when the profile turns hooks off');
 });
 
-// spec: node-veto/hook/an-agent-of-any-host-that-runs-the-installed-program-writes-nothing [unit]
+// spec: node-veto/hook/an-agent-of-any-host-that-runs-the-installed-program-writes-nothing
 test('a Codex worker that runs the installed program writes nothing', async (t) => {
   const programs = mkdtempSync(join(tmpdir(), 'codex-programs-'));
   t.after(() => rmSync(programs, { recursive: true, force: true }));

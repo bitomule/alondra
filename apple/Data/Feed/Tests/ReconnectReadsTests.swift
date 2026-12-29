@@ -20,7 +20,7 @@ final class ReconnectReadsTests: XCTestCase {
         XCTFail("the observation ended before \(version)")
     }
 
-    // spec: app-resend/reads/reconnecting-reads-no-view-that-stayed-the-same [unit]
+    // spec: app-resend/reads/reconnecting-reads-no-view-that-stayed-the-same
     func testReconnectingReadsNoViewTheMacDoesNotNameAsChanged() async throws {
         let mac = CountingMac(["home": "h1", "card:a": "a1"])
         let session = FeedSession(transport: mac, client: .ios, lang: "en", restartCoalescing: .zero)
@@ -46,7 +46,7 @@ final class ReconnectReadsTests: XCTestCase {
         await session.stop()
     }
 
-    // spec: app-resend/reads/a-changed-view-is-read-once-however-many-screens-show-it [unit]
+    // spec: app-resend/reads/a-changed-view-is-read-once-however-many-screens-show-it
     func testAChangedViewIsReadOnceForEveryScreenThatShowsIt() async throws {
         let mac = CountingMac(["home": "h0", "card:a": "a1"])
         let session = FeedSession(transport: mac, client: .ios, lang: "en", restartCoalescing: .zero)
@@ -67,7 +67,7 @@ final class ReconnectReadsTests: XCTestCase {
         await session.stop()
     }
 
-    // spec: app-resend/reads/a-mac-that-went-back-to-an-older-version-is-read-again-as-that-version-writes [unit]
+    // spec: app-resend/reads/a-mac-that-went-back-to-an-older-version-is-read-again-as-that-version-writes
     func testAMacThatWentBackToAnOlderVersionIsReadAgainAsThatVersionWrites() async throws {
         for older in [CountingMac.Older.offersNothing, .refusesAnnouncements] {
             let mac = CountingMac(["home": "h1", "card:a": "a1"])

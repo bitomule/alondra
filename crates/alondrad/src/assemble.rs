@@ -429,6 +429,7 @@ pub(crate) async fn assemble_with(
     tasks.spawn(domain_merges::run(merges_domain, Arc::new(seams.github.merger.clone()), merger));
     tasks.spawn(alondra_engine_github::open_pr_sweep::run(domain.clone(), config.home.clone(), seams.user_home.clone()));
     tasks.spawn(alondra_engine_github::github_calls::run(domain.clone(), alondra_engine_ports::github_limit::daemon_calls()));
+    tasks.spawn(crate::memory_line::run());
     if let Some(changes) = seams.github.changes.clone() {
         tasks.spawn(alondra_engine_github::pr_snapshots::run(domain.clone(), changes, seams.github.observer.clone()));
     }

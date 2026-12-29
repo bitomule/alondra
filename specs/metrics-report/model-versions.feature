@@ -1,4 +1,4 @@
-@spec:metrics-report.model-versions
+@spec:metrics-report.model-versions @bazel
 Feature: The report compares exact versions of a model
   A task counts under the exact model that wrote most of its output tokens, not under the name it
   was launched with: "opus" is another model after each update of Claude Code. The small helpers a
@@ -8,7 +8,7 @@ Feature: The report compares exact versions of a model
   to one version or to all those of a family, and set one version beside another over the same
   period. The ids stored for each task do not change.
 
-  @id:grouped-by-exact-version @unit
+  @id:grouped-by-exact-version
   Scenario: Tasks launched with the same name are split by the version that did the work
     Given a task launched with "opus" at high effort whose sessions wrote 900000 output tokens on "claude-opus-5-6" and 20000 on "claude-haiku-5-5"
     And a task launched with "claude/opus" at high effort whose sessions wrote 500000 output tokens on "claude-opus-5-5"
@@ -17,7 +17,7 @@ Feature: The report compares exact versions of a model
     And in the JSON of "alondra metrics" their "name" is "claude-opus-5-5" and "claude-opus-5-6"
     And the cost of the row "Opus 5.6 · Alto" includes what "claude-haiku-5-5" spent on its task
 
-  @id:version-not-recorded @unit
+  @id:version-not-recorded
   Scenario Outline: A task with no measured session says its version was not recorded
     Given a task launched with "<launched>" with no measured session and no effort known
     When the report is read
@@ -29,7 +29,7 @@ Feature: The report compares exact versions of a model
       | sonnet            | Sonnet (version not recorded) | Sonnet (versión sin registrar) |
       | codex/gpt-6.1-sol | GPT-6.1 Sol                   | GPT-6.1 Sol                    |
 
-  @id:only-one-model @unit
+  @id:only-one-model
   Scenario Outline: The report keeps to one version or to a whole family
     Given one ended task on "claude-opus-5-5", one on "claude-opus-5-6", one launched with "opus" with no measured session, and one on "claude-sonnet-5-6"
     When "alondra metrics --model <asked>" is run
@@ -41,7 +41,7 @@ Feature: The report compares exact versions of a model
       | "Opus 5.6"      | 1     |
       | opus            | 3     |
 
-  @id:one-version-beside-another @unit
+  @id:one-version-beside-another
   Scenario: One version is set beside another over the same period
     Given in the last 30 days the tasks on "claude-opus-5-6" cost 2 dollars each on average and those on "claude-opus-5-5" cost 4 dollars
     When "alondra metrics --period 30d --model claude-opus-5-6 --compare model:claude-opus-5-5" is run in Spanish
@@ -50,13 +50,13 @@ Feature: The report compares exact versions of a model
     And the tokens per merged task, the time per task and the share done with no rework are set beside those of "Opus 5.5" the same way
     And both sides cover the same 30 days
 
-  @id:either-side-of-a-date @unit
+  @id:either-side-of-a-date
   Scenario: A family is compared on either side of a date
     Given 3 tasks on "claude-opus-5-5" ended in the 2 days before 2026-12-21 and 2 tasks on "claude-opus-5-6" ended in the 2 days from it
     When "alondra metrics --model opus --compare date:2026-12-21" is run at the end of 2026-12-22
     Then the report counts 2 tasks, beside 3 before
 
-  @id:version-outlives-the-task-row @unit
+  @id:version-outlives-the-task-row
   Scenario: The version is kept when old tasks are added up by week
     Given a task on "claude-opus-5-6" launched with "opus" that ended 91 days ago
     And a week saved by an earlier release under the model "opus"

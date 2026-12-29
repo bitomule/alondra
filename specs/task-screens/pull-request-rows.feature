@@ -1,12 +1,12 @@
 @spec:task-screens.pull-request-rows
-@decision:task-screens-name-things-by-title
+@decision:task-screens-name-things-by-title @bazel
 Feature: A pull request in the detail shows its title and its state
   Each pull request of a task in the detail is one row with its number and title, and a badge with
   the same state its own view shows. Its branches are not on the row. The section "Pull requests"
   lists only the pull requests of the task itself. The pull requests of the tasks it is stacked with,
   in merge order, go in a separate collapsed section that names the task that owns each one.
 
-  @id:title-and-state @unit
+  @id:title-and-state
   Scenario Outline: The row shows the title and the state of the pull request
     Given a task with the pull request #693 titled "Fix the crash on launch" that is <state>
     When its detail is shown in Spanish
@@ -20,14 +20,14 @@ Feature: A pull request in the detail shows its title and its state
       | closed  | Cerrado   |
       | a draft | Borrador  |
 
-  @id:title-not-read-yet @unit
+  @id:title-not-read-yet
   Scenario: A pull request whose title Alondra has not read yet
     Given a task with the pull request #693, merged, whose details were not read from its host yet
     When its detail is shown in Spanish
     Then its row reads "PR #693"
     And the row has the badge "Mergeado"
 
-  @id:only-its-own-pull-requests @unit
+  @id:only-its-own-pull-requests
   Scenario: The pull requests section lists only the pull requests of the task
     Given the task "Split the parser" has the pull request #690 titled "Move the lexer"
     And the task "Fix the crash on launch" stacks on it and has the pull request #693
@@ -35,7 +35,7 @@ Feature: A pull request in the detail shows its title and its state
     When the detail of "Fix the crash on launch" is shown in Spanish
     Then its rows in "Solicitudes de cambios" are only "PR #693"
 
-  @id:other-task-in-the-stack @unit
+  @id:other-task-in-the-stack
   Scenario: The pull requests of the stack are in their own collapsed section naming their task
     Given the task "Split the parser" has the pull request #690 titled "Move the lexer"
     And the task "Fix the crash on launch" stacks on it and has the pull request #693
@@ -46,7 +46,7 @@ Feature: A pull request in the detail shows its title and its state
     And the row of #690 has the subtitle "Split the parser"
     And the row of #695 has the subtitle "Add the formatter"
 
-  @id:no-related-section-without-neighbours @unit
+  @id:no-related-section-without-neighbours
   Scenario: A task with no pull requests in its stack has no related section
     Given a task with the pull request #693 that is stacked with no other task
     When its detail is shown in Spanish

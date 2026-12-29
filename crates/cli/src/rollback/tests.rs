@@ -171,8 +171,8 @@ fn error_text(result: Result<()>) -> String {
     format!("{:#}", result.expect_err("the command must fail"))
 }
 
-// spec: rollback/previous-version/previous-version-is-chosen [unit]
-// spec: rollback/previous-version/both-versions-checked [unit]
+// spec: rollback/previous-version/previous-version-is-chosen
+// spec: rollback/previous-version/both-versions-checked
 #[test]
 fn the_highest_cached_version_below_the_installed_one_is_installed() {
     let world = World::installed("0.3.95").cached(&["0.3.93", "0.3.94", "0.3.95", "0.3.96"]);
@@ -188,7 +188,7 @@ fn the_highest_cached_version_below_the_installed_one_is_installed() {
     assert!(!rack(&world.layout.prefix).join(".rollback-0.3.94").exists());
 }
 
-// spec: rollback/previous-version/explicit-version [unit]
+// spec: rollback/previous-version/explicit-version
 #[test]
 fn a_chosen_cached_version_is_installed() {
     let world = World::installed("0.3.95").cached(&["0.3.93", "0.3.94"]);
@@ -197,7 +197,7 @@ fn a_chosen_cached_version_is_installed() {
     assert_eq!(world.links_point_to(), "0.3.93");
 }
 
-// spec: rollback/previous-version/no-older-version [unit]
+// spec: rollback/previous-version/no-older-version
 #[test]
 fn nothing_older_cached_leaves_the_install_alone() {
     let world = World::installed("0.3.93").cached(&["0.3.93"]);
@@ -208,7 +208,7 @@ fn nothing_older_cached_leaves_the_install_alone() {
     assert!(fake.events.borrow().is_empty());
 }
 
-// spec: rollback/previous-version/tampered-archive-refused [unit]
+// spec: rollback/previous-version/tampered-archive-refused
 #[test]
 fn an_archive_that_differs_from_its_manifest_is_refused() {
     let world = World::installed("0.3.95").cached(&["0.3.94"]);
@@ -220,7 +220,7 @@ fn an_archive_that_differs_from_its_manifest_is_refused() {
     assert!(!world.pinned());
 }
 
-// spec: rollback/previous-version/tampered-archive-refused [unit]
+// spec: rollback/previous-version/tampered-archive-refused
 #[test]
 fn an_archive_with_a_path_outside_the_keg_is_refused() {
     let world = World::installed("0.3.95");
@@ -230,7 +230,7 @@ fn an_archive_with_a_path_outside_the_keg_is_refused() {
     assert_eq!(world.links_point_to(), "0.3.95");
 }
 
-// spec: rollback/previous-version/signature-verified [unit]
+// spec: rollback/previous-version/signature-verified
 #[test]
 fn a_binary_that_does_not_verify_is_refused_naming_it() {
     let world = World::installed("0.3.95").cached(&["0.3.94"]);
@@ -243,7 +243,7 @@ fn a_binary_that_does_not_verify_is_refused_naming_it() {
     assert!(!rack(&world.layout.prefix).join(".rollback-0.3.94").exists());
 }
 
-// spec: rollback/previous-version/signature-verified [unit]
+// spec: rollback/previous-version/signature-verified
 #[test]
 fn a_host_of_another_team_is_refused() {
     let world = World::installed("0.3.95").cached(&["0.3.94"]);
@@ -253,7 +253,7 @@ fn a_host_of_another_team_is_refused() {
     assert_eq!(world.links_point_to(), "0.3.95");
 }
 
-// spec: rollback/previous-version/signature-verified [unit]
+// spec: rollback/previous-version/signature-verified
 #[test]
 fn only_a_developer_id_signature_of_the_release_team_is_accepted() {
     let release = "Authority=Developer ID Application: Release Team (658YBSK6MG)\nTeamIdentifier=658YBSK6MG\n";
@@ -264,7 +264,7 @@ fn only_a_developer_id_signature_of_the_release_team_is_accepted() {
     assert!(!system::signed_by_release_team(not_developer_id));
 }
 
-// spec: rollback/previous-version/preflight-refusal-keeps-install [unit]
+// spec: rollback/previous-version/preflight-refusal-keeps-install
 #[test]
 fn a_daemon_that_refuses_this_home_is_not_installed() {
     let world = World::installed("0.3.95").cached(&["0.3.94"]);
@@ -276,8 +276,8 @@ fn a_daemon_that_refuses_this_home_is_not_installed() {
     assert!(!world.pinned());
 }
 
-// spec: rollback/previous-version/service-restarted-under-launchd [unit]
-// spec: rollback/previous-version/no-daemon-no-network [unit]
+// spec: rollback/previous-version/service-restarted-under-launchd
+// spec: rollback/previous-version/no-daemon-no-network
 #[test]
 fn the_service_is_repaired_once_by_the_restored_client_and_nothing_else_starts_it() {
     let world = World::installed("0.3.95").cached(&["0.3.94"]);
@@ -287,7 +287,7 @@ fn the_service_is_repaired_once_by_the_restored_client_and_nothing_else_starts_i
     assert_eq!(world.links_point_to(), "0.3.94");
 }
 
-// spec: rollback/previous-version/failed-service-restores [unit]
+// spec: rollback/previous-version/failed-service-restores
 #[test]
 fn a_service_that_never_reports_the_version_restores_the_install() {
     let world = World::installed("0.3.95").cached(&["0.3.94"]);
@@ -301,8 +301,8 @@ fn a_service_that_never_reports_the_version_restores_the_install() {
     assert_eq!(fake.happened("repair 0.3.95"), 1);
 }
 
-// spec: rollback/previous-version/updates-held [unit]
-// spec: rollback/previous-version/updates-held-2 [unit]
+// spec: rollback/previous-version/updates-held
+// spec: rollback/previous-version/updates-held-2
 #[test]
 fn updates_stay_held_until_released() {
     let world = World::installed("0.3.95").cached(&["0.3.94"]);

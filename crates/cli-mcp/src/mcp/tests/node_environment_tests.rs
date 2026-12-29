@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: node-environment/codex-permissions/the-tools-that-hand-a-command-to-alondra-say-it-runs-without-the-node-s-limits [unit]
+// spec: node-environment/codex-permissions/the-tools-that-hand-a-command-to-alondra-say-it-runs-without-the-node-s-limits
 #[test]
 fn the_tools_that_hand_alondra_a_command_say_it_runs_outside_the_sandbox() {
     let node = tools(Role::Node, "Ana");

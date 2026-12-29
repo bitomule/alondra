@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: approved-specs/approved-reference-sections/other-lines-from-main [unit]
+// spec: approved-specs/approved-reference-sections/other-lines-from-main
 #[test]
 fn the_base_branch_adding_an_input_does_not_refuse_the_boundary_with_the_approved_owned_file() {
     let before = billing_boundary(&["crates/billing/src/invoices.rs"], &["docs/invoices.md"]);
@@ -12,7 +12,7 @@ fn the_base_branch_adding_an_input_does_not_refuse_the_boundary_with_the_approve
     assert!(s.tasks.get(&TaskId::from("t")).unwrap().specs.requested().is_none(), "no change of specs is asked");
 }
 
-// spec: approved-specs/approved-reference-sections/bringing-main-in-twice [unit]
+// spec: approved-specs/approved-reference-sections/bringing-main-in-twice
 #[test]
 fn bringing_the_base_branch_in_twice_asks_for_no_new_approval() {
     let before = billing_boundary(&["crates/billing/src/invoices.rs"], &["docs/invoices.md"]);
@@ -27,7 +27,7 @@ fn bringing_the_base_branch_in_twice_asks_for_no_new_approval() {
     assert!(s.tasks.get(&TaskId::from("t")).unwrap().specs.requested().is_none(), "no change of specs is asked");
 }
 
-// spec: approved-specs/approved-reference-sections/approved-change-already-on-main [unit]
+// spec: approved-specs/approved-reference-sections/approved-change-already-on-main
 #[test]
 fn the_base_branch_already_holding_the_approved_boundary_does_not_refuse_the_delivery() {
     let before = billing_boundary(&["crates/billing/src/invoices.rs"], &["docs/invoices.md"]);
@@ -36,7 +36,7 @@ fn the_base_branch_already_holding_the_approved_boundary_does_not_refuse_the_del
     assert_eq!(delivered_file(&s, BILLING_BOUNDARY, Some(&approved), Some(&approved)), None);
 }
 
-// spec: approved-specs/approved-reference-sections/same-lines-changed-on-main [unit]
+// spec: approved-specs/approved-reference-sections/same-lines-changed-on-main
 #[test]
 fn the_base_branch_changing_the_approved_boundary_line_is_refused_naming_it() {
     let before = billing_boundary(&[REFUNDS_FILE], &["docs/invoices.md"]);
@@ -47,7 +47,7 @@ fn the_base_branch_changing_the_approved_boundary_line_is_refused_naming_it() {
         &["crates/billing/src/refund.rs", "crates/billing/src/refunds/mod.rs", BASE_CHANGED, "a change of specs approves them again"]);
 }
 
-// spec: approved-specs/approved-reference-sections/unapproved-change-by-the-task [unit]
+// spec: approved-specs/approved-reference-sections/unapproved-change-by-the-task
 #[test]
 fn a_line_the_task_added_to_an_approved_boundary_without_approval_is_named() {
     let before = billing_boundary(&["crates/billing/src/invoices.rs"], &["docs/invoices.md"]);
@@ -57,7 +57,7 @@ fn a_line_the_task_added_to_an_approved_boundary_without_approval_is_named() {
     refused_naming(BILLING_BOUNDARY, delivered_file(&s, BILLING_BOUNDARY, Some(&head), Some(&before)), &["crates/billing/src/credits.rs"]);
 }
 
-// spec: approved-specs/approved-reference-sections/removed-file-changed-on-main [unit]
+// spec: approved-specs/approved-reference-sections/removed-file-changed-on-main
 #[test]
 fn the_base_branch_changing_a_file_the_task_removes_is_refused_naming_it() {
     let credits = feature("billing.credits", "Credits", 1);
@@ -67,14 +67,14 @@ fn the_base_branch_changing_a_file_the_task_removes_is_refused_naming_it() {
     assert_eq!(delivered_file(&s, CREDITS_FEATURE, None, Some(&credits)), None);
 }
 
-// spec: approved-specs/approved-reference-sections/removed-file-already-gone-on-main [unit]
+// spec: approved-specs/approved-reference-sections/removed-file-already-gone-on-main
 #[test]
 fn the_base_branch_already_without_the_file_the_task_removes_does_not_refuse_the_delivery() {
     let s = file_approved(CREDITS_FEATURE, None, Some(&feature("billing.credits", "Credits", 1)));
     assert_eq!(delivered_file(&s, CREDITS_FEATURE, None, None), None);
 }
 
-// spec: approved-specs/approved-reference-sections/other-section-from-main [unit]
+// spec: approved-specs/approved-reference-sections/other-section-from-main
 #[test]
 fn the_base_branch_changing_another_section_and_the_title_does_not_refuse_the_approved_page() {
     let s = page_approved(&page("Billing", NEW_OVERVIEW), &page("Billing", BEFORE));
@@ -83,7 +83,7 @@ fn the_base_branch_changing_another_section_and_the_title_does_not_refuse_the_ap
     assert_eq!(delivered_tree(&s, repository(&head), repository(&base)), None);
 }
 
-// spec: approved-specs/approved-reference-sections/other-section-from-main [unit]
+// spec: approved-specs/approved-reference-sections/other-section-from-main
 #[test]
 fn a_task_stacked_on_the_one_that_approved_a_section_is_compared_by_its_lines_too() {
     let mut s = page_approved(&page("Billing", NEW_OVERVIEW), &page("Billing", BEFORE));
@@ -95,7 +95,7 @@ fn a_task_stacked_on_the_one_that_approved_a_section_is_compared_by_its_lines_to
     assert_eq!(s.specs_delivery_refusal(&the(&s, "upper"), [Ok(tree)], &|_, _| true), None);
 }
 
-// spec: approved-specs/approved-reference-sections/approved-section-not-as-approved [unit]
+// spec: approved-specs/approved-reference-sections/approved-section-not-as-approved
 #[test]
 fn a_section_the_task_changed_that_is_not_as_approved_is_named_with_its_page_and_line() {
     let before = page("Billing", BEFORE);
@@ -104,7 +104,7 @@ fn a_section_the_task_changed_that_is_not_as_approved_is_named_with_its_page_and
     refused_naming(PAGE, delivered_tree(&s, repository(&head), repository(&before)), &["One more line."]);
 }
 
-// spec: approved-specs/approved-reference-sections/unapproved-change-elsewhere-on-the-page [unit]
+// spec: approved-specs/approved-reference-sections/unapproved-change-elsewhere-on-the-page
 #[test]
 fn a_section_the_task_changed_without_proposing_it_is_named_with_its_page_and_line() {
     let before = page("Billing", BEFORE);
@@ -113,7 +113,7 @@ fn a_section_the_task_changed_without_proposing_it_is_named_with_its_page_and_li
     refused_naming(PAGE, delivered_tree(&s, repository(&head), repository(&before)), &["Sneaked in."]);
 }
 
-// spec: approved-specs/approved-reference-sections/removed-and-added-sections [unit]
+// spec: approved-specs/approved-reference-sections/removed-and-added-sections
 #[test]
 fn sections_the_task_removed_or_added_are_held_as_approved_whatever_the_base_branch_changed_elsewhere() {
     let approved = page("Billing", &[("billing.refunds-overview", "Old."), ("billing.invoices", "Invoices."), ("billing.disputes", "Disputes.")]);
@@ -127,7 +127,7 @@ fn sections_the_task_removed_or_added_are_held_as_approved_whatever_the_base_bra
     refused_naming(PAGE, delivery(&[overview, invoices, credits]), &["Disputes."]);
 }
 
-// spec: approved-specs/approved-reference-sections/same-section-already-as-approved-on-main [unit]
+// spec: approved-specs/approved-reference-sections/same-section-already-as-approved-on-main
 #[test]
 fn the_base_branch_already_holding_the_approved_section_does_not_refuse_the_delivery() {
     let approved = page("Billing", NEW_OVERVIEW);
@@ -136,7 +136,7 @@ fn the_base_branch_already_holding_the_approved_section_does_not_refuse_the_deli
     refused_naming(PAGE, delivered_tree(&s, repository(&page("Billing", BEFORE)), repository(&approved)), &["Old."]);
 }
 
-// spec: approved-specs/approved-reference-sections/removed-section-already-gone-on-main [unit]
+// spec: approved-specs/approved-reference-sections/removed-section-already-gone-on-main
 #[test]
 fn the_base_branch_no_longer_holding_a_section_the_task_removed_does_not_refuse_the_delivery() {
     let without_credits = page("Billing", &BEFORE[..2]);
@@ -145,7 +145,7 @@ fn the_base_branch_no_longer_holding_a_section_the_task_removed_does_not_refuse_
     refused_naming(PAGE, delivered_tree(&s, repository(&page("Billing", BEFORE)), repository(&without_credits)), &["Credits."]);
 }
 
-// spec: approved-specs/approved-reference-sections/same-section-changed-on-main [unit]
+// spec: approved-specs/approved-reference-sections/same-section-changed-on-main
 #[test]
 fn the_base_branch_changing_the_approved_section_is_refused_asking_for_an_amendment() {
     let approved = page("Billing", NEW_OVERVIEW);
@@ -155,7 +155,7 @@ fn the_base_branch_changing_the_approved_section_is_refused_asking_for_an_amendm
         &["New.", "Changed on main.", BASE_CHANGED, "a change of specs approves them again"]);
 }
 
-// spec: approved-specs/approved-reference-sections/same-lines-changed-on-main [unit]
+// spec: approved-specs/approved-reference-sections/same-lines-changed-on-main
 #[test]
 fn a_change_of_specs_approves_again_the_lines_the_base_branch_changed() {
     let mut s = page_approved(&page("Billing", NEW_OVERVIEW), &page("Billing", BEFORE));
@@ -168,7 +168,7 @@ fn a_change_of_specs_approves_again_the_lines_the_base_branch_changed() {
     assert_eq!(delivered_tree(&s, repository(&head), repository(&later)), None, "what the base branch holds now is not the task's");
 }
 
-// spec: approved-specs/approved-reference-sections/unapproved-change-elsewhere-on-the-page [unit]
+// spec: approved-specs/approved-reference-sections/unapproved-change-elsewhere-on-the-page
 #[test]
 fn a_change_of_specs_keeps_what_earlier_approvals_changed() {
     let first = page("Billing", &[("billing.refunds-overview", "New."), ("billing.invoices", "Invoices."), ("billing.disputes", "Disputes.")]);

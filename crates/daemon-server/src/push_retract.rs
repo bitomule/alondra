@@ -1,3 +1,4 @@
+// implements: phone-push
 //! Takes cards off the phone once they stop waiting for the user, wherever they were answered,
 //! withdrawn or closed. Only a background push can do it without showing something new: an alert
 //! push always shows a banner unless Apple grants the notification filtering entitlement.
@@ -144,7 +145,6 @@ fn payload(index: &ReadIndex, left: &BTreeSet<String>) -> Value {
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod tests {
     use super::*;
 

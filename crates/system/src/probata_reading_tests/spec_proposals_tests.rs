@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: spec-proposals/probata-proposals/a-proposal-probata-reads [unit]
+// spec: spec-proposals/probata-proposals/a-proposal-probata-reads
 #[test]
 fn a_diagram_no_rule_lists_is_part_of_a_proposal() {
     let project = Project::new();
@@ -11,7 +11,7 @@ fn a_diagram_no_rule_lists_is_part_of_a_proposal() {
     assert_eq!(proposal(&project.root, &changes).unwrap(), []);
 }
 
-// spec: spec-proposals/probata-proposals/a-decision-is-an-adr [unit]
+// spec: spec-proposals/probata-proposals/a-decision-is-an-adr
 #[test]
 fn the_record_of_a_decision_is_one_probata_reads() {
     let project = Project::new();

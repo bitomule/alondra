@@ -1,10 +1,9 @@
 @spec:card-reading.whole-lists
-@decision:a-plan-card-tells-one-story
+@decision:a-plan-card-tells-one-story @bazel
 Feature: A card names everything it speaks of
   A card never shows a few names and then how many more there are: whoever decides on it reads all
   of them, as a compact list. Its face may leave the list for the opened card.
 
-  @unit
   Scenario Outline: The opened card lists every name
     Given <card>
     When its opened card is built in English and in Spanish

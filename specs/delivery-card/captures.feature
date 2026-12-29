@@ -7,20 +7,20 @@ Feature: The captures of a delivery show from Alondra's own copy
   the branch is deleted and after a restart. A delivery recorded before this change shows
   what it recorded.
 
-  @id:shows-without-provider @unit
+  @id:shows-without-provider @bazel
   Scenario: Captures show while the provider cannot be reached
     Given an accepted final delivery with 39 captures
     And the daemon restarted and the provider does not answer
     When its card is drawn
     Then it shows the 39 images in the order the delivery recorded them, each with its file name
 
-  @id:older-delivery-unchanged @unit
+  @id:older-delivery-unchanged @bazel
   Scenario: A delivery recorded before captures were attached
     Given a final delivery recorded with no attachments
     When its card is drawn
     Then it shows no capture and no line about captures
 
-  @id:captures-in-every-client @look
+  @id:captures-in-every-client @capture
   Scenario: The captures read well in the TUI, the iPhone and the Mac
     Evidence: docs/captures/delivery-captures/*.png
     Criteria: each capture shows as an image with its file name

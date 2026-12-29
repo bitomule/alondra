@@ -3,7 +3,7 @@ import test from 'node:test';
 import { once } from 'node:events';
 import { fixture, method } from './codex-session-fixture.mjs';
 
-// spec: lost-signal/lost-signal/hosts-name-decisions-by-epoch [unit]
+// spec: lost-signal/lost-signal/hosts-name-decisions-by-epoch
 test('same native request is shown once and only exact epoch/item/request can answer it', async (t) => {
   const f = fixture(t, { env: { ALONDRA_FAKE_MODE: 'question' } });
   f.session.offer('00000000-0000-4000-8000-000000000003', 'Ask');

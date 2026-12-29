@@ -317,7 +317,7 @@ fn ledger_remote(root: &Path, limit: Duration) -> Result<Option<String>, String>
 pub(crate) fn problems(root: &Path, workspace: &Workspace, proposed: bool) -> Vec<ProbataProblem> {
     let unread = unread_files(workspace).filter(|_| proposed);
     workspace.errors().chain(unread)
-        .map(|found| ProbataProblem { path: relative(root, &found.file), line: found.pos.line as usize, message: found.message.clone() })
+        .map(|found| ProbataProblem { path: relative(root, &found.file), line: found.pos.line as usize, code: found.code.to_owned(), message: found.message.clone() })
         .collect()
 }
 
@@ -514,7 +514,7 @@ pub(crate) fn map(root: &Path, ask: &ProbataMapAsk) -> Result<ProbataMapRead, St
     let files = changed_files(root, ask, &specs)?;
     let touched = touched_components(&views, &files, &specs);
     let of_touched = |value: &Value| value["component"].as_str().is_some_and(|component| touched.contains(component));
-    let rest = untouched_components(&views, &touched);
+    let rest = untouched_components(root, &views, &touched);
     let links = linked_components(&views, &touched);
     if let Some(found) = views["views"].as_array_mut() {
         found.retain(|view| MAPPED_VIEWS.iter().any(|kind| view["view"] == *kind) && of_touched(view));
@@ -593,7 +593,7 @@ fn changed_files(root: &Path, ask: &ProbataMapAsk, specs: &str) -> Result<Vec<Pr
 }
 
 /// The components the change does not touch, each with its specs and how many scenarios they have.
-fn untouched_components(views: &Value, touched: &BTreeSet<String>) -> Vec<RestComponent> {
+fn untouched_components(root: &Path, views: &Value, touched: &BTreeSet<String>) -> Vec<RestComponent> {
     let listed = |key: &str| views[key].as_array().into_iter().flatten();
     let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
     let mut rest: Vec<RestComponent> = listed("components").filter_map(|component| component["id"].as_str())
@@ -602,7 +602,7 @@ fn untouched_components(views: &Value, touched: &BTreeSet<String>) -> Vec<RestCo
             let specs = listed("views").filter(|view| view["view"] == "rule" && view["component"] == id && view["parent"].is_null())
                 .map(|spec| KeptSpec {
                     id: text(&spec["ref"]),
-                    path: String::new(),
+                    path: relative(root, spec["source"]["file"].as_str().unwrap_or_default()),
                     title: text(&spec["title"]),
                     scenarios: listed("views").filter(|view| view["view"] == "rule" && view["parent"] == spec["ref"]).count(),
                 })

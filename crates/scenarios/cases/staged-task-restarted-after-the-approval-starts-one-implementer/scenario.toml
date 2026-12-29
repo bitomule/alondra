@@ -1,3 +1,4 @@
+# implements: task-flow
 # implements: spec-summaries
 name = "a daemon that restarts between the approval of a staged task's plan and the end of the author's turn still starts exactly one implementer, in a new session, once the author rests"
 max_virtual = "2h"
@@ -30,7 +31,7 @@ max = "5m"
 
 [[step]]
 do = "press"
-presentation = "decision-t1-1-6"
+presentation = "decision-t1-1-10"
 action = "accept"
 screen = "home"
 

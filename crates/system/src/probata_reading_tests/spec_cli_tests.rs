@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: spec-cli/changed-files/same-answer-as-the-delivery [unit]
+// spec: spec-cli/changed-files/same-answer-as-the-delivery
 #[test]
 fn the_command_ci_runs_and_the_delivery_name_the_same_files() {
     let mut project = Project::new();

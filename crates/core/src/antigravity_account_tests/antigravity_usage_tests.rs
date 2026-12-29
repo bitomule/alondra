@@ -1,7 +1,7 @@
 use super::*;
 
-// spec: antigravity-usage/usage/one-window-per-pool [unit]
-// spec: antigravity-usage/usage/account-stops-when-every-pool-ran-out [unit]
+// spec: antigravity-usage/usage/one-window-per-pool
+// spec: antigravity-usage/usage/account-stops-when-every-pool-ran-out
 #[test]
 fn usage_has_one_window_per_pool_and_the_account_stops_once_every_pool_ran_out() {
     use crate::usage::record;
@@ -30,7 +30,7 @@ fn usage_has_one_window_per_pool_and_the_account_stops_once_every_pool_ran_out()
     assert_eq!(crate::usage::margin_returns_at(Provider::Antigravity, std::slice::from_ref(&status), std::slice::from_ref(&some), 1), None);
 }
 
-// spec: antigravity-usage/usage/utc-times [unit]
+// spec: antigravity-usage/usage/utc-times
 #[test]
 fn utc_times_read_as_milliseconds() {
     assert_eq!(parse_utc("1970-01-01T00:00:00Z"), Some(0));
@@ -40,7 +40,7 @@ fn utc_times_read_as_milliseconds() {
     assert_eq!(parse_utc("2026-11-22 10:00:00"), None);
 }
 
-// spec: antigravity-usage/usage/utc-times [unit]
+// spec: antigravity-usage/usage/utc-times
 #[test]
 fn utc_times_out_of_range_or_signed_are_refused() {
     assert_eq!(parse_utc("2026-11-22T-1:00:00Z"), None);
@@ -48,7 +48,7 @@ fn utc_times_out_of_range_or_signed_are_refused() {
     assert_eq!(parse_utc("1969-12-31T23:59:59Z"), None);
 }
 
-// spec: antigravity-usage/usage/colliding-pool-names [unit]
+// spec: antigravity-usage/usage/colliding-pool-names
 #[test]
 fn pools_whose_names_collide_keep_a_window_each() {
     let reading = parse_usage(&json!({"groups": [{"name": "All Models", "buckets": [
@@ -58,7 +58,7 @@ fn pools_whose_names_collide_keep_a_window_each() {
     assert_eq!(reading.windows.iter().filter(|window| window.exhausted).count(), 1, "only the pool with nothing left ran out: {:?}", reading.windows);
 }
 
-// spec: antigravity-usage/usage/reset-passed-has-room [unit]
+// spec: antigravity-usage/usage/reset-passed-has-room
 #[test]
 fn a_pool_whose_reset_passed_has_room_again() {
     let reading = parse_usage(&json!({"groups": [{"name": "All Models", "buckets": [

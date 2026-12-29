@@ -5,7 +5,7 @@ Feature: The iPhone and the Mac draw what a diagram adds, changes and removes
   the class "added", "changed" or "removed", and an arrow by the symbol at the start of its label.
   Each mark is a symbol in the text, and colour only reinforces it.
 
-  @id:boxes @unit
+  @id:boxes @bazel
   Scenario Outline: A box with a mark class is marked
     Given a <kind> that declares the classDef "<class>" and gives that class to the box "Refunds" with <how>
     When it is drawn
@@ -20,7 +20,7 @@ Feature: The iPhone and the Mac draw what a diagram adds, changes and removes
       | class diagram | ":::changed" on the class | changed | ~ Refunds |
       | class diagram | a "cssClass" statement    | removed | − Refunds |
 
-  @id:symbol-once @unit
+  @id:symbol-once @bazel
   Scenario Outline: The symbol is shown once
     Given a box of the class "<class>" whose label is "<label>"
     When it is drawn
@@ -34,7 +34,7 @@ Feature: The iPhone and the Mac draw what a diagram adds, changes and removes
       | removed | - Refunds | − Refunds |
       | removed | − Refunds | − Refunds |
 
-  @id:arrows @unit
+  @id:arrows @bazel
   Scenario Outline: An arrow is marked by the symbol at the start of its label
     Given a <kind> that declares the classDef "added" and has an arrow labelled "<label>"
     When it is drawn
@@ -47,13 +47,13 @@ Feature: The iPhone and the Mac draw what a diagram adds, changes and removes
       | state diagram | − stop  | removed | − stop  |
       | class diagram | - uses  | removed | − uses  |
 
-  @id:own-colours @unit
+  @id:own-colours @bazel
   Scenario: The colours written in the diagram are not used
     Given a flowchart whose "classDef added" says "fill:#ff00ff" and whose "linkStyle 0" says "stroke:#00ffff"
     When it is drawn
     Then the marked box takes the app's colour for "added" and no part of the drawing is "#ff00ff" or "#00ffff"
 
-  @id:unmarked-as-before @unit
+  @id:unmarked-as-before @bazel
   Scenario Outline: A diagram without marks is drawn as before
     Given a diagram with <content>
     When it is drawn and read aloud
@@ -65,7 +65,7 @@ Feature: The iPhone and the Mac draw what a diagram adds, changes and removes
       | the classDef "warning" on a node                                             |
       | a class diagram with the members "+id" and "-total" and no classDef          |
 
-  @id:spoken @unit
+  @id:spoken @bazel
   Scenario Outline: VoiceOver says the mark as a word
     Given a flowchart with <content>
     When it is read aloud in <language>
@@ -79,14 +79,14 @@ Feature: The iPhone and the Mac draw what a diagram adds, changes and removes
       | an arrow from "Orders" to "Log" labelled "− writes"            | Spanish  | Orders → Log, writes, quitado      |
       | the removed box "Old log" that no arrow touches                | English  | Old log, removed                   |
 
-  @id:spoken-sequence @unit
+  @id:spoken-sequence @bazel
   Scenario: A message of a sequence says its mark
     Given a sequence diagram with the message "+ Ask for a refund" from "App" to "Server"
     When it is drawn and read aloud in Spanish
     Then it is drawn with the text "+ Ask for a refund" and no mark colour
     And the spoken text holds "App → Server, Ask for a refund, nuevo"
 
-  @id:captures @look
+  @id:captures @capture
   Scenario: The marked example reads well on the iPhone, the Mac and the terminal
     Evidence: docs/captures/diagram-marks/*.png
     Criteria: the same example diagram is shown on the iPhone, the Mac and the terminal

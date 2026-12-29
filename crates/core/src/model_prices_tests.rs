@@ -19,7 +19,7 @@ fn entry(maker: &str, fields: &str) -> String {
 
 const GOOD: &str = "\"input_cost_per_token\":2e-6,\"output_cost_per_token\":1e-5";
 
-// spec: model-catalog/prices/first-that-exists [unit]
+// spec: model-catalog/prices/first-that-exists
 #[test]
 fn the_first_price_that_exists_is_used() {
     let none = parse(b"format = 1\nrevision = 1\n[[model]]\nid = \"codex/gpt-9-other\"\n").unwrap();
@@ -38,7 +38,7 @@ fn the_first_price_that_exists_is_used() {
     assert_eq!(from, PriceSource::Shipped);
 }
 
-// spec: model-catalog/prices/exact-version-only [unit]
+// spec: model-catalog/prices/exact-version-only
 #[test]
 fn a_price_is_never_taken_from_another_version() {
     let book = PriceBook { user: Default::default(), listed: list(&[("gpt-6.1-sol", Maker::Openai, 2.0), ("claude-opus-5-6", Maker::Anthropic, 4.0)]) };
@@ -49,7 +49,7 @@ fn a_price_is_never_taken_from_another_version() {
     assert_eq!(priced(Provider::Claude, "claude-opus-5-7"), None);
 }
 
-// spec: model-catalog/prices/only-the-three-providers [unit]
+// spec: model-catalog/prices/only-the-three-providers
 #[test]
 fn only_the_models_of_the_three_providers_are_kept() {
     let published = format!(
@@ -61,7 +61,7 @@ fn only_the_models_of_the_three_providers_are_kept() {
     assert_eq!(PriceList::from_saved(&serde_json::to_vec(&kept).unwrap()), Some(kept));
 }
 
-// spec: model-catalog/prices/claude-through-antigravity [unit]
+// spec: model-catalog/prices/claude-through-antigravity
 #[test]
 fn a_model_antigravity_offers_takes_the_public_price_of_its_maker() {
     let book = PriceBook { user: Default::default(), listed: list(&[("claude-opus-5-6", Maker::Anthropic, 4.0), ("gemini-4-argon", Maker::Gemini, 7.0)]) };
@@ -70,7 +70,7 @@ fn a_model_antigravity_offers_takes_the_public_price_of_its_maker() {
     assert_eq!(priced("gemini-4-argon"), Some((7.0, PriceSource::Litellm)));
 }
 
-// spec: model-catalog/prices/bad-entry-is-skipped [unit]
+// spec: model-catalog/prices/bad-entry-is-skipped
 #[test]
 fn a_price_that_makes_no_sense_is_skipped_and_the_rest_used() {
     for fault in [
@@ -87,7 +87,7 @@ fn a_price_that_makes_no_sense_is_skipped_and_the_rest_used() {
     }
 }
 
-// spec: model-catalog/prices/no-cache-price [unit]
+// spec: model-catalog/prices/no-cache-price
 #[test]
 fn cache_tokens_with_no_price_of_their_own_cost_as_input() {
     let tokens = Tokens { input: 0, output: 0, cache_read: 1_000_000, cache_write: 1_000_000 };

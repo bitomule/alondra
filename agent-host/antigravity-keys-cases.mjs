@@ -5,13 +5,13 @@ import test from 'node:test';
 import { CREDENTIAL_ENVIRONMENT, readKeyFile } from './antigravity-session.js';
 import { ROOT, input, KEY, notOffered, fixture, keyFolder, SHARED_RULES, LOGGED, endedAt } from './antigravity-session-fixture.mjs';
 
-// spec: antigravity-keys/key-file/same-credential-variables [unit]
+// spec: antigravity-keys/key-file/same-credential-variables
 test('the host strips the variables the daemon strips', () => {
   assert.deepEqual([...SHARED_RULES.credential_variables].sort(), ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_APPLICATION_CREDENTIALS', 'GOOGLE_CLOUD_PROJECT', 'GOOGLE_CLOUD_LOCATION', 'GOOGLE_CLOUD_QUOTA_PROJECT', 'GOOGLE_GENAI_USE_VERTEXAI', 'AGY_ACP_FORCE_FILE_STORAGE', 'AGY_ADC_AUTH', 'GOOGLE_GEMINI_BASE_URL', 'GEMINI_HOME', 'SSH_CONNECTION'].sort(), 'the twelve credential variables the scenario names');
   assert.deepEqual([...CREDENTIAL_ENVIRONMENT].sort(), [...SHARED_RULES.credential_variables].sort());
 });
 
-// spec: antigravity-keys/key-file/one-rule-for-daemon-and-host [unit]
+// spec: antigravity-keys/key-file/one-rule-for-daemon-and-host
 test('a key file reads as the daemon reads it', (t) => {
   const folder = mkdtempSync(join(ROOT, 'agy-key-rule-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
@@ -36,7 +36,7 @@ const GOOGLE_ERRORS = [
   { code: 503, status: 'UNAVAILABLE', refusesKey: false },
 ];
 
-// spec: antigravity-keys/signed-out/errors-that-refuse-a-key [unit]
+// spec: antigravity-keys/signed-out/errors-that-refuse-a-key
 test('a turn without usage says the key was refused only for the errors of Google that refuse a key', { timeout: 30000 }, async (t) => {
   // assumption: agy logs a session's steps in the table `steps` of `conversations/<session>.db`, with status 3, the prompt's input as `step_type` 14 and Google's errors as `step_type` 17 whose payload holds the error's text, `*` and its `google.rpc.ErrorInfo` as JSON.
   // assumption: agy says what Google refuses as the turn's text and logs it, as a used-up quota, with the HTTP code and status of Google's error and the `google.rpc.ErrorInfo` with its reason, when it has one.
@@ -52,7 +52,7 @@ test('a turn without usage says the key was refused only for the errors of Googl
   }
 });
 
-// spec: antigravity-keys/signed-out/only-a-key-account-is-refused-by-its-key [unit]
+// spec: antigravity-keys/signed-out/only-a-key-account-is-refused-by-its-key
 test('the same error on an account that signs in with Google never names a refused key', { timeout: 30000 }, async (t) => {
   // assumption: agy logs a session's steps in the table `steps` of `conversations/<session>.db`, with status 3, the prompt's input as `step_type` 14 and Google's errors as `step_type` 17 whose payload holds the error's text, `*` and its `google.rpc.ErrorInfo` as JSON.
   // assumption: agy says what Google refuses as the turn's text and logs it, as a used-up quota, with the HTTP code and status of Google's error and the `google.rpc.ErrorInfo` with its reason, when it has one.

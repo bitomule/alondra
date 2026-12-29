@@ -552,7 +552,7 @@ mod tests {
         facts
     }
 
-    // spec: antigravity-turns/turns/session-updates-open-no-turn [unit]
+    // spec: antigravity-turns/turns/session-updates-open-no-turn
     #[test]
     fn each_session_update_kind_of_a_turn() {
         let mut state = session();
@@ -572,7 +572,7 @@ mod tests {
         assert_eq!(step(&mut state, "session/update", update(json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Again"}}))), ["TurnStarted", "ModelAnswered"], "the next turn answers again");
     }
 
-    // spec: antigravity-turns/turns/stop-reasons [unit]
+    // spec: antigravity-turns/turns/stop-reasons
     #[test]
     fn each_stop_reason_ends_its_turn() {
         for (reason, outcome) in [
@@ -590,10 +590,10 @@ mod tests {
         }
     }
 
-    // spec: antigravity-usage/quota/used-up-quota-ends-the-turn-rate-limited [unit]
-    // spec: antigravity-usage/quota/turn-without-usage-and-no-quota-error-tries-again [unit]
-    // spec: antigravity-usage/quota/turn-with-usage-is-completed [unit]
-    // spec: antigravity-usage/quota/only-this-turns-steps-are-read [unit]
+    // spec: antigravity-usage/quota/used-up-quota-ends-the-turn-rate-limited
+    // spec: antigravity-usage/quota/turn-without-usage-and-no-quota-error-tries-again
+    // spec: antigravity-usage/quota/turn-with-usage-is-completed
+    // spec: antigravity-usage/quota/only-this-turns-steps-are-read
     #[test]
     fn a_turn_without_usage_of_the_model_ends_as_a_rate_limit() {
         let rate_limit = |resets_at: Option<u64>| TurnOutcome::ApiFailed(ApiFailure { error: "rate_limit".into(), status: Some(429), resets_at, ..Default::default() });
@@ -616,7 +616,7 @@ mod tests {
         }
     }
 
-    // spec: antigravity-turns/turns/prompt-without-stop-reason-fails-its-turn [unit]
+    // spec: antigravity-turns/turns/prompt-without-stop-reason-fails-its-turn
     #[test]
     fn a_prompt_ended_without_a_usable_stop_reason_fails_its_turn() {
         for reason in [None, Some(String::new()), Some("r".repeat(65))] {
@@ -634,7 +634,7 @@ mod tests {
         }
     }
 
-    // spec: antigravity-turns/turns/late-update-after-a-prompt-ended-opens-no-turn [unit]
+    // spec: antigravity-turns/turns/late-update-after-a-prompt-ended-opens-no-turn
     #[test]
     fn a_tool_call_update_after_its_prompt_ended_opens_no_turn() {
         let mut state = session();
@@ -646,7 +646,7 @@ mod tests {
         assert_eq!(step(&mut state, "session/update", update(json!({"sessionUpdate": "user_message_chunk", "content": {"type": "text", "text": "Scheduled check"}}))), ["TurnUnprompted"], "a message of agy's own still opens one");
     }
 
-    // spec: antigravity-turns/turns/error-before-any-update-drops-the-input [unit]
+    // spec: antigravity-turns/turns/error-before-any-update-drops-the-input
     #[test]
     fn a_prompt_answered_with_an_error_before_any_update_drops_its_input() {
         let mut state = session();
@@ -656,7 +656,7 @@ mod tests {
         assert!(state.prompt.is_none());
     }
 
-    // spec: antigravity-turns/turns/errors-by-their-structured-data [unit]
+    // spec: antigravity-turns/turns/errors-by-their-structured-data
     #[test]
     fn errors_with_and_without_structured_data() {
         let outcome = |error: Value| failed_outcome(&error).unwrap();
@@ -683,7 +683,7 @@ mod tests {
         }
     }
 
-    // spec: antigravity-turns/turns/api-failure-before-any-update-is-a-failed-turn [unit]
+    // spec: antigravity-turns/turns/api-failure-before-any-update-is-a-failed-turn
     #[test]
     fn a_model_api_failure_before_any_update_is_a_failed_turn_not_a_dropped_input() {
         for (data, error) in [(json!({"code": 429, "status": "RESOURCE_EXHAUSTED"}), "rate_limit"), (json!({"code": 401}), "authentication_failed"), (json!({"code": 503}), "api_error")] {
@@ -697,7 +697,7 @@ mod tests {
         }
     }
 
-    // spec: antigravity-turns/turns/error-before-any-update-drops-the-input [unit]
+    // spec: antigravity-turns/turns/error-before-any-update-drops-the-input
     #[test]
     fn a_prompt_held_is_consumed_dropped_or_left_uncertain() {
         // Consumed: answered with a stop reason, even with nothing said first.
@@ -718,7 +718,7 @@ mod tests {
         assert!(uncertain.prompt.is_none());
     }
 
-    // spec: antigravity-turns/turns/prompt-of-a-dead-process [unit]
+    // spec: antigravity-turns/turns/prompt-of-a-dead-process
     #[test]
     fn a_prompt_answered_after_the_process_died_is_the_last_host_s() {
         let mut state = session();
@@ -732,7 +732,7 @@ mod tests {
         assert!(matches!(answered, Err(AdapterError::InvalidObservation)), "the answer of another prompt while one is open: {answered:?}");
     }
 
-    // spec: antigravity-turns/turns/turn-agy-opens-by-itself [unit]
+    // spec: antigravity-turns/turns/turn-agy-opens-by-itself
     #[test]
     fn a_turn_agy_opens_by_itself_ends_when_its_model_call_reports_usage() {
         let mut state = session();
@@ -746,7 +746,7 @@ mod tests {
 
     /// No pull request is taken from a command's text or output; a closed one only tells the
     /// task to read its pull requests again.
-    // spec: antigravity-turns/turns/pull-requests-only-from-a-successful-close [unit]
+    // spec: antigravity-turns/turns/pull-requests-only-from-a-successful-close
     #[test]
     fn no_pull_request_is_taken_from_a_commands_text_or_output() {
         let finished = |command: &str, exit: i64, output: &str| {
@@ -772,7 +772,7 @@ mod tests {
         assert!(!finished("gh pr close 6", 1, output).contains(&Observation::PullRequestsChanged), "a failed close changed nothing");
     }
 
-    // spec: antigravity-turns/turns/updates-of-another-session-ignored [unit]
+    // spec: antigravity-turns/turns/updates-of-another-session-ignored
     #[test]
     fn updates_of_another_session_are_not_this_task_s() {
         let mut state = session();
@@ -786,7 +786,7 @@ mod tests {
         assert!(!of_this_session(&state, &chunk(json!("session-1"))), "nothing is routed before a session opens");
     }
 
-    // spec: antigravity-turns/turns/reconciled-work-is-antigravitys [unit]
+    // spec: antigravity-turns/turns/reconciled-work-is-antigravitys
     #[test]
     fn a_reconciled_antigravity_work_is_noticed_as_antigravity_s() {
         let named = |work: &str| alondra_provider_contract::reconciled_continuation(&alondra_foundation::WorkId::new(work).unwrap()).as_str().to_owned();

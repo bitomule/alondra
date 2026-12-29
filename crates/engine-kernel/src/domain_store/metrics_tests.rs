@@ -64,7 +64,7 @@ fn model_rows(report: &alondra_core::metrics::report::MetricsReport) -> Vec<(&st
     rows
 }
 
-// spec: metrics-report/model-versions/grouped-by-exact-version [unit]
+// spec: metrics-report/model-versions/grouped-by-exact-version
 #[test]
 fn tasks_launched_with_the_same_name_count_under_the_version_that_wrote_most_of_their_output() {
     let fixture = Fixture::new();
@@ -76,7 +76,7 @@ fn tasks_launched_with_the_same_name_count_under_the_version_that_wrote_most_of_
     assert_eq!(model_rows(&week), [("claude-opus-5-5", 1, 2_000_000), ("claude-opus-5-6", 1, 3_500_000)]);
 }
 
-// spec: metrics-report/model-versions/version-outlives-the-task-row [unit]
+// spec: metrics-report/model-versions/version-outlives-the-task-row
 #[test]
 fn a_task_added_into_its_week_keeps_its_version_and_an_earlier_week_says_it_was_not_recorded() {
     let fixture = Fixture::new();

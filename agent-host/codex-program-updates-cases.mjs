@@ -5,7 +5,7 @@ import test from 'node:test';
 import { CodexSession } from './codex-session.js';
 import { method } from './codex-session-fixture.mjs';
 
-// spec: program-updates/codex-versions/recorded-with-a-current-codex [unit]
+// spec: program-updates/codex-versions/recorded-with-a-current-codex
 test('the command a current Codex may not run reaches the user as a permission card', () => {
   const recording = readFileSync(resolve('crates/provider-codex/fixtures/native/current/asks-permission.jsonl'), 'utf8');
   const asked = recording.trim().split('\n').filter((line) => !line.startsWith('#')).map((line) => JSON.parse(line)).find((line) => line.request);

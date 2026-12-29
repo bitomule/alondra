@@ -6,6 +6,7 @@
 use super::{
     probata_diagrams::{origin, Diagram, Shape},
     spec_diff,
+    spec_edit,
     spec_map::{self, dependency_edges, dependency_list, flowchart, Dependency},
     spec_requests::Requests,
     spec_sheet::picture,
@@ -13,8 +14,8 @@ use super::{
     Action, Icon, Lang, MapBefore, MapBlock, MapFact, MapKind, MapLane, MapLine, MapMark, MapNode, MapStep,
     SheetChange, SheetLaneKind, SheetLine, SheetPart, SheetPartKind, SpecMap, Tone,
 };
+use alondra_domain_model::{ProbataFile, ProbataImpact, ProbataMap, ReopenedCheck, ReopenedJudgment, SpecContent, Task};
 use alondra_view_model::MAP_BYTES;
-use alondra_domain_model::{ProbataFile, ProbataImpact, ProbataMap, ReopenedCheck, ReopenedJudgment, SpecContent};
 use serde_json::Value;
 use std::collections::{BTreeSet, HashMap};
 
@@ -30,6 +31,14 @@ pub(super) struct Origin<'a> {
     pub summary_actions: Vec<Action>,
     /// The changes the user asks of the agent on the map, while its card waits.
     pub requests: Option<Requests<'a>>,
+    /// The task whose specs the user can edit on the map.
+    pub edit: Option<EditOn<'a>>,
+}
+
+pub(super) struct EditOn<'a> {
+    pub task: &'a Task,
+    /// Whether the map itself says that an edit waits.
+    pub says_it_waits: bool,
 }
 
 /// The map, with what stays the same shortened when the whole of it is too large for a screen.
@@ -43,7 +52,7 @@ pub(super) fn bytes(map: &SpecMap) -> usize {
 }
 
 fn draw(origin: &Origin<'_>, short: bool, lang: Lang) -> SpecMap {
-    let Origin { map, stage, warning, summary: written, summary_actions, requests } = origin;
+    let Origin { map, stage, warning, summary: written, summary_actions, requests, edit } = origin;
     let (map, stage, warning, summary_actions) = (*map, stage.clone(), warning.clone(), summary_actions.clone());
     let builder = Builder::new(map, lang, short);
     let components = builder.components();
@@ -71,8 +80,8 @@ fn draw(origin: &Origin<'_>, short: bool, lang: Lang) -> SpecMap {
     nodes.extend(spec_map::rest_nodes(&map.rest, &listed, lang).into_iter().filter(|node| !short || node.kind != MapKind::Spec));
     let mut summary = builder.counts();
     let mut actions = vec![];
+    let same = builder.nodes_without_their_own_actions();
     if let Some(requests) = &requests {
-        let same = builder.nodes_without_their_own_action();
         requests.decorate(&mut summary, &mut nodes, &mut actions, &same, lang);
     }
     let stage = match &map.commit {
@@ -80,11 +89,18 @@ fn draw(origin: &Origin<'_>, short: bool, lang: Lang) -> SpecMap {
         None => stage,
     };
     let selected = spec_map::open_on(&mut nodes, written.is_some(), |node| map.commit.is_some() && node.state.as_ref().is_some_and(|state| state.icon != Icon::Check));
-    SpecMap { stage, summary, nodes, selected, actions }
+    if let Some(edit) = edit {
+        spec_edit::commands(edit.task, map, &mut nodes, &mut actions, &same, lang);
+    }
+    let mut built = SpecMap { stage, summary, nodes, selected, actions };
+    if let Some(edit) = edit.as_ref().filter(|edit| edit.says_it_waits) {
+        spec_edit::say_on_map(edit.task, &mut built, lang);
+    }
+    built
 }
 
 fn node(id: impl Into<String>, parent: Option<&str>, kind: MapKind, title: impl Into<String>) -> MapNode {
-    MapNode { id: id.into(), parent: parent.map(str::to_owned), kind, title: title.into(), mark: None, note: None, state: None, open: false, blocks: vec![], actions: vec![], diff: None }
+    MapNode { id: id.into(), parent: parent.map(str::to_owned), kind, title: title.into(), mark: None, note: None, state: None, open: false, blocks: vec![], actions: vec![], diff: None, shortened: None }
 }
 
 fn open(node: MapNode) -> MapNode {
@@ -712,8 +728,8 @@ impl<'a> Builder<'a> {
     }
 
     /// The nodes of a shortened map that say nothing new, and the files, whose lines the specs already
-    /// say: the map's own action asks for a change on them.
-    fn nodes_without_their_own_action(&self) -> BTreeSet<String> {
+    /// say: the map's own actions ask for a change on them and edit them.
+    fn nodes_without_their_own_actions(&self) -> BTreeSet<String> {
         if !self.short {
             return BTreeSet::new();
         }

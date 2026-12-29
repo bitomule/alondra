@@ -40,7 +40,7 @@ fn signed_in(s: &mut DomainState) -> Result<CommandOutcome, DomainError> {
     exec(s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card, option_id: SIGNED_IN.into(), inputs: BTreeMap::new() })
 }
 
-// spec: antigravity-keys/signed-out/new-key-lets-the-task-go-on [unit]
+// spec: antigravity-keys/signed-out/new-key-lets-the-task-go-on
 #[test]
 fn a_task_held_for_a_refused_key_goes_on_once_another_key_is_saved() {
     let mut s = refused_key();
@@ -56,7 +56,7 @@ fn a_task_held_for_a_refused_key_goes_on_once_another_key_is_saved() {
     assert_aggregate_rules(&s);
 }
 
-// spec: antigravity-keys/signed-out/a-key-refused-during-a-turn-holds-the-task [unit]
+// spec: antigravity-keys/signed-out/a-key-refused-during-a-turn-holds-the-task
 #[test]
 fn a_key_refused_during_a_turn_signs_its_account_out_and_holds_the_task_on_the_sign_in_card() {
     let s = refused_key();
@@ -67,7 +67,7 @@ fn a_key_refused_during_a_turn_signs_its_account_out_and_holds_the_task_on_the_s
     assert_aggregate_rules(&s);
 }
 
-// spec: antigravity-keys/signed-out/refused-key-outlives-the-check [unit]
+// spec: antigravity-keys/signed-out/refused-key-outlives-the-check
 #[test]
 fn a_check_with_the_same_key_leaves_the_account_signed_out_until_another_key_is_saved() {
     let mut s = refused_key();
@@ -128,7 +128,7 @@ fn two_groups() -> DomainState {
     s
 }
 
-// spec: antigravity-usage/usage/an-answer-frees-only-its-group [unit]
+// spec: antigravity-usage/usage/an-answer-frees-only-its-group
 #[test]
 fn an_answer_on_one_group_leaves_the_tasks_of_the_other_waiting() {
     let mut s = two_groups();
@@ -147,7 +147,7 @@ fn an_answer_on_one_group_leaves_the_tasks_of_the_other_waiting() {
     assert_aggregate_rules(&s);
 }
 
-// spec: antigravity-usage/usage/reading-gives-the-reset [unit]
+// spec: antigravity-usage/usage/reading-gives-the-reset
 #[test]
 fn a_reading_that_shows_the_group_run_out_gives_the_time_the_task_waits_for() {
     let mut s = two_groups();
@@ -193,7 +193,7 @@ fn options(s: &DomainState, card: &InteractionId) -> Vec<String> {
     options.iter().map(|option| option.label.clone()).collect()
 }
 
-// spec: antigravity-nodes/nodes/blocked-tools-hold-the-task-and-the-account [unit]
+// spec: antigravity-nodes/nodes/blocked-tools-hold-the-task-and-the-account
 #[test]
 fn a_turn_that_ends_without_alondras_tools_holds_its_task_and_its_account() {
     let (s, card) = blocked(vec![]);
@@ -207,7 +207,7 @@ fn a_turn_that_ends_without_alondras_tools_holds_its_task_and_its_account() {
     assert_aggregate_rules(&s);
 }
 
-// spec: antigravity-nodes/nodes/blocked-tools-card-options [unit]
+// spec: antigravity-nodes/nodes/blocked-tools-card-options
 #[test]
 fn the_card_offers_to_try_again_and_each_account_that_can_take_the_task() {
     let mut lab = named("lab", "Lab", AccountState::PolicyRefused);
@@ -218,7 +218,7 @@ fn the_card_offers_to_try_again_and_each_account_that_can_take_the_task() {
     assert_eq!(options(&s, &card), ["Try again"]);
 }
 
-// spec: antigravity-nodes/nodes/trying-again-gives-the-account-back [unit]
+// spec: antigravity-nodes/nodes/trying-again-gives-the-account-back
 #[test]
 fn trying_again_gives_the_account_back_only_once_its_tools_start() {
     let (mut s, card) = blocked(vec![]);
@@ -242,7 +242,7 @@ fn turn_on_pending(s: &mut DomainState, turn: &str) {
     must(s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts: vec![RuntimeObservation::TurnStarted { turn: turn.into(), input }] });
 }
 
-// spec: antigravity-nodes/nodes/moving-leaves-the-account-blocked [unit]
+// spec: antigravity-nodes/nodes/moving-leaves-the-account-blocked
 #[test]
 fn moving_the_task_leaves_the_first_account_without_nodes_until_the_user_changes_it() {
     let (mut s, card) = blocked(vec![named("home", "Home", AccountState::SignedIn)]);
@@ -260,7 +260,7 @@ fn moving_the_task_leaves_the_first_account_without_nodes_until_the_user_changes
     assert_eq!(state(&s, "default"), AccountState::SignedIn, "it signs in another way");
 }
 
-// spec: antigravity-nodes/nodes/moving-leaves-the-account-blocked [unit]
+// spec: antigravity-nodes/nodes/moving-leaves-the-account-blocked
 #[test]
 fn moving_the_task_without_its_card_withdraws_it_and_the_task_goes_on_on_the_other_account() {
     let (mut s, card) = blocked(vec![named("home", "Home", AccountState::SignedIn)]);
@@ -288,7 +288,7 @@ fn moving_the_task_without_its_card_withdraws_it_and_the_task_goes_on_on_the_oth
     assert_aggregate_rules(&s);
 }
 
-// spec: antigravity-nodes/nodes/late-notice-lifts-the-hold [unit]
+// spec: antigravity-nodes/nodes/late-notice-lifts-the-hold
 #[test]
 fn tools_that_start_late_withdraw_the_card_and_give_the_account_back() {
     let (mut s, card) = blocked(vec![]);
@@ -299,7 +299,7 @@ fn tools_that_start_late_withdraw_the_card_and_give_the_account_back() {
     assert_aggregate_rules(&s);
 }
 
-// spec: antigravity-nodes/nodes/only-a-finished-turn-tells [unit]
+// spec: antigravity-nodes/nodes/only-a-finished-turn-tells
 #[test]
 fn only_a_turn_that_finished_on_a_host_of_this_alondra_tells_its_tools_are_blocked() {
     let google = || vec![named("default", "Work", AccountState::SignedIn)];

@@ -27,7 +27,7 @@ final class HugeContentTests: XCTestCase {
         window = nil
     }
 
-    // spec: card-reading/huge-content/long-code-shows-its-start-and-a-button-that-names-its-size [unit]
+    // spec: card-reading/huge-content/long-code-shows-its-start-and-a-button-that-names-its-size
     func test_aCardWithLongCodeHasAButtonThatNamesItsSizeAndOpensItWhole() throws {
         for (lines, characters, button) in [
             (100, 40, nil), (101, 40, "Show all 101 lines"), (8_000, 40, "Show all 8000 lines"),
@@ -45,7 +45,7 @@ final class HugeContentTests: XCTestCase {
         }
     }
 
-    // spec: card-reading/huge-content/the-reader-draws-the-whole-block-of-code [unit]
+    // spec: card-reading/huge-content/the-reader-draws-the-whole-block-of-code
     func test_theReaderDrawsTheEndOfTheCode() throws {
         for (lines, characters) in [(8_000, 40), (40, 6_000)] {
             let code = (0..<lines).map { _ in String(repeating: "m", count: characters) }.joined(separator: "\n")
@@ -59,7 +59,7 @@ final class HugeContentTests: XCTestCase {
         }
     }
 
-    // spec: card-reading/huge-content/code-over-50-kb-is-drawn-in-one-colour [unit]
+    // spec: card-reading/huge-content/code-over-50-kb-is-drawn-in-one-colour
     func test_theStartOfCodeOver50KBIsDrawnInOneColour() async throws {
         let line = "let row = \"notes\" // 1\n"
         let code = String(repeating: line, count: 50_000 / line.utf8.count + 1)
@@ -74,7 +74,7 @@ final class HugeContentTests: XCTestCase {
         }
     }
 
-    // spec: card-reading/huge-content/a-paragraph-of-300-kb-is-drawn-whole-and-stays-one-passage [unit]
+    // spec: card-reading/huge-content/a-paragraph-of-300-kb-is-drawn-whole-and-stays-one-passage
     func test_aHugeParagraphIsDrawnFromStartToEnd() throws {
         try open(card(Self.words(300_000), commentable: true))
         let scroll = try waitForScroll(taller: 10_000)
@@ -88,7 +88,7 @@ final class HugeContentTests: XCTestCase {
         XCTAssertGreaterThan(ink(in: band), 1_000, "the end of the paragraph is not drawn")
     }
 
-    // spec: card-reading/huge-content/opening-a-long-card-builds-only-what-is-near-the-screen [unit]
+    // spec: card-reading/huge-content/opening-a-long-card-builds-only-what-is-near-the-screen
     func test_openingALongCardBuildsOnlyWhatIsNearTheScreen() throws {
         let paragraphs = (0..<1_000).map { "Paragraph \($0). " + Self.words(690) }.joined(separator: "\n\n")
         let table = "| Name | Value |\n| --- | --- |\n" + (0..<3_000).map { "| row \($0) | \(Self.words(80)) |" }.joined(separator: "\n")

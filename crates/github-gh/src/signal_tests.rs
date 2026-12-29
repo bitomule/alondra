@@ -133,7 +133,7 @@ fn total(count: &CallCount) -> u64 {
     count.by_origin.values().sum()
 }
 
-// spec: github-reads/events/quiet-pull-requests-cost-nothing [unit]
+// spec: github-reads/events/quiet-pull-requests-cost-nothing
 #[tokio::test]
 async fn forty_quiet_pull_requests_cost_only_their_first_reads_and_listings_in_an_hour() {
     let world = World::new();
@@ -154,7 +154,7 @@ async fn forty_quiet_pull_requests_cost_only_their_first_reads_and_listings_in_a
     assert_eq!(spent.not_modified, 4 * 59, "every later request is answered 304 and counted apart");
 }
 
-// spec: github-reads/events/a-change-reads-its-repository-once [unit]
+// spec: github-reads/events/a-change-reads-its-repository-once
 #[tokio::test]
 async fn a_change_makes_the_next_read_one_grouped_call_that_every_part_of_the_daemon_shares() {
     let world = World::new();
@@ -170,7 +170,7 @@ async fn a_change_makes_the_next_read_one_grouped_call_that_every_part_of_the_da
     assert_eq!(world.calls_to("graphql"), 2, "one read before the change and one after it, for all four parts");
 }
 
-// spec: github-reads/events/a-change-reads-its-repository-once [unit]
+// spec: github-reads/events/a-change-reads-its-repository-once
 #[tokio::test]
 async fn a_push_that_touches_no_pull_request_reads_nothing_unless_it_moved_their_base() {
     let world = World::new();
@@ -183,7 +183,7 @@ async fn a_push_that_touches_no_pull_request_reads_nothing_unless_it_moved_their
     assert!(world.gh.poll("github.com", "owner/site").await.unwrap().changed, "the base of the pull requests moved");
 }
 
-// spec: github-reads/events/running-checks-are-followed-until-they-finish [unit]
+// spec: github-reads/events/running-checks-are-followed-until-they-finish
 #[tokio::test]
 async fn only_a_commit_whose_checks_are_running_has_its_check_runs_asked_about() {
     let world = World::new();
@@ -202,7 +202,7 @@ async fn only_a_commit_whose_checks_are_running_has_its_check_runs_asked_about()
     assert_eq!(world.calls_to("check-runs"), asked, "no commit is running any more");
 }
 
-// spec: github-reads/events/pending-commit-statuses-are-followed [unit]
+// spec: github-reads/events/pending-commit-statuses-are-followed
 #[tokio::test]
 async fn a_commit_status_still_pending_is_asked_about_until_it_finishes() {
     let world = World::new();
@@ -230,7 +230,7 @@ async fn a_commit_status_still_pending_is_asked_about_until_it_finishes() {
     assert_eq!(world.calls_to(&asked), 3, "no status is pending any more");
 }
 
-// spec: github-reads/events/github-sets-the-pace [unit]
+// spec: github-reads/events/github-sets-the-pace
 #[tokio::test]
 async fn the_next_request_waits_the_interval_github_asked_for_or_a_minute() {
     let world = World::new();
@@ -241,7 +241,7 @@ async fn the_next_request_waits_the_interval_github_asked_for_or_a_minute() {
     assert_eq!(world.gh.poll("github.com", "owner/site").await.unwrap().next_after, DEFAULT_POLL_INTERVAL, "GitHub named no interval");
 }
 
-// spec: github-reads/events/a-failed-signal-is-not-a-change [unit]
+// spec: github-reads/events/a-failed-signal-is-not-a-change
 #[tokio::test]
 async fn a_request_github_fails_changes_nothing_and_the_pull_requests_are_not_read_again() {
     let world = World::new();
@@ -254,7 +254,7 @@ async fn a_request_github_fails_changes_nothing_and_the_pull_requests_are_not_re
     assert_eq!(world.calls_to("graphql"), 1, "nothing was read again");
 }
 
-// spec: github-reads/events/the-merger-uses-the-snapshot [unit]
+// spec: github-reads/events/the-merger-uses-the-snapshot
 #[tokio::test]
 async fn the_merger_looks_at_a_pull_request_twenty_times_and_asks_github_once() {
     let world = World::new();
@@ -267,7 +267,7 @@ async fn the_merger_looks_at_a_pull_request_twenty_times_and_asks_github_once() 
     assert_eq!(world.spent().by_origin.get(&Origin::Merger), Some(&1));
 }
 
-// spec: branch-update/delivered-pr/accepted-merges-without-the-node [unit]
+// spec: branch-update/delivered-pr/accepted-merges-without-the-node
 #[tokio::test]
 async fn once_alondra_pushes_a_branch_the_merger_asks_github_for_its_new_head() {
     let world = World::new();
@@ -286,7 +286,7 @@ async fn once_alondra_pushes_a_branch_the_merger_asks_github_for_its_new_head() 
     assert_eq!((read(&world, &pr).await, read(&world, &other).await), (NEW_HEAD.to_owned(), HEAD.to_owned()));
 }
 
-// spec: github-reads/events/repository-rules-are-asked-once [unit]
+// spec: github-reads/events/repository-rules-are-asked-once
 #[tokio::test]
 async fn the_rules_of_a_branch_are_asked_once_however_often_the_merger_looks() {
     let world = World::new();
@@ -308,7 +308,7 @@ async fn the_rules_of_a_branch_are_asked_once_however_often_the_merger_looks() {
     assert_eq!(spent.not_modified, 1, "and the unchanged rules cost nothing");
 }
 
-// spec: github-reads/events/a-change-reads-its-repository-once [unit]
+// spec: github-reads/events/a-change-reads-its-repository-once
 #[tokio::test]
 async fn after_a_change_the_first_part_to_read_one_pull_request_reads_the_others_with_it() {
     let world = World::new();
@@ -320,7 +320,7 @@ async fn after_a_change_the_first_part_to_read_one_pull_request_reads_the_others
     assert_eq!(world.calls_to("graphql"), 2, "the read of one pull request brought the other nine");
 }
 
-// spec: github-reads/events/the-merger-uses-the-snapshot [unit]
+// spec: github-reads/events/the-merger-uses-the-snapshot
 #[tokio::test]
 async fn the_merger_answers_status_draft_and_queue_from_the_grouped_read() {
     let world = World::new();
@@ -349,7 +349,7 @@ async fn a_delivery_never_gets_what_was_read_before_it() {
     assert_eq!(world.calls_to("graphql"), 2);
 }
 
-// spec: github-reads/events/a-merge-rereads-the-siblings-once [unit]
+// spec: github-reads/events/a-merge-rereads-the-siblings-once
 #[tokio::test]
 async fn a_pull_request_merged_on_github_makes_the_others_of_its_repository_be_read_once_together() {
     let world = World::new();
@@ -369,7 +369,7 @@ async fn a_pull_request_merged_on_github_makes_the_others_of_its_repository_be_r
     assert_eq!(world.calls_to("graphql"), 2, "one read before the merge and one after, for all the pull requests");
 }
 
-// spec: github-reads/events/start-and-limit-end-read-once [unit]
+// spec: github-reads/events/start-and-limit-end-read-once
 #[tokio::test]
 async fn a_started_daemon_and_the_end_of_a_limit_each_read_every_repository_once_for_all_its_parts() {
     let world = World::new();
@@ -403,7 +403,7 @@ fn delivering<F: Future>(presented: Moment, work: F) -> impl Future<Output = F::
     counted_as(Origin::Deliveries, since(presented, work))
 }
 
-// spec: github-reads/delivery-reads/an-unsettled-answer-is-asked-again [unit]
+// spec: github-reads/delivery-reads/an-unsettled-answer-is-asked-again
 #[tokio::test]
 async fn a_delivery_asks_github_again_when_its_first_answer_does_not_settle_whether_the_pull_request_merges() {
     let failed = http("200 OK", &[], r#"{"data":{"repository":{"squashMergeAllowed":true,"p1":null}},"errors":[{"type":"SERVICE_UNAVAILABLE","path":["repository","p1"],"message":"try again"}]}"#);
@@ -423,7 +423,7 @@ async fn a_delivery_asks_github_again_when_its_first_answer_does_not_settle_whet
     }
 }
 
-// spec: github-reads/delivery-reads/rule-the-plan-lacks-asked-once [unit]
+// spec: github-reads/delivery-reads/rule-the-plan-lacks-asked-once
 #[tokio::test]
 async fn a_delivery_never_takes_a_rate_limit_for_a_rule_the_plan_lacks() {
     let world = World::new();
@@ -435,7 +435,7 @@ async fn a_delivery_never_takes_a_rate_limit_for_a_rule_the_plan_lacks() {
     }
 }
 
-// spec: github-reads/delivery-reads/one-read-for-every-check [unit]
+// spec: github-reads/delivery-reads/one-read-for-every-check
 #[tokio::test]
 async fn every_check_of_a_delivery_takes_its_part_from_one_read() {
     let world = World::new();
@@ -466,7 +466,7 @@ async fn a_retry_of_a_delivery_reads_github_again_and_the_checks_after_it_take_t
 }
 
 /// What the daemon's loops worked out of an older read never reaches a delivery as if it were new.
-// spec: github-reads/delivery-reads/nothing-read-before-counts [unit]
+// spec: github-reads/delivery-reads/nothing-read-before-counts
 #[tokio::test]
 async fn a_delivery_never_gets_what_a_loop_worked_out_after_it_from_a_read_made_before_it() {
     let world = World::new();

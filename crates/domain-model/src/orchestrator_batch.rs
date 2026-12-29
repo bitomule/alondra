@@ -171,7 +171,7 @@ mod tests {
         assert!(!problem(&[]).detail(Lang::En).contains("It had already done"));
     }
 
-    // spec: card-reading/whole-lists/the-opened-card-lists-every-name [unit]
+    // spec: card-reading/whole-lists/the-opened-card-lists-every-name
     #[test]
     fn the_card_lists_everything_the_batch_was_handling() {
         let mut card = problem(&[]);

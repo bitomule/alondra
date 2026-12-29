@@ -1,3 +1,4 @@
+// implements: program-updates
 //! The refusal to start on a HOME that still holds legacy data. Nothing from the legacy data is
 //! imported.
 use anyhow::{Result, bail};
@@ -72,7 +73,6 @@ fn legacy_store(path: &Path) -> LegacyStore {
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod tests {
     use super::*;
     use std::os::unix::fs::DirBuilderExt;

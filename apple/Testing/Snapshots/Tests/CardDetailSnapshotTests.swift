@@ -93,7 +93,7 @@ final class CardDetailSnapshotTests: XCTestCase {
         assertDetail(store, language: .spanish)
     }
 
-    // spec: phone-connection/saved-data/saved-line [unit]
+    // spec: phone-connection/saved-data/saved-line
     func test_connectingWithASavedCard() throws {
         let store = ScreenStores.cardDetail(try Fixtures.card(Fixtures.questionID))
         let since = try ScreenFixtures.todayAt844()
@@ -104,7 +104,7 @@ final class CardDetailSnapshotTests: XCTestCase {
         }
     }
 
-    // spec: phone-connection/saved-data/saved-line [unit]
+    // spec: phone-connection/saved-data/saved-line
     func test_connectedAndNotCaughtUp() throws {
         let store = ScreenStores.cardDetail(try Fixtures.card(Fixtures.questionID))
         let since = try ScreenFixtures.todayAt844()
@@ -466,7 +466,7 @@ final class CardDetailSnapshotTests: XCTestCase {
         }
     }
 
-    // spec: card-reading/plan-detail/the-hint-on-how-to-ask-for-a-change-stays-with-the-buttons [unit]
+    // spec: card-reading/plan-detail/the-hint-on-how-to-ask-for-a-change-stays-with-the-buttons
     func testTheHintOnHowToAskForAChangeIsSaidOnceWithTheButtons() async throws {
         let reader = try ScreenReader()
         defer { reader.stop() }
@@ -477,8 +477,8 @@ final class CardDetailSnapshotTests: XCTestCase {
         assertSays(said, ["Specs and scenarios", hint, "Approve"])
     }
 
-    // spec: card-reading/plan-detail/nothing-is-said-twice [unit]
-    // spec: card-reading/plan-detail/the-details-are-folded-under-their-own-headings [unit]
+    // spec: card-reading/plan-detail/nothing-is-said-twice
+    // spec: card-reading/plan-detail/the-details-are-folded-under-their-own-headings
     func testAnOpenedPlanFoldsItsDetailsAndSaysEachThingOnce() async throws {
         let reader = try ScreenReader()
         defer { reader.stop() }
@@ -502,7 +502,7 @@ final class CardDetailSnapshotTests: XCTestCase {
         }
     }
 
-    // spec: delivery-card/folded-parts/a-folded-part-opens-in-every-client [unit]
+    // spec: delivery-card/folded-parts/a-folded-part-opens-in-every-client
     func testAFoldedSpecsPartOpensWithItsRowsAndTheButtonToTheSpecs() async throws {
         let reader = try ScreenReader()
         defer { reader.stop() }

@@ -1,3 +1,4 @@
+// implements: session-recovery
 //! Launches through the SDK on doubled hosts the Claude host model plays, and with the feature codex
 //! the Codex host model too, and the backend whose files no process runs. This crate's tests compile it within `model_fixture`, and
 //! `daemon-server`'s, which open the whole daemon, as a module of their own: it names this crate's
@@ -50,7 +51,7 @@ impl SdkLaunches {
         model.set_turns(turns);
         #[cfg(feature = "codex")]
         let codex = CodexModel::default();
-        hosts.set_serve(Models { claude: model.clone(), #[cfg(feature = "codex")] codex: codex.clone() });
+        hosts.set_serve(Models { claude: model.clone(), #[cfg(feature = "codex")] codex: codex.clone(), #[cfg(feature = "antigravity")] antigravity: Default::default() });
         let probe = model.clone();
         hosts.set_probe(move |run| probe.probe(run));
         let state = crate::test_support::Directory::for_unix_socket();
@@ -152,15 +153,22 @@ impl Drop for SdkLaunches {
 }
 
 /// The models that play the doubled hosts: each host goes to the Claude or, with the feature codex,
-/// the Codex model, by the SDK its bootstrap says it runs.
+/// the Codex model, or with the feature antigravity the Antigravity model, by the SDK its bootstrap
+/// says it runs.
 pub struct Models {
     pub claude: ClaudeModel,
     #[cfg(feature = "codex")]
     pub codex: CodexModel,
+    #[cfg(feature = "antigravity")]
+    pub antigravity: alondra_antigravity_host_model::AntigravityModel,
 }
 
 impl Serve for Models {
     fn connect(&self, served: &Served, stream: std::os::unix::net::UnixStream) {
+        #[cfg(feature = "antigravity")]
+        if alondra_antigravity_host_model::plays(served.bootstrap()) {
+            return self.antigravity.connect(served, stream);
+        }
         #[cfg(feature = "codex")]
         if alondra_codex_host_model::plays(served.bootstrap()) {
             return self.codex.connect(served, stream);
@@ -169,6 +177,10 @@ impl Serve for Models {
     }
 
     fn stop(&self, served: &Served, stop: Stop) {
+        #[cfg(feature = "antigravity")]
+        if alondra_antigravity_host_model::plays(served.bootstrap()) {
+            return self.antigravity.stop(served, stop);
+        }
         #[cfg(feature = "codex")]
         if alondra_codex_host_model::plays(served.bootstrap()) {
             return self.codex.stop(served, stop);

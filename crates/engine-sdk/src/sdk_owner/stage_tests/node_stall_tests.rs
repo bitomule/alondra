@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: node-stall/interrupt/sdk-agent [unit]
+// spec: node-stall/interrupt/sdk-agent
 #[cfg(feature = "whole-engine")]
 #[tokio::test]
 async fn the_validator_of_a_staged_task_is_interrupted_through_alondra() {

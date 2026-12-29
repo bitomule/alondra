@@ -439,8 +439,8 @@ fn ready_with_probata(commit: &str, found: &ProbataReading) -> Result<(), Domain
     let untested = found.untested();
     if !untested.is_empty() {
         return Err(DomainError::new("specs_uncovered", format!(
-            "No test proves these rules with the method they ask for: {}. Mark the test that proves each with a `spec: <component>/<rule> [<method>]` comment, \
-             and declare the method's runner in probata.toml if it has none, before asking for validation.", untested.join(", "))));
+            "No test proves these rules: {}. Mark the test that proves each with a `spec: <component>/<rule>` comment, \
+             and tag the rule with the extension or runner that runs it when the project has several, before asking for validation.", untested.join(", "))));
     }
     let unrecordable = found.unrecordable();
     if !unrecordable.is_empty() {
@@ -1129,7 +1129,7 @@ mod approval_packet {
         must(s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: InteractionId(format!("spec-amendment-{TASK}-a1")), option_id: option.into(), inputs: BTreeMap::new() });
     }
 
-    // spec: spec-decisions/approval-notice/approved-before-handover-started [unit]
+    // spec: spec-decisions/approval-notice/approved-before-handover-started
     #[test]
     fn a_change_approved_before_its_change_of_role_starts_is_told_by_the_new_implementers_packet() {
         let mut s = implementing();

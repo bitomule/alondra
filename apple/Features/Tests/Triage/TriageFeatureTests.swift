@@ -781,7 +781,7 @@ final class TriageFeatureTests: XCTestCase {
         await store.receive(\.stampElapsed)
     }
 
-    // spec: app-resend/delivery/the-text-of-an-answer-to-a-card-that-is-no-longer-open-is-not-lost [unit]
+    // spec: app-resend/delivery/the-text-of-an-answer-to-a-card-that-is-no-longer-open-is-not-lost
     @MainActor
     func testTheTextOfAnAnswerToAReplacedCardIsWrittenOnTheNewOneInFrontAndNotSent() async throws {
         let clock = TestClock<Duration>()
@@ -809,7 +809,7 @@ final class TriageFeatureTests: XCTestCase {
         XCTAssertEqual(feed.requests.count, 1, "nothing goes until the person sends it")
     }
 
-    // spec: app-resend/delivery/the-text-of-an-answer-to-a-card-that-is-no-longer-open-is-not-lost [unit]
+    // spec: app-resend/delivery/the-text-of-an-answer-to-a-card-that-is-no-longer-open-is-not-lost
     @MainActor
     func testTheTextOfAnAnswerToAWithdrawnCardStaysInANoticeUntilItIsClosed() async throws {
         let clock = TestClock<Duration>()

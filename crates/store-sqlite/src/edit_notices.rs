@@ -23,7 +23,11 @@ impl DomainStore {
     }
 
     pub(super) fn claim_edit_notices(&mut self, task: &str, session: &str, agent: &str, components: &[String], now: i64) -> Result<Vec<String>> {
-        let tx = self.conn.transaction()?;
+        self.beside_the_domain(|conn| Self::claim_in(conn, task, session, agent, components, now))
+    }
+
+    fn claim_in(conn: &rusqlite::Connection, task: &str, session: &str, agent: &str, components: &[String], now: i64) -> Result<Vec<String>> {
+        let tx = conn.unchecked_transaction()?;
         let mut claimed = Vec::new();
         for component in components {
             let added = tx.execute("INSERT OR IGNORE INTO edit_notices(task_id, session_id, agent, component, at) VALUES(?1,?2,?3,?4,?5)", params![task, session, agent, component, now])?;
@@ -36,7 +40,7 @@ impl DomainStore {
     }
 
     pub(super) fn forget_edit_notices(&mut self, session: &str, agent: &str) -> Result<()> {
-        self.conn.execute("UPDATE edit_notices SET forgotten=1 WHERE session_id=?1 AND agent=?2", params![session, agent])?;
+        self.beside_the_domain(|conn| conn.execute("UPDATE edit_notices SET forgotten=1 WHERE session_id=?1 AND agent=?2", params![session, agent]))?;
         Ok(())
     }
 
@@ -45,8 +49,8 @@ impl DomainStore {
     }
 
     pub(super) fn save_edit_notice_checkout(&mut self, session: &str, root: &str, state: &str, now: i64) -> Result<()> {
-        self.conn.execute("INSERT INTO edit_notice_checkouts(session_id, root, state, at) VALUES(?1,?2,?3,?4)
-            ON CONFLICT(session_id, root) DO UPDATE SET state=excluded.state, at=excluded.at", params![session, root, state, now])?;
+        self.beside_the_domain(|conn| conn.execute("INSERT INTO edit_notice_checkouts(session_id, root, state, at) VALUES(?1,?2,?3,?4)
+            ON CONFLICT(session_id, root) DO UPDATE SET state=excluded.state, at=excluded.at", params![session, root, state, now]))?;
         Ok(())
     }
 }
@@ -61,7 +65,7 @@ mod tests {
         store.claim_edit_notices("t", "s", agent, &[component.to_owned()], at).unwrap().len()
     }
 
-    // spec: edit-notice/record/kept-per-task [unit]
+    // spec: edit-notice/record/kept-per-task
     #[test]
     fn every_notice_given_is_recorded_once_in_its_task() {
         let fixture = crate::testing::Fixture::new();
@@ -92,7 +96,7 @@ mod tests {
         store.conn.query_row("SELECT count(*) FROM edit_notices", [], |row| row.get(0)).unwrap()
     }
 
-    // spec: edit-notice/record/outlives-the-session [unit]
+    // spec: edit-notice/record/outlives-the-session
     #[test]
     fn the_record_stays_as_long_as_the_other_figures_of_its_task() {
         let fixture = crate::testing::Fixture::new();

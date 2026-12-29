@@ -1622,7 +1622,7 @@ pub mod tests {
         Some(ChecksRun::Finished { failed: names(failed), optional: names(optional) })
     }
 
-    // spec: finished-checks/finished-checks/each-finish-told-once [unit]
+    // spec: finished-checks/finished-checks/each-finish-told-once
     #[tokio::test]
     async fn the_watcher_records_each_end_of_the_checks_once() {
         let (_fixture, domain) = open("checks-once");
@@ -1644,7 +1644,7 @@ pub mod tests {
         }
     }
 
-    // spec: finished-checks/finished-checks/optional-failure-delivers [unit]
+    // spec: finished-checks/finished-checks/optional-failure-delivers
     #[tokio::test]
     async fn a_failed_check_the_base_does_not_require_is_recorded_as_optional() {
         let (_fixture, domain) = open("checks-optional");
@@ -1657,7 +1657,7 @@ pub mod tests {
         assert_eq!(recorded(&domain), ended(&["test"], &["coverage"]));
     }
 
-    // spec: finished-checks/finished-checks/failed-checks-wake-the-node [unit]
+    // spec: finished-checks/finished-checks/failed-checks-wake-the-node
     #[tokio::test]
     async fn failed_checks_wait_for_github_to_say_which_are_required_only_while_it_limits_the_calls() {
         let (_fixture, domain) = open("checks-limited");
@@ -1673,7 +1673,7 @@ pub mod tests {
         assert_eq!(recorded(&domain), ended(&["lint"], &[]), "with no answer every failed check counts");
     }
 
-    // spec: finished-checks/finished-checks/restart-neither-loses-nor-repeats [unit]
+    // spec: finished-checks/finished-checks/restart-neither-loses-nor-repeats
     #[tokio::test]
     async fn checks_that_finished_while_alondra_was_stopped_are_recorded_on_its_first_read() {
         let (fixture, domain) = open("checks-restart");
@@ -1722,7 +1722,7 @@ pub mod tests {
         domain.state().unwrap().tasks[&"t".into()].github_wait.is_some()
     }
 
-    // spec: github-reads/delivery-wait/woken-once-on-the-first-good-read [unit]
+    // spec: github-reads/delivery-wait/woken-once-on-the-first-good-read
     #[tokio::test]
     async fn the_first_good_read_tells_the_node_of_a_held_delivery_once_to_present_again() {
         let (_fixture, domain) = open("held-delivery");
@@ -1737,7 +1737,7 @@ pub mod tests {
         assert!(!waits_for_github(&domain));
     }
 
-    // spec: github-reads/delivery-wait/refused-read-keeps-the-wait [unit]
+    // spec: github-reads/delivery-wait/refused-read-keeps-the-wait
     #[tokio::test]
     async fn a_read_github_refuses_or_fails_keeps_the_wait_and_tells_nothing() {
         let (_fixture, domain) = open("held-delivery-refused");
@@ -1752,7 +1752,7 @@ pub mod tests {
         }
     }
 
-    // spec: github-reads/delivery-wait/survives-a-restart [unit]
+    // spec: github-reads/delivery-wait/survives-a-restart
     #[tokio::test]
     async fn a_held_delivery_is_told_once_after_alondra_restarts() {
         let (fixture, domain) = open("held-delivery-restart");
@@ -1773,7 +1773,7 @@ pub mod tests {
         assert_eq!(told_github_answers(&domain), 1, "a second restart repeats nothing");
     }
 
-    // spec: github-reads/delivery-wait/closed-pull-request-is-still-read [unit]
+    // spec: github-reads/delivery-wait/closed-pull-request-is-still-read
     #[tokio::test]
     async fn the_watcher_reads_the_closed_pull_request_of_a_held_delivery_and_tells_its_node() {
         let (_fixture, domain) = open("held-delivery-closed");

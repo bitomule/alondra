@@ -87,10 +87,10 @@ pub(super) fn approved() -> DomainState {
 fn item(subject: &str, kind: ValidationKind) -> ValidationItem {
     ValidationItem { subject: subject.into(), kind, inputs: format!("sha256:{subject}-{}", kind.as_str()) }
 }
-fn ready() -> Command {
+pub(super) fn ready() -> Command {
     Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: HEAD.into(), items: vec![item(FULL, ValidationKind::Adequate)], scope: vec![], unpassed: vec![] }
 }
-fn record(verdict: ValidationVerdict) -> Command {
+pub(super) fn record(verdict: ValidationVerdict) -> Command {
     Command::RecordValidation {
         task_id: "t".into(), subject: FULL.into(), check: ValidationKind::Adequate, verdict,
         reasoning: Some("The test asserts the refunded amount".into()), nearest_wrong: Some("Refunding 30 EUR".into()),
@@ -713,7 +713,7 @@ fn turn(s: &mut DomainState, generation: u64, name: &str) -> CommandOutcome {
     start_turn_with_every_input(s, generation, name);
     end_turn(s, generation, name)
 }
-fn register_pr(s: &mut DomainState, agent: &str) {
+pub(super) fn register_pr(s: &mut DomainState, agent: &str) {
     must(s, node(agent), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
         head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None
@@ -785,7 +785,7 @@ fn goes_on(s: &DomainState, says: &str) {
     assert_aggregate_rules(s);
 }
 
-fn blocking_question(id: &str, blocking: bool) -> Command {
+pub(super) fn blocking_question(id: &str, blocking: bool) -> Command {
     Command::AskQuestion {
         attachments: vec![], interaction_id: id.into(), scope: Scope::Task { task_id: "t".into() }, recipient: Recipient::User,
         body: "The task waits for your decision on its specs".into(), blocking,
@@ -1078,8 +1078,8 @@ fn delivered_work_that_comes_back_to_a_task_without_stages_owes_a_new_session_un
 // ---- A project whose specs Probata reads ----
 
 const LEFT: &str = "billing/refund-what-is-left [unit]";
-const REVIEW: &str = "billing/refund-what-is-left [review]";
-const LOOK: &str = "billing/refund-screen [look]";
+const REVIEW: &str = "billing/refund-what-is-left [agent]";
+const LOOK: &str = "billing/refund-screen [capture]";
 
 fn probata_items() -> Vec<ValidationItem> {
     vec![item(LEFT, ValidationKind::Check), item(REVIEW, ValidationKind::Judged), item(LOOK, ValidationKind::Person)]
@@ -1491,7 +1491,7 @@ mod merged_delivery_sequences {
     proptest! {
         #![proptest_config(ProptestConfig { cases: 256, failure_persistence: None, ..ProptestConfig::default() })]
 
-        // spec: merged-delivery/merged-delivery/in-review-has-a-card-the-inbox-shows [unit]
+        // spec: merged-delivery/merged-delivery/in-review-has-a-card-the-inbox-shows
         #[test]
         fn every_task_in_review_has_a_delivery_card_the_inbox_shows(steps in prop::collection::vec(step(), 1..=12)) {
             let mut s = world();
@@ -1505,7 +1505,7 @@ mod merged_delivery_sequences {
             }
         }
 
-        // spec: merged-delivery/merged-delivery/merged-delivery-has-a-way-out [unit]
+        // spec: merged-delivery/merged-delivery/merged-delivery-has-a-way-out
         #[test]
         fn a_task_whose_delivered_pull_requests_are_all_merged_is_done_or_waits_visibly(steps in prop::collection::vec(step(), 1..=12)) {
             let mut s = world();

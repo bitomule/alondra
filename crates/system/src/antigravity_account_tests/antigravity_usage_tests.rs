@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: antigravity-usage/usage/usage-read-through-agy [unit]
+// spec: antigravity-usage/usage/usage-read-through-agy
 #[test]
 fn the_usage_reading_reads_the_report_and_tells_a_refusal() {
     let fake = Fake::new();

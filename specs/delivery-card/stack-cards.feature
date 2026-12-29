@@ -13,7 +13,7 @@ Feature: The card of a stacked pull request says where it sits
     Given a delivery of pull requests 2, 3 and 4 in "owner/lib", stacked in that order
     And pull request 2 is titled "Add the parser"
 
-  @id:depends-on-line @unit
+  @id:depends-on-line @bazel
   Scenario Outline: The card of a stacked pull request names what it depends on
     When the card of pull request 3 is drawn in <language>
     Then it reads "<depends>" and "<place>"
@@ -23,12 +23,12 @@ Feature: The card of a stacked pull request says where it sits
       | Spanish  | Depende de #2 · Add the parser   | 2 de 3 en la pila       |
       | English  | Depends on #2 · Add the parser   | 2 of 3 in the stack     |
 
-  @id:bottom-card-has-no-dependency @unit
+  @id:bottom-card-has-no-dependency @bazel
   Scenario: The card at the bottom of the stack names no dependency
     When the card of pull request 2 is drawn in English
     Then it reads "1 of 3 in the stack" and has no "Depends on" line
 
-  @id:merge-after-the-one-below @unit
+  @id:merge-after-the-one-below @bazel
   Scenario Outline: The merge of a pull request above an open one says it merges after
     When the card of pull request <number> is drawn in <language>
     Then its merge button is pressable and reads "<button>"
@@ -41,7 +41,7 @@ Feature: The card of a stacked pull request says where it sits
       | 2      | English  | Squash and merge          |
       | 2      | Spanish  | Squash y merge            |
 
-  @id:queued-line @unit
+  @id:queued-line @bazel
   Scenario Outline: An accepted card that waits for the one below says so
     Given the user accepted pull request 3 and pull request 2 is open
     When the card of pull request 3 is drawn in <language>
@@ -52,13 +52,13 @@ Feature: The card of a stacked pull request says where it sits
       | Spanish  | En cola: se fusiona después de #2       |
       | English  | Queued: merges after #2                 |
 
-  @id:queued-card-offers-no-second-merge @unit
+  @id:queued-card-offers-no-second-merge @bazel
   Scenario: An accepted card that waits in line offers no second merge
     Given the user accepted pull request 3 and pull request 2 is open
     When the card of pull request 3 is drawn in English
     Then it reads "Queued: merges after #2" and has no merge button
 
-  @id:no-checks-line @unit
+  @id:no-checks-line @bazel
   Scenario Outline: A pull request of a repository with no checks says GitHub checked nothing
     Given GitHub reports no check on pull request 2 and its repository requires none
     When the card of pull request 2 is drawn in <language>
@@ -69,7 +69,7 @@ Feature: The card of a stacked pull request says where it sits
       | Spanish  | Este repositorio no tiene CI: GitHub no comprobó nada |
       | English  | This repository has no CI: GitHub checked nothing     |
 
-  @id:stack-cards-in-every-client @look
+  @id:stack-cards-in-every-client @capture
   Scenario: The cards of a stack read well in the TUI, the iPhone and the Mac
     Evidence: specs/delivery-card/captures/stack-*.png
     Criteria: the cards come in stack order and each shows its dependency and place; the accepted one shows its queued line and no merge button; one not yet accepted shows its pressable merge button; no text is cut off or overlaps

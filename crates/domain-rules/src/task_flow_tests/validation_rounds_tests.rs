@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: validation-rounds/blocked-delivery/met-round-hands-back [unit]
+// spec: validation-rounds/blocked-delivery/met-round-hands-back
 #[test]
 fn a_validator_whose_round_is_all_met_hands_the_work_back_to_an_implementer() {
     let mut s = staged_validating();
@@ -17,7 +17,7 @@ fn a_validator_whose_round_is_all_met_hands_the_work_back_to_an_implementer() {
     assert_eq!(task.validation.failed, 0);
 }
 
-// spec: validation-rounds/blocked-delivery/unrun-twice-returns-to-the-implementer [unit]
+// spec: validation-rounds/blocked-delivery/unrun-twice-returns-to-the-implementer
 #[test]
 fn work_two_validators_could_not_run_all_of_goes_to_an_implementer_without_a_card() {
     let mut s = staged_validating();
@@ -34,7 +34,7 @@ fn work_two_validators_could_not_run_all_of_goes_to_an_implementer_without_a_car
     assert!(!s.interactions.keys().any(|id| id.0.ends_with("-stuck")), "no card asks the user");
 }
 
-// spec: validation-rounds/blocked-delivery/answer-twice [unit]
+// spec: validation-rounds/blocked-delivery/answer-twice
 #[test]
 fn a_second_end_of_a_blocked_round_is_refused() {
     let mut s = staged_validating();
@@ -49,7 +49,7 @@ fn a_second_end_of_a_blocked_round_is_refused() {
     assert_eq!(told_implementer(&s), handed, "the refused end hands nothing over again");
 }
 
-// spec: validation-rounds/blocked-delivery/delivers-without-new-validator [unit]
+// spec: validation-rounds/blocked-delivery/delivers-without-new-validator
 #[test]
 fn work_whose_validations_still_hold_after_the_update_is_delivered_by_the_implementer() {
     let mut s = staged_validating();
@@ -63,7 +63,7 @@ fn work_whose_validations_still_hold_after_the_update_is_delivered_by_the_implem
     assert_eq!(the(&s, "t").validation.rounds.len(), 1, "no new round of validation");
 }
 
-// spec: validation-rounds/blocked-delivery/validates-only-what-changed [unit]
+// spec: validation-rounds/blocked-delivery/validates-only-what-changed
 #[test]
 fn after_the_update_only_what_the_spec_engine_lists_is_validated_again() {
     let mut s = staged_validating();
@@ -79,7 +79,7 @@ fn after_the_update_only_what_the_spec_engine_lists_is_validated_again() {
     assert_eq!((handover.to, handover.cause), (ExecutionRole::Validator, HandoverCause::ReadyForValidation { round: 2 }));
 }
 
-// spec: validation-rounds/blocked-delivery/blocked-not-counted [unit]
+// spec: validation-rounds/blocked-delivery/blocked-not-counted
 #[test]
 fn blocked_rounds_do_not_count_toward_the_limit_of_failed_rounds() {
     let mut s = staged_validating();
@@ -108,7 +108,7 @@ fn blocked_rounds_do_not_count_toward_the_limit_of_failed_rounds() {
     assert_eq!((handover.to, handover.cause), (ExecutionRole::Implementer, HandoverCause::ValidationFailed { round: 4 }));
 }
 
-// spec: validation-rounds/blocked-delivery/without-stages [unit]
+// spec: validation-rounds/blocked-delivery/without-stages
 #[test]
 fn the_agent_of_a_task_without_stages_fixes_what_blocks_its_own_delivery() {
     let mut s = approved();
@@ -125,7 +125,7 @@ fn the_agent_of_a_task_without_stages_fixes_what_blocks_its_own_delivery() {
     assert_eq!((the(&s, "t").stages.handover, runs(&s)), (None, 1), "the task has no handover");
 }
 
-// spec: validation-rounds/blocked-delivery/open-round-refusal-names-the-exit [unit]
+// spec: validation-rounds/blocked-delivery/open-round-refusal-names-the-exit
 #[test]
 fn the_agent_of_a_task_without_stages_that_changed_its_work_during_its_round_is_told_the_way_out() {
     let mut s = approved();
@@ -144,7 +144,7 @@ fn the_agent_of_a_task_without_stages_that_changed_its_work_during_its_round_is_
     assert_eq!((round.number, round.head.as_str(), round.state), (2, C2, RoundState::Validating), "the way out it names is accepted");
 }
 
-// spec: validation-rounds/blocked-delivery/a-valid-entry-needs-no-validation [unit]
+// spec: validation-rounds/blocked-delivery/a-valid-entry-needs-no-validation
 #[test]
 fn a_valid_ledger_entry_no_validator_recorded_needs_no_validation() {
     let mut s = approved();
@@ -169,7 +169,7 @@ fn a_valid_ledger_entry_no_validator_recorded_needs_no_validation() {
     assert_eq!(the(&s, "t").final_presentation, Some("result-1".into()), "the delivery at c2 is accepted");
 }
 
-// spec: validation-rounds/blocked-delivery/round-and-delivery-agree [unit]
+// spec: validation-rounds/blocked-delivery/round-and-delivery-agree
 #[test]
 fn recording_what_a_round_lists_lets_its_delivery_through() {
     let mut s = approved();
@@ -193,7 +193,7 @@ fn recording_what_a_round_lists_lets_its_delivery_through() {
     assert_eq!(the(&s, "t").final_presentation, Some("result-1".into()), "the delivery at c3, which adds the ledger entry, is accepted");
 }
 
-// spec: validation-rounds/blocked-delivery/conflict-refusal-names-the-exit [unit]
+// spec: validation-rounds/blocked-delivery/conflict-refusal-names-the-exit
 #[test]
 fn the_refusal_of_a_validators_conflicting_pull_request_names_the_exit() {
     let mut s = staged_validating();
@@ -215,7 +215,7 @@ fn the_refusal_of_a_validators_conflicting_pull_request_names_the_exit() {
     assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Blocked, "the exit it names is accepted");
 }
 
-// spec: validation-rounds/blocked-delivery/changed-refusal-names-the-exit [unit]
+// spec: validation-rounds/blocked-delivery/changed-refusal-names-the-exit
 #[test]
 fn the_refusal_of_a_validators_own_changes_names_the_exit() {
     let mut s = staged_validating();
@@ -230,7 +230,7 @@ fn the_refusal_of_a_validators_own_changes_names_the_exit() {
     assert_eq!(the(&s, "t").final_presentation, None);
 }
 
-// spec: validation-rounds/validation-ways-out/answered-card-does-not-hold [unit]
+// spec: validation-rounds/validation-ways-out/answered-card-does-not-hold
 #[test]
 fn a_card_the_user_already_answered_does_not_refuse_the_next_end_of_the_round() {
     let mut s = validating();
@@ -255,7 +255,7 @@ fn a_card_the_user_already_answered_does_not_refuse_the_next_end_of_the_round() 
     assert_aggregate_rules(&s);
 }
 
-// spec: validation-rounds/validation-ways-out/follows-a-merge-of-the-base [unit]
+// spec: validation-rounds/validation-ways-out/follows-a-merge-of-the-base
 #[test]
 fn a_record_read_on_the_commit_the_round_follows_moves_the_round_there_and_keeps_what_was_handed_over() {
     let mut s = validating();
@@ -267,7 +267,7 @@ fn a_record_read_on_the_commit_the_round_follows_moves_the_round_there_and_keeps
     assert_aggregate_rules(&s);
 }
 
-// spec: validation-rounds/validation-ways-out/own-round-left-unfinished [unit]
+// spec: validation-rounds/validation-ways-out/own-round-left-unfinished
 #[test]
 fn a_round_its_own_agent_ended_unfinished_does_not_hold_the_delivery() {
     let mut s = approved();
@@ -285,7 +285,7 @@ fn a_round_its_own_agent_ended_unfinished_does_not_hold_the_delivery() {
     assert_aggregate_rules(&s);
 }
 
-// spec: validation-rounds/validation-ways-out/used-delivery-id [unit]
+// spec: validation-rounds/validation-ways-out/used-delivery-id
 #[test]
 fn a_delivery_sent_with_the_id_of_a_stored_card_is_refused_at_once_not_as_unread() {
     let mut s = approved();
@@ -300,7 +300,7 @@ fn a_delivery_sent_with_the_id_of_a_stored_card_is_refused_at_once_not_as_unread
     assert!(refused.message.contains("result-1") && refused.message.contains("interaction_id you have not used"), "{}", refused.message);
 }
 
-// spec: validation-rounds/validation-ways-out/round-no-validator-takes [unit]
+// spec: validation-rounds/validation-ways-out/round-no-validator-takes
 #[test]
 fn a_stored_round_whose_validator_never_started_does_not_hold_the_implementers_delivery() {
     let mut s = super::super::spec_tests::implementing();
@@ -316,7 +316,7 @@ fn a_stored_round_whose_validator_never_started_does_not_hold_the_implementers_d
     assert_eq!(the(&started, "t").final_presentation, Some("result-1".into()));
 }
 
-// spec: validation-rounds/validation-ways-out/coming-validator-holds [unit]
+// spec: validation-rounds/validation-ways-out/coming-validator-holds
 #[test]
 fn a_round_a_validator_is_coming_for_still_holds_the_implementers_delivery() {
     let mut s = super::super::spec_tests::implementing();

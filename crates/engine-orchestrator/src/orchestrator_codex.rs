@@ -381,6 +381,9 @@ fn profile(batch: &Batch) -> anyhow::Result<OrchestratorProfile> {
 }
 
 #[cfg(test)]
+mod batch_through_store_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -635,7 +638,7 @@ mod policy_integration{
 
     /// A fixture whose orchestrator runs on its one signed-in Codex account, with `environment` for
     /// the fake app-server, which writes every message it gets to the returned transcript.
-    fn on_codex(environment: impl FnOnce(&Path) -> BTreeMap<String,String>) -> (Fixture, PathBuf) {
+    pub(super) fn on_codex(environment: impl FnOnce(&Path) -> BTreeMap<String,String>) -> (Fixture, PathBuf) {
         let f=crate::domain_orchestrator::testing::fixture();
         let key=AccountKey::native(Provider::Codex);
         let text=r#"[accounts]
@@ -691,7 +694,7 @@ candidates=[{model="fixture-model",reasoning_effort="high"}]
         crate::domain_orchestrator::shutdown_tests::stopped_while_its_host_starts(&f).await;
     }
 
-    // spec: program-updates/installing/nothing-else-starts-it [unit]
+    // spec: program-updates/installing/nothing-else-starts-it
     #[tokio::test]
     async fn a_message_for_the_orchestrator_on_codex_waits_while_codex_is_replaced_and_runs_once() {
         use alondra_core::program_updates::{Program, Ran, Record};

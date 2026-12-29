@@ -124,7 +124,7 @@ pub(crate) fn take_dropping_requested_changes(
     effects: &mut Vec<DomainEffect>, created: &mut Vec<String>, lifecycles: &mut Lifecycles,
 ) -> Result<()> {
     user(actor)?;
-    let card = match take {
+    let card = match take.taken() {
         Command::AnswerQuestion { interaction_id, option_id, .. }
             if option_id == Hold::APPROVE && domain.holds.get(interaction_id) == Some(&Hold::Plan) => interaction_id,
         Command::AcceptDelivery { presentation_id, .. }

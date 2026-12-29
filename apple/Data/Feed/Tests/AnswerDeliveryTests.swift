@@ -221,7 +221,7 @@ private actor UnreliableMac: ViewTransport {
         await settle(sender)
     }
 
-    // spec: app-resend/delivery/retries-on-events [unit]
+    // spec: app-resend/delivery/retries-on-events
     @Test func retryNowSendsAWaitingAnswerAtOnce() async throws {
         let firstTry = AsyncStream<Void>.makeStream()
         let mac = UnreliableMac(submits: [.lost], lookupsReachable: [false], onSend: { _ in firstTry.continuation.yield() })
@@ -321,7 +321,7 @@ private actor UnreliableMac: ViewTransport {
         await settle(relaunched)
     }
 
-    // spec: app-resend/delivery/a-connection-cut-while-an-answer-is-prepared-waits-for-the-next-event [unit]
+    // spec: app-resend/delivery/a-connection-cut-while-an-answer-is-prepared-waits-for-the-next-event
     @Test func aCutWhileTheAnswerIsPreparedWaitsAndTheAnswerGoesOnce() async throws {
         let mac = UnreliableMac(journalErrors: [CancellationError(), URLError(.cancelled)])
         let sender = ViewActionSender(transport: mac, intents: try await store(TestFiles.directory()))
@@ -350,7 +350,7 @@ private actor UnreliableMac: ViewTransport {
         await settle(sender)
     }
 
-    // spec: app-resend/delivery/the-mac-s-log-says-why-an-app-could-not-deliver-an-answer [unit]
+    // spec: app-resend/delivery/the-mac-s-log-says-why-an-app-could-not-deliver-an-answer
     @Test func whyAnAnswerFailedReachesTheMacOnceItAnswersAndHoldsNothingThePersonWrote() async throws {
         let refused = APIError.forbidden(kind: nil, detail: "Ship it", reasons: [])
         let mac = UnreliableMac(refusal: refused, journalErrors: [ViewActionIntentError.unreadableStore],
@@ -396,7 +396,7 @@ private actor UnreliableMac: ViewTransport {
         await settle(second)
     }
 
-    // spec: app-resend/delivery/the-text-of-an-answer-to-a-card-that-is-no-longer-open-is-not-lost [unit]
+    // spec: app-resend/delivery/the-text-of-an-answer-to-a-card-that-is-no-longer-open-is-not-lost
     @Test(arguments: [true, false])
     func onlyAnAnswerNoScreenFollowsGivesItsTextBackHere(followed: Bool) async throws {
         let directory = try TestFiles.directory()

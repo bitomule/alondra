@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: task-cancel/cancel/started-change-aborted [unit]
+// spec: task-cancel/cancel/started-change-aborted
 #[tokio::test]
 async fn a_cancel_aborts_a_change_of_role_in_any_phase_before_the_new_agent_is_admitted() {
     for reached in [Phase::Requested, Phase::Draining, Phase::SourceFenced, Phase::ContextReady] {
@@ -38,7 +38,7 @@ async fn a_cancel_aborts_a_change_of_role_in_any_phase_before_the_new_agent_is_a
     }
 }
 
-// spec: task-cancel/cancel/admitted-agent-stopped [unit]
+// spec: task-cancel/cancel/admitted-agent-stopped
 #[tokio::test]
 async fn a_cancel_after_the_new_agent_was_admitted_closes_the_new_agent() {
     let slice = Slice::new();
@@ -61,7 +61,7 @@ async fn a_cancel_after_the_new_agent_was_admitted_closes_the_new_agent() {
     slice.domain.stop_sdk_owners();
 }
 
-// spec: task-cancel/cancel/restart-keeps-cancel [unit]
+// spec: task-cancel/cancel/restart-keeps-cancel
 #[tokio::test]
 async fn a_cancel_before_a_restart_still_aborts_the_change_of_role_once_alondra_resumes_it() {
     let slice = Slice::new();

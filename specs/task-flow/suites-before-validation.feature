@@ -12,27 +12,27 @@ Feature: Work reaches a validator only with its suites passed on its commit
   that have no valid result. The same holds for the agent of a task without stages that validates
   its own work.
 
-  @id:refused-while-a-suite-has-no-pass @unit
+  @id:refused-while-a-suite-has-no-pass @bazel
   Scenario: A suite without a pass on the commit holds the round back
     Given a task in stages whose implementer committed "c1", where the suite "billing/unit" has no ledger entry
     When the implementer calls "ready_for_validation"
     Then it is refused with "suites_not_passed" naming "billing/unit" and the tool "spec_run"
     And the task has no round of validation and its count of failed rounds is unchanged
 
-  @id:stale-run-is-refused @unit
+  @id:stale-run-is-refused @bazel
   Scenario: A pass recorded before the suite's files changed does not count
     Given a task in stages whose commit "c2" changed a file of the suite "billing/unit" after its entry was recorded at the fingerprint of "c1"
     When the implementer calls "ready_for_validation"
     Then it is refused with "suites_not_passed" naming "billing/unit"
 
-  @id:every-suite-named-at-once @unit
+  @id:every-suite-named-at-once @bazel
   Scenario: Every suite without a pass is named in one refusal
     Given a task in stages whose commit has neither "billing/unit" nor "legacy/all-tests" passed at its current fingerprint
     When the implementer calls "ready_for_validation"
     Then one refusal "suites_not_passed" names "billing/unit" and "legacy/all-tests" and the one tool "spec_run", with no call per suite
     And its message says to run it on this commit, that it runs every suite not validated and a command several suites share only once, to commit the ledger entries it writes, and that a suite that fails writes no entry
 
-  @id:accepted-with-every-suite-passed @unit
+  @id:accepted-with-every-suite-passed @bazel
   Scenario: With every suite passed the round opens with only what is not valid
     Given a task in stages whose commit "c3" holds a pass of every suite the spec engine reports at its current fingerprint
     And the adequacy of "billing.refunds/full" has no record
@@ -40,13 +40,13 @@ Feature: Work reaches a validator only with its suites passed on its commit
     Then the call is accepted and round 1 opens at "c3"
     And the round lists exactly "billing.refunds/full" as "adequate"
 
-  @id:task-without-stages-too @unit
+  @id:task-without-stages-too @bazel
   Scenario: An agent that validates its own work is held back the same way
     Given a task without stages whose user approved its specs, and a commit where "billing/unit" has no pass
     When its agent calls "ready_for_validation"
     Then it is refused with "suites_not_passed" naming "billing/unit"
 
-  @id:rules-say-it @review
+  @id:rules-say-it @agent
   Scenario: The implementer's rules say to pass the suites first
     Criteria: it says to call "spec_run" without a component, which runs every suite not validated and a command several suites share only once, on the commit it hands over, and to commit the entries before "ready_for_validation"
     Criteria: it says that when a scenario clashes with a rule of the repository, or fails in two rounds, the implementer asks for a change of specs with "request_spec_change" or asks the user, instead of trying another way

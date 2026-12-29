@@ -22,7 +22,7 @@ The agents learn how to write and check the specs of either engine from the `spe
 
 ```
 alondra.toml                          settings, with engine = 'probata'
-specs/probata.toml                    the methods that prove a rule and their runners
+specs/probata.toml                    the settings of what runs the tests and who judges
 specs/<component>/<name>.feature      rules
 specs/<component>/<name>.toml         state machines, dependencies, terms, boundaries
 specs/<component>/adr/<id>.md         decisions
@@ -30,13 +30,14 @@ refs/probata/ledger                   what was validated, outside every branch
 ```
 
 - A `Scenario` is a rule and a `Rule` the parent of its scenarios; a rule's id is its title as a
-  slug, after its parents'. A tag names each method that must prove it.
-- A state machine is a `[machine.<Name>]` table with its states and transitions. It declares its
-  methods (`verify`), and each event is one check per method, `billing/Order/pay [unit]`. Only
-  methods that run tests prove a machine: what a refused event does is a rule of its own.
+  slug, after its parents'. The installed extension runs its tests; with several, a tag
+  names the one (`@bazel`).
+- A state machine is a `[machine.<Name>]` table with its states and transitions. Each
+  event is one check, `billing/Order/pay [bazel]`, always proven by tests: what a refused event does
+  is a rule of its own.
 - A test declares what it proves with a `spec:` comment and code with an `implements:` comment.
-- A method is either run by a runner or judged: by an agent, on a capture or video, or by the
-  user.
+- A rule can also ask for a judgment with a tag that needs no declaration: `@agent`, `@capture`,
+  `@video` or `@person`.
 
 ## What is guaranteed
 <!-- implements: spec-engine -->
@@ -84,6 +85,7 @@ format = 1
 enabled = true      # default false
 committed = true    # default true
 dir = "specs"       # default "specs"
+ignore = ["Cargo.lock"]                       # generated files no component owns
 
 [decisions]
 enabled = true      # default false
@@ -620,6 +622,23 @@ belong to a component, so its id is `<component>/<decision>`. Accepted, it is wr
 supersedes at most one decision, whose file is never written again: Probata works out from the new
 record which one is in force.
 
+### The user's own edit
+
+In a project Probata reads, the user can also write the specs (`task-flow.spec-edits`,
+`task-specs-screen.spec-editor`). The edit is saved in the task apart from the proposed and approved
+specs (`TaskSpecs.edit`); the daemon serves the spec files in parts that fit a view and reads the
+edit over the task's commit for the preview and again when it is applied
+(`crates/daemon-server/src/spec_editor.rs`). Applying while the plan waits changes the draft;
+afterwards it is an amendment born approved, marked as the user's, written and checked at delivery
+like any other (`crates/domain-rules/src/rules/spec_edit_rules.rs`). The terminal editor
+(`crates/cli-tui/src/tui/spec_editor.rs`) links the Probata library for problems, completion,
+explanations and definitions while the user writes.
+
+That help needs the same Probata on both sides. `PROBATA_VERSION` is written twice, in
+`crates/view-model/src/spec_editor.rs` (what the terminal and the daemon say) and in
+`crates/spec-cli/src/probata_project.rs` (the release the CLI reports): both change with the `probata`
+revision of the `Cargo.toml` files that pin it.
+
 ### At delivery
 
 A final delivery is refused with `specs_differ` when the branch holds a spec file changed from
@@ -725,7 +744,7 @@ is never asked:
 
 | Check | What it is | Who records it |
 |---|---|---|
-| `check` | a test of a rule, `<component>/<rule> [<method>]`, or of a machine event, `<component>/<Machine>/<event> [<method>]` | the validator |
+| `check` | a test of a rule, `<component>/<rule> [<runner>]`, or of a machine event, `<component>/<Machine>/<event> [<runner>]` | the validator |
 | `judged` | a rule judged by an agent | the validator |
 | `composition` | the rules under a parent rule add up to it | the validator |
 | `person` | a rule only a person judges | the user, on the card the validator asks for with `ask` and `judges` |

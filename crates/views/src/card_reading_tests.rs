@@ -177,14 +177,14 @@ fn titled(title: &str, message: &str) -> CardText {
     }
 }
 
-// spec: card-reading/check/same-words-twice [unit]
+// spec: card-reading/check/same-words-twice
 #[test]
 fn four_words_repeated_in_two_parts_fail_the_check() {
     let card = titled("The task stopped and Alondra could not resume it", "Alondra could not resume this task. Try again, or cancel the task.");
     assert_eq!(reported(&card), ["same words twice: title and message: alondra could not resume"]);
 }
 
-// spec: card-reading/check/option-text-in-body [unit]
+// spec: card-reading/check/option-text-in-body
 #[test]
 fn an_option_written_again_in_the_body_fails_the_check() {
     let description = "Alondra starts its session again where it left off";
@@ -197,7 +197,7 @@ fn an_option_written_again_in_the_body_fails_the_check() {
     assert_eq!(reported(&card), ["same words twice: body and option Try again: alondra starts its session"]);
 }
 
-// spec: card-reading/check/cut-text [unit]
+// spec: card-reading/check/cut-text
 #[test]
 fn a_cut_title_or_subject_fails_the_check() {
     let title = CardText { title: "Prueba desechable de un nodo en An…".into(), ..CardText::default() };
@@ -206,7 +206,7 @@ fn a_cut_title_or_subject_fails_the_check() {
     assert_eq!(reported(&subject), ["cut text: subject"]);
 }
 
-// spec: card-reading/check/option-without-description [unit]
+// spec: card-reading/check/option-without-description
 #[test]
 fn an_option_without_its_own_description_fails_the_check() {
     for description in [None, Some("Deny"), Some("  ")] {
@@ -215,7 +215,7 @@ fn an_option_without_its_own_description_fails_the_check() {
     }
 }
 
-// spec: card-reading/check/generic-line [unit]
+// spec: card-reading/check/generic-line
 #[test]
 fn a_line_that_reads_the_same_on_every_card_of_its_kind_fails_the_check() {
     let problem = |title: &str| CardText {
@@ -230,7 +230,7 @@ fn a_line_that_reads_the_same_on_every_card_of_its_kind_fails_the_check() {
     assert!(generic_lines([("host_lost", &alone)]).is_empty(), "a line one card type shows is its own");
 }
 
-// spec: card-reading/check/clean-card-passes [unit]
+// spec: card-reading/check/clean-card-passes
 #[test]
 fn a_card_in_order_passes() {
     let (retry, cancel) = ("Alondra opens its session again where it left off", "The task ends and stops working");
@@ -252,7 +252,7 @@ fn a_card_in_order_passes() {
     assert!(reported(&card).is_empty(), "{:?}", reported(&card));
 }
 
-// spec: card-reading/check/node-words-are-its-own [unit]
+// spec: card-reading/check/node-words-are-its-own
 #[test]
 fn the_words_of_a_node_are_not_read_for_repeats() {
     let card = CardText {
@@ -263,7 +263,7 @@ fn the_words_of_a_node_are_not_read_for_repeats() {
     assert!(reported(&card).iter().all(|failure| !failure.starts_with(SAME_WORDS)), "{:?}", reported(&card));
 }
 
-// spec: card-reading/check/known-failures-only-shrink [unit]
+// spec: card-reading/check/known-failures-only-shrink
 #[test]
 fn the_list_of_known_failures_only_shrinks() {
     let none = BTreeMap::new();
@@ -301,7 +301,7 @@ fn choosing(count: usize) -> String {
     format!("{OPENING}\n\n> [!IMPORTANT]\n{chosen}\n- [ ] Shorten long code\n- [ ] Measure it\n")
 }
 
-// spec: card-reading/plan-face/face-says-the-plan [unit]
+// spec: card-reading/plan-face/face-says-the-plan
 #[test]
 fn a_plan_card_says_what_changes_and_why_on_its_face() {
     let body = format!("{OPENING}\n\n| Before | After |\n|---|---|\n| Blank | Shown |\n\n- [ ] Shorten long code\n- [ ] Measure it\n");
@@ -310,7 +310,7 @@ fn a_plan_card_says_what_changes_and_why_on_its_face() {
     assert!(approves(&card), "{:?}", card.actions);
 }
 
-// spec: card-reading/plan-face/face-says-the-summary [unit]
+// spec: card-reading/plan-face/face-says-the-summary
 #[test]
 fn a_plan_card_with_specs_says_the_headline_and_why_of_their_summary() {
     let mut state = spec_map_tests::planned();
@@ -326,7 +326,7 @@ fn a_plan_card_with_specs_says_the_headline_and_why_of_their_summary() {
     assert!(approves(card), "{:?}", card.actions);
 }
 
-// spec: card-reading/plan-face/the-longest-summary-is-whole-on-the-face [unit]
+// spec: card-reading/plan-face/the-longest-summary-is-whole-on-the-face
 #[test]
 fn the_longest_summary_is_whole_on_the_face() {
     let (what, why) = ("a".repeat(400), "b".repeat(400));
@@ -334,8 +334,8 @@ fn the_longest_summary_is_whole_on_the_face() {
     assert_eq!(card.why, Some(format!("{what}\n\n{why}")));
 }
 
-// spec: card-reading/plan-face/the-face-counts-what-the-agent-chose-without-asking [unit]
-// spec: card-reading/plan-face/a-plan-that-names-no-choice-has-no-such-line [unit]
+// spec: card-reading/plan-face/the-face-counts-what-the-agent-chose-without-asking
+// spec: card-reading/plan-face/a-plan-that-names-no-choice-has-no-such-line
 #[test]
 fn a_plan_card_counts_what_its_agent_chose_without_asking() {
     for (count, lang, line) in [
@@ -351,7 +351,7 @@ fn a_plan_card_counts_what_its_agent_chose_without_asking() {
     assert_eq!(face(HELD_PLAN, Lang::En).chosen, None);
 }
 
-// spec: card-reading/plan-face/a-plan-with-no-opening-paragraph-says-all-its-points-on-its-face [unit]
+// spec: card-reading/plan-face/a-plan-with-no-opening-paragraph-says-all-its-points-on-its-face
 #[test]
 fn a_plan_with_no_opening_paragraph_says_all_its_points() {
     for marker in ["- [ ] ", "1. "] {
@@ -365,7 +365,7 @@ fn a_plan_with_no_opening_paragraph_says_all_its_points() {
 
 const LONG_PLAN: &str = "Long code is shown shortened.\n\nToday it opens blank.\n\n| Before | After |\n|---|---|\n| Blank | Shown |\n\n> [!IMPORTANT]\n> - Long means over 100 lines\n> - The card shows 30 lines\n\n## What will be done\n\n- [ ] Shorten long code\n- [ ] Measure it\n\n## How\n\nWith one walk of the text.\n\n## Limits\n\n- Nothing else changes\n";
 
-// spec: card-reading/plan-detail/nothing-is-said-twice [unit]
+// spec: card-reading/plan-detail/nothing-is-said-twice
 #[test]
 fn the_choices_box_says_its_title_once() {
     let plan = LONG_PLAN.replace("> - Long means", "> **Lo que elegí sin preguntarte:**\n> - Long means");
@@ -377,9 +377,9 @@ fn the_choices_box_says_its_title_once() {
     assert!(shown.contains("Long means over 100 lines"), "{shown}");
 }
 
-// spec: card-reading/plan-detail/the-parts-come-in-one-order [unit]
-// spec: card-reading/plan-detail/nothing-is-said-twice [unit]
-// spec: card-reading/plan-detail/the-details-are-folded-under-their-own-headings [unit]
+// spec: card-reading/plan-detail/the-parts-come-in-one-order
+// spec: card-reading/plan-detail/nothing-is-said-twice
+// spec: card-reading/plan-detail/the-details-are-folded-under-their-own-headings
 #[test]
 fn the_opened_plan_card_tells_one_story_in_order_and_once_in_every_client() {
     let (state, _) = held_plan(LONG_PLAN);
@@ -400,7 +400,7 @@ fn the_opened_plan_card_tells_one_story_in_order_and_once_in_every_client() {
     }
 }
 
-// spec: card-reading/plan-detail/what-the-agent-chose-has-its-own-title-in-the-reader-s-language [unit]
+// spec: card-reading/plan-detail/what-the-agent-chose-has-its-own-title-in-the-reader-s-language
 #[test]
 fn what_the_agent_chose_has_its_title_in_the_readers_language() {
     let (state, _) = held_plan(LONG_PLAN);
@@ -412,7 +412,7 @@ fn what_the_agent_chose_has_its_title_in_the_readers_language() {
     }
 }
 
-// spec: card-reading/plan-detail/a-change-is-asked-for-on-any-part-of-the-plan [unit]
+// spec: card-reading/plan-detail/a-change-is-asked-for-on-any-part-of-the-plan
 #[test]
 fn every_part_of_an_opened_plan_takes_comments_in_every_client() {
     let (state, _) = held_plan(LONG_PLAN);
@@ -427,7 +427,7 @@ fn every_part_of_an_opened_plan_takes_comments_in_every_client() {
     }
 }
 
-// spec: card-reading/plan-detail/every-point-is-whole [unit]
+// spec: card-reading/plan-detail/every-point-is-whole
 #[test]
 fn every_point_of_an_opened_plan_is_whole() {
     let points: Vec<String> = (1..=8).map(|n| format!("{n}{}", "p".repeat(199))).collect();
@@ -438,7 +438,7 @@ fn every_point_of_an_opened_plan_is_whole() {
     assert!(points.iter().all(|point| work.contains(point.as_str())), "{work}");
 }
 
-// spec: card-reading/plan-detail/a-plan-that-names-no-choice-has-no-part-for-them [unit]
+// spec: card-reading/plan-detail/a-plan-that-names-no-choice-has-no-part-for-them
 #[test]
 fn a_plan_that_names_no_choice_has_no_part_for_them() {
     let (state, _) = held_plan(&format!("{OPENING}\n\n| Before | After |\n|---|---|\n| Blank | Shown |\n\n## What will be done\n\n- [ ] Shorten long code\n"));
@@ -447,7 +447,7 @@ fn a_plan_that_names_no_choice_has_no_part_for_them() {
     assert_eq!(ids, ["content", "plan_work"]);
 }
 
-// spec: card-reading/plan-detail/a-plan-stored-before-reads-whole [unit]
+// spec: card-reading/plan-detail/a-plan-stored-before-reads-whole
 #[test]
 fn a_plan_stored_before_reads_whole_and_can_be_approved() {
     let (state, _) = held_plan("- [ ] Shorten long code\n\n## Limits\n\nNothing else changes.\n");
@@ -458,7 +458,7 @@ fn a_plan_stored_before_reads_whole_and_can_be_approved() {
     assert!(approves(card_of(&view)), "{view:?}");
 }
 
-// spec: card-reading/plan-face/nothing-to-approve [unit]
+// spec: card-reading/plan-face/nothing-to-approve
 #[test]
 fn a_plan_with_nothing_to_read_offers_no_approval() {
     let (state, _) = held_plan("## Context\n\n```\ncode\n```\n");
@@ -467,7 +467,7 @@ fn a_plan_with_nothing_to_read_offers_no_approval() {
     assert!(card.actions.iter().all(|action| !action.id.starts_with("accept:")), "{:?}", card.actions);
 }
 
-// spec: card-reading/plan-face/task-named-once [unit]
+// spec: card-reading/plan-face/task-named-once
 #[test]
 fn a_plan_card_names_its_task_once() {
     let (state, title) = held_plan(HELD_PLAN);
@@ -510,7 +510,7 @@ fn names_each_once(state: &DomainState, names: &[String]) {
     }
 }
 
-// spec: card-reading/whole-lists/the-opened-card-lists-every-name [unit]
+// spec: card-reading/whole-lists/the-opened-card-lists-every-name
 #[test]
 fn the_opened_card_of_a_mac_without_memory_names_every_node() {
     use alondra_core::machine_incident::{MachineCard, MachineCause};
@@ -519,7 +519,7 @@ fn the_opened_card_of_a_mac_without_memory_names_every_node() {
     names_each_once(&system_problem(alondra_domain_model::SystemCard::Machine, card.to_body()), &names);
 }
 
-// spec: card-reading/whole-lists/the-opened-card-lists-every-name [unit]
+// spec: card-reading/whole-lists/the-opened-card-lists-every-name
 #[test]
 fn the_opened_card_of_the_pace_of_usage_names_every_account() {
     use alondra_core::usage::{PaceAccount, PaceCard, PaceStand};
@@ -528,7 +528,7 @@ fn the_opened_card_of_the_pace_of_usage_names_every_account() {
     names_each_once(&system_problem(alondra_domain_model::SystemCard::OverPace { day: "2026-10-30".into() }, card.to_body()), &names);
 }
 
-// spec: card-reading/whole-lists/the-opened-card-lists-every-name [unit]
+// spec: card-reading/whole-lists/the-opened-card-lists-every-name
 #[test]
 fn the_opened_card_of_a_plan_not_reviewed_names_every_plan_that_waits() {
     use alondra_domain_model::{InboxCard, PlanReviewProblem, SystemCard};

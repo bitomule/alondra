@@ -71,7 +71,7 @@ fn assert_one_button(state: &DomainState, lang: Lang, label: &str) {
     assert!(json.contains(r#""key":"task_specs:t-1""#), "{json}");
 }
 
-// spec: task-specs-screen/from-task-detail/one-button-per-state [unit]
+// spec: task-specs-screen/from-task-detail/one-button-per-state
 #[test]
 fn the_detail_of_a_task_has_one_button_to_its_specs_named_by_what_it_allows() {
     for (lang, edit, see) in [(Lang::En, "Edit the specs", "See the specs"), (Lang::Es, "Editar las specs", "Ver las specs")] {
@@ -88,7 +88,7 @@ fn the_detail_of_a_task_has_one_button_to_its_specs_named_by_what_it_allows() {
     }
 }
 
-// spec: task-specs-screen/from-task-detail/approved-specs-read-only [unit]
+// spec: task-specs-screen/from-task-detail/approved-specs-read-only
 #[test]
 fn after_approval_the_screen_shows_the_approved_specs_as_rules_read_only() {
     let state = approved();
@@ -108,7 +108,7 @@ fn after_approval_the_screen_shows_the_approved_specs_as_rules_read_only() {
     }
 }
 
-// spec: task-specs-screen/from-task-detail/finished-task-keeps-its-specs [unit]
+// spec: task-specs-screen/from-task-detail/finished-task-keeps-its-specs
 #[test]
 fn a_finished_task_keeps_its_specs_visible_without_its_worktree() {
     use super::spec_map_tests::{node, planned, proposal, the_map, with_map};
@@ -133,14 +133,14 @@ fn a_finished_task_keeps_its_specs_visible_without_its_worktree() {
     }
 }
 
-// spec: task-specs-screen/from-task-detail/pending-change-notice [unit]
+// spec: task-specs-screen/from-task-detail/pending-change-notice
 #[test]
 fn a_change_that_waits_for_the_user_is_named_above_the_approved_specs() {
     let mut state = approved();
     let before = sheets(&shown(&state, Lang::En, "task_specs:t-1"));
     state.tasks.get_mut(&"t-1".into()).unwrap().specs.amended(SpecAmendment {
         id: "a-1".into(), reason: "Refunds need a limit".into(), state: AmendmentState::Proposed, files: SpecFiles::new(),
-        before: SpecFiles::new(), check: None, card: Some("i-1".into()), words: None, summary: None,
+        before: SpecFiles::new(), check: None, card: Some("i-1".into()), words: None, summary: None, by_user: None,
     });
     for (lang, text) in [(Lang::En, "A change to these specs waits for you"), (Lang::Es, "Un cambio de estas specs te espera")] {
         let view = shown(&state, lang, "task_specs:t-1");
@@ -155,7 +155,7 @@ fn a_change_that_waits_for_the_user_is_named_above_the_approved_specs() {
     assert!(!settled.contains("waits for you"), "{settled}");
 }
 
-// spec: task-specs-screen/boundary/reaches-nothing-outside [unit]
+// spec: task-specs-screen/boundary/reaches-nothing-outside
 #[test]
 fn the_screens_never_reach_the_disk_the_network_a_program_or_a_thread() {
     for (path, source) in OWNED {
@@ -217,7 +217,7 @@ mod from_the_map {
         the_map(&with_map(&planned(), Lang::En, "task_specs:t-1"))
     }
 
-    // spec: task-specs-screen/editing/edit-selected [unit]
+    // spec: task-specs-screen/editing/edit-selected
     #[test]
     fn the_action_edit_opens_the_form_of_the_node_or_of_one_of_its_parts() {
         let map = plan_map();
@@ -277,7 +277,7 @@ mod from_the_map {
         assert_eq!(action(&spanish, "scenario:billing.partial/part", "e").label, "Editar");
     }
 
-    // spec: task-specs-screen/editing/add-inside [unit]
+    // spec: task-specs-screen/editing/add-inside
     #[test]
     fn the_action_add_adds_inside_the_node() {
         let map = plan_map();
@@ -309,8 +309,8 @@ mod from_the_map {
         }
     }
 
-    // spec: task-specs-screen/editing/take-out [unit]
-    // spec: task-specs-screen/editing/take-out-2 [unit]
+    // spec: task-specs-screen/editing/take-out
+    // spec: task-specs-screen/editing/take-out-2
     #[test]
     fn taking_a_node_out_of_the_plan_asks_first() {
         let map = plan_map();
@@ -333,7 +333,7 @@ mod from_the_map {
         assert_eq!(node(&after, "spec:billing.partial").note.as_deref(), Some("2 scenarios"));
     }
 
-    // spec: task-specs-screen/editing/change-level [unit]
+    // spec: task-specs-screen/editing/change-level
     #[test]
     fn the_level_changes_from_the_summary() {
         let map = plan_map();
@@ -345,7 +345,7 @@ mod from_the_map {
         assert_eq!(action(&spanish, "summary", "N").label, "Cambiar el nivel");
     }
 
-    // spec: task-specs-screen/editing/no-separate-list [unit]
+    // spec: task-specs-screen/editing/no-separate-list
     #[test]
     fn there_is_no_separate_list_of_what_to_edit() {
         for (lang, title) in [(Lang::En, "Choose what to edit"), (Lang::Es, "Elegir qué editar")] {
@@ -395,7 +395,7 @@ mod from_the_map {
         state
     }
 
-    // spec: task-specs-screen/from-cards/plan-card [unit]
+    // spec: task-specs-screen/from-cards/plan-card
     #[test]
     fn a_plan_card_says_the_count_the_summary_and_leads_to_the_specs() {
         for (state, lang, button) in [
@@ -418,7 +418,7 @@ mod from_the_map {
         }
     }
 
-    // spec: task-specs-screen/from-cards/plan-stored-before [unit]
+    // spec: task-specs-screen/from-cards/plan-stored-before
     #[test]
     fn a_plan_proposed_before_summaries_still_leads_to_its_specs() {
         let view = card_view(&planned(), Lang::En, "card:i-1");
@@ -427,7 +427,7 @@ mod from_the_map {
         says_the_way_once_with_the_cards_buttons(&view, "Edit the specs", "task_specs:t-1");
     }
 
-    // spec: delivery-card/folded-parts/a-folded-part-opens-in-every-client [unit]
+    // spec: delivery-card/folded-parts/a-folded-part-opens-in-every-client
     #[test]
     fn a_delivery_with_every_scenario_validated_matches_goldens() {
         let mut state = delivery();
@@ -450,8 +450,8 @@ mod from_the_map {
         }
     }
 
-    // spec: task-specs-screen/from-cards/delivery-card [unit]
-    // spec: delivery-card/folded-parts/a-folded-part-opens-in-every-client [unit]
+    // spec: task-specs-screen/from-cards/delivery-card
+    // spec: delivery-card/folded-parts/a-folded-part-opens-in-every-client
     #[test]
     fn a_final_delivery_keeps_its_rows_and_leads_to_the_specs() {
         for client in [Client::Tui, Client::Ios, Client::Mac] {
@@ -487,7 +487,7 @@ mod from_the_map {
         task.specs.amended(SpecAmendment {
             id: "a1".into(), reason: "Refund in two steps".into(), state: AmendmentState::Proposed,
             files: [(PARTIAL_PATH.to_owned(), Some(SpecContent::Text(now)))].into(),
-            before: [(PARTIAL_PATH.to_owned(), was)].into(), check: None, card: Some("i-2".into()), words: None, summary: None,
+            before: [(PARTIAL_PATH.to_owned(), was)].into(), check: None, card: Some("i-2".into()), words: None, summary: None, by_user: None,
         });
         system_card(&mut state, alondra_domain_model::spec_card::SpecCard::Amendment { task: "t-1".into(), id: "a1".into() });
         state
@@ -507,7 +507,7 @@ mod from_the_map {
         state
     }
 
-    // spec: task-specs-screen/from-cards/change-card [unit]
+    // spec: task-specs-screen/from-cards/change-card
     #[test]
     fn the_card_of_a_change_or_of_a_decision_leads_to_its_specs() {
         for (state, buttons) in [(changing(), ["Approve the change", "Keep the approved specs"]), (deciding(), ["Accept the decision", "Reject the decision"])] {
@@ -519,7 +519,7 @@ mod from_the_map {
         }
     }
 
-    // spec: task-specs-screen/from-cards/opened-from-a-card [unit]
+    // spec: task-specs-screen/from-cards/opened-from-a-card
     #[test]
     fn the_specs_of_a_card_open_on_its_own_map() {
         let changed = the_map(&with_map(&changing(), Lang::En, "card:i-2"));
@@ -530,7 +530,7 @@ mod from_the_map {
         assert_eq!(delivered.nodes.iter().filter(|node| node.kind == MapKind::Scenario && node.state.is_some()).count(), 6);
     }
 
-    // spec: task-specs-screen/from-cards/project-without-specs [unit]
+    // spec: task-specs-screen/from-cards/project-without-specs
     #[test]
     fn in_a_project_without_specs_a_card_holds_nothing_about_specs() {
         let mut state = fixture();
@@ -543,7 +543,7 @@ mod from_the_map {
         }
     }
 
-    // spec: task-specs-screen/from-cards/plan-without-spec-changes [unit]
+    // spec: task-specs-screen/from-cards/plan-without-spec-changes
     #[test]
     fn a_plan_that_changes_no_spec_only_says_so() {
         let state = planned_empty();
@@ -562,7 +562,7 @@ mod from_the_map {
         state
     }
 
-    // spec: task-specs-screen/from-task-detail/approved-specs-read-only [unit]
+    // spec: task-specs-screen/from-task-detail/approved-specs-read-only
     #[test]
     fn after_approval_the_map_allows_nothing() {
         let map = the_map(&with_map(&approved(), Lang::En, "task_specs:t-1"));

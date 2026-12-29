@@ -1,4 +1,4 @@
-# spec: branch-update/delivered-pr/derived-conflict-can-be-accepted [unit]
+# spec: branch-update/delivered-pr/derived-conflict-can-be-accepted
 name = "a task delivers a pull request and rests, so its folder is released; main then changes the same ledger entry, and the user can still accept the pull request, which is merged at a new head without the node"
 max_virtual = "3h"
 
@@ -78,7 +78,7 @@ max = "5m"
 
 [[step]]
 do = "press"
-presentation = "decision-t1-1-6"
+presentation = "decision-t1-1-10"
 action = "accept"
 screen = "home"
 

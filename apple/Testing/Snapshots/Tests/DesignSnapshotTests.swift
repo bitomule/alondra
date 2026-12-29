@@ -67,7 +67,7 @@ final class DesignSnapshotTests: XCTestCase {
         }
     }
 
-    // spec: node-content/apps/images [unit]
+    // spec: node-content/apps/images
     func test_markdownRemoteImage() {
         assertAppSnapshot(of: screen { RemoteImageSample().padding() }, as: deviceImage(.light), named: SnapshotVariant.light.suffix)
     }

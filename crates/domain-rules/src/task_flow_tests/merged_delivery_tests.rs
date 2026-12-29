@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: merged-delivery/merged-delivery/new-pr-after-merge-goes-back-to-work [unit]
+// spec: merged-delivery/merged-delivery/new-pr-after-merge-goes-back-to-work
 #[test]
 fn a_pull_request_registered_after_the_delivery_merged_takes_the_task_back_to_work() {
     let mut s = merged_delivery();
@@ -12,7 +12,7 @@ fn a_pull_request_registered_after_the_delivery_merged_takes_the_task_back_to_wo
     assert_eq!(shown_deliveries(&s), Vec::<InteractionId>::new());
 }
 
-// spec: merged-delivery/merged-delivery/new-pr-after-merge-wakes [unit]
+// spec: merged-delivery/merged-delivery/new-pr-after-merge-wakes
 #[test]
 fn a_node_that_stops_without_presenting_the_pull_request_it_registered_after_the_merge_is_woken() {
     let mut s = merged_delivery();
@@ -22,7 +22,7 @@ fn a_node_that_stops_without_presenting_the_pull_request_it_registered_after_the
     assert!(!s.interactions.values().any(is_stall_case), "no stall case is opened");
 }
 
-// spec: merged-delivery/merged-delivery/new-pr-after-merge-presented [unit]
+// spec: merged-delivery/merged-delivery/new-pr-after-merge-presented
 #[test]
 fn the_pull_request_registered_after_the_merge_once_presented_reaches_the_user() {
     let mut s = merged_delivery();
@@ -34,7 +34,7 @@ fn the_pull_request_registered_after_the_merge_once_presented_reaches_the_user()
     assert_eq!(targets, &vec![DeliveryTarget::PullRequest { pr_id: SECOND_PR.into(), head: SECOND_HEAD.into() }]);
 }
 
-// spec: merged-delivery/merged-delivery/real-case-own-round-after-merge [unit]
+// spec: merged-delivery/merged-delivery/real-case-own-round-after-merge
 #[test]
 fn a_node_that_registered_a_pull_request_after_the_merge_and_left_its_own_round_open_is_told_to_finish_it() {
     let mut s = own_round_delivered(true);
@@ -50,7 +50,7 @@ fn a_node_that_registered_a_pull_request_after_the_merge_and_left_its_own_round_
     assert!(wake_text(&s).contains("You validate round 2 of task t and have recorded no result: record each one with record_validation, then deliver or send the work back with end_validation."), "{}", wake_text(&s));
 }
 
-// spec: merged-delivery/merged-delivery/stuck-unpresented-pr-at-start [unit]
+// spec: merged-delivery/merged-delivery/stuck-unpresented-pr-at-start
 #[test]
 fn a_task_an_older_version_left_in_review_with_an_unpresented_pull_request_is_set_right_at_start() {
     let mut s = as_0_3_90_left_it(delivered_and_resting(true));
@@ -62,7 +62,7 @@ fn a_task_an_older_version_left_in_review_with_an_unpresented_pull_request_is_se
     assert_eq!(s.lifecycle_of(&"t".into()).unwrap().pending_inputs().len(), 1, "the node is woken");
 }
 
-// spec: merged-delivery/merged-delivery/stuck-own-round-at-start [unit]
+// spec: merged-delivery/merged-delivery/stuck-own-round-at-start
 #[test]
 fn a_task_an_older_version_left_in_review_with_its_own_round_open_is_set_right_at_start() {
     let mut s = own_round_delivered(false);
@@ -77,7 +77,7 @@ fn a_task_an_older_version_left_in_review_with_its_own_round_open_is_set_right_a
     assert!(matches!(said.as_slice(), [Some(text)] if text.contains("You validate round 2 of task t and have recorded no result: record each one with record_validation, then deliver or send the work back with end_validation.")), "{said:?}");
 }
 
-// spec: merged-delivery/merged-delivery/two-starts-wake-once [unit]
+// spec: merged-delivery/merged-delivery/two-starts-wake-once
 #[test]
 fn two_starts_in_a_row_wake_the_node_once() {
     let mut s = as_0_3_90_left_it(delivered_and_resting(true));
@@ -87,7 +87,7 @@ fn two_starts_in_a_row_wake_the_node_once() {
     assert_eq!(s.lifecycle_of(&"t".into()).unwrap().pending_inputs().len(), 1, "exactly one wake is queued");
 }
 
-// spec: merged-delivery/merged-delivery/woken-at-start-stops-again [unit]
+// spec: merged-delivery/merged-delivery/woken-at-start-stops-again
 #[test]
 fn a_node_woken_at_start_that_stops_again_is_handled_like_any_other_stop() {
     let mut s = as_0_3_90_left_it(delivered_and_resting(true));
@@ -98,7 +98,7 @@ fn a_node_woken_at_start_that_stops_again_is_handled_like_any_other_stop() {
     assert_eq!(the(&s, "t").state, TaskState::Running);
 }
 
-// spec: merged-delivery/merged-delivery/merged-delivery-at-start-untouched [unit]
+// spec: merged-delivery/merged-delivery/merged-delivery-at-start-untouched
 #[test]
 fn a_task_in_review_whose_delivery_card_the_inbox_shows_is_not_touched_at_start() {
     let mut s = delivered_and_resting(false);
@@ -109,7 +109,7 @@ fn a_task_in_review_whose_delivery_card_the_inbox_shows_is_not_touched_at_start(
     assert_eq!(s.lifecycle_journal[&TaskId::from("t")].len(), journal, "its node gets no wake");
 }
 
-// spec: merged-delivery/merged-delivery/what-merged-work-lacks-goes-to-an-implementer-without-a-card [unit]
+// spec: merged-delivery/merged-delivery/what-merged-work-lacks-goes-to-an-implementer-without-a-card
 #[test]
 fn a_validator_that_finds_merged_work_lacks_something_sends_it_to_a_new_implementer_without_a_card() {
     let mut s = validated_and_merged();
@@ -133,7 +133,7 @@ fn a_validator_that_finds_merged_work_lacks_something_sends_it_to_a_new_implemen
     assert_eq!(the(&s, "t").stages.role(), Some(ExecutionRole::Implementer));
 }
 
-// spec: merged-delivery/merged-delivery/what-merged-work-lacks-goes-to-an-implementer-without-a-card [unit]
+// spec: merged-delivery/merged-delivery/what-merged-work-lacks-goes-to-an-implementer-without-a-card
 #[test]
 fn the_new_implementer_takes_merged_work_to_another_pull_request_that_is_validated_again() {
     let mut s = validated_and_merged();
@@ -148,7 +148,7 @@ fn the_new_implementer_takes_merged_work_to_another_pull_request_that_is_validat
     assert_eq!(t.stages.handover.map(|owed| owed.to), Some(ExecutionRole::Validator));
 }
 
-// spec: merged-delivery/merged-delivery/a-check-that-fails-after-the-merge-is-recorded-and-goes-with-the-findings [unit]
+// spec: merged-delivery/merged-delivery/a-check-that-fails-after-the-merge-is-recorded-and-goes-with-the-findings
 #[test]
 fn a_check_found_not_met_after_the_merge_is_recorded_holds_a_new_result_and_goes_back() {
     let mut s = validated_and_merged();
@@ -168,7 +168,7 @@ fn a_check_found_not_met_after_the_merge_is_recorded_holds_a_new_result_and_goes
     assert_aggregate_rules(&s);
 }
 
-// spec: merged-delivery/merged-delivery/a-check-that-fails-after-the-merge-is-recorded-and-goes-with-the-findings [unit]
+// spec: merged-delivery/merged-delivery/a-check-that-fails-after-the-merge-is-recorded-and-goes-with-the-findings
 #[test]
 fn a_check_the_delivered_round_never_listed_is_listed_once_found_not_met_after_the_merge() {
     let mut s = validated_and_merged();
@@ -177,7 +177,7 @@ fn a_check_the_delivered_round_never_listed_is_listed_once_found_not_met_after_t
     assert!(round.items.iter().any(|item| item.subject == "billing/slow" && item.state == ValidationState::Unmet), "{:?}", round.items);
 }
 
-// spec: merged-delivery/merged-delivery/what-merged-work-lacks-goes-to-an-implementer-without-a-card [unit]
+// spec: merged-delivery/merged-delivery/what-merged-work-lacks-goes-to-an-implementer-without-a-card
 #[test]
 fn a_round_open_when_someone_merged_its_pull_request_ends_with_an_implementer_and_no_card() {
     let mut s = staged_validating();
@@ -190,7 +190,7 @@ fn a_round_open_when_someone_merged_its_pull_request_ends_with_an_implementer_an
     assert_eq!((t.validation.exhausted, waiting_for_the_user(&s)), (None, vec![]));
 }
 
-// spec: merged-delivery/merged-delivery/what-merged-work-lacks-goes-to-an-implementer-without-a-card [unit]
+// spec: merged-delivery/merged-delivery/what-merged-work-lacks-goes-to-an-implementer-without-a-card
 #[test]
 fn a_delivered_round_whose_pull_request_is_still_open_cannot_be_ended() {
     let mut s = staged_validating();

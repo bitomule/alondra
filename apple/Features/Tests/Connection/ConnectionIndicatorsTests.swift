@@ -54,7 +54,7 @@ final class ConnectionIndicatorsTests: XCTestCase {
         }
     }
 
-    // spec: phone-connection/saved-data/saved-line [unit]
+    // spec: phone-connection/saved-data/saved-line
     func testSavedDataSaysSinceWhenUntilTheMacConfirmsIt() {
         let since = Date(timeIntervalSince1970: 100)
         let connecting = ConnectionIndicators(.connecting, hasSavedData: true, savedSince: since)

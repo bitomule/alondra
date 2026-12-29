@@ -1,7 +1,7 @@
 use super::*;
 
-// spec: spec-summaries/spec-view/marked-views [unit]
-// spec: spec-summaries/spec-view/problems [unit]
+// spec: spec-summaries/spec-view/marked-views
+// spec: spec-summaries/spec-view/problems
 #[test]
 fn the_views_of_a_draft_come_marked_against_the_commit_and_name_its_errors() {
     let project = Project::new();
@@ -24,7 +24,7 @@ fn the_views_of_a_draft_come_marked_against_the_commit_and_name_its_errors() {
     assert_eq!(tree(&project.dir), files);
 }
 
-// spec: spec-summaries/spec-view/problems [unit]
+// spec: spec-summaries/spec-view/problems
 #[test]
 fn a_narrowed_view_of_a_refused_draft_names_its_problems() {
     let project = Project::new();

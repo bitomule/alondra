@@ -121,7 +121,7 @@ final class TriageSnapshotTests: XCTestCase {
         assertScreen([.light], language: .spanish, inWindow: true) { Harness(store: store, height: 320) }
     }
 
-    // spec: phone-connection/saved-data/saved-line [unit]
+    // spec: phone-connection/saved-data/saved-line
     func test_connectingWithTheSavedQueue() throws {
         let store = try single(try Fixtures.card(Fixtures.questionID))
         let since = try ScreenFixtures.todayAt844()
@@ -130,14 +130,14 @@ final class TriageSnapshotTests: XCTestCase {
         }
     }
 
-    // spec: phone-connection/saved-data/saved-line [unit]
+    // spec: phone-connection/saved-data/saved-line
     func test_connectedAndNotCaughtUp() throws {
         let store = try single(try Fixtures.card(Fixtures.questionID))
         let since = try ScreenFixtures.todayAt844()
         assertScreen([.light], inWindow: true) { Harness(store: store, height: 320, savedSince: since) }
     }
 
-    // spec: phone-connection/saved-data/saved-line [unit]
+    // spec: phone-connection/saved-data/saved-line
     func test_theSavedLineReadsInSpanish() throws {
         let strings = try XCTUnwrap(Bundle.main.path(forResource: "es", ofType: "lproj").flatMap(Bundle.init(path:)))
         let spanish = SnapshotLanguage.spanish.calendar
@@ -389,7 +389,7 @@ final class TriageSnapshotTests: XCTestCase {
         assertScreen(language: .spanish, inWindow: true) { Harness(store: store) }
     }
 
-    // spec: card-reading/plan-face [unit]
+    // spec: card-reading/plan-face
     func test_aPlanNeverCutsASentenceHoweverLittleRoomItsCardHas() async throws {
         let reader = try ScreenReader()
         defer { reader.stop() }
@@ -402,7 +402,7 @@ final class TriageSnapshotTests: XCTestCase {
         }
     }
 
-    // spec: card-reading/plan-face/the-iphone-never-cuts-a-sentence-of-the-summary [unit]
+    // spec: card-reading/plan-face/the-iphone-never-cuts-a-sentence-of-the-summary
     func test_aPlanNeverCutsASentenceAtAnyTextSize() async throws {
         let reader = try ScreenReader()
         defer { reader.stop() }
@@ -420,7 +420,7 @@ final class TriageSnapshotTests: XCTestCase {
         }
     }
 
-    // spec: card-reading/plan-face/the-iphone-keeps-the-button-to-the-specs-for-the-opened-card [unit]
+    // spec: card-reading/plan-face/the-iphone-keeps-the-button-to-the-specs-for-the-opened-card
     func test_aPlanInTheListKeepsTheButtonToItsSpecsForTheOpenedCard() async throws {
         let reader = try ScreenReader()
         defer { reader.stop() }

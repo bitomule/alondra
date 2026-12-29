@@ -1,3 +1,4 @@
+# implements: ci
 """The layer of every package that ships Rust, which layers each one may depend on, and the
 dependencies that break the rule today (docs/architecture/layers.md).
 
@@ -108,8 +109,6 @@ LAYER_EXCEPTIONS = {}
 # every edit of the daemon. Any other test that reaches the root, through `deps` or `data`, fails
 # `crate_layers_test`; this list only shrinks.
 ROOT_TEST_CONSUMERS = [
-    # The sandbox journeys, run on request against the binaries.
-    "tests/sandbox",
     # The binaries on an empty home.
     "tests/system/macos",
 ]

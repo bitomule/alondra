@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: task-flow/boundary/rules-reach-nothing-outside [unit]
+// spec: task-flow/boundary/rules-reach-nothing-outside
 #[test]
 fn the_rules_of_the_task_flow_never_reach_the_disk_the_network_a_program_or_a_thread() {
     for (path, source) in OWNED {

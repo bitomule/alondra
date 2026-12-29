@@ -3722,13 +3722,17 @@ mod tests;
 #[path = "sdk_owner/carry_on_tests.rs"]
 mod carry_on_tests;
 #[cfg(test)]
-#[cfg(any(feature = "codex", feature = "real-hosts"))]
+#[cfg(feature = "codex")]
 #[path = "sdk_owner/codex_tests.rs"]
 mod codex_tests;
 #[cfg(test)]
 #[cfg(not(feature = "whole-engine"))]
 #[path = "sdk_owner/provider_names_tests.rs"]
 mod provider_names_tests;
+#[cfg(test)]
+#[cfg(feature = "antigravity")]
+#[path = "sdk_owner/antigravity_tests.rs"]
+mod antigravity_tests;
 
 /// A door the retake threads of a test wait at after waking the domain's waiters, closed only
 /// while the test holds it.
@@ -4297,6 +4301,5 @@ impl alondra_engine_ports::hosts::SdkHosts for Hosts {
 
 #[cfg(test)]
 #[cfg(feature = "whole-engine")]
-#[cfg(not(feature = "real-hosts"))]
 #[cfg(not(feature = "codex"))]
 mod pause_tests;

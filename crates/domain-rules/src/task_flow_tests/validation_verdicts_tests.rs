@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: validation-verdicts/repeated-failure/refused-after-two-failed-rounds [unit]
+// spec: validation-verdicts/repeated-failure/refused-after-two-failed-rounds
 #[test]
 fn the_same_scenario_unmet_in_two_rounds_holds_the_next_round_back() {
     let mut s = failed_twice(PART, PART, |_| {});
@@ -14,7 +14,7 @@ fn the_same_scenario_unmet_in_two_rounds_holds_the_next_round_back() {
     assert_eq!(the(&s, "t").validation.rounds.len(), 2);
 }
 
-// spec: validation-verdicts/repeated-failure/decided-spec-change-lets-it-through [unit]
+// spec: validation-verdicts/repeated-failure/decided-spec-change-lets-it-through
 #[test]
 fn a_change_of_specs_the_user_decided_lets_the_work_go_back() {
     for option in [APPROVE, REJECT] {
@@ -27,7 +27,7 @@ fn a_change_of_specs_the_user_decided_lets_the_work_go_back() {
     }
 }
 
-// spec: validation-verdicts/repeated-failure/answered-question-lets-it-through [unit]
+// spec: validation-verdicts/repeated-failure/answered-question-lets-it-through
 #[test]
 fn an_answer_of_the_user_lets_the_work_go_back() {
     let mut s = failed_twice(PART, PART, |_| {});
@@ -39,7 +39,7 @@ fn an_answer_of_the_user_lets_the_work_go_back() {
     assert_eq!(the(&s, "t").validation.current().unwrap().number, 3);
 }
 
-// spec: validation-verdicts/repeated-failure/unanswered-question-holds [unit]
+// spec: validation-verdicts/repeated-failure/unanswered-question-holds
 #[test]
 fn a_question_the_user_has_not_answered_yet_does_not() {
     let mut s = failed_twice(PART, PART, |_| {});
@@ -51,7 +51,7 @@ fn a_question_the_user_has_not_answered_yet_does_not() {
     assert!(refused.message.contains(PART), "{}", refused.message);
 }
 
-// spec: validation-verdicts/repeated-failure/answer-before-the-second-failure-does-not-count [unit]
+// spec: validation-verdicts/repeated-failure/answer-before-the-second-failure-does-not-count
 #[test]
 fn an_answer_given_before_the_second_failure_does_not_count() {
     let mut s = failed_twice(PART, PART, |s| {
@@ -65,7 +65,7 @@ fn an_answer_given_before_the_second_failure_does_not_count() {
     assert!(refused.message.contains(PART), "{}", refused.message);
 }
 
-// spec: validation-verdicts/repeated-failure/different-scenarios-do-not-add-up [unit]
+// spec: validation-verdicts/repeated-failure/different-scenarios-do-not-add-up
 #[test]
 fn two_different_scenarios_that_each_failed_once_do_not_hold_the_round() {
     let mut s = failed_twice(PART, FULL, |_| {});
@@ -75,7 +75,7 @@ fn two_different_scenarios_that_each_failed_once_do_not_hold_the_round() {
     assert_eq!(the(&s, "t").validation.current().unwrap().number, 3);
 }
 
-// spec: validation-verdicts/repeated-failure/rounds-saved-before-count [unit]
+// spec: validation-verdicts/repeated-failure/rounds-saved-before-count
 #[test]
 fn rounds_saved_by_an_earlier_build_count_the_same() {
     let mut s = failed_twice(PART, PART, |_| {});
@@ -107,7 +107,7 @@ fn rounds_saved_by_an_earlier_build_count_the_same() {
     assert!(refused.message.contains(PART), "{}", refused.message);
 }
 
-// spec: validation-verdicts/person-judgment/an-agent-cannot-judge-it [unit]
+// spec: validation-verdicts/person-judgment/an-agent-cannot-judge-it
 #[test]
 fn the_verdict_of_an_agent_is_refused_for_what_a_person_judges() {
     let mut s = probata_validating();
@@ -122,7 +122,7 @@ fn the_verdict_of_an_agent_is_refused_for_what_a_person_judges() {
     assert_eq!((state_of(&s, LOOK), state_of(&s, LEFT)), (ValidationState::Running, ValidationState::Running), "nothing of either call is recorded");
 }
 
-// spec: validation-verdicts/person-judgment/the-answer-is-the-record [unit]
+// spec: validation-verdicts/person-judgment/the-answer-is-the-record
 #[test]
 fn the_option_the_user_presses_is_the_record_of_the_validation() {
     for (option, verdict, state) in [("holds", ValidationVerdict::Met, ValidationState::Met), ("does_not_hold", ValidationVerdict::Unmet, ValidationState::Unmet)] {
@@ -143,7 +143,7 @@ fn the_option_the_user_presses_is_the_record_of_the_validation() {
     }
 }
 
-// spec: validation-verdicts/person-judgment/words-alone-record-nothing [unit]
+// spec: validation-verdicts/person-judgment/words-alone-record-nothing
 #[test]
 fn words_without_an_option_record_nothing() {
     let mut s = asked();
@@ -158,7 +158,7 @@ fn words_without_an_option_record_nothing() {
     must(&mut s, node("c"), ask_judgment("judge-2", LOOK, true));
 }
 
-// spec: validation-verdicts/person-judgment/an-answer-about-an-older-commit [unit]
+// spec: validation-verdicts/person-judgment/an-answer-about-an-older-commit
 #[test]
 fn an_answer_about_an_older_capture_records_nothing_in_the_new_round() {
     let mut s = asked();
@@ -176,12 +176,12 @@ fn an_answer_about_an_older_capture_records_nothing_in_the_new_round() {
     assert!(told_of(&s, "judge-1").contains("about an earlier version"), "{}", told_of(&s, "judge-1"));
 }
 
-// spec: validation-verdicts/person-judgment/only-what-a-person-judges [unit]
+// spec: validation-verdicts/person-judgment/only-what-a-person-judges
 #[test]
 fn a_card_judges_only_a_pending_check_that_asks_for_a_person() {
     let mut s = probata_validating();
     let before = s.interactions.len();
-    for (check, read) in [(LEFT, true), ("billing/no-such-rule [look]", false)] {
+    for (check, read) in [(LEFT, true), ("billing/no-such-rule [capture]", false)] {
         let refused = exec(&mut s, node("c"), ask_judgment("judge-1", check, read)).unwrap_err();
         assert_eq!(refused.code, "not_a_person_judgment");
         assert!(refused.message.contains(check), "{}", refused.message);
@@ -192,7 +192,7 @@ fn a_card_judges_only_a_pending_check_that_asks_for_a_person() {
     assert_eq!(exec(&mut s, node("c"), ask_judgment("judge-2", LOOK, true)).unwrap_err().code, "not_a_person_judgment", "it is judged already");
 }
 
-// spec: validation-verdicts/rejected-test/nobody-records-a-pass [unit]
+// spec: validation-verdicts/rejected-test/nobody-records-a-pass
 #[test]
 fn the_pass_of_a_test_is_never_recorded() {
     let mut s = passing_test_validating();
@@ -215,7 +215,7 @@ fn the_pass_of_a_test_is_never_recorded() {
     }
 }
 
-// spec: validation-verdicts/rejected-test/a-rejection-says-why [unit]
+// spec: validation-verdicts/rejected-test/a-rejection-says-why
 #[test]
 fn a_test_is_not_rejected_without_saying_why() {
     let mut s = passing_test_validating();
@@ -226,7 +226,7 @@ fn a_test_is_not_rejected_without_saying_why() {
     assert!(validation(&s).records.is_empty());
 }
 
-// spec: validation-verdicts/rejected-test/a-rejected-test-sends-the-work-back [unit]
+// spec: validation-verdicts/rejected-test/a-rejected-test-sends-the-work-back
 #[test]
 fn a_rejected_test_the_round_did_not_list_sends_the_work_back() {
     let mut s = passing_test_validating();
@@ -245,7 +245,7 @@ fn a_rejected_test_the_round_did_not_list_sends_the_work_back() {
     assert_aggregate_rules(&s);
 }
 
-// spec: validation-verdicts/rejected-test/a-rejected-test-sends-the-work-back [unit]
+// spec: validation-verdicts/rejected-test/a-rejected-test-sends-the-work-back
 #[test]
 fn the_agent_that_rejects_a_test_of_its_own_work_is_told_why() {
     let mut s = own_passing_test_validating();
@@ -261,7 +261,7 @@ fn the_agent_that_rejects_a_test_of_its_own_work_is_told_why() {
     assert!(told.iter().any(|told| told.contains(LEFT) && told.contains(WHOLE_ORDER)), "{told:?}");
 }
 
-// spec: validation-verdicts/rejected-test/a-rejected-test-is-listed-again [unit]
+// spec: validation-verdicts/rejected-test/a-rejected-test-is-listed-again
 #[test]
 fn the_next_round_waits_for_the_rejected_test() {
     for commit in [C1, C2] {
@@ -279,7 +279,7 @@ fn the_next_round_waits_for_the_rejected_test() {
     }
 }
 
-// spec: validation-verdicts/rejected-test/a-rejected-test-holds-the-delivery [unit]
+// spec: validation-verdicts/rejected-test/a-rejected-test-holds-the-delivery
 #[test]
 fn a_rejected_test_holds_the_delivery_although_the_commit_read_clean_before() {
     let mut s = own_passing_test_validating();
@@ -293,7 +293,7 @@ fn a_rejected_test_holds_the_delivery_although_the_commit_read_clean_before() {
     assert!(validation(&s).awaits_reading(HEAD), "Alondra reads the commit again before it delivers by itself");
 }
 
-// spec: validation-verdicts/rejected-test/judged-good-with-its-reasoning [unit]
+// spec: validation-verdicts/rejected-test/judged-good-with-its-reasoning
 #[test]
 fn a_rejected_test_is_judged_good_only_with_its_reasoning() {
     for later_round in [true, false] {
@@ -316,7 +316,7 @@ fn a_rejected_test_is_judged_good_only_with_its_reasoning() {
     }
 }
 
-// spec: validation-verdicts/rejected-test/a-round-of-an-earlier-version [unit]
+// spec: validation-verdicts/rejected-test/a-round-of-an-earlier-version
 #[test]
 fn a_round_stored_with_its_tests_pending_waits_only_for_their_pass_in_the_ledger() {
     let validating = || {

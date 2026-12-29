@@ -1,5 +1,5 @@
-# spec: merged-delivery/merged-delivery/what-merged-work-lacks-goes-to-an-implementer-without-a-card [unit]
-# spec: merged-delivery/merged-delivery/a-check-that-fails-after-the-merge-is-recorded-and-goes-with-the-findings [unit]
+# spec: merged-delivery/merged-delivery/what-merged-work-lacks-goes-to-an-implementer-without-a-card
+# spec: merged-delivery/merged-delivery/a-check-that-fails-after-the-merge-is-recorded-and-goes-with-the-findings
 name = "the validator of a task in stages finds, after its pull request merged, that a test is missing: it records the check as not met and ends its validation, a new implementer gets the findings and opens another pull request, and a new validator takes that one, with no card asking the user to pass anything on"
 max_virtual = "4h"
 
@@ -57,7 +57,7 @@ max = "5m"
 
 [[step]]
 do = "press"
-presentation = "decision-t1-1-6"
+presentation = "decision-t1-1-10"
 action = "accept"
 screen = "home"
 

@@ -139,7 +139,7 @@ mod tests {
 
     const PLAN: &str = "Long code is shown shortened.\n\nToday it opens blank.\n\n> [!IMPORTANT]\n> - Long means over 100 lines\n> - The card shows 30 lines\n\n## What will be done\n\n- [ ] One\n- [ ] Two\n\n## How\n\nWith care.\n\n### Inside\n\nMore.\n\n## Limits\n\n- None";
 
-    // spec: card-reading/plan-detail [unit]
+    // spec: card-reading/plan-detail
     #[test]
     fn a_plan_parts_into_opening_choices_work_and_details() {
         let parts = plan_parts(PLAN);
@@ -151,9 +151,9 @@ mod tests {
         assert_eq!(parts.details[0].markdown, "With care.\n\n### Inside\n\nMore.");
     }
 
-    // spec: card-reading/plan-detail [unit]
+    // spec: card-reading/plan-detail
     
-    // spec: card-reading/plan-detail/a-plan-in-phases-folds-only-what-follows-its-last-point [unit]
+    // spec: card-reading/plan-detail/a-plan-in-phases-folds-only-what-follows-its-last-point
     #[test]
     fn a_plan_in_phases_folds_only_what_follows_its_last_point() {
         let parts = plan_parts("## Phase 1\n\n- [ ] a\n- [ ] b\n\n## Phase 2\n\nThen.\n\n- [ ] c\n- [ ] d\n\n## Limits\n\n- x");
@@ -162,9 +162,9 @@ mod tests {
         assert_eq!(parts.details.len(), 1);
     }
 
-    // spec: card-reading/plan-detail [unit]
+    // spec: card-reading/plan-detail
     
-    // spec: card-reading/plan-detail/a-callout-with-no-list-or-a-second-one-stays-in-the-text-of-the-plan [unit]
+    // spec: card-reading/plan-detail/a-callout-with-no-list-or-a-second-one-stays-in-the-text-of-the-plan
     #[test]
     fn a_callout_without_a_list_or_a_second_one_stays_in_the_text() {
         let only_words = plan_parts("> [!IMPORTANT]\n> Careful.\n\n- [ ] a");

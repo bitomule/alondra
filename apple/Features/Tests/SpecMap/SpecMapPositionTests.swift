@@ -21,7 +21,7 @@ final class SpecMapPositionTests: XCTestCase {
         position.rows(in: map).map { String(repeating: " ", count: $0.depth) + $0.node.title }
     }
 
-    // spec: spec-map-apps/map/mac-sidebar [unit]
+    // spec: spec-map-apps/map/mac-sidebar
     func testTheTreeStartsOpenAndClosedAsTheDaemonSentIt() {
         let position = SpecMapPosition(map: map())
         XCTAssertEqual(position.selected, "summary")
@@ -47,14 +47,14 @@ final class SpecMapPositionTests: XCTestCase {
         XCTAssertEqual(shown(position, map()), ["Summary", "Components", " billing", "  Refunds", "   Full refund", "Files"])
     }
 
-    // spec: spec-map-apps/map/iphone-stack [unit]
+    // spec: spec-map-apps/map/iphone-stack
     func testThePhoneStacksOneScreenPerLevelOverTheSummaryAndNoneForAGroup() {
         XCTAssertEqual(map().screens(to: "summary").map(\.title), ["Summary"])
         XCTAssertEqual(map().screens(to: full).map(\.title), ["Summary", "billing", "Refunds", "Full refund"])
         XCTAssertEqual(map().screens(to: "file:specs/probata.toml").map(\.title), ["Summary", "specs/probata.toml"])
     }
 
-    // spec: spec-map-apps/map/selection-survives-a-new-map [unit]
+    // spec: spec-map-apps/map/selection-survives-a-new-map
     func testANewVersionOfTheMapKeepsTheReaderWhereTheyWere() {
         for (arrived, screens) in [
             (map(titled: "Refund in full"), ["Summary", "billing", "Refunds", "Refund in full"]),

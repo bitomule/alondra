@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: probata-delivery/probata-delivery/the-card-shows-the-rules [unit]
+// spec: probata-delivery/probata-delivery/the-card-shows-the-rules
 #[test]
 fn the_delivery_of_a_probata_project_shows_each_rule_with_its_test_and_what_was_judged() {
     let mut state = delivered(true);
@@ -8,7 +8,7 @@ fn the_delivery_of_a_probata_project_shows_each_rule_with_its_test_and_what_was_
     state.tasks.get_mut(&"t-1".into()).unwrap().validation.delivered[0].specs = vec![DeliveredSpec { id: "billing".into(), path: BILLING_PATH.into(), title: "billing".into(),
         scenarios: vec![DeliveredScenario { id: "billing/refund-what-is-left".into(), title: "Refund what is left".into(),
             steps: ["Given a paid order of 30 EUR with 18 EUR refunded", "When the rest is refunded", "Then the customer receives 12 EUR"].map(String::from).into(),
-            states: vec![("check:unit".into(), "valid".into()), ("judged:review".into(), "valid".into())],
+            states: vec![("check:unit".into(), "valid".into()), ("judged:agent".into(), "valid".into())],
             tests: vec![alondra_domain_model::DeclaringTest { path: "tests/refund_test.rs".into(), line: 12, name: None, suites: vec![] }], judged: Some("judged".into()),
             verdicts: vec![alondra_domain_model::DeliveredVerdict { kind: alondra_domain_model::ValidationKind::Judged, verdict: alondra_domain_model::ValidationVerdict::Met, reasoning: Some(reasoning.into()), nearest_wrong: None, evidence: vec![], captures: vec![] }] }],
         source: None, base: None, parts: Default::default(), base_parts: Default::default(), decisions: Default::default() }];

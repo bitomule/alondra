@@ -274,7 +274,7 @@ fn reported<'a>(list: &'a [Value], path: &str) -> Option<&'a Value> {
     list.iter().find(|entry| entry["path"] == path)
 }
 
-// spec: spec-cli/migrate/reads-in-probata [unit]
+// spec: spec-cli/migrate/reads-in-probata
 #[test]
 fn the_migrated_specs_read_in_probata_without_errors() {
     let (_, after) = migrated(&project());
@@ -282,20 +282,20 @@ fn the_migrated_specs_read_in_probata_without_errors() {
     assert_eq!(probata_errors(&after), Vec::<String>::new());
 }
 
-// spec: spec-cli/migrate/two-actions-two-rules [unit]
+// spec: spec-cli/migrate/two-actions-two-rules
 #[test]
 fn a_scenario_with_two_actions_becomes_two_rules_and_its_test_cites_both() {
     let (migration, after) = migrated(&project());
 
     let refunds = text(&after, "specs/billing/refunds.feature");
-    assert!(refunds.contains("@id:twice @unit\n  Scenario: A second refund of the same order is refused\n"), "{refunds}");
-    assert!(refunds.contains("@id:twice-2 @unit\n  Scenario: A second refund of the same order is refused (2)\n    Given a paid order of 30 EUR\n    And the order is refunded\n    And the customer receives 30 EUR\n    When the order is refunded again\n"), "{refunds}");
+    assert!(refunds.contains("@id:twice @bazel\n  Scenario: A second refund of the same order is refused\n"), "{refunds}");
+    assert!(refunds.contains("@id:twice-2 @bazel\n  Scenario: A second refund of the same order is refused (2)\n    Given a paid order of 30 EUR\n    And the order is refunded\n    And the customer receives 30 EUR\n    When the order is refunded again\n"), "{refunds}");
     let tests = text(&after, "crates/billing/tests/refunds.rs");
-    assert!(tests.contains("// spec: billing/refunds/twice [unit]\n// spec: billing/refunds/twice-2 [unit]\n"), "{tests}");
+    assert!(tests.contains("// spec: billing/refunds/twice\n// spec: billing/refunds/twice-2\n"), "{tests}");
     assert!(migration.report.split.iter().any(|split| split["to"] == serde_json::json!(["billing/refunds/twice", "billing/refunds/twice-2"])));
 }
 
-// spec: spec-cli/migrate/reserved-leaves [unit]
+// spec: spec-cli/migrate/reserved-leaves
 #[test]
 fn a_reserved_scenario_leaves_the_spec_and_is_reported() {
     let (migration, after) = migrated(&project());
@@ -304,17 +304,17 @@ fn a_reserved_scenario_leaves_the_spec_and_is_reported() {
     assert_eq!(migration.report.reserved, vec!["billing.refunds/hidden-case".to_owned()]);
 }
 
-// spec: spec-cli/migrate/judged-method [unit]
+// spec: spec-cli/migrate/judged-method
 #[test]
 fn a_judged_scenario_takes_a_judgment_method_with_its_criteria() {
     let (_, after) = migrated(&project());
 
     let refunds = text(&after, "specs/billing/refunds.feature");
-    assert!(refunds.contains("@id:looks-right @review\n  Scenario: The receipt reads well\n    Criteria: its receipt names the order and the amount\n"), "{refunds}");
-    assert!(text(&after, "specs/probata.toml").contains("[method.review]\njudged = \"agent\"\n"));
+    assert!(refunds.contains("@id:looks-right @agent\n  Scenario: The receipt reads well\n    Criteria: its receipt names the order and the amount\n"), "{refunds}");
+    assert!(!text(&after, "specs/probata.toml").contains("agent"), "a judgment needs no declaration");
 }
 
-// spec: spec-cli/migrate/decision-to-most-cited [unit]
+// spec: spec-cli/migrate/decision-to-most-cited
 #[test]
 fn a_decision_goes_to_the_component_that_cites_it_most_and_the_others_depend_on_it() {
     let (migration, after) = migrated(&project());
@@ -340,7 +340,7 @@ pub(crate) fn with_a_decision_named_like_a_rule() -> Memory {
     files
 }
 
-// spec: spec-cli/migrate/uncited-decision-follows-successor [unit]
+// spec: spec-cli/migrate/uncited-decision-follows-successor
 #[test]
 fn a_decision_nobody_cites_goes_with_the_decision_that_supersedes_it() {
     let mut files = project();
@@ -357,7 +357,7 @@ fn a_decision_nobody_cites_goes_with_the_decision_that_supersedes_it() {
     assert_eq!(probata_errors(&after), Vec::<String>::new());
 }
 
-// spec: spec-cli/migrate/decision-without-component [unit]
+// spec: spec-cli/migrate/decision-without-component
 #[test]
 fn a_decision_with_no_component_to_go_to_stays_where_it_was_and_is_reported() {
     let mut files = project();
@@ -374,7 +374,7 @@ fn a_decision_with_no_component_to_go_to_stays_where_it_was_and_is_reported() {
     assert_eq!(probata_errors(&after), Vec::<String>::new());
 }
 
-// spec: spec-cli/migrate/decision-named-like-a-rule [unit]
+// spec: spec-cli/migrate/decision-named-like-a-rule
 #[test]
 fn a_decision_named_like_a_rule_of_its_component_is_renamed() {
     let (migration, after) = migrated(&with_a_decision_named_like_a_rule());
@@ -385,17 +385,17 @@ fn a_decision_named_like_a_rule_of_its_component_is_renamed() {
     assert_eq!(probata_errors(&after), Vec::<String>::new());
 }
 
-// spec: spec-cli/migrate/marks-name-rule-and-method [unit]
+// spec: spec-cli/migrate/marks-name-rule-and-method
 #[test]
 fn test_marks_name_the_rule_and_the_method_of_their_suite() {
     let (_, after) = migrated(&project());
 
-    assert!(text(&after, "crates/shop/tests/cart.rs").starts_with("// spec: shop/cart/pay [unit]\n"));
-    assert!(text(&after, "tools/tests/test_suite.py").starts_with("# spec: legacy/all-tests/runs-every-test [all-tests]\n"));
+    assert!(text(&after, "crates/shop/tests/cart.rs").starts_with("// spec: shop/cart/pay\n"));
+    assert!(text(&after, "tools/tests/test_suite.py").starts_with("# spec: legacy/all-tests/runs-every-test\n"));
     assert!(text(&after, "specs/legacy/all-tests.feature").contains("@id:runs-every-test @all-tests\n"));
 }
 
-// spec: spec-cli/migrate/implements-lines [unit]
+// spec: spec-cli/migrate/implements-lines
 #[test]
 fn each_file_one_component_claims_says_so_and_a_shared_file_stays_with_the_rest() {
     let (migration, after) = migrated(&project());
@@ -410,7 +410,7 @@ fn each_file_one_component_claims_says_so_and_a_shared_file_stays_with_the_rest(
     assert_eq!(text(&after, "tools/release.sh"), "#!/bin/sh\necho release\n");
 }
 
-// spec: spec-cli/migrate/settings-and-ledger [unit]
+// spec: spec-cli/migrate/settings-and-ledger
 #[test]
 fn the_settings_turn_on_probata_and_the_ledger_and_boundaries_leave() {
     let (_, after) = migrated(&project());
@@ -427,7 +427,7 @@ fn the_settings_turn_on_probata_and_the_ledger_and_boundaries_leave() {
     assert!(text(&after, "specs/billing/boundary.feature").contains("    Crosses: surface/public-surface\n"));
 }
 
-// spec: spec-cli/migrate/given-as-action [unit]
+// spec: spec-cli/migrate/given-as-action
 #[test]
 fn a_scenario_without_an_action_takes_its_last_given_as_the_action() {
     let (migration, after) = migrated(&project());
@@ -437,17 +437,17 @@ fn a_scenario_without_an_action_takes_its_last_given_as_the_action() {
     assert!(migration.report.edited.iter().any(|edit| edit["rule"] == "billing.oddities/no-action" && edit["edit"] == "its last Given is the action: And the order was refunded"));
 }
 
-// spec: spec-cli/migrate/check-first-own-rule [unit]
+// spec: spec-cli/migrate/check-first-own-rule
 #[test]
 fn a_check_before_the_action_is_a_rule_of_its_own() {
     let (_, after) = migrated(&project());
 
     let oddities = text(&after, "specs/billing/oddities.feature");
-    assert!(oddities.contains("  @id:check-first @unit\n  Scenario: A check before the action\n    When a refund is planned\n    Then settling the refund is refused\n\n"), "{oddities}");
-    assert!(oddities.contains("  @id:check-first-2 @unit\n  Scenario: A check before the action (2)\n    Given a refund is planned\n    And settling the refund is refused\n    When the refund is paid\n"), "{oddities}");
+    assert!(oddities.contains("  @id:check-first @bazel\n  Scenario: A check before the action\n    When a refund is planned\n    Then settling the refund is refused\n\n"), "{oddities}");
+    assert!(oddities.contains("  @id:check-first-2 @bazel\n  Scenario: A check before the action (2)\n    Given a refund is planned\n    And settling the refund is refused\n    When the refund is paid\n"), "{oddities}");
 }
 
-// spec: spec-cli/migrate/unread-text-rewritten [unit]
+// spec: spec-cli/migrate/unread-text-rewritten
 #[test]
 fn what_probata_does_not_read_is_rewritten_and_reported() {
     let (migration, after) = migrated(&project());
@@ -470,7 +470,7 @@ fn replaced(path: &str, from: &str, to: &str) -> Memory {
     files
 }
 
-// spec: spec-cli/migrate/doc-string-kept [unit]
+// spec: spec-cli/migrate/doc-string-kept
 #[test]
 fn the_text_of_a_doc_string_stays_as_one_step_per_line() {
     let (migration, after) = migrated(&project());
@@ -482,7 +482,7 @@ fn the_text_of_a_doc_string_stays_as_one_step_per_line() {
     assert_eq!(probata_errors(&after), Vec::<String>::new());
 }
 
-// spec: spec-cli/migrate/doc-string-kept [unit]
+// spec: spec-cli/migrate/doc-string-kept
 #[test]
 fn a_doc_string_that_quotes_a_scenario_stays_in_its_own() {
     let (_, after) = migrated(&replaced("specs/billing/oddities.feature", "        Paid: 50 EUR\n", "      @id:inside\n      Scenario: Not a scenario of this spec\n"));
@@ -491,7 +491,7 @@ fn a_doc_string_that_quotes_a_scenario_stays_in_its_own() {
     assert!(oddities.contains("    And line 3 is `@id:inside`\n    And line 4 is `Scenario: Not a scenario of this spec`\n\n"), "{oddities}");
 }
 
-// spec: spec-cli/migrate/doc-string-kept [unit]
+// spec: spec-cli/migrate/doc-string-kept
 #[test]
 fn the_doc_string_of_a_given_that_becomes_the_action_keeps_its_lines_after_it() {
     let (_, after) = migrated(&replaced("specs/billing/oddities.feature", "    And the order was refunded\n", "    And the order was refunded\n      \"\"\"\n      in cash\n      \"\"\"\n"));
@@ -500,7 +500,7 @@ fn the_doc_string_of_a_given_that_becomes_the_action_keeps_its_lines_after_it() 
     assert!(oddities.contains("    When the order was refunded\n    And line 1 is `in cash`\n    Then the order is closed\n"), "{oddities}");
 }
 
-// spec: spec-cli/migrate/judged-doc-string-in-criteria [unit]
+// spec: spec-cli/migrate/judged-doc-string-in-criteria
 #[test]
 fn the_criteria_of_a_judged_scenario_hold_the_text_of_its_doc_string() {
     let step = "    Then its receipt names the order and the amount\n";
@@ -511,7 +511,7 @@ fn the_criteria_of_a_judged_scenario_hold_the_text_of_its_doc_string() {
     assert_eq!(criteria, vec!["its receipt names the order and the amount", "line 1 is `Refund: 30 EUR`"]);
 }
 
-// spec: spec-cli/migrate/doc-string-not-convertible [unit]
+// spec: spec-cli/migrate/doc-string-not-convertible
 #[test]
 fn a_doc_string_that_cannot_be_kept_exactly_stops_the_migration() {
     let path = "specs/billing/oddities.feature";
@@ -567,7 +567,7 @@ fn judged(files: &mut Memory, subject: &str, verdict: Verdict, evidence: &[Evide
     files.0.insert(entry.path, entry.bytes);
 }
 
-// spec: spec-cli/migrate/valid-capture-judgment-carries [unit]
+// spec: spec-cli/migrate/valid-capture-judgment-carries
 #[test]
 fn only_a_valid_met_judgment_of_a_capture_keeps_its_verdict() {
     let mut files = project();
@@ -580,13 +580,13 @@ fn only_a_valid_met_judgment_of_a_capture_keeps_its_verdict() {
 
     let (carried, left) = judgments(&project, &migrate(&project, &files).report);
 
-    assert_eq!(carried.iter().map(|judgment| (judgment.to.as_str(), judgment.method)).collect::<Vec<_>>(), vec![("billing/shots/printed-receipt", "look")]);
+    assert_eq!(carried.iter().map(|judgment| (judgment.to.as_str(), judgment.method)).collect::<Vec<_>>(), vec![("billing/shots/printed-receipt", "capture")]);
     let why = |from: &str| left.iter().find(|entry| entry["from"] == from).map(|entry| entry["why"].as_str().unwrap_or_default().to_owned());
     assert_eq!(why("billing.shots/emailed-receipt").as_deref(), Some("never judged"));
     assert!(why("billing.refunds/looks-right").is_some_and(|why| why.contains("reads the code")));
 }
 
-// spec: spec-cli/migrate/changed-capture-not-carried [unit]
+// spec: spec-cli/migrate/changed-capture-not-carried
 #[test]
 fn a_judgment_whose_capture_changed_since_is_not_carried() {
     let mut files = project();
@@ -620,7 +620,7 @@ fn migrate_command(root: &std::path::Path, paths: &[String], dry_run: bool, bran
     (code, String::from_utf8(out).expect("utf-8"))
 }
 
-// spec: spec-cli/migrate/dry-run [unit]
+// spec: spec-cli/migrate/dry-run
 #[test]
 fn a_dry_run_reports_the_migration_and_writes_nothing() {
     let files = project();
@@ -635,7 +635,7 @@ fn a_dry_run_reports_the_migration_and_writes_nothing() {
     }
 }
 
-// spec: spec-cli/migrate/dry-run [unit]
+// spec: spec-cli/migrate/dry-run
 #[test]
 fn a_dry_run_prints_each_error_probata_finds_in_the_migrated_specs() {
     let mut files = project();
@@ -655,7 +655,7 @@ fn a_dry_run_prints_each_error_probata_finds_in_the_migrated_specs() {
     }
 }
 
-// spec: spec-cli/migrate/dry-run [unit]
+// spec: spec-cli/migrate/dry-run
 #[test]
 fn a_dry_run_keeps_its_extensions_while_another_one_ends() {
     let (migration, _) = migrated(&project());
@@ -673,7 +673,7 @@ fn a_dry_run_keeps_its_extensions_while_another_one_ends() {
     assert!(kept, "the extensions of a dry run vanished when another dry run of the process ended");
 }
 
-// spec: spec-cli/migrate/waits-for-clean-specs [unit]
+// spec: spec-cli/migrate/waits-for-clean-specs
 #[test]
 fn the_migration_waits_for_specs_with_nothing_left_to_validate() {
     let files = project();
@@ -685,7 +685,7 @@ fn the_migration_waits_for_specs_with_nothing_left_to_validate() {
     assert_eq!(std::fs::read(root.join("alondra.toml")).expect("settings"), files.0["alondra.toml"]);
 }
 
-// spec: spec-cli/migrate/branch [unit]
+// spec: spec-cli/migrate/branch
 #[test]
 fn a_branch_with_validations_left_is_converted_and_they_stay_pending() {
     let files = project();
@@ -702,7 +702,7 @@ fn a_branch_with_validations_left_is_converted_and_they_stay_pending() {
     assert!(!root.join("specs/ledger/billing/suites/unit.toml").exists());
 }
 
-// spec: spec-cli/migrate/suite-targets [unit]
+// spec: spec-cli/migrate/suite-targets
 #[test]
 fn each_marked_test_runs_the_targets_its_suite_ran() {
     for limits in [[("billing", 45), ("shop", 20)], [("billing", 20), ("shop", 45)]] {
@@ -715,7 +715,7 @@ fn each_marked_test_runs_the_targets_its_suite_ran() {
         }
         let (_, after) = migrated(&files);
         let probata = text(&after, "specs/probata.toml");
-        assert!(probata.contains("[runner.unit]\npath = \"extensions/bazel/probata-bazel\"\ntimeout = \"45min\"\n"), "{limits:?}: {probata}");
+        assert!(probata.contains("[runner.bazel]\ntimeout = \"45min\"\n"), "{limits:?}: {probata}");
     }
 
     let (migration, after) = migrated(&project());
@@ -724,11 +724,11 @@ fn each_marked_test_runs_the_targets_its_suite_ran() {
     assert!(probata.contains("  [\"crates/billing/tests/refunds.rs\", \"//crates/billing:billing_test\"],\n"), "{probata}");
     assert!(probata.contains("  [\"crates/shop/tests/cart.rs\", \"//crates/shop:shop_test\"],\n"), "{probata}");
     assert!(!probata.contains("tools/tests/test_suite.py"), "{probata}");
-    assert!(probata.contains("[runner.all-tests]\npath = \"extensions/all-tests/probata-all-tests\"\ntimeout = \"240min\"\n"), "{probata}");
+    assert!(probata.contains("[runner.all-tests]\ntimeout = \"240min\"\n"), "{probata}");
     assert!(migration.report.suites.iter().any(|suite| suite["suite"] == "shop/unit" && suite["targets"] == serde_json::json!(["//crates/shop:shop_test"])));
 }
 
-// spec: spec-cli/migrate/suite-targets-not-carried [unit]
+// spec: spec-cli/migrate/suite-targets-not-carried
 #[test]
 fn a_target_pattern_or_a_test_flag_of_a_suite_is_reported() {
     let mut files = project();
@@ -742,7 +742,7 @@ fn a_target_pattern_or_a_test_flag_of_a_suite_is_reported() {
     assert_eq!(suite["flags_not_carried"], serde_json::json!(["--test_arg=cart"]));
 }
 
-// spec: spec-cli/migrate/installs-extensions [unit]
+// spec: spec-cli/migrate/installs-extensions
 #[test]
 fn the_migration_installs_the_extensions_its_methods_use_and_keeps_the_project_s_own() {
     let mut files = project();

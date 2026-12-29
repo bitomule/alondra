@@ -1,4 +1,4 @@
-@spec:mac-inventory.inventory
+@spec:mac-inventory.inventory @bazel
 Feature: The Mac inventory is checked against the code
   "docs/on-your-mac.md" tells a person what Alondra does to their Mac. What a program can compare
   is compared by "tools/mac_inventory.py", offline, with the same answer for the same tree: the
@@ -9,14 +9,14 @@ Feature: The Mac inventory is checked against the code
   reads, writes or connects to is not compared, so the document's account of it is as good as
   its authors keep it.
 
-  @id:every-cited-source-exists @unit
+  @id:every-cited-source-exists
   Scenario: Every source the inventory points to exists
     Given the inventory links "../crates/cli/src/doctor/system.rs" on its line 40
     When the check runs
     Then it passes when the file exists
     And it fails naming the line and the path when the file does not exist, or when the link cites a line of it such as "system.rs:N"
 
-  @id:every-launched-program-is-named @unit
+  @id:every-launched-program-is-named
   Scenario: Every program the code launches is named in the inventory
     Given production code of a source listed in "tools/mac_inventory_inputs.txt" that runs "Command::new(\"diskutil\")"
     When the check runs
@@ -24,7 +24,7 @@ Feature: The Mac inventory is checked against the code
     And it fails naming the program and its source when it is in neither
     And a program only a test launches is left out
 
-  @id:inputs-name-every-launching-source @unit
+  @id:inputs-name-every-launching-source
   Scenario: The inputs name every source that launches a program
     Given a production source file of the repository that runs "Command::new"
     When the check runs

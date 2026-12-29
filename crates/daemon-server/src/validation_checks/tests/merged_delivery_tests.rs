@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: merged-delivery/merged-delivery/a-result-on-work-already-merged-is-not-asked-for-its-specs-again [unit]
+// spec: merged-delivery/merged-delivery/a-result-on-work-already-merged-is-not-asked-for-its-specs-again
 #[test]
 fn a_text_result_on_a_commit_its_pull_request_merged_is_presented_without_its_specs_or_its_checks() {
     let (repo, state, earlier, _) = at_a_merged_commit();
@@ -10,7 +10,7 @@ fn a_text_result_on_a_commit_its_pull_request_merged_is_presented_without_its_sp
     assert_eq!(presenting_text(&repo, state, &earlier), Ok(()));
 }
 
-// spec: merged-delivery/merged-delivery/a-result-on-work-already-merged-is-not-asked-for-its-specs-again [unit]
+// spec: merged-delivery/merged-delivery/a-result-on-work-already-merged-is-not-asked-for-its-specs-again
 #[test]
 fn a_task_that_continues_another_is_not_asked_for_what_the_first_one_merged() {
     let (repo, mut state, earlier, _) = at_a_merged_commit();
@@ -24,7 +24,7 @@ fn a_task_that_continues_another_is_not_asked_for_what_the_first_one_merged() {
     assert_eq!(presenting_text(&repo, state, &earlier), Ok(()));
 }
 
-// spec: merged-delivery/merged-delivery/a-spec-change-nobody-approved-on-top-of-merged-work-is-refused [unit]
+// spec: merged-delivery/merged-delivery/a-spec-change-nobody-approved-on-top-of-merged-work-is-refused
 #[test]
 fn a_spec_change_on_top_of_the_merged_commit_that_nobody_approved_is_refused() {
     let (repo, state, _, merged) = at_a_merged_commit();
@@ -43,7 +43,7 @@ fn a_spec_change_on_top_of_the_merged_commit_that_nobody_approved_is_refused() {
     assert!(matches!(&by_the_domain, DeliveryCheck::SpecsDiffer { unapproved, .. } if *unapproved == [PARTIAL]), "{by_the_domain:?}");
 }
 
-// spec: merged-delivery/merged-delivery/no-round-opens-on-a-commit-already-merged [unit]
+// spec: merged-delivery/merged-delivery/no-round-opens-on-a-commit-already-merged
 #[test]
 fn asking_for_validation_of_a_commit_already_merged_names_its_pull_request_and_opens_no_round() {
     let (repo, _, earlier, merged) = at_a_merged_commit();
@@ -60,7 +60,7 @@ fn asking_for_validation_of_a_commit_already_merged_names_its_pull_request_and_o
     assert!(matches!(&command, Command::ReadyForValidation { head, .. } if *head == ahead));
 }
 
-// spec: merged-delivery/merged-delivery/a-round-left-open-on-merged-work-holds-the-result-only-for-what-it-found-not-met [unit]
+// spec: merged-delivery/merged-delivery/a-round-left-open-on-merged-work-holds-the-result-only-for-what-it-found-not-met
 #[test]
 fn an_open_round_on_a_merged_commit_holds_the_result_only_for_what_is_not_met() {
     for (recorded, outcome) in [(ValidationState::Running, None), (ValidationState::Incomplete, None), (ValidationState::Unmet, Some("validation_unmet"))] {
@@ -77,7 +77,7 @@ fn an_open_round_on_a_merged_commit_holds_the_result_only_for_what_is_not_met() 
     }
 }
 
-// spec: merged-delivery/merged-delivery/a-check-that-fails-after-the-merge-is-recorded-and-goes-with-the-findings [unit]
+// spec: merged-delivery/merged-delivery/a-check-that-fails-after-the-merge-is-recorded-and-goes-with-the-findings
 #[test]
 fn a_result_recorded_after_the_merge_takes_the_fingerprint_of_the_commit_the_worktree_is_at() {
     let repo = Repo::new(base());

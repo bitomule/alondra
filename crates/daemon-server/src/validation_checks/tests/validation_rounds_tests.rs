@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: validation-rounds/blocked-delivery/a-valid-entry-needs-no-validation [unit]
+// spec: validation-rounds/blocked-delivery/a-valid-entry-needs-no-validation
 #[test]
 fn a_valid_ledger_entry_no_validator_recorded_needs_no_validation() {
     let repo = Repo::new(base());
@@ -14,7 +14,7 @@ fn a_valid_ledger_entry_no_validator_recorded_needs_no_validation() {
     assert_eq!(check(&repo, state), Ok(DeliveryCheck::Validated), "the delivery at that commit is accepted");
 }
 
-// spec: validation-rounds/blocked-delivery/a-stray-ledger-file-blocks-nothing [unit]
+// spec: validation-rounds/blocked-delivery/a-stray-ledger-file-blocks-nothing
 #[test]
 fn a_ledger_file_no_check_explains_blocks_nothing() {
     let repo = Repo::new(base());
@@ -28,7 +28,7 @@ fn a_ledger_file_no_check_explains_blocks_nothing() {
     assert_eq!(check(&repo, state), Ok(DeliveryCheck::Validated), "the delivery at that commit is accepted");
 }
 
-// spec: validation-rounds/blocked-delivery/base-missing-is-refused [unit]
+// spec: validation-rounds/blocked-delivery/base-missing-is-refused
 #[test]
 fn a_tip_of_the_base_the_worktree_lacks_is_refused_and_opens_no_round() {
     let repo = Repo::new(base());
@@ -44,7 +44,7 @@ fn a_tip_of_the_base_the_worktree_lacks_is_refused_and_opens_no_round() {
     assert_eq!((head.clone(), named(items)), (String::new(), Vec::<String>::new()), "the command carries no commit and nothing to validate, so no round opens");
 }
 
-// spec: validation-rounds/blocked-delivery/round-and-delivery-agree [unit]
+// spec: validation-rounds/blocked-delivery/round-and-delivery-agree
 #[test]
 fn recording_what_the_round_lists_lets_its_delivery_through() {
     let repo = Repo::new(base());
@@ -77,7 +77,7 @@ fn recording_what_the_round_lists_lets_its_delivery_through() {
     assert_eq!(check(&repo, with_pr(state, "ana/app", 1, &c3)), Ok(DeliveryCheck::Validated), "the pull request at c3, which adds the suite's entry, is delivered");
 }
 
-// spec: validation-rounds/round-readings/one-reading-per-round [unit]
+// spec: validation-rounds/round-readings/one-reading-per-round
 #[test]
 fn a_round_reads_each_of_its_commits_once_however_many_validations_it_records() {
     let repo = Repo::new(base());
@@ -98,7 +98,7 @@ fn a_round_reads_each_of_its_commits_once_however_many_validations_it_records() 
     assert!(repo.reads(&sha('0')) <= 1, "its base is read at most once: {}", repo.reads(&sha('0')));
 }
 
-// spec: validation-rounds/round-readings/simultaneous-calls-share-a-reading [unit]
+// spec: validation-rounds/round-readings/simultaneous-calls-share-a-reading
 #[tokio::test(flavor = "multi_thread")]
 async fn two_records_that_need_the_rounds_commit_at_once_share_one_reading() {
     let repo = std::sync::Arc::new(Repo::new(base()));
@@ -127,7 +127,7 @@ async fn two_records_that_need_the_rounds_commit_at_once_share_one_reading() {
     assert_eq!(repo.reads(&head), 1, "the second record waited for the first one's reading");
 }
 
-// spec: validation-rounds/round-readings/failed-reading-is-tried-again [unit]
+// spec: validation-rounds/round-readings/failed-reading-is-tried-again
 #[test]
 fn a_reading_git_could_not_finish_is_tried_again_by_the_next_call() {
     let repo = Repo::new(base());
@@ -144,7 +144,7 @@ fn a_reading_git_could_not_finish_is_tried_again_by_the_next_call() {
     assert_eq!(repo.reads(&head), 2, "git read it again");
 }
 
-// spec: validation-rounds/round-readings/kept-readings-are-bounded [unit]
+// spec: validation-rounds/round-readings/kept-readings-are-bounded
 #[test]
 fn the_readings_of_the_last_eight_commits_are_kept() {
     let repo = Repo::new(base());
@@ -163,7 +163,7 @@ fn the_readings_of_the_last_eight_commits_are_kept() {
     assert_eq!(repo.reads(&commits[8]), 1, "the newest is still kept after the first came back");
 }
 
-// spec: validation-rounds/validation-ways-out/follows-a-merge-of-the-base [unit]
+// spec: validation-rounds/validation-ways-out/follows-a-merge-of-the-base
 #[test]
 fn a_record_follows_the_worktree_to_a_commit_that_only_brings_in_its_base() {
     let repo = Repo::new(base());
@@ -174,7 +174,7 @@ fn a_record_follows_the_worktree_to_a_commit_that_only_brings_in_its_base() {
     assert_eq!(recorded_at(&repo, &state, &tips), (suite_inputs(&repo, &merged), Some(merged)));
 }
 
-// spec: validation-rounds/validation-ways-out/own-change-is-not-followed [unit]
+// spec: validation-rounds/validation-ways-out/own-change-is-not-followed
 #[test]
 fn a_record_keeps_the_rounds_commit_when_the_worktree_changed_code_of_its_own() {
     let repo = Repo::new(base());

@@ -65,7 +65,7 @@ fn waits(s: &DomainState) -> bool {
     s.tasks[&t()].github_wait.is_some()
 }
 
-// spec: github-reads/delivery-wait/held-delivery-waits [unit]
+// spec: github-reads/delivery-wait/held-delivery-waits
 #[test]
 fn a_node_that_ends_its_turn_after_githubs_limit_held_its_delivery_waits_for_github() {
     let mut s = working();
@@ -88,7 +88,7 @@ fn a_node_that_ends_its_turn_after_githubs_limit_held_its_delivery_waits_for_git
     assert_aggregate_rules(&s);
 }
 
-// spec: github-reads/delivery-wait/woken-once-on-the-first-good-read [unit]
+// spec: github-reads/delivery-wait/woken-once-on-the-first-good-read
 #[test]
 fn the_node_is_told_once_to_present_again_and_the_wait_ends_with_it() {
     let mut s = working();
@@ -104,7 +104,7 @@ fn the_node_is_told_once_to_present_again_and_the_wait_ends_with_it() {
     assert_eq!(s.lifecycle_of(&t()).unwrap().pending_inputs().len(), 1, "one input waits for the node");
 }
 
-// spec: github-reads/delivery-wait/held-again-is-told-again [unit]
+// spec: github-reads/delivery-wait/held-again-is-told-again
 #[test]
 fn a_delivery_held_back_a_second_time_waits_again_and_is_told_again() {
     let mut s = working();
@@ -121,7 +121,7 @@ fn a_delivery_held_back_a_second_time_waits_again_and_is_told_again() {
     assert_eq!((told(&s).len(), inputs.len()), (2, 2), "once for each time it was held back: {inputs:?}");
 }
 
-// spec: github-reads/delivery-wait/delivery-ends-the-wait [unit]
+// spec: github-reads/delivery-wait/delivery-ends-the-wait
 #[test]
 fn a_delivery_that_goes_through_ends_the_wait_and_the_node_is_told_nothing() {
     let mut s = working();
@@ -132,7 +132,7 @@ fn a_delivery_that_goes_through_ends_the_wait_and_the_node_is_told_nothing() {
     assert!(told(&s).is_empty());
 }
 
-// spec: github-reads/delivery-wait/end-of-task-ends-the-wait [unit]
+// spec: github-reads/delivery-wait/end-of-task-ends-the-wait
 #[test]
 fn a_task_the_user_cancels_takes_its_wait_with_it() {
     let mut s = working();
@@ -216,9 +216,9 @@ fn observe(s: &mut DomainState, state: PrState) {
 proptest! {
     #![proptest_config(ProptestConfig { cases: 256, failure_persistence: None, ..ProptestConfig::default() })]
 
-    // spec: github-reads/delivery-wait/woken-once-on-the-first-good-read [unit]
-    // spec: github-reads/delivery-wait/delivery-ends-the-wait [unit]
-    // spec: github-reads/delivery-wait/end-of-task-ends-the-wait [unit]
+    // spec: github-reads/delivery-wait/woken-once-on-the-first-good-read
+    // spec: github-reads/delivery-wait/delivery-ends-the-wait
+    // spec: github-reads/delivery-wait/end-of-task-ends-the-wait
     #[test]
     fn no_sequence_leaves_a_wait_in_a_task_that_ended_or_delivered_nor_tells_twice_for_one(steps in prop::collection::vec(step(), 1..40)) {
         let mut s = working();

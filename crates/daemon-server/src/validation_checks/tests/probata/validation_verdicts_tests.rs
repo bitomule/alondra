@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: validation-verdicts/rejected-test/a-rejected-test-is-listed-again [unit]
+// spec: validation-verdicts/rejected-test/a-rejected-test-is-listed-again
 #[test]
 fn a_rejected_test_is_listed_again_although_the_ledger_holds_its_pass() {
     let (repo, c1) = at_c1(all_valid());
@@ -16,7 +16,7 @@ fn a_rejected_test_is_listed_again_although_the_ledger_holds_its_pass() {
     assert_eq!((head, named(&items), items[0].inputs.as_str()), (c2, vec![format!("{LEFT} check")], "sha256:changed"));
 }
 
-// spec: validation-verdicts/rejected-test/a-rejected-test-holds-the-delivery [unit]
+// spec: validation-verdicts/rejected-test/a-rejected-test-holds-the-delivery
 #[test]
 fn a_rejected_test_holds_the_delivery_of_its_implementer() {
     let (repo, c1) = at_c1(all_valid());
@@ -24,7 +24,7 @@ fn a_rejected_test_holds_the_delivery_of_its_implementer() {
     assert_refused(deliver(&repo, after_rejecting(ExecutionRole::Implementer, &c1), &c1), "validation_required", &[LEFT, "ready_for_validation"]);
 }
 
-// spec: validation-verdicts/rejected-test/a-removed-test-is-not-asked [unit]
+// spec: validation-verdicts/rejected-test/a-removed-test-is-not-asked
 #[test]
 fn a_rejected_test_whose_rule_is_gone_is_no_longer_asked() {
     let (repo, c1) = at_c1(all_valid());
@@ -36,7 +36,7 @@ fn a_rejected_test_whose_rule_is_gone_is_no_longer_asked() {
     assert_eq!(deliver(&repo, state, &c2), Ok(()));
 }
 
-// spec: validation-verdicts/person-judgment/the-card-holds-the-rule-and-its-evidence [unit]
+// spec: validation-verdicts/person-judgment/the-card-holds-the-rule-and-its-evidence
 #[test]
 fn the_card_of_a_persons_judgment_holds_the_rule_and_the_capture_of_the_commit() {
     let home = crate::test_support::Directory::new();
@@ -63,10 +63,10 @@ fn the_card_of_a_persons_judgment_holds_the_rule_and_the_capture_of_the_commit()
         }
         assert_eq!(JudgedRule::options(lang).into_iter().map(|option| option.label).collect::<Vec<_>>(), options);
     }
-    assert_eq!((asked_of(LEFT), asked_of("billing/no-such-rule [look]")), (None, None), "what an agent says of a check no person judges is never kept");
+    assert_eq!((asked_of(LEFT), asked_of("billing/no-such-rule [capture]")), (None, None), "what an agent says of a check no person judges is never kept");
 }
 
-// spec: validation-verdicts/person-judgment/the-delivery-waits [unit]
+// spec: validation-verdicts/person-judgment/the-delivery-waits
 #[test]
 fn the_delivery_waits_for_the_judgment_of_the_user() {
     let (repo, c1, found) = screen_at_c1();
@@ -74,7 +74,7 @@ fn the_delivery_waits_for_the_judgment_of_the_user() {
     assert_refused(deliver(&repo, round_at(&c1, &found, &[LOOK]), &c1), "validation_pending", &[LOOK]);
 }
 
-// spec: validation-verdicts/person-judgment/a-changed-screen-is-judged-again [unit]
+// spec: validation-verdicts/person-judgment/a-changed-screen-is-judged-again
 #[test]
 fn a_judgment_counts_only_for_the_capture_the_user_saw() {
     let (repo, c1, found) = screen_at_c1();

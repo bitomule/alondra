@@ -1,4 +1,4 @@
-# spec: github-reads/delivery-wait/held-delivery-waits [unit]
+# spec: github-reads/delivery-wait/held-delivery-waits
 name = "GitHub holds GraphQL only: the pull request is read over REST, its base branch is not, and the delivery its specs are checked against waits for GitHub instead of blaming the worktree"
 max_virtual = "3h"
 
@@ -77,7 +77,7 @@ max = "5m"
 
 [[step]]
 do = "press"
-presentation = "decision-t1-1-6"
+presentation = "decision-t1-1-10"
 action = "accept"
 screen = "home"
 

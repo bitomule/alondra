@@ -1,3 +1,4 @@
+// implements: settings-screen
 //! This Mac's settings the apps show and change: the projects folder and whether the relay is
 //! on. The daemon is the only writer of `options.toml` for them, and a change applies without a
 //! restart because every reader loads the file again.
@@ -170,5 +171,4 @@ fn store(home: &Path, user_home: &Path, value: &str) -> Result<(), Refused> {
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod tests;

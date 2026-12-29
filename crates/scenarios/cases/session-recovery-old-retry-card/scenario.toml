@@ -1,4 +1,4 @@
-# spec: session-recovery/launch-check/every-launch-checks [unit]
+# spec: session-recovery/launch-check/every-launch-checks
 name = "what the user writes to a task that cannot start and whose work folder was deleted makes the folder again and starts a new session, with no card at any time"
 max_virtual = "1h"
 

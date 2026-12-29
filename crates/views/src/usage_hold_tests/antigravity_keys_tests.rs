@@ -1,7 +1,7 @@
 use super::*;
 
 /// Signing in again changes nothing for an account with its own key, so its card never asks for it.
-// spec: antigravity-keys/signed-out/a-key-refused-during-a-turn-holds-the-task [unit]
+// spec: antigravity-keys/signed-out/a-key-refused-during-a-turn-holds-the-task
 #[test]
 fn the_card_of_a_key_google_refused_asks_for_another_key_and_never_to_sign_in_in_terminal() {
     use alondra_core::antigravity_account::{Access, Settings};
@@ -15,7 +15,7 @@ fn the_card_of_a_key_google_refused_asks_for_another_key_and_never_to_sign_in_in
     }
 }
 
-// spec: antigravity-keys/signed-out/a-key-refused-during-a-turn-holds-the-task [unit]
+// spec: antigravity-keys/signed-out/a-key-refused-during-a-turn-holds-the-task
 #[test]
 fn accounts_asks_for_another_key_when_google_refused_the_one_an_account_has() {
     use alondra_core::antigravity_account::{Access, Settings};

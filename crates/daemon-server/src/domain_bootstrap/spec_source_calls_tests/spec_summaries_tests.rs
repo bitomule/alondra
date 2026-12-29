@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: spec-summaries/result/image-kept [unit]
+// spec: spec-summaries/result/image-kept
 #[tokio::test]
 async fn alondra_keeps_the_image_of_a_results_summary() {
     let (fixture, root) = working(json!({})).await;
@@ -21,7 +21,7 @@ async fn alondra_keeps_the_image_of_a_results_summary() {
     assert!(alondra_engine_ports::kept_images::HomeImages::new(&fixture.home).read(copy).is_some(), "the copy outlives the file");
 }
 
-// spec: spec-summaries/spec-view/from-the-worktree [unit]
+// spec: spec-summaries/spec-view/from-the-worktree
 #[tokio::test]
 async fn a_draft_of_many_files_is_read_from_the_worktree() {
     let (fixture, root) = working(json!({})).await;

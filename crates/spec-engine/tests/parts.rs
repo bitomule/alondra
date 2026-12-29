@@ -54,7 +54,7 @@ fn refused(tree: &Tree, tag: &str, path: &str, code: Code) {
     assert!(found.message.contains(path), "{}", found.message);
 }
 
-// spec: spec-engine-links/parts/reads-part-tags [unit]
+// spec: spec-engine-links/parts/reads-part-tags
 #[test]
 fn reads_the_parts_a_feature_and_a_scenario_cite() {
     let spec = read(&feature("@diagram:flow.mmd", "@mockup:screens/sheet.png @mockup:empty.jpg")).unwrap();
@@ -65,7 +65,7 @@ fn reads_the_parts_a_feature_and_a_scenario_cite() {
     assert_eq!(spec.scenarios[0].mockups, ["screens/sheet.png", "empty.jpg"]);
 }
 
-// spec: spec-engine-links/parts/writes-part-tags-in-canonical-order [unit]
+// spec: spec-engine-links/parts/writes-part-tags-in-canonical-order
 #[test]
 fn writes_the_tags_of_parts_after_the_others() {
     let text = "@mockup:a.png @diagram:a.mmd @decision:keep-ledger @spec:billing.refunds\nFeature: Refunds\n\n  @mockup:b.png @reserved @diagram:b.mmd @boundary:data @evidence:shots/*.png @judged:capture @id:full\n  Scenario: Full refund\n    Given a paid order\n";
@@ -87,7 +87,7 @@ proptest! {
         ..ProptestConfig::default()
     })]
 
-    // spec: spec-engine-fingerprints/fingerprints/a-part-changes-only-what-cites-it [unit]
+    // spec: spec-engine-fingerprints/fingerprints/a-part-changes-only-what-cites-it
     #[test]
     fn a_part_changes_the_validations_of_what_cites_it_and_no_other(
         on_feature in prop::collection::btree_set(0usize..4, 0..3),
@@ -141,7 +141,7 @@ fn changed_by(tree: &mut Tree, path: &str, bytes: &[u8]) -> Vec<(String, Kind)> 
     before.into_iter().zip(all_fingerprints(tree)).filter(|(old, new)| old != new).map(|(old, _)| (old.0, old.1)).collect()
 }
 
-// spec: spec-engine-fingerprints/fingerprints/scenario-part-changes-its-validations [unit]
+// spec: spec-engine-fingerprints/fingerprints/scenario-part-changes-its-validations
 #[test]
 fn a_part_of_a_scenario_changes_its_adequacy_and_judgment() {
     let mut tree = with_part("@judged @mockup:sheet.png", MOCKUP, &png(10, 20));
@@ -152,7 +152,7 @@ fn a_part_of_a_scenario_changes_its_adequacy_and_judgment() {
     assert_eq!(differ, [(full.clone(), Kind::Adequate), (full, Kind::Judged)]);
 }
 
-// spec: spec-engine-fingerprints/fingerprints/feature-part-changes-every-adequacy [unit]
+// spec: spec-engine-fingerprints/fingerprints/feature-part-changes-every-adequacy
 #[test]
 fn a_part_of_the_feature_changes_every_adequacy_and_no_judgment() {
     let mut tree = citing("@judged");
@@ -166,7 +166,7 @@ fn a_part_of_the_feature_changes_every_adequacy_and_no_judgment() {
     assert_eq!(differ, adequate);
 }
 
-// spec: spec-engine-links/parts/rejects-part-outside-component [unit]
+// spec: spec-engine-links/parts/rejects-part-outside-component
 #[test]
 fn a_tag_cannot_leave_the_folder_of_the_component() {
     for file in ["/etc/flow.mmd", "../ledger/flow.mmd", "a/../flow.mmd", "./flow.mmd", "a//flow.mmd", "a\\flow.mmd"] {
@@ -183,7 +183,7 @@ fn a_tag_cannot_leave_the_folder_of_the_component() {
     }
 }
 
-// spec: spec-engine-links/parts/rejects-part-tag-that-cites-no-part [unit]
+// spec: spec-engine-links/parts/rejects-part-tag-that-cites-no-part
 #[test]
 fn a_tag_whose_file_cannot_be_that_part_is_refused() {
     for tags in [
@@ -204,7 +204,7 @@ fn a_tag_whose_file_cannot_be_that_part_is_refused() {
     }
 }
 
-// spec: spec-engine-links/parts/limits-parts-per-spec [unit]
+// spec: spec-engine-links/parts/limits-parts-per-spec
 #[test]
 fn a_spec_cites_at_most_sixteen_parts() {
     let feature_tags = (0..8).map(|n| format!("@diagram:{n}.mmd")).collect::<Vec<_>>().join("\n");
@@ -219,13 +219,13 @@ fn a_spec_cites_at_most_sixteen_parts() {
     assert_eq!((found[0].code, found[0].line), (Code::TooManyParts, line_of(&text, "@id:full")));
 }
 
-// spec: spec-engine-links/parts/missing-part-is-a-problem [unit]
+// spec: spec-engine-links/parts/missing-part-is-a-problem
 #[test]
 fn a_cited_file_that_is_not_listed_is_missing() {
     refused(&citing("@mockup:sheet.png"), "@mockup:sheet.png", MOCKUP, Code::MissingPart);
 }
 
-// spec: spec-engine-links/parts/unreadable-part-is-a-problem [unit]
+// spec: spec-engine-links/parts/unreadable-part-is-a-problem
 #[test]
 fn a_cited_file_that_cannot_be_read_is_named() {
     let tree = with_part("@mockup:sheet.png", MOCKUP, &png(1, 1)).unreadable(MOCKUP);
@@ -235,7 +235,7 @@ fn a_cited_file_that_cannot_be_read_is_named() {
     assert_eq!((found.code, found.path.as_str()), (Code::UnreadableFile, MOCKUP));
 }
 
-// spec: spec-engine-links/parts/rejects-oversized-part [unit]
+// spec: spec-engine-links/parts/rejects-oversized-part
 #[test]
 fn a_part_beyond_its_limit_is_refused() {
     let diagram = |size: usize| {
@@ -255,7 +255,7 @@ fn a_part_beyond_its_limit_is_refused() {
     refused(&with_part("@mockup:sheet.png", MOCKUP, &mockup(2_097_153)), "@mockup:", MOCKUP, Code::TooLarge);
 }
 
-// spec: spec-engine-links/parts/diagram-is-of-a-drawable-kind [unit]
+// spec: spec-engine-links/parts/diagram-is-of-a-drawable-kind
 #[test]
 fn reads_every_kind_of_diagram_the_clients_draw() {
     for first in ["flowchart LR", "graph TD;", "sequenceDiagram", "stateDiagram", "stateDiagram-v2", "classDiagram"] {
@@ -267,7 +267,7 @@ fn reads_every_kind_of_diagram_the_clients_draw() {
     }
 }
 
-// spec: spec-engine-links/parts/rejects-undrawable-diagram [unit]
+// spec: spec-engine-links/parts/rejects-undrawable-diagram
 #[test]
 fn a_diagram_no_client_draws_is_refused() {
     for bytes in [&b"gantt\n  title x\n"[..], b"flowcharts LR\n", b"%% nothing\n", b"", b"graph TD\n\xff\n"] {
@@ -277,7 +277,7 @@ fn a_diagram_no_client_draws_is_refused() {
     }
 }
 
-// spec: spec-engine-links/parts/reads-mockup-size [unit]
+// spec: spec-engine-links/parts/reads-mockup-size
 #[test]
 fn reads_the_size_of_a_png_and_of_a_jpeg() {
     for bytes in [png(1170, 2532), jpeg(1170, 2532)] {
@@ -289,7 +289,7 @@ fn reads_the_size_of_a_png_and_of_a_jpeg() {
     }
 }
 
-// spec: spec-engine-links/parts/rejects-mockup-that-is-no-image [unit]
+// spec: spec-engine-links/parts/rejects-mockup-that-is-no-image
 #[test]
 fn a_mockup_that_is_no_image_is_refused() {
     let mut headless = png(1, 1);
@@ -304,7 +304,7 @@ fn a_mockup_that_is_no_image_is_refused() {
     }
 }
 
-// spec: spec-engine-links/parts/uncited-part-is-a-problem [unit]
+// spec: spec-engine-links/parts/uncited-part-is-a-problem
 #[test]
 fn a_file_of_the_folder_that_nothing_cites_is_a_problem() {
     let mut tree = citing("@judged:capture @evidence:specs/billing/shots/*.png");
@@ -332,7 +332,7 @@ fn a_file_of_the_folder_that_nothing_cites_is_a_problem() {
     assert_eq!(problems(&tree), [unknown]);
 }
 
-// spec: spec-engine-links/parts/listing-names-parts [unit]
+// spec: spec-engine-links/parts/listing-names-parts
 #[test]
 fn the_listing_names_the_parts_of_a_spec_and_of_each_scenario() {
     let diagram = "graph TD\n";

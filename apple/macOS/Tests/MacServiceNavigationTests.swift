@@ -741,7 +741,7 @@ struct MacAnsweringTests {
         try decodeAction(#"{"id":"reply:a@1","label":"Reply","style":"primary","presentation":"button","input":{"kind":"text","required":true,"multiline":true},"attachments":false,"enabled":true,"resolves_card":true}"#)
     }
 
-    // spec: app-resend/delivery/the-text-of-an-answer-to-a-card-that-is-no-longer-open-is-not-lost [unit]
+    // spec: app-resend/delivery/the-text-of-an-answer-to-a-card-that-is-no-longer-open-is-not-lost
     @Test
     func theTextOfAnAnswerToAReplacedCardIsWrittenOnTheNewOneAndNotSent() async throws {
         let daemon = Daemon { _ in try gone(replacedBy: "c") }
@@ -759,7 +759,7 @@ struct MacAnsweringTests {
         #expect(daemon.requests.count == 1)
     }
 
-    // spec: app-resend/delivery/the-text-of-an-answer-to-a-card-that-is-no-longer-open-is-not-lost [unit]
+    // spec: app-resend/delivery/the-text-of-an-answer-to-a-card-that-is-no-longer-open-is-not-lost
     @Test
     func theTextOfAnAnswerToAWithdrawnCardStaysInANoticeUntilItIsClosed() async throws {
         let store = try answering(Daemon { _ in try gone() })
@@ -773,7 +773,7 @@ struct MacAnsweringTests {
         #expect(store.state.unsent.items.isEmpty)
     }
 
-    // spec: app-resend/delivery/an-answer-this-device-cannot-keep-says-why-and-leaves-the-text-on-the-card [unit]
+    // spec: app-resend/delivery/an-answer-this-device-cannot-keep-says-why-and-leaves-the-text-on-the-card
     @Test
     func anAnswerThisMacCannotKeepIsInItsFieldAgainWithWhy() async throws {
         let store = try makeStore(waiting: ["a", "b"], selected: "card:a", load: unchangedSidebar)

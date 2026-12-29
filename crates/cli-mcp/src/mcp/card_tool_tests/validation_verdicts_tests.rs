@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: validation-verdicts/rejected-test/a-rejection-stays-out-of-the-ledger [unit]
+// spec: validation-verdicts/rejected-test/a-rejection-stays-out-of-the-ledger
 #[test]
 fn rejecting_a_test_writes_no_ledger_entry_and_says_so() {
     let (base, daemon) = scripted_daemon(vec![Daemon::Answers(EPOCH), Daemon::Answers(r#"{"effect":["Validation recorded."]}"#)]);

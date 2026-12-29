@@ -24,7 +24,7 @@ refused to you. Never go looking for it: judge from the commit and the specs.
 
 The specs are under the specs folder: rules in `.feature` files (a `Scenario` is a rule, a `Rule`
 a parent of its scenarios), state machines in the `.toml` beside them, decisions in `adr/`,
-methods in `probata.toml`. A rule's id is its title as a slug after its parents':
+settings in `probata.toml`. A rule's id is its title as a slug after its parents':
 `billing/refunds/more-than-what-is-left-is-refused`. A machine event is
 `billing/Order/refund-part`. A test declares what it proves with a `spec:` comment, and
 `implements:` comments mark the code.
@@ -68,16 +68,16 @@ rule or event its `spec:` comment names. Would it fail if the behaviour were bro
 
 A test that proves its rule needs no record. Record one that does not with `check` `check`,
 `verdict` `unmet` and, in `reasoning`, what it checks and what of the rule it misses, then send
-the work back. `subject` is the rule or event and its method: `billing/Order/refund-part [unit]`.
+the work back. `subject` is the rule or event and, in brackets, what runs or judges it: `billing/Order/refund-part [bazel]`.
 
 ## 3. Judge what is listed
 
 | `check` | Subject | What you do |
 |---|---|---|
-| `check` | `billing/refunds/… [unit]` | A test that passes but a validator of the task rejected before. Read it again and record `met` or `unmet` with `reasoning`: the only test recorded as `met`, and the work is not delivered until it is. |
-| `judged` | `billing/refunds/… [review]` | Read the rule, its `Criteria:` and what it is judged on: the `Evidence:` files of a capture or video rule, the code marked `implements:` it otherwise. `met` only when every criterion holds. Record `reasoning` and the paths you looked at in `evidence`. |
+| `check` | `billing/refunds/… [bazel]` | A test that passes but a validator of the task rejected before. Read it again and record `met` or `unmet` with `reasoning`: the only test recorded as `met`, and the work is not delivered until it is. |
+| `judged` | `billing/refunds/… [agent]` | Read the rule, its `Criteria:` and what it is judged on: the `Evidence:` files of a capture or video rule, the code marked `implements:` it otherwise. `met` only when every criterion holds. Record `reasoning` and the paths you looked at in `evidence`. |
 | `composition` | `billing/refunds` | Read the parent's promise and each child rule. `met` when together they cover it; a passing child proves nothing about a missing one. Record `reasoning` and `nearest_wrong`, a gap between them, met or unmet. |
-| `person` | `billing/receipt/… [ask]` | Never yours. Call `ask` with `judges` and the check, `why` and `blocking`, and nothing else of a card: Alondra shows the user the rule and its evidence, and their answer is the record. Alondra writes it to the ledger itself: you do nothing for it. |
+| `person` | `billing/receipt/… [person]` | Never yours. Call `ask` with `judges` and the check, `why` and `blocking`, and nothing else of a card: Alondra shows the user the rule and its evidence, and their answer is the record. Alondra writes it to the ledger itself: you do nothing for it. |
 
 A capture that is not committed reads as not available on the delivery card. A test or event
 without a mark (`untested`) or without a runner (`unrun`) never reaches you: the round is refused
@@ -144,7 +144,7 @@ verdicts by it.
 - **Everything met**: deliver the commit you validated with `present_result` (`is_final` true, the
   PR in `targets`). The ledger is in git outside every branch, so there is nothing of it to
   commit. Mark every point of the approved plan with its evidence, citing as `scenario` evidence
-  the rules it makes true by the name `spec_run` prints, without the method
+  the rules it makes true by the name `spec_run` prints, without the brackets
   (`billing/refunds/a-part-of-the-order-comes-back`), listed by the round or not, and as `test`
   evidence the rest. In a task in stages you did not get the plan: `present_result` names the
   points that need evidence when you call it without them. Alondra checks the delivered commit

@@ -159,7 +159,7 @@ fn a_session_that_is_running_is_not_reoffered() {
 // Claude's background command ended and Claude opened no turn to take up its notice: nothing woke
 // the node. Claude saying it is idle with the notice untaken is the fact: Alondra tells the node at
 // once, as it tells Codex, with no clock, and the turn that takes it up ends the wait.
-// spec: lost-signal/lost-signal/claude-wakes-on-idle [unit]
+// spec: lost-signal/lost-signal/claude-wakes-on-idle
 #[test]
 fn finished_work_wakes_a_claude_node_once_claude_says_it_is_idle() {
     let slice = Slice::new();
@@ -326,7 +326,7 @@ pub fn goes_on_when_the_gate_has_room(slice: &Slice, driver: &mut Driver, text: 
 /// 2026-12-25: a task asked the user a question and rested; a message of the orchestrator's was kept
 /// for it until the answer. The clock read it as handed, ended the healthy host every 300 s and,
 /// after three, started a new session, one every 15 minutes.
-// spec: session-recovery/bounded-recovery/kept-message-is-no-silence [unit]
+// spec: session-recovery/bounded-recovery/kept-message-is-no-silence
 #[test]
 fn a_message_kept_while_a_question_waits_for_the_user_ends_no_host() {
     let slice = Slice::new();
@@ -367,7 +367,7 @@ fn asks_which_account(slice: &Slice, driver: &Driver) {
     });
 }
 
-// spec: session-recovery/bounded-recovery/kept-message-is-no-silence [unit]
+// spec: session-recovery/bounded-recovery/kept-message-is-no-silence
 #[test]
 fn a_host_that_hangs_on_a_message_it_was_given_is_given_up_though_a_question_waits_for_the_user() {
     let slice = Slice::new();

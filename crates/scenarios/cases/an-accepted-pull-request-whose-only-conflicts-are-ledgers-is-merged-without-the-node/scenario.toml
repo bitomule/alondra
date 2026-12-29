@@ -1,4 +1,4 @@
-# spec: branch-update/delivered-pr/accepted-merges-without-the-node [unit]
+# spec: branch-update/delivered-pr/accepted-merges-without-the-node
 name = "a task without stages delivered a pull request the user then accepted, and main moved on changing only the ledger entry of a suite that the branch changed too, at the same fingerprint: Alondra brings the branch up to date and merges it at the new head without waking the node"
 max_virtual = "3h"
 
@@ -77,7 +77,7 @@ max = "5m"
 
 [[step]]
 do = "press"
-presentation = "decision-t1-1-6"
+presentation = "decision-t1-1-10"
 action = "accept"
 screen = "home"
 

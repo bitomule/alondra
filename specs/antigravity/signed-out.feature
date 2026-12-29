@@ -1,5 +1,5 @@
 @spec:antigravity-keys.signed-out
-@decision:antigravity-accounts/antigravity-refused-key-signs-the-account-out
+@decision:antigravity-accounts/antigravity-refused-key-signs-the-account-out @bazel
 Feature: A signed-out Antigravity account holds its task until the user signs in
   If agy refuses a node's account before it takes the node's input,
   because the account is not signed in or has no usable key, the host
@@ -14,7 +14,7 @@ Feature: A signed-out Antigravity account holds its task until the user signs in
   used-up quota (antigravity.quota), and never the text of the turn. Only an
   account that reaches Google with a key of its own is signed out this way.
 
-  @id:refusal-signs-the-account-out @unit
+  @id:refusal-signs-the-account-out
   Scenario: A host refused for its sign-in signs its account out and asks to sign in
     Given a signed-in default Antigravity account running a task's turn
     When the task's host is lost because its account was refused for its sign-in
@@ -22,14 +22,14 @@ Feature: A signed-out Antigravity account holds its task until the user signs in
     And the task needs the user, on a card titled "Sign in to Antigravity outside Alondra"
     And the card offers to try the task again once the user has signed in
 
-  @id:no-other-host-while-signed-out @unit
+  @id:no-other-host-while-signed-out
   Scenario: A task whose account is not signed in waits on the card and starts no other host
     Given a task on an Antigravity account whose host refuses its first input with "authentication_required" before agy takes it
     When the daemon rests for ten minutes
     Then the home screen shows "Sign in to Antigravity outside Alondra"
     And exactly one host started, and it played its transcript to the end
 
-  @id:a-key-refused-during-a-turn-holds-the-task @unit
+  @id:a-key-refused-during-a-turn-holds-the-task
   Scenario: A key Google refuses during a turn holds the task
     Given a task whose node runs on the named "api_key" account "studio"
     When Google refuses the account's key during the node's turn
@@ -38,7 +38,7 @@ Feature: A signed-out Antigravity account holds its task until the user signs in
     And Accounts says "Google refused this account's key: save another one", and "Google rechazó la clave de esta cuenta: guarda otra" in Spanish
     And the task waits on the card "Sign in to Antigravity outside Alondra"
 
-  @id:errors-that-refuse-a-key @unit
+  @id:errors-that-refuse-a-key
   Scenario Outline: Which of Google's errors refuse a key
     Given a node on an "api_key" account whose turn ended "end_turn" with no usage
     And the turn's error step in the session's log holds the HTTP code <code>, the status "<status>" and the ErrorInfo reason "<reason>"
@@ -55,7 +55,7 @@ Feature: A signed-out Antigravity account holds its task until the user signs in
       | 429  | RESOURCE_EXHAUSTED | none                    | a rate limit with no reset |
       | 503  | UNAVAILABLE        | none                    | a rate limit with no reset |
 
-  @id:only-a-key-account-is-refused-by-its-key @unit
+  @id:only-a-key-account-is-refused-by-its-key
   Scenario: The same error on an account without a key does not sign it out
     Given a node on a Google-signed-in Antigravity account whose turn ended "end_turn" with no usage
     And the turn's error step in the session's log holds the HTTP code 403 and the status "PERMISSION_DENIED"
@@ -63,14 +63,14 @@ Feature: A signed-out Antigravity account holds its task until the user signs in
     Then the turn ends "ApiFailed(rate_limit, status=429, resets=none)"
     And the account is still "SignedIn"
 
-  @id:new-key-lets-the-task-go-on @unit
+  @id:new-key-lets-the-task-go-on
   Scenario: The held task goes on once another key is saved
     Given a task held because Google refused the key of the account "studio"
     When the user saves another key for "studio", the account checks signed in and the user presses "I signed in" on the card
     Then the task offers the same input again, on a new agy that got the new key
     And if Google refuses that key too, the task waits on the card again
 
-  @id:refused-key-outlives-the-check @unit
+  @id:refused-key-outlives-the-check
   Scenario: A check does not sign in again an account whose key Google refused
     Given the account "studio", "SignedOut" because Google refused its key, and no task that waits for it
     When the account is checked again with the same key, which agy accepts

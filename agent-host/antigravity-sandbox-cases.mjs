@@ -5,7 +5,7 @@ import test from 'node:test';
 import { confinedBySandbox } from './antigravity-session.js';
 import { ROOT, input, method, fixture, request, responseTo, answered } from './antigravity-session-fixture.mjs';
 
-// spec: antigravity-sandbox/sandbox/agy-starts-in-its-sandbox [unit]
+// spec: antigravity-sandbox/sandbox/agy-starts-in-its-sandbox
 for (const [mode, named, argv] of [['default', false, ['acp', '--sandbox']], ['plan', false, ['acp', '--sandbox']], ['dontAsk', true, ['acp', '--gemini-dir', '/Users/ana/.alondra/provider-accounts/antigravity/work', '--sandbox']]]) {
   test(`a node in ${mode} starts agy in its sandbox and never skips permissions`, { timeout: 30000 }, async (t) => {
     const f = fixture(t, { settings: { ...(mode === 'default' ? {} : { initial_mode: mode }), ...(named ? { account_folder: '/Users/ana/.alondra/provider-accounts/antigravity/work' } : {}) }, config: named ? { accountId: 'work' } : {} });
@@ -16,7 +16,7 @@ for (const [mode, named, argv] of [['default', false, ['acp', '--sandbox']], ['p
   });
 }
 
-// spec: antigravity-sandbox/sandbox/default-mode-is-accept-edits [unit]
+// spec: antigravity-sandbox/sandbox/default-mode-is-accept-edits
 for (const [mode, agy] of [['default', 'accept-edits'], ['dontAsk', 'accept-edits'], ['plan', 'plan']]) {
   test(`Alondra's mode ${mode} sets agy's mode ${agy}, and default without accept-edits stays in agy's default`, { timeout: 30000 }, async (t) => {
     const f = fixture(t, { settings: mode === 'default' ? {} : { initial_mode: mode } });
@@ -31,14 +31,14 @@ for (const [mode, agy] of [['default', 'accept-edits'], ['dontAsk', 'accept-edit
   });
 }
 
-// spec: antigravity-sandbox/sandbox/sandboxed-command-runs-without-a-card [unit]
+// spec: antigravity-sandbox/sandbox/sandboxed-command-runs-without-a-card
 test('a command that stays in the sandbox runs without a card, and one that leaves it or does not say is asked', { timeout: 30000 }, async (t) => {
   // assumption: agy asks permission for a `run_command` whose `BypassSandbox` is false.
   const { byHost } = await answered(t, [{ command: 'make test', bypass: false }, { command: 'make test', bypass: true }, { command: 'make test', bypass: null }, { command: 'make test', bypass: 'false' }]);
   assert.deepEqual(byHost, ['allow', 'decision', 'decision', 'decision']);
 });
 
-// spec: antigravity-sandbox/sandbox/file-inside-the-worktree-runs-without-a-card [unit]
+// spec: antigravity-sandbox/sandbox/file-inside-the-worktree-runs-without-a-card
 test('a file tool is answered by the host only when every location lies in the working folder, links resolved', (t) => {
   const base = realpathSync(mkdtempSync(join(ROOT, 'agy-files-')));
   t.after(() => rmSync(base, { recursive: true, force: true }));
@@ -60,8 +60,8 @@ test('a file tool is answered by the host only when every location lies in the w
   assert.equal(confinedBySandbox({ name: 'run_command', kind: 'execute', locations: [{ path: join(root, 'a') }], args: { BypassSandbox: true } }, root), false, 'a command is decided by its sandbox flag alone');
 });
 
-// spec: antigravity-sandbox/sandbox/file-inside-the-worktree-runs-without-a-card [unit]
-// spec: antigravity-sandbox/sandbox/file-outside-asks-with-its-path [unit]
+// spec: antigravity-sandbox/sandbox/file-inside-the-worktree-runs-without-a-card
+// spec: antigravity-sandbox/sandbox/file-outside-asks-with-its-path
 test('an edit inside the working folder runs without a card, and one outside reaches the user with its path', { timeout: 30000 }, async (t) => {
   // assumption: agy asks permission for a `write_file` of a file inside its working folder while in `accept-edits`.
   // assumption: agy completes an allowed call of a tool other than `run_command`, `call_mcp_tool` and `read_file` with its output as text in `rawOutput` and again as text content.
@@ -72,8 +72,8 @@ test('an edit inside the working folder runs without a card, and one outside rea
   assert.equal(decisions[0].payload.input.file_path, '/Users/ana/notes/todo.md');
 });
 
-// spec: antigravity-sandbox/sandbox/own-tools-through-call-mcp-tool [unit]
-// spec: antigravity-permissions/permissions/own-tools-never-ask-the-user [unit]
+// spec: antigravity-sandbox/sandbox/own-tools-through-call-mcp-tool
+// spec: antigravity-permissions/permissions/own-tools-never-ask-the-user
 test('Alondra\'s tools, called through call_mcp_tool naming the server alondra, run without a card; any other server is asked', { timeout: 30000 }, async (t) => {
   const { byHost } = await answered(t, [{ mcp: { server: 'alondra', tool: 'present_result' } }, { mcp: { server: 'alondra-other', tool: 'present_result' } }, { mcp: { server: 'postgres', tool: 'present_result' } }, { mcp: { tool: 'present_result' } }]);
   assert.deepEqual(byHost, ['allow', 'decision', 'decision', 'decision']);
@@ -81,8 +81,8 @@ test('Alondra\'s tools, called through call_mcp_tool naming the server alondra, 
   assert.deepEqual(without.byHost, ['allow'], 'whatever modes agy offers');
 });
 
-// spec: antigravity-sandbox/sandbox/leaving-the-sandbox-asks-the-user [unit]
-// spec: antigravity-permissions/permissions/request-becomes-a-permission [unit]
+// spec: antigravity-sandbox/sandbox/leaving-the-sandbox-asks-the-user
+// spec: antigravity-permissions/permissions/request-becomes-a-permission
 test('leaving the sandbox reaches the user as a permission naming agy\'s tool, command and summary', { timeout: 30000 }, async (t) => {
   const f = fixture(t, { script: [[{ permission: { command: 'gh pr create --fill', bypass: true, summary: 'Open the pull request' } }, { permission: { command: 'gh pr create --fill', bypass: true, summary: 'Open the pull request' } }, { end: 'end_turn' }]] });
   await f.session.offer(input(3), 'Open it');
@@ -100,7 +100,7 @@ test('leaving the sandbox reaches the user as a permission naming agy\'s tool, c
   assert.deepEqual(responseTo(f.messages(), '2').result, { outcome: { outcome: 'selected', optionId: 'deny' } });
 });
 
-// spec: antigravity-sandbox/sandbox/dont-ask-denies-leaving-the-sandbox [unit]
+// spec: antigravity-sandbox/sandbox/dont-ask-denies-leaving-the-sandbox
 test('in dontAsk, the sandbox and Alondra\'s tools run and leaving the sandbox is denied, all without a card', { timeout: 30000 }, async (t) => {
   // assumption: agy asks permission for a `run_command` whose `BypassSandbox` is false.
   const { byHost, decisions } = await answered(t, [{ command: 'make test', bypass: false }, { command: 'make test', bypass: true }, { mcp: { server: 'alondra', tool: 'present_result' } }], { mode: 'dontAsk' });
@@ -108,8 +108,8 @@ test('in dontAsk, the sandbox and Alondra\'s tools run and leaving the sandbox i
   assert.equal(decisions.length, 0);
 });
 
-// spec: antigravity-sandbox/sandbox/plan-mode-asks-everything [unit]
-// spec: antigravity-permissions/permissions/own-tools-asked-in-plan-mode [unit]
+// spec: antigravity-sandbox/sandbox/plan-mode-asks-everything
+// spec: antigravity-permissions/permissions/own-tools-asked-in-plan-mode
 test('in plan mode every request is asked, even a sandboxed command or Alondra\'s own tool', { timeout: 30000 }, async (t) => {
   // assumption: agy asks permission for a `run_command` whose `BypassSandbox` is false.
   const { byHost, modes } = await answered(t, [{ command: 'make test', bypass: false }, { mcp: { server: 'alondra', tool: 'present_result' } }], { mode: 'plan' });

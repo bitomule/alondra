@@ -23,7 +23,7 @@ fn rule(reference: &str, title: &str, change: &str) -> Value {
     json!({ "view": "rule", "ref": reference, "id": id, "component": "billing", "title": title, "parent": parent, "rests_on": [], "background": [], "given": [], "examples": null, "properties": {}, "change": change })
 }
 
-fn scenario(reference: &str, title: &str, change: &str, when: &str, then: &str) -> Value {
+pub(super) fn scenario(reference: &str, title: &str, change: &str, when: &str, then: &str) -> Value {
     let mut found = rule(reference, title, change);
     found["given"] = json!([{ "text": "a paid order of 30 EUR" }]);
     found["properties"] = json!({ "when": when, "then": then });
@@ -74,7 +74,7 @@ fn image() -> StoredImage {
     StoredImage { file: "files/images/abc.png".into(), fingerprint: "sha256:abc".into(), bytes: 10, width: 1170, height: 2532 }
 }
 
-fn file(path: &str, before: Option<&str>, text: Option<&str>) -> ProbataFile {
+pub(super) fn file(path: &str, before: Option<&str>, text: Option<&str>) -> ProbataFile {
     ProbataFile { path: path.into(), before: before.map(str::to_owned), text: text.map(str::to_owned) }
 }
 
@@ -104,7 +104,7 @@ fn map_of(rules: Vec<Value>) -> ProbataMap {
     }
 }
 
-fn map() -> ProbataMap {
+pub(super) fn map() -> ProbataMap {
     map_of(rules())
 }
 
@@ -217,7 +217,7 @@ pub(super) fn summed_up(state: &mut DomainState) -> String {
     summary.explained(Lang::En)
 }
 
-// spec: task-specs-screen/map/summary-first [unit]
+// spec: task-specs-screen/map/summary-first
 #[test]
 fn the_specs_of_a_plan_show_the_authors_summary_at_the_top() {
     for (state, capabilities) in [(waiting(), "probata_map"), (planned(), "spec_map")] {
@@ -233,7 +233,7 @@ fn the_specs_of_a_plan_show_the_authors_summary_at_the_top() {
     }
 }
 
-// spec: task-specs-screen/probata-map/tree [unit]
+// spec: task-specs-screen/probata-map/tree
 #[test]
 fn a_probata_map_follows_the_tree_probata_gives() {
     let mut read = map();
@@ -269,7 +269,7 @@ fn a_probata_map_follows_the_tree_probata_gives() {
     }
 }
 
-// spec: task-specs-screen/probata-map/summary [unit]
+// spec: task-specs-screen/probata-map/summary
 #[test]
 fn a_probata_summary_says_the_stage_and_probata_counts() {
     for (lang, stage, summary) in [
@@ -281,7 +281,7 @@ fn a_probata_summary_says_the_stage_and_probata_counts() {
     }
 }
 
-// spec: task-specs-screen/probata-map/marks [unit]
+// spec: task-specs-screen/probata-map/marks
 #[test]
 fn a_probata_change_is_a_mark_and_a_word() {
     for (change, symbol, english, spanish) in [
@@ -306,7 +306,7 @@ fn worded(map: &SpecMap, id: &str, line_in: &str) -> (String, String) {
     found
 }
 
-// spec: task-specs-screen/probata-map/spec-says-what-is-under-it [unit]
+// spec: task-specs-screen/probata-map/spec-says-what-is-under-it
 #[test]
 fn a_probata_spec_says_what_changes_in_its_scenarios() {
     for (own, under, symbol, english, spanish) in [
@@ -331,7 +331,7 @@ fn a_probata_spec_says_what_changes_in_its_scenarios() {
     }
 }
 
-// spec: task-specs-screen/probata-map/component-says-what-is-under-it [unit]
+// spec: task-specs-screen/probata-map/component-says-what-is-under-it
 #[test]
 fn a_probata_component_says_what_changes_in_its_specs_and_scenarios() {
     let nothing = ["unchanged"; 8];
@@ -373,7 +373,7 @@ fn with_shipping() -> ProbataMap {
     map
 }
 
-// spec: task-specs-screen/probata-map/counts-agree [unit]
+// spec: task-specs-screen/probata-map/counts-agree
 #[test]
 fn the_components_of_a_probata_summary_add_up_to_the_whole_change() {
     let delivery = delivered_with(Some(ProbataMap { commit: Some(HEAD.into()), ..with_shipping() }));
@@ -389,7 +389,7 @@ fn the_components_of_a_probata_summary_add_up_to_the_whole_change() {
     }
 }
 
-// spec: task-specs-screen/probata-map/component-node [unit]
+// spec: task-specs-screen/probata-map/component-node
 #[test]
 fn a_probata_component_shows_what_it_depends_on_and_its_specs() {
     let map = drawn(&waiting(), Lang::En, "card:i-1");
@@ -402,7 +402,7 @@ fn a_probata_component_shows_what_it_depends_on_and_its_specs() {
     assert!(!text.contains("src/") && !text.contains("suite"), "{text}");
 }
 
-// spec: task-specs-screen/probata-map/spec-node [unit]
+// spec: task-specs-screen/probata-map/spec-node
 #[test]
 fn a_probata_spec_shows_what_it_rests_on_and_its_scenarios() {
     let map = drawn(&waiting(), Lang::En, "card:i-1");
@@ -413,7 +413,7 @@ fn a_probata_spec_shows_what_it_rests_on_and_its_scenarios() {
     assert_eq!(lines(spec, "Scenarios"), [("Part of an order", Some("scenario:billing/partial-refunds/part")), ("Two refunds at the same time", Some("scenario:billing/partial-refunds/at-once"))]);
 }
 
-// spec: task-specs-screen/probata-map/scenario-node [unit]
+// spec: task-specs-screen/probata-map/scenario-node
 #[test]
 fn a_probata_scenario_shows_its_steps_and_examples() {
     let map = drawn(&waiting(), Lang::Es, "card:i-1");
@@ -432,7 +432,7 @@ fn a_probata_scenario_shows_its_steps_and_examples() {
     assert!(facts(part).contains(&("Se verifica con", "unit, look")), "{part:?}");
 }
 
-// spec: task-specs-screen/probata-map/changed-scenario [unit]
+// spec: task-specs-screen/probata-map/changed-scenario
 #[test]
 fn a_changed_probata_scenario_shows_before_and_now() {
     let map = drawn(&waiting(), Lang::Es, "card:i-1");
@@ -445,7 +445,7 @@ fn a_changed_probata_scenario_shows_before_and_now() {
     assert!(lanes(full).iter().flat_map(|lane| &lane.steps).all(|step| step.mark.is_none()));
 }
 
-// spec: task-specs-screen/probata-map/moved-scenario [unit]
+// spec: task-specs-screen/probata-map/moved-scenario
 #[test]
 fn a_moved_or_renamed_probata_scenario_says_what_it_was() {
     for (change, was, value) in [
@@ -460,7 +460,7 @@ fn a_moved_or_renamed_probata_scenario_says_what_it_was() {
     }
 }
 
-// spec: task-specs-screen/probata-map/moved-decision [unit]
+// spec: task-specs-screen/probata-map/moved-decision
 #[test]
 fn a_moved_probata_decision_says_where_it_was() {
     let mut map = map_of(rules());
@@ -479,7 +479,7 @@ fn a_moved_probata_decision_says_where_it_was() {
     }
 }
 
-// spec: task-specs-screen/probata-map/removed-scenario [unit]
+// spec: task-specs-screen/probata-map/removed-scenario
 #[test]
 fn a_removed_probata_scenario_still_shows_what_it_said() {
     let map = drawn(&waiting(), Lang::En, "card:i-1");
@@ -488,7 +488,7 @@ fn a_removed_probata_scenario_still_shows_what_it_said() {
     assert_eq!(said(&lanes(node(&map, id))[1].steps), ["10 EUR are asked back"]);
 }
 
-// spec: task-specs-screen/probata-map/assets [unit]
+// spec: task-specs-screen/probata-map/assets
 #[test]
 fn the_assets_of_a_probata_scenario_are_part_of_its_node() {
     let map = drawn(&waiting(), Lang::En, "card:i-1");
@@ -497,7 +497,7 @@ fn the_assets_of_a_probata_scenario_are_part_of_its_node() {
     assert!(part.blocks.iter().any(|block| matches!(block, MapBlock::Mockup { part } if part.picture.is_some() && part.name == "refund-sheet.png")), "{part:?}");
 }
 
-// spec: task-specs-screen/probata-map/decision-node [unit]
+// spec: task-specs-screen/probata-map/decision-node
 #[test]
 fn a_probata_decision_reads_as_prose() {
     let map = drawn(&waiting(), Lang::En, "card:i-1");
@@ -510,7 +510,7 @@ fn a_probata_decision_reads_as_prose() {
     assert_eq!(facts(node(&spanish, "decision:billing/never-exceeds")), vec![("Estado", "aceptada")]);
 }
 
-// spec: task-specs-screen/probata-map/files [unit]
+// spec: task-specs-screen/probata-map/files
 #[test]
 fn every_changed_file_of_a_probata_map_is_read() {
     let map = drawn(&waiting(), Lang::En, "card:i-1");
@@ -524,7 +524,7 @@ fn every_changed_file_of_a_probata_map_is_read() {
     assert!(!receipts.contains("far"), "{receipts}");
 }
 
-// spec: task-specs-screen/probata-map/delivery-states [unit]
+// spec: task-specs-screen/probata-map/delivery-states
 #[test]
 fn a_delivered_probata_scenario_says_its_state() {
     for (state, english, spanish) in [
@@ -540,7 +540,7 @@ fn a_delivered_probata_scenario_says_its_state() {
     }
 }
 
-// spec: task-specs-screen/probata-map/delivery-reasons [unit]
+// spec: task-specs-screen/probata-map/delivery-reasons
 #[test]
 fn a_delivered_probata_scenario_says_why_and_where() {
     let map = drawn(&delivered_state("stale"), Lang::En, "card:i-3");
@@ -553,7 +553,7 @@ fn a_delivered_probata_scenario_says_why_and_where() {
     assert!(node(&map, "scenario:billing/refunds/in-part").state.is_none());
 }
 
-// spec: task-specs-screen/probata-map/task-detail [unit]
+// spec: task-specs-screen/probata-map/task-detail
 #[test]
 fn a_probata_task_detail_opens_the_same_map() {
     let planned = drawn(&waiting(), Lang::En, "task_specs:t-1");
@@ -564,7 +564,7 @@ fn a_probata_task_detail_opens_the_same_map() {
     assert!(drawn(&approved, Lang::En, "task_specs:t-1").node("spec:billing/partial-refunds").is_some());
 }
 
-// spec: task-specs-screen/probata-map/read-only [unit]
+// spec: task-specs-screen/probata-map/read-only
 #[test]
 fn nothing_is_edited_from_a_probata_map() {
     let waiting = drawn(&waiting(), Lang::En, "task_specs:t-1");
@@ -575,7 +575,7 @@ fn nothing_is_edited_from_a_probata_map() {
     assert!(approved.nodes.iter().all(|node| node.actions.is_empty()), "{approved:?}");
 }
 
-// spec: task-specs-screen/probata-map/stored-before [unit]
+// spec: task-specs-screen/probata-map/stored-before
 #[test]
 fn what_was_stored_without_a_probata_reading_shows_its_files_as_text() {
     let proposed = planned_with(proposal(None));
@@ -593,7 +593,7 @@ fn what_was_stored_without_a_probata_reading_shows_its_files_as_text() {
     holds_the_file_as_text(&view);
 }
 
-// spec: task-specs-screen/probata-map/only-for-clients-that-draw-it [unit]
+// spec: task-specs-screen/probata-map/only-for-clients-that-draw-it
 #[test]
 fn a_client_without_the_probata_map_gets_the_files_as_text() {
     for capabilities in ["spec_fields", "spec_map"] {
@@ -603,7 +603,7 @@ fn a_client_without_the_probata_map_gets_the_files_as_text() {
     }
 }
 
-// spec: task-specs-screen/probata-map/previous-engine [unit]
+// spec: task-specs-screen/probata-map/previous-engine
 #[test]
 fn a_project_probata_does_not_read_keeps_its_cards() {
     let mut without = fixture();
@@ -625,7 +625,7 @@ fn asks(map: &SpecMap, label: &str) -> usize {
     map.nodes.iter().filter(|node| node.actions.iter().any(|action| action.label == label && action.key.as_deref() == Some("c"))).count()
 }
 
-// spec: task-specs-screen/requested-changes/action-on-every-node [unit]
+// spec: task-specs-screen/requested-changes/action-on-every-node
 #[test]
 fn every_node_of_a_waiting_probata_map_takes_a_requested_change() {
     for (state, key) in [(waiting(), "card:i-1"), (delivered_state("passed"), "card:i-3")] {
@@ -637,14 +637,14 @@ fn every_node_of_a_waiting_probata_map_takes_a_requested_change() {
     }
 }
 
-// spec: task-specs-screen/requested-changes/none-once-answered [unit]
+// spec: task-specs-screen/requested-changes/none-once-answered
 #[test]
 fn an_approved_probata_map_takes_no_requested_change() {
     let map = drawn(&approved_with(Some(map())), Lang::En, "task_specs:t-1");
     assert_eq!(asks(&map, "Request a change"), 0);
 }
 
-// spec: task-specs-screen/requested-changes/shown-on-its-node [unit]
+// spec: task-specs-screen/requested-changes/shown-on-its-node
 #[test]
 fn a_requested_change_shows_on_its_probata_node() {
     let mut state = waiting();
@@ -659,7 +659,7 @@ fn a_requested_change_shows_on_its_probata_node() {
     assert_eq!(lines(node(&map, "summary"), "Cambios pedidos"), [("Two refunds at the same time", Some(element.as_str()))]);
 }
 
-// spec: spec-map-apps/change-requests/no-key-on-the-iphone [unit]
+// spec: spec-map-apps/change-requests/no-key-on-the-iphone
 #[test]
 fn the_line_about_unsent_changes_names_the_key_that_sends_only_where_there_are_keys() {
     let mut state = waiting();
@@ -790,7 +790,7 @@ pub(super) fn changing_to(read: ProbataMap, lang: Lang) -> DomainState {
     let (files, check) = proposal(Some(read));
     state.tasks.get_mut(&"t-1".into()).unwrap().specs.amended(SpecAmendment {
         id: "a1".into(), reason: "Refund in two steps".into(), state: AmendmentState::Proposed,
-        files, before: check.before.clone(), check: Some(Box::new(check)), card: Some("i-2".into()), words: None, summary: Some(summary(lang)),
+        files, before: check.before.clone(), check: Some(Box::new(check)), card: Some("i-2".into()), words: None, summary: Some(summary(lang)), by_user: None,
     });
     asking(&mut state, SpecCard::Amendment { task: "t-1".into(), id: "a1".into() });
     state
@@ -844,7 +844,7 @@ fn the_cards_of_a_probata_project_and_their_maps_are_goldens() {
     }
 }
 
-// spec: task-specs-screen/map/rest-of-the-project [unit]
+// spec: task-specs-screen/map/rest-of-the-project
 #[test]
 fn a_probata_map_lists_the_components_the_task_does_not_touch_apart() {
     let mut read = map();
@@ -855,7 +855,7 @@ fn a_probata_map_lists_the_components_the_task_does_not_touch_apart() {
     assert_eq!(node(&map, "spec:shipping.parcels").note.as_deref(), Some("2 scenarios"));
 }
 
-// spec: task-specs-screen/requested-changes/asked-from-the-card [unit]
+// spec: task-specs-screen/requested-changes/asked-from-the-card
 #[test]
 fn a_waiting_card_asks_for_changes_and_sends_them_without_its_map() {
     for (mut state, key) in [(waiting(), "card:i-1"), (delivered_with(Some(map())), "card:i-3")] {
@@ -885,7 +885,7 @@ fn dependency_diagram(map: &SpecMap, id: &str) -> Option<String> {
     })
 }
 
-// spec: task-specs-screen/probata-map/dependency-marks [unit]
+// spec: task-specs-screen/probata-map/dependency-marks
 #[test]
 fn a_change_of_dependencies_is_drawn_and_marked() {
     let map = with_components(json!([{ "id": "billing", "depends": ["ledger", "payments"], "change": "changed", "was": { "depends": ["ledger", "orders"] } }]));
@@ -898,7 +898,7 @@ fn a_change_of_dependencies_is_drawn_and_marked() {
     }
 }
 
-// spec: task-specs-screen/probata-map/dependency-marks-new-component [unit]
+// spec: task-specs-screen/probata-map/dependency-marks-new-component
 #[test]
 fn a_new_components_dependencies_are_all_new() {
     let map = with_components(json!([
@@ -911,7 +911,7 @@ fn a_new_components_dependencies_are_all_new() {
     assert!(dependency_diagram(&map, "summary").unwrap().contains("shipping -- \"+\" --> ledger"));
 }
 
-// spec: task-specs-screen/probata-map/dependency-diagram-only-on-change [unit]
+// spec: task-specs-screen/probata-map/dependency-diagram-only-on-change
 #[test]
 fn without_a_change_of_dependencies_the_map_has_no_dependency_diagram() {
     let map = drawn(&waiting(), Lang::En, "card:i-1");

@@ -1,4 +1,4 @@
-# spec: branch-update/presented-pr/real-conflict-refused-as-before [unit]
+# spec: branch-update/presented-pr/real-conflict-refused-as-before
 name = "a task without stages presents a pull request that conflicts with main in the ledger entry of a suite and in the code both changed: the presentation is refused with the conflict as before, and the branch and the worktree stay where the node pushed them"
 max_virtual = "3h"
 
@@ -77,7 +77,7 @@ max = "5m"
 
 [[step]]
 do = "press"
-presentation = "decision-t1-1-6"
+presentation = "decision-t1-1-10"
 action = "accept"
 screen = "home"
 

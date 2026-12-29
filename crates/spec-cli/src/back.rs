@@ -10,9 +10,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use alondra_spec_engine::Files;
 use serde_json::{Value, json};
 
-use crate::migrate::{ALL_TESTS, Block, DEMO, LOOK, Migration, PROBATA_TOML, REVIEW, SURFACE_BOUNDARY, SURFACE_OPERATION, UNIT, blocks, tag_id};
+use crate::migrate::{ALL_TESTS, Block, VIDEO, CAPTURE, Migration, PROBATA_TOML, AGENT, SURFACE_BOUNDARY, SURFACE_OPERATION, BAZEL, blocks, tag_id};
 
-const METHODS: [&str; 5] = [UNIT, ALL_TESTS, REVIEW, LOOK, DEMO];
+const METHODS: [&str; 5] = [BAZEL, ALL_TESTS, AGENT, CAPTURE, VIDEO];
 
 /// What going back writes and removes, and the files it converted rather than restored.
 #[derive(Debug, Default)]
@@ -257,9 +257,9 @@ pub(crate) fn feature_back(text: &str) -> String {
         for tag in &tags {
             let name = tag.trim_start_matches('@');
             match name {
-                REVIEW => kept.push("@judged".to_owned()),
-                LOOK | DEMO => {
-                    kept.push(format!("@judged:{}", if name == LOOK { "capture" } else { "video" }));
+                AGENT => kept.push("@judged".to_owned()),
+                CAPTURE | VIDEO => {
+                    kept.push(format!("@judged:{}", if name == CAPTURE { "capture" } else { "video" }));
                     if let Some(pattern) = &evidence {
                         kept.push(format!("@evidence:{pattern}"));
                     }

@@ -1,14 +1,14 @@
 use super::*;
 
-// spec: approved-specs/approved-reference-sections/pull-request-merged-main-cleanly [unit]
+// spec: approved-specs/approved-reference-sections/pull-request-merged-main-cleanly
 #[test]
 fn a_pull_request_that_merged_main_cleanly_holds_the_approved_boundary_as_approved() {
     let changes = read_merged(|repo, moved| repo.tree(moved).with(BOUNDARY_PATH, &boundary(Some(APPROVED_OWNS), Some(MAIN_TESTS))));
     assert_eq!(changes, [], "main's line with the approved one over it is what the approval allows");
 }
 
-// spec: approved-specs/approved-reference-sections/pull-request-edited-after-merge [unit]
-// spec: approved-specs/approved-reference-sections/unapproved-change-by-the-task [unit]
+// spec: approved-specs/approved-reference-sections/pull-request-edited-after-merge
+// spec: approved-specs/approved-reference-sections/unapproved-change-by-the-task
 #[test]
 fn a_pull_request_that_edits_the_approved_boundary_after_merging_main_or_another_spec_is_read_with_them_changed() {
     let edited = "owns = [\"crates/billing/**\", \"crates/refunds/**\", \"crates/credits/**\"]\n";
@@ -18,7 +18,7 @@ fn a_pull_request_that_edits_the_approved_boundary_after_merging_main_or_another
     assert_eq!(found, [(BOUNDARY_PATH, true), ("specs/billing/partial.feature", false)]);
 }
 
-// spec: approved-specs/approved-specs-across-prs/only-one-needs-the-file [unit]
+// spec: approved-specs/approved-specs-across-prs/only-one-needs-the-file
 #[test]
 fn an_approved_file_is_asked_only_of_the_pull_request_that_carries_it() {
     let approved = boundary(Some(APPROVED_OWNS), None);
@@ -26,7 +26,7 @@ fn an_approved_file_is_asked_only_of_the_pull_request_that_carries_it() {
     assert_eq!(two_pull_requests(None, Some(&approved)), None, "whichever carries it");
 }
 
-// spec: approved-specs/approved-specs-across-prs/no-pull-request-carries-it [unit]
+// spec: approved-specs/approved-specs-across-prs/no-pull-request-carries-it
 #[test]
 fn an_approved_file_no_pull_request_carries_is_refused_while_it_still_applies() {
     let (code, message) = two_pull_requests(None, None).expect("refused");
@@ -34,7 +34,7 @@ fn an_approved_file_no_pull_request_carries_is_refused_while_it_still_applies() 
     assert!(message.contains("no pull request of this task carries") && message.contains(BOUNDARY_PATH), "{message}");
 }
 
-// spec: approved-specs/approved-specs-across-prs/refusal-names-the-pull-request [unit]
+// spec: approved-specs/approved-specs-across-prs/refusal-names-the-pull-request
 #[test]
 fn the_refusal_names_the_pull_request_whose_file_nobody_approved() {
     let approved = boundary(Some(APPROVED_OWNS), None);
@@ -47,7 +47,7 @@ fn the_refusal_names_the_pull_request_whose_file_nobody_approved() {
     assert!(message.contains("crates/credits") && message.contains("in pull request ana/app#5") && !message.contains("ana/app#6"), "{message}");
 }
 
-// spec: approved-specs/approved-specs-across-prs/merged-then-changed-on-main [unit]
+// spec: approved-specs/approved-specs-across-prs/merged-then-changed-on-main
 #[test]
 fn an_approved_file_a_pull_request_of_the_task_merged_is_not_asked_again_once_main_changed_it() {
     let (repo, state, main) = merged_then_changed_on_main();
@@ -56,7 +56,7 @@ fn an_approved_file_a_pull_request_of_the_task_merged_is_not_asked_again_once_ma
     assert_eq!(refused_for_its_specs(&repo, state, (&head, &main), &[(6, &main)]), None);
 }
 
-// spec: approved-specs/approved-specs-across-prs/merged-then-changed-on-main [unit]
+// spec: approved-specs/approved-specs-across-prs/merged-then-changed-on-main
 #[test]
 fn an_approved_file_merged_and_then_reverted_on_main_is_not_asked_again() {
     let (repo, state, main) = merged_then_reverted_on_main();
@@ -65,7 +65,7 @@ fn an_approved_file_merged_and_then_reverted_on_main_is_not_asked_again() {
     assert_eq!(refused_for_its_specs(&repo, state, (&head, &main), &[(6, &main)]), None);
 }
 
-// spec: approved-specs/approved-specs-across-prs/result-without-pull-request [unit]
+// spec: approved-specs/approved-specs-across-prs/result-without-pull-request
 #[test]
 fn a_text_result_after_the_merge_owes_no_approved_file() {
     let (repo, state, main) = merged_then_changed_on_main();
@@ -75,7 +75,7 @@ fn a_text_result_after_the_merge_owes_no_approved_file() {
     assert_eq!(refused_for_its_specs(&repo, state, (&main, &main), &[]), None, "nor when the merged commit can no longer be read");
 }
 
-// spec: approved-specs/approved-specs-across-prs/approval-without-object [unit]
+// spec: approved-specs/approved-specs-across-prs/approval-without-object
 #[test]
 fn an_approval_whose_lines_main_removed_is_not_asked() {
     let listed = "[runner.speed]\ntimeout = \"30min\"\ntargets = [\n  \"//a:a\",\n]\n";
@@ -88,7 +88,7 @@ fn an_approval_whose_lines_main_removed_is_not_asked() {
     assert_eq!(refused_for_its_specs(&repo, state, (&head, &main), &[(6, &main)]), None);
 }
 
-// spec: approved-specs/changes-from-the-base/base-files-do-not-count [unit]
+// spec: approved-specs/changes-from-the-base/base-files-do-not-count
 #[test]
 fn a_file_brought_in_from_the_base_does_not_count_as_changed_after_validation() {
     let repo = Repo::new(base());
@@ -97,7 +97,7 @@ fn a_file_brought_in_from_the_base_does_not_count_as_changed_after_validation() 
     assert_eq!(changed_after_validation(&repo, &handed_over, &merged, &moved), Vec::<String>::new());
 }
 
-// spec: approved-specs/changes-from-the-base/own-changes-still-count [unit]
+// spec: approved-specs/changes-from-the-base/own-changes-still-count
 #[test]
 fn a_base_file_the_task_then_changes_still_counts_as_changed_after_validation() {
     let repo = Repo::new(base());
@@ -106,7 +106,7 @@ fn a_base_file_the_task_then_changes_still_counts_as_changed_after_validation() 
     assert_eq!(changed_after_validation(&repo, &handed_over, &merged, &moved), [CATALOG]);
 }
 
-// spec: approved-specs/changes-from-the-base/reverting-to-the-base-still-counts [unit]
+// spec: approved-specs/changes-from-the-base/reverting-to-the-base-still-counts
 #[test]
 fn a_task_file_set_back_to_the_bases_text_still_counts_as_changed_after_validation() {
     let repo = Repo::new(base());

@@ -84,6 +84,39 @@ On the realistic HOME the domain keeps at most 64 MB allocated once opened, with
 Seven simulated days in which 300 tasks start, work, deliver and end add at most 4 MB to that:
 memory follows the work in progress, not the history.
 
+## When the whole domain is read from disk
+<!-- section: daemon-memory.whole-reads-overview explains: daemon-memory.whole-reads -->
+
+The daemon keeps the domain in memory and compares two counters of SQLite before each use: one
+that another connection's commit moves, and one that its own writes move. When either moved, it
+reads the whole domain again, which holds a second copy of it while the first one is still in use.
+
+Two kinds of write move its own counter and leave the domain as it was, so the daemon leaves them
+out of the comparison: notes it stores beside the domain (what a checkout held at the last look, a
+queued start, the API failures of a node) and changes it undid. Only what those writes added is
+left out. The few writers that change the domain's own tables outside a command drop the copy in
+memory themselves, so their change is read whatever is written after it.
+
+Reading the domain takes the stages, specs and validation only of tasks that have not ended, and
+checks the journal of an ended task without keeping its records. On the realistic HOME the opening
+holds at most 96 MB at once.
+
+## What the whole daemon takes
+<!-- section: daemon-memory.hourly-line-overview explains: daemon-memory.hourly-line -->
+
+The tests measure the domain on an invented HOME. A daemon in use also holds the live data of the
+nodes, and memory it already freed that macOS still charges it. Its log gives those numbers when it
+starts and every hour, against a ceiling of 512 MB for the whole process:
+
+```text
+daemon memory: 240 MB, within its ceiling of 512 MB (150 MB in use, peak 700 MB); whole domain read from disk 1 time since the last line
+```
+
+The first number is the one Activity Monitor shows. A large gap between it and the bytes in use is
+freed memory that was not given back, left by a peak. Many whole reads in an hour mean something
+writes to the domain's database without the daemon leaving it out. Being over the ceiling only
+changes the line: nothing stops and no card is sent.
+
 ## What serving the screens keeps
 <!-- section: daemon-memory.served-screens-overview explains: daemon-memory.served-screens -->
 

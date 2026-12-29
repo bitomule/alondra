@@ -1931,7 +1931,7 @@ mod tests {
     }
     // The native Claude's own messages, from journey S14: a subagent outlives the turn that started
     // it and runs a Bash it waits for. That command's end wakes nobody; the subagent's does.
-    // spec: node-contradiction/contradiction/the-turn-claude-opens-when-a-subagent-ends-is-read-to-its-end [unit]
+    // spec: node-contradiction/contradiction/the-turn-claude-opens-when-a-subagent-ends-is-read-to-its-end
     #[test]
     fn a_command_a_subagent_waits_for_wakes_no_turn_once_the_root_turn_ended() {
         let mut state = state();
@@ -1955,7 +1955,7 @@ mod tests {
         let result = event(json!({"type":"result","uuid":"10000000-0000-4000-8000-000000000042","subtype":"success","origin":{"kind":"task-notification","producer":"session-task","runId":"run-agent"}}));
         assert_eq!(fold(&result, &session(), &mut state, input).unwrap(), vec![Observation::TurnEnded { turn, outcome: TurnOutcome::Completed, disposition: TurnDisposition::Reusable }]);
     }
-    // spec: node-contradiction/contradiction/a-claude-turn-opened-by-several-finished-works-ends-with-a-result-that-names-any-of-them [unit]
+    // spec: node-contradiction/contradiction/a-claude-turn-opened-by-several-finished-works-ends-with-a-result-that-names-any-of-them
     #[test]
     fn a_turn_that_took_up_several_runs_ends_with_a_result_that_names_any_of_them() {
         for (named, ends) in [("run-1", true), ("run-2", true), ("run-3", false)] {

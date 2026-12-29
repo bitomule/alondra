@@ -46,7 +46,7 @@ mod tests {
 
     const REPORT: UseReport = UseReport { orchestrator: Uses { searches: 12, found: 9, opened: 5 }, agents: Uses { searches: 3, found: 1, opened: 0 } };
 
-    // spec: finished-work/usage/the-count-is-read-from-the-command-line [unit]
+    // spec: finished-work/usage/the-count-is-read-from-the-command-line
     #[test]
     fn the_json_carries_the_uses_of_the_period_asked() {
         for period in ["7d", "30d", "90d", "all"] {

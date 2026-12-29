@@ -1,8 +1,8 @@
 use super::*;
 
-// spec: antigravity-accounts/account-check/no-prompt-no-sign-in [unit]
-// spec: antigravity-sessions/models/each-model-has-its-own-levels [unit]
-// spec: antigravity-sessions/models/catalog-from-select-options [unit]
+// spec: antigravity-accounts/account-check/no-prompt-no-sign-in
+// spec: antigravity-sessions/models/each-model-has-its-own-levels
+// spec: antigravity-sessions/models/catalog-from-select-options
 #[test]
 fn a_signed_in_google_account_reads_its_catalog_without_a_prompt_or_a_sign_in() {
     let fake = Fake::new();

@@ -9,7 +9,7 @@ fn sourced(path: &str, source: &str) -> SpecFile {
     SpecFile { path: path.into(), text: None, source: Some(source.into()), mockup: None }
 }
 
-// spec: spec-proposals/specs-from-the-worktree/unreadable-source [unit]
+// spec: spec-proposals/specs-from-the-worktree/unreadable-source
 #[test]
 fn a_source_alondra_cannot_take_refuses_the_whole_call() {
     let dir = Directory::new();

@@ -54,7 +54,7 @@ def listed_sources(build):
 
 
 class BuildFilesByFolder(unittest.TestCase):
-    # spec: ci/build-files/sources-by-folder [unit]
+    # spec: ci/build-files/sources-by-folder
     def test_no_filegroup_names_its_sources_one_by_one(self):
         root = checkout()
         problems = []
@@ -65,12 +65,12 @@ class BuildFilesByFolder(unittest.TestCase):
         self.assertEqual(problems, [])
         self.assertGreater(sum(1 for _ in root.rglob("BUILD.bazel")), 20, "the test must read the checkout's BUILD files")
 
-    # spec: ci/build-files/sources-by-folder [unit]
+    # spec: ci/build-files/sources-by-folder
     def test_a_filegroup_that_lists_two_sources_is_reported(self):
         build = 'filegroup(\n    name = "task_files",\n    srcs = ["src/a.rs", "src/b.rs"],\n)\n'
         self.assertEqual(listed_sources(build), [("task_files", ["src/a.rs", "src/b.rs"])])
 
-    # spec: ci/build-files/sources-by-folder [unit]
+    # spec: ci/build-files/sources-by-folder
     def test_folders_labels_and_single_or_non_source_files_pass(self):
         build = (
             'filegroup(\n    name = "a",\n    srcs = glob(["src/**/*.rs"]),\n)\n'

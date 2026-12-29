@@ -134,7 +134,7 @@ private actor LocalMac: HTTPTransport {
         #expect(ledger.reports.isEmpty, "nothing failed")
     }
 
-    // spec: app-resend/delivery/an-answer-the-mac-never-got-is-sent-again-and-done-once [unit]
+    // spec: app-resend/delivery/an-answer-the-mac-never-got-is-sent-again-and-done-once
     @Test func anAnswerTheMacNeverGotGoesAgainOverTheHomeNetworkOrTheRelay() async throws {
         let mac = SealedMac()
         let session = try await mac.session(directory: TestFiles.directory())
@@ -143,7 +143,7 @@ private actor LocalMac: HTTPTransport {
         await session.deactivate()
     }
 
-    // spec: app-resend/delivery/an-answer-the-mac-never-got-is-sent-again-and-done-once [unit]
+    // spec: app-resend/delivery/an-answer-the-mac-never-got-is-sent-again-and-done-once
     @Test func anAnswerTheMacNeverGotGoesAgainFromTheMacsOwnApp() async throws {
         let identity = LoopbackIdentityStore(directory: try TestFiles.directory(), makeKey: { .software(P256.Signing.PrivateKey()) })
         _ = try await identity.signingKey()

@@ -403,7 +403,7 @@ pub use repository::statement_counts;
 struct Cached {
     state: Arc<DomainState>,
     data_version: i64,
-    total_changes: u64,
+    total_changes: std::cell::Cell<u64>,
 }
 fn task_closing_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<TaskClosing> {
     Ok(TaskClosing {
@@ -493,6 +493,14 @@ fn recorded_worktree_storage(conn: &Connection, path: &str) -> Result<Option<(st
     Ok(None)
 }
 
+/// How many times the process read the whole domain from disk.
+static WHOLE_READS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// How many times the process has read the whole domain from disk since it started.
+pub fn whole_reads() -> u64 {
+    WHOLE_READS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 thread_local! {
     /// How many times this thread read the whole domain because its cached copy was stale.
     pub static FULL_LOADS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
@@ -510,11 +518,12 @@ fn state_in(cached: &Option<Cached>, tx: &Connection) -> Result<(Arc<DomainState
     let version = data_version(tx)?;
     let changes = tx.total_changes();
     match cached {
-        Some(c) if c.data_version == version && c.total_changes == changes => {
+        Some(c) if c.data_version == version && c.total_changes.get() == changes => {
             Ok((Arc::clone(&c.state), true, version))
         }
         _ => {
             FULL_LOADS.with(|loads| loads.set(loads.get() + 1));
+            WHOLE_READS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let mut state = repository::load(tx)?;
             if let Some(c) = cached {
                 state.mcp = c.state.mcp.clone();
@@ -956,13 +965,33 @@ impl DomainStore {
         self.cached = Some(Cached {
             state,
             data_version,
-            total_changes: self.conn.total_changes(),
+            total_changes: self.conn.total_changes().into(),
         });
+    }
+    /// Runs a write of rows that are no part of the domain: only what it changed itself is left out
+    /// of what makes the cached state stale, so a change of the domain nobody cached still does.
+    fn beside_the_domain<T>(&self, write: impl FnOnce(&Connection) -> T) -> T {
+        let before = self.conn.total_changes();
+        let written = write(&self.conn);
+        self.leave_out_changes_since(before);
+        written
+    }
+    /// Leaves out what this connection wrote since it had made `before` changes: rows beside the
+    /// domain, or a transaction undone, whose writes SQLite still counts.
+    fn leave_out_changes_since(&self, before: u64) {
+        if let Some(cached) = &self.cached {
+            cached.total_changes.set(cached.total_changes.get() + (self.conn.total_changes() - before));
+        }
+    }
+    /// The domain's own tables changed and no command says how: the next use reads them again,
+    /// whatever is written beside the domain before it.
+    fn changed_outside_a_command(&mut self) {
+        self.cached = None;
     }
     /// Delivery and receipt rows are not domain state; writing them keeps the cache.
     fn note_side_write(&mut self) {
-        if let Some(cached) = &mut self.cached {
-            cached.total_changes = self.conn.total_changes();
+        if let Some(cached) = &self.cached {
+            cached.total_changes.set(self.conn.total_changes());
         }
     }
     /// The domain as its tables hold it now, read afresh into a copy nobody else shares: what
@@ -1052,6 +1081,22 @@ impl DomainStore {
         fill_revision: bool,
         attached: Attached<'_>,
     ) -> std::result::Result<Commit, StoreError> {
+        let before = self.conn.total_changes();
+        let staged = self.stage_envelope(actor, envelope, transport, fill_revision, attached);
+        match &staged {
+            Ok(staged) if staged.remember => self.remember(Arc::clone(&staged.commit.state), staged.version),
+            _ => self.leave_out_changes_since(before),
+        }
+        staged.map(|staged| staged.commit)
+    }
+    fn stage_envelope(
+        &mut self,
+        actor: &Actor,
+        envelope: &CommandEnvelope,
+        transport: Option<TransportIdentity<'_>>,
+        fill_revision: bool,
+        attached: Attached<'_>,
+    ) -> std::result::Result<command::PreparedCommit, StoreError> {
         let tx = rusqlite::Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate).map_err(anyhow::Error::from)?;
         let scope = alondra_store::AuthorityScope::new(epoch_of(&self.conn)?)?;
         let mut journal = alondra_store::LifecycleTransaction::attach_cached(tx, scope, &self.aggregates)?;
@@ -1064,10 +1109,7 @@ impl DomainStore {
         if !staged.commit.replayed && let Some(hook) = &mut self.after_commit {
             hook();
         }
-        if staged.remember {
-            self.remember(Arc::clone(&staged.commit.state), staged.version);
-        }
-        Ok(staged.commit)
+        Ok(staged)
     }
 }
 /// What a Task's history says about the step, when the command that moved it carried words.
@@ -1275,18 +1317,18 @@ impl DomainStore {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
     pub fn set_api_failures(&self, agent: &AgentId, streak: Option<&alondra_daemon_engine_model::Streak>) -> Result<()> {
-        match streak {
-            None => self.conn.execute("DELETE FROM api_failures WHERE agent_id=?1", [&agent.0])?,
-            Some(streak) => self.conn.execute(
+        self.beside_the_domain(|conn| match streak {
+            None => conn.execute("DELETE FROM api_failures WHERE agent_id=?1", [&agent.0]),
+            Some(streak) => conn.execute(
                 "INSERT INTO api_failures(agent_id,failures,first_at,last_at,card) VALUES(?1,?2,?3,?4,?5) ON CONFLICT(agent_id) DO UPDATE SET failures=excluded.failures,first_at=excluded.first_at,last_at=excluded.last_at,card=excluded.card",
-                params![agent.0, streak.failures, streak.first_at, streak.last_at, streak.card.as_ref().map(|card| card.0.as_str())])?,
-        };
+                params![agent.0, streak.failures, streak.first_at, streak.last_at, streak.card.as_ref().map(|card| card.0.as_str())]),
+        })?;
         Ok(())
     }
     pub fn record_allowed_rule(&self, rule: &alondra_daemon_engine_model::AllowedRule) -> Result<()> {
-        self.conn.execute(
+        self.beside_the_domain(|conn| conn.execute(
             "INSERT INTO allowed_rules(repo,settings,rule,added_at,task_id,interaction_id,machine,state) VALUES(?1,?2,?3,?4,?5,?6,?7,?8) ON CONFLICT(settings,rule) DO UPDATE SET repo=excluded.repo,added_at=excluded.added_at,task_id=excluded.task_id,interaction_id=excluded.interaction_id,machine=excluded.machine,state=excluded.state",
-            params![rule.repo, rule.settings, rule.rule, rule.added_at, rule.task_id, rule.interaction_id, rule.machine, rule.state.as_str()])?;
+            params![rule.repo, rule.settings, rule.rule, rule.added_at, rule.task_id, rule.interaction_id, rule.machine, rule.state.as_str()]))?;
         Ok(())
     }
     pub fn allowed_rules(&self) -> Result<Vec<alondra_daemon_engine_model::AllowedRule>> {
@@ -1299,7 +1341,7 @@ impl DomainStore {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
     pub fn set_allowed_rule_state(&self, id: i64, state: alondra_daemon_engine_model::RuleState) -> Result<()> {
-        self.conn.execute("UPDATE allowed_rules SET state=?2 WHERE id=?1", params![id, state.as_str()])?;
+        self.beside_the_domain(|conn| conn.execute("UPDATE allowed_rules SET state=?2 WHERE id=?1", params![id, state.as_str()]))?;
         Ok(())
     }
     /// Gives each task saved before tasks kept their project the one it can still be told from:
@@ -1329,6 +1371,7 @@ impl DomainStore {
             tx.execute("INSERT INTO task_projects(task_id,project) VALUES(?1,?2)", params![task, project])?;
         }
         tx.commit()?;
+        if !found.is_empty() { self.changed_outside_a_command(); }
         Ok(found.len())
     }
     /// Gives each task saved without its model the one it can still be told from: the model its
@@ -1349,6 +1392,7 @@ impl DomainStore {
             [],
         )?;
         tx.commit()?;
+        if filled > 0 { self.changed_outside_a_command(); }
         Ok(filled)
     }
     pub fn launch_plan(&self, task_id: &TaskId) -> Result<Option<alondra_daemon_engine_model::LaunchPlan>> {
@@ -1419,8 +1463,8 @@ impl DomainStore {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
     pub fn record_pr_branch(&mut self, pr: &alondra_domain_model::PrId, branch: &str) -> Result<()> {
-        self.conn.execute("INSERT INTO pr_branches(pr_id,branch) VALUES(?1,?2) ON CONFLICT(pr_id) DO UPDATE SET branch=excluded.branch WHERE branch<>excluded.branch",
-            params![pr.0, branch])?;
+        self.beside_the_domain(|conn| conn.execute("INSERT INTO pr_branches(pr_id,branch) VALUES(?1,?2) ON CONFLICT(pr_id) DO UPDATE SET branch=excluded.branch WHERE branch<>excluded.branch",
+            params![pr.0, branch]))?;
         Ok(())
     }
     pub fn task_worktrees(&self) -> Result<Vec<(TaskId, String)>> {
@@ -1461,11 +1505,12 @@ impl DomainStore {
         let rows = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
-    /// Points an attachment at Alondra's own copy of its content. Cached state reloads.
+    /// Points an attachment at Alondra's own copy of its content.
     pub fn keep_attachment_at(&mut self, interaction: &str, id: &str, reference: &str) -> Result<()> {
         self.conn.execute(
             "UPDATE interaction_attachments SET content_reference=?3 WHERE interaction_id=?1 AND id=?2",
             params![interaction, id, reference])?;
+        self.changed_outside_a_command();
         Ok(())
     }
     pub fn forget_inherited_worktree(&mut self, agent_id: &str) -> Result<()> {
@@ -1546,15 +1591,16 @@ impl DomainStore {
 
     /// Queues a launch once: asking again keeps its place.
     pub fn enqueue_launch(&mut self, task_id: &TaskId, body: &serde_json::Value, origin: &str, now: i64) -> Result<()> {
-        self.conn.execute(
+        let body = serde_json::to_string(body)?;
+        self.beside_the_domain(|conn| conn.execute(
             "INSERT INTO launch_queue(task_id,body,origin,enqueued_at) VALUES(?1,?2,?3,?4) ON CONFLICT(task_id) DO UPDATE SET body=excluded.body",
-            rusqlite::params![task_id.0, serde_json::to_string(body)?, origin, now],
-        )?;
+            rusqlite::params![task_id.0, body, origin, now],
+        ))?;
         Ok(())
     }
 
     pub fn dequeue_launch(&mut self, task_id: &TaskId) -> Result<()> {
-        self.conn.execute("DELETE FROM launch_queue WHERE task_id=?1", [&task_id.0])?;
+        self.beside_the_domain(|conn| conn.execute("DELETE FROM launch_queue WHERE task_id=?1", [&task_id.0]))?;
         Ok(())
     }
 
@@ -1684,8 +1730,8 @@ impl DomainStore {
         self.conn.execute("UPDATE merge_authorizations SET attempt='claimed',claimed_by=?2 WHERE id=?1", params![authorization, agent]).unwrap();
     }
     pub fn set_cancel_reason(&self, task_id: &TaskId, reason: &str) -> Result<()> {
-        self.conn.execute("INSERT INTO task_cancel_reason(task_id,reason) VALUES(?1,?2) ON CONFLICT(task_id) DO UPDATE SET reason=excluded.reason",
-            params![task_id.0, reason])?;
+        self.beside_the_domain(|conn| conn.execute("INSERT INTO task_cancel_reason(task_id,reason) VALUES(?1,?2) ON CONFLICT(task_id) DO UPDATE SET reason=excluded.reason",
+            params![task_id.0, reason]))?;
         Ok(())
     }
     pub fn cancel_reasons(&self) -> Result<std::collections::BTreeMap<TaskId, String>> {
@@ -1795,12 +1841,12 @@ impl DomainStore {
     }
     /// The orchestrator's messages stop ageing at `since`; an earlier hold stays.
     pub fn hold_orchestrator_messages(&mut self, since: i64) -> Result<()> {
-        self.conn.execute("INSERT OR IGNORE INTO orchestrator_hold(singleton, since) VALUES(1, ?1)", [since])?;
+        self.beside_the_domain(|conn| conn.execute("INSERT OR IGNORE INTO orchestrator_hold(singleton, since) VALUES(1, ?1)", [since]))?;
         Ok(())
     }
 
     pub fn release_orchestrator_messages(&mut self) -> Result<()> {
-        self.conn.execute("DELETE FROM orchestrator_hold", [])?;
+        self.beside_the_domain(|conn| conn.execute("DELETE FROM orchestrator_hold", []))?;
         Ok(())
     }
 
@@ -2095,6 +2141,8 @@ mod branch_refresh_tests;
 mod host_failures_tests;
 #[cfg(test)]
 mod provider_transition_tests;
+#[cfg(test)]
+mod whole_reads_tests;
 pub mod retention_fixtures;
 mod stored_journals;
 mod stored_details;

@@ -30,7 +30,7 @@ async function noticeDaemon(t) {
 
 const everyFile = (folder) => readdirSync(folder, { recursive: true }).sort();
 
-// spec: edit-notice/providers/antigravity-system-account [unit]
+// spec: edit-notice/providers/antigravity-system-account
 test("on the system's account the notice comes with the next message and the user's folder stays as it was", { timeout: 30000 }, async (t) => {
   // assumption: agy runs a `run_command` whose `BypassSandbox` is false without asking, reports it `in_progress`, then `completed` with its output and exit code in `rawOutput` and the output again as text content.
   const daemon = await noticeDaemon(t);
@@ -57,8 +57,8 @@ async function runHook(env, stdin) {
   return JSON.parse(out);
 }
 
-// spec: edit-notice/providers/antigravity-next-step [unit]
-// spec: edit-notice/providers/antigravity-hooks-kept [unit]
+// spec: edit-notice/providers/antigravity-next-step
+// spec: edit-notice/providers/antigravity-hooks-kept
 test('an account folder of Alondra gets the hook once, beside the others, and it adds the notice before the next step', { timeout: 30000 }, async (t) => {
   const daemon = await noticeDaemon(t);
   const folder = mkdtempSync(join(ROOT, 'agy-account-'));

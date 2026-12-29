@@ -8,7 +8,7 @@ const AGENTS = JSON.parse(readFileSync(resolve('crates/core/fixtures/antigravity
 
 const AGENT_RESULTS = { too_old: 'native_version_unsupported', other_agent: 'native_incompatible' };
 
-// spec: antigravity-accounts/account-check/the-check-and-the-host-accept-the-same-agy [unit]
+// spec: antigravity-accounts/account-check/the-check-and-the-host-accept-the-same-agy
 for (const agent of AGENTS) {
   test(`the host ${agent.result === 'accepted' ? 'accepts' : 'refuses'} agy ${agent.version} named "${agent.name}", as the account check does`, { timeout: 30000 }, async (t) => {
     const f = fixture(t, { env: { ALONDRA_FAKE_AGY_VERSION: agent.version, ALONDRA_FAKE_AGY_AGENT_NAME: agent.name } });

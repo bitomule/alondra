@@ -1,3 +1,4 @@
+// implements: program-updates
 //! `alondrad --preflight`: the startup this binary would do, run against a private snapshot of
 //! HOME so a running daemon, its HOME lock and its data are never touched. An SDK backend
 //! configuration in HOME is checked as this binary would admit it.
@@ -195,7 +196,6 @@ impl Drop for Scratch {
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod tests {
     fn machine_doubles(ports: &alondra_engine_ports::Registry) {
         alondra_engine_doubles::machine::wire(ports, alondra_engine_ports::watcher::claude_home);

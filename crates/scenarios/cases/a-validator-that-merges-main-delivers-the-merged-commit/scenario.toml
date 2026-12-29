@@ -1,4 +1,4 @@
-# spec: validation-rounds/validation-ways-out/merged-work-is-delivered [unit]
+# spec: validation-rounds/validation-ways-out/merged-work-is-delivered
 name = "a validator brings main into its branch with a clean merge after main changed the fingerprint of a suite: its round follows the merged commit, what it records carries that commit's fingerprints, and the pull request it presents there is delivered"
 max_virtual = "3h"
 
@@ -56,7 +56,7 @@ max = "5m"
 
 [[step]]
 do = "press"
-presentation = "decision-t1-1-6"
+presentation = "decision-t1-1-10"
 action = "accept"
 screen = "home"
 

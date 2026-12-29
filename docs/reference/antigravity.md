@@ -169,8 +169,9 @@ no other host until the user signs in and tries again.
 
 The conformance transcripts and the fake `agy` the tests run are written by hand; beside them, the
 recordings of real `agy` sessions (with synthetic paths and ids) are played as they were. These facts about
-a real `agy` were measured: upstream errors from Google, including a refused key, arrive as the text
-of a turn that ends with `end_turn`, not as an error; `authenticate` with `gemini-api-key` accepts
+a real `agy` were measured: the text of a turn arrives as `agent_message_chunk` updates; upstream
+errors from Google, including a refused key, arrive as that text, in a turn that ends with
+`end_turn`, not as an error; `authenticate` with `gemini-api-key` accepts
 any key, and refuses with -32602 when no key reaches it; `authenticate` with `agent-platform`
 refuses at once with -32602 when `GOOGLE_CLOUD_PROJECT` is missing, a quota project or a key not
 being enough, and with -32603 when no Application Default Credentials are found, even with a key;

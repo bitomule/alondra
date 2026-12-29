@@ -10,7 +10,7 @@ fn answers(pattern: &str, rows: &[(&str, bool)]) {
     }
 }
 
-// spec: spec-engine/patterns/star-stays-in-one-segment [unit]
+// spec: spec-engine/patterns/star-stays-in-one-segment
 #[test]
 fn a_single_star_matches_inside_one_segment_only() {
     answers(
@@ -19,7 +19,7 @@ fn a_single_star_matches_inside_one_segment_only() {
     );
 }
 
-// spec: spec-engine/patterns/double-star-crosses-segments [unit]
+// spec: spec-engine/patterns/double-star-crosses-segments
 #[test]
 fn a_double_star_matches_any_number_of_whole_segments() {
     answers(
@@ -33,7 +33,7 @@ fn a_double_star_matches_any_number_of_whole_segments() {
     );
 }
 
-// spec: spec-engine/patterns/trailing-double-star-takes-everything-below [unit]
+// spec: spec-engine/patterns/trailing-double-star-takes-everything-below
 #[test]
 fn a_trailing_double_star_matches_everything_below_the_folder() {
     answers(
@@ -42,13 +42,13 @@ fn a_trailing_double_star_matches_everything_below_the_folder() {
     );
 }
 
-// spec: spec-engine/patterns/literal-pattern-matches-itself [unit]
+// spec: spec-engine/patterns/literal-pattern-matches-itself
 #[test]
 fn a_pattern_without_stars_matches_only_that_path() {
     answers("Cargo.toml", &[("Cargo.toml", true), ("crates/billing/Cargo.toml", false)]);
 }
 
-// spec: spec-engine/patterns/literal-pattern-is-compared-whole [unit]
+// spec: spec-engine/patterns/literal-pattern-is-compared-whole
 #[test]
 fn a_pattern_or_segment_without_stars_is_compared_whole() {
     let path = vec!["a".repeat(1000); 20].join("/");
@@ -63,13 +63,13 @@ fn a_pattern_or_segment_without_stars_is_compared_whole() {
     assert!(answered, "both patterns match {} letters of path", path.len());
 }
 
-// spec: spec-engine/patterns/matching-is-case-sensitive [unit]
+// spec: spec-engine/patterns/matching-is-case-sensitive
 #[test]
 fn matching_tells_upper_from_lower_case() {
     answers("docs/*.md", &[("docs/README.md", true), ("docs/README.MD", false)]);
 }
 
-// spec: spec-engine/patterns/repeated-double-stars-are-one [unit]
+// spec: spec-engine/patterns/repeated-double-stars-are-one
 #[test]
 fn consecutive_double_stars_match_what_one_matches() {
     let rows = [("a/x", true), ("a/b/c/x", true), ("a/b", false)];

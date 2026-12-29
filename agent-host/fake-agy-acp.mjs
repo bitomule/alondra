@@ -129,7 +129,7 @@ function fileCall({ name, key, path }) {
   }
   if (state.cwd !== undefined && (path === state.cwd || path.startsWith(`${state.cwd}/`))) assume("agy asks permission for a `write_file` of a file inside its working folder while in `accept-edits`.");
   const args = { Content: '*\n', Path: path };
-  return { sessionUpdate: 'tool_call', toolCallId: `call_${++state.tools}`, name: 'write_file', args, status: 'in_progress', kind: 'edit', title: `File ${path}`, locations: [{ path }], rawInput: args, content: [{ type: 'diff', path, newText: '*\n' }] };
+  return { sessionUpdate: 'tool_call', toolCallId: `call_${++state.tools}`, name: 'write_file', args, status: 'in_progress', kind: 'edit', title: `File ${path}`, locations: [{ path }], rawInput: args };
 }
 // agy completes a `run_command` with its output and exit code in `rawOutput`, and `call_mcp_tool` and
 // `read_file` with their output as text in `rawOutput`, each with the output again as text content, as
@@ -258,21 +258,23 @@ async function runPrompt(id) {
       if (asked.unnamed) { assume("agy asks permission for a tool call that has no name."); delete call.name; }
       update(call);
       const pending = { ...call, sessionUpdate: 'tool_call_update', status: 'pending' };
+      // The request carries the call as a `pending` `tool_call`, and only it holds a `write_file`'s diff, as measured.
+      const toolCall = { ...call, status: 'pending', ...(call.name === 'write_file' ? { content: [{ type: 'diff', path: call.args.Path, newText: call.args.Content }] } : {}) };
       update(pending);
       const answered = answerRequest(request);
-      send({ id: request, method: 'session/request_permission', params: { sessionId: state.session, toolCall: pending, options } });
+      send({ id: request, method: 'session/request_permission', params: { sessionId: state.session, toolCall, options } });
       const answer = await answered;
       if (step.permission.repeat) {
         assume("agy asks again for a permission with the same id and question, and takes the answer it gets.");
         const again = answerRequest(request);
-        send({ id: request, method: 'session/request_permission', params: { sessionId: state.session, toolCall: pending, options } });
+        send({ id: request, method: 'session/request_permission', params: { sessionId: state.session, toolCall, options } });
         await again;
       }
       if (mine.cancelled) { assume("agy ends a prompt with the stop reason `cancelled` once it receives `session/cancel`."); finish('cancelled'); return; }
       const allowed = options.find((option) => option.optionId === answer?.result?.outcome?.optionId)?.kind?.startsWith('allow');
       update({ ...call, sessionUpdate: 'tool_call_update', status: 'in_progress' });
       if (allowed && asked.runs) runProgram(asked.command);
-      update(allowed ? completed(call) : { ...call, sessionUpdate: 'tool_call_update', status: 'failed', rawOutput: `permission check failed for ${call.name}` });
+      update(allowed ? completed(call) : { ...call, sessionUpdate: 'tool_call_update', status: 'failed', rawOutput: `permission check failed for ${call.name}`, content: [{ type: 'content', content: { type: 'text', text: `permission check failed for ${call.name}` } }] });
     }
     if (step.hold) {
       await mine.cancel;

@@ -116,14 +116,14 @@ class DistributionInputTests(unittest.TestCase):
                     with self.assertRaises(GateError):
                         validate_archive(path, "ios")
 
-    # spec: apple-beta/signed-build/store-profile-per-bundle [unit]
+    # spec: apple-beta/signed-build/store-profile-per-bundle
     def test_the_ios_release_needs_a_store_profile_for_each_extension(self):
         self.assertEqual([bundle for bundle, _ in PROFILES["ios"]], [IOS, EXT, LIVE_ACTIVITY])
         self.assertIn((LIVE_ACTIVITY, "Alondra_LiveActivity_AppStore.mobileprovision"), PROFILES["ios"])
         for _, profile in PROFILES["ios"]:
             self.assertRegex(profile, r"_AppStore\.mobileprovision$")
 
-    # spec: apple-beta/signed-build/checked-copy-ships [unit]
+    # spec: apple-beta/signed-build/checked-copy-ships
     def test_replaced_bazel_output_cannot_change_verified_snapshot_or_shipped_ipa(self):
         with tempfile.TemporaryDirectory() as directory:
             directory = Path(directory)
@@ -198,7 +198,7 @@ class BetaInputTests(unittest.TestCase):
             with self.assertRaisesRegex(GateError, "tools/shared.bzl"):
                 read_versions(path)
 
-    # spec: apple-beta/signed-build/committed-checkout [unit]
+    # spec: apple-beta/signed-build/committed-checkout
     def test_only_the_beta_notes_may_be_untracked(self):
         self.assertEqual(uncommitted(b"?? .beta_notes\n"), [])
         self.assertEqual(uncommitted(b"?? .beta_notes\n M apple/BUILD.bazel\n"), [" M apple/BUILD.bazel"])

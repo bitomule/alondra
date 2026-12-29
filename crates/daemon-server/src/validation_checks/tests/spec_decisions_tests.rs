@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: spec-decisions/approval-notice/refused-while-unwritten [unit]
+// spec: spec-decisions/approval-notice/refused-while-unwritten
 #[test]
 fn ready_for_validation_waits_until_the_approved_files_are_written() {
     let repo = Repo::new(base());
@@ -16,8 +16,8 @@ fn ready_for_validation_waits_until_the_approved_files_are_written() {
     assert!(refused.message.contains("specs/billing/partial.feature") && refused.message.contains("End your turn"), "{}", refused.message);
 }
 
-// spec: spec-decisions/spec-decision-wait/no-delivery-while-waiting [unit]
-// spec: spec-decisions/spec-decision-wait/no-delivery-while-waiting-2 [unit]
+// spec: spec-decisions/spec-decision-wait/no-delivery-while-waiting
+// spec: spec-decisions/spec-decision-wait/no-delivery-while-waiting-2
 #[test]
 fn a_delivery_whose_branch_holds_the_drafted_change_waits_for_the_users_decision() {
     let repo = Repo::new(base());
@@ -28,7 +28,7 @@ fn a_delivery_whose_branch_holds_the_drafted_change_waits_for_the_users_decision
         task.stages.runs.clear();
         task.specs.approved = Some(serde_json::from_value(serde_json::json!({ "card": "plan", "revision": 1, "level": "light", "mode": "committed", "files": {} })).expect("approved specs as stored"));
         task.specs.amendments.push(alondra_domain_model::SpecAmendment { id: "a1".into(), reason: "Refund in two steps".into(), state,
-            files: SpecFiles::from([(REFUNDS.to_owned(), Some(alondra_domain_model::specs::SpecContent::Text(REFUNDS_FEATURE.to_owned())))]), before: BTreeMap::new(), check: None, card: None, words: None, summary: None });
+            files: SpecFiles::from([(REFUNDS.to_owned(), Some(alondra_domain_model::specs::SpecContent::Text(REFUNDS_FEATURE.to_owned())))]), before: BTreeMap::new(), check: None, card: None, words: None, summary: None, by_user: None });
         with_pr(state_with(task), "ana/app", 7, &head)
     };
 

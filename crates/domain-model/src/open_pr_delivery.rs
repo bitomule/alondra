@@ -159,7 +159,7 @@ mod tests {
         assert_eq!(PrReadiness::of(&status(PrState::Merged, PrMergeable::Clean, PrChecks::Passed)), PrReadiness::Merged);
     }
 
-    // spec: card-reading/whole-lists/the-opened-card-lists-every-name [unit]
+    // spec: card-reading/whole-lists/the-opened-card-lists-every-name
     #[test]
     fn the_card_keeps_its_body_and_fits_in_both_languages() {
         let card = OpenPrDelivery { title: "t".repeat(200), repository: "owner/repo".into(), number: 7,

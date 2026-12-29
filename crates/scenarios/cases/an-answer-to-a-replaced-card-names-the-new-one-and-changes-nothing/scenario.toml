@@ -1,4 +1,4 @@
-# spec: app-resend/delivery/the-text-of-an-answer-to-a-card-that-is-no-longer-open-is-not-lost [unit]
+# spec: app-resend/delivery/the-text-of-an-answer-to-a-card-that-is-no-longer-open-is-not-lost
 name = "an answer to a card another one replaced is told which card waits now, changes nothing, and the same text answers the new card"
 max_virtual = "1h"
 

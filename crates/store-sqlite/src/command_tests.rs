@@ -416,7 +416,7 @@ fn a_new_command_that_changes_nothing_is_refused_and_a_repeated_one_answers_its_
     assert_eq!(store.load().unwrap(), before);
 }
 
-// spec: task-waits/wait-is-a-dependency/stored-wait-becomes-dependency [unit]
+// spec: task-waits/wait-is-a-dependency/stored-wait-becomes-dependency
 #[test]
 fn an_open_wait_stored_apart_becomes_a_dependency_once() {
     let fixture = Fixture::new();

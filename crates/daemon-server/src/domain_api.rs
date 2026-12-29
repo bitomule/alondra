@@ -1516,7 +1516,6 @@ fn store_error(error: StoreError) -> Response {
     }
 }
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod tests {
     use crate::engine_tests::Kernel as _;
     use super::*;
@@ -1914,7 +1913,7 @@ mod tests {
         let _ = routes::<crate::domain_bootstrap::DomainDaemon>();
     }
 
-    // spec: node-calls/spec-tools/spec-run-records-what-the-command-line-records [unit]
+    // spec: node-calls/spec-tools/spec-run-records-what-the-command-line-records
     #[tokio::test]
     async fn the_commands_a_node_hands_alondra_have_a_route() {
         let app = routes::<crate::domain_bootstrap::DomainDaemon>();
@@ -2652,7 +2651,7 @@ mod tests {
 mod alongside_tests {
     use super::alongside;
 
-    // spec: github-reads/delivery-reads/commits-read-alongside [unit]
+    // spec: github-reads/delivery-reads/commits-read-alongside
     #[tokio::test]
     async fn a_refusal_of_the_merge_check_is_the_answer_whatever_the_commits_said() {
         let (commits_read, merge_checked) = tokio::sync::oneshot::channel();
@@ -2667,7 +2666,6 @@ mod alongside_tests {
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod domain_encrypted_tests {
     use super::*;
     use crate::auth::Auth;

@@ -36,7 +36,7 @@ fn notices(section: &Section) -> Vec<&str> {
     section.items.iter().filter_map(|item| if let Item::Notice(notice) = item { Some(notice.text.as_str()) } else { None }).collect()
 }
 
-// spec: settings-screen/models-and-prices/price-and-its-source [unit]
+// spec: settings-screen/models-and-prices/price-and-its-source
 #[test]
 fn each_model_says_its_price_and_where_it_comes_from() {
     for (source, english, spanish) in [
@@ -56,7 +56,7 @@ fn each_model_says_its_price_and_where_it_comes_from() {
     }
 }
 
-// spec: settings-screen/models-and-prices/row-with-no-price [unit]
+// spec: settings-screen/models-and-prices/row-with-no-price
 #[test]
 fn a_model_with_no_price_says_so_in_its_row() {
     for (lang, said) in [(Lang::En, "No price"), (Lang::Es, "Sin precio")] {
@@ -65,7 +65,7 @@ fn a_model_with_no_price_says_so_in_its_row() {
     }
 }
 
-// spec: settings-screen/models-and-prices/says-what-the-prices-are-for [unit]
+// spec: settings-screen/models-and-prices/says-what-the-prices-are-for
 #[test]
 fn the_list_says_its_unit_and_how_to_change_a_price() {
     for (lang, heading, claude) in [
@@ -80,7 +80,7 @@ fn the_list_says_its_unit_and_how_to_change_a_price() {
     }
 }
 
-// spec: settings-screen/models-and-prices/what-changed [unit]
+// spec: settings-screen/models-and-prices/what-changed
 #[test]
 fn what_an_update_changed_is_listed_with_its_day() {
     for (change, text) in [
@@ -98,7 +98,7 @@ fn what_an_update_changed_is_listed_with_its_day() {
     assert_eq!(notices(section(&empty, "changes")), ["Nothing has changed yet"]);
 }
 
-// spec: model-catalog/prices/your-price-is-wrong [unit]
+// spec: model-catalog/prices/your-price-is-wrong
 #[test]
 fn a_mistake_in_the_users_file_is_said() {
     for (file, said) in [
@@ -114,7 +114,7 @@ fn a_mistake_in_the_users_file_is_said() {
     }
 }
 
-// spec: settings-screen/models-and-prices/update-now [unit]
+// spec: settings-screen/models-and-prices/update-now
 #[test]
 fn updating_now_says_how_it_ended() {
     let check = |models: ModelsSnapshot| {
@@ -138,7 +138,7 @@ fn updating_now_says_how_it_ended() {
     }
 }
 
-// spec: settings-screen/models-and-prices/from-an-iphone [unit]
+// spec: settings-screen/models-and-prices/from-an-iphone
 #[test]
 fn the_iphone_sends_only_the_action_and_the_position_of_the_switch() {
     for (automatic, position) in [(true, "off"), (false, "on")] {

@@ -1,11 +1,11 @@
-@spec:relay.device-registry
+@spec:relay.device-registry @bazel
 Feature: The relay's device registry is durable
   The relay keeps the devices of its accounts in one registry file and counts its writes in a
   generation. The account source keeps the highest generation it was told, so a registry restored
   from a copy, which could let in what had since been removed, is held until the operator accepts
   it. One relay serves a registry, and a write that changed nothing on disk can be retried.
 
-  @id:restored-registry-held @unit
+  @id:restored-registry-held
   Scenario: A restored registry lets no account in until the operator accepts it
     Given a relay whose account source answers a "registry_generation" above the registry's own
     When the relay reads the source
@@ -13,27 +13,27 @@ Feature: The relay's device registry is durable
     And "GET /v1/operator/registry" answers that generation as "held_behind"
     And after "POST /v1/operator/registry/accept" answers 204, "/readyz" answers 200
 
-  @id:mac-revocation-reads-the-source @unit
+  @id:mac-revocation-reads-the-source
   Scenario: A revocation made by a Mac has the source read again
     Given a Mac with a paired phone
     When the Mac revokes the phone with "DELETE /v1/devices/{device_id}"
     Then the relay asks for a new read of the account source at once
 
-  @id:one-relay-per-registry @unit
+  @id:one-relay-per-registry
   Scenario: A second relay on the same registry stops at start
     Given a relay serving a registry
     When a second relay opens that registry
     Then it is refused with "another relay is using this device registry"
     And once the first one ends, the registry opens
 
-  @id:write-that-replaced-nothing @unit
+  @id:write-that-replaced-nothing
   Scenario: A write that replaced nothing can be retried
     Given a registry whose staging file cannot be written
     When a Mac or a device is enrolled
     Then the answer is 503 with {"error":"registry_unavailable"} and the registry file is unchanged
     And once the staging file can be written, the same enrolment answers 201 without a restart
 
-  @id:previous-schema-kept @unit
+  @id:previous-schema-kept
   Scenario: A registry of the previous schema keeps what it held
     Given a registry of schema version 2 with a closed account and removal number 1
     When the relay opens it

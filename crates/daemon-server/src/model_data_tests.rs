@@ -142,7 +142,7 @@ fn input_price(data: &ModelData) -> Option<f64> {
     data.price_of(Provider::Codex, "gpt-6.1-sol").map(|(price, _)| price.input)
 }
 
-// spec: model-catalog/catalog/new-model-without-a-release [unit]
+// spec: model-catalog/catalog/new-model-without-a-release
 #[tokio::test]
 async fn a_published_model_gets_its_name_and_price_while_the_daemon_keeps_running() {
     let fixture = Fixture::new().await;
@@ -173,7 +173,7 @@ async fn the_list_names_models_from_its_own_catalog_whatever_the_process_uses() 
     assert_eq!(data.snapshot().rows[0].name, "GPT-9 Nv");
 }
 
-// spec: model-catalog/catalog/unchanged-sends-nothing [unit]
+// spec: model-catalog/catalog/unchanged-sends-nothing
 #[tokio::test]
 async fn an_unchanged_catalog_is_not_downloaded_again() {
     let fixture = Fixture::new().await;
@@ -188,7 +188,7 @@ async fn an_unchanged_catalog_is_not_downloaded_again() {
     assert_eq!((snapshot.outcome, snapshot.checked_minutes_ago), (Some(CheckOutcome::UpToDate), Some(0)));
 }
 
-// spec: model-catalog/catalog/last-good-copy-stays [unit]
+// spec: model-catalog/catalog/last-good-copy-stays
 #[tokio::test]
 async fn what_cannot_be_used_changes_nothing() {
     let fixture = Fixture::new().await;
@@ -214,7 +214,7 @@ async fn what_cannot_be_used_changes_nothing() {
     }
 }
 
-// spec: model-catalog/catalog/first-start-without-network [unit]
+// spec: model-catalog/catalog/first-start-without-network
 #[tokio::test]
 async fn there_is_a_catalog_before_the_first_download() {
     let fixture = Fixture::new().await;
@@ -225,7 +225,7 @@ async fn there_is_a_catalog_before_the_first_download() {
     assert!(!fixture.home.path().join(CATALOG_FILE).exists());
 }
 
-// spec: model-catalog/catalog/newer-of-saved-and-shipped [unit]
+// spec: model-catalog/catalog/newer-of-saved-and-shipped
 #[tokio::test]
 async fn the_newer_of_the_saved_and_the_shipped_catalog_is_used() {
     let fixture = Fixture::new().await;
@@ -236,7 +236,7 @@ async fn the_newer_of_the_saved_and_the_shipped_catalog_is_used() {
     }
 }
 
-// spec: model-catalog/catalog/unreadable-saved-copy [unit]
+// spec: model-catalog/catalog/unreadable-saved-copy
 #[tokio::test]
 async fn a_saved_copy_that_cannot_be_read_is_set_aside() {
     let fixture = Fixture::new().await;
@@ -248,7 +248,7 @@ async fn a_saved_copy_that_cannot_be_read_is_set_aside() {
     assert_eq!(fixture.read(CATALOG_FILE), catalog(7, ""));
 }
 
-// spec: model-catalog/catalog/cut-while-saving [unit]
+// spec: model-catalog/catalog/cut-while-saving
 #[tokio::test]
 async fn a_daemon_stopped_while_it_saves_keeps_a_whole_catalog() {
     let fixture = Fixture::new().await;
@@ -262,7 +262,7 @@ async fn a_daemon_stopped_while_it_saves_keeps_a_whole_catalog() {
     assert_eq!((data.catalog().revision, fixture.read(CATALOG_FILE)), (8, next));
 }
 
-// spec: model-catalog/catalog/one-check-at-a-time [unit]
+// spec: model-catalog/catalog/one-check-at-a-time
 #[tokio::test]
 async fn asking_twice_makes_one_check() {
     let fixture = Fixture::new().await;
@@ -290,7 +290,7 @@ async fn asking_twice_makes_one_check() {
     assert_eq!((snapshot.checking, snapshot.outcome), (false, Some(CheckOutcome::Updated)));
 }
 
-// spec: model-catalog/catalog/switched-off [unit]
+// spec: model-catalog/catalog/switched-off
 #[tokio::test]
 async fn with_the_switch_off_nothing_is_asked_for_on_its_own() {
     let fixture = Fixture::new().await;
@@ -305,7 +305,7 @@ async fn with_the_switch_off_nothing_is_asked_for_on_its_own() {
     assert_eq!((fixture.served.requests("/catalog"), fixture.served.requests("/prices")), (1, 1));
 }
 
-// spec: model-catalog/catalog/asks-without-personal-data [unit]
+// spec: model-catalog/catalog/asks-without-personal-data
 #[tokio::test]
 async fn the_requests_say_nothing_of_the_user() {
     let fixture = Fixture::new().await;
@@ -329,7 +329,7 @@ async fn the_requests_say_nothing_of_the_user() {
     assert!(seen[2].headers.contains_key("if-none-match") && seen[3].headers.contains_key("if-none-match"));
 }
 
-// spec: model-catalog/prices/once-a-day [unit]
+// spec: model-catalog/prices/once-a-day
 #[tokio::test]
 async fn the_public_list_is_asked_for_once_a_day_at_most_on_its_own() {
     let fixture = Fixture::new().await;
@@ -345,7 +345,7 @@ async fn the_public_list_is_asked_for_once_a_day_at_most_on_its_own() {
     assert_eq!(fixture.served.last_header("/prices", "if-none-match").as_deref(), Some("\"p\""));
 }
 
-// spec: model-catalog/prices/unusable-list-keeps-the-last [unit]
+// spec: model-catalog/prices/unusable-list-keeps-the-last
 #[tokio::test]
 async fn a_list_that_cannot_be_used_leaves_the_last_good_one() {
     let fixture = Fixture::new().await;
@@ -368,7 +368,7 @@ async fn a_list_that_cannot_be_used_leaves_the_last_good_one() {
     }
 }
 
-// spec: model-catalog/prices/your-price-in-a-file [unit]
+// spec: model-catalog/prices/your-price-in-a-file
 #[tokio::test]
 async fn the_users_price_is_read_from_its_file_without_a_restart() {
     let fixture = Fixture::new().await;
@@ -385,7 +385,7 @@ async fn the_users_price_is_read_from_its_file_without_a_restart() {
     assert_eq!(fixture.read(model_prices::USER_FILE), written.as_bytes());
 }
 
-// spec: model-catalog/prices/priced-from-memory [unit]
+// spec: model-catalog/prices/priced-from-memory
 #[tokio::test]
 async fn showing_costs_reads_no_file_and_asks_for_nothing() {
     let fixture = Fixture::new().await;
@@ -401,7 +401,7 @@ async fn showing_costs_reads_no_file_and_asks_for_nothing() {
     assert_eq!(fixture.served.seen.lock().unwrap().len(), asked);
 }
 
-// spec: settings-screen/models-and-prices/switch [unit]
+// spec: settings-screen/models-and-prices/switch
 #[tokio::test]
 async fn the_switch_is_kept_and_leaves_the_users_prices_alone() {
     let fixture = Fixture::new().await;
@@ -416,7 +416,7 @@ async fn the_switch_is_kept_and_leaves_the_users_prices_alone() {
     assert_eq!(input_price(&restarted), Some(1.5));
 }
 
-// spec: settings-screen/models-and-prices/changes-are-bounded [unit]
+// spec: settings-screen/models-and-prices/changes-are-bounded
 #[tokio::test]
 async fn only_the_last_changes_are_kept() {
     let fixture = Fixture::new().await;
@@ -431,7 +431,7 @@ async fn only_the_last_changes_are_kept() {
     assert!(matches!(changes[0].change, ModelChange::Price { to: [25.0, 10.0], .. }), "{:?}", changes[0]);
 }
 
-// spec: settings-screen/models-and-prices/which-models [unit]
+// spec: settings-screen/models-and-prices/which-models
 #[tokio::test]
 async fn the_list_has_the_models_offered_and_used() {
     let fixture = Fixture::new().await;

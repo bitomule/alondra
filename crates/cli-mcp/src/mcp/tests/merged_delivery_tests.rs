@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: merged-delivery/schedule-merge/tool-offers-no-merge-choice [unit]
+// spec: merged-delivery/schedule-merge/tool-offers-no-merge-choice
 #[test]
 fn the_schedule_tool_offers_the_orchestrator_no_merge_choice() {
     let catalog = tools(Role::Orchestrator, "Ana");

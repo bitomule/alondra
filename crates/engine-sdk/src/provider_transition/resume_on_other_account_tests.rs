@@ -48,7 +48,6 @@ async fn advance_until_done(world: &World) -> Phase {
 
 /// The starts so far, once Claude took the prompt of the start on the new account: a host records
 /// its start before the prompt that came with it.
-#[cfg(not(feature = "real-hosts"))]
 async fn started_on_the_new_account(world: &World) -> Vec<serde_json::Value> {
     let model = world.hosts.model().clone();
     let taken = alondra_core::clock::spawn_blocking_unwatched(move || model.until_prompts(std::time::Duration::from_secs(30), |prompts| prompts.iter().any(|prompt| prompt == MOVED_ON)));
@@ -56,8 +55,7 @@ async fn started_on_the_new_account(world: &World) -> Vec<serde_json::Value> {
     world.starts()
 }
 
-#[cfg(not(feature = "real-hosts"))]
-// spec: usage-hold/move-to-another-account/restart-in-the-middle-starts-once [unit]
+// spec: usage-hold/move-to-another-account/restart-in-the-middle-starts-once
 #[tokio::test]
 async fn a_held_task_resumed_elsewhere_starts_once_in_its_session_after_a_restart_at_every_step() {
     for died in [Phase::Draining, Phase::SourceFenced, Phase::ContextReady] {
@@ -118,7 +116,6 @@ fn selection(world: &World, change: impl FnOnce(&mut alondra_core::model_selecti
 }
 
 /// The task goes on once on "default", in the session it ran in on "work", with no summary of it.
-#[cfg(not(feature = "real-hosts"))]
 async fn goes_on_on_default(world: &World, session: &str) {
     assert!(world.domain.state().unwrap().tasks[&TaskId::from(TASK)].pending_selection.is_some(), "the pass moves the task");
     assert_eq!(within("the move", advance_until_done(world)).await, Phase::Done);
@@ -141,8 +138,7 @@ async fn stays_on_work(world: &World) {
     assert_eq!(state.task_account(&TASK.into()), work());
 }
 
-#[cfg(not(feature = "real-hosts"))]
-// spec: usage-hold/move-to-another-account/moves-when-the-cache-expires-before-the-reset [unit]
+// spec: usage-hold/move-to-another-account/moves-when-the-cache-expires-before-the-reset
 #[tokio::test]
 async fn a_held_task_whose_cache_expires_before_a_reset_days_away_goes_on_on_the_account_with_room() {
     let world = held(0.1, Some(alondra_core::now_millis() + 3 * DAY)).await;
@@ -151,8 +147,7 @@ async fn a_held_task_whose_cache_expires_before_a_reset_days_away_goes_on_on_the
     goes_on_on_default(&world, &session).await;
 }
 
-#[cfg(not(feature = "real-hosts"))]
-// spec: usage-hold/move-to-another-account/unknown-reset-moves [unit]
+// spec: usage-hold/move-to-another-account/unknown-reset-moves
 #[tokio::test]
 async fn a_held_task_whose_reset_nobody_knows_goes_on_on_the_account_with_room() {
     let refused = async {
@@ -167,8 +162,7 @@ async fn a_held_task_whose_reset_nobody_knows_goes_on_on_the_account_with_room()
     goes_on_on_default(&world, &session).await;
 }
 
-#[cfg(not(feature = "real-hosts"))]
-// spec: usage-hold/move-to-another-account/room-later-moves-on-the-reading [unit]
+// spec: usage-hold/move-to-another-account/room-later-moves-on-the-reading
 #[tokio::test]
 async fn a_held_task_waits_until_a_reading_shows_another_account_with_room() {
     let world = held(1.0, Some(alondra_core::now_millis() + 3 * DAY)).await;
@@ -179,8 +173,7 @@ async fn a_held_task_waits_until_a_reading_shows_another_account_with_room() {
     goes_on_on_default(&world, &session).await;
 }
 
-#[cfg(not(feature = "real-hosts"))]
-// spec: usage-hold/move-to-another-account/pinned-account-waits [unit]
+// spec: usage-hold/move-to-another-account/pinned-account-waits
 #[tokio::test]
 async fn a_held_task_the_user_pinned_to_its_account_waits_on_it() {
     let world = held(0.1, Some(alondra_core::now_millis() + 3 * DAY)).await;
@@ -188,8 +181,7 @@ async fn a_held_task_the_user_pinned_to_its_account_waits_on_it() {
     stays_on_work(&world).await;
 }
 
-#[cfg(not(feature = "real-hosts"))]
-// spec: usage-hold/move-to-another-account/pinned-model-not-offered-waits [unit]
+// spec: usage-hold/move-to-another-account/pinned-model-not-offered-waits
 #[tokio::test]
 async fn a_held_task_pinned_to_a_model_the_other_account_does_not_offer_waits() {
     let world = held(0.1, Some(alondra_core::now_millis() + 3 * DAY)).await;
@@ -203,8 +195,7 @@ async fn a_held_task_pinned_to_a_model_the_other_account_does_not_offer_waits() 
     assert!(world.domain.state().unwrap().tasks[&TaskId::from(TASK)].pending_selection.is_some(), "once the other account offers the pinned model, the task goes on there");
 }
 
-#[cfg(not(feature = "real-hosts"))]
-// spec: usage-hold/move-to-another-account/separate-conversations-wait [unit]
+// spec: usage-hold/move-to-another-account/separate-conversations-wait
 #[tokio::test]
 async fn a_held_task_waits_when_the_other_account_does_not_read_its_conversations() {
     let world = held(0.1, Some(alondra_core::now_millis() + 3 * DAY)).await;
@@ -215,9 +206,8 @@ async fn a_held_task_waits_when_the_other_account_does_not_read_its_conversation
     assert!(world.prompts().iter().all(|prompt| prompt != MOVED_ON), "no new conversation starts for it");
 }
 
-#[cfg(not(feature = "real-hosts"))]
-// spec: usage-hold/move-to-another-account/moving-off-waits [unit]
-// spec: usage-hold/move-to-another-account/moving-off-resumed-waits [unit]
+// spec: usage-hold/move-to-another-account/moving-off-waits
+// spec: usage-hold/move-to-another-account/moving-off-resumed-waits
 #[tokio::test]
 async fn with_moving_a_node_off_a_held_or_resumed_task_waits_on_its_account() {
     let off = async {
@@ -245,7 +235,6 @@ async fn with_moving_a_node_off_a_held_or_resumed_task_waits_on_its_account() {
 }
 
 /// The user pauses the task's node and resumes it, as the task's actions do.
-#[cfg(not(feature = "real-hosts"))]
 async fn pause_and_resume(world: &World) {
     use alondra_engine_ports::gate::GateOf as _;
     let (node, now) = (world.node(), alondra_core::now_millis());
@@ -255,7 +244,6 @@ async fn pause_and_resume(world: &World) {
     within("the gate's look", alondra_engine_admission::admission::pass(&*world.domain, &world.home)).await.unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 async fn no_card_asks_to_relaunch(world: &World) {
     within("the start pass", crate::start_retries::react(&*world.domain, &world.home)).await.unwrap();
     let state = world.domain.state().unwrap();
@@ -264,7 +252,6 @@ async fn no_card_asks_to_relaunch(world: &World) {
     assert!(state.open_start_problem(&TASK.into()).is_none(), "no card asks to relaunch or cancel the task");
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_restart_while_a_moved_task_waits_for_a_slot_keeps_it_waiting_without_a_card() {
     let mut world = within("the held task", World::new()).await;
@@ -283,7 +270,6 @@ async fn a_restart_while_a_moved_task_waits_for_a_slot_keeps_it_waiting_without_
     assert_eq!(world.domain.state().unwrap().task_account(&TASK.into()), AccountId::default_account());
 }
 
-#[cfg(not(feature = "real-hosts"))]
 fn no_card_asks_to_relaunch_after_start(world: &World) {
     assert!(world.domain.state().unwrap().open_start_problem(&TASK.into()).is_none(), "no card about the task");
 }
@@ -342,8 +328,7 @@ async fn ended_with_its_task(world: &World, starts: usize) {
     assert_eq!(world.starts().len(), starts, "no host of the task starts after the cancel");
 }
 
-#[cfg(not(feature = "real-hosts"))]
-// spec: usage-hold/cancelled-move/cancel-aborts-admitted-move [unit]
+// spec: usage-hold/cancelled-move/cancel-aborts-admitted-move
 #[tokio::test]
 async fn a_cancel_after_the_move_admitted_its_node_aborts_the_move_and_takes_nothing_over() {
     let world = within("the held task", World::new()).await;
@@ -353,8 +338,7 @@ async fn a_cancel_after_the_move_admitted_its_node_aborts_the_move_and_takes_not
     ended_with_its_task(&world, starts).await;
 }
 
-#[cfg(not(feature = "real-hosts"))]
-// spec: usage-hold/cancelled-move/stored-cancelled-move-aborted [unit]
+// spec: usage-hold/cancelled-move/stored-cancelled-move-aborted
 #[tokio::test]
 async fn a_move_left_admitted_for_a_cancelled_task_ends_once_alondra_starts_again() {
     let mut world = within("the held task", World::new()).await;
@@ -367,8 +351,7 @@ async fn a_move_left_admitted_for_a_cancelled_task_ends_once_alondra_starts_agai
     ended_with_its_task(&world, starts).await;
 }
 
-#[cfg(not(feature = "real-hosts"))]
-// spec: usage-hold/cancelled-move/ended-task-not-taken-over [unit]
+// spec: usage-hold/cancelled-move/ended-task-not-taken-over
 #[tokio::test]
 async fn a_takeover_asked_for_a_cancelled_task_does_nothing() {
     let world = within("the held task", World::new()).await;

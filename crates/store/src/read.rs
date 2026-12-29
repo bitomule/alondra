@@ -27,6 +27,7 @@ pub struct JournalTask<T> {
 pub fn read_journal<T, E: From<Error>>(
     connection: &Connection,
     scope: &AuthorityScope,
+    keeps: impl Fn(&TaskId) -> bool,
     mut read: impl FnMut(&TaskLifecycle, &Event, &BTreeMap<InputId, String>) -> std::result::Result<T, E>,
 ) -> std::result::Result<BTreeMap<TaskId, JournalTask<T>>, E> {
     crate::journal_format::verify(connection)?;
@@ -60,7 +61,7 @@ pub fn read_journal<T, E: From<Error>>(
     if let Some(task) = bases.keys().next() {
         return Err(Error::journal(&TaskId::from(task.as_str()), 0, None, "SummaryTask", None).into());
     }
-    let mut replays = in_stored_order(connection, &mut heads, &mut read)?;
+    let mut replays = in_stored_order(connection, &mut heads, &keeps, &mut read)?;
     let mut tasks = BTreeMap::new();
     for (task, Head { initial, revision, texts, .. }) in heads {
         let summary = summaries.remove(&task);
@@ -154,21 +155,23 @@ fn read_inputs(connection: &Connection, heads: &mut BTreeMap<String, Head>) -> R
 fn in_stored_order<T, E: From<Error>>(
     connection: &Connection,
     heads: &mut BTreeMap<String, Head>,
+    keeps: &impl Fn(&TaskId) -> bool,
     read: &mut impl FnMut(&TaskLifecycle, &Event, &BTreeMap<InputId, String>) -> std::result::Result<T, E>,
 ) -> Result<HashMap<String, Option<Replay<T>>>> {
-    let mut replays: HashMap<&str, (Option<Replay<T>>, &BTreeMap<InputId, String>)> = heads
+    let mut replays: HashMap<&str, (Option<Replay<T>>, &BTreeMap<InputId, String>, bool)> = heads
         .iter_mut()
         .map(|(task, head)| {
             let known = std::mem::take(&mut head.known);
             let replay = Replay::start(connection, TaskId::from(task.as_str()), head.initial.clone(), head.base.take(), known).ok();
-            (task.as_str(), (replay, &head.texts))
+            let kept = keeps(&TaskId::from(task.as_str()));
+            (task.as_str(), (replay, &head.texts, kept))
         })
         .collect();
     let mut statement = connection.prepare("SELECT task_id,revision,event FROM lifecycle_events NOT INDEXED")?;
     let mut rows = statement.query([])?;
     while let Some(row) = rows.next()? {
         let Ok(task) = row.get_ref(0)?.as_str() else { continue };
-        let Some((slot, texts)) = replays.get_mut(task) else { continue };
+        let Some((slot, texts, kept)) = replays.get_mut(task) else { continue };
         let Some(replay) = slot else { continue };
         let (Ok(next), Ok(encoded)) = (crate::read_number(row, 1), row.get_ref(2)?.as_str()) else {
             *slot = None;
@@ -178,7 +181,9 @@ fn in_stored_order<T, E: From<Error>>(
             || replay.step(connection, next, encoded, &mut |aggregate, event| read(aggregate, event, texts)).is_err()
         {
             *slot = None;
+        } else if !*kept {
+            replay.forget_entries();
         }
     }
-    Ok(replays.into_iter().map(|(task, (replay, _))| (task.to_owned(), replay)).collect())
+    Ok(replays.into_iter().map(|(task, (replay, ..))| (task.to_owned(), replay)).collect())
 }

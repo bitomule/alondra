@@ -198,7 +198,7 @@ fn waiting_changes(domain: &DomainRuntime) -> usize {
     domain.state().unwrap().tasks[&TaskId::from("t")].specs.requested.len()
 }
 
-// spec: requested-changes/requested-changes/auto-merge-waits [unit]
+// spec: requested-changes/requested-changes/auto-merge-waits
 #[tokio::test]
 async fn alondra_does_not_merge_on_its_own_while_requested_changes_wait() {
     for already_authorized in [false, true] {
@@ -214,7 +214,7 @@ async fn alondra_does_not_merge_on_its_own_while_requested_changes_wait() {
     }
 }
 
-// spec: requested-changes/requested-changes/auto-merge-goes-on [unit]
+// spec: requested-changes/requested-changes/auto-merge-goes-on
 #[tokio::test]
 async fn removing_the_last_requested_change_lets_alondra_merge_on_its_own_again() {
     let (_home, domain, github) = presented("auto-goes-on", true);
@@ -1127,7 +1127,7 @@ fn feedback_bodies(domain: &DomainRuntime, delivery: &str) -> Vec<String> {
     feedback.iter().map(|f| f.body.clone()).collect()
 }
 
-// spec: delivered-prs/stacked-delivery/accepted-above-waits-in-line [unit]
+// spec: delivered-prs/stacked-delivery/accepted-above-waits-in-line
 #[tokio::test]
 async fn a_pull_request_accepted_above_an_open_one_waits_without_going_back_and_merges_after_it() {
     let (_home, domain, github) = stacked_open("main");
@@ -1147,7 +1147,7 @@ async fn a_pull_request_accepted_above_an_open_one_waits_without_going_back_and_
     assert_eq!(*github.merged.lock().unwrap(), vec![(8, "2".repeat(40), MergeMethod::Squash)], "it merges once everything below has");
 }
 
-// spec: delivered-prs/stacked-delivery/closed-below-holds-above [unit]
+// spec: delivered-prs/stacked-delivery/closed-below-holds-above
 #[tokio::test]
 async fn a_pull_request_above_one_closed_without_merging_is_never_merged_and_its_node_is_told() {
     let (_home, domain, github) = stacked_open("main");
