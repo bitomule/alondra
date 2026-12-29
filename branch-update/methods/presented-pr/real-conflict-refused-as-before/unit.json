@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "dc8147d09310a93c4df958a1df025487",
-      "verdict": "met",
+      "fingerprint": "526e0581eed9df86c6333e4ca1119720",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/push_gate.rs",
-          "digest": "5fda783a30e71ca5bf9a4d25ab87d493"
+          "digest": "2b5d67e014c6bf99063ec271e2fda3c2"
         },
         {
           "role": "implementation",
@@ -34,17 +34,17 @@
         {
           "role": "implementation",
           "id": "crates/engine-github/src/branch_refresh_flow.rs",
-          "digest": "acbfb02152058e934054bf7dd424b63f"
+          "digest": "68dbe0e470dab656abd2b0f9f2acf55c"
         },
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/branch_refresh.rs",
-          "digest": "e32bde0c2bbed9a5e9d568ebe2c2f2c0"
+          "digest": "180cbeb733c92f2f312eb961987f9b8a"
         },
         {
           "role": "implementation",
           "id": "crates/system/src/branch_refresh.rs",
-          "digest": "d2fc34cca4c21dec50388b929fcb8d03"
+          "digest": "433317bbc3e7e0eeb86311b105cbb350"
         },
         {
           "role": "implementation",
@@ -69,9 +69,14 @@
         {
           "role": "test",
           "id": "crates/scenarios/cases/a-presented-pull-request-with-a-real-conflict-is-refused-as-before/scenario.toml",
-          "digest": "acce546c5db4924335a01a76b3dfae7f"
+          "digest": "25485af0e2b731e9ddb1b043a3f37996"
         }
       ]
+    },
+    {
+      "fingerprint": "dc8147d09310a93c4df958a1df025487",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "8333baba112ba5f1eee0156709c5e75e",
@@ -380,11 +385,6 @@
     },
     {
       "fingerprint": "5a0c4c4b6a57d4cfe606e5aac255b842",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "42e96947b94dc221a6bc8d28bbcce057",
       "verdict": "met",
       "evidence": []
     }

@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "7cce48923601d543876e1bb3415f3b9c",
-      "verdict": "met",
+      "fingerprint": "75df888fd90d2b89ac2f20304336b405",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/push_gate.rs",
-          "digest": "5fda783a30e71ca5bf9a4d25ab87d493"
+          "digest": "2b5d67e014c6bf99063ec271e2fda3c2"
         },
         {
           "role": "implementation",
@@ -34,17 +34,17 @@
         {
           "role": "implementation",
           "id": "crates/engine-github/src/branch_refresh_flow.rs",
-          "digest": "acbfb02152058e934054bf7dd424b63f"
+          "digest": "68dbe0e470dab656abd2b0f9f2acf55c"
         },
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/branch_refresh.rs",
-          "digest": "e32bde0c2bbed9a5e9d568ebe2c2f2c0"
+          "digest": "180cbeb733c92f2f312eb961987f9b8a"
         },
         {
           "role": "implementation",
           "id": "crates/system/src/branch_refresh.rs",
-          "digest": "d2fc34cca4c21dec50388b929fcb8d03"
+          "digest": "433317bbc3e7e0eeb86311b105cbb350"
         },
         {
           "role": "implementation",
@@ -69,14 +69,19 @@
         {
           "role": "test",
           "id": "crates/engine-github/src/branch_refresh_flow_tests.rs",
-          "digest": "333e02d9084d30258169f040dd0b7bce"
+          "digest": "892ed78f3d7976a03da65e4dcede4b34"
         },
         {
           "role": "test",
           "id": "crates/scenarios/cases/an-accepted-pull-request-with-a-real-conflict-goes-back-as-before/scenario.toml",
-          "digest": "bc8597534f152972f08a55fc26a37db5"
+          "digest": "6aa63c74a36ebdc24db4f47043f2ee62"
         }
       ]
+    },
+    {
+      "fingerprint": "7cce48923601d543876e1bb3415f3b9c",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "bc328cb07ca6c394d1477321d7350319",
@@ -385,11 +390,6 @@
     },
     {
       "fingerprint": "7b5bf2433e22edc367ebd58fdc882a6f",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "03d4525003cef0077abdc97c0834462f",
       "verdict": "met",
       "evidence": []
     }

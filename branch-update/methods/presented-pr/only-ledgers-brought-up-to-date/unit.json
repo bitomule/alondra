@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "e1320a5bd5450c934f5f63a7a4617ede",
-      "verdict": "met",
+      "fingerprint": "3b3a58e1923c65812de4d17fd9196f6a",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/push_gate.rs",
-          "digest": "5fda783a30e71ca5bf9a4d25ab87d493"
+          "digest": "2b5d67e014c6bf99063ec271e2fda3c2"
         },
         {
           "role": "implementation",
@@ -34,17 +34,17 @@
         {
           "role": "implementation",
           "id": "crates/engine-github/src/branch_refresh_flow.rs",
-          "digest": "acbfb02152058e934054bf7dd424b63f"
+          "digest": "68dbe0e470dab656abd2b0f9f2acf55c"
         },
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/branch_refresh.rs",
-          "digest": "e32bde0c2bbed9a5e9d568ebe2c2f2c0"
+          "digest": "180cbeb733c92f2f312eb961987f9b8a"
         },
         {
           "role": "implementation",
           "id": "crates/system/src/branch_refresh.rs",
-          "digest": "d2fc34cca4c21dec50388b929fcb8d03"
+          "digest": "433317bbc3e7e0eeb86311b105cbb350"
         },
         {
           "role": "implementation",
@@ -69,9 +69,14 @@
         {
           "role": "test",
           "id": "crates/scenarios/cases/a-presented-pull-request-whose-only-conflicts-are-ledgers-is-delivered-as-is/scenario.toml",
-          "digest": "6e0317886dd192279d87b1ea48e5ffcd"
+          "digest": "5c1806e3c3b6e3c0f463a85d50b7609d"
         }
       ]
+    },
+    {
+      "fingerprint": "e1320a5bd5450c934f5f63a7a4617ede",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "b5fe3768f3d16aaa988528dc623eae9b",
@@ -380,11 +385,6 @@
     },
     {
       "fingerprint": "de9df94928bc2b4d711aeca6cfc50216",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "fb404f38982ab721df37adaadfbf0092",
       "verdict": "met",
       "evidence": []
     }

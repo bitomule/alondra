@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ea0c1c346321662d7bf922e9a995ef09",
-      "verdict": "met",
+      "fingerprint": "a350018c37832b1667711e17dc54b1d3",
+      "verdict": "unmet",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/push_gate.rs",
-          "digest": "5fda783a30e71ca5bf9a4d25ab87d493"
+          "digest": "2b5d67e014c6bf99063ec271e2fda3c2"
         },
         {
           "role": "implementation",
@@ -34,17 +34,17 @@
         {
           "role": "implementation",
           "id": "crates/engine-github/src/branch_refresh_flow.rs",
-          "digest": "acbfb02152058e934054bf7dd424b63f"
+          "digest": "68dbe0e470dab656abd2b0f9f2acf55c"
         },
         {
           "role": "implementation",
           "id": "crates/engine-ports/src/branch_refresh.rs",
-          "digest": "e32bde0c2bbed9a5e9d568ebe2c2f2c0"
+          "digest": "180cbeb733c92f2f312eb961987f9b8a"
         },
         {
           "role": "implementation",
           "id": "crates/system/src/branch_refresh.rs",
-          "digest": "d2fc34cca4c21dec50388b929fcb8d03"
+          "digest": "433317bbc3e7e0eeb86311b105cbb350"
         },
         {
           "role": "implementation",
@@ -74,24 +74,29 @@
         {
           "role": "test",
           "id": "crates/engine-github/src/branch_refresh_flow_tests.rs",
-          "digest": "333e02d9084d30258169f040dd0b7bce"
+          "digest": "892ed78f3d7976a03da65e4dcede4b34"
         },
         {
           "role": "test",
           "id": "crates/scenarios/cases/a-delivered-pull-request-that-comes-to-conflict-only-in-ledgers-once-its-folder-is-released-can-be-accepted/scenario.toml",
-          "digest": "24364bc47b15d32ebe8ae4aee65bde4d"
+          "digest": "d2712e86b697c65a2e8dd21ca91912f0"
         },
         {
           "role": "test",
           "id": "crates/scenarios/cases/a-presented-pull-request-whose-only-conflicts-are-ledgers-is-delivered-as-is/scenario.toml",
-          "digest": "6e0317886dd192279d87b1ea48e5ffcd"
+          "digest": "5c1806e3c3b6e3c0f463a85d50b7609d"
         },
         {
           "role": "test",
           "id": "crates/system/src/branch_refresh_tests.rs",
-          "digest": "075cf8517a7d69d44e7db5cdd2a7edaa"
+          "digest": "d565380cc34bcbb8e11c65a01a3e418d"
         }
       ]
+    },
+    {
+      "fingerprint": "ea0c1c346321662d7bf922e9a995ef09",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "9762bc8fdbdebe72cff16ae48ccefe28",
