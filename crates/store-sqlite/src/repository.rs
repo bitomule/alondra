@@ -1,4 +1,5 @@
 // implements: task-flow
+use alondra_domain::TaskLifecycle;
 use alondra_domain_model::*;
 use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, OptionalExtension, params, types::Value as SqlValue};
@@ -1298,9 +1299,12 @@ fn save_writes(journal: &mut alondra_store::LifecycleTransaction<'_>, task: &Tas
 /// its journal before anything else reads them: a column that disagrees fails the load, and
 /// nothing repairs it.
 pub(super) fn load(c: &Connection) -> Result<DomainState> {
-    let mut state = load_rows(c)?;
+    let mut state = load_rows_without_details(c)?;
+    let source = crate::stored_journals::StoredJournals::of(c, &state.data_epoch);
+    let read_back = source.is_some();
     let scope = alondra_store::AuthorityScope::new(state.data_epoch.clone())?;
-    let journal = alondra_store::read_journal(c, &scope, |lifecycle, event, texts| anyhow::Ok(record_for(lifecycle, event, texts)?))?;
+    let project = |lifecycle: &TaskLifecycle, event: &alondra_domain::Event, texts: &BTreeMap<_, _>| anyhow::Ok(record_for(lifecycle, event, texts)?);
+    let journal = alondra_store::read_journal(c, &scope, |task| !(read_back && state.tasks.get(task).is_some_and(|task| task.state.terminal())), project)?;
     let mut journals = Vec::with_capacity(journal.len());
     for (task, stored) in journal {
         ensure!(state.tasks.contains_key(&task), "the lifecycle journal of task {task} has no task");
@@ -1309,21 +1313,21 @@ pub(super) fn load(c: &Connection) -> Result<DomainState> {
         journals.push((task, records, stored.lifecycle));
     }
     let lifecycles = state.load_journal(journals)?;
+    let details = crate::stored_details::StoredDetails::of(c);
+    load_details(c, &mut state, |task| details.is_none() || !DomainState::ended_for_good(task))?;
     state.derive_loaded_states();
     state.validate()?;
     state.validate_loaded(&lifecycles)?;
-    if let Some(source) = crate::stored_journals::StoredJournals::of(c, &state.data_epoch) {
+    if let Some(source) = source {
         state.lifecycle_journal.read_from(source);
         state.release_ended_journals();
     }
-    if let Some(source) = crate::stored_details::StoredDetails::of(c) {
+    if let Some(source) = details {
         state.ended_details.read_from(source);
         state.release_ended_details(None);
     }
     Ok(state)
 }
-/// The domain's rows as its tables keep them, without the journal: what a migration reads to
-/// write the journal of tasks that have none.
 /// Which cards to read: all of them, those of one task, or those the orchestrator sent about one
 /// request.
 #[derive(Clone, Copy)]
@@ -1499,7 +1503,36 @@ pub(super) fn load_cards(c: &Connection, of: CardsOf<'_>) -> Result<PersistentMa
     Ok(cards)
 }
 
+/// The stages, specs and validation of the tasks `wanted` names: they are most of what the tables
+/// hold, and nearly all of them belong to tasks that ended.
+fn load_details(c: &Connection, state: &mut DomainState, wanted: impl Fn(&Task) -> bool) -> Result<()> {
+    let wanted: Vec<TaskId> = state.tasks.values().filter(|task| wanted(task)).map(|task| task.id.clone()).collect();
+    let mut stages = c.prepare("SELECT stages FROM task_stages WHERE task_id=?1")?;
+    let mut specs = c.prepare("SELECT specs FROM task_specs WHERE task_id=?1")?;
+    let mut validations = c.prepare("SELECT validation FROM task_validations WHERE task_id=?1")?;
+    for id in wanted {
+        let text = |statement: &mut rusqlite::Statement<'_>| statement.query_row([&id.0], |row| row.get::<_, String>(0)).optional();
+        let (stages, specs, validation) = (text(&mut stages)?, text(&mut specs)?, text(&mut validations)?);
+        if stages.is_none() && specs.is_none() && validation.is_none() {
+            continue;
+        }
+        let task = state.tasks.get_mut(&id).context("task of its details missing")?;
+        if let Some(stages) = stages { task.stages = serde_json::from_str(&stages)?; }
+        if let Some(specs) = specs { task.specs = serde_json::from_str(&specs)?; }
+        if let Some(validation) = validation { task.validation = serde_json::from_str(&validation)?; }
+    }
+    Ok(())
+}
+
+/// The domain's rows as its tables keep them, without the journal: what a migration reads to
+/// write the journal of tasks that have none.
 pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
+    let mut state = load_rows_without_details(c)?;
+    load_details(c, &mut state, |_| true)?;
+    Ok(state)
+}
+
+fn load_rows_without_details(c: &Connection) -> Result<DomainState> {
     let (epoch, revision, generation): (String, i64, i64) = c.query_row(
         "SELECT data_epoch,revision,orchestrator_generation FROM domain_meta WHERE singleton=1",
         [],
@@ -1854,30 +1887,6 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
         let id: String = row.get(0)?;
         let task = state.tasks.get_mut(&TaskId::from(id)).context("task of a released node missing")?;
         task.released = Some(serde_json::from_str(&row.get::<_, String>(1)?)?);
-    }
-    drop(stored);
-    let mut stages = c.prepare("SELECT task_id, stages FROM task_stages")?;
-    let mut stored = stages.query([])?;
-    while let Some(row) = stored.next()? {
-        let id: String = row.get(0)?;
-        let task = state.tasks.get_mut(&TaskId::from(id)).context("task of its stages missing")?;
-        task.stages = serde_json::from_str(&row.get::<_, String>(1)?)?;
-    }
-    drop(stored);
-    let mut specs = c.prepare("SELECT task_id, specs FROM task_specs")?;
-    let mut stored = specs.query([])?;
-    while let Some(row) = stored.next()? {
-        let id: String = row.get(0)?;
-        let task = state.tasks.get_mut(&TaskId::from(id)).context("task of its specs missing")?;
-        task.specs = serde_json::from_str(&row.get::<_, String>(1)?)?;
-    }
-    drop(stored);
-    let mut validations = c.prepare("SELECT task_id, validation FROM task_validations")?;
-    let mut stored = validations.query([])?;
-    while let Some(row) = stored.next()? {
-        let id: String = row.get(0)?;
-        let task = state.tasks.get_mut(&TaskId::from(id)).context("task of its validation missing")?;
-        task.validation = serde_json::from_str(&row.get::<_, String>(1)?)?;
     }
     drop(stored);
     let mut waits = c.prepare("SELECT task_id,ended FROM task_waits")?;

@@ -850,7 +850,7 @@ impl ClaudeModel {
     /// the host closes a connection whose frame it refuses.
     pub fn cut_connections(&self, process_id: u32) {
         if let Some(host) = self.host(process_id) {
-            lock(&host.state).wire.cut();
+            host.cut_connections();
         }
     }
 

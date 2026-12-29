@@ -2810,6 +2810,7 @@ policy holds the deadlines on what a task owes and lists every timer of this tab
 | GitHub's own time to resume (`x-ratelimit-reset` from its `Date`, or `retry-after`) | `engine-ports/src/github_limit.rs` (`RateLimit::of`) | Holds the `gh` calls of the refused budget (every `gh` for a secondary limit) until the time the refusal named, and wakes the PR watcher then (M-GH-15). A time GitHub gives, not one Alondra decides |
 | `UNTIMED_FIRST_WAIT` 60 s doubled up to `UNTIMED_LONGEST_WAIT` 16 min | `engine-ports/src/github_limit.rs` (`GithubPause::refused`) | Holds the `gh` calls of a limit that names no time (every `gh` for a secondary one, the refused budget's for one `gh` reports only in words), as GitHub's guidance asks (M-GH-15) |
 | `HOUR` 1 h | `engine-github/src/github_calls.rs` (`run`) | Writes the hour's count of GitHub calls to the daemon log; changes no state |
+| `HOUR` 1 h | `alondrad/src/memory_line.rs` (`write_hourly`) | Writes the memory of the daemon to its log; changes no state |
 | `io_timeout` of one handoff (since #505) | `crates/engine-sdk/src/sdk_owner.rs::stop`, `host` at `3fc0370ea`; `crates/provider-host/src/adapter.rs::deadline` | How long a stop of an SDK owner waits for the input or control it is handing to the host before asking the host to end |
 
 At `68770a298`: `opening_deadline` is `OPENING_TIMEOUT` = 120 s, a constant of its own (`crates/engine-sdk/src/sdk_owner.rs::OPENING_TIMEOUT`, armed at
@@ -2959,6 +2960,11 @@ name = "HOUR"
 where = "crates/engine-github/src/github_calls.rs"
 decides = "pace"
 triggers = "how often the daemon log gets the count of GitHub calls; no state depends on it"
+[[timer]]
+name = "HOUR"
+where = "crates/alondrad/src/memory_line.rs"
+decides = "pace"
+triggers = "how often the daemon log gets the memory of the daemon; no state depends on it"
 [[timer]]
 name = "LOOK_AT_THE_CLOCK_EVERY"
 where = "crates/agent-runtime/src/owned_host.rs"
@@ -6147,7 +6153,9 @@ truth = ["memory", "sqlite:branch_update"]
   same as, or depends on, a component the other changes (`merge_queue::Touched`, read from the Probata project: the marks
   of a changed file, the specs folder it is in and what the checks read, cached per PR and head). A PR with a file nothing
   places, or whose changes cannot be read, overlaps every other. Per
-  PR it keeps `waited`, `transient` (retries 30 s x 2^n, 6 attempts), `trouble`/`merge_trouble` (plus a problem card),
+  PR it keeps `waited`, `transient` (retries 30 s x 2^n, 6 attempts), `updates` (the failed tries of bringing it up to date, with what was seen
+  then: the next one starts only when the authorization, the tip of the base, the end of the checks or GitHub answering
+  again differ, never by time, 6 attempts; `update_tries.rs`, shown on the task through `FailedUpdates`), `trouble`/`merge_trouble` (plus a problem card),
   `queued` (GitHub's merge queue), `action` (the "act on the checks" card), `pressed`, `bypass_refused` and
   `replayed_at` (the head of each undecided PR that needs no more replay)
   (`crates/engine-github/src/domain_merges.rs::merge_retry_wait`), and `runs` (`merge_queue::Runs`): at most one job

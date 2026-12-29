@@ -715,7 +715,10 @@ pub(super) fn detail(id: &str, context: &RenderContext<'_>) -> Result<View, Buil
         row.trailing = Some(Trailing::Time { at: step.at.clone(), format: super::TimeFormat::Relative });
         view.sections.push(common::section("since", None, vec![Item::Row(row)]));
     }
-    if let Some(now) = now_line(task, context) {
+    let failed_updates = super::failed_update::notices(task, context);
+    if !failed_updates.is_empty() {
+        view.sections.push(common::section("now", None, failed_updates));
+    } else if let Some(now) = now_line(task, context) {
         view.sections.push(common::section("now", None, vec![Item::Row(now)]));
     }
     view.sections.extend(agent.and_then(|agent| super::task_node::activity_rows(agent, context, Some(&task.id)))
@@ -888,6 +891,7 @@ pub(super) fn detail(id: &str, context: &RenderContext<'_>) -> Result<View, Buil
         }
     }
     actions.extend(agent.and_then(|agent| super::task_node::interrupt_action(&agent.id.0, context)));
+    actions.extend(super::failed_update::retries(task, context));
     actions.extend(relaunch_action(task, context));
     actions.extend(super::pacing::task_actions(task, context));
     actions.extend(super::pacing::priority_action(task, context));

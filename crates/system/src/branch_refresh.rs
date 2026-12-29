@@ -39,7 +39,9 @@ impl BranchRefresher for GitBranchRefresher {
             let kept = format!("refs/remotes/alondra-replaced/{}", request.head);
             git(root, &["update-ref", &kept, &request.head])?;
         } else {
-            at_head(root, &request.head)?;
+            if let Some(reason) = own_work(root, request)? {
+                return Err(reason);
+            }
         }
         let lease = format!("--force-with-lease=refs/heads/{}:{}", request.head_ref, request.head);
         let target = format!("{}:refs/heads/{}", refresh.new_head, request.head_ref);
@@ -90,14 +92,15 @@ fn plan(request: &RefreshRequest) -> Result<Planned, String> {
     if !request.merged_below.is_empty() {
         return restack(root, request);
     }
-    if request.released {
+    if request.released || sha(root, &request.head).is_err() {
         fetch_tip(root, &request.head_ref)?;
-    } else if let Err(reason) = at_head(root, &request.head) {
-        return Ok(Planned::Unavailable(reason));
     }
     let base_tip = fetch_tip(root, &request.base)?;
     if ancestor(root, &base_tip, &request.head)? {
         return Ok(Planned::UpToDate);
+    }
+    if !request.released && let Some(reason) = own_work(root, request)? {
+        return Ok(Planned::OwnWork(reason));
     }
     let derived = Derived::at(root, &base_tip)?;
     let mut taken = BTreeSet::new();
@@ -224,16 +227,15 @@ fn replay_all(root: &Path, commits: &[String], base_tip: &str, derived: &Derived
     Ok(Ok(onto))
 }
 
-/// The worktree is clean and checked out at `head`.
-pub(crate) fn at_head(root: &Path, head: &str) -> Result<(), String> {
-    let status = git(root, &["status", "--porcelain=v1", "-z", "--untracked-files=all"])?;
-    if !status.is_empty() {
-        return Err(DIRTY_WORKTREE.to_owned());
+/// The work the worktree holds and the pull request does not, if any: moving it would lose that.
+fn own_work(root: &Path, request: &RefreshRequest) -> Result<Option<String>, String> {
+    if !git(root, &["status", "--porcelain=v1", "-z", "--untracked-files=all"])?.is_empty() {
+        return Ok(Some(DIRTY_WORKTREE.to_owned()));
     }
-    if sha(root, "HEAD")? != head {
-        return Err(WORKTREE_ELSEWHERE.to_owned());
-    }
-    Ok(())
+    let at = sha(root, "HEAD")?;
+    let nothing_of_its_own = at == request.head
+        || request.catches_up && (request.replaced.as_ref() == Some(&at) || ancestor(root, &at, &request.head)?);
+    Ok((!nothing_of_its_own).then(|| WORKTREE_ELSEWHERE.to_owned()))
 }
 
 /// What git's merge of `ours` and `theirs` (from `base`, or their best common ancestor) gives: a

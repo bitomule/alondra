@@ -1,17 +1,24 @@
 @spec:merge-queue.queue
-@decision:alondra-merges-through-its-own-queue
+@decision:an-accepted-pull-request-merges-only-up-to-date
 @decision:branch-update/a-pull-request-is-brought-up-to-date-only-to-merge @bazel
 Feature: Accepted pull requests enter the default branch through Alondra's queue
   Once the user accepts a pull request, Alondra brings it up to date with the default branch
   before merging it, also when it is only behind and nothing conflicts, so the commit that enters
-  the default branch is one whose every check holds a valid result. The only exception is a pull
-  request it cannot bring up to date: one that targets a branch other than the default one and
-  carries nothing that merged into it, or one whose task worktree is missing, dirty or at another
-  commit, or whose update or push failed. That one is merged at the head the node pushed when
-  nothing conflicts, and goes back to the node when something does. A worktree Alondra released
-  while the task waited is not missing: when the pull request conflicts, Alondra makes it again on
-  the branch it was on and brings the pull request up to date there; when nothing conflicts it
-  stays released and the pull request is merged at the head the node pushed. The head Alondra's own
+  the default branch is one whose every check holds a valid result. A worktree Alondra released
+  while the task waited is made again to do it, on the branch it was on; a pull request that
+  already holds the head of the default branch, and that the delivery left with nothing to
+  validate, is merged without it. The worktree used is the one of the task that has the branch of
+  the pull request. What keeps Alondra from bringing a pull request up to date never lets it
+  through: after a worktree that cannot be made again, a default branch that cannot be read, an
+  update that cannot be built or a refused push, it is tried again only when something happens that
+  can change the answer, never because time passed: the default branch gains a commit, the checks of
+  the pull request end, GitHub answers again after a request it did not answer, the daemon starts or
+  the user presses Retry. The task shows meanwhile why it waits. After 6 failed tries the pull
+  request goes back to the node with the reason. A worktree with uncommitted
+  changes or at a commit the pull request does not hold sends it back at once, and stays as it is.
+  A pull request that targets a branch other than the default one, and carries nothing that merged
+  into it, is merged at the head the node pushed when nothing conflicts, and goes back when
+  something does. The head Alondra's own
   update left is read only in the task's own worktree, never in another checkout of the repository:
   when what it lacks is already known from the delivery, nothing is read again, and otherwise a
   released worktree is made again to read it. One stacked on another
@@ -22,9 +29,12 @@ Feature: Accepted pull requests enter the default branch through Alondra's queue
   in the order the user accepted them, so the one that goes second is brought up to date with the
   first already in. A changed file belongs to the components its marks name, before or after the
   change; a file without marks belongs to the component of its specs folder or to those whose checks
-  read it. A file nothing places makes its pull request overlap every other. GitHub is asked to
-  merge each pull request only at the exact head Alondra checked. A project whose specs Alondra's
-  own engine still reads is merged as before this queue.
+  read it. A file nothing places makes its pull request overlap every other. When several accepted
+  pull requests of a repository wait, a released worktree is made again to tell whether they
+  overlap. GitHub is asked to
+  merge each pull request only at the exact head Alondra checked. A project whose specs Probata
+  does not read is merged as before this queue. A pull request merged without being brought up to
+  date has the reason in the daemon's log.
 
   Background:
     Given a project whose "alondra.toml" has "engine = 'probata'" in "[specs]"
@@ -41,6 +51,16 @@ Feature: Accepted pull requests enter the default branch through Alondra's queue
     And pull request 7 is merged at that new head
     And no test ran, the node got no message and the user got no card
 
+  Scenario: An accepted pull request that is only behind is brought up to date although its worktree was released
+    Given task "t1" delivered pull request 7 at head "N", the user accepted it, and Alondra released the task's worktree while the task waited
+    And pull request 7 is behind "main" and GitHub reports no conflict between them
+    And the test "billing/refund-in-part [unit]" holds no result on the updated branch and passes there
+    When Alondra looks at pull request 7 to merge it
+    Then the task's worktree exists again at the same path, on the branch it was on
+    And "billing/refund-in-part [unit]" ran there at a new head that holds the head of "main"
+    And pull request 7 is merged at that new head only after that test passed
+    And the node got no message about the merge and the user got no card
+
   @id:up-to-date-is-merged-as-is
   Scenario: An accepted pull request that already holds the head of the default branch is merged at its head
     Given task "t1" delivered pull request 7 whose branch holds the head of "main", and the user accepted it
@@ -48,24 +68,115 @@ Feature: Accepted pull requests enter the default branch through Alondra's queue
     Then pull request 7 is merged at the head the node pushed
     And no branch update is recorded for it
 
-  @id:not-updatable-merges-as-pushed
-  Scenario Outline: An accepted pull request that cannot be brought up to date and conflicts with nothing is merged as the node pushed it
-    Given task "t1" delivered pull request 7 at head "N", and the user accepted it
-    And pull request 7 is behind "main" and GitHub reports no conflict between them
-    And <obstacle>
+  Scenario: An accepted pull request that already holds the default branch is merged with its worktree released
+    Given task "t1" delivered pull request 7 at head "N", which holds the head of "main", with nothing left to validate
+    And Alondra released the task's worktree while the task waited
+    And pull request 7 is the only one of its repository the user accepted
     When Alondra looks at pull request 7 to merge it
     Then pull request 7 is merged at head "N"
-    And its remote branch was at "N" until then and no update of it is left to finish
-    And the task's worktree, when there is one, holds the same commit and the same uncommitted changes as before
-    And the node got no message and the user got no card
+    And the task's worktree stays released
+    And no branch update is recorded for it
+
+  Scenario Outline: An accepted pull request whose worktree holds work it does not have goes back to the node
+    Given task "t1" delivered pull request 7 at head "N", and the user accepted it
+    And pull request 7 is behind "main" and GitHub reports no conflict between them
+    And <worktree>
+    When Alondra looks at pull request 7 to merge it
+    Then pull request 7 is not merged and its remote branch stays at "N"
+    And the node is told once that pull request 7 could not be brought up to date with "main" because <reason>
+    And the task's worktree holds the same commit and the same uncommitted changes as before
 
     Examples:
-      | obstacle                                                       |
-      | the task's worktree has uncommitted changes                    |
-      | the task's worktree is checked out at a commit other than "N"  |
-      | the task has no worktree of its own                            |
-      | Alondra released the task's worktree while the task waited     |
-      | "origin" refuses the push of the updated branch                |
+      | worktree                                                                        | reason                                          |
+      | the task's worktree has uncommitted changes                                     | the worktree has uncommitted changes            |
+      | the task's worktree is clean at a commit that the branch of "N" does not hold   | the worktree is not at the pull request's head  |
+      | the released worktree is made again at a commit the branch of "N" does not hold | the worktree is not at the pull request's head  |
+
+  Scenario Outline: A clean worktree with nothing of its own is moved to the head of the pull request
+    Given task "t1" delivered pull request 7 at head "N", and the user accepted it
+    And pull request 7 is behind "main" and GitHub reports no conflict between them
+    And the task's worktree is clean at <commit>
+    And every check holds a valid result, shared with "origin", on the updated branch
+    When Alondra looks at pull request 7 to merge it
+    Then pull request 7 is merged at a new head that holds the head of "main"
+    And the task's worktree is at that new head
+    And the node got no message about the merge
+
+    Examples:
+      | commit                                                               |
+      | an earlier commit of the branch of "N"                               |
+      | the commit Alondra replaced with "N" when the one below 7 was merged |
+
+  Scenario: Each pull request of a task is brought up to date in the worktree that has its branch
+    Given task "t1" delivered pull request 7 from the branch "refunds" of its first worktree and pull request 9 from the branch "labels" of its second one
+    And the user accepted only pull request 9, which is behind "main" and conflicts with nothing
+    And every check holds a valid result, shared with "origin", on the updated branch
+    When Alondra looks at pull request 9 to merge it
+    Then pull request 9 is merged at a new head that holds the head of "main"
+    And the second worktree is at that new head
+    And the first worktree stays at the commit it was at, on the branch "refunds"
+    And the node got no message that pull request 9 could not be brought up to date
+
+  Scenario Outline: What keeps failing to bring an accepted pull request up to date sends it back after 6 tries
+    Given task "t1" delivered pull request 7 at head "N", and the user accepted it
+    And pull request 7 is behind "main" and GitHub reports no conflict between them
+    And <failure> every time
+    When Alondra has tried to bring pull request 7 up to date 5 times, each after "main" gained a commit
+    Then pull request 7 is open at "N", its acceptance stands and the node got no message
+    And after the sixth time pull request 7 is not merged and no update of it is left to finish
+    And the node is told once that pull request 7 could not be brought up to date with "main" after 6 tries and that <reason>
+
+    Examples:
+      | failure                                                           | reason                                       |
+      | the released worktree cannot be made again                        | the task has no worktree of its own          |
+      | the task has no worktree and Alondra did not release it           | the task has no worktree of its own          |
+      | the fetch of "main" fails with "could not read from remote"       | git said "could not read from remote"        |
+      | building the update takes longer than 5 minutes                   | planning the update did not finish           |
+      | "origin" refuses the push of the updated branch with "denied"     | git said "denied"                            |
+
+  Scenario Outline: A failed try to bring an accepted pull request up to date is repeated when something happens
+    Given task "t1" delivered pull request 7 at head "N", and the user accepted it
+    And pull request 7 is behind "main" and the first try to bring it up to date failed
+    When <event>
+    Then Alondra tries once more to bring pull request 7 up to date
+
+    Examples:
+      | event                                                           |
+      | "main" gains a commit                                           |
+      | the checks of pull request 7 end                                |
+      | GitHub answers a request after one it did not answer            |
+      | the daemon starts again                                         |
+      | the user presses Retry on the task                              |
+
+  Scenario: A failed try to bring an accepted pull request up to date is not repeated because time passed
+    Given task "t1" delivered pull request 7 at head "N", and the user accepted it
+    And pull request 7 is behind "main" and the first try to bring it up to date failed
+    When 24 hours pass and nothing else happens
+    Then Alondra tried to bring pull request 7 up to date exactly once
+    And its acceptance stands and the node got no message
+
+  Scenario: A task whose accepted pull request could not be brought up to date says why and offers to try again
+    Given the user accepted pull request 7 of task "t1", and 2 tries to bring it up to date with "main" failed, the last one because git said "could not read from remote"
+    When the user opens task "t1" on the iPhone, the Mac or the terminal
+    Then the task says that pull request 7 could not be brought up to date with "main", that it was try 2 of 6 and that git said "could not read from remote"
+    And it offers the button Retry
+    And the user got no card and no notification about it
+
+  Scenario: A failure that passes lets the pull request merge without the node
+    Given task "t1" delivered pull request 7 at head "N", and the user accepted it
+    And pull request 7 is behind "main" and the fetch of "main" fails the first 5 times
+    And every check holds a valid result, shared with "origin", on the updated branch
+    When Alondra tries to bring pull request 7 up to date a sixth time
+    Then pull request 7 is merged at a new head that holds the head of "main"
+    And the node got no message about the merge and the user got no card
+
+  Scenario: A conflict that only appears when the commits are replayed goes back to the node
+    Given task "t1" delivered pull request 7 at head "N", and the user accepted it
+    And GitHub reports no conflict between pull request 7 and "main"
+    And replaying the commits of pull request 7 on "main" conflicts in "src/refund.rs"
+    When Alondra looks at pull request 7 to merge it
+    Then pull request 7 is not merged and its remote branch stays at "N"
+    And the node is told that pull request 7 conflicts with "main" in "src/refund.rs" and how to update the branch
 
   @id:other-branch-merges-as-pushed
   Scenario: An accepted pull request into another branch that conflicts with nothing is merged as the node pushed it
@@ -75,6 +186,17 @@ Feature: Accepted pull requests enter the default branch through Alondra's queue
     Then pull request 7 is merged into "release" at head "N"
     And no branch update is recorded for it
     And the node got no message and the user got no card
+
+  Scenario Outline: The log says why a pull request was merged without being brought up to date
+    Given the user accepted pull request 7 of "owner/repo" at head "N", and <case>
+    When Alondra merges pull request 7 at "N"
+    Then the daemon's log has one line that names pull request 7 of "owner/repo", the head "N" and says it was not brought up to date because <reason>
+
+    Examples:
+      | case                                                                                       | reason                                         |
+      | it targets "release", not the default branch "main"                                        | it targets release, not the default branch main |
+      | its project turns specs on without "engine"                                                | Probata does not read the specs of its project |
+      | its project has no "alondra.toml"                                                          | Probata does not read the specs of its project |
 
   @id:released-worktree-is-made-again-for-a-conflict
   Scenario: An accepted pull request that conflicts only in derived files is merged although its worktree was released
@@ -99,7 +221,7 @@ Feature: Accepted pull requests enter the default branch through Alondra's queue
     Examples:
       | base    | obstacle                                                                                                |
       | main    | the task's worktree has uncommitted changes                                                             |
-      | main    | the task's worktree is checked out at a commit other than "N"                                           |
+      | main    | the task's worktree is checked out at a commit the branch of "N" does not hold                          |
       | main    | the task has no worktree and Alondra did not release it                                                 |
       | main    | Alondra released the task's worktree while the task waited, and a file that is not derived conflicts too |
       | main    | only derived files conflict and "origin" refuses the push of the updated branch                         |
@@ -119,6 +241,14 @@ Feature: Accepted pull requests enter the default branch through Alondra's queue
     And a test of "billing" expired when pull request 7 was brought up to date and its run has not ended
     When Alondra looks at the accepted pull requests to merge them
     Then pull request 8 is brought up to date and merged while that test of pull request 7 still runs
+
+  Scenario: Pull requests that do not overlap do not wait for each other although their worktrees were released
+    Given the user accepted pull request 7, which changes only "billing", and then pull request 8, which changes only "shipping"
+    And Alondra released the worktrees of both tasks while they waited
+    And a test of "billing" expired when pull request 7 was brought up to date and its run has not ended
+    When Alondra looks at the accepted pull requests to merge them
+    Then the worktree of the task of pull request 8 exists again
+    And pull request 8 is brought up to date and merged while that test of pull request 7 still runs
 
   @id:same-component-in-acceptance-order
   Scenario: Pull requests that change the same component enter in the order the user accepted them
@@ -169,6 +299,7 @@ Feature: Accepted pull requests enter the default branch through Alondra's queue
 
   Scenario: A pull request delivered again with nothing left to validate is merged although its worktree was released
     Given Alondra brought pull request 7 up to date at head "H", it went back to the node, and the node delivered it again at "H" with every check valid and shared with "origin"
+    And "H" still holds the head of "main"
     And Alondra released the task's worktree while the task waited
     And the repository's main checkout is at a commit other than "H"
     When the user accepts pull request 7 and Alondra looks at it to merge it

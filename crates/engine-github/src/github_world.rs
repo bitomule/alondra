@@ -640,7 +640,8 @@ impl PrMerger for GithubWorld {
         }
         let world = self.world();
         let status = world.lookup(&pr.repository, pr.number).map(|(_, github)| Status {
-            state: github.state, head: github.head.clone(), head_ref: github.head_ref.clone(), base: github.base.clone(), checks: github.checks.clone(),
+            state: github.state, head: github.head.clone(), head_ref: github.head_ref.clone(), base: github.base.clone(),
+            base_head: world.branches.get(&github.base).cloned(), checks: github.checks.clone(),
             passed: BTreeSet::new(), merge_state: github.merge_state, review_required: false, identity: world.identity(&pr.repository, pr.number).ok(),
         });
         Box::pin(async move { status })
@@ -657,7 +658,7 @@ impl PrMerger for GithubWorld {
                 _ => true,
             };
             decided.then(|| Status {
-                state: github.state, head: github.head.clone(), head_ref: github.head_ref.clone(), base: github.base.clone(),
+                state: github.state, head: github.head.clone(), head_ref: github.head_ref.clone(), base: github.base.clone(), base_head: None,
                 checks: if github.merge_state == MergeState::Clean { Checks::Passed } else { Checks::None },
                 passed: BTreeSet::new(), merge_state: github.merge_state, review_required: false, identity: world.identity(&pr.repository, pr.number).ok(),
             })

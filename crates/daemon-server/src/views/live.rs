@@ -171,6 +171,7 @@ struct Facts {
     reports: watch::Receiver<()>,
     usage: watch::Receiver<Option<alondra_engine_ports::orchestrator::Exhausted>>,
     gate: watch::Receiver<u64>,
+    updates: watch::Receiver<()>,
     sampled: watch::Receiver<u64>,
 }
 
@@ -185,6 +186,7 @@ impl Facts {
         let reports = live.reports_changes(runtime);
         let usage = live.usage_changes(runtime);
         let gate = client.domain.gate().subscribe();
+        let updates = client.domain.ports().failed_updates().subscribe();
         let sampled = client.feeds.subscribe_shared();
         let pull_requests = client.details.version();
         let contexts = live.contexts_version(runtime);
@@ -198,7 +200,7 @@ impl Facts {
         client.view_observation.invalid(Stage::Observe, invalid);
         (invalid == 0).then(|| Self {
             epoch: state.data_epoch.0.clone(), revision: state.revision, store_rows, pull_requests, contexts, snapshot: read.node_cursor(),
-            domain, hooks, reports, usage, gate, sampled,
+            domain, hooks, reports, usage, gate, updates, sampled,
         })
     }
 
@@ -207,7 +209,7 @@ impl Facts {
         for (cause, changed) in [
             (Cause::Domain, self.domain.has_changed()), (Cause::Hooks, self.hooks.has_changed()),
             (Cause::Reports, self.reports.has_changed()), (Cause::Usage, self.usage.has_changed()),
-            (Cause::Gate, self.gate.has_changed()), (Cause::Sampled, self.sampled.has_changed()),
+            (Cause::Gate, self.gate.has_changed()), (Cause::PullRequests, self.updates.has_changed()), (Cause::Sampled, self.sampled.has_changed()),
         ] {
             if !matches!(changed, Ok(false)) { invalid |= cause.bit(); }
             if changed.is_err() { invalid |= Cause::ClosedWatch.bit(); }
@@ -706,6 +708,8 @@ async fn gather_inner(
         github_limited_until: alondra_engine_ports::github_limit::resumes_at(client.github_port().observer.limited(), now, lang == Lang::Es),
         launch_refusals,
         start_waits,
+        failed_updates: client.domain.ports().failed_updates().all().into_iter().map(|(pr, failed)| (pr.0, alondra_view_model::LiveFailedUpdate {
+            base: failed.base, tries: failed.tries, of: failed.of, why: failed.why })).collect(),
         pacing: client.api.admission.pacing(&*client.domain, now),
         allowed_rules: keyed.allowed_rules,
         allow_always_missing: keyed.allow_always_missing,

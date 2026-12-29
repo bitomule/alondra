@@ -1,0 +1,259 @@
+{
+  "protocol": 1,
+  "data_epoch": "test-epoch",
+  "view": "task",
+  "key": "task:t",
+  "client": "mac",
+  "version": "v5181d7a2ee91b9a1",
+  "cursor": "cursor-1",
+  "title": "Fix it",
+  "status": {
+    "version": "v597fab695bef1a98",
+    "summary": "1 tarea trabajando",
+    "summary_parts": [
+      {
+        "id": "working",
+        "count": 1,
+        "one": "{count} tarea trabajando",
+        "other": "{count} tareas trabajando"
+      }
+    ],
+    "badge": 0,
+    "counts": [
+      {
+        "id": "inbox",
+        "label": "Bandeja",
+        "value": 0
+      },
+      {
+        "id": "tasks",
+        "label": "Tareas",
+        "value": 1
+      },
+      {
+        "id": "working",
+        "label": "trabajando",
+        "value": 1
+      },
+      {
+        "id": "needs_you",
+        "label": "en bandeja",
+        "value": 0
+      },
+      {
+        "id": "queued",
+        "label": "en cola",
+        "value": 0
+      }
+    ],
+    "gauges": [],
+    "orchestrator": {
+      "text": "inactivo",
+      "tone": "neutral"
+    }
+  },
+  "sections": [
+    {
+      "id": "header",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "facts",
+          "items": [
+            {
+              "kind": "state",
+              "label": "Estado",
+              "value": "Entregada · Aceptada · la PR #1 aún no está al día",
+              "tone": "warning"
+            },
+            {
+              "kind": "request",
+              "label": "Solicitud",
+              "value": "Fix it",
+              "link": {
+                "kind": "view",
+                "key": "request:r"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "now",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "notice",
+          "text": "La PR #1 no se pudo poner al día con main (intento 2 de 6): git fetch failed: could not read from remote. Alondra lo intenta de nuevo cuando main recibe un commit, terminan los checks de la PR o GitHub vuelve a responder.",
+          "tone": "warning"
+        }
+      ]
+    },
+    {
+      "id": "request",
+      "title": "Solicitud",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "markdown",
+          "text": "Fix it",
+          "truncated": false,
+          "commentable": false
+        }
+      ]
+    },
+    {
+      "id": "pull_requests",
+      "title": "Solicitudes de cambios",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "row",
+          "id": "pr",
+          "link": {
+            "kind": "view",
+            "key": "pull_request:pr"
+          },
+          "icon": "pull_request",
+          "title": "PR #1",
+          "badges": [
+            {
+              "text": "Consultando GitHub…",
+              "tone": "neutral"
+            }
+          ],
+          "depth": 0,
+          "struck": false
+        }
+      ]
+    },
+    {
+      "id": "options",
+      "title": "Opciones",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "facts",
+          "items": [
+            {
+              "kind": "priority",
+              "label": "Prioridad",
+              "value": "Normal"
+            },
+            {
+              "label": "Gestión de PR",
+              "value": "Merge automático: Alondra hace el merge al pasar los checks"
+            },
+            {
+              "label": "Modelo",
+              "value": "Claude"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "actions",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "actions",
+          "actions": [
+            {
+              "id": "msg:a@9~t",
+              "label": "Mensaje",
+              "style": "secondary",
+              "role": "neutral",
+              "presentation": "button",
+              "input": {
+                "kind": "text",
+                "placeholder": "Escribe al nodo de esta tarea…",
+                "required": true,
+                "multiline": true
+              },
+              "attachments": true,
+              "enabled": true,
+              "resolves_card": false
+            },
+            {
+              "id": "merge:pr@9~head1-d",
+              "label": "Reintentar",
+              "style": "primary",
+              "role": "advance",
+              "option_id": "squash",
+              "presentation": "button",
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "enabled": true,
+              "stamp": "Reintentando…",
+              "resolves_card": false
+            },
+            {
+              "id": "set_priority:t@9",
+              "label": "Prioridad",
+              "style": "secondary",
+              "role": "neutral",
+              "presentation": "menu",
+              "options": [
+                {
+                  "id": "high",
+                  "label": "Alta",
+                  "description": "Arranca antes que Normal y Baja",
+                  "style": "secondary",
+                  "input": {
+                    "kind": "none"
+                  }
+                },
+                {
+                  "id": "normal",
+                  "label": "Normal · ahora",
+                  "description": "La de siempre",
+                  "style": "secondary",
+                  "input": {
+                    "kind": "none"
+                  }
+                },
+                {
+                  "id": "low",
+                  "label": "Baja",
+                  "description": "Arranca cuando no espera nada más",
+                  "style": "secondary",
+                  "input": {
+                    "kind": "none"
+                  }
+                }
+              ],
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "enabled": true,
+              "resolves_card": false
+            },
+            {
+              "id": "cancel:t@9",
+              "label": "Cancelar tarea",
+              "style": "destructive",
+              "role": "risk",
+              "presentation": "button",
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "confirm": {
+                "title": "Cancelar tarea",
+                "message": "¿Cancelar esta tarea?",
+                "button": "Cancelar tarea"
+              },
+              "enabled": true,
+              "resolves_card": false
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

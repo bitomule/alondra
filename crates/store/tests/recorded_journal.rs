@@ -25,7 +25,7 @@ fn recorded(fixture: &str) -> Connection {
 fn the_journal_recorded_while_a_host_kept_losing_its_connection_loads_as_it_did() {
     let connection = recorded(include_str!("../fixtures/sdk-host-disconnect-loop.sql"));
     let scope = AuthorityScope::new("6d5130723af5fb06c149dc2641fbef8c47650cb6d8bb6e52ab65b71b04ce8f00".into()).unwrap();
-    let journal = read_journal(&connection, &scope, |_, event, _| Ok::<_, alondra_store::Error>(format!("{event:?}"))).unwrap();
+    let journal = read_journal(&connection, &scope, |_| true, |_, event, _| Ok::<_, alondra_store::Error>(format!("{event:?}"))).unwrap();
     let task = &journal[&TaskId::from("t-deps-done-still-waiting")];
     assert_eq!(task.entries.len(), 132);
     assert_eq!(task.lifecycle.revision(), 132);
@@ -46,7 +46,7 @@ fn the_journal_recorded_while_a_host_kept_losing_its_connection_loads_as_it_did(
 fn the_journal_of_a_node_that_rested_through_a_disk_pause_ends_its_pause_by_telling_it_to_carry_on() {
     let connection = recorded(include_str!("../fixtures/disk-pause-resting-node.sql"));
     let scope = AuthorityScope::new("6d5130723af5fb06c149dc2641fbef8c47650cb6d8bb6e52ab65b71b04ce8f00".into()).unwrap();
-    let journal = read_journal(&connection, &scope, |_, event, _| Ok::<_, alondra_store::Error>(event.clone())).unwrap();
+    let journal = read_journal(&connection, &scope, |_| true, |_, event, _| Ok::<_, alondra_store::Error>(event.clone())).unwrap();
     let task = &journal[&TaskId::from("t-oss-9-export")];
     assert_eq!(task.lifecycle.revision(), 76);
     let card = InteractionId::from("node-pause-disk-1793753433759-t-oss-9-export");
@@ -71,7 +71,7 @@ fn the_journal_of_a_node_that_rested_through_a_disk_pause_ends_its_pause_by_tell
 fn the_journal_of_a_node_that_took_turns_of_its_own_while_paused_loads_and_its_pause_ends() {
     let connection = recorded(include_str!("../fixtures/user-pause-own-turns.sql"));
     let scope = AuthorityScope::new("6d5130723af5fb06c149dc2641fbef8c47650cb6d8bb6e52ab65b71b04ce8f00".into()).unwrap();
-    let journal = read_journal(&connection, &scope, |_, event, _| Ok::<_, alondra_store::Error>(event.clone())).unwrap();
+    let journal = read_journal(&connection, &scope, |_| true, |_, event, _| Ok::<_, alondra_store::Error>(event.clone())).unwrap();
     let task = &journal[&TaskId::from("t-flaky-daemon-engine-under-load")];
     assert_eq!(task.lifecycle.revision(), 73);
     let own_turn = |event: &&Event| matches!(event, Event::Runtime { fact: RuntimeFact::TurnStarted { trigger: Trigger::OwnedContinuation(_), .. }, .. });
@@ -95,7 +95,7 @@ fn the_journal_of_a_node_that_took_turns_of_its_own_while_paused_loads_and_its_p
 fn the_turn_claude_starts_with_an_input_waiting_in_the_inbox_is_taken() {
     let connection = recorded(include_str!("../fixtures/turn-of-a-held-input.sql"));
     let scope = AuthorityScope::new("6d5130723af5fb06c149dc2641fbef8c47650cb6d8bb6e52ab65b71b04ce8f00".into()).unwrap();
-    let journal = read_journal(&connection, &scope, |_, event, _| Ok::<_, alondra_store::Error>(event.clone())).unwrap();
+    let journal = read_journal(&connection, &scope, |_| true, |_, event, _| Ok::<_, alondra_store::Error>(event.clone())).unwrap();
     let task = &journal[&TaskId::from("t-stuck-start")];
     assert_eq!(task.lifecycle.revision(), 68);
     let mut lifecycle = TaskLifecycle::planned(TaskId::from("t-stuck-start"), InputId::new("input:t-stuck-start:225535").unwrap()).unwrap();
@@ -151,7 +151,7 @@ fn the_recorded_journals_replay_unchanged() {
     let mut changed = Vec::new();
     for (name, fixture, expected) in fixtures {
             let connection = recorded(fixture);
-        let journal = read_journal(&connection, &scope, |before, event, _| Ok::<_, alondra_store::Error>(format!("{} {event:?}", seen(before)))).unwrap();
+        let journal = read_journal(&connection, &scope, |_| true, |before, event, _| Ok::<_, alondra_store::Error>(format!("{} {event:?}", seen(before)))).unwrap();
         let mut replayed = 0xcbf2_9ce4_8422_2325;
         for (task, read) in &journal {
             replayed = digest(&format!("{task}"), replayed);

@@ -73,7 +73,7 @@
           "icon": "history",
           "id": "now",
           "link": {
-            "key": "card:claude-signed-out-t1-21",
+            "key": "card:claude-signed-out-t1-22",
             "kind": "view"
           },
           "struck": false,
@@ -139,10 +139,10 @@
             "tone": "critical"
           },
           "icon": "warning",
-          "id": "claude-signed-out-t1-21",
+          "id": "claude-signed-out-t1-22",
           "kind": "problem",
           "link": {
-            "key": "card:claude-signed-out-t1-21",
+            "key": "card:claude-signed-out-t1-22",
             "kind": "view"
           },
           "meta": "Add the CSV export",

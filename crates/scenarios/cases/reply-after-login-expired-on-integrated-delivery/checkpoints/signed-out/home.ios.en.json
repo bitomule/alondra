@@ -7,7 +7,7 @@
       "client": "ios",
       "cursor": "<cursor>",
       "data_epoch": "<data_epoch>",
-      "key": "card:claude-signed-out-t1-21",
+      "key": "card:claude-signed-out-t1-22",
       "protocol": 1,
       "sections": [
         {
@@ -20,7 +20,7 @@
                   "attachments": false,
                   "description": "One waiting task goes on; when Claude answers it, the rest go on too",
                   "enabled": true,
-                  "id": "ans:claude-signed-out-t1-21@<revision>",
+                  "id": "ans:claude-signed-out-t1-22@<revision>",
                   "input": {
                     "kind": "none"
                   },
@@ -59,10 +59,10 @@
                 "tone": "critical"
               },
               "icon": "warning",
-              "id": "claude-signed-out-t1-21",
+              "id": "claude-signed-out-t1-22",
               "kind": "problem",
               "link": {
-                "key": "card:claude-signed-out-t1-21",
+                "key": "card:claude-signed-out-t1-22",
                 "kind": "view"
               },
               "meta": "Add the CSV export",
@@ -194,7 +194,7 @@
   "sections": [
     {
       "card_ids": [
-        "claude-signed-out-t1-21"
+        "claude-signed-out-t1-22"
       ],
       "card_waits": [
         "question"

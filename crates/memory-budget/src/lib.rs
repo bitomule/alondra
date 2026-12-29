@@ -26,3 +26,4 @@ mod measure;
 #[allow(dead_code)]
 mod measure_memory;
 mod runtime;
+mod whole_reads;
