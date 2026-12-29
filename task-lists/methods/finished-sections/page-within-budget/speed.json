@@ -2,19 +2,19 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "2c8c93eb3c5b5dae1d5b19accfb5fa31",
+      "fingerprint": "3c01abd6b708b5a140ae58500aa5e708",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "apple/Data/Feed/Sources/ViewTransport.swift",
-          "digest": "b3eec0af7c42593870d00ef5ca8fef37"
+          "digest": "328fada878d204841d1a0855400c7d26"
         },
         {
           "role": "implementation",
           "id": "apple/Data/Transport/Sources/OperationAPI.swift",
-          "digest": "4ce72cc9bdac186bf266e841433eebe6"
+          "digest": "1e903e0aa55a9271ef4b65aa707f18cb"
         },
         {
           "role": "implementation",
@@ -29,7 +29,7 @@
         {
           "role": "implementation",
           "id": "apple/Features/Sources/Workspace/MacPresentationFeature.swift",
-          "digest": "ad4b4b2017f516b64aab3fadb9080f09"
+          "digest": "2f64832ac5a6a144be7c57113ea9409e"
         },
         {
           "role": "implementation",
@@ -54,7 +54,7 @@
         {
           "role": "implementation",
           "id": "apple/macOS/Workspace/MacServiceWorkspace.swift",
-          "digest": "37363fc24743addcd4e79ced837d8d0a"
+          "digest": "fcb82fb14536e38abb2b013e89632139"
         },
         {
           "role": "implementation",
@@ -64,7 +64,7 @@
         {
           "role": "implementation",
           "id": "crates/daemon-server/src/views/routes.rs",
-          "digest": "5dd26ef211dd2a79ccfcf7dfecd02ef8"
+          "digest": "ae5d37c87d522adb2cc1de7b1448e5ac"
         },
         {
           "role": "implementation",
@@ -754,7 +754,7 @@
         {
           "role": "runner-input",
           "id": "crates/domain-model/src/checks.rs",
-          "digest": "4a10b9679fc94b4480f910f4f90517b6"
+          "digest": "638c881b81e7fbd95b19b82ca21e2c39"
         },
         {
           "role": "runner-input",
@@ -3634,6 +3634,11 @@
       ]
     },
     {
+      "fingerprint": "2c8c93eb3c5b5dae1d5b19accfb5fa31",
+      "verdict": "met",
+      "evidence": []
+    },
+    {
       "fingerprint": "c2f9254517daa000aa7485ccc9b8f244",
       "verdict": "met",
       "evidence": []
@@ -3940,11 +3945,6 @@
     },
     {
       "fingerprint": "fc6a87d819bc402bd454ca1ee5ef1bfa",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "1fa23d83e9989a3756e67d3c8ca6f935",
       "verdict": "met",
       "evidence": []
     }
