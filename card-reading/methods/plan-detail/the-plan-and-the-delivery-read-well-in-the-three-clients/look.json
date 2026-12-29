@@ -1,0 +1,196 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "fingerprint": "de1451d646a9bd9781dfb1b6233ee23f",
+      "verdict": "unmet",
+      "evidence": [
+        "docs/captures/plan-card/delivery-iphone-after-dark.png 9f7e7434f3447bf3a7232289c91c0677",
+        "docs/captures/plan-card/delivery-iphone-after-light.png 1f05b24fe687b17827555b1ec4fb3915",
+        "docs/captures/plan-card/delivery-iphone-before-dark.png 2f0f8bf08dea9a64b88ef5cab63288df",
+        "docs/captures/plan-card/delivery-iphone-before-light.png 5d253b181cec350ede1e96bbcbe10634",
+        "docs/captures/plan-card/delivery-mac-after-dark.png 69d6bd6ca0ae8a4cb283b8e5da1e7382",
+        "docs/captures/plan-card/delivery-mac-after-light.png c188ef2c61b1463e1df052e50bfb6f5b",
+        "docs/captures/plan-card/delivery-mac-before-dark.png bb0b390ec160e8e0496826aef56b28d4",
+        "docs/captures/plan-card/delivery-mac-before-light.png 3c60ebdaac2c21cc5389aa4de9d57ab9",
+        "docs/captures/plan-card/delivery-terminal-after-dark.png 48359373e1f94db9e606a2308f01af04",
+        "docs/captures/plan-card/delivery-terminal-after-light.png f0e6ae48be56c753001fb25200dfa00f",
+        "docs/captures/plan-card/delivery-terminal-before-dark.png 5092c757e3133acab77134e534b5b62a",
+        "docs/captures/plan-card/delivery-terminal-before-light.png 28d1944f40a71d3bb4d6129bc84ad6b8",
+        "docs/captures/plan-card/plan-closed-iphone-after-dark.png e641315b07e632e8d1d679546801322b",
+        "docs/captures/plan-card/plan-closed-iphone-after-light.png a8cea5e1e281a810c78f60ad41fc8d21",
+        "docs/captures/plan-card/plan-closed-iphone-before-dark.png 555a39891a0f8400b6e7ab039ff2ddad",
+        "docs/captures/plan-card/plan-closed-iphone-before-light.png a953ef4a59a8e4b67395acd1551b23ed",
+        "docs/captures/plan-card/plan-open-iphone-after-dark.png 8737421c4bd56e784d27f6f455c9ece8",
+        "docs/captures/plan-card/plan-open-iphone-after-light.png 912e73cedb2e73839a4eec48c5422fb6",
+        "docs/captures/plan-card/plan-open-iphone-before-dark.png 741bd8318e960cc05033c81fd01ccf10",
+        "docs/captures/plan-card/plan-open-iphone-before-light.png 2c9fcf24cf1c38926b43e422f32969b4",
+        "docs/captures/plan-card/plan-open-mac-after-dark.png 609d82425a0e57be654b1e70fdc8b7fe",
+        "docs/captures/plan-card/plan-open-mac-after-light.png f113d6e183dd07cf2736b790e250b759",
+        "docs/captures/plan-card/plan-open-mac-before-dark.png 154e77d3626beb22559448c3bca3a342",
+        "docs/captures/plan-card/plan-open-mac-before-light.png 62c62db31a791af0b73d26b131d324a9",
+        "docs/captures/plan-card/plan-open-terminal-after-dark.png 349502ed979d4fdaa092509c9c85d248",
+        "docs/captures/plan-card/plan-open-terminal-after-light.png 15332233b76c9891a3ccc5d15732096b",
+        "docs/captures/plan-card/plan-open-terminal-before-dark.png e17c10722e01e6b5c6fdb0e9134c71a9",
+        "docs/captures/plan-card/plan-open-terminal-before-light.png 04c81cdb881874b9928b74497b9a35fb"
+      ],
+      "inputs": [
+        {
+          "role": "criteria",
+          "id": "rule",
+          "digest": "69d5701272a61bb3cc0adb623b3a8744"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/plan-card/delivery-iphone-after-dark.png",
+          "digest": "9f7e7434f3447bf3a7232289c91c0677"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/plan-card/delivery-iphone-after-light.png",
+          "digest": "1f05b24fe687b17827555b1ec4fb3915"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/plan-card/delivery-iphone-before-dark.png",
+          "digest": "2f0f8bf08dea9a64b88ef5cab63288df"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/plan-card/delivery-iphone-before-light.png",
+          "digest": "5d253b181cec350ede1e96bbcbe10634"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/plan-card/delivery-mac-after-dark.png",
+          "digest": "69d6bd6ca0ae8a4cb283b8e5da1e7382"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/plan-card/delivery-mac-after-light.png",
+          "digest": "c188ef2c61b1463e1df052e50bfb6f5b"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/plan-card/delivery-mac-before-dark.png",
+          "digest": "bb0b390ec160e8e0496826aef56b28d4"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/plan-card/delivery-mac-before-light.png",
+          "digest": "3c60ebdaac2c21cc5389aa4de9d57ab9"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/plan-card/delivery-terminal-after-dark.png",
+          "digest": "48359373e1f94db9e606a2308f01af04"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/plan-card/delivery-terminal-after-light.png",
+          "digest": "f0e6ae48be56c753001fb25200dfa00f"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/plan-card/delivery-terminal-before-dark.png",
+          "digest": "5092c757e3133acab77134e534b5b62a"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/plan-card/delivery-terminal-before-light.png",
+          "digest": "28d1944f40a71d3bb4d6129bc84ad6b8"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/plan-card/plan-closed-iphone-after-dark.png",
+          "digest": "e641315b07e632e8d1d679546801322b"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/plan-card/plan-closed-iphone-after-light.png",
+          "digest": "a8cea5e1e281a810c78f60ad41fc8d21"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/plan-card/plan-closed-iphone-before-dark.png",
+          "digest": "555a39891a0f8400b6e7ab039ff2ddad"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/plan-card/plan-closed-iphone-before-light.png",
+          "digest": "a953ef4a59a8e4b67395acd1551b23ed"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/plan-card/plan-open-iphone-after-dark.png",
+          "digest": "8737421c4bd56e784d27f6f455c9ece8"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/plan-card/plan-open-iphone-after-light.png",
+          "digest": "912e73cedb2e73839a4eec48c5422fb6"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/plan-card/plan-open-iphone-before-dark.png",
+          "digest": "741bd8318e960cc05033c81fd01ccf10"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/plan-card/plan-open-iphone-before-light.png",
+          "digest": "2c9fcf24cf1c38926b43e422f32969b4"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/plan-card/plan-open-mac-after-dark.png",
+          "digest": "609d82425a0e57be654b1e70fdc8b7fe"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/plan-card/plan-open-mac-after-light.png",
+          "digest": "f113d6e183dd07cf2736b790e250b759"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/plan-card/plan-open-mac-before-dark.png",
+          "digest": "154e77d3626beb22559448c3bca3a342"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/plan-card/plan-open-mac-before-light.png",
+          "digest": "62c62db31a791af0b73d26b131d324a9"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/plan-card/plan-open-terminal-after-dark.png",
+          "digest": "349502ed979d4fdaa092509c9c85d248"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/plan-card/plan-open-terminal-after-light.png",
+          "digest": "15332233b76c9891a3ccc5d15732096b"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/plan-card/plan-open-terminal-before-dark.png",
+          "digest": "e17c10722e01e6b5c6fdb0e9134c71a9"
+        },
+        {
+          "role": "evidence",
+          "id": "docs/captures/plan-card/plan-open-terminal-before-light.png",
+          "digest": "04c81cdb881874b9928b74497b9a35fb"
+        },
+        {
+          "role": "meaning",
+          "id": "rule",
+          "digest": "d45d24e38691ef111d9b1007c51d6e88"
+        },
+        {
+          "role": "method",
+          "id": "look",
+          "digest": "86b979895a4a9d2a26788ffb069ff845"
+        }
+      ]
+    }
+  ]
+}
