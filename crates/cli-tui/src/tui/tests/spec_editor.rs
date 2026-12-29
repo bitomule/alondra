@@ -10,7 +10,7 @@ use crate::i18n::Lang;
 use alondra_view_model as views;
 use alondra_view_model::spec_editor::{preview_key, SpecFileText, PROBATA_VERSION};
 use alondra_view_model::VIEWS_PROTOCOL;
-use ratatui::style::Color;
+use ratatui::style::{Color, Modifier};
 use serde_json::json;
 
 const PROJECT: &str = "specs/probata.toml";
@@ -796,10 +796,18 @@ fn the_editor_fits_the_terminal_with_problems_a_long_line_and_a_list_open() {
         assert!(offered(&app).contains(&"refunds/full".to_owned()), "{:?}", offered(&app));
         let said = format!("! {}", app.spec.editor.as_ref().unwrap().problems[0].said());
         assert!(said.contains("needs a `then`"), "{said}");
-        let screen = rendered(&mut app, width, height);
-        let cursor_row = screen.lines().find(|row| row.contains("Scenario: Refund in full [[")).unwrap_or_else(|| panic!("{screen}"));
-        assert!(cursor_row.contains("6 "), "{screen}");
-        for wanted in ["refunds/full  rule", "3 errors", "Esc", said.as_str()] {
+        let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
+        terminal.draw(|frame| draw::draw(frame, &mut app)).unwrap();
+        let buffer = terminal.backend().buffer();
+        let rows: Vec<String> = (0..height).map(|y| (0..width).map(|x| buffer[(x, y)].symbol()).collect()).collect();
+        let screen = rows.join("\n");
+        let line = "! 6   Scenario: Refund in full [[";
+        let (y, row) = rows.iter().enumerate().find(|(_, row)| row.contains(line)).unwrap_or_else(|| panic!("{screen}"));
+        let after = row[..row.find(line).unwrap() + line.len()].chars().count() as u16;
+        let reversed: Vec<u16> = (0..width).filter(|x| buffer[(*x, y as u16)].modifier.contains(Modifier::REVERSED)).collect();
+        assert_eq!(reversed, [after], "the cursor is seen right after what was typed at {width}x{height}:\n{screen}");
+        let keys = "↑↓ choose   ⏎/Tab write it   Esc close the list   F1 keys";
+        for wanted in ["refunds/full  rule", "3 errors", keys, said.as_str()] {
             assert!(screen.contains(wanted), "lacks «{wanted}» at {width}x{height}:\n{screen}");
         }
     }
