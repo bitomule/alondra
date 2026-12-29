@@ -161,6 +161,29 @@ async fn a_lookup_while_the_action_still_runs_says_so_and_once_cut_short_says_wh
     assert_eq!((answer["status"].as_u64(), &answer["body"]), (Some(404), &unknown_body(UnknownReason::Interrupted)), "{answer}");
 }
 
+/// An answer that waits for the Mac to finish another action is not in the journal yet: told the
+/// Mac had no record of it, the iPhone showed an error over an answer applied seconds later.
+// spec: app-resend/delivery/an-answer-that-waits-its-turn-on-the-mac-is-never-reported-as-missing [unit]
+#[tokio::test]
+async fn a_lookup_while_the_action_waits_for_another_says_it_is_in_progress_and_then_gives_its_result() {
+    use alondra_view_model::action_outcome::in_progress_body;
+    let f = Fixture::new();
+    let original = f.action();
+    let lookup = operation_results::lookup(&f.path(&original)).unwrap();
+    let another = f.service.lane.clone().lock_owned().await;
+    let mut waiting = std::pin::pin!(f.service.handle_direct(original.clone()));
+    let held = std::future::poll_fn(|cx| std::task::Poll::Ready(waiting.as_mut().poll(cx).is_pending())).await;
+    assert!(held, "the answer waits for the other action");
+    let answer = f.service.operation_result("phone-1", &lookup, Transport::Direct).await.unwrap();
+    assert_eq!((answer["status"].as_u64(), &answer["body"]), (Some(503), &in_progress_body()), "{answer}");
+    drop(another);
+    let (bytes, lease) = waiting.await.unwrap();
+    drop(lease);
+    assert_eq!(f.opened(&bytes)["body"]["outcome"], "applied");
+    let answer = f.service.operation_result("phone-1", &lookup, Transport::Direct).await.unwrap();
+    assert_eq!(answer["status"], 200, "{answer}");
+}
+
 #[test]
 fn the_historical_route_grammar_and_digest_are_bounded_and_json_order_independent() {
     let f = Fixture::new();
