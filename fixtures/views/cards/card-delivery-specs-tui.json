@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:i-3",
   "client": "tui",
-  "version": "vb8b0f46b763e3ffc",
+  "version": "v0ff4d5c6a5340945",
   "cursor": "cursor-1",
   "title": "Refund part of an order",
   "status": {
@@ -150,7 +150,7 @@
     },
     {
       "id": "specs",
-      "title": "Specs",
+      "title": "Specs · 23 validated · 3 not validated",
       "collapsed": false,
       "items": [
         {

@@ -351,7 +351,11 @@ final class SpecMapMac: @unchecked Sendable {
     private func card(_ item: Object) -> Object {
         var card = item
         guard let taking else { return card }
-        guard takesRequests else { card["actions"] = nil; card["reply"] = nil; return card }
+        guard takesRequests else {
+            card["actions"] = Self.list(card["actions"]).filter { ($0["id"] as? String ?? "").isEmpty }
+            card["reply"] = nil
+            return card
+        }
         var button = Self.list(Self.list(cardExample["sections"]).flatMap { Self.list($0["items"]) }.first { $0["type"] as? String == "card" }?["actions"]).first ?? [:]
         let others = Self.list(card["actions"]).filter { ($0["id"] as? String ?? "").isEmpty }
         let (id, label, send, drop, dropID): (String, String, String, String, String) = switch taking {

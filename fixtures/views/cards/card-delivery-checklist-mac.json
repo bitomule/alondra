@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:hf-weekly-2026-09-30",
   "client": "mac",
-  "version": "vf41240f1f534bd3f",
+  "version": "v7d3d1c1ca75ff044",
   "cursor": "cursor-1",
   "title": "Review the beta candidate",
   "status": {
@@ -242,7 +242,7 @@
     {
       "id": "plan",
       "title": "Approved plan · 3 of 3 done",
-      "collapsed": false,
+      "collapsed": true,
       "items": [
         {
           "type": "row",

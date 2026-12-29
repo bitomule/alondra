@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:i-3",
   "client": "ios",
-  "version": "v250e3402e952555c",
+  "version": "vdd2a8d037f58cf11",
   "cursor": "cursor-1",
   "title": "Refund part of an order",
   "status": {
@@ -149,7 +149,7 @@
     },
     {
       "id": "specs",
-      "title": "Specs",
+      "title": "Specs · 23 validated · 3 not validated",
       "collapsed": false,
       "items": [
         {

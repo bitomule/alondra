@@ -230,7 +230,12 @@ test mark is not proven, and a changed file that no mark covers holds back the d
 2. Then present the plan through plan mode. Its checklist names the rules and events each point
    makes true (`billing/refunds/more-than-what-is-left-is-refused`, `billing/Order/refund-part`),
    so the implementer and the validator tie each point to its evidence.
-3. The plan's card opens with your summary, so the plan starts after it and never repeats it. A
+3. The plan's card opens with your summary, so the plan starts after it and never repeats it.
+   Write the plan to be read in one go: one short sentence per checklist line (at most 160
+   characters, with the names of rules, files and tests in the details), what you chose without
+   asking the user in a `> [!IMPORTANT]` callout before the checklist (left out when there is
+   nothing, and never what they decided), and how it is done, how it is checked and its limits
+   after the last checklist line, which Alondra shows folded. A
    button opens the specs: the user asks for changes on
    a rule there (or edits them, in a project of Alondra's own engine) and approves the exact set.
    Comments come back to you as the request for changes: propose the specs again, then present the

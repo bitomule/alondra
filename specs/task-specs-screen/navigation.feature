@@ -122,7 +122,7 @@ Feature: The terminal draws the map of a task's specs and moves through it
   Scenario: The Inbox shows a plan card's specs as its summary
     Given the Inbox at 160 columns with that plan's card selected
     When its detail pane is drawn
-    Then it shows the plan's text, then «Specs» with the count line and the summary
+    Then it shows the summary, the plan's text and then «Specs» with the count line
     And it shows no scenario and no step, and the button to the specs
 
   @id:diff-tab @unit
@@ -146,7 +146,7 @@ Feature: The terminal draws the map of a task's specs and moves through it
   Scenario: A plan card in the terminal says its plan above its buttons
     Given the Inbox at 160 columns with a plan card of a task that waits for approval, titled with the name of its task, whose plan has context and points and whose specs have a summary
     When the card is drawn in the detail and opened with Enter
-    Then both show the context and the points of the plan, then the count line of the specs, the headline, the before and after table and why, before «Ver las specs» is pressed
+    Then both show the headline, the before and after table and why, then the points of the plan and the count line of the specs, before «Ver las specs» is pressed
     And the name of the task is not on the line under the title
     And no line says «Bloquea a» followed by the name of the task
 

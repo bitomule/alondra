@@ -81,6 +81,7 @@
                 "kind": "view"
               },
               "need": "Revisa el plan",
+              "opened_why": "",
               "reply": {
                 "attachments": true,
                 "comments": {
@@ -102,11 +103,9 @@
                 "stamp": "Cambios solicitados",
                 "style": "secondary"
               },
-              "subtitle": "Se puede devolver una parte de un pedido\n\n- Devolver una parte del pedido\n- Decir cuánto queda cuando se pide de más",
               "title": "Devolver una parte de un pedido",
               "title_is_separate": true,
-              "type": "card",
-              "why": "Se puede devolver una parte de un pedido\n\n- Devolver una parte del pedido\n- Decir cuánto queda cuando se pide de más"
+              "type": "card"
             }
           ]
         },
@@ -116,7 +115,7 @@
           "items": [
             {
               "commentable": true,
-              "text": "*Explicación del agente, no sale de las specs*\n\n**Se puede devolver una parte de un pedido**\n\n| Caso | Antes | Después |\n| --- | --- | --- |\n| Devolver 10 € de 30 € | No se puede | Devuelve 10 € |\n| Pedir más de lo que queda | No se puede | Dice cuánto queda |\n\n```mermaid\nflowchart TD\n  pide[Pide devolver 10 €] --> queda{¿Queda bastante?}\n  queda -->|Sí| paga[Devuelve 10 €]\n  queda -->|No| avisa[Dice cuánto queda]\n```\n\n**Por qué**\n\nHoy hay que devolver el pedido entero y volver a cobrar el resto",
+              "text": "**Se puede devolver una parte de un pedido**\n\n| Caso | Antes | Después |\n| --- | --- | --- |\n| Devolver 10 € de 30 € | No se puede | Devuelve 10 € |\n| Pedir más de lo que queda | No se puede | Dice cuánto queda |\n\n```mermaid\nflowchart TD\n  pide[Pide devolver 10 €] --> queda{¿Queda bastante?}\n  queda -->|Sí| paga[Devuelve 10 €]\n  queda -->|No| avisa[Dice cuánto queda]\n```\n\n**Por qué**\n\nHoy hay que devolver el pedido entero y volver a cobrar el resto",
               "truncated": false,
               "type": "markdown"
             }
@@ -124,7 +123,7 @@
         },
         {
           "collapsed": false,
-          "id": "content",
+          "id": "plan_work",
           "items": [
             {
               "commentable": true,
@@ -143,28 +142,6 @@
               "text": "Specs y escenarios: 3 nuevos",
               "truncated": false,
               "type": "markdown"
-            },
-            {
-              "actions": [
-                {
-                  "attachments": false,
-                  "enabled": true,
-                  "id": "",
-                  "input": {
-                    "kind": "none"
-                  },
-                  "label": "Ver las specs",
-                  "link": {
-                    "key": "task_specs:t-1",
-                    "kind": "view"
-                  },
-                  "presentation": "button",
-                  "resolves_card": false,
-                  "role": "neutral",
-                  "style": "plain"
-                }
-              ],
-              "type": "actions"
             }
           ],
           "title": "Specs"
@@ -270,7 +247,7 @@
         "version": "v919c1880729dd8b8"
       },
       "title": "Devolver una parte de un pedido",
-      "version": "v4e2f0c1fbe63131b",
+      "version": "vaa46726877618f9e",
       "view": "card"
     }
   },
@@ -739,6 +716,7 @@
                 "kind": "view"
               },
               "need": "Revisa el plan",
+              "opened_why": "",
               "reply": {
                 "attachments": true,
                 "comments": {
@@ -760,11 +738,9 @@
                 "stamp": "Cambios solicitados",
                 "style": "secondary"
               },
-              "subtitle": "Quien compra recibirá un correo en cuanto su pedido salga del almacén.\n\n- Enviar el correo cuando sale el pedido\n- Mostrar la fecha de salida en la web",
               "title": "Avisar cuando un pedido sale del almacén",
               "title_is_separate": true,
-              "type": "card",
-              "why": "Quien compra recibirá un correo en cuanto su pedido salga del almacén.\n\n- Enviar el correo cuando sale el pedido\n- Mostrar la fecha de salida en la web"
+              "type": "card"
             }
           ]
         },
@@ -774,7 +750,19 @@
           "items": [
             {
               "commentable": true,
-              "text": "Quien compra recibirá un correo en cuanto su pedido salga del almacén.\n\nHoy solo se entera si entra a mirarlo, y soporte responde esa pregunta a mano.\n\n```mermaid\nflowchart TD\n  sale[El pedido sale] --> correo{¿Tiene correo?}\n  correo -->|Sí| avisa[Recibe el aviso]\n  correo -->|No| web[Lo ve en la web]\n```\n\n## Puntos\n\n- [ ] Enviar el correo cuando sale el pedido\n- [ ] Mostrar la fecha de salida en la web",
+              "text": "Quien compra recibirá un correo en cuanto su pedido salga del almacén.\n\nHoy solo se entera si entra a mirarlo, y soporte responde esa pregunta a mano.\n\n```mermaid\nflowchart TD\n  sale[El pedido sale] --> correo{¿Tiene correo?}\n  correo -->|Sí| avisa[Recibe el aviso]\n  correo -->|No| web[Lo ve en la web]\n```",
+              "truncated": false,
+              "type": "markdown"
+            }
+          ]
+        },
+        {
+          "collapsed": false,
+          "id": "plan_work",
+          "items": [
+            {
+              "commentable": true,
+              "text": "## Puntos\n\n- [ ] Enviar el correo cuando sale el pedido\n- [ ] Mostrar la fecha de salida en la web",
               "truncated": false,
               "type": "markdown"
             }
@@ -853,7 +841,7 @@
         "version": "v919c1880729dd8b8"
       },
       "title": "Avisar cuando un pedido sale del almacén",
-      "version": "v4f89b7c2d4e1b22a",
+      "version": "v950c9f5ab0561cfe",
       "view": "card"
     }
   },

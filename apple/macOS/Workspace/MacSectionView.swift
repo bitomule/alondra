@@ -94,6 +94,7 @@ struct MacSectionView: View {
                 }
             }
         }
+        .modifier(CalloutBox(shown: section.style == "callout"))
     }
 
     /// A card is identified by its id, so a card that arrives above it in a refresh never takes over
@@ -101,6 +102,21 @@ struct MacSectionView: View {
     private var identifiedItems: [(id: String, item: ViewItem)] {
         items.enumerated().map { offset, item in
             if case let .card(card) = item { ("card:\(card.id)", item) } else { ("item:\(offset)", item) }
+        }
+    }
+}
+
+private struct CalloutBox: ViewModifier {
+    let shown: Bool
+
+    func body(content: Content) -> some View {
+        if shown {
+            content
+                .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Palette.dawn.opacity(0.1), in: .rect(cornerRadius: 12))
+                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.dawn.opacity(0.5)) }
+        } else {
+            content
         }
     }
 }

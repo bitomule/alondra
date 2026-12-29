@@ -249,6 +249,20 @@ to the point, with its labels in the user's language.
   400 characters) and one of those shapes, all before its first checklist line; headings may go
   between them. A Mermaid diagram goes in a `mermaid` code block. A plan without that opening comes
   back to you.
+- **A plan is read in one go**, on a phone:
+  - Each checklist line is one short sentence, at most 160 characters. Names of files, rules and
+    tests go in the details.
+  - What you chose without asking the user (a limit, a number, a behaviour) goes before the
+    checklist, one line each, in a callout. Leave it out when there is nothing; what the user
+    decided is never in it.
+
+    ```markdown
+    > [!IMPORTANT]
+    > - Long code means more than 100 lines
+    ```
+  - The sections after the last checklist line are shown folded: how it is done, how it is checked
+    and its limits go there.
+  - Say each thing once in the whole plan.
 - **A plan that goes with specs** is opened by the `summary` you sent with `propose_specs`: Alondra
   shows it first, so the plan starts after it and does not repeat it.
 

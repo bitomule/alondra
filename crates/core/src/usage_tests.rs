@@ -290,16 +290,16 @@ fn the_pace_card_names_a_five_hour_limit_and_a_sign_out_and_invents_no_time() {
     assert_eq!(card.why(Lang::Es, 240), "Principal: en su límite de 5 h · Principal: sin sesión");
 }
 
+// spec: card-reading/whole-lists [unit]
 #[test]
-fn a_pace_card_too_long_for_its_card_counts_the_accounts_it_leaves_out() {
-    let lines = vec![line(AccountStand::CanWork, Some(30.0), None, Some((16.0, 15.0))); 5];
+fn a_pace_card_too_long_for_its_face_counts_the_accounts_and_lists_them_all_inside() {
+    let lines = vec![line(AccountStand::CanWork, Some(30.0), None, Some((16.0, 15.0))); 8];
     let card = PaceCard::of(&lines, NOW, on_the_30th_at_one);
     for lang in [Lang::En, Lang::Es] {
         let why = card.why(lang, 240);
-        assert!(why.chars().count() <= 240, "{why}");
-        let named = why.matches("Principal").count();
-        let rest = match lang { Lang::En => format!("and {} more accounts", 5 - named), Lang::Es => format!("y {} cuentas más", 5 - named) };
-        assert!(named >= 2 && why.ends_with(&rest), "{why}");
+        assert!(why.starts_with("8 ") && why.chars().count() <= 240, "{why}");
+        let detail = card.detail(lang, 240).expect("the face names none");
+        assert_eq!(detail.matches("Principal").count(), 8, "{detail}");
     }
 }
 

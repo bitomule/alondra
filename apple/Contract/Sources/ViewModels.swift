@@ -329,9 +329,12 @@ public struct Card: Codable, Equatable, Sendable {
     /// The form an MCP server asks to fill while the card waits; its values go as `ActionInput.content`
     /// with the option that accepts it. A field of a kind this app does not know leaves it out.
     public let form: RequestedForm?
+    /// A plan card's line about what its agent chose without asking, and what its opened card says
+    /// instead of `why`.
+    public let chosen: String?; public let openedWhy: String?
     enum CodingKeys: String, CodingKey {
         case id, link, icon, eyebrow, title, subtitle, badges, context, timestamps, state, detail, body, attachments, actions
-        case kind, need, why, meta, blocks, reply, more, form; case contentRow = "content_row"; case blockedBy = "blocked_by"
+        case kind, need, why, meta, blocks, reply, more, form, chosen; case contentRow = "content_row"; case blockedBy = "blocked_by"; case openedWhy = "opened_why"
     }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -348,6 +351,7 @@ public struct Card: Codable, Equatable, Sendable {
         blocks = try c.decodeIfPresent([BlockChip].self, forKey: .blocks) ?? []; blockedBy = try c.decodeIfPresent([BlockChip].self, forKey: .blockedBy) ?? []
         reply = try c.decodeIfPresent(Action.self, forKey: .reply); more = try c.decodeIfPresent([Action].self, forKey: .more) ?? []
         form = try c.decodeKnownIfPresent(RequestedForm.self, forKey: .form)
+        chosen = try c.decodeIfPresent(String.self, forKey: .chosen); openedWhy = try c.decodeIfPresent(String.self, forKey: .openedWhy)
     }
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -363,6 +367,7 @@ public struct Card: Codable, Equatable, Sendable {
         if !blocks.isEmpty { try c.encode(blocks, forKey: .blocks) }; if !blockedBy.isEmpty { try c.encode(blockedBy, forKey: .blockedBy) }
         try c.encodeIfPresent(reply, forKey: .reply); if !more.isEmpty { try c.encode(more, forKey: .more) }
         try c.encodeIfPresent(form, forKey: .form)
+        try c.encodeIfPresent(chosen, forKey: .chosen); try c.encodeIfPresent(openedWhy, forKey: .openedWhy)
     }
 }
 

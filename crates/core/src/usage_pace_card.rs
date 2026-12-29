@@ -70,21 +70,24 @@ impl PaceCard {
         serde_json::from_str(body).ok()
     }
 
-    /// One part per account, in at most `max` characters: the accounts that do not fit are counted.
+    /// One part per account, in at most `max` characters: when they do not fit, only how many
+    /// there are, and [`Self::detail`] names them.
     pub fn why(&self, lang: Lang, max: usize) -> String {
-        let parts: Vec<String> = self.accounts.iter().map(|account| account.text(lang)).collect();
-        let joined = |shown: usize| {
-            let mut text = parts[..shown].join(" · ");
-            let more = parts.len() - shown;
-            match more {
-                0 => {}
-                1 => text.push_str(t!(lang, " · and 1 more account", " · y 1 cuenta más")),
-                _ => text.push_str(&tf!(lang, " · and {more} more accounts", " · y {more} cuentas más", more = more)),
-            }
-            text
-        };
-        (1..=parts.len()).rev().map(joined).find(|text| text.chars().count() <= max)
-            .unwrap_or_else(|| parts.first().map(|part| part.chars().take(max).collect()).unwrap_or_default())
+        let joined = self.parts(lang).join(" · ");
+        if joined.chars().count() <= max {
+            return joined;
+        }
+        tf!(lang, "{count} accounts are over their share or stopped", "{count} cuentas pasan de su parte o están paradas", count = self.accounts.len())
+    }
+
+    /// Every account, when the card's face could not name them.
+    pub fn detail(&self, lang: Lang, max: usize) -> Option<String> {
+        let parts = self.parts(lang);
+        (parts.join(" · ").chars().count() > max).then(|| parts.iter().map(|part| format!("- {part}")).collect::<Vec<_>>().join("\n"))
+    }
+
+    fn parts(&self, lang: Lang) -> Vec<String> {
+        self.accounts.iter().map(|account| account.text(lang)).collect()
     }
 }
 

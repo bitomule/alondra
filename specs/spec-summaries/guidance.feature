@@ -32,3 +32,13 @@ Feature: Agents are told which shape shows a change best
     Given the example cases of the skill "alondra"
     When a person reads their prompts and how each is graded
     Then every kind of information the cases cover has one that fails when the agent chooses badly
+
+  @review
+  Scenario: The guide says how to write a plan that is read in one go
+    Criteria: it asks for one short sentence per point of the checklist, of at most 160 characters, with the names of files, rules and tests left for the details
+    Criteria: it asks to list what the agent chose without asking the user inside a callout "[!IMPORTANT]", one line each, before the checklist, and to leave the callout out when there is nothing; what the user decided is never in it
+    Criteria: it says that the sections after the last point are shown folded, so how it is done, how it is checked and the limits go there
+    Criteria: it asks to say each thing once in the whole plan
+    Given the skills "alondra" and "spec-design"
+    When a person reads them
+    Then they know how long a point is, where to say what was chosen without asking and what goes in the details

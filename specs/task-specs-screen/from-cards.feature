@@ -14,7 +14,7 @@ Feature: A card about specs opens on its summary and leads to the specs
     When its view "card:{id}" is built in <language>
     Then it holds no tab, the headline of the summary, its blocks and why, then the plan's text and points, then under "Specs" the count line of the map
     And it holds no spec sheet, no decision sheet and no file of the specs
-    And it has one button <button> that links to "task_specs:{task}"
+    And in the whole view there is one button to the specs, with the buttons of the card and not under "Specs": it reads <button> and links to "task_specs:{task}"
 
     Examples:
       | project                                | language | button               |

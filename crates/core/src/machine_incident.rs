@@ -100,12 +100,18 @@ impl MachineCard {
     }
 
     fn names(&self, lang: Lang) -> String {
-        let mut names = self.nodes.iter().take(NAMES_SHOWN).cloned().collect::<Vec<_>>().join(", ");
-        let more = self.nodes.len().saturating_sub(NAMES_SHOWN);
-        if more > 0 {
-            names.push_str(&tf!(lang, " and {more} more", " y {more} más"));
+        if self.nodes.len() > NAMES_SHOWN {
+            return tf!(lang, "{count} nodes", "{count} nodos", count = self.nodes.len());
         }
-        names
+        self.nodes.join(", ")
+    }
+
+    /// The stopped nodes the card does not name on its face, all of them.
+    pub fn detail(&self, lang: Lang) -> Option<String> {
+        (self.cause != MachineCause::MemoryHeld && self.nodes.len() > NAMES_SHOWN).then(|| {
+            let list: String = self.nodes.iter().map(|name| format!("\n- {name}")).collect();
+            format!("**{}**\n{list}", t!(lang, "Stopped nodes", "Nodos parados"))
+        })
     }
 
     fn memory_held_text(&self, lang: Lang) -> (String, String) {
@@ -191,7 +197,15 @@ mod tests {
         assert!(warning.text(Lang::En).1.contains("No node has stopped yet"));
         let reminder = MachineCard { minutes: Some(30), ..card(MachineCause::Disk, &["a", "b", "c", "d", "e"]) };
         assert_eq!(reminder.text(Lang::En), ("Free up disk space: 0 B left".into(),
-            "Disk nearly full (0 B free). Alondra starts no new node until there is space. Still stopped after 30 min: a, b, c and 2 more. They carry on by themselves once it recovers.".into()));
+            "Disk nearly full (0 B free). Alondra starts no new node until there is space. Still stopped after 30 min: 5 nodes. They carry on by themselves once it recovers.".into()));
+    }
+
+    // spec: card-reading/whole-lists [unit]
+    #[test]
+    fn the_opened_card_names_every_stopped_node() {
+        let names = ["n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8"];
+        let detail = card(MachineCause::Disk, &names).detail(Lang::Es).expect("the face counts them");
+        assert!(names.iter().all(|name| detail.matches(name).count() == 1), "{detail}");
     }
 
     #[test]

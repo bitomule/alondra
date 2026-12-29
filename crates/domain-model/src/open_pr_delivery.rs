@@ -56,11 +56,10 @@ pub struct OpenPrDelivery {
 }
 
 fn names(names: &[String]) -> String {
-    let mut shown = names.iter().take(NAMES_SHOWN).cloned().collect::<Vec<_>>().join(", ");
     if names.len() > NAMES_SHOWN {
-        shown.push_str(&format!(" (+{})", names.len() - NAMES_SHOWN));
+        return names.len().to_string();
     }
-    shown
+    names.join(", ")
 }
 
 impl OpenPrDelivery {
@@ -123,6 +122,12 @@ impl OpenPrDelivery {
                 "\n\n**Accept:** Alondra tries to merge it; if GitHub refuses, the task goes back to work to fix it.",
                 "\n\n**Aceptar:** Alondra intenta hacer el merge; si GitHub lo rechaza, la tarea vuelve a trabajo para arreglarlo."),
         });
+        if let PrReadiness::ChecksFailed { names } | PrReadiness::ActionRequired { names } | PrReadiness::ChecksRunning { names } = &self.readiness
+            && names.len() > NAMES_SHOWN
+        {
+            text.push_str("\n\n**Checks:**\n");
+            text.extend(names.iter().map(|name| format!("\n- {name}")));
+        }
         if let Some(result) = self.result.as_deref().map(str::trim).filter(|result| !result.is_empty()) {
             text.push_str(t!(lang, "\n\n**What got done:**\n\n", "\n\n**Lo que se hizo:**\n\n"));
             text.push_str(result);
@@ -166,8 +171,9 @@ mod tests {
         for lang in [Lang::En, Lang::Es] {
             let (need, why) = card.text(lang);
             assert!(need.chars().count() <= CardSpec::NEED_MAX && why.chars().count() <= CardSpec::WHY_MAX);
-            assert!(why.contains("(+4)"));
-            assert!(card.detail(lang).contains("Done"));
+            assert!(why.contains('9'), "{why}");
+            let detail = card.detail(lang);
+            assert!(detail.contains("Done") && (0..9).all(|n| detail.contains(&format!("- check-{n}"))), "{detail}");
         }
     }
 }

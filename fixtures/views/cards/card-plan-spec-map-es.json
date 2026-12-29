@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:i-1",
   "client": "ios",
-  "version": "v9da0ce34aaeccfdd",
+  "version": "v318058b5a46348c3",
   "cursor": "cursor-1",
   "title": "Partial refunds",
   "status": {
@@ -75,7 +75,8 @@
           "kind": "review",
           "need": "Revisa el plan",
           "title_is_separate": true,
-          "why": "Un cliente puede recuperar parte de un pedido",
+          "why": "Un cliente puede recuperar parte de un pedido\n\nSoporte devuelve esas partes a mano",
+          "opened_why": "",
           "content_row": {
             "kind": "plan",
             "icon": "document",
@@ -112,7 +113,7 @@
             "tone": "accent"
           },
           "title": "Partial refunds",
-          "subtitle": "Un cliente puede recuperar parte de un pedido",
+          "subtitle": "Un cliente puede recuperar parte de un pedido\n\nSoporte devuelve esas partes a mano",
           "context": [
             {
               "icon": "task",
@@ -188,7 +189,7 @@
       "items": [
         {
           "type": "markdown",
-          "text": "*Explicación del agente, no sale de las specs*\n\n**Un cliente puede recuperar parte de un pedido**\n\n| Caso | Antes | Después |\n| --- | --- | --- |\n| Devolver 10 EUR de 30 | Se rechaza | El cliente recibe 10 EUR |\n\n**Por qué**\n\nSoporte devuelve esas partes a mano",
+          "text": "**Un cliente puede recuperar parte de un pedido**\n\n| Caso | Antes | Después |\n| --- | --- | --- |\n| Devolver 10 EUR de 30 | Se rechaza | El cliente recibe 10 EUR |\n\n**Por qué**\n\nSoporte devuelve esas partes a mano",
           "truncated": false,
           "commentable": true
         }
@@ -216,28 +217,6 @@
           "text": "Specs y escenarios: 3 nuevos, 1 cambiado, 1 eliminado · Decisiones: 1 nueva",
           "truncated": false,
           "commentable": false
-        },
-        {
-          "type": "actions",
-          "actions": [
-            {
-              "id": "",
-              "label": "Ver las specs",
-              "style": "plain",
-              "role": "neutral",
-              "presentation": "button",
-              "input": {
-                "kind": "none"
-              },
-              "attachments": false,
-              "enabled": true,
-              "link": {
-                "kind": "view",
-                "key": "task_specs:t-1"
-              },
-              "resolves_card": false
-            }
-          ]
         }
       ]
     },

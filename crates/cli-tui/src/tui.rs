@@ -394,6 +394,8 @@ pub enum Part {
     Sheet(Box<alondra_view_model::Item>),
     /// The parts of a card drawn as they are: its subject, its options, a heading.
     Blocks(Vec<md::Block>),
+    /// A folded part of a card, opened and closed from its heading.
+    Folded { key: String, title: String, body: String },
 }
 
 impl Part {
@@ -409,7 +411,7 @@ impl Part {
     /// What the part reads from `App::files`.
     fn key(&self) -> Option<String> {
         match self {
-            Part::Text(_) | Part::Sheet(_) | Part::Blocks(_) => None,
+            Part::Text(_) | Part::Sheet(_) | Part::Blocks(_) | Part::Folded { .. } => None,
             Part::File { route, .. } => Some(route.clone()),
         }
     }
@@ -3413,6 +3415,22 @@ impl App {
                     read.push(Part::Text(std::mem::take(&mut text)));
                     read.push(Part::Blocks(std::mem::take(&mut options)));
                 }
+                let words = || section.items.iter().filter_map(|item| match item {
+                    alondra_view_model::Item::Markdown(markdown) => Some(markdown.text.as_str()),
+                    _ => None,
+                }).collect::<Vec<_>>().join("\n\n");
+                if let Some(title) = &section.title {
+                    if section.collapsed && section.items.iter().all(|item| matches!(item, alondra_view_model::Item::Markdown(_))) {
+                        read.push(Part::Text(std::mem::take(&mut text)));
+                        read.push(Part::Folded { key: section.id.clone(), title: title.clone(), body: words() });
+                        continue;
+                    }
+                    if section.style == Some(alondra_view_model::SectionStyle::Callout) {
+                        let quoted: String = format!("**{title}**\n\n{}", words()).lines().map(|line| format!("> {line}\n")).collect();
+                        text.push_str(&format!("\n\n{quoted}"));
+                        continue;
+                    }
+                }
                 for item in &section.items {
                     match item {
                         alondra_view_model::Item::Markdown(markdown) => {
@@ -3634,6 +3652,15 @@ impl App {
             match part {
                 Part::Text(t) => blocks.extend(md::parse(t)),
                 Part::Blocks(ready) => blocks.extend(ready.iter().cloned()),
+                Part::Folded { key, title, body } => {
+                    let open = r.folds.contains(key);
+                    let mut head = md::Block::of_sheet(md::Kind::Head { glyph: if open { "▾" } else { "▸" }, right: vec![] }, 1, title);
+                    head.fold = Some(key.clone());
+                    blocks.push(head);
+                    if open {
+                        blocks.extend(md::parse(body));
+                    }
+                }
                 Part::Sheet(item) => match item.as_ref() {
                     alondra_view_model::Item::SpecSheet(spec) => blocks.extend(sheet::spec_blocks(spec, &r.folds)),
                     alondra_view_model::Item::DecisionSheet(decision) => blocks.extend(sheet::decision_blocks(decision)),

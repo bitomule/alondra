@@ -15,7 +15,6 @@ pub const BATCH_CONTINUE: &str = "continue";
 pub const BATCH_CONTINUE_LABEL: &str = "Continue without running it again";
 pub const BATCH_RETRY: &str = "retry";
 pub const BATCH_RETRY_LABEL: &str = "Run it again from the start";
-const SUBJECTS_SHOWN: usize = 5;
 const ERROR_SHOWN: usize = 600;
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -113,11 +112,8 @@ impl BatchProblem {
         let mut text = String::new();
         if !self.subjects.is_empty() {
             text.push_str(t!(lang, "**It was handling:**\n", "**Estaba atendiendo:**\n"));
-            for subject in self.subjects.iter().take(SUBJECTS_SHOWN) {
+            for subject in &self.subjects {
                 text.push_str(&format!("- {subject}\n"));
-            }
-            if self.subjects.len() > SUBJECTS_SHOWN {
-                text.push_str(&tf!(lang, "- and {count} more\n", "- y {count} más\n", count = self.subjects.len() - SUBJECTS_SHOWN));
             }
             text.push('\n');
         }
@@ -173,6 +169,17 @@ mod tests {
         let (_, why) = problem(&[]).text(Lang::Es);
         assert!(why.contains("puede que ya hubiera hecho cambios"), "{why}");
         assert!(!problem(&[]).detail(Lang::En).contains("It had already done"));
+    }
+
+    // spec: card-reading/whole-lists [unit]
+    #[test]
+    fn the_card_lists_everything_the_batch_was_handling() {
+        let mut card = problem(&[]);
+        card.subjects = (1..=8).map(|n| format!("Subject {n}")).collect();
+        for lang in [Lang::En, Lang::Es] {
+            let detail = card.detail(lang);
+            assert!(card.subjects.iter().all(|subject| detail.matches(subject.as_str()).count() == 1), "{detail}");
+        }
     }
 
     #[test]

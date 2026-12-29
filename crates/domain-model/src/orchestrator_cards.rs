@@ -169,17 +169,13 @@ impl crate::PlanReviewProblem {
     }
 
     pub fn text(&self, lang: Lang) -> (String, String) {
-        let named: Vec<String> = self.dependents.iter().take(PLAN_REVIEW_NAMED).map(|title| {
-            let title: String = title.chars().take(28).collect();
-            match lang {
-                Lang::Es => format!("«{title}»"),
-                Lang::En => format!("“{title}”"),
-            }
-        }).collect();
-        let more = self.dependents.len().saturating_sub(PLAN_REVIEW_NAMED);
-        let tasks = match more {
-            0 => named.join(", "),
-            more => tf!(lang, "{named} and {more} more", "{named} y {more} más", named = named.join(", "), more = more),
+        let tasks = if self.dependents.len() > PLAN_REVIEW_NAMED {
+            tf!(lang, "{count} plans", "{count} planes", count = self.dependents.len())
+        } else {
+            self.dependents.iter().map(|title| {
+                let title: String = title.chars().take(28).collect();
+                tf!(lang, "“{title}”", "«{title}»")
+            }).collect::<Vec<_>>().join(", ")
         };
         (
             Self::named(&self.task_title.chars().take(36).collect::<String>(), lang),
@@ -188,6 +184,16 @@ impl crate::PlanReviewProblem {
                 "El orquestador recibió tu decisión dos veces y no ha revisado si estos planes siguen valiendo: {tasks}. Esperan hasta entonces.",
                 tasks = tasks),
         )
+    }
+}
+
+impl crate::PlanReviewProblem {
+    /// Every waiting plan, when the card's face only counts them.
+    pub fn detail(&self, lang: Lang) -> Option<String> {
+        (self.dependents.len() > PLAN_REVIEW_NAMED).then(|| {
+            let list: String = self.dependents.iter().map(|title| format!("\n- {title}")).collect();
+            format!("**{}**\n{list}", t!(lang, "Plans that wait", "Planes que esperan"))
+        })
     }
 }
 
@@ -239,7 +245,9 @@ mod tests {
             assert!(need.chars().count() <= CardSpec::NEED_MAX, "{need}");
             assert!(why.chars().count() <= CardSpec::WHY_MAX, "{} {why}", why.chars().count());
         }
-        assert!(problem.text(Lang::Es).1.contains("y 2 más"));
+        assert!(problem.text(Lang::Es).1.contains("5 planes"));
+        // spec: card-reading/whole-lists [unit]
+        assert_eq!(problem.detail(Lang::Es).expect("the face counts them").matches(long).count(), 5);
     }
     use crate::CardSpec;
 

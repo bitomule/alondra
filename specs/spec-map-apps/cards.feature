@@ -33,7 +33,7 @@ Feature: In the apps a card about specs says what changes and leads to its map
   Scenario Outline: A plan card opens with the summary of its specs
     Given the count line of its map is "Specs and scenarios: 3 new, 1 changed, 1 removed · Decisions: 1 new" and the headline of its summary is "A customer can get part of an order back"
     When it is opened in the <app>
-    Then it shows, in order, that headline with the blocks and the why of the summary, the plan's text and points, that count line, and the button "See the specs"
+    Then it shows, in order, that headline with the blocks and the why of the summary, the plan's text and points, that count line, and the button "See the specs" once, with the buttons of the card
     And it shows no selector and no row of the map
 
     Examples:

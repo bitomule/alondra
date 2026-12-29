@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:i-3",
   "client": "tui",
-  "version": "v0d6e823cd10a4ff4",
+  "version": "vd068862e311ca18f",
   "cursor": "cursor-1",
   "title": "Devolver una parte de un pedido",
   "status": {
@@ -150,7 +150,7 @@
     },
     {
       "id": "specs",
-      "title": "Specs",
+      "title": "Specs · 23 validados · 3 sin validar",
       "collapsed": false,
       "items": [
         {

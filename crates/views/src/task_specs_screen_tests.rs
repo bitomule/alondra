@@ -375,6 +375,14 @@ mod from_the_map {
         assert_eq!(linked, 1, "{label} → {key}: {shown}");
     }
 
+    fn says_the_way_once_with_the_cards_buttons(view: &View, label: &str, key: &str) {
+        let shown = serde_json::to_string(view).unwrap();
+        let leads = |action: &&crate::CardAction| matches!(&action.link, Some(Link::View { key: found }) if found == key);
+        let buttons = view.sections.iter().flat_map(|section| &section.items).filter_map(|item| match item { Item::Card(card) => Some(&card.actions), _ => None }).flatten()
+            .filter(|action| action.label == label).filter(leads).count();
+        assert_eq!((buttons, shown.matches(&format!(r#""key":"{key}""#)).count()), (1, 1), "{label} → {key}: {shown}");
+    }
+
     fn no_map_nor_tab(view: &View) {
         assert!(view.tabs.is_empty() && view.sections.iter().all(|section| section.tab.is_none()), "{:?}", view.tabs);
         let shown = serde_json::to_string(view).unwrap();
@@ -399,14 +407,14 @@ mod from_the_map {
             let view = card_view(&summed_up(state), lang, "card:i-1");
             no_map_nor_tab(&view);
             let items = &section_of(&view).items;
-            let [Item::Markdown(count), Item::Actions(_)] = &items[..] else { panic!("{items:?}") };
+            let [Item::Markdown(count)] = &items[..] else { panic!("{items:?}") };
             assert!(count.text.to_lowercase().contains("spec"), "{items:?}");
             let order: Vec<&str> = view.sections.iter().map(|section| section.id.as_str()).collect();
             assert_eq!(&order[..2], ["card", "summary"], "{order:?}");
             assert!(order.iter().position(|id| *id == "content") < order.iter().position(|id| *id == "specs"), "{order:?}");
             let [Item::Markdown(summary)] = &view.sections[1].items[..] else { panic!("{:?}", view.sections[1]) };
-            assert!(summary.text.starts_with(&format!("*{}*\n\n**Refunds give back what is left**", alondra_domain_model::spec_summary::SpecSummary::origin(lang))) && summary.commentable, "{summary:?}");
-            says_the_way(&view, button, "task_specs:t-1");
+            assert!(summary.text.starts_with("**Refunds give back what is left**") && !summary.text.contains(alondra_domain_model::spec_summary::SpecSummary::origin(lang)) && summary.commentable, "{summary:?}");
+            says_the_way_once_with_the_cards_buttons(&view, button, "task_specs:t-1");
         }
     }
 
@@ -415,11 +423,12 @@ mod from_the_map {
     fn a_plan_proposed_before_summaries_still_leads_to_its_specs() {
         let view = card_view(&planned(), Lang::En, "card:i-1");
         let items = &section_of(&view).items;
-        assert!(matches!(&items[..], [Item::Markdown(_), Item::Actions(_)]), "{items:?}");
-        says_the_way(&view, "Edit the specs", "task_specs:t-1");
+        assert!(matches!(&items[..], [Item::Markdown(_)]), "{items:?}");
+        says_the_way_once_with_the_cards_buttons(&view, "Edit the specs", "task_specs:t-1");
     }
 
     // spec: task-specs-screen/from-cards/delivery-card [unit]
+    // spec: delivery-card/folded-parts [unit]
     #[test]
     fn a_final_delivery_keeps_its_rows_and_leads_to_the_specs() {
         let view = card_view(&delivery(), Lang::En, "card:i-3");

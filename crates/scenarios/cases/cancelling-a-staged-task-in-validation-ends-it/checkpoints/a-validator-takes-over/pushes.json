@@ -23,7 +23,7 @@
       },
       "aps": {
         "alert": {
-          "body": "The work below changes what happens today. - Refund any amount up to what is left (billing.partial/part)",
+          "body": "The work below changes what happens today. The user asked for it.",
           "title": "Refund part of an order"
         },
         "badge": 1,

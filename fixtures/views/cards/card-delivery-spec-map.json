@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:i-3",
   "client": "ios",
-  "version": "vb684ee405a2ec301",
+  "version": "vbd4ffa537445e74c",
   "cursor": "cursor-1",
   "title": "Body 2",
   "status": {
@@ -141,7 +141,7 @@
     },
     {
       "id": "specs",
-      "title": "Specs",
+      "title": "Specs · 5 validated · 1 not validated",
       "collapsed": false,
       "items": [
         {

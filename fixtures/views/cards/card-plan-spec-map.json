@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:i-1",
   "client": "ios",
-  "version": "v70edcfedfd6c3f0f",
+  "version": "vf43db0bd5586be9c",
   "cursor": "cursor-1",
   "title": "Partial refunds",
   "status": {
@@ -75,7 +75,8 @@
           "kind": "review",
           "need": "Review the plan",
           "title_is_separate": true,
-          "why": "A customer can get part of an order back",
+          "why": "A customer can get part of an order back\n\nSupport refunds those parts by hand",
+          "opened_why": "",
           "content_row": {
             "kind": "plan",
             "icon": "document",
@@ -112,7 +113,7 @@
             "tone": "accent"
           },
           "title": "Partial refunds",
-          "subtitle": "A customer can get part of an order back",
+          "subtitle": "A customer can get part of an order back\n\nSupport refunds those parts by hand",
           "context": [
             {
               "icon": "task",
@@ -188,7 +189,7 @@
       "items": [
         {
           "type": "markdown",
-          "text": "*The agent's explanation, not taken from the specs*\n\n**A customer can get part of an order back**\n\n| Case | Before | After |\n| --- | --- | --- |\n| Refund 10 EUR of 30 | It is refused | The customer receives 10 EUR |\n\n**Why**\n\nSupport refunds those parts by hand",
+          "text": "**A customer can get part of an order back**\n\n| Case | Before | After |\n| --- | --- | --- |\n| Refund 10 EUR of 30 | It is refused | The customer receives 10 EUR |\n\n**Why**\n\nSupport refunds those parts by hand",
           "truncated": false,
           "commentable": true
         }
@@ -216,28 +217,6 @@
           "text": "Specs and scenarios: 3 new, 1 changed, 1 removed · Decisions: 1 new",
           "truncated": false,
           "commentable": false
-        },
-        {
-          "type": "actions",
-          "actions": [
-            {
-              "id": "",
-              "label": "See the specs",
-              "style": "plain",
-              "role": "neutral",
-              "presentation": "button",
-              "input": {
-                "kind": "none"
-              },
-              "attachments": false,
-              "enabled": true,
-              "link": {
-                "kind": "view",
-                "key": "task_specs:t-1"
-              },
-              "resolves_card": false
-            }
-          ]
         }
       ]
     },

@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:result-1",
   "client": "ios",
-  "version": "vae671752ba90ae59",
+  "version": "v4d9f18767dd873b2",
   "cursor": "cursor-1",
   "title": "Approve the plan to index Redraft's whole library",
   "status": {
@@ -69,7 +69,8 @@
           "kind": "review",
           "need": "Review the plan",
           "title_is_separate": true,
-          "why": "The research found it viable. Approving it creates the tasks that build it; the report is beside it.\n\n- Store each photo's feature print in Core Data, next to what users have today\n- Index changes in the background with the library's change history\n- Show indexing progress on the home screen",
+          "why": "The research found it viable. Approving it creates the tasks that build it; the report is beside it.",
+          "opened_why": "The research found it viable. Approving it creates the tasks that build it; the report is beside it.",
           "meta": "Redraft: analyse the whole library at once",
           "content_row": {
             "kind": "plan",
@@ -107,7 +108,7 @@
             "tone": "accent"
           },
           "title": "Approve the plan to index Redraft's whole library",
-          "subtitle": "The research found it viable. Approving it creates the tasks that build it; the report is beside it.\n\n- Store each photo's feature print in Core Data, next to what users have today\n- Index changes in the background with the library's change history\n- Show indexing progress on the home screen",
+          "subtitle": "The research found it viable. Approving it creates the tasks that build it; the report is beside it.",
           "context": [
             {
               "icon": "task",
@@ -143,7 +144,7 @@
       ]
     },
     {
-      "id": "content",
+      "id": "plan_work",
       "collapsed": false,
       "items": [
         {
@@ -151,12 +152,6 @@
           "text": "# Index the whole library\n\n- [ ] Store each photo's feature print in Core Data, next to what users have today\n- [ ] Index changes in the background with the library's change history\n- [ ] Show indexing progress on the home screen",
           "truncated": false,
           "commentable": true
-        },
-        {
-          "type": "markdown",
-          "text": "Kept in `/Users/me/.alondra/files/results/t-1/result-1.md`",
-          "truncated": false,
-          "commentable": false
         }
       ]
     },
@@ -197,6 +192,19 @@
               }
             }
           ]
+        }
+      ]
+    },
+    {
+      "id": "kept",
+      "title": "Where the report is kept",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "markdown",
+          "text": "Kept in `/Users/me/.alondra/files/results/t-1/result-1.md`",
+          "truncated": false,
+          "commentable": false
         }
       ]
     }

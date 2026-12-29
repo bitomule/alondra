@@ -229,7 +229,7 @@ fn the_specs_of_a_plan_show_the_authors_summary_at_the_top() {
         assert_eq!(serde_json::to_string(&summary.blocks[1..]).unwrap(), serde_json::to_string(&before.blocks).unwrap(), "{capabilities}: the rest is as before");
         let card = render(&state, &LiveSnapshot::default(), Client::Tui, Lang::En, "card:i-1", "");
         let opening = card.sections.iter().find(|section| section.id == "summary").unwrap();
-        assert!(matches!(&opening.items[..], [Item::Markdown(markdown)] if markdown.text == written), "{opening:?}");
+        assert!(matches!(&opening.items[..], [Item::Markdown(markdown)] if markdown.text.starts_with("**Refunds give back what is left**") && written.ends_with(&markdown.text)), "{opening:?}");
     }
 }
 

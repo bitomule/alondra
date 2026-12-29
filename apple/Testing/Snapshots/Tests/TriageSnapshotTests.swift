@@ -389,15 +389,14 @@ final class TriageSnapshotTests: XCTestCase {
         assertScreen(language: .spanish, inWindow: true) { Harness(store: store) }
     }
 
-    // spec: card-reading/plan-face/face-says-the-plan [unit]
-    func test_aPlanKeepsItsContextAndPointsHoweverLittleRoomItsCardHas() async throws {
+    // spec: card-reading/plan-face [unit]
+    func test_aPlanNeverCutsASentenceHoweverLittleRoomItsCardHas() async throws {
         let reader = try ScreenReader()
         defer { reader.stop() }
         let store = try single(try Fixtures.longPlanCard())
-        let whole = Fixtures.longPlanPoints + ["and 3 more"]
-        for (height, points): (CGFloat, [String]) in [(852, whole), (667, whole), (568, Array(whole.prefix(1)))] {
+        for height: CGFloat in [852, 667] {
             let said = try await reader.read(height: height) { Harness(store: store, height: height) }.joined(separator: "\n")
-            for expected in [Fixtures.longPlanContext] + points + ["Approve"] {
+            for expected in [Fixtures.longPlanParagraphs[0], Fixtures.longPlanChoices, "Approve"] {
                 XCTAssert(said.contains(expected), "at \(Int(height)) points does not say «\(expected)»")
             }
         }

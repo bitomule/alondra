@@ -73,14 +73,14 @@ a list with a line for each box and each arrow, under a line that says so. A tas
 diagrams need when its specs are read; the map of a task stored before shows only the diagrams it
 has data for. The diagrams a spec cites are drawn as before, with no such line.
 
-The summary an agent writes says so where it is shown, on the card of a plan, of a change of specs
-or of a decision: "The agent's explanation, not taken from the specs".
+The summary an agent writes says so where it is shown, on the card of a change of specs or of a
+decision: "The agent's explanation, not taken from the specs".
 
 ## Cards about specs
 <!-- section: task-specs-screen.from-cards-overview explains: task-specs-screen.from-cards -->
 
 A card about a task's specs holds no map. A plan card opens with the author's summary and shows,
-after the plan, one line with the counts of the map and a button to the specs: "Edit the specs" where they are
+after the plan, one line with the counts of the map; with the buttons of the card, one to the specs: "Edit the specs" where they are
 edited by hand, "See the specs" in a project Probata reads. The card of a change to approved specs
 and of a lasting decision show their summary and "See the specs", and a final delivery offers it
 under its rows per spec; in the terminal, f lists it first, above each spec. A waiting card also says how many requested changes are unsent and sends

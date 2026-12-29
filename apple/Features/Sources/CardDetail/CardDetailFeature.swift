@@ -46,6 +46,17 @@ public struct CardDetailFeature: Sendable {
         public var contentPending: Bool { contentDigest != nil && content == nil && !contentFailed }
         public var markdown: String { content ?? "" }
         public var blocks: [MarkdownBlock] { MarkdownParser.blocks(from: markdown) }
+        /// The blocks of one commentable part of the card, anchored as they are in the whole text.
+        public func blocks(of part: String) -> [MarkdownBlock]? {
+            guard let document = screen.document else { return nil }
+            var before = 0
+            for text in CardDetailFeature.commentableParts(of: document) {
+                let count = MarkdownParser.blocks(from: text).count
+                if text == part { return Array(blocks.dropFirst(before).prefix(count)) }
+                before += count
+            }
+            return nil
+        }
         public var sheetAnchors: [SheetAnchor] { screen.document?.sheetAnchors ?? [] }
         public var feedback: [ActionComment] { blocks.compactMap { comments[$0.anchor] } + sheetAnchors.compactMap { comments[$0.id] } }
         public var canComment: Bool { subject?.allActions.contains { $0.comments?.kind == .blocks } == true }
@@ -341,9 +352,14 @@ public struct CardDetailFeature: Sendable {
 
     /// The text a card carries itself, such as a plan Claude Code holds, when it can be commented on.
     static func commentableText(of document: ViewDocument) -> String? {
-        document.sections.lazy.flatMap(\.items).compactMap { item -> String? in
+        let parts = commentableParts(of: document)
+        return parts.isEmpty ? nil : parts.joined(separator: "\n\n")
+    }
+
+    static func commentableParts(of document: ViewDocument) -> [String] {
+        document.sections.flatMap(\.items).compactMap { item -> String? in
             if case .markdown(let markdown) = item, markdown.commentable { markdown.text } else { nil }
-        }.first
+        }
     }
 
     private func fetchContent(of document: ViewDocument, state: inout State) -> Effect<Action> {

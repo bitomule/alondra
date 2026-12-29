@@ -135,8 +135,9 @@ final class MacSpecMapScreenTests: XCTestCase {
         for spanish in [false, true] {
             let text = said(detail(try card(SpecMapMac(spanish: spanish)), CGSize(width: 1200, height: 1400), spanish: spanish))
             assertSays(text, spanish
-                ? ["Un cliente puede recuperar parte de un pedido", "Se rechaza", "Por qué", "Soporte devuelve esas partes a mano", "Point 1: refund part of an order", SpecMapMac.passage, "Specs y escenarios: 3 nuevos, 1 cambiado, 1 eliminado · Decisiones: 1 nueva", "Ver las specs"]
-                : ["A customer can get part of an order back", "It is refused", "Why", "Support refunds those parts by hand", "Point 1: refund part of an order", SpecMapMac.passage, "Specs and scenarios: 3 new, 1 changed, 1 removed · Decisions: 1 new", "See the specs"])
+                ? ["Ver las specs", "Un cliente puede recuperar parte de un pedido", "Se rechaza", "Por qué", "Soporte devuelve esas partes a mano", "Point 1: refund part of an order", SpecMapMac.passage, "Specs y escenarios: 3 nuevos, 1 cambiado, 1 eliminado · Decisiones: 1 nueva"]
+                : ["See the specs", "A customer can get part of an order back", "It is refused", "Why", "Support refunds those parts by hand", "Point 1: refund part of an order", SpecMapMac.passage, "Specs and scenarios: 3 new, 1 changed, 1 removed · Decisions: 1 new"])
+            XCTAssertEqual(text.filter { $0 == (spanish ? "Ver las specs" : "See the specs") }.count, 1, "\(text)")
             assertNeverSays(text, ["billing", "Refund in full", "Receipts"])
         }
     }

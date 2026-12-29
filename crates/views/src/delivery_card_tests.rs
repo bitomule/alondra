@@ -252,8 +252,7 @@ fn a_delivery_recorded_with_files_outside_the_components_shows_them_as_it_record
         _ => String::new(),
     }).collect::<Vec<_>>().join("\n");
     assert!(said.contains("200 archivos cambiados fuera de los componentes de las specs de la tarea: ninguna spec dice qué hacen."), "{said}");
-    assert!(said.contains("tools/file-000.py") && said.contains("tools/file-019.py") && !said.contains("tools/file-020.py"), "{said}");
-    assert!(said.contains("y 180 más"), "{said}");
+    assert!(said.contains("tools/file-000.py") && said.contains("tools/file-199.py"), "{said}");
     assert!(!said.contains("ignorados por las specs"), "{said}");
 }
 
@@ -815,5 +814,49 @@ fn the_three_cards_of_a_stack_the_captures_show_match_their_goldens() {
         for (pr, (filename, expected)) in ["pr-1", "pr-2", "pr-3"].into_iter().zip(files) {
             assert_golden(filename, &render(&state, &live, client, Lang::Es, &format!("card:{pr}"), "2026-09-30T10:00:00Z"), expected);
         }
+    }
+}
+
+fn section<'a>(view: &'a View, id: &str) -> &'a Section {
+    view.sections.iter().find(|section| section.id == id).unwrap_or_else(|| panic!("no section {id}: {view:?}"))
+}
+
+// spec: delivery-card/folded-parts [unit]
+#[test]
+fn the_specs_of_a_delivery_are_open_only_when_something_needs_a_look() {
+    let all: Vec<DeliveredScenario> = (0..26).map(|n| validated(&format!("s{n}"))).collect();
+    let some: Vec<DeliveredScenario> = (0..26).map(|n| if n < 3 { not_validated(&format!("s{n}")) } else { validated(&format!("s{n}")) }).collect();
+    let outside = vec!["a.rs".to_owned(), "b.rs".to_owned()];
+    for (scenarios, outside, folded, title) in [
+        (all.clone(), vec![], true, "Specs · 26 validated"),
+        (some, vec![], false, "Specs · 23 validated · 3 not validated"),
+        (all, outside, false, "Specs · 26 validated"),
+    ] {
+        let view = card(&delivered("Summary", scenarios, 0, outside), Client::Ios, Lang::En);
+        let specs = section(&view, "specs");
+        assert_eq!((specs.collapsed, specs.title.as_deref()), (folded, Some(title)));
+    }
+}
+
+// spec: delivery-card/folded-parts [unit]
+#[test]
+fn a_folded_specs_part_keeps_its_rows_in_every_client() {
+    let state = delivered("Summary", vec![validated("s0"), validated("s1")], 0, vec![]);
+    for client in [Client::Tui, Client::Ios, Client::Mac] {
+        let view = card(&state, client, Lang::En);
+        let specs = section(&view, "specs");
+        assert!(specs.collapsed, "{client:?}");
+        assert!(specs.items.iter().any(|item| matches!(item, Item::Facts(_))), "{client:?}: {specs:?}");
+    }
+}
+
+// spec: card-reading/whole-lists [unit]
+#[test]
+fn every_file_changed_outside_the_specs_is_listed() {
+    let outside: Vec<String> = (0..30).map(|n| format!("src/file-{n:02}.rs")).collect();
+    let state = delivered("Summary", vec![validated("s0")], 0, outside.clone());
+    for lang in [Lang::En, Lang::Es] {
+        let shown = serde_json::to_string(specs_items(&card(&state, Client::Mac, lang))).unwrap();
+        assert!(outside.iter().all(|path| shown.matches(path.as_str()).count() == 1), "{shown}");
     }
 }

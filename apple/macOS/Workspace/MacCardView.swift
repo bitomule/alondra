@@ -43,6 +43,9 @@ struct MacCardView: View {
                     Text(MarkdownBlock.line(why)).font(.body).fixedSize(horizontal: false, vertical: true)
                 }
             }
+            if let chosen = card.chosen {
+                Text(MarkdownBlock.line(chosen)).font(.callout.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+            }
             if !card.attachments.isEmpty { CardAttachmentGallery(attachments: card.attachments) }
             if !card.blocks.isEmpty || !card.blockedBy.isEmpty { MacBlockChips(card: card, open: onLink) }
             if let form = card.form {

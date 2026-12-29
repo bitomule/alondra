@@ -37,7 +37,13 @@ public struct TriageCardFeature: Sendable {
         }
 
         /// The buttons under the card, as the daemon sends them.
-        public var buttons: [WireAction] { card?.actions ?? [] }
+        /// A plan card keeps the way to its specs for the opened card.
+        public var buttons: [WireAction] {
+            guard let card, card.contentRow?.kind == "plan" else { return card?.actions ?? [] }
+            return card.actions.filter { action in
+                if case .view(let key) = action.link { !key.hasPrefix("task_specs:") } else { true }
+            }
+        }
 
         /// What "More…" holds, as the daemon sends it.
         public var menu: [WireAction] { card?.more ?? [] }

@@ -1,2 +1,2 @@
-depends = ["delivery-captures", "spec-engine"]
+depends = ["card-reading", "delivery-captures", "spec-engine"]
 exempt = ["fixtures/views/delivery-captures/"]

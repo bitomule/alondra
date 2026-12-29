@@ -296,7 +296,31 @@ pub(super) fn delivery_section(interaction: &Interaction, context: &RenderContex
     if task.validation.delivered(&interaction.id).is_some() && task.specs.approved.is_some() {
         items.push(Item::Actions(ActionBar { actions: vec![super::specs::see_specs(task, interaction, context)] }));
     }
-    (!items.is_empty()).then(|| common::section("specs", Some("Specs".into()), items))
+    if items.is_empty() {
+        return None;
+    }
+    let delivered = task.validation.delivered(&interaction.id);
+    let title = delivered.map_or_else(|| "Specs".to_owned(), |delivered| specs_title(delivered, lang));
+    let needs_look = task.specs.settings.is_some() || delivered.is_none_or(needs_look);
+    Some(Section { collapsed: !needs_look, ..common::section("specs", Some(title), items) })
+}
+
+fn specs_title(delivered: &DeliveredValidation, lang: super::Lang) -> String {
+    let scenarios = delivered.specs.iter().map(|spec| spec.scenarios.len()).sum::<usize>();
+    let valid = delivered.specs.iter().flat_map(|spec| &spec.scenarios).filter(|scenario| all_valid(scenario)).count();
+    match (scenarios, scenarios - valid) {
+        (0, _) => "Specs".to_owned(),
+        (_, 0) => tf!(lang, "Specs · {valid} validated", "Specs · {valid} validados"),
+        (_, open) => tf!(lang, "Specs · {valid} validated · {open} not validated", "Specs · {valid} validados · {open} sin validar"),
+    }
+}
+
+/// Whether something the delivery shows of its specs needs the reader.
+fn needs_look(delivered: &DeliveredValidation) -> bool {
+    !delivered.outside.is_empty()
+        || delivered.suites.iter().any(|suite| suite.state != "valid")
+        || delivered.specs.iter().flat_map(|spec| &spec.scenarios)
+            .any(|scenario| !matches!(state_of(scenario, false), ScenarioState::ByJudgment | ScenarioState::Validated))
 }
 
 fn delivered_items(delivered: &DeliveredValidation, card: &alondra_domain_model::InteractionId, lang: crate::Lang, task: &Task, context: &RenderContext<'_>) -> Vec<Item> {
@@ -341,11 +365,7 @@ fn delivered_items(delivered: &DeliveredValidation, card: &alondra_domain_model:
                 "{n} archivos cambiados fuera de los componentes de las specs de la tarea: ninguna spec dice qué hacen."),
         };
         items.push(notice(said, Tone::Warning));
-        const SHOWN: usize = 20;
-        let mut files = delivered.outside.iter().take(SHOWN).map(|path| format!("- `{path}`")).collect::<Vec<_>>();
-        if delivered.outside.len() > SHOWN {
-            files.push(tf!(lang, "- and {n} more", "- y {n} más", n = delivered.outside.len() - SHOWN));
-        }
+        let files = delivered.outside.iter().map(|path| format!("- `{path}`")).collect::<Vec<_>>();
         items.push(plain(files.join("\n")));
     }
     for section in &delivered.sections {

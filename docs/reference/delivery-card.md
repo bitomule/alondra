@@ -17,6 +17,13 @@ opinion, not a fact a test showed; "Sin validar" means something is missing or o
 tests and judgments open on a tap or a key. The card draws only what Alondra kept of the delivery,
 never reading a worktree.
 
+## What is folded
+<!-- section: delivery-card.folded-overview explains: delivery-card.folded-parts -->
+
+The specs are folded when every scenario is validated, and the points of the approved plan when
+none is pending; a folded part says its result in its title. Where the report is kept and the
+history are folded at the end.
+
 ## Ignored files
 <!-- section: delivery-card.ignored-files-overview explains: delivery-card.ignored-files -->
 

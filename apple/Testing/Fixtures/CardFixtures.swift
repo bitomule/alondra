@@ -157,20 +157,20 @@ extension Fixtures {
         ])
     }
 
-    /// A plan card as long as the daemon makes them: why it asks, the plan's context and its points.
-    static let longPlanContext = "The list of schedules repeats the same words on every row, so the next run is hard to find and a paused schedule looks like any other one."
-    static let longPlanPoints = [
-        "Show one row per schedule with its next run", "Group the paused schedules at the end",
-        "Say in words why a schedule did not run", "Open the last result from the row",
-        "Keep the order the person chose between launches",
+    /// A plan card as long as the daemon makes them: the two paragraphs its plan opens with, each
+    /// of 400 characters, and how many things its agent chose.
+    static let longPlanParagraphs = [
+        "The list of schedules repeats the same words on every row, so the next run is hard to find and a paused schedule looks like any other one. Each row will say when the schedule runs next, in the words the person uses, and nothing else that the header already says. Paused schedules move to the end of the list under their own title, where they no longer hide the ones that are about to run, and they keep their order there.",
+        "Today the person opens each schedule to learn why it did not run, which takes a tap and a wait for every one of them, and the answer is written for the program rather than for the reader. After this change the row itself says it in one sentence, such as that the Mac was asleep or that the earlier run had not finished, and the last result opens from the row. Nothing about when the schedules run changes at all.",
     ]
+    static let longPlanChoices = "4 things I chose without asking you"
 
     static func longPlanCard(id: String = "plan-1") throws -> ViewDocument {
         let document = try planCard(id: id)
         var items = try document.itemsJSON(of: "card")
         items[0]["title"] = "A compact list of schedules that says what runs next"
-        items[0]["why"] = "Two files change and nothing starts until you approve.\n\n\(longPlanContext)\n\n"
-            + (longPlanPoints + ["and 3 more"]).map { "- \($0)" }.joined(separator: "\n")
+        items[0]["why"] = longPlanParagraphs.joined(separator: "\n\n")
+        items[0]["chosen"] = longPlanChoices
         return try document.replacingSections([["id": "card", "collapsed": false, "items": items]])
     }
 
