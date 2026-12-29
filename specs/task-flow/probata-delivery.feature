@@ -95,7 +95,7 @@ Feature: A task of a Probata project is validated and delivered
 
     Examples:
       | change                                                                                          | code                     | names                              |
-      | "origin" also holds "unmet" for the test at the same fingerprint, recorded in another clone     | validation_pending       | billing/refund-what-is-left [unit] |
+      | the test then fails in another clone at the same fingerprint, which takes its pass out of "origin" | validation_pending       | billing/refund-what-is-left [unit] |
       | commit "c2" of the pull request deletes the mark of the test                                    | validation_pending       | billing/refund-what-is-left [unit] |
       | commit "c2" of the pull request changes "src/billing/refund.rs", which the test depends on      | validation_pending       | billing/refund-what-is-left [unit] |
       | commit "c2" of the pull request changes "Cargo.lock", which "ignore" names and no check reads   | changed_after_validation | Cargo.lock                         |

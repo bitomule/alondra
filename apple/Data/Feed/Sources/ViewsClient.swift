@@ -1,3 +1,4 @@
+// implements: app-resend
 import AlondraContract
 import ComposableArchitecture
 import Foundation
@@ -34,6 +35,8 @@ public struct ViewsClient: Sendable {
     public var retryNow: @Sendable () async -> Void = {}
     /// The cards answered on this device whose answer the Mac has not confirmed yet.
     public var undeliveredCards: @Sendable () -> AsyncStream<Set<String>> = { AsyncStream { $0.finish() } }
+    /// How an answer with text that no screen was following ended, when the Mac did not do it.
+    public var returnedAnswers: @Sendable () -> AsyncStream<ReturnedAnswer> = { AsyncStream { $0.finish() } }
     /// Answers set aside with a store this device could not read, until the person dismisses them.
     public var setAsideAnswers: @Sendable () -> SetAsideAnswers? = { nil }
     public var dismissSetAsideAnswers: @Sendable () -> Void = {}
@@ -61,6 +64,7 @@ public struct ViewsClient: Sendable {
             perform: { request in try await sender.deliver(request) },
             retryNow: { await sender.retryNow() },
             undeliveredCards: { sender.undelivered.stream() },
+            returnedAnswers: { sender.returned.stream() },
             setAsideAnswers: { sender.setAside.current },
             dismissSetAsideAnswers: { sender.setAside.dismiss() },
             fetchContent: { content in try await session.fetchContent(content) },
@@ -131,6 +135,7 @@ private enum ViewsClientKey: DependencyKey {
         perform: { _ in throw ViewsClientError.notInstalled },
         retryNow: {},
         undeliveredCards: { AsyncStream { $0.finish() } },
+        returnedAnswers: { AsyncStream { $0.finish() } },
         setAsideAnswers: { nil },
         dismissSetAsideAnswers: {},
         fetchContent: { _ in throw ViewsClientError.notInstalled },

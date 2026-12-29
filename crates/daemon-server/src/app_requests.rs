@@ -152,6 +152,69 @@ fn client(path: &str) -> &'static str {
     }
 }
 
+/// Where an app says why an answer it held could not be delivered.
+pub(crate) const DELIVERY_FAILURES: &str = "/delivery-failures";
+
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum ReportingApp {
+    Ios,
+    Mac,
+}
+
+/// How far the answer got before it failed.
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum DeliveryStage {
+    Prepare,
+    Send,
+}
+
+/// The kind of an error inside an app: its type or domain, never a sentence.
+#[derive(Debug, serde::Deserialize)]
+#[serde(try_from = "String")]
+struct FailureCause(String);
+
+impl TryFrom<String> for FailureCause {
+    type Error = &'static str;
+
+    fn try_from(cause: String) -> Result<Self, Self::Error> {
+        let named = (1..=80).contains(&cause.len())
+            && cause.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'));
+        if named { Ok(Self(cause)) } else { Err("a cause is the name of an error") }
+    }
+}
+
+/// Why an app could not deliver an answer. An unknown field refuses it, so nothing the person
+/// wrote reaches the log by mistake.
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DeliveryFailure {
+    client: ReportingApp,
+    stage: DeliveryStage,
+    cause: FailureCause,
+    code: i64,
+}
+
+impl DeliveryFailure {
+    fn line(&self) -> String {
+        let client = match self.client {
+            ReportingApp::Ios => "ios",
+            ReportingApp::Mac => "mac",
+        };
+        let stage = match self.stage {
+            DeliveryStage::Prepare => "prepare",
+            DeliveryStage::Send => "send",
+        };
+        format!("app delivery failed: client={client} stage={stage} cause={} code={}", self.cause.0, self.code)
+    }
+}
+
+pub(crate) fn record_delivery_failure(report: serde_json::Value) -> serde_json::Result<()> {
+    log!("{}", serde_json::from_value::<DeliveryFailure>(report)?.line());
+    Ok(())
+}
+
 /// The request line the daemon's log keeps.
 pub(crate) struct Finished<'a> {
     pub(crate) arrival: Arrival,
@@ -192,7 +255,7 @@ impl Finished<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Arrival, Asked, Finished, Route, answered, asked, observing, what};
+    use super::{Arrival, Asked, DeliveryFailure, Finished, Route, answered, asked, observing, what};
     use serde_json::json;
 
     #[tokio::test]
@@ -229,6 +292,30 @@ mod tests {
                 finished.line(),
                 format!("app request: what=view:home method=GET client={logged} route=iroh_direct status=200 total_ms=12 wait_ms=0 request_bytes=735 response_bytes=26251")
             );
+        }
+    }
+
+    // spec: app-resend/delivery/the-mac-s-log-says-why-an-app-could-not-deliver-an-answer
+    #[test]
+    fn a_failed_delivery_leaves_one_line_with_its_kind_and_code_and_nothing_else() {
+        for (client, stage) in [("ios", "prepare"), ("mac", "send")] {
+            let report = json!({"client": client, "stage": stage, "cause": "AlondraFeed.ViewActionIntentError", "code": 2});
+            let line = serde_json::from_value::<DeliveryFailure>(report).unwrap().line();
+            assert_eq!(line, format!("app delivery failed: client={client} stage={stage} cause=AlondraFeed.ViewActionIntentError code=2"));
+        }
+    }
+
+    // spec: app-resend/delivery/the-mac-s-log-says-why-an-app-could-not-deliver-an-answer
+    #[test]
+    fn a_report_with_the_person_s_words_or_ids_never_reaches_the_log() {
+        let good = json!({"client": "ios", "stage": "send", "cause": "NSURLErrorDomain", "code": -1005});
+        assert!(serde_json::from_value::<DeliveryFailure>(good.clone()).is_ok());
+        let long = "x".repeat(81);
+        for (field, value) in [("cause", "Try the second build"), ("cause", "a\nb"), ("cause", ""), ("cause", long.as_str()),
+            ("client", "device-1"), ("stage", "elsewhere"), ("text", "Try"), ("card", "i-1"), ("device", "phone")] {
+            let mut report = good.clone();
+            report[field] = json!(value);
+            assert!(serde_json::from_value::<DeliveryFailure>(report).is_err(), "{field}={value}");
         }
     }
 

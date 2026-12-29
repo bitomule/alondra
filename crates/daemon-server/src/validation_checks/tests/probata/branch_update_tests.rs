@@ -9,7 +9,7 @@ fn the_updated_head_is_delivered_once_the_judgment_asked_for_is_recorded() {
 // spec: branch-update/presented-pr/recorded-judgment-with-more-listed-refused
 #[test]
 fn the_updated_head_is_refused_naming_only_what_is_left_after_the_judgment_asked_for() {
-    let refused = presented_at_the_updated_head(of(vec![left(ProbataState::Unmet), review(ProbataState::Valid)]));
+    let refused = presented_at_the_updated_head(of(vec![left(ProbataState::Pending), review(ProbataState::Valid)]));
 
     assert!(!refused.as_ref().unwrap_err().message.contains(REVIEW), "{refused:?}");
     assert_refused(refused, "validation_pending", &[LEFT]);

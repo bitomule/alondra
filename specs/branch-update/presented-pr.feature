@@ -62,7 +62,7 @@ Feature: A presented pull request is delivered without being brought up to date
   Scenario: Presenting after the asked judgment is refused while anything else is left
     Given the merge queue brought pull request 7 up to date with "main" at head "Q" and sent it back to the node to judge "billing/refund-in-part [agent]" again
     And the node recorded only that judgment as "met", shared with "origin"
-    And another clone recorded "unmet" for "billing/refund-in-part [unit]" at its fingerprint on "Q"
+    And the test of "billing/refund-in-part [unit]" then failed in another clone at its fingerprint on "Q", which took its pass out of "origin"
     When the node presents pull request 7 at "Q" as its final result
     Then the presentation is refused with "validation_pending" naming exactly "billing/refund-in-part [unit]"
 

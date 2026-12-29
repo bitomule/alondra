@@ -2,8 +2,9 @@
 @decision:task-specs-screen/spec-cards-open-on-their-summary @bazel
 Feature: A card with tabs opens on its first tab
   The terminal opens a card the daemon sends with tabs on the first one, and Tab moves between them.
-  A card without tabs, as every card about specs is, opens in the reader. The card's buttons and the
-  changes the user asks for belong to the card, not to a tab, so they work the same from every tab.
+  A card without tabs opens in the reader. Alondra sends every card about specs that way; one that
+  comes with tabs opens on the first. The card's buttons and the changes the user asks for belong to
+  the card, not to a tab, so they work the same from every tab.
 
   @id:enter-opens-first-tab
   Scenario: Enter opens a card with tabs on its first tab

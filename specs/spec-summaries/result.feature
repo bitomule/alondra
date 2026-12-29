@@ -5,8 +5,9 @@ Feature: A final result opens with its summary
   one line of what changes, why, and between one and six blocks that show it, within the same
   limits. The card of the result opens with it and its detail follows. Without it the result goes
   back to the agent, which is told what is missing, and the user sees no card. Alondra checks the
-  shape and the limits of the summary and never reads its words. A progress notice, and a final
-  result that found nothing to review and closes without a card, need none.
+  shape and the limits of the summary and never reads its words. A progress notice, a final result
+  that found nothing to review and closes without a card, and a result of an agent whose tools are
+  older than Alondra need none.
 
   @id:required
   Scenario Outline: A final result without a summary goes back to its agent

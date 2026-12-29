@@ -1,3 +1,4 @@
+// implements: app-resend
 import AlondraDesign
 import AlondraFeed
 import SwiftUI
@@ -75,7 +76,7 @@ public struct SetAsideAnswersBanner: View {
 }
 
 /// Glass on iOS, over the queue's dawn background; a tinted plate on the Mac, like its other notices.
-private struct BannerBackground: ViewModifier {
+struct BannerBackground: ViewModifier {
     func body(content: Content) -> some View {
         #if os(macOS)
         content.background(Palette.rose.opacity(0.10), in: .rect(cornerRadius: 12))

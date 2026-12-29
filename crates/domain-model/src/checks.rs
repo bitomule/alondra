@@ -1005,6 +1005,24 @@ impl DomainState {
             .map(|i| i.id.clone())
             .collect()
     }
+    /// The open card that took the place of a withdrawn one: the one that named it in `replaces`, or
+    /// the next one in the same slot, followed until one that still waits.
+    pub fn open_replacement(&self, withdrawn: &InteractionId) -> Option<&Interaction> {
+        let mut old = self.interactions.get(withdrawn)?;
+        while old.withdrawn {
+            let slot = CardSlot::of(&old.card, &old.payload);
+            let later = || self.interactions.values().filter(|i| i.order > old.order && i.scope == old.scope);
+            let next = later().find(|i| i.card.replaces.as_ref() == Some(&old.id)).or_else(|| {
+                let slot = slot.as_ref()?;
+                later().filter(|i| CardSlot::of(&i.card, &i.payload).as_ref() == Some(slot)).min_by_key(|i| i.order)
+            })?;
+            if self.open(next) {
+                return Some(next);
+            }
+            old = next;
+        }
+        None
+    }
     /// The open cards a reader may replace: the node's on its Task, whichever of the Task's sessions
     /// wrote them, or the orchestrator's own, oldest first.
     pub fn open_cards(&self, reader: &Actor, task: Option<&TaskId>) -> Vec<&Interaction> {

@@ -245,11 +245,13 @@ final class ActionPreparationTests: XCTestCase {
         XCTAssertEqual(store.state.text, "Keep the written reply")
         await store.finish()
     }
-    func testFailedPreparationKeepsTheWrittenReplyWithoutClaimingItMayHaveArrived() async throws {
-        for error in [ViewActionIntentError.capacityExceeded, .unreadableStore] {
+    // spec: app-resend/delivery/an-answer-this-device-cannot-keep-says-why-and-leaves-the-text-on-the-card
+    func testAnAnswerThisDeviceCannotKeepSaysWhyAndKeepsTheWrittenReply() async throws {
+        let saving = "Alondra couldn’t save your answer on this device. Nothing was sent; your text is still here."
+        let waiting = "Too many answers are still waiting for your Mac. Nothing was sent; your text is still here."
+        for (error, message) in [(ViewActionIntentError.capacityExceeded, waiting), (.unreadableStore, saving), (.invalidRecord, saving)] {
             let initial = try state()
             let draft = request(draftID)
-            let message = String(localized: "Alondra couldn’t prepare this request.")
             let store = TestStore(initialState: initial) { ActionFeature() } withDependencies: {
                 $0.uuid = .constant(UUID(uuidString: draftID)!)
                 $0.viewsClient.prepare = { _ in throw error }

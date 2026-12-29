@@ -134,7 +134,7 @@ fn the_delivery_keeps_each_rule_with_its_steps_its_test_and_what_was_judged() {
 // spec: probata-delivery/probata-delivery/blocked-deliveries
 #[test]
 fn a_validators_delivery_is_refused_with_its_reason() {
-    let elsewhere = of(vec![left(ProbataState::Unmet), review(ProbataState::Valid)]);
+    let elsewhere = of(vec![left(ProbataState::Pending), review(ProbataState::Valid)]);
     let (repo, c1) = at_c1(elsewhere);
     assert_refused(deliver(&repo, round_at(&c1, &all_valid(), &[]), &c1), "validation_pending", &[LEFT]);
 

@@ -43,8 +43,8 @@ host refuses. Below, "the list" is what the first column gives and "the run" the
 
 - The list runs nothing. After changing a component with specs, its tests or its feature files, the
   run records the suites not validated, and a session that did not write the change judges what is
-  still listed (that each test
-  checks its scenario, that a reference section is still true) and records each verdict.
+  still listed (the rules an agent judges, and whether the scenarios of a feature cover its promise)
+  and records each verdict.
 - An implementer passes the suites before asking for validation: the run without a
   component, once, on the commit it hands over (never a list of components by
   hand; a suite already validated is skipped); `ready_for_validation` is refused with

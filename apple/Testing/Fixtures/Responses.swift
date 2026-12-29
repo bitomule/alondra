@@ -1,3 +1,4 @@
+// implements: app-resend
 import AlondraContract
 import AlondraFeed
 import ComposableArchitecture
@@ -14,8 +15,8 @@ enum Responses {
     }
 
     /// The Mac no longer has what was answered: the card was answered elsewhere, withdrawn or closed.
-    static func noLongerAvailable(_ message: String = "This is no longer available.") throws -> ActionResponse {
-        try response(#"{"protocol":1,"outcome":"no_longer_available","message":"\#(message)"}"#)
+    static func noLongerAvailable(_ message: String = "This is no longer available.", replacedBy: String? = nil) throws -> ActionResponse {
+        try response(#"{"protocol":1,"outcome":"no_longer_available","message":"\#(message)"\#(replacedBy.map { #","replaced_by":"\#($0)""# } ?? "")}"#)
     }
 
     /// A refusal as the server words it now: the typed `result` carries the sentence the card shows.

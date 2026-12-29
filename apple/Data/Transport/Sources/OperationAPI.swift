@@ -66,7 +66,7 @@ public struct APIRequest: Sendable, Equatable {
 
     var isActionJournalControl: Bool {
         method == "GET" && path.hasPrefix("/operation-journal?") && body == nil
-            || method == "POST" && path == "/operation-journal/ack" && body != nil
+            || method == "POST" && ["/operation-journal/ack", "/delivery-failures"].contains(path) && body != nil
     }
 
     init<Response>(endpoint: Endpoint<Response>, operationID: String) throws {
@@ -98,7 +98,7 @@ public struct APIRequest: Sendable, Equatable {
     /// The daemon routes available to the Views client.
     public static func validClientContractRoute(method: HTTPMethod, path: [String]) -> Bool {
         if method == .get, path == ["operation-journal"] { return true }
-        if method == .post, path == ["operation-journal", "ack"] { return true }
+        if method == .post, path == ["operation-journal", "ack"] || path == ["delivery-failures"] { return true }
         if method == .post, path.count == 2, path[0] == "uploads",
            ["start", "chunk", "finish", "cancel"].contains(path[1]) { return true }
         if method == .get, path.count == 2, path[0] == "operation-results" {
@@ -216,6 +216,7 @@ public struct APIRequest: Sendable, Equatable {
             return method == .get && path == ["operation-journal"] && query.count == 1
                 && query[0].0 == "data_epoch" && RelayHTTPChallenge.validText(query[0].1)
         }
+        if path == ["delivery-failures"] { return query.isEmpty }
         if path.first == "operation-results" {
             guard method == .get, path.count == 2, validOperationID(path[1]),
                   (2...3).contains(query.count), Set(query.map(\.0)).count == query.count,

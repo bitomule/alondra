@@ -21,7 +21,7 @@ Feature: Going back to Alondra's engine after a migration
 
   @id:later-rule-old-form
   Scenario: A rule written after the migration goes back to the old form
-    Given the rule "late" tagged "@unit" was added to "specs/billing/refunds.feature" after the migration, with a test marked "// spec: billing/refunds/late"
+    Given the rule "late" tagged "@bazel" was added to "specs/billing/refunds.feature" after the migration, with a test marked "// spec: billing/refunds/late"
     When the migration is undone
     Then "specs/billing/refunds.feature" is its text before the migration followed by the scenario "late" tagged only "@id:late"
     And the test is marked "// spec: billing.refunds/late"
