@@ -821,7 +821,8 @@ fn section<'a>(view: &'a View, id: &str) -> &'a Section {
     view.sections.iter().find(|section| section.id == id).unwrap_or_else(|| panic!("no section {id}: {view:?}"))
 }
 
-// spec: delivery-card/folded-parts [unit]
+// spec: delivery-card/folded-parts/the-specs-are-open-only-when-something-in-them-needs-a-look [unit]
+// spec: delivery-card/folded-parts/the-specs-are-open-only-when-something-in-them-needs-a-look [unit]
 #[test]
 fn the_specs_of_a_delivery_are_open_only_when_something_needs_a_look() {
     let all: Vec<DeliveredScenario> = (0..26).map(|n| validated(&format!("s{n}"))).collect();
@@ -838,7 +839,7 @@ fn the_specs_of_a_delivery_are_open_only_when_something_needs_a_look() {
     }
 }
 
-// spec: delivery-card/folded-parts [unit]
+// spec: delivery-card/folded-parts/a-folded-part-opens-in-every-client [unit]
 #[test]
 fn a_folded_specs_part_keeps_its_rows_in_every_client() {
     let state = delivered("Summary", vec![validated("s0"), validated("s1")], 0, vec![]);
@@ -850,7 +851,7 @@ fn a_folded_specs_part_keeps_its_rows_in_every_client() {
     }
 }
 
-// spec: card-reading/whole-lists [unit]
+// spec: card-reading/whole-lists/the-opened-card-lists-every-name [unit]
 #[test]
 fn every_file_changed_outside_the_specs_is_listed() {
     let outside: Vec<String> = (0..30).map(|n| format!("src/file-{n:02}.rs")).collect();

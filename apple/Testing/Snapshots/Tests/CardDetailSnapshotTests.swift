@@ -466,6 +466,17 @@ final class CardDetailSnapshotTests: XCTestCase {
         }
     }
 
+    // spec: card-reading/plan-detail/the-hint-on-how-to-ask-for-a-change-stays-with-the-buttons [unit]
+    func testTheHintOnHowToAskForAChangeIsSaidOnceWithTheButtons() async throws {
+        let reader = try ScreenReader()
+        defer { reader.stop() }
+        let store = try SpecMapScreens.card(SpecMapMac())
+        let said = try await reader.read { ScreenFrame(height: 4000) { CardDetailView(store: store) } }
+        let hint = "Tap a block to request a change"
+        XCTAssertEqual(said.filter { $0.contains(hint) }.count, 1, "\(said)")
+        assertSays(said, ["Specs and scenarios", hint, "Approve"])
+    }
+
     func test_heldPlan() throws {
         assertDetail(try heldPlan(annotating: 0))
     }

@@ -290,7 +290,7 @@ fn the_pace_card_names_a_five_hour_limit_and_a_sign_out_and_invents_no_time() {
     assert_eq!(card.why(Lang::Es, 240), "Principal: en su límite de 5 h · Principal: sin sesión");
 }
 
-// spec: card-reading/whole-lists [unit]
+// spec: card-reading/whole-lists/the-opened-card-lists-every-name [unit]
 #[test]
 fn a_pace_card_too_long_for_its_face_counts_the_accounts_and_lists_them_all_inside() {
     let lines = vec![line(AccountStand::CanWork, Some(30.0), None, Some((16.0, 15.0))); 8];

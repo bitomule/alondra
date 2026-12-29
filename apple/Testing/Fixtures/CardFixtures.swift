@@ -185,6 +185,18 @@ extension Fixtures {
         ])
     }
 
+    /// A held plan as the daemon parts it: its opening, choices, work and a folded detail.
+    static func partedPlanCard(id: String = "plan-1", parts: [String]) throws -> ViewDocument {
+        let document = try planCard(id: id)
+        let names = ["content", "plan_choices", "plan_work", "plan_detail_1"]
+        let sections: [[String: Any]] = zip(names, parts).map { name, text in
+            ["id": name, "title": name, "collapsed": name == "plan_detail_1", "items": [[
+                "type": "markdown", "text": text, "truncated": false, "commentable": true,
+            ]]]
+        }
+        return try document.replacingSections([["id": "card", "collapsed": false, "items": try document.itemsJSON(of: "card")]] + sections)
+    }
+
     /// A document revision as `document:{id}` serves it: the text arrives by digest.
     static func documentRevision(digest: String = "digest-1") throws -> ViewDocument {
         try document("card-delivery") { object in

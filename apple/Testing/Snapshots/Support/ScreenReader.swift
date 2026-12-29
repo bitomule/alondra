@@ -26,10 +26,10 @@ final class ScreenReader {
 
     /// What it says of every element of the view, top to bottom, once it stops changing. The screen is
     /// as tall as `height`, so nothing is left out for being below the fold.
-    func read<Content: View>(height: CGFloat = 4000, language: SnapshotLanguage = .english, @ViewBuilder _ content: () -> Content) async throws -> [String] {
+    func read<Content: View>(width: CGFloat = 393, height: CGFloat = 4000, language: SnapshotLanguage = .english, @ViewBuilder _ content: () -> Content) async throws -> [String] {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        window.frame = CGRect(x: 0, y: 0, width: 393, height: height)
+        window.frame = CGRect(x: 0, y: 0, width: width, height: height)
         window.rootViewController = UIHostingController(rootView: content().environment(\.locale, language.locale).transaction { $0.disablesAnimations = true })
         window.makeKeyAndVisible()
         defer { window.isHidden = true }

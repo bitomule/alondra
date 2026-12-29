@@ -200,7 +200,7 @@ mod tests {
             "Disk nearly full (0 B free). Alondra starts no new node until there is space. Still stopped after 30 min: 5 nodes. They carry on by themselves once it recovers.".into()));
     }
 
-    // spec: card-reading/whole-lists [unit]
+    // spec: card-reading/whole-lists/the-opened-card-lists-every-name [unit]
     #[test]
     fn the_opened_card_names_every_stopped_node() {
         let names = ["n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8"];

@@ -250,6 +250,30 @@ final class CardDetailFeatureTests: XCTestCase {
         XCTAssertEqual(comments.map(\.quote), [first.plainText, last.plainText])
     }
 
+    // spec: card-reading/plan-detail/a-change-is-asked-for-on-any-part-of-the-plan [unit]
+    @MainActor
+    func testACommentOnAnyPartOfAPlanIsSentWithTheWordsItWasWrittenOn() async throws {
+        let feed = FeedStub()
+        let parts = ["Long code is shown shortened.", "- Long means over 100 lines", "- [ ] Shorten long code", "With one walk of the text."]
+        let plan = try Fixtures.partedPlanCard(parts: parts)
+        let store = store(plan, feed: feed, content: { _ in XCTFail("a held plan is not fetched"); return "" })
+        await store.send(.screen(.loaded(plan)))
+        let written = ["Long means over 100 lines", "Shorten long code", "With one walk of the text."]
+        for words in written {
+            let block = try XCTUnwrap(store.state.blocks.first { $0.isCommentable && $0.plainText.contains(words) }, words)
+            await store.send(.blockTapped(anchor: block.anchor, quote: block.plainText))
+            await store.send(.composingChanged("On \(words)"))
+            await store.send(.commentSaved)
+        }
+
+        await store.send(.actionTapped(try XCTUnwrap(store.state.subject?.replyAction)))
+        await store.skipReceivedActions()
+
+        let comments = try XCTUnwrap(feed.requests.first?.input.comments)
+        XCTAssertEqual(comments.map(\.text), written.map { "On \($0)" })
+        for (comment, words) in zip(comments, written) { XCTAssert(comment.quote?.contains(words) == true, "\(comment)") }
+    }
+
     // MARK: Sending
 
     @MainActor

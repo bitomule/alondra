@@ -428,9 +428,15 @@ mod from_the_map {
     }
 
     // spec: task-specs-screen/from-cards/delivery-card [unit]
-    // spec: delivery-card/folded-parts [unit]
+    // spec: delivery-card/folded-parts/a-folded-part-opens-in-every-client [unit]
     #[test]
     fn a_final_delivery_keeps_its_rows_and_leads_to_the_specs() {
+        for client in [Client::Tui, Client::Ios, Client::Mac] {
+            let view = render(&delivery(), &LiveSnapshot::default(), client, Lang::En, "card:i-3", "");
+            let specs = section_of(&view);
+            assert!(matches!(specs.items.last(), Some(Item::Actions(_))), "{client:?}: {specs:?}");
+            says_the_way(&view, "See the specs", "task_specs:t-1:card:i-3");
+        }
         let view = card_view(&delivery(), Lang::En, "card:i-3");
         no_map_nor_tab(&view);
         let items = &section_of(&view).items;

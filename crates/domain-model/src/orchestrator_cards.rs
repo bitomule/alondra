@@ -246,7 +246,7 @@ mod tests {
             assert!(why.chars().count() <= CardSpec::WHY_MAX, "{} {why}", why.chars().count());
         }
         assert!(problem.text(Lang::Es).1.contains("5 planes"));
-        // spec: card-reading/whole-lists [unit]
+        // spec: card-reading/whole-lists/the-opened-card-lists-every-name [unit]
         assert_eq!(problem.detail(Lang::Es).expect("the face counts them").matches(long).count(), 5);
     }
     use crate::CardSpec;

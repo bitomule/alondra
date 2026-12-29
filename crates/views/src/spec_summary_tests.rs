@@ -85,6 +85,20 @@ fn a_plan_card_shows_the_whole_summary_of_its_specs_and_no_path() {
     assert_eq!(detail.matches("Alondra reads GitHub more often").count(), 1, "{detail}");
 }
 
+// spec: card-reading/plan-detail/with-specs-their-summary-opens-the-card [unit]
+#[test]
+fn with_specs_their_summary_opens_the_card_and_the_plan_follows() {
+    let mut state = amended_plan(0);
+    state.tasks.get_mut(&"t-1".into()).unwrap().specs.draft.as_mut().unwrap().summary = Some(summary());
+    let plan = "Today it opens blank.\n\n- [ ] Shorten long code\n\n## How\n\nWith one walk.\n";
+    state.interactions.get_mut(&"i-1".into()).unwrap().card.content.as_mut().unwrap().body = plan.into();
+    let view = render(&state, &LiveSnapshot::default(), Client::Mac, Lang::En, "card:i-1", "");
+    let ids: Vec<&str> = view.sections.iter().map(|section| section.id.as_str()).filter(|id| ["summary", "content", "plan_work", "plan_detail_1", "specs"].contains(id)).collect();
+    assert_eq!(ids, ["summary", "content", "plan_work", "plan_detail_1", "specs"], "{view:?}");
+    let shown = serde_json::to_string(&view).unwrap();
+    assert_eq!(shown.matches(r#""key":"task_specs:t-1""#).count(), 1, "{shown}");
+}
+
 fn faster_search() -> SpecSummary {
     serde_json::from_value(serde_json::json!({
         "headline": "A search answers in half the time", "why": "It read every file twice", "technical": "The index is kept", "language": "en",
@@ -164,7 +178,7 @@ fn a_result_stored_before_summaries_reads_as_it_did() {
     assert!(serde_json::to_string(&view).unwrap().contains("\"accept:"), "{view:?}");
 }
 
-// spec: spec-summaries/agents-words [unit]
+// spec: spec-summaries/agents-words/the-summary-of-a-plan-is-not-marked [unit]
 #[test]
 fn the_summary_of_a_plan_is_not_marked_and_its_count_follows_the_plan() {
     let mut state = amended_plan(0);

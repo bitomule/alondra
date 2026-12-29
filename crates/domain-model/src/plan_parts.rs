@@ -152,6 +152,8 @@ mod tests {
     }
 
     // spec: card-reading/plan-detail [unit]
+    
+    // spec: card-reading/plan-detail/a-plan-in-phases-folds-only-what-follows-its-last-point [unit]
     #[test]
     fn a_plan_in_phases_folds_only_what_follows_its_last_point() {
         let parts = plan_parts("## Phase 1\n\n- [ ] a\n- [ ] b\n\n## Phase 2\n\nThen.\n\n- [ ] c\n- [ ] d\n\n## Limits\n\n- x");
@@ -161,6 +163,8 @@ mod tests {
     }
 
     // spec: card-reading/plan-detail [unit]
+    
+    // spec: card-reading/plan-detail/a-callout-with-no-list-or-a-second-one-stays-in-the-text-of-the-plan [unit]
     #[test]
     fn a_callout_without_a_list_or_a_second_one_stays_in_the_text() {
         let only_words = plan_parts("> [!IMPORTANT]\n> Careful.\n\n- [ ] a");

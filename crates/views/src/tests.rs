@@ -2999,7 +2999,7 @@ fn a_final_delivery_shows_each_point_of_the_approved_plan_with_its_evidence() {
     assert!(without.sections.iter().all(|section| section.id != "plan"), "a delivery without an approved plan shows no plan");
 }
 
-// spec: delivery-card/folded-parts [unit]
+// spec: delivery-card/folded-parts/the-approved-plan-is-open-only-when-a-point-is-pending [unit]
 #[test]
 fn the_approved_plan_of_a_delivery_is_open_only_while_a_point_is_pending() {
     let mut state = checklist_delivery_fixture();
@@ -3011,7 +3011,7 @@ fn the_approved_plan_of_a_delivery_is_open_only_while_a_point_is_pending() {
     }
 }
 
-// spec: delivery-card/folded-parts [unit]
+// spec: delivery-card/folded-parts/where-the-report-is-kept-and-the-history-are-folded-at-the-end [unit]
 #[test]
 fn where_the_report_is_kept_is_folded_after_the_report() {
     let view = render(&proposed_plan_fixture(), &LiveSnapshot::default(), Client::Mac, Lang::En, "card:result-1", "");
@@ -8704,7 +8704,7 @@ fn mcp_card(client: Client, lang: Lang) -> (DomainState, Card) {
     (state, card)
 }
 
-// spec: card-reading/whole-lists [unit]
+// spec: card-reading/whole-lists/the-opened-card-lists-every-name [unit]
 #[test]
 fn every_task_that_waits_for_a_server_is_named_in_the_opened_card() {
     let state = crate::domain_fixtures::many_waiting_for_linear(8);
@@ -11543,7 +11543,7 @@ fn a_plan_card_with_specs_says_the_headline_and_why_of_their_summary() {
     assert!(approves(card), "{:?}", card.actions);
 }
 
-// spec: card-reading/plan-face [unit]
+// spec: card-reading/plan-face/the-longest-summary-is-whole-on-the-face [unit]
 #[test]
 fn the_longest_summary_is_whole_on_the_face() {
     let (what, why) = ("a".repeat(400), "b".repeat(400));
@@ -11551,7 +11551,8 @@ fn the_longest_summary_is_whole_on_the_face() {
     assert_eq!(card.why, Some(format!("{what}\n\n{why}")));
 }
 
-// spec: card-reading/plan-face [unit]
+// spec: card-reading/plan-face/the-face-counts-what-the-agent-chose-without-asking [unit]
+// spec: card-reading/plan-face/a-plan-that-names-no-choice-has-no-such-line [unit]
 #[test]
 fn a_plan_card_counts_what_its_agent_chose_without_asking() {
     for (count, lang, line) in [
@@ -11567,7 +11568,7 @@ fn a_plan_card_counts_what_its_agent_chose_without_asking() {
     assert_eq!(face(HELD_PLAN, Lang::En).chosen, None);
 }
 
-// spec: card-reading/plan-face [unit]
+// spec: card-reading/plan-face/a-plan-with-no-opening-paragraph-says-all-its-points-on-its-face [unit]
 #[test]
 fn a_plan_with_no_opening_paragraph_says_all_its_points() {
     for marker in ["- [ ] ", "1. "] {
@@ -11581,7 +11582,7 @@ fn a_plan_with_no_opening_paragraph_says_all_its_points() {
 
 const LONG_PLAN: &str = "Long code is shown shortened.\n\nToday it opens blank.\n\n| Before | After |\n|---|---|\n| Blank | Shown |\n\n> [!IMPORTANT]\n> - Long means over 100 lines\n> - The card shows 30 lines\n\n## What will be done\n\n- [ ] Shorten long code\n- [ ] Measure it\n\n## How\n\nWith one walk of the text.\n\n## Limits\n\n- Nothing else changes\n";
 
-// spec: card-reading/plan-detail [unit]
+// spec: card-reading/plan-detail/nothing-is-said-twice [unit]
 #[test]
 fn the_choices_box_says_its_title_once() {
     let plan = LONG_PLAN.replace("> - Long means", "> **Lo que elegí sin preguntarte:**\n> - Long means");
@@ -11593,7 +11594,9 @@ fn the_choices_box_says_its_title_once() {
     assert!(shown.contains("Long means over 100 lines"), "{shown}");
 }
 
-// spec: card-reading/plan-detail [unit]
+// spec: card-reading/plan-detail/the-parts-come-in-one-order [unit]
+// spec: card-reading/plan-detail/nothing-is-said-twice [unit]
+// spec: card-reading/plan-detail/the-details-are-folded-under-their-own-headings [unit]
 #[test]
 fn the_opened_plan_card_tells_one_story_in_order_and_once_in_every_client() {
     let (state, _) = held_plan(LONG_PLAN);
@@ -11614,7 +11617,7 @@ fn the_opened_plan_card_tells_one_story_in_order_and_once_in_every_client() {
     }
 }
 
-// spec: card-reading/plan-detail [unit]
+// spec: card-reading/plan-detail/what-the-agent-chose-has-its-own-title-in-the-reader-s-language [unit]
 #[test]
 fn what_the_agent_chose_has_its_title_in_the_readers_language() {
     let (state, _) = held_plan(LONG_PLAN);
@@ -11622,10 +11625,46 @@ fn what_the_agent_chose_has_its_title_in_the_readers_language() {
         let view = render(&state, &LiveSnapshot::default(), Client::Mac, lang, "card:i-1", "");
         let choices = view.sections.iter().find(|section| section.id == "plan_choices").expect("the choices");
         assert_eq!(choices.title.as_deref(), Some(title));
+        assert!(!serde_json::to_string(&view).unwrap().contains("[!IMPORTANT]"), "{view:?}");
     }
 }
 
-// spec: card-reading/plan-detail [unit]
+// spec: card-reading/plan-detail/a-change-is-asked-for-on-any-part-of-the-plan [unit]
+#[test]
+fn every_part_of_an_opened_plan_takes_comments_in_every_client() {
+    let (state, _) = held_plan(LONG_PLAN);
+    for client in [Client::Tui, Client::Ios, Client::Mac] {
+        let view = render(&state, &LiveSnapshot::default(), client, Lang::En, "card:i-1", "");
+        let reply = card_of(&view).reply.as_ref().expect("asks for changes");
+        assert!(reply.comments.is_some(), "{client:?}: {reply:?}");
+        for id in ["content", "plan_choices", "plan_work", "plan_detail_1"] {
+            let section = view.sections.iter().find(|section| section.id == id).expect(id);
+            assert!(section.items.iter().all(|item| matches!(item, Item::Markdown(markdown) if markdown.commentable)), "{client:?} {id}");
+        }
+    }
+}
+
+// spec: card-reading/plan-detail/every-point-is-whole [unit]
+#[test]
+fn every_point_of_an_opened_plan_is_whole() {
+    let points: Vec<String> = (1..=8).map(|n| format!("{n}{}", "p".repeat(199))).collect();
+    let body: String = points.iter().map(|point| format!("- [ ] {point}\n")).collect();
+    let (state, _) = held_plan(&format!("{OPENING}\n\n{body}"));
+    let view = render(&state, &LiveSnapshot::default(), Client::Mac, Lang::En, "card:i-1", "");
+    let work = serde_json::to_string(view.sections.iter().find(|section| section.id == "plan_work").expect("the work")).unwrap();
+    assert!(points.iter().all(|point| work.contains(point.as_str())), "{work}");
+}
+
+// spec: card-reading/plan-detail/a-plan-that-names-no-choice-has-no-part-for-them [unit]
+#[test]
+fn a_plan_that_names_no_choice_has_no_part_for_them() {
+    let (state, _) = held_plan(&format!("{OPENING}\n\n| Before | After |\n|---|---|\n| Blank | Shown |\n\n## What will be done\n\n- [ ] Shorten long code\n"));
+    let view = render(&state, &LiveSnapshot::default(), Client::Mac, Lang::En, "card:i-1", "");
+    let ids: Vec<&str> = view.sections.iter().map(|section| section.id.as_str()).filter(|id| ["content", "plan_choices", "plan_work"].contains(id)).collect();
+    assert_eq!(ids, ["content", "plan_work"]);
+}
+
+// spec: card-reading/plan-detail/a-plan-stored-before-reads-whole [unit]
 #[test]
 fn a_plan_stored_before_reads_whole_and_can_be_approved() {
     let (state, _) = held_plan("- [ ] Shorten long code\n\n## Limits\n\nNothing else changes.\n");

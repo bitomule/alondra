@@ -402,6 +402,37 @@ final class TriageSnapshotTests: XCTestCase {
         }
     }
 
+    // spec: card-reading/plan-face/the-iphone-never-cuts-a-sentence-of-the-summary [unit]
+    func test_aPlanNeverCutsASentenceAtAnyTextSize() async throws {
+        let reader = try ScreenReader()
+        defer { reader.stop() }
+        let store = try single(try Fixtures.longPlanCard())
+        for size in [DynamicTypeSize.large, .xxxLarge, .accessibility5] {
+            let said = try await reader.read(width: 375, height: 667) {
+                Harness(store: store, height: 667).environment(\.dynamicTypeSize, size)
+            }.joined(separator: "\n")
+            for expected in [Fixtures.longPlanParagraphs[0], Fixtures.longPlanChoices, "Approve"] {
+                XCTAssert(said.contains(expected), "at \(size) does not say «\(expected)»")
+            }
+            let second = Fixtures.longPlanParagraphs[1]
+            XCTAssert(said.contains(second) || !said.contains(String(second.prefix(40))), "at \(size) cuts the second paragraph")
+        }
+    }
+
+    // spec: card-reading/plan-face/the-iphone-keeps-the-button-to-the-specs-for-the-opened-card [unit]
+    func test_aPlanInTheListKeepsTheButtonToItsSpecsForTheOpenedCard() async throws {
+        let reader = try ScreenReader()
+        defer { reader.stop() }
+        let mac = try SpecMapMac()
+        let store = try single(try XCTUnwrap(mac.card()))
+        let listed = try await reader.read(height: 852) { Harness(store: store) }
+        XCTAssert(listed.contains { $0.contains("Approve") } && listed.contains { $0.contains("Describe the changes") }, "\(listed)")
+        assertNeverSays(listed, ["See the specs"])
+        let detail = try SpecMapScreens.card(mac)
+        let opened = try await reader.read { ScreenFrame(height: 4000) { CardDetailView(store: detail) } }
+        XCTAssert(opened.contains { $0.contains("See the specs") }, "\(opened)")
+    }
+
     func test_reviewALongPlan() throws {
         let store = try single(try Fixtures.longPlanCard())
         assertScreen([.light], inWindow: true) { Harness(store: store) }
