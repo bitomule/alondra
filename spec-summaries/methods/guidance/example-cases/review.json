@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "491783455049782b9950bc16338587bb",
+      "fingerprint": "7d746298e45d49ac03d6f8a532ecdecb",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -24,12 +24,12 @@
         {
           "role": "code",
           "id": "crates/daemon-server/Cargo.toml",
-          "digest": "8e27d8cf26fb7bc0b0214d8056cd47fe"
+          "digest": "a68d18c0ec44917ea8fb882a7986527e"
         },
         {
           "role": "code",
           "id": "crates/daemon-server/src/card_language.rs",
-          "digest": "02d4ab2d51f8d1d692ba3fa73894a70f"
+          "digest": "0ab40e382278099abc5d1ab84e43150f"
         },
         {
           "role": "code",
@@ -59,67 +59,67 @@
         {
           "role": "code",
           "id": "crates/provider-codex/model/fake_codex_native.rs",
-          "digest": "45698aab5f2ecab2d3e7d713e3c8de42"
+          "digest": "cb5441e4b498b76614fef5dd21fbc0b3"
         },
         {
           "role": "code",
           "id": "crates/scenarios/cases/a-branch-that-turns-specs-off-is-not-delivered/scenario.toml",
-          "digest": "500c72422cb8b6f4700dcc8c2443c39c"
+          "digest": "99fa10d2108846ded7f3304006b13664"
         },
         {
           "role": "code",
           "id": "crates/scenarios/cases/a-continuation-delivers-what-its-original-validated/scenario.toml",
-          "digest": "92b7364c88a80fa609e757b15fc99f20"
+          "digest": "43bc687d1975ec3d1322126454bcb531"
         },
         {
           "role": "code",
           "id": "crates/scenarios/cases/a-delivery-is-checked-on-its-pull-requests-commit-not-the-worktree/scenario.toml",
-          "digest": "edc2deee87f3f376c4e70cd19d689779"
+          "digest": "7564a5f70d50130ec07dbfefa57d3e70"
         },
         {
           "role": "code",
           "id": "crates/scenarios/cases/a-pull-request-a-task-in-stages-opens-in-another-repository-reaches-the-user/scenario.toml",
-          "digest": "437af941f9cffa543f86f0229711a99a"
+          "digest": "71b83eb918b5e2201117fec8f1714fdb"
         },
         {
           "role": "code",
           "id": "crates/scenarios/cases/a-pull-request-of-another-repository-whose-worktree-the-node-made-is-delivered/scenario.toml",
-          "digest": "660463e1fdfc82e8e8dfd70876ff21a0"
+          "digest": "ca6d0be5323e9a498d13ecc2e7d287b9"
         },
         {
           "role": "code",
           "id": "crates/scenarios/cases/a-validator-hands-a-conflicting-pull-request-to-the-implementer/scenario.toml",
-          "digest": "78601c60e5e97949e2858f08c8b9a889"
+          "digest": "07c72dfac22e5b42926dae0a3a1edba2"
         },
         {
           "role": "code",
           "id": "crates/scenarios/cases/an-implementer-whose-suite-has-no-pass-cannot-ask-for-validation/scenario.toml",
-          "digest": "b057eda2ee2216a8c7ab9c1a630ced67"
+          "digest": "7e48a594b3c27da7f1145d10760dfa91"
         },
         {
           "role": "code",
           "id": "crates/scenarios/cases/cancelling-a-staged-task-in-validation-ends-it/scenario.toml",
-          "digest": "d5a4ed6bb36cb8f2d360d500247a96dd"
+          "digest": "2ef1bf7186da82a73dcec94a02a7ee3e"
         },
         {
           "role": "code",
           "id": "crates/scenarios/cases/staged-task-hands-the-approved-plan-to-a-new-implementer/scenario.toml",
-          "digest": "631e197ac13ea454a6e176f2557d10fa"
+          "digest": "4306bfea3950df9b49bde7597664f9cf"
         },
         {
           "role": "code",
           "id": "crates/scenarios/cases/staged-task-restarted-after-the-approval-starts-one-implementer/scenario.toml",
-          "digest": "1816a6058a37ac628d8bdf357e945bde"
+          "digest": "65fe95006114e8a0f6d9af237cf9bcdc"
         },
         {
           "role": "code",
           "id": "crates/system/src/probata_reading.rs",
-          "digest": "e55b7d55e2ead65094aa66e308e9176d"
+          "digest": "f27b7d4a51590769da16271c3ed9cd61"
         },
         {
           "role": "code",
           "id": "crates/views/src/card.rs",
-          "digest": "95a9fc0f05284323567539273f90b07c"
+          "digest": "c66abb7e17a43d9e18cd3243e5429163"
         },
         {
           "role": "code",
@@ -267,6 +267,11 @@
           "digest": "acac82d068cfb51b3e6329a315acdc1d"
         }
       ]
+    },
+    {
+      "fingerprint": "491783455049782b9950bc16338587bb",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "0018c3b353faaf713aa884d1b9402819",
