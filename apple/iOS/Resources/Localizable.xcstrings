@@ -2,7 +2,6 @@
   "sourceLanguage": "en",
   "strings": {
     "Programs": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Programas"}}}},
-    "Updating…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Actualizando…"}}}},
     "Cancelling…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Cancelando…"}}}},
     "Alondra restarted while doing this and can’t confirm whether it finished. Check whether the change is there; if it isn’t, try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Alondra se reinició mientras lo hacía y no sabe si llegó a hacerse. Mira si el cambio está; si no, repítelo."}}}},
     "Models and prices": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Modelos y precios"}}}},
@@ -2613,6 +2612,7 @@
     "Devices can connect directly": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Los dispositivos pueden conectar directo"}}}},
     "Away from home, devices go through the relay": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Fuera de casa, los dispositivos van por el relay"}}}},
     "Checking…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Comprobando…"}}}},
+    "Preparing the update…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Preparando la actualización…"}}}},
     "Can’t check right now": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Ahora no se puede comprobar"}}}},
     "A device away from home already connected directly.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Un dispositivo fuera de casa ya conectó directo."}}}},
     "Even from a mobile network.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "También desde datos móviles."}}}},

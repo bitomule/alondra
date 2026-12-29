@@ -77,19 +77,38 @@ Feature: Updating a program never cuts a turn
     Then "codex" is started 0 times until brew ends
     And then each of them runs once
 
+  @id:updating-only-while-it-runs @unit
+  Scenario Outline: It says that it updates only while the updater runs
+    Given Codex from Homebrew with no turn under way and an update accepted
+    When Alondra <does> before it starts brew
+    Then the row reads "Preparing the update…" in English and "Preparando la actualización…" in Spanish, with Cancel
+    And it reads "Updating…" and "Actualizando…", with no button, from when brew starts until it ends
+
+    Examples:
+      | does                                                 |
+      | closes the resting Codex sessions                    |
+      | looks whether another window uses Codex              |
+      | asks again which version is the newest               |
+
   @id:cancel-while-it-waits @unit
-  Scenario: An update that has not begun can be cancelled
-    Given Codex waiting for 1 turn to end, with a second turn held
+  Scenario Outline: An update that has not begun can be cancelled
+    Given Codex <waiting>, with another turn held
     When the user presses Cancel
     Then the held turn starts at once, brew has run 0 times and Update is offered again
     And once brew has begun there is no Cancel
+
+    Examples:
+      | waiting                                       |
+      | waiting for 1 turn to end                     |
+      | waiting for its resting sessions to be closed |
 
   @id:another-window-uses-it @unit
   Scenario Outline: A window of the user's own is respected
     Given Codex from Homebrew, and the user running "codex" in their own terminal <since>
     When Alondra is about to replace it
     Then brew runs 0 times and no turn is held any longer
-    And the row reads "Another window is using Codex. Close it and press Update again" in English and "Otra ventana está usando Codex. Ciérrala y vuelve a pulsar Actualizar" in Spanish
+    And the row reads "Another window is using Codex. Close it and press Retry" in English and "Otra ventana está usando Codex. Ciérrala y pulsa Reintentar" in Spanish
+    And its button is "Retry" in English and "Reintentar" in Spanish
 
     Examples:
       | since                                          |
@@ -127,7 +146,22 @@ Feature: Updating a program never cuts a turn
       | it waited for 1 turn         | that turn is still under way                     | it still waits for that turn and holds the new ones, and then installs it | 1 time  |
       | brew was running             | brew is still running                            | it waits for that brew to end and then says how it ended                  | 1 time  |
       | brew was running             | brew is gone and "codex --version" says 0.180.0  | it says "Updated from 0.163.0 to 0.180.0"                                 | 1 time  |
-      | brew was running             | brew is gone and "codex --version" says 0.163.0  | it says that the update was cut off, and Update is offered again          | 1 time  |
+      | brew was running             | brew is gone and "codex --version" says 0.163.0  | it says that the update was cut off, and Retry is offered                 | 1 time  |
+      | brew was running             | the Mac has restarted, another program has the process number brew had and "codex --version" says 0.180.0 | it says "Updated from 0.163.0 to 0.180.0" without waiting for that program | 1 time |
+      | brew was running             | the Mac has restarted, another program has the process number brew had and "codex --version" says 0.163.0 | it says that the update was cut off, and Retry is offered, without waiting for that program | 1 time |
+
+  @id:fails-inside-alondra @unit
+  Scenario Outline: A failure inside Alondra does not leave the program updating for ever
+    Given an update of Codex from 0.163.0 to 0.180.0 recorded as being installed, with 1 turn held
+    When the part of Alondra that watches the updater fails <when> and "codex --version" says <version>
+    Then the row says "<said>" once brew is not running, with the daemon still up
+    And the held turn starts and brew has run <runs> in all
+
+    Examples:
+      | when                  | version | said                            | runs    |
+      | before brew starts    | 0.163.0 | The update was cut off          | 0 times |
+      | while brew is running | 0.163.0 | The update was cut off          | 1 time  |
+      | while brew is running | 0.180.0 | Updated from 0.163.0 to 0.180.0 | 1 time  |
 
   @id:unreadable-record @unit
   Scenario: A record that cannot be read holds nothing
@@ -147,7 +181,7 @@ Feature: Updating a program never cuts a turn
     Given Codex 0.163.0 from Homebrew with 0.180.0 available and 1 turn held
     When it is updated and <what happens>
     Then the row says "<said>" and the version that is installed
-    And the held turn starts and Update is offered again
+    And the held turn starts and its button is "Retry" in English and "Reintentar" in Spanish
 
     Examples:
       | what happens                                            | said                                             |
@@ -155,6 +189,13 @@ Feature: Updating a program never cuts a turn
       | brew ends well and "codex --version" still says 0.163.0 | Not updated: it is still 0.163.0                 |
       | brew ends well and "codex --version" does not answer    | Codex does not answer after the update           |
       | brew has not ended after 20 minutes                     | Not updated: it did not finish within 20 minutes |
+
+  @id:retry @unit
+  Scenario: Retry makes the same update again
+    Given Codex 0.163.0 from Homebrew whose update to 0.180.0 failed with "No space"
+    When the user presses Retry
+    Then the row reads "Preparing the update…" in place of the failure
+    And brew runs 1 more time, under the same rules as Update
 
   @id:checked-again-before-it-runs @unit
   Scenario: What was offered is checked again just before it runs

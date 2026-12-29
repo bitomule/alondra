@@ -10,6 +10,7 @@ pub const PROGRAMS_KEY: &str = "programs";
 pub enum ProgramAction {
     Update,
     Cancel,
+    Retry,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

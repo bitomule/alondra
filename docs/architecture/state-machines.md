@@ -2819,6 +2819,16 @@ and port moves (#298, #300, #363, #366, #406, #434, #445, #447, #478, #496), wit
 
 ```toml timers
 [[timer]]
+name = "SERIES"
+where = "crates/engine-github/src/domain_verdicts.rs"
+decides = "pace"
+triggers = "how long after each answer GitHub is asked again while it works out whether pull requests merge; the state follows GitHub's answer, never the wait"
+[[timer]]
+name = "OWED_AFTER_LIMIT"
+where = "crates/engine-ports/src/github_limit.rs"
+decides = "pace"
+triggers = "how long after a GitHub limit ends the background reads wait for the call the limit refused the user; no state depends on it"
+[[timer]]
 name = "CHECK_EVERY"
 where = "crates/core/src/program_updates.rs"
 decides = "pace"
@@ -8210,11 +8220,14 @@ transitions = ["Waiting -> Installing", "Installing -> Waiting"]
   automatic mode is off. The turn holds are not stored apart: admission, the orchestrator and the SDK start read
   them from this file (`crates/core/src/program_updates.rs::held_providers`, `being_replaced`).
 - **States**, per program: none under way → `Waiting` (turns of the program or another program's update) →
-  `Installing` → none, with a `crates/core/src/program_updates/record.rs::Outcome`. A waiting update is cancelled,
-  dropped when what it would install is no longer offered, or ended by a window of the user's own.
+  `Installing` → none, with a `crates/core/src/program_updates/record.rs::Outcome`. A waiting update is
+  dropped when what it would install is no longer offered, or ended by a window of the user's own. It is cancelled
+  until its updater is about to start (`launched` in the record), also in `Installing`.
   `Installing` goes back to `Waiting` only when a turn began before the updater was started.
 - **Restart**: a `Waiting` update goes on waiting. An `Installing` one is never run again: the daemon waits for
-  its updater's process if it still runs, then asks the program its version and records how it ended.
+  its updater's process if it still runs, then asks the program its version and records how it ended. The process
+  is known by its number and when it started, so another one that got the number is not waited for. A panic in
+  the thread that watches an updater ends the same way, with the daemon still up.
 
 ### M-SERVER-D10 · Relaunch after the binary is replaced
 

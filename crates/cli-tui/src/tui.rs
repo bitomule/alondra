@@ -2606,7 +2606,9 @@ impl App {
                     Some(key) => self.review_delivered(key),
                     None => text,
                 };
-                if outcome.kind == OutcomeKind::Done {
+                // A program's row already says what became of the press.
+                if request["action_id"].as_str().is_some_and(|action| action.starts_with("program")) {
+                } else if outcome.kind == OutcomeKind::Done {
                     self.flash(text);
                 } else {
                     self.pending(text);
