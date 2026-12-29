@@ -1,5 +1,5 @@
 @spec:merge-queue.expired-suites
-@decision:alondra-merges-through-its-own-queue @bazel
+@decision:an-accepted-pull-request-merges-only-up-to-date @bazel
 Feature: Alondra runs the tests that bringing a pull request up to date expired
   Bringing an accepted pull request up to date can leave a test without a valid result at its
   current fingerprint. Alondra then runs it itself, in the task's worktree at the new head, without
