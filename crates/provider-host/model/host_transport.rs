@@ -24,7 +24,7 @@ use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
 /// The exit of a process SIGKILL ended.
 const KILLED: i32 = 9;
@@ -450,6 +450,29 @@ pub struct Host<P> {
     secret: [u8; 32],
     capabilities: &'static [&'static str],
     pub state: Mutex<HostState<P>>,
+    serving: Mutex<Serving>,
+    /// A connection the host served is closed.
+    closed: Condvar,
+}
+
+/// The connections a host serves now, each until the thread that serves it closed its end.
+#[derive(Default)]
+struct Serving {
+    last: u64,
+    open: BTreeSet<u64>,
+}
+
+/// One connection a host serves, closed by the time this drops.
+struct OpenConnection<'a, P> {
+    host: &'a Host<P>,
+    connection: u64,
+}
+
+impl<P> Drop for OpenConnection<'_, P> {
+    fn drop(&mut self) {
+        lock(&self.host.serving).open.remove(&self.connection);
+        self.host.closed.notify_all();
+    }
 }
 
 impl<P> Host<P> {
@@ -474,6 +497,8 @@ impl<P> Host<P> {
             secret,
             capabilities,
             state: Mutex::new(HostState { wire, play }),
+            serving: Mutex::default(),
+            closed: Condvar::new(),
         }
     }
 
@@ -557,6 +582,26 @@ impl<P> Host<P> {
         true
     }
 
+    fn open_connection(&self) -> OpenConnection<'_, P> {
+        let mut serving = lock(&self.serving);
+        serving.last += 1;
+        let connection = serving.last;
+        serving.open.insert(connection);
+        OpenConnection { host: self, connection }
+    }
+
+    /// The host closes every connection it holds and lives on. It returns once the threads that
+    /// serve them closed their ends too: on macOS a socket shut down still takes what its peer
+    /// writes until its last descriptor closes. Never called from a thread that serves one.
+    pub fn cut_connections(&self) {
+        let cut = lock(&self.serving).open.clone();
+        lock(&self.state).wire.cut();
+        let mut serving = lock(&self.serving);
+        while !cut.is_disjoint(&serving.open) {
+            serving = self.closed.wait(serving).unwrap_or_else(std::sync::PoisonError::into_inner);
+        }
+    }
+
     fn handshake(&self, reader: &mut FramedReader<UnixStream>, writer: &mut FramedWriter<UnixStream>) -> Result<(), String> {
         let b = &self.bootstrap;
         let wire = |error: crate::protocol::Error| error.to_string();
@@ -617,6 +662,11 @@ pub trait Model {
 /// frame it sends, until it goes. It returns once the connection closes. A frozen host leaves the
 /// connection open and unread.
 pub fn serve<M: Model>(model: &M, host: &Arc<Host<M::Play>>, stream: UnixStream) {
+    let _open = host.open_connection();
+    serve_until_closed(model, host, stream);
+}
+
+fn serve_until_closed<M: Model>(model: &M, host: &Arc<Host<M::Play>>, stream: UnixStream) {
     let mut reading = Reading { host, to_the_end: false };
     if host.frozen() {
         return;
@@ -801,6 +851,7 @@ mod tests {
 
     fn attach(host: &Arc<Host<()>>, ticks: &Arc<Ticks>, moved: &mpsc::Receiver<()>) -> Daemon {
         let (stream, host_end) = UnixStream::pair().unwrap();
+        assert!(host.hold(&host_end));
         let (served_host, model) = (host.clone(), ticks.clone());
         let served = std::thread::spawn(move || serve(&*model, &served_host, host_end));
         let mut reader = FramedReader::new(stream.try_clone().unwrap());
@@ -860,5 +911,21 @@ mod tests {
         assert!(lane_open(&host), "the connection that ended is not the one the lane belongs to");
         adopting.goes();
         assert!(!lane_open(&host));
+    }
+
+    /// Many connections, because the write that finds one half closed only does so when it comes
+    /// before the serving thread wakes.
+    #[test]
+    fn a_daemon_that_writes_after_the_host_cut_its_connection_finds_it_gone() {
+        for _ in 0..200 {
+            let (sender, moved) = mpsc::channel();
+            let (host, ticks) = (host(), Arc::new(Ticks(Mutex::new(sender))));
+            let mut daemon = attach(&host, &ticks, &moved);
+            host.cut_connections();
+            let written = daemon.stream.write(&[0]).map_err(|error| error.kind());
+            assert_eq!(written, Err(io::ErrorKind::BrokenPipe), "the cut left the host's end open");
+            daemon.served.join().unwrap();
+            assert!(host.alive(), "the host lives on");
+        }
     }
 }
