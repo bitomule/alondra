@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "42a1060a3a54a4dc0866eaeed52326bf",
+      "fingerprint": "6bf030e97de489f3f80d471376b2dd96",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -34,7 +34,7 @@
         {
           "role": "implementation",
           "id": "Makefile",
-          "digest": "8aa272fc73e98cb35b8506d21719dd00"
+          "digest": "5462ccca0d70d16e79b1ac313fc02276"
         },
         {
           "role": "implementation",
@@ -48,23 +48,18 @@
         },
         {
           "role": "implementation",
-          "id": "crates/agent-runtime/BUILD.bazel",
-          "digest": "35cf6d9a555e76d96f43370f66d45d18"
-        },
-        {
-          "role": "implementation",
           "id": "deploy/brew/BUILD.bazel",
           "digest": "0c57c7f7a346164a18719d829a5d6767"
         },
         {
           "role": "implementation",
           "id": "deploy/brew/ci-release.py",
-          "digest": "982739a0f113d256e289edbec938719d"
+          "digest": "ce45861b5d4afe39377dac0756d8ae46"
         },
         {
           "role": "implementation",
           "id": "deploy/brew/local-release.py",
-          "digest": "282a1cd804eb154ccfcc087c65e78c1a"
+          "digest": "4c622f1cb604d33e17e8ffa7bcc5a818"
         },
         {
           "role": "implementation",
@@ -89,7 +84,7 @@
         {
           "role": "implementation",
           "id": "deploy/brew/upgrade-rehearsal.py",
-          "digest": "d395d33d01bff8ea25a43e9afc9782e3"
+          "digest": "03f5b9e5f869a19092f8abd8bfce2a10"
         },
         {
           "role": "implementation",
@@ -109,57 +104,12 @@
         {
           "role": "implementation",
           "id": "docs/releasing.md",
-          "digest": "eff0c6be675a955a1ddd1dd121d6570f"
+          "digest": "a7af014e82daad4cec32be22beaa3fcd"
         },
         {
           "role": "implementation",
           "id": "tools/BUILD.bazel",
-          "digest": "10764c19d7caf8a9078506da1f531630"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/layers/crate_layers.bzl",
-          "digest": "e602fb16b6fc86d2fddcbc7fc1b5fa90"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/layers/crate_layers_test.py",
-          "digest": "56b10c48ab95cbdfcfd346cdd8c42211"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/sandbox/BUILD.bazel",
-          "digest": "c94f02e6d60cbdaeff90954202efafad"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/tests/real_host_cases/adoption.tsv",
-          "digest": "02846de73dc2c461dff0dfdbb38e3320"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/tests/real_host_cases/antigravity.tsv",
-          "digest": "5d63428bee4ca72ac27e78804c8b4c14"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/tests/real_host_cases/claude.tsv",
-          "digest": "4ea535ae77ea1b1da2ab5857f46f939d"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/tests/real_host_cases/codex.tsv",
-          "digest": "03ff102bf99dfffa5c9c6d4bb9964f8f"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/tests/real_host_cases/harness.tsv",
-          "digest": "6f93566bbdcac2a29ecae16a0c87c02b"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/tests/removed_cases.tsv",
-          "digest": "93153e5ba1d3ca22c282717f512cf14d"
+          "digest": "d0d2e4c62d42a6dd15d72c0e140a0abf"
         },
         {
           "role": "implementation",
@@ -170,21 +120,6 @@
           "role": "implementation",
           "id": "tools/tests/test_repo_tree_exclusions.py",
           "digest": "76bdcaed75054bc38ef65b58245e11aa"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/tests/test_test_catalog.py",
-          "digest": "67a4b1c4b17f2b21eb4f7eaf4f11ddf4"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/tests/test_test_execs.py",
-          "digest": "522887b428463c7ca95cd3ca7c5ee7b3"
-        },
-        {
-          "role": "implementation",
-          "id": "tools/uncacheable_tests.tsv",
-          "digest": "77310ed64e7cc94214339e467e5bb796"
         },
         {
           "role": "meaning",
@@ -204,9 +139,14 @@
         {
           "role": "test",
           "id": "deploy/brew/tests/test_ci_release.py",
-          "digest": "b3e004da838bde7328562553b5077d5b"
+          "digest": "e27ce6b61a97f51c7a9f2f866d66a70d"
         }
       ]
+    },
+    {
+      "fingerprint": "42a1060a3a54a4dc0866eaeed52326bf",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "3c547a36e64240b584c046b7f364f1df",
@@ -515,11 +455,6 @@
     },
     {
       "fingerprint": "6da352c382d4a1494514ce255f469d43",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "5d3ebfb87258df3f8e24db8a00ec12b5",
       "verdict": "met",
       "evidence": []
     }
