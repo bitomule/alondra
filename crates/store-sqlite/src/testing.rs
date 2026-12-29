@@ -1,3 +1,4 @@
+// implements: daemon-memory/whole-reads
 //! What the tests of the engine's crates build on: narrow access to the store's internals and the
 //! domain databases they start from.
 use super::*;
@@ -24,7 +25,7 @@ pub fn tasks_into_weeks(tx: &rusqlite::Transaction<'_>, now: i64, limit: i64) ->
 }
 impl DomainStore {
     pub fn cached_state(&self) -> Option<(&Arc<DomainState>, u64)> {
-        self.cached.as_ref().map(|cached| (&cached.state, cached.total_changes))
+        self.cached.as_ref().map(|cached| (&cached.state, cached.total_changes.get()))
     }
 }
 

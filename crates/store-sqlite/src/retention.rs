@@ -1,3 +1,4 @@
+// implements: daemon-memory
 //! What the store keeps only for a while after its commit. A command's body and its receipt are
 //! read while the same command can still arrive again, which is minutes; they are kept a week. The
 //! audit row stays for as long as the domain, with only the command's kind: the time of every
@@ -176,14 +177,16 @@ impl DomainStore {
     /// The first time no ended task is left to compact, the cards it shrank in place are done and
     /// the store is owed its one rebuild.
     pub fn ended_tasks_compacted(&self) -> rusqlite::Result<()> {
-        let first = self.conn.execute("INSERT OR IGNORE INTO retention_marks(policy,revision) VALUES('ended_tasks_compacted',0)", [])? == 1;
-        if first {
-            self.conn.execute("INSERT OR IGNORE INTO retention_marks(policy,revision) VALUES('rebuild',0)", [])?;
-        }
-        Ok(())
+        self.beside_the_domain(|conn| {
+            let first = conn.execute("INSERT OR IGNORE INTO retention_marks(policy,revision) VALUES('ended_tasks_compacted',0)", [])? == 1;
+            if first {
+                conn.execute("INSERT OR IGNORE INTO retention_marks(policy,revision) VALUES('rebuild',0)", [])?;
+            }
+            Ok(())
+        })
     }
     pub(super) fn rebuilt(&self) -> rusqlite::Result<()> {
-        self.conn.execute("DELETE FROM retention_marks WHERE policy='rebuild'", []).map(drop)
+        self.beside_the_domain(|conn| conn.execute("DELETE FROM retention_marks WHERE policy='rebuild'", [])).map(drop)
     }
 }
 

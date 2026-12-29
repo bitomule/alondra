@@ -26,6 +26,7 @@ pub mod host_fixtures;
 pub mod assemble;
 mod program_machinery;
 pub mod measure_memory;
+mod memory_line;
 pub mod preflight;
 mod sidecar;
 pub mod wiring;

@@ -726,7 +726,7 @@ fn corrupt_journal_reports_the_stored_revision_event_and_refusal_without_payload
             assert!(!diagnostic.contains(private), "{diagnostic}");
             assert!(!format!("{error:?}").contains(private));
         }
-        let error = read_journal(&fixture.connection, &scope(), |aggregate, _, _| {
+        let error = read_journal(&fixture.connection, &scope(), |_| true, |aggregate, _, _| {
             assert_ne!(aggregate.revision(), 1, "a rejected event must not reach the reader");
             Ok::<_, Error>(())
         }).unwrap_err();
@@ -739,7 +739,7 @@ fn corrupt_journal_reader_failure_does_not_expose_its_error_text() {
     let mut fixture = Fixture::new();
     fixture.create("task");
     drop(fixture.launch("task"));
-    let error = read_journal(&fixture.connection, &scope(), |aggregate, event, _| {
+    let error = read_journal(&fixture.connection, &scope(), |_| true, |aggregate, event, _| {
         assert_eq!(aggregate.revision(), 0, "the reader still receives the preceding aggregate");
         assert!(matches!(event, Event::Admit { .. }));
         Err::<(), Box<dyn std::error::Error>>(std::io::Error::other("PRIVATE_EVENT_CONTENT").into())
@@ -770,7 +770,7 @@ fn corrupt_journal_integrity_checks_report_location_without_decoding_private_tex
         corrupt_while_guard_removed(&fixture.connection, "lifecycle_event_immutable", || {
             fixture.connection.execute_batch(mutation).unwrap();
         });
-        let error = read_journal(&fixture.connection, &scope(), |_, _, _| Ok::<_, Error>(())).unwrap_err();
+        let error = read_journal(&fixture.connection, &scope(), |_| true, |_, _, _| Ok::<_, Error>(())).unwrap_err();
         let diagnostic = error.to_string();
         for expected in ["task=task", &format!("revision={revision}"), &format!("event={event}"), &format!("check={check}"), "refusal=not-applicable"] {
             assert!(diagnostic.contains(expected), "missing {expected}: {diagnostic}");
@@ -3034,7 +3034,7 @@ fn an_input_without_text_is_given_its_text_once_before_any_sdk_dispatch() {
 }
 
 fn read_events(connection: &Connection) -> BTreeMap<TaskId, alondra_store::JournalTask<Event>> {
-    alondra_store::read_journal(connection, &scope(), |_, event, _| Ok::<_, alondra_store::Error>(event.clone())).unwrap()
+    alondra_store::read_journal(connection, &scope(), |_| true, |_, event, _| Ok::<_, alondra_store::Error>(event.clone())).unwrap()
 }
 
 fn pages_missed(connection: &Connection) -> i32 {
