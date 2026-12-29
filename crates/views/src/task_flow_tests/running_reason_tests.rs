@@ -1,11 +1,11 @@
 use super::*;
 
-// spec: running-reason/declared-wait/working [unit]
-// spec: running-reason/declared-wait/rests-on-usage-limit [unit]
-// spec: running-reason/declared-wait/held-for-the-disk [unit]
-// spec: running-reason/declared-wait/held-for-memory [unit]
-// spec: running-reason/declared-wait/waits-for-its-turn [unit]
-// spec: running-reason/declared-wait/paused-by-the-user [unit]
+// spec: running-reason/declared-wait/working
+// spec: running-reason/declared-wait/rests-on-usage-limit
+// spec: running-reason/declared-wait/held-for-the-disk
+// spec: running-reason/declared-wait/held-for-memory
+// spec: running-reason/declared-wait/waits-for-its-turn
+// spec: running-reason/declared-wait/paused-by-the-user
 #[test]
 fn the_line_of_a_task_in_progress_says_the_reason_it_runs_with() {
     for (reason, english, spanish) in [
@@ -25,7 +25,7 @@ fn the_line_of_a_task_in_progress_says_the_reason_it_runs_with() {
     }
 }
 
-// spec: running-reason/declared-wait/rests-on-its-commands [unit]
+// spec: running-reason/declared-wait/rests-on-its-commands
 #[test]
 fn a_task_whose_host_rested_while_its_command_runs_is_working_and_its_line_names_the_command() {
     let state = command_runs_tests::running_a_command();
@@ -42,7 +42,7 @@ fn a_task_whose_host_rested_while_its_command_runs_is_working_and_its_line_names
     }
 }
 
-// spec: running-reason/declared-wait/runs-several-commands [unit]
+// spec: running-reason/declared-wait/runs-several-commands
 #[test]
 fn a_task_whose_host_rested_while_several_commands_run_says_how_many_and_the_first() {
     let mut state = command_runs_tests::running_a_command();
@@ -58,7 +58,7 @@ fn a_task_whose_host_rested_while_several_commands_run_says_how_many_and_the_fir
     }
 }
 
-// spec: running-reason/declared-wait/rests-on-other-tasks [unit]
+// spec: running-reason/declared-wait/rests-on-other-tasks
 #[test]
 fn the_line_of_a_task_that_waits_for_another_names_it() {
     let mut state = running(RunningReason::Tasks);
@@ -71,7 +71,7 @@ fn the_line_of_a_task_that_waits_for_another_names_it() {
     assert_eq!(line(&state, Client::Tui, Lang::En), "Queued · waits for «Fix refunds»");
 }
 
-// spec: running-reason/declared-wait/reason-reaches-every-screen [unit]
+// spec: running-reason/declared-wait/reason-reaches-every-screen
 #[test]
 fn every_client_reads_the_same_reason() {
     let state = running(RunningReason::Disk);

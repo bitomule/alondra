@@ -216,7 +216,7 @@ fn pinned_turn() -> Vec<String> {
     ])
 }
 
-// spec: fake-hosts/contract/the-antigravity-host-journals-nothing-before-its-session-opens [unit]
+// spec: fake-hosts/contract/the-antigravity-host-journals-nothing-before-its-session-opens
 #[test]
 fn an_antigravity_host_announces_the_capabilities_of_the_real_host_and_journals_nothing_before_its_session_opens() {
     let run = turn();
@@ -226,7 +226,7 @@ fn an_antigravity_host_announces_the_capabilities_of_the_real_host_and_journals_
     assert_eq!(contract::compare(&pinned_turn()[..1], &run.recorded.events[..1]), Ok(()), "the first event is the session the input opened");
 }
 
-// spec: fake-hosts/contract/a-whole-turn-on-the-antigravity-host [unit]
+// spec: fake-hosts/contract/a-whole-turn-on-the-antigravity-host
 #[test]
 fn an_antigravity_host_journals_the_same_events_over_a_whole_turn_as_the_contract_pins() {
     let run = turn();

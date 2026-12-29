@@ -58,19 +58,19 @@ fn state() -> DomainState {
     state
 }
 
-// spec: task-specs-screen/spec-editor/opens-the-text-of-the-task [unit]
+// spec: task-specs-screen/spec-editor/opens-the-text-of-the-task
 #[test]
 fn a_file_opens_with_the_edit_over_the_proposal_over_the_commit() {
     let tree = Tree([(COMMITTED, "committed\n"), (PROPOSED, "older\n"), ("src/main.rs", "fn main() {}\n"),
-        ("specs/billing/committed.toml", "depends = []\n"), ("specs/billing/boundary.toml", "depends = []\n"), ("specs/probata.toml", "[method.unit]\n")]
+        ("specs/billing/committed.toml", "depends = []\n"), ("specs/billing/boundary.toml", "depends = []\n"), ("specs/probata.toml", "[runner.unit]\n")]
         .into_iter().map(|(path, text)| (path.to_owned(), text.as_bytes().to_vec())).collect());
     let (_, files) = current(&Committed(tree), &NoImages, &state(), &"t".into()).unwrap();
     let texts: Vec<(&str, &str, bool)> = files.iter().map(|file| (file.path.as_str(), file.text.as_str(), file.stale)).collect();
     assert_eq!(texts, [(COMMITTED, "committed\n", false), ("specs/billing/committed.toml", "depends = []\n", false), (EDITED, "edited\n", false),
-        (PROPOSED, "proposed\n", false), ("specs/probata.toml", "[method.unit]\n", false)]);
+        (PROPOSED, "proposed\n", false), ("specs/probata.toml", "[runner.unit]\n", false)]);
 }
 
-// spec: task-specs-screen/spec-editor/a-large-project-opens [unit]
+// spec: task-specs-screen/spec-editor/a-large-project-opens
 #[test]
 fn the_specs_of_a_large_project_arrive_in_parts_with_the_asked_file_first() {
     let files: Vec<SpecFileText> = (0..200).map(|n| SpecFileText {

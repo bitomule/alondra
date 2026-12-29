@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: antigravity-sessions/models/model-family [unit]
+// spec: antigravity-sessions/models/model-family
 #[test]
 fn a_model_belongs_to_the_family_its_id_names() {
     assert_eq!(model_family("gemini-4-neon"), "gemini-4");
@@ -10,7 +10,7 @@ fn a_model_belongs_to_the_family_its_id_names() {
     assert_eq!(crate::model_table::measured_key(Provider::Antigravity, "antigravity/gemini-4-carbon"), "gemini-4");
 }
 
-// spec: antigravity-sessions/models/levels-read-as-efforts [unit]
+// spec: antigravity-sessions/models/levels-read-as-efforts
 #[test]
 fn thinking_levels_map_to_efforts_and_back() {
     assert_eq!(effort_of("extra"), "xhigh");
@@ -19,7 +19,7 @@ fn thinking_levels_map_to_efforts_and_back() {
     assert_eq!(effort_of("ultra-deep"), "ultra-deep", "an unknown level keeps its own id");
 }
 
-// spec: antigravity-sessions/models/catalog-from-select-options [unit]
+// spec: antigravity-sessions/models/catalog-from-select-options
 #[test]
 fn the_catalog_reads_the_sessions_select_options() {
     let options = json!([

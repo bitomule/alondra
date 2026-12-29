@@ -93,7 +93,7 @@ final class CardDetailSnapshotTests: XCTestCase {
         assertDetail(store, language: .spanish)
     }
 
-    // spec: phone-connection/saved-data/saved-line [unit]
+    // spec: phone-connection/saved-data/saved-line
     func test_connectingWithASavedCard() throws {
         let store = ScreenStores.cardDetail(try Fixtures.card(Fixtures.questionID))
         let since = try ScreenFixtures.todayAt844()
@@ -104,7 +104,7 @@ final class CardDetailSnapshotTests: XCTestCase {
         }
     }
 
-    // spec: phone-connection/saved-data/saved-line [unit]
+    // spec: phone-connection/saved-data/saved-line
     func test_connectedAndNotCaughtUp() throws {
         let store = ScreenStores.cardDetail(try Fixtures.card(Fixtures.questionID))
         let since = try ScreenFixtures.todayAt844()

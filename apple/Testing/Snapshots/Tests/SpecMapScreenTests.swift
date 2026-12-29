@@ -39,7 +39,7 @@ final class SpecMapScreenTests: XCTestCase {
         }
     }
 
-    // spec: spec-map-apps/cards/plan-shows-its-summary [unit]
+    // spec: spec-map-apps/cards/plan-shows-its-summary
     func test_aPlanReadsTheSummaryOfItsSpecsThenItsTextAndNoMap() async throws {
         for (language, spanish) in languages {
             let said = try await card(SpecMapMac(spanish: spanish), language)
@@ -51,7 +51,7 @@ final class SpecMapScreenTests: XCTestCase {
         }
     }
 
-    // spec: spec-map-apps/cards/other-cards-open-their-map [unit]
+    // spec: spec-map-apps/cards/other-cards-open-their-map
     func test_theOtherCardsReadTheirOwnTextAndNoMap() async throws {
         for (language, spanish) in languages {
             let button = spanish ? "Ver las specs" : "See the specs"
@@ -64,7 +64,7 @@ final class SpecMapScreenTests: XCTestCase {
         }
     }
 
-    // spec: spec-map-apps/cards/other-projects-look-as-before [unit]
+    // spec: spec-map-apps/cards/other-projects-look-as-before
     func test_aCardWithoutAMapReadsAsBefore() async throws {
         let store = SpecMapScreens.plain(try Fixtures.document("card-delivery-plan"))
         let said = try await reader.read { NavigationStack { CardDetailView(store: store) } }
@@ -72,7 +72,7 @@ final class SpecMapScreenTests: XCTestCase {
         assertNeverSays(said, ["Specs", "Request a change"])
     }
 
-    // spec: spec-map-apps/map/iphone-reaches-every-node [unit]
+    // spec: spec-map-apps/map/iphone-reaches-every-node
     func test_theSummaryListsEveryGroupInTheOrderOfTheMap() async throws {
         assertSays(try await summary(SpecMapMac()), [
             "A customer can get part of an order back", "Why", "Support refunds those parts by hand",
@@ -82,7 +82,7 @@ final class SpecMapScreenTests: XCTestCase {
         ])
     }
 
-    // spec: spec-map-apps/map/rest-of-the-project [unit]
+    // spec: spec-map-apps/map/rest-of-the-project
     func test_aComponentTheTaskDoesNotTouchReadsItsNote() async throws {
         for (language, spanish) in languages {
             let mac = try SpecMapMac(spanish: spanish)
@@ -91,7 +91,7 @@ final class SpecMapScreenTests: XCTestCase {
         }
     }
 
-    // spec: spec-map-apps/map/spec-diff [unit]
+    // spec: spec-map-apps/map/spec-diff
     func test_aChangedSpecEndsWithItsDiffAndSaysWhatEachLineDoes() async throws {
         for (language, spanish) in languages {
             let said = try await node(SpecMapMac.refunds, SpecMapMac(spanish: spanish), language)
@@ -103,7 +103,7 @@ final class SpecMapScreenTests: XCTestCase {
         assertSays(try await blocks([.text("First words", mark: nil)], diff: gap), ["First words", "Diff", "Given a paid order", "added: Then a receipt"])
     }
 
-    // spec: spec-map-apps/map/marks-and-words [unit]
+    // spec: spec-map-apps/map/marks-and-words
     func test_aRowReadsItsTitleThenItsWordThenItsState() async throws {
         let words = [
             ("+", "new", "nueva"), ("~", "3 new, 1 changed, 1 removed", "3 nuevos, 1 cambiado, 1 eliminado"),
@@ -120,7 +120,7 @@ final class SpecMapScreenTests: XCTestCase {
         }
     }
 
-    // spec: spec-map-apps/map/before-and-now [unit]
+    // spec: spec-map-apps/map/before-and-now
     func test_aChangedScenarioReadsWhatItSaidBeforeAndWhatItSaysNow() async throws {
         for (language, spanish) in languages {
             let said = try await node(SpecMapMac.full, SpecMapMac(spanish: spanish), language)
@@ -132,7 +132,7 @@ final class SpecMapScreenTests: XCTestCase {
         }
     }
 
-    // spec: spec-map-apps/map/node-content [unit]
+    // spec: spec-map-apps/map/node-content
     func test_aNodeReadsEveryBlockTheDaemonSent() async throws {
         let part = try await node(SpecMapMac.part, SpecMapMac(illustrated: true))
         assertSays(part, ["A refund never exceeds what is left", "Given", "Examples", "paid", "refunded", "30", "10", "20", "20", "5", "1", "Diagram “refund-flow.mmd”", "Mockup “refund-sheet.png”"])
@@ -151,13 +151,13 @@ final class SpecMapScreenTests: XCTestCase {
         assertSays(texts, ["Now", "New words.", "Before", "Old words."])
     }
 
-    // spec: spec-map-apps/map/node-content [unit]
+    // spec: spec-map-apps/map/node-content
     func test_aWideTableMovesInsideItsBlock() throws {
         let columns = (1...12).map { "a column number \($0)" }
         try assertMovesInsideItsBlock(MapNode(id: "spec:a", kind: .spec, title: "A", blocks: [.table(label: "Examples", rows: [columns, columns])]))
     }
 
-    // spec: spec-map-apps/map/spec-diff [unit]
+    // spec: spec-map-apps/map/spec-diff
     func test_aWideLineOfADiffMovesInsideItsBlock() throws {
         try assertMovesInsideItsBlock(try XCTUnwrap(SpecMapMac().map().specMap?.node(SpecMapMac.refunds)))
     }
@@ -177,7 +177,7 @@ final class SpecMapScreenTests: XCTestCase {
         XCTAssertLessThanOrEqual(block.bounds.width, 393, "the rest of the node stays", line: line)
     }
 
-    // spec: spec-map-apps/map/delivery-node [unit]
+    // spec: spec-map-apps/map/delivery-node
     func test_aScenarioOfADeliveryReadsItsStateItsReasonItsTestsAndItsFiles() async throws {
         let states: [(AlondraContract.Icon, String, String)] = [
             (.check, "passed", "pasado"), (.warning, "failed", "fallado"), (.history, "out of date", "caducado"), (.question, "not verified", "sin verificar"), (.notice, "manual", "manual"),
@@ -198,14 +198,14 @@ final class SpecMapScreenTests: XCTestCase {
         }
     }
 
-    // spec: spec-map-apps/map/unknown-block [unit]
+    // spec: spec-map-apps/map/unknown-block
     func test_aBlockTheAppDoesNotKnowAsksToUpdateIt() async throws {
         for (language, words) in [(SnapshotLanguage.english, "Update Alondra to see this"), (.spanish, "Actualiza Alondra para ver esto")] {
             assertSays(try await blocks([.text("First words", mark: nil), .unsupported, .text("Last words", mark: nil)], language), ["First words", words, "Last words"])
         }
     }
 
-    // spec: spec-map-apps/map/moving-asks-nothing [unit]
+    // spec: spec-map-apps/map/moving-asks-nothing
     func test_eachMockupIsFetchedOnceHoweverManyTimesItsNodeIsOpened() async throws {
         let fetched = Fetched()
         let files = StoredFiles { fetched.add($0.fetch); return SpecSheetFixtures.mockupPNG }
@@ -222,7 +222,7 @@ final class SpecMapScreenTests: XCTestCase {
         XCTAssertEqual(mac.sent, [])
     }
 
-    // spec: spec-map-apps/map/actions-of-a-node [unit]
+    // spec: spec-map-apps/map/actions-of-a-node
     func test_aNodeHasAMenuOnlyWhileItOffersSomething() async throws {
         let open = try SpecMapMac(), approved = try SpecMapMac()
         approved.close()
@@ -230,7 +230,7 @@ final class SpecMapScreenTests: XCTestCase {
         assertNeverSays(try await node(SpecMapMac.full, approved), ["More actions"])
     }
 
-    // spec: spec-map-apps/change-requests/request-from-a-node [unit]
+    // spec: spec-map-apps/change-requests/request-from-a-node
     func test_aRequestReadsInTheBarOnItsRowAndOnItsNode() async throws {
         let request = SpecMapMac.Request(id: "c1", element: SpecMapMac.atOnce, title: "Two refunds at the same time", text: "Also cover a refund cancelled halfway")
         for (language, spanish) in languages {
@@ -244,7 +244,7 @@ final class SpecMapScreenTests: XCTestCase {
         }
     }
 
-    // spec: spec-map-apps/change-requests/bar-counts [unit]
+    // spec: spec-map-apps/change-requests/bar-counts
     func test_theBarCountsTheRequestsOnEveryScreen() async throws {
         for (language, spanish) in languages {
             let bar = spanish ? "3 cambios pedidos · Revisar y enviar" : "3 changes requested · Review and send"
@@ -256,8 +256,8 @@ final class SpecMapScreenTests: XCTestCase {
         assertNeverSays(try await card(SpecMapMac()), ["Review and send"])
     }
 
-    // spec: spec-map-apps/change-requests/map-not-read [unit]
-    // spec: spec-map-apps/change-requests/no-key-on-the-iphone [unit]
+    // spec: spec-map-apps/change-requests/map-not-read
+    // spec: spec-map-apps/change-requests/no-key-on-the-iphone
     func test_aCardWhoseMapIsNotReadReadsTheLineOfTheDaemonAndItsAction() async throws {
         let mac = try SpecMapMac(spanish: true, requests: Array(SpecMapMac.three.prefix(2)))
         mac.hideMap(true)
@@ -273,8 +273,8 @@ final class SpecMapScreenTests: XCTestCase {
         assertNeverSays(read, ["Enviar los cambios pedidos"])
     }
 
-    // spec: spec-map-apps/change-requests/review-list [unit]
-    // spec: spec-map-apps/change-requests/element-gone [unit]
+    // spec: spec-map-apps/change-requests/review-list
+    // spec: spec-map-apps/change-requests/element-gone
     func test_theListReadsWhatEachRequestIsAbout() async throws {
         let gone = SpecMapMac.Request(id: "c4", element: SpecMapMac.atOnce, title: "Two refunds at the same time", text: "Cover this one again")
         for (language, spanish) in languages {
@@ -291,7 +291,7 @@ final class SpecMapScreenTests: XCTestCase {
         }
     }
 
-    // spec: spec-map-apps/change-requests/answered-card [unit]
+    // spec: spec-map-apps/change-requests/answered-card
     func test_anAnsweredCardOffersNoRequest() async throws {
         let mac = try SpecMapMac()
         mac.close()

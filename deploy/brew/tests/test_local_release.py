@@ -258,7 +258,7 @@ class LocalReleaseTests(unittest.TestCase):
             l.prepare('0.1.2', 'source', self.root / 'artifacts')
         self.assertEqual(calls[-1], ('bazelisk', 'test', l.RELEASE_CONFIG, '--config=upload', l.TEST_WRAPPER, '//deploy/brew/...', l.WRAPPER_TEST))
 
-    # spec: ci/changed-files/local-release-refuses-uncovered [unit]
+    # spec: ci/changed-files/local-release-refuses-uncovered
     def test_a_changed_file_without_a_spec_stops_the_release_before_it_builds_or_tests(self):
         patch.object(l.platform, 'system', return_value='Darwin').start()
         patch.object(l.platform, 'machine', return_value='arm64').start()
@@ -305,7 +305,7 @@ class LocalReleaseTests(unittest.TestCase):
     def test_a_release_names_no_test_of_its_own(self):
         self.assertFalse(hasattr(l, 'RELEASE_ONLY_TESTS'))
 
-    # spec: view-protocol/view-budget/reopened-by-what-it-measures [unit]
+    # spec: view-protocol/view-budget/reopened-by-what-it-measures
     @unittest.skipUnless('TEST_SRCDIR' in os.environ, 'Bazel generates views_budget_deps: run //deploy/brew:local_release_test')
     def test_a_change_to_a_crate_the_view_budget_measures_asks_for_the_budget_again(self):
         listed = (REPO_ROOT / 'deploy/brew/views_budget_deps').read_text().split()
@@ -600,7 +600,7 @@ class LocalReleaseTests(unittest.TestCase):
         self.publish.assert_called_once_with('0.1.2', 'source', output, retry=False)
         self.assertEqual(before, self.snapshot(output))
 
-    # spec: ci/release-from-ci/old-manifest-reads [unit]
+    # spec: ci/release-from-ci/old-manifest-reads
     def test_a_manifest_written_before_notarization_existed_still_reads(self):
         output = self.prepared_directory()
         saved = json.loads((output / l.MANIFEST).read_text())
@@ -619,7 +619,7 @@ class LocalReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'manifest'):
             l.verify_prepared('0.1.2', 'source', output)
 
-    # spec: ci/release-from-ci/only-the-release-job-publishes [unit]
+    # spec: ci/release-from-ci/only-the-release-job-publishes
     def test_the_publisher_refuses_inside_github_actions_before_any_request(self):
         message = 'Inside GitHub Actions only deploy/brew/ci-release.py releases'
         with patch.dict(os.environ, {'GITHUB_ACTIONS': 'true'}), patch.object(l.release, 'gh') as requests:

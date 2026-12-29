@@ -163,7 +163,7 @@ async fn a_lookup_while_the_action_still_runs_says_so_and_once_cut_short_says_wh
 
 /// An answer that waits for the Mac to finish another action is not in the journal yet: told the
 /// Mac had no record of it, the iPhone showed an error over an answer applied seconds later.
-// spec: app-resend/delivery/an-answer-that-waits-its-turn-on-the-mac-is-never-reported-as-missing [unit]
+// spec: app-resend/delivery/an-answer-that-waits-its-turn-on-the-mac-is-never-reported-as-missing
 #[tokio::test]
 async fn a_lookup_while_the_action_waits_for_another_says_it_is_in_progress_and_then_gives_its_result() {
     use alondra_view_model::action_outcome::in_progress_body;
@@ -345,7 +345,7 @@ async fn authenticated_control_ack_removes_modern_receipts_without_reopening_a_r
     assert_eq!(std::fs::read_to_string(&options).unwrap(),changed);
 }
 
-// spec: app-resend/delivery/the-mac-s-log-says-why-an-app-could-not-deliver-an-answer [unit]
+// spec: app-resend/delivery/the-mac-s-log-says-why-an-app-could-not-deliver-an-answer
 #[tokio::test]
 async fn an_approved_app_reports_why_an_answer_failed_without_leaving_a_receipt() {
     let f = Fixture::new();

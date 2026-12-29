@@ -171,7 +171,7 @@ fn document(client: Client, lang: Lang) -> serde_json::Value {
     serde_json::Value::Array(catalog().iter().map(|entry| serde_json::json!({ "name": entry.name, "view": detail(entry, client, lang) })).collect())
 }
 
-// spec: card-reading/gallery/catalog-holds-every-type [unit]
+// spec: card-reading/gallery/catalog-holds-every-type
 #[test]
 fn the_catalog_holds_every_card_type_of_the_three_families_in_both_languages() {
     let catalog = catalog();
@@ -188,14 +188,14 @@ fn the_catalog_holds_every_card_type_of_the_three_families_in_both_languages() {
     }
 }
 
-// spec: card-reading/gallery/new-type-joins-the-catalog [unit]
+// spec: card-reading/gallery/new-type-joins-the-catalog
 #[test]
 fn a_card_type_missing_from_the_catalog_fails_with_its_name() {
     let built: Vec<SystemCardKind> = catalog().iter().filter_map(|entry| entry.kind).filter(|kind| *kind != SystemCardKind::HostLost).collect();
     assert_eq!(missing(&built), ["HostLost"]);
 }
 
-// spec: card-reading/gallery/longest-task-title [unit]
+// spec: card-reading/gallery/longest-task-title
 #[test]
 fn the_catalog_names_its_tasks_with_the_longest_title_a_task_can_have() {
     assert_eq!(LONG_TITLE.chars().count(), 80);
@@ -283,7 +283,7 @@ fn a_done_card_is_titled_by_what_was_done_and_says_where_its_changes_are() {
 }
 
 /// `CARD_CATALOG_RECORD` writes the catalog to the test's outputs instead of comparing it.
-// spec: card-reading/gallery/catalog-holds-every-type [unit]
+// spec: card-reading/gallery/catalog-holds-every-type
 #[test]
 fn the_card_catalog_matches_its_goldens() {
     let goldens = [
@@ -314,7 +314,7 @@ fn the_card_catalog_matches_its_goldens() {
     assert!(differ.is_empty(), "{differ:?} differ from the catalog: record it again with CARD_CATALOG_RECORD");
 }
 
-// spec: card-reading/check/reads-the-whole-catalog [unit]
+// spec: card-reading/check/reads-the-whole-catalog
 #[test]
 fn the_check_reads_every_card_of_the_catalog_in_both_languages() {
     let catalog = catalog();

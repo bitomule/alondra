@@ -528,7 +528,7 @@ mod tests {
         assert!(!text.contains("Flota") && !text.contains("Instance A"), "{text}");
     }
 
-    // spec: node-content/terminal/plain-lines [unit]
+    // spec: node-content/terminal/plain-lines
     #[test]
     fn status_writes_what_nodes_and_the_orchestrator_wrote_as_plain_lines() {
         crate::i18n::set_for_this_thread(crate::i18n::Lang::Es);

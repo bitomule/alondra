@@ -250,8 +250,8 @@ mod tests {
     /// for the browser's return. Two minutes later its host closed as resting, the listener with
     /// it, and the browser that came back from the provider found nothing on that port. A host stays
     /// open while its Claude listens, and its rest begins when the listener closes.
-    // spec: mcp-sign-in/woken-host/listening-host-stays-open [unit]
-    // spec: mcp-sign-in/woken-host/opening-host-stays-open [unit]
+    // spec: mcp-sign-in/woken-host/listening-host-stays-open
+    // spec: mcp-sign-in/woken-host/opening-host-stays-open
     #[test]
     fn a_node_holds_its_host_while_its_claude_opens_a_sign_in_or_listens_on_its_callback_port() {
         use alondra_domain_model::{NodeMcp, OpenSignIn};
@@ -268,7 +268,7 @@ mod tests {
         assert!(!holds_for_a_sign_in(false, None, &listens_on(&[49_200])), "a node that reported nothing holds nothing");
     }
 
-    // spec: mcp-sign-in/woken-host/listening-host-stays-open [unit]
+    // spec: mcp-sign-in/woken-host/listening-host-stays-open
     #[test]
     fn a_host_whose_claude_listens_for_a_sign_in_stays_open_until_the_listener_closes() {
         let mut rests = Rests::default();
@@ -281,7 +281,7 @@ mod tests {
 
     /// Something else may take the port once Claude gave it up: no listener keeps a host open for
     /// longer than Claude waits for a return.
-    // spec: mcp-sign-in/woken-host/hold-ends-with-claude-wait [unit]
+    // spec: mcp-sign-in/woken-host/hold-ends-with-claude-wait
     #[test]
     fn a_host_stays_open_for_a_listener_no_longer_than_claude_waits_for_the_browser() {
         let mut rests = Rests::default();

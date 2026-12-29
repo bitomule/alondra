@@ -6,7 +6,7 @@ Feature: The map of the specs reads well on the iPhone and the Mac
   they are apart from the snapshots of the tests, which keep one variant of each view: English,
   light and the default text size.
 
-  @id:captures-judged @look
+  @id:captures-judged @capture
   Scenario: The captures of the plan, the delivery and a project without specs read well
     Evidence: docs/captures/spec-map-apps/*.png
     Criteria: there is one sheet of captures per app, appearance and language, eight in all, and each sheet holds every screen listed

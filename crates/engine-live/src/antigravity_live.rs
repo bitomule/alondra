@@ -215,7 +215,7 @@ mod tests {
         session.work.steps.iter().map(|step| (step.subject.clone(), step.status)).collect()
     }
 
-    // spec: antigravity-turns/live/steps-become-the-task-list [unit]
+    // spec: antigravity-turns/live/steps-become-the-task-list
     #[test]
     fn the_steps_agy_keeps_with_update_steps_become_the_task_list() {
         use crate::node_work::StepStatus::{Completed, InProgress, Pending};
@@ -234,7 +234,7 @@ mod tests {
         assert_eq!(listed_steps(&session), [("One".into(), Pending)], "as a plan update does");
     }
 
-    // spec: antigravity-turns/live/activity-names-the-tool-and-its-summary [unit]
+    // spec: antigravity-turns/live/activity-names-the-tool-and-its-summary
     #[test]
     fn the_activity_names_agy_s_tool_with_its_summary() {
         let mut session = Reported::default();

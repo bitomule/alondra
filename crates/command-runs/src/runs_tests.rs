@@ -86,7 +86,7 @@ fn a_command_the_node_handed_over_starts_in_its_tasks_worktree() {
     assert!(dir.join(".scratch/.gitignore").exists(), "the outputs stay out of the repository's changes");
 }
 
-// spec: command-runs/run-and-wake/task-closed-stops-commands [unit]
+// spec: command-runs/run-and-wake/task-closed-stops-commands
 #[test]
 fn the_commands_of_a_task_that_is_cancelled_or_closed_stop_without_a_word() {
     for ended_as in ["cancelled", "done"] {
@@ -109,7 +109,7 @@ fn the_commands_of_a_task_that_is_cancelled_or_closed_stop_without_a_word() {
     }
 }
 
-// spec: command-runs/run-and-wake/alondra-restarts [unit]
+// spec: command-runs/run-and-wake/alondra-restarts
 #[test]
 fn a_restart_stops_what_the_earlier_run_started_and_reports_it_cut_short() {
     let dir = fixture();
@@ -131,8 +131,8 @@ fn a_restart_stops_what_the_earlier_run_started_and_reports_it_cut_short() {
     assert_eq!(after.running().count(), 0, "a command cut short is not started again by itself");
 }
 
-// spec: command-runs/run-and-wake/node-paused-meanwhile [unit]
-// spec: command-runs/run-and-wake/node-paused-meanwhile-2 [unit]
+// spec: command-runs/run-and-wake/node-paused-meanwhile
+// spec: command-runs/run-and-wake/node-paused-meanwhile-2
 #[test]
 fn a_command_keeps_running_while_its_node_is_paused_and_its_end_waits_for_the_node() {
     let dir = fixture();
@@ -163,7 +163,7 @@ fn a_command_keeps_running_while_its_node_is_paused_and_its_end_waits_for_the_no
         if agent_id.0 == "a" && message.contains("exit 0"))), "the outcome is kept for the node: {:?}", outcome.effects);
 }
 
-// spec: command-runs/run-and-wake/time-limit [unit]
+// spec: command-runs/run-and-wake/time-limit
 #[test]
 fn a_command_past_its_time_limit_is_stopped_and_reported_timed_out() {
     let dir = fixture();
@@ -187,7 +187,7 @@ fn a_command_past_its_time_limit_is_stopped_and_reported_timed_out() {
     assert!(!is_running(pids[0]));
 }
 
-// spec: node-calls/spec-tools/the-spec-tools-work-in-another-worktree-of-the-task [unit]
+// spec: node-calls/spec-tools/the-spec-tools-work-in-another-worktree-of-the-task
 #[test]
 fn a_command_that_names_a_folder_runs_there_and_not_in_the_tasks_worktree() {
     let (dir, other) = (fixture(), fixture());
@@ -247,8 +247,8 @@ impl Slots for Gate {
     }
 }
 
-// spec: command-runs/slot/command-waits-for-a-slot [unit]
-// spec: command-runs/slot/command-waits-for-a-slot-2 [unit]
+// spec: command-runs/slot/command-waits-for-a-slot
+// spec: command-runs/slot/command-waits-for-a-slot-2
 #[test]
 fn a_command_starts_only_once_its_task_holds_a_slot() {
     let dir = fixture();

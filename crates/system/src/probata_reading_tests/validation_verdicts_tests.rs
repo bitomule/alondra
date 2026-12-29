@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: validation-verdicts/person-judgment/alondra-writes-the-answer-to-the-ledger [unit]
+// spec: validation-verdicts/person-judgment/alondra-writes-the-answer-to-the-ledger
 #[test]
 fn the_judgment_of_the_user_reaches_the_ledger_of_origin_as_a_persons() {
     for (met, verdict) in [(true, "met"), (false, "unmet")] {
@@ -20,7 +20,7 @@ fn the_judgment_of_the_user_reaches_the_ledger_of_origin_as_a_persons() {
     }
 }
 
-// spec: validation-verdicts/person-judgment/a-judgment-that-could-not-be-written-is-written-the-next-time-it-is-needed [unit]
+// spec: validation-verdicts/person-judgment/a-judgment-that-could-not-be-written-is-written-the-next-time-it-is-needed
 #[test]
 fn a_judgment_origin_did_not_take_is_shared_once_when_written_again() {
     let project = with_a_screen();
@@ -36,7 +36,7 @@ fn a_judgment_origin_did_not_take_is_shared_once_when_written_again() {
     assert_eq!(in_origin(&project).matches("\"verdict\": \"met\"").count(), 1);
 }
 
-// spec: validation-verdicts/person-judgment/a-judgment-is-not-written-over-files-the-user-did-not-see [unit]
+// spec: validation-verdicts/person-judgment/a-judgment-is-not-written-over-files-the-user-did-not-see
 #[test]
 fn a_judgment_is_not_written_once_the_files_the_card_showed_changed() {
     let project = with_a_screen();

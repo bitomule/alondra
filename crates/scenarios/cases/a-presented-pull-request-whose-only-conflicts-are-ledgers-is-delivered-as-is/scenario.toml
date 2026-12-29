@@ -1,5 +1,5 @@
-# spec: branch-update/presented-pr/only-ledgers-brought-up-to-date [unit]
-# spec: branch-update/delivered-pr/derived-conflict-can-be-accepted [unit]
+# spec: branch-update/presented-pr/only-ledgers-brought-up-to-date
+# spec: branch-update/delivered-pr/derived-conflict-can-be-accepted
 name = "a task without stages presents a pull request that conflicts with main only in the ledger entry of a suite, which main recorded at the same fingerprint: Alondra leaves the branch as the node pushed it and delivers it at that head, and the user accepts it and it is merged"
 max_virtual = "3h"
 

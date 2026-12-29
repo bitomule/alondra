@@ -259,7 +259,7 @@ async fn one_host_takes_the_change(slice: &Slice, starts_before: usize) {
     assert!(state.open_user_card(&task).is_none(), "the user has no card about it");
 }
 
-// spec: finished-checks/alondra-step/change-of-agent-nobody-takes [unit]
+// spec: finished-checks/alondra-step/change-of-agent-nobody-takes
 #[tokio::test(flavor = "multi_thread")]
 async fn a_change_of_role_whose_host_closes_before_its_first_input_is_taken_by_one_other_host() {
     let slice = Slice::new();
@@ -269,7 +269,7 @@ async fn a_change_of_role_whose_host_closes_before_its_first_input_is_taken_by_o
     slice.domain.stop_sdk_owners();
 }
 
-// spec: finished-checks/alondra-step/stored-stuck-tasks-go-on [unit]
+// spec: finished-checks/alondra-step/stored-stuck-tasks-go-on
 #[tokio::test(flavor = "multi_thread")]
 async fn a_change_of_role_stored_with_no_host_since_is_taken_when_alondra_starts() {
     let slice = Slice::new();

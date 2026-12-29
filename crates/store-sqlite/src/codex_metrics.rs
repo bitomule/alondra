@@ -77,7 +77,7 @@ mod tests {
         sample(&conn,"codex/default","turn1",150,30,25); sample(&conn,"codex/default","turn1",150,30,25);
         assert_eq!(rows(&conn),vec![("codex/native".into(),40,15,10,None,false)]);
     }
-    // spec: model-catalog/estimated-cost/codex-cache-writes [unit]
+    // spec: model-catalog/estimated-cost/codex-cache-writes
     #[test]
     fn what_codex_writes_to_its_cache_is_counted() {
         let conn=connection(); accepted(&conn,"codex/default","turn","gpt-6.1-sol");

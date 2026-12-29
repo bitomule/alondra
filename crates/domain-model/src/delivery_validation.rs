@@ -294,7 +294,7 @@ pub fn files_without_spec_text(paths: &[String], total: u32, shared_ledger: bool
     if shared_ledger {
         return format!(
             "Nothing was presented: in a project with specs nothing changes without a spec, and these changed files are covered by none: {}{rest}. \
-             Say in each one what it implements (`implements: <component>`) or which rule it tests (`spec: <component>/<rule> [<method>]`) in a comment. When no rule answers for it, add it to `exempt` in its component's .toml, \
+             Say in each one what it implements (`implements: <component>`) or which rule it tests (`spec: <component>/<rule>`) in a comment. When no rule answers for it, add it to `exempt` in its component's .toml, \
              or to `ignore` in the [specs] table of alondra.toml when nobody writes it by hand: both are changes of specs the user approves, so propose them with propose_specs and a plan (or request_spec_change in a task in stages).",
             named.join(", "));
     }

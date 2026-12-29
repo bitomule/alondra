@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use crate::{changed_files, CLEAN, LedgerJudgment, PENDING, RecordKind, RecordVerdict, SETTINGS_PATH, SpecCmd, UNREADABLE};
 
 /// The release of Probata this build links, as `Cargo.lock` pins it.
-pub const PROBATA_VERSION: &str = "0.9.1";
+pub const PROBATA_VERSION: &str = "0.11.0";
 const NOT_AVAILABLE: &str = "not_available_for_engine";
 
 pub(crate) fn run(root: &Path, settings: &Settings, command: SpecCmd, json: bool, out: &mut dyn Write) -> Result<i32> {
@@ -126,7 +126,7 @@ fn validate(root: &Path, settings: &Settings, base: Option<&str>, json: bool, ou
                 writeln!(out, "{:<9}  {:<9}  {path}", "uncovered", "file")?;
             }
             if !uncovered.is_empty() {
-                writeln!(out, "Every changed file needs a spec: name in each one what it implements with `implements: <component>` or what it tests with `spec: <component>/<rule> [<method>]`")?;
+                writeln!(out, "Every changed file needs a spec: name in each one what it implements with `implements: <component>` or what it tests with `spec: <component>/<rule>`")?;
             }
             if from.is_none() {
                 writeln!(out, "Changed files were not compared with any base: this checkout has no default branch of origin and no --base")?;

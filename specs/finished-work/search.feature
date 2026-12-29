@@ -1,5 +1,4 @@
-@unit
-@spec:finished-work.search
+@spec:finished-work.search @bazel
 Feature: The orchestrator and the agents search finished work by its words
   Before Alondra creates a task or asks the user, it can look for work that is already done or
   already decided. The search reads closed requests and tasks that are done or cancelled, archived

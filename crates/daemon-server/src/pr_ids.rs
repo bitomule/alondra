@@ -169,7 +169,7 @@ mod tests {
         assert_eq!(body["targets"][0], json!({"kind":"pull_request","pr_id":"github.com/me/app#1"}));
     }
 
-    // spec: delivered-prs/own-stack/only-the-lowest [unit]
+    // spec: delivered-prs/own-stack/only-the-lowest
     #[test]
     fn in_a_stack_a_commit_no_open_pr_is_at_is_refused_instead_of_delivering_them_all() {
         let mut state = task_with_two_open_prs();

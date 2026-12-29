@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: pr-records/round-of-a-pull-request/a-result-is-read-and-written-from-the-worktree-of-its-round [unit]
+// spec: pr-records/round-of-a-pull-request/a-result-is-read-and-written-from-the-worktree-of-its-round
 #[tokio::test]
 async fn the_answer_of_the_user_is_written_from_the_worktree_of_the_pull_request_it_is_about() {
     for named in [Some("owner/app#6"), Some("owner/app#5"), None] {

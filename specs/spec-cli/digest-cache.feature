@@ -1,5 +1,5 @@
 @spec:spec-cli.digest-cache
-@decision:file-digests-are-remembered-by-git-object
+@decision:file-digests-are-remembered-by-git-object @bazel
 Feature: A file git holds unchanged is not read again
   Every spec command fingerprints the files of the repository with SHA-256. A file git sees
   unchanged since it stored it has the content of a git object, so the commands remember the SHA-256
@@ -9,7 +9,7 @@ Feature: A file git holds unchanged is not read again
   always read from the disk. Fingerprints keep their value, so the ledger already recorded stays
   valid. Recording a verdict reads files and runs git, and never runs Bazel.
 
-  @id:unchanged-file-takes-the-remembered-digest @unit
+  @id:unchanged-file-takes-the-remembered-digest
   Scenario: A file git holds unchanged takes the remembered SHA-256 without being read
     Given a linked worktree of a clone, whose tracked file "big.bin" git sees unchanged
     And the clone's common git dir remembers the SHA-256 of other bytes for the git object of "big.bin"
@@ -17,19 +17,19 @@ Feature: A file git holds unchanged is not read again
     Then the entry it writes carries the fingerprint of the remembered SHA-256
     And once the remembered digests are deleted, "alondra spec validate" lists that judgment as stale
 
-  @id:changed-file-is-read @unit
+  @id:changed-file-is-read
   Scenario: A file changed since git stored it is read from the disk
     Given a tracked file "big.bin" changed on disk since git stored it, and a SHA-256 of other bytes remembered for its stored git object
     When record_validation writes a judgment whose fingerprint covers "big.bin"
     Then once the remembered digests are deleted, "alondra spec validate" lists nothing to validate
 
-  @id:hashed-objects-are-remembered @unit
+  @id:hashed-objects-are-remembered
   Scenario: A command remembers the SHA-256 of each unchanged file it hashed
     Given a clone with nothing remembered, whose tracked file "big.bin" git sees unchanged
     When "alondra spec validate" runs
     Then "<git common dir>/alondra/sha256-by-object" holds the line "<object id of big.bin> <SHA-256 of big.bin>"
 
-  @id:record-runs-no-bazel @unit
+  @id:record-runs-no-bazel
   Scenario: Recording a verdict runs no Bazel
     Given a PATH that holds only the system folders, with no "bazel" and no "bazelisk"
     When record_validation writes a judgment

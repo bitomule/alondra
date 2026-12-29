@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: spec-proposals/probata-proposals/the-card-shows-the-text [unit]
+// spec: spec-proposals/probata-proposals/the-card-shows-the-text
 #[test]
 fn the_specs_of_a_probata_plan_show_what_each_file_changes_and_no_way_to_edit_it() {
     let mut state = fixture();

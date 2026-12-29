@@ -3,7 +3,7 @@ use super::*;
 
 /// The turn a node ends on a Google account marks the account, so the next poll of the Mac's
 /// accounts reads its usage again.
-// spec: antigravity-usage/usage/usage-read-while-nodes-run [unit]
+// spec: antigravity-usage/usage/usage-read-while-nodes-run
 #[test]
 fn a_turn_a_node_ends_marks_its_account_for_the_next_usage_poll() {
     let slice = Slice::on_the_whole_engine(&default_account(), Access::Google);
@@ -19,8 +19,8 @@ fn a_turn_a_node_ends_marks_its_account_for_the_next_usage_poll() {
 }
 
 /// The quota of the task's model runs out during its turn: only its pool is spent.
-// spec: antigravity-usage/usage/used-up-quota-holds-the-group [unit]
-// spec: antigravity-usage/usage/one-spent-group-never-holds-the-account [unit]
+// spec: antigravity-usage/usage/used-up-quota-holds-the-group
+// spec: antigravity-usage/usage/one-spent-group-never-holds-the-account
 #[test]
 fn a_quota_used_up_during_a_turn_spends_only_the_pool_of_its_model() {
     use alondra_core::usage::{Share, UsageReading, WindowKind, WindowReading};

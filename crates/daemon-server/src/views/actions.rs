@@ -3063,10 +3063,10 @@ for line in sys.stdin:
         assert_eq!(applied(Verb::Reply, Lang::En, "Reply sent", 7, 200, json!({"delivery_state": "handed"}))["stamp"], "Reply sent");
     }
 
-    // spec: running-reason/held-input/send-names-the-disk [unit]
-    // spec: running-reason/held-input/send-names-memory [unit]
-    // spec: running-reason/held-input/send-names-usage [unit]
-    // spec: running-reason/held-input/send-asks-only-when-paused-by-user [unit]
+    // spec: running-reason/held-input/send-names-the-disk
+    // spec: running-reason/held-input/send-names-memory
+    // spec: running-reason/held-input/send-names-usage
+    // spec: running-reason/held-input/send-asks-only-when-paused-by-user
     #[test]
     fn a_kept_message_names_the_wait_of_its_task() {
         for (reaches, lang, stamp) in [
@@ -3897,7 +3897,7 @@ for line in sys.stdin:
         assert_eq!(domain.state().revision, revision_after_answer, "the second answer changes nothing");
     }
 
-    // spec: app-resend/delivery/the-text-of-an-answer-to-a-card-that-is-no-longer-open-is-not-lost [unit]
+    // spec: app-resend/delivery/the-text-of-an-answer-to-a-card-that-is-no-longer-open-is-not-lost
     #[tokio::test]
     async fn a_superseded_question_ends_repeated_answers_without_new_work_or_duplicate_cards() {
         use alondra_domain_model::{Recipient, Scope, QuestionOption, CardSpec, CardKind, ReadIndex};
@@ -4494,7 +4494,7 @@ for line in sys.stdin:
             lang: lang.into(), action_id: action.to_string(), option_id: Some("squash".into()), input: ActionInput::default() }
     }
 
-    // spec: task-specs-screen/edits-on-the-map/delivery-with-requested-changes-too [unit]
+    // spec: task-specs-screen/edits-on-the-map/delivery-with-requested-changes-too
     #[test]
     fn merging_and_discarding_both_is_one_command() {
         let pr = alondra_domain_model::hosted_pr_id("github.com", "ana/lumo", 42);
@@ -4699,7 +4699,7 @@ for line in sys.stdin:
         }
     }
 
-    // spec: github-reads/merge-order/block-is-asked-again-before-refusing [unit]
+    // spec: github-reads/merge-order/block-is-asked-again-before-refusing
     #[tokio::test]
     async fn a_merge_pressed_on_a_blocked_pull_request_asks_github_once_before_it_is_answered() {
         use alondra_domain_model::{MergeBlocker, MergeVerdict};

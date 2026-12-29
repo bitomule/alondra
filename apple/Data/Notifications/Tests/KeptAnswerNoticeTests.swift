@@ -27,7 +27,7 @@ private actor VirtualCenter {
 }
 
 @Suite struct KeptAnswerNoticeTests {
-    // spec: app-resend/delivery/kept-notice [unit]
+    // spec: app-resend/delivery/kept-notice
     @Test func anAnswerStillWaitingIsOnlyAnnouncedAfterThirtySeconds() async {
         let center = VirtualCenter()
         let waiting = await center.notice.wait(for: "kept") { false }
@@ -38,7 +38,7 @@ private actor VirtualCenter {
         #expect(await center.shown == ["kept"])
     }
 
-    // spec: app-resend/delivery/kept-notice [unit]
+    // spec: app-resend/delivery/kept-notice
     @Test func anAnswerThatArrivesBeforeThenIsNeverAnnounced() async {
         let center = VirtualCenter()
         let waiting = await center.notice.wait(for: "kept") { true }

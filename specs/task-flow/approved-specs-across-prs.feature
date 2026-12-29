@@ -1,5 +1,5 @@
 @spec:approved-specs.approved-specs-across-prs
-@decision:an-approved-spec-change-is-compared-by-its-lines
+@decision:an-approved-spec-change-is-compared-by-its-lines @bazel
 Feature: An approved spec file is asked only of the pull request that carries it
   A task may split its work into several pull requests of its repository, or merge one and go on
   with another. Each approved spec file has to reach the base branch through one of them, not
@@ -19,14 +19,14 @@ Feature: An approved spec file is asked only of the pull request that carries it
   Background:
     Given a task of repository "owner/app" whose approved specs add the line "crates/billing/src/refunds.rs" to "specs/billing/boundary.toml"
 
-  @id:only-one-needs-the-file @unit
+  @id:only-one-needs-the-file
   Scenario: Two pull requests and only one carries the approved file
     Given the open pull request "owner/app#5" holds "specs/billing/boundary.toml" with the approved line
     And the open pull request "owner/app#6" holds that file as "main" has it
     When the task presents both pull requests as its final result
     Then the result is not refused with "specs_differ"
 
-  @id:no-pull-request-carries-it @unit
+  @id:no-pull-request-carries-it
   Scenario: No pull request carries an approved file that can still be applied
     Given the open pull requests "owner/app#5" and "owner/app#6" hold "specs/billing/boundary.toml" as "main" has it
     And the approved line still applies over the file "main" has
@@ -35,7 +35,7 @@ Feature: An approved spec file is asked only of the pull request that carries it
     Then the result is refused with "specs_differ"
     And the refusal names "specs/billing/boundary.toml" and says that no pull request of the task carries it
 
-  @id:merged-then-changed-on-main @unit
+  @id:merged-then-changed-on-main
   Scenario: The approved file merged with an earlier pull request and main changed it afterwards
     Given the merged pull request "owner/app#5" held "specs/billing/boundary.toml" with the approved line
     And "main" has since changed that line to "crates/billing/src/refunds/mod.rs"
@@ -43,14 +43,14 @@ Feature: An approved spec file is asked only of the pull request that carries it
     When the task presents "owner/app#6" as its final result
     Then the result is not refused with "specs_differ"
 
-  @id:result-without-pull-request @unit
+  @id:result-without-pull-request
   Scenario: A result without a pull request after the task's pull request merged
     Given the merged pull request "owner/app#5" is the only pull request of the task
     And the task's worktree is at the commit "main" is at, which holds "specs/billing/boundary.toml" without the approved line
     When the task presents a text as its final result
     Then the result is not refused with "specs_differ"
 
-  @id:approval-without-object @unit
+  @id:approval-without-object
   Scenario: Main removed the lines the approved change was made to
     Given no pull request of the task merged
     And "main" has since removed the whole owns list of "specs/billing/boundary.toml"
@@ -58,7 +58,7 @@ Feature: An approved spec file is asked only of the pull request that carries it
     When the task presents "owner/app#6" as its final result
     Then the result is not refused with "specs_differ"
 
-  @id:refusal-names-the-pull-request @unit
+  @id:refusal-names-the-pull-request
   Scenario: The refusal names the pull request whose file nobody approved
     Given the open pull request "owner/app#5" holds "specs/billing/boundary.toml" with the approved line
     And the open pull request "owner/app#6" holds that file with the line "crates/billing/src/credits.rs", which neither "main" nor the approved specs have

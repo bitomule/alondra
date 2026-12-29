@@ -206,7 +206,7 @@ fn too_large() -> Value {
         "against": { "counts": { "rules": { "new": 1501, "changed": 0, "moved": 0, "renamed": 0, "removed": 0, "unchanged": 0 }, "decisions": { "new": 0, "changed": 0, "removed": 0 } } } })
 }
 
-// spec: task-flow/spec-edits/too-large-to-show [unit]
+// spec: task-flow/spec-edits/too-large-to-show
 #[tokio::test]
 async fn an_edit_that_would_leave_specs_no_screen_can_show_is_refused() {
     for approved in [false, true] {
@@ -256,7 +256,7 @@ async fn asking_a_judgment_of(named: Option<&str>) -> (Fixture, Arc<Ledger>, Pat
             host: "github.com".into(), repository: "owner/app".into(), number, head: number.to_string().repeat(40), base: base.into(),
             allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: Some(branch.into()), worktree: None });
     }
-    let asked = alondra_domain_model::person_judgment::JudgedRule { subject: "billing/refund-screen [look]".into(), inputs: "shown".into(),
+    let asked = alondra_domain_model::person_judgment::JudgedRule { subject: "billing/refund-screen [capture]".into(), inputs: "shown".into(),
         title: "The refund screen shows what is left".into(), steps: vec!["Then it shows 12 EUR".into()], criteria: None, evidence: vec![] };
     execute(&fixture, Actor::Agent { agent_id: "agent-a".into() }, Command::ReadyForValidation { task_id: TASK.into(), pull_request: named.map(str::to_owned), head: "0123456789abcdef0123456789abcdef01234567".into(),
         items: vec![alondra_domain_model::ValidationItem { subject: asked.subject.clone(), kind: alondra_domain_model::ValidationKind::Person, inputs: asked.inputs.clone() }],

@@ -1,7 +1,7 @@
 use super::*;
 
-// spec: antigravity-nodes/nodes/blocked-tools-hold-the-task-and-the-account [unit]
-// spec: antigravity-nodes/nodes/blocked-tools-card-options [unit]
+// spec: antigravity-nodes/nodes/blocked-tools-hold-the-task-and-the-account
+// spec: antigravity-nodes/nodes/blocked-tools-card-options
 #[test]
 fn the_card_of_an_account_without_alondras_tools_says_it_and_offers_to_try_again_or_move_in_each_language() {
     use alondra_core::antigravity_account::{Access, Settings};

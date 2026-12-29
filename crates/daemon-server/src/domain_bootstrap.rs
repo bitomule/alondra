@@ -1801,7 +1801,7 @@ mod tests {
         assert!(local_decision_only(&loopback, &headers(&[("host", "evil.example:47800"), ("content-type", "application/json")])).is_some());
     }
 
-    // spec: local-api/requests/unsigned-addressed-here [unit]
+    // spec: local-api/requests/unsigned-addressed-here
     #[tokio::test]
     async fn unsigned_local_routes_answer_only_requests_addressed_to_this_mac() {
         use axum::extract::connect_info::MockConnectInfo;

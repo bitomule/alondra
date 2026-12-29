@@ -51,7 +51,7 @@ fn peak_of_the_first_search(tasks: usize, cards: usize) -> i64 {
     rust + sqlite
 }
 
-// spec: finished-work/index/searching-keeps-no-memory [unit]
+// spec: finished-work/index/searching-keeps-no-memory
 #[test]
 fn searching_keeps_no_memory() {
     let (_fixture, work) = history(2_500, 15_600);
@@ -65,7 +65,7 @@ fn searching_keeps_no_memory() {
     assert!(kept <= MB, "{kept} bytes kept");
 }
 
-// spec: finished-work/index/making-the-index-takes-no-more-memory-for-a-longer-history [unit]
+// spec: finished-work/index/making-the-index-takes-no-more-memory-for-a-longer-history
 #[test]
 fn making_the_index_takes_no_more_memory_for_a_longer_history() {
     let short = peak_of_the_first_search(250, 1_560);

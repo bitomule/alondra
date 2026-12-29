@@ -1,4 +1,4 @@
-# spec: specs-without-stages/specs-without-stages/validates-before-its-first-delivery [unit]
+# spec: specs-without-stages/specs-without-stages/validates-before-its-first-delivery
 name = "in a project with specs whose main is validated, a task without stages and without approved specs changes the code and the tests a judgment and a test read, so their ledger entries go stale; before presenting anything it runs its suites, asks for validation, opens its own round, records what the round lists, commits the ledger and its delivery goes through"
 max_virtual = "3h"
 

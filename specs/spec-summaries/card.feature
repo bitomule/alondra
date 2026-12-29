@@ -7,7 +7,7 @@ Feature: A card about a change to specs reads as its plain summary
   boundaries and steps are only in the specs screen, one button away. The cards of a validation that
   did not pass name each scenario by its title and the title of its spec.
 
-  @id:change-card @unit
+  @id:change-card @bazel
   Scenario: A change to approved specs reads as its summary
     Given a change to the approved specs of the task "GitHub reads" that changes "specs/github-reads/polling.feature" and "specs/github-reads/boundary.toml", whose summary is the one of "spec-summaries.summary/shape"
     When its card is built in English
@@ -16,13 +16,13 @@ Feature: A card about a change to specs reads as its plain summary
     And none of the paths of the changed files, none of their steps and none of the paths the boundary owns are in its body
     And its buttons are "Approve the change", "Keep the approved specs" and "See the specs"
 
-  @id:spanish-words @unit
+  @id:spanish-words @bazel
   Scenario: The words Alondra adds follow the user's language
     Given the same change, with its summary written in Spanish
     When its card is built in Spanish
     Then its need reads «Aprueba o responde el cambio de las specs de «Lecturas de GitHub»», its table has the columns «Caso», «Antes» y «Después», its reason comes under «Por qué», and its buttons are «Aprobar el cambio», «Mantener las specs» y «Ver las specs»
 
-  @id:no-file-sheets @unit
+  @id:no-file-sheets @bazel
   Scenario Outline: The change card holds the summary and no file
     Given the same change card
     When its view is built for a client that <client>
@@ -34,33 +34,33 @@ Feature: A card about a change to specs reads as its plain summary
       | announces "probata_map"     |
       | announces neither           |
 
-  @id:plan-card @unit
+  @id:plan-card @bazel
   Scenario: A plan opens with the summary of its specs
     Given a plan card whose task proposed specs with the summary of "spec-summaries.summary/shape"
     When its card is built in English
     Then before the plan it holds the headline, the before and after table, the diagram, why and the technical note, once in the whole card, and no path of its files
 
-  @id:decision-card @unit
+  @id:decision-card @bazel
   Scenario: A lasting decision reads as its summary
     Given a proposed decision "refund-what-is-left" of the task "Partial refunds" with a summary whose headline is "A refund never gives back more than what is left of the order"
     When its card is built in English
     Then its title is that headline, its body holds the summary's blocks and why, and its buttons are "Accept the decision", "Reject the decision" and "See the specs"
     And the decision's context, consequences and how it is checked are not in its body
 
-  @id:old-change @unit
+  @id:old-change @bazel
   Scenario: A change without a summary reads as its reason and the titles it touches
     Given a change stored before summaries existed, with the reason "The scenario misses the retry", that changes the specs "Polling" and "Pull request reads"
     When its card is built in English
     Then its body holds "The scenario misses the retry" under "Why" and the line "Changes the specs “Polling” and “Pull request reads”"
     And no path of its files is in its body
 
-  @id:validation-cards @unit
+  @id:validation-cards @bazel
   Scenario: A validation that did not pass names scenarios by their titles
     Given a validation sent back three times in which "github-reads.polling/quiet-prs", titled "Quiet pull requests" in the spec "Polling", fails
     When its card is built in English
     Then it lists "Quiet pull requests", in “Polling”: "fails", and the identifier "github-reads.polling/quiet-prs" is not in its body
 
-  @id:reads-well @look
+  @id:reads-well @capture
   Scenario: The change card reads well in the terminal, the iPhone and the Mac
     Evidence: docs/captures/spec-summaries/*.png
     Criteria: someone who never saw the specs can tell from it what changes, from what to what, and why

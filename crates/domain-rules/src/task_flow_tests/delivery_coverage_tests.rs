@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: delivery-coverage/uncovered-files/uncovered-refused [unit]
+// spec: delivery-coverage/uncovered-files/uncovered-refused
 #[test]
 fn a_delivery_that_changes_a_file_no_spec_covers_is_refused_naming_it_and_the_way_out() {
     let mut s = with_pr();
@@ -17,7 +17,7 @@ fn a_delivery_that_changes_a_file_no_spec_covers_is_refused_naming_it_and_the_wa
     assert!(!is_presented(&s, "result-1"), "nothing is presented");
 }
 
-// spec: delivery-coverage/uncovered-files/every-task-of-the-project [unit]
+// spec: delivery-coverage/uncovered-files/every-task-of-the-project
 #[test]
 fn every_kind_of_task_of_a_project_with_specs_is_held_for_a_file_no_spec_covers() {
     let (paths, count) = without_spec(&["tools/report.py"]);
@@ -47,7 +47,7 @@ fn every_kind_of_task_of_a_project_with_specs_is_held_for_a_file_no_spec_covers(
     }
 }
 
-// spec: delivery-coverage/uncovered-files/covered-by-another-component [unit]
+// spec: delivery-coverage/uncovered-files/covered-by-another-component
 #[test]
 fn a_delivery_whose_files_are_all_covered_is_presented() {
     let mut s = with_pr();
@@ -58,7 +58,7 @@ fn a_delivery_whose_files_are_all_covered_is_presented() {
     assert!(is_presented(&s, "result-1"));
 }
 
-// spec: delivery-coverage/uncovered-files/ignored-files-pass-and-count [unit]
+// spec: delivery-coverage/uncovered-files/ignored-files-pass-and-count
 #[test]
 fn files_the_specs_ignore_never_hold_a_delivery() {
     let mut s = with_pr();
@@ -69,7 +69,7 @@ fn files_the_specs_ignore_never_hold_a_delivery() {
     assert!(is_presented(&s, "result-1"), "a reading counts no ignored file as uncovered");
 }
 
-// spec: delivery-coverage/uncovered-files/ignoring-needs-approval [unit]
+// spec: delivery-coverage/uncovered-files/ignoring-needs-approval
 #[test]
 fn adding_an_ignore_pattern_without_the_users_approval_is_refused_as_a_change_of_specs() {
     let mut s = approved();
@@ -85,7 +85,7 @@ fn adding_an_ignore_pattern_without_the_users_approval_is_refused_as_a_change_of
     assert!(refused.message.contains("alondra.toml"), "{}", refused.message);
 }
 
-// spec: delivery-coverage/uncovered-files/ignoring-needs-approval [unit]
+// spec: delivery-coverage/uncovered-files/ignoring-needs-approval
 #[test]
 fn an_ignore_pattern_added_to_the_settings_is_read_as_an_unapproved_change_and_refuses_the_delivery() {
     let base = Mem::project();
@@ -107,7 +107,7 @@ fn an_ignore_pattern_added_to_the_settings_is_read_as_an_unapproved_change_and_r
     assert!(refused.message.contains("alondra.toml"), "{}", refused.message);
 }
 
-// spec: delivery-coverage/uncovered-files/project-without-specs [unit]
+// spec: delivery-coverage/uncovered-files/project-without-specs
 #[test]
 fn a_project_without_specs_is_not_checked_for_files_without_a_spec() {
     let mut s = with_pr();
@@ -118,7 +118,7 @@ fn a_project_without_specs_is_not_checked_for_files_without_a_spec() {
     assert!(is_presented(&s, "result-1"));
 }
 
-// spec: delivery-coverage/uncovered-files/many-uncovered [unit]
+// spec: delivery-coverage/uncovered-files/many-uncovered
 #[test]
 fn a_refusal_names_the_first_twenty_files_and_counts_the_rest() {
     let all: Vec<String> = (0..45).map(|n| format!("tools/file-{n:02}.py")).collect();

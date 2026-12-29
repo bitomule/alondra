@@ -166,7 +166,7 @@ async fn assert_removed(world: &World, dir: &Path) {
     assert!(listed.iter().all(|worktree| worktree.path.file_name() != Some(name) || worktree.main), "git still lists {}: {listed:?}", dir.display());
 }
 
-// spec: task-close/worktree-removal/every-end-removes [unit]
+// spec: task-close/worktree-removal/every-end-removes
 #[tokio::test]
 async fn every_way_a_task_ends_removes_a_clean_worktree() {
     for end in ["accepted", "merged", "cancelled by the user", "cancelled by the orchestrator", "without an agent"] {
@@ -196,7 +196,7 @@ async fn every_way_a_task_ends_removes_a_clean_worktree() {
     }
 }
 
-// spec: task-close/worktree-removal/archive-removes-a-leftover [unit]
+// spec: task-close/worktree-removal/archive-removes-a-leftover
 #[tokio::test]
 async fn archiving_a_finished_task_removes_the_worktree_it_still_has() {
     let world = World::left_open_by_an_older_release();
@@ -207,7 +207,7 @@ async fn archiving_a_finished_task_removes_the_worktree_it_still_has() {
     assert_removed(&world, &world.own).await;
 }
 
-// spec: task-close/worktree-removal/unsaved-work-asks-once [unit]
+// spec: task-close/worktree-removal/unsaved-work-asks-once
 #[tokio::test]
 async fn unsaved_work_raises_one_card_that_names_each_worktree() {
     let world = World::undelivered();
@@ -227,7 +227,7 @@ async fn unsaved_work_raises_one_card_that_names_each_worktree() {
     assert_eq!(card.options().0.iter().map(|option| option.label.as_str()).collect::<Vec<_>>(), [DISCARD_WORK_LABEL, KEEP_WORKTREES_LABEL]);
 }
 
-// spec: task-close/worktree-removal/unsaved-answers [unit]
+// spec: task-close/worktree-removal/unsaved-answers
 #[tokio::test]
 async fn the_answer_to_the_unsaved_work_card_discards_or_keeps() {
     for answer in ["discard", "keep"] {
@@ -244,7 +244,7 @@ async fn the_answer_to_the_unsaved_work_card_discards_or_keeps() {
     }
 }
 
-// spec: task-close/worktree-removal/leave-session-open-still-removes [unit]
+// spec: task-close/worktree-removal/leave-session-open-still-removes
 #[tokio::test]
 async fn leaving_the_session_open_does_not_keep_the_worktree() {
     let world = World::with(Rig::new(thirty_minutes()));
@@ -256,7 +256,7 @@ async fn leaving_the_session_open_does_not_keep_the_worktree() {
     assert_removed(&world, &world.own).await;
 }
 
-// spec: task-close/worktree-removal/squash-merged-branch-is-saved [unit]
+// spec: task-close/worktree-removal/squash-merged-branch-is-saved
 #[tokio::test]
 async fn a_branch_merged_by_squash_whose_remote_branch_is_gone_counts_as_saved() {
     let world = World::undelivered();
@@ -303,7 +303,7 @@ fn open_paths(world: &World) -> Vec<String> {
 
 proptest! {
     #![proptest_config(ProptestConfig { cases: 32, failure_persistence: None, ..ProptestConfig::default() })]
-    // spec: task-close/worktree-removal/ended-task-never-done-with-open-records [unit]
+    // spec: task-close/worktree-removal/ended-task-never-done-with-open-records
     #[test]
     fn an_ended_task_has_no_worktree_that_is_neither_removed_kept_asked_about_nor_left_locked(steps in proptest::collection::vec(
         prop_oneof![Just(Step::Cancel), Just(Step::Merge), Just(Step::Dirty), Just(Step::DirtyOther), Just(Step::Pass), Just(Step::Start),
@@ -367,7 +367,7 @@ proptest! {
     }
 }
 
-// spec: task-close/unrecorded-worktrees/found-by-folder-name [unit]
+// spec: task-close/unrecorded-worktrees/found-by-folder-name
 #[tokio::test]
 async fn a_worktree_in_another_repository_named_after_the_task_goes_with_it() {
     let world = World::undelivered();
@@ -378,7 +378,7 @@ async fn a_worktree_in_another_repository_named_after_the_task_goes_with_it() {
     assert_eq!(world.record_of(&other), Some(WorktreeEnd::Removed));
 }
 
-// spec: task-close/unrecorded-worktrees/found-by-pull-request-branch [unit]
+// spec: task-close/unrecorded-worktrees/found-by-pull-request-branch
 #[tokio::test]
 async fn a_worktree_on_the_branch_of_a_pull_request_of_the_task_goes_with_it() {
     let world = World::undelivered();
@@ -392,7 +392,7 @@ async fn a_worktree_on_the_branch_of_a_pull_request_of_the_task_goes_with_it() {
     assert!(!other.exists());
 }
 
-// spec: task-close/unrecorded-worktrees/unsaved-found-joins-the-card [unit]
+// spec: task-close/unrecorded-worktrees/unsaved-found-joins-the-card
 #[tokio::test]
 async fn unsaved_work_in_a_found_worktree_goes_to_the_same_card() {
     let world = World::undelivered();
@@ -405,7 +405,7 @@ async fn unsaved_work_in_a_found_worktree_goes_to_the_same_card() {
     assert!(detail.contains("other/.claude/worktrees/t`: 1 commit not pushed"), "{detail}");
 }
 
-// spec: task-close/unrecorded-worktrees/never-another-tasks [unit]
+// spec: task-close/unrecorded-worktrees/never-another-tasks
 #[tokio::test]
 async fn a_worktree_that_is_not_the_tasks_is_never_touched() {
     let world = World::undelivered();
@@ -433,7 +433,7 @@ async fn a_worktree_that_is_not_the_tasks_is_never_touched() {
     assert!(main.join(".git").is_dir(), "a main checkout stays");
 }
 
-// spec: task-close/unrecorded-worktrees/one-listing-per-repository [unit]
+// spec: task-close/unrecorded-worktrees/one-listing-per-repository
 #[tokio::test]
 async fn the_local_copy_of_a_repository_outside_the_projects_folder_is_listed_once() {
     let world = World::undelivered();
@@ -451,7 +451,7 @@ async fn the_local_copy_of_a_repository_outside_the_projects_folder_is_listed_on
     assert!(!recorded.exists() && !by_name.exists());
 }
 
-// spec: task-close/unrecorded-worktrees/missing-checkout-is-skipped [unit]
+// spec: task-close/unrecorded-worktrees/missing-checkout-is-skipped
 #[tokio::test]
 async fn a_pull_request_repository_with_no_local_checkout_is_skipped() {
     let world = World::undelivered();
@@ -463,7 +463,7 @@ async fn a_pull_request_repository_with_no_local_checkout_is_skipped() {
     assert_removed(&world, &world.own).await;
 }
 
-// spec: task-close/unrecorded-worktrees/one-listing-per-repository [unit]
+// spec: task-close/unrecorded-worktrees/one-listing-per-repository
 #[tokio::test]
 async fn each_repository_is_listed_once_per_close() {
     let world = World::undelivered();
@@ -480,7 +480,7 @@ async fn each_repository_is_listed_once_per_close() {
     assert_eq!(repositories.iter().zip(before).map(|(repo, before)| git::listings(repo) - before).collect::<Vec<_>>(), [1, 1, 1]);
 }
 
-// spec: task-close/startup-sweep/leftover-of-leave-is-removed [unit]
+// spec: task-close/startup-sweep/leftover-of-leave-is-removed
 #[tokio::test]
 async fn a_worktree_an_older_release_kept_after_leave_it_open_is_removed_at_start() {
     let world = World::left_open_by_an_older_release();
@@ -488,7 +488,7 @@ async fn a_worktree_an_older_release_kept_after_leave_it_open_is_removed_at_star
     assert_removed(&world, &world.own).await;
 }
 
-// spec: task-close/startup-sweep/kept-on-purpose-stays [unit]
+// spec: task-close/startup-sweep/kept-on-purpose-stays
 #[tokio::test]
 async fn a_worktree_the_user_kept_on_the_unsaved_work_card_stays() {
     let world = World::undelivered();
@@ -511,7 +511,7 @@ async fn ended() -> World {
     world
 }
 
-// spec: task-close/startup-sweep/unrecorded-leftover-is-found [unit]
+// spec: task-close/startup-sweep/unrecorded-leftover-is-found
 #[tokio::test]
 async fn a_leftover_alondra_never_recorded_is_found_at_start() {
     let world = ended().await;
@@ -523,7 +523,7 @@ async fn a_leftover_alondra_never_recorded_is_found_at_start() {
     assert!(detail.contains("other/.claude/worktrees/t`: 1 commit not pushed"), "{detail}");
 }
 
-// spec: task-close/startup-sweep/unknown-folder-untouched [unit]
+// spec: task-close/startup-sweep/unknown-folder-untouched
 #[tokio::test]
 async fn a_folder_named_after_no_task_is_not_touched() {
     let world = ended().await;
@@ -533,7 +533,7 @@ async fn a_folder_named_after_no_task_is_not_touched() {
     assert!(unknown.exists());
 }
 
-// spec: task-close/startup-sweep/live-task-untouched [unit]
+// spec: task-close/startup-sweep/live-task-untouched
 #[tokio::test]
 async fn the_worktree_of_a_live_task_is_not_touched() {
     let world = World::undelivered();
@@ -557,7 +557,7 @@ fn left_by_the_task(world: &World) -> PathBuf {
     old
 }
 
-// spec: task-close/orphan-worktrees/ended-task-worktree-removed [unit]
+// spec: task-close/orphan-worktrees/ended-task-worktree-removed
 #[tokio::test]
 async fn a_clean_published_worktree_of_an_ended_task_is_removed() {
     let done = World::with(Rig::new(thirty_minutes()));
@@ -609,7 +609,7 @@ fn on_the_volume(world: &World, name: &str) -> PathBuf {
     dir
 }
 
-// spec: task-close/orphan-worktrees/unrecorded-worktree-kept-and-listed [unit]
+// spec: task-close/orphan-worktrees/unrecorded-worktree-kept-and-listed
 #[tokio::test]
 async fn a_worktree_no_task_recorded_stays_with_its_files_and_is_written_down_for_doctor() {
     for path in ["repo/.claude/worktrees/release-0-3-102", "volume"] {
@@ -634,7 +634,7 @@ fn canonical(path: &Path) -> PathBuf {
     path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
 }
 
-// spec: task-close/orphan-worktrees/unsafe-worktree-kept [unit]
+// spec: task-close/orphan-worktrees/unsafe-worktree-kept
 #[tokio::test]
 async fn a_worktree_of_an_ended_task_with_anything_to_lose_stays() {
     for state in ["modified", "untracked", "unpushed commit", "locked"] {
@@ -692,7 +692,7 @@ impl World {
     }
 }
 
-// spec: task-close/orphan-worktrees/locked-by-another-lets-the-task-end [unit]
+// spec: task-close/orphan-worktrees/locked-by-another-lets-the-task-end
 #[tokio::test]
 async fn a_task_ends_although_another_program_locked_its_worktree() {
     for (end, unsaved, state) in [("accepted", false, TaskState::Done), ("cancelled", false, TaskState::Cancelled), ("merged", false, TaskState::Done), ("cancelled", true, TaskState::Cancelled)] {
@@ -726,7 +726,7 @@ async fn a_task_ends_although_another_program_locked_its_worktree() {
     }
 }
 
-// spec: task-close/orphan-worktrees/still-locked-stays [unit]
+// spec: task-close/orphan-worktrees/still-locked-stays
 #[tokio::test]
 async fn a_worktree_still_locked_at_the_next_start_stays_without_a_card() {
     let world = World::done_left_locked().await;
@@ -738,7 +738,7 @@ async fn a_worktree_still_locked_at_the_next_start_stays_without_a_card() {
     world.assert_no_card("still locked");
 }
 
-// spec: task-close/orphan-worktrees/lock-gone-clean-removed [unit]
+// spec: task-close/orphan-worktrees/lock-gone-clean-removed
 #[tokio::test]
 async fn a_clean_worktree_is_removed_once_the_other_programs_lock_is_gone() {
     for event in ["the daemon starts", "another task ends"] {
@@ -761,7 +761,7 @@ async fn a_clean_worktree_is_removed_once_the_other_programs_lock_is_gone() {
     }
 }
 
-// spec: task-close/orphan-worktrees/lock-gone-unsaved-asks [unit]
+// spec: task-close/orphan-worktrees/lock-gone-unsaved-asks
 #[tokio::test]
 async fn a_worktree_with_unsaved_work_goes_to_the_card_once_the_lock_is_gone() {
     for earlier in [None, Some("discard"), Some("keep")] {
@@ -807,7 +807,7 @@ async fn a_worktree_with_unsaved_work_goes_to_the_card_once_the_lock_is_gone() {
     }
 }
 
-// spec: task-close/orphan-worktrees/discard-waits-for-the-lock [unit]
+// spec: task-close/orphan-worktrees/discard-waits-for-the-lock
 #[tokio::test]
 async fn discarding_the_work_of_a_worktree_another_program_locked_waits_for_the_lock() {
     let world = World::undelivered();
@@ -825,7 +825,7 @@ async fn discarding_the_work_of_a_worktree_another_program_locked_waits_for_the_
     assert_removed(&world, &world.own).await;
 }
 
-// spec: task-close/orphan-worktrees/locked-and-handed-over [unit]
+// spec: task-close/orphan-worktrees/locked-and-handed-over
 #[tokio::test]
 async fn a_locked_worktree_another_open_task_works_in_is_handed_over() {
     let world = World::undelivered();
@@ -841,7 +841,7 @@ async fn a_locked_worktree_another_open_task_works_in_is_handed_over() {
     assert_eq!(files_of(&world.own), before);
 }
 
-// spec: task-close/orphan-worktrees/outside-worktrees-folder-untouched [unit]
+// spec: task-close/orphan-worktrees/outside-worktrees-folder-untouched
 #[tokio::test]
 async fn a_worktree_outside_the_worktree_folders_is_never_removed() {
     let world = ended().await;
@@ -850,7 +850,7 @@ async fn a_worktree_outside_the_worktree_folders_is_never_removed() {
     assert!(outside.exists());
 }
 
-// spec: task-close/orphan-worktrees/held-by-open-task-kept [unit]
+// spec: task-close/orphan-worktrees/held-by-open-task-kept
 #[tokio::test]
 async fn a_second_worktree_an_open_task_records_is_kept() {
     let world = World::undelivered();
@@ -860,7 +860,7 @@ async fn a_second_worktree_an_open_task_records_is_kept() {
     assert!(second.exists());
 }
 
-// spec: task-close/startup-sweep/reopened-task-keeps-it [unit]
+// spec: task-close/startup-sweep/reopened-task-keeps-it
 #[tokio::test]
 async fn a_task_reopened_before_its_leftover_is_removed_keeps_it() {
     let world = World::with(Rig::new(thirty_minutes()));
@@ -877,7 +877,7 @@ async fn a_task_reopened_before_its_leftover_is_removed_keeps_it() {
     assert_eq!(world.rig.domain.task_worktree(&"t".into()).unwrap().as_deref(), leftover.to_str());
 }
 
-// spec: task-close/startup-sweep/two-starts-act-once [unit]
+// spec: task-close/startup-sweep/two-starts-act-once
 #[tokio::test]
 async fn two_starts_in_a_row_act_once() {
     let clean = ended().await;
@@ -894,7 +894,7 @@ async fn two_starts_in_a_row_act_once() {
     unsaved.card();
 }
 
-// spec: task-close/startup-sweep/no-sweep-between-starts [unit]
+// spec: task-close/startup-sweep/no-sweep-between-starts
 #[test]
 fn nothing_is_swept_while_the_daemon_runs_and_no_task_ends() {
     clock::VirtualRuntime::new(T0).unwrap().block_on(async {
@@ -916,7 +916,7 @@ fn nothing_is_swept_while_the_daemon_runs_and_no_task_ends() {
     });
 }
 
-// spec: task-close/merged-work/stored-task-ends-at-start [unit]
+// spec: task-close/merged-work/stored-task-ends-at-start
 #[tokio::test]
 async fn a_task_stored_with_its_work_already_merged_ends_when_the_daemon_starts() {
     let mut world = World::undelivered();
@@ -933,7 +933,7 @@ async fn a_task_stored_with_its_work_already_merged_ends_when_the_daemon_starts(
     assert!(history.iter().any(|step| step.summary == "Ended because its work was merged in example/repo#7"), "{history:?}");
 }
 
-// spec: task-close/merged-work/unproven-checklist-answers [unit]
+// spec: task-close/merged-work/unproven-checklist-answers
 #[tokio::test]
 async fn closing_the_task_from_the_unproven_card_finishes_it_and_releases_its_worktrees() {
     let world = World::undelivered();
@@ -956,7 +956,7 @@ async fn closing_the_task_from_the_unproven_card_finishes_it_and_releases_its_wo
     assert_removed(&world, &world.own).await;
 }
 
-// spec: task-close/merged-work/merge-observed-twice [unit]
+// spec: task-close/merged-work/merge-observed-twice
 #[tokio::test]
 async fn a_merge_observed_twice_releases_the_worktrees_once() {
     let world = World::undelivered();
@@ -978,7 +978,7 @@ async fn a_merge_observed_twice_releases_the_worktrees_once() {
     assert_removed(&world, &world.own).await;
 }
 
-// spec: task-close/merged-work/no-work-no-end [unit]
+// spec: task-close/merged-work/no-work-no-end
 #[tokio::test]
 async fn a_paused_task_with_no_pull_request_keeps_its_worktree_when_the_daemon_starts() {
     let mut world = World::undelivered();
@@ -1016,9 +1016,9 @@ fn waiting_lines(log: &alondra_foundation::log::RunLog) -> Vec<String> {
     log.lines().into_iter().filter(|line| line.contains("waiting task")).collect()
 }
 
-// spec: task-close/idle-worktree-release/never-started-released-at-start [unit]
-// spec: task-close/idle-worktree-release/never-started-released-at-start-2 [unit]
-// spec: task-close/idle-worktree-release/clean-released-when-back-in-queue [unit]
+// spec: task-close/idle-worktree-release/never-started-released-at-start
+// spec: task-close/idle-worktree-release/never-started-released-at-start-2
+// spec: task-close/idle-worktree-release/clean-released-when-back-in-queue
 #[test]
 fn the_start_releases_once_the_clean_worktrees_of_waiting_tasks() {
     clock::VirtualRuntime::new(T0).unwrap().block_on(async {
@@ -1051,8 +1051,8 @@ fn the_start_releases_once_the_clean_worktrees_of_waiting_tasks() {
     });
 }
 
-// spec: task-close/idle-worktree-release/clean-released-when-back-in-queue [unit]
-// spec: task-close/idle-worktree-release/running-never-released [unit]
+// spec: task-close/idle-worktree-release/clean-released-when-back-in-queue
+// spec: task-close/idle-worktree-release/running-never-released
 #[tokio::test(flavor = "multi_thread")]
 async fn a_task_that_comes_to_wait_while_the_daemon_runs_gives_up_its_worktree() {
     use crate::sdk_owner::fixtures::NoClaudeSessions;
@@ -1086,7 +1086,7 @@ async fn until_quiet(domain: &DomainRuntime) {
     }
 }
 
-// spec: task-close/idle-worktree-release/recreated-on-the-branch-it-had [unit]
+// spec: task-close/idle-worktree-release/recreated-on-the-branch-it-had
 #[tokio::test]
 async fn a_worktree_released_on_another_branch_comes_back_on_it() {
     let world = World::undelivered();
@@ -1099,7 +1099,7 @@ async fn a_worktree_released_on_another_branch_comes_back_on_it() {
     assert_eq!(world.rig.domain.ports().worktrees().branch_in(&dir).await.as_deref(), Some("port-x"));
 }
 
-// spec: task-close/idle-worktree-release/launching-task-kept-at-start [unit]
+// spec: task-close/idle-worktree-release/launching-task-kept-at-start
 #[tokio::test]
 async fn the_start_keeps_the_worktree_of_a_task_being_launched() {
     let world = World::undelivered();
@@ -1111,7 +1111,7 @@ async fn the_start_keeps_the_worktree_of_a_task_being_launched() {
     assert_eq!(world.end_of("t1", &launching), Some(None));
 }
 
-// spec: task-close/idle-worktree-release/end-after-idle-release [unit]
+// spec: task-close/idle-worktree-release/end-after-idle-release
 #[tokio::test]
 async fn a_task_cancelled_while_its_worktree_is_released_ends_without_a_worktree_card() {
     let world = World::undelivered();
@@ -1138,8 +1138,8 @@ fn launched_end(f: &crate::engine_fixtures::orchestrator_tools::Fixture, dir: &P
     f.domain.state().unwrap().tasks[&TaskId::from("t")].worktrees.get(dir.to_str().unwrap()).map(|worktree| worktree.end)
 }
 
-// spec: task-close/idle-worktree-release/made-when-node-starts [unit]
-// spec: task-close/idle-worktree-release/made-when-node-starts-2 [unit]
+// spec: task-close/idle-worktree-release/made-when-node-starts
+// spec: task-close/idle-worktree-release/made-when-node-starts-2
 #[tokio::test]
 async fn a_launch_with_no_free_slot_makes_no_worktree_until_the_task_is_admitted() {
     use alondra_engine_admission::AdmissionOf as _;
@@ -1162,7 +1162,7 @@ async fn a_launch_with_no_free_slot_makes_no_worktree_until_the_task_is_admitted
     assert_eq!(state.tasks[&TaskId::from("t")].worktrees[folder.to_str().unwrap()].branch.as_deref(), Some("worktree-t"));
 }
 
-// spec: task-close/idle-worktree-release/failed-start-keeps-no-worktree [unit]
+// spec: task-close/idle-worktree-release/failed-start-keeps-no-worktree
 #[tokio::test]
 async fn a_start_that_fails_after_its_worktree_was_made_leaves_no_worktree() {
     crate::engine_tests::wired();
@@ -1226,7 +1226,7 @@ fn idle_end(node: &crate::engine_fixtures::sdk_node_fixture::SdkNode) -> Option<
     node.domain.state().unwrap().tasks[&task].worktrees.get(node.worktree().to_str().unwrap()).map(|worktree| worktree.end)
 }
 
-// spec: task-close/idle-worktree-release/clean-released-when-back-in-queue [unit]
+// spec: task-close/idle-worktree-release/clean-released-when-back-in-queue
 #[tokio::test(flavor = "multi_thread")]
 async fn a_paused_node_gives_up_its_worktree_while_it_holds_no_work_of_its_own() {
     crate::engine_tests::wired();
@@ -1248,7 +1248,7 @@ async fn a_paused_node_gives_up_its_worktree_while_it_holds_no_work_of_its_own()
     }
 }
 
-// spec: task-close/idle-worktree-release/own-work-kept [unit]
+// spec: task-close/idle-worktree-release/own-work-kept
 #[tokio::test(flavor = "multi_thread")]
 async fn a_paused_node_keeps_a_worktree_with_work_of_its_own() {
     crate::engine_tests::wired();
@@ -1291,7 +1291,7 @@ async fn a_paused_node_keeps_a_worktree_with_work_of_its_own() {
     }
 }
 
-// spec: task-close/idle-worktree-release/locked-by-another-kept [unit]
+// spec: task-close/idle-worktree-release/locked-by-another-kept
 #[tokio::test(flavor = "multi_thread")]
 async fn a_task_that_comes_to_wait_keeps_a_worktree_another_program_locked() {
     use crate::sdk_owner::fixtures::NoClaudeSessions;
@@ -1339,8 +1339,8 @@ async fn a_task_that_comes_to_wait_keeps_a_worktree_another_program_locked() {
     }
 }
 
-// spec: task-close/idle-worktree-release/locked-by-another-kept [unit]
-// spec: task-close/idle-worktree-release/lock-gone-released [unit]
+// spec: task-close/idle-worktree-release/locked-by-another-kept
+// spec: task-close/idle-worktree-release/lock-gone-released
 #[tokio::test]
 async fn a_start_keeps_a_waiting_tasks_locked_worktree_and_releases_it_once_the_lock_is_gone() {
     let world = World::undelivered();
@@ -1360,7 +1360,7 @@ async fn a_start_keeps_a_waiting_tasks_locked_worktree_and_releases_it_once_the_
     assert_eq!(world.end_of("t1", &dir), Some(Some(WorktreeEnd::ReleasedWhileIdle)));
 }
 
-// spec: task-close/idle-worktree-release/published-commits-released [unit]
+// spec: task-close/idle-worktree-release/published-commits-released
 #[tokio::test(flavor = "multi_thread")]
 async fn commits_a_remote_already_has_do_not_keep_the_folder() {
     crate::engine_tests::wired();
@@ -1375,7 +1375,7 @@ async fn commits_a_remote_already_has_do_not_keep_the_folder() {
     node.domain.stop_sdk_owners();
 }
 
-// spec: task-close/idle-worktree-release/vanished-folder-recreated [unit]
+// spec: task-close/idle-worktree-release/vanished-folder-recreated
 #[tokio::test(flavor = "multi_thread")]
 async fn a_folder_deleted_outside_alondra_is_made_again_before_the_next_input() {
     use alondra_engine_admission::AdmissionOf as _;
@@ -1397,7 +1397,7 @@ async fn a_folder_deleted_outside_alondra_is_made_again_before_the_next_input() 
     node.domain.stop_sdk_owners();
 }
 
-// spec: task-close/idle-worktree-release/running-never-released [unit]
+// spec: task-close/idle-worktree-release/running-never-released
 #[tokio::test(flavor = "multi_thread")]
 async fn the_worktree_of_a_running_node_stays_when_its_turn_ends() {
     crate::engine_tests::wired();
@@ -1411,7 +1411,7 @@ async fn the_worktree_of_a_running_node_stays_when_its_turn_ends() {
     node.domain.stop_sdk_owners();
 }
 
-// spec: task-close/idle-worktree-release/relaunch-recreates-and-resumes [unit]
+// spec: task-close/idle-worktree-release/relaunch-recreates-and-resumes
 #[tokio::test(flavor = "multi_thread")]
 async fn resuming_a_node_whose_worktree_was_released_makes_it_again_and_resumes_its_session() {
     use alondra_engine_admission::AdmissionOf as _;
@@ -1483,7 +1483,7 @@ async fn resume(node: &crate::engine_fixtures::sdk_node_fixture::SdkNode) {
     node.domain.join_retakes();
 }
 
-// spec: task-close/idle-worktree-release/running-commands-keep-folder [unit]
+// spec: task-close/idle-worktree-release/running-commands-keep-folder
 #[tokio::test(flavor = "multi_thread")]
 async fn a_node_that_rests_while_its_command_runs_keeps_its_worktree() {
     use crate::sdk_owner::fixtures::NoClaudeSessions;
@@ -1504,8 +1504,8 @@ async fn a_node_that_rests_while_its_command_runs_keeps_its_worktree() {
     node.domain.stop_sdk_owners();
 }
 
-// spec: task-close/idle-worktree-release/running-commands-keep-folder [unit]
-// spec: task-close/idle-worktree-release/released-once-commands-are-told [unit]
+// spec: task-close/idle-worktree-release/running-commands-keep-folder
+// spec: task-close/idle-worktree-release/released-once-commands-are-told
 #[tokio::test(flavor = "multi_thread")]
 async fn a_paused_node_keeps_its_worktree_until_it_was_told_how_its_command_ended() {
     crate::engine_tests::wired();
@@ -1541,7 +1541,7 @@ async fn a_paused_node_keeps_its_worktree_until_it_was_told_how_its_command_ende
     }
 }
 
-// spec: task-close/idle-worktree-release/branch-update-keeps-folder [unit]
+// spec: task-close/idle-worktree-release/branch-update-keeps-folder
 #[tokio::test(flavor = "multi_thread")]
 async fn a_worktree_where_alondra_brings_a_pull_request_up_to_date_stays_until_the_update_ends() {
     use crate::engine_fixtures::sdk_node_fixture::{SDK_TASK, run};
@@ -1589,8 +1589,8 @@ async fn a_worktree_where_alondra_brings_a_pull_request_up_to_date_stays_until_t
     }
 }
 
-// spec: task-close/idle-worktree-release/release-is-logged [unit]
-// spec: task-close/idle-worktree-release/deletion-cut-short [unit]
+// spec: task-close/idle-worktree-release/release-is-logged
+// spec: task-close/idle-worktree-release/deletion-cut-short
 #[test]
 fn each_release_is_logged_with_its_reason_and_a_deletion_cut_short_is_still_a_release() {
     clock::VirtualRuntime::new(T0).unwrap().block_on(async {
@@ -1614,8 +1614,8 @@ fn each_release_is_logged_with_its_reason_and_a_deletion_cut_short_is_still_a_re
     });
 }
 
-// spec: task-close/broken-worktree/released-folder-made-again-by-a-program [unit]
-// spec: task-close/broken-worktree/restart-mid-repair [unit]
+// spec: task-close/broken-worktree/released-folder-made-again-by-a-program
+// spec: task-close/broken-worktree/restart-mid-repair
 #[tokio::test(flavor = "multi_thread")]
 async fn a_released_folder_another_program_made_again_is_made_whole_and_its_session_goes_on() {
     crate::engine_tests::wired();
@@ -1646,7 +1646,7 @@ async fn a_released_folder_another_program_made_again_is_made_whole_and_its_sess
     }
 }
 
-// spec: task-close/open-task-lock/existing-worktrees-locked [unit]
+// spec: task-close/open-task-lock/existing-worktrees-locked
 #[tokio::test]
 async fn each_start_of_the_daemon_locks_the_worktrees_of_the_tasks_that_are_open() {
     let world = World::undelivered();
@@ -1671,7 +1671,7 @@ impl World {
     }
 }
 
-// spec: task-close/open-task-lock/end-unlocks-and-removes [unit]
+// spec: task-close/open-task-lock/end-unlocks-and-removes
 #[tokio::test]
 async fn cancelling_a_task_removes_its_locked_worktree_and_leaves_no_lock() {
     let world = World::undelivered();
@@ -1681,7 +1681,7 @@ async fn cancelling_a_task_removes_its_locked_worktree_and_leaves_no_lock() {
     world.ended_unlocked().await;
 }
 
-// spec: task-close/open-task-lock/end-unlocks-and-removes [unit]
+// spec: task-close/open-task-lock/end-unlocks-and-removes
 #[tokio::test]
 async fn a_task_that_ends_because_its_work_is_merged_removes_its_locked_worktree_and_leaves_no_lock() {
     let world = World::undelivered();
@@ -1694,7 +1694,7 @@ async fn a_task_that_ends_because_its_work_is_merged_removes_its_locked_worktree
     world.ended_unlocked().await;
 }
 
-// spec: task-close/open-task-lock/end-unlocks-and-removes [unit]
+// spec: task-close/open-task-lock/end-unlocks-and-removes
 #[tokio::test]
 async fn accepting_the_close_of_merged_work_removes_the_locked_worktree_and_leaves_no_lock() {
     let world = World::undelivered();
@@ -1716,7 +1716,7 @@ async fn accepting_the_close_of_merged_work_removes_the_locked_worktree_and_leav
     world.ended_unlocked().await;
 }
 
-// spec: task-close/open-task-lock/kept-worktree-unlocked [unit]
+// spec: task-close/open-task-lock/kept-worktree-unlocked
 #[tokio::test]
 async fn a_worktree_the_user_keeps_with_unsaved_work_is_unlocked() {
     let world = World::undelivered();
@@ -1748,7 +1748,7 @@ async fn turn_ends(world: &World, minute: i64) {
     world.rig.pass(T0 + minute * MINUTE).await;
 }
 
-// spec: task-close/orphan-subagent-worktrees/clean-orphan-removed [unit]
+// spec: task-close/orphan-subagent-worktrees/clean-orphan-removed
 #[tokio::test]
 async fn a_clean_subagent_folder_nobody_owns_is_deleted_without_a_card() {
     let world = World::undelivered();
@@ -1759,7 +1759,7 @@ async fn a_clean_subagent_folder_nobody_owns_is_deleted_without_a_card() {
     assert!(world.rig.discard_cards().is_empty());
 }
 
-// spec: task-close/orphan-subagent-worktrees/unsaved-orphan-asks-once [unit]
+// spec: task-close/orphan-subagent-worktrees/unsaved-orphan-asks-once
 #[tokio::test]
 async fn unsaved_work_in_an_orphan_folder_raises_one_card_across_starts() {
     let mut world = World::undelivered();
@@ -1778,7 +1778,7 @@ async fn unsaved_work_in_an_orphan_folder_raises_one_card_across_starts() {
     assert_eq!(recommended, "keep");
 }
 
-// spec: task-close/orphan-subagent-worktrees/several-orphans-one-card [unit]
+// spec: task-close/orphan-subagent-worktrees/several-orphans-one-card
 #[tokio::test]
 async fn several_orphan_folders_share_one_card_with_a_tick_each() {
     let world = World::undelivered();
@@ -1794,7 +1794,7 @@ async fn several_orphan_folders_share_one_card_with_a_tick_each() {
     assert_eq!(titles, ["agent-a1 · 2 ficheros sin guardar en un commit", "agent-a2 · 1 commit sin subir"]);
 }
 
-// spec: task-close/orphan-subagent-worktrees/delete-answer-deletes [unit]
+// spec: task-close/orphan-subagent-worktrees/delete-answer-deletes
 #[tokio::test]
 async fn answering_delete_removes_the_orphan_folder() {
     let world = World::undelivered();
@@ -1808,7 +1808,7 @@ async fn answering_delete_removes_the_orphan_folder() {
     assert!(again.exists(), "an answer about a folder never deletes a later one at its path");
 }
 
-// spec: task-close/orphan-subagent-worktrees/keep-answer-stays [unit]
+// spec: task-close/orphan-subagent-worktrees/keep-answer-stays
 #[tokio::test]
 async fn a_kept_orphan_folder_is_never_asked_about_again() {
     let mut world = World::undelivered();
@@ -1821,7 +1821,7 @@ async fn a_kept_orphan_folder_is_never_asked_about_again() {
     assert_eq!(world.rig.discard_cards().len(), 1);
 }
 
-// spec: task-close/orphan-subagent-worktrees/owned-folders-untouched [unit]
+// spec: task-close/orphan-subagent-worktrees/owned-folders-untouched
 #[tokio::test]
 async fn a_folder_somebody_owns_or_no_subagents_is_left_alone() {
     let world = World::undelivered();
@@ -1846,7 +1846,7 @@ async fn a_folder_somebody_owns_or_no_subagents_is_left_alone() {
     assert!(world.rig.discard_cards().is_empty());
 }
 
-// spec: task-close/orphan-subagent-worktrees/orchestrator-turn-end [unit]
+// spec: task-close/orphan-subagent-worktrees/orchestrator-turn-end
 #[tokio::test]
 async fn an_orphan_that_appears_later_goes_when_the_orchestrator_ends_a_turn() {
     let world = World::undelivered();
@@ -1858,7 +1858,7 @@ async fn an_orphan_that_appears_later_goes_when_the_orchestrator_ends_a_turn() {
     assert!(!dir.exists());
 }
 
-// spec: task-close/orphan-subagent-worktrees/one-listing-per-sweep [unit]
+// spec: task-close/orphan-subagent-worktrees/one-listing-per-sweep
 #[tokio::test]
 async fn a_sweep_lists_each_repository_once() {
     let world = World::undelivered();
@@ -1869,7 +1869,7 @@ async fn a_sweep_lists_each_repository_once() {
     assert_eq!(after, before.iter().map(|count| count + 1).collect::<Vec<_>>());
 }
 
-// spec: task-close/orphan-subagent-worktrees/two-sweeps-one-card [unit]
+// spec: task-close/orphan-subagent-worktrees/two-sweeps-one-card
 #[tokio::test]
 async fn two_sweeps_at_once_ask_once() {
     let world = World::undelivered();
@@ -1947,7 +1947,7 @@ async fn closing_while_its_session_changes(slice: &crate::sdk_owner::fixtures::S
 // the closer tried to take over the host of the earlier one, whose folder Alondra itself held: it
 // failed on the lock and waited 300 seconds. The close waits for the change instead, and ends the
 // new session's host once the change is done.
-// spec: task-close/session-change/close-waits-for-the-change [unit]
+// spec: task-close/session-change/close-waits-for-the-change
 #[tokio::test(flavor = "multi_thread")]
 async fn a_close_that_starts_while_its_task_changes_session_closes_the_new_session_once_the_change_is_done() {
     use crate::sdk_owner::SdkOwners as _;
@@ -1992,7 +1992,7 @@ async fn a_close_that_starts_while_its_task_changes_session_closes_the_new_sessi
     assert!(slice.domain.store.lock().unwrap().task_closings().unwrap().is_empty(), "the close finished with no attempt left to retry");
 }
 
-// spec: task-close/session-change/close-after-the-change-is-aborted [unit]
+// spec: task-close/session-change/close-after-the-change-is-aborted
 #[tokio::test(flavor = "multi_thread")]
 async fn a_close_that_waits_for_a_change_of_session_that_is_aborted_closes_the_task() {
     use crate::sdk_owner::SdkOwners as _;
@@ -2020,7 +2020,7 @@ async fn a_close_that_waits_for_a_change_of_session_that_is_aborted_closes_the_t
 
 // A close whose request to clean up went to a new session no host could start failed every time,
 // because nobody could take the task over, and its third failure left the user a card.
-// spec: task-close/session-change/close-after-the-change-is-aborted [unit]
+// spec: task-close/session-change/close-after-the-change-is-aborted
 #[tokio::test(flavor = "multi_thread")]
 async fn a_close_whose_new_session_no_host_can_start_closes_the_task_without_a_card() {
     use crate::sdk_owner::SdkOwners as _;
@@ -2051,7 +2051,7 @@ async fn a_close_whose_new_session_no_host_can_start_closes_the_task_without_a_c
     assert!(slice.domain.store.lock().unwrap().task_closings().unwrap().is_empty(), "no close attempt failed");
 }
 
-// spec: task-close/session-change/held-by-alondra-is-named [unit]
+// spec: task-close/session-change/held-by-alondra-is-named
 #[test]
 fn a_host_folder_only_alondra_holds_is_named_so_when_its_end_fails() {
     use crate::sdk_owner::SdkOwners as _;

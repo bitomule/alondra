@@ -99,7 +99,7 @@ fn option_ids(s: &DomainState, card: &InteractionId) -> Vec<String> {
     options.iter().map(|option| option.id.clone()).collect()
 }
 
-// spec: session-recovery/launch-check/recovery-records-read-back [unit]
+// spec: session-recovery/launch-check/recovery-records-read-back
 #[test]
 fn the_causes_a_new_session_was_recorded_with_before_read_back_as_they_were_written() {
     for (stored, cause) in [("profile_folder_missing", FreshSessionCause::ProfileFolderMissing), ("profile_recreated", FreshSessionCause::ProfileRecreated),
@@ -110,7 +110,7 @@ fn the_causes_a_new_session_was_recorded_with_before_read_back_as_they_were_writ
     }
 }
 
-// spec: session-recovery/launch-check/recovery-records-read-back [unit]
+// spec: session-recovery/launch-check/recovery-records-read-back
 #[test]
 fn the_causes_of_a_recreated_folder_and_of_a_session_that_never_started_are_stored_and_read_back() {
     for cause in [FreshSessionCause::WorktreeRecreatedFromBranch, FreshSessionCause::WorktreeRecreatedFromBase { base: "main".into() }, FreshSessionCause::ResumedSessionNeverStarted] {
@@ -126,7 +126,7 @@ fn the_causes_of_a_recreated_folder_and_of_a_session_that_never_started_are_stor
     }
 }
 
-// spec: session-recovery/launch-check/recovery-records-read-back [unit]
+// spec: session-recovery/launch-check/recovery-records-read-back
 #[test]
 fn a_command_stored_with_a_cause_of_the_previous_version_still_applies() {
     let stored: Command = serde_json::from_value(serde_json::json!({"kind": "record_fresh_session", "task_id": "t", "cause": "transcript_deleted"})).unwrap();
@@ -135,16 +135,16 @@ fn a_command_stored_with_a_cause_of_the_previous_version_still_applies() {
     assert!(matches!(lost, Command::RecordHostLost { cause: None, .. }), "a stop stored without a cause is one the user retries");
 }
 
-// spec: session-recovery/launch-check/both-present-resumes [unit]
+// spec: session-recovery/launch-check/both-present-resumes
 #[test]
 fn a_launch_whose_folder_and_transcript_are_there_resumes_the_session() {
     let facts = LaunchFacts { has_session: true, recreated: None, transcript_found: true, never_started: false, cancelled: None };
     assert_eq!(facts.decision(), LaunchDecision::Resume);
 }
 
-// spec: session-recovery/launch-check/folder-missing-recreated-from-branch [unit]
-// spec: session-recovery/launch-check/folder-missing-no-branch-uses-base [unit]
-// spec: session-recovery/launch-check/folder-missing-transcript-missing [unit]
+// spec: session-recovery/launch-check/folder-missing-recreated-from-branch
+// spec: session-recovery/launch-check/folder-missing-no-branch-uses-base
+// spec: session-recovery/launch-check/folder-missing-transcript-missing
 #[test]
 fn a_recreated_folder_starts_a_new_session_whether_or_not_the_transcript_is_there() {
     for (recreated, transcript_found) in [(FreshSessionCause::WorktreeRecreatedFromBranch, true), (FreshSessionCause::WorktreeRecreatedFromBranch, false),
@@ -154,15 +154,15 @@ fn a_recreated_folder_starts_a_new_session_whether_or_not_the_transcript_is_ther
     }
 }
 
-// spec: session-recovery/launch-check/transcript-missing-new-session [unit]
-// spec: session-recovery/launch-check/transcript-of-another-folder [unit]
+// spec: session-recovery/launch-check/transcript-missing-new-session
+// spec: session-recovery/launch-check/transcript-of-another-folder
 #[test]
 fn a_session_without_a_transcript_of_its_folder_is_replaced_and_a_task_without_a_session_is_not() {
     assert_eq!(LaunchFacts { has_session: true, recreated: None, transcript_found: false, never_started: false, cancelled: None }.decision(), LaunchDecision::Fresh(FreshSessionCause::TranscriptDeleted));
     assert_eq!(LaunchFacts { has_session: false, recreated: None, transcript_found: false, never_started: false, cancelled: None }.decision(), LaunchDecision::Resume, "there is nothing to resume or to replace");
 }
 
-// spec: session-recovery/never-starts/new-session-cancelled-cannot-start [unit]
+// spec: session-recovery/never-starts/new-session-cancelled-cannot-start
 #[test]
 fn a_cancelled_new_session_keeps_its_cause_for_the_session_it_was_asked_for_in_place_of() {
     let mut s = world();
@@ -179,7 +179,7 @@ fn a_cancelled_new_session_keeps_its_cause_for_the_session_it_was_asked_for_in_p
     assert_eq!(s.tasks[&TaskId::from("t")].cancelled_new_session, None, "asking again forgets the cancelled one");
 }
 
-// spec: session-recovery/bounded-recovery/new-sessions-are-bounded [unit]
+// spec: session-recovery/bounded-recovery/new-sessions-are-bounded
 #[test]
 fn only_a_cancelled_new_session_that_was_counted_is_taken_back() {
     let mut s = running();
@@ -195,7 +195,7 @@ fn only_a_cancelled_new_session_that_was_counted_is_taken_back() {
     assert_eq!(new_sessions(&s), 1, "one that delivered work asked for on its return was not counted");
 }
 
-// spec: session-recovery/bounded-recovery/later-turn-sets-the-count-back [unit]
+// spec: session-recovery/bounded-recovery/later-turn-sets-the-count-back
 #[test]
 fn a_new_session_that_starts_on_a_wake_sets_the_count_back_with_its_next_message() {
     let mut s = running();
@@ -213,7 +213,7 @@ fn a_new_session_that_starts_on_a_wake_sets_the_count_back_with_its_next_message
     assert_eq!(new_sessions(&s), 0);
 }
 
-// spec: session-recovery/never-starts/new-session-cancelled-cannot-start [unit]
+// spec: session-recovery/never-starts/new-session-cancelled-cannot-start
 #[test]
 fn a_launch_after_a_cancelled_new_session_asks_for_one_again_whatever_the_disk_shows() {
     for cause in [FreshSessionCause::WorktreeRecreatedFromBranch, FreshSessionCause::WorktreeRecreatedFromBase { base: "main".into() }, FreshSessionCause::ResumedSessionNeverStarted, FreshSessionCause::TranscriptDeleted] {
@@ -223,7 +223,7 @@ fn a_launch_after_a_cancelled_new_session_asks_for_one_again_whatever_the_disk_s
     assert_eq!(LaunchFacts { has_session: false, recreated: None, transcript_found: true, never_started: false, cancelled: Some(FreshSessionCause::ResumedSessionNeverStarted) }.decision(), LaunchDecision::Resume, "nothing to replace");
 }
 
-// spec: session-recovery/launch-check/recovery-records-read-back [unit]
+// spec: session-recovery/launch-check/recovery-records-read-back
 #[test]
 fn a_task_stored_without_a_cancelled_new_session_still_loads() {
     let mut s = world();
@@ -234,7 +234,7 @@ fn a_task_stored_without_a_cancelled_new_session_still_loads() {
     assert_eq!(serde_json::from_value::<Task>(stored).unwrap().cancelled_new_session, None);
 }
 
-// spec: session-recovery/never-starts/external-causes-keep-try-again [unit]
+// spec: session-recovery/never-starts/external-causes-keep-try-again
 #[test]
 fn a_task_stopped_because_its_account_is_not_signed_in_keeps_try_again() {
     let mut s = world();
@@ -245,7 +245,7 @@ fn a_task_stopped_because_its_account_is_not_signed_in_keeps_try_again() {
     assert_eq!(s.interactions[&card].system_card, Some(SystemCard::HostLost { signed_out: true }));
 }
 
-// spec: session-recovery/old-cards/old-retry-recovers-deleted-folder [unit]
+// spec: session-recovery/old-cards/old-retry-recovers-deleted-folder
 #[test]
 fn the_try_again_of_a_card_the_previous_version_wrote_still_lets_the_task_go_on() {
     let mut s = running();
@@ -255,7 +255,7 @@ fn the_try_again_of_a_card_the_previous_version_wrote_still_lets_the_task_go_on(
     assert_eq!(s.tasks[&id()].state, TaskState::Running);
 }
 
-// spec: session-recovery/never-starts/resumed-never-starts-goes-anew [unit]
+// spec: session-recovery/never-starts/resumed-never-starts-goes-anew
 #[test]
 fn a_launch_whose_session_failed_to_start_three_times_starts_a_new_one() {
     let facts = LaunchFacts { has_session: true, recreated: None, transcript_found: true, never_started: true, cancelled: None };
@@ -272,7 +272,7 @@ fn a_launch_whose_session_failed_to_start_three_times_starts_a_new_one() {
     assert!(user_cards(&s).is_empty() && open_case(&s).is_none());
 }
 
-// spec: session-recovery/host-outcome/exit-without-result-is-a-failure [unit]
+// spec: session-recovery/host-outcome/exit-without-result-is-a-failure
 #[test]
 fn a_host_that_ends_without_a_result_keeps_its_slot_and_counts_in_the_step_that_records_it() {
     let mut s = running();
@@ -285,7 +285,7 @@ fn a_host_that_ends_without_a_result_keeps_its_slot_and_counts_in_the_step_that_
     assert!(user_cards(&s).is_empty());
 }
 
-// spec: session-recovery/host-outcome/missing-session-goes-anew [unit]
+// spec: session-recovery/host-outcome/missing-session-goes-anew
 #[test]
 fn a_missing_session_is_recorded_as_one_no_host_resumes_again() {
     let mut s = running();
@@ -295,7 +295,7 @@ fn a_missing_session_is_recorded_as_one_no_host_resumes_again() {
     assert!(user_cards(&s).is_empty());
 }
 
-// spec: session-recovery/host-outcome/never-run-start-counts [unit]
+// spec: session-recovery/host-outcome/never-run-start-counts
 #[test]
 fn a_start_whose_process_never_ran_counts_and_keeps_the_slot() {
     let mut s = running();
@@ -308,7 +308,7 @@ fn a_start_whose_process_never_ran_counts_and_keeps_the_slot() {
     assert!(user_cards(&s).is_empty());
 }
 
-// spec: session-recovery/host-outcome/what-counts [unit]
+// spec: session-recovery/host-outcome/what-counts
 #[test]
 fn a_host_alondra_stopped_and_one_without_a_result_count_and_a_restart_does_not() {
     for (outcome, count) in [(HostOutcome::StoppedByAlondra, 1), (HostOutcome::EndedWithoutResult, 1), (HostOutcome::AlondraRestarted, 0)] {
@@ -323,8 +323,8 @@ fn a_host_alondra_stopped_and_one_without_a_result_count_and_a_restart_does_not(
     assert_eq!(s.next_host(&id()), NextHost::ResumesSession, "restarts never run a session out");
 }
 
-// spec: session-recovery/host-outcome/never-run-start-counts [unit]
-// spec: session-recovery/never-starts/new-session-never-starts-cannot-start [unit]
+// spec: session-recovery/host-outcome/never-run-start-counts
+// spec: session-recovery/never-starts/new-session-never-starts-cannot-start
 #[test]
 fn the_starts_that_fail_while_the_change_to_the_new_session_is_open_count_and_end() {
     let mut s = failed_in_a_row(3);
@@ -339,7 +339,7 @@ fn the_starts_that_fail_while_the_change_to_the_new_session_is_open_count_and_en
     assert_eq!(owns_uses_queues(&s), OWNS_AND_LENDS);
 }
 
-// spec: session-recovery/host-outcome/what-counts [unit]
+// spec: session-recovery/host-outcome/what-counts
 #[test]
 fn a_host_counts_once_however_many_takeovers_read_its_end() {
     let mut s = running();
@@ -352,8 +352,8 @@ fn a_host_counts_once_however_many_takeovers_read_its_end() {
     assert!(user_cards(&s).is_empty(), "no card says the session keeps closing");
 }
 
-// spec: session-recovery/host-outcome/speaking-resets [unit]
-// spec: session-recovery/never-starts/silent-hosts-reset [unit]
+// spec: session-recovery/host-outcome/speaking-resets
+// spec: session-recovery/never-starts/silent-hosts-reset
 #[test]
 fn a_host_that_gives_a_result_starts_the_count_again() {
     let mut s = running();
@@ -372,7 +372,7 @@ fn a_host_that_gives_a_result_starts_the_count_again() {
     assert_eq!(s.tasks[&id()].fresh_session, None);
 }
 
-// spec: session-recovery/host-outcome/unknown-liveness-frees-nothing [unit]
+// spec: session-recovery/host-outcome/unknown-liveness-frees-nothing
 #[test]
 fn a_host_whose_owner_is_gone_keeps_its_slot_until_a_fact_settles_it() {
     let mut s = running();
@@ -386,7 +386,7 @@ fn a_host_whose_owner_is_gone_keeps_its_slot_until_a_fact_settles_it() {
     assert_eq!((slot(&s).liveness(), owns_uses_queues(&s)), (Liveness::Dead, OWNS_AND_USES));
 }
 
-// spec: session-recovery/host-outcome/gone-process-is-dead [unit]
+// spec: session-recovery/host-outcome/gone-process-is-dead
 #[test]
 fn a_host_whose_process_is_gone_when_alondra_starts_is_dead_at_once() {
     let mut s = running();
@@ -395,7 +395,7 @@ fn a_host_whose_process_is_gone_when_alondra_starts_is_dead_at_once() {
     assert_eq!((slot(&s).liveness(), owns_uses_queues(&s)), (Liveness::Dead, OWNS_AND_USES));
 }
 
-// spec: session-recovery/host-outcome/old-stop-cards-close [unit]
+// spec: session-recovery/host-outcome/old-stop-cards-close
 #[test]
 fn the_stop_cards_of_an_earlier_release_close_after_the_update_and_their_tasks_go_on() {
     for card in [SystemCard::WorktreeUnrecoverable, SystemCard::SessionNeverStarts { account: "Work".into() }, SystemCard::NewSessionCancelled, SystemCard::HostLost { signed_out: false }] {
@@ -413,7 +413,7 @@ fn the_stop_cards_of_an_earlier_release_close_after_the_update_and_their_tasks_g
     assert!(s.open(&s.interactions[&left]), "only the user can sign the account in");
 }
 
-// spec: session-recovery/host-outcome/outcomes-read-back [unit]
+// spec: session-recovery/host-outcome/outcomes-read-back
 #[test]
 fn the_outcomes_the_count_and_the_state_read_back_as_written() {
     let mut s = running();
@@ -431,7 +431,7 @@ fn the_outcomes_the_count_and_the_state_read_back_as_written() {
     assert!(serde_json::from_value::<Task>(stored).unwrap().host_failures.is_empty(), "a task of an earlier release has none");
 }
 
-// spec: session-recovery/never-starts/new-session-never-starts-cannot-start [unit]
+// spec: session-recovery/never-starts/new-session-never-starts-cannot-start
 #[test]
 fn a_task_whose_new_session_fails_three_times_too_is_the_orchestrators_case_with_every_end() {
     let s = cannot_start();
@@ -459,7 +459,7 @@ fn a_task_none_of_whose_turns_ran_cannot_start_after_three_failed_starts() {
     assert!(s.cannot_start(&id()), "no session is there to hand over");
 }
 
-// spec: session-recovery/never-starts/new-session-cancelled-cannot-start [unit]
+// spec: session-recovery/never-starts/new-session-cancelled-cannot-start
 #[test]
 fn a_new_session_cancelled_before_any_host_started_is_the_orchestrators_case_with_its_cause() {
     let mut s = running();
@@ -471,7 +471,7 @@ fn a_new_session_cancelled_before_any_host_started_is_the_orchestrators_case_wit
     assert!(user_cards(&s).is_empty());
 }
 
-// spec: session-recovery/never-starts/cannot-start-tries-again [unit]
+// spec: session-recovery/never-starts/cannot-start-tries-again
 #[test]
 fn an_update_the_user_and_the_orchestrator_each_give_a_task_that_cannot_start_one_more_attempt() {
     type Event = fn(&mut DomainState, &InteractionId);
@@ -494,7 +494,7 @@ fn an_update_the_user_and_the_orchestrator_each_give_a_task_that_cannot_start_on
     }
 }
 
-// spec: session-recovery/never-starts/cannot-start-tries-again [unit]
+// spec: session-recovery/never-starts/cannot-start-tries-again
 #[test]
 fn a_change_of_account_gives_a_task_that_cannot_start_one_more_attempt() {
     let mut s = super::move_tests::on_codex();
@@ -532,7 +532,7 @@ fn refused_anew(accounts: Vec<AccountStatus>, cause: RefusedLaunchCause) -> (Dom
     (s, card)
 }
 
-// spec: session-recovery/refused-launch/refused-launch-records-read-back [unit]
+// spec: session-recovery/refused-launch/refused-launch-records-read-back
 #[test]
 fn the_refused_launch_facts_read_back_as_they_were_written_and_the_records_of_the_previous_version_read_back_unchanged() {
     for (cause, key) in [(RefusedLaunchCause::StartupDataTooLarge, "startup_data_too_large"), (RefusedLaunchCause::StartupDataEmpty, "startup_data_empty")] {
@@ -562,8 +562,8 @@ fn the_refused_launch_facts_read_back_as_they_were_written_and_the_records_of_th
     assert_eq!(serde_json::from_value::<Task>(stored).unwrap().fresh_session, Some(FreshSessionCause::HostLaunchRefused { cause: RefusedLaunchCause::StartupDataTooLarge }), "the task keeps the fact");
 }
 
-// spec: session-recovery/refused-launch/refused-launch-goes-anew [unit]
-// spec: session-recovery/refused-launch/empty-startup-data-is-refused-too [unit]
+// spec: session-recovery/refused-launch/refused-launch-goes-anew
+// spec: session-recovery/refused-launch/empty-startup-data-is-refused-too
 #[test]
 fn a_refused_launch_is_recorded_on_the_task_with_its_cause_and_puts_no_card() {
     for cause in [RefusedLaunchCause::StartupDataTooLarge, RefusedLaunchCause::StartupDataEmpty] {
@@ -576,7 +576,7 @@ fn a_refused_launch_is_recorded_on_the_task_with_its_cause_and_puts_no_card() {
     }
 }
 
-// spec: session-recovery/refused-launch/unreachable-host-counts-as-a-failure [unit]
+// spec: session-recovery/refused-launch/unreachable-host-counts-as-a-failure
 #[test]
 fn a_host_that_started_and_never_answered_counts_as_a_failure_and_is_no_refused_launch() {
     let mut s = running();
@@ -588,7 +588,7 @@ fn a_host_that_started_and_never_answered_counts_as_a_failure_and_is_no_refused_
     assert!(user_cards(&s).is_empty());
 }
 
-// spec: session-recovery/refused-launch/refused-new-session-card [unit]
+// spec: session-recovery/refused-launch/refused-new-session-card
 #[test]
 fn a_new_session_whose_launch_is_refused_too_stops_on_one_card_that_moves_it_to_another_account_or_cancels_it() {
     let (s, card) = refused_anew(vec![antigravity_account("default", "Work"), antigravity_account("personal", "Personal"), account("other", "Claude account")], RefusedLaunchCause::StartupDataTooLarge);
@@ -602,7 +602,7 @@ fn a_new_session_whose_launch_is_refused_too_stops_on_one_card_that_moves_it_to_
     assert!(s.interactions[&card].card.effective_title().ends_with("stopped: its host does not start even in a new session"), "{}", s.interactions[&card].card.effective_title());
 }
 
-// spec: session-recovery/refused-launch/refused-card-without-other-account [unit]
+// spec: session-recovery/refused-launch/refused-card-without-other-account
 #[test]
 fn with_no_other_signed_in_account_of_its_provider_the_card_of_a_refused_launch_offers_only_to_cancel() {
     let mut signed_out = antigravity_account("personal", "Personal");
@@ -612,7 +612,7 @@ fn with_no_other_signed_in_account_of_its_provider_the_card_of_a_refused_launch_
     assert!(s.interactions[&card].card.why.ends_with("Sign in to another Antigravity account to be able to move it to it."), "{}", s.interactions[&card].card.why);
 }
 
-// spec: session-recovery/refused-launch/refused-card-move-option-moves [unit]
+// spec: session-recovery/refused-launch/refused-card-move-option-moves
 #[test]
 fn choosing_the_other_account_on_the_card_of_a_refused_launch_closes_it_and_lets_the_task_go_on() {
     let (mut s, card) = refused_anew(vec![antigravity_account("default", "Work"), antigravity_account("personal", "Personal")], RefusedLaunchCause::StartupDataTooLarge);
@@ -676,7 +676,7 @@ fn in_its_second_new_session() -> DomainState {
     s
 }
 
-// spec: session-recovery/bounded-recovery/new-sessions-are-bounded [unit]
+// spec: session-recovery/bounded-recovery/new-sessions-are-bounded
 #[test]
 fn a_third_new_session_in_a_row_never_starts_whatever_was_lost() {
     let mut s = in_its_second_new_session();
@@ -695,7 +695,7 @@ fn a_third_new_session_in_a_row_never_starts_whatever_was_lost() {
     }
 }
 
-// spec: session-recovery/bounded-recovery/later-turn-sets-the-count-back [unit]
+// spec: session-recovery/bounded-recovery/later-turn-sets-the-count-back
 #[test]
 fn a_later_turn_of_a_new_session_sets_the_count_back() {
     let mut s = in_its_second_new_session();
@@ -710,7 +710,7 @@ fn a_later_turn_of_a_new_session_sets_the_count_back() {
     assert_eq!(new_sessions(&s), 1);
 }
 
-// spec: session-recovery/bounded-recovery/new-sessions-are-bounded [unit]
+// spec: session-recovery/bounded-recovery/new-sessions-are-bounded
 #[test]
 fn a_task_out_of_new_sessions_gets_one_more_when_it_tries_again() {
     let mut s = in_its_second_new_session();
@@ -721,7 +721,7 @@ fn a_task_out_of_new_sessions_gets_one_more_when_it_tries_again() {
     assert_eq!(exec(&mut s, Actor::System, Command::RecordFreshSession { task_id: id(), cause: FreshSessionCause::ResumedSessionNeverStarted }).unwrap_err().code, alondra_domain_model::NEW_SESSIONS_RAN_OUT);
 }
 
-// spec: session-recovery/bounded-recovery/count-reads-back [unit]
+// spec: session-recovery/bounded-recovery/count-reads-back
 #[test]
 fn a_count_stored_by_version_0_3_112_reads_as_no_new_session() {
     let stored = serde_json::json!({"in_row": 2, "anew": true, "missing": "s1"});
@@ -730,7 +730,7 @@ fn a_count_stored_by_version_0_3_112_reads_as_no_new_session() {
     assert_eq!(serde_json::to_value(&read).unwrap(), stored, "none is written as nothing");
 }
 
-// spec: session-recovery/bounded-recovery/earlier-session-question-is-the-wait [unit]
+// spec: session-recovery/bounded-recovery/earlier-session-question-is-the-wait
 #[test]
 fn a_new_session_that_rests_on_the_question_of_an_earlier_one_waits_for_the_user() {
     for blocking in [true, false] {

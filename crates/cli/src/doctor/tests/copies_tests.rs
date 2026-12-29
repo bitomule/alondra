@@ -62,7 +62,7 @@ fn line(sys: &Fake, id: &str, lang: Lang) -> Outcome {
     find(&outcomes, id).clone()
 }
 
-// spec: program-updates/copies/doctor-says-which-copy [unit]
+// spec: program-updates/copies/doctor-says-which-copy
 #[test]
 fn doctor_says_the_version_and_path_of_the_copy_alondra_uses() {
     let programs = [
@@ -84,7 +84,7 @@ fn doctor_says_the_version_and_path_of_the_copy_alondra_uses() {
     }
 }
 
-// spec: program-updates/copies/doctor-warns-of-another-version [unit]
+// spec: program-updates/copies/doctor-warns-of-another-version
 #[test]
 fn doctor_warns_of_another_version_and_says_which_one_the_terminal_runs() {
     let sys = mac("claude", Installed::with_paths("/opt/homebrew/bin:/usr/bin", "/h/tools/bin:/opt/homebrew/bin")
@@ -102,7 +102,7 @@ fn doctor_warns_of_another_version_and_says_which_one_the_terminal_runs() {
     assert_eq!(sys.writes(), 0);
 }
 
-// spec: program-updates/copies/several-copies [unit]
+// spec: program-updates/copies/several-copies
 #[test]
 fn every_other_copy_is_named_also_one_that_does_not_say_its_version() {
     let sys = mac("codex", Installed::with_paths("/h/.local/bin", "/h/old/bin")
@@ -115,7 +115,7 @@ fn every_other_copy_is_named_also_one_that_does_not_say_its_version() {
     assert!(line(&sys, "codex.copy", Lang::Es).detail.ends_with("/usr/local/bin/codex (versión desconocida)"));
 }
 
-// spec: program-updates/copies/where-copies-are-looked-for [unit]
+// spec: program-updates/copies/where-copies-are-looked-for
 #[test]
 fn copies_are_looked_for_in_known_folders_only() {
     let places = [
@@ -138,7 +138,7 @@ fn copies_are_looked_for_in_known_folders_only() {
     }
 }
 
-// spec: program-updates/copies/not-another-copy [unit]
+// spec: program-updates/copies/not-another-copy
 #[test]
 fn what_is_not_a_different_version_gives_no_warning() {
     let used = |terminal| Installed::with_paths("/h/a", terminal).copy("/h/a/claude", Some("2.1.358"));
@@ -158,7 +158,7 @@ fn what_is_not_a_different_version_gives_no_warning() {
     }
 }
 
-// spec: program-updates/copies/only-the-terminal-has-it [unit]
+// spec: program-updates/copies/only-the-terminal-has-it
 #[test]
 fn a_program_only_the_terminal_finds_is_named() {
     let sys = mac("codex", Installed::with_paths("/usr/bin", "/h/tools/bin").copy("/h/tools/bin/codex", Some("0.180.0")));
@@ -187,7 +187,7 @@ fn doctor_never_calls_a_claude_that_reaches_the_minimum_up_to_date() {
     }
 }
 
-// spec: program-updates/copies/minimum-is-not-up-to-date [unit]
+// spec: program-updates/copies/minimum-is-not-up-to-date
 #[test]
 fn reaching_the_minimum_is_never_called_up_to_date() {
     let path = "/h/.local/bin/claude";
@@ -203,7 +203,7 @@ fn reaching_the_minimum_is_never_called_up_to_date() {
     }
 }
 
-// spec: program-updates/versions/failing-version-installed [unit]
+// spec: program-updates/versions/failing-version-installed
 #[test]
 fn a_failing_version_installed_is_a_warning_of_doctor() {
     let path = "/h/.local/bin/codex";

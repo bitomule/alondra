@@ -39,7 +39,7 @@ fn cost(conn: &Connection, table: &str, task: &str) -> Option<i64> {
     conn.query_row(&format!("SELECT sum(estimate_micros) FROM {table} WHERE task_id=?1"), [task], |row| row.get(0)).unwrap()
 }
 
-// spec: model-catalog/estimated-cost/earlier-tasks [unit]
+// spec: model-catalog/estimated-cost/earlier-tasks
 #[test]
 fn codex_tasks_finished_before_get_their_cost_and_keep_their_tokens() {
     let conn = Connection::open_in_memory().unwrap();
@@ -61,7 +61,7 @@ fn codex_tasks_finished_before_get_their_cost_and_keep_their_tokens() {
     assert_eq!(tokens, 150 * 20_500_000);
 }
 
-// spec: model-catalog/estimated-cost/started-again-halfway [unit]
+// spec: model-catalog/estimated-cost/started-again-halfway
 #[test]
 fn a_restart_while_earlier_tasks_are_priced_counts_none_twice() {
     let conn = connection();
@@ -77,7 +77,7 @@ fn a_restart_while_earlier_tasks_are_priced_counts_none_twice() {
     assert_eq!(fix(&conn, None, &sol(8.0)).unwrap(), 0);
 }
 
-// spec: model-catalog/estimated-cost/fixed-once [unit]
+// spec: model-catalog/estimated-cost/fixed-once
 #[test]
 fn the_cost_of_a_finished_task_does_not_move_with_the_price() {
     let conn = connection();
@@ -90,7 +90,7 @@ fn the_cost_of_a_finished_task_does_not_move_with_the_price() {
     }
 }
 
-// spec: model-catalog/estimated-cost/while-it-runs [unit]
+// spec: model-catalog/estimated-cost/while-it-runs
 #[test]
 fn a_running_task_shows_what_it_has_cost_so_far() {
     let conn = connection();
@@ -104,7 +104,7 @@ fn a_running_task_shows_what_it_has_cost_so_far() {
     assert_eq!(of_task(&conn, "t", &sol(5.0)).unwrap().1.micros, Some(3_000_000));
 }
 
-// spec: model-catalog/estimated-cost/worked-on-again [unit]
+// spec: model-catalog/estimated-cost/worked-on-again
 #[test]
 fn a_task_worked_on_again_prices_only_what_is_new() {
     let conn = connection();
@@ -118,7 +118,7 @@ fn a_task_worked_on_again_prices_only_what_is_new() {
     assert_eq!(cost(&conn, "usage_sessions", "t"), Some(6_000_000));
 }
 
-// spec: model-catalog/estimated-cost/first-price-later [unit]
+// spec: model-catalog/estimated-cost/first-price-later
 #[test]
 fn a_task_with_no_price_gets_its_cost_with_the_first_one() {
     let conn = connection();
@@ -131,7 +131,7 @@ fn a_task_with_no_price_gets_its_cost_with_the_first_one() {
     assert_eq!(cost(&conn, "usage_sessions", "t"), Some(3_000_000));
 }
 
-// spec: model-catalog/estimated-cost/no-price-after-90-days [unit]
+// spec: model-catalog/estimated-cost/no-price-after-90-days
 #[test]
 fn a_task_added_up_into_its_week_keeps_no_price() {
     let fixture = crate::testing::Fixture::new();
@@ -175,7 +175,7 @@ fn nova(input: f64) -> impl Fn(Provider, &str) -> Option<Price> {
     move |_, _| Some(Price { input, output: 20.0, cache_read: None, cache_write: None })
 }
 
-// spec: model-catalog/estimated-cost/claude-code-says-it [unit]
+// spec: model-catalog/estimated-cost/claude-code-says-it
 #[test]
 fn the_cost_claude_code_gives_is_kept() {
     let conn = connection();
@@ -185,7 +185,7 @@ fn the_cost_claude_code_gives_is_kept() {
     assert_eq!(of_task(&conn, "t", &nova(40.0)).unwrap().1, Estimate::default());
 }
 
-// spec: model-catalog/estimated-cost/claude-code-does-not-say-it [unit]
+// spec: model-catalog/estimated-cost/claude-code-does-not-say-it
 #[test]
 fn a_claude_session_with_no_cost_is_estimated() {
     let conn = connection();
@@ -202,7 +202,7 @@ fn report_of(store: &crate::DomainStore) -> alondra_core::metrics::report::Metri
     alondra_core::metrics::report::report(&store.metrics_inputs(200 * DAY).unwrap(), &query)
 }
 
-// spec: metrics-report/estimated-costs/orchestrator-on-codex [unit]
+// spec: metrics-report/estimated-costs/orchestrator-on-codex
 #[test]
 fn what_the_orchestrator_spent_on_codex_is_in_the_total() {
     let fixture = crate::testing::Fixture::new();
@@ -217,7 +217,7 @@ fn what_the_orchestrator_spent_on_codex_is_in_the_total() {
     assert_eq!((report.figures.unattributed.cost_micros, report.estimated_cost_micros), (2_000_000, 2_000_000));
 }
 
-// spec: metrics-report/estimated-costs/kept-by-week [unit]
+// spec: metrics-report/estimated-costs/kept-by-week
 #[test]
 fn the_estimated_part_survives_the_weeks() {
     let fixture = crate::testing::Fixture::new();

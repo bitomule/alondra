@@ -1,7 +1,7 @@
 use super::*;
 
-// spec: kept-components/probata-map/kept-with-the-proposal [unit]
-// spec: kept-components/probata-map/approved-change-joins [unit]
+// spec: kept-components/probata-map/kept-with-the-proposal
+// spec: kept-components/probata-map/approved-change-joins
 #[test]
 fn a_proposal_keeps_what_probata_reads_of_it_against_what_its_card_compares_with() {
     let repo = Repo::new(project());
@@ -28,7 +28,7 @@ fn a_proposal_keeps_what_probata_reads_of_it_against_what_its_card_compares_with
     assert_eq!(kept["base"], sha('0'), "what the task keeps is compared against where the branch left its base: {kept}");
 }
 
-// spec: kept-components/probata-map/kept-with-the-delivery [unit]
+// spec: kept-components/probata-map/kept-with-the-delivery
 #[test]
 fn a_delivery_keeps_what_probata_reads_of_its_commit_with_the_states() {
     let (repo, c1) = at_c1(all_valid());

@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: specs-without-stages/specs-without-stages/nothing-added-without-specs [unit]
+// spec: specs-without-stages/specs-without-stages/nothing-added-without-specs
 #[test]
 fn a_project_without_specs_adds_nothing_to_the_mission() {
     let off = "format = 1\n\n[specs]\nenabled = false\n";
@@ -9,7 +9,7 @@ fn a_project_without_specs_adds_nothing_to_the_mission() {
     }
 }
 
-// spec: specs-without-stages/specs-without-stages/proposes-without-stages [unit]
+// spec: specs-without-stages/specs-without-stages/proposes-without-stages
 #[test]
 fn the_agent_of_a_task_without_stages_proposes_specs_and_its_next_plan_carries_them() {
     let mut s = unstaged();
@@ -21,7 +21,7 @@ fn the_agent_of_a_task_without_stages_proposes_specs_and_its_next_plan_carries_t
     assert_eq!(s.open_plan_card(&"t".into()).map(|card| card.id.clone()), Some(plan_id()), "the specs wait on the plan's card");
 }
 
-// spec: specs-without-stages/specs-without-stages/refusal-names-the-way-out [unit]
+// spec: specs-without-stages/specs-without-stages/refusal-names-the-way-out
 #[test]
 fn the_refusal_of_a_task_without_stages_tells_it_to_propose_the_file_and_present_a_plan() {
     let s = unstaged();
@@ -36,7 +36,7 @@ fn the_refusal_of_a_task_without_stages_tells_it_to_propose_the_file_and_present
     assert!(!staged.message.contains("propose_specs"), "an implementer asks for a change instead: {}", staged.message);
 }
 
-// spec: specs-without-stages/specs-without-stages/proposes-what-it-wrote [unit]
+// spec: specs-without-stages/specs-without-stages/proposes-what-it-wrote
 #[test]
 fn specs_a_task_without_stages_already_wrote_are_approved_in_the_same_task() {
     let mut s = unstaged();
@@ -51,7 +51,7 @@ fn specs_a_task_without_stages_already_wrote_are_approved_in_the_same_task() {
     assert_eq!((the(&s, "t").agent_id, runs(&s), s.tasks.len()), (Some("a".into()), 1, tasks), "the same agent goes on and no task was created");
 }
 
-// spec: specs-without-stages/specs-without-stages/same-agent-goes-on [unit]
+// spec: specs-without-stages/specs-without-stages/same-agent-goes-on
 #[test]
 fn approving_the_plan_of_a_task_without_stages_keeps_its_agent_and_tells_it_to_commit_the_specs() {
     let mut s = proposed();
@@ -68,7 +68,7 @@ fn approving_the_plan_of_a_task_without_stages_keeps_its_agent_and_tells_it_to_c
     assert_eq!(runs(&s), 1);
 }
 
-// spec: specs-without-stages/specs-without-stages/validates-itself [unit]
+// spec: specs-without-stages/specs-without-stages/validates-itself
 #[test]
 fn the_agent_of_a_task_without_stages_validates_its_own_work() {
     let mut s = approved();
@@ -82,7 +82,7 @@ fn the_agent_of_a_task_without_stages_validates_its_own_work() {
     assert_eq!(the(&s, "t").validation.current().unwrap().items[0].state, ValidationState::Met);
 }
 
-// spec: specs-without-stages/specs-without-stages/unmet-comes-back-to-itself [unit]
+// spec: specs-without-stages/specs-without-stages/unmet-comes-back-to-itself
 #[test]
 fn work_a_task_without_stages_finds_unmet_comes_back_to_the_same_agent() {
     let mut s = approved();
@@ -95,7 +95,7 @@ fn work_a_task_without_stages_finds_unmet_comes_back_to_the_same_agent() {
     assert_eq!((the(&s, "t").stages.handover, runs(&s)), (None, 1));
 }
 
-// spec: specs-without-stages/specs-without-stages/delivery-waits-for-validation [unit]
+// spec: specs-without-stages/specs-without-stages/delivery-waits-for-validation
 #[test]
 fn the_delivery_of_a_task_without_stages_waits_for_its_own_validation() {
     let mut s = approved();
@@ -106,7 +106,7 @@ fn the_delivery_of_a_task_without_stages_waits_for_its_own_validation() {
     assert_eq!(the(&s, "t").final_presentation, None);
 }
 
-// spec: specs-without-stages/specs-without-stages/no-specs-delivered-as-before [unit]
+// spec: specs-without-stages/specs-without-stages/no-specs-delivered-as-before
 #[test]
 fn a_task_without_stages_and_without_approved_specs_delivers_as_before() {
     let mut s = unstaged();
@@ -117,7 +117,7 @@ fn a_task_without_stages_and_without_approved_specs_delivers_as_before() {
     assert!(the(&s, "t").validation.rounds.is_empty(), "no validation round");
 }
 
-// spec: specs-without-stages/specs-without-stages/unvalidated-legacy-refused [unit]
+// spec: specs-without-stages/specs-without-stages/unvalidated-legacy-refused
 #[test]
 fn a_task_without_approved_specs_is_not_delivered_while_its_commit_lists_scenarios_as_not_validated() {
     let mut s = unstaged_with_pr(true, vec![item(LEGACY, ValidationKind::Adequate)]);
@@ -128,7 +128,7 @@ fn a_task_without_approved_specs_is_not_delivered_while_its_commit_lists_scenari
     assert!(the(&s, "t").specs.approved.is_none());
 }
 
-// spec: specs-without-stages/specs-without-stages/validates-without-approved-specs [unit]
+// spec: specs-without-stages/specs-without-stages/validates-without-approved-specs
 #[test]
 fn a_task_without_approved_specs_validates_what_the_engine_lists_itself() {
     let mut s = unstaged_with_pr(true, vec![item(LEGACY, ValidationKind::Adequate)]);
@@ -139,7 +139,7 @@ fn a_task_without_approved_specs_validates_what_the_engine_lists_itself() {
     assert_eq!(the(&s, "t").stages.handover, None);
 }
 
-// spec: specs-without-stages/specs-without-stages/validates-without-approved-specs [unit]
+// spec: specs-without-stages/specs-without-stages/validates-without-approved-specs
 #[test]
 fn a_task_without_approved_specs_keeps_validating_itself_when_its_readings_are_gone() {
     let mut s = unstaged_with_pr(true, vec![item(LEGACY, ValidationKind::Adequate)]);
@@ -148,7 +148,7 @@ fn a_task_without_approved_specs_keeps_validating_itself_when_its_readings_are_g
     assert!(the(&s, "t").validates_itself() && !the(&s, "t").gated(), "its own round keeps it validating itself");
 }
 
-// spec: specs-without-stages/specs-without-stages/validates-before-its-first-delivery [unit]
+// spec: specs-without-stages/specs-without-stages/validates-before-its-first-delivery
 #[test]
 fn a_task_without_approved_specs_validates_what_its_change_left_stale_before_its_first_delivery() {
     let mut s = unstaged();
@@ -183,7 +183,7 @@ fn a_task_without_approved_specs_validates_what_its_change_left_stale_before_its
     assert_eq!(the(&s, "t").final_presentation, Some("result-1".into()));
 }
 
-// spec: specs-without-stages/specs-without-stages/nothing-listed-delivers [unit]
+// spec: specs-without-stages/specs-without-stages/nothing-listed-delivers
 #[test]
 fn a_task_without_stages_whose_commit_lists_nothing_opens_no_round() {
     let mut s = unstaged();
@@ -193,7 +193,7 @@ fn a_task_without_stages_whose_commit_lists_nothing_opens_no_round() {
     assert!(the(&s, "t").validation.rounds.is_empty(), "no validation round");
 }
 
-// spec: specs-without-stages/specs-without-stages/record-before-round-names-the-way-in [unit]
+// spec: specs-without-stages/specs-without-stages/record-before-round-names-the-way-in
 #[test]
 fn recording_before_a_round_tells_the_agent_of_a_task_without_stages_to_open_its_own() {
     let mut s = unstaged();
@@ -203,7 +203,7 @@ fn recording_before_a_round_tells_the_agent_of_a_task_without_stages_to_open_its
     assert!(the(&s, "t").validation.records.is_empty());
 }
 
-// spec: specs-without-stages/specs-without-stages/staged-only-implementer [unit]
+// spec: specs-without-stages/specs-without-stages/staged-only-implementer
 #[test]
 fn in_a_task_in_stages_only_the_implementer_asks_for_validation() {
     let mut s = world();
@@ -218,7 +218,7 @@ fn in_a_task_in_stages_only_the_implementer_asks_for_validation() {
     assert!(the(&s, "t").validation.rounds.is_empty(), "no validation round");
 }
 
-// spec: specs-without-stages/specs-without-stages/unvalidated-legacy-refused [unit]
+// spec: specs-without-stages/specs-without-stages/unvalidated-legacy-refused
 #[test]
 fn what_the_engine_lists_is_validated_by_the_agent_of_any_task_without_stages() {
     let listed = DeliveryCheck::Listed { commit: HEAD.into(), items: vec![item(LEGACY, ValidationKind::Adequate)], problems: vec![] };
@@ -232,7 +232,7 @@ fn what_the_engine_lists_is_validated_by_the_agent_of_any_task_without_stages() 
     assert!(staged.message.contains("a validator checks it"), "{}", staged.message);
 }
 
-// spec: specs-without-stages/specs-without-stages/unvalidated-legacy-refused [unit]
+// spec: specs-without-stages/specs-without-stages/unvalidated-legacy-refused
 #[test]
 fn a_task_without_approved_specs_is_not_delivered_on_a_commit_alondra_has_not_read() {
     let mut s = unstaged_with_pr(true, vec![]);
@@ -242,7 +242,7 @@ fn a_task_without_approved_specs_is_not_delivered_on_a_commit_alondra_has_not_re
     assert_eq!(s.delivery_check(&"t".into(), &targets), DeliveryCheck::Unread(vec![pushed.into()]), "a commit of a project with specs is read before it is delivered");
 }
 
-// spec: specs-without-stages/specs-without-stages/no-specs-delivered-as-before [unit]
+// spec: specs-without-stages/specs-without-stages/no-specs-delivered-as-before
 #[test]
 fn a_task_without_approved_specs_whose_pull_request_commit_lists_nothing_delivers_as_before() {
     let mut s = unstaged_with_pr(true, vec![]);
@@ -251,7 +251,7 @@ fn a_task_without_approved_specs_whose_pull_request_commit_lists_nothing_deliver
     assert!(the(&s, "t").validation.rounds.is_empty(), "no validation round");
 }
 
-// spec: specs-without-stages/specs-without-stages/project-without-specs-unchanged [unit]
+// spec: specs-without-stages/specs-without-stages/project-without-specs-unchanged
 #[test]
 fn a_project_without_specs_delivers_its_pull_request_as_before() {
     let mut s = unstaged_with_pr(false, vec![item(LEGACY, ValidationKind::Adequate)]);
@@ -260,7 +260,7 @@ fn a_project_without_specs_delivers_its_pull_request_as_before() {
     assert!(the(&s, "t").validation.rounds.is_empty(), "no validation round");
 }
 
-// spec: specs-without-stages/specs-without-stages/change-drafted-by-itself [unit]
+// spec: specs-without-stages/specs-without-stages/change-drafted-by-itself
 #[test]
 fn a_change_to_the_approved_specs_of_a_task_without_stages_is_drafted_by_its_own_agent() {
     let mut s = approved();
@@ -277,7 +277,7 @@ fn a_change_to_the_approved_specs_of_a_task_without_stages_is_drafted_by_its_own
     assert_eq!((the(&s, "t").stages.handover, runs(&s)), (None, 1));
 }
 
-// spec: specs-without-stages/specs-without-stages/old-tasks-still-read [unit]
+// spec: specs-without-stages/specs-without-stages/old-tasks-still-read
 #[test]
 fn a_task_stored_before_this_change_reads_as_a_task_without_stages() {
     let s = unstaged();
@@ -290,8 +290,8 @@ fn a_task_stored_before_this_change_reads_as_a_task_without_stages() {
     assert!(!read.validates_itself() && !read.gated());
 }
 
-// spec: specs-without-stages/suites-before-validation/refused-while-a-suite-has-no-pass [unit]
-// spec: specs-without-stages/suites-before-validation/stale-run-is-refused [unit]
+// spec: specs-without-stages/suites-before-validation/refused-while-a-suite-has-no-pass
+// spec: specs-without-stages/suites-before-validation/stale-run-is-refused
 #[test]
 fn a_suite_without_a_pass_on_the_commit_holds_the_round_back() {
     let mut s = implementing();
@@ -306,7 +306,7 @@ fn a_suite_without_a_pass_on_the_commit_holds_the_round_back() {
     assert_eq!(task.stages.handover, None, "no validator takes it");
 }
 
-// spec: specs-without-stages/suites-before-validation/every-suite-named-at-once [unit]
+// spec: specs-without-stages/suites-before-validation/every-suite-named-at-once
 #[test]
 fn every_suite_without_a_pass_is_named_in_one_refusal() {
     let mut s = implementing();
@@ -321,7 +321,7 @@ fn every_suite_without_a_pass_is_named_in_one_refusal() {
     assert!(!refused.message.contains("--suite"), "no command per suite: {}", refused.message);
 }
 
-// spec: specs-without-stages/suites-before-validation/accepted-with-every-suite-passed [unit]
+// spec: specs-without-stages/suites-before-validation/accepted-with-every-suite-passed
 #[test]
 fn with_every_suite_passed_the_round_opens_and_still_lists_the_suite() {
     let mut s = implementing();
@@ -334,7 +334,7 @@ fn with_every_suite_passed_the_round_opens_and_still_lists_the_suite() {
     assert_eq!(listed, [(PART, ValidationKind::Adequate), (UNIT, ValidationKind::Suite)], "the validator runs the suite again");
 }
 
-// spec: specs-without-stages/suites-before-validation/task-without-stages-too [unit]
+// spec: specs-without-stages/suites-before-validation/task-without-stages-too
 #[test]
 fn an_agent_that_validates_its_own_work_is_held_back_the_same_way() {
     let mut s = approved();

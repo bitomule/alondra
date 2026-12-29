@@ -70,7 +70,7 @@ not yours to extend. Specs are written in English in a public repository.
 | `<component>/<name>.feature` | the rules |
 | `<component>/<name>.toml`, beside `<name>.feature` | that component's state machines, dependencies, terms and boundaries |
 | `<component>/adr/<id>.md` | a decision |
-| `probata.toml` | the methods that prove a rule and what runs each |
+| `probata.toml` | the settings of what runs the tests and of who judges |
 
 A `.toml` with no `.feature` of its name beside it is not read.
 
@@ -85,9 +85,10 @@ A `.toml` with no `.feature` of its name beside it is not read.
   outcome in `Then`, in that order, `And` continuing each. A table goes only under a `Given`; a
   doc string is refused; several cases of one rule are a `Scenario Outline` with one `Examples`
   table. `Background` holds only `Given` steps, inside a `Rule` or an `@spec` feature.
-- **Every scenario names its method** with a tag declared in `probata.toml` (`@unit`); a tag on a
-  `Feature` or `Rule` is inherited and cannot be removed below it. A misspelt tag is read as no
-  method.
+- **The installed extension runs the tests of every rule.** With only one in the project, a rule
+  needs no tag. With several, or with runners of the project's own, each rule names exactly one
+  (`@bazel`), itself or through its `Feature` or `Rule`: a tag there is inherited and cannot be
+  removed below it, so a feature whose scenarios need different ones tags each scenario.
 - **A scenario written after a `Rule:` belongs to it**: the feature's own scenarios go before the
   first one.
 - **`Rule:` groups scenarios.** With `When:` and `Then:` lines in its description it promises
@@ -105,14 +106,16 @@ A `.toml` with no `.feature` of its name beside it is not read.
   it is validated again. To reword a title and keep the rule, add `@id:<old id>` (only the last
   part, without the component and parents).
 
-### Methods
+### Tests and judgments
 
-`probata.toml` declares each method (`[method.unit]`) and, for one that runs, its runner
-(`[runner.unit]`, with the program that runs the tests). Use the methods the project declares.
-Adding or changing a method or runner is a change of specs like any other.
+An extension installed in the project (`extensions/<name>/`) runs the tests and nothing declares it.
+`probata.toml` holds only settings: `[runner.bazel]` for the extension `bazel`, `[runner.<name>]` with
+a `path` for a program of the project's own, `[judge.agent]` and `[judge.capture]` for who judges.
+Adding or changing any of them is a change of specs like any other.
 
-A method with `judged =` is not run: someone looks. `agent` reads the rule and its code,
-`capture` or `video` looks at the rule's `Evidence:` files, `person` is the user. Prefer a test;
+A judgment is not run: someone looks. Its tag needs no declaration: `@agent` reads the rule and its
+code, `@capture` or `@video` looks at the rule's `Evidence:` files, `@person` is the user. A rule can have
+tests and a judgment. Prefer a test;
 a judgment only for what a test cannot decide (how a screen looks, a wording). A judged rule
 needs `Criteria:` lines, one per thing to hold, and only a judged rule has them; `capture` and
 `video` also need `Evidence:`. The code an `agent` or `person` judges is what says
@@ -128,7 +131,6 @@ as one scenario per transition:
 ```toml
 # billing/billing.toml
 [machine.Order]
-verify = ["unit"]
 states = ["paid*", "part-refunded", "refunded!"]
 transitions = [
   { event = "refund-part", from = ["paid", "part-refunded"], to = "part-refunded", guard = "money is left after it" },
@@ -136,8 +138,9 @@ transitions = [
 ]
 ```
 
-- **The machine declares its methods** (`verify`): each event is one check per method, cited as
-  `billing/Order/refund-part [unit]`. Only methods that run tests: a judged one is refused.
+- **Each event is one check**, cited as `billing/Order/refund-part`. In a project with several
+  extensions or runners the machine names the one that runs its tests, `verify = ["bazel"]`; it can never be a
+  judgment.
 - Names are per component. The machine name starts with a capital, states and events are lowercase with hyphens, `*` marks
   an initial state and `!` a final one, which has no way out. Leave no state unreachable, and give
   every state that is not final a way out.
@@ -192,7 +195,6 @@ in the specs.
 ### A component
 
 ```gherkin
-@unit
 Feature: Billing
   Money paid for an order and given back.
 
@@ -209,8 +211,8 @@ Feature: Billing
 
 ### What ties code and tests to the rules
 
-Whoever implements marks them with comment lines: `// spec: billing/refunds/… [unit]` above the
-test that proves a rule (or `billing/Order/refund-part [unit]` for an event), and
+Whoever implements marks them with comment lines: `// spec: billing/refunds/…` above the
+test that proves a rule (or `billing/Order/refund-part` for an event), and
 `// implements: billing` or `// implements: billing/refunds` on the code. A rule or event with no
 test mark is not proven, and a changed file that no mark covers holds back the delivery
 (`files_without_spec`) unless `ignore` in `alondra.toml` names it as generated.

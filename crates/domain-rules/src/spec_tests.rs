@@ -264,7 +264,7 @@ pub(super) fn drafted_with(summary: Option<alondra_domain_model::spec_summary::S
     (s, card, zero)
 }
 
-// spec: spec-decisions/orphaned-spec-change/a-live-card-still-blocks [unit]
+// spec: spec-decisions/orphaned-spec-change/a-live-card-still-blocks
 #[test]
 fn the_implementer_asks_for_a_change_the_author_drafts_it_and_the_user_approves_it() {
     let (mut s, card, zero) = drafted();
@@ -292,7 +292,7 @@ fn the_implementer_asks_for_a_change_the_author_drafts_it_and_the_user_approves_
     assert_aggregate_rules(&s);
 }
 
-// spec: spec-decisions/orphaned-spec-change/asking-again-drops-the-orphan [unit]
+// spec: spec-decisions/orphaned-spec-change/asking-again-drops-the-orphan
 #[test]
 fn a_change_whose_card_closed_unanswered_never_blocks_the_task_and_can_be_asked_again() {
     let (mut s, card, _) = drafted();
@@ -332,7 +332,7 @@ fn drafting() -> DomainState {
     s
 }
 
-// spec: spec-decisions/undrafted-spec-change/approved-plan-drops-the-request [unit]
+// spec: spec-decisions/undrafted-spec-change/approved-plan-drops-the-request
 #[test]
 fn approving_a_new_plan_of_the_author_drops_the_change_it_did_not_draft() {
     let mut s = drafting();
@@ -349,7 +349,7 @@ fn approving_a_new_plan_of_the_author_drops_the_change_it_did_not_draft() {
     assert_aggregate_rules(&s);
 }
 
-// spec: spec-decisions/undrafted-spec-change/stuck-request-freed-after-update [unit]
+// spec: spec-decisions/undrafted-spec-change/stuck-request-freed-after-update
 #[test]
 fn a_change_an_older_release_left_without_an_author_is_dropped_by_the_next_command() {
     let mut s = implementing();
@@ -368,7 +368,7 @@ fn a_change_an_older_release_left_without_an_author_is_dropped_by_the_next_comma
     assert_aggregate_rules(&s);
 }
 
-// spec: spec-decisions/undrafted-spec-change/request-with-its-author-waits [unit]
+// spec: spec-decisions/undrafted-spec-change/request-with-its-author-waits
 #[test]
 fn a_change_whose_author_is_owed_or_at_work_keeps_holding_the_delivery() {
     let mut s = implementing();
@@ -383,7 +383,7 @@ fn a_change_whose_author_is_owed_or_at_work_keeps_holding_the_delivery() {
     assert!(delivery_held(&s));
 }
 
-// spec: spec-decisions/undrafted-spec-change/own-request-without-stages-waits [unit]
+// spec: spec-decisions/undrafted-spec-change/own-request-without-stages-waits
 #[test]
 fn the_agent_of_a_task_without_stages_keeps_its_own_change_to_draft() {
     let mut s = running(false);
@@ -471,7 +471,7 @@ fn the_author_may_find_no_change_is_needed_and_the_implementer_carries_on() {
     assert!(s.interactions.keys().all(|id| !id.0.starts_with(crate::spec_card::AMENDMENT_PREFIX)), "no card: nothing changes");
 }
 
-// spec: spec-summaries/summary/no-specs-need-none [unit]
+// spec: spec-summaries/summary/no-specs-need-none
 #[test]
 fn a_plan_with_no_new_specs_needs_no_summary() {
     let mut s = running(true);
@@ -479,7 +479,7 @@ fn a_plan_with_no_new_specs_needs_no_summary() {
     assert_eq!(specs_of(&s).draft.as_ref().map(|draft| (draft.level, draft.summary.is_none())), Some((SpecLevel::None, true)));
 }
 
-// spec: spec-summaries/summary/plan-keeps-it [unit]
+// spec: spec-summaries/summary/plan-keeps-it
 #[test]
 fn the_summary_stays_with_the_specs_the_user_edits_on_the_card() {
     let mut s = running(true);
@@ -494,7 +494,7 @@ fn the_summary_stays_with_the_specs_the_user_edits_on_the_card() {
     assert_eq!(revised.summary, draft.summary);
 }
 
-// spec: spec-proposals/specs-from-the-worktree/text-and-source [unit]
+// spec: spec-proposals/specs-from-the-worktree/text-and-source
 #[test]
 fn a_file_with_both_a_text_and_a_source_is_refused() {
     let mut s = running(true);
@@ -506,7 +506,7 @@ fn a_file_with_both_a_text_and_a_source_is_refused() {
     assert_eq!((refused.code.as_str(), refused.subject.as_deref()), ("invalid_input", Some("files[0].source")), "{}", refused.message);
 }
 
-// spec: spec-proposals/specs-from-the-worktree/how-many [unit]
+// spec: spec-proposals/specs-from-the-worktree/how-many
 #[test]
 fn a_change_holds_up_to_256_files_and_2_mb_of_text() {
     let of = |count: usize, total: usize| {

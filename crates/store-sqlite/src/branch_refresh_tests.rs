@@ -5,7 +5,7 @@ use crate::testing::{Fixture, agent, execute, seeded};
 const OLD: &str = "1111111111111111111111111111111111111111";
 const NEW: &str = "2222222222222222222222222222222222222222";
 
-// spec: branch-update/refresh-record/survives-a-restart [unit]
+// spec: branch-update/refresh-record/survives-a-restart
 #[test]
 fn a_planned_update_is_read_back_after_the_store_is_opened_again() {
     let fixture = Fixture::new();

@@ -1,7 +1,7 @@
 use super::*;
 
-// spec: push-alerts/grouping/same-card-replaces [unit]
-// spec: push-alerts/grouping/own-id-per-card-mac-phone [unit]
+// spec: push-alerts/grouping/same-card-replaces
+// spec: push-alerts/grouping/own-id-per-card-mac-phone
 #[test]
 fn a_cards_collapse_id_is_stable_and_belongs_to_one_daemon_and_phone() {
     let (first, second) = (URL_SAFE_NO_PAD.encode([1u8; 32]), URL_SAFE_NO_PAD.encode([2u8; 32]));

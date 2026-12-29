@@ -88,7 +88,7 @@ impl Fixture {
     }
 }
 
-// spec: worktree-volume/existing-worktrees/everything-arrives [unit]
+// spec: worktree-volume/existing-worktrees/everything-arrives
 #[tokio::test]
 async fn unsaved_work_and_ignored_files_arrive_as_they_were() {
     let fixture = worktree_with_work();
@@ -109,7 +109,7 @@ async fn unsaved_work_and_ignored_files_arrive_as_they_were() {
     assert!(left.is_empty(), "nothing is left where it was: {left:?}");
 }
 
-// spec: worktree-volume/existing-worktrees/failed-copy-keeps-the-original [unit]
+// spec: worktree-volume/existing-worktrees/failed-copy-keeps-the-original
 #[tokio::test]
 async fn a_file_that_cannot_be_copied_leaves_the_original_intact() {
     let fixture = worktree_with_work();
@@ -124,7 +124,7 @@ async fn a_file_that_cannot_be_copied_leaves_the_original_intact() {
     fixture.storage_holds_no_copy();
 }
 
-// spec: worktree-volume/existing-worktrees/failed-copy-keeps-the-original [unit]
+// spec: worktree-volume/existing-worktrees/failed-copy-keeps-the-original
 #[tokio::test]
 async fn a_file_that_changes_during_the_copy_stops_the_move() {
     let fixture = worktree_with_work();
@@ -136,7 +136,7 @@ async fn a_file_that_changes_during_the_copy_stops_the_move() {
     fixture.storage_holds_no_copy();
 }
 
-// spec: worktree-volume/existing-worktrees/failed-copy-keeps-the-original [unit]
+// spec: worktree-volume/existing-worktrees/failed-copy-keeps-the-original
 #[tokio::test]
 async fn a_path_that_cannot_be_recorded_puts_git_back_on_the_original() {
     let fixture = worktree_with_work();
@@ -150,7 +150,7 @@ async fn a_path_that_cannot_be_recorded_puts_git_back_on_the_original() {
     fixture.storage_holds_no_copy();
 }
 
-// spec: worktree-volume/existing-worktrees/restart-in-the-middle [unit]
+// spec: worktree-volume/existing-worktrees/restart-in-the-middle
 #[tokio::test]
 async fn a_move_cut_during_the_copy_or_before_its_record_starts_over() {
     for pointed in [false, true] {
@@ -172,7 +172,7 @@ async fn a_move_cut_during_the_copy_or_before_its_record_starts_over() {
     }
 }
 
-// spec: worktree-volume/existing-worktrees/restart-in-the-middle [unit]
+// spec: worktree-volume/existing-worktrees/restart-in-the-middle
 #[tokio::test]
 async fn an_original_a_stopped_daemon_left_is_deleted_later() {
     for set_aside in [false, true] {

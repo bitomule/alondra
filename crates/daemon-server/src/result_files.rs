@@ -110,7 +110,7 @@ mod tests {
         assert_eq!(kept_at(&command), Some(written.display().to_string()));
     }
 
-    // spec: spec-summaries/result/kept-report [unit]
+    // spec: spec-summaries/result/kept-report
     #[test]
     fn the_kept_report_starts_with_the_summary() {
         let home = crate::test_support::Directory::new();

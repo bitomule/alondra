@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: antigravity-keys/key-file/never-printed [unit]
+// spec: antigravity-keys/key-file/never-printed
 #[test]
 fn a_launch_never_prints_its_key() {
     let launch = launch(&BTreeMap::new(), Path::new("/Users/ana"), &Settings::of(Access::ApiKey), Some(Path::new("/tmp/a")), Some("AIza-secret"), true);
@@ -10,8 +10,8 @@ fn a_launch_never_prints_its_key() {
 
 /// The list the Antigravity host strips is this one, and a key file's text reads by one rule on
 /// both sides: `fixtures/antigravity-credentials.json` holds both, and the host's tests read it too.
-// spec: antigravity-keys/key-file/one-rule-for-daemon-and-host [unit]
-// spec: antigravity-keys/key-file/same-credential-variables [unit]
+// spec: antigravity-keys/key-file/one-rule-for-daemon-and-host
+// spec: antigravity-keys/key-file/same-credential-variables
 #[test]
 fn the_host_and_the_daemon_share_the_credential_variables_and_the_key_file_rule() {
     let rules: serde_json::Value = serde_json::from_str(include_str!("../../fixtures/antigravity-credentials.json")).unwrap();

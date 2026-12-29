@@ -1,5 +1,5 @@
-# spec: antigravity-keys/signed-out/a-key-refused-during-a-turn-holds-the-task [unit]
-# spec: antigravity-keys/signed-out/new-key-lets-the-task-go-on [unit]
+# spec: antigravity-keys/signed-out/a-key-refused-during-a-turn-holds-the-task
+# spec: antigravity-keys/signed-out/new-key-lets-the-task-go-on
 name = "a key Google refuses during a turn holds the task and its account until the user saves another key; the task then goes on by a new host"
 max_virtual = "1h"
 

@@ -1,5 +1,5 @@
 @spec:spec-proposals.probata-proposals
-@decision:spec-cli/probata-is-the-spec-engine
+@decision:spec-cli/probata-is-the-spec-engine @bazel
 Feature: Specs of a Probata project are proposed and approved with the plan
   The specs of a Probata project change only with the user's approval, as in any project with specs.
   Alondra reads a proposal with Probata over the task's commit: the ".feature" files, "probata.toml",
@@ -19,9 +19,9 @@ Feature: Specs of a Probata project are proposed and approved with the plan
   whole file it was when the user approved it.
 
   Background:
-    Given a task in a Probata project whose commit has "specs/probata.toml" with the method "unit"
+    Given a task in a Probata project whose commit has "specs/probata.toml" with the runner "unit"
 
-  @id:a-proposal-probata-reads @unit
+  @id:a-proposal-probata-reads
   Scenario Outline: A proposal Probata reads is kept for the user
     When its agent calls "<tool>" with "specs/billing/billing.feature", whose scenario "Refund what is left" is tagged "@unit" and has no "@id"
     Then the call is accepted and the task holds that file exactly
@@ -31,22 +31,22 @@ Feature: Specs of a Probata project are proposed and approved with the plan
       | propose_specs     |
       | propose_amendment |
 
-  @id:a-proposal-with-errors @unit
+  @id:a-proposal-with-errors
   Scenario: A proposal with errors is refused with every one of them
     When its agent proposes "specs/billing/billing.feature" with a scenario that has a "When" and no "Then", and another with a data table under its "Then"
     Then it is refused naming "specs/billing/billing.feature" and the line Probata reports for each of the two errors
     And the task holds no proposal
 
-  @id:read-over-the-commit @unit
+  @id:read-over-the-commit
   Scenario: A proposal is read together with what the commit has
     Given the commit also has "specs/shipping/shipping.feature"
     When its agent proposes "specs/shipping/shipping.toml" with "depends = ['billing']" together with "specs/billing/billing.feature"
     Then the call is accepted
     And the same "specs/shipping/shipping.toml" alone is refused naming "billing", which is not a component
 
-  @id:approved-and-merged-is-read-from-main @unit
+  @id:approved-and-merged-is-read-from-main
   Scenario Outline: An approved file already merged is read as "main" has it now
-    Given the user approved "specs/probata.toml" with the method "screen" and the task's pull request with it merged
+    Given the user approved "specs/probata.toml" with the runner "screen" and the task's pull request with it merged
     And "main" then <later change> and the task's commit is up to date with it
     When its agent proposes only "specs/billing/billing.feature"
     Then Probata reads "specs/probata.toml" exactly as the commit has it
@@ -54,31 +54,31 @@ Feature: Specs of a Probata project are proposed and approved with the plan
 
     Examples:
       | later change                                         |
-      | added the method "speed" right after "screen"        |
-      | replaced the method "screen" with the method "speed" |
+      | added the runner "speed" right after "screen"        |
+      | replaced the runner "screen" with the runner "speed" |
 
-  @id:approved-and-not-merged-is-still-applied @unit
+  @id:approved-and-not-merged-is-still-applied
   Scenario: An approved file not merged yet is applied over what "main" added
-    Given the user approved "specs/probata.toml" with the method "screen", which no commit has yet
-    And the task's commit has the method "speed", which "main" added to the start of that file since
+    Given the user approved "specs/probata.toml" with the runner "screen", which no commit has yet
+    And the task's commit has the runner "speed", which "main" added to the start of that file since
     When its agent proposes only "specs/billing/billing.feature"
-    Then Probata reads "specs/probata.toml" with the methods "unit", "screen" and "speed"
+    Then Probata reads "specs/probata.toml" with the runners "unit", "screen" and "speed"
     And the call is accepted
 
-  @id:the-card-shows-the-text @unit
+  @id:the-card-shows-the-text
   Scenario: The specs of the plan show what each file changes
-    Given an accepted proposal of "specs/billing/billing.feature", which is new, and "specs/probata.toml", which adds one method
+    Given an accepted proposal of "specs/billing/billing.feature", which is new, and "specs/probata.toml", which adds one runner
     When the user opens the specs from the card of the plan
     Then they show the whole text of the new file, and of "specs/probata.toml" the lines it adds with up to three lines around them
     And the card offers to approve the plan and to request changes, and no button to edit a spec
 
-  @id:approved-files-are-delivered-as-approved @unit
+  @id:approved-files-are-delivered-as-approved
   Scenario: The approved files are the ones delivered
     Given the user approved the plan with "specs/billing/billing.feature"
     When Alondra writes the file in the worktree and the agent delivers it with one more scenario
     Then the delivery is refused with "specs_differ" naming "specs/billing/billing.feature"
 
-  @id:an-approved-file-outside-the-folders-is-retired @unit
+  @id:an-approved-file-outside-the-folders-is-retired
   Scenario: An approved file the project no longer keeps as a spec is retired
     Given the task's approved specs hold "docs/decisions/keep-refunds.md", a folder its settings no longer name
     And its agent called "propose_amendment" with that file and no text, which put the change on a card for the user
@@ -86,7 +86,7 @@ Feature: Specs of a Probata project are proposed and approved with the plan
     Then the approved specs remove "docs/decisions/keep-refunds.md"
     And a delivery without that file is accepted
 
-  @id:a-refused-retirement-changes-nothing @unit
+  @id:a-refused-retirement-changes-nothing
   Scenario: The user keeps the approved file
     Given the task's approved specs hold "docs/decisions/keep-refunds.md", a folder its settings no longer name
     And its agent called "propose_amendment" with that file and no text, which put the change on a card for the user
@@ -94,28 +94,28 @@ Feature: Specs of a Probata project are proposed and approved with the plan
     Then the approved specs still hold the text of "docs/decisions/keep-refunds.md"
     And a delivery without that file is refused with "specs_differ" naming it
 
-  @id:outside-the-folders-only-an-approved-file-is-retired @unit
+  @id:outside-the-folders-only-an-approved-file-is-retired
   Scenario: A file the task never approved outside the folders of specs is refused
     Given the task's approved specs hold "docs/decisions/keep-refunds.md", a folder its settings no longer name
     When its agent calls "propose_amendment" with "docs/decisions/other.md" and no text
     Then the call is refused with "specs_unreadable" naming "docs/decisions/other.md"
     And no card is created
 
-  @id:outside-the-folders-an-approved-file-takes-no-text @unit
+  @id:outside-the-folders-an-approved-file-takes-no-text
   Scenario: An approved file outside the folders of specs takes no new text
     Given the task's approved specs hold "docs/decisions/keep-refunds.md", a folder its settings no longer name
     When its agent calls "propose_amendment" with that file and a new text
     Then the call is refused with "specs_unreadable" naming "docs/decisions/keep-refunds.md"
     And the refusal says that the file can only be retired, by sending it without text
 
-  @id:a-decision-is-an-adr @unit
+  @id:a-decision-is-an-adr
   Scenario: An accepted decision is written as a decision record of its component
     Given the commit has "specs/billing/billing.feature"
     When its agent calls "propose_decision" with the id "billing/refund-what-is-left" and the user accepts it
     Then Alondra writes "specs/billing/adr/refund-what-is-left.md" with its title, its component "billing" and its four sections, and Probata reads it without errors
     And a rejected one writes no file
 
-  @id:a-decision-names-its-component @unit
+  @id:a-decision-names-its-component
   Scenario Outline: A decision that cannot be a record of the project is refused
     Given the commit has "specs/billing/billing.feature"
     When its agent calls "propose_decision" with <decision>
@@ -128,7 +128,7 @@ Feature: Specs of a Probata project are proposed and approved with the plan
       | the id "billing/refund-everything", when the commit already has that decision         | decision.id         |
       | two decisions in "supersedes"                                                         | decision.supersedes |
 
-  @id:a-superseded-decision-keeps-its-text @unit
+  @id:a-superseded-decision-keeps-its-text
   Scenario: A decision that replaces another leaves the old one as it was
     Given the commit has "specs/billing/adr/refund-everything.md"
     When a decision that supersedes "billing/refund-everything" is accepted

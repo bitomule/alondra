@@ -83,7 +83,7 @@ class AgentSdk(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         return Checkout(Path(directory.name), pinned)
 
-    # spec: pinned-tools/agent-sdk/raises-everything [unit]
+    # spec: pinned-tools/agent-sdk/raises-everything
     def test_everything_that_names_the_version_moves_together(self):
         checkout = self.checkout()
         code, out, _ = checkout.run()
@@ -98,7 +98,7 @@ class AgentSdk(unittest.TestCase):
         self.assertEqual(lines[0], f"Agent SDK {OLD} → {NEWEST}")
         self.assertEqual({line.strip() for line in lines[1:]}, {agent_sdk.MANIFEST, LOCK, NOTICES, SOURCE})
 
-    # spec: pinned-tools/agent-sdk/a-given-version [unit]
+    # spec: pinned-tools/agent-sdk/a-given-version
     def test_a_version_can_be_chosen(self):
         checkout = self.checkout()
         self.assertEqual(checkout.run(CHOSEN)[0], 0)
@@ -107,7 +107,7 @@ class AgentSdk(unittest.TestCase):
             self.assertIn(CHOSEN, (checkout.root / name).read_text())
         self.assertIn('tools/agent_sdk.py $(if $(VERSION),"$(VERSION)")', (ROOT / "Makefile").read_text())
 
-    # spec: pinned-tools/agent-sdk/nothing-by-halves [unit]
+    # spec: pinned-tools/agent-sdk/nothing-by-halves
     def test_when_it_cannot_finish_it_leaves_the_checkout_as_it_was(self):
         cases = [
             ("registry", (), "npm registry did not answer"),
@@ -124,7 +124,7 @@ class AgentSdk(unittest.TestCase):
                 self.assertIn(said, err)
                 self.assertEqual(checkout.bytes(), before)
 
-    # spec: pinned-tools/agent-sdk/already-there [unit]
+    # spec: pinned-tools/agent-sdk/already-there
     def test_raising_it_to_the_version_it_has_changes_nothing(self):
         checkout = self.checkout(NEWEST)
         before = checkout.bytes()

@@ -3084,7 +3084,7 @@ fn a_merge_github_does_not_allow_yet_shows_the_merge_disabled_and_says_why_on_ev
         assert!(card(&state, client, Lang::En).contains("PR #12 can't merge yet: it needs a review on GitHub; check build is failing."), "{client:?}");
         assert!(card(&state, client, Lang::Es).contains("La PR #12 aún no se puede mergear: falta una revisión en GitHub; el check build falla."), "{client:?}");
     }
-    // spec: github-reads/merge-order/button-offered-while-unknown [unit]
+    // spec: github-reads/merge-order/button-offered-while-unknown
     for unsaid in [None, Some(MergeVerdict::Unknown)] {
         set(&mut state, unsaid);
         for lang in [Lang::En, Lang::Es] {
@@ -11242,7 +11242,7 @@ fn a_running_task_waiting_for_the_user_under_a_closed_request_is_listed_as_worki
     }
 }
 
-// spec: antigravity-apps/apps/accounts-show-access-key-and-sign-in [unit]
+// spec: antigravity-apps/apps/accounts-show-access-key-and-sign-in
 #[test]
 fn antigravity_accounts_show_their_access_key_and_sign_in_and_never_the_key() {
     use alondra_core::accounts::{AccountBilling, AccountId, AccountState, AccountStatus, AntigravityStatus, Provider};
@@ -11331,7 +11331,7 @@ fn an_antigravity_account_with_a_node_running_on_it_can_still_be_turned_off_from
 
 /// The key field of the account settings in the apps: an API key account with a key and one without, and a
 /// Cloud project account without one.
-// spec: antigravity-apps/apps/key-views-match-goldens [unit]
+// spec: antigravity-apps/apps/key-views-match-goldens
 #[test]
 fn antigravity_key_views_match_goldens() {
     use alondra_core::accounts::{AccountId, AccountKey, AccountState, AccountStatus, AntigravityStatus, Provider};
@@ -11427,7 +11427,7 @@ fn both(spanish: &str, english: &str) -> (Option<String>, Option<String>) {
     (Some(spanish.to_owned()), Some(english.to_owned()))
 }
 
-// spec: model-catalog/estimated-cost/codex-task [unit]
+// spec: model-catalog/estimated-cost/codex-task
 #[test]
 fn a_cost_alondra_worked_out_is_marked_as_estimated() {
     assert_eq!(cost_said(None, Some(3_800_000), 0), both("3,80 $ · estimado", "$3.80 · estimated"));
@@ -11435,20 +11435,20 @@ fn a_cost_alondra_worked_out_is_marked_as_estimated() {
     assert_eq!(cost_said(None, None, 0), (None, None));
 }
 
-// spec: model-catalog/estimated-cost/part-of-the-cost [unit]
+// spec: model-catalog/estimated-cost/part-of-the-cost
 #[test]
 fn a_task_of_several_models_says_which_part_is_estimated_or_missing() {
     assert_eq!(cost_said(Some(210), Some(1_100_000), 0), both("3,20 $ · 1,10 $ estimados", "$3.20 · $1.10 estimated"));
     assert_eq!(cost_said(Some(210), None, 1_200_000), both("2,10 $ · 1,2 M tokens sin precio", "$2.10 · 1.2M tokens with no price"));
 }
 
-// spec: model-catalog/prices/no-price-is-not-zero [unit]
+// spec: model-catalog/prices/no-price-is-not-zero
 #[test]
 fn tokens_of_a_model_nobody_priced_are_not_a_cost_of_zero() {
     assert_eq!(cost_said(None, None, 1_200_000), both("1,2 M tokens · sin precio", "1.2M tokens · no price"));
 }
 
-// spec: model-catalog/estimated-cost/each-stage [unit]
+// spec: model-catalog/estimated-cost/each-stage
 #[test]
 fn each_execution_of_a_task_in_stages_marks_its_own_estimate() {
     let (state, mut live) = stages_state();

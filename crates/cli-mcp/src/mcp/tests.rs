@@ -5,7 +5,7 @@ mod merged_delivery_tests;
 mod node_environment_tests;
 mod spec_proposals_tests;
 
-// spec: node-calls/spec-tools/the-tools-an-agent-loads-stay-within-their-size [unit]
+// spec: node-calls/spec-tools/the-tools-an-agent-loads-stay-within-their-size
 #[test]
 fn the_definitions_of_a_nodes_tools_stay_within_their_size() {
     let bytes = serde_json::to_string(&tools(Role::Node, "Ana")).unwrap().len();
@@ -214,7 +214,7 @@ fn the_node_hands_alondra_its_commands_and_the_same_call_keeps_its_command_id() 
     assert!(instructions(Role::Node, "Ana").contains("run_command"));
 }
 
-// spec: node-calls/agent-texts/every-guide-can-be-read [unit]
+// spec: node-calls/agent-texts/every-guide-can-be-read
 #[test]
 fn a_node_can_read_every_guide_its_texts_send_it_to() {
     let tools = tools(Role::Node, "Ana");
@@ -222,7 +222,7 @@ fn a_node_can_read_every_guide_its_texts_send_it_to() {
     assert_eq!(read_skill["inputSchema"]["properties"]["name"]["enum"], json!(["alondra", "spec-design", "spec-validation"]));
 }
 
-// spec: node-calls/agent-texts/guides-name-no-orchestrator-tool [unit]
+// spec: node-calls/agent-texts/guides-name-no-orchestrator-tool
 #[test]
 fn the_guides_of_a_node_name_no_tool_only_the_orchestrator_has() {
     fn names(role: Role) -> HashSet<String> { tools(role, "Ana").as_array().unwrap().iter().map(|tool| tool["name"].as_str().unwrap().to_owned()).collect() }

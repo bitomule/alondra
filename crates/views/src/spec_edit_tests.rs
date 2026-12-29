@@ -116,7 +116,7 @@ fn labels(options: &[ActionOption]) -> Vec<(&str, &str)> {
     options.iter().map(|option| (option.id.as_str(), option.label.as_str())).collect()
 }
 
-// spec: task-specs-screen/edits-on-the-map/edit-a-node [unit]
+// spec: task-specs-screen/edits-on-the-map/edit-a-node
 #[test]
 fn every_node_with_a_file_opens_the_editor_at_its_line() {
     let map = plan_map(&with_map(read_map()), Lang::En, EDITOR);
@@ -132,7 +132,7 @@ fn every_node_with_a_file_opens_the_editor_at_its_line() {
     assert_eq!(action(&node(&spanish, "scenario:billing/refunds/full").actions, "Editar").key.as_deref(), Some("e"));
 }
 
-// spec: task-specs-screen/edits-on-the-map/add-inside [unit]
+// spec: task-specs-screen/edits-on-the-map/add-inside
 #[test]
 fn adding_offers_what_fits_inside_each_node_and_asks_its_title() {
     let map = plan_map(&with_map(read_map()), Lang::Es, EDITOR);
@@ -150,7 +150,7 @@ fn adding_offers_what_fits_inside_each_node_and_asks_its_title() {
     }
 }
 
-// spec: task-specs-screen/edits-on-the-map/rename [unit]
+// spec: task-specs-screen/edits-on-the-map/rename
 #[test]
 fn renaming_is_offered_on_what_has_a_name_of_its_own_and_asks_for_it() {
     let map = plan_map(&with_map(read_map()), Lang::Es, EDITOR);
@@ -163,7 +163,7 @@ fn renaming_is_offered_on_what_has_a_name_of_its_own_and_asks_for_it() {
     }
 }
 
-// spec: task-specs-screen/edits-on-the-map/take-out [unit]
+// spec: task-specs-screen/edits-on-the-map/take-out
 #[test]
 fn taking_out_asks_first() {
     let map = plan_map(&with_map(read_map()), Lang::Es, EDITOR);
@@ -177,7 +177,7 @@ fn taking_out_asks_first() {
     }
 }
 
-// spec: task-specs-screen/edits-on-the-map/decision-replaced [unit]
+// spec: task-specs-screen/edits-on-the-map/decision-replaced
 #[test]
 fn a_decision_the_project_already_has_is_replaced() {
     let map = plan_map(&with_map(read_map()), Lang::Es, EDITOR);
@@ -188,7 +188,7 @@ fn a_decision_the_project_already_has_is_replaced() {
     assert!(old.iter().all(|action| action.label != "Renombrar" && action.label != "Quitar"), "{old:?}");
 }
 
-// spec: task-specs-screen/edits-on-the-map/where-it-can-be-edited [unit]
+// spec: task-specs-screen/edits-on-the-map/where-it-can-be-edited
 #[test]
 fn the_map_offers_to_edit_only_what_can_be_edited() {
     assert!(has(&plan_map(&with_map(read_map()), Lang::En, EDITOR), "Edit"));
@@ -204,8 +204,8 @@ fn the_map_offers_to_edit_only_what_can_be_edited() {
     assert!(map.nodes.iter().flat_map(|node| &node.actions).all(|action| !matches!(action.link, Some(Link::Local { local: LocalLink::SpecEditor { .. } }))));
 }
 
-// spec: task-specs-screen/edits-on-the-map/only-with-the-editor [unit]
-// spec: task-specs-screen/probata-map/read-only [unit]
+// spec: task-specs-screen/edits-on-the-map/only-with-the-editor
+// spec: task-specs-screen/probata-map/read-only
 #[test]
 fn a_client_without_the_editor_keeps_the_map_it_had() {
     let state = with_map(read_map());
@@ -232,7 +232,7 @@ fn changed_map() -> ProbataMap {
     read
 }
 
-// spec: task-specs-screen/edits-on-the-map/preview [unit]
+// spec: task-specs-screen/edits-on-the-map/preview
 #[test]
 fn the_preview_is_a_map_of_what_the_edit_changes() {
     let mut state = with_map(read_map());
@@ -248,7 +248,7 @@ fn the_preview_is_a_map_of_what_the_edit_changes() {
     assert!(has(&map, "Editar"));
 }
 
-// spec: task-specs-screen/edits-on-the-map/preview-with-errors [unit]
+// spec: task-specs-screen/edits-on-the-map/preview-with-errors
 #[test]
 fn the_preview_of_an_edit_with_errors_lists_them() {
     let problems = vec![SpecProblem::new("P113", REFUNDS, 12, "rule `refunds/full` needs a `then`"), SpecProblem::new("P999", REFUNDS, 4, "a sentence of a later Probata")];
@@ -302,7 +302,7 @@ fn delivering() -> DomainState {
     state
 }
 
-// spec: task-specs-screen/edits-on-the-map/apply-asks-what-happens [unit]
+// spec: task-specs-screen/edits-on-the-map/apply-asks-what-happens
 #[test]
 fn applying_says_first_what_it_does() {
     for (state, question) in [
@@ -322,7 +322,7 @@ fn with_amendment(state: &str, card: Option<&str>) -> DomainState {
     built
 }
 
-// spec: task-specs-screen/edits-on-the-map/apply-disabled [unit]
+// spec: task-specs-screen/edits-on-the-map/apply-disabled
 #[test]
 fn applying_is_disabled_while_it_cannot_be_done_and_says_why() {
     let mut answered = edited();
@@ -359,7 +359,7 @@ fn applying_is_disabled_while_it_cannot_be_done_and_says_why() {
 
 const WAITS: &str = "Tienes una edición de las specs sin aplicar (2 ficheros)";
 
-// spec: task-specs-screen/edits-on-the-map/says-an-edit-waits [unit]
+// spec: task-specs-screen/edits-on-the-map/says-an-edit-waits
 #[test]
 fn the_map_and_the_cards_say_that_an_edit_waits() {
     let labels = |view: &View| bar(view).into_iter().map(|action| action.label).collect::<Vec<_>>();
@@ -376,7 +376,7 @@ fn the_map_and_the_cards_say_that_an_edit_waits() {
     assert_eq!(map.actions.iter().filter(|action| both.contains(&action.label.as_str())).count(), 2);
 }
 
-// spec: task-specs-screen/edits-on-the-map/discard-asks [unit]
+// spec: task-specs-screen/edits-on-the-map/discard-asks
 #[test]
 fn discarding_asks_first() {
     let view = shown(&edited(), Lang::Es, "card:i-1", EDITOR);
@@ -384,7 +384,7 @@ fn discarding_asks_first() {
     assert_eq!(title_of(&discard), "¿Descartar tu edición de 2 ficheros? No se puede recuperar.");
 }
 
-// spec: task-specs-screen/edits-on-the-map/approve-disabled [unit]
+// spec: task-specs-screen/edits-on-the-map/approve-disabled
 #[test]
 fn the_plan_cannot_be_approved_while_an_edit_waits() {
     for (lang, approve, changes, reason) in [
@@ -415,7 +415,7 @@ fn pr_button(state: &DomainState, capabilities: &str) -> Action {
     actions.into_iter().find(|action| action.id.starts_with("merge:")).expect("the card offers the merge")
 }
 
-// spec: task-specs-screen/edits-on-the-map/delivery-asks-first [unit]
+// spec: task-specs-screen/edits-on-the-map/delivery-asks-first
 #[test]
 fn taking_a_delivery_as_good_with_an_edit_asks_first() {
     let merge = pr_button(&delivery_with_pr(), EDITOR);
@@ -438,7 +438,7 @@ fn taking_a_delivery_as_good_with_an_edit_asks_first() {
     assert_eq!(labels(&done.options), [("back", "Volver a tu edición"), ("discard", "Darla por hecha y descartarla")]);
 }
 
-// spec: task-specs-screen/edits-on-the-map/delivery-with-requested-changes-too [unit]
+// spec: task-specs-screen/edits-on-the-map/delivery-with-requested-changes-too
 #[test]
 fn an_edit_and_requested_changes_are_asked_about_one_after_the_other() {
     let mut state = delivery_with_pr();
@@ -450,7 +450,7 @@ fn an_edit_and_requested_changes_are_asked_about_one_after_the_other() {
     assert_eq!(pr_button(&state, PLAIN).options[0].id, "discard_drop_squash");
 }
 
-// spec: task-specs-screen/edits-on-the-map/edited-by-the-user [unit]
+// spec: task-specs-screen/edits-on-the-map/edited-by-the-user
 #[test]
 fn a_plan_whose_specs_the_user_edited_says_so() {
     let mut state = with_map(read_map());
@@ -469,7 +469,7 @@ fn a_plan_whose_specs_the_user_edited_says_so() {
     assert!(written.text.contains("Refunds can be partial"), "{}", written.text);
 }
 
-// spec: task-specs-screen/large-maps/edit-too-large-to-show [unit]
+// spec: task-specs-screen/large-maps/edit-too-large-to-show
 #[test]
 fn the_preview_of_an_edit_whose_map_cannot_fit_says_so() {
     let mut huge = read_map();

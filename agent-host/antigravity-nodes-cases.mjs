@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { input, method, fixture, prompts } from './antigravity-session-fixture.mjs';
 
-// spec: antigravity-nodes/nodes/turn-through-host-and-agy [unit]
+// spec: antigravity-nodes/nodes/turn-through-host-and-agy
 test('a node on the default Google account starts agy acp once and runs its turn on it', { timeout: 30000 }, async (t) => {
   const f = fixture(t, { worker: { effort: 'high' } });
   await f.session.offer(input(3), 'Write the release notes through Antigravity');
@@ -25,7 +25,7 @@ test('a node on the default Google account starts agy acp once and runs its turn
   assert.deepEqual(said.map((update) => update.content.text), ['Hello from Antigravity']);
 });
 
-// spec: antigravity-nodes/nodes/dead-agy-resumes-the-session [unit]
+// spec: antigravity-nodes/nodes/dead-agy-resumes-the-session
 test('a session whose agy was killed mid-turn is resumed by the next host, which runs the next turn', { timeout: 30000 }, async (t) => {
   const f = fixture(t, { script: [[{ message: 'Working' }, { hold: {} }]] });
   await f.session.offer(input(3), 'Start');

@@ -1034,7 +1034,7 @@ mod tests {
         );
     }
 
-    // spec: relay/request-capacity/each-account-its-own [unit]
+    // spec: relay/request-capacity/each-account-its-own
     #[test]
     fn each_device_has_its_own_capacity() {
         let (sender, _, _) = keys();

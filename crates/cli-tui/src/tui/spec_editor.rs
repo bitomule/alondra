@@ -393,13 +393,13 @@ impl Editor {
     }
 
     fn definition(&mut self) {
-        let Some(symbol) = self.symbol_at_cursor() else { return };
+        let Some(declared) = self.symbol_at_cursor().and_then(|symbol| symbol.definition) else { return };
         let Some(file) = self.file() else { return };
         let (path, (row, col)) = (file.path.clone(), file.cursor());
-        let Some(index) = self.position(&symbol.definition.file) else { return };
+        let Some(index) = self.position(&declared.file) else { return };
         self.back.push((path, row, col));
         self.show(index);
-        self.go_to(symbol.definition.line, false);
+        self.go_to(declared.line, false);
     }
 
     fn go_back(&mut self) {

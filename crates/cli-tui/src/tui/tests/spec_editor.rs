@@ -18,7 +18,7 @@ const REFUNDS: &str = "specs/billing/refunds.feature";
 const RECEIPTS: &str = "specs/billing/receipts.feature";
 const DECISION: &str = "specs/billing/adr/hold-payments.md";
 
-const PROJECT_TEXT: &str = "# The methods of the project.\n[method.unit]\n\n[method.look]\n";
+const PROJECT_TEXT: &str = "# What runs the tests of the project.\n[runner.unit]\npath = \"tools/unit\"\n";
 const REFUNDS_TEXT: &str = "@spec:billing.refunds
 Feature: Refunds
   A paid order can be refunded.
@@ -139,7 +139,7 @@ fn confirm(app: &mut App, version: u64) {
     app.on_msg(Msg::SpecSaved { id, result: Ok(json!({"outcome": "applied", "stamp": "Saved", "revision": version, "edit_version": version})) });
 }
 
-// spec: task-specs-screen/spec-editor/announces-the-editor [unit]
+// spec: task-specs-screen/spec-editor/announces-the-editor
 #[test]
 fn the_terminal_announces_the_editor_beside_the_map() {
     let service: views::Service = serde_json::from_value(json!({"version": "1", "views_protocol": {"min": 1, "max": 1}, "capabilities": ["probata_map", "spec_editor"]})).unwrap();
@@ -149,13 +149,13 @@ fn the_terminal_announces_the_editor_beside_the_map() {
     }
 }
 
-// spec: task-specs-screen/spec-editor/opens-the-text-of-the-task [unit]
+// spec: task-specs-screen/spec-editor/opens-the-text-of-the-task
 #[test]
 fn each_file_opens_with_the_text_alondra_sends_for_it() {
     let mut edited = file(RECEIPTS, "Feature: Edited by the user\n");
     edited.edited = true;
-    let files = vec![file(REFUNDS, REFUNDS_TEXT), file(PROJECT, "[method.proposed]\n"), edited];
-    for (wanted, shown) in [(REFUNDS, "Scenario: Refund in full"), (PROJECT, "[method.proposed]"), (RECEIPTS, "Feature: Edited by the user")] {
+    let files = vec![file(REFUNDS, REFUNDS_TEXT), file(PROJECT, "[runner.proposed]\n"), edited];
+    for (wanted, shown) in [(REFUNDS, "Scenario: Refund in full"), (PROJECT, "[runner.proposed]"), (RECEIPTS, "Feature: Edited by the user")] {
         let mut app = editing_with(Lang::En, wanted, 1, false, files.clone());
         assert_eq!(path(&app), wanted);
         let screen = rendered(&mut app, 100, 40);
@@ -163,7 +163,7 @@ fn each_file_opens_with_the_text_alondra_sends_for_it() {
     }
 }
 
-// spec: task-specs-screen/spec-editor/a-large-project-opens [unit]
+// spec: task-specs-screen/spec-editor/a-large-project-opens
 #[test]
 fn the_user_writes_as_soon_as_the_first_part_arrives_and_problems_wait_for_the_last() {
     let mut app = opened(Lang::En);
@@ -182,7 +182,7 @@ fn the_user_writes_as_soon_as_the_first_part_arrives_and_problems_wait_for_the_l
     assert_eq!(problems(&app), [(REFUNDS.to_owned(), 6)]);
 }
 
-// spec: task-specs-screen/spec-editor/colours [unit]
+// spec: task-specs-screen/spec-editor/colours
 #[test]
 fn each_piece_of_a_file_has_a_colour_of_its_own_and_the_text_is_the_files() {
     fn colour(kind: Kind, source: &str, at_line: &str, piece: &str) -> Option<Color> {
@@ -208,8 +208,8 @@ fn each_piece_of_a_file_has_a_colour_of_its_own_and_the_text_is_the_files() {
     distinct.sort();
     distinct.dedup();
     assert_eq!(distinct.len(), pieces.len());
-    let toml = "# A comment.\n[method.unit]\nuses = \"bazel/test\"\n";
-    for (at_line, piece, wanted) in [("# A", "#", COMMENT), ("[method", "[", TAG), ("uses", "uses", KEY), ("uses", "\"bazel", QUOTE)] {
+    let toml = "# A comment.\n[runner.unit]\npath = \"tools/unit\"\n";
+    for (at_line, piece, wanted) in [("# A", "#", COMMENT), ("[runner", "[", TAG), ("path", "path", KEY), ("path", "\"tools", QUOTE)] {
         assert_eq!(colour(Kind::Toml, toml, at_line, piece), Some(wanted), "{piece}");
     }
     for (at_line, piece, wanted) in [("---", "---", TAG), ("title", "title", KEY), ("title", "Hold", TAG), ("## Context", "##", KEYWORD)] {
@@ -225,7 +225,7 @@ fn each_piece_of_a_file_has_a_colour_of_its_own_and_the_text_is_the_files() {
     }
 }
 
-// spec: task-specs-screen/spec-editor/writing [unit]
+// spec: task-specs-screen/spec-editor/writing
 #[test]
 fn the_editor_writes_as_an_editor_does() {
     let mut app = editing(7, true);
@@ -278,7 +278,7 @@ fn the_editor_writes_as_an_editor_does() {
     assert_eq!(line(&app, 6), "    Given a paid orderq");
 }
 
-// spec: task-specs-screen/spec-editor/problems-as-you-write [unit]
+// spec: task-specs-screen/spec-editor/problems-as-you-write
 #[test]
 fn a_problem_shows_on_its_line_and_ctrl_n_goes_to_the_next_one() {
     for (lang, count) in [(Lang::En, "1 error"), (Lang::Es, "1 error")] {
@@ -324,7 +324,7 @@ fn a_problem_shows_on_its_line_and_ctrl_n_goes_to_the_next_one() {
     assert!(!screen.contains("1 error"), "{screen}");
 }
 
-// spec: task-specs-screen/spec-editor/one-check-per-change [unit]
+// spec: task-specs-screen/spec-editor/one-check-per-change
 #[test]
 fn writing_never_waits_for_a_check_and_only_the_latest_text_is_checked_after_it() {
     let mut app = editing(9, false);
@@ -352,12 +352,12 @@ fn writing_never_waits_for_a_check_and_only_the_latest_text_is_checked_after_it(
     assert!(app.spec.held.is_empty(), "moving the cursor checks nothing");
 }
 
-// spec: task-specs-screen/spec-editor/no-message-per-key [unit]
+// spec: task-specs-screen/spec-editor/no-message-per-key
 #[test]
 fn writing_completing_explaining_and_going_to_a_definition_send_nothing() {
     let mut app = editing(10, false);
     let before = requests(&app);
-    type_text(&mut app, "@lo");
+    type_text(&mut app, "@ca");
     press(&mut app, KeyCode::Enter);
     type_text(&mut app, &" words".repeat(34));
     for _ in 0..5 {
@@ -371,27 +371,27 @@ fn writing_completing_explaining_and_going_to_a_definition_send_nothing() {
     assert_eq!(requests(&app), before);
 }
 
-// spec: task-specs-screen/spec-editor/completion [unit]
+// spec: task-specs-screen/spec-editor/completion
 #[test]
 fn the_editor_offers_what_probata_says_can_go_there() {
     let mut app = editing(10, false);
     type_text(&mut app, "@");
     let all = offered(&app);
-    for wanted in ["unit", "look", "decision:", "id:", "spec:"] {
+    for wanted in ["unit", "capture", "decision:", "id:", "spec:"] {
         assert!(all.iter().any(|label| label == wanted), "{all:?}");
     }
     let screen = rendered(&mut app, 100, 30);
-    assert!(screen.contains("verification method"), "{screen}");
-    type_text(&mut app, "loo");
-    assert_eq!(offered(&app), ["look"]);
+    assert!(screen.contains("runs the tests"), "{screen}");
+    type_text(&mut app, "capt");
+    assert_eq!(offered(&app), ["capture"]);
     press(&mut app, KeyCode::Enter);
-    assert_eq!(line(&app, 9), "@look");
+    assert_eq!(line(&app, 9), "@capture");
     assert!(app.spec.editor.as_ref().unwrap().completions.is_none());
 
     let mut app = editing(10, false);
-    type_text(&mut app, "@loo");
+    type_text(&mut app, "@capt");
     press(&mut app, KeyCode::Tab);
-    assert_eq!(line(&app, 9), "@look");
+    assert_eq!(line(&app, 9), "@capture");
 
     let mut app = editing(10, false);
     type_text(&mut app, "@decision:");
@@ -408,7 +408,7 @@ fn the_editor_offers_what_probata_says_can_go_there() {
     assert!(all.iter().any(|label| label == "refunds/full"), "{all:?}");
 }
 
-// spec: task-specs-screen/spec-editor/completion-on-request [unit]
+// spec: task-specs-screen/spec-editor/completion-on-request
 #[test]
 fn ctrl_space_offers_the_keys_of_a_description_or_says_there_is_nothing() {
     let mut app = editing(6, true);
@@ -423,7 +423,7 @@ fn ctrl_space_offers_the_keys_of_a_description_or_says_there_is_nothing() {
     assert!(screen.contains("There is nothing to complete here"), "{screen}");
 }
 
-// spec: task-specs-screen/spec-editor/explanation [unit]
+// spec: task-specs-screen/spec-editor/explanation
 #[test]
 fn the_decision_under_the_cursor_is_explained() {
     let mut app = editing(5, true);
@@ -433,23 +433,23 @@ fn the_decision_under_the_cursor_is_explained() {
     }
 }
 
-// spec: task-specs-screen/spec-editor/words-of-probata [unit]
+// spec: task-specs-screen/spec-editor/words-of-probata
 #[test]
 fn what_probata_says_is_shown_in_the_language_of_the_terminal() {
     const PARTIAL: &str = "specs/billing/partial-refunds.feature";
     let part_without_then = "@spec:billing.partial-refunds\nFeature: Partial refunds\n\n  @unit @id:part\n  Scenario: Part of an order\n    Given a paid order\n    When part of it is refunded\n";
     let mut files = project();
     files.push(file(PARTIAL, part_without_then));
-    for (lang, keys, method, keyword, problem, decision) in [
-        (Lang::Es, "Ctrl+Z deshacer", "método de verificación", "palabra clave", "! a la regla `partial-refunds/part` le falta un `then`",
+    for (lang, keys, runner, keyword, problem, decision) in [
+        (Lang::Es, "Ctrl+Z deshacer", "ejecuta las pruebas", "palabra clave", "! a la regla `partial-refunds/part` le falta un `then`",
             "Decisión billing/hold-payments (aceptada) · Hold the payment"),
-        (Lang::En, "Ctrl+Z undo", "verification method", "keyword", "! rule `partial-refunds/part` needs a `then`",
+        (Lang::En, "Ctrl+Z undo", "runs the tests", "keyword", "! rule `partial-refunds/part` needs a `then`",
             "ADR billing/hold-payments (accepted) · Hold the payment"),
     ] {
         let mut app = editing_with(lang, REFUNDS, 10, false, files.clone());
         type_text(&mut app, "@");
         let screen = rendered(&mut app, 100, 30);
-        for (label, said) in [("unit", method), ("decision:", keyword)] {
+        for (label, said) in [("unit", runner), ("decision:", keyword)] {
             assert!(screen.lines().any(|line| line.contains(&format!("{label}  {said}"))), "{label}: {screen}");
         }
         press(&mut app, KeyCode::Esc);
@@ -465,7 +465,7 @@ fn what_probata_says_is_shown_in_the_language_of_the_terminal() {
     }
 }
 
-// spec: task-specs-screen/spec-editor/sentence-without-spanish [unit]
+// spec: task-specs-screen/spec-editor/sentence-without-spanish
 #[test]
 fn a_sentence_without_its_spanish_is_never_shown_in_english() {
     let mut app = editing_with(Lang::Es, REFUNDS, 9, false, project());
@@ -497,7 +497,7 @@ fn a_sentence_without_its_spanish_is_never_shown_in_english() {
 fn broken_projects() -> Vec<Vec<(&'static str, &'static str)>> {
     const TOML: &str = "specs/billing/refunds.toml";
     let toml = ["=", "depends = 1", "depends = [\"nobody\"]", "depends = [\"refunds\"]", "exempt = [\"/a\"]", "other = 1", "term = 1", "[term.part]\nother = 1", "[term.Part]\nsays = \"x\"", "[term.part]\nsays = \"\"",
-        "[machine.order]\nverify = [\"unit\"]\nstates = [\"a*!\"]", "[machine.Order]\nverify = []", "[machine.Order]\nverify = [\"unit\", \"unit\"]\nstates = [\"a*!\"]", "[machine.Order]\nstates = [\"a*!\"]",
+        "[machine.order]\nverify = [\"unit\"]\nstates = [\"a*!\"]", "[machine.Order]\nverify = []", "[machine.Order]\nverify = 1\nstates = [\"a*!\"]", "[machine.Order]\nverify = [\"agent\"]\nstates = [\"a*!\"]", "[machine.Order]\nverify = [\"unit\", \"unit\"]\nstates = [\"a*!\"]", "[machine.Order]\nstates = [\"a*!\"]",
         "[machine.Order]\nverify = [\"nobody\"]\nstates = [\"a!\", \"a!\", \"B\"]", "[machine.Order]\nverify = [\"unit\"]\nstates = 1\nmore = 1", "[machine.Order]\nverify = [\"unit\"]\nstates = [\"a*\", \"b!\"]\ntransitions = [1, { event = \"x\" }]",
         "[machine.Order]\nverify = [\"unit\"]\nstates = [\"a*\", \"b!\"]\ntransitions = [{ event = \"X\", from = [\"b\"], to = \"c\" }, { event = \"X\", from = [\"b\"], to = \"c\" }]",
         "[boundary.api]\ntitle = \"x\"", "[boundary.Api]\ntitle = \"x\"\nconsumers = [\"nobody\"]\ncompatibility = \"x\"\nwriters = [\"nobody\"]\noperations = [\"a\", \"a\"]\nother = \"x\"", "[boundary.api]\ntitle = 1.5"];
@@ -505,18 +505,19 @@ fn broken_projects() -> Vec<Vec<(&'static str, &'static str)>> {
     let features = [feature("    When a\n"), feature("    Then a\n"), feature("    Then a\n    When b\n"), feature("    When a\n    Then b <c>\n\n    Examples:\n      | d |\n      | 1 |\n"), feature("    When a\n      | b |\n    Then b\n"),
         feature("    When a\n      \"\"\"\n      b\n      \"\"\"\n    Then b\n"), feature("    Rests on: nobody\n    When a\n    Then b\n"), feature("    Applies to: nobody\n    When a\n    Then b\n"), feature("    Rests on:\n    When a\n    Then b\n"),
         feature("    Criteria: x\n    When a\n    Then b\n"), feature("    Evidence: x\n    When a\n    Then b\n"), feature("    Assets: ../x\n    When a\n    Then b\n"), feature("    Crosses: x\n    When a\n    Then b\n"), feature("    Crosses: x/y\n    When a\n    Then b\n"),
-        feature("    When a [[nobody]]\n    Then b\n"), "nothing", "# language: nobody\nFeature: A\n", "@spec:billing\nFeature: Refunds\n", "Feature: ?\n", "Feature: Refunds\n\n  Background:\n    Given a\n",
-        "Feature: Refunds\n\n  Scenario: Refund\n    When a\n    Then b\n", "Feature: Refunds\n\n  @unit @id:A_B\n  Scenario: ?\n    When a\n    Then b\n", "Feature: Refunds\n\n  @look\n  Scenario: Refund\n    When a\n    Then b\n"];
-    let methods = ["=", "other = 1", "[method]\nunit = 1", "[method.unit]\nother = 1", "[method.Unit]", "[runner.unit]", "[runner.nobody]\npath = \"a\"", "[method.unit]\n[runner.unit]\npath = \"/a\"", "[method.unit]\n[runner.unit]\npath = \"a\"\ntimeout = \"x\""];
+        feature("    When a [[nobody]]\n    Then b\n"), "Feature: Refunds\n\n  @unti\n  Scenario: Refund\n    When a\n    Then b\n", "nothing", "# language: nobody\nFeature: A\n", "@spec:billing\nFeature: Refunds\n", "Feature: ?\n", "Feature: Refunds\n\n  Background:\n    Given a\n",
+        "Feature: Refunds\n\n  Scenario: Refund\n    When a\n    Then b\n", "Feature: Refunds\n\n  @unit @id:A_B\n  Scenario: ?\n    When a\n    Then b\n", "Feature: Refunds\n\n  @capture\n  Scenario: Refund\n    When a\n    Then b\n"];
+    let settings = ["=", "other = 1", "global = 1", "[runner]\nunit = 1", "[method.unit]", "[runner.Unit]", "[runner.manual]", "[runner.unit]\npath = \"/a\"", "[runner.unit]\npath = \"a\"\ntimeout = \"x\"",
+        "[runner.unit]\npath = \"a\"\n[runner.units]\npath = \"b\"\n[runner.capture]\npath = \"c\"", "[runner.other]\npath = \"a\"\n[runner.another]\npath = \"b\"", "[judge.look]\nby = \"agent\"", "[judge.agent]\nother = 1"];
     let decisions = ["nothing", "---\ntitle: A\n", "---\ntitle: A\n---\n", "---\nnothing\n---\nA\n", "---\ntitle: A\nother: b\n---\nA\n", "---\ntitle: A\nsupersedes: nobody\n---\nA\n", "---\ntitle: A\nsupersedes: hold-payments\n---\nA\n", "---\ntitle: A\nsupersedes: A B\n---\nA\n"];
     toml.into_iter().map(|text| vec![(TOML, text)])
         .chain(features.into_iter().map(|text| vec![(REFUNDS, text)]))
-        .chain(methods.into_iter().map(|text| vec![(PROJECT, text)]))
+        .chain(settings.into_iter().map(|text| vec![(PROJECT, text)]))
         .chain(decisions.into_iter().map(|text| vec![(DECISION, text)]))
         .collect()
 }
 
-// spec: task-specs-screen/spec-editor/every-sentence-of-probata [unit]
+// spec: task-specs-screen/spec-editor/every-sentence-of-probata
 #[test]
 fn what_the_linked_probata_really_says_has_its_spanish() {
     let mut said = std::collections::BTreeSet::new();
@@ -547,7 +548,7 @@ fn what_the_linked_probata_really_says_has_its_spanish() {
     }
 }
 
-// spec: task-specs-screen/spec-editor/definition [unit]
+// spec: task-specs-screen/spec-editor/definition
 #[test]
 fn ctrl_g_goes_to_the_definition_and_ctrl_b_comes_back() {
     let mut app = editing(7, true);
@@ -562,7 +563,7 @@ fn ctrl_g_goes_to_the_definition_and_ctrl_b_comes_back() {
     assert_eq!((path(&app).as_str(), cursor(&app), text(&app)), (REFUNDS, here, changed));
 }
 
-// spec: task-specs-screen/spec-editor/any-file [unit]
+// spec: task-specs-screen/spec-editor/any-file
 #[test]
 fn ctrl_o_opens_any_spec_file_with_the_edited_ones_first() {
     let mut app = editing(7, true);
@@ -587,7 +588,7 @@ fn ctrl_o_opens_any_spec_file_with_the_edited_ones_first() {
     assert!(text(&app).contains("a paid order!"));
 }
 
-// spec: task-specs-screen/spec-editor/too-large [unit]
+// spec: task-specs-screen/spec-editor/too-large
 #[test]
 fn a_file_over_128_kib_is_only_read() {
     let large = format!("{}{}", format!("{}\n", "#".repeat(99)).repeat(1310), "#".repeat(73));
@@ -603,7 +604,7 @@ fn a_file_over_128_kib_is_only_read() {
     assert!(screen.contains("1311 "), "{screen}");
 }
 
-// spec: task-specs-screen/spec-editor/leaving-saves [unit]
+// spec: task-specs-screen/spec-editor/leaving-saves
 #[test]
 fn leaving_sends_the_changed_files_and_nothing_else() {
     for leaves in ["esc", "preview", "quit"] {
@@ -649,7 +650,7 @@ fn leaving_sends_the_changed_files_and_nothing_else() {
     }
 }
 
-// spec: task-specs-screen/spec-editor/nothing-changed [unit]
+// spec: task-specs-screen/spec-editor/nothing-changed
 #[test]
 fn leaving_without_changes_saves_nothing() {
     let mut app = editing(7, true);
@@ -662,7 +663,7 @@ fn leaving_without_changes_saves_nothing() {
     assert_eq!(requests(&app), before);
 }
 
-// spec: task-specs-screen/spec-editor/save-that-does-not-arrive [unit]
+// spec: task-specs-screen/spec-editor/save-that-does-not-arrive
 #[test]
 fn a_save_that_does_not_arrive_is_kept_sent_again_and_asked_about_on_quit() {
     let mut app = editing_with(Lang::Es, REFUNDS, 7, true, project());
@@ -686,7 +687,7 @@ fn a_save_that_does_not_arrive_is_kept_sent_again_and_asked_about_on_quit() {
     assert_eq!(requests[0], requests[1], "the same command goes again");
 }
 
-// spec: task-specs-screen/spec-editor/changed-in-another-terminal [unit]
+// spec: task-specs-screen/spec-editor/changed-in-another-terminal
 #[test]
 fn a_save_over_an_edit_of_another_terminal_asks_which_text_to_keep() {
     for choice in ['1', '2'] {
@@ -718,7 +719,7 @@ fn a_save_over_an_edit_of_another_terminal_asks_which_text_to_keep() {
     }
 }
 
-// spec: task-specs-screen/spec-editor/specs-changed-meanwhile [unit]
+// spec: task-specs-screen/spec-editor/specs-changed-meanwhile
 #[test]
 fn the_editor_says_that_the_original_changed_and_still_writes() {
     let mut stale = file(REFUNDS, REFUNDS_TEXT);
@@ -731,7 +732,7 @@ fn the_editor_says_that_the_original_changed_and_still_writes() {
     assert!(screen.contains("El original ha cambiado desde que empezaste: esta edición no se puede aplicar"), "{screen}");
 }
 
-// spec: task-specs-screen/spec-editor/another-probata [unit]
+// spec: task-specs-screen/spec-editor/another-probata
 #[test]
 fn with_another_version_of_probata_the_editor_only_writes_and_colours() {
     for daemon in ["0.9.0", "0.9.1"] {
@@ -755,7 +756,7 @@ fn with_another_version_of_probata_the_editor_only_writes_and_colours() {
     }
 }
 
-// spec: task-specs-screen/spec-editor/keys-in-the-help [unit]
+// spec: task-specs-screen/spec-editor/keys-in-the-help
 #[test]
 fn f1_lists_every_key_of_the_editor_and_comes_back_to_the_same_place() {
     for lang in [Lang::En, Lang::Es] {
@@ -777,7 +778,7 @@ fn f1_lists_every_key_of_the_editor_and_comes_back_to_the_same_place() {
     }
 }
 
-// spec: task-specs-screen/spec-editor/narrow [unit]
+// spec: task-specs-screen/spec-editor/narrow
 #[test]
 fn the_editor_fits_the_terminal_with_problems_a_long_line_and_a_list_open() {
     let broken = REFUNDS_TEXT
@@ -855,7 +856,7 @@ fn the_editor_fits_the_terminal_with_problems_a_long_line_and_a_list_open() {
     }
 }
 
-// spec: task-specs-screen/edits-on-the-map/add-inside [unit]
+// spec: task-specs-screen/edits-on-the-map/add-inside
 #[test]
 fn a_command_that_asks_to_open_the_editor_opens_it_at_the_end_of_that_line() {
     let mut app = opened(Lang::En);
@@ -866,7 +867,7 @@ fn a_command_that_asks_to_open_the_editor_opens_it_at_the_end_of_that_line() {
     assert_eq!((path(&app).as_str(), cursor(&app)), (REFUNDS, (5, "  Scenario: Refund in full".len())));
 }
 
-// spec: task-specs-screen/edits-on-the-map/rename-refused [unit]
+// spec: task-specs-screen/edits-on-the-map/rename-refused
 #[test]
 fn a_refused_name_stays_in_its_box() {
     let mut map = plan_map(Lang::En);
@@ -886,7 +887,7 @@ fn a_refused_name_stays_in_its_box() {
     assert_eq!(app.composer.as_ref().map(|composer| composer.input.text()), Some("Refunds".to_owned()));
 }
 
-// spec: task-specs-screen/edits-on-the-map/delivery-with-requested-changes-too [unit]
+// spec: task-specs-screen/edits-on-the-map/delivery-with-requested-changes-too
 #[test]
 fn a_choice_with_a_second_question_sends_only_the_answer_to_it() {
     let mut value = plan_value(plan_map(Lang::Es), Lang::Es);
@@ -913,7 +914,7 @@ fn a_choice_with_a_second_question_sends_only_the_answer_to_it() {
     assert_eq!(sent(&app).len(), 1, "Esc on the second question sends nothing");
 }
 
-// spec: task-specs-screen/edits-on-the-map/edited-by-the-user [unit]
+// spec: task-specs-screen/edits-on-the-map/edited-by-the-user
 #[test]
 fn the_card_read_whole_says_over_the_summary_that_the_user_edited_the_specs() {
     let mut value = plan_value(plan_map(Lang::Es), Lang::Es);
@@ -935,7 +936,7 @@ fn the_card_read_whole_says_over_the_summary_that_the_user_edited_the_specs() {
     }
 }
 
-// spec: task-specs-screen/edits-on-the-map/preview [unit]
+// spec: task-specs-screen/edits-on-the-map/preview
 #[test]
 fn applying_or_discarding_leaves_the_preview() {
     for action in ["spec_text:t-1@3~apply", "spec_discard:t-1@3"] {
@@ -1003,7 +1004,7 @@ fn asked(app: &App) -> [Value; 4] {
     [&request["action_id"], &request["option_id"], &request["input"]["fields"]["element"], &request["input"]["text"]].map(Clone::clone)
 }
 
-// spec: task-specs-screen/large-maps/edited-on-a-moved-scenario [unit]
+// spec: task-specs-screen/large-maps/edited-on-a-moved-scenario
 #[test]
 fn what_a_large_map_shortened_is_edited_from_the_map() {
     let file = format!("file:{REFUNDS}");
@@ -1054,9 +1055,9 @@ fn preview_with(node: &str, change: Value) -> views::View {
     plan_view_of(value)
 }
 
-// spec: task-specs-screen/edits-on-the-map/rename [unit]
-// spec: task-specs-screen/edits-on-the-map/take-out [unit]
-// spec: task-specs-screen/large-maps/edited-on-a-moved-scenario [unit]
+// spec: task-specs-screen/edits-on-the-map/rename
+// spec: task-specs-screen/edits-on-the-map/take-out
+// spec: task-specs-screen/large-maps/edited-on-a-moved-scenario
 #[test]
 fn renaming_or_taking_out_opens_the_preview_on_that_node() {
     let renamed = json!({"change": "changed", "symbol": "~", "word": "cambiado"});
@@ -1094,7 +1095,7 @@ fn renaming_or_taking_out_opens_the_preview_on_that_node() {
     }
 }
 
-// spec: task-specs-screen/large-maps/edit-keys-of-each-element [unit]
+// spec: task-specs-screen/large-maps/edit-keys-of-each-element
 #[test]
 fn the_row_of_keys_offers_what_the_selected_element_admits() {
     let file = format!("file:{REFUNDS}");
@@ -1111,7 +1112,7 @@ fn the_row_of_keys_offers_what_the_selected_element_admits() {
     }
 }
 
-// spec: task-specs-screen/large-maps/edit-only-what-was-shortened [unit]
+// spec: task-specs-screen/large-maps/edit-only-what-was-shortened
 #[test]
 fn the_actions_held_once_work_only_on_what_does_not_repeat_them() {
     let mut app = shortened_on("summary");

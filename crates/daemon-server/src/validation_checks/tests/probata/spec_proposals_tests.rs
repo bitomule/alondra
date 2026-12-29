@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: spec-proposals/probata-proposals/a-proposal-probata-reads [unit]
+// spec: spec-proposals/probata-proposals/a-proposal-probata-reads
 #[test]
 fn a_proposal_probata_reads_is_kept_exactly_as_it_was_sent() {
     let repo = Repo::new(project());
@@ -15,7 +15,7 @@ fn a_proposal_probata_reads_is_kept_exactly_as_it_was_sent() {
     assert_eq!(s.tasks[&TaskId::from(TASK)].specs.amendments[0].files, SpecFiles::from([(BILLING.to_owned(), Some(REFUNDS.into()))]));
 }
 
-// spec: spec-proposals/probata-proposals/a-proposal-with-errors [unit]
+// spec: spec-proposals/probata-proposals/a-proposal-with-errors
 #[test]
 fn a_proposal_with_errors_is_refused_with_every_one_of_them() {
     let repo = Repo::new(project());
@@ -29,7 +29,7 @@ fn a_proposal_with_errors_is_refused_with_every_one_of_them() {
     assert_eq!(s.tasks[&TaskId::from(TASK)].specs.draft, None);
 }
 
-// spec: spec-proposals/probata-proposals/read-over-the-commit [unit]
+// spec: spec-proposals/probata-proposals/read-over-the-commit
 #[test]
 fn a_proposal_is_read_together_with_what_the_commit_has() {
     const SHIPPING: &str = "specs/shipping/shipping.toml";
@@ -44,7 +44,7 @@ fn a_proposal_is_read_together_with_what_the_commit_has() {
     assert_eq!(proposing(&repo, &mut authoring(), "a", &[depends, (BILLING, REFUNDS)], false), Ok(()));
 }
 
-// spec: spec-proposals/probata-proposals/an-approved-file-outside-the-folders-is-retired [unit]
+// spec: spec-proposals/probata-proposals/an-approved-file-outside-the-folders-is-retired
 #[test]
 fn an_approved_file_outside_the_spec_folders_is_retired_once_the_user_approves_it() {
     let (repo, mut s) = approved_before_probata();
@@ -59,7 +59,7 @@ fn an_approved_file_outside_the_spec_folders_is_retired_once_the_user_approves_i
     assert_eq!(delivered(&repo, &s), Ok(()));
 }
 
-// spec: spec-proposals/probata-proposals/a-refused-retirement-changes-nothing [unit]
+// spec: spec-proposals/probata-proposals/a-refused-retirement-changes-nothing
 #[test]
 fn an_approved_file_the_user_does_not_retire_is_still_delivered_as_approved() {
     let (repo, mut s) = approved_before_probata();
@@ -71,7 +71,7 @@ fn an_approved_file_the_user_does_not_retire_is_still_delivered_as_approved() {
     assert_refused(delivered(&repo, &s), "specs_differ", &[DECISION]);
 }
 
-// spec: spec-proposals/probata-proposals/outside-the-folders-only-an-approved-file-is-retired [unit]
+// spec: spec-proposals/probata-proposals/outside-the-folders-only-an-approved-file-is-retired
 #[test]
 fn a_file_never_approved_outside_the_spec_folders_is_not_retired() {
     const OTHER: &str = "docs/decisions/other.md";
@@ -84,7 +84,7 @@ fn a_file_never_approved_outside_the_spec_folders_is_not_retired() {
     assert_eq!(s.interactions.len(), cards);
 }
 
-// spec: spec-proposals/probata-proposals/outside-the-folders-an-approved-file-takes-no-text [unit]
+// spec: spec-proposals/probata-proposals/outside-the-folders-an-approved-file-takes-no-text
 #[test]
 fn an_approved_file_outside_the_spec_folders_takes_no_new_text() {
     let (repo, mut s) = approved_before_probata();
@@ -94,7 +94,7 @@ fn an_approved_file_outside_the_spec_folders_takes_no_new_text() {
     assert_refused(refused, "specs_unreadable", &[DECISION, "it can only be retired: send it without text"]);
 }
 
-// spec: spec-proposals/probata-proposals/approved-and-merged-is-read-from-main [unit]
+// spec: spec-proposals/probata-proposals/approved-and-merged-is-read-from-main
 #[test]
 fn an_approved_file_already_merged_is_read_as_main_has_it_now() {
     for main in [format!("{METHODS}{SCREEN}{SPEED}"), format!("{METHODS}\n{SPEED}")] {
@@ -105,7 +105,7 @@ fn an_approved_file_already_merged_is_read_as_main_has_it_now() {
     }
 }
 
-// spec: spec-proposals/probata-proposals/approved-and-not-merged-is-still-applied [unit]
+// spec: spec-proposals/probata-proposals/approved-and-not-merged-is-still-applied
 #[test]
 fn an_approved_file_not_merged_yet_is_applied_over_what_main_added() {
     let (repo, mut s) = approved_a_method(&format!("{SPEED}{METHODS}"));
@@ -113,7 +113,7 @@ fn an_approved_file_not_merged_yet_is_applied_over_what_main_added() {
     assert_eq!(methods_read(&repo, &mut s), format!("{SPEED}{METHODS}{SCREEN}"));
 }
 
-// spec: spec-proposals/probata-proposals/a-decision-is-an-adr [unit]
+// spec: spec-proposals/probata-proposals/a-decision-is-an-adr
 #[test]
 fn an_accepted_decision_is_written_as_a_record_of_its_component() {
     let accepted = decided(deciding("billing/refund-what-is-left", &[]), alondra_domain_model::spec_card::APPROVE);
@@ -128,7 +128,7 @@ fn an_accepted_decision_is_written_as_a_record_of_its_component() {
     assert!(rejected.tasks[&TaskId::from(TASK)].specs.due().is_empty(), "a rejected decision writes no file");
 }
 
-// spec: spec-proposals/probata-proposals/a-superseded-decision-keeps-its-text [unit]
+// spec: spec-proposals/probata-proposals/a-superseded-decision-keeps-its-text
 #[test]
 fn a_decision_that_replaces_another_leaves_the_old_one_as_it_was() {
     let accepted = decided(deciding("billing/refund-what-is-left", &["billing/refund-everything"]), alondra_domain_model::spec_card::APPROVE);
@@ -137,7 +137,7 @@ fn a_decision_that_replaces_another_leaves_the_old_one_as_it_was() {
     assert!(due[RECORD].as_ref().and_then(specs::SpecContent::text).unwrap().contains("supersedes = \"refund-everything\""));
 }
 
-// spec: spec-proposals/probata-proposals/a-decision-names-its-component [unit]
+// spec: spec-proposals/probata-proposals/a-decision-names-its-component
 #[test]
 fn a_decision_that_cannot_be_a_record_is_refused_naming_its_field() {
     let head = with_an_old_decision();
@@ -153,7 +153,7 @@ fn a_decision_that_cannot_be_a_record_is_refused_naming_its_field() {
     }
 }
 
-// spec: spec-proposals/probata-proposals/approved-files-are-delivered-as-approved [unit]
+// spec: spec-proposals/probata-proposals/approved-files-are-delivered-as-approved
 #[test]
 fn the_approved_files_are_the_ones_delivered() {
     let start = Tree(BTreeMap::new()).with("alondra.toml", BY_PROBATA).with("specs/probata.toml", METHODS);

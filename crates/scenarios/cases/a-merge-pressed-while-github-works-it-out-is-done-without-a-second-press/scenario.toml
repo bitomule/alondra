@@ -1,4 +1,4 @@
-# spec: github-reads/merge-order/pressed-while-github-works-it-out [unit]
+# spec: github-reads/merge-order/pressed-while-github-works-it-out
 name = "A merge the user presses while GitHub has not said whether the pull request can merge is done when it says so, with no card and no second press"
 max_virtual = "2h"
 

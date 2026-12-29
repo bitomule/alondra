@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { input, method, fixture } from './antigravity-session-fixture.mjs';
 
-// spec: antigravity-turns/token-spend/each-turn-adds [unit]
+// spec: antigravity-turns/token-spend/each-turn-adds
 test('the tokens agy says a prompt spent go with the end of its turn, with the model it ran on', { timeout: 30000 }, async (t) => {
   // assumption: agy answers a prompt with the tokens it spent in `usage`, as `inputTokens`, `outputTokens`, `cachedReadTokens` and `totalTokens`.
   const usage = { inputTokens: 2184, outputTokens: 75, cachedReadTokens: 15278, totalTokens: 17537 };

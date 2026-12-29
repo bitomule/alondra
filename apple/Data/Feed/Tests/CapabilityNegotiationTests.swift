@@ -19,7 +19,7 @@ final class CapabilityNegotiationTests: XCTestCase {
         await session.stop()
     }
 
-    // spec: spec-map-apps/cards/announces-the-map [unit]
+    // spec: spec-map-apps/cards/announces-the-map
     func testTheMapOfProbataProjectsIsAnnouncedOnlyToADaemonThatOffersItAndThePreviousEnginesNever() async throws {
         for client in [ViewClient.ios, .mac] {
             for (offered, announced) in [(["probata_map", "spec_map"], ["probata_map"]), (["spec_map"], [])] {

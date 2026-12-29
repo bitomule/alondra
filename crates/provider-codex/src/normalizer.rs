@@ -678,7 +678,7 @@ mod tests {
             played.facts.iter().filter(|fact| matches!(fact, Observation::WorkEnded { .. })).count())
     }
 
-    // spec: program-updates/codex-versions/recorded-with-a-current-codex [unit]
+    // spec: program-updates/codex-versions/recorded-with-a-current-codex
     #[test]
     fn what_a_current_codex_says_is_understood() {
         let answers = play(include_str!("../fixtures/native/current/answers.jsonl"));
@@ -1142,7 +1142,7 @@ mod tests {
         match facts.last() { Some(Observation::TurnEnded { outcome, .. }) => outcome.clone(), other => panic!("{other:?}") }
     }
     fn open_turn() -> Checkpoint { Checkpoint { thread: Some("root".into()), turn: Some("t1".into()), ..Checkpoint::default() } }
-    // spec: codex-cut/codex-cut/reviewer-read-from-typed-events [unit]
+    // spec: codex-cut/codex-cut/reviewer-read-from-typed-events
     #[test]
     fn a_turn_the_approval_reviewer_stops_ends_as_stopped_by_it_with_the_refused_actions() {
         let review = |status: &str, action: Value| ("item/autoApprovalReview/completed", json!({"threadId":"root","turnId":"t1","reviewId":"r","targetItemId":null,"startedAtMs":1,"completedAtMs":2,"decisionSource":"agent","review":{"status":status,"riskLevel":"high","userAuthorization":null,"rationale":"not authorized"},"action":action}));
@@ -1164,7 +1164,7 @@ mod tests {
         assert!(matches!(ended(&mut state, &events), TurnOutcome::ReviewerStopped { .. }));
         assert!(state.reviewed.is_none(), "what the reviewer did ends with its turn");
     }
-    // spec: codex-cut/codex-cut/reviewer-read-from-typed-events [unit]
+    // spec: codex-cut/codex-cut/reviewer-read-from-typed-events
     #[test]
     fn an_interrupted_turn_without_the_reviewer_stopping_it_is_only_interrupted() {
         let interrupted = ("turn/completed", json!({"threadId":"root","turn":{"id":"t1","status":"interrupted","error":null}}));
@@ -1175,7 +1175,7 @@ mod tests {
         let mut state = open_turn();
         assert_eq!(ended(&mut state, &[earlier, ("guardianWarning", json!({"threadId":"other","message":"x"})), interrupted]), TurnOutcome::Interrupted, "another turn's review and another thread's warning are not this turn's");
     }
-    // spec: codex-cut/codex-cut/which-failures-pass [unit]
+    // spec: codex-cut/codex-cut/which-failures-pass
     #[test]
     fn failures_codex_gave_up_on_that_pass_by_themselves_end_as_transient() {
         let failed = |info: Value| ("turn/completed", json!({"threadId":"root","turn":{"id":"t1","status":"failed","error":{"message":"anything","codexErrorInfo":info,"additionalDetails":null}}}));

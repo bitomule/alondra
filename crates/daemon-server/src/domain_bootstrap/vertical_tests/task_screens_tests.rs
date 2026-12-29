@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: task-screens/waiting-group/live-activity [unit]
+// spec: task-screens/waiting-group/live-activity
 #[tokio::test]
 async fn the_live_activity_sends_the_iphone_the_three_counts_of_the_header() {
     let mut fixture = Fixture::start().await;

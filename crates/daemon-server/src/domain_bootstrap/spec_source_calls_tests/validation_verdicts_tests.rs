@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: validation-verdicts/person-judgment/alondra-writes-the-answer-to-the-ledger [unit]
+// spec: validation-verdicts/person-judgment/alondra-writes-the-answer-to-the-ledger
 #[tokio::test]
 async fn the_answer_of_the_user_is_written_to_the_ledger_with_no_call_of_the_agent() {
     for (option, met) in [("holds", true), ("does_not_hold", false)] {
@@ -10,12 +10,12 @@ async fn the_answer_of_the_user_is_written_to_the_ledger_with_no_call_of_the_age
         press(&fixture, option);
         until(&fixture, || owed(&fixture) == 0).await;
 
-        assert_eq!(*ledger.written.lock().unwrap(), [PersonJudgment { subject: "billing/refund-screen [look]".into(), inputs: "shown".into(), met, reasoning: "The total is cut".into() }], "{option}");
+        assert_eq!(*ledger.written.lock().unwrap(), [PersonJudgment { subject: "billing/refund-screen [capture]".into(), inputs: "shown".into(), met, reasoning: "The total is cut".into() }], "{option}");
         writing.abort();
     }
 }
 
-// spec: validation-verdicts/person-judgment/a-judgment-that-could-not-be-written-is-written-the-next-time-it-is-needed [unit]
+// spec: validation-verdicts/person-judgment/a-judgment-that-could-not-be-written-is-written-the-next-time-it-is-needed
 #[tokio::test]
 async fn an_owed_judgment_is_written_when_the_agent_asks_for_validation_or_delivers() {
     let calls = [json!({"kind":"ready_for_validation", "task_id":TASK}),
@@ -47,7 +47,7 @@ async fn an_owed_judgment_is_written_when_the_agent_asks_for_validation_or_deliv
     }
 }
 
-// spec: validation-verdicts/person-judgment/a-judgment-is-not-written-over-files-the-user-did-not-see [unit]
+// spec: validation-verdicts/person-judgment/a-judgment-is-not-written-over-files-the-user-did-not-see
 #[tokio::test]
 async fn the_agent_is_told_that_the_judgment_is_kept_and_why_it_is_not_in_the_ledger() {
     let (fixture, ledger) = asking_a_judgment().await;
@@ -58,7 +58,7 @@ async fn the_agent_is_told_that_the_judgment_is_kept_and_why_it_is_not_in_the_le
     until(&fixture, || told(&fixture).contains("not in the ledger yet")).await;
 
     let said = told(&fixture);
-    assert!(said.contains("billing/refund-screen [look] is kept for commit 0123456789 and is not in the ledger yet: the files it reads in the worktree are not the ones the card showed"), "{said}");
+    assert!(said.contains("billing/refund-screen [capture] is kept for commit 0123456789 and is not in the ledger yet: the files it reads in the worktree are not the ones the card showed"), "{said}");
     assert!(ledger.written.lock().unwrap().is_empty());
     assert_eq!(owed(&fixture), 1);
     writing.abort();

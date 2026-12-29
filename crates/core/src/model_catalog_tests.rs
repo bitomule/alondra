@@ -7,7 +7,7 @@ fn valid(extra: &str) -> String {
 
 const NOVA: &str = "[[model]]\nid = \"claude/claude-nova-9\"\nname = \"Nova Nine\"\nprice = { input = 2, output = 10 }\n";
 
-// spec: model-catalog/catalog/published-file-is-valid [unit]
+// spec: model-catalog/catalog/published-file-is-valid
 #[test]
 fn the_catalog_of_the_repository_is_accepted_and_ships_inside_alondra() {
     let published = include_str!("../../../catalog/models.toml");
@@ -18,7 +18,7 @@ fn the_catalog_of_the_repository_is_accepted_and_ships_inside_alondra() {
     assert_eq!(shipped(), catalog);
 }
 
-// spec: model-catalog/catalog/invalid-catalog-is-refused [unit]
+// spec: model-catalog/catalog/invalid-catalog-is-refused
 #[test]
 fn an_invalid_catalog_is_refused_with_a_reason_that_names_what_is_wrong() {
     assert!(parse(valid(NOVA).as_bytes()).is_ok());
@@ -39,7 +39,7 @@ fn an_invalid_catalog_is_refused_with_a_reason_that_names_what_is_wrong() {
     }
 }
 
-// spec: model-catalog/catalog/later-fields-are-ignored [unit]
+// spec: model-catalog/catalog/later-fields-are-ignored
 #[test]
 fn a_field_this_alondra_does_not_know_is_ignored() {
     let catalog = parse(valid(&format!("later = true\n{NOVA}colour = \"blue\"\n")).as_bytes()).unwrap();
@@ -54,7 +54,7 @@ fn a_later_format_and_a_cut_file_are_told_apart() {
     assert!(matches!(parse(&valid(NOVA).as_bytes()[..60]), Err(CatalogError::Unreadable(_))));
 }
 
-// spec: model-catalog/catalog/special-name-first [unit]
+// spec: model-catalog/catalog/special-name-first
 #[test]
 fn a_model_reads_with_its_special_name_or_the_one_its_id_gives() {
     let mut catalog = shipped();

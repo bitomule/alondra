@@ -13,7 +13,7 @@ const SHIPPING: &str = "specs/shipping/shipping.feature";
 const SHIPPING_TOML: &str = "specs/shipping/shipping.toml";
 const SHIPPING_FEATURE: &str = "@spec:shipping.shipping\n@decision:billing/never-exceeds\nFeature: Shipping\n  See [[billing/refunds]] and [[billing/refunds/refund-in-part]].\n\n  Scenario: Ship\n    Crosses: billing/api/charge, billing/label\n\n    When it ships\n    Then it arrives\n";
 const PROJECT: &str = "specs/probata.toml";
-const PROJECT_SETTINGS: &str = "[method.unit]\nuses = \"bazel/test\"\n\n[runner.unit]\npath = \"billing/run\"\ninputs = [\"billing/**\", \"billing\"]\n";
+const PROJECT_SETTINGS: &str = "[runner.unit]\npath = \"billing/run\"\ninputs = [\"billing/**\", \"billing\"]\n";
 const SHIPPING_SETTINGS: &str = "depends = [\n  \"billing\", # billing's own\n]\nexempt = [\"billing/README.md\", \"billing\", 'billing.lock']\n\n[term.refund]\nsays = \"Money given back by billing, see [[billing/refunds]] and [[billing/refunds/refund-in-part]]\"\n\n[boundary.label]\nconsumers = ['billing', { outside = \"billing\" }]\nwriters = [\"billing\"]\noperations = [\"billing\"]\ncontract = \"billing/label.json\"\n";
 
 fn texts() -> Texts {
@@ -42,7 +42,7 @@ fn editor(path: &str, line: u32) -> SpecOpen {
     SpecOpen::Editor { path: path.into(), line }
 }
 
-// spec: task-specs-screen/edits-on-the-map/add-inside [unit]
+// spec: task-specs-screen/edits-on-the-map/add-inside
 #[test]
 fn adding_writes_the_smallest_piece_and_opens_the_editor_on_it() {
     let scenario = on("add", "spec:billing/refunds", "scenario", "Refund twice").unwrap();
@@ -63,7 +63,7 @@ fn adding_writes_the_smallest_piece_and_opens_the_editor_on_it() {
     assert_eq!(component.open, editor("specs/refund-twice/refund-twice.feature", 3));
 }
 
-// spec: task-specs-screen/edits-on-the-map/rename [unit]
+// spec: task-specs-screen/edits-on-the-map/rename
 #[test]
 fn renaming_changes_the_name_and_every_reference_to_it() {
     let scenario = on("rename", "scenario:billing/refunds/refund-in-part", "", "Refund a part").unwrap();
@@ -124,7 +124,7 @@ fn citations(component: &str, decision: &str) -> Vec<(String, String)> {
     }).collect()
 }
 
-// spec: task-specs-screen/edits-on-the-map/rename [unit]
+// spec: task-specs-screen/edits-on-the-map/rename
 #[test]
 fn renaming_a_decision_or_its_component_rewrites_every_form_of_citation() {
     let mut texts = texts();
@@ -146,7 +146,7 @@ const TITLED_FEATURE: &str = "# not a tag: @spec:other.name\n@unit\nFeature: Bil
 /// A project whose component "billing" is named by the title of its features, in two languages.
 fn titled() -> Texts {
     [
-        (PROJECT, "[method.unit]\nuses = \"bazel/test\"\n"),
+        (PROJECT, "[runner.unit]\npath = \"tools/unit\"\n"),
         (TITLED, TITLED_FEATURE),
         ("specs/billing/cobros.feature", "# language: es\n@unit\nCaracterística: Billing\n\n  Escenario: Cobro doble\n    Cuando se vende dos veces\n    Entonces se cobra dos veces\n"),
         ("specs/billing/adr/on-time.md", "---\ntitle: Paid on time\ncomponent: billing\n---\n\nText.\n"),
@@ -173,7 +173,7 @@ fn unchanged() -> Done {
     Done { changes: Default::default(), open: preview("components") }
 }
 
-// spec: task-specs-screen/edits-on-the-map/rename [unit]
+// spec: task-specs-screen/edits-on-the-map/rename
 #[test]
 fn renaming_a_component_named_by_its_title_changes_the_title() {
     assert!(read_after(titled(), &unchanged()).components.contains_key("billing"));
@@ -191,7 +191,7 @@ fn renaming_a_component_named_by_its_title_changes_the_title() {
     assert_eq!(recased.open, preview("component:billing"));
 }
 
-// spec: task-specs-screen/edits-on-the-map/take-out [unit]
+// spec: task-specs-screen/edits-on-the-map/take-out
 #[test]
 fn taking_a_scenario_out_of_a_component_named_by_its_title_keeps_the_rest_of_the_file() {
     for (id, piece) in [
@@ -206,7 +206,7 @@ fn taking_a_scenario_out_of_a_component_named_by_its_title_keeps_the_rest_of_the
     }
 }
 
-// spec: task-specs-screen/edits-on-the-map/add-inside [unit]
+// spec: task-specs-screen/edits-on-the-map/add-inside
 #[test]
 fn adding_to_a_rule_of_a_component_named_by_its_title_writes_inside_that_rule() {
     for (node, title, before) in [("spec:billing/holds", "Fee", "  Rule: Fees\n"), ("spec:billing/charge", "Hold", "  # written by hand\n")] {
@@ -220,7 +220,7 @@ fn adding_to_a_rule_of_a_component_named_by_its_title_writes_inside_that_rule() 
     assert_eq!(taken.unwrap_err(), Refused::Taken);
 }
 
-// spec: task-specs-screen/edits-on-the-map/rename-refused [unit]
+// spec: task-specs-screen/edits-on-the-map/rename-refused
 #[test]
 fn a_name_that_cannot_be_is_refused() {
     for (title, refused, message) in [
@@ -232,7 +232,7 @@ fn a_name_that_cannot_be_is_refused() {
     }
 }
 
-// spec: task-specs-screen/edits-on-the-map/take-out [unit]
+// spec: task-specs-screen/edits-on-the-map/take-out
 #[test]
 fn taking_out_removes_only_that() {
     let scenario = on("out", "scenario:billing/refunds/part", "", "").unwrap();
@@ -256,7 +256,7 @@ fn taking_out_removes_only_that() {
     assert_eq!(decision.open, preview("decision:billing/never-exceeds"));
 }
 
-// spec: task-specs-screen/edits-on-the-map/decision-replaced [unit]
+// spec: task-specs-screen/edits-on-the-map/decision-replaced
 #[test]
 fn replacing_a_decision_adds_one_that_supersedes_it() {
     let done = on("replace", "decision:billing/never-exceeds", "", "Refunds may exceed").unwrap();
@@ -268,7 +268,7 @@ fn replacing_a_decision_adds_one_that_supersedes_it() {
     assert!(text.ends_with("---\n\n"), "the last line is the empty body: {text}");
 }
 
-// spec: task-specs-screen/edits-on-the-map/commands-keep-the-text [unit]
+// spec: task-specs-screen/edits-on-the-map/commands-keep-the-text
 #[test]
 fn a_command_changes_only_its_piece_of_the_text() {
     let done = on("rename", "scenario:billing/refunds/refund-in-full", "", "Refund it all").unwrap();
@@ -276,7 +276,7 @@ fn a_command_changes_only_its_piece_of_the_text() {
     assert_eq!(done.changes.len(), 1);
 }
 
-// spec: task-specs-screen/large-maps/edited-on-a-moved-scenario [unit]
+// spec: task-specs-screen/large-maps/edited-on-a-moved-scenario
 #[test]
 fn a_command_the_map_holds_once_works_on_the_selected_element() {
     for (op, element, option, title) in [

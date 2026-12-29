@@ -1,7 +1,7 @@
 use super::*;
 
-// spec: task-specs-screen/diagrams/linked-components [unit]
-// spec: task-specs-screen/diagrams/machine-states [unit]
+// spec: task-specs-screen/diagrams/linked-components
+// spec: task-specs-screen/diagrams/machine-states
 #[test]
 fn a_map_keeps_the_state_machines_their_events_and_the_components_linked_to_a_touched_one() {
     let project = Project::new();
@@ -26,14 +26,16 @@ fn a_map_keeps_the_state_machines_their_events_and_the_components_linked_to_a_to
     assert!(map(&project.root, &ask(false)).unwrap().events.is_empty());
 }
 
-// spec: task-specs-screen/diagrams/impact [unit]
-// spec: task-specs-screen/diagrams/impact-unread [unit]
+// spec: task-specs-screen/diagrams/impact
+// spec: task-specs-screen/diagrams/impact-unread
 #[test]
 fn a_map_keeps_what_the_change_opens_again_and_says_when_it_could_not_be_read() {
     let project = Project::new();
     write(&project.root, "specs/probata.toml", JUDGED);
     write(&project.root, "specs/billing/parts.feature", PARTS);
-    write(&project.root, "tests/parts_test.rs", concat!("// ", "spec: billing/parts/part [unit]\nfn part() {}\n"));
+    write(&project.root, "tests/parts_test.rs", concat!("// ", "spec: billing/parts/part\nfn part() {}\n"));
+    write(&project.root, "specs/shipping/shipping.feature", "Feature: Shipping\n\n  @unit\n  Scenario: Label carries address\n    When a parcel leaves\n    Then its label carries the address\n");
+    write(&project.root, "tests/label_test.rs", concat!("// ", "spec: shipping/label-carries-address\nfn labels() {}\n"));
     let base = commit(&project.root, "Refunds in parts");
     let changed = PARTS.replace("10 EUR", "9 EUR");
     let proposed = vec![("specs/billing/parts.feature".to_owned(), Some(changed.clone()))];
@@ -41,11 +43,11 @@ fn a_map_keeps_what_the_change_opens_again_and_says_when_it_could_not_be_read() 
     let judgment = |reference: &str, title: &str, asked| ReopenedJudgment { reference: reference.into(), title: title.into(), asked };
     let by = |method: &str, by_person| ReopenedCheck::Method { method: method.into(), by_person, on: None };
     let opened = Some(ProbataImpact::Reopens {
-        tests: vec!["tests/parts_test.rs".into()],
+        tests: vec!["tests/parts_test.rs".into(), "tests/refund_test.rs".into()],
         judgments: vec![
             judgment("billing/parts", "Refunds in parts", ReopenedCheck::Composition),
-            judgment("billing/parts/part", "Part of an order", by("tone", false)),
-            judgment("billing/parts/sheet", "The refund sheet", by("look", true)),
+            judgment("billing/parts/part", "Part of an order", by("agent", false)),
+            judgment("billing/parts/sheet", "The refund sheet", by("capture", true)),
         ],
     });
     assert_eq!(map(&project.root, &plan).unwrap().impact, opened);
@@ -61,7 +63,7 @@ fn a_map_keeps_what_the_change_opens_again_and_says_when_it_could_not_be_read() 
     assert_eq!(map(&project.root, &ProbataMapAsk { head, base, states: true, ..Default::default() }).unwrap().impact, opened);
 }
 
-// spec: task-specs-screen/diagrams/removed-machine [unit]
+// spec: task-specs-screen/diagrams/removed-machine
 #[test]
 fn a_map_keeps_a_removed_state_machine_whole() {
     let project = Project::new();

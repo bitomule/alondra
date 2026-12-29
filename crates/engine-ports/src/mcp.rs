@@ -201,7 +201,7 @@ mod openings_tests {
     use super::*;
     use alondra_domain_model::TaskId;
 
-    // spec: mcp-sign-in/woken-host/opening-host-stays-open [unit]
+    // spec: mcp-sign-in/woken-host/opening-host-stays-open
     #[test]
     fn a_sign_in_being_opened_holds_its_node_until_connect_sees_it_answered() {
         let openings = Openings::default();

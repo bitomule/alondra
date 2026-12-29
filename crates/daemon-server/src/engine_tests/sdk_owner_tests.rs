@@ -13,7 +13,7 @@ use crate::domain_runtime::DomainRuntime;
 use alondra_domain_model::*;
 use std::sync::Arc;
 
-// spec: task-waits/task-wait/a-wait-an-earlier-version-left-in-a-file-shows-nowhere [unit]
+// spec: task-waits/task-wait/a-wait-an-earlier-version-left-in-a-file-shows-nowhere
 #[test]
 fn a_wait_an_earlier_version_left_in_a_file_shows_nowhere() {
     super::wired();

@@ -1181,7 +1181,7 @@ mod http_tests {
         }
     }
 
-    // spec: relay/device-gate/unauthenticated-never-waits [unit]
+    // spec: relay/device-gate/unauthenticated-never-waits
     #[tokio::test]
     async fn a_request_that_does_not_authenticate_never_waits_for_the_device_gate() {
         let key = SigningKey::from_slice(&[31u8; 32]).unwrap();
@@ -1213,7 +1213,7 @@ mod http_tests {
         task.abort();
     }
 
-    // spec: relay/device-gate/removed-while-waiting [unit]
+    // spec: relay/device-gate/removed-while-waiting
     #[tokio::test]
     async fn a_mac_removed_while_its_request_waits_for_the_gate_changes_nothing() {
         let key = SigningKey::from_slice(&[31u8; 32]).unwrap();
@@ -1350,7 +1350,7 @@ mod http_tests {
         task.abort();
     }
 
-    // spec: relay/account-limits/devices-macs-and-ids [unit]
+    // spec: relay/account-limits/devices-macs-and-ids
     #[tokio::test]
     async fn an_account_holds_a_bounded_number_of_devices_macs_and_ids() {
         let key = SigningKey::from_slice(&[41u8; 32]).unwrap();
@@ -1395,7 +1395,7 @@ mod http_tests {
         relay.abort();
     }
 
-    // spec: relay/account-limits/writes-keep-serving [unit]
+    // spec: relay/account-limits/writes-keep-serving
     #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
     async fn a_state_write_and_those_waiting_for_it_leave_the_runtime_worker_free() {
         let key = SigningKey::from_slice(&[42u8; 32]).unwrap();
@@ -1437,7 +1437,7 @@ mod http_tests {
         relay.abort();
     }
 
-    // spec: relay/account-limits/writes-keep-serving [unit]
+    // spec: relay/account-limits/writes-keep-serving
     #[tokio::test]
     async fn registering_the_same_push_again_writes_nothing() {
         let key = SigningKey::from_slice(&[43u8; 32]).unwrap();
@@ -3066,7 +3066,7 @@ mod http_tests {
         drop(url);
     }
 
-    // spec: relay/device-registry/write-that-replaced-nothing [unit]
+    // spec: relay/device-registry/write-that-replaced-nothing
     #[tokio::test]
     async fn a_registry_write_that_replaced_nothing_is_503_and_the_retry_succeeds_without_a_restart() {
         for mac_registration in [true,false] {
@@ -3115,7 +3115,7 @@ mod http_tests {
         }
     }
 
-    // spec: relay/device-registry/previous-schema-kept [unit]
+    // spec: relay/device-registry/previous-schema-kept
     #[tokio::test]
     async fn a_registry_from_the_previous_schema_keeps_its_closed_accounts_and_removals() {
         let key = SigningKey::from_slice(&[75u8; 32]).unwrap();
@@ -3142,7 +3142,7 @@ mod http_tests {
         handle.abort();
     }
 
-    // spec: relay/device-registry/one-relay-per-registry [unit]
+    // spec: relay/device-registry/one-relay-per-registry
     #[tokio::test]
     async fn only_one_relay_serves_a_registry_at_a_time() {
         let keys = Router::new().route("/jwks", get(|| async { include_str!("../tests/fixtures/jwks.json") }));

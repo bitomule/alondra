@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: pr-records/round-of-a-closed-pr/round-ends [unit]
+// spec: pr-records/round-of-a-closed-pr/round-ends
 #[test]
 fn the_round_of_a_pull_request_closed_without_merging_ends_and_holds_no_later_delivery() {
     let mut s = approved();
@@ -21,7 +21,7 @@ fn the_round_of_a_pull_request_closed_without_merging_ends_and_holds_no_later_de
     assert_aggregate_rules(&s);
 }
 
-// spec: pr-records/round-of-a-closed-pr/round-ends [unit]
+// spec: pr-records/round-of-a-closed-pr/round-ends
 #[test]
 fn the_round_on_an_earlier_commit_of_the_last_open_pull_request_ends_when_it_closes() {
     let mut s = approved();
@@ -32,7 +32,7 @@ fn the_round_on_an_earlier_commit_of_the_last_open_pull_request_ends_when_it_clo
     assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Blocked);
 }
 
-// spec: pr-records/round-of-a-closed-pr/validator-hands-back [unit]
+// spec: pr-records/round-of-a-closed-pr/validator-hands-back
 #[test]
 fn a_validator_of_a_closed_pull_request_hands_the_work_to_an_implementer() {
     let mut s = staged_validating();
@@ -49,7 +49,7 @@ fn a_validator_of_a_closed_pull_request_hands_the_work_to_an_implementer() {
     assert_eq!((owed.to, owed.cause), (ExecutionRole::Implementer, HandoverCause::ValidationBlocked { round: 1 }));
 }
 
-// spec: pr-records/round-of-a-closed-pr/validator-hands-back [unit]
+// spec: pr-records/round-of-a-closed-pr/validator-hands-back
 #[test]
 fn a_round_whose_validator_has_not_started_ends_and_brings_an_implementer_instead() {
     let mut s = implementing();
@@ -64,7 +64,7 @@ fn a_round_whose_validator_has_not_started_ends_and_brings_an_implementer_instea
     assert_eq!(handover(&s).expect("a new implementer takes over").to, ExecutionRole::Implementer);
 }
 
-// spec: pr-records/round-of-a-closed-pr/round-ends [unit]
+// spec: pr-records/round-of-a-closed-pr/round-ends
 #[test]
 fn the_round_that_names_a_pull_request_ends_when_it_closes_though_another_stays_open() {
     let mut s = approved();
@@ -79,7 +79,7 @@ fn the_round_that_names_a_pull_request_ends_when_it_closes_though_another_stays_
     assert_eq!((round.pr, round.state), (Some(closed), RoundState::Blocked));
 }
 
-// spec: pr-records/round-of-a-closed-pr/another-round-goes-on [unit]
+// spec: pr-records/round-of-a-closed-pr/another-round-goes-on
 #[test]
 fn closing_another_pull_request_leaves_the_round_open() {
     let mut s = approved();

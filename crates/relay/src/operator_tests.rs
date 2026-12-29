@@ -230,7 +230,7 @@ mod operator_api {
             .send().await.unwrap().json().await.unwrap()
     }
 
-    // spec: relay/device-registry/restored-registry-held [unit]
+    // spec: relay/device-registry/restored-registry-held
     #[tokio::test]
     async fn a_restored_registry_lets_no_account_in_until_the_operator_accepts_it() {
         let (world, relay) = World::new().await;
@@ -271,7 +271,7 @@ mod operator_api {
         assert!(witness.told.lock().unwrap().last().unwrap().unwrap() > latest);
     }
 
-    // spec: relay/device-registry/mac-revocation-reads-the-source [unit]
+    // spec: relay/device-registry/mac-revocation-reads-the-source
     #[tokio::test]
     async fn a_revocation_from_a_mac_has_the_source_read_again() {
         let (world, relay) = World::new().await;

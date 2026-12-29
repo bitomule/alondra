@@ -86,7 +86,7 @@ final class ServerSettingsFeatureTests: XCTestCase {
     private let offers = [("Update", "0.163.0 · 0.180.0 available, with GPT-9 Nova"),
                           ("Retry", "0.163.0 · Not updated: No space")]
 
-    // spec: settings-screen/programs/instant-answer [unit]
+    // spec: settings-screen/programs/instant-answer
     func testPressingChangesTheRowAndDisablesItsButtonBeforeTheMacAnswers() async throws {
         for (button, said) in offers {
             let gate = Gate()
@@ -109,7 +109,7 @@ final class ServerSettingsFeatureTests: XCTestCase {
         }
     }
 
-    // spec: settings-screen/programs/instant-answer [unit]
+    // spec: settings-screen/programs/instant-answer
     func testARefusedPressPutsTheRowBackAndSaysWhy() async throws {
         for (button, said) in offers {
             let offered = try programsDocument(codex: said, button: button, version: "v-offered")
@@ -129,7 +129,7 @@ final class ServerSettingsFeatureTests: XCTestCase {
 
     private enum Happens: CaseIterable { case changeAnnounced, connectionBack, screenReopened }
 
-    // spec: settings-screen/programs/reading-that-fails [unit]
+    // spec: settings-screen/programs/reading-that-fails
     func testAReadingThatFailedIsMadeAgainWithoutAPress() async throws {
         let offered = try programsDocument(codex: "0.163.0 · 0.180.0 available", button: "Update", version: "v-offered")
         let newest = try programsDocument(codex: "0.180.0 · up to date", button: nil, version: "v-newest")
@@ -176,7 +176,7 @@ final class ServerSettingsFeatureTests: XCTestCase {
         }
     }
 
-    // spec: settings-screen/programs/only-the-row-tells-it [unit]
+    // spec: settings-screen/programs/only-the-row-tells-it
     func testAnAcceptedUpdateLeavesNoNoticeBehind() async throws {
         let (document, store) = try programs(reply: { try Responses.applied() }, after: try Fixtures.document("programs-ios"))
         await store.send(.loaded(document))

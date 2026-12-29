@@ -15,7 +15,7 @@ final class ChangeRequestTests: XCTestCase {
         reader.requests.compactMap { reader.specs?.map.about($0.subject) }
     }
 
-    // spec: spec-map-apps/change-requests/request-from-a-node [unit]
+    // spec: spec-map-apps/change-requests/request-from-a-node
     func testAChangeAskedOnANodeShowsAtOnceThereAndInTheBar() async throws {
         try await both({ try SpecMapMac() }) { reader in
             reader.mac.hold()
@@ -35,7 +35,7 @@ final class ChangeRequestTests: XCTestCase {
         }
     }
 
-    // spec: spec-map-apps/change-requests/request-from-a-passage [unit]
+    // spec: spec-map-apps/change-requests/request-from-a-passage
     func testAChangeAskedOnAPassageJoinsTheOthers() async throws {
         try await both({ try SpecMapMac(requests: [SpecMapMac.three[0]]) }) { reader in
             await (try reader.ask(onPassage: SpecMapMac.passage, "Split this point in two")).finished()
@@ -59,7 +59,7 @@ final class ChangeRequestTests: XCTestCase {
         }
     }
 
-    // spec: spec-map-apps/change-requests/card-and-map-agree [unit]
+    // spec: spec-map-apps/change-requests/card-and-map-agree
     func testARequestShowsOnTheCardAndOnItsMapBeforeTheDaemonAnswers() async throws {
         try await both({ try SpecMapMac() }) { reader in
             reader.mac.hold()
@@ -82,7 +82,7 @@ final class ChangeRequestTests: XCTestCase {
         }
     }
 
-    // spec: spec-map-apps/change-requests/map-not-read [unit]
+    // spec: spec-map-apps/change-requests/map-not-read
     func testACardWhoseMapCannotBeReadOffersWhatTheDaemonPutOnIt() async throws {
         for (app, ending) in [(SpecMapReader.App.iPhone, ""), (.mac, " · s los envía")] {
             let mac = try SpecMapMac(spanish: true, requests: Array(SpecMapMac.three.prefix(2))), connection = ConnectionStub()
@@ -122,7 +122,7 @@ final class ChangeRequestTests: XCTestCase {
         }
     }
 
-    // spec: spec-map-apps/change-requests/bar-counts [unit]
+    // spec: spec-map-apps/change-requests/bar-counts
     func testTheBarCountsTheRequestsOfTheWholeCardWhereverTheReaderIs() async throws {
         try await both({ try SpecMapMac(requests: SpecMapMac.three) }) { reader in
             XCTAssertEqual(reader.requests.count, 3)
@@ -134,7 +134,7 @@ final class ChangeRequestTests: XCTestCase {
         try await both({ try SpecMapMac() }) { XCTAssertEqual($0.requests, []) }
     }
 
-    // spec: spec-map-apps/change-requests/review-list [unit]
+    // spec: spec-map-apps/change-requests/review-list
     func testTheListSaysWhatEachRequestIsAboutAndChangesAtOnce() async throws {
         try await both({ try SpecMapMac(requests: SpecMapMac.three) }) { reader in
             reader.send(.listTapped)
@@ -158,7 +158,7 @@ final class ChangeRequestTests: XCTestCase {
         }
     }
 
-    // spec: spec-map-apps/change-requests/element-gone [unit]
+    // spec: spec-map-apps/change-requests/element-gone
     func testARequestWhoseElementIsGoneStaysInTheList() async throws {
         let request = SpecMapMac.Request(id: "c1", element: SpecMapMac.atOnce, title: "Two refunds at the same time", text: "Cover this one again")
         for act in ["edit", "remove", "send"] {
@@ -184,7 +184,7 @@ final class ChangeRequestTests: XCTestCase {
         }
     }
 
-    // spec: spec-map-apps/change-requests/send-asks-first [unit]
+    // spec: spec-map-apps/change-requests/send-asks-first
     func testSendingAsksFirstInTheWordsOfTheDaemon() async throws {
         try await both({ try SpecMapMac(spanish: true, requests: SpecMapMac.three) }) { reader in
             reader.send(.listTapped)
@@ -205,7 +205,7 @@ final class ChangeRequestTests: XCTestCase {
         }
     }
 
-    // spec: spec-map-apps/change-requests/taking-as-good-asks-first [unit]
+    // spec: spec-map-apps/change-requests/taking-as-good-asks-first
     func testTakingACardAsGoodWithRequestsUnsentAsksFirst() async throws {
         let cards: [(SpecMapMac.View, SpecMapMac.Taking, String, [String], [String])] = [
             (.plan, .approve, "Aprobar", ["Enviarlos en vez de aprobar", "Aprobar y descartarlos"], ["send", "drop"]),
@@ -234,7 +234,7 @@ final class ChangeRequestTests: XCTestCase {
         }
     }
 
-    // spec: spec-map-apps/change-requests/unconfirmed-request-goes-first [unit]
+    // spec: spec-map-apps/change-requests/unconfirmed-request-goes-first
     func testSendingWaitsForTheRequestTheDaemonHasNotAnswered() async throws {
         try await both({ try SpecMapMac(requests: [SpecMapMac.three[0]]) }) { reader in
             reader.mac.hold()
@@ -253,7 +253,7 @@ final class ChangeRequestTests: XCTestCase {
         }
     }
 
-    // spec: spec-map-apps/change-requests/unconfirmed-request-goes-first [unit]
+    // spec: spec-map-apps/change-requests/unconfirmed-request-goes-first
     func testApprovingWaitsForTheRequestAndThenAsksAboutIt() async throws {
         try await both({ try SpecMapMac() }) { reader in
             reader.mac.hold()
@@ -270,7 +270,7 @@ final class ChangeRequestTests: XCTestCase {
         }
     }
 
-    // spec: spec-map-apps/change-requests/kept-by-alondra [unit]
+    // spec: spec-map-apps/change-requests/kept-by-alondra
     func testTheOtherAppShowsTheSameRequests() async throws {
         let mac = try SpecMapMac()
         let phone = try await SpecMapReader.open(.iPhone, mac)
@@ -283,7 +283,7 @@ final class ChangeRequestTests: XCTestCase {
         XCTAssertTrue(desk.requests.allSatisfy(\.confirmed))
     }
 
-    // spec: spec-map-apps/change-requests/refused-request-stays [unit]
+    // spec: spec-map-apps/change-requests/refused-request-stays
     func testARefusedRequestComesBackWithItsWordsAndTheReason() async throws {
         for message in ["At most 100 requested changes wait at once: send them first", "Changes are asked for while the plan or the delivery waits for you"] {
             try await both({ try SpecMapMac(requests: [SpecMapMac.three[0]]) }) { reader in
@@ -301,7 +301,7 @@ final class ChangeRequestTests: XCTestCase {
         }
     }
 
-    // spec: spec-map-apps/change-requests/refused-request-stays [unit]
+    // spec: spec-map-apps/change-requests/refused-request-stays
     func testARefusedEditGoesBackToWhatTheDaemonHolds() async throws {
         try await both({ try SpecMapMac(requests: SpecMapMac.three) }) { reader in
             reader.mac.refuse("A requested change holds at most 4,000 characters")
@@ -313,7 +313,7 @@ final class ChangeRequestTests: XCTestCase {
         }
     }
 
-    // spec: spec-map-apps/change-requests/answered-card [unit]
+    // spec: spec-map-apps/change-requests/answered-card
     func testAnAnsweredCardTakesNoRequests() async throws {
         try await both({ let mac = try SpecMapMac(); mac.close(); return mac }) { reader in
             XCTAssertNil(reader.specs, "neither a bar nor a passage of the card offers anything")

@@ -3,7 +3,7 @@ use super::*;
 proptest! {
     #![proptest_config(Histories::WithChecksAndRoles.config())]
 
-    // spec: finished-checks/alondra-step/nobody-on-it-is-impossible [unit]
+    // spec: finished-checks/alondra-step/nobody-on-it-is-impossible
     #[test]
     fn no_history_leaves_a_task_standing_still_with_nobody_on_it(history in world::history_with_checks_and_roles()) {
         Histories::WithChecksAndRoles.judged_beforehand();
@@ -13,7 +13,7 @@ proptest! {
 
 /// The node opens a pull request and stops with nothing to say while the orchestrator answers
 /// nothing: the checks that finish then reach it, and settle the case of its stop.
-// spec: finished-checks/alondra-step/nobody-on-it-is-impossible [unit]
+// spec: finished-checks/alondra-step/nobody-on-it-is-impossible
 #[test]
 fn a_node_that_stopped_hears_of_its_checks_while_the_orchestrator_answers_nothing() {
     use super::super::world::{Action, Turn};

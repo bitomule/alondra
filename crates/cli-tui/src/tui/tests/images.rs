@@ -102,7 +102,7 @@ fn press(app: &mut App, key: char) {
     app.on_key(KeyEvent::new(KeyCode::Char(key), KeyModifiers::NONE));
 }
 
-// spec: tui-images/inline/detail-pane-draws-it [unit]
+// spec: tui-images/inline/detail-pane-draws-it
 #[test]
 fn the_detail_pane_draws_an_image_of_the_cards_text_where_it_is_written() {
     let body = format!("Before it.\n\n{}\n\nAfter it.", image(1, "Pantalla principal"));
@@ -118,7 +118,7 @@ fn the_detail_pane_draws_an_image_of_the_cards_text_where_it_is_written() {
     assert_eq!(row_of(&buffer, "After it."), rects[0].bottom(), "the text starts on the row below it");
 }
 
-// spec: tui-images/inline/reader-draws-it [unit]
+// spec: tui-images/inline/reader-draws-it
 #[test]
 fn the_reader_draws_an_image_of_the_cards_text_in_kitty_and_iterm2() {
     for (protocol, graphics) in [(ProtocolType::Kitty, "\u{1b}_G"), (ProtocolType::Iterm2, "]1337;File=")] {
@@ -133,7 +133,7 @@ fn the_reader_draws_an_image_of_the_cards_text_in_kitty_and_iterm2() {
     }
 }
 
-// spec: tui-images/inline/size-in-the-pane [unit]
+// spec: tui-images/inline/size-in-the-pane
 #[test]
 fn an_image_keeps_its_proportions_inside_the_pane() {
     for (pixels, width, cells) in [((200, 100), 100, (20, 5)), ((2000, 400), 100, (100, 10)), ((1170, 2532), 100, (19, 20))] {
@@ -151,7 +151,7 @@ fn an_image_keeps_its_proportions_inside_the_pane() {
     }
 }
 
-// spec: tui-images/inline/loading [unit]
+// spec: tui-images/inline/loading
 #[test]
 fn an_image_still_downloading_says_so_in_its_place() {
     let mut app = inbox(&image(1, "Pantalla principal"), ProtocolType::Kitty, Lang::Es);
@@ -163,7 +163,7 @@ fn an_image_still_downloading_says_so_in_its_place() {
     assert_eq!(drawn(&buffer).first().map(|r| r.y), Some(at), "{}", text(&buffer));
 }
 
-// spec: tui-images/inline/cannot-load [unit]
+// spec: tui-images/inline/cannot-load
 #[test]
 fn an_image_that_cannot_be_fetched_says_why() {
     let mut app = reader(&image(1, "Pantalla principal"), ProtocolType::Kitty, Lang::Es);
@@ -173,7 +173,7 @@ fn an_image_that_cannot_be_fetched_says_why() {
     assert!(shown.contains("📷 Pantalla principal · No he podido cargarla: not found"), "{shown}");
 }
 
-// spec: tui-images/inline/cut-by-the-scroll [unit]
+// spec: tui-images/inline/cut-by-the-scroll
 #[test]
 fn an_image_the_scroll_cuts_says_where_it_is() {
     let tail = (0..40).map(|n| format!("Line {n}.")).collect::<Vec<_>>().join("\n\n");
@@ -234,7 +234,7 @@ fn assert_grid(buffer: &Buffer) {
     }
 }
 
-// spec: tui-images/grid/screenshots-table-is-a-grid [unit]
+// spec: tui-images/grid/screenshots-table-is-a-grid
 #[test]
 fn light_and_dark_by_language_is_drawn_as_a_grid() {
     let mut app = inbox(&screenshots(), ProtocolType::Kitty, Lang::Es);
@@ -243,7 +243,7 @@ fn light_and_dark_by_language_is_drawn_as_a_grid() {
     assert_grid(&frame(&mut app, 180, 70));
 }
 
-// spec: tui-images/grid/grid-in-the-reader [unit]
+// spec: tui-images/grid/grid-in-the-reader
 #[test]
 fn the_reader_draws_the_same_grid() {
     let mut app = reader(&screenshots(), ProtocolType::Kitty, Lang::Es);
@@ -252,7 +252,7 @@ fn the_reader_draws_the_same_grid() {
     assert_grid(&frame(&mut app, 120, 60));
 }
 
-// spec: tui-images/grid/empty-cell [unit]
+// spec: tui-images/grid/empty-cell
 #[test]
 fn a_missing_screenshot_leaves_its_cell_empty() {
     let body = table("Idioma | Claro | Oscuro", &[&format!("en | {} | ", image(1, "en-claro.png"))]);
@@ -271,7 +271,7 @@ fn a_missing_screenshot_leaves_its_cell_empty() {
     }
 }
 
-// spec: tui-images/grid/text-table-stays-a-table [unit]
+// spec: tui-images/grid/text-table-stays-a-table
 #[test]
 fn a_table_that_also_holds_text_stays_a_table_of_text() {
     let body = table("Idioma | Estado", &["es | ok", &format!("en | {}", image(1, "en.png"))]);
@@ -284,7 +284,7 @@ fn a_table_that_also_holds_text_stays_a_table_of_text() {
     assert!(drawn(&buffer).is_empty() && !buffer.content.iter().any(|cell| cell.symbol().contains("\u{1b}_G")), "{screen}");
 }
 
-// spec: tui-images/without-graphics/detail-line [unit]
+// spec: tui-images/without-graphics/detail-line
 #[test]
 fn without_graphics_the_detail_pane_says_how_to_see_the_image() {
     for (lang, line) in [
@@ -299,7 +299,7 @@ fn without_graphics_the_detail_pane_says_how_to_see_the_image() {
     }
 }
 
-// spec: tui-images/without-graphics/unnamed-image [unit]
+// spec: tui-images/without-graphics/unnamed-image
 #[test]
 fn an_image_without_alt_text_is_named_by_what_it_is() {
     let mut app = inbox(&image(1, ""), ProtocolType::Halfblocks, Lang::Es);
@@ -307,7 +307,7 @@ fn an_image_without_alt_text_is_named_by_what_it_is() {
     assert!(shown.contains("📷 imagen · Imagen · o abre la tarjeta para verla"), "{shown}");
 }
 
-// spec: tui-images/without-graphics/reader-line-opens-it [unit]
+// spec: tui-images/without-graphics/reader-line-opens-it
 #[test]
 fn in_the_reader_without_graphics_v_on_the_images_line_opens_it() {
     let mut app = reader(&image(1, "Pantalla principal"), ProtocolType::Halfblocks, Lang::Es);
@@ -322,7 +322,7 @@ fn in_the_reader_without_graphics_v_on_the_images_line_opens_it() {
     assert!(app.flash.as_ref().is_some_and(|flash| flash.text.contains("Pantalla principal")));
 }
 
-// spec: tui-images/without-graphics/table-opens-each-image [unit]
+// spec: tui-images/without-graphics/table-opens-each-image
 #[test]
 fn without_graphics_a_screenshots_table_numbers_its_images_to_open_each() {
     let mut app = reader(&screenshots(), ProtocolType::Halfblocks, Lang::Es);
@@ -344,7 +344,7 @@ fn two_images(card: u32) -> String {
     format!("{}\n\n{}", image(card * 10, "a"), image(card * 10 + 1, "b"))
 }
 
-// spec: tui-images/keeping/only-the-shown-card [unit]
+// spec: tui-images/keeping/only-the-shown-card
 #[test]
 fn only_the_selected_cards_images_are_fetched() {
     let mut app = inbox(&two_images(3), ProtocolType::Kitty, Lang::En);
@@ -353,7 +353,7 @@ fn only_the_selected_cards_images_are_fetched() {
     assert_eq!(app.loading.iter().cloned().collect::<std::collections::BTreeSet<_>>(), [route(30), route(31)].into());
 }
 
-// spec: tui-images/keeping/fetched-once [unit]
+// spec: tui-images/keeping/fetched-once
 #[test]
 fn showing_an_image_again_does_not_fetch_it_again() {
     let body = (1..=4).map(|n| image(n, "shot")).collect::<Vec<_>>().join("\n\n");
@@ -374,7 +374,7 @@ fn showing_an_image_again_does_not_fetch_it_again() {
     assert_eq!(app.spawned.borrow().len(), fetched);
 }
 
-// spec: tui-images/keeping/same-image-in-two-places [unit]
+// spec: tui-images/keeping/same-image-in-two-places
 #[test]
 fn the_same_file_in_two_places_is_fetched_once_and_drawn_in_both() {
     let body = format!("{}\n\nBetween.\n\n{}", image(1, "one"), image(1, "two"));
@@ -388,7 +388,7 @@ fn the_same_file_in_two_places_is_fetched_once_and_drawn_in_both() {
     assert_eq!(drawn(&buffer).len(), 2, "{}", text(&buffer));
 }
 
-// spec: tui-images/keeping/kept-small [unit]
+// spec: tui-images/keeping/kept-small
 #[test]
 fn a_large_screenshot_is_kept_at_the_size_it_can_be_drawn() {
     let mut app = inbox(&image(1, "shot"), ProtocolType::Kitty, Lang::En);
@@ -398,7 +398,7 @@ fn a_large_screenshot_is_kept_at_the_size_it_can_be_drawn() {
     assert!(width <= 185 && height <= 400, "{width}×{height}");
 }
 
-// spec: tui-images/keeping/at-most-32 [unit]
+// spec: tui-images/keeping/at-most-32
 #[test]
 fn at_most_32_images_are_kept_and_the_one_drawn_longest_ago_gives_way() {
     let mut app = inbox("Nothing yet.", ProtocolType::Kitty, Lang::En);

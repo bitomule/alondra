@@ -1,7 +1,7 @@
 use super::*;
 
-// spec: spec-decisions/approval-notice/approved-told-after-write [unit]
-// spec: spec-decisions/approval-notice/approved-told-after-write-2 [unit]
+// spec: spec-decisions/approval-notice/approved-told-after-write
+// spec: spec-decisions/approval-notice/approved-told-after-write-2
 #[test]
 fn a_change_approved_while_the_implementer_works_is_told_once_its_files_are_written() {
     let (mut s, card) = drafted_change();
@@ -17,7 +17,7 @@ fn a_change_approved_while_the_implementer_works_is_told_once_its_files_are_writ
     assert!(said[0].contains("Yes, refuse zero") && said[0].contains(PARTIAL_PATH) && said[0].contains("Commit them exactly as they are"), "{}", said[0]);
 }
 
-// spec: spec-decisions/approval-notice/approved-after-handover-started [unit]
+// spec: spec-decisions/approval-notice/approved-after-handover-started
 #[test]
 fn a_change_approved_once_its_change_of_role_started_reaches_the_new_implementer_once() {
     let (mut s, card) = drafted_change();
@@ -38,7 +38,7 @@ fn a_change_approved_once_its_change_of_role_started_reaches_the_new_implementer
     assert!(lifecycle.pending_inputs().iter().any(|pending| pending.as_str() == input), "the message waits for the new implementer: {:?}", lifecycle.pending_inputs());
 }
 
-// spec: spec-decisions/approval-notice/approved-before-handover-started [unit]
+// spec: spec-decisions/approval-notice/approved-before-handover-started
 #[test]
 fn a_change_approved_before_its_change_of_role_starts_is_told_by_the_packet_alone() {
     let (mut s, card) = drafted_change();
@@ -52,7 +52,7 @@ fn a_change_approved_before_its_change_of_role_starts_is_told_by_the_packet_alon
     assert!(amendment.files.contains_key(PARTIAL_PATH) && specs.approved.unwrap().unwritten.is_empty(), "and its file written");
 }
 
-// spec: spec-decisions/approval-notice/rejected-told-once [unit]
+// spec: spec-decisions/approval-notice/rejected-told-once
 #[test]
 fn a_change_rejected_while_the_implementer_works_is_told_once_with_the_users_words() {
     let (mut s, card) = drafted_change();
@@ -65,7 +65,7 @@ fn a_change_rejected_while_the_implementer_works_is_told_once_with_the_users_wor
     assert!(the(&s, "t").specs.due().is_empty(), "nothing is owed to the worktree");
 }
 
-// spec: spec-decisions/approval-notice/rejected-after-handover-started [unit]
+// spec: spec-decisions/approval-notice/rejected-after-handover-started
 #[test]
 fn a_change_rejected_once_its_change_of_role_started_reaches_the_new_implementer_once() {
     let (mut s, card) = drafted_change();
@@ -77,7 +77,7 @@ fn a_change_rejected_once_its_change_of_role_started_reaches_the_new_implementer
     assert_eq!(told_with(&before, "Zero never happens"), Vec::<String>::new(), "before the change of role starts, its packet says it");
 }
 
-// spec: spec-decisions/approval-notice/decision-after-handover-started [unit]
+// spec: spec-decisions/approval-notice/decision-after-handover-started
 #[test]
 fn a_lasting_decision_accepted_once_a_change_of_role_started_reaches_the_new_implementer_once() {
     let (mut s, _) = drafted_change();
@@ -99,8 +99,8 @@ fn a_lasting_decision_accepted_once_a_change_of_role_started_reaches_the_new_imp
     assert!(said[0].contains("Yes, keep them simple") && said[0].contains("docs/decisions/keep-refunds.md") && said[0].contains("Commit them exactly as they are"), "{}", said[0]);
 }
 
-// spec: spec-decisions/approval-notice/plan-approved-during-turn [unit]
-// spec: spec-decisions/approval-notice/plan-approved-during-turn-2 [unit]
+// spec: spec-decisions/approval-notice/plan-approved-during-turn
+// spec: spec-decisions/approval-notice/plan-approved-during-turn-2
 #[test]
 fn a_plan_with_specs_approved_during_the_turn_of_a_task_without_stages_is_told_once_written() {
     let mut s = proposed();
@@ -115,7 +115,7 @@ fn a_plan_with_specs_approved_during_the_turn_of_a_task_without_stages_is_told_o
     assert!(said[0].contains("Commit them exactly as they are"), "{}", said[0]);
 }
 
-// spec: spec-decisions/approval-notice/refused-while-unwritten [unit]
+// spec: spec-decisions/approval-notice/refused-while-unwritten
 #[test]
 fn validation_and_a_new_change_wait_until_the_approved_files_are_written() {
     let mut s = proposed();
@@ -129,7 +129,7 @@ fn validation_and_a_new_change_wait_until_the_approved_files_are_written() {
     must(&mut s, node("a"), ready());
 }
 
-// spec: spec-decisions/spec-decision-wait/waits-for-the-user [unit]
+// spec: spec-decisions/spec-decision-wait/waits-for-the-user
 #[test]
 fn the_agent_of_a_task_without_stages_that_ends_its_turn_after_drafting_a_change_of_its_specs_waits_for_the_user() {
     let mut s = amending();
@@ -137,7 +137,7 @@ fn the_agent_of_a_task_without_stages_that_ends_its_turn_after_drafting_a_change
     waits_for(&s, &ended, &amendment_card());
 }
 
-// spec: spec-decisions/spec-decision-wait/waits-for-the-user [unit]
+// spec: spec-decisions/spec-decision-wait/waits-for-the-user
 #[test]
 fn an_implementer_that_ends_its_turn_while_the_change_its_author_drafted_waits_for_the_user_waits_for_it() {
     let mut s = asked_for_a_change();
@@ -149,7 +149,7 @@ fn an_implementer_that_ends_its_turn_while_the_change_its_author_drafted_waits_f
     waits_for(&s, &ended, &amendment_card());
 }
 
-// spec: spec-decisions/spec-decision-wait/author-hands-over [unit]
+// spec: spec-decisions/spec-decision-wait/author-hands-over
 #[test]
 fn the_author_that_ends_its_turn_after_drafting_the_change_hands_the_task_over_without_being_woken() {
     let mut s = asked_for_a_change();
@@ -169,7 +169,7 @@ fn the_author_that_ends_its_turn_after_drafting_the_change_hands_the_task_over_w
     assert_aggregate_rules(&s);
 }
 
-// spec: spec-decisions/spec-decision-wait/waits-for-the-user [unit]
+// spec: spec-decisions/spec-decision-wait/waits-for-the-user
 #[test]
 fn the_agent_that_ends_its_turn_after_proposing_a_decision_waits_for_the_user() {
     let mut s = approved();
@@ -185,7 +185,7 @@ fn the_agent_that_ends_its_turn_after_proposing_a_decision_waits_for_the_user() 
     waits_for(&s, &ended, &card);
 }
 
-// spec: spec-decisions/spec-decision-wait/waits-for-the-user [unit]
+// spec: spec-decisions/spec-decision-wait/waits-for-the-user
 #[test]
 fn the_agent_that_ends_its_turn_after_its_validation_ran_out_waits_for_the_user() {
     let mut s = approved();
@@ -204,7 +204,7 @@ fn the_agent_that_ends_its_turn_after_its_validation_ran_out_waits_for_the_user(
     waits_for(&s, &ended, &card);
 }
 
-// spec: spec-decisions/spec-decision-wait/decided-goes-on [unit]
+// spec: spec-decisions/spec-decision-wait/decided-goes-on
 #[test]
 fn the_rejection_reaches_the_agent_and_it_goes_on_with_its_margin_back() {
     let mut s = waiting();
@@ -215,7 +215,7 @@ fn the_rejection_reaches_the_agent_and_it_goes_on_with_its_margin_back() {
     assert_eq!(the(&s, "t").stalls, 0);
 }
 
-// spec: spec-decisions/spec-decision-wait/decided-goes-on [unit]
+// spec: spec-decisions/spec-decision-wait/decided-goes-on
 #[test]
 fn the_approval_reaches_the_agent_once_its_files_are_written_and_it_goes_on_with_its_margin_back() {
     let mut s = waiting();
@@ -229,9 +229,9 @@ fn the_approval_reaches_the_agent_once_its_files_are_written_and_it_goes_on_with
     goes_on(&s, "Commit them");
 }
 
-// spec: spec-decisions/spec-decision-wait/refused-at-origin [unit]
-// spec: spec-decisions/spec-decision-wait/refused-at-origin-2 [unit]
-// spec: spec-decisions/spec-decision-wait/refused-at-origin-3 [unit]
+// spec: spec-decisions/spec-decision-wait/refused-at-origin
+// spec: spec-decisions/spec-decision-wait/refused-at-origin-2
+// spec: spec-decisions/spec-decision-wait/refused-at-origin-3
 #[test]
 fn while_a_change_of_the_specs_waits_no_second_card_is_sent_for_that_wait() {
     let mut s = amending();
@@ -257,7 +257,7 @@ fn while_a_change_of_the_specs_waits_no_second_card_is_sent_for_that_wait() {
     must(&mut s, orchestrator(), problem("later"));
 }
 
-// spec: spec-decisions/spec-decision-wait/withdrawn-lapses [unit]
+// spec: spec-decisions/spec-decision-wait/withdrawn-lapses
 #[test]
 fn a_card_on_the_specs_withdrawn_unanswered_wakes_the_agent_as_an_empty_turn() {
     let mut s = waiting();
@@ -268,8 +268,8 @@ fn a_card_on_the_specs_withdrawn_unanswered_wakes_the_agent_as_an_empty_turn() {
     assert_eq!(lifecycle(&s).awaits(), None);
 }
 
-// spec: spec-decisions/spec-decision-wait/stored-duplicate [unit]
-// spec: spec-decisions/spec-decision-wait/stored-duplicate-2 [unit]
+// spec: spec-decisions/spec-decision-wait/stored-duplicate
+// spec: spec-decisions/spec-decision-wait/stored-duplicate-2
 #[test]
 fn a_task_that_already_holds_a_question_repeating_the_wait_waits_and_goes_on_once_the_user_decides() {
     let mut s = approved();
@@ -287,8 +287,8 @@ fn a_task_that_already_holds_a_question_repeating_the_wait_waits_and_goes_on_onc
     assert!(s.open(&s.interactions[&InteractionId::from("again")]), "nothing is withdrawn");
 }
 
-// spec: spec-decisions/spec-decision-wait/no-delivery-while-waiting [unit]
-// spec: spec-decisions/spec-decision-wait/no-delivery-while-waiting-2 [unit]
+// spec: spec-decisions/spec-decision-wait/no-delivery-while-waiting
+// spec: spec-decisions/spec-decision-wait/no-delivery-while-waiting-2
 #[test]
 fn while_a_change_of_the_specs_waits_its_open_pull_request_is_neither_delivered_nor_sent_back() {
     let mut s = waiting();

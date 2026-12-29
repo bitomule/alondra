@@ -67,7 +67,7 @@ played in process, with the daemon's runtime restarted over the same doubled hos
 (`sdk_owner::codex_tests`). The real `alondra` and `alondrad` run in the root, in
 `//crates/alondrad:binary_smoke_test`.
 A test that needs the local Mac's hardware (`//crates/views:views_budget_test` counts CPU instructions,
-which a GitHub runner does not allow) is `manual` and has a method of its own in `specs/probata.toml`
+which a GitHub runner does not allow) is `manual` and has a runner of its own in `specs/probata.toml`
 (`speed`): no wildcard and no CI runs it, `alondra spec run` runs it on a Mac when a file of the crates
 it measures changed, and a release refuses a commit whose ledger lacks its result.
 

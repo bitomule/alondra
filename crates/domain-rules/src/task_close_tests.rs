@@ -84,7 +84,7 @@ fn merged_ends(s: &DomainState) -> usize {
     s.lifecycle_journal[&TaskId::from("t")].iter().filter(|record| matches!(record, LifecycleRecord::WorkMerged { .. })).count()
 }
 
-// spec: task-close/merged-work/waiting-task-ends [unit]
+// spec: task-close/merged-work/waiting-task-ends
 #[test]
 fn a_paused_or_waiting_task_ends_when_its_last_pull_request_is_merged() {
     let by_alondra = || { let mut s = running(); pause(&mut s, PauseReason::Memory); end_turn(&mut s); s };
@@ -106,8 +106,8 @@ fn a_paused_or_waiting_task_ends_when_its_last_pull_request_is_merged() {
     }
 }
 
-// spec: task-close/merged-work/waits-for-the-last-pull-request [unit]
-// spec: task-close/merged-work/waits-for-the-last-pull-request-2 [unit]
+// spec: task-close/merged-work/waits-for-the-last-pull-request
+// spec: task-close/merged-work/waits-for-the-last-pull-request-2
 #[test]
 fn a_task_with_several_pull_requests_ends_only_when_none_is_open() {
     let mut s = running();
@@ -121,7 +121,7 @@ fn a_task_with_several_pull_requests_ends_only_when_none_is_open() {
     assert!(ended_by_merge(&s));
 }
 
-// spec: task-close/merged-work/nothing-merged-stays [unit]
+// spec: task-close/merged-work/nothing-merged-stays
 #[test]
 fn a_task_whose_pull_requests_were_all_closed_does_not_end() {
     let mut s = paused();
@@ -130,7 +130,7 @@ fn a_task_whose_pull_requests_were_all_closed_does_not_end() {
     assert!(s.node_pause(&"a".into()).is_some());
 }
 
-// spec: task-close/merged-work/unanswered-message-keeps-it [unit]
+// spec: task-close/merged-work/unanswered-message-keeps-it
 #[test]
 fn a_task_with_a_message_of_the_user_still_unanswered_does_not_end() {
     let mut s = paused();
@@ -144,7 +144,7 @@ fn a_task_with_a_message_of_the_user_still_unanswered_does_not_end() {
     assert_eq!(s.interactions.keys().cloned().collect::<BTreeSet<_>>(), cards, "no card is raised");
 }
 
-// spec: task-close/merged-work/running-turn-gets-the-notice [unit]
+// spec: task-close/merged-work/running-turn-gets-the-notice
 #[test]
 fn a_task_whose_agent_is_in_a_turn_is_only_told() {
     let mut s = running();
@@ -153,7 +153,7 @@ fn a_task_whose_agent_is_in_a_turn_is_only_told() {
     assert!(outcome.effects.iter().any(|effect| matches!(effect, DomainEffect::NotifyAgent { message, .. } if message.contains("#7 is merged"))));
 }
 
-// spec: task-close/merged-work/post-merge-work-keeps-it [unit]
+// spec: task-close/merged-work/post-merge-work-keeps-it
 #[test]
 fn a_task_that_declared_work_after_the_merge_keeps_waiting() {
     let mut s = running();
@@ -190,7 +190,7 @@ fn unproven_cards(s: &DomainState) -> Vec<&Interaction> {
     s.interactions.values().filter(|i| i.system_card == Some(SystemCard::MergedUnproven)).collect()
 }
 
-// spec: task-close/merged-work/unproven-checklist-asks [unit]
+// spec: task-close/merged-work/unproven-checklist-asks
 #[test]
 fn a_task_with_unproven_points_asks_the_user_once() {
     let mut s = unproven();
@@ -205,7 +205,7 @@ fn a_task_with_unproven_points_asks_the_user_once() {
     assert_eq!(card.options().iter().map(|option| option.label.clone()).collect::<Vec<_>>(), ["Close the task", "Resume the task"]);
 }
 
-// spec: task-close/merged-work/unproven-checklist-answers [unit]
+// spec: task-close/merged-work/unproven-checklist-answers
 #[test]
 fn the_answer_to_the_unproven_card_closes_or_resumes() {
     for answer in [MERGED_CLOSE, MERGED_RESUME] {
@@ -258,7 +258,7 @@ fn the_unproven_card_leaves_when_the_user_writes_to_the_task() {
     assert_eq!(open_unproven(&s).len(), 1, "parked and merged again");
 }
 
-// spec: task-close/merged-work/stored-task-ends-at-start [unit]
+// spec: task-close/merged-work/stored-task-ends-at-start
 #[test]
 fn a_stored_task_ends_when_the_daemon_starts() {
     let mut s = paused();
@@ -271,7 +271,7 @@ fn a_stored_task_ends_when_the_daemon_starts() {
     assert_eq!(the(&s).wrap_up.work_merged, ["example/repo#7"]);
 }
 
-// spec: task-close/merged-work/merge-observed-twice [unit]
+// spec: task-close/merged-work/merge-observed-twice
 #[test]
 fn a_merge_observed_twice_ends_the_task_once() {
     let mut s = paused();
@@ -285,7 +285,7 @@ fn a_merge_observed_twice_ends_the_task_once() {
     assert_aggregate_rules(&s);
 }
 
-// spec: task-close/merged-work/no-work-no-end [unit]
+// spec: task-close/merged-work/no-work-no-end
 #[test]
 fn a_task_with_no_pull_request_does_not_end() {
     let mut s = world();
@@ -297,7 +297,7 @@ fn a_task_with_no_pull_request_does_not_end() {
     assert!(!ended_by_merge(&s));
 }
 
-// spec: task-close/worktree-removal/leave-option-says-what-it-keeps [unit]
+// spec: task-close/worktree-removal/leave-option-says-what-it-keeps
 #[test]
 fn the_close_card_says_the_worktrees_are_not_kept() {
     for cancelled in [false, true] {
@@ -308,7 +308,7 @@ fn the_close_card_says_the_worktrees_are_not_kept() {
     }
 }
 
-// spec: task-close/boundary/rules-reach-nothing-outside [unit]
+// spec: task-close/boundary/rules-reach-nothing-outside
 #[test]
 fn the_domain_files_of_the_component_never_reach_outside() {
     let sources = [
@@ -357,7 +357,7 @@ fn next_step(s: &DomainState) -> (alondra_domain::Party, alondra_domain::Owed) {
     (obligation.party, obligation.owed)
 }
 
-// spec: task-close/delivery-leftovers/no-turn-after-final-delivery [unit]
+// spec: task-close/delivery-leftovers/no-turn-after-final-delivery
 #[test]
 fn work_that_ended_after_the_final_result_owes_the_user_and_wakes_no_node() {
     let s = delivered_with_a_command_running(false);
@@ -365,7 +365,7 @@ fn work_that_ended_after_the_final_result_owes_the_user_and_wakes_no_node() {
     assert!(s.host_releasable(&"t".into()), "nothing the node left running keeps its host");
 }
 
-// spec: task-close/delivery-leftovers/post-merge-work-keeps-running [unit]
+// spec: task-close/delivery-leftovers/post-merge-work-keeps-running
 #[test]
 fn work_declared_for_after_the_merge_still_wakes_its_node_when_it_ends() {
     let s = delivered_with_a_command_running(true);
@@ -373,7 +373,7 @@ fn work_declared_for_after_the_merge_still_wakes_its_node_when_it_ends() {
     assert!(!s.lifecycle_of(&"t".into()).unwrap().leaves_work_running());
 }
 
-// spec: task-close/delivery-leftovers/sent-back-after-stop [unit]
+// spec: task-close/delivery-leftovers/sent-back-after-stop
 #[test]
 fn what_a_node_runs_for_changes_asked_after_its_result_is_not_a_leftover() {
     let mut s = delivered_with_a_command_running(false);
@@ -388,7 +388,7 @@ fn what_a_node_runs_for_changes_asked_after_its_result_is_not_a_leftover() {
     assert!(!s.host_releasable(&"t".into()), "the node keeps its host while it works");
 }
 
-// spec: task-close/idle-worktree-release/end-after-idle-release [unit]
+// spec: task-close/idle-worktree-release/end-after-idle-release
 #[test]
 fn a_worktree_released_while_its_task_waits_ends_removed_with_the_task_and_comes_back_when_recorded_again() {
     let path = "/repo/.claude/worktrees/t";
@@ -407,7 +407,7 @@ fn a_worktree_released_while_its_task_waits_ends_removed_with_the_task_and_comes
     assert_eq!(the(&s).worktrees[path].end, Some(WorktreeEnd::Removed));
 }
 
-// spec: task-close/orphan-worktrees/locked-by-another-lets-the-task-end [unit]
+// spec: task-close/orphan-worktrees/locked-by-another-lets-the-task-end
 #[test]
 fn a_worktree_is_left_locked_only_by_a_task_that_ends_and_every_later_release_settles_it() {
     let path = "/repo/.claude/worktrees/t";
@@ -453,7 +453,7 @@ fn end_host(s: &mut DomainState) {
     must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false, end: None });
 }
 
-// spec: task-close/cancelled-task/open-turn-not-taken-over [unit]
+// spec: task-close/cancelled-task/open-turn-not-taken-over
 #[test]
 fn a_task_cancelled_in_an_open_turn_is_never_taken_over() {
     let mut s = running();
@@ -468,7 +468,7 @@ fn a_task_cancelled_in_an_open_turn_is_never_taken_over() {
     assert_eq!(s.lifecycle_journal, journal);
 }
 
-// spec: task-close/cancelled-task/no-report-for-the-cancel [unit]
+// spec: task-close/cancelled-task/no-report-for-the-cancel
 #[test]
 fn the_end_of_the_host_a_cancel_stops_offers_no_crash_report() {
     let mut s = running();
@@ -477,7 +477,7 @@ fn the_end_of_the_host_a_cancel_stops_offers_no_crash_report() {
     assert_eq!(crash_report(&s), None);
 }
 
-// spec: task-close/cancelled-task/earlier-failure-still-reported [unit]
+// spec: task-close/cancelled-task/earlier-failure-still-reported
 #[test]
 fn a_failure_from_before_the_cancel_is_still_offered() {
     let mut s = running();
@@ -487,7 +487,7 @@ fn a_failure_from_before_the_cancel_is_still_offered() {
     assert_eq!(crash_report(&s), Some(ReportedFailure::SessionEnded));
 }
 
-// spec: task-close/cancelled-task/reopened-task-reports-again [unit]
+// spec: task-close/cancelled-task/reopened-task-reports-again
 #[test]
 fn a_cancelled_task_opened_again_offers_the_report_of_its_next_failure() {
     let mut s = running();

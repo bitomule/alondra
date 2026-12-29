@@ -351,7 +351,7 @@ fn an_ask_with_several_questions_is_one_group_of_questions_each_with_its_own_opt
 
 #[test]
 fn an_ask_that_names_a_check_of_a_person_carries_no_card_of_the_agent() {
-    const LOOK: &str = "billing/refund-screen [look]";
+    const LOOK: &str = "billing/refund-screen [capture]";
     let mut args = with(json!({"judges":LOOK,"why":"The capture changed","blocking":true}));
     args.as_object_mut().unwrap().remove("title");
     let envelope = domain_envelope("ask", &args, "epoch", "id").unwrap();
@@ -762,7 +762,7 @@ fn commands(bodies: &[String]) -> usize {
     bodies.iter().filter(|body| !body.is_empty()).count()
 }
 
-// spec: node-calls/resends/pending-is-sent-again [unit]
+// spec: node-calls/resends/pending-is-sent-again
 #[test]
 fn a_validation_answered_still_under_way_is_sent_again_until_it_is_recorded() {
     let (base, daemon) = scripted_daemon(vec![
@@ -777,7 +777,7 @@ fn a_validation_answered_still_under_way_is_sent_again_until_it_is_recorded() {
     assert_eq!(commands(&daemon.join().unwrap()), 3, "the same record was sent three times");
 }
 
-// spec: node-calls/resends/lost-answer-is-sent-again [unit]
+// spec: node-calls/resends/lost-answer-is-sent-again
 #[test]
 fn a_validation_whose_answer_is_lost_is_sent_again() {
     let (base, daemon) = scripted_daemon(vec![
@@ -801,7 +801,7 @@ fn a_search_that_cannot_be_made_never_asks_to_send_a_card_again() {
     }
 }
 
-// spec: node-calls/resends/three-sends-without-a-sure-answer [unit]
+// spec: node-calls/resends/three-sends-without-a-sure-answer
 #[test]
 fn a_validation_without_a_sure_answer_after_three_sends_says_sending_it_again_is_safe() {
     let (base, daemon) = scripted_daemon(vec![
@@ -818,7 +818,7 @@ fn a_validation_without_a_sure_answer_after_three_sends_says_sending_it_again_is
     assert_eq!(commands(&daemon.join().unwrap()), 3);
 }
 
-// spec: node-calls/resends/refusal-is-not-sent-again [unit]
+// spec: node-calls/resends/refusal-is-not-sent-again
 #[test]
 fn a_refused_validation_is_sent_once() {
     let (base, daemon) = scripted_daemon(vec![
@@ -849,7 +849,7 @@ fn a_list_of_results_is_one_command_and_a_single_record_stays_the_command_it_was
     assert_eq!(command_request("record_validation", &three_results(), "epoch").unwrap().1, "/tasks/t-1/validations");
 }
 
-// spec: node-calls/validation-batch/batch-records-every-item [unit]
+// spec: node-calls/validation-batch/batch-records-every-item
 #[test]
 fn a_node_is_told_how_many_results_were_recorded() {
     let told = validation_answer("record_validation", &three_results(), String::new());
@@ -858,7 +858,7 @@ fn a_node_is_told_how_many_results_were_recorded() {
     assert!(single.starts_with("Recorded at the fingerprint"), "{single}");
 }
 
-// spec: node-calls/validation-batch/judgments-are-written-to-the-ledger [unit]
+// spec: node-calls/validation-batch/judgments-are-written-to-the-ledger
 #[test]
 fn a_validation_call_writes_the_ledger_entry_of_each_judgment_and_none_for_a_suite() {
     let (base, daemon) = scripted_daemon(vec![Daemon::Answers(EPOCH), Daemon::Answers(r#"{"effect":["Validation recorded."]}"#)]);
@@ -897,14 +897,14 @@ fn a_refused_ledger_entry_tells_the_node_to_send_the_same_call_again() {
     assert!(error.contains("billing.partial/part: unknown scenario") && error.contains("never records it twice"), "{error}");
 }
 
-// spec: node-calls/validation-batch/the-answer-names-what-was-not-written [unit]
+// spec: node-calls/validation-batch/the-answer-names-what-was-not-written
 #[test]
 fn every_judgment_that_was_not_written_is_named_after_the_others_are_written() {
     let call = json!({"task_id":"t-1","results":[
         {"subject":"billing/refunds","check":"composition","verdict":"met","reasoning":"Both cover it"},
         {"subject":"billing/totals","check":"composition","verdict":"met"},
-        {"subject":"billing/refund-what-is-left [review]","check":"judged","verdict":"met","reasoning":"It shows what is left"},
-        {"subject":"billing/receipt [review]","check":"judged","verdict":"incomplete","reasoning":"No capture"}]});
+        {"subject":"billing/refund-what-is-left [agent]","check":"judged","verdict":"met","reasoning":"It shows what is left"},
+        {"subject":"billing/receipt [agent]","check":"judged","verdict":"incomplete","reasoning":"No capture"}]});
     let mut written = vec![];
 
     let error = write_judgments_to_ledger(&call, None, &mut |_, judgment, said| match judgment.subject.as_str() {
@@ -913,13 +913,13 @@ fn every_judgment_that_was_not_written_is_named_after_the_others_are_written() {
         subject => { written.push(subject.to_owned()); Ok(true) }
     }).unwrap_err().to_string();
 
-    assert_eq!(written, ["billing/refund-what-is-left [review]"]);
-    for said in ["billing/refunds: name the nearest wrong behaviour", "billing/totals: git could not list the files", "send the same record_validation again", "billing/receipt [review], because it is incomplete"] {
+    assert_eq!(written, ["billing/refund-what-is-left [agent]"]);
+    for said in ["billing/refunds: name the nearest wrong behaviour", "billing/totals: git could not list the files", "send the same record_validation again", "billing/receipt [agent], because it is incomplete"] {
         assert!(error.contains(said), "{said}: {error}");
     }
 }
 
-// spec: node-calls/validation-batch/an-incomplete-judgment-is-named [unit]
+// spec: node-calls/validation-batch/an-incomplete-judgment-is-named
 #[test]
 fn a_judgment_that_could_not_run_is_answered_as_recorded_and_not_written() {
     let (base, daemon) = scripted_daemon(vec![Daemon::Answers(EPOCH), Daemon::Answers(r#"{"effect":["Validation recorded."]}"#)]);

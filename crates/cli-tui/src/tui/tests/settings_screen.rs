@@ -110,7 +110,7 @@ fn choose_retry(app: &mut App) {
     press(app, KeyCode::Enter);
 }
 
-// spec: settings-screen/accounts/lists-every-account [unit]
+// spec: settings-screen/accounts/lists-every-account
 #[test]
 fn every_account_is_listed_signed_in_or_not() {
     let mut app = english();
@@ -120,7 +120,7 @@ fn every_account_is_listed_signed_in_or_not() {
     assert_eq!(said[from..], ["# Accounts", "- Main [Signed in]", "- Work [Signed out]"]);
 }
 
-// spec: settings-screen/accounts/loading-from-the-first-frame [unit]
+// spec: settings-screen/accounts/loading-from-the-first-frame
 #[test]
 fn both_parts_are_there_before_anything_arrived() {
     let app = english();
@@ -146,7 +146,7 @@ fn the_parts_arriving_leave_an_untouched_selection_at_the_top_and_a_moved_one_on
     assert_eq!(selected(&app), row);
 }
 
-// spec: settings-screen/accounts/failed-read-says-so [unit]
+// spec: settings-screen/accounts/failed-read-says-so
 #[test]
 fn a_failed_read_is_said_on_its_part_with_a_way_to_retry() {
     use crate::i18n::Lang::{En, Es};
@@ -171,7 +171,7 @@ fn a_failed_read_is_said_on_its_part_with_a_way_to_retry() {
     }
 }
 
-// spec: settings-screen/accounts/retried-on-an-event [unit]
+// spec: settings-screen/accounts/retried-on-an-event
 #[test]
 fn a_push_a_reconnection_and_retry_each_read_a_failed_part_once() {
     let events: [(&str, fn(&mut App)); 3] = [
@@ -194,7 +194,7 @@ fn a_push_a_reconnection_and_retry_each_read_a_failed_part_once() {
     }
 }
 
-// spec: settings-screen/accounts/opening-again-reads-again [unit]
+// spec: settings-screen/accounts/opening-again-reads-again
 #[test]
 fn opening_settings_again_reads_again() {
     let mut app = failed_accounts();
@@ -206,7 +206,7 @@ fn opening_settings_again_reads_again() {
     assert_eq!(said(&app), ["# General", "Loading…", "# Accounts", "Loading…"]);
 }
 
-// spec: settings-screen/accounts/nothing-without-an-event [unit]
+// spec: settings-screen/accounts/nothing-without-an-event
 #[test]
 fn without_an_event_nothing_is_asked_again() {
     let mut app = failed_accounts();
@@ -225,7 +225,7 @@ fn without_an_event_nothing_is_asked_again() {
     assert_eq!(asked(&app), before);
 }
 
-// spec: settings-screen/accounts/one-read-at-a-time [unit]
+// spec: settings-screen/accounts/one-read-at-a-time
 #[test]
 fn events_during_a_read_add_no_second_one() {
     let mut app = failed_accounts();
@@ -241,7 +241,7 @@ fn events_during_a_read_add_no_second_one() {
     assert_eq!(asked(&app), reading + 1);
 }
 
-// spec: settings-screen/accounts/last-rows-are-kept [unit]
+// spec: settings-screen/accounts/last-rows-are-kept
 #[test]
 fn a_failed_read_keeps_the_rows_already_shown() {
     let mut app = english();
@@ -255,7 +255,7 @@ fn quiet(app: &mut App, line: &str) {
         Some(alondra_view_model::Notice { text: line.into(), tone: alondra_view_model::Tone::Info, action: None });
 }
 
-// spec: program-updates/versions/one-quiet-line [unit]
+// spec: program-updates/versions/one-quiet-line
 #[test]
 fn the_header_says_one_quiet_line_and_an_alondra_release_takes_it() {
     for (lang, line) in [(crate::i18n::Lang::En, "Codex 0.180.0 available"), (crate::i18n::Lang::Es, "2 programas por actualizar")] {
@@ -310,7 +310,7 @@ fn a_program_row_names_its_button_without_being_selected() {
     assert!(!shown.contains("1 Update") && shown.lines().any(|line| line.trim_matches(|c: char| !c.is_alphanumeric()) == "Update"), "{shown}");
 }
 
-// spec: settings-screen/programs/only-the-row-tells-it [unit]
+// spec: settings-screen/programs/only-the-row-tells-it
 #[test]
 fn an_accepted_update_leaves_no_notice_outside_the_row() {
     let mut app = english();
@@ -325,7 +325,7 @@ fn an_accepted_update_leaves_no_notice_outside_the_row() {
     assert!(app.flash.is_none(), "{}", drawn(&mut app));
 }
 
-// spec: settings-screen/programs/instant-answer [unit]
+// spec: settings-screen/programs/instant-answer
 #[test]
 fn pressing_update_changes_the_row_at_once_and_a_refusal_puts_it_back() {
     use alondra_view_model::programs::ProgramAction;
@@ -356,7 +356,7 @@ fn pressing_update_changes_the_row_at_once_and_a_refusal_puts_it_back() {
     }
 }
 
-// spec: settings-screen/programs/reading-that-fails [unit]
+// spec: settings-screen/programs/reading-that-fails
 #[test]
 fn a_reading_that_failed_is_made_again_without_a_press() {
     use crate::tui::views_tests::{CardRead, daemon_at};

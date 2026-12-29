@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: delivered-prs/other-repository/validation-ignores-another-repository [unit]
+// spec: delivered-prs/other-repository/validation-ignores-another-repository
 #[test]
 fn a_pull_request_of_another_repository_never_gives_the_base() {
     let repo = in_app();
@@ -11,7 +11,7 @@ fn a_pull_request_of_another_repository_never_gives_the_base() {
     assert_eq!(listed(&repo, &other, &Tips::from([(id, github_base("main", sha('9')))])), alone);
 }
 
-// spec: delivered-prs/other-repository/own-pull-request-gives-the-base [unit]
+// spec: delivered-prs/other-repository/own-pull-request-gives-the-base
 #[test]
 fn the_base_comes_from_the_pull_request_of_the_tasks_own_repository() {
     let repo = in_app();
@@ -25,7 +25,7 @@ fn the_base_comes_from_the_pull_request_of_the_tasks_own_repository() {
     assert!(refused.message.contains(&sha('8')) && !refused.message.contains(&sha('9')), "{}", refused.message);
 }
 
-// spec: delivered-prs/other-repository-prs/blocked-train-is-delivered [unit]
+// spec: delivered-prs/other-repository-prs/blocked-train-is-delivered
 #[test]
 fn a_task_in_stages_delivers_its_pull_request_of_another_repository_read_in_its_worktree_of_it() {
     let (repo, state) = other_repository(Tree(BTreeMap::new()).with("src/parser.rs", "pub fn parse() {}\n"), true);
@@ -35,7 +35,7 @@ fn a_task_in_stages_delivers_its_pull_request_of_another_repository_read_in_its_
     assert_eq!(check(&repo, state), Ok(DeliveryCheck::NotGated), "nothing more is asked of a repository without specs");
 }
 
-// spec: delivered-prs/other-repository-prs/approved-specs-only-in-own-repository [unit]
+// spec: delivered-prs/other-repository-prs/approved-specs-only-in-own-repository
 #[test]
 fn the_approved_specs_are_compared_only_with_the_worktrees_of_the_tasks_own_repository() {
     let (repo, state) = with_lib_worktree();
@@ -62,14 +62,14 @@ fn the_approved_specs_are_compared_only_with_the_worktrees_of_the_tasks_own_repo
     assert!(refused.message.contains("specs/billing/partial.feature") && !refused.message.contains("grammar"), "{}", refused.message);
 }
 
-// spec: delivered-prs/own-stack/whole-stack [unit]
+// spec: delivered-prs/own-stack/whole-stack
 #[test]
 fn a_whole_stack_of_the_tasks_own_pull_requests_is_compared_each_with_the_one_below() {
     let (repo, state) = stack();
     assert_eq!(refused_for_its_specs(&repo, state, (&sha('2'), &sha('0')), &[(1, &sha('0')), (2, &sha('1'))]), None);
 }
 
-// spec: delivered-prs/own-stack/only-the-lowest [unit]
+// spec: delivered-prs/own-stack/only-the-lowest
 #[test]
 fn the_lowest_of_a_stack_is_delivered_without_reading_the_one_above() {
     let (repo, state) = stack();
@@ -78,7 +78,7 @@ fn the_lowest_of_a_stack_is_delivered_without_reading_the_one_above() {
     assert_eq!(refused_presenting(&repo, state, &[at(1, '1')], (&sha('1'), &sha('0')), &[(1, &sha('0'))]), None);
 }
 
-// spec: delivered-prs/own-stack/only-the-lowest [unit]
+// spec: delivered-prs/own-stack/only-the-lowest
 #[test]
 fn a_worktree_on_the_pull_request_left_out_is_not_compared() {
     let (repo, mut state) = stack();
@@ -91,7 +91,7 @@ fn a_worktree_on_the_pull_request_left_out_is_not_compared() {
     assert!(code == "specs_differ" && message.contains("ana/app#2") && !message.contains("ana/app#1"), "{message}");
 }
 
-// spec: delivered-prs/own-stack/the-one-above-closed [unit]
+// spec: delivered-prs/own-stack/the-one-above-closed
 #[test]
 fn the_lowest_is_delivered_without_the_specs_of_the_one_above_closed_without_merging() {
     let (repo, state) = stack();
@@ -99,7 +99,7 @@ fn the_lowest_is_delivered_without_the_specs_of_the_one_above_closed_without_mer
     assert_eq!(refused_for_its_specs(&repo, state, (&sha('1'), &sha('0')), &[(1, &sha('0'))]), None);
 }
 
-// spec: delivered-prs/other-repository-prs/closed-pull-request-worktree-not-read [unit]
+// spec: delivered-prs/other-repository-prs/closed-pull-request-worktree-not-read
 #[test]
 fn the_worktree_of_a_pull_request_of_another_repository_closed_without_merging_is_not_read() {
     let (repo, state) = with_lib_worktree();
@@ -112,7 +112,7 @@ fn the_worktree_of_a_pull_request_of_another_repository_closed_without_merging_i
     assert_eq!(repo.reads(&sha('l')), 0, "its commit is never read");
 }
 
-// spec: delivered-prs/other-repository-prs/no-worktree-of-that-repository [unit]
+// spec: delivered-prs/other-repository-prs/no-worktree-of-that-repository
 #[test]
 fn a_pull_request_of_a_repository_the_task_has_no_worktree_of_is_refused_naming_what_it_needs() {
     let (repo, state) = other_repository(Tree(BTreeMap::new()).with("src/parser.rs", "pub fn parse() {}\n"), false);
@@ -123,8 +123,8 @@ fn a_pull_request_of_a_repository_the_task_has_no_worktree_of_is_refused_naming_
     assert_eq!(repo.reads(&sha('a')), 0, "its commit is never read in the task's own worktree");
 }
 
-// spec: delivered-prs/other-repository-prs/worktree-named-at-registration [unit]
-// spec: delivered-prs/other-repository-prs/worktree-named-at-registration-2 [unit]
+// spec: delivered-prs/other-repository-prs/worktree-named-at-registration
+// spec: delivered-prs/other-repository-prs/worktree-named-at-registration-2
 #[test]
 fn a_worktree_of_the_pull_requests_repository_on_its_branch_is_taken_with_its_canonical_path() {
     let (top, repo, mut command) = named_worktree();
@@ -133,7 +133,7 @@ fn a_worktree_of_the_pull_requests_repository_on_its_branch_is_taken_with_its_ca
     assert_eq!(worktree.as_deref(), Some(top.display().to_string().as_str()));
 }
 
-// spec: delivered-prs/other-repository-prs/named-worktree-refused [unit]
+// spec: delivered-prs/other-repository-prs/named-worktree-refused
 #[test]
 fn a_worktree_that_is_not_the_pull_requests_is_refused_saying_why() {
     let state = state_with(task(ExecutionRole::Implementer));
@@ -167,7 +167,7 @@ fn a_worktree_that_is_not_the_pull_requests_is_refused_saying_why() {
     assert!(named_refusal(&repo, &state, &git_lists, command).contains("the branch of the pull request is needed to check it"));
 }
 
-// spec: delivered-prs/other-repository-prs/other-repository-with-specs-not-passed [unit]
+// spec: delivered-prs/other-repository-prs/other-repository-with-specs-not-passed
 #[test]
 fn a_pull_request_of_another_repository_with_specs_is_refused_until_its_suites_passed() {
     let (repo, state) = other_repository(base(), true);
@@ -175,7 +175,7 @@ fn a_pull_request_of_another_repository_with_specs_is_refused_until_its_suites_p
         "its suites are asked first");
 }
 
-// spec: delivered-prs/other-repository-prs/other-repository-with-specs-passes [unit]
+// spec: delivered-prs/other-repository-prs/other-repository-with-specs-passes
 #[test]
 fn a_pull_request_of_another_repository_with_specs_is_delivered_once_its_suites_passed() {
     let (repo, state) = other_repository(base(), true);

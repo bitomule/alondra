@@ -11,7 +11,7 @@ use crate::{fake::{Fakes, native::{self, Order}, script::Step}, sandbox::{Sandbo
 
 const TASK: &str = "t-split";
 const SETTINGS: &str = "format = 2\n\n[specs]\nenabled = true\nengine = 'probata'\nignore = [\"README.md\"]\n";
-const METHODS: &str = "[method.unit]\n\n[runner.unit]\npath = \"tools/unit.sh\"\n";
+const METHODS: &str = "[runner.unit]\npath = \"tools/unit.sh\"\n";
 /// What each smaller component is called, after the one it comes from.
 const PARTS: [&str; 4] = ["sent", "read", "kept", "paid"];
 const COMPONENTS: [(&str, usize); 3] = [("deliveries", 90), ("engine", 40), ("providers", 28)];

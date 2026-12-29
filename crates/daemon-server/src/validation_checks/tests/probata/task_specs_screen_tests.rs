@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: task-specs-screen/edits-on-the-map/preview [unit]
+// spec: task-specs-screen/edits-on-the-map/preview
 #[test]
 fn the_preview_of_an_edit_is_compared_with_the_specs_as_the_plan_left_them() {
     const RECEIPTS: &str = "specs/billing/receipts.feature";

@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: finished-work/guides/both-have-the-two-tools [unit]
+// spec: finished-work/guides/both-have-the-two-tools
 #[test]
 fn both_search_and_read_finished_work_and_only_the_orchestrator_names_a_project() {
     for (role, names_project) in [(Role::Orchestrator, true), (Role::Node, false)] {

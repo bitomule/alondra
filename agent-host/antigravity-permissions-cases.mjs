@@ -9,7 +9,7 @@ import { APP_DATA_REFUSAL, INSTALLED_PROGRAM_REFUSAL, SIGNING_KEY_REFUSAL, USER_
 import { vetoCases } from './node-veto-cases.mjs';
 import { ROOT, input, method, fixture, request, responseTo, prompts, answered } from './antigravity-session-fixture.mjs';
 
-// spec: antigravity-permissions/permissions/long-session-keeps-answering [unit]
+// spec: antigravity-permissions/permissions/long-session-keeps-answering
 test('a session answers far more requests than it keeps, and a request agy sends again gets the answer already given', { timeout: 30000 }, async (t) => {
   // assumption: agy asks again for a permission with the same id and question, and takes the answer it gets.
   // The first turn alone asks more than the host keeps; its last request comes again after more than that many answers.
@@ -38,11 +38,11 @@ test('a session answers far more requests than it keeps, and a request agy sends
   assert.deepEqual(answers('301'), ['deny', 'deny']);
 });
 
-// spec: antigravity-sessions/sessions/one-prompt-at-a-time [unit]
-// spec: antigravity-permissions/permissions/request-becomes-a-permission [unit]
-// spec: antigravity-permissions/permissions/allow-selects-allow-once [unit]
-// spec: antigravity-permissions/permissions/never-an-always-option [unit]
-// spec: antigravity-permissions/permissions/stale-or-repeated-answer-refused [unit]
+// spec: antigravity-sessions/sessions/one-prompt-at-a-time
+// spec: antigravity-permissions/permissions/request-becomes-a-permission
+// spec: antigravity-permissions/permissions/allow-selects-allow-once
+// spec: antigravity-permissions/permissions/never-an-always-option
+// spec: antigravity-permissions/permissions/stale-or-repeated-answer-refused
 test('an input offered during a turn is sent only after agy answers the prompt', { timeout: 30000 }, async (t) => {
   // assumption: agy offers options other than `allow` and `deny` for a permission.
   const always = [{ optionId: 'always', name: 'Always allow', kind: 'allow_always' }, { optionId: 'allow', name: 'Allow', kind: 'allow_once' }, { optionId: 'deny', name: 'Deny', kind: 'reject_once' }];
@@ -84,8 +84,8 @@ test('an input offered during a turn is sent only after agy answers the prompt',
   assert(firstEnded < f.events.findIndex((event) => method('alondra/promptSent')(event) && event.payload.params.inputId === input(4)));
 });
 
-// spec: antigravity-permissions/permissions/deny-selects-reject-once [unit]
-// spec: antigravity-permissions/permissions/request-without-allow-or-reject-is-a-question [unit]
+// spec: antigravity-permissions/permissions/deny-selects-reject-once
+// spec: antigravity-permissions/permissions/request-without-allow-or-reject-is-a-question
 test('a denied permission answers its reject_once option, and a question without either is asked as one', { timeout: 30000 }, async (t) => {
   // assumption: agy offers options other than `allow` and `deny` for a permission.
   const question = [{ optionId: 'option-a', name: 'Use the new parser', kind: 'other' }, { optionId: 'option-b', name: 'Keep the old parser', kind: 'other' }];
@@ -114,8 +114,8 @@ test('a denied permission answers its reject_once option, and a question without
 
 const vetoed = (events) => events.filter((event) => event.type === 'sdk' && event.kind === 'diagnostic' && event.payload.source === 'node_veto').map((event) => event.payload.reason);
 
-// spec: antigravity-permissions/permissions/veto-refuses-a-command [unit]
-// spec: antigravity-permissions/permissions/veto-refuses-a-path [unit]
+// spec: antigravity-permissions/permissions/veto-refuses-a-command
+// spec: antigravity-permissions/permissions/veto-refuses-a-path
 test('what a node may never do is refused with agy\'s reject once option before anyone is asked', { timeout: 30000 }, async (t) => {
   // assumption: agy asks permission for a call that reads or edits a file with its path under `Path` for `read_file` and `edit_file`, `AbsolutePath` for the retired `view_file` and `TargetFile` for the retired `write_to_file`.
   const f = fixture(t, { script: [[
@@ -133,7 +133,7 @@ test('what a node may never do is refused with agy\'s reject once option before 
   assert.deepEqual(vetoed(f.events), [USER_COMMANDS_REFUSAL, APP_DATA_REFUSAL, SIGNING_KEY_REFUSAL, APP_DATA_REFUSAL]);
 });
 
-// spec: node-veto/hook/an-agent-of-any-host-that-runs-the-installed-program-writes-nothing [unit]
+// spec: node-veto/hook/an-agent-of-any-host-that-runs-the-installed-program-writes-nothing
 test('an Antigravity node that runs the installed program writes nothing', { timeout: 30000 }, async (t) => {
   const programs = mkdtempSync(join(ROOT, 'agy-programs-'));
   t.after(() => rmSync(programs, { recursive: true, force: true }));
@@ -150,8 +150,8 @@ test('an Antigravity node that runs the installed program writes nothing', { tim
   assert.equal(existsSync(join(programs, 'other-ran')), true, 'a program that is not refused runs');
 });
 
-// spec: antigravity-permissions/permissions/veto-cancels-without-reject [unit]
-// spec: antigravity-permissions/permissions/veto-in-plan-mode [unit]
+// spec: antigravity-permissions/permissions/veto-cancels-without-reject
+// spec: antigravity-permissions/permissions/veto-in-plan-mode
 test('a refused call without a reject once option is cancelled, and plan mode refuses the same calls', { timeout: 30000 }, async (t) => {
   // assumption: agy offers options other than `allow` and `deny` for a permission.
   const allowOnly = [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }];
@@ -195,13 +195,13 @@ function agyCalls({ tool, input }) {
 const agyVetoCases = vetoCases
   .flatMap((entry) => agyCalls(entry).map((call) => ({ call, refusal: entry.refusal })));
 
-// spec: antigravity-permissions/permissions/veto-same-answers [unit]
+// spec: antigravity-permissions/permissions/veto-same-answers
 test('every shared case, as agy asks it, gets the answer the list gives', () => {
   assert(agyVetoCases.length > 50);
   for (const entry of agyVetoCases) assert.equal(antigravityRefusal(entry.call, '/Users/ana/Projects/app') ?? null, entry.refusal, JSON.stringify(entry));
 });
 
-// spec: antigravity-permissions/permissions/oversized-request-is-refused [unit]
+// spec: antigravity-permissions/permissions/oversized-request-is-refused
 test('a permission request too large to keep is answered by the host, reported, and the session goes on', { timeout: 30000 }, async (t) => {
   // assumption: agy offers options other than `allow` and `deny` for a permission.
   const LIMIT = 458_752;
@@ -241,7 +241,7 @@ test('a permission request too large to keep is answered by the host, reported, 
   }
 });
 
-// spec: antigravity-permissions/permissions/own-answers-are-not-counted [unit]
+// spec: antigravity-permissions/permissions/own-answers-are-not-counted
 test('answers the host gives by itself never use up the decisions a session can keep', { timeout: 30000 }, async (t) => {
   const tool = { permission: { mcp: { server: 'alondra', tool: 'present_result' } } };
   const f = fixture(t, { script: [[...Array.from({ length: 300 }, () => tool), { permission: { command: 'gh pr create --fill', bypass: true } }, { end: 'end_turn' }]] });
@@ -252,8 +252,8 @@ test('answers the host gives by itself never use up the decisions a session can 
   assert.equal((await f.next(method('alondra/promptEnded'))).payload.params.stopReason, 'end_turn');
 });
 
-// spec: antigravity-permissions/permissions/request-becomes-a-permission [unit]
-// spec: antigravity-permissions/permissions/recorded-edit-request-reads-as-a-file [unit]
+// spec: antigravity-permissions/permissions/request-becomes-a-permission
+// spec: antigravity-permissions/permissions/recorded-edit-request-reads-as-a-file
 test('a card reads agy\'s command, summary, file and content where it reads them for every provider', () => {
   assert.deepEqual(readableInput({ name: 'run_command', args: { BypassSandbox: true, CommandLine: 'make test', toolSummary: 'Run the tests' } }), { command: 'make test', description: 'Run the tests' });
   assert.deepEqual(readableInput({ name: 'write_file', kind: 'edit', args: { Path: '/Users/ana/Projects/lumo-wt/.scratch/.gitignore', Content: '*', Overwrite: true }, locations: [{ path: '/Users/ana/Projects/lumo-wt/.scratch/.gitignore' }] }), { file_path: '/Users/ana/Projects/lumo-wt/.scratch/.gitignore', content: '*' });
@@ -261,7 +261,7 @@ test('a card reads agy\'s command, summary, file and content where it reads them
   assert.deepEqual(readableInput({ title: 'make test' }), {}, 'a tool call with no name has nothing to read but its title');
 });
 
-// spec: antigravity-permissions/permissions/request-becomes-a-permission [unit]
+// spec: antigravity-permissions/permissions/request-becomes-a-permission
 test('a tool call with no name is named by its title', { timeout: 30000 }, async (t) => {
   // assumption: agy asks permission for a tool call that has no name.
   const f = fixture(t, { script: [[{ permission: { command: 'make test', bypass: true, unnamed: true } }, { end: 'end_turn' }]] });

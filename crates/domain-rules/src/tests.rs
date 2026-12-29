@@ -1289,7 +1289,7 @@ fn closed_request_prevents_reopening_its_terminal_task() {
 fn orchestrator() -> Actor {
     Actor::Orchestrator { generation: 0 }
 }
-// spec: merged-delivery/schedule-merge/request-automatic-merge-is-refused [unit]
+// spec: merged-delivery/schedule-merge/request-automatic-merge-is-refused
 #[test]
 fn only_the_user_chooses_automatic_merge_for_a_request() {
     let mut s = fixture();
@@ -3471,7 +3471,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
             card: CardSpec::derived(CardKind::Problem, "Unblock the node") }, true),
         (Command::AskQuestions { interaction_id: "fresh-group".into(), scope: Scope::Task { task_id: ids.task.into() },
             recipient: Recipient::User, blocking: false, why: "Why".into(), questions: vec![], language: None }, true),
-        (Command::AskJudgment { interaction_id: "fresh-judgment".into(), scope: Scope::Task { task_id: ids.task.into() }, judges: "billing/refund-screen [look]".into(),
+        (Command::AskJudgment { interaction_id: "fresh-judgment".into(), scope: Scope::Task { task_id: ids.task.into() }, judges: "billing/refund-screen [capture]".into(),
             blocking: false, why: "Why".into(), language: None, replaces: None, asked: None, head: None }, true),
         (Command::HoldQuestions { interaction_id: "fresh-hold-group".into(), task_id: ids.task.into(),
             agent_id: "a".into(), questions: vec![] }, true),
@@ -4385,7 +4385,7 @@ fn recording_the_end_of_a_node_the_task_no_longer_has_changes_nothing() {
     assert_eq!(s.tasks[&"t".into()].agent_id, Some("b".into()), "the new node was not unassigned");
 }
 
-// spec: delivered-prs/stacked-delivery/stacked-task-card-at-once [unit]
+// spec: delivered-prs/stacked-delivery/stacked-task-card-at-once
 #[test]
 fn a_delivery_stacked_on_an_open_pr_is_a_card_and_a_push_at_once_and_never_a_second_push() {
     let mut s = fixture();

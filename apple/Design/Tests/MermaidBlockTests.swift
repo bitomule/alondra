@@ -60,7 +60,7 @@ import Testing
         #expect(spanish(.diagram) == "Diagrama")
     }
 
-    // spec: diagram-marks/apps/spoken [unit]
+    // spec: diagram-marks/apps/spoken
     @Test(arguments: [
         ("flowchart LR\n O[Orders] --> R[Refunds]:::added", "en", "Orders → Refunds, new"),
         ("flowchart LR\n O[Orders] --> R[Refunds]:::added", "es", "Orders → Refunds, nuevo"),
@@ -73,7 +73,7 @@ import Testing
         #expect(MermaidSpeech(summary, words: try Catalog.words(language)).value == spoken)
     }
 
-    // spec: diagram-marks/apps/spoken-sequence [unit]
+    // spec: diagram-marks/apps/spoken-sequence
     @Test func aMessageOfASequenceSaysItsMark() throws {
         let source = "sequenceDiagram\n App->>Server: + Ask for a refund"
         let summary = try Self.summary(source)

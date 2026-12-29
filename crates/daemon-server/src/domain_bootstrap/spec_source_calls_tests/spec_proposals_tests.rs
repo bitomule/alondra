@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: spec-proposals/specs-from-the-worktree/read-from-the-worktree [unit]
+// spec: spec-proposals/specs-from-the-worktree/read-from-the-worktree
 #[tokio::test]
 async fn a_text_named_by_its_source_is_read_from_the_worktree_by_both_tools() {
     let (fixture, root) = working(json!({})).await;
@@ -20,7 +20,7 @@ async fn a_text_named_by_its_source_is_read_from_the_worktree_by_both_tools() {
     assert!(!root.join(SPEC).exists());
 }
 
-// spec: spec-proposals/specs-from-the-worktree/same-path [unit]
+// spec: spec-proposals/specs-from-the-worktree/same-path
 #[tokio::test]
 async fn the_source_may_be_the_spec_file_itself() {
     let (fixture, root) = working(json!({})).await;
@@ -31,7 +31,7 @@ async fn the_source_may_be_the_spec_file_itself() {
     assert_eq!(check.before[SPEC], Some(COMMITTED.into()));
 }
 
-// spec: spec-proposals/specs-from-the-worktree/kept-when-proposed [unit]
+// spec: spec-proposals/specs-from-the-worktree/kept-when-proposed
 #[tokio::test]
 async fn what_the_user_approves_is_the_text_read_when_it_was_proposed() {
     for deleted in [false, true] {
@@ -49,7 +49,7 @@ async fn what_the_user_approves_is_the_text_read_when_it_was_proposed() {
     }
 }
 
-// spec: spec-proposals/specs-from-the-worktree/mixed-call [unit]
+// spec: spec-proposals/specs-from-the-worktree/mixed-call
 #[tokio::test]
 async fn one_call_mixes_sources_texts_removals_and_mockups() {
     let (fixture, root) = working(json!({})).await;

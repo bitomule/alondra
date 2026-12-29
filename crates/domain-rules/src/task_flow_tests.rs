@@ -1078,8 +1078,8 @@ fn delivered_work_that_comes_back_to_a_task_without_stages_owes_a_new_session_un
 // ---- A project whose specs Probata reads ----
 
 const LEFT: &str = "billing/refund-what-is-left [unit]";
-const REVIEW: &str = "billing/refund-what-is-left [review]";
-const LOOK: &str = "billing/refund-screen [look]";
+const REVIEW: &str = "billing/refund-what-is-left [agent]";
+const LOOK: &str = "billing/refund-screen [capture]";
 
 fn probata_items() -> Vec<ValidationItem> {
     vec![item(LEFT, ValidationKind::Check), item(REVIEW, ValidationKind::Judged), item(LOOK, ValidationKind::Person)]
@@ -1491,7 +1491,7 @@ mod merged_delivery_sequences {
     proptest! {
         #![proptest_config(ProptestConfig { cases: 256, failure_persistence: None, ..ProptestConfig::default() })]
 
-        // spec: merged-delivery/merged-delivery/in-review-has-a-card-the-inbox-shows [unit]
+        // spec: merged-delivery/merged-delivery/in-review-has-a-card-the-inbox-shows
         #[test]
         fn every_task_in_review_has_a_delivery_card_the_inbox_shows(steps in prop::collection::vec(step(), 1..=12)) {
             let mut s = world();
@@ -1505,7 +1505,7 @@ mod merged_delivery_sequences {
             }
         }
 
-        // spec: merged-delivery/merged-delivery/merged-delivery-has-a-way-out [unit]
+        // spec: merged-delivery/merged-delivery/merged-delivery-has-a-way-out
         #[test]
         fn a_task_whose_delivered_pull_requests_are_all_merged_is_done_or_waits_visibly(steps in prop::collection::vec(step(), 1..=12)) {
             let mut s = world();

@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: task-specs-screen/large-maps/too-large-is-refused [unit]
+// spec: task-specs-screen/large-maps/too-large-is-refused
 #[tokio::test]
 async fn a_change_whose_map_cannot_fit_is_refused_when_it_is_proposed() {
     for command in [proposing as fn(Vec<SpecFile>) -> Command, amending] {
@@ -15,7 +15,7 @@ async fn a_change_whose_map_cannot_fit_is_refused_when_it_is_proposed() {
     }
 }
 
-// spec: task-specs-screen/edits-on-the-map/apply-refused-with-errors [unit]
+// spec: task-specs-screen/edits-on-the-map/apply-refused-with-errors
 #[tokio::test]
 async fn an_edit_with_errors_is_refused_in_the_language_of_the_user() {
     let (fixture, root) = working(json!({})).await;

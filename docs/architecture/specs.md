@@ -22,7 +22,7 @@ The agents learn how to write and check the specs of either engine from the `spe
 
 ```
 alondra.toml                          settings, with engine = 'probata'
-specs/probata.toml                    the methods that prove a rule and their runners
+specs/probata.toml                    the settings of what runs the tests and who judges
 specs/<component>/<name>.feature      rules
 specs/<component>/<name>.toml         state machines, dependencies, terms, boundaries
 specs/<component>/adr/<id>.md         decisions
@@ -30,13 +30,14 @@ refs/probata/ledger                   what was validated, outside every branch
 ```
 
 - A `Scenario` is a rule and a `Rule` the parent of its scenarios; a rule's id is its title as a
-  slug, after its parents'. A tag names each method that must prove it.
-- A state machine is a `[machine.<Name>]` table with its states and transitions. It declares its
-  methods (`verify`), and each event is one check per method, `billing/Order/pay [unit]`. Only
-  methods that run tests prove a machine: what a refused event does is a rule of its own.
+  slug, after its parents'. The installed extension runs its tests; with several, a tag
+  names the one (`@bazel`).
+- A state machine is a `[machine.<Name>]` table with its states and transitions. Each
+  event is one check, `billing/Order/pay [bazel]`, always proven by tests: what a refused event does
+  is a rule of its own.
 - A test declares what it proves with a `spec:` comment and code with an `implements:` comment.
-- A method is either run by a runner or judged: by an agent, on a capture or video, or by the
-  user.
+- A rule can also ask for a judgment with a tag that needs no declaration: `@agent`, `@capture`,
+  `@video` or `@person`.
 
 ## What is guaranteed
 <!-- implements: spec-engine -->
@@ -743,7 +744,7 @@ is never asked:
 
 | Check | What it is | Who records it |
 |---|---|---|
-| `check` | a test of a rule, `<component>/<rule> [<method>]`, or of a machine event, `<component>/<Machine>/<event> [<method>]` | the validator |
+| `check` | a test of a rule, `<component>/<rule> [<runner>]`, or of a machine event, `<component>/<Machine>/<event> [<runner>]` | the validator |
 | `judged` | a rule judged by an agent | the validator |
 | `composition` | the rules under a parent rule add up to it | the validator |
 | `person` | a rule only a person judges | the user, on the card the validator asks for with `ask` and `judges` |

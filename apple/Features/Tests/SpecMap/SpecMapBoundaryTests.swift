@@ -7,7 +7,7 @@ final class SpecMapBoundaryTests: XCTestCase {
         "apple/Design/Sources/SpecMap", "apple/Features/Sources/SpecMap", "apple/iOS/UI/Sources/SpecMap", "apple/macOS/Workspace/SpecMap",
     ]
 
-    // spec: spec-map-apps/boundary/never-calls-the-daemon [unit]
+    // spec: spec-map-apps/boundary/never-calls-the-daemon
     func testTheFilesOfTheMapNeverReachTheNetwork() throws {
         let environment = ProcessInfo.processInfo.environment
         let root = URL(fileURLWithPath: try XCTUnwrap(environment["TEST_SRCDIR"])).appendingPathComponent(environment["TEST_WORKSPACE"] ?? "_main")

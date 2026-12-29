@@ -1,14 +1,14 @@
 use super::*;
 
-// spec: antigravity-accounts/account-check/startup-check-runs-no-agy [unit]
-// spec: antigravity-accounts/account-check/key-account-signs-in-with-its-own-key [unit]
-// spec: antigravity-accounts/account-check/key-account-without-key-starts-no-agy [unit]
-// spec: antigravity-accounts/account-check/new-key-checks-again [unit]
-// spec: antigravity-accounts/account-check/checked-account-is-not-checked-again [unit]
-// spec: antigravity-accounts/account-check/check-now [unit]
-// spec: antigravity-usage/usage/checked-account-records-its-usage [unit]
-// spec: antigravity-accounts/accounts/orchestrator-never-on-antigravity [unit]
-// spec: antigravity-accounts/accounts/node-runs-on-the-account-it-names [unit]
+// spec: antigravity-accounts/account-check/startup-check-runs-no-agy
+// spec: antigravity-accounts/account-check/key-account-signs-in-with-its-own-key
+// spec: antigravity-accounts/account-check/key-account-without-key-starts-no-agy
+// spec: antigravity-accounts/account-check/new-key-checks-again
+// spec: antigravity-accounts/account-check/checked-account-is-not-checked-again
+// spec: antigravity-accounts/account-check/check-now
+// spec: antigravity-usage/usage/checked-account-records-its-usage
+// spec: antigravity-accounts/accounts/orchestrator-never-on-antigravity
+// spec: antigravity-accounts/accounts/node-runs-on-the-account-it-names
 #[test]
 fn antigravity_accounts_are_checked_with_their_models_and_usage_only_when_due_and_run_no_node() {
     use alondra_core::antigravity_account::{Access, Check, CheckReport, Settings, Unavailable, UsageOutcome, Version};

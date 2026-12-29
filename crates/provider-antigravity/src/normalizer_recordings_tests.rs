@@ -18,7 +18,7 @@ fn recorded_context(text: &str) -> Vec<(String, Option<i64>)> {
     context.into_iter().filter(|item| item.source == ContextSource::ToolResult).map(|item| (item.content, item.exit_code)).collect()
 }
 
-// spec: antigravity/conformance/real-agy-recordings [unit]
+// spec: antigravity/conformance/real-agy-recordings
 #[test]
 fn a_real_command_s_output_is_kept_with_its_exit_code_and_a_denied_call_keeps_none() {
     let recordings = crate::conformance_tests::RECORDINGS;

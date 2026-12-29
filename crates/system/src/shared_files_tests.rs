@@ -80,7 +80,7 @@ fn own_space(file: &Path) -> u64 {
     crate::disk::freed_by_deleting(file, &std::fs::symlink_metadata(file).unwrap())
 }
 
-// spec: worktree-volume/shared-files/a-new-worktree-shares-the-files-it-has-in-common-with-the-closest-open-one [unit]
+// spec: worktree-volume/shared-files/a-new-worktree-shares-the-files-it-has-in-common-with-the-closest-open-one
 #[tokio::test]
 async fn a_new_worktree_shares_its_files_with_the_closest_open_one() {
     for case in ["task", "subagent", "released"] {
@@ -116,7 +116,7 @@ async fn a_new_worktree_shares_its_files_with_the_closest_open_one() {
     }
 }
 
-// spec: worktree-volume/shared-files/a-worktree-that-shares-files-is-exactly-the-commit-asked-for [unit]
+// spec: worktree-volume/shared-files/a-worktree-that-shares-files-is-exactly-the-commit-asked-for
 #[tokio::test]
 async fn a_worktree_that_shares_files_is_the_commit_and_nothing_of_the_other_ones_unsaved_work() {
     let fixture = Fixture::new();
@@ -161,7 +161,7 @@ async fn a_worktree_that_shares_files_is_the_commit_and_nothing_of_the_other_one
     assert_eq!(files(&source), unsaved, "the other one is as it was");
 }
 
-// spec: worktree-volume/shared-files/worktrees-that-share-files-stay-independent [unit]
+// spec: worktree-volume/shared-files/worktrees-that-share-files-stay-independent
 #[tokio::test]
 async fn changing_a_shared_file_or_deleting_its_source_leaves_the_other_worktree_as_it_was() {
     let fixture = Fixture::new();
@@ -182,7 +182,7 @@ async fn changing_a_shared_file_or_deleting_its_source_leaves_the_other_worktree
     assert_eq!(sh(&made, &["status", "--porcelain"]), "");
 }
 
-// spec: worktree-volume/shared-files/without-anything-to-share-the-worktree-is-made-in-full [unit]
+// spec: worktree-volume/shared-files/without-anything-to-share-the-worktree-is-made-in-full
 #[tokio::test]
 async fn a_worktree_with_nothing_to_share_is_made_in_full() {
     let on_another_disk = Disk { device: |folder| Some(u64::from(folder.ends_with("storage/repo"))), ..DISK };
@@ -223,7 +223,7 @@ async fn a_worktree_with_nothing_to_share_is_made_in_full() {
     }
 }
 
-// spec: worktree-volume/shared-files/the-space-a-deletion-frees-counts-only-what-comes-back-to-the-disk [unit]
+// spec: worktree-volume/shared-files/the-space-a-deletion-frees-counts-only-what-comes-back-to-the-disk
 #[tokio::test]
 async fn deleting_a_worktree_frees_only_what_no_other_one_shares() {
     let fixture = Fixture::new();

@@ -207,7 +207,7 @@ mod tests {
         assert_eq!(fixture.granted(Provider::Claude).keys().map(String::as_str).collect::<Vec<_>>(), ["GOPATH"]);
     }
 
-    // spec: node-environment/account/selected-account-stays [unit]
+    // spec: node-environment/account/selected-account-stays
     #[test]
     fn a_configuration_that_names_the_accounts_variable_leaves_the_selected_account() {
         for (provider, variable) in [(Provider::Claude, "CLAUDE_CONFIG_DIR"), (Provider::Codex, "CODEX_HOME"), (Provider::Antigravity, "GEMINI_API_KEY")] {
@@ -222,7 +222,7 @@ mod tests {
         }
     }
 
-    // spec: node-environment/account/own-sign-in-never-added [unit]
+    // spec: node-environment/account/own-sign-in-never-added
     #[test]
     fn a_variable_that_would_sign_the_node_in_is_not_added() {
         for (provider, variables) in [
@@ -236,7 +236,7 @@ mod tests {
         }
     }
 
-    // spec: node-environment/account/existing-value-stays [unit]
+    // spec: node-environment/account/existing-value-stays
     #[test]
     fn a_variable_the_node_already_has_keeps_its_value_and_a_missing_one_is_added() {
         let fixture = Fixture::new();
@@ -245,7 +245,7 @@ mod tests {
         assert_eq!(environment, BTreeMap::from([("FIRECRAWL_API_KEY".to_owned(), "value-of-FIRECRAWL_API_KEY".to_owned()), ("PATH".to_owned(), "/usr/bin".to_owned())]));
     }
 
-    // spec: node-environment/account/other-providers-reach-the-node [unit]
+    // spec: node-environment/account/other-providers-reach-the-node
     #[test]
     fn another_providers_variables_reach_the_node() {
         for (provider, variables) in [

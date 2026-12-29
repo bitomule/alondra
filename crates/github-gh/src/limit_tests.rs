@@ -80,7 +80,7 @@ fn spent_headers() -> Vec<(&'static str, String)> {
 
 const FOUND: &str = r#"{"data":{"repository":{"mergeCommitAllowed":false,"squashMergeAllowed":true,"rebaseMergeAllowed":false,"p7":{"state":"OPEN","headRefOid":"0123456789abcdef0123456789abcdef01234567","baseRefName":"main"}}}}"#;
 
-// spec: github-reads/rate-limit/graphql-budget-spent [unit]
+// spec: github-reads/rate-limit/graphql-budget-spent
 #[test]
 fn a_graphql_answer_with_no_points_left_holds_every_call_until_githubs_reset() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -99,7 +99,7 @@ fn a_graphql_answer_with_no_points_left_holds_every_call_until_githubs_reset() {
     });
 }
 
-// spec: github-reads/rate-limit/rest-budget-spent [unit]
+// spec: github-reads/rate-limit/rest-budget-spent
 #[test]
 fn a_rest_403_with_no_requests_left_holds_every_rest_call_until_its_reset() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -123,7 +123,7 @@ fn a_rest_403_with_no_requests_left_holds_every_rest_call_until_its_reset() {
 
 const RULES: &str = "repos/owner/site/rules/branches/main?per_page=100";
 
-// spec: github-reads/rate-limit/secondary-with-retry-after [unit]
+// spec: github-reads/rate-limit/secondary-with-retry-after
 #[test]
 fn a_secondary_limit_waits_the_seconds_of_its_retry_after() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -144,7 +144,7 @@ fn a_secondary_limit_waits_the_seconds_of_its_retry_after() {
     });
 }
 
-// spec: github-reads/rate-limit/secondary-without-a-time [unit]
+// spec: github-reads/rate-limit/secondary-without-a-time
 #[test]
 fn a_secondary_limit_without_a_time_doubles_while_it_repeats_and_starts_again_after_an_answer() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -171,7 +171,7 @@ fn a_secondary_limit_without_a_time_doubles_while_it_repeats_and_starts_again_af
     });
 }
 
-// spec: github-reads/rate-limit/refused-only-in-words [unit]
+// spec: github-reads/rate-limit/refused-only-in-words
 #[test]
 fn a_close_gh_refuses_only_in_words_holds_every_call_for_githubs_minute_doubled_while_it_repeats() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -194,7 +194,7 @@ fn a_close_gh_refuses_only_in_words_holds_every_call_for_githubs_minute_doubled_
     });
 }
 
-// spec: github-reads/rate-limit/other-refusals-are-not-limits [unit]
+// spec: github-reads/rate-limit/other-refusals-are-not-limits
 #[test]
 fn a_refusal_that_is_not_a_rate_limit_holds_no_call() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -214,7 +214,7 @@ fn a_refusal_that_is_not_a_rate_limit_holds_no_call() {
     });
 }
 
-// spec: github-reads/rate-limit/no-call-while-held [unit]
+// spec: github-reads/rate-limit/no-call-while-held
 #[test]
 fn no_gh_starts_while_the_calls_are_held_and_the_first_starts_at_the_reset() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -244,7 +244,7 @@ fn no_gh_starts_while_the_calls_are_held_and_the_first_starts_at_the_reset() {
     });
 }
 
-// spec: github-reads/budget/hourly-line [unit]
+// spec: github-reads/budget/hourly-line
 #[test]
 fn the_daemons_gh_counts_every_call_for_the_part_of_the_daemon_that_made_it() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -261,7 +261,7 @@ fn the_daemons_gh_counts_every_call_for_the_part_of_the_daemon_that_made_it() {
     });
 }
 
-// spec: github-reads/rate-limit/budgets-held-apart [unit]
+// spec: github-reads/rate-limit/budgets-held-apart
 #[test]
 fn a_spent_rest_budget_does_not_hold_the_graphql_read_of_a_delivery() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -280,7 +280,7 @@ fn a_spent_rest_budget_does_not_hold_the_graphql_read_of_a_delivery() {
     });
 }
 
-// spec: github-reads/rate-limit/one-pull-request-read-gives-the-reset [unit]
+// spec: github-reads/rate-limit/one-pull-request-read-gives-the-reset
 #[test]
 fn the_read_of_one_pull_request_learns_the_reset_github_gives() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -302,7 +302,7 @@ fn the_read_of_one_pull_request_learns_the_reset_github_gives() {
     });
 }
 
-// spec: github-reads/rate-limit/an-unrelated-answer-keeps-the-backoff [unit]
+// spec: github-reads/rate-limit/an-unrelated-answer-keeps-the-backoff
 #[test]
 fn a_call_that_works_does_not_restart_the_wait_of_a_read_github_keeps_refusing() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -320,7 +320,7 @@ fn a_call_that_works_does_not_restart_the_wait_of_a_read_github_keeps_refusing()
     });
 }
 
-// spec: github-reads/rate-limit/delivery-reads-over-rest-while-graphql-is-held [unit]
+// spec: github-reads/rate-limit/delivery-reads-over-rest-while-graphql-is-held
 #[test]
 fn a_held_graphql_budget_leaves_the_rest_read_of_a_pull_request_working() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -339,7 +339,7 @@ fn a_held_graphql_budget_leaves_the_rest_read_of_a_pull_request_working() {
     });
 }
 
-// spec: github-reads/rate-limit/accepted-merge-goes-through-rest-while-graphql-is-held [unit]
+// spec: github-reads/rate-limit/accepted-merge-goes-through-rest-while-graphql-is-held
 #[test]
 fn a_held_graphql_budget_leaves_the_status_and_the_merge_of_a_clean_pull_request_working_over_rest() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
@@ -366,7 +366,7 @@ fn a_held_graphql_budget_leaves_the_status_and_the_merge_of_a_clean_pull_request
     });
 }
 
-// spec: github-reads/rate-limit/last-call-holds-its-budget [unit]
+// spec: github-reads/rate-limit/last-call-holds-its-budget
 #[tokio::test]
 async fn an_answer_that_spent_the_last_call_holds_its_budget_until_the_reset() {
     let directory = crate::test_support::Directory::new();

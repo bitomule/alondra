@@ -191,7 +191,7 @@ final class McpSignInFeatureTests: XCTestCase {
     /// 24 Dec: Connect woke a node that rested, and its first press did nothing: Claude took longer to
     /// open the sign-in than one reply waits. The Mac says Claude is still opening it, and Connect
     /// asks again until it has the page.
-    // spec: mcp-sign-in/connect-while-opening/apps-ask-again [unit]
+    // spec: mcp-sign-in/connect-while-opening/apps-ask-again
     @MainActor
     func testConnectAsksAgainWhileClaudeIsStillOpeningTheSignIn() async {
         let asked = LockIsolated(0)
@@ -229,7 +229,7 @@ final class McpSignInFeatureTests: XCTestCase {
         XCTAssertNil(reply(["url": page.absoluteString, "returns_to_claude": true]), "a return to Claude says where")
     }
 
-    // spec: mcp-sign-in/codex-listener/apps-take-callback-id [unit]
+    // spec: mcp-sign-in/codex-listener/apps-take-callback-id
     func testAPastedReturnToCodexsCallbackWithItsIdIsTaken() {
         XCTAssertEqual(McpReturnAddress.parse(" http://127.0.0.1:49300/callback/AbCdEfGhIjKl?code=c1&state=s1\n", port: 49300)?.absoluteString,
                        "http://127.0.0.1:49300/callback/AbCdEfGhIjKl?code=c1&state=s1")

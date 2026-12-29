@@ -1,4 +1,4 @@
-# spec: node-contradiction/contradiction/refused-turn-end [unit]
+# spec: node-contradiction/contradiction/refused-turn-end
 name = "a turn end the domain refuses whole is closed and the node woken, with no card"
 max_virtual = "30m"
 

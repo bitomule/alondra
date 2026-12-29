@@ -29,7 +29,7 @@ fn actions(asked: &[Value]) -> Vec<String> {
         .collect()
 }
 
-// spec: program-updates/command/one-line-each [unit]
+// spec: program-updates/command/one-line-each
 #[test]
 fn every_installed_program_has_its_line() {
     let claude = || with(row("claude", "2.1.354", "available"), json!({"available": "2.1.358"}));
@@ -44,7 +44,7 @@ fn every_installed_program_has_its_line() {
     assert_eq!(actions(&asked), ["check_now", "update claude"]);
 }
 
-// spec: program-updates/command/alondra-first [unit]
+// spec: program-updates/command/alondra-first
 #[test]
 fn the_programs_are_left_to_the_daemon_that_runs_the_new_alondra() {
     for (outcome, brought) in [
@@ -58,7 +58,7 @@ fn the_programs_are_left_to_the_daemon_that_runs_the_new_alondra() {
     }
 }
 
-// spec: program-updates/command/alondra-from-source [unit]
+// spec: program-updates/command/alondra-from-source
 #[test]
 fn an_alondra_from_its_source_still_updates_the_programs() {
     let (mut said, mut brought) = (vec![], false);
@@ -66,7 +66,7 @@ fn an_alondra_from_its_source_still_updates_the_programs() {
     assert!(brought && said[0].contains("make install"), "{said:?}");
 }
 
-// spec: program-updates/command/does-not-wait-for-turns [unit]
+// spec: program-updates/command/does-not-wait-for-turns
 #[test]
 fn an_update_that_waits_for_turns_is_left_waiting() {
     let codex = || with(row("codex", "0.163.0", "available"), json!({"available": "0.180.0"}));
@@ -76,7 +76,7 @@ fn an_update_that_waits_for_turns_is_left_waiting() {
     assert_eq!(asked.len(), 2, "nothing is looked at again while the turns go on");
 }
 
-// spec: program-updates/command/one-fails-the-others-go-on [unit]
+// spec: program-updates/command/one-fails-the-others-go-on
 #[test]
 fn a_program_that_fails_does_not_stop_the_others() {
     let claude = || with(row("claude", "2.1.354", "available"), json!({"available": "2.1.358"}));
@@ -88,8 +88,8 @@ fn a_program_that_fails_does_not_stop_the_others() {
     assert_eq!(actions(&asked), ["check_now", "update claude", "update codex"]);
 }
 
-// spec: program-updates/command/check-installs-nothing [unit]
-// spec: program-updates/copies/minimum-is-not-up-to-date [unit]
+// spec: program-updates/command/check-installs-nothing
+// spec: program-updates/copies/minimum-is-not-up-to-date
 #[test]
 fn only_looking_installs_nothing() {
     let rows = || vec![
@@ -103,7 +103,7 @@ fn only_looking_installs_nothing() {
     assert!(said.iter().all(|line| !line.contains("al día")), "{said:?}");
 }
 
-// spec: program-updates/copies/unknown-newest-is-not-up-to-date [unit]
+// spec: program-updates/copies/unknown-newest-is-not-up-to-date
 #[test]
 fn an_unknown_newest_version_is_said_as_such() {
     for (lang, line) in [
@@ -116,7 +116,7 @@ fn an_unknown_newest_version_is_said_as_such() {
     }
 }
 
-// spec: program-updates/command/service-does-not-answer [unit]
+// spec: program-updates/command/service-does-not-answer
 #[test]
 fn a_daemon_that_does_not_answer_leaves_the_programs_alone() {
     let (said, asked) = run(false, Lang::En, vec![]);

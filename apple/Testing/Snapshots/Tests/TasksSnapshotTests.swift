@@ -107,7 +107,7 @@ final class TasksSnapshotTests: XCTestCase {
         }
     }
 
-    // spec: phone-connection/saved-data/saved-line [unit]
+    // spec: phone-connection/saved-data/saved-line
     func test_tasks_connectingWithSavedTasks() throws {
         let document = try SampleViews.document("tasks-ios")
         let since = try ScreenFixtures.todayAt844()
@@ -118,7 +118,7 @@ final class TasksSnapshotTests: XCTestCase {
         }
     }
 
-    // spec: phone-connection/saved-data/saved-line [unit]
+    // spec: phone-connection/saved-data/saved-line
     func test_tasks_connectedAndNotCaughtUp() throws {
         let document = try SampleViews.document("tasks-ios")
         let since = try ScreenFixtures.todayAt844()

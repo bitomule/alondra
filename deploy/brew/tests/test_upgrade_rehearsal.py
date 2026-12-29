@@ -337,7 +337,7 @@ class PreviousDoctorTests(Fixture):
         self.assertTrue(self.stopped)
         self.assertIn(u.READER_CASE, u.chosen_cases('0.3.7', None))
 
-    # spec: ci/release-from-ci/previous-doctor-reads-settled-settings [rehearsal]
+    # spec: ci/release-from-ci/previous-doctor-reads-settled-settings
     def test_the_previous_doctor_waits_for_the_accounts_the_new_daemon_writes_late(self):
         result = self.run_doctor(self.report(), writes=['name = "Ana"\n', self.ACCOUNTS])
         self.assertEqual(result['doctor_exit_code'], 0)
@@ -364,7 +364,7 @@ class SdkWorldTests(Fixture):
         self.assertEqual(self.rehearsal.env(home).get('ALONDRA_REHEARSAL_MAC'), '1')
         self.assertEqual(self.rehearsal.env(home, 49999).get('ALONDRA_REHEARSAL_MAC'), '1')
 
-    # spec: ci/release-from-ci/rehearsal-needs-no-real-home [rehearsal]
+    # spec: ci/release-from-ci/rehearsal-needs-no-real-home
     def test_every_daemon_and_command_speaks_the_language_the_cards_of_the_rehearsal_declare(self):
         world = u.SdkWorld(self.rehearsal, self.work / 'case', None)
         self.addCleanup(world.supervisor.close)
@@ -421,13 +421,13 @@ class UpgradeCaseTests(Fixture):
         self.assertNotIn(u.SKEW_CASE, u.sdk_cases('0.3.18'))
         self.assertIn('title', u.node_result('t', 'c'), 'the field 0.3.17 refuses')
 
-    # spec: ci/release-from-ci/rehearsal-needs-no-real-home [rehearsal]
+    # spec: ci/release-from-ci/rehearsal-needs-no-real-home
     def test_a_release_after_the_agent_sdk_rehearses_nine_cases_in_order(self):
         self.assertEqual(u.chosen_cases('0.3.104', object()), [
             'empty-legacy-stores', 'tableless-legacy-store', 'outdated-launcher', 'fresh-previous', 'previous-doctor',
             'sdk-upgrade', 'sdk-upgrade-delivered', 'to-launchd', 'fresh-sdk'])
 
-    # spec: ci/release-from-ci/live-case-on-request [rehearsal]
+    # spec: ci/release-from-ci/live-case-on-request
     def test_the_live_case_runs_only_when_it_is_named(self):
         for previous in ('0.3.0', '0.3.17', '0.3.104'):
             self.assertNotIn('live', u.chosen_cases(previous, object()))
@@ -441,7 +441,7 @@ class UpgradeCaseTests(Fixture):
         with self.assertRaisesRegex(u.Failed, f'{u.SKEW_CASE} does not run when upgrading from 0.3.5'):
             u.chosen_cases('0.3.5', sdk, [u.SKEW_CASE])
 
-    # spec: ci/release-from-ci/live-case-on-request [rehearsal]
+    # spec: ci/release-from-ci/live-case-on-request
     def test_a_rehearsal_of_some_cases_writes_no_result_a_release_could_publish_with(self):
         for case in (u.UPGRADE_CASE, 'live'):
             run = subprocess.run([sys.executable, '-I', SCRIPT, '--new', self.work / 'alondrad', '--case', case,
@@ -584,7 +584,7 @@ class SandboxTests(Fixture):
         return subprocess.run(u.sandboxed([sys.executable, '-I', '-c', code], self.protected, self.work),
                               capture_output=True, text=True)
 
-    # spec: ci/release-from-ci/the-upgrade-rehearsal-changes-nothing-outside-its-own-folder [rehearsal]
+    # spec: ci/release-from-ci/the-upgrade-rehearsal-changes-nothing-outside-its-own-folder
     def test_no_write_reaches_a_folder_outside_both_the_home_and_the_rehearsal(self):
         worktrees = self.root / 'volume/worktrees'
         worktrees.mkdir(parents=True)
@@ -594,13 +594,13 @@ class SandboxTests(Fixture):
         discarded = self.sandboxed('open("/dev/null", "w").write("x")')
         self.assertEqual(discarded.returncode, 0, discarded.stderr)
 
-    # spec: ci/release-from-ci/the-upgrade-rehearsal-changes-nothing-outside-its-own-folder [rehearsal]
+    # spec: ci/release-from-ci/the-upgrade-rehearsal-changes-nothing-outside-its-own-folder
     def test_the_tools_that_find_and_change_volumes_do_not_run(self):
         for tool in ('/usr/sbin/diskutil', '/usr/bin/tmutil', '/usr/bin/mdutil'):
             refused = self.sandboxed(f'import subprocess; subprocess.run([{tool!r}])')
             self.assertIn('Operation not permitted', refused.stderr, tool)
 
-    # spec: ci/release-from-ci/the-upgrade-rehearsal-changes-nothing-outside-its-own-folder [rehearsal]
+    # spec: ci/release-from-ci/the-upgrade-rehearsal-changes-nothing-outside-its-own-folder
     def test_writes_reach_only_outside_the_protected_home(self):
         blocked = self.sandboxed(f'open({str(self.live / "x")!r}, "w")')
         self.assertNotEqual(blocked.returncode, 0)
@@ -969,7 +969,7 @@ class RehearseTests(Fixture):
             result = u.rehearse(self.root / 'new', self.root / 'previous.tar.gz', self.live, work, '1.0.0', only=only)
         return types.SimpleNamespace(result=result, upgrades=upgrades, copies=copies, fresh=fresh, checked=checked, work=work)
 
-    # spec: ci/release-from-ci/rehearsal-needs-no-real-home [rehearsal]
+    # spec: ci/release-from-ci/rehearsal-needs-no-real-home
     def test_every_case_a_release_needs_starts_from_a_home_the_previous_release_wrote(self):
         self.live.rmdir()
         run = self.rehearse()
@@ -979,7 +979,7 @@ class RehearseTests(Fixture):
         self.assertEqual(list(run.result['cases']), [*upgraded, 'previous-doctor'])
         self.assertEqual(run.copies, [])
 
-    # spec: ci/release-from-ci/live-case-on-request [rehearsal]
+    # spec: ci/release-from-ci/live-case-on-request
     def test_nothing_of_the_real_home_is_read_unless_the_live_case_is_named(self):
         run = self.rehearse()
         self.assertEqual(run.copies, [])
@@ -991,12 +991,12 @@ class RehearseTests(Fixture):
         self.assertEqual(named.checked[0], self.live)
         self.assertEqual(list(named.result['cases']), ['live'])
 
-    # spec: ci/release-from-ci/live-case-on-request [rehearsal]
+    # spec: ci/release-from-ci/live-case-on-request
     # 0.3.81 exited at start on a live HOME whose ended task kept a worktree.
     def test_only_the_live_case_lets_the_previous_release_refuse_the_home(self):
         self.assertEqual(self.rehearse(only=['live']).upgrades, {'live': True})
 
-    # spec: ci/release-from-ci/live-case-on-request [rehearsal]
+    # spec: ci/release-from-ci/live-case-on-request
     def test_the_live_case_says_when_there_is_no_home_to_copy(self):
         self.live.rmdir()
         with self.assertRaisesRegex(u.Failed, 'There is no HOME at'):

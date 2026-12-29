@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fixture, method } from './codex-session-fixture.mjs';
 
-// spec: host-state/host-state/codex-host-reports-its-state [unit]
+// spec: host-state/host-state/codex-host-reports-its-state
 test('a Codex host reports its state as an input opens a turn, the turn completes and the process exits',async(t)=>{
   const f=fixture(t);const input='00000000-0000-4000-8000-000000000091';
   f.session.offer(input,'Reported input');await f.next(method('turn/completed'));

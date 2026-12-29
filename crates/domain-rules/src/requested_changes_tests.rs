@@ -48,7 +48,7 @@ fn delivered() -> DomainState {
     s
 }
 
-// spec: requested-changes/requested-changes/kept [unit]
+// spec: requested-changes/requested-changes/kept
 #[test]
 fn a_requested_change_is_kept_with_its_element_and_survives_a_restart() {
     let mut s = proposed();
@@ -59,7 +59,7 @@ fn a_requested_change_is_kept_with_its_element_and_survives_a_restart() {
     assert_eq!(held(&restarted), vec![change]);
 }
 
-// spec: requested-changes/requested-changes/older-state-reads [unit]
+// spec: requested-changes/requested-changes/older-state-reads
 #[test]
 fn a_state_written_before_requested_changes_existed_reads_with_none() {
     let s = proposed();
@@ -71,8 +71,8 @@ fn a_state_written_before_requested_changes_existed_reads_with_none() {
     answer(&mut older, plan_id(), Hold::APPROVE, None).expect("the plan can be approved as before");
 }
 
-// spec: requested-changes/requested-changes/edited [unit]
-// spec: requested-changes/requested-changes/removed [unit]
+// spec: requested-changes/requested-changes/edited
+// spec: requested-changes/requested-changes/removed
 #[test]
 fn a_waiting_change_can_be_edited_and_removed() {
     let mut s = proposed();
@@ -83,7 +83,7 @@ fn a_waiting_change_can_be_edited_and_removed() {
     assert!(held(&s).is_empty());
 }
 
-// spec: requested-changes/requested-changes/several-at-once [unit]
+// spec: requested-changes/requested-changes/several-at-once
 #[test]
 fn two_clients_add_changes_to_the_same_element_and_neither_replaces_the_other() {
     let mut s = proposed();
@@ -93,7 +93,7 @@ fn two_clients_add_changes_to_the_same_element_and_neither_replaces_the_other() 
     assert_eq!(the(&s, "t").specs.requested.on(ELEMENT).count(), 2);
 }
 
-// spec: requested-changes/requested-changes/sent-together [unit]
+// spec: requested-changes/requested-changes/sent-together
 #[test]
 fn sending_answers_the_card_once_with_every_change() {
     let mut s = proposed();
@@ -106,7 +106,7 @@ fn sending_answers_the_card_once_with_every_change() {
     assert!(held(&s).is_empty());
 }
 
-// spec: requested-changes/requested-changes/sent-once [unit]
+// spec: requested-changes/requested-changes/sent-once
 #[test]
 fn sending_twice_answers_once() {
     let mut s = proposed();
@@ -119,7 +119,7 @@ fn sending_twice_answers_once() {
     assert_eq!(answered_text(&s, &plan_id()), answer_after_one);
 }
 
-// spec: requested-changes/requested-changes/kept-across-a-new-plan [unit]
+// spec: requested-changes/requested-changes/kept-across-a-new-plan
 #[test]
 fn a_new_plan_of_the_task_keeps_the_waiting_changes() {
     let mut s = proposed();
@@ -134,7 +134,7 @@ fn a_new_plan_of_the_task_keeps_the_waiting_changes() {
     assert!(matches!(s.interactions[&card].payload, InteractionPayload::Question { answer: None, .. }), "the new plan waits");
 }
 
-// spec: requested-changes/requested-changes/orphaned [unit]
+// spec: requested-changes/requested-changes/orphaned
 #[test]
 fn a_change_whose_element_is_gone_is_kept_marked_and_sent_with_its_title() {
     let mut s = proposed();
@@ -160,7 +160,7 @@ fn without_full() -> String {
     without
 }
 
-// spec: requested-changes/requested-changes/orphan-found-again [unit]
+// spec: requested-changes/requested-changes/orphan-found-again
 #[test]
 fn an_orphaned_change_whose_element_comes_back_is_no_longer_orphaned() {
     let mut s = proposed();
@@ -180,8 +180,8 @@ fn read_by_probata(rules: serde_json::Value) -> Command {
     Command::ProposeSpecs { task_id, level, files, check, summary }
 }
 
-// spec: requested-changes/requested-changes/orphaned [unit]
-// spec: requested-changes/requested-changes/orphan-found-again [unit]
+// spec: requested-changes/requested-changes/orphaned
+// spec: requested-changes/requested-changes/orphan-found-again
 #[test]
 fn a_change_is_orphaned_while_the_probata_reading_loses_its_scenario() {
     let at_once = |change: &str| serde_json::json!([{ "view": "rule", "parent": "billing/partial", "ref": "billing/partial/at-once", "change": change }]);
@@ -195,7 +195,7 @@ fn a_change_is_orphaned_while_the_probata_reading_loses_its_scenario() {
     }
 }
 
-// spec: requested-changes/requested-changes/approve-with-unsent [unit]
+// spec: requested-changes/requested-changes/approve-with-unsent
 #[test]
 fn approving_with_unsent_changes_needs_the_choice_to_drop_them() {
     let mut s = proposed();
@@ -216,7 +216,7 @@ fn answered_text_option(s: &DomainState, card: &InteractionId) -> String {
     answer.option_id.clone()
 }
 
-// spec: requested-changes/requested-changes/delivery-has-its-own [unit]
+// spec: requested-changes/requested-changes/delivery-has-its-own
 #[test]
 fn a_final_delivery_keeps_its_own_changes() {
     let mut s = delivered();
@@ -231,7 +231,7 @@ fn a_final_delivery_keeps_its_own_changes() {
     assert!(the(&s, "t").specs.draft.is_none() && the(&s, "t").specs.approved.is_some(), "the approved plan stays approved");
 }
 
-// spec: requested-changes/requested-changes/limits [unit]
+// spec: requested-changes/requested-changes/limits
 #[test]
 fn requested_changes_have_limits() {
     let mut s = proposed();
@@ -247,7 +247,7 @@ fn requested_changes_have_limits() {
     ask(&mut empty, "c", ELEMENT, TITLE, &"x".repeat(4_000)).unwrap();
 }
 
-// spec: requested-changes/requested-changes/dropped-when-the-task-ends [unit]
+// spec: requested-changes/requested-changes/dropped-when-the-task-ends
 #[test]
 fn a_task_that_ends_drops_its_waiting_changes() {
     let mut s = proposed();
@@ -304,7 +304,7 @@ fn authorized(s: &DomainState) -> Vec<PrId> {
     s.merge_authorizations.values().filter(|a| a.valid).map(|a| a.pr_id.clone()).collect()
 }
 
-// spec: requested-changes/requested-changes/delivery-refused-with-unsent [unit]
+// spec: requested-changes/requested-changes/delivery-refused-with-unsent
 #[test]
 fn taking_a_final_delivery_as_good_with_unsent_changes_is_refused() {
     let (first, second) = (7, 8);
@@ -328,7 +328,7 @@ fn taking_a_final_delivery_as_good_with_unsent_changes_is_refused() {
     }
 }
 
-// spec: requested-changes/requested-changes/delivery-dropping-unsent [unit]
+// spec: requested-changes/requested-changes/delivery-dropping-unsent
 #[test]
 fn taking_a_final_delivery_as_good_saying_to_drop_the_changes_drops_them() {
     let (mut s, targets) = waiting_delivery(&[], false, 3);
@@ -349,7 +349,7 @@ fn taking_a_final_delivery_as_good_saying_to_drop_the_changes_drops_them() {
     assert!(held(&s).is_empty());
 }
 
-// spec: requested-changes/requested-changes/dropped-for-every-pull-request [unit]
+// spec: requested-changes/requested-changes/dropped-for-every-pull-request
 #[test]
 fn dropping_the_changes_on_one_pull_request_drops_them_for_the_others() {
     let (mut s, _) = waiting_delivery(&[7, 8], false, 3);
@@ -358,7 +358,7 @@ fn dropping_the_changes_on_one_pull_request_drops_them_for_the_others() {
     assert_eq!(authorized(&s).len(), 2);
 }
 
-// spec: requested-changes/requested-changes/merged-on-github [unit]
+// spec: requested-changes/requested-changes/merged-on-github
 #[test]
 fn changes_waiting_when_the_last_pull_request_is_merged_on_github_go_with_the_task() {
     let (mut s, _) = waiting_delivery(&[7], false, 2);
@@ -370,7 +370,7 @@ fn changes_waiting_when_the_last_pull_request_is_merged_on_github_go_with_the_ta
     assert!(!kept.contains("Unsent change"), "its agent received neither: {kept}");
 }
 
-// spec: requested-changes/requested-changes/merged-on-github-one-of-several [unit]
+// spec: requested-changes/requested-changes/merged-on-github-one-of-several
 #[test]
 fn changes_keep_waiting_while_another_pull_request_is_open() {
     let (mut s, _) = waiting_delivery(&[7, 8], false, 2);

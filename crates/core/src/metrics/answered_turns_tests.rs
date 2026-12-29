@@ -19,7 +19,7 @@ fn figure(report: &MetricsReport, metric: Metric) -> Option<f64> {
     report.value(metric).and_then(|value| value.value)
 }
 
-// spec: metrics-report/answered-turns/wait-after-an-answer [unit]
+// spec: metrics-report/answered-turns/wait-after-an-answer
 #[test]
 fn the_wait_is_the_median_from_each_answer_to_the_next_turn() {
     let report = week(vec![answer(Some(1), None), answer(Some(4), None), answer(Some(30), None)]);
@@ -27,14 +27,14 @@ fn the_wait_is_the_median_from_each_answer_to_the_next_turn() {
     assert_eq!(figure(&report, Metric::AnswerWait), Some((4 * MINUTE) as f64));
 }
 
-// spec: metrics-report/answered-turns/cold-resumes-after-an-answer [unit]
+// spec: metrics-report/answered-turns/cold-resumes-after-an-answer
 #[test]
 fn a_resume_is_cold_when_its_first_request_wrote_more_than_it_read() {
     let report = week(vec![answer(Some(1), Some((2_000, 150_000))), answer(Some(1), Some((3_000, 140_000))), answer(Some(1), Some((90_000, 0)))]);
     assert_eq!(figure(&report, Metric::ColdAnswerResumes), Some(1.0));
 }
 
-// spec: metrics-report/answered-turns/answer-without-a-turn-yet [unit]
+// spec: metrics-report/answered-turns/answer-without-a-turn-yet
 #[test]
 fn an_answer_whose_task_has_not_worked_again_is_left_out_of_the_wait() {
     let report = week(vec![answer(Some(2), None), answer(None, None)]);
@@ -42,7 +42,7 @@ fn an_answer_whose_task_has_not_worked_again_is_left_out_of_the_wait() {
     assert_eq!(figure(&report, Metric::AnswerWait), Some((2 * MINUTE) as f64));
 }
 
-// spec: metrics-report/answered-turns/nothing-to-count [unit]
+// spec: metrics-report/answered-turns/nothing-to-count
 #[test]
 fn a_week_with_no_answer_has_no_wait_and_no_cold_resume() {
     let report = week(vec![]);

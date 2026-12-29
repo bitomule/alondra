@@ -26,7 +26,7 @@ fn contract() -> Run {
     }
 }
 
-// spec: spec-engine-validation/run-plan/plans-every-suite [unit]
+// spec: spec-engine-validation/run-plan/plans-every-suite
 #[test]
 fn plans_every_suite_in_the_order_of_the_boundary_file() {
     let plan = project(&two_suites()).plan("billing", None).unwrap();
@@ -34,7 +34,7 @@ fn plans_every_suite_in_the_order_of_the_boundary_file() {
     assert_eq!(plan, [unit(), contract()]);
 }
 
-// spec: spec-engine-validation/run-plan/plans-one-suite [unit]
+// spec: spec-engine-validation/run-plan/plans-one-suite
 #[test]
 fn plans_only_the_suite_asked_for() {
     let plan = project(&two_suites()).plan("billing", Some("contract")).unwrap();
@@ -42,7 +42,7 @@ fn plans_only_the_suite_asked_for() {
     assert_eq!(plan, [contract()]);
 }
 
-// spec: spec-engine-validation/run-plan/default-time-limit [unit]
+// spec: spec-engine-validation/run-plan/default-time-limit
 #[test]
 fn a_suite_without_a_time_limit_gets_thirty_minutes() {
     let plan = project(&billing()).plan("billing", Some("unit")).unwrap();
@@ -51,7 +51,7 @@ fn a_suite_without_a_time_limit_gets_thirty_minutes() {
     assert_eq!(plan[0].timeout_minutes, 30);
 }
 
-// spec: spec-engine-validation/run-plan/unknown-component-or-suite [unit]
+// spec: spec-engine-validation/run-plan/unknown-component-or-suite
 #[test]
 fn planning_what_does_not_exist_is_refused() {
     let loaded = project(&billing());
@@ -64,7 +64,7 @@ fn planning_what_does_not_exist_is_refused() {
     assert_eq!(suite.code.as_str(), "unknown_suite");
 }
 
-// spec: spec-engine-validation/run-plan/passed-suite-is-recorded [unit]
+// spec: spec-engine-validation/run-plan/passed-suite-is-recorded
 #[test]
 fn a_suite_recorded_as_passed_reports_valid() {
     let mut tree = billing();
@@ -76,7 +76,7 @@ fn a_suite_recorded_as_passed_reports_valid() {
     assert_eq!(state(&project(&tree).report(None), "billing/unit", Kind::Suite), State::Valid);
 }
 
-// spec: spec-engine-validation/run-plan/recording-never-touches-other-entries [unit]
+// spec: spec-engine-validation/run-plan/recording-never-touches-other-entries
 #[test]
 fn recording_one_suite_hands_back_only_its_entry() {
     let mut tree = two_suites();

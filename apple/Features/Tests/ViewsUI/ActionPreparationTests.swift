@@ -245,7 +245,7 @@ final class ActionPreparationTests: XCTestCase {
         XCTAssertEqual(store.state.text, "Keep the written reply")
         await store.finish()
     }
-    // spec: app-resend/delivery/an-answer-this-device-cannot-keep-says-why-and-leaves-the-text-on-the-card [unit]
+    // spec: app-resend/delivery/an-answer-this-device-cannot-keep-says-why-and-leaves-the-text-on-the-card
     func testAnAnswerThisDeviceCannotKeepSaysWhyAndKeepsTheWrittenReply() async throws {
         let saving = "Alondra couldn’t save your answer on this device. Nothing was sent; your text is still here."
         let waiting = "Too many answers are still waiting for your Mac. Nothing was sent; your text is still here."

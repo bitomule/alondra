@@ -123,7 +123,7 @@ fn a_cited_rule_shows_its_state_in_any_form_of_its_name() {
     assert!(said.contains("✓ "), "{said}");
 }
 
-// spec: delivery-card/order/summary-before-specs [unit]
+// spec: delivery-card/order/summary-before-specs
 #[test]
 fn the_summary_of_a_delivery_comes_before_its_specs_and_its_specs_before_its_plan() {
     let body = "## Qué cambia para ti\n\nPuedes reembolsar una parte de un pedido.";
@@ -158,7 +158,7 @@ fn the_summary_of_a_delivery_comes_before_its_specs_and_its_specs_before_its_pla
     }
 }
 
-// spec: delivery-card/scenario-state/every-scenario-folded [unit]
+// spec: delivery-card/scenario-state/every-scenario-folded
 #[test]
 fn every_scenario_of_a_delivery_is_drawn_folded_with_its_title_and_its_state() {
     let scenarios = (0..26).map(|n| if n < 3 { not_validated(&format!("s{n}")) } else { validated(&format!("s{n}")) }).collect();
@@ -174,7 +174,7 @@ fn every_scenario_of_a_delivery_is_drawn_folded_with_its_title_and_its_state() {
     }
 }
 
-// spec: delivery-card/scenario-state/state-words [unit]
+// spec: delivery-card/scenario-state/state-words
 #[test]
 fn the_state_of_a_scenario_is_said_in_plain_words_in_each_language() {
     let capture_not_kept = DeliveredScenario {
@@ -201,7 +201,7 @@ fn the_state_of_a_scenario_is_said_in_plain_words_in_each_language() {
     }
 }
 
-// spec: delivery-card/scenario-state/not-validated-first [unit]
+// spec: delivery-card/scenario-state/not-validated-first
 #[test]
 fn what_is_not_validated_comes_first_then_what_rests_on_a_judgment() {
     let state = delivered("Summary", vec![validated("a"), not_validated("b"), by_judgment("c"), not_validated("d")], 0, vec![]);
@@ -212,7 +212,7 @@ fn what_is_not_validated_comes_first_then_what_rests_on_a_judgment() {
     assert_eq!(ids, ["b", "d", "c", "a"]);
 }
 
-// spec: delivery-card/ignored-files/ignored-total [unit]
+// spec: delivery-card/ignored-files/ignored-total
 #[test]
 fn the_specs_section_ends_with_one_grey_line_that_counts_the_files_the_specs_ignore() {
     for (count, lang, line) in [
@@ -229,7 +229,7 @@ fn the_specs_section_ends_with_one_grey_line_that_counts_the_files_the_specs_ign
     }
 }
 
-// spec: delivery-card/ignored-files/nothing-ignored [unit]
+// spec: delivery-card/ignored-files/nothing-ignored
 #[test]
 fn a_delivery_that_changed_no_ignored_file_holds_no_line_about_them() {
     for lang in [Lang::Es, Lang::En] {
@@ -240,7 +240,7 @@ fn a_delivery_that_changed_no_ignored_file_holds_no_line_about_them() {
     }
 }
 
-// spec: delivery-card/ignored-files/older-delivery-kept [unit]
+// spec: delivery-card/ignored-files/older-delivery-kept
 #[test]
 fn a_delivery_recorded_with_files_outside_the_components_shows_them_as_it_recorded_them() {
     let outside = (0..200).map(|n| format!("tools/file-{n:03}.py")).collect();
@@ -266,7 +266,7 @@ const RUST_OWNED: [(&str, &str); 5] = [
     ("crates/cli-tui/src/tui/sheet.rs", include_str!("../../cli-tui/src/tui/sheet.rs")),
 ];
 
-// spec: delivery-card/boundary/draws-from-state-only [unit]
+// spec: delivery-card/boundary/draws-from-state-only
 #[test]
 fn the_cards_rust_code_never_reaches_the_disk_the_network_a_program_or_a_thread() {
     for (path, source) in RUST_OWNED {
@@ -354,8 +354,8 @@ fn captured_view(key: &str, spanish: bool, client: Client) -> View {
     }).unwrap()
 }
 
-// spec: delivery-card/order/summary-before-specs [unit]
-// spec: delivery-card/scenario-state/not-validated-first [unit]
+// spec: delivery-card/order/summary-before-specs
+// spec: delivery-card/scenario-state/not-validated-first
 #[test]
 fn the_delivery_card_the_captures_show_matches_its_golden() {
     macro_rules! golden {
@@ -391,7 +391,7 @@ fn drawn_captures(view: &View) -> Vec<String> {
         .collect()
 }
 
-// spec: delivery-card/captures/shows-without-provider [unit]
+// spec: delivery-card/captures/shows-without-provider
 #[test]
 fn the_card_of_a_delivery_draws_its_captures_from_its_own_copies_in_the_order_recorded() {
     let mut state = pr_fixture();
@@ -404,7 +404,7 @@ fn the_card_of_a_delivery_draws_its_captures_from_its_own_copies_in_the_order_re
     }
 }
 
-// spec: delivery-card/captures/older-delivery-unchanged [unit]
+// spec: delivery-card/captures/older-delivery-unchanged
 #[test]
 fn a_delivery_recorded_without_attachments_draws_no_capture() {
     let state = pr_fixture();
@@ -486,7 +486,7 @@ fn everything_said(view: &View) -> String {
     serde_json::to_string(view).unwrap()
 }
 
-// spec: delivery-card/whole-card/own-summary-not-pr-description [unit]
+// spec: delivery-card/whole-card/own-summary-not-pr-description
 #[test]
 fn the_pull_request_description_stays_out_of_the_card() {
     let state = delivery_with_pull_request("## Qué cambia para ti\n\nPuedes reembolsar.");
@@ -497,7 +497,7 @@ fn the_pull_request_description_stays_out_of_the_card() {
     assert!(!said.contains("Texto largo del pull request"), "{said}");
 }
 
-// spec: delivery-card/whole-card/summary-never-cut [unit]
+// spec: delivery-card/whole-card/summary-never-cut
 #[test]
 fn a_summary_of_600_kib_arrives_whole_in_every_client_without_a_notice_of_cutting() {
     let summary = format!("## Qué cambia\n\n{}\nFIN-DEL-RESUMEN", "Un párrafo de la entrega.\n".repeat(25_000));
@@ -536,7 +536,7 @@ fn delivered_specs(specs: Vec<DeliveredSpec>) -> DomainState {
     state
 }
 
-// spec: delivery-card/whole-card/spec-row-counts-only [unit]
+// spec: delivery-card/whole-card/spec-row-counts-only
 #[test]
 fn each_spec_of_a_delivery_is_one_row_with_its_counts_that_opens_the_spec() {
     let scenarios = vec![validated("a"), validated("b"), by_judgment("c"), not_validated("d"), not_validated("e")];
@@ -564,7 +564,7 @@ fn big_delivery() -> DomainState {
     delivered_specs(specs)
 }
 
-// spec: delivery-card/whole-card/six-hundred-scenarios [unit]
+// spec: delivery-card/whole-card/six-hundred-scenarios
 #[test]
 fn a_delivery_of_640_scenarios_still_fits_the_card_whole() {
     let state = big_delivery();
@@ -577,7 +577,7 @@ fn a_delivery_of_640_scenarios_still_fits_the_card_whole() {
     }
 }
 
-// spec: delivery-card/whole-card/spec-opens-on-demand [unit]
+// spec: delivery-card/whole-card/spec-opens-on-demand
 #[test]
 fn opening_a_spec_brings_all_its_scenarios_with_their_tests() {
     let state = big_delivery();
@@ -590,7 +590,7 @@ fn opening_a_spec_brings_all_its_scenarios_with_their_tests() {
     }
 }
 
-// spec: delivery-card/whole-card/spec-view-refuses-unknown [unit]
+// spec: delivery-card/whole-card/spec-view-refuses-unknown
 #[test]
 fn a_spec_the_delivery_does_not_show_and_a_card_that_is_no_final_delivery_are_not_found() {
     let state = delivered_specs(vec![spec_of("task-flow.stalls", vec![validated("a")])]);
@@ -645,7 +645,7 @@ fn text_of(view: &View) -> String {
     serde_json::to_string(view).unwrap()
 }
 
-// spec: delivery-card/stack-cards/depends-on-line [unit]
+// spec: delivery-card/stack-cards/depends-on-line
 #[test]
 fn the_card_of_a_stacked_pull_request_names_what_it_depends_on_and_its_place() {
     let (state, live) = stack();
@@ -657,7 +657,7 @@ fn the_card_of_a_stacked_pull_request_names_what_it_depends_on_and_its_place() {
     assert!(english.contains("2 of 3 in the stack"), "{english}");
 }
 
-// spec: delivery-card/stack-cards/bottom-card-has-no-dependency [unit]
+// spec: delivery-card/stack-cards/bottom-card-has-no-dependency
 #[test]
 fn the_card_at_the_bottom_of_a_stack_names_no_dependency() {
     let (state, live) = stack();
@@ -666,7 +666,7 @@ fn the_card_at_the_bottom_of_a_stack_names_no_dependency() {
     assert!(!bottom.contains("Depends on"), "{bottom}");
 }
 
-// spec: delivery-card/stack-cards/queued-line [unit]
+// spec: delivery-card/stack-cards/queued-line
 #[test]
 fn an_accepted_card_that_waits_for_the_one_below_says_so() {
     let (mut state, live) = stack();
@@ -680,7 +680,7 @@ fn an_accepted_card_that_waits_for_the_one_below_says_so() {
     assert!(!text_of(&render(&state, &live, Client::Tui, Lang::En, "card:pr-3", "")).contains("Queued: merges"), "only the accepted card waits in line");
 }
 
-// spec: delivery-card/stack-cards/no-checks-line [unit]
+// spec: delivery-card/stack-cards/no-checks-line
 #[test]
 fn a_pull_request_with_no_checks_says_github_checked_nothing() {
     let (state, mut live) = stack();
@@ -723,7 +723,7 @@ fn warnings(view: &View) -> Vec<String> {
     found
 }
 
-// spec: delivery-card/merge-not-applied/the-card-that-comes-back-names-the-reason-of-the-last-merge [unit]
+// spec: delivery-card/merge-not-applied/the-card-that-comes-back-names-the-reason-of-the-last-merge
 #[test]
 fn the_card_that_comes_back_warns_why_the_last_merge_was_not_applied() {
     use alondra_domain_model::MergeLapse;
@@ -744,7 +744,7 @@ fn the_card_that_comes_back_warns_why_the_last_merge_was_not_applied() {
     }
 }
 
-// spec: delivery-card/merge-not-applied/a-card-whose-pull-request-had-no-merge-taken-away-has-no-such-line [unit]
+// spec: delivery-card/merge-not-applied/a-card-whose-pull-request-had-no-merge-taken-away-has-no-such-line
 #[test]
 fn a_card_whose_last_merge_stands_or_never_was_says_nothing_of_it() {
     let (never, live) = delivered_after(None);
@@ -767,7 +767,7 @@ fn merge_labels(state: &DomainState, live: &LiveSnapshot, lang: Lang, pr: &str) 
         .collect()
 }
 
-// spec: delivery-card/stack-cards/merge-after-the-one-below [unit]
+// spec: delivery-card/stack-cards/merge-after-the-one-below
 #[test]
 fn the_merge_of_a_pull_request_above_an_open_one_is_pressable_and_says_it_merges_after() {
     let (state, live) = stack();
@@ -778,7 +778,7 @@ fn the_merge_of_a_pull_request_above_an_open_one_is_pressable_and_says_it_merges
     assert_eq!(merge_labels(&state, &live, Lang::Es, "pr-1"), [("Squash y merge".to_owned(), true)]);
 }
 
-// spec: delivery-card/stack-cards/queued-card-offers-no-second-merge [unit]
+// spec: delivery-card/stack-cards/queued-card-offers-no-second-merge
 #[test]
 fn once_accepted_the_card_that_waits_in_line_offers_no_second_merge() {
     let (state, live) = captured_stack();
@@ -798,7 +798,7 @@ fn captured_stack() -> (DomainState, LiveSnapshot) {
     (state, live)
 }
 
-// spec: delivery-card/stack-cards/stack-cards-in-every-client [look]
+// spec: delivery-card/stack-cards/stack-cards-in-every-client
 #[test]
 fn the_three_cards_of_a_stack_the_captures_show_match_their_goldens() {
     macro_rules! golden {

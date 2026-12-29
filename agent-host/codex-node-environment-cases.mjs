@@ -10,7 +10,7 @@ const workerPermissions = {
   network: { enabled: false },
 };
 
-// spec: node-environment/codex-permissions/worktree-profile [unit]
+// spec: node-environment/codex-permissions/worktree-profile
 test('a node\'s new and resumed conversations open with its permission profile and no sandbox settings', async (t) => {
   const f = fixture(t, { config: { worker: workerProfile('Work on the task') } });
   await f.session.ready;
@@ -26,7 +26,7 @@ test('a node\'s new and resumed conversations open with its permission profile a
   }
 });
 
-// spec: node-environment/codex-permissions/each-turn-names-its-profile [unit]
+// spec: node-environment/codex-permissions/each-turn-names-its-profile
 for (const [mode, permissions, approvalPolicy, approvalsReviewer] of [
   ['default', 'alondra-worker', 'on-request', 'auto_review'],
   ['plan', ':read-only', 'on-request', 'auto_review'],
@@ -41,7 +41,7 @@ for (const [mode, permissions, approvalPolicy, approvalsReviewer] of [
   assert.equal('sandboxPolicy' in params, false);
 });
 
-// spec: node-environment/codex-permissions/managed-profiles [unit]
+// spec: node-environment/codex-permissions/managed-profiles
 test('a node keeps the sandbox settings when the managed requirements leave its profile out', async (t) => {
   const f = fixture(t, { account: { configRequirements: { requirements: { allowedPermissionProfiles: { ':workspace': true } } } }, config: { worker: workerProfile('Work on the task') } });
   f.session.offer('00000000-0000-4000-8000-000000000003', 'Go on');
@@ -54,7 +54,7 @@ test('a node keeps the sandbox settings when the managed requirements leave its 
   assert.equal('permissions' in turn, false);
 });
 
-// spec: node-environment/codex-permissions/the-reviewer-decides-every-command-handed-to-alondra [unit]
+// spec: node-environment/codex-permissions/the-reviewer-decides-every-command-handed-to-alondra
 for (const [limits, account, opened] of [
   ['the permission profile alondra-worker', {}, { permissions: 'alondra-worker' }],
   ['the sandbox workspace-write', { configRequirements: { requirements: { allowedPermissionProfiles: { ':workspace': true } } } }, { sandbox: 'workspace-write' }],
@@ -68,7 +68,7 @@ for (const [limits, account, opened] of [
   assert.deepEqual(tools, { run_command: { approval_mode: 'prompt' }, spec_run: { approval_mode: 'prompt' } });
 });
 
-// spec: node-environment/codex-permissions/approved-plan-can-write [unit]
+// spec: node-environment/codex-permissions/approved-plan-can-write
 test('a native plan approves into the next default turn only after its exact card answer', async (t) => {
   const f = fixture(t, { env: { ALONDRA_FAKE_MODE: 'plan' }, config: { worker: { model: 'fixture-model', plugins: [], settings: { codex: { mcp_servers: { alondra: { command: '/safe/alondra', args: ['mcp-node'] } } } }, disallowed_tools: [] } } });
   await f.session.setPermissionMode('plan');

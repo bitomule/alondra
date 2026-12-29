@@ -30,19 +30,19 @@ fn reserves(watch: &crate::machine_watch::MachineWatch, task: &str, project: &st
     watch.disk_holders(&BTreeMap::new(), &|_| false, 0).iter().find(|holder| holder.key == key(task)).map_or(0, |holder| holder.bytes)
 }
 
-// spec: disk-gate/reservation/average-of-its-project [unit]
+// spec: disk-gate/reservation/average-of-its-project
 #[test]
 fn a_project_measured_three_times_reserves_the_average_of_its_peaks() {
     assert_eq!(reserves(&watch_with(&[("app", &[1.0, 2.0, 6.0])]), "t", "app"), 3 * GB);
 }
 
-// spec: disk-gate/reservation/never-under-one-gigabyte [unit]
+// spec: disk-gate/reservation/never-under-one-gigabyte
 #[test]
 fn the_average_is_never_under_one_gigabyte() {
     assert_eq!(reserves(&watch_with(&[("app", &[0.1, 0.2, 0.3])]), "t", "app"), GB);
 }
 
-// spec: disk-gate/reservation/project-measured-too-few-times [unit]
+// spec: disk-gate/reservation/project-measured-too-few-times
 #[test]
 fn a_project_measured_too_few_times_reserves_the_average_of_the_measured_ones_or_its_own_if_larger() {
     let watch = watch_with(&[("app", &[1.0, 2.0, 6.0]), ("web", &[2.0, 2.0, 2.0]), ("new", &[0.5]), ("big", &[9.0])]);
@@ -50,13 +50,13 @@ fn a_project_measured_too_few_times_reserves_the_average_of_the_measured_ones_or
     assert_eq!(reserves(&watch, "t-big", "big"), 9 * GB);
 }
 
-// spec: disk-gate/reservation/nothing-measured-yet [unit]
+// spec: disk-gate/reservation/nothing-measured-yet
 #[test]
 fn with_no_project_measured_three_times_the_gate_reserves_8_gb() {
     assert_eq!(reserves(&watch_with(&[("web", &[2.0, 2.0])]), "t", "app"), 8 * GB);
 }
 
-// spec: disk-gate/reservation/one-estimate-per-task [unit]
+// spec: disk-gate/reservation/one-estimate-per-task
 #[test]
 fn a_task_admitted_three_times_between_two_readings_reserves_one_estimate() {
     let watch = watch_with(&[("app", &[1.0, 2.0, 6.0])]);
@@ -66,7 +66,7 @@ fn a_task_admitted_three_times_between_two_readings_reserves_one_estimate() {
     assert_eq!(watch.disk_reserved(&BTreeMap::new()), 3 * GB);
 }
 
-// spec: disk-gate/reservation/node-at-work-reserves-what-is-left [unit]
+// spec: disk-gate/reservation/node-at-work-reserves-what-is-left
 #[test]
 fn a_node_at_work_reserves_its_estimate_less_what_it_already_took() {
     let watch = watch_with(&[("app", &[6.0, 6.0, 6.0])]);
@@ -86,7 +86,7 @@ fn create(domain: &DomainRuntime, id: &str, title: &str, project: &str) {
     });
 }
 
-// spec: disk-gate/release/ended-task-releases [unit]
+// spec: disk-gate/release/ended-task-releases
 #[test]
 fn a_task_that_ends_stops_reserving_at_the_gates_next_decision() {
     let (_home, domain) = world();
@@ -124,7 +124,7 @@ fn disk_sample(domain: &DomainRuntime, usable: u64, free: u64, now: Millis) {
 /// 28 November, 10:23: a high priority task that only had to run one command waited with 25.6 GB
 /// usable, because the gate counted the admissions of a task that kept handing over between its
 /// stages, and kept counting them once it was cancelled.
-// spec: disk-gate/release/held-command-task-starts [unit]
+// spec: disk-gate/release/held-command-task-starts
 #[test]
 fn a_task_that_only_runs_a_command_is_not_held_by_the_reservations_of_a_cancelled_task() {
     let (_home, domain): (Home, _) = world();
@@ -183,7 +183,7 @@ fn four_reserve_and_echo_waits() -> (Home, Arc<DomainRuntime>, Millis) {
     (home, domain, base + SAMPLE)
 }
 
-// spec: disk-gate/waiting-reason/orchestrator-gets-every-one [unit]
+// spec: disk-gate/waiting-reason/orchestrator-gets-every-one
 #[test]
 fn the_orchestrator_reads_every_task_that_holds_the_disk() {
     let (_home, domain, now) = four_reserve_and_echo_waits();
@@ -191,7 +191,7 @@ fn the_orchestrator_reads_every_task_that_holds_the_disk() {
         "It waits in the queue, 1 of 1: the disk has no room for one more build (12.0 GB free of 18.0 GB needed; reserved by “Alpha” 4.0 GB, “Beta” 3.0 GB, “Gamma” 2.0 GB and “Delta” 1.0 GB). Alondra starts it by itself when its turn comes; you do not need to launch it again.");
 }
 
-// spec: disk-gate/waiting-reason/log-gets-every-one [unit]
+// spec: disk-gate/waiting-reason/log-gets-every-one
 #[test]
 fn the_gates_log_line_names_every_task_that_holds_the_disk() {
     let (_home, domain, now) = four_reserve_and_echo_waits();
@@ -222,7 +222,7 @@ fn memory_world() -> (Home, Arc<DomainRuntime>) {
     (home, domain)
 }
 
-// spec: disk-gate/memory-hold/card-names-who-holds-memory [unit]
+// spec: disk-gate/memory-hold/card-names-who-holds-memory
 #[test]
 fn memory_that_holds_the_queue_with_no_node_working_puts_a_card_in_front_of_the_user() {
     let (_home, domain) = memory_world();
@@ -235,7 +235,7 @@ fn memory_that_holds_the_queue_with_no_node_working_puts_a_card_in_front_of_the_
     assert!(why.contains("Restart the Mac or close those programs"), "{why}");
 }
 
-// spec: disk-gate/memory-hold/one-card-while-held [unit]
+// spec: disk-gate/memory-hold/one-card-while-held
 #[test]
 fn a_queue_that_stays_held_keeps_one_card() {
     let (_home, domain) = memory_world();
@@ -245,7 +245,7 @@ fn a_queue_that_stays_held_keeps_one_card() {
     assert_eq!(open_machine_cards(&domain).len(), 1);
 }
 
-// spec: disk-gate/memory-hold/card-closes-when-admitting [unit]
+// spec: disk-gate/memory-hold/card-closes-when-admitting
 #[test]
 fn the_card_closes_when_memory_has_room_again() {
     let (_home, domain) = memory_world();
@@ -258,7 +258,7 @@ fn the_card_closes_when_memory_has_room_again() {
     assert!(open_machine_cards(&domain).is_empty());
 }
 
-// spec: disk-gate/memory-hold/no-card-while-a-node-works [unit]
+// spec: disk-gate/memory-hold/no-card-while-a-node-works
 #[test]
 fn memory_only_paces_starts_while_a_node_works() {
     let (_home, domain) = memory_world();
@@ -273,7 +273,7 @@ fn memory_only_paces_starts_while_a_node_works() {
     assert!(open_machine_cards(&domain).is_empty());
 }
 
-// spec: disk-gate/memory-hold/next-is-not-blocked-by-dependencies [unit]
+// spec: disk-gate/memory-hold/next-is-not-blocked-by-dependencies
 #[test]
 fn a_task_that_waits_for_another_is_never_the_next_to_start() {
     let (_home, domain) = world();
@@ -292,7 +292,7 @@ fn a_task_that_waits_for_another_is_never_the_next_to_start() {
     assert!(queued.contains(&&key("echo")) && !queued.contains(&&key("alpha")), "{queued:?}");
 }
 
-// spec: disk-gate/room-wakes/room-for-one-of-two [unit]
+// spec: disk-gate/room-wakes/room-for-one-of-two
 #[tokio::test]
 async fn room_for_one_build_gives_the_turn_to_the_task_that_waited_longest() {
     let (home, domain): (Home, _) = world();

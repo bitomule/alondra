@@ -1247,9 +1247,9 @@ fn not_passed(test: &FailedTest, base: &str) -> String {
     let method = test.check.split('/').next().unwrap_or(&test.check);
     let detail = test.detail.trim_end();
     match test.why {
-        Unmet::TimedOut => format!("The tests of the method {method} ran out of their time limit {after} ({detail})."),
+        Unmet::TimedOut => format!("The tests of the runner {method} ran out of their time limit {after} ({detail})."),
         Unmet::Failed => format!("{} failed {after}: {detail}", test.check),
-        Unmet::NotRun => format!("The tests of the method {method} could not be run {after}: {detail}"),
+        Unmet::NotRun => format!("The tests of the runner {method} could not be run {after}: {detail}"),
     }
 }
 

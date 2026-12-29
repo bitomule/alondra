@@ -1,4 +1,4 @@
-# spec: node-stall/stall/wake-names-unpresented-pr [unit]
+# spec: node-stall/stall/wake-names-unpresented-pr
 name = "a node that kept stopping with its pull request registered and not presented is told so, the orchestrator cannot close it and instructs it instead, and the pull request it then presents closes its planned task once merged, when the node's turn after the cleanup request ends at rest, across a restart of the daemon, and the task waiting on it starts"
 fixes = "#695"
 max_virtual = "2h"

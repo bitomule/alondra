@@ -563,7 +563,7 @@ struct IrohCarrierTests {
         #expect(f.dialer.rebinds == 1)
     }
 
-    // spec: phone-connection/connect/network-change-replaces-the-attempt [unit]
+    // spec: phone-connection/connect/network-change-replaces-the-attempt
     @Test(arguments: [false, true])
     func aNetworkChangeReplacesTheAttemptInProgress(startedByANotification: Bool) async throws {
         let f = try await Fixture()
@@ -590,7 +590,7 @@ struct IrohCarrierTests {
         #expect(f.dialer.mostAttemptsAtOnce == 1)
     }
 
-    // spec: phone-connection/connect/return-starts-fresh [unit]
+    // spec: phone-connection/connect/return-starts-fresh
     @Test func comingBackDialsOnAnEndpointOpenedAfterwards() async throws {
         let f = try await Fixture()
         await f.carrier.start()
@@ -602,7 +602,7 @@ struct IrohCarrierTests {
         #expect(f.dialer.endpointsDialed == [slept, slept + 1])
     }
 
-    // spec: phone-connection/saved-data/background-is-not-connected [unit]
+    // spec: phone-connection/saved-data/background-is-not-connected
     @Test func lettingTheConnectionGoInTheBackgroundIsSaidAndIsNotALoss() async throws {
         let f = try await Fixture()
         await f.carrier.start()
@@ -614,7 +614,7 @@ struct IrohCarrierTests {
 
     /// A request still waiting keeps the connection as the app leaves. If the app then sleeps past
     /// what the Mac waits, the Mac closed it long ago and nothing here knows yet.
-    // spec: phone-connection/saved-data/background-is-not-connected [unit]
+    // spec: phone-connection/saved-data/background-is-not-connected
     @Test func aConnectionTheMacGaveUpWhileTheAppSleptIsNotUsedOnReturn() async throws {
         let f = try await Fixture(silenceLimit: .milliseconds(20))
         await f.carrier.start()

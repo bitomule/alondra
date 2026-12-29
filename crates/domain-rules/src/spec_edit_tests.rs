@@ -104,7 +104,7 @@ fn both(s: &DomainState) -> (Option<alondra_domain_model::specs::SpecDraft>, Opt
     (specs_of(s).draft.clone(), specs_of(s).approved.clone())
 }
 
-// spec: task-flow/spec-edits/kept [unit]
+// spec: task-flow/spec-edits/kept
 #[test]
 fn a_saved_edit_is_kept_with_the_task() {
     for mut s in [plan_waits(), building()] {
@@ -119,7 +119,7 @@ fn a_saved_edit_is_kept_with_the_task() {
     }
 }
 
-// spec: task-flow/spec-edits/older-state-reads [unit]
+// spec: task-flow/spec-edits/older-state-reads
 #[test]
 fn a_state_written_before_edits_existed_reads_with_none() {
     let mut s = plan_waits();
@@ -131,7 +131,7 @@ fn a_state_written_before_edits_existed_reads_with_none() {
     answer(&mut s, plan_id(), Hold::APPROVE, None).unwrap();
 }
 
-// spec: task-flow/spec-edits/only-what-changed [unit]
+// spec: task-flow/spec-edits/only-what-changed
 #[test]
 fn an_edit_holds_only_the_files_that_differ() {
     let mut s = building();
@@ -143,7 +143,7 @@ fn an_edit_holds_only_the_files_that_differ() {
     assert_eq!(specs_of(&s).edit, None);
 }
 
-// spec: task-flow/spec-edits/only-the-user [unit]
+// spec: task-flow/spec-edits/only-the-user
 #[test]
 fn only_the_user_edits() {
     let mut s = building();
@@ -157,7 +157,7 @@ fn only_the_user_edits() {
     }
 }
 
-// spec: task-flow/spec-edits/two-terminals [unit]
+// spec: task-flow/spec-edits/two-terminals
 #[test]
 fn two_terminals_save_the_same_edit() {
     let mut s = building();
@@ -170,7 +170,7 @@ fn two_terminals_save_the_same_edit() {
     assert_eq!(specs_of(&s).edit.as_ref().unwrap().files[REFUNDS].text, NEW);
 }
 
-// spec: task-flow/spec-edits/discarded [unit]
+// spec: task-flow/spec-edits/discarded
 #[test]
 fn a_discarded_edit_is_gone() {
     let mut s = building();
@@ -181,7 +181,7 @@ fn a_discarded_edit_is_gone() {
     assert_eq!(both(&s), before);
 }
 
-// spec: task-flow/spec-edits/limits [unit]
+// spec: task-flow/spec-edits/limits
 #[test]
 fn an_edit_has_limits() {
     let mut s = building();
@@ -199,7 +199,7 @@ fn an_edit_has_limits() {
     assert_eq!(specs_of(&s).edit, None);
 }
 
-// spec: task-specs-screen/edits-on-the-map/edited-by-the-user [unit]
+// spec: task-specs-screen/edits-on-the-map/edited-by-the-user
 #[test]
 fn applying_to_a_waiting_plan_replaces_what_its_card_counts() {
     let mut s = plan_waits();
@@ -209,7 +209,7 @@ fn applying_to_a_waiting_plan_replaces_what_its_card_counts() {
     assert_eq!(specs_of(&s).draft.as_ref().unwrap().check.probata, marked().probata);
 }
 
-// spec: task-specs-screen/edits-on-the-map/delivery-with-requested-changes-too [unit]
+// spec: task-specs-screen/edits-on-the-map/delivery-with-requested-changes-too
 #[test]
 fn merging_discards_the_edit_and_drops_the_requested_changes_at_once() {
     let (s, _) = waiting_delivery(&[7], false, 3);
@@ -222,7 +222,7 @@ fn merging_discards_the_edit_and_drops_the_requested_changes_at_once() {
     assert!(s.merge_authorizations.values().any(|authorization| authorization.valid));
 }
 
-// spec: task-flow/spec-edits/goes-back [unit]
+// spec: task-flow/spec-edits/goes-back
 #[test]
 fn work_sent_back_by_an_edit_is_delivered_only_once_what_it_left_stale_is_valid() {
     let stale = vec![ValidationItem { subject: "billing.partial/part".into(), kind: ValidationKind::Adequate, inputs: "sha256:edited".into() }];
@@ -259,7 +259,7 @@ fn work_sent_back_by_an_edit_is_delivered_only_once_what_it_left_stale_is_valid(
     assert_eq!(s.tasks[&id()].final_presentation, Some("checked".into()));
 }
 
-// spec: task-flow/spec-edits/applied-to-a-waiting-plan [unit]
+// spec: task-flow/spec-edits/applied-to-a-waiting-plan
 #[test]
 fn applying_while_the_plan_waits_changes_the_proposal() {
     let mut s = plan_waits();
@@ -297,7 +297,7 @@ const NAMED: [&str; 4] = [
     "Added: «Refund twice» (billing/refunds/refund-twice).",
 ];
 
-// spec: task-flow/spec-edits/applied-to-approved-specs [unit]
+// spec: task-flow/spec-edits/applied-to-approved-specs
 #[test]
 fn applying_once_the_plan_is_approved_is_a_change_the_user_approved() {
     let mut s = building();
@@ -331,7 +331,7 @@ fn applying_once_the_plan_is_approved_is_a_change_the_user_approved() {
     assert!(specs_of(&s).amendments.last().unwrap().by_user.as_ref().unwrap().told().contains(NAMED[2]));
 }
 
-// spec: task-flow/spec-edits/goes-back [unit]
+// spec: task-flow/spec-edits/goes-back
 #[test]
 fn applying_while_the_work_is_checked_sends_it_back_to_the_implementer() {
     let mut s = probata(validating());
@@ -343,7 +343,7 @@ fn applying_while_the_work_is_checked_sends_it_back_to_the_implementer() {
     assert_eq!((handover.to, handover.cause), (ExecutionRole::Implementer, HandoverCause::SpecsEdited));
 }
 
-// spec: task-flow/spec-edits/goes-back [unit]
+// spec: task-flow/spec-edits/goes-back
 #[test]
 fn applying_withdraws_a_delivery_and_its_merge_authorization() {
     for (numbers, authorize) in [(vec![], false), (vec![7], true), (vec![7, 8], false)] {
@@ -364,7 +364,7 @@ fn applying_withdraws_a_delivery_and_its_merge_authorization() {
     }
 }
 
-// spec: task-flow/spec-edits/goes-back [unit]
+// spec: task-flow/spec-edits/goes-back
 #[test]
 fn applying_withdraws_the_question_of_a_validation_that_could_not_succeed() {
     let mut s = flow::approved();
@@ -387,7 +387,7 @@ fn applying_withdraws_the_question_of_a_validation_that_could_not_succeed() {
     assert_eq!(crate::specs_tests::text(&specs_of(&s).approved.as_ref().unwrap().files, REFUNDS), Some(NEW));
 }
 
-// spec: task-flow/spec-edits/goes-back [unit]
+// spec: task-flow/spec-edits/goes-back
 #[test]
 fn applying_after_one_pull_request_merged_withdraws_the_delivery_of_the_other() {
     let (s, _) = waiting_delivery(&[7, 8], false, 0);
@@ -402,7 +402,7 @@ fn applying_after_one_pull_request_merged_withdraws_the_delivery_of_the_other() 
     assert_eq!(s.pull_requests[&first].state, PrState::Merged);
 }
 
-// spec: task-flow/spec-edits/applied-to-approved-specs [unit]
+// spec: task-flow/spec-edits/applied-to-approved-specs
 #[test]
 fn a_paused_task_is_told_of_the_applied_edit_once() {
     let mut s = building();
@@ -416,7 +416,7 @@ fn a_paused_task_is_told_of_the_applied_edit_once() {
     assert_eq!(told(&s).iter().filter(|text| text.contains("The user edited the specs")).count(), 1);
 }
 
-// spec: task-flow/spec-edits/not-now [unit]
+// spec: task-flow/spec-edits/not-now
 #[test]
 fn an_edit_that_cannot_be_applied_now_is_kept() {
     let drafting = || {
@@ -462,7 +462,7 @@ fn merge_under_way() -> DomainState {
     probata(s)
 }
 
-// spec: task-flow/spec-edits/applying-reads-again [unit]
+// spec: task-flow/spec-edits/applying-reads-again
 #[test]
 fn an_edit_probata_cannot_read_is_refused_naming_the_line() {
     let mut s = building();
@@ -478,7 +478,7 @@ fn an_edit_probata_cannot_read_is_refused_naming_the_line() {
     assert!(specs_of(&s).edit.is_some());
 }
 
-// spec: task-flow/spec-edits/the-same-file-changed [unit]
+// spec: task-flow/spec-edits/the-same-file-changed
 #[test]
 fn an_edit_is_refused_when_a_file_it_changes_moved_under_it() {
     let mut s = building();
@@ -497,7 +497,7 @@ fn an_edit_is_refused_when_a_file_it_changes_moved_under_it() {
     assert_eq!(crate::specs_tests::text(approved, RECEIPTS), Some("Feature: Receipts from main\n"));
 }
 
-// spec: task-flow/spec-edits/applied-once [unit]
+// spec: task-flow/spec-edits/applied-once
 #[test]
 fn applying_twice_applies_once() {
     let mut s = building();
@@ -508,7 +508,7 @@ fn applying_twice_applies_once() {
     assert_eq!(specs_of(&s).amendments.iter().filter(|a| a.by_user.is_some()).count(), 1);
 }
 
-// spec: task-flow/spec-edits/crossing-a-delivery [unit]
+// spec: task-flow/spec-edits/crossing-a-delivery
 #[test]
 fn an_edit_that_crosses_what_the_task_does_leaves_one_result() {
     let mut s = building();
@@ -531,7 +531,7 @@ fn an_edit_that_crosses_what_the_task_does_leaves_one_result() {
     assert_eq!(refusal(apply(&mut s)).1, "A pull request of this task is being merged");
 }
 
-// spec: task-flow/spec-edits/plan-refused-with-an-edit [unit]
+// spec: task-flow/spec-edits/plan-refused-with-an-edit
 #[test]
 fn a_plan_is_not_approved_while_an_edit_waits() {
     for applied in [true, false] {
@@ -544,7 +544,7 @@ fn a_plan_is_not_approved_while_an_edit_waits() {
     }
 }
 
-// spec: task-flow/spec-edits/delivery-refused-with-an-edit [unit]
+// spec: task-flow/spec-edits/delivery-refused-with-an-edit
 #[test]
 fn taking_a_delivery_as_good_while_an_edit_waits_needs_the_choice_to_discard_it() {
     for numbers in [vec![], vec![7]] {
@@ -562,7 +562,7 @@ fn taking_a_delivery_as_good_while_an_edit_waits_needs_the_choice_to_discard_it(
     }
 }
 
-// spec: task-flow/spec-edits/auto-merge-waits [unit]
+// spec: task-flow/spec-edits/auto-merge-waits
 #[test]
 fn alondra_does_not_merge_on_its_own_while_an_edit_waits() {
     let (s, _) = waiting_delivery(&[7], false, 0);
@@ -578,7 +578,7 @@ fn alondra_does_not_merge_on_its_own_while_an_edit_waits() {
     prs::must(&mut s, Actor::System, alondra());
 }
 
-// spec: task-flow/spec-edits/dropped-when-the-task-ends [unit]
+// spec: task-flow/spec-edits/dropped-when-the-task-ends
 #[test]
 fn a_task_that_ends_drops_its_edit() {
     let cancelled = || {

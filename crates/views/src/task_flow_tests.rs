@@ -86,7 +86,7 @@ const METHODS_PATH: &str = "specs/probata.toml";
 #[test]
 fn a_delivery_says_which_judgments_were_the_users() {
     let mut state = delivered(true);
-    let scenario = |kind| DeliveredScenario { id: "billing/sheet".into(), title: "The refund sheet".into(), steps: vec![], states: vec![("judged:look".into(), "valid".into())], tests: vec![], judged: Some("capture".into()),
+    let scenario = |kind| DeliveredScenario { id: "billing/sheet".into(), title: "The refund sheet".into(), steps: vec![], states: vec![("judged:capture".into(), "valid".into())], tests: vec![], judged: Some("capture".into()),
         verdicts: vec![alondra_domain_model::DeliveredVerdict { kind, verdict: alondra_domain_model::ValidationVerdict::Met, reasoning: None, nearest_wrong: None, evidence: vec!["captures/sheet.png".into()], captures: vec![] }] };
     for (kind, en, es) in [(alondra_domain_model::ValidationKind::Person, ["yours or a validator's", "you judged for"], ["tuyo o de un validador", "que juzgaste para"]),
         (alondra_domain_model::ValidationKind::Judged, ["is a validator's verdict", "the validator judged for"], ["es el veredicto de un validador", "que el validador juzgó para"])] {

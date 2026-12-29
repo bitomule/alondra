@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: delivery-coverage/delivery-evidence/unreadable-delivery [unit]
+// spec: delivery-coverage/delivery-evidence/unreadable-delivery
 #[test]
 fn the_card_of_a_delivery_whose_evidence_could_not_be_kept_says_it_is_not_available() {
     let mut state = delivered(true);

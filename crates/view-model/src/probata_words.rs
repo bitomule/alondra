@@ -6,7 +6,7 @@ use crate::text::Lang;
 
 /// The Probata whose sentences this file holds. Another version may say something else: read its
 /// sentences again before changing it.
-pub const SENTENCES_OF: &str = "0.9.1";
+pub const SENTENCES_OF: &str = "0.11.0";
 
 /// A problem Probata reports. One without a Spanish text says its code, never the English sentence.
 pub fn problem(code: &str, message: &str, lang: Lang) -> String {
@@ -34,7 +34,9 @@ pub fn completion(detail: &str, lang: Lang) -> Option<String> {
     }
     Some(match detail {
         "keyword" => "palabra clave",
-        "verification method" => "método de verificación",
+        "runs the tests" => "ejecuta las pruebas",
+        "judgment" => "juicio",
+        "reminder for a person" => "recordatorio para una persona",
         "component" => "componente",
         "rule" => "regla",
         "term" => "término",
@@ -53,8 +55,8 @@ fn crossing(kind: &str) -> Option<&'static str> {
     })
 }
 
-/// The explanation of a name, in Markdown. Only its first line, and what Probata says of a method,
-/// are Probata's: the rest is the text of the specs. None when it has no text in `lang`.
+/// The explanation of a name, in Markdown. Only its first line, and what Probata says of a tag that
+/// proves a rule, are Probata's: the rest is the text of the specs. None when it has no text in `lang`.
 pub fn explanation(markdown: &str, lang: Lang) -> Option<String> {
     if lang == Lang::En {
         return Some(markdown.to_owned());
@@ -67,7 +69,9 @@ pub fn explanation(markdown: &str, lang: Lang) -> Option<String> {
             ("Decisión", format!("{id} ({})", decision_status(status)?), body.map(str::to_owned))
         }
         "state" => ("Estado", named.replacen("` of machine `", "` de la máquina de estados `", 1), body.map(str::to_owned)),
-        "method" => ("Método", named.to_owned(), body.and_then(method)),
+        "runs the tests" => ("Ejecuta las pruebas", named.to_owned(), body.and_then(proof)),
+        "judgment" => ("Juicio", named.to_owned(), body.and_then(proof)),
+        "reminder for a person" => ("Recordatorio para una persona", named.to_owned(), body.and_then(proof)),
         "rule" => ("Regla", named.to_owned(), body.map(rule)),
         "term" => ("Término", named.to_owned(), body.map(str::to_owned)),
         "machine" => ("Máquina de estados", named.to_owned(), body.map(str::to_owned)),
@@ -89,15 +93,15 @@ fn decision_status(status: &str) -> Option<&'static str> {
     })
 }
 
-/// The last line of a rule names its methods, as Probata adds it.
+/// The last line of a rule says what proves it, as Probata adds it.
 fn rule(body: &str) -> String {
     match body.rsplit_once("\n\n**verify** ") {
-        Some((text, methods)) if !methods.contains('\n') => format!("{text}\n\n**métodos** {methods}"),
+        Some((text, ways)) if !ways.contains('\n') => format!("{text}\n\n**se comprueba con** {ways}"),
         _ => body.to_owned(),
     }
 }
 
-fn method(detail: &str) -> Option<String> {
+fn proof(detail: &str) -> Option<String> {
     if let Some(found) = holes("Judgment: %1 judged by %2. Record it with %3.", detail) {
         let kind = match found[0] {
             "capture" => "de una captura",
@@ -117,7 +121,7 @@ fn method(detail: &str) -> Option<String> {
     }
     Some(match detail {
         "Manual reminder. No recorded verdict." => "Recordatorio manual, sin resultado registrado.",
-        "No runner configured." => "Sin programa que lo ejecute.",
+        "Not installed." => "Sin instalar.",
         _ => return None,
     }.to_owned())
 }
@@ -190,8 +194,14 @@ const PROBLEMS: &[(&str, &str)] = &[
     // The TOML file of a component and of the project.
     ("a component's TOML file sits beside the `.feature` file of the same name",
         "el fichero TOML de un componente va junto al `.feature` del mismo nombre"),
-    ("`%1`: probata.toml holds `[method.<name>]` and `[runner.<method>]` tables",
-        "`%1`: probata.toml contiene tablas `[method.<name>]` y `[runner.<method>]`"),
+    ("`%1`: probata.toml holds `global`, `[runner.<name>]` and `[judge.<kind>]` tables",
+        "`%1`: probata.toml contiene `global` y las tablas `[runner.<name>]` y `[judge.<kind>]`"),
+    ("`[method.…]` is the form before 0.11: a rule needs no method, and a judgment is the tag `@agent`, `@person`, `@capture` or `@video`; run `probata migrate`",
+        "`[method.…]` es la forma anterior a la 0.11: una regla no necesita método, y un juicio es la etiqueta `@agent`, `@person`, `@capture` o `@video`; ejecuta `probata migrate`"),
+    ("`global` is a list of paths or globs relative to the root",
+        "`global` es una lista de rutas o patrones a partir de la raíz"),
+    ("`judge.%1`: the kinds are `agent`, `person`, `capture` and `video`, each with an optional `instructions = \"<file>\"`; a capture or a video may say `by = \"person\"`",
+        "`judge.%1`: los tipos son `agent`, `person`, `capture` y `video`, cada uno con un `instructions = \"<file>\"` opcional; una captura o un vídeo admiten `by = \"person\"`"),
     ("`%1`: a component's file holds `depends`, `exempt`, `[term.<id>]`, `[boundary.<id>]` and `[machine.<Name>]`",
         "`%1`: el fichero de un componente contiene `depends`, `exempt`, `[term.<id>]`, `[boundary.<id>]` y `[machine.<Name>]`"),
     ("`method.%1` holds `uses = \"package/capability\"`, or `judged = \"agent\" | \"person\" | \"capture\" | \"video\"` with an optional `by`, and for a judgment an optional `instructions = \"<file>\"`",
@@ -212,7 +222,8 @@ const PROBLEMS: &[(&str, &str)] = &[
     // Methods and runners.
     ("method `%1`: declare a verification method with a kebab-case name and optionally `uses = \"<package>/<capability>\"`, or `judged = \"capture\" | \"video\"` with `by = \"agent\" | \"person\"`, or `judged = \"agent\" | \"person\"`, any of them with an optional `instructions = \"<file>\"` (`manual` takes none)", "el método `%1` está mal declarado: usa un nombre en minúsculas y guiones, y si lo necesita `uses = \"<package>/<capability>\"`, o `judged = \"capture\" | \"video\"` con `by = \"agent\" | \"person\"`, o `judged = \"agent\" | \"person\"`; todos admiten `instructions = \"<file>\"` (`manual` no lleva ninguno)"),
     ("method `%1` already declared at %2", "el método `%1` ya está declarado en %2"),
-    ("`%1` is not a valid runner name: use kebab-case", "`%1` no vale como nombre de `runner`: usa minúsculas y guiones"),
+    ("`%1` is not a valid runner name: use kebab-case, and none of %2, %3 or %4",
+        "`%1` no sirve como nombre de `runner`: usa minúsculas y guiones, y ninguno de estos: %2, %3 ni %4"),
     ("`%1`: a runner's path is relative to the root, without `.` or `..`", "`%1`: la ruta de un `runner` parte de la raíz, sin `.` ni `..`"),
     ("duplicate runner for `%1`", "`%1` tiene más de un `runner`"),
     ("runner `%1` needs a declared automated method", "el `runner` `%1` necesita un método automático declarado"),
@@ -253,12 +264,14 @@ const PROBLEMS: &[(&str, &str)] = &[
     ("`<%1>` names no column of the rule's `examples`", "`<%1>` no es ninguna columna de los `examples` de la regla"),
     ("rule `%1` is judged: give `criteria`, what the judge checks", "la regla `%1` se comprueba con un juicio: escribe en `criteria` qué se mira"),
     ("criteria needs a non-empty list of texts: what the judge checks", "`criteria` necesita al menos un texto: lo que mira quien juzga"),
-    ("criteria is for rules a judgment method verifies", "`criteria` es solo para reglas que se comprueban con un juicio"),
+    ("criteria is for rules a judgment proves",
+        "`criteria` es solo para reglas que se comprueban con un juicio"),
     ("rule `%1` is judged on a capture or a video: give `evidence`, the files to look at",
         "la regla `%1` se juzga con una captura o un vídeo: escribe en `evidence` los ficheros que hay que mirar"),
     ("evidence `%1` must be a path relative to the root, without `..`", "`%1`, en `evidence`, tiene que ser una ruta desde la raíz, sin `..`"),
     ("evidence needs a non-empty list of file paths or patterns relative to the root", "`evidence` necesita al menos una ruta o un patrón desde la raíz"),
-    ("evidence is for rules a capture or a video method verifies", "`evidence` es solo para reglas que se comprueban con una captura o un vídeo"),
+    ("evidence is for rules a capture or a video proves",
+        "`evidence` es solo para reglas que se comprueban con una captura o un vídeo"),
     ("assets needs a non-empty list of paths or globs relative to the root, without `..`", "`assets` necesita al menos una ruta o un patrón desde la raíz, sin `..`"),
     ("`%1` and `%2` differ only by letter case: their ledger files would be one file on a file system that ignores case",
         "`%1` y `%2` solo se distinguen por las mayúsculas: sus resultados acabarían en el mismo fichero en un disco que no las distingue"),
@@ -302,9 +315,25 @@ const PROBLEMS: &[(&str, &str)] = &[
     ("`%1` is not a valid state name: use kebab-case", "`%1` no vale como nombre de estado: usa minúsculas y guiones"),
     ("`%1` is not a valid event name: use kebab-case", "`%1` no vale como nombre de evento: usa minúsculas y guiones"),
     ("`verify` lists distinct method names", "`verify` lleva nombres de métodos sin repetir"),
-    ("a machine says which methods prove its events: `verify = [\"unit\"]`", "una máquina de estados dice con qué métodos se comprueban sus eventos: `verify = [\"unit\"]`"),
+    ("`verify` lists what proves the events of a machine: the extension that runs their tests",
+        "`verify` dice qué comprueba los eventos de una máquina de estados: la extensión que ejecuta sus pruebas"),
+    ("`%1` is no installed extension and no `[runner.%2]`: leave `verify` out when only one thing runs the tests",
+        "`%1` no es una extensión instalada ni hay `[runner.%2]`: quita `verify` cuando solo una cosa ejecuta las pruebas"),
     ("machine `%1` needs `verify = [...]`: the methods that prove its events", "a la máquina de estados `%1` le falta `verify = [...]`: los métodos que comprueban sus eventos"),
-    ("`%1` is a judgment method: a machine's events are proved by tests", "`%1` es un método de juicio: los eventos de una máquina de estados se comprueban con pruebas"),
+    ("`%1` is a judgment: a machine's events are proved by tests",
+        "`%1` es un juicio: los eventos de una máquina de estados se comprueban con pruebas"),
+    ("rule `%1` does not say what runs its tests, and the project has %2: name one in a tag of the scenario or its feature",
+        "la regla `%1` no dice qué ejecuta sus pruebas, y el proyecto tiene %2: pon uno en una etiqueta del escenario o de su `Feature`"),
+    ("rule `%1` has its tests run by `%2` and by `%3`: one runs them, so split it in two",
+        "la regla `%1` tiene sus pruebas en `%2` y en `%3`: las ejecuta uno solo, así que divídela en dos"),
+    ("machine `%1` does not say what runs its tests, and the project has %2: name one in `verify`",
+        "la máquina de estados `%1` no dice qué ejecuta sus pruebas, y el proyecto tiene %2: pon uno en `verify`"),
+    ("machine `%1` has its tests run by `%2` and by `%3`: one runs them, so split it in two",
+        "la máquina de estados `%1` tiene sus pruebas en `%2` y en `%3`: las ejecuta uno solo, así que divídela en dos"),
+    ("extension `%1` offers %2 capabilities: an extension offers one, so what runs a rule's tests is said by its name",
+        "la extensión `%1` ofrece %2 capacidades: una extensión ofrece una sola, y así su nombre dice qué ejecuta las pruebas de una regla"),
+    ("`%1` is an installed extension and `[runner.%2]` runs `%3`: leave `path` out, or give the runner another name",
+        "`%1` es una extensión instalada y `[runner.%2]` ejecuta `%3`: quita `path` o ponle otro nombre al `runner`"),
     ("state `%1` is declared twice", "el estado `%1` está declarado dos veces"),
     ("states are listed as `states = [\"a*\", \"b\", \"c!\"]` (* initial, ! final)", "los estados se escriben `states = [\"a*\", \"b\", \"c!\"]` (* inicial, ! final)"),
     ("a transition is `{ event = \"…\", from = [\"…\"], to = \"…\" }`", "una transición se escribe `{ event = \"…\", from = [\"…\"], to = \"…\" }`"),
@@ -331,8 +360,8 @@ const PROBLEMS: &[(&str, &str)] = &[
     ("`%1` is not `boundary/name` or `component/boundary/name`", "`%1` no tiene la forma `boundary/name` ni `component/boundary/name`"),
     ("`%1` names no operation, event or data of a boundary", "`%1` no es una operación, un evento ni un dato de ninguna frontera"),
     // Warnings.
-    ("tag `@%1` names no method, and `%2` is declared: a typo? a tag that is not a method is not Probata's",
-        "la etiqueta `@%1` no es ningún método, y `%2` está declarado: ¿es una errata? Probata no lee las etiquetas que no son métodos"),
+    ("tag `@%1` says nothing of how the rule is proved, and `@%2` does: a typo? any other tag is not Probata's",
+        "la etiqueta `@%1` no dice cómo se comprueba la regla, y `@%2` sí: ¿es una errata? Probata no lee ninguna otra etiqueta"),
     ("`%1:` is not a key of a description, and `%2:` is: a typo? any other line is prose",
         "`%1:` no es una clave de una descripción, y `%2:` sí: ¿es una errata? Cualquier otra línea es texto"),
     ("state `%1` of `%2` cannot be reached from an initial state", "al estado `%1` de `%2` no se llega desde ningún estado inicial"),
@@ -352,10 +381,16 @@ const PROBLEMS: &[(&str, &str)] = &[
     ("methods `%1` and `%2` run `%3` with the same settings: each pass runs the same tests twice; verify the rules with one of them",
         "los métodos `%1` y `%2` ejecutan `%3` con los mismos ajustes: cada pasada repite las mismas pruebas; comprueba las reglas con uno solo"),
     // Limits.
+    ("component `%1` has %2 rules (at most %3) and %4 files that say `implements:` it (at most %5), and a change to any part of it reopens all its tests; %6",
+        "el componente `%1` tiene %2 reglas (como mucho %3) y %4 ficheros que dicen `implements:` de él (como mucho %5), y un cambio en cualquier parte obliga a repetir todas sus pruebas: divídelo en componentes más pequeños"),
+    ("component `%1` has %2 rules (at most %3), and a change to any part of it reopens all its tests; %4",
+        "el componente `%1` tiene %2 reglas (como mucho %3), y un cambio en cualquier parte obliga a repetir todas sus pruebas: divídelo en componentes más pequeños"),
+    ("component `%1` has %2 files that say `implements:` it (at most %3), and a change to any part of it reopens all its tests; %4",
+        "el componente `%1` tiene %2 ficheros que dicen `implements:` de él (como mucho %3), y un cambio en cualquier parte obliga a repetir todas sus pruebas: divídelo en componentes más pequeños"),
     ("component `%1` has %2 files that say `implements:` it or one of its rules, and at most %3 are allowed: split it into components that each own part of the code",
         "el componente `%1` tiene %2 ficheros que dicen `implements:` de él o de una de sus reglas, y se admiten como mucho %3: divídelo en componentes que lleven cada uno una parte del código"),
-    ("`%1` is an input of %2 components (%3), and at most %4 are allowed: each component should own the files it reads; a file every component needs is a tool of a method, declared in `probata.toml`",
-        "de `%1` dependen %2 componentes (%3), y se admiten como mucho %4: cada componente debería tener los ficheros que lee; uno que todos necesitan es una herramienta de un método y se declara en `probata.toml`"),
+    ("`%1` is an input of %2 components (%3), and at most %4 are allowed: each component should own the files it reads; a file every component needs is a tool of a runner, declared in `probata.toml`",
+        "de `%1` dependen %2 componentes (%3), y se admiten como mucho %4: cada componente debería tener los ficheros que lee; uno que todos necesitan es una herramienta de un `runner` y se declara en `probata.toml`"),
     ("rule `%1` is judged but no file says `implements: %2`, nor does one for a parent rule: its judgment would rest on all the code of `%3`; mark the files that implement it",
         "la regla `%1` se comprueba con un juicio, pero ningún fichero dice `implements: %2` ni el de una regla superior: su juicio dependería de todo el código de `%3`; marca los ficheros que la implementan"),
 ];
@@ -369,7 +404,7 @@ mod tests {
         assert_eq!(SENTENCES_OF, crate::spec_editor::PROBATA_VERSION, "read the sentences of the new Probata again");
     }
 
-    // spec: task-specs-screen/spec-editor/every-sentence-of-probata [unit]
+    // spec: task-specs-screen/spec-editor/every-sentence-of-probata
     #[test]
     fn each_problem_finds_its_own_spanish_with_the_names_and_the_words_of_the_language() {
         let mut sayings = std::collections::BTreeSet::new();
@@ -385,7 +420,7 @@ mod tests {
         }
     }
 
-    // spec: task-specs-screen/spec-editor/every-sentence-of-probata [unit]
+    // spec: task-specs-screen/spec-editor/every-sentence-of-probata
     #[test]
     fn the_english_error_of_another_reader_is_left_out() {
         for (said, spanish) in [
@@ -405,17 +440,17 @@ mod tests {
         assert_eq!(problem("P113", said, Lang::En), said);
     }
 
-    // spec: task-specs-screen/spec-editor/sentence-without-spanish [unit]
+    // spec: task-specs-screen/spec-editor/sentence-without-spanish
     #[test]
     fn a_problem_without_spanish_says_its_code() {
         assert_eq!(problem("P999", "something new", Lang::Es), "Probata señala un error en esta línea (P999)");
     }
 
-    // spec: task-specs-screen/spec-editor/every-sentence-of-probata [unit]
+    // spec: task-specs-screen/spec-editor/every-sentence-of-probata
     #[test]
     fn a_completion_says_what_it_is() {
         for (said, spanish) in [
-            ("verification method", "método de verificación"), ("keyword", "palabra clave"), ("component", "componente"), ("rule", "regla"),
+            ("runs the tests", "ejecuta las pruebas"), ("judgment", "juicio"), ("reminder for a person", "recordatorio para una persona"), ("keyword", "palabra clave"), ("component", "componente"), ("rule", "regla"),
             ("term", "término"), ("machine", "máquina de estados"), ("transition", "transición"),
             ("decision: Hold the payment", "decisión: Hold the payment"), ("operations of boundary api", "operaciones de la frontera api"),
             ("events of boundary api", "eventos de la frontera api"), ("data of boundary api", "datos de la frontera api"),
@@ -426,24 +461,24 @@ mod tests {
         assert_eq!(completion("something new", Lang::Es), None);
     }
 
-    // spec: task-specs-screen/spec-editor/every-sentence-of-probata [unit]
+    // spec: task-specs-screen/spec-editor/every-sentence-of-probata
     #[test]
     fn an_explanation_keeps_the_text_of_the_specs() {
         for (said, spanish) in [
             ("**ADR** `billing/hold` (accepted)\n\nHold the payment", "**Decisión** `billing/hold` (aceptada)\n\nHold the payment"),
-            ("**rule** `billing/full`\n\nRefund in full\n\n**then** paid\n\n**verify** unit", "**Regla** `billing/full`\n\nRefund in full\n\n**then** paid\n\n**métodos** unit"),
+            ("**rule** `billing/full`\n\nRefund in full\n\n**then** paid\n\n**verify** unit", "**Regla** `billing/full`\n\nRefund in full\n\n**then** paid\n\n**se comprueba con** unit"),
             ("**state** `open` of machine `billing/Order`", "**Estado** `open` de la máquina de estados `billing/Order`"),
-            ("**method** `look`\n\nJudgment: capture judged by agent. Record it with `probata judge --method look --by agent`.",
-                "**Método** `look`\n\nJuicio de una captura, a cargo de un agente. Se registra con `probata judge --method look --by agent`."),
-            ("**method** `look`\n\nJudgment: video judged by person. Record it with `x`.", "**Método** `look`\n\nJuicio de un vídeo, a cargo de una persona. Se registra con `x`."),
-            ("**method** `look`\n\nJudgment: agent judged by agent. Record it with `x`.", "**Método** `look`\n\nJuicio, a cargo de un agente. Se registra con `x`."),
-            ("**method** `unit`\n\nRunner: `tools/unit`", "**Método** `unit`\n\nPrograma que lo ejecuta: `tools/unit`"),
-            ("**method** `manual`\n\nManual reminder. No recorded verdict.", "**Método** `manual`\n\nRecordatorio manual, sin resultado registrado."),
+            ("**judgment** `capture`\n\nJudgment: capture judged by agent. Record it with `probata judge --method capture --by agent`.",
+                "**Juicio** `capture`\n\nJuicio de una captura, a cargo de un agente. Se registra con `probata judge --method capture --by agent`."),
+            ("**judgment** `capture`\n\nJudgment: video judged by person. Record it with `x`.", "**Juicio** `capture`\n\nJuicio de un vídeo, a cargo de una persona. Se registra con `x`."),
+            ("**judgment** `capture`\n\nJudgment: agent judged by agent. Record it with `x`.", "**Juicio** `capture`\n\nJuicio, a cargo de un agente. Se registra con `x`."),
+            ("**runs the tests** `unit`\n\nRunner: `tools/unit`", "**Ejecuta las pruebas** `unit`\n\nPrograma que lo ejecuta: `tools/unit`"),
+            ("**reminder for a person** `manual`\n\nManual reminder. No recorded verdict.", "**Recordatorio para una persona** `manual`\n\nRecordatorio manual, sin resultado registrado."),
             ("**ADR** `billing/hold` (superseded)\n\nHold the payment", "**Decisión** `billing/hold` (sustituida)\n\nHold the payment"),
             ("**term** `billing/part`\n\nA part", "**Término** `billing/part`\n\nA part"),
             ("**machine** `billing/Order`\n\nopen*, paid!", "**Máquina de estados** `billing/Order`\n\nopen*, paid!"),
             ("**transition** `billing/Order/pay`\n\n`open -> paid`", "**Transición** `billing/Order/pay`\n\n`open -> paid`"),
-            ("**method** `unit`\n\nNo runner configured.", "**Método** `unit`\n\nSin programa que lo ejecute."),
+            ("**runs the tests** `unit`\n\nNot installed.", "**Ejecuta las pruebas** `unit`\n\nSin instalar."),
         ] {
             assert_eq!(explanation(said, Lang::Es).as_deref(), Some(spanish));
             assert_eq!(explanation(said, Lang::En).as_deref(), Some(said));

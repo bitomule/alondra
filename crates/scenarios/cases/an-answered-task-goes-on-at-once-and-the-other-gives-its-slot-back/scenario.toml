@@ -1,7 +1,7 @@
-# spec: kept-slot/kept-slot/user-wait-lends-the-slot [unit]
-# spec: kept-slot/kept-slot/answered-task-goes-on-at-once [unit]
-# spec: kept-slot/kept-slot/borrower-gives-the-slot-back [unit]
-# spec: task-slot/slot/over-the-limit-reads-apart [unit]
+# spec: kept-slot/kept-slot/user-wait-lends-the-slot
+# spec: kept-slot/kept-slot/answered-task-goes-on-at-once
+# spec: kept-slot/kept-slot/borrower-gives-the-slot-back
+# spec: task-slot/slot/over-the-limit-reads-apart
 name = "with a limit of 1, a task that asks the user lends its slot to another; the user's written answer takes it on at once, over the limit, and the other gives the slot back when its turn ends; a third task that waits in the queue reads its place, the slots taken and, apart, the task that came back from the user's answer"
 max_virtual = "1h"
 

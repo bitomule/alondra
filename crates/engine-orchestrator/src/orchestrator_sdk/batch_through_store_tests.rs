@@ -21,7 +21,7 @@ pub(crate) fn assert_recorded_past_the_host_state(reports: &[(i64, String)]) {
     assert_eq!(last.1, "process_exited", "the last report is the cursor of the host's last event: {reports:?}");
 }
 
-// spec: fake-hosts/contract/an-orchestrator-batch-is-recorded-by-the-real-store [unit]
+// spec: fake-hosts/contract/an-orchestrator-batch-is-recorded-by-the-real-store
 #[tokio::test]
 async fn a_batch_of_two_requests_on_the_fake_claude_host_is_recorded_at_the_cursor_of_each_event() {
     let f = fixture();

@@ -272,7 +272,7 @@ mod tests {
         Finished { arrival: Arrival::new(Route::IrohRelay, 10), total: std::time::Duration::ZERO, observed: &observed, response_bytes: 0 }.log();
     }
 
-    // spec: app-resend/reads/the-line-of-a-request-in-the-mac-s-log-says-which-kind-of-app-made-it [unit]
+    // spec: app-resend/reads/the-line-of-a-request-in-the-mac-s-log-says-which-kind-of-app-made-it
     #[tokio::test]
     async fn the_line_names_the_kind_of_app_and_no_device() {
         let cases = [("&client=ios", "ios"), ("&client=mac", "mac"), ("&client=tui", "tui"), ("&client=device-1", "unknown"), ("", "unknown")];
@@ -295,7 +295,7 @@ mod tests {
         }
     }
 
-    // spec: app-resend/delivery/the-mac-s-log-says-why-an-app-could-not-deliver-an-answer [unit]
+    // spec: app-resend/delivery/the-mac-s-log-says-why-an-app-could-not-deliver-an-answer
     #[test]
     fn a_failed_delivery_leaves_one_line_with_its_kind_and_code_and_nothing_else() {
         for (client, stage) in [("ios", "prepare"), ("mac", "send")] {
@@ -305,7 +305,7 @@ mod tests {
         }
     }
 
-    // spec: app-resend/delivery/the-mac-s-log-says-why-an-app-could-not-deliver-an-answer [unit]
+    // spec: app-resend/delivery/the-mac-s-log-says-why-an-app-could-not-deliver-an-answer
     #[test]
     fn a_report_with_the_person_s_words_or_ids_never_reaches_the_log() {
         let good = json!({"client": "ios", "stage": "send", "cause": "NSURLErrorDomain", "code": -1005});

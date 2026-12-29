@@ -1,4 +1,4 @@
-@spec:delivery-card.order
+@spec:delivery-card.order @bazel
 Feature: The summary of a delivery comes before its specs
   The person reviewing a delivery first reads what changes for them, in the words the
   agent wrote, and only then how it was validated. The card of a final delivery shows
@@ -6,7 +6,7 @@ Feature: The summary of a delivery comes before its specs
   content (its own text, never the description of its pull request), then the section "Specs",
   then the points of the approved plan, then the rest as before.
 
-  @id:summary-before-specs @unit
+  @id:summary-before-specs
   Scenario Outline: Sections of a final delivery
     Given a task with approved specs whose final delivery "i-3" has a summary and says "## Qué cambia para ti" <with>
     And whose validation shows 26 scenarios

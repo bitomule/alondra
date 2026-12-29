@@ -1349,7 +1349,7 @@ mod tests {
         assert_eq!(client.domain.state(), state);
     }
 
-    // spec: github-reads/delivery-reads/earlier-merge-answer-never-counts [unit]
+    // spec: github-reads/delivery-reads/earlier-merge-answer-never-counts
     #[tokio::test]
     async fn freshness_recent_clean_read_before_a_presentation_does_not_hide_a_conflict() {
         let (_home, client, pr) = foreground_fixture();
@@ -1502,7 +1502,7 @@ mod tests {
         assert_eq!(client.domain.state(), state);
     }
 
-    // spec: github-reads/delivery-reads/missing-image-looked-for-again [unit]
+    // spec: github-reads/delivery-reads/missing-image-looked-for-again
     #[tokio::test]
     async fn an_image_missing_from_another_branch_is_looked_for_again_when_the_pr_is_presented_again() {
         use alondra_engine_ports::pr_images::fake::{FakeGitHub, PNG};

@@ -245,7 +245,7 @@ macos_application(
 
 # No other test compiles the apps' own sources; these bring both apps into `bazel test`, so a
 # change that stops one from compiling fails a suite before it reaches main.
-# spec: ci/apps-build/a-change-that-leaves-an-app-without-compiling-does-not-pass [apps]
+# spec: ci/apps-build/a-change-that-leaves-an-app-without-compiling-does-not-pass
 build_test(
     name = "mac_app_build_test",
     size = "small",

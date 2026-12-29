@@ -41,7 +41,7 @@ fn accepted(home: &Path) -> DomainRuntime {
     runtime
 }
 
-// spec: merge-queue/lapsed-merge/the-log-says-why-a-go-ahead-was-taken-away [unit]
+// spec: merge-queue/lapsed-merge/the-log-says-why-a-go-ahead-was-taken-away
 #[test]
 fn a_commit_that_takes_a_merge_away_is_logged_once_with_the_pull_request() {
     alondra_core::clock::VirtualRuntime::new(1_000_000).unwrap().block_on(async {

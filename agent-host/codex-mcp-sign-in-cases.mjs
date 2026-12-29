@@ -6,7 +6,7 @@ import { fixture } from './codex-session-fixture.mjs';
 
 // Codex 0.163 listens for the browser's return on 127.0.0.1 inside its own process and answers the
 // sign-in with the provider's page alone: the page's redirect_uri and state are all that say where.
-// spec: mcp-sign-in/codex-listener/host-reports-listener [unit]
+// spec: mcp-sign-in/codex-listener/host-reports-listener
 test('the Codex host reports the port and state its sign-in page comes back to', async (t) => {
   const f = fixture(t);
   await f.session.ready;
@@ -18,7 +18,7 @@ test('the Codex host reports the port and state its sign-in page comes back to',
   assert.deepEqual(signInReturn(page('http://localhost:49301/callback/AbCdEfGhIjKl')), { callbackPort: 49301, state: 's1' });
 });
 
-// spec: mcp-sign-in/codex-listener/page-not-back-to-this-mac [unit]
+// spec: mcp-sign-in/codex-listener/page-not-back-to-this-mac
 test('a Codex sign-in page that comes back elsewhere reports no listener', async (t) => {
   const elsewhere = 'https://auth.example.com/authorize?state=s1&redirect_uri=' + encodeURIComponent('https://example.com/callback');
   const f = fixture(t, { account: { oauthPage: elsewhere } });

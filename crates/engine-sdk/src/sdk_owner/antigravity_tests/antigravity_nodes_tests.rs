@@ -1,7 +1,7 @@
 // implements: fake-hosts/real-hosts/no-case-of-the-removed-tests-is-lost
 use super::*;
 
-// spec: antigravity-nodes/nodes/turn-through-host-and-agy [unit]
+// spec: antigravity-nodes/nodes/turn-through-host-and-agy
 #[test]
 fn a_node_on_the_default_google_account_runs_its_turn_through_the_host() {
     let slice = Slice::new(&default_account(), Access::Google);
@@ -27,7 +27,7 @@ fn a_node_on_the_default_google_account_runs_its_turn_through_the_host() {
 
 /// An API key reaches the host only as the path of its account's key file: nothing the daemon
 /// sends holds it, and no file but that one under Alondra's home.
-// spec: antigravity-nodes/nodes/key-reaches-only-its-agy [unit]
+// spec: antigravity-nodes/nodes/key-reaches-only-its-agy
 #[test]
 fn an_api_key_accounts_key_reaches_the_host_only_through_its_key_file() {
     let slice = Slice::new(&studio(), Access::ApiKey);
@@ -46,7 +46,7 @@ fn an_api_key_accounts_key_reaches_the_host_only_through_its_key_file() {
     assert_eq!(Slice::files_holding(&slice.home, &slice.key_file(&studio()), KEY), Vec::<PathBuf>::new(), "the key is in no journal, lock, log or state of Alondra's");
 }
 
-// spec: antigravity-nodes/nodes/interrupt-cancels-the-prompt [unit]
+// spec: antigravity-nodes/nodes/interrupt-cancels-the-prompt
 #[test]
 fn interrupting_a_node_cancels_its_prompt_and_ends_its_turn() {
     let (slice, mut driver) = working(&default_account(), Access::Google);
@@ -58,7 +58,7 @@ fn interrupting_a_node_cancels_its_prompt_and_ends_its_turn() {
     driver.stop().unwrap();
 }
 
-// spec: antigravity-nodes/nodes/force-stop-ends-host-and-agy [unit]
+// spec: antigravity-nodes/nodes/force-stop-ends-host-and-agy
 #[test]
 fn stopping_a_node_ends_its_host() {
     let (slice, mut driver) = working(&default_account(), Access::Google);
@@ -70,7 +70,7 @@ fn stopping_a_node_ends_its_host() {
     assert_eq!(slice.hosts.live(), Vec::<PathBuf>::new(), "the node holds no host afterwards");
 }
 
-// spec: antigravity-nodes/nodes/restarted-daemon-adopts-the-host [unit]
+// spec: antigravity-nodes/nodes/restarted-daemon-adopts-the-host
 #[test]
 fn a_restarted_daemon_takes_over_the_running_host() {
     let (slice, driver) = working(&default_account(), Access::Google);
@@ -88,7 +88,7 @@ fn a_restarted_daemon_takes_over_the_running_host() {
     adopted.stop().unwrap();
 }
 
-// spec: antigravity-nodes/nodes/dead-agy-resumes-the-session [unit]
+// spec: antigravity-nodes/nodes/dead-agy-resumes-the-session
 #[test]
 fn a_node_whose_agy_died_mid_turn_goes_on_with_a_new_host() {
     let (slice, mut driver) = working(&default_account(), Access::Google);
@@ -112,7 +112,7 @@ fn a_node_whose_agy_died_mid_turn_goes_on_with_a_new_host() {
 /// The key goes while a node of the account works: the host that replaces the one that ended is
 /// handed the turn's input and refuses it as signed out, as the real host does for an account
 /// without its key file.
-// spec: antigravity-nodes/nodes/removed-key-starts-no-later-agy [unit]
+// spec: antigravity-nodes/nodes/removed-key-starts-no-later-agy
 #[test]
 fn after_a_key_is_removed_no_later_host_of_the_account_runs_a_turn() {
     let (slice, mut driver) = working(&studio(), Access::ApiKey);
@@ -137,8 +137,8 @@ fn after_a_key_is_removed_no_later_host_of_the_account_runs_a_turn() {
     assert!(!file.exists());
 }
 
-// spec: antigravity-nodes/nodes/blocked-tools-hold-the-task-and-the-account [unit]
-// spec: antigravity-nodes/nodes/trying-again-gives-the-account-back [unit]
+// spec: antigravity-nodes/nodes/blocked-tools-hold-the-task-and-the-account
+// spec: antigravity-nodes/nodes/trying-again-gives-the-account-back
 #[test]
 fn an_agy_without_alondras_tools_stops_its_task_until_another_agy_starts_them() {
     // assumption: agy accepts in `session/new` an MCP server its organization does not allow, never starts it and reports no error.
@@ -161,7 +161,7 @@ fn an_agy_without_alondras_tools_stops_its_task_until_another_agy_starts_them() 
     again.stop().unwrap();
 }
 
-// spec: antigravity-nodes/nodes/late-notice-lifts-the-hold [unit]
+// spec: antigravity-nodes/nodes/late-notice-lifts-the-hold
 #[test]
 fn tools_that_start_after_the_turn_ended_send_the_task_on_in_the_same_agy() {
     // assumption: agy accepts in `session/new` an MCP server its organization does not allow, never starts it and reports no error.
@@ -177,7 +177,7 @@ fn tools_that_start_after_the_turn_ended_send_the_task_on_in_the_same_agy() {
     driver.stop().unwrap();
 }
 
-// spec: antigravity-nodes/nodes/notice-survives-a-restart [unit]
+// spec: antigravity-nodes/nodes/notice-survives-a-restart
 #[test]
 fn a_new_daemon_that_adopts_an_agy_with_its_tools_never_stops_the_task_for_them() {
     // assumption: agy starts the MCP servers of its session as the session opens, before its first turn ends.

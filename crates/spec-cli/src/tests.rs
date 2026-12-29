@@ -368,7 +368,7 @@ fn planned(component: &str, suite: &str, arguments: &[&str], timeout_minutes: u3
     alondra_spec_engine::Run { component: component.to_owned(), suite: suite.to_owned(), arguments: arguments.iter().map(|word| (*word).to_owned()).collect(), timeout_minutes }
 }
 
-// spec: spec-cli/run-pending/shared-command-takes-the-longest-limit [unit]
+// spec: spec-cli/run-pending/shared-command-takes-the-longest-limit
 #[test]
 fn a_shared_command_runs_with_the_longest_time_limit_of_its_suites() {
     let runs = vec![
@@ -420,7 +420,7 @@ fn run_pending(root: &Path, paths: &[String]) -> (i32, Vec<String>) {
     (code, out.lines().map(str::to_owned).collect())
 }
 
-// spec: spec-cli/run-pending/rest-owner-runs-last [unit]
+// spec: spec-cli/run-pending/rest-owner-runs-last
 #[test]
 fn the_component_that_owns_the_rest_runs_after_the_entries_of_the_others_are_written() {
     let (root, mut paths) = checkout(&passing());
@@ -433,7 +433,7 @@ fn the_component_that_owns_the_rest_runs_after_the_entries_of_the_others_are_wri
     assert!(root.join("specs/ledger/all/suites/tests.toml").is_file());
 }
 
-// spec: spec-cli/run-pending/shared-command-of-the-rest-owner-runs-last [unit]
+// spec: spec-cli/run-pending/shared-command-of-the-rest-owner-runs-last
 #[test]
 fn a_command_the_owner_of_the_rest_shares_runs_last() {
     let (root, mut paths) = checkout(&passing());
@@ -466,7 +466,7 @@ fn add_contract_suite(root: &Path) {
     std::fs::write(root.join("specs/billing/boundary.toml"), boundary).unwrap();
 }
 
-// spec: spec-cli/run-component/validated-suite-is-skipped [unit]
+// spec: spec-cli/run-component/validated-suite-is-skipped
 #[test]
 fn a_suite_already_validated_does_not_run_again() {
     let (root, paths) = recorded_unit();
@@ -480,7 +480,7 @@ fn a_suite_already_validated_does_not_run_again() {
     assert!(!lines.iter().any(|line| line.starts_with("billing/unit: ") && line.ends_with("--list")), "{lines:?}");
 }
 
-// spec: spec-cli/run-component/all-validated-runs-nothing [unit]
+// spec: spec-cli/run-component/all-validated-runs-nothing
 #[test]
 fn a_component_with_every_suite_validated_runs_nothing() {
     let (root, paths) = recorded_unit();
@@ -491,7 +491,7 @@ fn a_component_with_every_suite_validated_runs_nothing() {
     assert_eq!(lines, ["billing/unit: already validated"]);
 }
 
-// spec: spec-cli/run-component/one-validated-suite-is-skipped [unit]
+// spec: spec-cli/run-component/one-validated-suite-is-skipped
 #[test]
 fn naming_one_suite_already_validated_runs_nothing() {
     let (root, paths) = recorded_unit();
@@ -502,7 +502,7 @@ fn naming_one_suite_already_validated_runs_nothing() {
     assert_eq!(lines, ["billing/unit: already validated"]);
 }
 
-// spec: spec-cli/run-component/force-runs-again [unit]
+// spec: spec-cli/run-component/force-runs-again
 #[test]
 fn force_runs_a_validated_suite_again_and_records_it() {
     let (root, paths) = recorded_unit();
@@ -515,7 +515,7 @@ fn force_runs_a_validated_suite_again_and_records_it() {
     assert!(!lines.contains(&"billing/unit: already validated".to_owned()), "{lines:?}");
 }
 
-// spec: spec-cli/migrate/dry-run [unit]
+// spec: spec-cli/migrate/dry-run
 #[test]
 fn a_dry_run_reads_its_extensions_while_another_dry_run_ends() {
     let checkout = super::Checkout { root: Directory::new().to_path_buf(), paths: vec![], remembered: Default::default() };

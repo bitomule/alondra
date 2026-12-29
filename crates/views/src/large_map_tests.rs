@@ -179,7 +179,7 @@ fn word(node: &MapNode) -> Option<&str> {
     node.mark.as_ref().map(|mark| mark.word.as_str())
 }
 
-// spec: task-specs-screen/large-maps/opens-on-every-client [unit]
+// spec: task-specs-screen/large-maps/opens-on-every-client
 #[test]
 fn the_specs_of_a_very_large_change_open_on_every_client() {
     let state = of_the_plan();
@@ -202,7 +202,7 @@ fn the_specs_of_a_very_large_change_open_on_every_client() {
     }
 }
 
-// spec: task-specs-screen/large-maps/what-is-shortened [unit]
+// spec: task-specs-screen/large-maps/what-is-shortened
 #[test]
 fn what_stays_the_same_keeps_its_title_and_where_it_was() {
     let map = drawn(&of_the_plan(), Lang::En);
@@ -227,7 +227,7 @@ fn what_stays_the_same_keeps_its_title_and_where_it_was() {
     assert!(text.contains("-@spec:task-flow.subject-7\n+@spec:part-07.subject-7\n Feature: Subject 7"), "{text}");
 }
 
-// spec: task-specs-screen/large-maps/a-large-map-draws-the-components-once-in-its-summary [unit]
+// spec: task-specs-screen/large-maps/a-large-map-draws-the-components-once-in-its-summary
 #[test]
 fn a_large_map_draws_the_components_once_in_its_summary() {
     let mut plan = large(rules(), files());
@@ -252,7 +252,7 @@ fn a_large_map_draws_the_components_once_in_its_summary() {
     }
 }
 
-// spec: task-specs-screen/large-maps/decisions-that-stay-the-same [unit]
+// spec: task-specs-screen/large-maps/decisions-that-stay-the-same
 #[test]
 fn a_decision_that_stays_the_same_keeps_its_title_and_where_it_was() {
     let map = drawn(&of_the_plan(), Lang::En);
@@ -273,7 +273,7 @@ fn a_decision_that_stays_the_same_keeps_its_title_and_where_it_was() {
     }
 }
 
-// spec: task-specs-screen/large-maps/one-action-for-what-stays-the-same [unit]
+// spec: task-specs-screen/large-maps/one-action-for-what-stays-the-same
 #[test]
 fn what_stays_the_same_does_not_repeat_the_action_that_asks_for_a_change() {
     let own = [("quiet/a-new-subject", "new"), ("quiet/a-changed-subject", "changed")];
@@ -298,7 +298,7 @@ fn what_stays_the_same_does_not_repeat_the_action_that_asks_for_a_change() {
     }
 }
 
-// spec: task-specs-screen/large-maps/spanish-words [unit]
+// spec: task-specs-screen/large-maps/spanish-words
 #[test]
 fn the_notice_of_a_shortened_map_follows_the_users_language() {
     let map = drawn(&of_the_plan(), Lang::Es);
@@ -306,7 +306,7 @@ fn the_notice_of_a_shortened_map_follows_the_users_language() {
     assert!(spec.blocks.iter().any(|block| matches!(block, MapBlock::Notice { text, .. } if text == "Los pasos de los escenarios que no cambian o solo se mueven son los mismos y no se muestran")), "{spec:?}");
 }
 
-// spec: task-specs-screen/large-maps/changes-stay-whole [unit]
+// spec: task-specs-screen/large-maps/changes-stay-whole
 #[test]
 fn what_changes_is_never_shortened() {
     let map = drawn(&of_the_plan(), Lang::En);
@@ -322,7 +322,7 @@ fn what_changes_is_never_shortened() {
     assert!(map.summary.starts_with(&counts), "{}", map.summary);
 }
 
-// spec: task-specs-screen/large-maps/small-maps-stay-whole [unit]
+// spec: task-specs-screen/large-maps/small-maps-stay-whole
 #[test]
 fn only_a_map_over_the_limit_is_shortened() {
     let exact = at_the_limit();
@@ -335,7 +335,7 @@ fn only_a_map_over_the_limit_is_shortened() {
     }
 }
 
-// spec: task-specs-screen/large-maps/too-large-is-refused [unit]
+// spec: task-specs-screen/large-maps/too-large-is-refused
 #[test]
 fn the_limit_counts_the_client_whose_map_takes_the_most() {
     let change = alondra_domain_model::RequestedChange { id: "r-1".into(), element: format!("scenario:{ADDED}"), title: "A new one".into(), text: "Read it later".into(), user_id: "u".into(), at: 1, orphaned: false };
@@ -362,7 +362,7 @@ fn the_limit_counts_the_client_whose_map_takes_the_most() {
     }
 }
 
-// spec: task-specs-screen/large-maps/delivery [unit]
+// spec: task-specs-screen/large-maps/delivery
 #[test]
 fn the_delivery_of_a_very_large_change_opens_too() {
     let failed = moved_ref(3);
@@ -388,7 +388,7 @@ fn the_delivery_of_a_very_large_change_opens_too() {
     }
 }
 
-// spec: task-specs-screen/large-maps/edit-actions-once [unit]
+// spec: task-specs-screen/large-maps/edit-actions-once
 #[test]
 fn what_stays_the_same_does_not_repeat_the_actions_that_edit() {
     let own = [("quiet/a-new-subject", "new"), ("quiet/a-changed-subject", "changed")].map(|(reference, change)| rule(reference, None, "A subject", change));
@@ -426,7 +426,7 @@ fn what_stays_the_same_does_not_repeat_the_actions_that_edit() {
     }
 }
 
-// spec: task-specs-screen/large-maps/room-of-the-actions-to-edit [unit]
+// spec: task-specs-screen/large-maps/room-of-the-actions-to-edit
 #[test]
 fn editing_takes_little_room_in_a_shortened_map() {
     let state = of_the_plan();
@@ -434,7 +434,7 @@ fn editing_takes_little_room_in_a_shortened_map() {
     assert!(editing > reading && editing - reading <= 60 * 1024, "{editing} bytes with the editor and {reading} without");
 }
 
-// spec: task-specs-screen/large-maps/same-map-with-and-without-the-editor [unit]
+// spec: task-specs-screen/large-maps/same-map-with-and-without-the-editor
 #[test]
 fn the_size_counts_the_actions_to_edit_in_every_client() {
     let exact = at_the_limit();

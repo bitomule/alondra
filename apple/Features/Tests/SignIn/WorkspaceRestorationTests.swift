@@ -34,7 +34,7 @@ import Testing
         #expect(!store.state.reauthenticationRequired)
     }
 
-    // spec: app-resend/delivery/retries-on-events [unit]
+    // spec: app-resend/delivery/retries-on-events
     @Test func aFailedRestoreIsRetriedByTheNextEventAndNeverByItself() async {
         let clock = TestClock()
         let attempts = LockIsolated(0)

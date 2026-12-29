@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: kept-components/kept-components/kept-when-proposed [unit]
+// spec: kept-components/kept-components/kept-when-proposed
 #[test]
 fn proposing_specs_keeps_each_component_they_touch() {
     let mut s = unstaged();
@@ -17,7 +17,7 @@ fn proposing_specs_keeps_each_component_they_touch() {
     assert!(!kept.contains_key("payments"));
 }
 
-// spec: kept-components/kept-components/kept-boundary-is-the-proposed-one [unit]
+// spec: kept-components/kept-components/kept-boundary-is-the-proposed-one
 #[test]
 fn a_proposal_that_changes_a_boundary_keeps_the_boundary_it_proposes() {
     let boundary = "id = \"billing\"\nowns = [\"src/billing/**\"]\nregenerates = [\"src/billing/gen/**\"]\ndepends_on = [\"payments\"]\n";
@@ -26,7 +26,7 @@ fn a_proposal_that_changes_a_boundary_keeps_the_boundary_it_proposes() {
     assert!(check.kept["billing"].boundary.contains("src/billing/gen/**"));
 }
 
-// spec: kept-components/kept-components/edit-keeps-the-new-component [unit]
+// spec: kept-components/kept-components/edit-keeps-the-new-component
 #[test]
 fn an_edit_that_touches_another_component_keeps_it_too() {
     let mut s = unstaged();
@@ -49,7 +49,7 @@ fn an_edit_that_touches_another_component_keeps_it_too() {
     assert!(draft.check.kept["payments"].specs.iter().any(|spec| spec.id == "payments.balances"), "the edit keeps the component it touches, read from the worktree");
 }
 
-// spec: kept-components/kept-components/edit-keeps-the-new-component [unit]
+// spec: kept-components/kept-components/edit-keeps-the-new-component
 #[test]
 fn what_the_user_edits_on_the_card_is_the_check_the_approval_keeps() {
     let mut s = unstaged();
@@ -70,7 +70,7 @@ fn what_the_user_edits_on_the_card_is_the_check_the_approval_keeps() {
     assert!(approved.kept.contains_key("billing") && approved.kept["payments"].specs.iter().any(|spec| spec.id == "payments.balances"));
 }
 
-// spec: kept-components/kept-components/approval-keeps-them [unit]
+// spec: kept-components/kept-components/approval-keeps-them
 #[test]
 fn approving_keeps_the_components_with_the_approved_specs() {
     let mut s = unstaged();
@@ -85,7 +85,7 @@ fn approving_keeps_the_components_with_the_approved_specs() {
     assert_eq!(approved.kept["billing"].specs.len(), 2);
 }
 
-// spec: kept-components/kept-components/older-task-reads [unit]
+// spec: kept-components/kept-components/older-task-reads
 #[test]
 fn a_task_stored_before_components_were_kept_reads_as_it_was() {
     let mut approved = approved().tasks[&TaskId::from("t")].specs.approved.clone().expect("approved");
@@ -97,7 +97,7 @@ fn a_task_stored_before_components_were_kept_reads_as_it_was() {
     assert!(read.kept.is_empty());
 }
 
-// spec: kept-components/kept-components/at-most-fifty [unit]
+// spec: kept-components/kept-components/at-most-fifty
 #[test]
 fn a_component_keeps_at_most_fifty_of_its_other_specs() {
     let mut project = billing_project();
@@ -115,7 +115,7 @@ fn a_component_keeps_at_most_fifty_of_its_other_specs() {
     assert_eq!(ids, first, "the first 50 in the order of their identifiers");
 }
 
-// spec: kept-components/probata-map/older-tasks-read [unit]
+// spec: kept-components/probata-map/older-tasks-read
 #[test]
 fn a_task_stored_before_the_probata_map_reads_with_its_files_and_is_approved_and_accepted() {
     let read = |state: &DomainState| {

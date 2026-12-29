@@ -92,7 +92,7 @@ mod tests {
         events
     }
 
-    // spec: fake-hosts/contract/a-fake-that-drifts-from-its-real-host-fails-the-contract [unit]
+    // spec: fake-hosts/contract/a-fake-that-drifts-from-its-real-host-fails-the-contract
     #[test]
     fn a_host_that_sends_one_more_host_state_fails_naming_the_first_position_that_differs() {
         let (real, fake) = (sequence(true), sequence(false));

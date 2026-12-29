@@ -41,9 +41,9 @@ async function codex(t, toolCalls, config) {
 const worker = { worker: { model: 'fixture-model', plugins: [], settings: { codex: { mcp_servers: { alondra: { command: '/safe/alondra', args: ['mcp-node'] } } } } } };
 const patch = { command: '*** Begin Patch\n*** Update File: src/refunds.rs\n@@\n-a\n+b\n*** End Patch\n' };
 
-// spec: edit-notice/providers/with-the-outcome [unit]
-// spec: edit-notice/once/each-subagent [unit]
-// spec: edit-notice/once/after-compaction [unit]
+// spec: edit-notice/providers/with-the-outcome
+// spec: edit-notice/once/each-subagent
+// spec: edit-notice/once/after-compaction
 test('Codex reads the notice with the outcome of its patch and of its commands', async (t) => {
   const { fake, home, answered } = await codex(t, [
     { tool_name: 'apply_patch', tool_input: patch },
@@ -57,7 +57,7 @@ test('Codex reads the notice with the outcome of its patch and of its commands',
   assert.equal(fake.asked.filter((said) => said.event === 'started' && said.cwd === home).length, 1);
 });
 
-// spec: edit-notice/providers/orchestrator [unit]
+// spec: edit-notice/providers/orchestrator
 test("Codex's orchestrator has no hook of the notice", async (t) => {
   const orchestrator = { model: 'fixture-model', tools: [], disallowed_tools: [], mcp_servers: { 'alondra-orchestrator': { command: '/usr/bin/true', args: [] } }, plugins: [], settings: {} };
   const { fake, answered } = await codex(t, [{ tool_name: 'Bash', tool_input: { command: 'make' } }, { compact: true }], { orchestrator });

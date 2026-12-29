@@ -1,6 +1,6 @@
 use super::*;
 
-// spec: specs-without-stages/specs-without-stages/delivery-says-same-agent [unit]
+// spec: specs-without-stages/specs-without-stages/delivery-says-same-agent
 #[test]
 fn the_delivery_of_a_task_without_stages_says_the_agent_that_did_the_work_validated_it() {
     let state = delivered(false);
@@ -11,7 +11,7 @@ fn the_delivery_of_a_task_without_stages_says_the_agent_that_did_the_work_valida
     }
 }
 
-// spec: specs-without-stages/specs-without-stages/delivery-says-separate-agent [unit]
+// spec: specs-without-stages/specs-without-stages/delivery-says-separate-agent
 #[test]
 fn the_delivery_of_a_task_in_stages_says_a_separate_agent_validated_it() {
     let state = delivered(true);
@@ -22,7 +22,7 @@ fn the_delivery_of_a_task_in_stages_says_a_separate_agent_validated_it() {
     }
 }
 
-// spec: specs-without-stages/specs-without-stages/proposes-without-stages [unit]
+// spec: specs-without-stages/specs-without-stages/proposes-without-stages
 #[test]
 fn the_plan_of_a_task_without_stages_shows_the_specs_its_agent_proposed() {
     let mut state = fixture();

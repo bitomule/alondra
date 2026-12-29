@@ -5,7 +5,7 @@ Feature: The node's skill says how to show captures
   reviewer sees them on the provider and in the delivery card, and how to check that they
   show before delivering.
 
-  @id:how-to-show-captures @review
+  @id:how-to-show-captures @agent
   Scenario: The skill explains captures from start to end
     Criteria: it says captures never go in the repository, only the evidence of a spec does, and are kept in a folder git ignores
     Criteria: it says to upload them as attachments of the pull request, with GitHub's "gh pr create" or "gh pr edit" and "--attach", or the provider's own upload
