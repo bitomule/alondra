@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "9bbadbd5a3ebb4c18de8613e11149e12",
+      "fingerprint": "4309e9eac48b868a1dab0b1c349d101a",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -10,6 +10,11 @@
           "role": "implementation",
           "id": "crates/alondrad/src/measure_memory.rs",
           "digest": "f21db5ab138e532d020eee5c1be07d3c"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/alondrad/src/memory_line.rs",
+          "digest": "f77bba3170fcebc820914382ee10b633"
         },
         {
           "role": "implementation",
@@ -49,7 +54,7 @@
         {
           "role": "implementation",
           "id": "crates/memory-budget/src/lib.rs",
-          "digest": "77441a3621b2c9fa9b4586a48a606168"
+          "digest": "0dd62a1bc5b63ea690cc7966a158d020"
         },
         {
           "role": "implementation",
@@ -65,6 +70,11 @@
           "role": "implementation",
           "id": "crates/store-sqlite/src/stored_details.rs",
           "digest": "6aeeea1fb8329d2c4c5378eb340f5249"
+        },
+        {
+          "role": "implementation",
+          "id": "crates/system/src/own_memory.rs",
+          "digest": "76b48abee54c8f5fb5b7e0d55f912ee1"
         },
         {
           "role": "meaning",
@@ -87,6 +97,11 @@
           "digest": "fa7be4fc904f415bdd270fa256084b15"
         }
       ]
+    },
+    {
+      "fingerprint": "9bbadbd5a3ebb4c18de8613e11149e12",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "a93fae222797effb2a13c37163edc68c",

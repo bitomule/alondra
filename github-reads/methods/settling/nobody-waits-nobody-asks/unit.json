@@ -2,7 +2,7 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "abc586acb8f7a2fa000ec128d715be21",
+      "fingerprint": "3fa3391aba798a9b74185d34056b1fcc",
       "verdict": "met",
       "evidence": [],
       "inputs": [
@@ -44,7 +44,7 @@
         {
           "role": "implementation",
           "id": "crates/alondrad/src/assemble.rs",
-          "digest": "66300deb67790c7f92c7783f0ab7d144"
+          "digest": "7d1ae264c0dd417db9ce1e63ed53550e"
         },
         {
           "role": "implementation",
@@ -267,6 +267,11 @@
           "digest": "a5c51fbcdc65665bff8a1252775d455e"
         }
       ]
+    },
+    {
+      "fingerprint": "abc586acb8f7a2fa000ec128d715be21",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "4904fd6c3173a00f44683688e16be188",

@@ -2,14 +2,14 @@
   "format": 1,
   "entries": [
     {
-      "fingerprint": "ef9f47df44f535d282c536b0dc42aacf",
+      "fingerprint": "53180eef51cc217846f657193c850b36",
       "verdict": "met",
       "evidence": [],
       "inputs": [
         {
           "role": "implementation",
           "id": "crates/alondrad/src/lib.rs",
-          "digest": "a0dd5f5dc99129ada5235d240e528319"
+          "digest": "52dafe5b755f0c45b37622704e2b2cd0"
         },
         {
           "role": "implementation",
@@ -237,6 +237,11 @@
           "digest": "f386e045c940e50b4fb93a471921e219"
         }
       ]
+    },
+    {
+      "fingerprint": "ef9f47df44f535d282c536b0dc42aacf",
+      "verdict": "met",
+      "evidence": []
     },
     {
       "fingerprint": "3ae66f4f7683bfe3c3d63ae0a3a31763",
@@ -545,11 +550,6 @@
     },
     {
       "fingerprint": "ac040bbbca5596c17d717877747cf5a7",
-      "verdict": "met",
-      "evidence": []
-    },
-    {
-      "fingerprint": "3859bd957fe3727fcfe4b44141655fc2",
       "verdict": "met",
       "evidence": []
     }
