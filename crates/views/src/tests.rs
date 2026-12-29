@@ -55,6 +55,8 @@ mod large_map_tests;
 mod probata_diagrams_tests;
 #[path = "spec_requests_tests.rs"]
 mod spec_requests_tests;
+#[path = "spec_edit_tests.rs"]
+mod spec_edit_tests;
 #[path = "usage_hold_tests.rs"]
 mod usage_hold_tests;
 #[path = "github_limit_tests.rs"]

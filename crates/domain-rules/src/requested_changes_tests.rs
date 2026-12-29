@@ -261,10 +261,10 @@ fn a_task_that_ends_drops_its_waiting_changes() {
 const FIRST: &str = "github.com/example/repo#7";
 const SECOND: &str = "github.com/example/repo#8";
 
-fn accepting(targets: &[DeliveryTarget]) -> Command {
+pub(super) fn accepting(targets: &[DeliveryTarget]) -> Command {
     Command::AcceptDelivery { presentation_id: "d1".into(), targets: targets.to_vec() }
 }
-fn merging(number: u64) -> Command {
+pub(super) fn merging(number: u64) -> Command {
     Command::AuthorizeMerge {
         authorization_id: format!("auth-{number}").into(), presentation_id: "d1".into(), pr_id: hosted_pr_id("github.com", "example/repo", number),
         expected_head: prs::FIRST_HEAD.into(), method: MergeMethod::Squash, despite_pending_message: false,
@@ -279,7 +279,7 @@ fn ask_some(s: &mut DomainState, n: usize) {
     }
 }
 /// A final delivery that waits for the user with `changes` requested: its PRs, or a text with a plan.
-fn waiting_delivery(numbers: &[u64], plan: bool, changes: usize) -> (DomainState, Vec<DeliveryTarget>) {
+pub(super) fn waiting_delivery(numbers: &[u64], plan: bool, changes: usize) -> (DomainState, Vec<DeliveryTarget>) {
     let mut s = prs::at_work();
     for number in numbers {
         prs::register(&mut s, "example/repo", *number, prs::FIRST_HEAD);

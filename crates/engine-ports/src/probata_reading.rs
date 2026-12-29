@@ -148,6 +148,7 @@ impl ProbataCheck {
 pub struct ProbataProblem {
     pub path: String,
     pub line: usize,
+    pub code: String,
     pub message: String,
 }
 

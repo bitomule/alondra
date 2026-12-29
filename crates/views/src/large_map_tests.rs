@@ -34,7 +34,7 @@ fn rule(reference: &str, parent: Option<&str>, title: &str, change: &str) -> Val
     let (_, id) = reference.rsplit_once('/').unwrap();
     let component = reference.split('/').next().unwrap();
     let file = parent.unwrap_or(reference).rsplit('/').next().unwrap();
-    json!({ "view": "rule", "ref": reference, "id": id, "component": component, "title": title, "parent": parent, "rests_on": [], "background": [], "given": [], "examples": null, "properties": {}, "change": change, "source": { "file": format!("specs/{component}/{file}.feature") } })
+    json!({ "view": "rule", "ref": reference, "id": id, "component": component, "title": title, "parent": parent, "rests_on": [], "background": [], "given": [], "examples": null, "properties": {}, "change": change, "source": { "file": format!("specs/{component}/{file}.feature"), "line": 3 } })
 }
 
 fn scenario(reference: &str, title: &str, change: &str, then: &str) -> Value {
@@ -49,6 +49,7 @@ fn moved(n: usize) -> Value {
     let mut found = scenario(&reference, &title(n), "moved", "the task says what it waits for");
     found["was"] = json!({ "ref": format!("task-flow/{}/case-{n:04}-is-kept-as-it", if n == ALONE { "another-subject".into() } else { format!("subject-{:02}", n % SPECS) }) });
     found["rests_on"] = json!(["quiet/a-decision"]);
+    found["source"]["line"] = json!(1000 + n);
     found["examples"] = json!({ "columns": ["state"], "rows": [["waiting"], ["merged"]] });
     found
 }
@@ -79,7 +80,8 @@ fn reason() -> String {
 /// A decision of 5.5 KB, as long as the ones of this repository are.
 fn decision(reference: &str, title: &str, change: &str) -> Value {
     let (component, id) = reference.split_once('/').unwrap();
-    json!({ "view": "decision", "ref": reference, "component": component, "id": id, "status": "accepted", "title": title, "body": reason(), "rested_on_by": [CHANGED], "change": change })
+    json!({ "view": "decision", "ref": reference, "component": component, "id": id, "status": "accepted", "title": title, "body": reason(), "rested_on_by": [CHANGED], "change": change,
+        "source": { "file": format!("specs/{component}/adr/{id}.md"), "line": 1 } })
 }
 
 fn decisions() -> Vec<Value> {
@@ -131,8 +133,34 @@ fn of_the_plan() -> DomainState {
     waiting(large(rules(), files()))
 }
 
+const EDITOR: &str = "probata_map,spec_editor";
+
 fn drawn(state: &DomainState, lang: Lang) -> SpecMap {
     the_map(&view(state, lang, "card:i-1", "probata_map"))
+}
+
+fn drawn_to_edit(state: &DomainState, lang: Lang) -> SpecMap {
+    the_map(&view(state, lang, "card:i-1", EDITOR))
+}
+
+fn edits(actions: &[Action]) -> Vec<(&str, Option<&str>)> {
+    actions.iter().filter(|action| matches!(action.key.as_deref(), Some("e" | "a" | "R" | "x"))).map(|action| (action.label.as_str(), action.key.as_deref())).collect()
+}
+
+/// A plan whose new scenario makes its map, whole and with its actions to edit, `padding` bytes
+/// longer than with none.
+fn padded(padding: usize) -> DomainState {
+    let added = scenario(ADDED, "A new one", "new", &"a".repeat(padding));
+    let mut same = moved(0);
+    same["change"] = json!("unchanged");
+    let rules = vec![rule("part-00/subject-00", None, "A subject", "unchanged"), same, rule("quiet/pull-requests", None, "Quiet", "unchanged"), added];
+    waiting(large(rules, vec![]))
+}
+
+/// The padding that makes the whole map take exactly the limit.
+fn at_the_limit() -> usize {
+    let base = 1000;
+    base + MAP_BYTES - size(&drawn_to_edit(&padded(base), Lang::En))
 }
 
 fn facts(node: &MapNode) -> Vec<(&str, &str)> {
@@ -297,17 +325,9 @@ fn what_changes_is_never_shortened() {
 // spec: task-specs-screen/large-maps/small-maps-stay-whole
 #[test]
 fn only_a_map_over_the_limit_is_shortened() {
-    let padded = |padding: usize| {
-        let added = scenario(ADDED, "A new one", "new", &"a".repeat(padding));
-        let mut same = moved(0);
-        same["change"] = json!("unchanged");
-        let rules = vec![rule("part-00/subject-00", None, "A subject", "unchanged"), same, rule("quiet/pull-requests", None, "Quiet", "unchanged"), added];
-        drawn(&waiting(large(rules, vec![])), Lang::En)
-    };
-    let base = 1000;
-    let exact = base + MAP_BYTES - size(&padded(base));
+    let exact = at_the_limit();
     for (padding, bytes, shown) in [(exact, MAP_BYTES, true), (exact + 1, MAP_BYTES + 1, false)] {
-        let map = padded(padding);
+        let map = drawn_to_edit(&padded(padding), Lang::En);
         assert_eq!(has_steps(node(&map, &format!("scenario:{}", moved_ref(0)))), shown, "a map of {bytes} bytes");
         if shown {
             assert_eq!(size(&map), bytes);
@@ -336,7 +356,7 @@ fn the_limit_counts_the_client_whose_map_takes_the_most() {
         let stage = if lang == Lang::En { "Plan waiting for approval" } else { "Plan por aprobar" };
         for client in [Client::Ios, Client::Mac, Client::Tui] {
             let requests = Some(spec_requests::Requests { task, client });
-            let shown = probata_map::build(probata_map::Origin { map: &map, stage: stage.into(), warning: None, summary: None, summary_actions: vec![], requests }, lang);
+            let shown = probata_map::build(probata_map::Origin { map: &map, stage: stage.into(), warning: None, summary: None, summary_actions: vec![], requests, edit: None }, lang);
             assert!(counted >= size(&shown), "{client:?} {lang:?}: {counted} counted, {} shown", size(&shown));
         }
     }
@@ -365,5 +385,62 @@ fn the_delivery_of_a_very_large_change_opens_too() {
         assert!(found.state.is_some(), "{found:?}");
         let text = serde_json::to_string(&found.blocks).unwrap();
         assert_eq!((text.contains("_tests.rs"), text.contains("module_4"), text.contains("the test failed")), (reference == failed, reference == failed, reference == failed), "{reference}: {text}");
+    }
+}
+
+// spec: task-specs-screen/large-maps/edit-actions-once
+#[test]
+fn what_stays_the_same_does_not_repeat_the_actions_that_edit() {
+    let own = [("quiet/a-new-subject", "new"), ("quiet/a-changed-subject", "changed")].map(|(reference, change)| rule(reference, None, "A subject", change));
+    let with = |rules: Vec<Value>| {
+        let mut map = large(rules.into_iter().chain(own.clone()).collect(), files());
+        map.rest = vec![specs::RestComponent { id: "untouched".into(), specs: vec![specs::KeptSpec { id: "untouched/entries".into(), path: "specs/untouched/entries.feature".into(), title: "Entries".into(), scenarios: 1 }] }];
+        drawn_to_edit(&waiting(map), Lang::Es)
+    };
+    let map = with(rules());
+    assert_eq!(edits(&map.actions), [("Editar", Some("e")), ("Añadir", Some("a")), ("Renombrar", Some("R")), ("Sustituir", Some("R")), ("Quitar", Some("x"))]);
+    let few = [rule(moved_ref(0).rsplit_once('/').unwrap().0, None, "A subject", "moved"), moved(0)];
+    let whole = with(rules().into_iter().skip(SPECS + MOVED).chain(few).collect());
+    assert!(has_steps(node(&whole, &format!("scenario:{}", moved_ref(0)))), "a map shown whole");
+    for found in &map.nodes {
+        let stays = match found.kind {
+            MapKind::File => true,
+            MapKind::Spec | MapKind::Scenario | MapKind::Decision => found.id == "spec:quiet/pull-requests" || word(found).is_some_and(|word| word.starts_with("movid") || word == "sin cambios"),
+            _ => found.id == "component:untouched",
+        };
+        assert_eq!(found.shortened.is_some(), stays, "{}", found.id);
+        if stays {
+            assert!(edits(&found.actions).is_empty(), "{}", found.id);
+        } else if let Some(same) = whole.nodes.iter().find(|same| same.id == found.id) {
+            assert_eq!(edits(&found.actions), edits(&same.actions), "{}", found.id);
+        }
+    }
+    for (id, path, line) in [
+        (format!("scenario:{}", moved_ref(7)), "specs/part-07/subject-07.feature", 1007),
+        ("spec:part-07/subject-07".into(), "specs/part-07/subject-07.feature", 3),
+        ("decision:part-07/decision-07".into(), "specs/part-07/adr/decision-07.md", 1),
+        ("file:specs/part-07/subject-007.feature".into(), "specs/part-07/subject-007.feature", 1),
+        ("component:untouched".into(), "specs/untouched/entries.feature", 1),
+    ] {
+        assert_eq!(map.place(node(&map, &id)), Some((path.to_owned(), line).into()), "{id}");
+    }
+}
+
+// spec: task-specs-screen/large-maps/room-of-the-actions-to-edit
+#[test]
+fn editing_takes_little_room_in_a_shortened_map() {
+    let state = of_the_plan();
+    let (editing, reading) = (size(&drawn_to_edit(&state, Lang::En)), size(&drawn(&state, Lang::En)));
+    assert!(editing > reading && editing - reading <= 60 * 1024, "{editing} bytes with the editor and {reading} without");
+}
+
+// spec: task-specs-screen/large-maps/same-map-with-and-without-the-editor
+#[test]
+fn the_size_counts_the_actions_to_edit_in_every_client() {
+    let exact = at_the_limit();
+    assert!(size(&drawn(&padded(exact), Lang::En)) < MAP_BYTES);
+    for capabilities in [EDITOR, "probata_map"] {
+        let map = the_map(&view(&padded(exact + 1), Lang::En, "card:i-1", capabilities));
+        assert!(!has_steps(node(&map, &format!("scenario:{}", moved_ref(0)))), "{capabilities}");
     }
 }

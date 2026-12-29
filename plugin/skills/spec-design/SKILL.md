@@ -235,7 +235,7 @@ test mark is not proven, and a changed file that no mark covers holds back the d
    so the implementer and the validator tie each point to its evidence.
 3. The plan's card opens with your summary, so the plan starts after it and never repeats it. A
    button opens the specs: the user asks for changes on
-   a rule there (or edits them, in a project of Alondra's own engine) and approves the exact set.
+   a rule there or edits them, and approves the exact set.
    Comments come back to you as the request for changes: propose the specs again, then present the
    plan again.
 

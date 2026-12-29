@@ -1,5 +1,5 @@
 @spec:task-specs-screen.large-maps
-@decision:a-large-map-says-once-what-stays-the-same @bazel
+@decision:a-probata-map-is-read-and-edited @bazel
 Feature: The map of a very large change of specs opens on every client
   A screen of Alondra holds at most 744 KB, because an answer to the iPhone and the Mac travels
   whole. A change that moves a thousand scenarios to other components takes more than that with every
@@ -14,9 +14,14 @@ Feature: The map of a very large change of specs opens on every client
 
   Nor does what stays the same, or a file, repeat the action that asks for a change. In the terminal
   the map holds that action once for all its elements; the iPhone and the Mac offer it on the summary,
-  on the components and on what changes. A map of up to 700 KB is shown whole, as before. A change
-  that would not fit even so is refused when it is proposed, so a card never leads to a screen that
-  cannot be opened.
+  on the components and on what changes. The actions that edit follow the same rule in a client that
+  has the editor, which is the terminal: the same elements do not repeat them, and the map holds each
+  one once and offers on the selected element the ones that element admits.
+
+  A map of up to 700 KB is shown whole, as before. The size of a map counts its actions to edit, also
+  for a client without the editor, so every client gets the same map. A change that would not fit even
+  so is refused when it is proposed, and an edit of the user when it is applied, so a card never leads
+  to a screen that cannot be opened.
 
   Background:
     Given a Probata project and a plan that moves 1000 scenarios and 40 decisions of 5 KB each of 3 components to 20 new ones in 158 files, adds the decision "Quiet pull requests are read less often", changes the "Then" of the scenario "Quiet pull requests", adds the scenario "A new one" and removes "An old one"
@@ -75,6 +80,55 @@ Feature: The map of a very large change of specs opens on every client
     When c is pressed and "What if a partial refund already exists?" is written
     Then the change is asked for on "Two refunds at the same time", with its reference and its title
 
+  @id:edit-actions-once
+  Scenario: What stays the same does not repeat the actions that edit
+    Given the card of that plan waits for the user, and the project has a component the plan does not touch
+    When its map is built in Spanish for a client that announces "probata_map" and "spec_editor"
+    Then the map holds «Editar» with the key "e", «Añadir» with the key "a", «Renombrar» with the key "R", «Sustituir» with the key "R" and «Quitar» with the key "x", once each, for the elements that do not repeat them
+    And no spec, scenario or decision that is unchanged or only moved holds any of the five, nor does a file or the component the plan does not touch
+    And every other node holds the actions to edit it holds in a map shown whole
+
+  @id:edit-keys-of-each-element
+  Scenario Outline: The actions held once are offered by what the selected element is
+    Given the shortened map of that plan open in the terminal in Spanish
+    When <element> is selected
+    Then the row of keys offers, of the actions to edit, exactly <actions>
+
+    Examples:
+      | element                             | actions                                      |
+      | a scenario that only moved          | «Editar», «Renombrar» and «Quitar»           |
+      | a spec that only moved              | «Editar», «Añadir», «Renombrar» and «Quitar» |
+      | a decision that only moved          | «Editar» and «Sustituir»                     |
+      | a file of the group "Files"         | «Editar»                                     |
+      | a component the plan does not touch | «Editar», «Añadir», «Renombrar» and «Quitar» |
+
+  @id:edited-on-a-moved-scenario
+  Scenario Outline: What stays the same is still edited from the map
+    Given the shortened map of that plan open in the terminal in Spanish, with <element> selected
+    When the user <does>
+    Then <result>
+
+    Examples:
+      | element                                           | does                                                      | result                                                                                                                                       |
+      | the moved scenario "Two refunds at the same time" | presses e                                                 | the editor opens on the file the scenario is in now, at the line of its title                                                                |
+      | the moved scenario "Two refunds at the same time" | presses R and writes "Two refunds at once"                | the edit holds that title for the scenario, as renaming from its own node does, and its preview opens                                        |
+      | the moved scenario "Two refunds at the same time" | presses x and confirms                                    | it was asked «¿Quitar «Two refunds at the same time» de las specs?» first, and the edit holds its file without it and its preview opens      |
+      | a spec that only moved                            | presses a, picks «Un escenario» and writes "Refund twice" | the edit holds that scenario at the end of the file the spec is in now, and the editor opens on its "When"                                   |
+      | the moved decision "Hold the payment"             | presses R and writes "Hold it for a day"                  | the edit holds a decision with that title that supersedes "Hold the payment" in the component it is in now, and the editor opens on its body |
+      | a file of the group "Files"                       | presses e                                                 | the editor opens on the first line of that file                                                                                              |
+      | a component the plan does not touch               | presses a, picks «Una spec» and writes "Refund twice"     | the edit holds a new spec with that title in that component, and the editor opens on its description                                         |
+
+  @id:edit-only-what-was-shortened
+  Scenario: The actions held once work only on what does not repeat them
+    Given the shortened map of that plan open in the terminal, with the node "Summary" selected
+    When e, a, R and x are pressed
+    Then no editor, no menu and no question opens, and the row of keys shows none of the five actions
+
+  @id:room-of-the-actions-to-edit
+  Scenario: Editing takes little room in a shortened map
+    When the map of that plan is built for a client that announces "probata_map" and "spec_editor", and for one that announces only "probata_map"
+    Then the first takes at most 60 KB more than the second
+
   @id:spanish-words
   Scenario: The notice follows the user's language
     When the map of that plan is built in Spanish
@@ -98,6 +152,17 @@ Feature: The map of a very large change of specs opens on every client
       | 716800 | shown    |
       | 716801 | left out |
 
+  @id:same-map-with-and-without-the-editor
+  Scenario Outline: The size counts the actions to edit in every client
+    Given a plan whose whole map takes 716801 bytes with its actions to edit, and less than 716800 without them
+    When its map is built for a client that <client>
+    Then the steps of its unchanged scenarios are left out
+
+    Examples:
+      | client                                        |
+      | announces "probata_map" and "spec_editor"     |
+      | announces "probata_map" and not "spec_editor" |
+
   @id:delivery
   Scenario: The delivery of a very large change opens too
     Given the final delivery that builds that plan, where every scenario names a test and 5 files that implement it, and one moved scenario has the state "failed" with its reason
@@ -116,3 +181,11 @@ Feature: The map of a very large change of specs opens on every client
       | tool              |
       | propose_specs     |
       | propose_amendment |
+
+  @id:edit-too-large-to-show
+  Scenario: The preview of an edit whose map cannot fit says so
+    Given an edit without errors whose map, or the map of the task's specs with the edit in, takes more than 700 KB after it is shortened
+    When the preview of the edit is built
+    Then it holds no map, takes at most 744 KB and lists each file of the edit, each opening the editor on it
+    And its button to apply is disabled with "This edit is too large to be shown: undo part of it first" in English and «Esta edición es demasiado grande para mostrarla: deshaz antes una parte» in Spanish
+    And its button to discard is enabled
