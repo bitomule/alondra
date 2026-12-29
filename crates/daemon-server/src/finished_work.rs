@@ -1,13 +1,13 @@
 // implements: finished-work/access
 // implements: finished-work/usage
 //! The search of finished work as the orchestrator and the agents ask for it: what each may reach
-//! comes from its credential, and each use is counted.
+//! comes from its credential, and each use is counted. A list of setbacks goes through here too.
 use crate::domain_bootstrap::DomainDaemon;
 use crate::locks::Poisonable as _;
 use crate::principal::Principal;
 use alondra_domain_model::{AgentId, DomainError};
 use alondra_engine_ports::Runtime;
-use alondra_engine_ports::finished_work::{DEFAULT_RESULTS, FinishedWork, Opening, Reach, Reader, Search, Use};
+use alondra_engine_ports::finished_work::{DEFAULT_RESULTS, FinishedWork, Opening, Reach, Reader, Search, SetbackSearch, Use};
 use axum::Json;
 use axum::extract::{ConnectInfo, RawQuery, State, rejection::JsonRejection};
 use axum::http::HeaderMap;
@@ -22,7 +22,14 @@ const STORE: &str = "the domain store";
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct SearchQuery {
+    #[serde(default)]
     words: String,
+    #[serde(default)]
+    setbacks: bool,
+    #[serde(default)]
+    since: Option<String>,
+    #[serde(default)]
+    until: Option<String>,
     #[serde(default)]
     project: Option<String>,
     #[serde(default)]
@@ -39,16 +46,16 @@ pub(crate) struct OpenQuery {
     offset: usize,
 }
 
-fn reader(domain: &dyn Runtime, bearer: &str) -> Result<(Reader, Reach), DomainError> {
+fn reader(domain: &dyn Runtime, bearer: &str) -> Result<(Reader, Reach, Option<String>), DomainError> {
     let refused = || DomainError::new("forbidden", "A current node or orchestrator capability is required");
     match domain.resolve_bearer(bearer).map_err(|_| refused())? {
-        Principal::Orchestrator { .. } => Ok((Reader::Orchestrator, Reach::Everything)),
+        Principal::Orchestrator { .. } => Ok((Reader::Orchestrator, Reach::Everything, None)),
         Principal::Agent { session_id, .. } => {
             let read = domain.read();
             let task = read.index().task_of_node(&AgentId::from(session_id)).cloned().ok_or_else(refused)?;
             let project = domain.state().tasks.get(&task).and_then(|task| task.project.clone())
                 .ok_or_else(|| DomainError::new("no_project", "Your task belongs to no project, so it has no finished work to search"))?;
-            Ok((Reader::Agent, Reach::Project(project)))
+            Ok((Reader::Agent, Reach::Project(project), Some(task.0)))
         }
         _ => Err(refused()),
     }
@@ -69,22 +76,35 @@ fn answered(value: impl serde::Serialize) -> Result<Value, DomainError> {
 }
 
 fn searched(domain: &dyn Runtime, bearer: &str, query: SearchQuery) -> Result<Value, DomainError> {
-    let (reader, reach) = reader(domain, bearer)?;
+    let (reader, reach, task) = reader(domain, bearer)?;
     let reach = match (query.project, reader) {
         (None, _) => reach,
         (Some(project), Reader::Orchestrator) => Reach::Project(project),
         (Some(_), Reader::Agent) => return Err(DomainError::new("forbidden", "An agent searches only the project of its task")),
     };
-    let search = Search { words: query.words, reach, offset: query.offset, limit: query.limit.unwrap_or(DEFAULT_RESULTS) };
-    let found = finished_work(domain)?.search(&search)?;
-    if search.offset == 0 {
-        count(domain, reader, Use::Search { found: found.total > 0 });
+    let (offset, limit) = (query.offset, query.limit.unwrap_or(DEFAULT_RESULTS));
+    let (total, found) = if query.setbacks {
+        if !query.words.is_empty() {
+            return Err(DomainError::new("invalid_input", "Send words or setbacks, not both"));
+        }
+        let search = SetbackSearch { since: query.since, until: query.until, task, reach, offset, limit, now: alondra_core::now_millis() };
+        let listed = finished_work(domain)?.setbacks(&search)?;
+        (listed.found.total, answered(listed))
+    } else {
+        if query.since.is_some() || query.until.is_some() {
+            return Err(DomainError::new("invalid_input", "since and until go with setbacks"));
+        }
+        let found = finished_work(domain)?.search(&Search { words: query.words, reach, offset, limit })?;
+        (found.total, answered(found))
+    };
+    if offset == 0 {
+        count(domain, reader, Use::Search { found: total > 0 });
     }
-    answered(found)
+    found
 }
 
 fn opened(domain: &dyn Runtime, bearer: &str, query: OpenQuery) -> Result<Value, DomainError> {
-    let (reader, reach) = reader(domain, bearer)?;
+    let (reader, reach, _) = reader(domain, bearer)?;
     let opening = Opening { reference: query.reference, reach, offset: query.offset };
     let opened = finished_work(domain)?.open(&opening)?;
     if opening.offset == 0 {

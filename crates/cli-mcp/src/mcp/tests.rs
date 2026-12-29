@@ -215,11 +215,12 @@ fn the_node_hands_alondra_its_commands_and_the_same_call_keeps_its_command_id() 
 }
 
 // spec: node-calls/agent-texts/every-guide-can-be-read
+// spec: failure-review/guide/every-providers-agent-can-read-the-guide
 #[test]
 fn a_node_can_read_every_guide_its_texts_send_it_to() {
     let tools = tools(Role::Node, "Ana");
     let read_skill = tools.as_array().unwrap().iter().find(|tool| tool["name"] == "read_skill").unwrap();
-    assert_eq!(read_skill["inputSchema"]["properties"]["name"]["enum"], json!(["alondra", "spec-design", "spec-validation"]));
+    assert_eq!(read_skill["inputSchema"]["properties"]["name"]["enum"], json!(["alondra", "spec-design", "spec-validation", "failure-review"]));
 }
 
 // spec: node-calls/agent-texts/guides-name-no-orchestrator-tool
@@ -230,6 +231,7 @@ fn the_guides_of_a_node_name_no_tool_only_the_orchestrator_has() {
     assert!(only_orchestrator.contains("publish_information"), "{only_orchestrator:?}");
     for (guide, text) in [
         ("alondra", include_str!("../../../../plugin/skills/alondra/SKILL.md")),
+        ("failure-review", include_str!("../../../../plugin/skills/failure-review/SKILL.md")),
         ("spec-design", include_str!("../../../../plugin/skills/spec-design/SKILL.md")),
         ("spec-validation", include_str!("../../../../plugin/skills/spec-validation/SKILL.md")),
     ] {

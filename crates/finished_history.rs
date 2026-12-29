@@ -184,6 +184,29 @@ impl FinishedHistory {
         self.connection.execute_batch("COMMIT").unwrap();
     }
 
+    /// The rounds and records Alondra keeps of the validations of `task`.
+    pub fn validation(&self, task: &str, validation: &Value) {
+        self.connection.execute("INSERT OR REPLACE INTO task_validations(task_id,validation) VALUES(?1,?2)", params![task, validation.to_string()]).unwrap();
+    }
+
+    /// What the card held back for, as a plan or a permission.
+    pub fn hold(&self, card: &str, hold: &str) {
+        self.connection.execute("INSERT INTO interaction_holds(interaction_id,hold) VALUES(?1,?2)", params![card, hold]).unwrap();
+    }
+
+    /// A run of `schedule` of `project` that started at `at` and made `task`; a `failed` one never
+    /// sent its work.
+    pub fn run(&self, schedule: &str, task: &str, project: &str, at: i64, failed: bool) {
+        let revision = self.commit(at);
+        let request: String = self.connection.query_row("SELECT request_id FROM tasks WHERE id=?1", [task], |row| row.get(0)).unwrap();
+        let snapshot = json!({"title": "Review", "text": "Review", "project": project, "options": {}, "disallowed_tools": []}).to_string();
+        let launch = json!({"intent": {"name": "scheduled/review", "cwd": "/tmp", "prompt": "Review", "options_json": "{}"}, "state": if failed { "failed" } else { "handed" }}).to_string();
+        self.connection.execute(
+            "INSERT INTO schedule_runs(id,schedule_id,origin,claim_revision,claimed_at,finished_at,state,request_id,task_id,error,definition_snapshot,launch)
+             VALUES(?1,?2,'manual',?3,?4,?4,?5,?6,?7,?8,?9,?10)",
+            params![format!("run-{revision}"), schedule, revision, at, if failed { "failed" } else { "sent" }, request, task, failed.then_some("it did not start"), snapshot, launch]).unwrap();
+    }
+
     pub fn exists(&self, sql: &str) -> bool {
         self.connection.query_row(sql, [], |_| Ok(())).optional().unwrap().is_some()
     }
