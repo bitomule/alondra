@@ -134,6 +134,13 @@ fn a_replay_counts_direct_and_collateral_re_opens_of_each_commit() {
     assert!(out.contains("c1  direct 0, collateral 3  Refund for real"), "{out}");
     assert!(out.contains("c2  direct 3, collateral 1  Expect a failure"), "{out}");
     assert!(out.contains("Re-opened: 7 (direct 3, collateral 4)"), "{out}");
+    let after = |title: &str| -> Vec<String> { out.lines().skip_while(|line| !line.starts_with(title)).skip(1).take_while(|line| line.starts_with("  ")).map(|line| line.split_whitespace().collect::<Vec<_>>().join(" ")).collect() };
+    let mut kinds = after("Re-opened:");
+    kinds.sort();
+    assert_eq!(kinds, ["adequate direct 1, collateral 0", "judged direct 0, collateral 2", "passes direct 1, collateral 1", "reference direct 0, collateral 0", "suite direct 1, collateral 1"], "{out}");
+    let causes = after("Collateral re-opens by what changed:");
+    assert_eq!(causes[0], "owned 3", "{out}");
+    assert!(causes.iter().all(|line| line.split(' ').nth(1).is_some_and(|count| count.parse::<usize>().is_ok())), "{out}");
 }
 
 // spec: spec-cli/replay/replay-counts-each-commit

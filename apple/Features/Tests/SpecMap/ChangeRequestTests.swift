@@ -221,7 +221,7 @@ final class ChangeRequestTests: XCTestCase {
         let cards: [(SpecMapMac.View, SpecMapMac.Taking, String, [String], [String])] = [
             (.plan, .approve, "Aprobar", ["Enviarlos en vez de aprobar", "Aprobar y descartarlos"], ["send", "drop"]),
             (.delivery, .done, "Dar por hecha", ["Enviarlos en vez de darla por hecha", "Darla por hecha y descartarlos"], ["send", "drop"]),
-            (.delivery, .merge, "Squash and merge", ["Enviarlos en vez de hacer merge", "Hacer merge y descartarlos"], ["send", "drop_squash"]),
+            (.delivery, .merge, "Squash y merge", ["Enviarlos en vez de hacer merge", "Hacer merge y descartarlos"], ["send", "drop_squash"]),
         ]
         for (view, taking, button, choices, options) in cards {
             for (choice, option) in zip(choices, options) {

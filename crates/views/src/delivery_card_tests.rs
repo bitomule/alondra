@@ -759,6 +759,41 @@ fn a_card_whose_last_merge_stands_or_never_was_says_nothing_of_it() {
     }
 }
 
+/// Pull request 7 accepted twice: the first merge stopped standing because of its checks, the second as `second` says.
+fn accepted_twice(second: Option<alondra_domain_model::MergeLapse>) -> (DomainState, LiveSnapshot) {
+    let (mut state, live) = delivered_after(Some(alondra_domain_model::MergeLapse::HandedBack { reason: "its checks failed".into() }));
+    let mut later = state.merge_authorizations[&"auth".into()].clone();
+    (later.id, later.valid, later.at_revision, later.lapse) = ("a-later".into(), second.is_none(), 2, second);
+    state.merge_authorizations.insert("a-later".into(), later);
+    (state, live)
+}
+
+// spec: delivery-card/merge-not-applied/only-the-latest-merge-the-user-accepted-counts
+#[test]
+fn the_card_warns_only_of_the_latest_merge_the_user_accepted() {
+    let (state, live) = accepted_twice(Some(alondra_domain_model::MergeLapse::NewCommits));
+    for client in [Client::Ios, Client::Mac, Client::Tui] {
+        let view = render(&state, &live, client, Lang::Es, "card:pr-1", "");
+        assert_eq!(warnings(&view), ["Tu último merge de la #7 no se aplicó: su rama recibió commits nuevos"], "{client:?}");
+        assert!(!text_of(&view).contains("its checks failed"), "{client:?}");
+    }
+}
+
+// spec: delivery-card/merge-not-applied/the-line-goes-away-once-a-new-merge-is-accepted
+#[test]
+fn the_warning_goes_away_while_a_new_merge_stands() {
+    let (lapsed, live) = delivered_after(Some(alondra_domain_model::MergeLapse::NewCommits));
+    assert!(text_of(&render(&lapsed, &live, Client::Tui, Lang::Es, "card:pr-1", "")).contains("no se aplicó"));
+    let mut state = lapsed;
+    let mut later = state.merge_authorizations[&"auth".into()].clone();
+    (later.id, later.valid, later.at_revision, later.lapse) = ("a-later".into(), true, 2, None);
+    state.merge_authorizations.insert("a-later".into(), later);
+    for client in [Client::Ios, Client::Mac, Client::Tui] {
+        let shown = text_of(&render(&state, &live, client, Lang::Es, "card:pr-1", ""));
+        assert!(!shown.contains("no se aplicó"), "{client:?}: {shown}");
+    }
+}
+
 fn merge_labels(state: &DomainState, live: &LiveSnapshot, lang: Lang, pr: &str) -> Vec<(String, bool)> {
     let view = serde_json::to_value(render(state, live, Client::Ios, lang, &format!("card:{pr}"), "")).unwrap();
     let actions = view["sections"][0]["items"][0]["actions"].as_array().unwrap().clone();
@@ -777,6 +812,21 @@ fn the_merge_of_a_pull_request_above_an_open_one_is_pressable_and_says_it_merges
     assert_eq!(merge_labels(&state, &live, Lang::En, "pr-3"), [("Merge after #3".to_owned(), true)]);
     assert_eq!(merge_labels(&state, &live, Lang::En, "pr-1"), [("Squash and merge".to_owned(), true)]);
     assert_eq!(merge_labels(&state, &live, Lang::Es, "pr-1"), [("Squash y merge".to_owned(), true)]);
+}
+
+// spec: delivery-card/stack-cards/method-in-the-language-of-the-card
+#[test]
+fn the_merge_button_names_its_method_in_the_language_of_the_card() {
+    use alondra_domain_model::MergeMethod;
+    for (method, lang, label) in [
+        (MergeMethod::Squash, Lang::Es, "Squash y merge"),
+        (MergeMethod::Rebase, Lang::Es, "Rebase y merge"),
+        (MergeMethod::Rebase, Lang::En, "Rebase and merge"),
+    ] {
+        let (mut state, live) = stack();
+        state.pull_requests.get_mut(&"pr-1".into()).unwrap().allowed_methods = vec![method];
+        assert_eq!(merge_labels(&state, &live, lang, "pr-1"), [(label.to_owned(), true)], "{lang:?}");
+    }
 }
 
 // spec: delivery-card/stack-cards/queued-card-offers-no-second-merge
@@ -824,7 +874,6 @@ fn section<'a>(view: &'a View, id: &str) -> &'a Section {
 }
 
 // spec: delivery-card/folded-parts/the-specs-are-open-only-when-something-in-them-needs-a-look
-// spec: delivery-card/folded-parts/the-specs-are-open-only-when-something-in-them-needs-a-look
 #[test]
 fn the_specs_of_a_delivery_are_open_only_when_something_needs_a_look() {
     let all: Vec<DeliveredScenario> = (0..26).map(|n| validated(&format!("s{n}"))).collect();
@@ -839,6 +888,30 @@ fn the_specs_of_a_delivery_are_open_only_when_something_needs_a_look() {
         let specs = section(&view, "specs");
         assert_eq!((specs.collapsed, specs.title.as_deref()), (folded, Some(title)));
     }
+}
+
+// spec: delivery-card/folded-parts/the-specs-are-open-only-when-something-in-them-needs-a-look
+#[test]
+fn a_suite_that_did_not_pass_opens_the_specs_with_every_scenario_validated() {
+    for (state, folded) in [("valid", true), ("unmet", false), ("stale", false)] {
+        let mut delivery = delivered("Summary", (0..26).map(|n| validated(&format!("s{n}"))).collect(), 0, vec![]);
+        delivery.tasks.get_mut(&"t-1".into()).unwrap().validation.delivered[0].suites =
+            vec![alondra_domain_model::DeliveredSuite { id: "billing/unit".into(), state: state.into(), verdict: None, output: None }];
+        let view = card(&delivery, Client::Ios, Lang::En);
+        let specs = section(&view, "specs");
+        assert_eq!((specs.collapsed, specs.title.as_deref()), (folded, Some("Specs · 26 validated")), "{state}");
+    }
+}
+
+// spec: delivery-card/folded-parts/the-specs-are-open-only-when-something-in-them-needs-a-look
+#[test]
+fn settings_that_cannot_be_read_open_the_specs_with_every_scenario_validated() {
+    let mut delivery = delivered("Summary", (0..26).map(|n| validated(&format!("s{n}"))).collect(), 0, vec![]);
+    delivery.tasks.get_mut(&"t-1".into()).unwrap().specs.settings =
+        Some(alondra_domain_model::SpecProblem::new("unreadable_file", "alondra.toml", 3, "expected a table"));
+    let view = card(&delivery, Client::Ios, Lang::En);
+    let specs = section(&view, "specs");
+    assert_eq!((specs.collapsed, specs.title.as_deref()), (false, Some("Specs · 26 validated")));
 }
 
 // spec: delivery-card/folded-parts/a-folded-part-opens-in-every-client

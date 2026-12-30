@@ -77,6 +77,8 @@ fn the_detail_of_a_task_has_one_button_to_its_specs_named_by_what_it_allows() {
     for (lang, edit, see) in [(Lang::En, "Edit the specs", "See the specs"), (Lang::Es, "Editar las specs", "Ver las specs")] {
         assert_one_button(&proposed(), lang, edit);
         assert_one_button(&approved(), lang, see);
+        assert_one_button(&probata_map_tests::waiting(), lang, see);
+        assert_one_button(&probata_map_tests::approved_with(Some(probata_map_tests::map())), lang, see);
         let without = fixture();
         assert!(buttons(&without, lang).is_empty());
         let index = alondra_domain_model::ReadIndex::build(&without);

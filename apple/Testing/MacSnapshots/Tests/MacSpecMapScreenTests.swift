@@ -296,6 +296,47 @@ final class MacSpecMapScreenTests: XCTestCase {
         XCTAssertEqual(said(view), drawn)
     }
 
+    // spec: spec-map-apps/diagrams/a-diagram-wider-than-the-screen-opens-drawn
+    func test_aGeneratedDiagramWiderThanItsSpaceOpensDrawnAndMovesInsideItsBlock() async throws {
+        let code = "flowchart LR\n" + (0..<24).map { "  n\($0)[\"Refund number \($0)\"] --> n\($0 + 1)[\"Refund number \($0 + 1)\"]" }.joined(separator: "\n")
+        await draw([code])
+        guard case .diagram(let layout, _) = await MermaidRenderCache.shared.rendering(.init(source: code, size: 14)) else { return XCTFail("it is not drawn") }
+        let view = try blocks([.diagram(MapDiagram(title: "Specs of “billing”", code: code, origin: "Generated from the specs", list: ["billing"]))])
+        assertSays(said(view), ["List", "Flowchart", "Specs of “billing”"])
+
+        func scrolls(_ view: NSView) -> [NSScrollView] { ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrolls) }
+        let drawing = try XCTUnwrap(scrolls(view).first { ($0.documentView?.frame.width ?? 0) > $0.contentView.bounds.width + 1 }, "nothing moves sideways")
+        let width = try XCTUnwrap(drawing.documentView).frame.width
+        XCTAssertGreaterThanOrEqual(width, 3 * drawing.contentView.bounds.width)
+        XCTAssertGreaterThanOrEqual(width / layout.size.width * 14, 10.99, "the size of its text")
+        XCTAssertTrue(view.bounds.contains(drawing.convert(drawing.bounds, to: view)), "it stays inside its block")
+
+        let rest = ["List", "Specs of “billing”"]
+        let before = try rest.map { try frame($0, in: view) }
+        let window = try XCTUnwrap(window)
+        XCTAssertTrue(window.frame.contains(before[0]), "the button is whole: \(before[0])")
+        drawing.contentView.scroll(to: CGPoint(x: width - drawing.contentView.bounds.width, y: 0))
+        drawing.reflectScrolledClipView(drawing.contentView)
+        XCTAssertTrue(settle(view))
+        XCTAssertGreaterThan(drawing.contentView.bounds.minX, 0)
+        XCTAssertEqual(try rest.map { try frame($0, in: view) }, before, "the rest of the node stays")
+    }
+
+    /// Where the first element that says exactly those words is on the screen.
+    private func frame(_ words: String, in view: NSView, line: UInt = #line) throws -> CGRect {
+        assistiveClient(reading: true)
+        defer { assistiveClient(reading: false) }
+        XCTAssertTrue(settle(view), line: line)
+        func find(_ element: AnyObject, _ depth: Int) -> CGRect? {
+            guard depth < 80 else { return nil }
+            let value: Any? = element.accessibilityValue?() ?? nil
+            if [element.accessibilityLabel?() ?? nil, element.accessibilityTitle?() ?? nil, value as? String].contains(words) { return element.accessibilityFrame?() }
+            let children = (element.accessibilityChildren?() ?? nil) ?? []
+            return children.lazy.compactMap { find($0 as AnyObject, depth + 1) }.first
+        }
+        return try XCTUnwrap(find(view, 0), "nothing says «\(words)»", line: line)
+    }
+
     // spec: spec-map-apps/diagrams/a-diagram-that-cannot-be-drawn-opens-as-its-list
     func test_aGeneratedDiagramThatCannotBeDrawnOpensAsItsList() async throws {
         for (language, code, words) in SpecMapMac.undrawable {
