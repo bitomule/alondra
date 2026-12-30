@@ -287,9 +287,9 @@ fn connect_row(provider: Provider, context: &RenderContext<'_>) -> Item {
 
 fn policy_text(policy: Policy, lang: Lang) -> (&'static str, &'static str) {
     match policy {
-        Policy::Margin => (t!(lang, "Most room first", "Primero la de más margen"),
-            t!(lang, "Compare every provider by remaining quota; account order does not affect margin routing",
-                "Comparar todos los proveedores por cuota restante; el orden no afecta al reparto por margen")),
+        Policy::Margin => (t!(lang, "Quota that expires first", "Primero la cuota que antes caduca"),
+            t!(lang, "Each new task goes to the account whose quota would be lost first, on any provider, with at least 20% of its 5 hours and 5% of its week left",
+                "Cada tarea nueva va a la cuenta cuya cuota se perdería antes, sea del proveedor que sea, si le queda al menos un 20 % de sus 5 horas y un 5 % de su semana")),
         Policy::Chain => (t!(lang, "In list order", "En el orden de la lista"),
             t!(lang, "Each new task starts on the first account in the list that has room left",
                 "Cada tarea nueva empieza en la primera cuenta de la lista que tenga margen")),

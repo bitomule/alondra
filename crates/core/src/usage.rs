@@ -1,3 +1,4 @@
+// implements: account-usage/distribution
 //! How much of its plan each provider account has used and how much room it has left. A provider
 //! reports usage windows (the session's 5 hours, the week, others it names) as a share used, when
 //! each resets and the account's plan; Alondra keeps the latest reading of every window per
@@ -13,6 +14,13 @@ use crate::model::Millis;
 
 const DAY_MILLIS: f64 = 86_400_000.0;
 const DAY_MINUTES: u64 = 24 * 60;
+const HOUR_MILLIS: f64 = 3_600_000.0;
+const WEEK_HOURS: f64 = 7.0 * 24.0;
+const SESSION_HOURS: f64 = 5.0;
+/// An account with less left than this of its session window or its week has too little to finish
+/// a task.
+const TASK_SESSION_LEFT: Share = Share(2_000);
+const TASK_WEEK_LEFT: Share = Share(500);
 /// Below this share of its week left an account has little room, though it still works.
 pub const LOW_WEEK_LEFT: f64 = 0.15;
 /// Two readings of the week whose resets are closer than this describe the same week.
@@ -531,6 +539,48 @@ pub fn launch_margin(usage: Option<&AccountUsage>, now: Millis) -> Option<Share>
         .map(|reading| if reading.exhausted { Share::NONE } else { Share::of(1.0 - reading.used.fraction()) }).min()
 }
 
+/// The share left of a window and the share of its `hours` still to go before it resets: all of
+/// them when it has no known reset, and never less than one.
+fn left_and_ahead(reading: &WindowReading, hours: f64, now: Millis) -> (f64, f64) {
+    let ahead = reading.resets_at.map_or(1.0, |reset| ((reset - now) as f64 / HOUR_MILLIS).max(1.0) / hours);
+    let left = if reading.exhausted { 0.0 } else { 1.0 - reading.used.fraction() };
+    (left, ahead)
+}
+
+/// How soon the account's quota would be lost: what is left of its week over the time left to
+/// spend it (1 is exactly on time), slowed down by a session window spent faster than its time
+/// passes. None without a reading.
+pub fn launch_urgency(usage: Option<&AccountUsage>, now: Millis) -> Option<f64> {
+    launch_margin(usage, now)?;
+    let usage = usage?;
+    let week = usage.plan_window(true, now).map_or(1.0, |reading| {
+        let (left, ahead) = left_and_ahead(reading, WEEK_HOURS, now);
+        left / ahead
+    });
+    let session = usage.plan_window(false, now).map_or(1.0, |reading| {
+        let (left, ahead) = left_and_ahead(reading, SESSION_HOURS, now);
+        (left / ahead).min(1.0)
+    });
+    Some(week * session)
+}
+
+/// Where an account stands for new work; the greatest goes first.
+#[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
+enum LaunchRank {
+    Unmeasured,
+    TooLittleLeft(Share),
+    Urgency(f64),
+}
+
+impl LaunchRank {
+    fn of(usage: Option<&AccountUsage>, now: Millis) -> LaunchRank {
+        let (Some(margin), Some(urgency)) = (launch_margin(usage, now), launch_urgency(usage, now)) else { return LaunchRank::Unmeasured };
+        let session_left = usage.and_then(|usage| usage.plan_window(false, now))
+            .map_or(Share::FULL, |reading| if reading.exhausted { Share::NONE } else { Share::of(1.0 - reading.used.fraction()) });
+        if margin < TASK_WEEK_LEFT || session_left < TASK_SESSION_LEFT { LaunchRank::TooLittleLeft(margin) } else { LaunchRank::Urgency(urgency) }
+    }
+}
+
 /// One of the two windows that hold back every model of an account.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -643,7 +693,7 @@ struct Candidate<'a> {
     absolute: f64,
 }
 
-/// Margin compares native remaining percentages with stable ties. Chain fills the first account
+/// Margin ranks as `ranked_for_launch` does. Chain fills the first account
 /// whose pacing allocation has room, then the first eligible one. Neither selects paid usage.
 pub fn choose_account(policy: Policy, provider: Provider, accounts: &[AccountStatus], usage: &[AccountUsage], reserve: Share, now: Millis, today: &str) -> Option<AccountId> {
     let accounts = or_implicit(accounts);
@@ -693,6 +743,7 @@ pub fn choice_line(chosen: &AccountKey, accounts: &[AccountStatus], usage: &[Acc
 pub fn quota_evidence(usage: Option<&AccountUsage>, now: Millis) -> String {
     let Some(usage) = usage else { return "quota unknown".into() };
     let remaining = launch_margin(Some(usage), now).map_or_else(|| "unknown".into(), |share| format!("{:.0}% remaining", share.fraction() * 100.0));
+    let urgency = launch_urgency(Some(usage), now).map_or_else(String::new, |urgency| format!(", urgency {urgency:.2}"));
     let windows = usage.windows.iter().filter(|window| !window.reading.kind.is_native_limit_marker()).map(|window| {
         let reading = &window.reading;
         let label = reading.kind.codex_window_label().unwrap_or_else(|| format!("{:?}", reading.kind));
@@ -704,17 +755,18 @@ pub fn quota_evidence(usage: Option<&AccountUsage>, now: Millis) -> String {
     } else { "" };
     if windows.is_empty() { return format!("quota unknown{limit}"); }
     let source = match usage.provider { Provider::Codex => "account/rateLimits/read", Provider::Claude => "native usage", Provider::Antigravity => "agy /usage" };
-    format!("quota {remaining} ({source}; {windows}){limit}")
+    format!("quota {remaining}{urgency} ({source}; {windows}){limit}")
 }
 
-/// All eligible providers compete by reported remaining quota. Account order only decides Chain;
-/// a stable key breaks equal margins, including when neither account has a reading.
+/// All eligible providers compete by how soon their quota would be lost. Those with too little left
+/// to finish a task follow, the one with the most first, then the unmeasured ones. Account order
+/// only decides Chain; a stable key breaks ties.
 pub fn ranked_for_launch(policy: Policy, eligible: &[AccountKey], accounts: &[AccountStatus], usage: &[AccountUsage], reserve: Share, now: Millis, today: &str) -> Vec<AccountKey> {
     let _ = (accounts, reserve, today);
     let mut ranked = eligible.to_vec();
     if policy != Policy::Margin { return ranked; }
-    let margin = |key: &AccountKey| launch_margin(usage.iter().find(|reading| reading.provider == key.provider && reading.account == key.account), now);
-    ranked.sort_by(|left, right| margin(right).cmp(&margin(left)).then_with(|| left.cmp(right)));
+    let rank = |key: &AccountKey| LaunchRank::of(usage.iter().find(|reading| reading.provider == key.provider && reading.account == key.account), now);
+    ranked.sort_by(|left, right| rank(right).partial_cmp(&rank(left)).unwrap_or(std::cmp::Ordering::Equal).then_with(|| left.cmp(right)));
     ranked
 }
 
