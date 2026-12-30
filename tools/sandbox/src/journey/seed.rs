@@ -18,7 +18,7 @@ fn reworking(request: &str, task: &str, title: &str, pr: u64, file: &str) -> Req
     script.tasks[0].on_feedback = vec![
         Step::Commit { file: file.into(), text: "reworked after the review\n".into() },
         Step::Push,
-        Step::Deliver { need: format!("Review the reworked {file}"), pr: Some(pr), is_final: true },
+        Step::Deliver { need: format!("Review the reworked {file}"), pr: Some(pr), is_final: true, decided: vec![] },
     ];
     script
 }
@@ -173,7 +173,7 @@ pub fn run(sandbox: &Sandbox) -> Result<()> {
         let plan = Step::Call { tool: "present_result".into(), arguments: serde_json::json!({
             "task_id": "t-plan", "interaction_id": "result-design-skills", "language": crate::sandbox::card_language(),
             "title": "Plan: two design skills", "need": "Review the plan",
-            "targets": [{"kind": "text", "text": "Design skills proposal"}], "is_final": true, "summary": crate::sandbox::plain_summary("Web and native design get a skill each"),
+            "targets": [{"kind": "text", "text": "Design skills proposal"}], "is_final": true, "summary": crate::sandbox::plain_summary("Web and native design get a skill each"), "own_decisions": [],
             "content": {"kind": "report", "body": "Web and native design guidance will live in separate skills."},
             "plan": "Separate web and native design guidance.\n\n- [ ] Write the web design skill\n- [ ] Write the native design skill",
         }) };
@@ -201,7 +201,7 @@ pub fn run(sandbox: &Sandbox) -> Result<()> {
             Step::Push,
             Step::OpenPr { number: 52, draft: false, checks: Checks::Success },
             Step::RegisterPr { number: 52 },
-            Step::Deliver { need: "Review the phone menu fix".into(), pr: Some(52), is_final: true },
+            Step::Deliver { need: "Review the phone menu fix".into(), pr: Some(52), is_final: true, decided: vec![] },
         ])?;
 
         request(report, &fakes, &user, &reworking("req-review", "t-review", "Add a greeting file", 41, "greeting.txt"), "Add a greeting file")?;
@@ -236,7 +236,7 @@ pub fn run(sandbox: &Sandbox) -> Result<()> {
         let delivery = Step::Call { tool: "present_result".into(), arguments: serde_json::json!({
             "task_id": "t-screenshots", "interaction_id": "result-screenshots", "language": crate::sandbox::card_language(),
             "title": "Dark mode for the recipe list", "need": "Review the result",
-            "targets": [{"kind": "text", "text": "Dark mode screenshots"}], "is_final": true, "summary": crate::sandbox::plain_summary("The recipe list has a dark mode"),
+            "targets": [{"kind": "text", "text": "Dark mode screenshots"}], "is_final": true, "summary": crate::sandbox::plain_summary("The recipe list has a dark mode"), "own_decisions": [],
             "content": {"kind": "report", "body": screenshots(sandbox)?},
         }) };
         act(report, &fakes, &styling, "the node delivers a table of screenshots", &[delivery])?;

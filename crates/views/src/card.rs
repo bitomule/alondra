@@ -145,7 +145,11 @@ pub(super) fn item_for_pr<'a>(context: &'a RenderContext<'_>, pr_id: &PrId) -> O
     }
 }
 pub(super) fn item_for_revision<'a>(context: &'a RenderContext<'_>, revision_id: &DocumentRevisionId) -> Option<std::borrow::Cow<'a, InboxItem>> {
-    first_queued(context, context.index.cards_of_document_revision(revision_id), |i| reviewed_revision(i) == Some(revision_id))
+    let cards = context.index.cards_of_document_revision(revision_id);
+    let about = |i: &Interaction| reviewed_revision(i) == Some(revision_id);
+    // An answered review stays in the queue's order, ahead of the one that asks again.
+    first_queued(context, cards, |i| about(i) && context.index.waiting_card(&i.id).is_some())
+        .or_else(|| first_queued(context, cards, about))
 }
 
 pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, BuildError> {
@@ -177,6 +181,10 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
     if let Some(opening) = opening(found, context) {
         let edited = found.card.summary.is_none().then(|| super::specs::edited_since_summary(found, context)).flatten();
         sections.push(super::common::section("summary", None, edited.into_iter().chain([super::specs::commentable(opening)]).collect()));
+    }
+    // implements: delivery-card/own-decisions/shown-after-the-summary
+    if let Some(section) = own_decisions_section(item, found, context) {
+        sections.push(section);
     }
     let mut technical = None;
     match pr_sections(item, context) {
@@ -244,6 +252,21 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
         first_cards: vec![],
         summary: None,
     })
+}
+
+/// What the agent says it decided without asking; on the card of one pull request, only what was
+/// said of it.
+fn own_decisions_section(item: &InboxItem, interaction: &Interaction, context: &RenderContext<'_>) -> Option<super::Section> {
+    let shown: Vec<_> = interaction.card.own_decisions.as_deref()?.iter()
+        .filter(|decision| decision.pr.is_none() || own_pr(item).is_none() || decision.pr.as_ref() == own_pr(item))
+        .collect();
+    if shown.is_empty() {
+        return None;
+    }
+    let origin = markdown(format!("*{}*", alondra_domain_model::own_decisions::origin(context.lang)));
+    let entries = shown.iter().map(|decision| super::specs::commentable(decision.markdown(context.lang)));
+    Some(super::common::section("own_decisions", Some(alondra_domain_model::own_decisions::title(context.lang).into()),
+        std::iter::once(origin).chain(entries).collect()))
 }
 
 // implements: spec-summaries

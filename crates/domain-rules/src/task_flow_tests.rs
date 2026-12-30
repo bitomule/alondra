@@ -16,6 +16,7 @@ mod delivery_coverage_tests;
 mod kept_components_tests;
 mod merged_delivery_tests;
 mod node_stall_tests;
+mod own_decisions_tests;
 mod pr_records_tests;
 mod probata_delivery_tests;
 mod requested_changes_tests;
@@ -88,7 +89,7 @@ fn item(subject: &str, kind: ValidationKind) -> ValidationItem {
     ValidationItem { subject: subject.into(), kind, inputs: format!("sha256:{subject}-{}", kind.as_str()) }
 }
 pub(super) fn ready() -> Command {
-    Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: HEAD.into(), items: vec![item(FULL, ValidationKind::Adequate)], scope: vec![], unpassed: vec![] }
+    Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: HEAD.into(), items: vec![item(FULL, ValidationKind::Adequate)], scope: vec![], unpassed: vec![], own_decisions: None, language: None }
 }
 pub(super) fn record(verdict: ValidationVerdict) -> Command {
     Command::RecordValidation {
@@ -310,7 +311,7 @@ fn staged_validating() -> DomainState {
     let mut s = implementing();
     must(&mut s, node("b"), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
         number: 1, head: C1.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
-    must(&mut s, node("b"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: C1.into(), items: round_items(), scope: vec![], unpassed: vec![] });
+    must(&mut s, node("b"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: C1.into(), items: round_items(), scope: vec![], unpassed: vec![], own_decisions: None, language: None });
     next_stage(&mut s, "c", 3);
     s
 }
@@ -396,7 +397,7 @@ fn staged_items() -> Vec<ValidationItem> {
 /// `staged_with_pr`, whose implementer said its work is ready: the task owes a new validator.
 fn owes_validator() -> DomainState {
     let mut s = staged_with_pr();
-    must(&mut s, node("b"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: HEAD.into(), items: staged_items(), scope: vec!["README.md".into()], unpassed: vec![] });
+    must(&mut s, node("b"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: HEAD.into(), items: staged_items(), scope: vec!["README.md".into()], unpassed: vec![], own_decisions: None, language: None });
     s
 }
 fn pending_input(s: &DomainState) -> String {
@@ -830,7 +831,7 @@ fn runtime(s: &mut DomainState, facts: Vec<RuntimeObservation>) {
 // ---- Work reaches a validator only with its suites passed ----
 
 fn ready_with(head: &str, items: Vec<ValidationItem>, unpassed: &[&str]) -> Command {
-    Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: head.into(), items, scope: vec![], unpassed: unpassed.iter().map(|suite| (*suite).to_owned()).collect() }
+    Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: head.into(), items, scope: vec![], unpassed: unpassed.iter().map(|suite| (*suite).to_owned()).collect(), own_decisions: None, language: None }
 }
 
 // ---- A scenario that failed in two rounds goes back only after a change of specs or an answer ----
@@ -887,7 +888,7 @@ const VALIDATED_ELSEWHERE: &str = "2222222222222222222222222222222222222222";
 
 /// What the agent says when nothing is left to validate on its commit.
 fn ready_with_nothing() -> Command {
-    Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: HEAD.into(), items: vec![], scope: vec![], unpassed: vec![] }
+    Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: HEAD.into(), items: vec![], scope: vec![], unpassed: vec![], own_decisions: None, language: None }
 }
 fn present_checked(id: &str, scenario: &str) -> Command {
     let targets = vec![DeliveryTarget::Text { text: "Done".into() }];
@@ -1311,7 +1312,7 @@ fn legacy_reading(commit: &str, owed: Vec<ValidationItem>) -> Command {
     } }
 }
 fn own_round(head: &str) -> Command {
-    Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: head.into(), items: vec![item(LEGACY, ValidationKind::Adequate)], scope: vec![], unpassed: vec![] }
+    Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: head.into(), items: vec![item(LEGACY, ValidationKind::Adequate)], scope: vec![], unpassed: vec![], own_decisions: None, language: None }
 }
 /// Task `t` without stages in a project with specs, whose agent `a` validated pull request #7
 /// itself in round 1 and delivered it, and the user accepted that delivery.

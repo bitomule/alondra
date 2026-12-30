@@ -3723,6 +3723,7 @@ pub(crate) fn apply(
             if let Some(summary) = &card.summary {
                 check_summary(summary)?;
             }
+            own_decisions_of_delivery(domain, task_id, card.own_decisions.as_deref())?;
             let task = domain.task(task_id)?;
             if let Some(opened) = task.opened_prs.first() {
                 return refuse("pr_being_read", "targets", &opened_pr_unread(opened));
@@ -3761,6 +3762,9 @@ pub(crate) fn apply(
                 plan_checklist(plan)?;
             }
             let mut card = card.clone();
+            if *is_final {
+                carry_own_decisions(domain, task_id, targets, &mut card);
+            }
             let mut presented = targets.iter().filter_map(|t| match t {
                 DeliveryTarget::PullRequest { pr_id, .. } => domain.pull_requests.get(pr_id),
                 _ => None,
@@ -4640,8 +4644,8 @@ pub(crate) fn apply(
         Command::ProposeDecision { task_id, decision, files, check, summary } => {
             propose_decision(domain, actor, task_id, decision, files, check, summary.as_ref(), effects, created)?;
         }
-        Command::ReadyForValidation { task_id, pull_request, head, items, scope, unpassed } => {
-            ready_for_validation(domain, actor, task_id, pull_request.as_deref(), head, items, scope, unpassed, lifecycles)?;
+        Command::ReadyForValidation { task_id, pull_request, head, items, scope, unpassed, own_decisions, language: _ } => {
+            ready_for_validation(domain, actor, task_id, pull_request.as_deref(), head, items, scope, unpassed, own_decisions.as_deref(), lifecycles)?;
         }
         Command::RecordValidation { task_id, subject, check, verdict, reasoning, nearest_wrong, output, evidence, inputs, listed, head } => {
             let record = Recorded { subject, kind: *check, verdict: *verdict, reasoning: reasoning.as_deref(), nearest_wrong: nearest_wrong.as_deref(), output: output.as_deref(), evidence, inputs, listed: listed.as_deref(), head: head.as_deref() };
@@ -4855,7 +4859,7 @@ pub(crate) fn apply(
                 None => return fail("not_found", &format!("{path} is not a worktree of task {}", task_id.0)),
                 Some(known) if known.end == Some(*end) => return Ok(()),
                 Some(known) if *end == WorktreeEnd::Removed && matches!(known.end, Some(WorktreeEnd::KeptByUser | WorktreeEnd::UsersOwn | WorktreeEnd::ReleasedWhileIdle)) => {}
-                Some(known) if known.end == Some(WorktreeEnd::LeftLocked) && *end != WorktreeEnd::ReleasedWhileIdle => {}
+                Some(known) if matches!(known.end, Some(WorktreeEnd::LeftLocked | WorktreeEnd::UsersOwn)) && *end != WorktreeEnd::ReleasedWhileIdle => {}
                 Some(known) if known.end == Some(WorktreeEnd::ReleasedWhileIdle) && *end == WorktreeEnd::LeftLocked => {}
                 // Kept only because an older release left the session open: nobody chose to keep it.
                 Some(known) if known.end == Some(WorktreeEnd::KeptByUser) && t.wrap_up.node == Some(NodeEnd::KeptByUser)

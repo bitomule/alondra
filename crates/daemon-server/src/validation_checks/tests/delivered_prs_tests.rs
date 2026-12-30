@@ -20,7 +20,7 @@ fn the_base_comes_from_the_pull_request_of_the_tasks_own_repository() {
         (alondra_domain_model::PrId("github.com/owner/tool#1".into()), github_base("main", sha('9'))),
         (alondra_domain_model::PrId("github.com/owner/app#2".into()), github_base("main", sha('8'))),
     ]);
-    let mut command = Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec![] };
+    let mut command = Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec![], own_decisions: None, language: None };
     let refused = stamp_with(&repo, &CommitReadings::default(), &state, &mut command, &tips).unwrap_err();
     assert!(refused.message.contains(&sha('8')) && !refused.message.contains(&sha('9')), "{}", refused.message);
 }

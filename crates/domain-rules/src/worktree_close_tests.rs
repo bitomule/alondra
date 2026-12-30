@@ -249,6 +249,21 @@ fn a_worktree_an_older_release_kept_with_the_session_can_end_as_the_users_own() 
 }
 
 #[test]
+fn a_worktree_taken_for_the_users_own_can_end_otherwise_later() {
+    for end in [WorktreeEnd::Removed, WorktreeEnd::KeptByUser, WorktreeEnd::LeftLocked] {
+        let mut s = working();
+        let release = |s: &mut DomainState, end| exec(s, Actor::System, Command::ReleaseTaskWorktree { task_id: TASK.into(), path: PATHS[0].into(), end });
+        apply(&mut s, &mut Disk { dirty: BTreeSet::new() }, &Step::Cancel);
+        release(&mut s, WorktreeEnd::UsersOwn).unwrap();
+        for refused in [WorktreeEnd::ReleasedWhileIdle, WorktreeEnd::HandedOver] {
+            assert_eq!(release(&mut s, refused).unwrap_err().code, "conflict", "no other task works in it and its task is over");
+        }
+        release(&mut s, end).unwrap();
+        assert_eq!(s.tasks[&TASK.into()].worktrees[PATHS[0]].end, Some(end));
+    }
+}
+
+#[test]
 fn a_worktree_the_user_kept_after_a_closed_node_stays_kept() {
     let mut s = working();
     let release = |s: &mut DomainState, end| exec(s, Actor::System, Command::ReleaseTaskWorktree { task_id: TASK.into(), path: PATHS[0].into(), end });
