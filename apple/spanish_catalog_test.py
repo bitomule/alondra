@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Every literal a SwiftUI view or a feature reducer looks up in an app's Localizable catalog needs a Spanish translation.
 
+The design library's views are checked against both apps' catalogs unless they name its own table.
 Feature reducers are checked against the iOS catalog, Mac-named files against the Mac catalog and
 the Live Activity's views against its own `LiveActivity` table.
 In Spanish a pull request gets a merge: no translation says "fusionar" or "fusión"."""
@@ -11,7 +12,7 @@ import sys
 BRAND = {"ALONDRA"}
 LITERAL = re.compile(
     r'(?<![A-Za-z])(?:Text|Button|Label|Section|navigationTitle|scheduleSection|Toggle|Picker|TextField|Menu|ProgressView|Link'
-    r'|help|accessibilityLabel|accessibilityHint|ContentUnavailableView|Stepper|DatePicker)\(\s*"([^"\\]+)"'
+    r'|help|accessibilityLabel|accessibilityHint|LocalizedStringKey|ContentUnavailableView|Stepper|DatePicker)\(\s*"([^"\\]+)"'
     r'|String\(localized:\s*"([^"\\]+)"'
 )
 
@@ -55,8 +56,9 @@ def main():
             if MERGE_IN_SPANISH.search(value):
                 missing.append(f"{path}: {key!r} says {value!r}: in Spanish it is a merge")
     for source in sources:
-        client = clientFor(source)
-        for number, line in enumerate(open(source), 1):
+        lines = open(source).readlines()
+        client = "ios" if lines[:1] == ["#if os(iOS)\n"] else clientFor(source)
+        for number, line in enumerate(lines, 1):
             for match in LITERAL.finditer(line):
                 key = match.group(1) or match.group(2)
                 if key in BRAND or "\\(" in key or not re.search("[A-Za-z]", key):

@@ -230,7 +230,7 @@ public enum RelativeClock {
 public func relative(_ millis: Int64) -> String {
     let date = Date(millis: millis)
     let now = RelativeClock.now()
-    if abs(date.timeIntervalSince(now)) < 45 { return String(localized: "now") }
+    if abs(date.timeIntervalSince(now)) < 45 { return String(localized: "now", table: "AlondraDesign", bundle: #bundle) }
     let formatter = RelativeDateTimeFormatter()
     formatter.dateTimeStyle = .named
     formatter.unitsStyle = .abbreviated
