@@ -150,6 +150,14 @@ sh_test(
     timeout = "moderate",
 )
 
+# A call only macOS has stays in a piece split by system, or a test stops compiling on Linux.
+sh_test(
+    name = "mac_only_calls_test",
+    srcs = ["tests/test_mac_only_calls.py"],
+    data = ["//:tree"],
+    size = "small",
+)
+
 sh_test(
     name = "connection_measurements_test",
     srcs = ["tests/test_connection_measurements.py"],

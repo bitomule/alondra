@@ -4,11 +4,15 @@
 use std::{
     fs::{self, File, OpenOptions},
     io,
-    os::fd::{AsRawFd, FromRawFd, OwnedFd},
     os::unix::fs::{DirBuilderExt, FileExt, OpenOptionsExt, PermissionsExt},
     path::Path,
 };
 use alondra_process_group::{Member, alive, process};
+
+#[cfg_attr(target_os = "macos", path = "lock_changes_macos.rs")]
+#[cfg_attr(target_os = "linux", path = "lock_changes_linux.rs")]
+mod lock_changes;
+use lock_changes::LockChanges;
 pub const RECOVERY: &str = "service-recovery.json";
 const LOCK_FILE: &str = "service-home.lock";
 const DAEMON_LOCK_FILE: &str = "daemon.lock";
@@ -37,7 +41,7 @@ impl HomeLock {
     /// until the kernel says the lock changed.
     pub fn daemon(home: &Path, mut waiting: impl FnMut()) -> io::Result<Self> {
         let file = Self::open(home, DAEMON_LOCK_FILE)?;
-        let changes = LockChanges::of(&file)?;
+        let mut changes = LockChanges::of(&file)?;
         loop {
             match file.try_lock() {
                 Ok(()) => break,
@@ -102,48 +106,6 @@ fn recorded_holder(bytes: &[u8]) -> Option<Member> {
         zombie: false,
     };
     fields.next().is_none().then_some(holder)
-}
-/// The kernel's word that a lock file was unlocked, by whichever process held it last, or that a
-/// new holder wrote its name. A change after `of` is kept until `wait` reads it.
-struct LockChanges {
-    queue: OwnedFd,
-}
-impl LockChanges {
-    fn of(file: &File) -> io::Result<Self> {
-        // SAFETY: kqueue takes no arguments; a non-negative result is a new descriptor we own.
-        let queue = unsafe { libc::kqueue() };
-        if queue < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        // SAFETY: `queue` is a fresh descriptor owned by nothing else.
-        let queue = unsafe { OwnedFd::from_raw_fd(queue) };
-        let change = libc::kevent {
-            ident: file.as_raw_fd() as usize,
-            filter: libc::EVFILT_VNODE,
-            flags: libc::EV_ADD | libc::EV_CLEAR,
-            fflags: libc::NOTE_FUNLOCK | libc::NOTE_WRITE,
-            data: 0,
-            udata: std::ptr::null_mut(),
-        };
-        // SAFETY: one change from a valid kevent, no event list.
-        if unsafe { libc::kevent(queue.as_raw_fd(), &change, 1, std::ptr::null_mut(), 0, std::ptr::null()) } < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(Self { queue })
-    }
-    fn wait(&self) -> io::Result<()> {
-        loop {
-            let mut fired = std::mem::MaybeUninit::<libc::kevent>::uninit();
-            // SAFETY: room for the one event asked for, which is not read.
-            if unsafe { libc::kevent(self.queue.as_raw_fd(), std::ptr::null(), 0, fired.as_mut_ptr(), 1, std::ptr::null()) } >= 0 {
-                return Ok(());
-            }
-            let error = io::Error::last_os_error();
-            if error.kind() != io::ErrorKind::Interrupted {
-                return Err(error);
-            }
-        }
-    }
 }
 /// The home holds the user's uploads, kept results and log, which are written with the process
 /// umask: only its owner may enter it, whoever created it.

@@ -136,7 +136,7 @@ fn remove_staged(folder: &Path) {
 }
 
 fn getrandom(bytes: &mut [u8]) {
-    unsafe { libc::arc4random_buf(bytes.as_mut_ptr().cast(), bytes.len()) };
+    unsafe { libc::getentropy(bytes.as_mut_ptr().cast(), bytes.len()) };
 }
 
 fn sync_folder(folder: &Path) -> Result<(), String> {

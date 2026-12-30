@@ -6,6 +6,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+alondra-process-group.workspace = true
 alondra-foundation.workspace = true
 libc.workspace = true
 serde.workspace = true

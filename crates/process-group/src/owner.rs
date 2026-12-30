@@ -53,19 +53,11 @@ struct Owner {
     run_id: String,
 }
 
-/// The kernel birth time of `pid`, in microseconds. macOS may redact argv and environment even for a
-/// same-user child, so the environment is never an ownership proof.
+/// The kernel birth time of `pid`. macOS may redact argv and environment even for a same-user child,
+/// so the environment is never an ownership proof.
 fn identity(pid: u32) -> Option<u64> {
-    let mut info = std::mem::MaybeUninit::<libc::proc_bsdinfo>::zeroed();
-    let size = std::mem::size_of::<libc::proc_bsdinfo>();
-    // SAFETY: the buffer is a zeroed proc_bsdinfo of `size` bytes, the flavor's exact layout.
-    let read = unsafe { libc::proc_pidinfo(pid as i32, libc::PROC_PIDTBSDINFO, 0, info.as_mut_ptr().cast(), size as i32) };
-    if read != size as i32 {
-        return None;
-    }
-    // SAFETY: proc_pidinfo filled the whole structure.
-    let info = unsafe { info.assume_init() };
-    Some(info.pbi_start_tvsec.saturating_mul(1_000_000).saturating_add(info.pbi_start_tvusec))
+    let member = crate::process(i32::try_from(pid).ok()?).ok()??;
+    Some(crate::platform::birth(&member))
 }
 
 fn read(directory: &Path) -> io::Result<Option<Owner>> {

@@ -8,6 +8,12 @@ load("//:version.bzl", "VERSION")
 load("//bazel/rules:rust_sources.bzl", "production_sources")
 load("//bazel/incremental/tests:rust_incremental_test.bzl", "compiles_incrementally_test")
 
+# The linker option is Apple's: elsewhere the binary carries no Info.plist.
+INFO_PLIST_FLAGS = select({
+    "@platforms//os:macos": ["-Clink-arg=-Wl,-sectcreate,__TEXT,__info_plist,$(execpath Info.plist)"],
+    "//conditions:default": [],
+})
+
 exports_files(["Info.plist"], visibility = ["//crates/daemon-server:__pkg__", "//deploy/brew:__pkg__"])
 exports_files(["src/measure_memory.rs"], visibility = ["//crates/memory-budget:__pkg__"])
 
@@ -68,7 +74,7 @@ root_binary(
     crate_root = "src/main.rs",
     # macOS asks for Local Network access before alondrad may advertise on Bonjour; a
     # standalone executable carries the reason in an embedded Info.plist (TN3179).
-    rustc_flags = ["-Clink-arg=-Wl,-sectcreate,__TEXT,__info_plist,$(execpath Info.plist)"],
+    rustc_flags = INFO_PLIST_FLAGS,
     version = VERSION,
     visibility = ["//visibility:public"],
     deps = crate_deps(["anyhow"]) + [":alondrad_production"],
@@ -81,7 +87,7 @@ root_binary(
     srcs = ["launcher/main.rs"],
     compile_data = ["Info.plist"],
     crate_root = "launcher/main.rs",
-    rustc_flags = ["-Clink-arg=-Wl,-sectcreate,__TEXT,__info_plist,$(execpath Info.plist)"],
+    rustc_flags = INFO_PLIST_FLAGS,
     version = VERSION,
     visibility = ["//visibility:public"],
 )

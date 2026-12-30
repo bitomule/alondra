@@ -16,6 +16,7 @@ WORKSPACE_DEPS = [
     "//crates/domain-model:domain_model",
     "//crates/e2e:alondra_e2e",
     "//crates/view-model:view_model",
+    "//crates/process-group:process_group",
 ]
 
 TEST_ONLY = ["src/account_native_smoke.rs"]

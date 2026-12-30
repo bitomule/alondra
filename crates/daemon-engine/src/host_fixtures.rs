@@ -81,7 +81,7 @@ impl HostRoot {
             return Vec::new();
         };
         let me = std::process::id() as i32;
-        let program = executable(me);
+        let program = alondra_process_group::executable(me);
         let mut killed = Vec::new();
         for folder in folders {
             let folder = folder.unwrap().path();
@@ -93,7 +93,7 @@ impl HostRoot {
                 if holder.pid == me || holder.zombie || alondra_process_group::group(holder.pid).unwrap() != Some(holder.pid) {
                     continue;
                 }
-                if (program.is_some() && executable(holder.pid) == program) || !holds(holder.pid) {
+                if (program.is_some() && alondra_process_group::executable(holder.pid) == program) || !holds(holder.pid) {
                     continue;
                 }
                 let held = holding(holder.pid, &folder.join("host.lock"));
@@ -108,18 +108,6 @@ impl HostRoot {
         }
         killed
     }
-}
-
-/// The program `pid` runs, which is still this process's own while a child it forked has not run
-/// another.
-fn executable(pid: i32) -> Option<PathBuf> {
-    use std::os::unix::ffi::OsStrExt;
-    let mut path = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
-    // SAFETY: the buffer holds exactly the bytes it says and outlives the call, which writes at
-    // most that many and returns how many it wrote.
-    let written = unsafe { libc::proc_pidpath(pid, path.as_mut_ptr().cast(), path.len() as u32) };
-    let written = usize::try_from(written).ok().filter(|written| *written > 0)?;
-    Some(PathBuf::from(std::ffi::OsStr::from_bytes(&path[..written])))
 }
 
 /// Who `pid` is and how it holds `lock`, so a host left running says which process it was: its

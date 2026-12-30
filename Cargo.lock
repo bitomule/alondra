@@ -130,6 +130,7 @@ dependencies = [
  "alondra-domain-rules",
  "alondra-e2e",
  "alondra-host",
+ "alondra-process-group",
  "alondra-spec-cli",
  "alondra-view-model",
  "alondra-views",
@@ -841,6 +842,7 @@ name = "alondra-host"
 version = "0.3.124"
 dependencies = [
  "alondra-foundation",
+ "alondra-process-group",
  "libc",
  "serde",
  "serde_json",

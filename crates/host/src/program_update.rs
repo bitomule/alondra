@@ -225,23 +225,6 @@ pub fn run_updater(mut command: Command, log: &Path, timeout: Duration, started:
     Ran::Failed(std::fs::read(log).map(|bytes| String::from_utf8_lossy(&bytes).into_owned()).unwrap_or_default())
 }
 
-/// The full path of the program of `pid`, which `ps` shortens to the name it was started with.
-#[cfg(target_os = "macos")]
-fn executable_of(pid: u32) -> Option<PathBuf> {
-    use std::os::unix::ffi::OsStringExt;
-    let pid = i32::try_from(pid).ok()?;
-    let mut buffer = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
-    // SAFETY: the buffer is valid for the length given.
-    let length = unsafe { libc::proc_pidpath(pid, buffer.as_mut_ptr().cast(), buffer.len() as u32) };
-    buffer.truncate(usize::try_from(length).ok().filter(|length| *length > 0)?);
-    Some(PathBuf::from(std::ffi::OsString::from_vec(buffer)))
-}
-
-#[cfg(not(target_os = "macos"))]
-fn executable_of(_: u32) -> Option<PathBuf> {
-    None
-}
-
 /// The processes `ps -axo pid=,ppid=,comm=` lists.
 fn listed(ps: &str) -> Vec<Process> {
     ps.lines().filter_map(|line| {
@@ -295,7 +278,7 @@ impl Host for ProcessHost {
         let (true, ps) = run(command, PROCESSES_TIMEOUT)? else { return None };
         let mut processes = listed(&ps);
         for process in &mut processes {
-            if let Some(path) = executable_of(process.pid) {
+            if let Some(path) = i32::try_from(process.pid).ok().and_then(alondra_process_group::executable) {
                 process.path = path;
             }
         }
@@ -304,14 +287,8 @@ impl Host for ProcessHost {
 
     fn born(&self, pid: u32) -> Option<u64> {
         let pid = i32::try_from(pid).ok().filter(|pid| *pid > 0)?;
-        let mut info = std::mem::MaybeUninit::<libc::proc_bsdinfo>::zeroed();
-        let size = std::mem::size_of::<libc::proc_bsdinfo>() as libc::c_int;
-        // SAFETY: the buffer is exactly the size given.
-        let read = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, info.as_mut_ptr().cast(), size) };
-        // SAFETY: a full read filled every field.
-        (read == size).then(|| unsafe { info.assume_init() })
-            .filter(|info| info.pbi_status != libc::SZOMB)
-            .map(|info| info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec)
+        let member = alondra_process_group::process(pid).ok()??;
+        (!member.zombie).then(|| member.started.0 * 1_000_000 + member.started.1)
     }
 
     fn claude_settings(&self) -> Option<String> {

@@ -80,7 +80,10 @@ TEST_DEPS = all_crate_deps(normal = True, normal_dev = True) + WORKSPACE_DEPS + 
 
 # The Apple process tests run this binary as a daemon that advertises on the local network, so it
 # carries the reason macOS shows for that permission, like `alondrad`.
-TEST_RUSTC_FLAGS = ["-Clink-arg=-Wl,-sectcreate,__TEXT,__info_plist,$(execpath //crates/alondrad:Info.plist)"]
+TEST_RUSTC_FLAGS = select({
+    "@platforms//os:macos": ["-Clink-arg=-Wl,-sectcreate,__TEXT,__info_plist,$(execpath //crates/alondrad:Info.plist)"],
+    "//conditions:default": [],
+})
 
 # The server's tests render with the real screens: they are the only test targets here that link
 # `views`. These run on the doubled hosts of engine-doubles, which the Claude and Codex host models
