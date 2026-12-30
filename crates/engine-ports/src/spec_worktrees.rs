@@ -91,8 +91,12 @@ pub trait SpecWorktrees: Send + Sync {
         first();
         second();
     }
-    /// The components of the files `commit` changed since it left `base`, read in the worktree at
-    /// `root`, which has to be at `commit`.
+    /// The commit `branch` is at on the remote of the repository at `root`, brought to the clone.
+    fn fetched_tip(&self, _root: &Path, _branch: &str) -> Result<String, String> {
+        Err("nothing here reads a remote".into())
+    }
+    /// The components of the files `commit` changed since it left `base`, read from git in the
+    /// repository at `root`, where nothing is checked out or written.
     fn probata_changes(&self, _root: &Path, _commit: &str, _base: &str) -> Result<ProbataChanges, ProbataUnread> {
         Err(ProbataUnread::Failed("nothing here reads Probata specs".into()))
     }
