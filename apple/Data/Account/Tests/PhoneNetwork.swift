@@ -16,6 +16,7 @@ final class PhoneNetwork: Sendable {
 
     private let macs: [String: PairedMac]
     private let state: Mutex<(place: Place, dials: [IrohMacAddress])>
+    private let links = Mutex<[PhoneLink]>([])
 
     init(_ macs: [PairedMac], at place: Place = .home) {
         self.macs = Dictionary(uniqueKeysWithValues: macs.map { ($0.endpointID, $0) })
@@ -23,6 +24,8 @@ final class PhoneNetwork: Sendable {
     }
 
     var dials: [IrohMacAddress] { state.withLock { $0.dials } }
+
+    var openConnections: Int { links.withLock { $0.count { !$0.isClosed } } }
 
     func move(to place: Place) { state.withLock { $0 = (place, []) } }
 
@@ -35,7 +38,9 @@ final class PhoneNetwork: Sendable {
         }
         let direct = place.address.map(address.directAddresses.contains) ?? false
         guard let mac = macs[address.endpointID], direct || (place.relayAnswers && address.relay != nil) else { throw IrohLinkError.notSent }
-        return PhoneLink(to: mac, path: place.address == nil ? .relay : .direct)
+        let link = PhoneLink(to: mac, path: place.address == nil ? .relay : .direct)
+        links.withLock { $0.append(link) }
+        return link
     }
 }
 

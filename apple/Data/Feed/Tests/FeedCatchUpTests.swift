@@ -49,11 +49,43 @@ final class FeedCatchUpTests: XCTestCase {
         XCTAssertEqual(Array(waits.prefix(2)), [50, 0])
         await session.stop()
     }
+
+    // spec: phone-connection/saved-data/background-is-not-connected
+    func testInTheBackgroundNothingIsAskedAndTheReturnAsksAtOnce() async throws {
+        let mac = ChangingMac()
+        let session = FeedSession(transport: mac, client: .ios, lang: "en", restartCoalescing: .zero)
+        var events = await session.events().makeAsyncIterator()
+        _ = try await session.open(ViewKey.home.rawValue)
+        try await mac.polled(1)
+
+        await session.rest()
+        let cut = await mac.cut
+        XCTAssertEqual(cut, 1, "the question that was waiting ended before the app finished leaving")
+        await session.reconnect()
+        await session.catchUp()
+        try await Task.sleep(for: .milliseconds(50))
+        let inBackground = await mac.waits
+        XCTAssertEqual(inBackground, [50])
+        let held = await session.heldDocument("home")
+        XCTAssertEqual(held?.version, "v1", "the screen keeps what it had")
+
+        await mac.settleACard()
+        await session.wake()
+        while let event = await events.next() {
+            guard case .current(let confirmation) = event else { continue }
+            XCTAssertEqual(confirmation.versions, ["home": "v2"])
+            break
+        }
+        let waits = await mac.waits
+        XCTAssertEqual(Array(waits.prefix(2)), [50, 0])
+        await session.stop()
+    }
 }
 
 /// Holds a poll that may wait, and answers one that may not with what changed.
 private actor ChangingMac: ViewTransport {
     private(set) var waits: [UInt] = []
+    private(set) var cut = 0
     private var version = "v1"
     private var pollers: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
 
@@ -77,7 +109,9 @@ private actor ChangingMac: ViewTransport {
         waits.append(wait)
         for poller in pollers where poller.count <= waits.count { poller.continuation.resume() }
         pollers.removeAll { $0.count <= waits.count }
-        if wait > 0 { try await Task.sleep(for: .seconds(60)) }
+        if wait > 0 {
+            do { try await Task.sleep(for: .seconds(60)) } catch { cut += 1; throw error }
+        }
         let stale = views.filter { $0.version != version }.map { "\"\($0.key)\"" }.joined(separator: ",")
         let json = """
         {"protocol":1,"cursor":"\(version)","data_epoch":"e","status":{"version":"s","summary":"Ready","badge":0,
