@@ -1,6 +1,6 @@
 # spec: merge-queue/expired-suites/expired-suite-runs-without-the-node
 # spec: merge-queue/expired-suites/only-expired-suites-run
-name = "two pull requests change different code, both are accepted one after the other: the second is brought up to date with the first already in, Alondra runs the one test whose result expired, the one that reads both changes, and merges it without waking any node"
+name = "two pull requests change different files of the same part, both are accepted one after the other: the second is brought up to date with the first already in, Alondra runs the two tests whose result expired, those of the changed part and of both changes, and merges it without waking any node"
 max_virtual = "3h"
 
 [world]
@@ -53,6 +53,10 @@ text = "#!/usr/bin/python3\nimport json, os, sys\nrequest = json.loads(sys.stdin
 [[step.base]]
 path = "src/refund.rs"
 text = "// implements: billing\nfn refund() {}\n"
+
+[[step.base]]
+path = "src/receipt.rs"
+text = "// implements: billing\nfn receipt() {}\n"
 
 [[step.base]]
 path = "src/shipping.rs"
@@ -141,6 +145,10 @@ message = "Charge heavy parcels"
 path = "src/shipping.rs"
 text = "// implements: shipping\nfn charge(grams: u32) {}\n"
 
+[[step.files]]
+path = "src/receipt.rs"
+text = "// implements: billing\nfn receipt(grams: u32) {}\n"
+
 [[step]]
 do = "github"
 event = "open_pr"
@@ -222,7 +230,7 @@ state = "merged"
 check = "worktree_file"
 task = "t2"
 path = "../ran.log"
-text = "t1 invoices/invoice-adds-both[invoice]\nt1 billing/refund-what-is-left[unit]\nt1 shipping/charge-by-weight[unit]\nt2 invoices/invoice-adds-both[invoice]\nt2 billing/refund-what-is-left[unit]\nt2 shipping/charge-by-weight[unit]\nt2 invoices/invoice-adds-both[invoice]\n"
+text = "t1 invoices/invoice-adds-both[invoice]\nt1 billing/refund-what-is-left[unit]\nt1 shipping/charge-by-weight[unit]\nt2 invoices/invoice-adds-both[invoice]\nt2 billing/refund-what-is-left[unit]\nt2 shipping/charge-by-weight[unit]\nt2 invoices/invoice-adds-both[invoice]\nt2 billing/refund-what-is-left[unit]\n"
 
 [[step.expect]]
 check = "node_told"
