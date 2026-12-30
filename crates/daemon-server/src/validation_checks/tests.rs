@@ -171,7 +171,7 @@ impl SpecWorktrees for Repo {
         Ok(paths.into_iter().filter(|path| from.get(*path) != to.get(*path)).cloned().collect())
     }
     fn uncommitted(&self, _: &Path) -> Result<Vec<String>, String> { Ok(self.dirty.lock().unwrap().clone()) }
-    fn probata(&self, root: &Path, commit: &str, base: Option<&str>) -> Result<ProbataReading, ProbataUnread> {
+    fn probata(&self, root: &Path, commit: &str, base: Option<&str>) -> Result<std::sync::Arc<ProbataReading>, ProbataUnread> {
         let dirty = self.dirty.lock().unwrap().clone();
         if !dirty.is_empty() {
             return Err(ProbataUnread::NotClean(dirty));
@@ -185,7 +185,7 @@ impl SpecWorktrees for Repo {
         if base.is_none() {
             found.uncovered.clear();
         }
-        Ok(found)
+        Ok(std::sync::Arc::new(found))
     }
     fn probata_proposal(&self, _: &Path, changes: &SpecFiles) -> Result<Vec<alondra_engine_ports::probata_reading::ProbataProblem>, String> {
         let head = self.tree(&self.head.lock().unwrap().clone());

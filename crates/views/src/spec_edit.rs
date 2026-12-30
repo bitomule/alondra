@@ -10,7 +10,7 @@ use super::{
     Presentation, RenderContext, Section, SpecMap, Style, Tone, View,
 };
 use alondra_domain_model::specs::{self, handle, UserSpecEdit};
-use alondra_domain_model::{Hold, Interaction, InteractionPayload, ProbataMap, Scope, SpecEditBlock, Task, TaskId};
+use alondra_domain_model::{Hold, Interaction, InteractionPayload, KeptMap, ProbataMap, Scope, SpecEditBlock, Task, TaskId};
 use alondra_view_model::probata_words;
 use alondra_view_model::spec_editor::preview_key;
 use serde_json::Value;
@@ -344,7 +344,7 @@ fn blocked(task: &Task, edit: &UserSpecEdit, context: &RenderContext<'_>) -> Opt
 /// Whether a map of the edit, its own or the task's specs with it in, fits no screen.
 fn too_large(task: &Task, edit: &UserSpecEdit, lang: Lang) -> bool {
     edit.check.as_ref().is_some_and(|check| [&check.probata, &check.probata_joined].into_iter().flatten()
-        .any(|map| super::specs::waiting_map_bytes(task, map, lang) > MAP_BYTES))
+        .any(|map| super::specs::waiting_map_bytes(task, &map.read(), lang) > MAP_BYTES))
 }
 
 fn files_section(task: &Task, edit: &UserSpecEdit, lang: Lang) -> Section {
@@ -420,7 +420,7 @@ pub(super) fn preview(id: &str, context: &RenderContext<'_>) -> Result<View, Bui
         top.push(Item::Actions(ActionBar { actions }));
         return Ok(view(vec![common::section("spec_edit", None, top), files_section(task, edit, lang)]));
     }
-    let read = edit.check.as_ref().filter(|check| check.problems.is_empty()).and_then(|check| check.probata.as_deref());
+    let read = edit.check.as_ref().filter(|check| check.problems.is_empty()).and_then(|check| check.probata.as_ref()).map(KeptMap::read);
     let Some(read) = read else {
         top.push(Item::Actions(ActionBar { actions }));
         let mut sections = vec![common::section("spec_edit", None, top)];
@@ -428,7 +428,7 @@ pub(super) fn preview(id: &str, context: &RenderContext<'_>) -> Result<View, Bui
         return Ok(view(sections));
     };
     let stage = t!(lang, "Your edit, not applied", "Tu edición, sin aplicar").into();
-    let origin = probata_map::Origin { map: read, stage, warning: None, summary: None, summary_actions: actions.clone(), requests: None, edit: Some(probata_map::EditOn { task, says_it_waits: false }) };
+    let origin = probata_map::Origin { map: &read, stage, warning: None, summary: None, summary_actions: actions.clone(), requests: None, edit: Some(probata_map::EditOn { task, says_it_waits: false }) };
     let mut map = probata_map::build(origin, lang);
     for node in map.nodes.iter_mut().filter(|node| node.kind == MapKind::File) {
         let file = read.files.iter().find(|file| node.id.strip_prefix("file:") == Some(file.path.as_str()));

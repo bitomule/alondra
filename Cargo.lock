@@ -860,6 +860,7 @@ dependencies = [
  "alondra-foundation",
  "alondra-store",
  "alondra-store-sqlite",
+ "alondra-system",
  "alondra-view-model",
  "alondra-views",
  "anyhow",
@@ -5032,8 +5033,8 @@ dependencies = [
 
 [[package]]
 name = "probata"
-version = "0.11.0"
-source = "git+https://github.com/bitomule/probata?rev=a77e8f624806ac4e2e16bc3b8254d639f508f0ce#a77e8f624806ac4e2e16bc3b8254d639f508f0ce"
+version = "0.12.1"
+source = "git+https://github.com/bitomule/probata?rev=bb90b5c96d29f498a4675d135b1d5d5e8a762410#bb90b5c96d29f498a4675d135b1d5d5e8a762410"
 dependencies = [
  "blake3",
  "gherkin",

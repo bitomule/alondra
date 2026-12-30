@@ -155,7 +155,7 @@ pub(crate) fn requested_changes_refusal(domain: &DomainState, task_id: &TaskId) 
 pub(crate) fn mark_orphans_of_the_proposal(domain: &mut DomainState, task_id: &TaskId) {
     let Some(task) = domain.tasks.get_mut(task_id) else { return };
     let Some(draft) = &task.specs.draft else { return };
-    match draft.check.probata.as_deref() {
+    match draft.check.probata.as_ref().map(alondra_domain_model::KeptMap::read) {
         Some(map) => task.specs.requested.mark_orphans(|element| map.holds(element)),
         None => {
             let elements = specs::draft_elements(draft);

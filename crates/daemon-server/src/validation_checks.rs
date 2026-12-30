@@ -387,7 +387,7 @@ pub(crate) fn stamp_with(port: &dyn SpecWorktrees, readings: &CommitReadings, st
                     ready_with_probata(&commit, &found)?;
                     *items = found.owed();
                     items.extend(found.rejected(task));
-                    *scope = found.uncovered;
+                    *scope = found.uncovered.clone();
                     *head = commit;
                     return Ok(());
                 }
@@ -663,7 +663,7 @@ fn shown_at(port: &dyn SpecWorktrees, images: &dyn KeptImages, state: &DomainSta
         }
         let ask = ProbataMapAsk { head: head.clone(), base: base.clone(), states: true, ..Default::default() };
         match crate::spec_checks::read_map(port, images, root, &ask, &SpecFiles::new(), &SpecFiles::new()) {
-            Ok(map) => shown.probata = Some(Box::new(map)),
+            Ok(map) => shown.probata = Some(map.into()),
             Err(error) => return Err(error.message),
         }
         return Ok(Some(shown));

@@ -467,7 +467,7 @@ pub struct DeliveredValidation {
     pub sections: Vec<DeliveredSection>,
     /// What Probata read of the delivered commit, with the state of each scenario.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub probata: Option<Box<crate::ProbataMap>>,
+    pub probata: Option<crate::KeptMap>,
 }
 
 /// Everything a task knows of its validation.

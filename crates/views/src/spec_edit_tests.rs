@@ -49,7 +49,7 @@ fn edit_of(state: &mut DomainState, task: &str, check: SpecCheck) {
 }
 
 fn read_check(read: ProbataMap) -> SpecCheck {
-    SpecCheck { probata: Some(Box::new(read)), ..SpecCheck::default() }
+    SpecCheck { probata: Some(read.into()), ..SpecCheck::default() }
 }
 
 fn edited() -> DomainState {
@@ -474,7 +474,7 @@ fn a_plan_whose_specs_the_user_edited_says_so() {
 fn the_preview_of_an_edit_whose_map_cannot_fit_says_so() {
     let mut huge = read_map();
     huge.views["views"].as_array_mut().unwrap().push(scenario("billing/refunds/huge", "Huge", "new", "it is paid", &"a".repeat(alondra_view_model::MAP_BYTES)));
-    for check in [read_check(huge.clone()), SpecCheck { probata_joined: Some(Box::new(huge)), ..read_check(read_map()) }] {
+    for check in [read_check(huge.clone()), SpecCheck { probata_joined: Some(huge.into()), ..read_check(read_map()) }] {
         let mut state = with_map(read_map());
         edit_of(&mut state, "t-1", check);
         for (lang, reason) in [(Lang::En, "This edit is too large to be shown: undo part of it first"), (Lang::Es, "Esta edición es demasiado grande para mostrarla: deshaz antes una parte")] {

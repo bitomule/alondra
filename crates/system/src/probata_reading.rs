@@ -2,7 +2,7 @@
 //! What the Probata library reads of a commit in the worktree the task has. Probata validates a
 //! folder, so the worktree has to be at that commit with nothing left to commit, before and after.
 use crate::git_run::{failure, run_git};
-use crate::spec_worktree::{Commit, GitSpecWorktrees};
+use crate::spec_worktree::{Commit, GitSpecWorktrees, KEPT_READING_BYTES};
 use alondra_domain_model::specs::{self, engine, Files, SpecContent, SpecFiles};
 use alondra_domain_model::{ProbataFile, ProbataImpact, ReopenedCheck, ReopenedJudgment};
 use alondra_engine_ports::probata_reading::{ProbataCheck, ProbataKind, ProbataMapAsk, ProbataMapRead, ProbataOver, ProbataProblem, ProbataReading, ProbataRule, ProbataState, ProbataUnread};
@@ -13,6 +13,7 @@ use probata::{ledger, model::Model, rules, verify, Source, Workspace};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// The diagnostic of a proposed file Probata would never read.
@@ -22,13 +23,13 @@ const LEDGER: &str = "refs/probata/ledger";
 /// How long each call to the remote may take: the reading runs inside the loop that watches GitHub.
 const LEDGER_FETCH_LIMIT: Duration = Duration::from_secs(30);
 
-pub(crate) fn read(root: &Path, commit: &str, base: Option<&str>) -> Result<ProbataReading, ProbataUnread> {
+pub(crate) fn read(root: &Path, commit: &str, base: Option<&str>) -> Result<Arc<ProbataReading>, ProbataUnread> {
     read_then(root, commit, base, &|| {})
 }
 
 /// Reads `commit`, calling `listed` once its checks are listed and before the worktree is looked
 /// at again.
-pub(crate) fn read_then(root: &Path, commit: &str, base: Option<&str>, listed: &dyn Fn()) -> Result<ProbataReading, ProbataUnread> {
+pub(crate) fn read_then(root: &Path, commit: &str, base: Option<&str>, listed: &dyn Fn()) -> Result<Arc<ProbataReading>, ProbataUnread> {
     let asked = std::thread::spawn({
         let root = root.to_path_buf();
         move || ask_remote(&root, LEDGER_FETCH_LIMIT)
@@ -43,7 +44,10 @@ pub(crate) fn read_then(root: &Path, commit: &str, base: Option<&str>, listed: &
     if now != held {
         reading = read_with(root, commit, base, now, listed)?;
     }
-    Ok(ProbataReading { ledger_unread, ..reading })
+    if ledger_unread.is_some() {
+        Arc::make_mut(&mut reading).ledger_unread = ledger_unread;
+    }
+    Ok(reading)
 }
 
 pub(crate) fn judge_person(root: &Path, judgment: &PersonJudgment) -> Result<(), String> {
@@ -81,11 +85,11 @@ pub(crate) fn judge_person(root: &Path, judgment: &PersonJudgment) -> Result<(),
 }
 
 /// Reads `commit` with the results of `ledger`, the refs of the clone as they are now.
-fn read_with(root: &Path, commit: &str, base: Option<&str>, ledger: Option<String>, listed: &dyn Fn()) -> Result<ProbataReading, ProbataUnread> {
+fn read_with(root: &Path, commit: &str, base: Option<&str>, ledger: Option<String>, listed: &dyn Fn()) -> Result<Arc<ProbataReading>, ProbataUnread> {
     let compute = || {
         let reading = of_folder(root, commit, base).map_err(ProbataUnread::Failed)?;
         listed();
-        Ok(reading)
+        Ok(Arc::new(reading))
     };
     let reading = match ledger {
         Some(ledger) => kept(Key { root: root.to_path_buf(), commit: commit.to_owned(), base: base.map(str::to_owned), ledger }, compute, listed)?,
@@ -105,11 +109,12 @@ struct Key {
     ledger: String,
 }
 
-type Slot = std::sync::Arc<std::sync::Mutex<Option<ProbataReading>>>;
+type Slot = Arc<std::sync::Mutex<Option<Arc<ProbataReading>>>>;
 
 const KEPT_READINGS: usize = 32;
 
-static READINGS: std::sync::Mutex<std::collections::VecDeque<(Key, Slot)>> = std::sync::Mutex::new(std::collections::VecDeque::new());
+/// Each reading kept, the one asked for longest ago first, with the bytes it holds.
+static READINGS: std::sync::Mutex<std::collections::VecDeque<(Key, Slot, usize)>> = std::sync::Mutex::new(std::collections::VecDeque::new());
 
 fn ledger_state(root: &Path) -> Option<String> {
     let listed = run_git(root, &["for-each-ref", "--format=%(objectname) %(refname)", "refs/probata/"], &[], LEDGER_FETCH_LIMIT).ok()?;
@@ -119,16 +124,16 @@ fn ledger_state(root: &Path) -> Option<String> {
 /// The reading `key` names, read once: a call that needs a reading another call is making waits
 /// for it, also after the caller of that call stopped waiting, and a reading that failed is not
 /// kept. The same commit, base and ledger always read the same.
-fn kept(key: Key, compute: impl FnOnce() -> Result<ProbataReading, ProbataUnread>, listed: &dyn Fn()) -> Result<ProbataReading, ProbataUnread> {
+fn kept(key: Key, compute: impl FnOnce() -> Result<Arc<ProbataReading>, ProbataUnread>, listed: &dyn Fn()) -> Result<Arc<ProbataReading>, ProbataUnread> {
     if key.base.is_none() && let Some(reading) = against_no_base(&key) {
         listed();
         return Ok(reading);
     }
     let slot = {
         let mut kept = READINGS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let entry = match kept.iter().position(|(held, _)| *held == key) {
+        let entry = match kept.iter().position(|(held, ..)| *held == key) {
             Some(at) => kept.remove(at).expect("found above"),
-            None => (key.clone(), Slot::default()),
+            None => (key.clone(), Slot::default(), 0),
         };
         let slot = entry.1.clone();
         kept.push_back(entry);
@@ -146,17 +151,52 @@ fn kept(key: Key, compute: impl FnOnce() -> Result<ProbataReading, ProbataUnread
     computed(&key.root);
     let reading = compute()?;
     *held = Some(reading.clone());
+    keep_within_ceiling(&key, weight(&reading));
     Ok(reading)
+}
+
+/// Says what the reading `key` names holds, and lets go of the readings of the same commit and
+/// base with an earlier ledger, which nobody can ask for again, and of the oldest ones past the
+/// ceiling.
+fn keep_within_ceiling(key: &Key, bytes: usize) {
+    let mut kept = READINGS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some(at) = kept.iter().position(|(held, ..)| held == key) else { return };
+    kept[at].2 = bytes;
+    let superseded = |held: &Key| held.root == key.root && held.commit == key.commit && held.base == key.base && held.ledger != key.ledger;
+    for earlier in (0..at).rev() {
+        if superseded(&kept[earlier].0) {
+            kept.remove(earlier);
+        }
+    }
+    let mut held: usize = kept.iter().map(|(.., bytes)| bytes).sum();
+    while held > KEPT_READING_BYTES {
+        let Some((.., bytes)) = kept.pop_front() else { break };
+        held -= bytes;
+    }
+}
+
+/// The bytes a reading holds, what the allocator adds to each of its texts included.
+fn weight(reading: &ProbataReading) -> usize {
+    let text = |text: &String| size_of::<String>() + text.capacity() + 16;
+    let texts = |texts: &[String]| texts.iter().map(text).sum::<usize>();
+    let checks = reading.checks.iter().map(|check| size_of_val(check) + text(&check.subject) + text(&check.rule)
+        + check.fingerprint.as_ref().map_or(0, text) + texts(&check.evidence));
+    let problems = reading.problems.iter().map(|problem| size_of_val(problem) + text(&problem.path) + text(&problem.code) + text(&problem.message));
+    let rules = reading.rules.iter().map(|rule| size_of_val(rule) + text(&rule.id) + text(&rule.path) + text(&rule.title) + texts(&rule.steps)
+        + rule.criteria.as_ref().map_or(0, text) + rule.tests.iter().map(|(path, _)| size_of::<usize>() + text(path)).sum::<usize>());
+    checks.chain(problems).chain(rules).sum::<usize>() + texts(&reading.uncovered)
 }
 
 /// A reading against no base is the one against any base with no file uncovered, so a delivery
 /// that asks for both reads its commit once.
-fn against_no_base(key: &Key) -> Option<ProbataReading> {
+fn against_no_base(key: &Key) -> Option<Arc<ProbataReading>> {
     let slot = READINGS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).iter().rev()
-        .find(|(held, _)| held.base.is_some() && held.root == key.root && held.commit == key.commit && held.ledger == key.ledger)
-        .map(|(_, slot)| slot.clone())?;
+        .find(|(held, ..)| held.base.is_some() && held.root == key.root && held.commit == key.commit && held.ledger == key.ledger)
+        .map(|(_, slot, _)| slot.clone())?;
     let mut reading = slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()?;
-    reading.uncovered.clear();
+    if !reading.uncovered.is_empty() {
+        Arc::make_mut(&mut reading).uncovered.clear();
+    }
     Some(reading)
 }
 

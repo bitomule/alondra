@@ -11,7 +11,7 @@ fn the_preview_of_an_edit_is_compared_with_the_specs_as_the_plan_left_them() {
 
     let check = spec_checks::preview_check_with(&repo, &NoImages, &s, &TASK.into(), &edit).unwrap();
 
-    let views = check.probata.expect("a map of the edit").views;
+    let views = check.probata.expect("a map of the edit").read().views;
     assert_eq!(views["base_over"], serde_json::json!([BILLING]), "what the plan already changed is on the compared side: {views}");
     assert_eq!(views["proposed"], serde_json::json!([BILLING, RECEIPTS]), "{views}");
 }
