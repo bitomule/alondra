@@ -103,7 +103,7 @@ public struct ViewsScreenFeature: Sendable {
                 guard fieldID == "project", case let .string(project) = value else { return .none }
                 let next: ViewKey
                 if state.key.rawValue.hasPrefix("new_request") { next = .newRequest(project: project) }
-                else if state.key.rawValue.hasPrefix("schedule:new") { next = .newSchedule(project: project) }
+                else if let form = state.key.newScheduleForm(project: project) { next = form }
                 else { return .none }
                 guard next != state.key else { return .none }
                 state.key = next

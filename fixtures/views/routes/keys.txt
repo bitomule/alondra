@@ -31,6 +31,8 @@ task:t-1
 request:r-1
 schedule:s-1
 schedule:new?project=alondra
+schedule:repeated-failures
+schedule:repeated-failures?project=alondra
 model_profile:claude-orchestrator
 task_selection:t-1
 task_specs:t-1

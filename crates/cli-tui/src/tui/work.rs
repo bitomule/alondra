@@ -98,6 +98,15 @@ fn is_row(field: &Field) -> bool {
     !matches!(field.kind, FieldKind::Attachments)
 }
 
+/// Whether `value` is the choice `id`: the daemon sends a number, such as a weekday, as a number.
+pub(super) fn chooses(value: &Value, id: &str) -> bool {
+    match value {
+        Value::String(text) => text == id,
+        Value::Number(number) => number.to_string() == id,
+        _ => false,
+    }
+}
+
 fn display(value: &Value) -> String {
     match value {
         Value::Null => String::new(),
@@ -306,7 +315,7 @@ impl OptionsForm {
         match &field.kind {
             FieldKind::Choice { items } => items
                 .iter()
-                .find(|item| value.as_str() == Some(item.id.as_str()))
+                .find(|item| chooses(&value, &item.id))
                 .map(|item| self.choice_label(item))
                 .unwrap_or_else(|| {
                     let old = self.retained_labels.get(&field.id).cloned().unwrap_or_else(|| display(&value));
@@ -372,7 +381,7 @@ impl OptionsForm {
                 } else {
                     let sel = items
                         .iter()
-                        .position(|item| current.as_str() == Some(item.id.as_str()))
+                        .position(|item| chooses(&current, &item.id))
                         .unwrap_or(0);
                     self.popup = Some(Popup::Values { field, sel });
                 }
@@ -423,8 +432,9 @@ impl OptionsForm {
     fn pick_choice(&mut self, field: usize, id: String) -> FormKey {
         let Some(item) = self.choices(field).iter().find(|item| item.id == id) else { return FormKey::Handled };
         if let Some(reason) = self.choice_reason(item) { self.error = Some(reason); return FormKey::Handled; }
-        let changed = self.values.get(&self.fields[field].id).and_then(Value::as_str) != Some(id.as_str());
-        self.set(field, json!(id.clone()));
+        let changed = !self.values.get(&self.fields[field].id).is_some_and(|value| chooses(value, &id));
+        let number = self.fields[field].value.is_number().then(|| id.parse::<i64>().ok()).flatten();
+        self.set(field, number.map_or_else(|| json!(id.clone()), |number| json!(number)));
         if changed && self.fields[field].reload_on_change {
             FormKey::Reload(id)
         } else {
@@ -662,7 +672,7 @@ fn modern_intent(values: &BTreeMap<String, Value>) -> bool {
 
 fn keeps(kind: &FieldKind, value: &Value) -> bool {
     match kind {
-        FieldKind::Choice { items } => items.iter().any(|item| value.as_str() == Some(item.id.as_str())),
+        FieldKind::Choice { items } => items.iter().any(|item| chooses(value, &item.id)),
         FieldKind::Multiline { .. } | FieldKind::Steps { .. } | FieldKind::Mermaid { .. } | FieldKind::Attachments => false,
         _ => true,
     }

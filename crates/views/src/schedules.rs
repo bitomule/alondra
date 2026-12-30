@@ -5,6 +5,21 @@ use super::{
 use alondra_domain_model::{ScheduleFrequency, ScheduleId, ScheduleRunState};
 use serde_json::{Value, json};
 
+/// The review of repeated failures, offered as a schedule that comes filled in.
+pub use alondra_view_model::screens::REVIEW_ID;
+
+fn review_name(lang: super::Lang) -> &'static str {
+    t!(lang, "Review repeated failures", "Repaso de fallos repetidos")
+}
+
+fn review_mission(lang: super::Lang) -> &'static str {
+    t!(
+        lang,
+        "Review what keeps going wrong in this project and propose better instructions for its agents. Read the guide \"failure-review\" with read_skill and follow it.",
+        "Repasa lo que falla una y otra vez en este proyecto y propone mejoras a las instrucciones de sus agentes. Lee la guía \"failure-review\" con read_skill y síguela."
+    )
+}
+
 fn frequency(f: ScheduleFrequency) -> &'static str {
     match f {
         ScheduleFrequency::Daily => "daily",
@@ -81,6 +96,14 @@ pub(super) fn list(context: &RenderContext<'_>) -> View {
         Item::Row(row)
     }).collect();
     view.sections.push(common::section("schedules", None, rows));
+    let offer = common::row(
+        REVIEW_ID,
+        &format!("schedule:{REVIEW_ID}"),
+        Icon::Schedule,
+        review_name(context.lang).into(),
+        Some(t!(context.lang, "Suggests better instructions for the agents of a project", "Propone mejoras a las instrucciones de los agentes de un proyecto").into()),
+    );
+    view.sections.push(common::section("offers", None, vec![Item::Row(offer)]));
     view.sections.push(common::section(
         "actions",
         None,
@@ -125,10 +148,12 @@ pub(super) fn editor(key: &str, context: &RenderContext<'_>) -> Result<View, Bui
         .ok_or(BuildError::InvalidKey)?;
     let id = id.split('?').next().ok_or(BuildError::InvalidKey)?;
     let project = common::key_param(key, &format!("schedule:{id}"), "project")?;
-    if id != "new" {
+    let review = id == REVIEW_ID;
+    let creating = review || id == "new";
+    if !creating {
         common::id(id)?;
     }
-    let schedule = if id == "new" {
+    let schedule = if creating {
         None
     } else {
         Some(
@@ -196,14 +221,14 @@ pub(super) fn editor(key: &str, context: &RenderContext<'_>) -> Result<View, Bui
             "name",
             t!(context.lang, "Name", "Nombre"),
             FieldKind::Text { placeholder: None },
-            json!(schedule.map(|s| s.title.as_str()).unwrap_or("")),
+            json!(schedule.map(|s| s.title.as_str()).unwrap_or(if review { review_name(context.lang) } else { "" })),
             true,
         ),
         field(
             "mission",
             t!(context.lang, "Mission", "Misión"),
             FieldKind::Multiline { placeholder: None },
-            json!(schedule.map(|s| s.text.as_str()).unwrap_or("")),
+            json!(schedule.map(|s| s.text.as_str()).unwrap_or(if review { review_mission(context.lang) } else { "" })),
             true,
         ),
         field(
@@ -245,7 +270,7 @@ pub(super) fn editor(key: &str, context: &RenderContext<'_>) -> Result<View, Bui
                 })
                 .collect(),
             },
-            json!(schedule.map(|s| frequency(s.frequency)).unwrap_or("daily")),
+            json!(schedule.map(|s| frequency(s.frequency)).unwrap_or(if review { "weekly" } else { "daily" })),
             true,
         ),
         field(
@@ -270,7 +295,7 @@ pub(super) fn editor(key: &str, context: &RenderContext<'_>) -> Result<View, Bui
                     })
                     .collect(),
             },
-            json!(schedule.and_then(|s| s.weekday).or_else(|| (id == "new").then_some(1))),
+            json!(schedule.and_then(|s| s.weekday).or_else(|| creating.then_some(1))),
             false,
         ),
         field(
@@ -331,6 +356,9 @@ pub(super) fn editor(key: &str, context: &RenderContext<'_>) -> Result<View, Bui
             .and_then(|schedule| schedule.options.get(&spec.id)) {
             field.value = json!(value);
         }
+        if review && field.id == "pr" {
+            field.value = json!("review");
+        }
         field
     }));
     if let Some(account) = fields.iter_mut().find(|field| field.id == "account") {
@@ -376,6 +404,8 @@ pub(super) fn editor(key: &str, context: &RenderContext<'_>) -> Result<View, Bui
     });
     let subject = if id == "new" {
         "view".to_owned()
+    } else if review {
+        REVIEW_ID.to_owned()
     } else {
         format!("s-{id}")
     };

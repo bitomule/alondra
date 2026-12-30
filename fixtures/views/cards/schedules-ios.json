@@ -66,6 +66,25 @@
       "items": []
     },
     {
+      "id": "offers",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "row",
+          "id": "repeated-failures",
+          "link": {
+            "kind": "view",
+            "key": "schedule:repeated-failures"
+          },
+          "icon": "schedule",
+          "title": "Review repeated failures",
+          "subtitle": "Suggests better instructions for the agents of a project",
+          "depth": 0,
+          "struck": false
+        }
+      ]
+    },
+    {
       "id": "actions",
       "collapsed": false,
       "items": [
