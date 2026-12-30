@@ -241,7 +241,7 @@ async fn planned(domain: &dyn Runtime, refresher: &Arc<dyn BranchRefresher>, pr:
 
 /// What the ledger lacks at the head of `pr`, which already holds its base. What the delivery left
 /// read there stands for a ledger that cannot be read again, and needs no folder.
-async fn up_to_date(domain: &dyn Runtime, pr: &PullRequest, folder: Option<&Path>) -> Outcome {
+pub(crate) async fn up_to_date(domain: &dyn Runtime, pr: &PullRequest, folder: Option<&Path>) -> Outcome {
     let state = domain.state();
     let settled = || Outcome::Settled { head: pr.head.clone(), updated: false, owed: Default::default() };
     let known_whole = state.tasks.get(&pr.task_id).is_some_and(|task| task.validation.lacks_nothing_at(&pr.head));
