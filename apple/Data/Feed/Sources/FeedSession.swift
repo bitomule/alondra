@@ -125,6 +125,9 @@ public actor FeedSession {
     /// name them as changed without end, until the connection is retried or they open again.
     private var unreadable: Set<String> = []
     private var probeTask: Task<Void, Never>?
+    /// The app is in the background: nothing is asked on this session's own account until `wake()`.
+    private var resting = false
+    private var probeOwed = false
     /// The Mac may hold changes this device has not heard of: the next poll is answered at once.
     private var behind = false
     private var askingAtOnce = false
@@ -730,6 +733,28 @@ public actor FeedSession {
         stopFeedIfUnobserved()
     }
 
+    /// The app went to the background. The poll waiting on the Mac ends, so its connection can close;
+    /// what the screens hold is kept, and what they are still reading finishes.
+    public func rest() async {
+        guard active, !resting else { return }
+        resting = true
+        behind = true
+        probeOwed = probeTask != nil
+        let ending = [feedTask, probeTask]
+        generation &+= 1; feedTask = nil; probeTask = nil
+        for task in ending { task?.cancel() }
+        for task in ending { await task?.value }
+    }
+
+    /// The app is back: asks at once what changed meanwhile.
+    public func wake() {
+        guard active, resting else { return }
+        resting = false
+        restartFeed()
+        if probeOwed { probeUntilAnswered() }
+        probeOwed = false
+    }
+
     private func stopFeedIfUnobserved() {
         if subscribers.isEmpty && eventSubscribers.isEmpty {
             generation &+= 1; feedTask?.cancel(); feedTask = nil
@@ -745,7 +770,7 @@ public actor FeedSession {
     private func restartFeed() {
         generation &+= 1; feedTask?.cancel(); feedTask = nil
         scheduleRecovery()
-        guard active, !openKeys.isEmpty, (!subscribers.isEmpty || !eventSubscribers.isEmpty) else { return }
+        guard active, !resting, !openKeys.isEmpty, (!subscribers.isEmpty || !eventSubscribers.isEmpty) else { return }
         guard case .known = offer else { return learnOffer() }
         probeTask?.cancel(); probeTask = nil
         let currentGeneration = generation
@@ -763,6 +788,7 @@ public actor FeedSession {
     /// With no view open there is no poll to notice that the Mac answers again, so what failed to
     /// open would wait for good: asks until it answers.
     private func probeUntilAnswered() {
+        guard !resting else { probeOwed = true; return }
         guard active, feedTask == nil, probeTask == nil else { return }
         probeTask = Task { [weak self] in
             var failures = 1

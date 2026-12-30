@@ -410,10 +410,14 @@ public final class AccountSession {
     }
 
     /// The app went to the background: the live connections close; push is what reaches it now.
-    public func goIdle() async {
+    /// With `pausingUpdates` nothing asks the Macs what changed until the app is back, and this
+    /// returns once every connection is closed.
+    public func goIdle(pausingUpdates: Bool) async {
         isLive = false
-        for entry in registry.snapshot.entries { await entry.session.goIdle() }
+        for entry in registry.snapshot.entries where !isLive { await entry.session.goIdle(pausingUpdates: pausingUpdates) }
         await keepProvenRoutes()
+        guard pausingUpdates else { return }
+        for entry in registry.snapshot.entries { await entry.session.untilReleased() }
     }
 
     private func keepProvenRoutes() async {

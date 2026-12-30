@@ -63,7 +63,7 @@ struct MacServiceRoot: View {
         .onChange(of: phase, initial: true) { _, phase in
             switch phase {
             case .active: Task { await account.goLive() }
-            case .background: Task { await account.goIdle() }
+            case .background: Task { await account.goIdle(pausingUpdates: false) }
             default: break
             }
         }
