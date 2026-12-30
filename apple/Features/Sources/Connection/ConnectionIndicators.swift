@@ -16,7 +16,8 @@ public struct ConnectionIndicators: Equatable, Sendable {
         case connecting
         /// Confirmed by the Mac at that time, and maybe out of date since.
         case saved(Date, Progress)
-        case savedData(ConnectionProblem)
+        /// The Mac is not answering, over data it confirmed at that time when it is known.
+        case savedData(ConnectionProblem, since: Date?)
     }
 
     public enum Progress: Equatable, Sendable { case connecting, updating }
@@ -49,7 +50,7 @@ public struct ConnectionIndicators: Equatable, Sendable {
             cover = hasSavedData ? .none : .connecting
         case .unreachable(let problem):
             light = .down
-            line = hasSavedData ? .savedData(problem) : .summary
+            line = hasSavedData ? .savedData(problem, since: savedSince) : .summary
             cover = hasSavedData ? .none : .lost(problem)
         }
     }
@@ -69,7 +70,7 @@ public struct ConnectionIndicators: Equatable, Sendable {
         switch line {
         case .summary, .saved(_, .updating): summary
         case .connecting, .saved(_, .connecting): String(localized: "Connecting…")
-        case .savedData(let problem): String(localized: "saved data · \(String(localized: problem.summary))")
+        case .savedData(let problem, _): String(localized: "saved data · \(String(localized: problem.summary))")
         }
     }
 }
@@ -79,4 +80,12 @@ public extension EnvironmentValues {
     @Entry var connectionState: ConnectionState = .connected(.irohRelay)
     /// Set beside `connectionState`: when the Mac last confirmed what the screens show, while it may be out of date.
     @Entry var savedSince: Date?
+}
+
+public extension View {
+    /// A screen this device had saved gives its own time while the Mac has not confirmed it; any other
+    /// one, that of the whole app.
+    func savedSince(_ own: Date?) -> some View {
+        transformEnvironment(\.savedSince) { $0 = own ?? $0 }
+    }
 }

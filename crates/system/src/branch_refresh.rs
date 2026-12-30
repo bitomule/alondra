@@ -3,10 +3,11 @@
 //! in conflict is derived. The update is built in git's objects with a private index; no reference
 //! moves and no file of the worktree changes until it is pushed with a lease on the head read.
 use crate::git_run::{failure, git_within, run_git};
+use crate::probata_reading::at_commit;
 use alondra_domain_model::specs::engine::Format;
 use alondra_domain_model::specs::{self, Files, SpecMode, SETTINGS_PATH};
 use alondra_domain_model::BranchUpdate;
-use alondra_engine_ports::probata_reading::{ProbataCheck, ProbataKind};
+use alondra_engine_ports::probata_reading::{ProbataCheck, ProbataKind, ProbataUnread};
 use alondra_engine_ports::spec_worktrees::SpecWorktrees as _;
 use alondra_engine_ports::branch_refresh::{
     BranchRefresher, Owed, Planned, Refresh, RefreshRequest, BRANCH_MOVED, DERIVED_ATTRIBUTE, DIRTY_WORKTREE, WORKTREE_ELSEWHERE,
@@ -34,8 +35,8 @@ impl BranchRefresher for GitBranchRefresher {
         let root = request.worktree.as_path();
         let restacked = !request.merged_below.is_empty();
         if restacked {
-            // The worktree stays where it was: its commits were published, so they do not count as
-            // work no remote has. Kept before the push, so that a stop in between loses nothing.
+            // The worktree stays where it was until it follows: its commits were published, so they do
+            // not count as work no remote has. Kept before the push, so that a stop in between loses nothing.
             let kept = format!("refs/remotes/alondra-replaced/{}", request.head);
             git(root, &["update-ref", &kept, &request.head])?;
         } else {
@@ -60,6 +61,14 @@ impl BranchRefresher for GitBranchRefresher {
 
     fn remote_head(&self, worktree: &Path, head_ref: &str) -> Result<Option<String>, String> {
         remote_head(worktree, head_ref)
+    }
+
+    fn follow(&self, worktree: &Path, from: &str, to: &str) -> Result<(), ProbataUnread> {
+        if sha(worktree, "HEAD").map_err(ProbataUnread::Failed)? == to {
+            return Ok(());
+        }
+        at_commit(worktree, from)?;
+        git(worktree, &["reset", "--quiet", "--keep", to]).map(|_| ()).map_err(ProbataUnread::Failed)
     }
 
     fn expired(&self, worktree: &Path, commit: &str) -> Result<Owed, String> {

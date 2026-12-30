@@ -2,7 +2,9 @@
 //! Bringing a branch up to date in a test: each plan answers the next scripted outcome, and every
 //! request and publication is kept for the test to read. No git runs.
 use alondra_engine_ports::branch_refresh::{BranchRefresher, Owed, Planned, Refresh, RefreshRequest};
+use alondra_engine_ports::probata_reading::ProbataUnread;
 use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 #[derive(Default)]
@@ -20,6 +22,15 @@ struct State {
     after_publish: Option<std::sync::Arc<dyn Fn(&Refresh) + Send + Sync>>,
     plans: Vec<RefreshRequest>,
     publications: Vec<(RefreshRequest, Refresh)>,
+    visits: Vec<Visit>,
+    stays: Option<ProbataUnread>,
+}
+
+/// What was done in a worktree once the branch was pushed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Visit {
+    Followed { worktree: PathBuf, from: String, to: String },
+    Read { worktree: PathBuf, commit: String },
 }
 
 impl ScriptedRefresher {
@@ -56,6 +67,16 @@ impl ScriptedRefresher {
         self.state().plans.clone()
     }
 
+    /// No worktree follows an update, for the reason given.
+    pub fn stays(&self, why: ProbataUnread) {
+        self.state().stays = Some(why);
+    }
+
+    /// Every worktree that followed an update or where a commit was read, in order.
+    pub fn visits(&self) -> Vec<Visit> {
+        self.state().visits.clone()
+    }
+
     pub fn publications(&self) -> Vec<(RefreshRequest, Refresh)> {
         self.state().publications.clone()
     }
@@ -82,12 +103,19 @@ impl BranchRefresher for ScriptedRefresher {
     }
 
     /// Where the last publication that succeeded left the branch.
-    fn remote_head(&self, _: &std::path::Path, _: &str) -> Result<Option<String>, String> {
+    fn remote_head(&self, _: &Path, _: &str) -> Result<Option<String>, String> {
         let state = self.state();
         if state.remote_silent { Err("the remote does not answer".into()) } else { Ok(state.pushed.clone()) }
     }
 
-    fn expired(&self, _: &std::path::Path, _: &str) -> Result<Owed, String> {
+    fn follow(&self, worktree: &Path, from: &str, to: &str) -> Result<(), ProbataUnread> {
+        let mut state = self.state();
+        state.visits.push(Visit::Followed { worktree: worktree.into(), from: from.into(), to: to.into() });
+        state.stays.clone().map_or(Ok(()), Err)
+    }
+
+    fn expired(&self, worktree: &Path, commit: &str) -> Result<Owed, String> {
+        self.state().visits.push(Visit::Read { worktree: worktree.into(), commit: commit.into() });
         self.state().expired.clone().unwrap_or(Ok(Owed::default()))
     }
 }
