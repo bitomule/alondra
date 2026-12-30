@@ -294,6 +294,11 @@ public enum FeedError: Error, Equatable, Sendable {
 }
 
 public extension FeedError {
+    /// The Mac has the view and this app is what cannot ask for it or read it.
+    static func isUnreadable(_ error: any Error) -> Bool {
+        error is DecodingError || error as? FeedError == .invalidKey
+    }
+
     /// A download that can never succeed by trying again: the Mac no longer holds that file as the card
     /// names it, or what it sent does not match the card. Anything else is the connection.
     static func attachmentIsGone(_ error: Error) -> Bool {

@@ -116,9 +116,14 @@ public enum NotificationPayload {
                     (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 95 || $0 == 46
                 }
             }) else { return false }
-            let number = id[id.index(after: hash)...]
-            return !number.isEmpty && number.utf8.allSatisfy({ (48...57).contains($0) })
-                && (UInt64(number).map { $0 > 0 } ?? false)
+            let numbers = id[id.index(after: hash)...].split(separator: "~", omittingEmptySubsequences: false).map(wholeNumber)
+            guard numbers.count <= 2, let number = numbers[0], number > 0 else { return false }
+            return numbers.count == 1 || numbers[1].map { $0 >= 2 } ?? false
+        }
+
+        private static func wholeNumber(_ digits: Substring) -> UInt64? {
+            guard !digits.isEmpty, digits.utf8.allSatisfy({ (48...57).contains($0) }) else { return nil }
+            return UInt64(digits)
         }
 
         public static func questionID(_ id: String, binding: Binding) -> String {

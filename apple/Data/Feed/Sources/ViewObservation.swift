@@ -27,7 +27,7 @@ enum ViewObservation {
                     shown = document
                     continuation.yield(.document(document))
                 } catch {
-                    continuation.finish(throwing: error)
+                    continuation.finish(throwing: ViewsClientError.shown(error))
                     return
                 }
                 var failure: (any Error)?
