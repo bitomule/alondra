@@ -76,9 +76,9 @@ Feature: A held task goes on in the same conversation on another account when wa
 
   @id:distribution-chooses-the-account
   Scenario: Among several accounts with room the distribution between accounts chooses
-    Given the distribution between accounts gives work to the account with the most room left
+    Given the default distribution between accounts
     And a task on the Claude account "Personal" that Claude refused at 10:00 for its weekly limit, which resets in 3 days, with its last request at 09:58
-    And the Claude accounts "Work" at 70 % used and "Spare" at 20 % used, both measured at 10:00
+    And the Claude accounts "Work" at 70 % used and "Spare" at 20 % used, both measured at 10:00 and with the same reset times
     When the refusal is recorded
     Then exactly one host starts for the task, on "Spare"
 
