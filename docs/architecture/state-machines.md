@@ -2842,6 +2842,11 @@ and port moves (#298, #300, #363, #366, #406, #434, #445, #447, #478, #496), wit
 
 ```toml timers
 [[timer]]
+name = "FIRST_PERIOD_MS"
+where = "crates/store-sqlite/src/finished_work/window.rs"
+decides = "pace"
+triggers = "how far back the first scheduled review of repeated failures reads; no state depends on it"
+[[timer]]
 name = "SLOW"
 where = "crates/daemon-server/src/views/screen_times.rs"
 decides = "pace"
