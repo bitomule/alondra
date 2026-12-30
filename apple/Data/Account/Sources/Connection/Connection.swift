@@ -45,11 +45,13 @@ public actor Connection {
     /// A Mac paired on the local network talks only directly. One paired with an account is
     /// reached over its iroh endpoint (with `irohDialer`), and directly only once Local Network
     /// access is allowed. `savedScreens` is where a device that keeps its last screens has them.
+    /// Without `opensAtOnce` it connects only for each request, until `goLive()`.
     public init(approved: ApprovedServicePairing, auth: AuthSession, storageDirectory: URL? = nil,
                 measurements: ConnectionMeasurements? = nil,
                 localNetworkAllowed: @escaping @Sendable () -> Bool = { LocalNetworkAccess.standard.allowed },
                 irohDialer: (@Sendable (IrohIdentity) -> any IrohDialer)? = nil,
-                accountTransport: (any HTTPTransport)? = nil, savedScreens: URL? = nil) async throws {
+                accountTransport: (any HTTPTransport)? = nil, savedScreens: URL? = nil,
+                opensAtOnce: Bool = true, stayAwake: @escaping IrohCarrier.StayAwake = { {} }) async throws {
         let signing = try P256.Signing.PrivateKey(rawRepresentation: approved.signingPrivateKey)
         let agreement = try P256.KeyAgreement.PrivateKey(rawRepresentation: approved.agreementPrivateKey)
         let macSigning = try approved.macSigningPublicKey()
@@ -89,7 +91,7 @@ public actor Connection {
                 }, prepare: { mac in
                     try await account.bindIrohNode(identity)
                     route.admitted(by: mac.relay)
-                })
+                }, stayAwake: stayAwake)
             iroh = RoutedSession.Iroh(session: DirectSession(macID: approved.macID, deviceID: approved.deviceID,
                 signing: signing, agreement: agreement, macSigning: macSigning, macAgreement: macAgreement,
                 iroh: carrier, journal: journal), carrier: carrier)
@@ -106,7 +108,7 @@ public actor Connection {
         if let carrier = iroh?.carrier {
             await follow(carrier)
             // Open the live connection before the first request; the background closes it.
-            await carrier.start()
+            if opensAtOnce { await carrier.start() }
         }
     }
 

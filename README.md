@@ -9,7 +9,7 @@ you as a card: a question, a plan, a permission, a finished pull request. You an
 the Mac app or the iPhone; the agents carry on.
 
 - **[Backlog to pull request](#from-a-backlog-to-merged-pull-requests):** plans, priorities, dependencies, schedules and merges.
-- **[Several accounts](#work-spread-over-your-accounts):** new work goes to the account with the most quota left.
+- **[Several accounts](#work-spread-over-your-accounts):** new work goes first where quota is about to expire.
 - **[Compute](#paced-to-your-mac):** agents start only when the Mac has the memory and the disk for them.
 - **[Executable specs](#executable-specs):** rules tied to the tests that prove them, with [Probata](https://github.com/bitomule/probata).
 - **[Remote access](#encrypted-remote-access):** end-to-end encrypted, with no VPN.
@@ -106,8 +106,9 @@ screens use, is in [`docs/architecture/overview.md`](docs/architecture/overview.
 ### Work spread over your accounts
 
 - **Several accounts of each provider.** Connect the Claude, Codex and Antigravity accounts you have.
-  By default a new task goes to the account with the most quota left among those that offer its model;
-  you can set a fixed order instead. An account whose plan has run out is passed over.
+  By default a new task goes to the account whose quota would be lost first when it resets, among
+  those that offer its model and have enough left to finish a task; you can set a fixed order
+  instead. An account whose plan has run out is passed over.
 - **When an account runs out halfway.** The task waits for the quota to come back and goes on by itself.
   If you turn it on in Settings, Alondra moves it to another account that can go on with it instead.
 - **Model and effort per task.** The orchestrator picks a model and a reasoning effort for each task

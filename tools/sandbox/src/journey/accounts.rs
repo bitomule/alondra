@@ -1,6 +1,6 @@
 // implements: usage-hold
 //! Two Claude accounts on one Mac: its own profile, the default account, and Trabajo, one the
-//! user added. New work starts on the account with the most margin; a task whose account ran out
+//! user added. New work starts on the account whose quota would be lost first; a task whose account ran out
 //! waits for it as its state, or on its sign-in card if it lost it, while new work starts on the other; the whole
 //! Mac waits only while no account can work, and goes on on the first that can again. A started
 //! task never changes account: it waits on its own, even with moving on.
@@ -47,7 +47,7 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
     report.setup("The Mac's Claude keeps its conversations in ~/.claude/projects, as on any Mac that used it", |report| {
         report.step("the user's Claude has its conversations folder", || Ok(std::fs::create_dir_all(sandbox.dir.join("sdk/home/.claude/projects"))?))
     });
-    report.case("A1", "New work starts on the account with the most margin: Trabajo at 10 % of its week, then the default once Trabajo is at 90 %", |report| {
+    report.case("A1", "New work starts on the account whose quota would be lost first: Trabajo at 10 % of its week, then the default once Trabajo is at 90 %", |report| {
         nodes_at_once(report, &user, None)?;
         let listing = report.step("the Mac's own Claude profile is the default account, signed in", || {
             let listing = mac.accounts()?;

@@ -534,9 +534,11 @@ fn a_full_session_window_hands_new_work_to_the_account_with_room_in_its_own() {
         record(None, Provider::Claude, &id("claude-2"), &reading(claude_2_session, 0.09), NOW, TODAY),
     ];
     let choose = |usage: &[AccountUsage]| choose_account(Policy::Margin, Provider::Claude, &accounts, usage, default_reserve(), NOW, TODAY).map(|id| id.to_string());
-    assert_eq!(choose(&usage(0.10)), Some("claude-2".into()), "claude-2 has more room in both windows");
-    for session in [0.50, 0.70, 0.85, 0.90] {
-        assert_eq!(choose(&usage(session)), Some("default".into()), "claude-2 at {session} of its session window has less room than default's 64% of its week");
+    for session in [0.10, 0.50] {
+        assert_eq!(choose(&usage(session)), Some("claude-2".into()), "claude-2 has more of its week to lose, and {session} of its session window still keeps pace");
+    }
+    for session in [0.70, 0.85, 0.90] {
+        assert_eq!(choose(&usage(session)), Some("default".into()), "claude-2 at {session} of its session window spends it far faster than its time passes");
     }
     assert_eq!(choose(&usage(1.0)), Some("default".into()), "claude-2 ran out of its session window");
 }
@@ -552,8 +554,8 @@ fn new_work_goes_to_the_account_with_the_most_room_in_its_session_window_and_its
         record(None, Provider::Claude, &id("claude-2"), &reading(claude_2_session, 0.63), NOW, TODAY),
     ];
     let choose = |usage: &[AccountUsage]| choose_account(Policy::Margin, Provider::Claude, &accounts, usage, default_reserve(), NOW, TODAY).map(|id| id.to_string());
-    assert_eq!(choose(&usage(0.24, 0.49)), Some("claude-2".into()), "the smaller remaining window is 37%, versus default's 30%; do not multiply the windows");
-    assert_eq!(choose(&usage(0.24, 0.80)), Some("default".into()), "the limiting session is now below default's remaining week");
+    assert_eq!(choose(&usage(0.24, 0.49)), Some("claude-2".into()), "its week has more to lose, and its session window still keeps pace");
+    assert_eq!(choose(&usage(0.24, 0.80)), Some("default".into()), "its session window is spent far faster than its time passes");
     assert_eq!(choose(&usage(0.24, 0.10)), Some("claude-2".into()), "claude-2 has the room in both");
     assert_eq!(choose(&usage(0.60, 0.40)), Some("claude-2".into()), "default's session window is the one running down");
 }
@@ -574,7 +576,7 @@ fn the_choice_line_names_every_accounts_margin_and_room() {
     ];
     let chosen = AccountKey::new(Provider::Claude, id("default"));
     let line = choice_line(&chosen, &accounts, &usage, default_reserve(), NOW, TODAY);
-    for evidence in ["launch on claude/default", "claude/default quota 64% remaining", "claude/claude-2 quota 0% remaining",
+    for evidence in ["launch on claude/default", "claude/default quota 64% remaining, urgency 1.07", "claude/claude-2 quota 0% remaining, urgency 0.00",
         "claude/api paid per use", "claude/spare quota unknown", "claude/old off", "Session: 18% used", "Weekly: 36% used",
         "native usage", "measured 1790192202000", "resets 1790553600000"] {
         assert!(line.contains(evidence), "{evidence}: {line}");
@@ -737,4 +739,98 @@ fn an_account_its_provider_refused_takes_no_new_work() {
     let accounts = vec![status("default", AccountState::SignedIn, subscription()), codex];
     assert_eq!(eligible_account_keys(&[], &accounts, &[], NOW), [AccountKey::new(Provider::Claude, id("default"))]);
     assert_eq!(own_margin(AccountState::PolicyRefused, None, default_reserve(), NOW, TODAY), None);
+}
+
+const HOUR: Millis = 3_600_000;
+const DAY: Millis = 24 * HOUR;
+
+/// What is left of a window, from 0 to 1, and how long until it resets.
+type Left = (f64, Option<Millis>);
+
+fn left(provider: Provider, account: &str, week: Left, session: Left) -> AccountUsage {
+    let kinds = match provider {
+        Provider::Codex => [WindowKind::Other("codex:account:secondary:10080".into()), WindowKind::Other("codex:account:primary:300".into())],
+        _ => [WindowKind::Weekly, WindowKind::Session],
+    };
+    let windows = kinds.into_iter().zip([week, session]).map(|(kind, (left, resets_in))| WindowReading {
+        kind, used: Share::of(1.0 - left), resets_at: resets_in.map(|time| NOW + time), exhausted: false, models: vec![]
+    }).collect();
+    record(None, provider, &id(account), &UsageReading { windows, plan: None, complete: true }, NOW, TODAY)
+}
+
+/// The names of the accounts of `usage` in the order new work tries them, the same whichever way
+/// they are listed when `policy` is the default.
+fn tried(policy: Policy, usage: &[AccountUsage]) -> Vec<String> {
+    let listed: Vec<_> = usage.iter().map(|usage| AccountKey::new(usage.provider, usage.account.clone())).collect();
+    let rank = |listed: &[AccountKey]| ranked_for_launch(policy, listed, &[], usage, default_reserve(), NOW, TODAY);
+    let ranked = rank(&listed);
+    if policy == Policy::Margin {
+        assert_eq!(rank(&listed.iter().rev().cloned().collect::<Vec<_>>()), ranked, "the list's order decides nothing");
+    }
+    ranked.iter().map(|key| key.account.to_string()).collect()
+}
+
+const FULL_SESSION: Left = (1.0, Some(5 * HOUR));
+
+// spec: account-usage/distribution/the-account-whose-quota-would-be-lost-first-takes-the-new-task
+#[test]
+fn the_account_whose_quota_would_be_lost_first_takes_the_new_task() {
+    use Provider::{Claude, Codex};
+    let day = |days: Millis| Some(days * DAY);
+    let half_past_four = Some(4 * HOUR + HOUR / 2);
+    let cases = [
+        ("a week about to end", (0.3, day(1)), FULL_SESSION, Claude, (0.8, day(6)), FULL_SESSION, "first"),
+        ("little left for many days", (0.1, day(5)), FULL_SESSION, Claude, (0.9, day(6)), FULL_SESSION, "second"),
+        ("a session about to end", (0.6, day(4)), (0.5, Some(HOUR)), Claude, (0.6, day(4)), (0.7, half_past_four), "first"),
+        ("a session spent too fast", (0.3, day(1)), (0.25, Some(4 * HOUR)), Claude, (0.8, day(6)), (0.9, half_past_four), "second"),
+        ("a Codex week just started", (0.4, day(2)), FULL_SESSION, Codex, (1.0, day(7)), FULL_SESSION, "first"),
+        ("a Claude week nearly spent", (0.1, day(3)), FULL_SESSION, Codex, (1.0, day(7)), FULL_SESSION, "second"),
+        ("a week with no reset time", (0.6, None), FULL_SESSION, Claude, (0.5, day(3)), FULL_SESSION, "second"),
+    ];
+    for (case, week, session, provider, other_week, other_session, chosen) in cases {
+        let usage = [left(Claude, "first", week, session), left(provider, "second", other_week, other_session)];
+        assert_eq!(tried(Policy::Margin, &usage)[0], chosen, "{case}");
+    }
+}
+
+#[test]
+fn a_window_that_is_not_reported_neither_hurries_nor_slows_an_account() {
+    let only = |window: WindowReading| record(None, Provider::Claude, &id("one"), &UsageReading { windows: vec![window], plan: None, complete: true }, NOW, TODAY);
+    let urgency = |usage: &AccountUsage| launch_urgency(Some(usage), NOW).unwrap();
+    assert_eq!(urgency(&only(window(WindowKind::Session, 0.0, NOW + 5 * HOUR))), 1.0);
+    assert_eq!(urgency(&only(window(WindowKind::Weekly, 0.5, NOW + 7 * DAY))), 0.5);
+    let near = |time| urgency(&only(window(WindowKind::Weekly, 0.5, NOW + time)));
+    assert_eq!(near(HOUR / 60), near(HOUR), "a reset within the hour counts as an hour away");
+}
+
+// spec: account-usage/distribution/an-account-with-too-little-left-to-finish-a-task-is-passed-over
+#[test]
+fn an_account_with_too_little_left_to_finish_a_task_is_passed_over() {
+    let later = left(Provider::Claude, "later", (0.8, Some(6 * DAY)), FULL_SESSION);
+    let week = (0.3, Some(DAY));
+    for (week, session, chosen) in [
+        (week, (0.19, Some(HOUR / 2)), "later"),
+        (week, (0.20, Some(HOUR / 2)), "soon"),
+        ((0.04, Some(3 * HOUR)), FULL_SESSION, "later"),
+        ((0.05, Some(3 * HOUR)), FULL_SESSION, "soon"),
+    ] {
+        let usage = [left(Provider::Claude, "soon", week, session), later.clone()];
+        assert_eq!(tried(Policy::Margin, &usage)[0], chosen, "{week:?} {session:?}");
+    }
+}
+
+// spec: account-usage/distribution/with-too-little-left-everywhere-the-account-with-the-most-left-takes-the-task
+#[test]
+fn with_too_little_left_everywhere_the_account_with_the_most_left_takes_the_task() {
+    let new = AccountUsage { provider: Provider::Claude, account: id("new"), windows: vec![], plan: None, day_start: None };
+    let usage = [new, left(Provider::Claude, "low", (0.5, Some(DAY)), (0.10, Some(HOUR))), left(Provider::Claude, "less-low", (0.4, Some(6 * DAY)), (0.15, Some(4 * HOUR)))];
+    assert_eq!(tried(Policy::Margin, &usage), ["less-low", "low", "new"]);
+}
+
+// spec: account-usage/distribution/the-fixed-order-of-settings-looks-at-no-reset-time
+#[test]
+fn the_fixed_order_of_settings_looks_at_no_reset_time() {
+    let usage = [left(Provider::Claude, "later", (0.8, Some(6 * DAY)), FULL_SESSION), left(Provider::Claude, "soon", (0.3, Some(DAY)), FULL_SESSION)];
+    assert_eq!(tried(Policy::Chain, &usage), ["later", "soon"]);
+    assert_eq!(tried(Policy::Margin, &usage), ["soon", "later"]);
 }

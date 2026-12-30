@@ -53,7 +53,7 @@ struct AppScene: View {
                 Task { await owner.goLive() }
             case .background:
                 liveActivity.controller.enteredBackground()
-                let awake = BackgroundTime(name: "alondra.leaving")
+                let awake = BackgroundTime(name: "alondra.leaving", in: .shared)
                 Task {
                     await owner.goIdle(pausingUpdates: true)
                     awake.end()
