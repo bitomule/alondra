@@ -6,6 +6,11 @@ use std::mem::{MaybeUninit, size_of};
 use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
 use std::time::{Duration, Instant};
 
+/// The processes whose group is `group` right now, zombies included.
+pub fn members(group: i32) -> io::Result<Vec<Member>> {
+    let mut capacity = 64;
+    loop {
+        let mut pids = vec![0 as libc::pid_t; capacity];
         let bytes = c_int::try_from(capacity * size_of::<libc::pid_t>()).map_err(|_| io::ErrorKind::OutOfMemory)?;
         clear_errno();
         // SAFETY: the buffer holds exactly `bytes` bytes of pid_t and outlives the call. Unlike
