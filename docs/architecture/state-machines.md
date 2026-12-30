@@ -6623,8 +6623,8 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
   asked again the next round. A `Pushed` one is settled. Nothing decides by time.
   A replay writes `refs/remotes/alondra-replaced/<head>` before it pushes, so a stop in between never leaves the
   published commits counted as unpushed work.
-- **Where the new head is read**: in the worktree the task holds for that pull request (the one on its branch or at its
-  head, never the main checkout), as Probata reads a commit only where it is checked out. Before the reading, that worktree and
+- **Where the new head is read**: in the worktree the task holds for that pull request (`folder_of`: the one on its branch,
+  at its head or at `from_head`, or else the task's own; never the main checkout), as Probata reads a commit only where it is checked out. Before the reading, that worktree and
   its branch move to `to_head` when it is clean at `from_head` (`BranchRefresher::follow`), so a stop between the push and the
   move changes nothing. One with uncommitted changes or at another commit stays as it is; if the new head cannot be read then,
   the pull request goes back to the node with which files are not committed or where the worktree is.
