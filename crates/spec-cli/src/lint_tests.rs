@@ -138,6 +138,7 @@ fn checkout_with_a_shared_document() -> (Directory, Vec<String>) {
     let mut files = vec![("docs/billing.md".to_owned(), "One\nTwo\nThree\nFour\n".to_owned())];
     for id in ["orders", "shop"] {
         files.push((format!("specs/{id}/boundary.toml"), format!("id = \"{id}\"\nowns = [\"crates/{id}/**\"]\ninputs = [\"docs/billing.md\"]\n")));
+        files.push((format!("specs/{id}/alone.feature"), REFUNDS.replace("@spec:billing.refunds", &format!("@spec:{id}.alone"))));
     }
     for (path, text) in files {
         std::fs::create_dir_all(root.join(&path).parent().unwrap()).unwrap();

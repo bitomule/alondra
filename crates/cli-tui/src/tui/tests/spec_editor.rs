@@ -331,7 +331,7 @@ fn a_problem_also_shows_in_a_toml_file_and_in_a_decision() {
     let mut files = project();
     files.push(file(COMPONENT, "# What billing rests on.\n"));
     for (path, at, mistake, names) in [
-        (PROJECT, 3, "surprise = true", "surprise"),
+        (PROJECT, 1, "surprise = true", "surprise"),
         (COMPONENT, 1, "depends = [\"nobody\"]", "nobody"),
         (DECISION, 2, "supersedes: nobody", "nobody"),
     ] {
