@@ -1,0 +1,24 @@
+name: Linux test run
+on:
+  push:
+    branches: [linux-test-run]
+permissions:
+  contents: read
+concurrency:
+  group: linux-test-run
+  cancel-in-progress: true
+jobs:
+  test:
+    name: Test on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      ALONDRA_PRIVATE_LITERALS: none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Run every test outside the apps
+        run: |
+          bazelisk test --config=ci --keep_going --test_output=errors \
+            --run_under=//tools:test_tmpdir //crates/... //agent-host/... //tools/... //deploy/brew/...
