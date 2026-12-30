@@ -419,3 +419,79 @@ fn a_declared_wait_ends_when_the_other_tasks_pull_request_merges() {
     assert_eq!(the_message(&merged).lines().next(), Some("What you were waiting for is over: “Fix B”."));
     not_woken(&mut s);
 }
+
+const DELIVERED_HEAD: &str = "1111111111111111111111111111111111111111";
+
+fn delivered_pr() -> Vec<DeliveryTarget> {
+    vec![DeliveryTarget::PullRequest { pr_id: "pr-t".into(), head: DELIVERED_HEAD.into() }]
+}
+/// The node of "t" delivers its pull request as the card `presentation`.
+fn deliver(s: &mut DomainState, presentation: &str) {
+    must(s, node("a"), Command::PresentResult {
+        attachments: vec![], task_id: "t".into(), interaction_id: presentation.into(), body: "Ready".into(), is_final: true,
+        nothing_to_review: false, targets: delivered_pr(), checklist: vec![], card: CardSpec::delivery("Review the result", &[], true),
+    });
+}
+fn accept(s: &mut DomainState, presentation: &str) {
+    must(s, user(), Command::AcceptDelivery { presentation_id: presentation.into(), targets: delivered_pr() });
+    assert_eq!(t(s).state, TaskState::WaitingDependency, "the accepted delivery waits for its merge");
+}
+/// The merge the user accepted fails and the delivery goes back: what the node of "t" is told in
+/// that step besides the feedback.
+fn hand_back(s: &mut DomainState, presentation: &str) -> Vec<String> {
+    let returned = must(s, Actor::System, Command::SubmitFeedback {
+        attachments: vec![], presentation_id: presentation.into(), targets: delivered_pr(), body: "Validate it again".into(),
+        instruction: Instruction::Conflicts, merge_failure: Some(MergeFailure { number: 7, reason: "its checks failed".into() }),
+    });
+    assert_eq!(t(s).state, TaskState::Running);
+    let mut told = told(&returned);
+    let feedback = told.iter().position(|message| message.contains("Validate it again")).expect("the node hears why it came back");
+    told.remove(feedback);
+    told
+}
+/// The started task "t" with its pull request, and "b", titled "Fix B", still at work.
+fn with_a_pull_request_and_fix_b() -> DomainState {
+    let mut s = world();
+    titled(&mut s, "b", "Fix B", Some("b"), None);
+    sdk_turn(&mut s, "t", "a");
+    must(&mut s, node("a"), Command::RegisterPr {
+        task_id: "t".into(), pr_id: "pr-t".into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
+        head: DELIVERED_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None,
+    });
+    s
+}
+
+// spec: task-waits/wait-is-a-dependency/released-when-it-lands
+#[test]
+fn a_delivery_that_comes_back_does_not_tell_again_the_end_of_a_wait_already_told() {
+    let mut s = with_a_pull_request_and_fix_b();
+    declare(&mut s, &["b"]);
+    let ended = finish(&mut s, "b", "b", "Fixed B");
+    assert_eq!(ended.len(), 1, "{ended:?}");
+    assert_eq!(ended[0].lines().next(), Some("What you were waiting for is over: “Fix B”."));
+    for presentation in ["first", "second", "third"] {
+        deliver(&mut s, presentation);
+        accept(&mut s, presentation);
+        assert_eq!(hand_back(&mut s, presentation), Vec::<String>::new(), "{presentation}");
+    }
+    assert_aggregate_rules(&s);
+}
+
+// spec: task-waits/wait-is-a-dependency/released-when-it-lands
+#[test]
+fn a_wait_that_ends_while_the_delivery_waits_for_its_merge_is_told_once_when_it_comes_back() {
+    let mut s = with_a_pull_request_and_fix_b();
+    deliver(&mut s, "first");
+    depend(&mut s, &["b"], None);
+    accept(&mut s, "first");
+    assert_eq!(finish(&mut s, "b", "b", "Fixed B"), Vec::<String>::new(), "a delivery the user accepted needs nothing of its node");
+    let mut s = stored(&s, |_| {});
+    let told = hand_back(&mut s, "first");
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert_eq!(told[0].lines().next(), Some("What you were waiting for is over: “Fix B”."));
+    assert!(told[0].contains("Fixed B"), "{}", told[0]);
+    deliver(&mut s, "second");
+    accept(&mut s, "second");
+    assert_eq!(hand_back(&mut s, "second"), Vec::<String>::new());
+    assert_aggregate_rules(&s);
+}
