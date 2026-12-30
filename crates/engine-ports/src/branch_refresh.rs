@@ -2,8 +2,9 @@
 //! Bringing a task's branch up to date with its base when every file in conflict is derived: a
 //! record such as the spec ledger, which takes the base's version and is validated again where it
 //! no longer holds. Building the update changes no reference; publishing pushes it with a lease on
-//! the head that was read and then moves the task's clean worktree to it.
+//! the head that was read, and the task's clean worktree moves to it.
 use crate::node_reports::LiveChanges;
+use crate::probata_reading::ProbataUnread;
 use alondra_domain_model::{BranchUpdate, PrId, UpdateObstacle};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -26,7 +27,8 @@ pub struct RefreshRequest {
     pub head: String,
     pub method: BranchUpdate,
     /// The heads of the merged pull requests below this one. With any, only the commits they do not
-    /// hold are replayed onto `base`, and the worktree is neither read nor moved.
+    /// hold are replayed onto `base`, and planning and publishing neither read nor move the worktree:
+    /// it follows with [`BranchRefresher::follow`].
     pub merged_below: Vec<String>,
     /// The worktree is on the branch of the pull request, so one that is clean at a commit `head`
     /// holds, or at `replaced`, has nothing of its own and is moved to the update.
@@ -73,6 +75,11 @@ pub trait BranchRefresher: Send + Sync {
     fn publish(&self, request: &RefreshRequest, refresh: &Refresh) -> Result<(), String>;
     /// The commit `head_ref` is at on the remote of `worktree`, as git says, or `None` without it.
     fn remote_head(&self, worktree: &Path, head_ref: &str) -> Result<Option<String>, String>;
+    /// Moves the worktree, and the branch checked out there, to `to`, the head an update left the
+    /// pull request at, when it is clean at `from`, the head the update replaced. It succeeds when it
+    /// is at `to` already; otherwise nothing moves, and what is returned says which
+    /// files are in no commit or where the worktree is.
+    fn follow(&self, worktree: &Path, from: &str, to: &str) -> Result<(), ProbataUnread>;
     /// What the spec engine lists as not validated at `commit`, read in `worktree`: for a branch that
     /// was delivered with nothing owed, the entries the base's derived files made expire.
     fn expired(&self, worktree: &Path, commit: &str) -> Result<Owed, String>;

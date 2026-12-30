@@ -199,6 +199,8 @@ impl BranchRefresher for Git {
         Ok(lock(&self.state).publications.iter().rfind(|(request, _)| request.worktree == worktree).map(|(_, refresh)| refresh.new_head.clone()))
     }
 
+    fn follow(&self, _: &Path, _: &str, _: &str) -> Result<(), ProbataUnread> { Ok(()) }
+
     fn expired(&self, worktree: &Path, commit: &str) -> Result<Owed, String> {
         lock(&self.state).readings.push((worktree.to_path_buf(), commit.to_owned()));
         let on_reading = lock(&self.state).on_reading.take();
