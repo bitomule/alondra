@@ -58,6 +58,12 @@ Feature: GitHub Actions reads the remote cache and reports to BuildBuddy
     Then it sets "--bes_backend=grpcs://remote.buildbuddy.io" with "--bes_upload_mode=fully_async" and "--bes_timeout=60s"
     And it sets "--experimental_build_event_upload_strategy=local", so no file is uploaded with the report
 
+  Scenario: No build waits for its report to be sent
+    Given the repository's ".bazelrc" and a report backend set outside the repository, as in a "~/.bazelrc"
+    When the options every command takes without a configuration are read
+    Then they set "--bes_upload_mode=fully_async", so Bazel ends when the build does and sends the report in the background
+    And they set no "--bes_backend", so a clone sends no report of its own
+
   @id:report-names-the-build
   Scenario: A report says it comes from CI and from which repository
     Given the repository's ".bazelrc"
