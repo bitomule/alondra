@@ -1,0 +1,2068 @@
+{
+  "about": "implements: spec-help. What the terminal, the Mac and the iPhone say of projects.json.",
+  "en": {
+    "names": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      {
+        "declared": {
+          "line": 1,
+          "path": "specs/billing/adr/hold-payments.md"
+        },
+        "explanation": "**ADR** `billing/hold-payments` (accepted)\n\nHold the payment"
+      },
+      {
+        "declared": {
+          "line": 2,
+          "path": "specs/probata.toml"
+        },
+        "explanation": "**runs the tests** `unit`\n\nRunner: `tools/unit`"
+      },
+      {
+        "declared": {
+          "line": 12,
+          "path": "specs/billing/refunds.feature"
+        },
+        "explanation": "**rule** `billing/refunds/part`\n\nPart of an order\n\n**when** part of it is refunded\n\n**then** the buyer gets that part\n\n**verify** unit"
+      },
+      null,
+      null
+    ],
+    "offers": [
+      [
+        {
+          "detail": "judgment",
+          "label": "agent"
+        },
+        {
+          "detail": "judgment",
+          "label": "capture"
+        },
+        {
+          "detail": "reminder for a person",
+          "label": "manual"
+        },
+        {
+          "detail": "judgment",
+          "label": "person"
+        },
+        {
+          "detail": "runs the tests",
+          "label": "unit"
+        },
+        {
+          "detail": "judgment",
+          "label": "video"
+        },
+        {
+          "detail": "keyword",
+          "label": "decision:"
+        },
+        {
+          "detail": "keyword",
+          "label": "id:"
+        },
+        {
+          "detail": "keyword",
+          "label": "spec:"
+        }
+      ],
+      [
+        {
+          "detail": "decision: Hold the payment",
+          "label": "hold-payments"
+        }
+      ],
+      [
+        {
+          "detail": "component",
+          "label": "billing."
+        }
+      ],
+      [
+        {
+          "detail": "rule",
+          "label": "refunds"
+        },
+        {
+          "detail": "rule",
+          "label": "refunds/full"
+        },
+        {
+          "detail": "rule",
+          "label": "refunds/part"
+        },
+        {
+          "detail": "rule",
+          "label": "refunds/two"
+        },
+        {
+          "detail": "rule",
+          "label": "receipts"
+        },
+        {
+          "detail": "rule",
+          "label": "receipts/sent"
+        }
+      ],
+      [
+        {
+          "detail": "rule",
+          "label": "refunds"
+        },
+        {
+          "detail": "rule",
+          "label": "refunds/full"
+        },
+        {
+          "detail": "rule",
+          "label": "refunds/part"
+        },
+        {
+          "detail": "rule",
+          "label": "refunds/two"
+        },
+        {
+          "detail": "rule",
+          "label": "receipts"
+        },
+        {
+          "detail": "rule",
+          "label": "receipts/sent"
+        }
+      ],
+      [
+        {
+          "detail": "rule",
+          "label": "refunds"
+        },
+        {
+          "detail": "rule",
+          "label": "refunds/full"
+        },
+        {
+          "detail": "rule",
+          "label": "refunds/part"
+        },
+        {
+          "detail": "rule",
+          "label": "refunds/two"
+        },
+        {
+          "detail": "rule",
+          "label": "receipts"
+        },
+        {
+          "detail": "rule",
+          "label": "receipts/sent"
+        }
+      ],
+      [
+        {
+          "detail": "decision: Hold the payment",
+          "label": "hold-payments"
+        }
+      ],
+      [
+        {
+          "detail": "judgment",
+          "label": "agent"
+        },
+        {
+          "detail": "judgment",
+          "label": "capture"
+        },
+        {
+          "detail": "reminder for a person",
+          "label": "manual"
+        },
+        {
+          "detail": "judgment",
+          "label": "person"
+        },
+        {
+          "detail": "runs the tests",
+          "label": "unit"
+        },
+        {
+          "detail": "judgment",
+          "label": "video"
+        },
+        {
+          "detail": "keyword",
+          "label": "decision:"
+        },
+        {
+          "detail": "keyword",
+          "label": "id:"
+        },
+        {
+          "detail": "keyword",
+          "label": "spec:"
+        }
+      ],
+      [
+        {
+          "detail": "rule",
+          "label": "refunds"
+        },
+        {
+          "detail": "rule",
+          "label": "refunds/full"
+        },
+        {
+          "detail": "rule",
+          "label": "refunds/part"
+        },
+        {
+          "detail": "rule",
+          "label": "refunds/two"
+        },
+        {
+          "detail": "rule",
+          "label": "receipts"
+        },
+        {
+          "detail": "rule",
+          "label": "receipts/sent"
+        }
+      ],
+      [],
+      []
+    ],
+    "problems": [
+      [
+        {
+          "code": "G010",
+          "element": null,
+          "line": 1,
+          "message": "not valid TOML: unquoted keys cannot be empty, expected letters, numbers, `-`, `_`",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "G011",
+          "element": null,
+          "line": 1,
+          "message": "`depends` is a list of texts",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "P092",
+          "element": null,
+          "line": 1,
+          "message": "there is no component `nobody` (known: )",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "P092",
+          "element": null,
+          "line": 1,
+          "message": "there is no component `refunds` (known: )",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "P010",
+          "element": null,
+          "line": 1,
+          "message": "`/a`: paths are relative to the repository root, without `.` or `..`",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "G011",
+          "element": null,
+          "line": 1,
+          "message": "`other`: a component's file holds `depends`, `exempt`, `[term.<id>]`, `[boundary.<id>]` and `[machine.<Name>]`",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "G011",
+          "element": null,
+          "line": 1,
+          "message": "`term` holds `[term.<name>]` tables",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "G011",
+          "element": null,
+          "line": 1,
+          "message": "`term.part` holds `says = \"…\"` and nothing else",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "P011",
+          "element": "billing/Part",
+          "line": 1,
+          "message": "`Part` is not a valid term name: use kebab-case like `reserve-the-average`",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "P014",
+          "element": "billing/part",
+          "line": 1,
+          "message": "term `part` needs `says`",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "P011",
+          "element": "billing/order",
+          "line": 1,
+          "message": "`order` is not a valid machine name: use a type name like `Plan`",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "P064",
+          "element": "billing/Order",
+          "line": 1,
+          "message": "machine `Order` needs `states = […]`",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [],
+      [],
+      [],
+      [],
+      [
+        {
+          "code": "P060",
+          "element": "billing/Order",
+          "line": 3,
+          "message": "state `a` is declared twice",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P011",
+          "element": "billing/Order",
+          "line": 3,
+          "message": "`B` is not a valid state name: use kebab-case",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P065",
+          "element": "billing/Order",
+          "line": 3,
+          "message": "machine `Order` has no initial state: mark one with `*`",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "P064",
+          "element": "billing/Order",
+          "line": 1,
+          "message": "machine `Order` needs `states = […]`",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P061",
+          "element": "billing/Order",
+          "line": 3,
+          "message": "states are listed as `states = [\"a*\", \"b\", \"c!\"]` (* initial, ! final)",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P062",
+          "element": "billing/Order",
+          "line": 4,
+          "message": "a machine holds `verify`, `states` and `transitions`",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "P062",
+          "element": "billing/Order",
+          "line": 4,
+          "message": "a transition is `{ event = \"…\", from = [\"…\"], to = \"…\" }`",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P062",
+          "element": "billing/Order",
+          "line": 4,
+          "message": "a transition is `{ event = \"…\", from = [\"…\"], to = \"…\", guard = \"…\" }`: the guard is optional",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "P011",
+          "element": "billing/Order",
+          "line": 4,
+          "message": "`X` is not a valid event name: use kebab-case",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P011",
+          "element": "billing/Order",
+          "line": 4,
+          "message": "`X` is not a valid event name: use kebab-case",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P066",
+          "element": "billing/Order",
+          "line": 4,
+          "message": "`c` is not a state of `Order`",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P067",
+          "element": "billing/Order",
+          "line": 4,
+          "message": "`b` is final (`!`) and cannot have transitions out",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P066",
+          "element": "billing/Order",
+          "line": 4,
+          "message": "`c` is not a state of `Order`",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P067",
+          "element": "billing/Order",
+          "line": 4,
+          "message": "`b` is final (`!`) and cannot have transitions out",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P068",
+          "element": "billing/Order",
+          "line": 4,
+          "message": "`X` from `b` is declared twice with the same guard",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "P140",
+          "element": "billing/api",
+          "line": 1,
+          "message": "boundary `api` needs `consumers`",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P140",
+          "element": "billing/api",
+          "line": 1,
+          "message": "boundary `api` needs `compatibility`",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P140",
+          "element": "billing/api",
+          "line": 1,
+          "message": "boundary `api` says what crosses it: give operations, events or data",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "P140",
+          "element": "billing/Api",
+          "line": 1,
+          "message": "a boundary has one kebab-case identifier",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P141",
+          "element": "billing/Api",
+          "line": 3,
+          "message": "consumer `nobody` of boundary `Api` names no component: quote an outside consumer",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P141",
+          "element": "billing/Api",
+          "line": 5,
+          "message": "writer `nobody` of boundary `Api` names no component",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P140",
+          "element": "billing/Api",
+          "line": 5,
+          "message": "boundary `Api` has writers but no data for them to write",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P140",
+          "element": "billing/Api",
+          "line": 6,
+          "message": "`a` crosses boundary `Api` twice",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P140",
+          "element": "billing/Api",
+          "line": 7,
+          "message": "`other` is not a property of a boundary, or its value is not valid: title and compatibility are text, consumers a list of components or quoted outside consumers, operations, events and data lists of kebab-case names, writers a list of components, contract a quoted relative path",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "G011",
+          "element": "billing/api",
+          "line": 1,
+          "message": "`boundary.api.title` is a text or a list; an outside consumer is `{ outside = \"…\" }`",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P140",
+          "element": "billing/api",
+          "line": 1,
+          "message": "boundary `api` needs `title`",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P140",
+          "element": "billing/api",
+          "line": 1,
+          "message": "boundary `api` needs `consumers`",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P140",
+          "element": "billing/api",
+          "line": 1,
+          "message": "boundary `api` needs `compatibility`",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P140",
+          "element": "billing/api",
+          "line": 1,
+          "message": "boundary `api` says what crosses it: give operations, events or data",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "P113",
+          "element": "billing/refunds/full",
+          "line": 5,
+          "message": "rule `refunds/full` needs a `then`",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "P113",
+          "element": "billing/refunds/full",
+          "line": 5,
+          "message": "rule `refunds/full` needs a `when`",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "P113",
+          "element": "billing/refunds/full",
+          "line": 5,
+          "message": "rule `refunds/full` needs a `when`",
+          "path": "specs/billing/refunds.feature"
+        },
+        {
+          "code": "G003",
+          "element": "billing/refunds/full",
+          "line": 7,
+          "message": "steps go `Given`, then `When`, then `Then`: a rule is a context, an action and its outcome",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "P122",
+          "element": "billing/refunds/full",
+          "line": 9,
+          "message": "`<c>` names no column of the rule's `examples`",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "P113",
+          "element": "billing/refunds/full",
+          "line": 5,
+          "message": "rule `refunds/full` needs a `when`",
+          "path": "specs/billing/refunds.feature"
+        },
+        {
+          "code": "G006",
+          "element": "billing/refunds/full",
+          "line": 6,
+          "message": "only a `Given` step carries a data table",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "P113",
+          "element": "billing/refunds/full",
+          "line": 5,
+          "message": "rule `refunds/full` needs a `when`",
+          "path": "specs/billing/refunds.feature"
+        },
+        {
+          "code": "G005",
+          "element": "billing/refunds/full",
+          "line": 6,
+          "message": "a doc string is not read: a step is a text and, for `Given`, a data table",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "P096",
+          "element": "billing/refunds/full",
+          "line": 6,
+          "message": "`rests on billing/nobody` names no decision",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "P096",
+          "element": "billing/refunds/full",
+          "line": 6,
+          "message": "`applies to billing/nobody` names no decision",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "G009",
+          "element": "billing/refunds/full",
+          "line": 6,
+          "message": "`rests on:` needs a value on the same line",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "P123",
+          "element": "billing/refunds/full",
+          "line": 6,
+          "message": "criteria is for rules a judgment proves",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "P124",
+          "element": "billing/refunds/full",
+          "line": 6,
+          "message": "evidence is for rules a capture or a video proves",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "P126",
+          "element": "billing/refunds/full",
+          "line": 6,
+          "message": "assets needs a non-empty list of paths or globs relative to the root, without `..`",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "P142",
+          "element": "billing/refunds/full",
+          "line": 6,
+          "message": "`x` is not `boundary/name` or `component/boundary/name`",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "P142",
+          "element": "billing/refunds/full",
+          "line": 6,
+          "message": "`x/y` names no operation, event or data of a boundary",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "P093",
+          "element": "billing/refunds/full",
+          "line": 6,
+          "message": "`[[nobody]]` names nothing declared in `billing`",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "G012",
+          "element": null,
+          "line": 1,
+          "message": "an ADR belongs to the one feature beside its `adr` folder, or names its component in the front matter: `component: <id>`",
+          "path": "specs/billing/adr/hold-payments.md"
+        }
+      ],
+      [
+        {
+          "code": "G001",
+          "element": null,
+          "line": 2,
+          "message": "not a Gherkin file: this is not where Gherkin expects a keyword, a step, a tag, a table or a description",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "G001",
+          "element": null,
+          "line": 3,
+          "message": "not a Gherkin file: Gherkin stopped at a fatal error, usually a `# language:` line that names a language it does not know",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "G015",
+          "element": null,
+          "line": 2,
+          "message": "`@spec:` is `@spec:<component>.<name>`: the component, a dot and the id of the rule this feature is",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "G002",
+          "element": null,
+          "line": 1,
+          "message": "a feature needs a title with letters or digits: its component id is the title's slug",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "G012",
+          "element": null,
+          "line": 1,
+          "message": "an ADR belongs to the one feature beside its `adr` folder, or names its component in the front matter: `component: <id>`",
+          "path": "specs/billing/adr/hold-payments.md"
+        },
+        {
+          "code": "G004",
+          "element": null,
+          "line": 3,
+          "message": "a feature's background has no rule to belong to: put it in a `Rule`, whose background is the `given` of the parent rule",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "G012",
+          "element": null,
+          "line": 1,
+          "message": "an ADR belongs to the one feature beside its `adr` folder, or names its component in the front matter: `component: <id>`",
+          "path": "specs/billing/adr/hold-payments.md"
+        }
+      ],
+      [
+        {
+          "code": "G012",
+          "element": null,
+          "line": 1,
+          "message": "an ADR belongs to the one feature beside its `adr` folder, or names its component in the front matter: `component: <id>`",
+          "path": "specs/billing/adr/hold-payments.md"
+        },
+        {
+          "code": "G016",
+          "element": null,
+          "line": 4,
+          "message": "`@id:A_B`: an id is lowercase letters, digits, dots and hyphens",
+          "path": "specs/billing/refunds.feature"
+        },
+        {
+          "code": "G013",
+          "element": null,
+          "line": 4,
+          "message": "rule \"?\" needs a title with letters or digits: its id is the title's slug",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "G012",
+          "element": null,
+          "line": 1,
+          "message": "an ADR belongs to the one feature beside its `adr` folder, or names its component in the front matter: `component: <id>`",
+          "path": "specs/billing/adr/hold-payments.md"
+        },
+        {
+          "code": "P123",
+          "element": "refunds/refund",
+          "line": 4,
+          "message": "rule `refund` is judged: give `criteria`, what the judge checks",
+          "path": "specs/billing/refunds.feature"
+        },
+        {
+          "code": "P124",
+          "element": "refunds/refund",
+          "line": 4,
+          "message": "rule `refund` is judged on a capture or a video: give `evidence`, the files to look at",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "G010",
+          "element": null,
+          "line": 1,
+          "message": "not valid TOML: unquoted keys cannot be empty, expected letters, numbers, `-`, `_`",
+          "path": "specs/probata.toml"
+        }
+      ],
+      [
+        {
+          "code": "G011",
+          "element": null,
+          "line": 1,
+          "message": "`other`: probata.toml holds `global`, `[runner.<name>]` and `[judge.<kind>]` tables",
+          "path": "specs/probata.toml"
+        }
+      ],
+      [
+        {
+          "code": "G011",
+          "element": null,
+          "line": 1,
+          "message": "`global` is a list of paths or globs relative to the root",
+          "path": "specs/probata.toml"
+        }
+      ],
+      [
+        {
+          "code": "G011",
+          "element": null,
+          "line": 1,
+          "message": "`runner.unit` is a table",
+          "path": "specs/probata.toml"
+        }
+      ],
+      [
+        {
+          "code": "G011",
+          "element": null,
+          "line": 1,
+          "message": "`[method.…]` is the form before 0.11: a rule needs no method, and a judgment is the tag `@agent`, `@person`, `@capture` or `@video`; run `probata migrate`",
+          "path": "specs/probata.toml"
+        }
+      ],
+      [
+        {
+          "code": "P117",
+          "element": null,
+          "line": 1,
+          "message": "`Unit` is not a valid runner name: use kebab-case, and none of agent, person, capture, video, manual or tests",
+          "path": "specs/probata.toml"
+        }
+      ],
+      [
+        {
+          "code": "P117",
+          "element": null,
+          "line": 1,
+          "message": "`manual` is not a valid runner name: use kebab-case, and none of agent, person, capture, video, manual or tests",
+          "path": "specs/probata.toml"
+        }
+      ],
+      [
+        {
+          "code": "P117",
+          "element": null,
+          "line": 1,
+          "message": "`/a`: a runner's path is relative to the root, without `.` or `..`",
+          "path": "specs/probata.toml"
+        }
+      ],
+      [],
+      [
+        {
+          "code": "P117",
+          "element": null,
+          "line": 5,
+          "message": "`capture` is not a valid runner name: use kebab-case, and none of agent, person, capture, video, manual or tests",
+          "path": "specs/probata.toml"
+        }
+      ],
+      [],
+      [
+        {
+          "code": "G011",
+          "element": null,
+          "line": 1,
+          "message": "`judge.look`: the kinds are `agent`, `person`, `capture` and `video`, each with an optional `instructions = \"<file>\"`; a capture or a video may say `by = \"person\"`",
+          "path": "specs/probata.toml"
+        }
+      ],
+      [
+        {
+          "code": "G011",
+          "element": null,
+          "line": 1,
+          "message": "`judge.agent`: the kinds are `agent`, `person`, `capture` and `video`, each with an optional `instructions = \"<file>\"`; a capture or a video may say `by = \"person\"`",
+          "path": "specs/probata.toml"
+        }
+      ],
+      [
+        {
+          "code": "G012",
+          "element": null,
+          "line": 1,
+          "message": "an ADR starts with front matter: a `---` line, `title: …`, and a `---` line",
+          "path": "specs/billing/adr/hold-payments.md"
+        },
+        {
+          "code": "P096",
+          "element": "billing/refunds/full",
+          "line": 6,
+          "message": "`rests on billing/hold-payments` names no decision",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "G012",
+          "element": null,
+          "line": 1,
+          "message": "the front matter is never closed with a `---` line",
+          "path": "specs/billing/adr/hold-payments.md"
+        },
+        {
+          "code": "P096",
+          "element": "billing/refunds/full",
+          "line": 6,
+          "message": "`rests on billing/hold-payments` names no decision",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "P094",
+          "element": "billing/hold-payments",
+          "line": 1,
+          "message": "ADR `hold-payments` requires a nonblank title and body",
+          "path": "specs/billing/adr/hold-payments.md"
+        }
+      ],
+      [
+        {
+          "code": "P094",
+          "element": "billing/hold-payments",
+          "line": 1,
+          "message": "ADR `hold-payments` requires a nonblank title and body",
+          "path": "specs/billing/adr/hold-payments.md"
+        },
+        {
+          "code": "G012",
+          "element": "billing/hold-payments",
+          "line": 2,
+          "message": "front matter lines are `key: value`",
+          "path": "specs/billing/adr/hold-payments.md"
+        }
+      ],
+      [
+        {
+          "code": "G012",
+          "element": "billing/hold-payments",
+          "line": 3,
+          "message": "front matter `other`: an ADR holds `title`, `supersedes` and `component`",
+          "path": "specs/billing/adr/hold-payments.md"
+        }
+      ],
+      [
+        {
+          "code": "P095",
+          "element": "billing/hold-payments",
+          "line": 3,
+          "message": "ADR `billing/hold-payments` supersedes unknown decision `billing/nobody`",
+          "path": "specs/billing/adr/hold-payments.md"
+        }
+      ],
+      [
+        {
+          "code": "P095",
+          "element": "billing/hold-payments",
+          "line": 3,
+          "message": "ADR `billing/hold-payments` cannot supersede itself",
+          "path": "specs/billing/adr/hold-payments.md"
+        }
+      ],
+      [
+        {
+          "code": "P095",
+          "element": "billing/hold-payments",
+          "line": 3,
+          "message": "supersedes expects one decision identifier",
+          "path": "specs/billing/adr/hold-payments.md"
+        }
+      ]
+    ]
+  },
+  "es": {
+    "names": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      {
+        "declared": {
+          "line": 1,
+          "path": "specs/billing/adr/hold-payments.md"
+        },
+        "explanation": "**Decisión** `billing/hold-payments` (aceptada)\n\nHold the payment"
+      },
+      {
+        "declared": {
+          "line": 2,
+          "path": "specs/probata.toml"
+        },
+        "explanation": "**Ejecuta las pruebas** `unit`\n\nPrograma que lo ejecuta: `tools/unit`"
+      },
+      {
+        "declared": {
+          "line": 12,
+          "path": "specs/billing/refunds.feature"
+        },
+        "explanation": "**Regla** `billing/refunds/part`\n\nPart of an order\n\n**when** part of it is refunded\n\n**then** the buyer gets that part\n\n**se comprueba con** unit"
+      },
+      null,
+      null
+    ],
+    "offers": [
+      [
+        {
+          "detail": "juicio",
+          "label": "agent"
+        },
+        {
+          "detail": "juicio",
+          "label": "capture"
+        },
+        {
+          "detail": "recordatorio para una persona",
+          "label": "manual"
+        },
+        {
+          "detail": "juicio",
+          "label": "person"
+        },
+        {
+          "detail": "ejecuta las pruebas",
+          "label": "unit"
+        },
+        {
+          "detail": "juicio",
+          "label": "video"
+        },
+        {
+          "detail": "palabra clave",
+          "label": "decision:"
+        },
+        {
+          "detail": "palabra clave",
+          "label": "id:"
+        },
+        {
+          "detail": "palabra clave",
+          "label": "spec:"
+        }
+      ],
+      [
+        {
+          "detail": "decisión: Hold the payment",
+          "label": "hold-payments"
+        }
+      ],
+      [
+        {
+          "detail": "componente",
+          "label": "billing."
+        }
+      ],
+      [
+        {
+          "detail": "regla",
+          "label": "refunds"
+        },
+        {
+          "detail": "regla",
+          "label": "refunds/full"
+        },
+        {
+          "detail": "regla",
+          "label": "refunds/part"
+        },
+        {
+          "detail": "regla",
+          "label": "refunds/two"
+        },
+        {
+          "detail": "regla",
+          "label": "receipts"
+        },
+        {
+          "detail": "regla",
+          "label": "receipts/sent"
+        }
+      ],
+      [
+        {
+          "detail": "regla",
+          "label": "refunds"
+        },
+        {
+          "detail": "regla",
+          "label": "refunds/full"
+        },
+        {
+          "detail": "regla",
+          "label": "refunds/part"
+        },
+        {
+          "detail": "regla",
+          "label": "refunds/two"
+        },
+        {
+          "detail": "regla",
+          "label": "receipts"
+        },
+        {
+          "detail": "regla",
+          "label": "receipts/sent"
+        }
+      ],
+      [
+        {
+          "detail": "regla",
+          "label": "refunds"
+        },
+        {
+          "detail": "regla",
+          "label": "refunds/full"
+        },
+        {
+          "detail": "regla",
+          "label": "refunds/part"
+        },
+        {
+          "detail": "regla",
+          "label": "refunds/two"
+        },
+        {
+          "detail": "regla",
+          "label": "receipts"
+        },
+        {
+          "detail": "regla",
+          "label": "receipts/sent"
+        }
+      ],
+      [
+        {
+          "detail": "decisión: Hold the payment",
+          "label": "hold-payments"
+        }
+      ],
+      [
+        {
+          "detail": "juicio",
+          "label": "agent"
+        },
+        {
+          "detail": "juicio",
+          "label": "capture"
+        },
+        {
+          "detail": "recordatorio para una persona",
+          "label": "manual"
+        },
+        {
+          "detail": "juicio",
+          "label": "person"
+        },
+        {
+          "detail": "ejecuta las pruebas",
+          "label": "unit"
+        },
+        {
+          "detail": "juicio",
+          "label": "video"
+        },
+        {
+          "detail": "palabra clave",
+          "label": "decision:"
+        },
+        {
+          "detail": "palabra clave",
+          "label": "id:"
+        },
+        {
+          "detail": "palabra clave",
+          "label": "spec:"
+        }
+      ],
+      [
+        {
+          "detail": "regla",
+          "label": "refunds"
+        },
+        {
+          "detail": "regla",
+          "label": "refunds/full"
+        },
+        {
+          "detail": "regla",
+          "label": "refunds/part"
+        },
+        {
+          "detail": "regla",
+          "label": "refunds/two"
+        },
+        {
+          "detail": "regla",
+          "label": "receipts"
+        },
+        {
+          "detail": "regla",
+          "label": "receipts/sent"
+        }
+      ],
+      [],
+      []
+    ],
+    "problems": [
+      [
+        {
+          "code": "G010",
+          "element": null,
+          "line": 1,
+          "message": "el fichero no se puede leer desde aquí: el TOML no es válido",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "G011",
+          "element": null,
+          "line": 1,
+          "message": "`depends` es una lista de textos",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "P092",
+          "element": null,
+          "line": 1,
+          "message": "no existe el componente `nobody`",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "P092",
+          "element": null,
+          "line": 1,
+          "message": "no existe el componente `refunds`",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "P010",
+          "element": null,
+          "line": 1,
+          "message": "`/a`: las rutas parten de la raíz del repositorio, sin `.` ni `..`",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "G011",
+          "element": null,
+          "line": 1,
+          "message": "`other`: el fichero de un componente contiene `depends`, `exempt`, `[term.<id>]`, `[boundary.<id>]` y `[machine.<Name>]`",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "G011",
+          "element": null,
+          "line": 1,
+          "message": "`term` contiene tablas `[term.<name>]`",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "G011",
+          "element": null,
+          "line": 1,
+          "message": "`term.part` lleva `says = \"…\"` y nada más",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "P011",
+          "element": "billing/Part",
+          "line": 1,
+          "message": "`Part` no vale como nombre de término: usa minúsculas y guiones, como `reserve-the-average`",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "P014",
+          "element": "billing/part",
+          "line": 1,
+          "message": "al término `part` le falta `says`",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "P011",
+          "element": "billing/order",
+          "line": 1,
+          "message": "`order` no vale como nombre de máquina de estados: usa uno como `Plan`",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "P064",
+          "element": "billing/Order",
+          "line": 1,
+          "message": "a la máquina de estados `Order` le falta `states = […]`",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [],
+      [],
+      [],
+      [],
+      [
+        {
+          "code": "P060",
+          "element": "billing/Order",
+          "line": 3,
+          "message": "el estado `a` está declarado dos veces",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P011",
+          "element": "billing/Order",
+          "line": 3,
+          "message": "`B` no vale como nombre de estado: usa minúsculas y guiones",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P065",
+          "element": "billing/Order",
+          "line": 3,
+          "message": "la máquina de estados `Order` no tiene estado inicial: marca uno con `*`",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "P064",
+          "element": "billing/Order",
+          "line": 1,
+          "message": "a la máquina de estados `Order` le falta `states = […]`",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P061",
+          "element": "billing/Order",
+          "line": 3,
+          "message": "los estados se escriben `states = [\"a*\", \"b\", \"c!\"]` (* inicial, ! final)",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P062",
+          "element": "billing/Order",
+          "line": 4,
+          "message": "una máquina de estados lleva `verify`, `states` y `transitions`",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "P062",
+          "element": "billing/Order",
+          "line": 4,
+          "message": "una transición se escribe `{ event = \"…\", from = [\"…\"], to = \"…\" }`",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P062",
+          "element": "billing/Order",
+          "line": 4,
+          "message": "una transición se escribe `{ event = \"…\", from = [\"…\"], to = \"…\", guard = \"…\" }`: `guard` es opcional",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "P011",
+          "element": "billing/Order",
+          "line": 4,
+          "message": "`X` no vale como nombre de evento: usa minúsculas y guiones",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P011",
+          "element": "billing/Order",
+          "line": 4,
+          "message": "`X` no vale como nombre de evento: usa minúsculas y guiones",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P066",
+          "element": "billing/Order",
+          "line": 4,
+          "message": "`c` no es un estado de `Order`",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P067",
+          "element": "billing/Order",
+          "line": 4,
+          "message": "`b` es un estado final (`!`) y no puede tener transiciones de salida",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P066",
+          "element": "billing/Order",
+          "line": 4,
+          "message": "`c` no es un estado de `Order`",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P067",
+          "element": "billing/Order",
+          "line": 4,
+          "message": "`b` es un estado final (`!`) y no puede tener transiciones de salida",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P068",
+          "element": "billing/Order",
+          "line": 4,
+          "message": "`X` desde `b` está declarado dos veces con el mismo `guard`",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "P140",
+          "element": "billing/api",
+          "line": 1,
+          "message": "a la frontera `api` le falta `consumers`",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P140",
+          "element": "billing/api",
+          "line": 1,
+          "message": "a la frontera `api` le falta `compatibility`",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P140",
+          "element": "billing/api",
+          "line": 1,
+          "message": "la frontera `api` tiene que decir qué la cruza: operations, events o data",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "P140",
+          "element": "billing/Api",
+          "line": 1,
+          "message": "el identificador de una frontera lleva solo minúsculas, números y guiones",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P141",
+          "element": "billing/Api",
+          "line": 3,
+          "message": "el consumidor `nobody` de la frontera `Api` no es ningún componente: si es externo, escríbelo entre comillas",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P141",
+          "element": "billing/Api",
+          "line": 5,
+          "message": "`nobody`, que escribe en la frontera `Api`, no es ningún componente",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P140",
+          "element": "billing/Api",
+          "line": 5,
+          "message": "la frontera `Api` tiene `writers` pero ningún `data` que escribir",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P140",
+          "element": "billing/Api",
+          "line": 6,
+          "message": "`a` cruza dos veces la frontera `Api`",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P140",
+          "element": "billing/Api",
+          "line": 7,
+          "message": "`other` no es una propiedad de una frontera, o su valor no es válido: title y compatibility son texto; consumers, una lista de componentes o de consumidores externos entre comillas; operations, events y data, listas de nombres en minúsculas y guiones; writers, una lista de componentes; contract, una ruta relativa entre comillas",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "G011",
+          "element": "billing/api",
+          "line": 1,
+          "message": "`boundary.api.title` es un texto o una lista; un consumidor externo se escribe `{ outside = \"…\" }`",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P140",
+          "element": "billing/api",
+          "line": 1,
+          "message": "a la frontera `api` le falta `title`",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P140",
+          "element": "billing/api",
+          "line": 1,
+          "message": "a la frontera `api` le falta `consumers`",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P140",
+          "element": "billing/api",
+          "line": 1,
+          "message": "a la frontera `api` le falta `compatibility`",
+          "path": "specs/billing/refunds.toml"
+        },
+        {
+          "code": "P140",
+          "element": "billing/api",
+          "line": 1,
+          "message": "la frontera `api` tiene que decir qué la cruza: operations, events o data",
+          "path": "specs/billing/refunds.toml"
+        }
+      ],
+      [
+        {
+          "code": "P113",
+          "element": "billing/refunds/full",
+          "line": 5,
+          "message": "a la regla `refunds/full` le falta un `then`",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "P113",
+          "element": "billing/refunds/full",
+          "line": 5,
+          "message": "a la regla `refunds/full` le falta un `when`",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "P113",
+          "element": "billing/refunds/full",
+          "line": 5,
+          "message": "a la regla `refunds/full` le falta un `when`",
+          "path": "specs/billing/refunds.feature"
+        },
+        {
+          "code": "G003",
+          "element": "billing/refunds/full",
+          "line": 7,
+          "message": "los pasos van en orden, `Given`, `When` y `Then`: una regla es un contexto, una acción y su resultado",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "P122",
+          "element": "billing/refunds/full",
+          "line": 9,
+          "message": "`<c>` no es ninguna columna de los `examples` de la regla",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "P113",
+          "element": "billing/refunds/full",
+          "line": 5,
+          "message": "a la regla `refunds/full` le falta un `when`",
+          "path": "specs/billing/refunds.feature"
+        },
+        {
+          "code": "G006",
+          "element": "billing/refunds/full",
+          "line": 6,
+          "message": "solo un paso `Given` lleva una tabla de datos",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "P113",
+          "element": "billing/refunds/full",
+          "line": 5,
+          "message": "a la regla `refunds/full` le falta un `when`",
+          "path": "specs/billing/refunds.feature"
+        },
+        {
+          "code": "G005",
+          "element": "billing/refunds/full",
+          "line": 6,
+          "message": "los bloques de texto entre comillas no se leen: un paso es un texto y, en `Given`, una tabla de datos",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "P096",
+          "element": "billing/refunds/full",
+          "line": 6,
+          "message": "`rests on billing/nobody` no nombra ninguna decisión",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "P096",
+          "element": "billing/refunds/full",
+          "line": 6,
+          "message": "`applies to billing/nobody` no nombra ninguna decisión",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "G009",
+          "element": "billing/refunds/full",
+          "line": 6,
+          "message": "`rests on:` necesita un valor en la misma línea",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "P123",
+          "element": "billing/refunds/full",
+          "line": 6,
+          "message": "`criteria` es solo para reglas que se comprueban con un juicio",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "P124",
+          "element": "billing/refunds/full",
+          "line": 6,
+          "message": "`evidence` es solo para reglas que se comprueban con una captura o un vídeo",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "P126",
+          "element": "billing/refunds/full",
+          "line": 6,
+          "message": "`assets` necesita al menos una ruta o un patrón desde la raíz, sin `..`",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "P142",
+          "element": "billing/refunds/full",
+          "line": 6,
+          "message": "`x` no tiene la forma `boundary/name` ni `component/boundary/name`",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "P142",
+          "element": "billing/refunds/full",
+          "line": 6,
+          "message": "`x/y` no es una operación, un evento ni un dato de ninguna frontera",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "P093",
+          "element": "billing/refunds/full",
+          "line": 6,
+          "message": "`[[nobody]]` no nombra nada declarado en `billing`",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "G012",
+          "element": null,
+          "line": 1,
+          "message": "una decisión pertenece al único `.feature` que hay junto a su carpeta `adr`, o dice su componente en la cabecera: `component: <id>`",
+          "path": "specs/billing/adr/hold-payments.md"
+        }
+      ],
+      [
+        {
+          "code": "G001",
+          "element": null,
+          "line": 2,
+          "message": "el fichero no se puede leer desde aquí: en esta línea no puede ir una palabra clave, un paso, una etiqueta, una tabla ni una descripción",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "G001",
+          "element": null,
+          "line": 3,
+          "message": "el fichero no se puede leer desde aquí: la lectura se detuvo, casi siempre por una línea `# language:` con un idioma que Gherkin no conoce",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "G015",
+          "element": null,
+          "line": 2,
+          "message": "`@spec:` se escribe `@spec:<component>.<name>`: el componente, un punto y el identificador de la regla que es este fichero",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "G002",
+          "element": null,
+          "line": 1,
+          "message": "`Feature:` necesita un título con letras o números: de él sale el identificador del componente",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "G012",
+          "element": null,
+          "line": 1,
+          "message": "una decisión pertenece al único `.feature` que hay junto a su carpeta `adr`, o dice su componente en la cabecera: `component: <id>`",
+          "path": "specs/billing/adr/hold-payments.md"
+        },
+        {
+          "code": "G004",
+          "element": null,
+          "line": 3,
+          "message": "el `Background` de este fichero no pertenece a ninguna regla: ponlo dentro de un `Rule`, donde es el `given` de la regla superior",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "G012",
+          "element": null,
+          "line": 1,
+          "message": "una decisión pertenece al único `.feature` que hay junto a su carpeta `adr`, o dice su componente en la cabecera: `component: <id>`",
+          "path": "specs/billing/adr/hold-payments.md"
+        }
+      ],
+      [
+        {
+          "code": "G012",
+          "element": null,
+          "line": 1,
+          "message": "una decisión pertenece al único `.feature` que hay junto a su carpeta `adr`, o dice su componente en la cabecera: `component: <id>`",
+          "path": "specs/billing/adr/hold-payments.md"
+        },
+        {
+          "code": "G016",
+          "element": null,
+          "line": 4,
+          "message": "`@id:A_B`: un identificador lleva solo minúsculas, números, puntos y guiones",
+          "path": "specs/billing/refunds.feature"
+        },
+        {
+          "code": "G013",
+          "element": null,
+          "line": 4,
+          "message": "la regla «?» necesita un título con letras o números: de él sale su identificador",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "G012",
+          "element": null,
+          "line": 1,
+          "message": "una decisión pertenece al único `.feature` que hay junto a su carpeta `adr`, o dice su componente en la cabecera: `component: <id>`",
+          "path": "specs/billing/adr/hold-payments.md"
+        },
+        {
+          "code": "P123",
+          "element": "refunds/refund",
+          "line": 4,
+          "message": "la regla `refund` se comprueba con un juicio: escribe en `criteria` qué se mira",
+          "path": "specs/billing/refunds.feature"
+        },
+        {
+          "code": "P124",
+          "element": "refunds/refund",
+          "line": 4,
+          "message": "la regla `refund` se juzga con una captura o un vídeo: escribe en `evidence` los ficheros que hay que mirar",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "G010",
+          "element": null,
+          "line": 1,
+          "message": "el fichero no se puede leer desde aquí: el TOML no es válido",
+          "path": "specs/probata.toml"
+        }
+      ],
+      [
+        {
+          "code": "G011",
+          "element": null,
+          "line": 1,
+          "message": "`other`: probata.toml contiene `global` y las tablas `[runner.<name>]` y `[judge.<kind>]`",
+          "path": "specs/probata.toml"
+        }
+      ],
+      [
+        {
+          "code": "G011",
+          "element": null,
+          "line": 1,
+          "message": "`global` es una lista de rutas o patrones a partir de la raíz",
+          "path": "specs/probata.toml"
+        }
+      ],
+      [
+        {
+          "code": "G011",
+          "element": null,
+          "line": 1,
+          "message": "`runner.unit` es una tabla",
+          "path": "specs/probata.toml"
+        }
+      ],
+      [
+        {
+          "code": "G011",
+          "element": null,
+          "line": 1,
+          "message": "`[method.…]` es la forma anterior a la 0.11: una regla no necesita método, y un juicio es la etiqueta `@agent`, `@person`, `@capture` o `@video`; ejecuta `probata migrate`",
+          "path": "specs/probata.toml"
+        }
+      ],
+      [
+        {
+          "code": "P117",
+          "element": null,
+          "line": 1,
+          "message": "`Unit` no sirve como nombre de `runner`: usa minúsculas y guiones, y ninguno de estos: agent, person, capture, video, manual ni tests",
+          "path": "specs/probata.toml"
+        }
+      ],
+      [
+        {
+          "code": "P117",
+          "element": null,
+          "line": 1,
+          "message": "`manual` no sirve como nombre de `runner`: usa minúsculas y guiones, y ninguno de estos: agent, person, capture, video, manual ni tests",
+          "path": "specs/probata.toml"
+        }
+      ],
+      [
+        {
+          "code": "P117",
+          "element": null,
+          "line": 1,
+          "message": "`/a`: la ruta de un `runner` parte de la raíz, sin `.` ni `..`",
+          "path": "specs/probata.toml"
+        }
+      ],
+      [],
+      [
+        {
+          "code": "P117",
+          "element": null,
+          "line": 5,
+          "message": "`capture` no sirve como nombre de `runner`: usa minúsculas y guiones, y ninguno de estos: agent, person, capture, video, manual ni tests",
+          "path": "specs/probata.toml"
+        }
+      ],
+      [],
+      [
+        {
+          "code": "G011",
+          "element": null,
+          "line": 1,
+          "message": "`judge.look`: los tipos son `agent`, `person`, `capture` y `video`, cada uno con un `instructions = \"<file>\"` opcional; una captura o un vídeo admiten `by = \"person\"`",
+          "path": "specs/probata.toml"
+        }
+      ],
+      [
+        {
+          "code": "G011",
+          "element": null,
+          "line": 1,
+          "message": "`judge.agent`: los tipos son `agent`, `person`, `capture` y `video`, cada uno con un `instructions = \"<file>\"` opcional; una captura o un vídeo admiten `by = \"person\"`",
+          "path": "specs/probata.toml"
+        }
+      ],
+      [
+        {
+          "code": "G012",
+          "element": null,
+          "line": 1,
+          "message": "una decisión empieza con una cabecera: una línea `---`, `title: …` y otra línea `---`",
+          "path": "specs/billing/adr/hold-payments.md"
+        },
+        {
+          "code": "P096",
+          "element": "billing/refunds/full",
+          "line": 6,
+          "message": "`rests on billing/hold-payments` no nombra ninguna decisión",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "G012",
+          "element": null,
+          "line": 1,
+          "message": "a la cabecera le falta la línea `---` que la cierra",
+          "path": "specs/billing/adr/hold-payments.md"
+        },
+        {
+          "code": "P096",
+          "element": "billing/refunds/full",
+          "line": 6,
+          "message": "`rests on billing/hold-payments` no nombra ninguna decisión",
+          "path": "specs/billing/refunds.feature"
+        }
+      ],
+      [
+        {
+          "code": "P094",
+          "element": "billing/hold-payments",
+          "line": 1,
+          "message": "la decisión `hold-payments` necesita un título y un texto",
+          "path": "specs/billing/adr/hold-payments.md"
+        }
+      ],
+      [
+        {
+          "code": "P094",
+          "element": "billing/hold-payments",
+          "line": 1,
+          "message": "la decisión `hold-payments` necesita un título y un texto",
+          "path": "specs/billing/adr/hold-payments.md"
+        },
+        {
+          "code": "G012",
+          "element": "billing/hold-payments",
+          "line": 2,
+          "message": "las líneas de la cabecera se escriben `key: value`",
+          "path": "specs/billing/adr/hold-payments.md"
+        }
+      ],
+      [
+        {
+          "code": "G012",
+          "element": "billing/hold-payments",
+          "line": 3,
+          "message": "`other` no va en la cabecera: una decisión lleva `title`, `supersedes` y `component`",
+          "path": "specs/billing/adr/hold-payments.md"
+        }
+      ],
+      [
+        {
+          "code": "P095",
+          "element": "billing/hold-payments",
+          "line": 3,
+          "message": "la decisión `billing/hold-payments` sustituye a `billing/nobody`, que no existe",
+          "path": "specs/billing/adr/hold-payments.md"
+        }
+      ],
+      [
+        {
+          "code": "P095",
+          "element": "billing/hold-payments",
+          "line": 3,
+          "message": "la decisión `billing/hold-payments` no puede sustituirse a sí misma",
+          "path": "specs/billing/adr/hold-payments.md"
+        }
+      ],
+      [
+        {
+          "code": "P095",
+          "element": "billing/hold-payments",
+          "line": 3,
+          "message": "`supersedes` lleva el identificador de una sola decisión",
+          "path": "specs/billing/adr/hold-payments.md"
+        }
+      ]
+    ]
+  },
+  "probata": "0.12.1"
+}

@@ -7,6 +7,7 @@ use super::spec_editor::EDITABLE_BYTES;
 use super::spec_map_tests::{action, go_to, opened, plan_map, plan_value, plan_view_of, press, selected, type_text};
 use super::*;
 use crate::i18n::Lang;
+use alondra_spec_help::Offer;
 use alondra_view_model as views;
 use alondra_view_model::spec_editor::{preview_key, SpecFileText, PROBATA_VERSION};
 use alondra_view_model::VIEWS_PROTOCOL;
@@ -119,7 +120,7 @@ fn cursor(app: &App) -> (usize, usize) {
 
 fn offered(app: &App) -> Vec<String> {
     let editor = app.spec.editor.as_ref().unwrap();
-    editor.matching().iter().map(|(label, _)| label.clone()).collect()
+    editor.matching().iter().map(|offer| offer.label.clone()).collect()
 }
 
 fn problems(app: &App) -> Vec<(String, u32)> {
@@ -288,7 +289,7 @@ fn a_problem_shows_on_its_line_and_ctrl_n_goes_to_the_next_one() {
         assert_eq!(problems(&app), [(REFUNDS.to_owned(), 6)]);
         control(&mut app, 'n');
         assert_eq!(cursor(&app).0, 5);
-        let message = app.spec.editor.as_ref().unwrap().problems[0].said();
+        let message = app.spec.editor.as_ref().unwrap().problems[0].said(crate::i18n::lang());
         let screen = rendered(&mut app, 160, 45);
         assert!(screen.contains(count), "{screen}");
         assert!(screen.lines().any(|row| row.contains("!") && row.contains("Scenario: Refund in full")), "{screen}");
@@ -479,58 +480,122 @@ fn a_sentence_without_its_spanish_is_never_shown_in_english() {
 
     let mut app = editing_with(Lang::Es, REFUNDS, 10, false, project());
     type_text(&mut app, "@");
-    app.spec.editor.as_mut().unwrap().completions.as_mut().unwrap().items = vec![super::spec_editor::described("unit".into(), "a kind of a later Probata")];
+    app.spec.editor.as_mut().unwrap().completions.as_mut().unwrap().items = vec![Offer::new("unit".into(), "a kind of a later Probata", Lang::Es)];
     let screen = rendered(&mut app, 100, 30);
     assert!(screen.contains("unit") && !screen.contains("later Probata"), "{screen}");
     press(&mut app, KeyCode::Enter);
     assert_eq!(line(&app, 9).trim(), "@unit");
 
     let mut app = editing_with(Lang::Es, REFUNDS, 5, true, project());
-    app.spec.editor.as_mut().unwrap().explanation = Some(super::spec_editor::explained("**novelty** `billing/hold-payments`"));
+    app.spec.editor.as_mut().unwrap().explanation = Some(super::spec_editor::explained(alondra_spec_help::words::explanation("**novelty** `billing/hold-payments`", Lang::Es)));
     let screen = rendered(&mut app, 160, 45);
     assert!(screen.contains("Probata no tiene una explicación en español de este nombre"), "{screen}");
     control(&mut app, 'g');
     assert_eq!(path(&app), DECISION);
 }
 
-/// Projects Probata finds something wrong in, each a set of files over the invented one.
-fn broken_projects() -> Vec<Vec<(&'static str, &'static str)>> {
-    const TOML: &str = "specs/billing/refunds.toml";
-    let toml = ["=", "depends = 1", "depends = [\"nobody\"]", "depends = [\"refunds\"]", "exempt = [\"/a\"]", "other = 1", "term = 1", "[term.part]\nother = 1", "[term.Part]\nsays = \"x\"", "[term.part]\nsays = \"\"",
-        "[machine.order]\nverify = [\"unit\"]\nstates = [\"a*!\"]", "[machine.Order]\nverify = []", "[machine.Order]\nverify = 1\nstates = [\"a*!\"]", "[machine.Order]\nverify = [\"agent\"]\nstates = [\"a*!\"]", "[machine.Order]\nverify = [\"unit\", \"unit\"]\nstates = [\"a*!\"]", "[machine.Order]\nstates = [\"a*!\"]",
-        "[machine.Order]\nverify = [\"nobody\"]\nstates = [\"a!\", \"a!\", \"B\"]", "[machine.Order]\nverify = [\"unit\"]\nstates = 1\nmore = 1", "[machine.Order]\nverify = [\"unit\"]\nstates = [\"a*\", \"b!\"]\ntransitions = [1, { event = \"x\" }]",
-        "[machine.Order]\nverify = [\"unit\"]\nstates = [\"a*\", \"b!\"]\ntransitions = [{ event = \"X\", from = [\"b\"], to = \"c\" }, { event = \"X\", from = [\"b\"], to = \"c\" }]",
-        "[boundary.api]\ntitle = \"x\"", "[boundary.Api]\ntitle = \"x\"\nconsumers = [\"nobody\"]\ncompatibility = \"x\"\nwriters = [\"nobody\"]\noperations = [\"a\", \"a\"]\nother = \"x\"", "[boundary.api]\ntitle = 1.5"];
-    let feature = |body: &str| -> &'static str { format!("@spec:billing.refunds\nFeature: Refunds\n\n  @unit @id:full\n  Scenario: Refund\n{body}").leak() };
-    let features = [feature("    When a\n"), feature("    Then a\n"), feature("    Then a\n    When b\n"), feature("    When a\n    Then b <c>\n\n    Examples:\n      | d |\n      | 1 |\n"), feature("    When a\n      | b |\n    Then b\n"),
-        feature("    When a\n      \"\"\"\n      b\n      \"\"\"\n    Then b\n"), feature("    Rests on: nobody\n    When a\n    Then b\n"), feature("    Applies to: nobody\n    When a\n    Then b\n"), feature("    Rests on:\n    When a\n    Then b\n"),
-        feature("    Criteria: x\n    When a\n    Then b\n"), feature("    Evidence: x\n    When a\n    Then b\n"), feature("    Assets: ../x\n    When a\n    Then b\n"), feature("    Crosses: x\n    When a\n    Then b\n"), feature("    Crosses: x/y\n    When a\n    Then b\n"),
-        feature("    When a [[nobody]]\n    Then b\n"), "Feature: Refunds\n\n  @unti\n  Scenario: Refund\n    When a\n    Then b\n", "nothing", "# language: nobody\nFeature: A\n", "@spec:billing\nFeature: Refunds\n", "Feature: ?\n", "Feature: Refunds\n\n  Background:\n    Given a\n",
-        "Feature: Refunds\n\n  Scenario: Refund\n    When a\n    Then b\n", "Feature: Refunds\n\n  @unit @id:A_B\n  Scenario: ?\n    When a\n    Then b\n", "Feature: Refunds\n\n  @capture\n  Scenario: Refund\n    When a\n    Then b\n"];
-    let settings = ["=", "other = 1", "global = 1", "[runner]\nunit = 1", "[method.unit]", "[runner.Unit]", "[runner.manual]", "[runner.unit]\npath = \"/a\"", "[runner.unit]\npath = \"a\"\ntimeout = \"x\"",
-        "[runner.unit]\npath = \"a\"\n[runner.units]\npath = \"b\"\n[runner.capture]\npath = \"c\"", "[runner.other]\npath = \"a\"\n[runner.another]\npath = \"b\"", "[judge.look]\nby = \"agent\"", "[judge.agent]\nother = 1"];
-    let decisions = ["nothing", "---\ntitle: A\n", "---\ntitle: A\n---\n", "---\nnothing\n---\nA\n", "---\ntitle: A\nother: b\n---\nA\n", "---\ntitle: A\nsupersedes: nobody\n---\nA\n", "---\ntitle: A\nsupersedes: hold-payments\n---\nA\n", "---\ntitle: A\nsupersedes: A B\n---\nA\n"];
-    toml.into_iter().map(|text| vec![(TOML, text)])
-        .chain(features.into_iter().map(|text| vec![(REFUNDS, text)]))
-        .chain(settings.into_iter().map(|text| vec![(PROJECT, text)]))
-        .chain(decisions.into_iter().map(|text| vec![(DECISION, text)]))
-        .collect()
+/// The projects the terminal, the Mac and the iPhone are tested with.
+#[derive(serde::Deserialize)]
+struct SharedProjects {
+    project: Vec<SharedFile>,
+    /// Each is one file laid over the project that leaves something wrong in it.
+    broken: Vec<SharedFile>,
+    /// Texts of a file of the project, each with ▮ where the cursor is.
+    cursors: Vec<SharedFile>,
+}
+
+#[derive(Clone, serde::Deserialize)]
+struct SharedFile {
+    path: String,
+    text: String,
+}
+
+fn shared(name: &str) -> String {
+    let path = super::parity::views_fixtures("").join("../spec-help").join(name);
+    std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+}
+
+impl SharedProjects {
+    fn read() -> Self {
+        serde_json::from_str(&shared("projects.json")).unwrap()
+    }
+
+    fn broken_by(&self, broken: &SharedFile) -> Vec<SpecFileText> {
+        let mut files = self.project.clone();
+        match files.iter_mut().find(|file| file.path == broken.path) {
+            Some(file) => file.text.clone_from(&broken.text),
+            None => files.push(broken.clone()),
+        }
+        files.iter().map(|shared| file(&shared.path, &shared.text)).collect()
+    }
+
+    fn sound(&self) -> Vec<SpecFileText> {
+        self.project.iter().map(|shared| file(&shared.path, &shared.text)).collect()
+    }
+}
+
+/// What the terminal's editor says of the shared projects, in the form of `said.json`.
+fn said_by_the_terminal(shared: &SharedProjects, lang: Lang) -> Value {
+    let problems: Vec<Value> = shared.broken.iter().map(|broken| {
+        let app = editing_with(lang, &broken.path, 1, false, shared.broken_by(broken));
+        let editor = app.spec.editor.as_ref().unwrap();
+        editor.problems_shown().iter().map(|problem| json!({
+            "path": problem.path, "line": problem.line, "code": problem.code, "message": problem.said(lang), "element": problem.element,
+        })).collect()
+    }).collect();
+    let mut app = editing_with(lang, REFUNDS, 1, false, shared.sound());
+    let editor = app.spec.editor.as_mut().unwrap();
+    let (offers, names): (Vec<Value>, Vec<Value>) = shared.cursors.iter().map(|at| {
+        let (before, after) = at.text.split_once('▮').expect("the cursor is in the text");
+        let (row, line) = before.split('\n').enumerate().last().unwrap();
+        let text = format!("{before}{after}");
+        editor.take(file(&at.path, ""), None);
+        let index = editor.files.iter().position(|file| file.path == at.path).unwrap();
+        editor.files[index].buffer = tui_textarea::TextArea::new(text.split('\n').map(str::to_owned).collect());
+        editor.show(index);
+        editor.files[index].jump(row, line.chars().count());
+        (json!(editor.completions_at_cursor()), json!(editor.name_at_cursor()))
+    }).unzip();
+    json!({ "problems": problems, "offers": offers, "names": names })
+}
+
+// spec: spec-help/what-it-says/the-apps-find-the-problems-the-terminal-finds
+// spec: spec-help/what-it-says/the-apps-offer-what-the-terminal-offers
+// spec: spec-help/what-it-says/a-name-is-explained-and-leads-to-where-it-is-declared
+// spec: spec-help/what-it-says/the-help-says-which-probata-it-carries
+#[test]
+fn the_terminal_says_what_the_apps_are_tested_with() {
+    let projects = SharedProjects::read();
+    let said = json!({
+        "about": "implements: spec-help. What the terminal, the Mac and the iPhone say of projects.json.",
+        "probata": PROBATA_VERSION,
+        "en": said_by_the_terminal(&projects, Lang::En),
+        "es": said_by_the_terminal(&projects, Lang::Es),
+    });
+    let expected: Value = serde_json::from_str(&shared("said.json")).unwrap();
+    if said != expected {
+        let outputs = std::env::var("TEST_UNDECLARED_OUTPUTS_DIR").expect("bazel test sets it");
+        std::fs::write(std::path::Path::new(&outputs).join("said.json"), format!("{said:#}\n")).unwrap();
+        panic!("the terminal says something else than fixtures/spec-help/said.json: what it says is in the test outputs");
+    }
 }
 
 // spec: task-specs-screen/spec-editor/every-sentence-of-probata
 #[test]
 fn what_the_linked_probata_really_says_has_its_spanish() {
     let mut said = std::collections::BTreeSet::new();
-    for broken in broken_projects() {
-        let mut sources: std::collections::BTreeMap<String, String> = project().into_iter().map(|file| (file.path, file.text)).collect();
-        sources.extend(broken.iter().map(|(path, text)| ((*path).to_owned(), (*text).to_owned())));
-        let (_, found) = probata::analyze(&sources.into_iter().collect::<Vec<_>>());
+    let projects = SharedProjects::read();
+    for broken in &projects.broken {
+        let mut sources: Vec<(String, String)> = projects.broken_by(broken).into_iter().map(|file| (file.path, file.text)).collect();
+        sources.sort();
+        let (_, found) = probata::analyze(&sources);
         for problem in &found {
-            assert!(views::probata_words::known_problem(&problem.message).is_some(), "{}: {}", problem.code, problem.message);
+            assert!(alondra_spec_help::words::known_problem(&problem.message).is_some(), "{}: {}", problem.code, problem.message);
         }
         said.extend(found.into_iter().map(|problem| problem.message));
     }
     assert!(said.len() > 60, "only {} different sentences", said.len());
+    assert_eq!(alondra_spec_help::PROBATA_VERSION, PROBATA_VERSION, "read the sentences of the new Probata again");
 
     let (model, _) = probata::analyze(&project().into_iter().map(|file| (file.path, file.text)).collect::<Vec<_>>());
     let at = |line, col| probata::diag::Pos { line, col };
@@ -539,12 +604,12 @@ fn what_the_linked_probata_really_says_has_its_spanish() {
         let offered = probata::editor::completions(&model, path, text, at(line, col));
         assert!(!offered.is_empty(), "{text}");
         for found in offered {
-            assert!(views::probata_words::completion(&found.detail, Lang::Es).is_some(), "{}", found.detail);
+            assert!(alondra_spec_help::words::completion(&found.detail, Lang::Es).is_some(), "{}", found.detail);
         }
     }
     for (line, col) in [(5, 5), (5, 25)] {
         let symbol = probata::editor::symbol(&model, path, REFUNDS_TEXT, at(line, col)).expect("a name is there");
-        assert!(views::probata_words::explanation(&symbol.markdown, Lang::Es).is_some(), "{}", symbol.markdown);
+        assert!(alondra_spec_help::words::explanation(&symbol.markdown, Lang::Es).is_some(), "{}", symbol.markdown);
     }
 }
 
@@ -795,7 +860,7 @@ fn the_editor_fits_the_terminal_with_problems_a_long_line_and_a_list_open() {
         assert_eq!(problems(&app).len(), 3, "{:?}", problems(&app));
         type_text(&mut app, " [[");
         assert!(offered(&app).contains(&"refunds/full".to_owned()), "{:?}", offered(&app));
-        let said = format!("! {}", app.spec.editor.as_ref().unwrap().problems[0].said());
+        let said = format!("! {}", app.spec.editor.as_ref().unwrap().problems[0].said(crate::i18n::lang()));
         assert!(said.contains("needs a `then`"), "{said}");
         let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
         terminal.draw(|frame| draw::draw(frame, &mut app)).unwrap();
@@ -827,7 +892,7 @@ fn the_editor_fits_the_terminal_with_problems_a_long_line_and_a_list_open() {
         assert!((top + 1..bottom).contains(&(y + 2)), "the long line runs under the list at {width}x{height}:\n{screen}");
         let list = app.spec.editor.as_ref().unwrap().matching();
         assert!(bottom - top - 1 <= list.len(), "{screen}");
-        for (index, (label, kind)) in list.iter().take(bottom - top - 1).enumerate() {
+        for (index, Offer { label, detail: kind }) in list.iter().take(bottom - top - 1).enumerate() {
             let entry = format!("{}{label}  {kind}", if index == 0 { "▌" } else { " " });
             assert_eq!(slice(top + 1 + index, left, right), format!("│{entry:<inside$}│"), "row {index} of the list holds only its entry at {width}x{height}:\n{screen}");
         }

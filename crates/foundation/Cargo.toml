@@ -6,6 +6,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+alondra-language.workspace = true
 libc.workspace = true
 rustix = { version = "1.1.5", features = ["event"] }
 serde.workspace = true
