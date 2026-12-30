@@ -167,6 +167,9 @@ every key shares is kept once per language; keys that read files or GitHub (`mac
 | Ended tasks do not multiply card reads | `ended_tasks_do_not_multiply_the_cards_a_command_reads` (`transition_cost_tests.rs`) | sixteen times the ended tasks make a command read more than twice the cards |
 | A live gather is linear | `a_live_gather_looks_at_each_task_once_however_many_nodes_there_are` (`views/live.rs`) | four times the nodes make one gather look at more than four times the tasks (`measure::tasks_read`) |
 
+`make mac-checks` runs both budgets before a change is delivered; no spec, delivery or release asks
+for them.
+
 Both budgets count the instructions the CPU retired (`tests/views_budget_meter.rs`), not time. On
 a shared Mac time, CPU time included, grows with the load, because a thread lands on a slower core
 or shares caches; the instructions of the same work do not (under `taskpolicy -b`, the efficiency
