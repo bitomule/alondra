@@ -110,7 +110,8 @@ fn a_later_commit_keeps_the_list_of_a_round_handed_over_before_its_push() {
     pushed(&mut s, C2);
     must(&mut s, Actor::System, pr_reading(C2, vec![item(PART, ValidationKind::Adequate)], vec![LEDGER.into()]));
 
-    let opened = the(&s, "t").validation.rounds.last().unwrap();
+    let task = the(&s, "t");
+    let opened = task.validation.rounds.last().unwrap();
     assert_eq!(opened.own_decisions.as_ref().unwrap()[0].what, "B");
 }
 
