@@ -3200,6 +3200,14 @@ impl DomainState {
         t.dependencies.iter().find(|dep| self.tasks.get(*dep).is_some_and(|d| !self.landed(d) && !d.cancelled())).cloned()
     }
 
+    /// Whether its node still has work before its final delivery: it made none, or it came back. Only
+    /// then, or for work after the merge, does the task wait for others: a standing delivery waits for its merge.
+    pub fn has_work_before_delivery(&self, t: &Task) -> bool {
+        t.final_presentation.as_ref().is_none_or(|p| {
+            self.interactions.get(p).is_some_and(|p| self.handed_back(p).is_some() && !self.accepted(p) && !self.settled(t, p))
+        })
+    }
+
     /// The state of a task within the phase its lifecycle materialized: what it waits for
     /// or who has to act. Never a phase change: no Done, Cancelled or Closing comes from here.
     pub(super) fn state_within_phase(&self, t: &Task, cards: &TaskCards<'_>) -> TaskState {
@@ -3210,10 +3218,7 @@ impl DomainState {
             }
             None => {}
         }
-        let goes_on = t.final_presentation.as_ref().is_none_or(|p| {
-            self.interactions.get(p).is_some_and(|p| self.handed_back(p).is_some() && !self.accepted(p) && !self.settled(t, p))
-        });
-        if self.stack_ready(t).is_err() || (goes_on && self.waits_are_over(t).is_err()) {
+        if self.stack_ready(t).is_err() || (self.has_work_before_delivery(t) && self.waits_are_over(t).is_err()) {
             TaskState::WaitingDependency
         } else if cards.blockers(&t.id) || self.open_spec_decision(&t.id).is_some() {
             TaskState::NeedsYou
