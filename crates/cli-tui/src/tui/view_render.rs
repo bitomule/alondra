@@ -903,6 +903,11 @@ pub fn document_lines_with(view: &View, width: usize, open_checks: bool, open_fo
                     markdown(&mut said, &text.text, width.saturating_sub(2), None, None);
                     lines.extend(said.into_iter().map(|line| quoted(line, color)));
                 }
+                // One blank line before each decision, or a reason reads as part of the next one.
+                Item::Markdown(text) if section.id == "own_decisions" => {
+                    group_gap(&mut lines);
+                    markdown(&mut lines, &text.text, width, art.as_deref_mut(), None);
+                }
                 Item::Markdown(text) => match technical_split(&text.text) {
                     Some((before, detail)) => {
                         markdown(&mut lines, before, width, art.as_deref_mut(), None);

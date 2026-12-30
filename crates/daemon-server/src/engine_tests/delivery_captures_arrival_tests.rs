@@ -181,7 +181,7 @@ impl World {
     fn delivery(id: &str, attachments: Vec<AttachmentRef>) -> Command {
         Command::PresentResult {
             task_id: "task".into(), interaction_id: id.into(), body: "Done".into(), is_final: true, nothing_to_review: false,
-            attachments, checklist: vec![], card: CardSpec { summary: Some(Box::new(crate::engine_tests::plain_summary("The work is ready"))), ..CardSpec::delivery("Review changes", &[], true) },
+            attachments, checklist: vec![], card: CardSpec { summary: Some(Box::new(crate::engine_tests::plain_summary("The work is ready"))), own_decisions: Some(vec![]), ..CardSpec::delivery("Review changes", &[], true) },
             targets: vec![DeliveryTarget::PullRequest { pr_id: "pr-1".into(), head: HEAD.into() }],
         }
     }

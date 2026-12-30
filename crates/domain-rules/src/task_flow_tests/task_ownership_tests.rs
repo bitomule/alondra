@@ -145,7 +145,7 @@ fn work_the_original_validated_is_delivered_by_the_task_that_continues_it() {
     let mut s = approved();
     validated_task(&mut s, "t-a", None);
     continuing(&mut s, Some("t-a"));
-    let ready = Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: HEAD.into(), items: vec![], scope: vec![], unpassed: vec![] };
+    let ready = Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: HEAD.into(), items: vec![], scope: vec![], unpassed: vec![], own_decisions: None, language: None };
     assert_eq!(exec(&mut s, node("a"), ready).unwrap_err().code, "nothing_to_validate");
     must(&mut s, node("a"), present_done("result-1"));
     delivered(&s);

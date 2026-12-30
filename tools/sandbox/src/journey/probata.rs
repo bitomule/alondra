@@ -218,7 +218,7 @@ fn asked(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User, (au
         Step::Capture { file: CAPTURE.into(), width: 1170, height: 2400 },
         Step::Push, Step::OpenPr { number: 62, draft: false, checks: Default::default() }, Step::RegisterPr { number: 62 },
     ])?;
-    refused(report, fakes, &implementer, "it is not ready while its tests hold no pass", &call("ready_for_validation", json!({"task_id": TASK})), "suites_not_passed")?;
+    refused(report, fakes, &implementer, "it is not ready while its tests hold no pass", &call("ready_for_validation", json!({"task_id": TASK, "own_decisions": []})), "suites_not_passed")?;
     report.step("it asks what is left to validate, which runs and records nothing", || {
         let left = answered(fakes, &implementer, "spec_validate", json!({"task_id": TASK}))?;
         ensure!(left.contains("refunds/in-full") && left.contains("total"), "{left}");
@@ -240,7 +240,7 @@ fn asked(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes, user: &User, (au
         ensure!(status.is_empty(), "the worktree has something to commit: {status}");
         Ok(())
     })?;
-    turn(report, fakes, &implementer, "it says the work is ready", vec![call("ready_for_validation", json!({"task_id": TASK}))])?;
+    turn(report, fakes, &implementer, "it says the work is ready", vec![call("ready_for_validation", json!({"task_id": TASK, "own_decisions": []}))])?;
 
     let validator = next_node(report, fakes, TASK, &implementer.short, "a new validator takes the task")?;
     let added_up = |subject: &str| json!({"subject": subject, "check": "composition", "verdict": "met", "reasoning": "Its scenarios cover what the rule says", "nearest_wrong": "A refund larger than what was paid"});

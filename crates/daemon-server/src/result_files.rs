@@ -25,7 +25,12 @@ pub fn keep(home: &Path, command: &mut Command) -> Result<Option<PathBuf>, Domai
     }
     let report = card.content.as_ref().map(|content| content.body.trim()).filter(|text| !text.is_empty()).unwrap_or(body.trim());
     let opening = card.summary.as_ref().map(|summary| format!("{}\n\n", summary.opening(summary.language)));
-    let mut text = format!("{}{report}\n", opening.unwrap_or_default());
+    let decided = card.own_decisions.as_deref().filter(|list| !list.is_empty()).map(|list| {
+        let lang = card.summary.as_ref().map(|summary| summary.language).or(card.language).unwrap_or(alondra_foundation::Lang::En);
+        let entries: Vec<String> = list.iter().map(|decision| decision.markdown(lang)).collect();
+        format!("## {}\n\n*{}*\n\n{}\n\n", alondra_domain_model::own_decisions::title(lang), alondra_domain_model::own_decisions::origin(lang), entries.join("\n\n"))
+    });
+    let mut text = format!("{}{}{report}\n", opening.unwrap_or_default(), decided.unwrap_or_default());
     if let Some(plan) = card.plan.as_deref().map(str::trim).filter(|plan| !plan.is_empty()) {
         text.push_str(&format!("\n---\n\n{plan}\n"));
     }
@@ -124,5 +129,22 @@ mod tests {
         let at: Vec<usize> = ["A search answers in half the time", "| 1,000 | 2 s |", "It read every file twice", "The index is kept", "Detail of the work"]
             .iter().map(|part| kept.find(part).unwrap_or_else(|| panic!("{part}: {kept}"))).collect();
         assert!(at.is_sorted(), "{kept}");
+    }
+
+    // spec: delivery-card/own-decisions/kept-report
+    #[test]
+    fn the_kept_report_holds_the_list_between_the_summary_and_the_body() {
+        let home = crate::test_support::Directory::new();
+        let mut card = CardSpec::delivery("Detail of the work", &[], true);
+        card.summary = Some(Box::new(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds can be partial")));
+        card.own_decisions = Some(vec![alondra_domain_model::OwnDecision { what: "Refunds round down".into(), why: "The plan did not say".into(), departs_from_plan: false, pr: None }]);
+        let mut command = delivery(vec![DeliveryTarget::Text { text: "Done".into() }], card);
+
+        let file = keep(home.as_ref(), &mut command).unwrap().expect("a kept report");
+
+        let text = std::fs::read_to_string(file).unwrap();
+        let at: Vec<usize> = ["Refunds can be partial", "## What the agent decided without asking you", "Refunds round down", "The plan did not say", "Detail of the work"]
+            .iter().map(|part| text.rfind(part).unwrap_or_else(|| panic!("{part}: {text}"))).collect();
+        assert!(at.windows(2).all(|pair| pair[0] < pair[1]), "{text}");
     }
 }

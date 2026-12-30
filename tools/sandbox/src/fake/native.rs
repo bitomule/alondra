@@ -1152,7 +1152,7 @@ fn act(fakes: &Fakes, session: &Session, verb: &str, step: Option<String>) -> Re
         Some(json) => Step::parse_all(&json).context("--step is one step, or a list of steps, as JSON")?,
         None => match verb {
             "work" => Step::work(fakes.prs()?.keys().max().copied().unwrap_or(0) + 1, &format!("{}.txt", session.short)),
-            "deliver" => vec![Step::Deliver { need: "Review the change".into(), pr: Some(current_pr(fakes, &session.cwd, &session.short)?), is_final: true }],
+            "deliver" => vec![Step::Deliver { need: "Review the change".into(), pr: Some(current_pr(fakes, &session.cwd, &session.short)?), is_final: true, decided: vec![] }],
             "ask" => vec![Step::Ask {
                 id: format!("ask-{}-{}", session.short, hex(&random::<3>()?)),
                 need: "Pick how to name the file".into(),

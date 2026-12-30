@@ -133,7 +133,7 @@ fn a_task_without_approved_specs_is_not_delivered_while_its_commit_lists_scenari
 fn a_task_without_approved_specs_validates_what_the_engine_lists_itself() {
     let mut s = unstaged_with_pr(true, vec![item(LEGACY, ValidationKind::Adequate)]);
     exec(&mut s, node("a"), present_unstaged_pr("result-1")).unwrap_err();
-    must(&mut s, node("a"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: HEAD.into(), items: vec![item(LEGACY, ValidationKind::Adequate)], scope: vec![], unpassed: vec![] });
+    must(&mut s, node("a"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: HEAD.into(), items: vec![item(LEGACY, ValidationKind::Adequate)], scope: vec![], unpassed: vec![], own_decisions: None, language: None });
     let round = the(&s, "t").validation.current().cloned().expect("a round");
     assert_eq!((round.head.as_str(), round.state), (HEAD, RoundState::Validating), "the same agent validates it");
     assert_eq!(the(&s, "t").stages.handover, None);
@@ -143,7 +143,7 @@ fn a_task_without_approved_specs_validates_what_the_engine_lists_itself() {
 #[test]
 fn a_task_without_approved_specs_keeps_validating_itself_when_its_readings_are_gone() {
     let mut s = unstaged_with_pr(true, vec![item(LEGACY, ValidationKind::Adequate)]);
-    must(&mut s, node("a"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: HEAD.into(), items: vec![item(LEGACY, ValidationKind::Adequate)], scope: vec![], unpassed: vec![] });
+    must(&mut s, node("a"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: HEAD.into(), items: vec![item(LEGACY, ValidationKind::Adequate)], scope: vec![], unpassed: vec![], own_decisions: None, language: None });
     s.tasks.get_mut(&TaskId::from("t")).unwrap().validation.readings.clear();
     assert!(the(&s, "t").validates_itself() && !the(&s, "t").gated(), "its own round keeps it validating itself");
 }
@@ -154,7 +154,7 @@ fn a_task_without_approved_specs_validates_what_its_change_left_stale_before_its
     let mut s = unstaged();
     assert!(the(&s, "t").validation.readings.is_empty() && the(&s, "t").final_presentation.is_none(), "nothing of the task was read or presented yet");
     let stale = vec![item(LEGACY, ValidationKind::Judged), item(FULL, ValidationKind::Adequate)];
-    must(&mut s, node("a"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: HEAD.into(), items: stale, scope: vec![], unpassed: vec![] });
+    must(&mut s, node("a"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: HEAD.into(), items: stale, scope: vec![], unpassed: vec![], own_decisions: None, language: None });
     let round = the(&s, "t").validation.current().cloned().expect("a round");
     assert_eq!((round.head.as_str(), round.state, round.generation), (HEAD, RoundState::Validating, Some(1)), "the round opens with the same agent as its validator");
     assert_eq!(the(&s, "t").stages.handover, None);
@@ -187,7 +187,7 @@ fn a_task_without_approved_specs_validates_what_its_change_left_stale_before_its
 #[test]
 fn a_task_without_stages_whose_commit_lists_nothing_opens_no_round() {
     let mut s = unstaged();
-    let refused = exec(&mut s, node("a"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: HEAD.into(), items: vec![], scope: vec![], unpassed: vec![] }).unwrap_err();
+    let refused = exec(&mut s, node("a"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: HEAD.into(), items: vec![], scope: vec![], unpassed: vec![], own_decisions: None, language: None }).unwrap_err();
     assert_eq!(refused.code, "nothing_to_validate");
     assert!(refused.message.contains("present_result"), "{}", refused.message);
     assert!(the(&s, "t").validation.rounds.is_empty(), "no validation round");

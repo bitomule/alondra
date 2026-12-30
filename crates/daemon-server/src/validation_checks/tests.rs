@@ -376,7 +376,7 @@ fn validated(repo: &Repo, head: &str, recorded: bool) -> DomainState {
                 reasoning: Some("Checked".into()), nearest_wrong: None, output: None, evidence: vec![], revision: 1 });
         }
     }
-    task.validation.rounds.push(ValidationRound { number: 1, head: head.into(), implemented: head.into(), pr: None, items, scope: vec![], state: RoundState::Validating, generation: Some(3), findings: None, retried: false, returned: false });
+    task.validation.rounds.push(ValidationRound { number: 1, head: head.into(), implemented: head.into(), pr: None, items, own_decisions: None, scope: vec![], state: RoundState::Validating, generation: Some(3), findings: None, retried: false, returned: false });
     state_with(task)
 }
 
@@ -420,7 +420,7 @@ fn with_a_rest_owner(billing_inputs: &str) -> Repo {
 fn validating(subjects: &[&str]) -> Task {
     let mut task = task(ExecutionRole::Implementer);
     let items = subjects.iter().map(|subject| RoundItem { subject: (*subject).into(), kind: ValidationKind::Suite, inputs: Default::default(), state: ValidationState::Met, reason: None, rejected: false }).collect();
-    task.validation.rounds.push(ValidationRound { number: 1, head: sha('0'), implemented: sha('0'), pr: None, items, scope: vec![], state: RoundState::Validating, generation: Some(3), findings: None, retried: false, returned: false });
+    task.validation.rounds.push(ValidationRound { number: 1, head: sha('0'), implemented: sha('0'), pr: None, items, own_decisions: None, scope: vec![], state: RoundState::Validating, generation: Some(3), findings: None, retried: false, returned: false });
     task
 }
 
@@ -428,7 +428,7 @@ fn validating(subjects: &[&str]) -> Task {
 fn told_outside(repo: &Repo, task: Task, paths: &[(&str, String)]) -> Vec<String> {
     let tree = paths.iter().fold(repo.tree(&sha('0')), |tree, (path, text)| tree.with(path, text));
     repo.commit('1', tree);
-    let mut command = Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: String::new(), items: vec![], scope: vec!["an agent's guess".into()], unpassed: vec![] };
+    let mut command = Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: String::new(), items: vec![], scope: vec!["an agent's guess".into()], unpassed: vec![], own_decisions: None, language: None };
     stamp_with(repo, &CommitReadings::default(), &state_with(task), &mut command, &Tips::new()).expect("the work is handed over");
     let Command::ReadyForValidation { scope, .. } = command else { unreachable!() };
     scope
@@ -443,7 +443,7 @@ fn ready_for_validation_lists_what_the_engine_owes_on_the_commit_at_the_fingerpr
     let repo = Repo::new(base());
     let head = implemented(&repo);
     let state = state_with(task(ExecutionRole::Implementer));
-    let mut command = Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: "an agent's guess".into(), items: vec![], scope: vec![], unpassed: vec![] };
+    let mut command = Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: "an agent's guess".into(), items: vec![], scope: vec![], unpassed: vec![], own_decisions: None, language: None };
     repo.dirty.lock().unwrap().push("crates/billing/src/lib.rs".into());
     assert_eq!(stamp_with(&repo, &CommitReadings::default(), &state, &mut command, &Tips::new()).unwrap_err().code, "uncommitted_work", "a validator checks a commit");
     repo.dirty.lock().unwrap().clear();
@@ -459,7 +459,7 @@ fn ready_for_validation_lists_what_the_engine_owes_on_the_commit_at_the_fingerpr
 /// What `ready_for_validation` on the head of `repo` is stamped with: the suites without a pass
 /// and the items it lists.
 fn stamped(repo: &Repo) -> (Vec<String>, Vec<(String, ValidationKind)>) {
-    let mut command = Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec!["an agent's guess".into()] };
+    let mut command = Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec!["an agent's guess".into()], own_decisions: None, language: None };
     stamp_with(repo, &CommitReadings::default(), &state_with(task(ExecutionRole::Implementer)), &mut command, &Tips::new()).unwrap();
     let Command::ReadyForValidation { unpassed, items, .. } = command else { unreachable!() };
     (unpassed, items.into_iter().map(|item| (item.subject, item.kind)).collect())
@@ -512,7 +512,7 @@ fn stacked_on(mut state: DomainState, upstream: &str) -> DomainState {
 }
 
 fn listed(repo: &Repo, state: &DomainState, tips: &Tips) -> Vec<alondra_domain_model::ValidationItem> {
-    let mut command = Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec![] };
+    let mut command = Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec![], own_decisions: None, language: None };
     stamp_with(repo, &CommitReadings::default(), state, &mut command, tips).unwrap();
     let Command::ReadyForValidation { items, .. } = command else { unreachable!() };
     items

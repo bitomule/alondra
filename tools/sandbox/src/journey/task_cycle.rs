@@ -71,7 +71,7 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
         let rework = [
             Step::Commit { file: "farewell.txt".into(), text: "Goodbye. Adiós.\n".into() },
             Step::Push,
-            Step::Deliver { need: "Review the farewell in two languages".into(), pr: Some(3), is_final: true },
+            Step::Deliver { need: "Review the farewell in two languages".into(), pr: Some(3), is_final: true, decided: vec![] },
         ];
         act(report, fakes, &node, "the node commits the change, pushes and delivers again", &rework)?;
         let (card, view) = review_card(report, &user, &node)?;
@@ -260,7 +260,7 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
             Step::RegisterPr { number: 12 },
         ];
         act(report, fakes, &node, "the node opens PR #12 as a draft and registers it", &opened)?;
-        let deliver = Step::Deliver { need: "Review the draft".into(), pr: Some(12), is_final: true };
+        let deliver = Step::Deliver { need: "Review the draft".into(), pr: Some(12), is_final: true, decided: vec![] };
         refused(report, fakes, &node, "Alondra refuses the final delivery of the draft", &deliver, "draft").map(drop)
     });
     report.case("F3", "A required check in red refuses the delivery; one that turns red before the merge sends the PR back to the node, and the fixed head is merged", |report| {
@@ -299,7 +299,7 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
         let fix = [
             Step::Commit { file: "checked.txt".into(), text: "fixed\n".into() },
             Step::Push,
-            Step::Deliver { need: "Review the fixed file".into(), pr: Some(13), is_final: true },
+            Step::Deliver { need: "Review the fixed file".into(), pr: Some(13), is_final: true, decided: vec![] },
         ];
         act(report, fakes, &node, "the node fixes it, pushes a new head and delivers again", &fix)?;
         let (card, view) = review_card(report, &user, &node)?;

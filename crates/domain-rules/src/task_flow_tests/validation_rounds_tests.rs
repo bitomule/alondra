@@ -70,7 +70,7 @@ fn after_the_update_only_what_the_spec_engine_lists_is_validated_again() {
     block(&mut s, "c");
     next_stage(&mut s, "i", 4);
     let changed = ValidationItem { inputs: "sha256:unit-after-c2".into(), ..item(UNIT, ValidationKind::Suite) };
-    must(&mut s, node("i"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: C2.into(), items: vec![changed.clone()], scope: vec![], unpassed: vec![] });
+    must(&mut s, node("i"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: C2.into(), items: vec![changed.clone()], scope: vec![], unpassed: vec![], own_decisions: None, language: None });
     let task = the(&s, "t");
     let round = task.validation.current().unwrap();
     assert_eq!((round.number, round.head.as_str()), (2, C2));
@@ -88,7 +88,7 @@ fn blocked_rounds_do_not_count_toward_the_limit_of_failed_rounds() {
     for round in 2..=4u32 {
         generation += 1;
         next_stage(&mut s, &format!("i{round}"), generation);
-        must(&mut s, node(&format!("i{round}")), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: C1.into(), items: round_items(), scope: vec![], unpassed: vec![] });
+        must(&mut s, node(&format!("i{round}")), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: C1.into(), items: round_items(), scope: vec![], unpassed: vec![], own_decisions: None, language: None });
         generation += 1;
         next_stage(&mut s, &format!("v{round}"), generation);
         if round < 4 {
@@ -131,7 +131,7 @@ fn the_agent_of_a_task_without_stages_that_changed_its_work_during_its_round_is_
     let mut s = approved();
     must(&mut s, node("a"), ready());
     must(&mut s, node("a"), record(ValidationVerdict::Met));
-    let fixed = Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: C2.into(), items: vec![item(FULL, ValidationKind::Adequate)], scope: vec![], unpassed: vec![] };
+    let fixed = Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: C2.into(), items: vec![item(FULL, ValidationKind::Adequate)], scope: vec![], unpassed: vec![], own_decisions: None, language: None };
     let refused = exec(&mut s, node("a"), fixed.clone()).unwrap_err();
     assert_eq!(refused.code, "validation_open");
     for wanted in ["If you changed your work after the commit this round validates, for a reason outside your specs",
@@ -150,7 +150,7 @@ fn a_valid_ledger_entry_no_validator_recorded_needs_no_validation() {
     let mut s = approved();
     let full = item(FULL, ValidationKind::Adequate);
     let unit_c1 = ValidationItem { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: "sha256:unit-c1".into() };
-    must(&mut s, node("a"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: C1.into(), items: vec![full, unit_c1.clone()], scope: vec![], unpassed: vec![] });
+    must(&mut s, node("a"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: C1.into(), items: vec![full, unit_c1.clone()], scope: vec![], unpassed: vec![], own_decisions: None, language: None });
     must(&mut s, node("a"), record(ValidationVerdict::Met));
     must(&mut s, node("a"), Command::RecordValidation {
         task_id: "t".into(), subject: UNIT.into(), check: ValidationKind::Suite, verdict: ValidationVerdict::Met, reasoning: None, nearest_wrong: None,
@@ -161,7 +161,7 @@ fn a_valid_ledger_entry_no_validator_recorded_needs_no_validation() {
     must(&mut s, Actor::System, nothing_listed_at(C2, None));
     assert_eq!(the(&s, "t").validation.record(UNIT, ValidationKind::Suite, "sha256:unit-c2").map(|record| record.verdict), None, "no validator recorded billing/unit at its fingerprint on c2");
 
-    let refused = exec(&mut s, node("a"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: C2.into(), items: vec![], scope: vec![], unpassed: vec![] }).unwrap_err();
+    let refused = exec(&mut s, node("a"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: C2.into(), items: vec![], scope: vec![], unpassed: vec![], own_decisions: None, language: None }).unwrap_err();
 
     assert_eq!(refused.code, "nothing_to_validate");
     assert_eq!(the(&s, "t").validation.rounds.len(), 1, "no round opens");
@@ -173,11 +173,11 @@ fn a_valid_ledger_entry_no_validator_recorded_needs_no_validation() {
 #[test]
 fn recording_what_a_round_lists_lets_its_delivery_through() {
     let mut s = approved();
-    must(&mut s, node("a"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: C1.into(), items: vec![item(FULL, ValidationKind::Adequate)], scope: vec![], unpassed: vec![] });
+    must(&mut s, node("a"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: C1.into(), items: vec![item(FULL, ValidationKind::Adequate)], scope: vec![], unpassed: vec![], own_decisions: None, language: None });
     must(&mut s, node("a"), record(ValidationVerdict::Met));
     must(&mut s, node("a"), Command::EndValidation { task_id: "t".into(), findings: "The build is broken on this commit".into() });
     let unit = ValidationItem { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: "sha256:unit-c2".into() };
-    must(&mut s, node("a"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: C2.into(), items: vec![unit.clone()], scope: vec![], unpassed: vec![] });
+    must(&mut s, node("a"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: C2.into(), items: vec![unit.clone()], scope: vec![], unpassed: vec![], own_decisions: None, language: None });
     let round = the(&s, "t").validation.current().cloned().unwrap();
     assert_eq!((round.number, round.head.as_str(), round.state), (2, C2, RoundState::Validating));
     assert_eq!(round.items.iter().map(|item| (item.subject.as_str(), item.kind, item.inputs.as_str())).collect::<Vec<_>>(), [(UNIT, ValidationKind::Suite, "sha256:unit-c2")]);
@@ -304,7 +304,7 @@ fn a_delivery_sent_with_the_id_of_a_stored_card_is_refused_at_once_not_as_unread
 #[test]
 fn a_stored_round_whose_validator_never_started_does_not_hold_the_implementers_delivery() {
     let mut s = super::super::spec_tests::implementing();
-    must(&mut s, node("b"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: HEAD.into(), items: vec![item(PART, ValidationKind::Adequate)], scope: vec![], unpassed: vec![] });
+    must(&mut s, node("b"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: HEAD.into(), items: vec![item(PART, ValidationKind::Adequate)], scope: vec![], unpassed: vec![], own_decisions: None, language: None });
     assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Requested);
     s.tasks.get_mut(&TaskId::from("t")).unwrap().stages.handover = None;
     let mut started: DomainState = serde_json::from_value(serde_json::to_value(&s).unwrap()).expect("the state Alondra loads when it starts");
@@ -320,7 +320,7 @@ fn a_stored_round_whose_validator_never_started_does_not_hold_the_implementers_d
 #[test]
 fn a_round_a_validator_is_coming_for_still_holds_the_implementers_delivery() {
     let mut s = super::super::spec_tests::implementing();
-    must(&mut s, node("b"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: HEAD.into(), items: vec![item(PART, ValidationKind::Adequate)], scope: vec![], unpassed: vec![] });
+    must(&mut s, node("b"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: HEAD.into(), items: vec![item(PART, ValidationKind::Adequate)], scope: vec![], unpassed: vec![], own_decisions: None, language: None });
     must(&mut s, Actor::System, reading(vec![]));
 
     let refused = exec(&mut s, node("b"), present_checked("result-1", PART)).unwrap_err();

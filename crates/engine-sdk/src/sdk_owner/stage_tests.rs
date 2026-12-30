@@ -699,7 +699,7 @@ async fn a_task_whose_plan_and_specs_outgrew_the_old_packet_hands_over_to_its_im
     let items: Vec<ValidationItem> = (0..4).flat_map(|file| (0..43).map(move |at| ValidationItem {
         subject: format!("billing.part-{file}/s{file}-{at}"), kind: ValidationKind::Adequate, inputs: format!("sha256:{file}-{at}") })).collect();
     assert_eq!(items.len(), 172);
-    slice.run(&assigned(&slice), "ready", Command::ReadyForValidation { pull_request: None, task_id: task.clone(), head: HEAD.into(), items: items.clone(), scope: vec![], unpassed: vec![] });
+    slice.run(&assigned(&slice), "ready", Command::ReadyForValidation { pull_request: None, task_id: task.clone(), head: HEAD.into(), items: items.clone(), scope: vec![], unpassed: vec![], own_decisions: None, language: None });
     assert!(request_stage(&slice.domain), "a validator takes over");
     handed_over_nth(&slice, 2).await;
     let validator = assigned(&slice);
@@ -768,7 +768,7 @@ fn unvalidated(at: usize) -> ValidationItem {
 async fn validating(slice: &Slice, items: Vec<ValidationItem>) -> AgentId {
     implementing(slice).await;
     claude_window(slice, None, 2);
-    slice.run(&assigned(slice), "ready", Command::ReadyForValidation { pull_request: None, task_id: TASK.into(), head: HEAD.into(), items, scope: vec![], unpassed: vec![] });
+    slice.run(&assigned(slice), "ready", Command::ReadyForValidation { pull_request: None, task_id: TASK.into(), head: HEAD.into(), items, scope: vec![], unpassed: vec![], own_decisions: None, language: None });
     assert!(request_stage(&slice.domain), "a validator takes over");
     handed_over_nth(slice, 2).await;
     let Actor::Agent { agent_id } = assigned(slice) else { unreachable!() };
@@ -805,7 +805,7 @@ async fn a_task_whose_record_no_model_holds_starts_its_validator() {
     let said = "The refund model is done, I only skipped the ledger";
     implementer_said(&slice, said);
     claude_window(&slice, None, 2);
-    slice.run(&assigned(&slice), "ready", Command::ReadyForValidation { pull_request: None, task_id: TASK.into(), head: HEAD.into(), items: vec![unvalidated(0)], scope: vec![], unpassed: vec![] });
+    slice.run(&assigned(&slice), "ready", Command::ReadyForValidation { pull_request: None, task_id: TASK.into(), head: HEAD.into(), items: vec![unvalidated(0)], scope: vec![], unpassed: vec![], own_decisions: None, language: None });
     assert!(request_stage(&slice.domain), "a validator takes over");
     handed_over_nth(&slice, 2).await;
     let state = slice.domain.state().unwrap();
@@ -904,7 +904,7 @@ async fn a_validator_is_refused_the_conversation_the_implementer_reads() {
     implementing(&slice).await;
     implementer_said(&slice, said);
     assert!(reads().unwrap().iter().any(|content| content == said), "the implementer reads what the task retains");
-    slice.run(&assigned(&slice), "ready", Command::ReadyForValidation { pull_request: None, task_id: TASK.into(), head: HEAD.into(), items: vec![unvalidated(0)], scope: vec![], unpassed: vec![] });
+    slice.run(&assigned(&slice), "ready", Command::ReadyForValidation { pull_request: None, task_id: TASK.into(), head: HEAD.into(), items: vec![unvalidated(0)], scope: vec![], unpassed: vec![], own_decisions: None, language: None });
     assert!(request_stage(&slice.domain), "a validator takes over");
     handed_over_nth(&slice, 2).await;
     assert_eq!(reads().unwrap_err().code, "role_forbids_tool");
@@ -1119,7 +1119,7 @@ async fn work_a_validator_sent_back_starts_a_new_implementer_session_with_the_fa
     let task: TaskId = TASK.into();
     let s1 = implementing(&slice).await;
     let item = ValidationItem { subject: "notes.rename/title".into(), kind: ValidationKind::Adequate, inputs: "sha256:title".into() };
-    slice.run(&assigned(&slice), "ready", Command::ReadyForValidation { pull_request: None, task_id: task.clone(), head: HEAD.into(), items: vec![item.clone()], scope: vec![], unpassed: vec![] });
+    slice.run(&assigned(&slice), "ready", Command::ReadyForValidation { pull_request: None, task_id: task.clone(), head: HEAD.into(), items: vec![item.clone()], scope: vec![], unpassed: vec![], own_decisions: None, language: None });
     assert!(request_stage(&slice.domain), "a validator takes over");
     handed_over_nth(&slice, 2).await;
     let validator = assigned(&slice);
@@ -1177,7 +1177,7 @@ async fn a_validator_whose_delivered_pull_request_moved_is_replaced_by_a_new_ses
     implementing(&slice).await;
     register_pr(&slice, HEAD1);
     let item = ValidationItem { subject: "notes.rename/title".into(), kind: ValidationKind::Suite, inputs: "sha256:title".into() };
-    slice.run(&assigned(&slice), "ready", Command::ReadyForValidation { pull_request: None, task_id: task.clone(), head: HEAD.into(), items: vec![item.clone()], scope: vec![], unpassed: vec![] });
+    slice.run(&assigned(&slice), "ready", Command::ReadyForValidation { pull_request: None, task_id: task.clone(), head: HEAD.into(), items: vec![item.clone()], scope: vec![], unpassed: vec![], own_decisions: None, language: None });
     assert!(request_stage(&slice.domain), "a validator takes over");
     handed_over_nth(&slice, 2).await;
     let v1 = slice.domain.state().unwrap().tasks[&task].agent_id.clone().unwrap();

@@ -492,6 +492,24 @@ to the point, with its labels in the user's language.
   wakes you when Claude answers again. When that message arrives the limit has renewed: go on
   with your task at once.
 
+## Ask, tell or leave out
+<!-- implements: delivery-card/own-decisions/guidance -->
+
+A decision of your own goes to one of three places:
+
+- **Ask it before you build** (`ask`): it changes what the product does, or the user would want to
+  choose it.
+- **Tell it when you hand the work over** (`own_decisions`): the user would see or use it
+  differently (a text, a limit, a default), it is costly to undo, or it departs from the approved
+  plan (every departure, however small, with `departs_from_plan`).
+- **Leave it out**: internal names and how the code is organised, unless they depart from the plan.
+
+`own_decisions` goes in the final `present_result`, or, in a task in stages, in the implementer's
+`ready_for_validation` (with `language`); the validator sends none. It is required: up to 10
+entries, each `what` (one line, at most 160 characters) and `why` (at most 300), in the user's
+language. An empty list means nothing was decided. Returned work is handed over again with only the
+decisions that still hold, next to the new ones.
+
 ## A diagram that shows a change
 <!-- implements: diagram-marks/guidance/explains-marks -->
 
@@ -787,7 +805,9 @@ same worktree and PR. Your mission says your role when it has one:
   for, draft it with `propose_amendment` and end your turn.
 - **Implementer**: you start from the context Alondra wrote for you (the request, the approved
   plan and specs, the task's records), never from the author's conversation. Implement exactly
-  that plan; when it does not cover something, `ask` the user. Do not plan again. Alondra writes
+  that plan; when it does not cover something that changes what the product does or that the user
+  would want to choose, `ask` the user, and decide the rest and tell it in `own_decisions` (see
+  «Ask, tell or leave out»). Do not plan again. Alondra writes
   the approved spec files into your worktree: commit them as they are and never edit a spec,
   boundary or decision. When the work needs a change to them, ask for it with
   `request_spec_change` (`task_id`, and `reason`: what the approved specs miss and why the work

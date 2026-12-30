@@ -178,6 +178,10 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
         let edited = found.card.summary.is_none().then(|| super::specs::edited_since_summary(found, context)).flatten();
         sections.push(super::common::section("summary", None, edited.into_iter().chain([super::specs::commentable(opening)]).collect()));
     }
+    // implements: delivery-card/own-decisions/shown-after-the-summary
+    if let Some(section) = own_decisions_section(item, found, context) {
+        sections.push(section);
+    }
     let mut technical = None;
     match pr_sections(item, context) {
         Some(pr_sections) => sections.extend(pr_sections),
@@ -244,6 +248,21 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
         first_cards: vec![],
         summary: None,
     })
+}
+
+/// What the agent says it decided without asking; on the card of one pull request, only what was
+/// said of it.
+fn own_decisions_section(item: &InboxItem, interaction: &Interaction, context: &RenderContext<'_>) -> Option<super::Section> {
+    let shown: Vec<_> = interaction.card.own_decisions.as_deref()?.iter()
+        .filter(|decision| decision.pr.is_none() || own_pr(item).is_none() || decision.pr.as_ref() == own_pr(item))
+        .collect();
+    if shown.is_empty() {
+        return None;
+    }
+    let origin = markdown(format!("*{}*", alondra_domain_model::own_decisions::origin(context.lang)));
+    let entries = shown.iter().map(|decision| super::specs::commentable(decision.markdown(context.lang)));
+    Some(super::common::section("own_decisions", Some(alondra_domain_model::own_decisions::title(context.lang).into()),
+        std::iter::once(origin).chain(entries).collect()))
 }
 
 // implements: spec-summaries

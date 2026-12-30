@@ -189,7 +189,7 @@ fn a_failed_check_the_base_does_not_require_does_not_hold_the_delivery() {
 fn asked_for_validation() -> DomainState {
     let mut s = implementer_in_a_turn();
     let items = vec![ValidationItem { subject: "billing/unit".into(), kind: ValidationKind::Suite, inputs: "sha256:billing/unit-suite".into() }];
-    must(&mut s, node("b"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: HEAD.into(), items, scope: vec![], unpassed: vec![] });
+    must(&mut s, node("b"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: HEAD.into(), items, scope: vec![], unpassed: vec![], own_decisions: None, language: None });
     s
 }
 

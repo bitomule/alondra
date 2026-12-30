@@ -14,7 +14,7 @@ async fn the_validator_of_a_staged_task_is_interrupted_through_alondra() {
     handed_over_nth(&slice, 1).await;
     let items = vec![ValidationItem { subject: "billing.partial/part".into(), kind: ValidationKind::Adequate, inputs: "sha256:part".into() }];
     slice.hosts.model().set_turns(alondra_claude_host_model::Turns::Played);
-    slice.run(&assigned(&slice), "ready", Command::ReadyForValidation { pull_request: None, task_id: task.clone(), head: HEAD.into(), items, scope: vec![], unpassed: vec![] });
+    slice.run(&assigned(&slice), "ready", Command::ReadyForValidation { pull_request: None, task_id: task.clone(), head: HEAD.into(), items, scope: vec![], unpassed: vec![], own_decisions: None, language: None });
     assert!(request_stage(&slice.domain), "a validator takes over");
     handed_over_nth(&slice, 2).await;
     assert_eq!(slice.domain.state().unwrap().tasks[&task].stages.role(), Some(ExecutionRole::Validator));

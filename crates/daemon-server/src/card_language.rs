@@ -27,7 +27,7 @@ pub fn declared(command: &Command) -> Option<Lang> {
         | Command::AskQuestion { card, .. }
         | Command::RequestAction { card, .. }
         | Command::PresentResult { card, .. } => card.language,
-        Command::AskQuestions { language, .. } | Command::AskJudgment { language, .. } => *language,
+        Command::AskQuestions { language, .. } | Command::AskJudgment { language, .. } | Command::ReadyForValidation { language, .. } => *language,
         Command::ProposeSpecs { summary, .. } | Command::ProposeAmendment { summary, .. } | Command::ProposeDecision { summary, .. } => summary.as_ref().map(|summary| summary.language),
         _ => None,
     }
@@ -132,6 +132,19 @@ mod tests {
             let Command::PresentResult { card, .. } = &mut command else { unreachable!() };
             card.summary = Some(Box::new(alondra_domain_model::spec_summary::SpecSummary::plain("Done")));
             let refused = refusal(&command, Lang::Es).expect("the summary declares English");
+            assert!(declares(&command) && refused.code == MISMATCH && refused.message.contains("language \"es\""), "{}", refused.message);
+        }
+    }
+
+    // spec: delivery-card/own-decisions/language
+    #[test]
+    fn work_handed_over_in_another_language_than_the_users_is_refused() {
+        let ready = Command::ReadyForValidation {
+            task_id: TaskId("t".into()), pull_request: None, head: String::new(), items: vec![], scope: vec![], unpassed: vec![],
+            own_decisions: Some(vec![]), language: Some(Lang::En),
+        };
+        for command in [ready, result(Some(Lang::En))] {
+            let refused = refusal(&command, Lang::Es).expect("refused");
             assert!(declares(&command) && refused.code == MISMATCH && refused.message.contains("language \"es\""), "{}", refused.message);
         }
     }

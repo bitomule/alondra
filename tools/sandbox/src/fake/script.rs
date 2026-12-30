@@ -84,6 +84,9 @@ pub enum Step {
         pr: Option<u64>,
         #[serde(rename = "final", default = "yes")]
         is_final: bool,
+        /// What the node says it decided without asking.
+        #[serde(default)]
+        decided: Vec<serde_json::Value>,
     },
     Ask { id: String, need: String, options: Vec<String> },
     /// `post_merge_work`: work that still runs after the merge, or none when `reason` is absent.
@@ -167,7 +170,7 @@ impl Step {
             Step::Push,
             Step::OpenPr { number, draft: false, checks },
             Step::RegisterPr { number },
-            Step::Deliver { need: format!("Review {file}"), pr: Some(number), is_final: true },
+            Step::Deliver { need: format!("Review {file}"), pr: Some(number), is_final: true, decided: vec![] },
         ]
     }
 }

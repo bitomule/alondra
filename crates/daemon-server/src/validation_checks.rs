@@ -352,7 +352,7 @@ pub(crate) fn stamp_with(port: &dyn SpecWorktrees, readings: &CommitReadings, st
     };
     let state: &DomainState = &whole;
     match command {
-        Command::ReadyForValidation { task_id, pull_request, head, items, scope, unpassed } => {
+        Command::ReadyForValidation { task_id, pull_request, head, items, scope, unpassed, .. } => {
             head.clear();
             items.clear();
             scope.clear();

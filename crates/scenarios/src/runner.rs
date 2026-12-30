@@ -737,6 +737,14 @@ fn write_accounts(home: &Path, accounts: &[String], shared: bool, moving: bool) 
     std::fs::write(alondra_core::options::path_in(home), settings.to_toml()).map_err(|e| e.to_string())
 }
 
+/// The list a step says, each entry written as `what: why`.
+fn said_decisions(entries: &[String]) -> Vec<alondra_domain_model::OwnDecision> {
+    entries.iter().map(|entry| {
+        let (what, why) = entry.split_once(": ").unwrap_or((entry, "The plan did not say"));
+        alondra_domain_model::OwnDecision { what: what.into(), why: why.into(), departs_from_plan: false, pr: None }
+    }).collect()
+}
+
 fn agent_of(task: &str) -> String {
     format!("agent-{task}")
 }
@@ -768,6 +776,11 @@ impl Context<'_> {
             Some(number) => self.pr_id(number).0,
             None => named.to_owned(),
         }
+    }
+
+    fn role_of(&self, task: &str) -> Result<Option<alondra_domain_model::ExecutionRole>, ScenarioError> {
+        let state = self.daemon().domain.state().map_err(|e| Self::failed(0, e))?;
+        Ok(state.tasks.get(&task.into()).filter(|task| task.stages.staged).and_then(|task| task.stages.role()))
     }
 
     fn failed(index: usize, reason: impl std::fmt::Display) -> ScenarioError {
@@ -892,7 +905,9 @@ impl Context<'_> {
                     allowed_methods: vec![MergeMethod::Squash, MergeMethod::Merge], branch, worktree,
                 }).await?;
             }
-            Step::Present { task, id, prs, text, body, refused, attachments, scenarios, links, says, omits, naming_head } => {
+            Step::Present { task, id, prs, text, body, refused, attachments, scenarios, links, says, omits, naming_head, own_decisions, unsaid } => {
+                let validator = self.role_of(task)? == Some(alondra_domain_model::ExecutionRole::Validator);
+                let own_decisions = (!unsaid && !validator).then(|| said_decisions(own_decisions));
                 let mut targets = Vec::new();
                 for number in prs {
                     let records = self.later_records(index, task, *number)?;
@@ -920,7 +935,7 @@ impl Context<'_> {
                     targets,
                     is_final: true,
                     nothing_to_review: false,
-                    card: CardSpec { summary: Some(Box::new(alondra_domain_model::spec_summary::SpecSummary::plain("The work is ready"))), ..CardSpec::delivery("Review the result", &[], true) },
+                    card: CardSpec { own_decisions, summary: Some(Box::new(alondra_domain_model::spec_summary::SpecSummary::plain("The work is ready"))), ..CardSpec::delivery("Review the result", &[], true) },
                 }).await?;
                 let said = std::mem::take(&mut self.refusal).unwrap_or_default();
                 let named = naming_head.map(|number| self.github.head_of(number));
@@ -1119,9 +1134,9 @@ impl Context<'_> {
                 self.node_command(index, task, &format!("/tasks/{task}/spec-changes"), None, Command::RequestSpecChange { task_id: task.clone().into(), reason: reason.clone() }).await?;
                 self.settle().await?;
             }
-            Step::ReadyForValidation { task, refused } => {
+            Step::ReadyForValidation { task, refused, own_decisions, unsaid } => {
                 self.node_command(index, task, &format!("/tasks/{task}/validation-ready"), refused.as_deref(), Command::ReadyForValidation {
-                    pull_request: None, task_id: task.clone().into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec![],
+                    pull_request: None, task_id: task.clone().into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec![], own_decisions: (!unsaid).then(|| said_decisions(own_decisions)), language: None
                 }).await?;
                 self.settle().await?;
             }

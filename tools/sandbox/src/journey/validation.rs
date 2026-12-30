@@ -169,7 +169,7 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
             Step::Commit { file: "README.md".into(), text: README.into() },
             Step::Capture { file: CAPTURE.into(), width: 1170, height: 2400 },
             Step::Push, Step::OpenPr { number: 61, draft: false, checks: Default::default() }, Step::RegisterPr { number: 61 },
-            Step::Call { tool: "ready_for_validation".into(), arguments: json!({"task_id": TASK}) },
+            Step::Call { tool: "ready_for_validation".into(), arguments: json!({"task_id": TASK, "own_decisions": []}) },
         ])?;
         let validator = next_node(report, fakes, TASK, &implementer.short, "a new validator takes the task")?;
         let mut steps = vec![

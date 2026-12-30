@@ -55,7 +55,7 @@ fn a_round_whose_validator_has_not_started_ends_and_brings_an_implementer_instea
     let mut s = implementing();
     must(&mut s, node("b"), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
         number: 1, head: C1.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None, worktree: None });
-    must(&mut s, node("b"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: C1.into(), items: round_items(), scope: vec![], unpassed: vec![] });
+    must(&mut s, node("b"), Command::ReadyForValidation { pull_request: None, task_id: "t".into(), head: C1.into(), items: round_items(), scope: vec![], unpassed: vec![], own_decisions: None, language: None });
     assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Requested);
 
     ends(&mut s, &"pr".into(), PrState::Closed);
@@ -71,7 +71,7 @@ fn the_round_that_names_a_pull_request_ends_when_it_closes_though_another_stays_
     registers(&mut s, "a", 8, C2);
     let closed = registers(&mut s, "a", 9, C1);
     let Command::ReadyForValidation { task_id, head, items, scope, unpassed, .. } = ready() else { unreachable!() };
-    must(&mut s, node("a"), Command::ReadyForValidation { pull_request: Some("owner/repo#9".into()), task_id, head, items, scope, unpassed });
+    must(&mut s, node("a"), Command::ReadyForValidation { pull_request: Some("owner/repo#9".into()), task_id, head, items, scope, unpassed, own_decisions: None, language: None });
 
     ends(&mut s, &closed, PrState::Closed);
 

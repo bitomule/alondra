@@ -5,7 +5,7 @@ use alondra_domain_model::spec_card::{self, SpecCard, VALIDATION_PREFIX};
 use alondra_domain_model::specs::{self, AmendmentState, SpecAmendment, SpecFiles};
 use alondra_domain_model::validation::{self, DeliveredValidation, RoundItem, RoundState, TaskValidation, ValidationItem, ValidationKind, ValidationRecord, ValidationResult, ValidationRound, ValidationState, ValidationVerdict,
 MAX_SCOPE_FILES, MAX_VALIDATION_OUTPUT, MAX_VALIDATION_RESULTS, MAX_VALIDATION_ROUNDS, MAX_VALIDATION_TEXT};
-use alondra_domain_model::{stage_input, ExecutionRole, HandoverCause, RoleTool, StageHandover};
+use alondra_domain_model::{stage_input, CardSpec, DeliveryTarget, ExecutionRole, OwnDecision, PrId, HandoverCause, RoleTool, StageHandover};
 
 /// A check of the round the validator asks the user to judge.
 pub(crate) struct JudgmentQuestion<'a> {
@@ -69,7 +69,7 @@ fn open_validation_round<'a>(domain: &'a DomainState, task_id: &TaskId) -> Resul
 /// for it, before any delivery of the task was read as after. `named` is the pull request it
 /// validates: an open round of another one whose every check is met ends to give way to it.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn ready_for_validation(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, named: Option<&str>, head: &str, items: &[ValidationItem], scope: &[String], unpassed: &[String], lifecycles: &mut Lifecycles) -> Result<()> {
+pub(crate) fn ready_for_validation(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, named: Option<&str>, head: &str, items: &[ValidationItem], scope: &[String], unpassed: &[String], own_decisions: Option<&[OwnDecision]>, lifecycles: &mut Lifecycles) -> Result<()> {
     role_allows(domain, actor, task_id, RoleTool::ReadyForValidation)?;
     let task = domain.assigned(actor, task_id)?;
     let named = named.map(|named| domain.open_pr_named(task, named)).transpose()?;
@@ -114,6 +114,7 @@ pub(crate) fn ready_for_validation(domain: &mut DomainState, actor: &Actor, task
         return refuse("worktree_unreadable", "task_id", "Alondra could not read the commit of your worktree: commit your work and call ready_for_validation again");
     }
     repeated_failure_refusal(domain, task_id)?;
+    own_decisions.map_or(Ok(()), check_own_decisions)?;
     if !unpassed.is_empty() {
         return refuse("suites_not_passed", "task_id", &suites_not_passed(head, unpassed));
     }
@@ -135,6 +136,7 @@ pub(crate) fn ready_for_validation(domain: &mut DomainState, actor: &Actor, task
         pr: named.or_else(|| domain.open_pr_at(task, head)).map(|pr| pr.id.clone()),
         items: task.validation.listed(items),
         scope: scope.iter().take(MAX_SCOPE_FILES).cloned().collect(),
+        own_decisions: own_decisions.filter(|_| task.stages.staged).map(without_pr),
         state: RoundState::Requested,
         generation: None,
         findings: None,
@@ -159,6 +161,56 @@ pub(crate) fn ready_for_validation(domain: &mut DomainState, actor: &Actor, task
 
 /// What `suites_not_passed` says: each suite without a pass on `head`, and the one command that
 /// runs and records them all.
+fn check_own_decisions(list: &[OwnDecision]) -> Result<()> {
+    alondra_domain_model::own_decisions::check(list).or_else(|problem| refuse("own_decisions_invalid", &problem.field, &problem.message))
+}
+
+/// The list as its author sent it: only Alondra says which pull request an entry is of.
+fn without_pr(list: &[OwnDecision]) -> Vec<OwnDecision> {
+    list.iter().map(|decision| OwnDecision { pr: None, ..decision.clone() }).collect()
+}
+
+// implements: delivery-card/own-decisions/validator-has-none
+/// A validator declares nothing of its own, and its refusal holds no word of the implementer's.
+pub(crate) fn own_decisions_of_delivery(domain: &DomainState, task_id: &TaskId, list: Option<&[OwnDecision]>, is_final: bool) -> Result<()> {
+    let Some(list) = list else { return Ok(()) };
+    let task = domain.task(task_id)?;
+    if is_final && task.stages.staged && task.stages.role() == Some(ExecutionRole::Validator) {
+        return refuse("own_decisions_invalid", "own_decisions",
+            "The implementer already answered what was decided without asking, and Alondra puts it on the card: deliver again without own_decisions");
+    }
+    check_own_decisions(list)
+}
+
+// implements: delivery-card/own-decisions/stages
+/// The card of a final delivery shows the list of whoever built the work: the sender's own, or in a
+/// task in stages, when its validator delivers, the one of the last round of each delivered pull
+/// request.
+pub(crate) fn carry_own_decisions(domain: &DomainState, task_id: &TaskId, targets: &[DeliveryTarget], card: &mut CardSpec) {
+    let Some(task) = domain.tasks.get(task_id) else { return };
+    if !task.stages.staged || task.stages.role() != Some(ExecutionRole::Validator) {
+        card.own_decisions = card.own_decisions.as_deref().map(without_pr);
+        return;
+    }
+    let prs: Vec<Option<&PrId>> = targets.iter().filter_map(|target| match target {
+        DeliveryTarget::PullRequest { pr_id, .. } => Some(Some(pr_id)),
+        _ => None,
+    }).collect();
+    let prs = if prs.is_empty() { vec![None] } else { prs };
+    let mut said: Option<Vec<OwnDecision>> = None;
+    let mut taken = BTreeSet::new();
+    for pr in prs {
+        // A round handed over before its commit reached the pull request names none.
+        let round = task.validation.rounds.iter().rev().find(|round| pr.is_none() || domain.pr_of_round(task, round).is_none_or(|of| Some(of) == pr));
+        let Some(round) = round.filter(|round| taken.insert(round.number)) else { continue };
+        if let Some(list) = round.own_decisions.as_deref() {
+            let of = domain.pr_of_round(task, round);
+            said.get_or_insert_with(Vec::new).extend(list.iter().map(|decision| OwnDecision { pr: of.cloned(), ..decision.clone() }));
+        }
+    }
+    card.own_decisions = said;
+}
+
 fn suites_not_passed(head: &str, unpassed: &[String]) -> String {
     let suites: Vec<String> = unpassed.iter().map(|suite| format!("- {suite}")).collect();
     format!(

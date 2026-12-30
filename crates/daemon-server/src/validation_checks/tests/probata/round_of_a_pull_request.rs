@@ -69,7 +69,7 @@ impl Stacked {
     }
 
     fn ready(&mut self, named: &str) -> Result<(), DomainError> {
-        self.sends(Command::ReadyForValidation { pull_request: Some(named.into()), task_id: TASK.into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec![] })
+        self.sends(Command::ReadyForValidation { pull_request: Some(named.into()), task_id: TASK.into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec![], own_decisions: None, language: None })
     }
 
     fn judges(&mut self, subject: &str, verdict: ValidationVerdict) -> Result<(), DomainError> {

@@ -18,6 +18,7 @@ use sha2::{Digest, Sha256};
 
 mod push_alerts_tests;
 mod spec_summaries_tests;
+mod own_decisions_tests;
 mod task_screens_tests;
 
 #[path = "spec_source_calls_tests.rs"]
@@ -162,8 +163,13 @@ impl Fixture {
     fn envelope(&mut self, mut command: Value) -> Value {
         if let Some(command) = command.as_object_mut() {
             alondra_domain_model::derive_wire_card(command);
-            if command["kind"] == "present_result" && command["is_final"] == true && command["card"]["summary"].is_null() {
-                command["card"]["summary"] = json!(crate::engine_tests::plain_summary("The work is ready"));
+            if command["kind"] == "present_result" && command["is_final"] == true {
+                if command["card"]["summary"].is_null() {
+                    command["card"]["summary"] = json!(crate::engine_tests::plain_summary("The work is ready"));
+                }
+                if command["card"]["own_decisions"].is_null() {
+                    command["card"]["own_decisions"] = json!([]);
+                }
             }
         }
         self.next_id += 1;

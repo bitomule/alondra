@@ -186,7 +186,7 @@ fn the_state_of_a_scenario_is_said_in_plain_words_in_each_language() {
     let scenarios = vec![validated("test"), by_judgment("judged"), not_validated("stale"), validated("running"), capture_not_kept];
     let mut state = delivered("Summary", scenarios, 0, vec![]);
     state.tasks.get_mut(&"t-1".into()).unwrap().validation.rounds.push(ValidationRound {
-        number: 1, head: HEAD.into(), implemented: HEAD.into(), pr: None, scope: vec![], state: RoundState::Validating, generation: None, findings: None, retried: false, returned: false,
+        number: 1, head: HEAD.into(), implemented: HEAD.into(), pr: None, own_decisions: None, scope: vec![], state: RoundState::Validating, generation: None, findings: None, retried: false, returned: false,
         items: vec![RoundItem { subject: "billing.refunds/running".into(), kind: ValidationKind::Adequate, inputs: "x".into(), state: ValidationState::Running, reason: None, rejected: false }],
     });
 
@@ -815,5 +815,90 @@ fn the_three_cards_of_a_stack_the_captures_show_match_their_goldens() {
         for (pr, (filename, expected)) in ["pr-1", "pr-2", "pr-3"].into_iter().zip(files) {
             assert_golden(filename, &render(&state, &live, client, Lang::Es, &format!("card:{pr}"), "2026-09-30T10:00:00Z"), expected);
         }
+    }
+}
+
+fn decided(what: &str, why: &str, departs: bool, pr: Option<&str>) -> alondra_domain_model::OwnDecision {
+    alondra_domain_model::OwnDecision { what: what.into(), why: why.into(), departs_from_plan: departs, pr: pr.map(Into::into) }
+}
+
+/// The delivery of `delivered`, with a summary and the list its agent sent.
+fn saying(list: Option<Vec<alondra_domain_model::OwnDecision>>) -> DomainState {
+    let mut state = delivery_with_pull_request("Summary");
+    let card = &mut state.interactions.get_mut(&"i-3".into()).unwrap().card;
+    card.summary = Some(Box::new(alondra_domain_model::spec_summary::SpecSummary::plain("Refunds can be partial")));
+    card.own_decisions = list;
+    state
+}
+
+fn two() -> Vec<alondra_domain_model::OwnDecision> {
+    vec![decided("The button reads “Refund a part”", "The plan gave no text", false, None), decided("The history shows 20 refunds", "Opening all of them was slow", true, None)]
+}
+
+fn section_texts(section: &crate::Section) -> Vec<String> {
+    section.items.iter().map(|item| match item { Item::Markdown(markdown) => markdown.text.clone(), _ => String::new() }).collect()
+}
+
+// spec: delivery-card/own-decisions/shown-after-the-summary
+#[test]
+fn the_list_comes_right_after_the_summary_as_the_agents_own_words() {
+    for (lang, title, origin, departs) in [
+        (Lang::En, "What the agent decided without asking you", "The agent says so; Alondra has not checked it", "Departs from the plan:"),
+        (Lang::Es, "Lo que el agente decidió sin preguntarte", "Lo dice el agente; Alondra no lo ha comprobado", "Se aparta del plan:"),
+    ] {
+        for client in [Client::Tui, Client::Ios, Client::Mac] {
+            let state = saying(Some(two()));
+            for view in [card(&state, client, lang), pull_request_card(&state, "", client, lang)] {
+                let at = view.sections.iter().position(|section| section.id == "summary").expect("a summary");
+                let section = &view.sections[at + 1];
+                assert_eq!((section.id.as_str(), section.title.as_deref(), section.collapsed), ("own_decisions", Some(title), false));
+                let texts = section_texts(section);
+                assert_eq!(texts.len(), 3, "{texts:?}");
+                assert!(texts[0].contains(origin), "{texts:?}");
+                assert!(texts[1].contains("Refund a part") && texts[1].contains("The plan gave no text") && !texts[1].starts_with(departs), "{texts:?}");
+                assert!(texts[2].starts_with(departs) && texts[2].contains("Opening all of them was slow"), "{texts:?}");
+            }
+        }
+    }
+}
+
+// spec: delivery-card/own-decisions/nothing-decided
+#[test]
+fn a_delivery_with_nothing_to_tell_keeps_the_card_it_had() {
+    for client in [Client::Tui, Client::Ios, Client::Mac] {
+        let ids = |state: &DomainState| card(state, client, Lang::En).sections.iter().map(|section| section.id.clone()).collect::<Vec<_>>();
+        let before = ids(&saying(None));
+        assert!(!before.iter().any(|id| id == "own_decisions"));
+        assert_eq!(ids(&saying(Some(vec![]))), before);
+    }
+}
+
+// spec: delivery-card/own-decisions/never-holds-back
+#[test]
+fn the_list_never_changes_what_the_user_can_do() {
+    let ten = (0..10).map(|n| decided(&format!("Decision {n}"), "Why", false, None)).collect();
+    let actions = |state: &DomainState| {
+        let view = pull_request_card(state, "", Client::Mac, Lang::En);
+        let found = view.sections.iter().flat_map(|section| &section.items).find_map(|item| match item { Item::Card(card) => Some(card.clone()), _ => None }).expect("a card");
+        serde_json::to_value(&found.actions).unwrap()
+    };
+    assert_eq!(actions(&saying(Some(ten))), actions(&saying(None)));
+}
+
+// spec: delivery-card/own-decisions/each-pull-request-its-own
+#[test]
+fn the_card_of_a_pull_request_shows_only_what_was_said_of_it() {
+    let mut state = saying(Some(vec![decided("A", "Why", false, Some("pr-1")), decided("B", "Why", false, Some("pr-9"))]));
+    let mut second = state.pull_requests[&"pr-1".into()].clone();
+    (second.id, second.number) = ("pr-9".into(), 9);
+    let head = second.head.clone();
+    state.pull_requests.insert("pr-9".into(), second);
+    let InteractionPayload::Delivery { targets, .. } = &mut state.interactions.get_mut(&"i-3".into()).unwrap().payload else { unreachable!() };
+    targets.push(alondra_domain_model::DeliveryTarget::PullRequest { pr_id: "pr-9".into(), head });
+    for (pr, own, other) in [("pr-1", "**A**", "**B**"), ("pr-9", "**B**", "**A**")] {
+        let view = render(&state, &LiveSnapshot::default(), Client::Tui, Lang::En, &format!("card:{pr}"), "");
+        let section = view.sections.iter().find(|section| section.id == "own_decisions").expect("a list");
+        let texts = section_texts(section).join("\n");
+        assert!(texts.contains(own) && !texts.contains(other), "{pr}: {texts}");
     }
 }
