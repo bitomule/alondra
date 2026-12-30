@@ -252,7 +252,9 @@ fn a_delivery_recorded_with_files_outside_the_components_shows_them_as_it_record
         _ => String::new(),
     }).collect::<Vec<_>>().join("\n");
     assert!(said.contains("200 archivos cambiados fuera de los componentes de las specs de la tarea: ninguna spec dice qué hacen."), "{said}");
-    assert!(said.contains("tools/file-000.py") && said.contains("tools/file-199.py"), "{said}");
+    assert!((0..200).all(|n| said.contains(&format!("tools/file-{n:03}.py"))), "{said}");
+    let whole = serde_json::to_string(&view).unwrap();
+    assert!(!whole.contains(" más"), "{whole}");
     assert!(!said.contains("ignorados por las specs"), "{said}");
 }
 
