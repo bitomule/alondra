@@ -4,5 +4,6 @@
 //:sourcekit_lsp_workspace_test
 //deploy/apple:prepare_test
 //deploy/brew:upgrade_rehearsal_test
+//tests/native/claude:client_lifecycle_test
 //tests/system/macos:build_from_source_test
 //tools:reap_test_hosts_test

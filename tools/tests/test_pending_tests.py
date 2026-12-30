@@ -108,6 +108,14 @@ class PendingTests(unittest.TestCase):
                           ("config", "commit.gpgsign", "false"), ("remote", "add", "origin", str(self.origin)),
                           ("add", "-A"), ("commit", "-qm", "base"), ("push", "-q", "origin", "main")):
             self.git(*arguments)
+        self.start_an_empty_ledger()
+
+    def start_an_empty_ledger(self):
+        empty = subprocess.run(("git", "-C", str(self.repo), "hash-object", "-t", "tree", "-w", "--stdin"),
+                               input="", check=True, capture_output=True, text=True).stdout.strip()
+        commit = subprocess.run(("git", "-C", str(self.repo), "commit-tree", empty, "-m", "ledger"),
+                                check=True, capture_output=True, text=True).stdout.strip()
+        self.git("push", "-q", "origin", f"{commit}:refs/probata/ledger")
 
     def record_a_pass(self):
         subprocess.run((str(SPEC), "run"), check=True, capture_output=True)
