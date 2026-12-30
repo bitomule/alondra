@@ -44,6 +44,8 @@ public actor IrohCarrier: EnvelopeCarrier {
     private let attemptTimeouts: [Duration]
     private let rebindAfterFailures: Int
     private let lingerAfterUse: Duration
+    private let stayAwake: StayAwake
+    private var letSleep: (@Sendable () -> Void)?
     private let retryDelays: [Duration]
     private let silenceLimit: Duration
     private let clock = ContinuousClock()
@@ -76,6 +78,10 @@ public actor IrohCarrier: EnvelopeCarrier {
     /// The part each attempt still under way is in, and since when.
     private var phases: [UUID: (part: ScreenPart, since: ContinuousClock.Instant)] = [:]
 
+    /// Keeps the app running until what it returns is called. A request made in the background holds
+    /// it until its connection is closed: a phone that sleeps before leaves the Mac waiting for it.
+    public typealias StayAwake = @Sendable () -> @Sendable () -> Void
+
     /// `silenceLimit` is how long the Mac keeps a connection it hears nothing on (QUIC's idle timeout).
     /// `prepare` runs before dialing an address that goes through the relay: the iroh relay
     /// admits only endpoints the Alondra relay knows. `known` is where the Mac answered before, by a
@@ -86,7 +92,7 @@ public actor IrohCarrier: EnvelopeCarrier {
                 prepare: @escaping @Sendable (IrohMacAddress) async throws -> Void = { _ in },
                 connectWait: Duration = .seconds(5), dialTimeout: Duration = .seconds(10),
                 attemptTimeouts: [Duration] = [.seconds(4), .seconds(6)], rebindAfterFailures: Int = 3,
-                lingerAfterUse: Duration = .seconds(3),
+                lingerAfterUse: Duration = .seconds(3), stayAwake: @escaping StayAwake = { {} },
                 retryDelays: [Duration] = [.seconds(5)],
                 silenceLimit: Duration = .seconds(30),
                 now: @escaping @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now }) {
@@ -102,6 +108,7 @@ public actor IrohCarrier: EnvelopeCarrier {
         self.attemptTimeouts = attemptTimeouts
         self.rebindAfterFailures = rebindAfterFailures
         self.lingerAfterUse = lingerAfterUse
+        self.stayAwake = stayAwake
         self.retryDelays = retryDelays
         self.silenceLimit = silenceLimit
         self.now = now
@@ -178,6 +185,8 @@ public actor IrohCarrier: EnvelopeCarrier {
         let finished = leaving
         leaving.removeAll()
         for continuation in finished { continuation.resume() }
+        letSleep?()
+        letSleep = nil
     }
 
     private func letGoOfASilentLink() {
@@ -223,6 +232,7 @@ public actor IrohCarrier: EnvelopeCarrier {
             try MutationScope.check()
             guard lifetime.isActive else { throw CancellationError() }
             inUse += 1
+            if !running, letSleep == nil { letSleep = stayAwake() }
             defer { release() }
             let asked = now()
             let ready = await readyLink()

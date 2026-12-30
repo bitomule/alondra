@@ -38,13 +38,16 @@ public final class AccountSession {
         let localNetwork = localNetwork
         let accountTransport = accountTransport
         let savedScreens = savedScreens
+        let stayAwake = stayAwake
         return ApprovedSessionRegistry<Connection>(
             make: { [weak self] approved in
+                let opensAtOnce = await MainActor.run { self?.isResting != true }
                 let connection = try await Connection(approved: approved, auth: auth, storageDirectory: storageDirectory,
                                                       measurements: measurements,
                                                       localNetworkAllowed: { localNetwork.allowed }, irohDialer: irohDialer, accountTransport: accountTransport,
-                                                      savedScreens: savedScreens)
+                                                      savedScreens: savedScreens, opensAtOnce: opensAtOnce, stayAwake: stayAwake)
                 if await MainActor.run(body: { self?.isLive == true }) { await connection.goLive() }
+                if await MainActor.run(body: { self?.isResting == true }) { await connection.goIdle(pausingUpdates: true) }
                 return connection
             },
             stop: { await $0.deactivate() }, publish: { [weak self] snapshot in
@@ -59,6 +62,10 @@ public final class AccountSession {
     @ObservationIgnored private let irohDialer: (@Sendable (IrohIdentity) -> any IrohDialer)?
     /// Whether the app is in the foreground, where every Mac keeps its live connection open.
     @ObservationIgnored private var isLive = false
+    /// Whether the app is in the background and asks nothing by itself: a Mac restored then, as when
+    /// a silent push starts the app, is connected to only while a request needs it.
+    @ObservationIgnored private var isResting = false
+    @ObservationIgnored private let stayAwake: IrohCarrier.StayAwake
     @ObservationIgnored private let directPairing: DirectPairingClient
     @ObservationIgnored private var discovered: [String: DiscoveredMac] = [:]
     @ObservationIgnored private var directAttempt: UUID?
@@ -131,12 +138,13 @@ public final class AccountSession {
                 localNetwork: LocalNetworkAccess = .standard,
                 browse: (@Sendable () -> AsyncStream<MacBrowser.Update>)? = nil,
                 irohDialer: (@Sendable (IrohIdentity) -> any IrohDialer)? = nil, startsLive: Bool = false,
-                keepsLastScreens: Bool = false) {
+                keepsLastScreens: Bool = false, stayAwake: @escaping IrohCarrier.StayAwake = { {} }) {
         self.auth = auth
         self.accountTransport = pairingTransport
         isLive = startsLive
         savedScreens = keepsLastScreens ? storageDirectory.appending(path: "saved-screens") : nil
         self.irohDialer = irohDialer
+        self.stayAwake = stayAwake
         self.pushBinding = pushBinding
         self.localNetwork = localNetwork
         self.browse = browse ?? { MacBrowser.browse(access: localNetwork) }
@@ -398,6 +406,7 @@ public final class AccountSession {
     /// one on screen, so switching Macs never waits for one.
     public func goLive() async {
         isLive = true
+        isResting = false
         accountWake?.yield()
         for entry in registry.snapshot.entries { await entry.session.goLive() }
     }
@@ -414,6 +423,7 @@ public final class AccountSession {
     /// returns once every connection is closed.
     public func goIdle(pausingUpdates: Bool) async {
         isLive = false
+        isResting = pausingUpdates
         for entry in registry.snapshot.entries where !isLive { await entry.session.goIdle(pausingUpdates: pausingUpdates) }
         await keepProvenRoutes()
         guard pausingUpdates else { return }
