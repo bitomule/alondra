@@ -46,17 +46,20 @@ enum Desk {
     }
 
     /// A card answered or settled from its own screen leaves before the queue drops it: it is not opened again meanwhile.
-    static func follow(_ action: AppFeature.Action, _ state: inout AppFeature.State) {
-        switch action {
-        case .inboxPath(.element(id: let id, action: let route)):
-            switch route.delegate {
-            case .handOff?, .completed?:
-                if let card = state.inboxPath[id: id]?.key.cardID { state.deskLeft.insert(card) }
-            default: break
-            }
-        case .triage(.handedOff(_, cardID: let card)): state.deskLeft.remove(card)
+    ///
+    /// It is closed here because it cannot count on closing itself: a card opened as the queue loaded
+    /// loses its way out when the view that loaded the queue goes, as it does when the phone folds.
+    static func leave(_ id: StackElementID, after route: DetailRoute.Action, _ state: inout AppFeature.State) {
+        switch route.delegate {
+        case .handOff?, .completed?:
+            if let card = state.inboxPath[id: id]?.key.cardID { state.deskLeft.insert(card) }
         default: break
         }
+        if route.closesItsScreen { state.inboxPath.pop(from: id) }
+    }
+
+    static func follow(_ action: AppFeature.Action, _ state: inout AppFeature.State) {
+        if case .triage(.handedOff(_, cardID: let card)) = action { state.deskLeft.remove(card) }
     }
 
     static func settle(_ state: inout AppFeature.State) {
@@ -212,6 +215,16 @@ private extension TasksBoard {
 private extension StackState where Element == DetailRoute.State {
     func isWriting(_ id: StackElementID) -> Bool {
         if case .taskDetail(let task)? = self[id: id] { task.canSend } else { false }
+    }
+}
+
+private extension DetailRoute.Action {
+    /// Whether the screen that sent it is done and leaves with it.
+    var closesItsScreen: Bool {
+        switch self {
+        case .cardDetail(.delegate(.settled)), .cardDetail(.delegate(.handOff)), .prReview(.delegate(.handOff)): true
+        default: false
+        }
     }
 }
 

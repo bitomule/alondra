@@ -30,7 +30,7 @@ public struct CardDetailView: View {
 
     public var body: some View {
         if part == .answering || part == .replying {
-            answering
+            Apart { answering }
         } else {
             screen
         }
@@ -126,7 +126,25 @@ public struct CardDetailView: View {
         .phaseAnimator([0.45, 1]) { view, opacity in view.opacity(opacity) } animation: { _ in .easeInOut(duration: 0.8) }
     }
 
-    private func reader(_ subject: CardDetailFeature.Subject) -> some View {
+    @ViewBuilder private func reader(_ subject: CardDetailFeature.Subject) -> some View {
+        if part == .whole { whole(subject) } else { Apart { besideList(subject) } }
+    }
+
+    private func whole(_ subject: CardDetailFeature.Subject) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                header(subject)
+                ownText(subject)
+                if optionsScroll(subject) { options(subject).controlSize(.large).buttonBorderShape(.capsule).font(.headline) }
+            }
+            .padding(.horizontal, 20).padding(.bottom, 24)
+        }
+        .accessibilityIdentifier("cardDetail.loaded")
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaBar(edge: .bottom) { actionBar(subject) }
+    }
+
+    private func besideList(_ subject: CardDetailFeature.Subject) -> some View {
         VStack(spacing: 0) {
             text(subject)
             if part == .desk, !fit.follows { measuredBar(subject) }
@@ -146,7 +164,7 @@ public struct CardDetailView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     header(subject)
                     ownText(subject)
-                    if part != .reading, optionsScroll(subject) {
+                    if part == .desk, optionsScroll(subject) {
                         options(subject).controlSize(.large).buttonBorderShape(.capsule).font(.headline)
                     }
                 }
@@ -159,12 +177,11 @@ public struct CardDetailView: View {
                     }
                 }
             }
-            .frame(maxWidth: part == .whole ? .infinity : Self.readableWidth, alignment: .leading)
+            .frame(maxWidth: Self.readableWidth, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
         .accessibilityIdentifier("cardDetail.loaded")
         .scrollDismissesKeyboard(.interactively)
-        .safeAreaBar(edge: .bottom) { if part == .whole { actionBar(subject) } }
     }
 
     private static let readableWidth: CGFloat = 700
@@ -638,4 +655,12 @@ private struct AnswersFit: Equatable {
     private(set) var follows = false
 
     mutating func settle() { follows = text > 0 && bar > 0 && text + bar <= room }
+}
+
+/// A view of its own for a layout only some screens use, so drawing the others never holds it on the
+/// iPhone's main thread stack.
+private struct Apart<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View { content() }
 }

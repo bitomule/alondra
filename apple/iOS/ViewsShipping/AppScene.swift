@@ -264,25 +264,21 @@ struct RootView<AccountContent: View>: View {
     @Bindable var store: StoreOf<AppFeature>
     let accountContent: AccountContent
     @Namespace private var triageZoom
-    @State private var room = Room()
 
     var body: some View {
-        ZStack {
-            if store.arrangement == .stack { tabs } else { DeskView(store: store, room: room) }
+        GeometryReader { proxy in
+            let room = Room(proxy)
+            ZStack {
+                if store.arrangement == .stack { tabs } else { DeskView(store: store, room: room) }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onChange(of: DeskArrangement.fitting(room.size, crease: room.crease), initial: true) { _, arrangement in
+                var instant = Transaction()
+                instant.disablesAnimations = true
+                withTransaction(instant) { _ = store.send(.arranged(arrangement)) }
+            }
         }
-        .background {
-            Color.clear
-                .onGeometryChange(for: Room.self) { Room($0) } action: { measured in
-                    var instant = Transaction()
-                    instant.disablesAnimations = true
-                    withTransaction(instant) {
-                        room = measured
-                        store.send(.arranged(.fitting(measured.size, crease: measured.crease)))
-                    }
-                }
-                .ignoresSafeArea(.keyboard)
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) { NoticeToast(store: store) }
+        .safeAreaInset(edge: .bottom, spacing: 0) { if store.arrangement == .stack { NoticeToast(store: store) } }
         .environment(\.mcpLinks, McpLinks(signIn: { store.send(.mcpSignInRequested(card: $0, server: $1)) },
                                           reconnect: { store.send(.mcpReconnectRequested(card: $0)) }))
         .sheet(item: $store.scope(state: \.mcpSignIn, action: \.mcpSignIn)) { signIn in

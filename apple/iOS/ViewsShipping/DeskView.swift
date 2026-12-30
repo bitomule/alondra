@@ -15,6 +15,7 @@ import SwiftUI
 struct DeskView: View {
     let store: StoreOf<AppFeature>
     let room: Room
+    @State private var list = CGRect.zero
 
     var body: some View {
         NavigationStack {
@@ -30,11 +31,30 @@ struct DeskView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { controls }
         }
+        .overlay { notice }
+    }
+
+    /// Over the foot of the list, where it covers no answer, or over the text while a reply takes the
+    /// place of the list. It stays out of the stack: glass drawn there beside the card's own buttons
+    /// is lost, and theirs with it.
+    private var notice: some View {
+        GeometryReader { proxy in
+            let whole = proxy.frame(in: .global)
+            let place = list.isEmpty ? whole : list
+            NoticeToast(store: store)
+                .frame(width: place.width, height: place.height, alignment: list.isEmpty ? .top : .bottom)
+                .offset(x: place.minX - whole.minX, y: place.minY - whole.minY)
+        }
+    }
+
+    private var waiting: some View {
+        DeskList(store: store)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { list = $0 }
     }
 
     private func columns(in pane: CGRect) -> some View {
         HStack(spacing: 0) {
-            DeskList(store: store)
+            waiting
                 .frame(width: listWidth(in: pane))
                 .overlay(alignment: .trailing) {
                     if room.crease == nil { Palette.hairline.frame(width: 1).ignoresSafeArea() }
@@ -67,7 +87,7 @@ struct DeskView: View {
                     }
                     .frame(width: pane.width * (isWriting ? 1 : 0.55))
                 }
-                DeskList(store: store)
+                waiting
                     .frame(width: isWriting ? 0 : pane.width * (answers ? 0.45 : 1), height: isWriting ? 0 : nil)
                     .opacity(isWriting ? 0 : 1)
                     .accessibilityHidden(isWriting)

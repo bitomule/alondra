@@ -225,7 +225,9 @@ public struct AppFeature: Sendable {
             return .none
         case .inboxPath(.element(id: let id, action: let route)):
             if let node = route.openedNode { SpecMapStack.open(node, from: id, in: &state.inboxPath) }
-            if case .handOff(let request)? = route.delegate { return deliver(request, from: state.inboxPath[id: id]?.key) }
+            let key = state.inboxPath[id: id]?.key
+            Desk.leave(id, after: route, &state)
+            if case .handOff(let request)? = route.delegate { return deliver(request, from: key) }
             if case .open(let key)? = route.delegate { push(key, onto: &state.inboxPath, owner: "ios.detail") }
             return .none
         case .tasksPath(.element(id: let id, action: let route)):

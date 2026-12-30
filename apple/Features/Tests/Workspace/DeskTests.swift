@@ -59,6 +59,25 @@ final class DeskTests: XCTestCase {
         XCTAssertEqual(store.state.deskSelection, .card(Fixtures.deliveryID))
     }
 
+    func testACardAnsweredAfterTheViewThatLoadedTheQueueIsGoneStillOpensTheNextOne() async throws {
+        let store = await makeStore(queue: [])
+        store.dependencies.viewsClient.perform = { _ in try await Task.never() }
+        await store.send(.arranged(.columns))
+        await store.send(.triage(.screen(.loaded(try Fixtures.home(queue: [Fixtures.questionID, Fixtures.deliveryID], version: "arrived")))))
+        let drawnByAViewThatGoes = await store.send(.tasks(.screen(.loaded(try Samples.document("tasks-populated")))))
+        await drawnByAViewThatGoes.cancel()
+        await store.send(.arranged(.laptop))
+
+        let id = try XCTUnwrap(store.state.inboxPath.ids.last)
+        let request = ActionRequest(commandId: "c", dataEpoch: try XCTUnwrap(store.state.triage.screen.document).dataEpoch, client: .ios,
+                                    lang: "en", actionId: "accept:\(Fixtures.questionID)@1", input: ActionInput(text: "Ship it"))
+        await store.send(.inboxPath(.element(id: id, action: .cardDetail(.actions(.sent(request))))))
+        await store.receive(\.triage.handedOff)
+        XCTAssertEqual(store.state.deskSelection, .card(Fixtures.deliveryID))
+        XCTAssertFalse(store.state.triage.orderedIDs.contains(Fixtures.questionID))
+        await store.skipInFlightEffects()
+    }
+
     func testATaskTakesThePlaceOfTheCardAndAPhoneThatClosesKeepsItOpen() async {
         let store = await makeStore(queue: [Fixtures.questionID])
         await store.send(.arranged(.columns))
