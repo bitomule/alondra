@@ -508,7 +508,7 @@ version-guard:
 increment-version: NEW_BUILD ?= $(shell echo $$(( $(APPLE_BUILD) + 1 )))
 increment-version:
 	@set -e; \
-	sed -i '' 's/build_number = "$(APPLE_BUILD)"/build_number = "$(NEW_BUILD)"/' tools/shared.bzl; \
+	sed -i.bak 's/build_number = "$(APPLE_BUILD)"/build_number = "$(NEW_BUILD)"/' tools/shared.bzl && rm tools/shared.bzl.bak; \
 	python3 deploy/apple/version_guard.py || { git checkout -- tools/shared.bzl; exit 1; }; \
 	git add tools/shared.bzl; \
 	git commit -m "🔖 Release $(APPLE_VERSION) ($(NEW_BUILD))"; \

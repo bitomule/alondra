@@ -57,7 +57,9 @@ if (args[0] !== 'acp') { process.stderr.write('fake agy: only `acp` is faked\n')
 const send = (message) => writeSync(1, JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');
 const reply = (id, result) => send({ id, result });
 const refuse = (id, code, message, data) => send({ id, error: { code, message, ...(data ? { data } : {}) } });
-const script = JSON.parse(env.ALONDRA_FAKE_AGY_SCRIPT ?? '[]');
+const given = env.ALONDRA_FAKE_AGY_SCRIPT ?? '[]';
+// A script too large for one environment variable on Linux arrives as `@file`.
+const script = JSON.parse(given.startsWith('@') ? readFileSync(given.slice(1), 'utf8') : given);
 const defaultTurn = [{ message: 'Hello from Antigravity' }, { end: 'end_turn' }];
 const state = { model: 'gemini-4-carbon', level: 'medium', mode: 'default', session: env.ALONDRA_FAKE_AGY_SESSION_ID ?? 'fixture-acp-session-1', prompts: 0, requests: 0, tools: 0, ignoringTerm: false };
 const MODELS = { 'gemini-4-carbon': 'Gemini 4 Carbon', 'gemini-4-neon': 'Gemini 4 Neon', 'fixture-model-extra': 'Fixture Extra' };

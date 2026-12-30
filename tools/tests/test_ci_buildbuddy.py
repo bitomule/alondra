@@ -80,12 +80,14 @@ class CheckBuild(unittest.TestCase):
             return check_build.build([TARGET])
 
     # spec: ci/buildbuddy/check-with-key
-    def test_with_the_key_it_reads_the_cache_reports_and_leaves_no_key(self):
+    def test_with_the_key_it_reads_the_cache_and_reports(self):
         self.assertEqual(self.build(0), 0)
         self.assertEqual(self.calls, [WITH_BUILDBUDDY, SHUTDOWN])
-        self.assertFalse(self.key.exists())
-        self.assertEqual(self.build(1), 1)
-        self.assertFalse(self.key.exists())
+
+    # spec: ci/buildbuddy/check-with-key
+    def test_the_job_removes_the_key_whatever_happened_before(self):
+        last = jobs("ci.yml")["CI"]["steps"][-1]
+        self.assertEqual((last["if"], last["run"]), ("always()", 'rm -f "$RUNNER_TEMP/buildbuddy-api-key"'))
 
     # spec: ci/buildbuddy/check-without-key
     def test_without_the_key_it_builds_as_it_always_did(self):

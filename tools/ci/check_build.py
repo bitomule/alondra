@@ -32,10 +32,7 @@ def build(targets):
     key = pathlib.Path(os.environ[KEY_FILE])
     if not key.is_file() or not key.stat().st_size:
         return build_alone(targets)
-    try:
-        code = build_with_buildbuddy(targets, os.environ['COMMIT_SHA'])
-    finally:
-        key.unlink()
+    code = build_with_buildbuddy(targets, os.environ['COMMIT_SHA'])
     if code not in BUILDBUDDY_FAILURES:
         return code
     print(f'BuildBuddy failed (exit {code}): building without it', flush=True)

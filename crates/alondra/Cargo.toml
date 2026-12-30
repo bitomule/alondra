@@ -1,3 +1,4 @@
+# implements: ci/pull-request-check
 [package]
 name = "alondra"
 version.workspace = true
@@ -14,6 +15,11 @@ alondra-client-port.workspace = true
 alondra-client-transport.workspace = true
 alondra-spec-cli.workspace = true
 anyhow.workspace = true
+probata = { git = "https://github.com/bitomule/probata", rev = "3cc3821be3186adabe21a852de3f5296fb1d26fb", default-features = false }
+
+[[bin]]
+name = "unpassed-tests"
+path = "unpassed_tests.rs"
 
 [dev-dependencies]
 clap.workspace = true

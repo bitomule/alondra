@@ -58,12 +58,13 @@ class WorkflowContract(unittest.TestCase):
 
     # spec: ci/changed-files/pull-request-compares-with-main
     # spec: ci/pull-request-check/builds-the-validator-from-the-pull-request
-    def test_the_validator_is_built_from_the_checked_out_tree_and_run_last(self):
+    def test_the_validator_is_built_from_the_checked_out_tree_and_run_before_the_tests(self):
         steps = ci_job()["steps"]
         self.assertEqual(steps[0]["uses"].split("@")[0], "actions/checkout")
         self.assertEqual(steps[0]["with"], {"fetch-depth": 2, "persist-credentials": False})
         for node in [ci_job(), *steps]:
-            self.assertNotIn("if", node)
+            if node.get("name") != "Remove the key file":
+                self.assertNotIn("if", node)
             self.assertNotIn("continue-on-error", node)
         for step in steps:
             self.assertNotIn("working-directory", step)
@@ -72,9 +73,12 @@ class WorkflowContract(unittest.TestCase):
         builds = [index for index, step in enumerate(steps) if step.get("run") == BUILD]
         self.assertEqual(len(builds), 1)
         self.assertGreater(builds[0], 0)
-        self.assertEqual(steps[-1]["run"], VALIDATE)
+        runs = [step.get("run", "") for step in steps]
+        [validates] = [index for index, run in enumerate(runs) if run == VALIDATE]
+        [tests] = [index for index, run in enumerate(runs) if run.startswith("python3 tools/ci/pending_tests.py linux ")]
         self.assertIn("common --symlink_prefix=.bazel-links/bazel-", (ROOT / ".bazelrc").read_text().splitlines())
-        self.assertGreater(len(steps) - 1, builds[0])
+        self.assertLess(builds[0], validates)
+        self.assertLess(validates, tests)
 
     def test_the_prose_decision_guard_runs_because_no_suite_of_the_ledger_covers_the_whole_tree(self):
         self.assertIn(PROSE_GUARD, [step.get("run") for step in ci_job()["steps"]])

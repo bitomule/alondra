@@ -18,7 +18,11 @@ LABEL = re.compile(r"(?:@@?[\w.+~-]+)?//[^:\s]*:[^:\s*]+")
 # How long Bazel may take to exit after it reported its end, and to stop after an interrupt.
 FINISH_GRACE = 60
 STOP_GRACE = 10
+# What says a test ran and did not pass, unlike one Bazel skipped or could not build.
+FAILURES = {"FAILED", "TIMEOUT", "FLAKY"}
 RECORDS = Path(".probata/runs/bazel-targets.json")
+# The digits of a fingerprint that the host records and compares.
+RECORDED = 24
 GLOBAL_INPUTS = ("MODULE.bazel", "MODULE.bazel.lock", ".bazelrc", ".bazelversion")
 
 
@@ -133,8 +137,8 @@ def discover(command, files, data):
     return {f: runnable(sources.get(f, set())) or runnable(wrappers.get(f, set())) for f in files}
 
 
-def resolve(req):
-    cfg = req.get("config")
+def invocation(cfg):
+    """The program and the test flags of the settings."""
     if not isinstance(cfg, dict) or set(cfg) - {"command", "test", "targets", "data"}:
         raise ValueError("config accepts targets, data, command and test")
     command = texts(cfg.get("command", ["bazelisk"]), "command")
@@ -143,6 +147,12 @@ def resolve(req):
     flags = texts(cfg.get("test", []), "test")
     if any(not f.startswith("--") or f == "--" or f.startswith("--build_event_json_file") for f in flags):
         raise ValueError("test accepts --flags only; the extension sets --build_event_json_file")
+    return command, flags
+
+
+def resolve(req):
+    cfg = req.get("config")
+    command, flags = invocation(cfg)
     if "targets" in cfg and "data" in cfg:
         raise ValueError("data is for discovery only, omit targets")
     rows = routes(cfg["targets"]) if "targets" in cfg else None
@@ -209,10 +219,48 @@ def file_digest(label):
         return digest(label, "missing")
 
 
-def fingerprints(command, targets, flags):
-    """Per test target: its rule, its sources and the fingerprints of everything it depends on."""
-    query = command + ["query", "--output=xml", "--noimplicit_deps",
-                       "deps(set(" + " ".join(targets) + "))"]
+def tests_of(command, select):
+    """The labels of the test targets a query expression chooses."""
+    query = command + ["query", "--output=label", f"tests({select})"]
+    result = subprocess.run(query, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace")
+    if result.returncode:
+        raise ValueError(f"Bazel query exited {result.returncode}: {result.stderr[-2048:].strip()}")
+    return sorted(set(result.stdout.split()))
+
+
+class Graph:
+    """What Bazel says some test targets depend on. `fingerprints` reads the files each time."""
+
+    def __init__(self, command, targets, flags, select=None):
+        self.targets, self.flags = targets, flags
+        self.root = query_deps(command, select or "set(" + " ".join(targets) + ")")
+        self.places = sorted({rule.attrib["location"].rsplit(":", 2)[0] for rule in self.root.findall("rule")
+                              if rule.attrib["name"].startswith("//") and "location" in rule.attrib})
+        self.declared = self.declarations()
+
+    def declarations(self):
+        return digest(*(file_bytes(place) for place in self.places))
+
+    def fingerprints(self):
+        return fingerprints(self.root, self.targets, self.flags)
+
+    def unchanged(self, before):
+        """The targets whose fingerprint is still the one in `before`: none when a BUILD file changed."""
+        if self.declarations() != self.declared:
+            return set()
+        now = self.fingerprints()
+        return {t for t in self.targets if now[t] == before[t]}
+
+
+def file_bytes(path):
+    try:
+        return Path(path).read_bytes()
+    except OSError:
+        return b"missing"
+
+
+def query_deps(command, select):
+    query = command + ["query", "--output=xml", "--noimplicit_deps", f"deps({select})"]
     result = subprocess.run(query, stdin=subprocess.DEVNULL, capture_output=True)
     if result.returncode:
         reason = result.stderr[-2048:].decode(errors="replace").strip()
@@ -223,6 +271,11 @@ def fingerprints(command, targets, flags):
         raise ValueError(f"invalid Bazel query XML: {exc}") from exc
     if root.tag != "query":
         raise ValueError("expected Bazel query XML")
+    return root
+
+
+def fingerprints(root, targets, flags):
+    """Per test target: its rule, its sources and the fingerprints of everything it depends on."""
     rules = {rule.attrib["name"]: rule for rule in root.findall("rule")}
     produced = {node.attrib["name"]: node.attrib.get("generating-rule")
                 for node in root.findall("generated-file")}
@@ -241,6 +294,9 @@ def fingerprints(command, targets, flags):
         rule = rules[label]
         for node in rule.iter():
             node.attrib.pop("location", None)
+        # Bazel names the place of the macro that made a rule by its absolute path, which no two clones share.
+        for node in rule.findall("string[@name='generator_location']"):
+            rule.remove(node)
         inputs = sorted(node.attrib["name"] for node in rule.findall("rule-input"))
         memo[label] = digest(shared, ET.tostring(rule), *(of(i, stack + (label,)) for i in inputs))
         return memo[label]
@@ -363,16 +419,19 @@ def known(task, pass_dir):
         return path, {}
 
 
-def run(task, raw=False, limit=None, pass_dir=None, popen=subprocess.Popen, clock=time.monotonic, sleep=time.sleep):
+def run(task, raw=False, limit=None, pass_dir=None, passed_before=None, popen=subprocess.Popen, clock=time.monotonic, sleep=time.sleep):
     payload = task["payload"]
     by_check = payload["targets"]
     targets = sorted({target for labels in by_check.values() for target in labels})
-    current = fingerprints(payload["command"], targets, payload["test"])
+    graph = Graph(payload["command"], targets, payload["test"])
+    current = graph.fingerprints()
     records = load_records()
-    reused = [t for t in targets if records.get(t) == current[t]]
+    shared = passed_before or {}
+    reused = [t for t in targets if records.get(t) == current[t] or current[t][:RECORDED] in shared.get(t, [])]
     pending = [t for t in targets if t not in reused]
     cache_path, cache = known(task, pass_dir)
-    done = cache.get("targets", {})
+    ran_at = cache.get("fingerprints", {})
+    done = {t: s for t, s in cache.get("targets", {}).items() if ran_at.get(t, current.get(t)) == current.get(t)}
     wanted = [t for t in pending if t not in done]
     statuses, cached = {t: done[t] for t in pending if t in done}, []
     code = 0
@@ -399,17 +458,24 @@ def run(task, raw=False, limit=None, pass_dir=None, popen=subprocess.Popen, cloc
         statuses.update({t: v for t, v in ran.items() if t in targets})
         if cache_path:
             cache_path.parent.mkdir(parents=True, exist_ok=True)
-            cache_path.write_text(json.dumps({"targets": {**cache.get("targets", {}), **ran}}))
+            cache_path.write_text(json.dumps({"targets": {**cache.get("targets", {}), **ran},
+                                              "fingerprints": {**ran_at, **{t: current[t] for t in wanted}}}))
     passed = [t for t in pending if statuses.get(t) and all(s == "PASSED" for s in statuses[t])]
     statuses.update({t: ["PASSED"] for t in reused})
     observed = {"exit": code, "summaries": {t: statuses[t] for t in targets if t in statuses}, "cached": cached,
                 "fingerprints": current, "reused": reused}
     results = assess(task, observed)
+    # A file that changed while Bazel ran leaves unknown which of its contents the test read, and so does
+    # a summary of this pass that came with the targets another task asked for.
+    still = {t for t in graph.unchanged(current) if t in wanted or t in ran_at} if pending else set()
     if pending:
         records = {t: f for t, f in records.items() if t not in pending}
-        records.update({t: current[t] for t in passed})
+        records.update({t: current[t] for t in passed if t in still})
         save_records(records)
-    return observed if raw else results
+    ran = [t for t in pending if t in still and t in statuses and (t in passed or set(statuses[t]) & FAILURES)]
+    targets = [{"id": t, "fingerprint": current[t][:RECORDED], "passed": t not in ran or t in passed}
+               for t in sorted(reused + ran)]
+    return (observed if raw else results), targets
 
 
 def assess(task, observed):
@@ -449,6 +515,16 @@ def main():
                 raise ValueError("evidence does not belong to this task")
             print(json.dumps({"protocol": PROTOCOL,"results":assess(task,req["evidence"])}))
             return 0
+        if req.get("request") == "targets":
+            select = req.get("select")
+            if not isinstance(select, str) or not select.strip():
+                raise ValueError("select must be a Bazel query expression, such as //...")
+            command, flags = invocation(req.get("config"))
+            chosen = tests_of(command, select)
+            current = Graph(command, chosen, flags, f"tests({select})").fingerprints() if chosen else {}
+            print(json.dumps({"protocol": PROTOCOL, "targets": [
+                {"id": t, "fingerprint": current[t][:RECORDED]} for t in chosen]}))
+            return 0
         tasks = resolve(req)
         if req.get("request") == "resolve":
             response = {"tasks": tasks}
@@ -462,8 +538,12 @@ def main():
             pass_dir = req.get("pass")
             if pass_dir is not None and not isinstance(pass_dir, str):
                 raise ValueError("pass must be a folder")
-            observed = run(tasks[0], raw=req.get("uses") == "bazel/test", limit=limit, pass_dir=pass_dir)
-            response = {"evidence": observed} if req.get("uses") == "bazel/test" else {"results": observed}
+            passed_before = req.get("passed") or {}
+            if not isinstance(passed_before, dict) or not all(isinstance(v, list) for v in passed_before.values()):
+                raise ValueError("passed must be a table of target to fingerprints")
+            raw = req.get("uses") == "bazel/test"
+            observed, targets = run(tasks[0], raw=raw, limit=limit, pass_dir=pass_dir, passed_before=passed_before)
+            response = {"evidence" if raw else "results": observed, "targets": targets}
         else:
             raise ValueError("expected resolve or run")
     except (ValueError, KeyError, TypeError, AttributeError, OSError) as exc:

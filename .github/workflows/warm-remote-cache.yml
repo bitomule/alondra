@@ -216,6 +216,18 @@
           "run": "bazelisk build --config=ci --config=warming --config=report --build_metadata=COMMIT_SHA=\"$GITHUB_SHA\" //crates/alondra:alondra-spec\n"
         },
         {
+          "name": "Install the Claude Code the plugin check runs",
+          "run": "npm install --global @anthropic-ai/claude-code@2.1.358"
+        },
+        {
+          "name": "Run on Linux the tests nobody passed and upload their results to the cache",
+          "env": {
+            "ALONDRA_PRIVATE_LITERALS": "none",
+            "BUILDBUDDY_API_KEY_FILE": "${{ runner.temp }}/buildbuddy-api-key"
+          },
+          "run": "python3 tools/ci/pending_tests.py linux --config=ci --config=warming --config=report --build_metadata=COMMIT_SHA=\"$GITHUB_SHA\" --local_test_jobs=4 --local_resources=cpu=4 --@rules_rust//rust/settings:extra_rustc_flags=-Copt-level=0"
+        },
+        {
           "name": "Wait for the report to be sent",
           "if": "always()",
           "run": "bazelisk shutdown || true"

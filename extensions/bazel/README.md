@@ -87,7 +87,8 @@ so they cannot supply the required per-target summaries.
 - Each test target has a fingerprint: its rule, its sources and the fingerprints
   of everything it depends on, from one `bazel query deps(...)`, plus the test
   flags, `MODULE.bazel`, its lock file, `.bazelrc` and `.bazelversion`. A pass
-  is recorded per target in `.probata/runs/bazel-targets.json`. A later run
+  is recorded per target in `.probata/runs/bazel-targets.json` and, through the host, in the
+  ledger every clone shares. A later run, in any clone,
   executes only the targets whose fingerprint changed, so after a rebase that
   changes one package only its targets and their dependents repeat. A target
   that several checks share runs once. Failed, flaky or refused
@@ -107,6 +108,26 @@ so they cannot supply the required per-target summaries.
 
 Run the protocol tests with `python3 -B extensions/bazel/test_bazel.py`.
 They use a local fake Bazel executable and require no Bazel installation.
+
+## Targets nobody has passed
+
+```sh
+probata validate --list --targets '//...'
+probata validate --list --targets '//... except attr(tags, "[\[ ]manual[,\]]", //...)'
+```
+
+Prints the label of each test the query expression chooses whose present fingerprint has no pass in
+the ledger, whether or not a rule cites it. It asks Bazel two queries, runs no test and writes nothing, so a
+CI can give the list to `bazel test --target_pattern_file`. The settings of `[runner.bazel]` apply: the test flags are part of the
+fingerprint.
+
+Three things do not change a fingerprint, so a pass is reused although they differ:
+
+- The operating system. A pass on a Mac counts on Linux. Run a test whose code differs by system on each one,
+  whatever the list says.
+- What a repository rule reads outside the workspace. A target of another repository counts by its label, and its
+  content only through `MODULE.bazel` and its lock file.
+- Environment variables, unless a test flag or `.bazelrc` sets them.
 
 ## Time limits
 

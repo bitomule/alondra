@@ -8,6 +8,17 @@ repo_tree()
 exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
 exports_files(["check_build.py"], visibility = ["//tools:__pkg__"])
 
+filegroup(
+    name = "lists",
+    srcs = [
+        "always_run.txt",
+        "linux_unbuildable_tests.tsv",
+        "macos_only_tests.txt",
+        "pending_tests.py",
+    ],
+    visibility = ["//tools:__pkg__"],
+)
+
 low_opt_rust_test(
     name = "workflow_policy_test",
     size = "small",

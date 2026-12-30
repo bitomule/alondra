@@ -37,6 +37,12 @@ export function testAt(file, line) {
   return source.slice(start, end).join('\n');
 }
 
+function scriptFile(home, script) {
+  const path = join(home, 'script.json');
+  writeFileSync(path, JSON.stringify(script));
+  return `@${path}`;
+}
+
 export function fixture(t, { env = {}, settings = {}, worker = {}, config = {}, script, scriptOf } = {}) {
   // The test that asks for this fixture names, with `// assumption:` comments, the claims the fake
   // makes for it: the first frame of a file of cases is that test's.
@@ -52,7 +58,7 @@ export function fixture(t, { env = {}, settings = {}, worker = {}, config = {}, 
     env: {
       HOME: home, PATH: '/usr/bin:/bin', ALONDRA_HOME: home, ALONDRA_DOMAIN_CAPABILITY: 'fixture-capability', ALONDRA_DOMAIN_PROTOCOL: '2',
       ALONDRA_SESSION_ID: 'fixture-node', ALONDRA_PROVIDER: 'antigravity', ALONDRA_FAKE_AGY_RECORD: record, ALONDRA_FAKE_AGY_EXPECTED_KEY: KEY,
-      ...(script || scriptOf ? { ALONDRA_FAKE_AGY_SCRIPT: JSON.stringify(scriptOf ? scriptOf(realpathSync(home)) : script) } : {}), ...env,
+      ...(script || scriptOf ? { ALONDRA_FAKE_AGY_SCRIPT: scriptFile(home, scriptOf ? scriptOf(realpathSync(home)) : script) } : {}), ...env,
     },
     sessionId: SESSION, stateDirectory: state, accountId: 'default', hostRelease: 'fixture-release',
     worker: { plugins: [], disallowed_tools: [], settings: { antigravity: { access: 'google', instructions: 'Node instructions', mcp_servers: { alondra: { command: MCP_COMMAND, args: ['mcp-node'] } }, ...settings } }, ...worker },

@@ -36,6 +36,35 @@ sh_test(
 )
 
 sh_test(
+    name = "linux_test_lists_test",
+    size = "small",
+    srcs = ["tests/test_linux_test_lists.py"],
+    data = [
+        "tests/linux_unbuildable_tests.txt",
+        "//:tree",
+    ],
+)
+
+sh_test(
+    name = "pending_tests_test",
+    size = "medium",
+    srcs = ["tests/test_pending_tests.py"],
+    data = [
+        "//crates/alondra:alondra-spec",
+        "//crates/alondra:unpassed-tests",
+        "//extensions/bazel:extension.json",
+        "//extensions/bazel:probata-bazel",
+        "//tools/ci:check_build.py",
+        "//tools/ci:lists",
+    ],
+    env = {
+        "ALONDRA_SPEC": "$(rootpath //crates/alondra:alondra-spec)",
+        "UNPASSED_TESTS": "$(rootpath //crates/alondra:unpassed-tests)",
+        "TEST_EXECS": "$(rootpath //crates/alondra:alondra-spec) $(rootpath //crates/alondra:unpassed-tests) /usr/bin/git /usr/bin/python3 tmpdir",
+    },
+)
+
+sh_test(
     name = "bazel_env_test",
     timeout = "moderate",
     srcs = ["tests/test_bazel_env.py"],
@@ -474,6 +503,7 @@ sh_test(
 
 sh_test(
     name = "reap_test_hosts_test",
+    target_compatible_with = ["@platforms//os:macos"],
     env = {"TEST_EXECS": "/bin/ps /bin/sleep /usr/bin/codesign /usr/sbin/lsof tmpdir"},
     srcs = ["tests/test_reap_test_hosts.py"],
     data = ["reap-test-hosts.py"],

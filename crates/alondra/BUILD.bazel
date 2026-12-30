@@ -87,6 +87,17 @@ root_binary(
     deps = crate_deps(["anyhow"]) + ["//crates/spec-cli:spec_cli"],
 )
 
+# The tests nobody has passed, which the check of a pull request, a release and a beta run.
+root_binary(
+    name = "unpassed-tests",
+    srcs = ["unpassed_tests.rs"],
+    crate_name = "unpassed_tests",
+    crate_root = "unpassed_tests.rs",
+    version = VERSION,
+    visibility = ["//visibility:public"],
+    deps = crate_deps(["probata"]),
+)
+
 # Cargo integration tests. Paths are runfiles-relative: Bazel runs tests from the
 # workspace root inside runfiles.
 [low_opt_rust_test(

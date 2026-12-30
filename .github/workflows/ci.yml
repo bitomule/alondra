@@ -54,6 +54,24 @@
         {
           "name": "Require every suite and judgment validated for this tree and a spec for every changed file",
           "run": ".bazel-links/bazel-bin/crates/alondra/alondra-spec validate --base HEAD^1"
+        },
+        {
+          "name": "Install the Claude Code the plugin check runs",
+          "run": "npm install --global @anthropic-ai/claude-code@2.1.358"
+        },
+        {
+          "name": "Run on Linux the tests nobody passed with this code",
+          "env": {
+            "ALONDRA_PRIVATE_LITERALS": "none",
+            "BUILDBUDDY_API_KEY_FILE": "${{ runner.temp }}/buildbuddy-api-key",
+            "COMMIT_SHA": "${{ github.event.pull_request.head.sha || github.sha }}"
+          },
+          "run": "python3 tools/ci/pending_tests.py linux --config=ci --local_test_jobs=4 --local_resources=cpu=4 --@rules_rust//rust/settings:extra_rustc_flags=-Copt-level=0"
+        },
+        {
+          "name": "Remove the key file",
+          "if": "always()",
+          "run": "rm -f \"$RUNNER_TEMP/buildbuddy-api-key\""
         }
       ]
     }

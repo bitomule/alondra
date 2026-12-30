@@ -1,0 +1,8 @@
+# implements: ci/linux-tests
+# Tests that need macOS (Xcode, signing, Homebrew or launchd). Each says so to Bazel with
+# `target_compatible_with`; //tools:linux_test_lists_test keeps the two equal.
+//:sourcekit_lsp_workspace_test
+//deploy/apple:prepare_test
+//deploy/brew:upgrade_rehearsal_test
+//tests/system/macos:build_from_source_test
+//tools:reap_test_hosts_test
