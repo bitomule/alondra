@@ -1,0 +1,379 @@
+import AlondraAccount
+import AlondraContract
+import AlondraFeatures
+import AlondraFeed
+import AlondraPairing
+import AlondraTestSupport
+import AlondraTransport
+import Foundation
+import Testing
+
+private struct SigningInBrowser: AuthBrowser {
+    let servers: AccountServers
+
+    func authenticate(url: URL, callbackScheme: String, generation: Int) async throws -> URL {
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)!.queryItems!
+        let values = Dictionary(uniqueKeysWithValues: items.map { ($0.name, $0.value!) })
+        servers.signIn(nonce: values["nonce"]!)
+        return URL(string: "com.bitomule.alondra:/oauth2redirect/keycloak?code=auth-code&state=\(values["state"]!)")!
+    }
+    func cancelAuthentication(generation: Int) async {}
+}
+
+@MainActor
+private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
+    for _ in 0..<300 where !condition() { try await Task.sleep(for: .milliseconds(10)) }
+}
+
+/// What stays on a phone when its app is closed: its files and its Keychain.
+@MainActor
+private struct Phone {
+    let macs: [PairedMac]
+    let network: PhoneNetwork
+    let storage: URL
+    let pairings: MemoryPairings
+    let credential = MemoryCredential(RefreshCredential(token: "refresh"))
+
+    init(_ macs: PairedMac..., at place: PhoneNetwork.Place = .home) throws {
+        self.macs = macs
+        network = PhoneNetwork(macs, at: place)
+        storage = try TestFiles.directory()
+        pairings = try MemoryPairings(macs.map(\.pairing))
+        try pairings.select(ApprovedPairingID(macs[0].pairing))
+    }
+
+    func launch(_ servers: AccountServers) throws -> AccountSession {
+        let auth = AuthSession(transport: servers, browser: SigningInBrowser(servers: servers), storage: credential, diagnostics: { _, _ in })
+        let network = network
+        let app = AccountSession(auth: auth, displayName: "iPhone", storageDirectory: storage, pairingStore: pairings,
+            pairingTransport: servers, localNetwork: MemoryLocalNetworkAccess().access, browse: { AsyncStream { $0.finish() } },
+            irohDialer: { network.endpoint($0) }, startsLive: true, keepsLastScreens: true)
+        try TestFiles.beforeRemoval { try await app.stop() }
+        try TestFiles.beforeRemoval { if servers.isSilent { servers.answer(.expired) } }
+        return app
+    }
+
+    func openApp(_ servers: AccountServers = AccountServers(.account(PairedMac.owner))) async throws -> AccountSession {
+        let app = try launch(servers)
+        app.store.send(.appeared)
+        try await waitUntil { app.services != nil }
+        try #require(app.services != nil, "the app opened")
+        return app
+    }
+
+    func close(_ app: AccountSession) async throws {
+        await app.goIdle()
+        try await app.stop()
+    }
+
+    /// Opened once at home with every screen drawn, so it knows the Mac's addresses, and closed.
+    func usedAtHome(_ keys: [ViewKey] = [.home]) async throws {
+        let app = try await openApp()
+        for mac in app.macs {
+            let connection = try #require(app.session(choice: mac.id))
+            for key in keys {
+                let screen = await Screen(key, of: connection)
+                _ = try await screen.next()
+            }
+            try await waitUntil { connection.learnedIrohRoute?.addresses == [PairedMac.homeAddress] }
+            try #require(connection.learnedIrohRoute?.addresses == [PairedMac.homeAddress])
+        }
+        try await close(app)
+    }
+
+    /// What there is on disk for any Mac, whatever it says.
+    var savedFolders: [String] {
+        (try? FileManager.default.contentsOfDirectory(atPath: storage.appending(path: "saved-screens").path)) ?? []
+    }
+
+    func savedFiles(of mac: PairedMac) -> [URL] {
+        let files = FileManager.default.enumerator(at: storage.appending(path: "saved-screens"), includingPropertiesForKeys: nil)
+        return (files?.allObjects as? [URL] ?? []).filter { file in
+            (try? String(contentsOf: file, encoding: .utf8))?.contains(" of \(mac.id)") == true
+        }
+    }
+}
+
+@MainActor
+private final class Screen {
+    private var documents: AsyncThrowingStream<ViewFetch, any Error>.Iterator
+
+    init(_ key: ViewKey, of connection: Connection) async {
+        documents = await ViewsClient.live(session: connection.viewsFeed, sender: connection.viewActionSender, monitor: connection.monitor)
+            .observe(key).makeAsyncIterator()
+    }
+
+    func next() async throws -> ViewDocument {
+        var documents = documents
+        defer { self.documents = documents }
+        while let fetch = try await documents.next(isolation: #isolation) {
+            if case .document(let document) = fetch { return document }
+        }
+        throw CancellationError()
+    }
+}
+
+@MainActor
+@Suite(.temporaryFiles)
+struct LaunchTests {
+    private let studio = PairedMac("mac-studio"), mini = PairedMac("mac-mini")
+
+    // spec: phone-connection/launch/the-app-opens-with-its-saved-screens
+    @Test func theAppOpensWithoutANetworkOnWhatItLastHad() async throws {
+        let phone = try Phone(studio), before = Date()
+        try await phone.usedAtHome([.home, .tasks, .card("a")])
+        let closed = Date()
+        await studio.forgetRequests()
+        phone.network.move(to: .offline)
+
+        let app = try await phone.openApp(AccountServers(.silent))
+        let connection = try #require(app.services)
+
+        for key in [ViewKey.home, .tasks, .card("a")] {
+            let screen = await Screen(key, of: connection)
+            let shown = try await screen.next()
+            #expect(shown.title == studio.title(of: key.rawValue))
+            let savedAt = try #require(shown.savedAt, "\(key.rawValue) is marked as saved")
+            #expect((before...closed).contains(savedAt), "the time is the Mac's last answer, not this opening")
+        }
+        #expect(await studio.requests == [])
+    }
+
+    // spec: phone-connection/launch/a-screen-is-saved-only-for-the-mac-it-came-from
+    @Test func eachMacOpensWithItsOwnScreens() async throws {
+        let phone = try Phone(studio, mini)
+        try await phone.usedAtHome()
+        try phone.pairings.select(ApprovedPairingID(mini.pairing))
+        phone.network.move(to: .offline)
+
+        let app = try await phone.openApp(AccountServers(.silent))
+        let connection = try #require(app.services)
+        #expect(connection.macID == mini.id)
+        let home = await Screen(.home, of: connection)
+        #expect(try await home.next().title == mini.title(of: "home"))
+        let other = try #require(app.macs.first { $0.macID == studio.id }.flatMap { app.session(choice: $0.id) })
+        let otherHome = await Screen(.home, of: other)
+        #expect(try await otherHome.next().title == studio.title(of: "home"))
+    }
+
+    enum Loss: CaseIterable, Sendable { case signedOut, forgotten, refusedByTheMac }
+
+    // spec: phone-connection/launch/saved-screens-go-when-this-phone-loses-the-right-to-them
+    @Test(arguments: Loss.allCases)
+    func nothingOfAMacStaysOnceThisPhoneLosesTheRightToIt(_ loss: Loss) async throws {
+        let phone = try Phone(studio, mini)
+        try await phone.usedAtHome()
+        let app = try await phone.openApp()
+        let home = try await Screen(.home, of: #require(app.services))
+        _ = try await home.next()
+        await studio.holding()
+        #expect(!phone.savedFiles(of: studio).isEmpty)
+        #expect(!phone.savedFiles(of: mini).isEmpty)
+
+        switch loss {
+        case .signedOut: app.store.send(.logout)
+        case .forgotten: try await app.forgetMac(choice: #require(app.macs.first { $0.macID == studio.id }).id)
+        case .refusedByTheMac: await studio.stopAccepting()
+        }
+
+        try await waitUntil { phone.savedFiles(of: studio).isEmpty }
+        #expect(phone.savedFiles(of: studio) == [])
+        if loss == .signedOut { try await waitUntil { phone.savedFiles(of: mini).isEmpty } }
+        #expect(phone.savedFiles(of: mini).isEmpty == (loss == .signedOut), "the other Mac keeps its own unless its account left too")
+        #expect(phone.savedFolders.count == (loss == .signedOut ? 0 : 1))
+        withExtendedLifetime(home) {}
+    }
+
+    /// The app was closed after the last Mac left the phone and before its screens did.
+    // spec: phone-connection/launch/saved-screens-go-when-this-phone-loses-the-right-to-them
+    @Test func screensLeftBehindByAForgottenMacGoTheNextTimeTheAppOpens() async throws {
+        let phone = try Phone(studio)
+        try await phone.usedAtHome()
+        #expect(phone.savedFolders.count == 1)
+        try phone.pairings.modify { $0.removeRelayPairings() }
+
+        let app = try phone.launch(AccountServers(.account(PairedMac.owner)))
+        app.store.send(.appeared)
+        try await waitUntil { phone.savedFolders.isEmpty }
+        #expect(phone.savedFolders == [])
+        #expect(app.services == nil)
+    }
+
+    // spec: phone-connection/launch/the-app-does-not-wait-for-the-account-server-to-open
+    @Test func theAppOpensAndAsksTheMacWhileTheAccountServerDoesNotAnswer() async throws {
+        let phone = try Phone(studio)
+        try await phone.usedAtHome()
+        await studio.forgetRequests()
+        phone.network.move(to: .away)
+
+        let servers = AccountServers(.silent)
+        let app = try await phone.openApp(servers)
+        let home = try await Screen(.home, of: #require(app.services))
+        #expect(try await home.next().savedAt != nil)
+        await studio.heard { !$0.isEmpty }
+        #expect(servers.isSilent)
+    }
+
+    /// Opened again with the account server silent, and its queue drawn and current.
+    private func openedBeforeItsAccountWasChecked(_ phone: Phone) async throws -> (AccountSession, AccountServers, Screen) {
+        try await phone.usedAtHome()
+        let servers = AccountServers(.silent)
+        let app = try await phone.openApp(servers)
+        let home = try await Screen(.home, of: #require(app.services))
+        #expect(try await home.next().savedAt != nil)
+        #expect(try await home.next().savedAt == nil, "the Mac confirmed it")
+        await studio.holding()
+        await studio.forgetRequests()
+        return (app, servers, home)
+    }
+
+    // spec: phone-connection/launch/the-account-is-checked-behind-the-open-app
+    @Test func theSameAccountChangesNothingAndNoScreenIsAskedAgain() async throws {
+        let phone = try Phone(studio)
+        let (app, servers, home) = try await openedBeforeItsAccountWasChecked(phone)
+        let shown = try #require(app.services)
+        let tasks = await Screen(.tasks, of: shown)
+        _ = try await tasks.next()
+        await studio.holding()
+        await studio.forgetRequests()
+
+        servers.answer(.account(PairedMac.owner))
+        try await waitUntil { servers.asked.contains { $0.hasSuffix("/userinfo") } }
+        #expect(servers.asked.contains { $0.hasSuffix("/userinfo") })
+        await studio.change("home", to: "v2")
+
+        #expect(try await home.next().version == "v2", "nothing else was drawn before")
+        #expect(app.services === shown)
+        #expect(!app.sessionExpired)
+        #expect(await studio.reads == ["home"], "only what changed on the Mac was asked for")
+        withExtendedLifetime(tasks) {}
+    }
+
+    // spec: phone-connection/launch/the-account-is-checked-behind-the-open-app
+    @Test func anExpiredSessionAsksToSignInOverTheSavedScreens() async throws {
+        let phone = try Phone(studio)
+        let (app, servers, home) = try await openedBeforeItsAccountWasChecked(phone)
+        let connection = try #require(app.services)
+        #expect(!app.needsSignIn(for: connection))
+        #expect(app.shownConnection(.connecting, for: connection) == .connecting)
+
+        servers.answer(.expired)
+        try await waitUntil { app.sessionExpired }
+
+        let shown = ConnectionIndicators(app.shownConnection(.connected(.direct), for: connection), hasSavedData: !app.needsSignIn(for: connection))
+        #expect(shown.cover == .lost(.sessionExpired))
+        #expect(ConnectionProblem.sessionExpired.needsAction)
+        withExtendedLifetime(home) {}
+    }
+
+    // spec: phone-connection/launch/the-account-is-checked-behind-the-open-app
+    @Test func anotherAccountTakesTheFirstOnesMacsAndScreensOffThePhone() async throws {
+        let phone = try Phone(studio)
+        let (app, servers, home) = try await openedBeforeItsAccountWasChecked(phone)
+        #expect(!phone.savedFiles(of: studio).isEmpty)
+
+        servers.answer(.account("owner-b"))
+        try await waitUntil { app.macs.isEmpty && phone.savedFiles(of: studio).isEmpty && app.store.phase == .signedOut }
+
+        #expect(app.macs.isEmpty)
+        #expect(app.services == nil)
+        #expect(app.store.phase == .signedOut)
+        #expect(phone.savedFiles(of: studio) == [])
+        #expect(try phone.pairings.loadCollection().pairings.isEmpty)
+        withExtendedLifetime(home) {}
+    }
+
+    // spec: phone-connection/launch/the-account-is-checked-behind-the-open-app
+    @Test func signingInAsSomeoneElseNeverOpensTheFirstOnesMacs() async throws {
+        let phone = try Phone(studio)
+        let (app, servers, home) = try await openedBeforeItsAccountWasChecked(phone)
+        servers.answer(.expired)
+        try await waitUntil { app.sessionExpired }
+
+        servers.answer(.account("owner-b"))
+        servers.forgetRequests()
+        app.store.send(.reauthenticate)
+        try await waitUntil { app.store.phase == .signedOut && phone.savedFolders.isEmpty }
+
+        #expect(app.store.phase == .signedOut)
+        #expect(app.services == nil)
+        #expect(phone.savedFolders == [])
+        #expect(try phone.pairings.loadCollection().pairings.isEmpty)
+        #expect(servers.asked.count { $0.hasSuffix("/userinfo") } == 1, "nothing of the first account opened, so there was nothing to check behind")
+        withExtendedLifetime(home) {}
+    }
+
+    // spec: phone-connection/launch/at-home-the-phone-connects-without-the-relay
+    @Test func atHomeThePhoneConnectsWithTheAddressesItLearnedAndNoServer() async throws {
+        let phone = try Phone(studio)
+        try await phone.usedAtHome()
+        await studio.forgetRequests()
+        phone.network.move(to: .homeWithoutRelay)
+
+        let app = try await phone.openApp(AccountServers(.silent))
+        await studio.heard { !$0.isEmpty }
+        let connection = try #require(app.services)
+        try await waitUntil { phone.network.dials.count == 1 }
+        #expect(phone.network.dials.count == 1)
+        try await connection.checkSettingsRoute()
+        #expect(await connection.route() == .direct)
+    }
+
+    // spec: phone-connection/launch/away-from-home-the-addresses-of-the-home-network-delay-nothing
+    @Test func awayFromHomeTheFirstAttemptGoesThroughTheRelay() async throws {
+        let phone = try Phone(studio)
+        try await phone.usedAtHome()
+        await studio.forgetRequests()
+        phone.network.move(to: .away)
+
+        let app = try await phone.openApp()
+        await studio.heard { !$0.isEmpty }
+        let connection = try #require(app.services)
+        try await connection.checkSettingsRoute()
+        #expect(await connection.route() == .irohRelay)
+        let only = try #require(phone.network.dials.first)
+        #expect(phone.network.dials.count == 1)
+        #expect(only.directAddresses == [PairedMac.homeAddress], "the address that does not answer here was tried beside the relay")
+    }
+
+    /// Dialing an address of the local network makes iOS ask the person for permission.
+    @Test func addressesAreKeptOnlyOnceTheMacWasReachedWithoutTheRelay() async throws {
+        let phone = try Phone(studio, at: .away)
+        let app = try await phone.openApp()
+        await studio.heard { $0.contains("/routes") }
+        await studio.holdingAfterOpening(.home, of: try #require(app.services))
+        try await phone.close(app)
+        let route = try #require(try phone.pairings.load()?.irohRoute)
+        #expect(route.relay == URL(string: "https://iroh.example.com"))
+        #expect(route.addresses == [])
+    }
+
+    // spec: phone-connection/launch/opening-a-screen-asks-the-mac-for-it-once
+    @Test(arguments: [ViewKey.home, .tasks, .card("a"), .task("a")])
+    func aScreenOpenedForTheFirstTimeIsAskedForOnce(_ key: ViewKey) async throws {
+        let phone = try Phone(studio)
+        let app = try await phone.openApp()
+        let screen = try await Screen(key, of: #require(app.services))
+        #expect(try await screen.next().title == studio.title(of: key.rawValue))
+        await studio.holding()
+        #expect(await studio.reads == [key.rawValue])
+        #expect(await studio.requests.filter { $0.hasPrefix("/views/") }.allSatisfy { $0.contains("capabilities=model_selection") },
+                "the only answer is already the one that says all this app understands")
+    }
+}
+
+private extension Connection {
+    func checkSettingsRoute() async throws { _ = try await api.send(.data(.get, path: ["routes"])) }
+}
+
+private extension PairedMac {
+    func holdingAfterOpening(_ key: ViewKey, of connection: Connection) async {
+        let screen = await Screen(key, of: connection)
+        _ = try? await screen.next()
+        await holding()
+    }
+}
+
+private extension AccountServers {
+    var isSilent: Bool { current == .silent }
+}
