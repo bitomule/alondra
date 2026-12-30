@@ -1,3 +1,4 @@
+<!-- implements: phone-push -->
 # The iPhone Live Activity
 
 Three counts, summed over every Mac of the account, on the Lock Screen and in the Dynamic Island
