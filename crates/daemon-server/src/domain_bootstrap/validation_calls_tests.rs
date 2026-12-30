@@ -513,6 +513,7 @@ async fn asking_for_validation_again_while_the_first_call_waits_on_git_joins_it(
     fixture.finish().await;
 }
 
+// spec: delivery-card/own-decisions/not-asked
 // spec: node-calls/validation-calls/own-round-answer
 #[tokio::test]
 async fn the_agent_that_validates_its_own_round_is_told_to_validate_it_and_not_to_end_its_turn() {

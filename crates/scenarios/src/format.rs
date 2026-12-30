@@ -238,9 +238,9 @@ pub enum Step {
         #[serde(default)] omits: Vec<String>,
         /// A PR whose commit on GitHub now the refusal names.
         #[serde(default)] naming_head: Option<u64>,
-        /// What the agent says it decided without asking, as `what: why`; none at all with `unsaid`.
+        /// What the agent says it decided without asking; none at all with `unsaid`.
         /// A validator sends none.
-        #[serde(default)] own_decisions: Vec<String>,
+        #[serde(default)] own_decisions: Vec<alondra_domain_model::OwnDecision>,
         #[serde(default)] unsaid: bool },
     /// The node of `task` asks the user `body` on the card `id`, to answer in writing, and waits
     /// on it: the turn that ends next ends on that question. With `replaces`, the card takes the
@@ -467,8 +467,8 @@ pub enum Step {
     /// The implementer of `task` says its work is ready to validate, as `ready_for_validation`
     /// does; with `refused` the daemon must turn it down with that code.
     ReadyForValidation { task: String, #[serde(default)] refused: Option<String>,
-        /// What the implementer says it decided without asking, as `what: why`; none at all with `unsaid`.
-        #[serde(default)] own_decisions: Vec<String>,
+        /// What the implementer says it decided without asking; none at all with `unsaid`.
+        #[serde(default)] own_decisions: Vec<alondra_domain_model::OwnDecision>,
         #[serde(default)] unsaid: bool },
     /// The validator of `task` records what one check found, as `record_validation` does.
     RecordValidation { task: String, subject: String, check: String, verdict: String, #[serde(default)] evidence: Vec<String>, refused: Option<String> },

@@ -1,5 +1,6 @@
 # spec: delivery-card/own-decisions/returned-work
 # spec: delivery-card/own-decisions/must-answer
+# spec: delivery-card/own-decisions/not-asked
 # implements: delivery-card/own-decisions
 name = "in a task in stages, work handed over without saying what was decided goes back, the validator sends it back, the next implementer says what still holds, and the card of the delivery shows that list and not what the first one said"
 max_virtual = "3h"
@@ -117,7 +118,7 @@ refused = "own_decisions_required"
 [[step]]
 do = "ready_for_validation"
 task = "t1"
-own_decisions = ["The button says refund all: The plan gave no text", "The history shows 20 refunds: Opening all was slow"]
+own_decisions = [{ what = "The button says refund all", why = "The plan gave no text" }, { what = "The history shows 20 refunds", why = "Opening all was slow" }]
 
 [[step]]
 do = "turn_end"
@@ -169,7 +170,7 @@ message = "Run the suites"
 [[step]]
 do = "ready_for_validation"
 task = "t1"
-own_decisions = ["The history shows 20 refunds: Opening all was slow", "Refunds round down: The plan did not say"]
+own_decisions = [{ what = "The history shows 20 refunds", why = "Opening all was slow" }, { what = "Refunds round down", why = "The plan did not say" }]
 
 [[step]]
 do = "turn_end"
