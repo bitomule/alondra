@@ -27,7 +27,7 @@ enum ViewObservation {
                     shown = document
                     continuation.yield(.document(document))
                 } catch {
-                    continuation.finish(throwing: error)
+                    continuation.finish(throwing: ViewsClientError.shown(error))
                     return
                 }
                 var failure: (any Error)?
@@ -40,6 +40,9 @@ enum ViewObservation {
                         continuation.yield(.document(document))
                     } catch FeedError.missingView {
                         failure = ViewsClientError.missingView
+                        break
+                    } catch where FeedError.isUnreadable(error) {
+                        failure = ViewsClientError.unreadable
                         break
                     } catch is CancellationError {
                         break

@@ -2,7 +2,7 @@
 //! The notice of the specs an agent's change touches: which files it changed, what Probata says of
 //! them, and the words it reads. An agent is never held back: past the limit the reading goes on
 //! by itself and is kept for the next change.
-mod changes;
+pub(crate) mod changes;
 mod detail;
 mod render;
 

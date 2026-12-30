@@ -18,7 +18,7 @@ use std::time::Duration;
 pub struct GitSpecWorktrees;
 
 /// The worktrees the task still holds, its own first, each as the folder it resolves to.
-fn worktrees(state: &DomainState, task: &TaskId) -> Vec<PathBuf> {
+pub(crate) fn worktrees(state: &DomainState, task: &TaskId) -> Vec<PathBuf> {
     let Some(task) = state.tasks.get(task) else { return vec![] };
     let mut open: Vec<_> = task.open_worktrees().collect();
     open.sort_by_key(|(_, worktree)| worktree.origin != WorktreeOrigin::Task);
@@ -26,7 +26,7 @@ fn worktrees(state: &DomainState, task: &TaskId) -> Vec<PathBuf> {
 }
 
 /// The repository a folder belongs to, as the git directory its worktrees share.
-fn repository_identity(folder: &Path) -> Option<PathBuf> {
+pub(crate) fn repository_identity(folder: &Path) -> Option<PathBuf> {
     let dir = git(folder, &["rev-parse", "--path-format=absolute", "--git-common-dir"]).ok()?;
     PathBuf::from(String::from_utf8_lossy(&dir).trim()).canonicalize().ok()
 }
@@ -548,6 +548,11 @@ impl SpecWorktrees for GitSpecWorktrees {
 
     fn probata(&self, root: &Path, commit: &str, base: Option<&str>) -> Result<ProbataReading, ProbataUnread> {
         crate::probata_reading::read(root, commit, base)
+    }
+
+    fn fetched_tip(&self, root: &Path, branch: &str) -> Result<String, String> {
+        git(root, &["fetch", "--quiet", "--no-tags", "origin", &format!("+refs/heads/{branch}:refs/remotes/origin/{branch}")])?;
+        resolved(root, &format!("refs/remotes/origin/{branch}"))
     }
 
     fn probata_changes(&self, root: &Path, commit: &str, base: &str) -> Result<ProbataChanges, ProbataUnread> {

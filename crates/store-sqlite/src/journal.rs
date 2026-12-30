@@ -150,6 +150,8 @@ impl Journal for DomainStore {
     fn edit_notices_known(&self, session: &str, agent: &str) -> Result<Vec<String>> { DomainStore::edit_notices_known(self, session, agent) }
     fn claim_edit_notices(&mut self, task: &str, session: &str, agent: &str, components: &[String], now: i64) -> Result<Vec<String>> { DomainStore::claim_edit_notices(self, task, session, agent, components, now) }
     fn forget_edit_notices(&mut self, session: &str, agent: &str) -> Result<()> { DomainStore::forget_edit_notices(self, session, agent) }
+    fn clash_notices_known(&self, session: &str, agent: &str) -> Result<Vec<alondra_engine_ports::clashes::Clashed>> { DomainStore::clash_notices_known(self, session, agent) }
+    fn claim_clash_notices(&mut self, task: &str, session: &str, agent: &str, clashes: &[alondra_engine_ports::clashes::Clashed], now: i64) -> Result<Vec<alondra_engine_ports::clashes::Clashed>> { DomainStore::claim_clash_notices(self, task, session, agent, clashes, now) }
     fn edit_notice_checkout(&self, session: &str, root: &str) -> Result<Option<String>> { DomainStore::edit_notice_checkout(self, session, root) }
     fn save_edit_notice_checkout(&mut self, session: &str, root: &str, state: &str, now: i64) -> Result<()> { DomainStore::save_edit_notice_checkout(self, session, root, state, now) }
     fn finished_work(&self) -> Option<Arc<dyn alondra_engine_ports::finished_work::FinishedWork>> {

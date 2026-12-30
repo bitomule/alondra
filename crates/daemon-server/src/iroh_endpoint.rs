@@ -331,20 +331,35 @@ async fn serve_connection(service: &Arc<Service>, admission: &Arc<Admission>, co
     }
     let opened = alondra_core::clock::instant();
     let followed = tokio::spawn(crate::reachability::follow(connection.clone()));
-    while let Ok((send, recv)) = connection.accept_bi().await {
+    let ended = loop {
+        let (send, recv) = match connection.accept_bi().await {
+            Ok(stream) => stream,
+            Err(error) => break how_it_ended(&error),
+        };
         let (service, device_id, connection) = (service.clone(), device_id.clone(), connection.clone());
         tokio::spawn(async move { serve_stream(&service, &device_id, &connection, send, recv).await });
-    }
+    };
     drop(admitted);
     if let Ok(crate::reachability::Followed { best: Some(kind), bytes }) = followed.await {
         crate::reachability::record_session(kind, bytes);
         log!(
-            "iroh connection from {device_id} closed after {:?}, path {kind:?}, bytes lan={} internet={} relay={}",
+            "iroh connection from {device_id} closed after {:?}, path {kind:?}, bytes lan={} internet={} relay={}, {ended}",
             alondra_core::clock::since(opened),
             bytes.lan,
             bytes.internet,
             bytes.relay
         );
+    }
+}
+
+/// Who ended a connection, for the log. A phone that slept without closing its own only goes quiet.
+pub(crate) fn how_it_ended(error: &ConnectionError) -> &'static str {
+    match error {
+        ConnectionError::ApplicationClosed(_) | ConnectionError::ConnectionClosed(_) => "closed by the device",
+        ConnectionError::TimedOut => "the device went quiet",
+        ConnectionError::LocallyClosed => "closed by this Mac",
+        ConnectionError::Reset => "the device forgot it",
+        _ => "the transport failed",
     }
 }
 

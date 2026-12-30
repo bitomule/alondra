@@ -51,6 +51,10 @@ path = "src/refund.rs"
 text = "// implements: billing\nfn refund() {}\n"
 
 [[step.base]]
+path = "src/receipt.rs"
+text = "// implements: billing\nfn receipt() {}\n"
+
+[[step.base]]
 path = "src/shipping.rs"
 text = "// implements: shipping\nfn charge() {}\n"
 
@@ -136,6 +140,10 @@ message = "Charge heavy parcels"
 [[step.files]]
 path = "src/shipping.rs"
 text = "// implements: shipping\nfn charge(grams: u32) {}\n"
+
+[[step.files]]
+path = "src/receipt.rs"
+text = "// implements: billing\nfn receipt(grams: u32) {}\n"
 
 [[step]]
 do = "github"

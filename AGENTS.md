@@ -88,6 +88,10 @@ before that step, once per task.
     commit you hand over, never a list of components by hand: an agent Alondra runs calls `spec_run`;
     a person, or an agent outside Alondra, runs `alondra spec run`
     ([`docs/agents/closing.md`](docs/agents/closing.md)).
+  - Before handing over a change to code, also run `make mac-checks` once (with `run_command` for an
+    agent Alondra runs): both apps compile and every view fits its CPU budget. Run it again only if
+    the code changes after it; a change of documentation only does not need it. No spec, delivery or
+    release asks for it, so nothing else notices when it is skipped.
   - An agent Alondra runs never runs the installed `alondra` or `alondra-spec`: its host refuses them.
     It uses its tools, and tries a change of the program with the one built in the worktree
     (`bazel-bin/…`) or the sandbox's (`$SANDBOX_DIR/bin/alondra`).

@@ -172,6 +172,12 @@ final class NotificationPayloadTests: XCTestCase {
         XCTAssertEqual(item.card, "github.com/bitomule/alondra#154")
         XCTAssertEqual(item.actions.first?.id, "ask_pr:github.com/bitomule/alondra#154@117")
         XCTAssertFalse(NotificationPayload.Category.isSafe("github.com/../alondra#154"))
+        for id in ["github.com/ana/lumo#42~2", "github.com/ana/lumo#42~10"] {
+            XCTAssertTrue(NotificationPayload.Category.isSafe(id), id)
+        }
+        for id in ["github.com/ana/lumo#42~", "github.com/ana/lumo#42~1", "github.com/ana/lumo#42~2~3", "github.com/ana/lumo#~2", "lumo~2"] {
+            XCTAssertFalse(NotificationPayload.Category.isSafe(id), id)
+        }
     }
 
     private func payload(_ json: String) throws -> [AnyHashable: Any] {
