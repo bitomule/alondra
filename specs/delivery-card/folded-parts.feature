@@ -3,8 +3,9 @@
 Feature: A delivery folds what needs no attention
   The opened card of a final delivery starts with its summary and its report. What backs them (the
   specs, the points of the approved plan, where the report is kept and the history) is folded when
-  all of it is right and open when something in it needs the reader. A folded part says its result
-  in its title.
+  all of it is right and open when something in it needs the reader. Folded, the specs and the
+  approved plan say their result in their title; where the report is kept and the history have no
+  result to say, and are always folded.
 
   Scenario Outline: The specs are open only when something in them needs a look
     Given a final delivery whose validation shows 26 scenarios, <state>
@@ -16,6 +17,8 @@ Feature: A delivery folds what needs no attention
       | all of them validated                                             | folded | "26 validated"                  |
       | 3 of them not validated                                           | open   | "23 validated · 3 not validated" |
       | all of them validated, and 2 changed files outside the specs      | open   | "26 validated"                  |
+      | all of them validated, and a suite that did not pass              | open   | "26 validated"                  |
+      | all of them validated, and an "alondra.toml" that cannot be read  | open   | "26 validated"                  |
 
   Scenario Outline: The approved plan is open only when a point is pending
     Given a final delivery of a plan of 8 points, <state>

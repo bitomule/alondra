@@ -14,7 +14,21 @@ Feature: The spec commands measure what each change re-opens
     When "alondra spec replay c0..c2" runs
     Then it prints "c1  direct 0, collateral 3" and "c2  direct 3, collateral 1"
     And the totals "Re-opened: 7 (direct 3, collateral 4)", the passes of a scenario counted with the suite that holds its test
+    And under them one line per kind: "suite" with "direct 1, collateral 1", "adequate" with "direct 1, collateral 0", "judged" with "direct 0, collateral 2", "reference" with "direct 0, collateral 0" and "passes" with "direct 1, collateral 1"
+    And under "Collateral re-opens by what changed:" one line per kind of input with its count, the first "owned" with 3
     And with "--json" each re-open names the inputs that changed and the component they came through
+
+  @id:writes-no-file
+  Scenario Outline: Measuring writes no file
+    Given a checkout with the commits "c0" to "c2" and a stale suite
+    When "<command>" runs
+    Then every file of the checkout keeps its bytes and git lists no new file
+
+    Examples:
+      | command                           |
+      | alondra spec replay c0..c2        |
+      | alondra spec replay --merge c1 c2 |
+      | alondra spec validate --why       |
 
   @id:replay-a-merge
   Scenario: A replayed merge lists what neither side's validations cover

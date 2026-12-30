@@ -21,6 +21,18 @@ Feature: The spec commands warn where validations collide
     When lint runs with "--json"
     Then it prints the limits it used and each finding's rule, path, line, subject and message
 
+  @id:limits-of-documents-and-inputs
+  Scenario Outline: The limits of document lines and of shared inputs are set apart
+    Given a checkout whose document "docs/billing.md" has 4 lines and is an input of 3 components
+    When lint runs with "--json" and "<option> 3", and again with "--json" and "<option> 4"
+    Then the first prints "<limit>" as 3 and a "<rule>" finding for "docs/billing.md", and the second prints "<limit>" as 4 and no "<rule>" finding
+    And the other limits are the same in both, and every file of the checkout keeps its bytes
+
+    Examples:
+      | option               | limit          | rule                    |
+      | --max-document-lines | document_lines | whole_document          |
+      | --max-shared-inputs  | shared_inputs  | undeclared_global_input |
+
   @id:unreadable-specs
   Scenario: Specs it cannot read end it with 2
     Given a boundary file that is not valid

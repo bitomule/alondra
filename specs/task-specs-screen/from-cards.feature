@@ -4,9 +4,9 @@ Feature: A card about specs opens on its summary and leads to the specs
   A card about a task's specs holds no tab and no map: it says what changes and has one button to
   the specs. The plan card opens with the author's summary and holds, after the plan, the count line
   of the map; the card of a change or of a lasting decision is that summary; a final delivery keeps
-  its rows per spec. The button opens the map: on its summary for a plan that waits with one, and on
-  the first thing that changes for every other card. In a project without specs nothing of this
-  appears.
+  its rows per spec. The button opens the map: on its summary for a plan that waits with one, on the
+  first scenario not validated for a delivery that has one, and on the first thing that changes for
+  every other card. In a project without specs nothing of this appears.
 
   @id:plan-card
   Scenario Outline: A plan card says the count, the summary and leads to the specs
