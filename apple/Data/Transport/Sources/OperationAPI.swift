@@ -205,9 +205,14 @@ public struct APIRequest: Sendable, Equatable {
                     || byte == 45 || byte == 95 || byte == 46
             }
         }) else { return false }
-        guard !number.isEmpty, number.allSatisfy({ (48...57).contains($0) }),
-              let value = UInt64(String(decoding: number, as: UTF8.self)) else { return false }
-        return value > 0 && value <= 9_007_199_254_740_991
+        let copies = number.split(separator: 126, omittingEmptySubsequences: false)
+        guard copies.count <= 2, let value = wholeNumber(copies[0]), value > 0, value <= 9_007_199_254_740_991 else { return false }
+        return copies.count == 1 || wholeNumber(copies[1]).map { $0 >= 2 } ?? false
+    }
+
+    private static func wholeNumber(_ digits: ArraySlice<UInt8>) -> UInt64? {
+        guard !digits.isEmpty, digits.allSatisfy({ (48...57).contains($0) }) else { return nil }
+        return UInt64(String(decoding: digits, as: UTF8.self))
     }
 
     public static func validClientQuery(method: HTTPMethod, path: [String], query: [(String, String)]) -> Bool {

@@ -874,7 +874,7 @@ public struct MacPresentationFeature: Sendable {
         .run { [viewsClient] send in
             do {
                 await send(.viewLoaded(key, try await viewsClient.load(ViewKey(rawValue: key), known)))
-            } catch { await send(.viewFailed(key, String(localized: "Couldn’t load this from your Mac. Try again."))) }
+            } catch { await send(.viewFailed(key, ScreenFeature.State.failure(for: error))) }
         }
     }
 
@@ -886,7 +886,7 @@ public struct MacPresentationFeature: Sendable {
         .run { [viewsClient] send in
             do {
                 await send(.sectionLoaded(id, try await viewsClient.load(ViewKey(rawValue: key), nil), appending: appending))
-            } catch { await send(.viewFailed(key, String(localized: "Couldn’t load this from your Mac. Try again."))) }
+            } catch { await send(.viewFailed(key, ScreenFeature.State.failure(for: error))) }
         }
     }
 
@@ -912,7 +912,7 @@ public struct MacPresentationFeature: Sendable {
                 let result = try await viewsClient.load(ViewKey(rawValue: key), nil)
                 await viewsClient.openScreen("mac-presentation", visibleKeys)
                 await send(.viewLoaded(key, result))
-            } catch { await send(.viewFailed(key, String(localized: "Couldn’t load this from your Mac. Try again."))) }
+            } catch { await send(.viewFailed(key, ScreenFeature.State.failure(for: error))) }
         }
     }
 
