@@ -119,6 +119,11 @@ public actor FeedSession {
     private(set) var generation: UInt64 = 0
     private var feedTask: Task<Void, Never>?
     private var opening = 0
+    /// A view asked for a poll while others were still opening.
+    private var restartOwed = false
+    /// The open views whose current version this app cannot read: kept out of the poll, which would
+    /// name them as changed without end, until the connection is retried or they open again.
+    private var unreadable: Set<String> = []
     private var probeTask: Task<Void, Never>?
     /// The Mac may hold changes this device has not heard of: the next poll is answered at once.
     private var behind = false
@@ -405,6 +410,7 @@ public actor FeedSession {
                     versions[request.key] = nil
                 } else {
                     documents[request.key] = document
+                    unreadable.remove(request.key)
                     if openKeys.contains(request.key) { saved?.keep(document, at: now()) }
                     versions[request.key] = document.version
                     keepEmbedded(document.firstCards.filter { $0.dataEpoch == document.dataEpoch }, from: request.key)
@@ -587,7 +593,8 @@ public actor FeedSession {
         } catch {
             settle()
             close(lease)
-            if !(error is CancellationError), !FeedError.isUnreadable(error), Self.isTransient(error) { probeUntilAnswered() }
+            if restartOwed { restartFeedWhenOpensSettle() }
+            if !(error is CancellationError), Self.isTransient(error) { probeUntilAnswered() }
             throw error
         }
     }
@@ -595,7 +602,8 @@ public actor FeedSession {
     /// Views opening one after another send one poll for all of them: only the last one to finish
     /// loading restarts it, instead of each cutting the poll the one before it started.
     private func restartFeedWhenOpensSettle() {
-        if opening == 0 { restartFeed() }
+        restartOwed = opening > 0
+        if !restartOwed { restartFeed() }
     }
 
     /// Puts what this device kept of `key` in place, for the poll to confirm it or name it as changed.
@@ -650,6 +658,7 @@ public actor FeedSession {
         guard leases.removeValue(forKey: lease.id) != nil else { return }
         guard !openKeys.contains(lease.key) else { return }
         cancelLoads(lease.key)
+        unreadable.remove(lease.key)
         versions.removeValue(forKey: lease.key); documents.removeValue(forKey: lease.key)
         keepEmbedded([], from: lease.key)
         publish(reset: false)
@@ -733,10 +742,6 @@ public actor FeedSession {
         if feedTask == nil { restartFeed() }
     }
 
-    private func feedEnded(generation ended: UInt64) {
-        if generation == ended { feedTask = nil }
-    }
-
     private func restartFeed() {
         generation &+= 1; feedTask?.cancel(); feedTask = nil
         scheduleRecovery()
@@ -752,7 +757,6 @@ public actor FeedSession {
                 guard !Task.isCancelled else { return }
             }
             await self?.runFeed(generation: currentGeneration)
-            await self?.feedEnded(generation: currentGeneration)
         }
     }
 
@@ -788,6 +792,7 @@ public actor FeedSession {
     }
 
     private func runFeed(generation current: UInt64) async {
+        defer { if generation == current { feedTask = nil } }
         var failures = 0
         while !Task.isCancelled, generation == current, !openKeys.isEmpty,
               (!subscribers.isEmpty || !eventSubscribers.isEmpty) {
@@ -836,7 +841,7 @@ public actor FeedSession {
                 } else if priorStatus != reply.status || priorEpoch != reply.dataEpoch {
                     publish(reset: false)
                 }
-                let missing = openKeys.filter { versions[$0] == nil }.sorted()
+                let missing = openKeys.filter { versions[$0] == nil && !unreadable.contains($0) }.sorted()
                 if !missing.isEmpty { try await refresh(missing, generation: current) }
                 guard !Task.isCancelled, generation == current else { return }
                 scheduleRecovery()
@@ -960,6 +965,18 @@ public actor FeedSession {
         let wasMissing = versions[key] == nil
         do { _ = try await load(key, known: versions[key], priority: .background) }
         catch FeedError.missingView { return }
+        catch is CancellationError where !Task.isCancelled {
+            // Its screen closed meanwhile: the others still have to be read.
+            return
+        } catch where FeedError.isUnreadable(error) {
+            guard generation == current, openKeys.contains(key) else { return }
+            unreadable.insert(key)
+            documents[key] = nil; versions[key] = nil
+            saved?.forget(key)
+            emit(.stale([key]))
+            publish(reset: false)
+            return
+        }
         guard !Task.isCancelled, generation == current, openKeys.contains(key) else { return }
         if wasMissing, documents[key] != nil { emit(.stale([key])) }
     }
@@ -1050,6 +1067,7 @@ public actor FeedSession {
         epochGeneration &+= 1
         restartRecovery()
         cursor = nil; feedOwnsCursor = false
+        unreadable.removeAll()
         versions.removeAll(); documents.removeAll(); embedded.removeAll()
         resetLoads()
         emit(.reset)
@@ -1066,6 +1084,7 @@ public actor FeedSession {
             task.cancel()
             offer = .unknown
         }
+        unreadable.removeAll()
         restartRecovery(); resetLoads(); restartFeed()
         guard active else { return }
         announceReconnection()

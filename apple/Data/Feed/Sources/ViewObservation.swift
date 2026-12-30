@@ -41,6 +41,9 @@ enum ViewObservation {
                     } catch FeedError.missingView {
                         failure = ViewsClientError.missingView
                         break
+                    } catch where FeedError.isUnreadable(error) {
+                        failure = ViewsClientError.unreadable
+                        break
                     } catch is CancellationError {
                         break
                     } catch {
