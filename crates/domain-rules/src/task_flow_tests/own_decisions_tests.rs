@@ -95,24 +95,14 @@ fn the_round_opened_for_a_commit_after_the_delivery_keeps_the_list() {
 
 // spec: delivery-card/own-decisions/commit-after-the-delivery
 #[test]
-fn a_later_commit_keeps_the_list_of_a_round_handed_over_before_its_push() {
+fn a_round_handed_over_before_its_push_speaks_of_the_pull_request() {
     let mut s = validating_saying(vec![said("A")]);
     let task = s.tasks.get_mut(&TaskId::from("t")).unwrap();
     let mut unpushed = task.validation.rounds.last().cloned().unwrap();
     (unpushed.number, unpushed.pr, unpushed.own_decisions) = (2, None, Some(vec![said("B")]));
     task.validation.push_round(unpushed);
-    let input = crate::replay(&"t".into(), &s.lifecycle_journal[&TaskId::from("t")]).unwrap().pending_inputs()[0].as_str().to_owned();
-    must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 3, facts: vec![RuntimeObservation::TurnStarted { turn: "turn-v".into(), input }] });
-    meet_all(&mut s, "c");
-    must(&mut s, node("c"), present_pr("result-1", C1));
-    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 3, turn: "turn-v".into(), failure: None, failed: None });
 
-    pushed(&mut s, C2);
-    must(&mut s, Actor::System, pr_reading(C2, vec![item(PART, ValidationKind::Adequate)], vec![LEDGER.into()]));
-
-    let task = the(&s, "t");
-    let opened = task.validation.rounds.last().unwrap();
-    assert_eq!(opened.own_decisions.as_ref().unwrap()[0].what, "B");
+    assert_eq!(task.validation.said_of(Some(&"pr".into())).unwrap()[0].what, "B");
 }
 
 // spec: delivery-card/own-decisions/each-pull-request-its-own

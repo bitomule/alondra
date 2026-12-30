@@ -551,6 +551,12 @@ impl TaskValidation {
         self.delivered.iter().find(|delivered| delivered.delivery == *delivery)
     }
 
+    /// What the implementer of `pr` last said it decided without asking. A round handed over
+    /// before its commit reached the pull request names none, and speaks of it too.
+    pub fn said_of(&self, pr: Option<&crate::PrId>) -> Option<Vec<crate::OwnDecision>> {
+        self.rounds.iter().rev().find(|round| round.pr.is_none() || round.pr.as_ref() == pr)?.own_decisions.clone()
+    }
+
     pub fn push_round(&mut self, round: ValidationRound) {
         self.rounds.push(round);
         let over = self.rounds.len().saturating_sub(MAX_KEPT_ROUNDS);
