@@ -1,7 +1,11 @@
 use super::*;
 use crate::probata_reading::tests::{commit, git, write};
 use crate::test_support::Directory;
-use alondra_domain_model::{DomainState, Task, TaskWorktree, WorktreeEnd, WorktreeOrigin};
+use alondra_domain_model::{
+    Actor, Command, CommandEnvelope, DomainState, LaunchPlan, NodeEvent, PROTOCOL_VERSION, Pause, PauseCleanup, PauseReason,
+    Task, TaskWorktree, WorktreeEnd, WorktreeOrigin,
+};
+use alondra_domain_rules::Apply as _;
 use anyhow::Result;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -148,6 +152,14 @@ fn changes_git_can_join_are_no_clash() {
     }
 }
 
+#[test]
+fn lines_next_to_each_other_are_a_clash() {
+    let repository = Repository::two();
+    repository.set("t1", FILE, &[(50, "one")]);
+    repository.set("t2", FILE, &[(51, "two")]);
+    assert!(names(&repository.ran("t2"), &["Refund limits", FILE]));
+}
+
 // spec: clash-notice/clash/a-file-git-cannot-join-whole-is-a-clash
 #[test]
 fn a_file_git_cannot_join_whole_is_a_clash() {
@@ -225,8 +237,10 @@ fn clashing() -> Repository {
 }
 
 // spec: clash-notice/never-holds/a-look-that-takes-longer-than-3-seconds-is-left-for-the-next-change
+// spec: clash-notice/never-holds/each-clash-told-is-recorded-once-in-its-task
 #[test]
 fn a_slow_look_is_left_for_the_next_change() {
+    assert_eq!(Clashes::default().0.limit, Duration::from_secs(3));
     let (release, wait) = std::sync::mpsc::channel::<()>();
     let (ended, end) = std::sync::mpsc::channel::<()>();
     let (wait, first) = (Mutex::new(wait), AtomicBool::new(true));
@@ -246,6 +260,7 @@ fn a_slow_look_is_left_for_the_next_change() {
     assert_eq!(slow.problem.as_deref(), Some("clash notice: session t2: the look timed out"));
     release.send(()).unwrap();
     end.recv().unwrap();
+    assert!(locked(&repository.log.told).is_empty(), "a notice that did not arrive is not recorded");
     assert!(names(&repository.ask("t2", NoticeEvent::Ran, None, "t2").notice, &[FILE]));
 }
 
@@ -347,17 +362,23 @@ fn the_tree_of_a_released_worktree_is_its_branch() {
     assert_eq!((found.head.as_str(), found.files.contains_key(FILE)), (head.as_str(), true));
 }
 
+/// Removes the idle worktree of "t1" and keeps its branch, as Alondra does.
+fn release(repository: &mut Repository) {
+    let tree = repository.tree("t1");
+    let folder = tree.parent().unwrap();
+    let record = serde_json::json!({"repository": repository.root, "root": {"path": folder.parent().unwrap(), "volume_id": "test"}});
+    std::fs::write(folder.join(".alondra-repository.json"), record.to_string()).unwrap();
+    git(&repository.root, &["worktree", "remove", "--force", tree.to_str().unwrap()]);
+    repository.state.tasks.get_mut(&"t1".into()).unwrap().worktrees.values_mut().for_each(|worktree| worktree.end = Some(WorktreeEnd::ReleasedWhileIdle));
+}
+
 // spec: clash-notice/notice/a-task-whose-worktree-was-released-is-read-from-its-branch
 #[test]
 fn a_released_worktree_is_read_from_its_branch() {
     let mut repository = clashing();
     let tree = repository.tree("t1");
     let head = commit(&tree, "Change");
-    let folder = tree.parent().unwrap();
-    let record = serde_json::json!({"repository": repository.root, "root": {"path": folder.parent().unwrap(), "volume_id": "test"}});
-    std::fs::write(folder.join(".alondra-repository.json"), record.to_string()).unwrap();
-    git(&repository.root, &["worktree", "remove", "--force", tree.to_str().unwrap()]);
-    repository.state.tasks.get_mut(&"t1".into()).unwrap().worktrees.values_mut().for_each(|worktree| worktree.end = Some(WorktreeEnd::ReleasedWhileIdle));
+    release(&mut repository);
     let notice = repository.ran("t2");
     assert!(names(&notice, &["Refund limits", "branch t1", &head[..12]]) && !names(&notice, &[tree.to_str().unwrap()]), "{notice:?}");
 }
@@ -411,6 +432,8 @@ fn what_was_told_is_not_told_again() {
     assert_eq!(repository.ran("t2"), None);
     repository.clashes = Clashes::default();
     assert_eq!(repository.ran("t2"), None);
+    assert_eq!(repository.ask("t2", NoticeEvent::Started, None, "t2"), Answer::default());
+    assert_eq!(repository.ran("t2"), None);
 }
 
 // spec: clash-notice/once/another-file-gives-a-notice-with-that-file-alone
@@ -463,6 +486,40 @@ fn pull_request(repository: &mut Repository, task: &str, state: alondra_domain_m
     repository.state.pull_requests.insert(pr.id.clone(), pr);
 }
 
+/// "t1" as a task whose node the user paused, built with the commands that pause one.
+fn pause(repository: &mut Repository) {
+    let mut state = DomainState::new("epoch");
+    let (user, orchestrator) = (Actor::User { user_id: "u".into() }, Actor::Orchestrator { generation: 0 });
+    let commands = [
+        (Actor::System, Command::RegisterAgent { agent_id: "a".into(), name: "a".into(), at: 0 }),
+        (user, Command::CreateRequest { request_id: "r".into(), body: "Work".into(), auto_merge: false, maintenance: false, message: false }),
+        (orchestrator.clone(), Command::TitleRequest { request_id: "r".into(), title: "Work".into() }),
+        (orchestrator, Command::CreateTask {
+            priority: Default::default(), task_id: "t1".into(), request_id: "r".into(), title: "Refund limits".into(), agent_id: None,
+            review_prs: false, dependencies: Default::default(), stack: None, launch: Some(LaunchPlan::new("node", "/tmp")),
+            plan_items: None, continues: None,
+        }),
+        (Actor::System, Command::AdmitExecution {
+            provider: Default::default(), task_id: "t1".into(), agent_id: "a".into(), conversation: "c".into(), instance: "i".into(),
+            host: "h".into(), model: None, account: None, leaves_limit: None,
+        }),
+    ];
+    let mut run = |actor: Actor, command: Command| {
+        let envelope = CommandEnvelope {
+            protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(),
+            command_id: format!("c-{}", state.revision).into(), expected_revision: state.revision, command,
+        };
+        state.execute(&actor, &envelope).unwrap();
+    };
+    commands.into_iter().for_each(|(actor, command)| run(actor, command));
+    let pause = Pause { reason: PauseReason::ByUser, since: 1, cut: None, turn_since: None, cleanup: PauseCleanup::Done, released: false };
+    run(Actor::System, Command::MoveNode { agent_id: "a".into(), event: NodeEvent::Paused { pause } });
+    assert!(state.node_pause(&"a".into()).is_some(), "the fixture is a paused task");
+    state.tasks.get_mut(&"t1".into()).unwrap().worktrees = repository.state.tasks[&"t1".into()].worktrees.clone();
+    state.tasks.insert("t2".into(), repository.state.tasks[&"t2".into()].clone());
+    repository.state = state;
+}
+
 // spec: clash-notice/tasks/a-task-counts-until-its-work-is-merged
 #[test]
 fn a_task_counts_until_its_work_is_merged() {
@@ -475,6 +532,15 @@ fn a_task_counts_until_its_work_is_merged() {
         }
         assert!(names(&repository.ran("t2"), &["Refund limits", FILE]), "{state:?}");
     }
+    let mut paused = clashing();
+    pause(&mut paused);
+    assert!(names(&paused.ran("t2"), &["Refund limits", FILE]), "paused");
+    let mut delivered = clashing();
+    commit(&delivered.tree("t1"), "Change");
+    delivered.state.tasks.get_mut(&"t1".into()).unwrap().state = TaskState::ForYourReview;
+    pull_request(&mut delivered, "t1", PrState::Open);
+    release(&mut delivered);
+    assert!(names(&delivered.ran("t2"), &["Refund limits", "branch t1"]), "delivered and released");
 }
 
 // spec: clash-notice/tasks/a-task-whose-work-ended-does-not-count
