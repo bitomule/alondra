@@ -171,6 +171,8 @@ pub trait Journal: Send {
     fn edit_notices_known(&self, session: &str, agent: &str) -> Result<Vec<String>>;
     fn claim_edit_notices(&mut self, task: &str, session: &str, agent: &str, components: &[String], now: i64) -> Result<Vec<String>>;
     fn forget_edit_notices(&mut self, session: &str, agent: &str) -> Result<()>;
+    fn clash_notices_known(&self, session: &str, agent: &str) -> Result<Vec<crate::clashes::Clashed>>;
+    fn claim_clash_notices(&mut self, task: &str, session: &str, agent: &str, clashes: &[crate::clashes::Clashed], now: i64) -> Result<Vec<crate::clashes::Clashed>>;
     fn edit_notice_checkout(&self, session: &str, root: &str) -> Result<Option<String>>;
     fn save_edit_notice_checkout(&mut self, session: &str, root: &str, state: &str, now: i64) -> Result<()>;
     /// The search of finished work; none for a journal that lives only in memory.

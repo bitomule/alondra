@@ -679,6 +679,7 @@ private struct IrohStack {
         try await stack.stop()
     }
 
+    // spec: app-resend/delivery/an-answer-the-mac-never-got-is-sent-again-and-done-once
     @Test func anAnswerCutOffUntilTheAppIsKilledIsSentAgainAfterRelaunchAndDoneOnce() async throws {
         let stack = try await irohStack()
         defer { stack.daemon.cleanup() }

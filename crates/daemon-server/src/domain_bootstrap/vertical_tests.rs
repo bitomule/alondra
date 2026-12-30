@@ -16,6 +16,7 @@ use p256::ecdsa::{Signature, SigningKey, signature::Signer};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+mod clash_notice_tests;
 mod push_alerts_tests;
 mod spec_summaries_tests;
 mod own_decisions_tests;
