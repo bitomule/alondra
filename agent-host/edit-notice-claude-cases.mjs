@@ -24,6 +24,7 @@ async function claude(t, name, calls, options = {}) {
 const added = (event) => ({ hookSpecificOutput: { hookEventName: event, additionalContext: NOTICE } });
 
 // spec: edit-notice/providers/with-the-outcome
+// spec: clash-notice/notice/the-notice-reaches-the-agent-of-each-provider
 test('Claude reads the notice with the outcome of its edit and of its commands', async (t) => {
   const { fake, host, answered } = await claude(t, 'edit', [
     call('PostToolUse', 'Edit', { file_path: '/repo/src/refunds.rs' }),

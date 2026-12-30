@@ -30,8 +30,10 @@ file	model_sheets.toml	static data compiled into the binary with include_str, ne
 file	native-business-last-stage.json	diagnostic output of the native business test, written to the test outputs folder
 file	native-business-model-error.json	diagnostic output of the native business test, written to the test outputs folder
 file	native-capture.json	file a test fixture host writes to record what it received; not production state
+file	npm-shrinkwrap.json	repository lock file the clash notice leaves out as written by a program, not Alondra state
 file	orchestrator-v2.json	previous name of orchestrator.json; only renamed at startup
 file	package-lock.json	repository lock file the diff view recognises as generated, not Alondra state
+file	packages.lock.json	repository lock file the clash notice leaves out as written by a program, not Alondra state
 file	plugins/known_marketplaces.json	Claude Code's own plugin registry, only read
 file	pseudonyms.json	file inside a report bundle that stays on this Mac; a snapshot, not daemon state
 file	push.json	legacy push registrations of the retired direct APNs path; production code only reads it and nothing writes it any more

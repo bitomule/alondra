@@ -1,14 +1,27 @@
 @spec:merge-queue.queue
-@decision:an-accepted-pull-request-merges-only-up-to-date
+@decision:an-accepted-pull-request-is-updated-only-when-specs-clash
 @decision:branch-update/a-pull-request-is-brought-up-to-date-only-to-merge @bazel
 Feature: Accepted pull requests enter the default branch through Alondra's queue
-  Once the user accepts a pull request, Alondra brings it up to date with the default branch
-  before merging it, also when it is only behind and nothing conflicts, so the commit that enters
-  the default branch is one whose every check holds a valid result. A worktree Alondra released
-  while the task waited is made again to do it, on the branch it was on; a pull request that
-  already holds the head of the default branch, and that the delivery left with nothing to
-  validate, is merged without it. The worktree used is the one of the task that has the branch of
-  the pull request. What keeps Alondra from bringing a pull request up to date never lets it
+  Once the user accepts a pull request, Alondra looks at what the default branch gained since the
+  branch of the pull request was made or last brought up to date. When the two clash, the pull
+  request is brought up to date before it is merged, so the commit that enters the default branch is
+  one whose every check holds a valid result. When they do not, it is merged at the head it has,
+  which its delivery or its last update left with nothing to validate: its branch stays as it is, no
+  worktree is made again and no test runs.
+  Two changes clash when both change files of one component, or when one changes a component with a
+  judgment that rests on a component the other changes. A changed file belongs to the components its
+  marks name, before or after the change; a file without marks belongs to the component of its specs
+  folder or to those whose checks read it. A file nothing places belongs to no component, so it
+  clashes with nothing. A file that says how every check runs clashes with every change. What the
+  two change is read from git, without a worktree, and when it cannot be read they count as clashing.
+  A pull request GitHub reports in conflict, one whose head is not known to have nothing left to
+  validate and one that carries commits of another that already merged are never merged this way.
+  Two accepted pull requests that clash enter one after the other in the order the user accepted
+  them, so the second is brought up to date with the first already in; the others are merged without
+  waiting for each other, also while the tests of one of them run.
+  To bring a pull request up to date, a worktree Alondra released while the task waited is made again,
+  on the branch it was on. The worktree used is the one of the task that has the branch of the pull
+  request. What keeps Alondra from bringing up to date a pull request that has to be never lets it
   through: after a worktree that cannot be made again, a default branch that cannot be read, an
   update that cannot be built or a refused push, it is tried again only when something happens that
   can change the answer, never because time passed: the default branch gains a commit, the checks of
@@ -23,35 +36,81 @@ Feature: Accepted pull requests enter the default branch through Alondra's queue
   when what it lacks is already known from the delivery, nothing is read again, and otherwise a
   released worktree is made again to read it. One stacked on another
   waits for the one below to merge, as "task-flow.stacked-delivery" says, and is then replayed, as
-  "branch-update.stacked-pr" says. Two pull requests overlap when a component one of them
-  changes is the same as, or depends on, a component the other changes. Pull requests that do not
-  overlap are merged without waiting for each other; those that overlap enter one after the other
-  in the order the user accepted them, so the one that goes second is brought up to date with the
-  first already in. A changed file belongs to the components its marks name, before or after the
-  change; a file without marks belongs to the component of its specs folder or to those whose checks
-  read it. A file nothing places makes its pull request overlap every other. When several accepted
-  pull requests of a repository wait, a released worktree is made again to tell whether they
-  overlap. GitHub is asked to
+  "branch-update.stacked-pr" says. GitHub is asked to
   merge each pull request only at the exact head Alondra checked. A project whose specs Probata
-  does not read is merged as before this queue. A pull request merged without being brought up to
-  date has the reason in the daemon's log.
+  does not read is merged as before this queue. The daemon's log says why each pull request was
+  brought up to date, or why it was merged without it.
 
   Background:
     Given a project whose "alondra.toml" has "engine = 'probata'" in "[specs]"
     And its default branch is "main"
     And it has the components "billing", "shipping" and "invoices", where "invoices" depends on "billing"
+    And every pull request and every commit "main" gains change only files of "billing", unless the scenario says otherwise
 
   @id:behind-is-brought-up-to-date-before-merging
-  Scenario: An accepted pull request that is only behind is brought up to date before it is merged
+  Scenario: An accepted pull request that clashes with what main gained is brought up to date before it is merged
     Given task "t1" delivered pull request 7, which changes only files of "billing", and the user accepted it
-    And "main" gained a commit that changes only files of "shipping" after the branch of pull request 7 was made
+    And "main" gained a commit that changes another file of "billing" after the branch of pull request 7 was made
     And every check holds a valid result, shared with "origin", on the updated branch
     When Alondra looks at pull request 7 to merge it
     Then the branch of pull request 7 is at a new head that holds the head of "main"
     And pull request 7 is merged at that new head
     And no test ran, the node got no message and the user got no card
 
-  Scenario: An accepted pull request that is only behind is brought up to date although its worktree was released
+  Scenario: An accepted pull request that does not clash with what main gained is merged at the head the node pushed
+    Given task "t1" delivered pull request 7 at head "N" with nothing left to validate, it changes only files of "billing", and the user accepted it
+    And Alondra released the task's worktree while the task waited
+    And "main" gained a commit that changes only files of "shipping" after the branch of pull request 7 was made
+    When Alondra looks at pull request 7 to merge it
+    Then pull request 7 is merged at head "N"
+    And no branch update is recorded for it and the task's worktree stays released
+    And no test ran, the node got no message and the user got no card
+
+  Scenario Outline: What pull request 7 and main change decides whether it is brought up to date
+    Given task "t1" delivered pull request 7 at head "N" with nothing left to validate, it changes only <pull request>, and the user accepted it
+    And "main" gained a commit that changes only <main> after the branch of pull request 7 was made
+    And every check holds a valid result, shared with "origin", on the updated branch
+    When Alondra looks at pull request 7 to merge it
+    Then pull request 7 is merged at <head>
+
+    Examples:
+      | pull request                                            | main                                       | head                                    |
+      | files of "billing"                                      | "tools/report.py", which nothing places    | head "N"                                |
+      | "tools/report.py", which nothing places                 | files of "billing"                         | head "N"                                |
+      | "tools/report.py", which nothing places                 | another line of "tools/report.py"          | head "N"                                |
+      | files of "invoices", which holds no judgment            | files of "billing"                         | head "N"                                |
+      | files of "invoices", with a judgment on "billing" rules | files of "billing"                         | a new head that holds the head of "main" |
+      | files of "billing"                                      | "specs/probata.toml"                       | a new head that holds the head of "main" |
+      | "specs/probata.toml"                                    | files of "shipping"                        | a new head that holds the head of "main" |
+
+  Scenario Outline: A pull request that shares no component with main is still brought up to date when it cannot be told it is safe
+    Given task "t1" delivered pull request 7 at head "N", it changes only files of "shipping", and the user accepted it
+    And pull request 7 is behind "main"
+    And <doubt>
+    And every check holds a valid result, shared with "origin", on the updated branch
+    When Alondra looks at pull request 7 to merge it
+    Then pull request 7 is merged at a new head that holds the head of "main"
+
+    Examples:
+      | doubt                                                                             |
+      | the specs at the head of "main" cannot be read                                    |
+      | what is left to validate at "N" is not known                                      |
+      | GitHub reports that pull request 7 conflicts with "main" only in derived files    |
+      | it carries the commits of pull request 6, which merged into "main" as one commit  |
+
+  Scenario Outline: A pull request already brought up to date is looked at against only what main gained after that
+    Given Alondra brought the accepted pull request 7 up to date at head "H", where every test passed and every result reached "origin"
+    And while they ran "main" gained a commit that changes only files of <component>
+    And every check holds a valid result, shared with "origin", on any later updated branch
+    When Alondra looks at pull request 7 to merge it
+    Then pull request 7 is merged at <head>
+
+    Examples:
+      | component  | head                                               |
+      | "shipping" | "H"                                                |
+      | "billing"  | a head after "H" that holds the new head of "main" |
+
+  Scenario: An accepted pull request that clashes with main is brought up to date although its worktree was released
     Given task "t1" delivered pull request 7 at head "N", the user accepted it, and Alondra released the task's worktree while the task waited
     And pull request 7 is behind "main" and GitHub reports no conflict between them
     And the test "billing/refund-in-part [unit]" holds no result on the updated branch and passes there
@@ -197,6 +256,18 @@ Feature: Accepted pull requests enter the default branch through Alondra's queue
       | it targets "release", not the default branch "main"                                        | it targets release, not the default branch main |
       | its project turns specs on without "engine"                                                | Probata does not read the specs of its project |
       | its project has no "alondra.toml"                                                          | Probata does not read the specs of its project |
+      | it changes only "billing" and "main" gained only changes of "shipping"                     | nothing main gained clashes with it            |
+
+  Scenario Outline: The log says what made a pull request be brought up to date
+    Given the user accepted pull request 7 of "owner/repo" at head "N", and <case>
+    When Alondra brings pull request 7 up to date
+    Then the daemon's log has one line that names pull request 7 of "owner/repo", the head "N" and says it is brought up to date because <reason>
+
+    Examples:
+      | case                                                                | reason                                       |
+      | it and "main" both changed files of "billing" and "shipping"        | it and main both change billing, shipping    |
+      | "main" changed "specs/probata.toml"                                 | specs/probata.toml says how every check runs |
+      | the specs at the head of "main" cannot be read                      | what main gained could not be read           |
 
   @id:released-worktree-is-made-again-for-a-conflict
   Scenario: An accepted pull request that conflicts only in derived files is merged although its worktree was released
@@ -236,19 +307,19 @@ Feature: Accepted pull requests enter the default branch through Alondra's queue
     And pull request 7 stays open
 
   @id:disjoint-merge-without-waiting
-  Scenario: Pull requests that do not overlap are merged without waiting for each other
+  Scenario: Pull requests that do not clash are merged without waiting for each other
     Given the user accepted pull request 7, which changes only "billing", and then pull request 8, which changes only "shipping"
     And a test of "billing" expired when pull request 7 was brought up to date and its run has not ended
     When Alondra looks at the accepted pull requests to merge them
-    Then pull request 8 is brought up to date and merged while that test of pull request 7 still runs
+    Then pull request 8 is merged at the head its node pushed while that test of pull request 7 still runs
 
-  Scenario: Pull requests that do not overlap do not wait for each other although their worktrees were released
+  Scenario: Pull requests that do not clash do not wait for each other although their worktrees were released
     Given the user accepted pull request 7, which changes only "billing", and then pull request 8, which changes only "shipping"
     And Alondra released the worktrees of both tasks while they waited
     And a test of "billing" expired when pull request 7 was brought up to date and its run has not ended
     When Alondra looks at the accepted pull requests to merge them
-    Then the worktree of the task of pull request 8 exists again
-    And pull request 8 is brought up to date and merged while that test of pull request 7 still runs
+    Then pull request 8 is merged at the head its node pushed while that test of pull request 7 still runs
+    And the worktree of the task of pull request 8 stays released
 
   @id:same-component-in-acceptance-order
   Scenario: Pull requests that change the same component enter in the order the user accepted them
@@ -259,8 +330,9 @@ Feature: Accepted pull requests enter the default branch through Alondra's queue
     And pull request 7 is merged at a head where every check of "billing" holds a valid result
 
   @id:dependent-component-in-acceptance-order
-  Scenario: A pull request that changes a component depending on another's waits for it
-    Given the user accepted pull request 7, which changes only "billing", and then pull request 8, which changes only "invoices"
+  Scenario: A pull request that changes a component with a judgment on another's rules waits for it
+    Given a parent rule of "invoices" is judged by how the rules of "billing" add up to it
+    And the user accepted pull request 7, which changes only "billing", and then pull request 8, which changes only "invoices"
     When Alondra looks at the accepted pull requests to merge them
     Then pull request 7 is merged first
     And only after that pull request 8 is brought up to date with the "main" that holds pull request 7
@@ -279,8 +351,8 @@ Feature: Accepted pull requests enter the default branch through Alondra's queue
       | "specs/invoices/totals.feature"                                                     | only "invoices"                  |
       | "fixtures/rates.json", without marks, which only the checks of "billing" read       | only "billing"                   |
       | "Cargo.lock", which "ignore" in "alondra.toml" names                                | no component                     |
-      | "specs/probata.toml", which says how every check runs                               | what overlaps every pull request |
-      | "tools/report.py", which nothing names or reads                                     | what overlaps every pull request |
+      | "specs/probata.toml", which says how every check runs                               | what clashes with every change   |
+      | "tools/report.py", which nothing names or reads                                     | no component                     |
 
   @id:order-survives-a-restart
   Scenario: The order of acceptance survives a restart of the daemon

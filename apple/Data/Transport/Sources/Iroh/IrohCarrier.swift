@@ -63,6 +63,7 @@ public actor IrohCarrier: EnvelopeCarrier {
     private var wasLost = false
     private var inUse = 0
     private var linger: Task<Void, Never>?
+    private var leaving: [CheckedContinuation<Void, Never>] = []
     /// The one attempt to connect being made, from its dial until its hello is answered.
     private var attempt: UUID?
     private var endpointDialed = false
@@ -124,6 +125,7 @@ public actor IrohCarrier: EnvelopeCarrier {
     public func start() {
         guard !running, !shut else { return }
         running = true
+        finishLeaving()
         letGoOfASilentLink()
         linger?.cancel()
         linger = nil
@@ -162,6 +164,20 @@ public actor IrohCarrier: EnvelopeCarrier {
         currentRoute = nil
         observer?(.released)
         await closing?.close()
+        finishLeaving()
+    }
+
+    /// Returns once the connection the app left behind is closed, or the app is back. Until then
+    /// the app must stay awake: a phone that sleeps before closing leaves the Mac waiting for it.
+    public func untilReleased() async {
+        guard !running, !shut, liveLink != nil || inUse > 0 else { return }
+        await withCheckedContinuation { leaving.append($0) }
+    }
+
+    private func finishLeaving() {
+        let finished = leaving
+        leaving.removeAll()
+        for continuation in finished { continuation.resume() }
     }
 
     private func letGoOfASilentLink() {
@@ -364,7 +380,8 @@ public actor IrohCarrier: EnvelopeCarrier {
     /// a request that follows another one reuses it.
     private func release() {
         inUse -= 1
-        guard !running, inUse == 0, link != nil else { return }
+        guard !running, inUse == 0 else { return }
+        guard link != nil else { return finishLeaving() }
         linger?.cancel()
         let watched = link, wait = lingerAfterUse
         linger = Task {
@@ -382,6 +399,7 @@ public actor IrohCarrier: EnvelopeCarrier {
         endpointSlept = true
         observer?(.released)
         await closing.close()
+        if inUse == 0 { finishLeaving() }
     }
 
     private func expire(_ id: UUID) {

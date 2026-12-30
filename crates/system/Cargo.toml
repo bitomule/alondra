@@ -22,6 +22,7 @@ serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11.0"
 sysinfo.workspace = true
+tempfile.workspace = true
 tokio.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -34,4 +35,3 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["N
 [dev-dependencies]
 alondra-domain-rules.workspace = true
 alondra-engine-doubles.workspace = true
-tempfile.workspace = true

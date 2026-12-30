@@ -2903,6 +2903,10 @@ name = "LIMIT"
 where = "crates/system/src/edit_notices.rs"
 decides = "pace"
 [[timer]]
+name = "LIMIT"
+where = "crates/system/src/clashes.rs"
+decides = "pace"
+[[timer]]
 name = "BRANCH_REMOTE_LIMIT"
 where = "crates/system/src/launch_worktree.rs"
 decides = "state"
@@ -5254,16 +5258,16 @@ truth = ["memory", "file:machine-incident.json"]
   is under the `Mutex<Record>`. `Readings` is emptied by each new sample (`sample`) and by a newly named path.
 - **Time**: decides nothing; every change follows a sample, a named path or a domain fact.
 
-### M-ENGINE-32 · What an agent was told of the specs it changes (`edit_notices`, `edit_notice_checkouts`)
+### M-ENGINE-32 · What an agent was told of the specs it changes and of clashes (`edit_notices`, `edit_notice_checkouts`, `clash_notices`)
 
 ```toml state-machine
 id = "M-ENGINE-32"
-code = ["crates/system/src/edit_notices.rs::Notices", "crates/system/src/edit_notices/changes.rs::Checkout", "crates/store-sqlite/src/edit_notices.rs::claim_edit_notices", "crates/store-sqlite/src/edit_notices.rs::save_edit_notice_checkout"]
-truth = ["sqlite:edit_notices", "sqlite:edit_notice_checkouts"]
+code = ["crates/system/src/edit_notices.rs::Notices", "crates/system/src/edit_notices/changes.rs::Checkout", "crates/store-sqlite/src/edit_notices.rs::claim_edit_notices", "crates/store-sqlite/src/edit_notices.rs::save_edit_notice_checkout", "crates/system/src/clashes.rs::Clashes", "crates/store-sqlite/src/edit_notices.rs::claim_clash_notices"]
+truth = ["sqlite:edit_notices", "sqlite:edit_notice_checkouts", "sqlite:clash_notices"]
 ```
 
-- **Kind**: implicit. A component of the specs is, for one `(session, agent)`, not told or told (a row of `edit_notices` with `forgotten = 0`). A checkout of a session is not looked at or has a last look (its row of `edit_notice_checkouts`: the commit and the content of the uncommitted files).
-- **Source of truth**: the two tables of `domain.db`, written outside the domain's commands through `NoticeLog` (`crates/engine-ports/src/edit_notices.rs::NoticeLog`). What `Notices` holds in memory is not a truth of either: `known` and `reading` cache what Probata said of a file, `looking` serializes the looks at a checkout, and `held` keeps the changed files of a provider that takes no text now until it collects them.
+- **Kind**: implicit. A component of the specs is, for one `(session, agent)`, not told or told (a row of `edit_notices` with `forgotten = 0`). A checkout of a session is not looked at or has a last look (its row of `edit_notice_checkouts`: the commit and the content of the uncommitted files). A clash (another task of the repository changed the same lines of a file) is, for one `(session, agent)`, not told or told (a row of `clash_notices` with `forgotten = 0`).
+- **Source of truth**: the three tables of `domain.db`, written outside the domain's commands through `NoticeLog` (`crates/engine-ports/src/edit_notices.rs::NoticeLog`). What `Notices` holds in memory is not a truth of either: `known` and `reading` cache what Probata said of a file, `looking` serializes the looks at a checkout, and `held` keeps the changed files of a provider that takes no text now until it collects them. Nor is what `Clashes` holds: what each worktree held, the verdicts and the `pending` checkouts.
 - **Moves**:
 
 | From | Event [guard] | To / effect |
@@ -5271,13 +5275,15 @@ truth = ["sqlite:edit_notices", "sqlite:edit_notice_checkouts"]
 | not told | a change touches the component (`claim_edit_notices`) [no row with `forgotten = 0`] | told; only the call that added the row names the component in its notice |
 | told | the same change again, a retry or a concurrent call | told; the unique index ignores the insert |
 | told | the agent's context is compacted (`forget_edit_notices`) | not told; the row stays with `forgotten = 1` and the next change adds another |
+| clash not told | a look finds it (`claim_clash_notices`) [no row with `forgotten = 0`] | told; only the call that added the row names the file in its notice |
+| clash told | the agent's context is compacted (`forget_edit_notices`) | not told; the row stays with `forgotten = 1` |
 | not looked at | the session starts, or a command ran | looked at |
 | looked at | a command ran, or the edit tool wrote a file | looked at, with the new content; only what differs from the last look counts as changed |
-| any row | a retention pass that folds ended tasks into their week (`crates/store-sqlite/src/metrics_fold.rs::tasks_into_weeks`, M-STORE-13) | deleted: the notices of those tasks, and the notices and last looks older than `TASKS_MS` (but not the notices of a task whose figures are still kept) |
+| any row | a retention pass that folds ended tasks into their week (`crates/store-sqlite/src/metrics_fold.rs::tasks_into_weeks`, M-STORE-13) | deleted: the notices of those tasks, and the notices and last looks older than `TASKS_MS` (but not the notices of a task whose figures are still kept); the clash notices by the same rule |
 
-- **Invariants**: one row with `forgotten = 0` per `(session, agent, component)` (`edit_notices_told`); one last look per `(session, root)`.
-- **Persistence and restart**: both tables survive a restart, so it tells nothing again. `held` does not: its files are already in the last look, so they are not reported unless they change again.
-- **What a notice can lose**: the last look moves before the specs are read, so a reading that fails or passes `LIMIT` gives no notice for that change and records nothing as told; the component is told at the next change that touches it. A component is recorded as told before the agent receives the answer.
+- **Invariants**: one row with `forgotten = 0` per `(session, agent, component)` (`edit_notices_told`) and per `(session, agent, other task, file)` (`clash_notices_told`); one last look per `(session, root)`.
+- **Persistence and restart**: the three tables survive a restart, so it tells nothing again. `pending` does not: its checkouts are looked at again at their next event. `held` does not: its files are already in the last look, so they are not reported unless they change again.
+- **What a notice can lose**: the last look moves before the specs are read, so a reading that fails or passes `LIMIT` gives no notice for that change and records nothing as told; the component is told at the next change that touches it. A component is recorded as told before the agent receives the answer. A look for clashes that passes its own `LIMIT` gives no notice and records nothing as told; it ends by itself and what it read is kept for the next event.
 
 ## Persistence, journals, deferred effects and restarts (`STORE`)
 

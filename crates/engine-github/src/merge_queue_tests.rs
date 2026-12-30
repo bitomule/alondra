@@ -25,7 +25,8 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-const COMPONENTS: [(&str, &[&str]); 3] = [("billing", &[]), ("shipping", &[]), ("invoices", &["billing"])];
+/// The head of "main" on the remote.
+const TIP: &str = "ffffffffffffffffffffffffffffffffffffffff";
 
 /// The settings of the repository every task's worktree holds: billing, shipping and invoices,
 /// which depends on billing.
@@ -44,9 +45,15 @@ impl Files for Project {
     }
 }
 
-/// Task worktrees that hold the project and say which files each pull request changes.
+/// Task worktrees that hold the project and say which files each pull request and "main" change.
 struct Worktrees {
-    changes: Mutex<BTreeMap<PathBuf, Vec<String>>>,
+    /// By the head the node pushed.
+    changes: Mutex<BTreeMap<String, Vec<String>>>,
+    /// What "main" gained; files of billing unless a test says otherwise.
+    main: Mutex<Vec<String>>,
+    main_unreadable: AtomicBool,
+    /// Invoices has a judgment on the rules of billing.
+    judged: AtomicBool,
     other_engine: AtomicBool,
     without_settings: AtomicBool,
     missing: AtomicBool,
@@ -84,12 +91,19 @@ impl SpecWorktrees for Worktrees {
     fn merge_base(&self, _: &Path, _: &str, _: &str) -> Result<String, String> { Ok("b".repeat(40)) }
     fn changed(&self, _: &Path, _: &str, _: &str) -> Result<Vec<String>, String> { unimplemented!() }
     fn probata(&self, _: &Path, _: &str, _: Option<&str>) -> Result<ProbataReading, ProbataUnread> { Ok(ProbataReading::default()) }
-    fn probata_changes(&self, root: &Path, _: &str, _: &str) -> Result<ProbataChanges, ProbataUnread> {
-        let files = lock(&self.changes).get(root).cloned().unwrap_or_default();
+    fn fetched_tip(&self, _: &Path, _: &str) -> Result<String, String> { Ok(TIP.into()) }
+    fn probata_changes(&self, _: &Path, commit: &str, _: &str) -> Result<ProbataChanges, ProbataUnread> {
+        let files = match commit {
+            TIP if self.main_unreadable.load(Ordering::SeqCst) => return Err(ProbataUnread::Failed("git does not have that commit".into())),
+            TIP => lock(&self.main).clone(),
+            SECOND | SECOND_UPDATED => lock(&self.changes).get(SECOND).cloned().unwrap_or_default(),
+            _ => lock(&self.changes).get(HEAD).cloned().unwrap_or_default(),
+        };
+        let judged = self.judged.load(Ordering::SeqCst);
         Ok(ProbataChanges {
             changed: files.iter().filter_map(|file| file.strip_prefix("crates/")?.split('/').next().map(str::to_owned)).collect(),
-            depends: COMPONENTS.iter().map(|(id, on)| ((*id).to_owned(), on.iter().map(|other| (*other).to_owned()).collect())).collect(),
-            unplaced: false,
+            rests: judged.then(|| ("invoices".to_owned(), BTreeSet::from(["billing".to_owned()]))).into_iter().collect(),
+            everything: files.iter().find(|file| *file == "specs/probata.toml").cloned(),
         })
     }
     fn uncommitted(&self, _: &Path) -> Result<Vec<String>, String> { unimplemented!() }
@@ -315,6 +329,14 @@ impl SuiteRuns for Suites {
     }
 }
 
+/// What the delivery of `task` left read of the head its node pushed.
+fn nothing_left_to_validate(domain: &DomainRuntime, task: &str, head: &str) {
+    let reading = CommitReading { commit: head.into(), worktree: false, specs: true, owed: vec![], problems: vec![], since: None, changed: vec![],
+        base: Some("b".repeat(40)), tip: Some("b".repeat(40)), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0,
+        rejected: vec![], repository: None, merged: None, shared_ledger: Some(SharedLedger::default()) };
+    command(domain, Actor::System, &format!("probata-reading-{task}"), Command::RecordCommitReading { task_id: task.into(), reading });
+}
+
 struct World {
     _home: Home,
     domain: Arc<DomainRuntime>,
@@ -332,14 +354,11 @@ fn world(gate: Option<Arc<Gate>>, hold: Duration) -> World {
     let events: Events = Arc::default();
     let git = Arc::new(Git { github: github.clone(), events: events.clone(), state: Mutex::default(), on_released_plan: Mutex::default(), too_long: open_gate() });
     let suites = Arc::new(Suites::new(git.clone(), events.clone(), gate, hold));
-    let worktrees = Arc::new(Worktrees { changes: Mutex::default(), other_engine: AtomicBool::new(false), without_settings: AtomicBool::new(false), missing: AtomicBool::new(false), unreadable: AtomicBool::new(false), on_branches: Mutex::default() });
+    let worktrees = Arc::new(Worktrees { changes: Mutex::default(), main: Mutex::new(vec![BILLING.to_owned()]), main_unreadable: AtomicBool::new(false), judged: AtomicBool::new(false), other_engine: AtomicBool::new(false), without_settings: AtomicBool::new(false), missing: AtomicBool::new(false), unreadable: AtomicBool::new(false), on_branches: Mutex::default() });
     domain.ports().provide::<dyn SpecWorktrees>(worktrees.clone());
     domain.ports().provide::<dyn BranchRefresher>(git.clone());
     domain.ports().provide::<dyn SuiteRuns>(suites.clone());
-    let reading = CommitReading { commit: HEAD.into(), worktree: false, specs: true, owed: vec![], problems: vec![], since: None, changed: vec![],
-        base: Some("b".repeat(40)), tip: Some("b".repeat(40)), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0,
-        rejected: vec![], repository: None, merged: None, shared_ledger: Some(SharedLedger::default()) };
-    command(&domain, Actor::System, "probata-reading", Command::RecordCommitReading { task_id: "t".into(), reading });
+    nothing_left_to_validate(&domain, "t", HEAD);
     World { _home: home, domain, github, git, suites, worktrees, events }
 }
 
@@ -369,6 +388,7 @@ impl World {
             body: "Second ready".into(), targets: vec![DeliveryTarget::PullRequest { pr_id: "pr8".into(), head: SECOND.into() }],
             is_final: true, nothing_to_review: false, card: CardSpec::delivery("Review the change", &[], true),
         });
+        nothing_left_to_validate(domain, "t8", SECOND);
         observe_verdict(domain, "pr8", SECOND, MergeVerdict::mergeable());
         self.github.open(8, SECOND, Checks::Passed);
         self.describe(8, "t8", "shipping-fix", files);
@@ -378,10 +398,20 @@ impl World {
         if let Some(Ok(status)) = lock(&self.github.statuses).get_mut(&number) {
             status.head_ref = branch.into();
         }
-        lock(&self.worktrees.changes).insert(worktree_of(task), files.iter().map(|file| (*file).to_owned()).collect());
+        lock(&self.worktrees.changes).insert(if number == 7 { HEAD } else { SECOND }.to_owned(), files.iter().map(|file| (*file).to_owned()).collect());
         let mut git = lock(&self.git.state);
         git.pull_requests.insert(worktree_of(task), number);
         git.branches.insert(branch.into(), worktree_of(task));
+    }
+
+    fn main_changes(&self, files: &[&str]) {
+        *lock(&self.worktrees.main) = files.iter().map(|file| (*file).to_owned()).collect();
+    }
+
+    /// The lines of the log that say why pull request 7, at `head`, is brought up to date.
+    fn why(log: &[String], head: &str) -> Vec<String> {
+        let start = format!("owner/repo/pull/7 at {head} is brought up to date because ");
+        log.iter().filter_map(|line| line.split_once(&start).map(|(_, why)| why.to_owned())).collect()
     }
 
     fn accept_first(&self) {
@@ -507,7 +537,7 @@ const INVOICES: &str = "crates/invoices/src/lib.rs";
 
 // spec: merge-queue/queue/behind-is-brought-up-to-date-before-merging
 #[tokio::test]
-async fn an_accepted_pull_request_that_is_only_behind_is_brought_up_to_date_and_merged_at_its_new_head() {
+async fn an_accepted_pull_request_that_clashes_with_main_is_brought_up_to_date_and_merged_at_its_new_head() {
     let world = world(None, Duration::ZERO);
     world.first(&[BILLING]);
     world.accept_first();
@@ -611,9 +641,9 @@ fn assert_no_update_left(world: &World, obstacle: Obstacle) {
     assert!(world.domain.state().unwrap().live_refresh(&PrId::from("pr")).is_none(), "{obstacle:?}");
 }
 
-// spec: merge-queue/queue/an-accepted-pull-request-that-is-only-behind-is-brought-up-to-date-although-its-worktree-was-released
+// spec: merge-queue/queue/an-accepted-pull-request-that-clashes-with-main-is-brought-up-to-date-although-its-worktree-was-released
 #[tokio::test]
-async fn a_pull_request_only_behind_is_updated_and_tested_in_its_released_worktree_made_again() {
+async fn a_pull_request_that_clashes_is_updated_and_tested_in_its_released_worktree_made_again() {
     let gate = open_gate();
     let world = world(Some(gate.clone()), Duration::ZERO);
     world.first(&[BILLING]);
@@ -1005,16 +1035,177 @@ async fn a_conflict_github_does_not_see_goes_back_with_its_files() {
     }
 }
 
+// spec: merge-queue/queue/an-accepted-pull-request-that-does-not-clash-with-what-main-gained-is-merged-at-the-head-the-node-pushed
+#[tokio::test]
+async fn an_accepted_pull_request_that_does_not_clash_is_merged_at_the_head_the_node_pushed() {
+    let world = world(None, Duration::ZERO);
+    world.first(&[BILLING]);
+    world.accept_first();
+    release_worktree(&world);
+    world.main_changes(&[SHIPPING]);
+    world.update_to("t", UPDATED);
+    let cards = world.domain.state().unwrap().interactions.len();
+
+    rounds(&world, &mut now(), ROUNDS).await;
+
+    assert_eq!(world.merged(), [(7, HEAD.to_owned())]);
+    assert!(world.domain.state().unwrap().branch_refreshes.is_empty() && lock(&world.git.state).requests.is_empty(), "no update was looked at");
+    assert_eq!(ends_of_worktrees(&world), [Some(WorktreeEnd::ReleasedWhileIdle)]);
+    assert!(world.suites.requests().is_empty() && feedback(&world.domain).is_empty());
+    assert_eq!(world.domain.state().unwrap().interactions.len(), cards, "the user got no card");
+}
+
+// spec: merge-queue/queue/what-pull-request-7-and-main-change-decides-whether-it-is-brought-up-to-date
+#[tokio::test]
+async fn what_the_pull_request_and_main_change_decides_whether_it_is_brought_up_to_date() {
+    const NOWHERE: &str = "tools/report.py";
+    const METHODS: &str = "specs/probata.toml";
+    for (pull_request, main, judged, updated) in [
+        (BILLING, NOWHERE, false, false),
+        (NOWHERE, BILLING, false, false),
+        (NOWHERE, NOWHERE, false, false),
+        (INVOICES, BILLING, false, false),
+        (INVOICES, BILLING, true, true),
+        (BILLING, METHODS, false, true),
+        (METHODS, SHIPPING, false, true),
+    ] {
+        let world = world(None, Duration::ZERO);
+        world.worktrees.judged.store(judged, Ordering::SeqCst);
+        world.first(&[pull_request]);
+        world.main_changes(&[main]);
+        world.accept_first();
+        world.update_to("t", UPDATED);
+
+        rounds(&world, &mut now(), ROUNDS).await;
+
+        let head = if updated { UPDATED } else { HEAD };
+        assert_eq!(world.merged(), [(7, head.to_owned())], "{pull_request} against {main}, judged {judged}");
+    }
+}
+
+/// Another pull request of task "t", from another branch, merged into "main".
+fn merged_sibling(domain: &DomainRuntime) {
+    let merged = "9".repeat(40);
+    command(domain, Actor::Agent { agent_id: "a".into() }, "register-sibling", Command::RegisterPr {
+        task_id: "t".into(), pr_id: "sibling".into(), host: "github.com".into(), repository: "owner/repo".into(),
+        number: 6, head: merged.clone(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: Some("parser".into()), worktree: None,
+    });
+    command(domain, Actor::System, "sibling-merged", Command::ObservePrState {
+        pr_id: "sibling".into(), head: merged.clone(), base: "main".into(), state: PrState::Merged, merged_head: Some(merged.clone()),
+    });
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Doubt {
+    MainUnreadable,
+    ValidationUnknown,
+    DerivedConflict,
+    CarriesMerged,
+}
+
+// spec: merge-queue/queue/a-pull-request-that-shares-no-component-with-main-is-still-brought-up-to-date-when-it-cannot-be-told-it-is-safe
+// spec: merge-queue/queue/the-log-says-what-made-a-pull-request-be-brought-up-to-date
+#[test]
+fn a_pull_request_that_cannot_be_told_to_be_safe_is_brought_up_to_date_and_the_log_says_why() {
+    let cases = [
+        (Doubt::MainUnreadable, Some("what main gained could not be read")),
+        (Doubt::ValidationUnknown, Some("what is left to validate at its head is not known")),
+        (Doubt::DerivedConflict, Some("GitHub reports that it conflicts with main")),
+        (Doubt::CarriesMerged, None),
+    ];
+    for (doubt, why) in cases {
+        alondra_core::clock::VirtualRuntime::new(1_000_000).unwrap().block_on(async {
+            let world = world(None, Duration::ZERO);
+            world.first(&[SHIPPING]);
+            world.update_to("t", UPDATED);
+            match doubt {
+                Doubt::MainUnreadable => world.worktrees.main_unreadable.store(true, Ordering::SeqCst),
+                Doubt::ValidationUnknown => {
+                    let mut reading = world.domain.state().unwrap().tasks[&TaskId::from("t")].validation.reading_of(HEAD, false).unwrap().clone();
+                    reading.owed = vec![ValidationItem { subject: "shipping/label [unit]".into(), kind: ValidationKind::Suite, inputs: "i".into() }];
+                    command(&world.domain, Actor::System, "owed-reading", Command::RecordCommitReading { task_id: "t".into(), reading });
+                }
+                Doubt::DerivedConflict => {
+                    if let Some(Ok(status)) = lock(&world.github.statuses).get_mut(&7) {
+                        status.merge_state = MergeState::Conflicting;
+                    }
+                }
+                Doubt::CarriesMerged => {
+                    merged_sibling(&world.domain);
+                    world.git.plans("t", Planned::NotStacked);
+                }
+            }
+            world.accept_first();
+            let log = alondra_foundation::log::record_run();
+
+            rounds(&world, &mut now(), ROUNDS).await;
+
+            assert_eq!(World::why(&log.lines(), HEAD), Vec::from_iter(why), "{doubt:?}");
+            assert_eq!(world.merged().iter().filter(|(number, _)| *number == 7).collect::<Vec<_>>(), [&(7, UPDATED.to_owned())], "{doubt:?}");
+        });
+    }
+}
+
+// spec: merge-queue/queue/the-log-says-what-made-a-pull-request-be-brought-up-to-date
+#[test]
+fn the_line_names_the_components_or_the_file_that_made_the_pull_request_be_brought_up_to_date() {
+    for (main, why) in [
+        (&[BILLING, SHIPPING][..], "it and main both change billing, shipping"),
+        (&["specs/probata.toml"][..], "specs/probata.toml says how every check runs"),
+    ] {
+        alondra_core::clock::VirtualRuntime::new(1_000_000).unwrap().block_on(async {
+            let world = world(None, Duration::ZERO);
+            world.first(&[BILLING, SHIPPING]);
+            world.main_changes(main);
+            world.accept_first();
+            world.update_to("t", UPDATED);
+            let log = alondra_foundation::log::record_run();
+
+            rounds(&world, &mut now(), ROUNDS).await;
+
+            assert_eq!(World::why(&log.lines(), HEAD), [why]);
+        });
+    }
+}
+
+// spec: merge-queue/queue/a-pull-request-already-brought-up-to-date-is-looked-at-against-only-what-main-gained-after-that
+#[tokio::test]
+async fn a_pull_request_already_brought_up_to_date_is_looked_at_against_only_what_main_gained_after() {
+    for (after, head) in [(SHIPPING, UPDATED), (BILLING, OTHER)] {
+        let gate = open_gate();
+        let world = world(Some(gate.clone()), Duration::ZERO);
+        let _open = OpensAtTheEnd(gate.clone());
+        world.first(&[BILLING]);
+        world.accept_first();
+        world.update_to("t", UPDATED);
+        world.git.owes("t", UPDATED, owes_test(UNIT));
+        world.suites.ends("t", passed(), Owed::default());
+        let mut merger = now();
+        until(&world, &mut merger, |world| world.suites.requests().len() == 1).await;
+
+        world.main_changes(&[after]);
+        world.update_to("t", OTHER);
+        gate.open();
+        until(&world, &mut merger, |world| !world.merged().is_empty()).await;
+
+        assert_eq!(world.merged(), [(7, head.to_owned())], "{after}");
+    }
+}
+
 // spec: merge-queue/queue/the-log-says-why-a-pull-request-was-merged-without-being-brought-up-to-date
 #[test]
 fn the_line_that_asks_for_the_merge_says_why_the_pull_request_was_not_brought_up_to_date() {
     let unread = "Probata does not read the specs of its project";
-    for (case, reason) in [("release", "it targets release, not the default branch main"), ("other engine", unread), ("no settings", unread), ("updated", "")] {
+    let clear = "nothing main gained clashes with it";
+    for (case, reason) in [("release", "it targets release, not the default branch main"), ("other engine", unread), ("no settings", unread), ("clear", clear), ("clashes", "")] {
         alondra_core::clock::VirtualRuntime::new(1_000_000).unwrap().block_on(async {
             let world = world(None, Duration::ZERO);
             world.worktrees.other_engine.store(case == "other engine", Ordering::SeqCst);
             world.worktrees.without_settings.store(case == "no settings", Ordering::SeqCst);
             world.first(&[BILLING]);
+            if case == "clear" {
+                world.main_changes(&[SHIPPING]);
+            }
             if case == "release" {
                 targets_release(&world);
             }
@@ -1067,6 +1258,10 @@ async fn an_accepted_pull_request_that_conflicts_only_in_derived_files_is_merged
 
 fn worktrees_of(world: &World) -> Vec<(String, Option<String>, Option<WorktreeEnd>)> {
     world.domain.state().unwrap().tasks[&TaskId::from("t")].worktrees.iter().map(|(path, worktree)| (path.clone(), worktree.branch.clone(), worktree.end)).collect()
+}
+
+fn ends_of_worktrees_of(world: &World, task: &str) -> Vec<Option<WorktreeEnd>> {
+    world.domain.state().unwrap().tasks[&TaskId::from(task)].worktrees.values().map(|worktree| worktree.end).collect()
 }
 
 fn ends_of_worktrees(world: &World) -> Vec<Option<WorktreeEnd>> {
@@ -1205,9 +1400,10 @@ async fn the_merge_request_names_the_head_alondra_checked_and_a_head_pushed_afte
 
 // spec: merge-queue/queue/disjoint-merge-without-waiting
 #[tokio::test]
-async fn pull_requests_that_do_not_overlap_are_merged_while_the_test_of_another_still_runs() {
+async fn pull_requests_that_do_not_clash_are_merged_while_the_test_of_another_still_runs() {
     let gate = open_gate();
     let world = world(Some(gate.clone()), Duration::ZERO);
+    let _open = OpensAtTheEnd(gate.clone());
     world.first(&[BILLING]);
     world.second(&[SHIPPING]);
     world.accept_first();
@@ -1218,22 +1414,21 @@ async fn pull_requests_that_do_not_overlap_are_merged_while_the_test_of_another_
     world.suites.ends("t", passed(), Owed::default());
     let mut merger = now();
 
-    until(&world, &mut merger, |world| world.merged().contains(&(8, SECOND_UPDATED.to_owned())) && !world.suites.requests().is_empty()).await;
+    until(&world, &mut merger, |world| world.merged().contains(&(8, SECOND.to_owned())) && !world.suites.requests().is_empty()).await;
 
-    assert_eq!(world.merged(), [(8, SECOND_UPDATED.to_owned())], "the pull request of billing is still waiting for its test");
-    let second: Vec<_> = world.git.publications().into_iter().filter(|(request, _)| request.worktree == worktree_of("t8")).collect();
-    assert_eq!(second.len(), 1, "pull request 8 was brought up to date");
-    assert_eq!((second[0].0.head_ref.as_str(), second[0].1.new_head.as_str()), ("shipping-fix", SECOND_UPDATED));
+    assert_eq!(world.merged(), [(8, SECOND.to_owned())], "the pull request of billing is still waiting for its test");
+    assert!(!world.git.publications().iter().any(|(request, _)| request.worktree == worktree_of("t8")), "pull request 8 stays as pushed");
     gate.open();
     until(&world, &mut merger, |world| world.merged().len() == 2).await;
     assert_eq!(world.merged()[1], (7, UPDATED.to_owned()));
 }
 
-// spec: merge-queue/queue/pull-requests-that-do-not-overlap-do-not-wait-for-each-other-although-their-worktrees-were-released
+// spec: merge-queue/queue/pull-requests-that-do-not-clash-do-not-wait-for-each-other-although-their-worktrees-were-released
 #[tokio::test]
-async fn released_worktrees_are_made_again_to_tell_that_two_pull_requests_do_not_overlap() {
+async fn pull_requests_that_do_not_clash_do_not_wait_although_their_worktrees_were_released() {
     let gate = open_gate();
     let world = world(Some(gate.clone()), Duration::ZERO);
+    let _open = OpensAtTheEnd(gate.clone());
     world.first(&[BILLING]);
     world.second(&[SHIPPING]);
     world.accept_first();
@@ -1248,8 +1443,8 @@ async fn released_worktrees_are_made_again_to_tell_that_two_pull_requests_do_not
 
     until(&world, &mut merger, |world| !world.merged().is_empty() && !world.suites.requests().is_empty()).await;
 
-    assert_eq!(world.merged(), [(8, SECOND_UPDATED.to_owned())], "the test of pull request 7 still runs");
-    assert!(world.git.publications().iter().any(|(request, _)| request.worktree == worktree_of("t8")));
+    assert_eq!(world.merged(), [(8, SECOND.to_owned())], "the test of pull request 7 still runs");
+    assert_eq!(ends_of_worktrees_of(&world, "t8"), [Some(WorktreeEnd::ReleasedWhileIdle)]);
     gate.open();
     until(&world, &mut merger, |world| world.merged().len() == 2).await;
 }
@@ -1280,8 +1475,9 @@ async fn pull_requests_that_change_the_same_component_enter_in_the_order_they_we
 
 // spec: merge-queue/queue/dependent-component-in-acceptance-order
 #[tokio::test]
-async fn a_pull_request_that_changes_a_component_depending_on_another_waits_for_it() {
+async fn a_pull_request_that_changes_a_component_with_a_judgment_on_another_waits_for_it() {
     let world = world(None, Duration::ZERO);
+    world.worktrees.judged.store(true, Ordering::SeqCst);
     world.first(&[BILLING]);
     world.second(&[INVOICES]);
     world.accept_first();
@@ -1456,6 +1652,7 @@ async fn the_tests_of_two_pull_requests_run_one_after_the_other() {
     let world = world(None, Duration::from_millis(80));
     world.first(&[BILLING]);
     world.second(&[SHIPPING]);
+    world.main_changes(&[BILLING, SHIPPING]);
     world.accept_first();
     world.accept_second();
     world.update_to("t", UPDATED);

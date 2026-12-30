@@ -95,6 +95,13 @@ impl Input {
     }
 }
 
+/// A view and what its own read is rendered from.
+pub(crate) struct Source {
+    pub(crate) key: String,
+    pub(crate) live: super::live::Snapshot,
+    pub(crate) input: Input,
+}
+
 #[derive(Default)]
 pub(crate) struct Cache {
     /// A holder that panics leaves it whole, so it is recovered: a cache of rendered views.
@@ -169,18 +176,15 @@ impl Cache {
     }
 
     /// The versions of these views, rendering only those never rendered from these inputs.
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn versions(
         &self,
-        keys: &[String],
+        sources: &[Source],
         read: &ReadSnapshot,
-        live: &LiveSnapshot,
-        input: &Input,
         client: Client,
         lang: Lang,
         transport: Transport,
     ) -> HashMap<String, Result<Version, BuildError>> {
-        keys.iter().map(|key| {
+        sources.iter().map(|Source { key, live, input }| {
             let version = self.version(key, input, client, lang, transport).map_or_else(
                 || self.render_from(key, read, live, input, client, lang, transport).map(|view| Version::of(&view)),
                 Ok,
