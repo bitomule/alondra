@@ -11,13 +11,13 @@ const PATHS_PER_CALL: usize = 100;
 /// The commit a checkout stands on and the content of each file that differs from it, empty for a
 /// deleted one.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub(super) struct Checkout {
+pub(crate) struct Checkout {
     pub head: String,
     pub dirty: BTreeMap<String, String>,
 }
 
 /// The checkout that holds `path`: the closest folder over it with a `.git`, and the path in it.
-pub(super) fn checkout_of(path: &Path) -> Option<(PathBuf, String)> {
+pub(crate) fn checkout_of(path: &Path) -> Option<(PathBuf, String)> {
     let existing = path.ancestors().find(|folder| folder.exists())?;
     let resolved = existing.canonicalize().ok()?.join(path.strip_prefix(existing).ok()?);
     // Without the trailing separator an empty rest leaves, the root is one key however it was reached.
@@ -35,7 +35,7 @@ fn head(root: &Path) -> String {
 }
 
 /// The content git would store for each of `files`, empty for one that is not a file.
-pub(super) fn contents(root: &Path, files: &[String]) -> Result<BTreeMap<String, String>, String> {
+pub(crate) fn contents(root: &Path, files: &[String]) -> Result<BTreeMap<String, String>, String> {
     let (present, absent): (Vec<&String>, Vec<&String>) = files.iter().partition(|file| std::fs::symlink_metadata(root.join(file)).is_ok_and(|found| found.is_file()));
     let mut found: BTreeMap<String, String> = absent.into_iter().map(|file| (file.clone(), String::new())).collect();
     for chunk in present.chunks(PATHS_PER_CALL) {
@@ -47,14 +47,14 @@ pub(super) fn contents(root: &Path, files: &[String]) -> Result<BTreeMap<String,
     Ok(found)
 }
 
-pub(super) fn look(root: &Path) -> Result<Checkout, String> {
+pub(crate) fn look(root: &Path) -> Result<Checkout, String> {
     let status = git(root, &["--no-optional-locks", "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"])?;
     let dirty: Vec<String> = status.split(|byte| *byte == 0).filter(|entry| entry.len() > 3).map(|entry| String::from_utf8_lossy(&entry[3..]).into_owned()).collect();
     Ok(Checkout { head: head(root), dirty: contents(root, &dirty)? })
 }
 
 /// The content `commit` holds for each of `files`, empty for one it has not.
-pub(super) fn committed(root: &Path, commit: &str, files: &[String]) -> Result<BTreeMap<String, String>, String> {
+pub(crate) fn committed(root: &Path, commit: &str, files: &[String]) -> Result<BTreeMap<String, String>, String> {
     let mut found: BTreeMap<String, String> = files.iter().map(|file| (file.clone(), String::new())).collect();
     if commit.is_empty() {
         return Ok(found);
@@ -74,7 +74,7 @@ pub(super) fn committed(root: &Path, commit: &str, files: &[String]) -> Result<B
 
 /// Where the work of others comes from: the default branch of origin, and the branch this one
 /// follows when it is not its own copy on origin.
-fn bases(root: &Path) -> Vec<String> {
+pub(crate) fn bases(root: &Path) -> Vec<String> {
     let ask = |args: &[&str]| git(root, args).map(text).ok().filter(|answer| !answer.is_empty());
     let default = ask(&["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"]).or_else(|| {
         ["refs/remotes/origin/main", "refs/remotes/origin/master"].into_iter().find(|name| ask(&["rev-parse", "--verify", "--quiet", name]).is_some()).map(str::to_owned)

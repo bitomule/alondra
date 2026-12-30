@@ -38,6 +38,12 @@ impl NoticeLog for Log {
         }
         Ok(claimed)
     }
+    fn clashes_known(&self, _: &str, _: &str) -> Result<Vec<alondra_engine_ports::clashes::Clashed>> {
+        Ok(Vec::new())
+    }
+    fn claim_clashes(&self, _: &Session, _: &str, _: &[alondra_engine_ports::clashes::Clashed]) -> Result<Vec<alondra_engine_ports::clashes::Clashed>> {
+        Ok(Vec::new())
+    }
     fn forget(&self, session: &str, agent: &str) -> Result<()> {
         locked(&self.told).iter_mut().filter(|(s, a, _, _)| s == session && a == agent).for_each(|told| told.3 = true);
         Ok(())
