@@ -44,6 +44,7 @@ const patch = { command: '*** Begin Patch\n*** Update File: src/refunds.rs\n@@\n
 // spec: edit-notice/providers/with-the-outcome
 // spec: edit-notice/once/each-subagent
 // spec: edit-notice/once/after-compaction
+// spec: clash-notice/notice/the-notice-reaches-the-agent-of-each-provider
 test('Codex reads the notice with the outcome of its patch and of its commands', async (t) => {
   const { fake, home, answered } = await codex(t, [
     { tool_name: 'apply_patch', tool_input: patch },
